@@ -54,6 +54,7 @@ Don't add an "ai-generated" label.
 
 - `crates/gesso-core`: domain model, no I/O
 - `crates/gesso-db`: SQLite, migrations
+- `crates/gesso-render`: page tree → static HTML/CSS, sitemap, output-folder writer
 - `crates/gesso-server`: the `gesso` binary, HTTP, API, publishing
 - `editor/`: the editor UI
 - `docs/ARCHITECTURE.md`: module boundaries and the data model
