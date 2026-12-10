@@ -1,4 +1,5 @@
 import { bootCanvas } from './runtime';
+import { safeUrl } from './sanitize';
 
 const FRAME_CSS = [
   '*,*::before,*::after{box-sizing:border-box}',
@@ -27,4 +28,6 @@ export const FRAME_SRCDOC =
   FRAME_CSS +
   '</style></head><body><div id="page"></div><div id="hover" hidden></div><div id="sel" hidden><span id="sel-label" role="status"></span></div><script>(' +
   bootCanvas.toString() +
-  ')()</script></body></html>';
+  ')(' +
+  safeUrl.toString() +
+  ')</script></body></html>';

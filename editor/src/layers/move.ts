@@ -35,6 +35,19 @@ export function moveOp(root: Node, id: NodeId, targetId: NodeId, where: DropWher
   return { op: 'move', id, parent, index };
 }
 
+export function siblingMoveOp(root: Node, id: NodeId, dir: 'up' | 'down'): Op | null {
+  const info = locate(root, id);
+  if (!info?.parent) return null;
+  const sibs = info.parent.children;
+  const i = sibs.findIndex((c) => c.id === id);
+  if (dir === 'up') {
+    if (i <= 0) return null;
+    return moveOp(root, id, sibs[i - 1].id, 'before');
+  }
+  if (i < 0 || i >= sibs.length - 1) return null;
+  return moveOp(root, id, sibs[i + 1].id, 'after');
+}
+
 export function dropWhere(kind: string, yInRow: number, height: number): DropWhere {
   const h = height > 0 ? height : 1;
   const t = yInRow / h;

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { FRAME_SRCDOC } from './frame';
 import { NODE_KINDS } from './kinds';
 import { safeUrl } from './sanitize';
 
@@ -16,11 +17,20 @@ describe('safeUrl', () => {
     expect(safeUrl('data:image/svg+xml;base64,PHN2Zz4=', true)).toBe('');
     expect(safeUrl('ftp://x')).toBe('');
     expect(safeUrl(1)).toBe('');
+    expect(safeUrl('/\t/evil.example')).toBe('');
+    expect(safeUrl('/\n/evil.example')).toBe('');
   });
 
   it('allows raster data images only', () => {
     expect(safeUrl('data:image/png;base64,QUJD', true)).toBe('data:image/png;base64,QUJD');
     expect(safeUrl('data:image/png;base64,QUJD', false)).toBe('');
+  });
+});
+
+describe('FRAME_SRCDOC', () => {
+  it('injects the tested safeUrl into the iframe boot script', () => {
+    expect(FRAME_SRCDOC).toContain('function bootCanvas');
+    expect(FRAME_SRCDOC).toContain('function safeUrl');
   });
 });
 

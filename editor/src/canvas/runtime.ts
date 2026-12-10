@@ -1,8 +1,9 @@
 /**
  * Page renderer that runs inside the sandboxed iframe.
  * Must stay self-contained: the parent injects this via Function.prototype.toString, so it cannot close over imports.
+ * `safeUrl` is passed in from sanitize.ts so the tested function is the one that ships.
  */
-export function bootCanvas(): void {
+export function bootCanvas(safeUrl: (value: unknown, img?: boolean) => string): void {
   const pageEl = document.getElementById('page');
   const hoverEl = document.getElementById('hover');
   const selEl = document.getElementById('sel');
@@ -26,25 +27,6 @@ export function bootCanvas(): void {
 
   const str = (v: unknown): string => (typeof v === 'string' ? v : '');
   const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-
-  function safeUrl(value: unknown, img: boolean): string {
-    if (typeof value !== 'string') return '';
-    const s = value.trim();
-    if (!s || s.length > 2048) return '';
-    if (s.startsWith('/') && !s.startsWith('//') && !s.includes('\\')) return s;
-    const l = s.toLowerCase();
-    if (l.startsWith('https:') || l.startsWith('http:')) {
-      try {
-        const u = new URL(s);
-        if (u.protocol !== 'http:' && u.protocol !== 'https:') return '';
-        return s;
-      } catch {
-        return '';
-      }
-    }
-    if (img && /^data:image\/(?:png|jpe?g|gif|webp);base64,[a-z0-9+/]+=*$/i.test(s)) return s;
-    return '';
-  }
 
   function readNode(raw: unknown): CanvasNode | null {
     if (!raw || typeof raw !== 'object') return null;
@@ -71,70 +53,101 @@ export function bootCanvas(): void {
     return 'h1';
   }
 
-  function applyStyle(el: HTMLElement, props: Record<string, unknown>): void {
-    const padding = num(props.padding);
-    if (padding !== null && padding >= 0 && padding <= 256) el.style.padding = padding + 'px';
-    const gap = num(props.gap);
-    if (gap !== null && gap >= 0 && gap <= 128) el.style.gap = gap + 'px';
-  }
-
-  function renderNode(node: CanvasNode): HTMLElement {
-    let el: HTMLElement;
-    const props = node.props;
+  function tagFor(node: CanvasNode): string {
     switch (node.kind) {
       case 'heading':
-        el = document.createElement(headingTag(props.level));
-        el.textContent = str(props.text);
-        break;
+        return headingTag(node.props.level);
       case 'text':
-        el = document.createElement('p');
+        return 'p';
+      case 'button':
+        return safeUrl(node.props.href, false) ? 'a' : 'button';
+      case 'link':
+        return 'a';
+      case 'image':
+        return 'img';
+      case 'section':
+        return 'section';
+      default:
+        return 'div';
+    }
+  }
+
+  function applyStyle(el: HTMLElement, props: Record<string, unknown>): void {
+    const padding = num(props.padding);
+    el.style.padding = padding !== null && padding >= 0 && padding <= 256 ? padding + 'px' : '';
+    const gap = num(props.gap);
+    el.style.gap = gap !== null && gap >= 0 && gap <= 128 ? gap + 'px' : '';
+  }
+
+  function applyContent(el: HTMLElement, node: CanvasNode): void {
+    const props = node.props;
+    el.setAttribute('data-node-id', node.id);
+    if (node.kind === 'button') el.setAttribute('data-kind', 'button');
+    applyStyle(el, props);
+    switch (node.kind) {
+      case 'heading':
+      case 'text':
         el.textContent = str(props.text);
         break;
-      case 'button': {
-        const href = safeUrl(props.href, false);
-        if (href) {
-          el = document.createElement('a');
-          el.setAttribute('href', href);
-          el.setAttribute('rel', 'noopener noreferrer');
-        } else {
-          el = document.createElement('button');
-          el.setAttribute('type', 'button');
-        }
-        el.setAttribute('data-kind', 'button');
+      case 'button':
         el.textContent = str(props.label) || str(props.text) || 'Button';
-        break;
-      }
-      case 'link': {
-        el = document.createElement('a');
-        const href = safeUrl(props.href, false);
-        if (href) {
-          el.setAttribute('href', href);
-          el.setAttribute('rel', 'noopener noreferrer');
+        {
+          const href = safeUrl(props.href, false);
+          if (el.tagName === 'A' && href) el.setAttribute('href', href);
         }
+        break;
+      case 'link': {
+        const href = safeUrl(props.href, false);
+        if (href) el.setAttribute('href', href);
+        else el.removeAttribute('href');
         el.textContent = str(props.text) || href;
         break;
       }
       case 'image': {
-        const img = document.createElement('img');
         const src = safeUrl(props.src, true);
-        if (src) img.setAttribute('src', src);
-        img.setAttribute('alt', str(props.alt));
-        el = img;
+        if (src) {
+          if (el.getAttribute('src') !== src) el.setAttribute('src', src);
+        } else el.removeAttribute('src');
+        el.setAttribute('alt', str(props.alt));
         break;
       }
-      case 'section':
-        el = document.createElement('section');
-        break;
-      case 'collection-list':
-        el = document.createElement('div');
-        break;
-      default:
-        el = document.createElement('div');
     }
-    el.setAttribute('data-node-id', node.id);
-    applyStyle(el, props);
+  }
+
+  function renderNode(node: CanvasNode): HTMLElement {
+    const el = document.createElement(tagFor(node));
+    applyContent(el, node);
     for (const c of node.children) el.appendChild(renderNode(c));
     return el;
+  }
+
+  function morph(parent: Element, nodes: CanvasNode[]): void {
+    const byId = new Map<string, HTMLElement>();
+    for (const child of Array.from(parent.children)) {
+      if (!(child instanceof HTMLElement)) continue;
+      const id = child.getAttribute('data-node-id');
+      if (id) byId.set(id, child);
+    }
+    const next: HTMLElement[] = [];
+    const keep = new Set<HTMLElement>();
+    for (const node of nodes) {
+      const prev = byId.get(node.id);
+      let el: HTMLElement;
+      if (prev && prev.tagName.toLowerCase() === tagFor(node)) {
+        applyContent(prev, node);
+        morph(prev, node.children);
+        el = prev;
+      } else {
+        el = renderNode(node);
+      }
+      next.push(el);
+      keep.add(el);
+    }
+    for (const el of byId.values()) if (!keep.has(el)) el.remove();
+    for (let i = 0; i < next.length; i++) {
+      const want = next[i];
+      if (parent.children[i] !== want) parent.insertBefore(want, parent.children[i] ?? null);
+    }
   }
 
   function findKind(n: CanvasNode, id: string): string | null {
@@ -177,7 +190,8 @@ export function bootCanvas(): void {
     tree = readNode(raw);
     selId = typeof nextSel === 'string' ? nextSel : null;
     hoverId = null;
-    page.replaceChildren(tree ? renderNode(tree) : document.createTextNode(''));
+    if (!tree) page.replaceChildren();
+    else morph(page, [tree]);
     paint();
   }
 
@@ -188,7 +202,7 @@ export function bootCanvas(): void {
     const type = (d as { type?: unknown }).type;
     if (type === 'gesso:tree') setTree((d as { tree?: unknown }).tree, (d as { selection?: unknown }).selection);
     else if (type === 'gesso:sel') {
-      selId = typeof (d as { id?: unknown }).id === 'string' ? ((d as { id: string }).id) : null;
+      selId = typeof (d as { id?: unknown }).id === 'string' ? (d as { id: string }).id : null;
       paint();
     }
   });

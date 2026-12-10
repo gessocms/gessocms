@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fixturePage } from '../api/fixtures';
 import { applyPatch, createStore, findNode, type Node } from '../state';
-import { dropWhere, moveOp } from './move';
+import { dropWhere, moveOp, siblingMoveOp } from './move';
 
 const fresh = (): Node => structuredClone(fixturePage.root);
 const ids = (n: { children: { id: string }[] }) => n.children.map((c) => c.id);
@@ -51,6 +51,21 @@ describe('moveOp', () => {
   it('is a no-op when dropping after the previous sibling', () => {
     const root = fresh();
     expect(moveOp(root, 'hero-sub', 'hero-title', 'after')).toBeNull();
+  });
+});
+
+describe('siblingMoveOp', () => {
+  it('moves a node before the previous sibling or after the next', () => {
+    const root = fresh();
+    expect(siblingMoveOp(root, 'hero-sub', 'up')).toEqual({ op: 'move', id: 'hero-sub', parent: 'hero', index: 0 });
+    expect(siblingMoveOp(root, 'hero-title', 'down')).toEqual({ op: 'move', id: 'hero-title', parent: 'hero', index: 1 });
+  });
+
+  it('is a no-op at the ends of a sibling list', () => {
+    const root = fresh();
+    expect(siblingMoveOp(root, 'hero-title', 'up')).toBeNull();
+    expect(siblingMoveOp(root, 'hero-cta', 'down')).toBeNull();
+    expect(siblingMoveOp(root, 'root', 'up')).toBeNull();
   });
 });
 

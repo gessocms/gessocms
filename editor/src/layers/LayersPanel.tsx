@@ -1,31 +1,44 @@
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { kindLabel } from '../canvas/kinds';
-import { store, useDoc, type Node } from '../state';
+import { store, type DocState, type Node } from '../state';
 import { extraText, nodeLabel } from './label';
 import './layers.css';
-import { dropWhere, moveOp, type DropWhere } from './move';
+import { dropWhere, moveOp, siblingMoveOp, type DropWhere } from './move';
 
 const EMPTY = new Set<string>();
 
+function usePageAndSelection(): Pick<DocState, 'page' | 'selection'> {
+  const [snap, setSnap] = useState(() => {
+    const { page, selection } = store.getState();
+    return { page, selection };
+  });
+  useEffect(
+    () =>
+      store.subscribe(() => {
+        const { page, selection } = store.getState();
+        setSnap((prev) => (prev.page === page && prev.selection === selection ? prev : { page, selection }));
+      }),
+    [],
+  );
+  return snap;
+}
+
 export function LayersPanel() {
-  const { page, selection } = useDoc();
+  const { page, selection } = usePageAndSelection();
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(EMPTY);
+  const treeRef = useRef<HTMLDivElement>(null);
   const dragId = useRef<string | null>(null);
   const dragging = useRef(false);
   const startX = useRef(0);
   const startY = useRef(0);
   const drop = useRef<{ el: HTMLElement; where: DropWhere } | null>(null);
 
-  if (!page) {
-    return (
-      <div class="slot slot-layers">
-        <p class="slot-label">Layers</p>
-      </div>
-    );
-  }
-
-  const rows: { node: Node; level: number }[] = [];
-  walk(page.root, 1, collapsed, rows);
+  const rows = useMemo(() => {
+    if (!page) return [] as { node: Node; level: number }[];
+    const out: { node: Node; level: number }[] = [];
+    walk(page.root, 1, collapsed, out);
+    return out;
+  }, [page?.root, collapsed]);
 
   const toggle = (id: string) => {
     setCollapsed((prev) => {
@@ -36,10 +49,20 @@ export function LayersPanel() {
     });
   };
 
+  const focusRow = (id: string) => {
+    treeRef.current?.querySelector<HTMLElement>('[data-layer-id="' + CSS.escape(id) + '"]')?.focus();
+  };
+
   const clearDrop = () => {
     if (!drop.current) return;
     drop.current.el.classList.remove('is-drop-before', 'is-drop-after', 'is-drop-inside');
     drop.current = null;
+  };
+
+  const cancelDrag = () => {
+    dragId.current = null;
+    dragging.current = false;
+    clearDrop();
   };
 
   const onPointerDown = (e: PointerEvent) => {
@@ -48,7 +71,7 @@ export function LayersPanel() {
     const id = row.getAttribute('data-layer-id');
     if (!id) return;
     store.select(id);
-    if (id === page.root.id) return;
+    if (!page || id === page.root.id) return;
     dragId.current = id;
     dragging.current = false;
     startX.current = e.clientX;
@@ -94,20 +117,83 @@ export function LayersPanel() {
     if (op) store.apply([op]);
   };
 
+  const onKeyDown = (e: KeyboardEvent) => {
+    const id = selection ?? rows[0]?.node.id;
+    if (!id) return;
+    const i = rows.findIndex((r) => r.node.id === id);
+    if (i < 0) return;
+    const row = rows[i];
+    const kids = row.node.children.length > 0;
+    const open = kids && !collapsed.has(row.node.id);
+
+    if (e.key === 'ArrowDown' && !e.altKey) {
+      e.preventDefault();
+      const next = rows[i + 1];
+      if (next) {
+        store.select(next.node.id);
+        focusRow(next.node.id);
+      }
+    } else if (e.key === 'ArrowUp' && !e.altKey) {
+      e.preventDefault();
+      const prev = rows[i - 1];
+      if (prev) {
+        store.select(prev.node.id);
+        focusRow(prev.node.id);
+      }
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      if (kids && !open) toggle(row.node.id);
+      else if (row.node.children[0]) {
+        store.select(row.node.children[0].id);
+        focusRow(row.node.children[0].id);
+      }
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      if (kids && open) toggle(row.node.id);
+      else {
+        for (let j = i - 1; j >= 0; j--) {
+          if (rows[j].level === row.level - 1) {
+            store.select(rows[j].node.id);
+            focusRow(rows[j].node.id);
+            break;
+          }
+        }
+      }
+    } else if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      e.preventDefault();
+      const root = store.getState().page?.root;
+      if (!root) return;
+      const op = siblingMoveOp(root, id, e.key === 'ArrowUp' ? 'up' : 'down');
+      if (op) store.apply([op]);
+      focusRow(id);
+    }
+  };
+
+  if (!page) {
+    return (
+      <div class="slot slot-layers">
+        <p class="slot-label">Layers</p>
+      </div>
+    );
+  }
+
   return (
     <div class="layers-panel">
-      <div role="tree" aria-label="Page layers" class="layers-tree">
-        {rows.map(({ node, level }) => {
+      <div ref={treeRef} role="tree" aria-label="Page layers" class="layers-tree" onKeyDown={onKeyDown}>
+        {rows.map(({ node, level }, i) => {
           const kids = node.children.length > 0;
           const open = kids && !collapsed.has(node.id);
           const extra = extraText(node);
+          const selected = selection === node.id;
+          const tab = selected || (!selection && i === 0) ? 0 : -1;
           return (
             <div
               key={node.id}
               role="treeitem"
               class="layer"
+              tabIndex={tab}
               aria-label={nodeLabel(node)}
-              aria-selected={selection === node.id}
+              aria-selected={selected}
               aria-expanded={kids ? open : undefined}
               aria-level={level}
               data-layer-id={node.id}
@@ -116,22 +202,27 @@ export function LayersPanel() {
               onPointerDown={onPointerDown}
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
-              onPointerCancel={onPointerUp}
+              onPointerCancel={cancelDrag}
             >
-              <span
-                class={kids ? 'layer-twist' : 'layer-twist is-leaf'}
-                data-twist={kids ? '' : undefined}
-                onPointerDown={
-                  kids
-                    ? (e) => {
-                        e.stopPropagation();
-                        toggle(node.id);
-                      }
-                    : undefined
-                }
-              >
-                {kids ? (open ? '▾' : '▸') : ''}
-              </span>
+              {kids ? (
+                <button
+                  type="button"
+                  class="layer-twist"
+                  data-twist=""
+                  aria-label={open ? 'Collapse' : 'Expand'}
+                  tabIndex={-1}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggle(node.id);
+                    (e.currentTarget.parentElement as HTMLElement | null)?.focus();
+                  }}
+                >
+                  {open ? '▾' : '▸'}
+                </button>
+              ) : (
+                <span class="layer-twist is-leaf" />
+              )}
               <span class="layer-kind">{kindLabel(node.kind)}</span>
               {extra ? <span class="layer-extra">{extra}</span> : null}
             </div>

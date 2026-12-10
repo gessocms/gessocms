@@ -2,7 +2,7 @@
 export function safeUrl(value: unknown, img = false): string {
   if (typeof value !== 'string') return '';
   const s = value.trim();
-  if (!s || s.length > 2048) return '';
+  if (!s || s.length > 2048 || /[\u0000-\u001f\u007f]/.test(s)) return '';
   if (s.startsWith('/') && !s.startsWith('//') && !s.includes('\\')) return s;
   const l = s.toLowerCase();
   if (l.startsWith('https:') || l.startsWith('http:')) {

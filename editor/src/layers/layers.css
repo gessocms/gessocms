@@ -27,6 +27,7 @@
   font-size: 10px;
   line-height: 16px;
   text-align: center;
+  cursor: pointer;
 }
 .layer-twist.is-leaf { visibility: hidden; }
 .layer-kind { color: var(--muted); flex: 0 0 auto; }

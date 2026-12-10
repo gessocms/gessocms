@@ -40,6 +40,19 @@ test('dragging a layer reorders the tree', async ({ app, screen, browser }) => {
     .toEqual(['root', 'hero', 'hero-title', 'hero-cta', 'hero-sub', 'footer', 'footer-text']);
 });
 
+test('arrow keys move layer selection', async ({ app, screen, browser }) => {
+  await app.open('/');
+  await expect(browser.frameLocator('iframe[title="Page canvas"]').getByRole('heading', 'Make something quiet.')).toBeVisible();
+
+  await screen.getByRole('treeitem', 'page').tap();
+  await screen.getByRole('treeitem', 'page', { selected: true }).press('ArrowDown');
+  await expect
+    .poll(() =>
+      browser.evaluate(() => document.querySelector('[role="treeitem"][aria-selected="true"]')?.getAttribute('data-layer-id')),
+    )
+    .toBe('hero');
+});
+
 test('device switch changes canvas width', async ({ app, screen, browser }) => {
   await app.open('/');
   await expect(browser.frameLocator('iframe[title="Page canvas"]').getByRole('heading', 'Make something quiet.')).toBeVisible();
