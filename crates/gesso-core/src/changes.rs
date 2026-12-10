@@ -289,6 +289,13 @@ fn apply_op(tree: &mut Node, op: &Op, ids: &mut HashSet<String>) -> Result<(), C
             check_id(id)?;
             check_prop(prop)?;
             check_value(value)?;
+            if crate::css::is_css_prop(prop) {
+                if let Value::String(s) = value {
+                    if crate::css::sanitize_css_value(s).is_none() {
+                        return Err(ChangeError::InvalidProp);
+                    }
+                }
+            }
             let n = find_mut(tree, id).ok_or(ChangeError::NodeNotFound)?;
             n.props.insert(prop.clone(), value.clone());
             Ok(())
@@ -926,6 +933,35 @@ mod tests {
             Err(ChangeError::NodeNotFound)
         );
         assert_eq!(owned, tree);
+    }
+
+    #[test]
+    fn set_rejects_css_url_injection() {
+        let tree = fixture();
+        assert_eq!(
+            apply(
+                &tree,
+                &[Op::Set {
+                    id: "hero-title".into(),
+                    prop: "background-color".into(),
+                    value: json!("url(https://evil.example)"),
+                }]
+            ),
+            Err(ChangeError::InvalidProp)
+        );
+        let ok = apply(
+            &tree,
+            &[Op::Set {
+                id: "hero-title".into(),
+                prop: "font-size".into(),
+                value: json!("32px"),
+            }],
+        )
+        .unwrap();
+        assert_eq!(
+            find(&ok, "hero-title").unwrap().props["font-size"],
+            json!("32px")
+        );
     }
 
     #[test]

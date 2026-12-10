@@ -30,26 +30,67 @@ function isImgSrc(v: unknown): v is string {
   return typeof v === 'string' && (HREF.test(v) || DATA_IMG.test(v));
 }
 
-function isOptNum(v: unknown): boolean {
-  return v === undefined || typeof v === 'number';
-}
-
 function isOptStr(v: unknown): boolean {
   return v === undefined || typeof v === 'string';
+}
+
+/** Safe CSS value: no url(), expression, breakout, or oversized payload. */
+export function isCssValue(v: unknown): v is string {
+  return (
+    typeof v === 'string' &&
+    v.length > 0 &&
+    v.length <= 256 &&
+    !/url\s*\(|expression\s*\(|javascript:|;|<\/|\/\*/i.test(v) &&
+    /^[a-zA-Z0-9#.,%+\-*/()!\s'"_]+$/.test(v)
+  );
+}
+
+function isCssName(k: string): boolean {
+  return /^[a-z]+(?:-[a-z]+)*$/.test(k);
+}
+
+function isLen(v: unknown): boolean {
+  return typeof v === 'number' || isCssValue(v);
+}
+
+function isOptLen(v: unknown): boolean {
+  return v === undefined || isLen(v);
+}
+
+function extraOk(allowed: readonly string[], props: Record<string, unknown>): boolean {
+  return Object.keys(props).every((k) => allowed.includes(k) || (isCssName(k) && isCssValue(props[k])));
+}
+
+function isNodeKind(k: string): k is Node['kind'] {
+  switch (k) {
+    case 'page':
+    case 'section':
+    case 'container':
+    case 'heading':
+    case 'text':
+    case 'image':
+    case 'button':
+    case 'link':
+    case 'collection-list':
+      return true;
+    default:
+      return false;
+  }
 }
 
 export function hasValidProps(v: unknown): v is Node {
   if (!isRecord(v)) return false;
   const props = v.props;
-  const allowed = typeof v.kind === 'string' && Object.hasOwn(PROP_KEYS, v.kind) ? PROP_KEYS[v.kind as Node['kind']] : undefined;
-  if (!isRecord(props) || !allowed || !Object.keys(props).every((k) => allowed.includes(k))) return false;
-  switch (v.kind) {
+  const kind = v.kind;
+  if (typeof kind !== 'string' || !isNodeKind(kind) || !isRecord(props)) return false;
+  if (!extraOk(PROP_KEYS[kind], props)) return false;
+  switch (kind) {
     case 'page':
       return true;
     case 'section':
-      return typeof props.padding === 'number';
+      return isOptLen(props.padding);
     case 'container':
-      return isOptNum(props.padding) && isOptNum(props.gap);
+      return isOptLen(props.padding) && isOptLen(props.gap);
     case 'heading':
       return typeof props.text === 'string' && (props.level === 1 || props.level === 2 || props.level === 3);
     case 'text':

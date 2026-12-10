@@ -128,7 +128,9 @@ impl Node {
                 return Err(ValidationError::TooLong("style"));
             }
             let ok = match value {
-                Value::String(s) => s.len() <= MAX_STYLE_VALUE_LEN,
+                Value::String(s) => {
+                    s.len() <= MAX_STYLE_VALUE_LEN && crate::css::sanitize_css_value(s).is_some()
+                }
                 Value::Number(_) | Value::Bool(_) => true,
                 _ => false,
             };
@@ -317,6 +319,24 @@ mod tests {
             updated_at: 0,
         };
         page.validate().unwrap();
+    }
+
+    #[test]
+    fn style_url_values_are_rejected() {
+        let mut style = Map::new();
+        style.insert("background".into(), Value::String("url(https://x)".into()));
+        let node = Node {
+            id: new_id(),
+            kind: "root".into(),
+            style,
+            text: None,
+            binding: None,
+            children: vec![],
+        };
+        assert!(matches!(
+            node.validate(),
+            Err(ValidationError::TooLong("style"))
+        ));
     }
 
     #[test]

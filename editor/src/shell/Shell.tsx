@@ -1,12 +1,25 @@
-import { useEffect } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { Canvas } from '../canvas/Canvas';
 import { LayersPanel } from '../layers/LayersPanel';
 import { AiPanel } from '../panels/ai/AiPanel';
 import { ContentPanel } from '../panels/content/ContentPanel';
-import { DesignPanel } from '../panels/design/DesignPanel';
 import { isDocUndoTarget, store, useDoc } from '../state';
 import { Tabs } from './Tabs';
 import { TopBar } from './TopBar';
+import '../panels/design/design.css';
+
+type DesignFn = typeof import('../panels/design/DesignPanel').DesignPanel;
+
+function DesignSlot() {
+  const [Panel, setPanel] = useState<DesignFn | null>(null);
+  useEffect(() => {
+    const url = './design.js';
+    const load = (): Promise<{ DesignPanel: DesignFn }> =>
+      import.meta.env.DEV ? import('../panels/design/DesignPanel') : import(/* @vite-ignore */ url);
+    void load().then((m) => setPanel(() => m.DesignPanel));
+  }, []);
+  return Panel ? <Panel /> : <p class="slot-label">Design</p>;
+}
 
 export function Shell({ error }: { error: string | null }) {
   const pageName = useDoc((s) => s.page?.name ?? '');
@@ -31,7 +44,7 @@ export function Shell({ error }: { error: string | null }) {
         {error ? <p class="load-error" role="alert">{error}</p> : <Canvas />}
       </main>
       <aside class="panel" aria-label="Inspector">
-        <Tabs panels={{ design: <DesignPanel />, content: <ContentPanel />, ai: <AiPanel /> }} />
+        <Tabs panels={{ design: <DesignSlot />, content: <ContentPanel />, ai: <AiPanel /> }} />
       </aside>
     </div>
   );

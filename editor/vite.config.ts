@@ -19,9 +19,14 @@ export default defineConfig({
       // bytes stay out of the initial bundle budget (a plain dynamic import()
       // still leaves Vite's preload helper in the entry). It keeps a stable
       // name; the server serves it with `no-cache` (see editor_assets.rs).
-      input: { index: 'index.html', signin: 'src/auth/AuthGate.tsx' },
+      input: {
+        index: 'index.html',
+        signin: 'src/auth/AuthGate.tsx',
+        design: 'src/panels/design/DesignPanel.tsx',
+      },
       output: {
-        entryFileNames: (chunk) => (chunk.name === 'signin' ? 'assets/signin.js' : 'assets/[name]-[hash].js'),
+        entryFileNames: (chunk) =>
+          chunk.name === 'signin' ? 'assets/signin.js' : chunk.name === 'design' ? 'assets/design.js' : 'assets/[name]-[hash].js',
       },
       preserveEntrySignatures: 'exports-only',
     },

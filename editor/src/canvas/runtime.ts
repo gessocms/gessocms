@@ -73,10 +73,17 @@ export function bootCanvas(safeUrl: (value: unknown, img?: boolean) => string): 
   }
 
   function applyStyle(el: HTMLElement, props: Record<string, unknown>): void {
+    el.style.cssText = '';
     const padding = num(props.padding);
-    el.style.padding = padding !== null && padding >= 0 && padding <= 256 ? padding + 'px' : '';
+    if (padding !== null && padding >= 0 && padding <= 256) el.style.padding = padding + 'px';
     const gap = num(props.gap);
-    el.style.gap = gap !== null && gap >= 0 && gap <= 128 ? gap + 'px' : '';
+    if (gap !== null && gap >= 0 && gap <= 128) el.style.gap = gap + 'px';
+    for (const k in props) {
+      const v = props[k];
+      if (typeof v === 'string' && v.length <= 256 && /^[a-z]+(-[a-z]+)*$/.test(k) && !/url\s*\(|expression|;|<\/|\/\*/i.test(v)) {
+        el.style.setProperty(k, v);
+      }
+    }
   }
 
   function applyContent(el: HTMLElement, node: CanvasNode): void {
