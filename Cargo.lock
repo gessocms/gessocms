@@ -720,7 +720,7 @@ dependencies = [
 name = "gesso-core"
 version = "0.0.1"
 dependencies = [
- "getrandom",
+ "getrandom 0.2.17",
  "serde",
  "serde_json",
  "thiserror",
