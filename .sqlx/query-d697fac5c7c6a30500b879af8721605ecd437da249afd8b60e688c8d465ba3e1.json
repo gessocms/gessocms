@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        SELECT slug AS \"slug!\"\n        FROM items\n        WHERE collection_id = ?\n          AND slug >= ?\n          AND slug < ?\n        ORDER BY slug ASC\n        LIMIT ?\n        ",
+  "describe": {
+    "columns": [
+      {
+        "name": "slug!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "slug"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "d697fac5c7c6a30500b879af8721605ecd437da249afd8b60e688c8d465ba3e1"
+}

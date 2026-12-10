@@ -1,5 +1,3 @@
-import { isRecord } from '../../state/isRecord';
-
 export type Role = 'owner' | 'editor' | 'viewer';
 export type FieldType = 'text' | 'richtext' | 'number' | 'date' | 'image' | 'ref' | 'bool';
 export type ItemStatus = 'draft' | 'published';
@@ -101,6 +99,16 @@ export function slugify(name: string): string {
     if (out.length >= 64) break;
   }
   return out.replace(/-+$/g, '');
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return !!v && typeof v === 'object' && !Array.isArray(v);
+}
+
+/** Later pages can repeat a row already inserted (create/duplicate). Keep the first. */
+export function appendById<T extends { id: string }>(rows: T[], extra: T[]): T[] {
+  const seen = new Set(rows.map((r) => r.id));
+  return [...rows, ...extra.filter((row) => !seen.has(row.id))];
 }
 
 export function isFieldType(v: unknown): v is FieldType {

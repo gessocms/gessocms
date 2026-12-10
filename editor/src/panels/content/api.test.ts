@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  appendById,
   dataValue,
   isCollection,
   isItem,
@@ -40,6 +41,14 @@ describe('content guards', () => {
     expect(itemTitle(item)).toBe('Hello');
     expect(isSimpleField('text')).toBe(true);
     expect(isSimpleField('richtext')).toBe(false);
+  });
+
+  it('merges later pages by id so Load more does not duplicate rows', () => {
+    const a = { id: '1', slug: 'a' };
+    const b = { id: '2', slug: 'b' };
+    const c = { id: '3', slug: 'c' };
+    expect(appendById([a, b], [b, c])).toEqual([a, b, c]);
+    expect(appendById([a], [a])).toEqual([a]);
   });
 
   it('reads own fields only', () => {

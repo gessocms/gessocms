@@ -14,13 +14,14 @@ use gesso_core::content::{
 use gesso_db::{collections, items, pages, sites};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::str::FromStr;
 
 const BODY_LIMIT: usize = 64 * 1024;
 const MAX_DATA_KEYS: usize = 64;
 const MAX_FIELD_KEY_LEN: usize = 64;
 const MAX_COPY_TRIES: u32 = 10_000;
+const COPY_RACE_TRIES: u32 = 20;
 const PAGE_DEFAULT: i64 = 50;
 const PAGE_MAX: i64 = 200;
 
@@ -99,6 +100,24 @@ fn copy_slug(base: &str, n: u32) -> String {
     let max = MAX_SLUG_LEN.saturating_sub(suffix.len());
     let prefix: String = base.chars().take(max).collect();
     format!("{prefix}{suffix}")
+}
+
+/// Inclusive start and exclusive end for copy slugs: `{base}-copy` .. `{base}-copz`.
+fn copy_slug_range(base: &str) -> (String, String) {
+    let start = copy_slug(base, 1);
+    let end = match start.strip_suffix("copy") {
+        Some(prefix) => format!("{prefix}copz"),
+        None => format!("{start}z"),
+    };
+    (start, end)
+}
+
+fn first_free_copy_n(base: &str, taken: &[String]) -> Option<u32> {
+    let occupied: HashSet<&str> = taken.iter().map(String::as_str).collect();
+    (1..=MAX_COPY_TRIES).find(|&n| {
+        let slug = copy_slug(base, n);
+        !occupied.contains(slug.as_str()) && validate_slug(&slug, false).is_ok()
+    })
 }
 
 fn page_limit(raw: Option<i64>) -> i64 {
@@ -523,26 +542,38 @@ async fn duplicate_item(
     let src = items::get(&state.pool, &id)
         .await?
         .ok_or(ApiError::not_found())?;
-    for n in 1..=MAX_COPY_TRIES {
+    let (lo, hi) = copy_slug_range(&src.slug);
+    let mut taken = items::list_slugs_in_range(
+        &state.pool,
+        &src.collection_id,
+        &lo,
+        &hi,
+        i64::from(MAX_COPY_TRIES),
+    )
+    .await?;
+    for _ in 0..COPY_RACE_TRIES {
+        let Some(n) = first_free_copy_n(&src.slug, &taken) else {
+            break;
+        };
         let slug = copy_slug(&src.slug, n);
-        if validate_slug(&slug, false).is_err() {
-            continue;
-        }
-        let attempt = items::create(
+        match items::create(
             &state.pool,
             Item {
                 id: new_id(),
                 collection_id: src.collection_id.clone(),
-                slug,
+                slug: slug.clone(),
                 data: src.data.clone(),
                 status: ItemStatus::Draft,
                 updated_at: 0,
             },
         )
-        .await;
-        match attempt {
+        .await
+        {
             Ok(item) => return Ok((StatusCode::CREATED, Json(item))),
-            Err(gesso_db::DbError::Conflict) => continue,
+            Err(gesso_db::DbError::Conflict) => {
+                taken.push(slug);
+                continue;
+            }
             Err(err) => return Err(err.into()),
         }
     }
@@ -1064,6 +1095,63 @@ mod tests {
             .await;
         assert_eq!(dup.status, StatusCode::CREATED);
         assert_eq!(dup.body["slug"], "zz-copy-2");
+        assert_eq!(dup.body["status"], "draft");
+    }
+
+    #[test]
+    fn first_free_copy_n_fills_gaps_and_skips_taken() {
+        assert_eq!(first_free_copy_n("zz", &[]), Some(1));
+        assert_eq!(first_free_copy_n("zz", &["zz-copy".into()]), Some(2));
+        assert_eq!(
+            first_free_copy_n("zz", &["zz-copy".into(), "zz-copy-3".into()]),
+            Some(2)
+        );
+        assert_eq!(
+            first_free_copy_n(
+                "zz",
+                &["zz-copy".into(), "zz-copy-2".into(), "zz-copy-3".into()]
+            ),
+            Some(4)
+        );
+        let (lo, hi) = copy_slug_range("zz");
+        assert_eq!(lo, "zz-copy");
+        assert_eq!(hi, "zz-copz");
+        assert!(lo.as_str() <= "zz-copy-2" && "zz-copy-2" < hi.as_str());
+        assert!("zz-coq" >= hi.as_str());
+    }
+
+    #[tokio::test]
+    async fn duplicate_picks_next_free_after_a_block_of_copies() {
+        let env = env().await;
+        let ed = env.authed(Role::Editor).await;
+        let url = format!("/api/editor/collections/{}/items", env.collection_id);
+        let zz = ed
+            .post(&url, json!({ "slug": "zz", "data": { "title": "Z" } }))
+            .await;
+        assert_eq!(zz.status, StatusCode::CREATED);
+        let id = zz.body["id"].as_str().unwrap().to_owned();
+        let mut data = Map::new();
+        data.insert("title".into(), json!("Z"));
+        for n in 1..=80 {
+            items::create(
+                &env.pool,
+                Item {
+                    id: new_id(),
+                    collection_id: env.collection_id.clone(),
+                    slug: copy_slug("zz", n),
+                    data: data.clone(),
+                    status: ItemStatus::Draft,
+                    updated_at: 0,
+                },
+            )
+            .await
+            .unwrap();
+        }
+        let dup = ed
+            .post(&format!("/api/editor/items/{id}/duplicate"), json!({}))
+            .await;
+        assert_eq!(dup.status, StatusCode::CREATED);
+        assert_eq!(dup.body["slug"], "zz-copy-81");
         assert_eq!(dup.body["status"], "draft");
     }
 

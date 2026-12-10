@@ -1,6 +1,7 @@
 import { Component } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import {
+  appendById,
   createHttpContent,
   dataValue,
   isSimpleField,
@@ -581,7 +582,7 @@ export function ContentPanel() {
               api
                 .listPages(siteId, pagesAfter)
                 .then((page) => {
-                  setPages((rows) => [...rows, ...page.pages]);
+                  setPages((rows) => appendById(rows, page.pages));
                   setPagesAfter(page.next_after);
                 }, showErr)
                 .finally(() => setBusy(false));
@@ -692,7 +693,7 @@ export function ContentPanel() {
                 api
                   .listItems(collection.id, itemsAfter)
                   .then((page) => {
-                    setItems((rows) => [...rows, ...page.items]);
+                    setItems((rows) => appendById(rows, page.items));
                     setItemsAfter(page.next_after);
                   }, showErr)
                   .finally(() => setBusy(false));
