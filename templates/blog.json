@@ -19,13 +19,13 @@
       "tree": {
         "id": "root",
         "kind": "section",
-        "style": { "padding": "48px 24px", "maxWidth": "40rem" },
+        "style": { "padding": "48px 24px", "max-width": "40rem" },
         "children": [
           {
             "id": "heading",
             "kind": "heading",
             "text": "Blog",
-            "style": { "fontSize": "2rem" }
+            "style": { "font-size": "2rem" }
           },
           {
             "id": "list",

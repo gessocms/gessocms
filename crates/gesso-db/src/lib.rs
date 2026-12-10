@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 pub mod audit;
+pub mod changes;
 pub mod collections;
 pub mod items;
 pub mod media;
@@ -92,7 +93,7 @@ pub(crate) fn parse_object(
     }
 }
 
-pub(crate) async fn begin_immediate(
+pub async fn begin_immediate(
     pool: &SqlitePool,
 ) -> Result<sqlx::Transaction<'static, sqlx::Sqlite>, DbError> {
     Ok(pool.begin_with("BEGIN IMMEDIATE").await?)

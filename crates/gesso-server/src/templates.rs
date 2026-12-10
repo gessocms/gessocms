@@ -9,8 +9,8 @@ use axum::extract::Path;
 use axum::routing::get;
 use axum::{Json, Router};
 use gesso_core::content::{
-    new_id, validate_field_key, validate_id, validate_slug, Collection, Field, FieldType, Node,
-    Page, MAX_NAME_LEN,
+    new_id, validate_field_key, validate_id, validate_slug, Change, ChangeSource, ChangeStatus,
+    Collection, Field, FieldType, Node, Page, TargetKind, MAX_NAME_LEN,
 };
 use rust_embed::Embed;
 use serde::{Deserialize, Serialize};
@@ -84,10 +84,19 @@ pub struct Instance {
     pub collections: Vec<(Collection, Vec<Field>)>,
 }
 
+/// Pages and collections written by [`apply`], plus the change-log row for undo.
+#[derive(Debug, Clone)]
+pub struct Applied {
+    pub pages: Vec<Page>,
+    pub collections: Vec<(Collection, Vec<Field>)>,
+    pub change: Change,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LoadError {
     NotFound,
     Invalid(&'static str),
+    Conflict,
 }
 
 pub fn router() -> Router<AppState> {
@@ -142,35 +151,143 @@ pub fn instantiate(id: &str, site_id: &str) -> Result<Instance, LoadError> {
 }
 
 /// Insert the template's pages and collections into an existing site.
+///
+/// Slug conflicts are detected inside one `BEGIN IMMEDIATE` transaction so a
+/// failed apply leaves nothing behind. A change-log row records the new ids
+/// so [`undo`] can delete them.
 pub async fn apply(
     pool: &sqlx::SqlitePool,
     site_id: &str,
     template_id: &str,
-) -> Result<Instance, LoadError> {
-    match gesso_db::sites::get(pool, site_id)
-        .await
-        .map_err(|_| LoadError::Invalid("site"))?
-    {
+) -> Result<Applied, LoadError> {
+    match gesso_db::sites::get(pool, site_id).await.map_err(map_db)? {
         Some(_) => {}
         None => return Err(LoadError::NotFound),
     }
     let instance = instantiate(template_id, site_id)?;
+    let mut tx = gesso_db::begin_immediate(pool).await.map_err(map_db)?;
+
+    let page_slugs = gesso_db::pages::slugs_in(&mut tx, site_id)
+        .await
+        .map_err(map_db)?;
+    let collection_slugs = gesso_db::collections::slugs_in(&mut tx, site_id)
+        .await
+        .map_err(map_db)?;
+    if instance
+        .pages
+        .iter()
+        .any(|page| page_slugs.iter().any(|s| s == &page.slug))
+        || instance
+            .collections
+            .iter()
+            .any(|(collection, _)| collection_slugs.iter().any(|s| s == &collection.slug))
+    {
+        return Err(LoadError::Conflict);
+    }
+
     for (collection, fields) in &instance.collections {
-        gesso_db::collections::create(pool, collection.clone())
+        gesso_db::collections::create_in(&mut tx, collection.clone())
             .await
-            .map_err(|_| LoadError::Invalid("collection"))?;
+            .map_err(map_db)?;
         for field in fields {
-            gesso_db::collections::create_field(pool, field.clone())
+            gesso_db::collections::create_field_in(&mut tx, field.clone())
                 .await
-                .map_err(|_| LoadError::Invalid("field"))?;
+                .map_err(map_db)?;
         }
     }
     for page in &instance.pages {
-        gesso_db::pages::create(pool, page.clone())
+        gesso_db::pages::create_in(&mut tx, page.clone())
             .await
-            .map_err(|_| LoadError::Invalid("page"))?;
+            .map_err(map_db)?;
     }
-    Ok(instance)
+
+    let page_ids: Vec<String> = instance.pages.iter().map(|p| p.id.clone()).collect();
+    let collection_ids: Vec<String> = instance
+        .collections
+        .iter()
+        .map(|(c, _)| c.id.clone())
+        .collect();
+    let change = gesso_db::changes::create_in(
+        &mut tx,
+        Change {
+            id: new_id(),
+            site_id: site_id.into(),
+            target_kind: TargetKind::Page,
+            target_id: page_ids
+                .first()
+                .cloned()
+                .ok_or(LoadError::Invalid("pages"))?,
+            patch: serde_json::json!({
+                "template": template_id,
+                "pages": page_ids,
+                "collections": collection_ids,
+            }),
+            source: ChangeSource::User,
+            status: ChangeStatus::Kept,
+            created_at: 0,
+        },
+    )
+    .await
+    .map_err(map_db)?;
+    tx.commit().await.map_err(|e| map_db(e.into()))?;
+    Ok(Applied {
+        pages: instance.pages,
+        collections: instance.collections,
+        change,
+    })
+}
+
+/// Delete the pages and collections recorded by [`apply`] and mark the change undone.
+pub async fn undo(pool: &sqlx::SqlitePool, change_id: &str) -> Result<(), LoadError> {
+    let change = gesso_db::changes::get(pool, change_id)
+        .await
+        .map_err(map_db)?
+        .ok_or(LoadError::NotFound)?;
+    if change.status == ChangeStatus::Undone {
+        return Err(LoadError::Invalid("undone"));
+    }
+    let page_ids = patch_ids(&change.patch, "pages")?;
+    let collection_ids = patch_ids(&change.patch, "collections")?;
+    let mut tx = gesso_db::begin_immediate(pool).await.map_err(map_db)?;
+    for id in &collection_ids {
+        match gesso_db::collections::delete_in(&mut tx, id).await {
+            Ok(()) | Err(gesso_db::DbError::NotFound) => {}
+            Err(err) => return Err(map_db(err)),
+        }
+    }
+    for id in &page_ids {
+        match gesso_db::pages::delete_in(&mut tx, id).await {
+            Ok(()) | Err(gesso_db::DbError::NotFound) => {}
+            Err(err) => return Err(map_db(err)),
+        }
+    }
+    gesso_db::changes::set_status_in(&mut tx, change_id, ChangeStatus::Undone)
+        .await
+        .map_err(map_db)?;
+    tx.commit().await.map_err(|e| map_db(e.into()))?;
+    Ok(())
+}
+
+fn map_db(err: gesso_db::DbError) -> LoadError {
+    match err {
+        gesso_db::DbError::Conflict => LoadError::Conflict,
+        gesso_db::DbError::NotFound => LoadError::NotFound,
+        _ => LoadError::Invalid("db"),
+    }
+}
+
+fn patch_ids(patch: &Value, key: &str) -> Result<Vec<String>, LoadError> {
+    patch
+        .get(key)
+        .and_then(Value::as_array)
+        .ok_or(LoadError::Invalid("patch"))?
+        .iter()
+        .map(|v| {
+            v.as_str()
+                .map(str::to_owned)
+                .ok_or(LoadError::Invalid("patch"))
+        })
+        .collect()
 }
 
 fn parse(bytes: &[u8], file_id: &str) -> Result<Template, LoadError> {
@@ -248,6 +365,12 @@ fn check_tree(
     }
     if !KINDS.contains(&node.kind.as_str()) {
         return Err(LoadError::Invalid("kind"));
+    }
+    for key in node.style.keys() {
+        match gesso_core::css::normalize_prop(key) {
+            Some(norm) if norm == *key => {}
+            _ => return Err(LoadError::Invalid("style")),
+        }
     }
     for child in &node.children {
         check_tree(child, seen, depth + 1, nodes)?;
@@ -354,6 +477,47 @@ mod tests {
     use gesso_core::content::Site;
     use tower::ServiceExt;
 
+    fn assert_style_keys(node: &Node) {
+        for (key, _) in &node.style {
+            let norm = gesso_core::css::normalize_prop(key)
+                .unwrap_or_else(|| panic!("style key {key} is not a CSS property"));
+            assert_eq!(norm, *key, "style key {key} must already be kebab-case");
+            assert!(
+                gesso_core::css::CSS_PROPS
+                    .binary_search(&key.as_str())
+                    .is_ok(),
+                "style key {key} is not in CSS_PROPS"
+            );
+        }
+        for child in &node.children {
+            assert_style_keys(child);
+        }
+    }
+
+    async fn seed_site(pool: &sqlx::SqlitePool) -> Site {
+        gesso_db::sites::create(
+            pool,
+            Site {
+                id: new_id(),
+                name: "Acme".into(),
+                domain: "acme.test".into(),
+                settings: Map::new(),
+                created_at: 0,
+            },
+        )
+        .await
+        .unwrap()
+    }
+
+    #[test]
+    fn shipped_templates_use_allowlisted_css_keys() {
+        for template in list().unwrap() {
+            for page in &template.pages {
+                assert_style_keys(&page.tree);
+            }
+        }
+    }
+
     #[test]
     fn shipped_templates_parse_and_instantiate() {
         let all = list().unwrap();
@@ -408,18 +572,7 @@ mod tests {
     #[tokio::test]
     async fn apply_writes_pages_and_collections() {
         let pool = crate::http::test_pool().await;
-        let site = gesso_db::sites::create(
-            &pool,
-            Site {
-                id: new_id(),
-                name: "Acme".into(),
-                domain: "acme.test".into(),
-                settings: Map::new(),
-                created_at: 0,
-            },
-        )
-        .await
-        .unwrap();
+        let site = seed_site(&pool).await;
         let inst = apply(&pool, &site.id, "blog").await.unwrap();
         assert_eq!(
             gesso_db::pages::list(&pool, &site.id).await.unwrap().len(),
@@ -433,6 +586,77 @@ mod tests {
             1
         );
         assert_eq!(inst.pages[0].title, "Home");
+        assert_eq!(inst.change.status, ChangeStatus::Kept);
+        assert_eq!(inst.change.target_id, inst.pages[0].id);
+    }
+
+    #[tokio::test]
+    async fn apply_conflict_leaves_nothing_written() {
+        let pool = crate::http::test_pool().await;
+        let site = seed_site(&pool).await;
+        let home = gesso_db::pages::create(
+            &pool,
+            Page {
+                id: new_id(),
+                site_id: site.id.clone(),
+                slug: String::new(),
+                title: "Home".into(),
+                tree: Node {
+                    id: new_id(),
+                    kind: "section".into(),
+                    style: Map::new(),
+                    text: None,
+                    binding: None,
+                    children: Vec::new(),
+                },
+                seo: Map::new(),
+                updated_at: 0,
+            },
+        )
+        .await
+        .unwrap();
+        let err = apply(&pool, &site.id, "blog").await.unwrap_err();
+        assert_eq!(err, LoadError::Conflict);
+        let pages = gesso_db::pages::list(&pool, &site.id).await.unwrap();
+        assert_eq!(pages.len(), 1);
+        assert_eq!(pages[0].id, home.id);
+        assert!(gesso_db::collections::list(&pool, &site.id)
+            .await
+            .unwrap()
+            .is_empty());
+        assert!(apply(&pool, &site.id, "blog")
+            .await
+            .is_err_and(|e| e == LoadError::Conflict));
+        assert!(gesso_db::collections::list(&pool, &site.id)
+            .await
+            .unwrap()
+            .is_empty());
+    }
+
+    #[tokio::test]
+    async fn undo_removes_applied_pages_and_collections() {
+        let pool = crate::http::test_pool().await;
+        let site = seed_site(&pool).await;
+        let inst = apply(&pool, &site.id, "blog").await.unwrap();
+        undo(&pool, &inst.change.id).await.unwrap();
+        assert!(gesso_db::pages::list(&pool, &site.id)
+            .await
+            .unwrap()
+            .is_empty());
+        assert!(gesso_db::collections::list(&pool, &site.id)
+            .await
+            .unwrap()
+            .is_empty());
+        let change = gesso_db::changes::get(&pool, &inst.change.id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(change.status, ChangeStatus::Undone);
+        apply(&pool, &site.id, "blog").await.unwrap();
+        assert_eq!(
+            gesso_db::pages::list(&pool, &site.id).await.unwrap().len(),
+            1
+        );
     }
 
     #[tokio::test]

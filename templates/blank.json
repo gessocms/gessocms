@@ -15,7 +15,7 @@
             "id": "heading",
             "kind": "heading",
             "text": "Home",
-            "style": { "fontSize": "2rem" }
+            "style": { "font-size": "2rem" }
           }
         ]
       }

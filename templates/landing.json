@@ -11,20 +11,20 @@
         "kind": "section",
         "style": {
           "padding": "80px 24px",
-          "maxWidth": "40rem"
+          "max-width": "40rem"
         },
         "children": [
           {
             "id": "hero",
             "kind": "heading",
             "text": "Hello",
-            "style": { "fontSize": "2.5rem" }
+            "style": { "font-size": "2.5rem" }
           },
           {
             "id": "intro",
             "kind": "text",
             "text": "A short page you can change.",
-            "style": { "fontSize": "1.125rem" }
+            "style": { "font-size": "1.125rem" }
           },
           {
             "id": "cta",

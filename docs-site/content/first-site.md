@@ -8,6 +8,7 @@ description = "Run gesso, create the owner passkey, and open the editor."
 From a clone of the repo:
 
 ```sh
+(cd editor && npm ci && npm run build)
 cargo run -p gesso-server
 ```
 

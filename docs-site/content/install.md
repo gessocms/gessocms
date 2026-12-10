@@ -12,6 +12,7 @@ You need Rust (see `rust-toolchain.toml`, currently 1.100.1) and, for the editor
 ```sh
 git clone https://github.com/gessocms/gessocms
 cd gessocms
+(cd editor && npm ci && npm run build)
 cargo build --release --locked -p gesso-server
 ./target/release/gesso
 ```
