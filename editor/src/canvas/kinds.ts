@@ -18,8 +18,24 @@ export const NODE_KINDS: readonly CanvasKind[] = Object.values(CANVAS);
 
 export type NodeKind = Node['kind'];
 
-export function isContainerKind(kind: string): boolean {
-  return kind === 'page' || kind === 'section' || kind === 'container' || kind === 'collection-list';
+const CONTAINER = {
+  page: true,
+  section: true,
+  container: true,
+  'collection-list': true,
+  heading: false,
+  text: false,
+  image: false,
+  button: false,
+  link: false,
+} as const satisfies Record<NodeKind, boolean>;
+
+export function isNodeKind(kind: string): kind is NodeKind {
+  return Object.hasOwn(CONTAINER, kind);
+}
+
+export function isContainerKind(kind: NodeKind): boolean {
+  return CONTAINER[kind];
 }
 
 export function kindLabel(kind: string): string {

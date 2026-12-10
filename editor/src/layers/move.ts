@@ -1,4 +1,4 @@
-import { isContainerKind } from '../canvas/kinds';
+import { isContainerKind, isNodeKind } from '../canvas/kinds';
 import type { Node, NodeId, Op } from '../state';
 
 export type DropWhere = 'before' | 'after' | 'inside';
@@ -51,7 +51,7 @@ export function siblingMoveOp(root: Node, id: NodeId, dir: 'up' | 'down'): Op | 
 export function dropWhere(kind: string, yInRow: number, height: number): DropWhere {
   const h = height > 0 ? height : 1;
   const t = yInRow / h;
-  if (isContainerKind(kind)) {
+  if (isNodeKind(kind) && isContainerKind(kind)) {
     if (t < 0.25) return 'before';
     if (t > 0.75) return 'after';
     return 'inside';

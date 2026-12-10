@@ -11,7 +11,7 @@ export type Node =
   | NodeBase<'page', {}>
   | NodeBase<'section', { padding: number }>
   | NodeBase<'container', { padding?: number; gap?: number }>
-  | NodeBase<'heading', { text: string; level: 1 | 2 | 3 | 4 | 5 | 6 }>
+  | NodeBase<'heading', { text: string; level: 1 | 2 | 3 }>
   | NodeBase<'text', { text: string }>
   | NodeBase<'image', { src?: string; alt?: string }>
   | NodeBase<'button', { label: string; href: string }>

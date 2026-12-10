@@ -21,6 +21,11 @@ describe('extraText', () => {
     const text = 'a'.repeat(120);
     expect(extraText({ id: 'n', kind: 'text', props: { text }, children: [] })).toBe('a'.repeat(80));
   });
+
+  it('ignores inherited props', () => {
+    const props = Object.assign(Object.create({ text: 'inherited' }), { level: 1 as const });
+    expect(extraText({ id: 'n', kind: 'heading', props, children: [] })).toBe('');
+  });
 });
 
 describe('nodeLabel', () => {

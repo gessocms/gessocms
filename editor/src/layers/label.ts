@@ -1,6 +1,11 @@
 import { kindLabel } from '../canvas/kinds';
 import type { Node } from '../state';
 
+function ownString(props: object, key: string): string | undefined {
+  const v: unknown = Object.getOwnPropertyDescriptor(props, key)?.value;
+  return typeof v === 'string' ? v : undefined;
+}
+
 function clip(v: string | undefined): string {
   const t = v?.trim();
   return t ? t.slice(0, 80) : '';
@@ -11,13 +16,21 @@ export function extraText(node: Node): string {
     case 'heading':
     case 'text':
     case 'link':
-      return clip(node.props.text);
+      return clip(ownString(node.props, 'text'));
     case 'button':
-      return clip(node.props.label);
+      return clip(ownString(node.props, 'label'));
     case 'image':
-      return clip(node.props.alt);
-    default:
+      return clip(ownString(node.props, 'alt'));
+    case 'page':
+    case 'section':
+    case 'container':
+    case 'collection-list':
       return '';
+    default: {
+      const unhandled: never = node;
+      void unhandled;
+      return '';
+    }
   }
 }
 
