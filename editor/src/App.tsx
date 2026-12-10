@@ -1,37 +1,16 @@
-import { useState } from 'preact/hooks';
+import { useEffect } from 'preact/hooks';
+import { createClient } from './api';
+import { Shell } from './shell';
+import { store } from './state';
 
-type Tab = 'design' | 'content' | 'ai';
-const TABS: { id: Tab; label: string }[] = [
-  { id: 'design', label: 'Design' },
-  { id: 'content', label: 'Content' },
-  { id: 'ai', label: 'AI' },
-];
-
-// Shell only: top bar, layers, canvas, right panel with three tabs.
-// Each region is owned by its own issue; see docs/ROADMAP.md.
 export function App() {
-  const [tab, setTab] = useState<Tab>('design');
-  return (
-    <div class="shell">
-      <header class="topbar">
-        <span class="wordmark">gesso<i /></span>
-      </header>
-      <aside class="layers" aria-label="Layers" />
-      <main class="canvas" aria-label="Canvas" />
-      <aside class="panel" aria-label="Inspector">
-        <div role="tablist" class="tabs">
-          {TABS.map((t) => (
-            <button
-              role="tab"
-              aria-selected={tab === t.id}
-              onClick={() => setTab(t.id)}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-        <section role="tabpanel" aria-label={tab} />
-      </aside>
-    </div>
-  );
+  useEffect(() => {
+    const api = createClient();
+    api
+      .listPages()
+      .then((pages) => (pages[0] ? api.getPage(pages[0].id) : null))
+      .then((page) => page && store.load(page))
+      .catch((err) => console.error('failed to load page', err));
+  }, []);
+  return <Shell />;
 }
