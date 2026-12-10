@@ -89,6 +89,12 @@ describe('applyPatch', () => {
     expect(subtreeIds(root)).toEqual(['root', 'hero', 'hero-title', 'hero-sub', 'hero-cta', 'footer', 'footer-text']);
   });
 
+  it('rejects an inserted node with extra keys', () => {
+    const root = fresh().root;
+    const extra = { id: 'n1', kind: 'text' as const, props: { text: '' }, children: [] as Node[], evil: 'x'.repeat(1000) };
+    expect(() => applyPatch(root, [{ op: 'insert', parent: 'root', index: 0, node: extra as Node }])).toThrow();
+  });
+
   it('removes a subtree but not the root', () => {
     const root = fresh().root;
     const next = applyPatch(root, [{ op: 'remove', id: 'hero' }]);
