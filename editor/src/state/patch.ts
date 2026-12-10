@@ -9,6 +9,10 @@ export function findNode(root: Node, id: NodeId): Node | undefined {
   return undefined;
 }
 
+export function subtreeIds(node: Node): NodeId[] {
+  return [node.id, ...node.children.flatMap(subtreeIds)];
+}
+
 function findParent(root: Node, id: NodeId): Node | undefined {
   for (const c of root.children) {
     if (c.id === id) return root;
@@ -38,7 +42,10 @@ function insertAt(list: Node[], index: number, node: Node): Node[] {
 function applyOp(root: Node, op: Op): Node {
   switch (op.op) {
     case 'insert': {
-      if (findNode(root, op.node.id)) throw new Error(`node ${op.node.id} already exists`);
+      const ids = subtreeIds(op.node);
+      if (new Set(ids).size !== ids.length || ids.some((id) => findNode(root, id))) {
+        throw new Error(`node ${op.node.id} has duplicate ids`);
+      }
       if (!findNode(root, op.parent)) throw new Error(`parent ${op.parent} not found`);
       return update(root, op.parent, (p) => ({ ...p, children: insertAt(p.children, op.index, op.node) }));
     }
@@ -60,7 +67,7 @@ function applyOp(root: Node, op: Op): Node {
     }
     case 'set': {
       if (!findNode(root, op.id)) throw new Error(`node ${op.id} not found`);
-      return update(root, op.id, (n) => ({ ...n, props: { ...n.props, [op.prop]: op.value } }));
+      return update(root, op.id, (n) => ({ ...n, props: { ...n.props, [op.prop]: op.value } }) as Node);
     }
   }
 }

@@ -1,4 +1,3 @@
-// Placeholder for the AI tab (owned by a later issue). Sending is disabled for now.
 export function AiPanel() {
   return (
     <form class="ai-form" onSubmit={(e) => e.preventDefault()}>

@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fixturePage } from '../api/fixtures';
-import { applyPatch, findNode } from './patch';
+import { applyPatch, findNode, subtreeIds } from './patch';
 import { createStore } from './store';
+import type { Node } from './types';
 
 const fresh = () => structuredClone(fixturePage);
 const ids = (n: { children: { id: string }[] }) => n.children.map((c) => c.id);
@@ -20,7 +21,7 @@ describe('store', () => {
     const fn = vi.fn();
     s.subscribe(fn);
     s.apply([{ op: 'set', id: 'hero-title', prop: 'text', value: 'Hi' }]);
-    expect(findNode(s.getState().page!.root, 'hero-title')?.props.text).toBe('Hi');
+    expect(findNode(s.getState().page!.root, 'hero-title')?.props).toMatchObject({ text: 'Hi' });
     expect(fn).toHaveBeenCalledTimes(1);
   });
 
@@ -52,7 +53,7 @@ describe('applyPatch', () => {
 
   it('inserts at an index, clamping out of range', () => {
     const root = fresh().root;
-    const node = { id: 'n1', kind: 'text', props: {}, children: [] };
+    const node: Node = { id: 'n1', kind: 'text', props: { text: '' }, children: [] };
     expect(ids(findNode(applyPatch(root, [{ op: 'insert', parent: 'hero', index: 1, node }]), 'hero')!)).toEqual([
       'hero-title', 'n1', 'hero-sub', 'hero-cta',
     ]);
@@ -61,9 +62,31 @@ describe('applyPatch', () => {
 
   it('rejects duplicate ids and unknown parents', () => {
     const root = fresh().root;
-    const dup = { id: 'hero', kind: 'x', props: {}, children: [] };
+    const dup: Node = { id: 'hero', kind: 'text', props: { text: '' }, children: [] };
     expect(() => applyPatch(root, [{ op: 'insert', parent: 'root', index: 0, node: dup }])).toThrow();
     expect(() => applyPatch(root, [{ op: 'insert', parent: 'zz', index: 0, node: { ...dup, id: 'q' } }])).toThrow();
+  });
+
+  it('rejects duplicate ids in an inserted subtree', () => {
+    const root = fresh().root;
+    const childExists: Node = {
+      id: 'wrap',
+      kind: 'section',
+      props: { padding: 0 },
+      children: [{ id: 'hero', kind: 'text', props: { text: 'x' }, children: [] }],
+    };
+    expect(() => applyPatch(root, [{ op: 'insert', parent: 'root', index: 0, node: childExists }])).toThrow();
+    const innerDup: Node = {
+      id: 'wrap',
+      kind: 'section',
+      props: { padding: 0 },
+      children: [
+        { id: 'a', kind: 'text', props: { text: 'x' }, children: [] },
+        { id: 'a', kind: 'text', props: { text: 'y' }, children: [] },
+      ],
+    };
+    expect(() => applyPatch(root, [{ op: 'insert', parent: 'root', index: 0, node: innerDup }])).toThrow();
+    expect(subtreeIds(root)).toEqual(['root', 'hero', 'hero-title', 'hero-sub', 'hero-cta', 'footer', 'footer-text']);
   });
 
   it('removes a subtree but not the root', () => {

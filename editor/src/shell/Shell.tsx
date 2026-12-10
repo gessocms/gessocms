@@ -7,7 +7,7 @@ import { useDoc } from '../state';
 import { Tabs } from './Tabs';
 import { TopBar } from './TopBar';
 
-export function Shell() {
+export function Shell({ error }: { error: string | null }) {
   const { page } = useDoc();
   return (
     <div class="shell">
@@ -16,7 +16,7 @@ export function Shell() {
         <LayersPanel />
       </aside>
       <main class="canvas" aria-label="Canvas">
-        <Canvas />
+        {error ? <p class="load-error" role="alert">{error}</p> : <Canvas />}
       </main>
       <aside class="panel" aria-label="Inspector">
         <Tabs panels={{ design: <DesignPanel />, content: <ContentPanel />, ai: <AiPanel /> }} />
