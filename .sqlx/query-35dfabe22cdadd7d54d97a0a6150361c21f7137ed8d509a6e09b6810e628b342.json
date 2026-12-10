@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        INSERT INTO collections (id, site_id, name, slug)\n        VALUES (?, ?, ?, ?)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "35dfabe22cdadd7d54d97a0a6150361c21f7137ed8d509a6e09b6810e628b342"
+}

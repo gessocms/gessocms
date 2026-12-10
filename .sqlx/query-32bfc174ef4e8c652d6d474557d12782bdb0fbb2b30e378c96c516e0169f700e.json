@@ -1,0 +1,20 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT data_json AS \"data_json!\" FROM items WHERE collection_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "data_json!",
+        "ordinal": 0,
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "32bfc174ef4e8c652d6d474557d12782bdb0fbb2b30e378c96c516e0169f700e"
+}

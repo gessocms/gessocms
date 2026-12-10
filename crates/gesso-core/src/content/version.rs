@@ -1,0 +1,185 @@
+use super::id::validate_id;
+use super::ValidationError;
+use serde::{Deserialize, Serialize};
+
+/// Snapshot of a page tree or item, for restore.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Version {
+    pub id: String,
+    pub site_id: String,
+    pub target_kind: TargetKind,
+    pub target_id: String,
+    pub snapshot: serde_json::Value,
+    pub author_id: Option<String>,
+    pub created_at: i64,
+}
+
+impl Version {
+    pub fn validate(&self) -> Result<(), ValidationError> {
+        validate_id(&self.id)?;
+        validate_id(&self.site_id)?;
+        validate_id(&self.target_id)?;
+        if let Some(author) = &self.author_id {
+            validate_id(author)?;
+        }
+        Ok(())
+    }
+}
+
+/// History row without the snapshot payload.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VersionSummary {
+    pub id: String,
+    pub site_id: String,
+    pub target_kind: TargetKind,
+    pub target_id: String,
+    pub author_id: Option<String>,
+    pub created_at: i64,
+}
+
+/// A patch on a page or item. Inverse is applied on undo. Format lands in a later issue.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Change {
+    pub id: String,
+    pub site_id: String,
+    pub target_kind: TargetKind,
+    pub target_id: String,
+    pub patch: serde_json::Value,
+    pub source: ChangeSource,
+    pub status: ChangeStatus,
+    pub created_at: i64,
+}
+
+impl Change {
+    pub fn validate(&self) -> Result<(), ValidationError> {
+        validate_id(&self.id)?;
+        validate_id(&self.site_id)?;
+        validate_id(&self.target_id)?;
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TargetKind {
+    Page,
+    Item,
+}
+
+impl TargetKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Page => "page",
+            Self::Item => "item",
+        }
+    }
+}
+
+impl std::str::FromStr for TargetKind {
+    type Err = ValidationError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "page" => Ok(Self::Page),
+            "item" => Ok(Self::Item),
+            _ => Err(ValidationError::InvalidTargetKind(s.into())),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ChangeSource {
+    User,
+    Ai,
+}
+
+impl ChangeSource {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::User => "user",
+            Self::Ai => "ai",
+        }
+    }
+}
+
+impl std::str::FromStr for ChangeSource {
+    type Err = ValidationError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "user" => Ok(Self::User),
+            "ai" => Ok(Self::Ai),
+            _ => Err(ValidationError::InvalidChangeSource(s.into())),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ChangeStatus {
+    Proposed,
+    Kept,
+    Undone,
+}
+
+impl ChangeStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Proposed => "proposed",
+            Self::Kept => "kept",
+            Self::Undone => "undone",
+        }
+    }
+}
+
+impl std::str::FromStr for ChangeStatus {
+    type Err = ValidationError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "proposed" => Ok(Self::Proposed),
+            "kept" => Ok(Self::Kept),
+            "undone" => Ok(Self::Undone),
+            _ => Err(ValidationError::InvalidChangeStatus(s.into())),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::content::new_id;
+
+    #[test]
+    fn version_and_change_round_trip() {
+        let version = Version {
+            id: new_id(),
+            site_id: new_id(),
+            target_kind: TargetKind::Page,
+            target_id: new_id(),
+            snapshot: serde_json::json!({"kind": "root"}),
+            author_id: None,
+            created_at: 1,
+        };
+        version.validate().unwrap();
+        let json = serde_json::to_string(&version).unwrap();
+        let back: Version = serde_json::from_str(&json).unwrap();
+        assert_eq!(version, back);
+
+        let change = Change {
+            id: new_id(),
+            site_id: version.site_id.clone(),
+            target_kind: TargetKind::Item,
+            target_id: new_id(),
+            patch: serde_json::json!({"op": "set"}),
+            source: ChangeSource::Ai,
+            status: ChangeStatus::Proposed,
+            created_at: 2,
+        };
+        change.validate().unwrap();
+        let json = serde_json::to_string(&change).unwrap();
+        let back: Change = serde_json::from_str(&json).unwrap();
+        assert_eq!(change, back);
+    }
+}

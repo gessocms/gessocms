@@ -1,3 +1,4 @@
+import { hasValidProps, isNode } from './guards';
 import type { Node, NodeId, Op, Patch } from './types';
 
 export function findNode(root: Node, id: NodeId): Node | undefined {
@@ -7,6 +8,10 @@ export function findNode(root: Node, id: NodeId): Node | undefined {
     if (f) return f;
   }
   return undefined;
+}
+
+export function subtreeIds(node: Node): NodeId[] {
+  return [node.id, ...node.children.flatMap(subtreeIds)];
 }
 
 function findParent(root: Node, id: NodeId): Node | undefined {
@@ -31,14 +36,18 @@ function update(root: Node, id: NodeId, fn: (n: Node) => Node): Node {
 }
 
 function insertAt(list: Node[], index: number, node: Node): Node[] {
-  const i = Math.max(0, Math.min(index, list.length));
-  return [...list.slice(0, i), node, ...list.slice(i)];
+  if (!Number.isInteger(index) || index < 0 || index > list.length) throw new Error(`index ${index} out of range`);
+  return [...list.slice(0, index), node, ...list.slice(index)];
 }
 
 function applyOp(root: Node, op: Op): Node {
   switch (op.op) {
     case 'insert': {
-      if (findNode(root, op.node.id)) throw new Error(`node ${op.node.id} already exists`);
+      if (!isNode(op.node)) throw new Error('invalid node');
+      const ids = subtreeIds(op.node);
+      if (new Set(ids).size !== ids.length || ids.some((id) => findNode(root, id))) {
+        throw new Error(`node ${op.node.id} has duplicate ids`);
+      }
       if (!findNode(root, op.parent)) throw new Error(`parent ${op.parent} not found`);
       return update(root, op.parent, (p) => ({ ...p, children: insertAt(p.children, op.index, op.node) }));
     }
@@ -60,7 +69,11 @@ function applyOp(root: Node, op: Op): Node {
     }
     case 'set': {
       if (!findNode(root, op.id)) throw new Error(`node ${op.id} not found`);
-      return update(root, op.id, (n) => ({ ...n, props: { ...n.props, [op.prop]: op.value } }));
+      return update(root, op.id, (n) => {
+        const next = { ...n, props: { ...n.props, [op.prop]: op.value } };
+        if (!hasValidProps(next)) throw new Error(`invalid ${op.prop} for ${n.kind}`);
+        return next;
+      });
     }
   }
 }

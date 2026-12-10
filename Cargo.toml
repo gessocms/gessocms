@@ -1,6 +1,11 @@
 [workspace]
 resolver = "2"
-members = ["crates/gesso-core", "crates/gesso-db", "crates/gesso-server"]
+members = [
+    "crates/gesso-core",
+    "crates/gesso-db",
+    "crates/gesso-render",
+    "crates/gesso-server",
+]
 
 [workspace.package]
 version = "0.0.1"
@@ -40,6 +45,8 @@ flate2 = "1"
 brotli = "9"
 rust-embed = { version = "8", features = ["interpolate-folder-path"] }
 getrandom = "0.4"
+criterion = { version = "0.5", default-features = false, features = ["cargo_bench_support"] }
+tempfile = "3"
 
 [profile.release]
 lto = "thin"

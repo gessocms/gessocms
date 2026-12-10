@@ -1,0 +1,291 @@
+//! Page aggregate. The layout tree is stored as JSON.
+
+use crate::{clamp_limit, now_ms, parse_object, DbError};
+use gesso_core::content::{Page, PageSummary};
+use sqlx::SqlitePool;
+
+struct PageRow {
+    id: String,
+    site_id: String,
+    slug: String,
+    title: String,
+    tree_json: String,
+    seo_json: String,
+    updated_at: i64,
+}
+
+fn to_page(row: PageRow) -> Result<Page, DbError> {
+    Ok(Page {
+        id: row.id,
+        site_id: row.site_id,
+        slug: row.slug,
+        title: row.title,
+        tree: serde_json::from_str(&row.tree_json)?,
+        seo: parse_object(&row.seo_json, "seo_json")?,
+        updated_at: row.updated_at,
+    })
+}
+
+pub async fn create(pool: &SqlitePool, mut page: Page) -> Result<Page, DbError> {
+    page.validate()?;
+    if page.updated_at == 0 {
+        page.updated_at = now_ms();
+    }
+    let tree_json = serde_json::to_string(&page.tree)?;
+    let seo_json = serde_json::to_string(&page.seo)?;
+    sqlx::query!(
+        r#"
+        INSERT INTO pages (id, site_id, slug, title, tree_json, seo_json, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        "#,
+        page.id,
+        page.site_id,
+        page.slug,
+        page.title,
+        tree_json,
+        seo_json,
+        page.updated_at
+    )
+    .execute(pool)
+    .await?;
+    Ok(page)
+}
+
+pub async fn get(pool: &SqlitePool, id: &str) -> Result<Option<Page>, DbError> {
+    let row = sqlx::query_as!(
+        PageRow,
+        r#"
+        SELECT id AS "id!", site_id AS "site_id!", slug AS "slug!", title AS "title!",
+               tree_json AS "tree_json!", seo_json AS "seo_json!", updated_at AS "updated_at!"
+        FROM pages
+        WHERE id = ?
+        "#,
+        id
+    )
+    .fetch_optional(pool)
+    .await?;
+    row.map(to_page).transpose()
+}
+
+pub async fn list(pool: &SqlitePool, site_id: &str) -> Result<Vec<Page>, DbError> {
+    let rows = sqlx::query_as!(
+        PageRow,
+        r#"
+        SELECT id AS "id!", site_id AS "site_id!", slug AS "slug!", title AS "title!",
+               tree_json AS "tree_json!", seo_json AS "seo_json!", updated_at AS "updated_at!"
+        FROM pages
+        WHERE site_id = ?
+        ORDER BY slug ASC, id ASC
+        "#,
+        site_id
+    )
+    .fetch_all(pool)
+    .await?;
+    rows.into_iter().map(to_page).collect()
+}
+
+pub async fn list_summaries(
+    pool: &SqlitePool,
+    site_id: &str,
+    limit: i64,
+    offset: i64,
+) -> Result<Vec<PageSummary>, DbError> {
+    let limit = clamp_limit(limit);
+    let offset = offset.max(0);
+    let rows = sqlx::query_as!(
+        PageSummary,
+        r#"
+        SELECT id AS "id!", site_id AS "site_id!", slug AS "slug!", title AS "title!",
+               updated_at AS "updated_at!"
+        FROM pages
+        WHERE site_id = ?
+        ORDER BY slug ASC, id ASC
+        LIMIT ? OFFSET ?
+        "#,
+        site_id,
+        limit,
+        offset
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows)
+}
+
+pub async fn update(pool: &SqlitePool, page: &Page) -> Result<Page, DbError> {
+    page.validate()?;
+    let updated_at = now_ms();
+    let tree_json = serde_json::to_string(&page.tree)?;
+    let seo_json = serde_json::to_string(&page.seo)?;
+    let row = sqlx::query_as!(
+        PageRow,
+        r#"
+        UPDATE pages
+        SET slug = ?, title = ?, tree_json = ?, seo_json = ?, updated_at = ?
+        WHERE id = ?
+        RETURNING id AS "id!", site_id AS "site_id!", slug AS "slug!", title AS "title!",
+                  tree_json AS "tree_json!", seo_json AS "seo_json!", updated_at AS "updated_at!"
+        "#,
+        page.slug,
+        page.title,
+        tree_json,
+        seo_json,
+        updated_at,
+        page.id
+    )
+    .fetch_optional(pool)
+    .await?;
+    to_page(row.ok_or(DbError::NotFound)?)
+}
+
+pub async fn delete(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
+    let res = sqlx::query!("DELETE FROM pages WHERE id = ?", id)
+        .execute(pool)
+        .await?;
+    if res.rows_affected() == 0 {
+        Err(DbError::NotFound)
+    } else {
+        Ok(())
+    }
+}
+
+/// Shared by tests in other repository modules.
+#[cfg(test)]
+pub(crate) fn sample_tree() -> gesso_core::content::Node {
+    use gesso_core::content::{new_id, Node};
+    use serde_json::{json, Map};
+    let mut style = Map::new();
+    style.insert("padding".into(), json!("16px"));
+    Node {
+        id: new_id(),
+        kind: "root".into(),
+        style,
+        text: None,
+        binding: None,
+        children: vec![Node {
+            id: new_id(),
+            kind: "heading".into(),
+            style: Map::new(),
+            text: Some("Hello".into()),
+            binding: None,
+            children: vec![],
+        }],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sites;
+    use crate::test_pool;
+    use gesso_core::content::{new_id, Node, Site};
+    use serde_json::Map;
+
+    async fn seed_site(pool: &SqlitePool) -> Site {
+        sites::create(
+            pool,
+            Site {
+                id: new_id(),
+                name: "Acme".into(),
+                domain: "acme.test".into(),
+                settings: Map::new(),
+                created_at: 0,
+            },
+        )
+        .await
+        .unwrap()
+    }
+
+    fn sample_page(site_id: String, slug: &str, tree: Node) -> Page {
+        Page {
+            id: new_id(),
+            site_id,
+            slug: slug.into(),
+            title: "Home".into(),
+            tree,
+            seo: Map::new(),
+            updated_at: 0,
+        }
+    }
+
+    #[tokio::test]
+    async fn page_crud_and_tree_round_trip() {
+        let pool = test_pool().await;
+        let site = seed_site(&pool).await;
+        let tree = sample_tree();
+        let created = create(&pool, sample_page(site.id.clone(), "", tree.clone()))
+            .await
+            .unwrap();
+        let got = get(&pool, &created.id).await.unwrap().unwrap();
+        assert_eq!(got.tree, tree);
+        assert_eq!(got.slug, "");
+        assert_eq!(got.title, "Home");
+
+        let mut updated = got.clone();
+        updated.title = "Welcome".into();
+        updated.slug = "home".into();
+        updated.tree.children[0].text = Some("Hi".into());
+        let saved = update(&pool, &updated).await.unwrap();
+        assert_eq!(saved.title, "Welcome");
+        assert_eq!(saved.tree.children[0].text.as_deref(), Some("Hi"));
+        assert!(saved.updated_at >= created.updated_at);
+
+        assert_eq!(list(&pool, &site.id).await.unwrap().len(), 1);
+        assert_eq!(
+            list_summaries(&pool, &site.id, 50, 0).await.unwrap().len(),
+            1
+        );
+        delete(&pool, &created.id).await.unwrap();
+        assert!(get(&pool, &created.id).await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn page_rejects_bad_slug_and_duplicate_node_ids() {
+        let pool = test_pool().await;
+        let site = seed_site(&pool).await;
+        let mut page = sample_page(site.id.clone(), "Nope", sample_tree());
+        assert!(create(&pool, page.clone()).await.is_err());
+
+        let dup = new_id();
+        page.slug = "ok".into();
+        page.tree = Node {
+            id: dup.clone(),
+            kind: "root".into(),
+            style: Map::new(),
+            text: None,
+            binding: None,
+            children: vec![Node {
+                id: dup,
+                kind: "text".into(),
+                style: Map::new(),
+                text: None,
+                binding: None,
+                children: vec![],
+            }],
+        };
+        assert!(create(&pool, page).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn page_slug_is_unique_per_site() {
+        let pool = test_pool().await;
+        let site = seed_site(&pool).await;
+        create(&pool, sample_page(site.id.clone(), "about", sample_tree()))
+            .await
+            .unwrap();
+        let err = create(&pool, sample_page(site.id, "about", sample_tree()))
+            .await
+            .unwrap_err();
+        assert!(matches!(err, DbError::Conflict));
+    }
+
+    #[tokio::test]
+    async fn deleting_a_site_cascades_pages() {
+        let pool = test_pool().await;
+        let site = seed_site(&pool).await;
+        let page = create(&pool, sample_page(site.id.clone(), "x", sample_tree()))
+            .await
+            .unwrap();
+        sites::delete(&pool, &site.id).await.unwrap();
+        assert!(get(&pool, &page.id).await.unwrap().is_none());
+    }
+}

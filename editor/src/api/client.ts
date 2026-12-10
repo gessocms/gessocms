@@ -1,3 +1,4 @@
+import { isNode, isRecord, subtreeIds } from '../state';
 import type { Page, Patch } from '../state/types';
 import { fixturePages } from './fixtures';
 
@@ -14,6 +15,16 @@ export interface ApiClient {
 
 const clone = <T,>(v: T): T => structuredClone(v);
 
+function isPage(v: unknown): v is Page {
+  if (!(isRecord(v) && typeof v.id === 'string' && typeof v.name === 'string' && isNode(v.root))) return false;
+  const ids = subtreeIds(v.root);
+  return new Set(ids).size === ids.length;
+}
+
+function isPageSummaryList(v: unknown): v is PageSummary[] {
+  return Array.isArray(v) && v.every((x) => isRecord(x) && typeof x.id === 'string' && typeof x.name === 'string');
+}
+
 export function createMockClient(): ApiClient {
   return {
     async listPages() {
@@ -29,27 +40,39 @@ export function createMockClient(): ApiClient {
 }
 
 export function createHttpClient(base = '/api/editor'): ApiClient {
-  async function req<T>(path: string, init?: RequestInit): Promise<T> {
+  async function send(path: string, init?: RequestInit): Promise<Response> {
     const res = await fetch(base + path, {
       ...init,
       headers: { 'content-type': 'application/json', ...init?.headers },
     });
     if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
-    return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
+    return res;
   }
+
+  async function req<T>(path: string, guard: (v: unknown) => v is T, init?: RequestInit): Promise<T> {
+    const data: unknown = await (await send(path, init)).json();
+    if (!guard(data)) throw new Error('invalid response');
+    return data;
+  }
+
+  async function reqVoid(path: string, init?: RequestInit): Promise<void> {
+    await send(path, init);
+  }
+
   return {
-    listPages: () => req('/pages'),
-    getPage: (id) => req(`/pages/${encodeURIComponent(id)}`),
+    listPages: () => req('/pages', isPageSummaryList),
+    getPage: (id) => req(`/pages/${encodeURIComponent(id)}`, isPage),
     savePatch: (id, patch) =>
-      req(`/pages/${encodeURIComponent(id)}/patch`, { method: 'POST', body: JSON.stringify(patch) }),
+      reqVoid(`/pages/${encodeURIComponent(id)}/patch`, { method: 'POST', body: JSON.stringify(patch) }),
   };
 }
 
 /** Mock by default in dev; `?api=http` or VITE_API=http switches to the real server. */
 export function createClient(): ApiClient {
-  const mode =
-    new URLSearchParams(location.search).get('api') ??
-    (import.meta.env.VITE_API as string | undefined) ??
-    (import.meta.env.DEV ? 'mock' : 'http');
-  return mode === 'mock' ? createMockClient() : createHttpClient();
+  const mode = import.meta.env.DEV
+    ? ((typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('api')) ??
+      import.meta.env.VITE_API ??
+      'mock')
+    : 'http';
+  return import.meta.env.DEV && mode === 'mock' ? createMockClient() : createHttpClient();
 }

@@ -53,7 +53,8 @@ RUN case "${TARGETARCH:-$(uname -m)}" in \
     && mkdir -p .cargo \
     && printf '[target.%s]\nlinker = "musl-gcc"\nrustflags = ["-C", "target-feature=+crt-static", "-C", "relocation-model=static"]\n' "$t" > .cargo/config.toml
 
-ENV CARGO_INCREMENTAL=0
+ENV CARGO_INCREMENTAL=0 \
+    SQLX_OFFLINE=true
 
 # rust-toolchain.toml is not copied: this image already is 1.100.1, and
 # copying it would make rustup install rustfmt/clippy we do not need.
@@ -68,11 +69,20 @@ RUN for d in crates/*; do \
       if grep -q '^\[\[bin\]\]' "$d/Cargo.toml"; then \
         printf 'fn main() {}\n' > "$d/src/main.rs"; \
       fi; \
+      if grep -q '^\[\[bench\]\]' "$d/Cargo.toml"; then \
+        mkdir -p "$d/benches"; \
+        grep -A1 '^\[\[bench\]\]' "$d/Cargo.toml" \
+          | sed -n 's/^name = "\(.*\)"/\1/p' \
+          | while read -r n; do \
+              printf 'fn main() {}\n' > "$d/benches/$n.rs"; \
+            done; \
+      fi; \
     done \
     && cargo build --release --locked --target "$(cat /rust-target)" -p gesso-server \
     && rm -rf crates/*/src
 
 COPY crates ./crates
+COPY .sqlx ./.sqlx
 COPY --from=editor /src/editor/dist ./editor/dist
 
 # ET_EXEC static, not static-pie (ET_DYN). Distroless/static rejects
