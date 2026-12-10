@@ -8,8 +8,8 @@
 #     --mount type=volume,src=gesso-data,dst=/data \
 #     -p 127.0.0.1:4848:4848 gesso
 #
-# Distroless has no curl/wget; probe http://127.0.0.1:4848/healthz from
-# the host or orchestrator.
+# Distroless has no curl/wget. HEALTHCHECK runs `/gesso --healthcheck`,
+# which GETs http://127.0.0.1:4848/healthz over the loopback.
 
 # -----------------------------------------------------------------------------
 # Editor. Output lands at editor/dist, the path rust-embed will use once
@@ -83,6 +83,7 @@ RUN for d in crates/*; do \
 
 COPY crates ./crates
 COPY .sqlx ./.sqlx
+COPY templates ./templates
 COPY --from=editor /src/editor/dist ./editor/dist
 
 # ET_EXEC static, not static-pie (ET_DYN). Distroless/static rejects
@@ -107,6 +108,7 @@ COPY --from=builder /gesso /gesso
 COPY --from=builder --chown=65532:65532 /data /data
 
 ENV GESSO_ADDR=0.0.0.0:4848 \
+    GESSO_DATA_DIR=/data \
     GESSO_DATABASE_URL=sqlite:///data/gesso.db \
     HOME=/data \
     TMPDIR=/data \
@@ -116,4 +118,6 @@ WORKDIR /data
 VOLUME ["/data"]
 EXPOSE 4848
 USER nonroot:nonroot
+HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \
+  CMD ["/gesso", "--healthcheck"]
 ENTRYPOINT ["/gesso"]

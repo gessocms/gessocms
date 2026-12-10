@@ -1,0 +1,38 @@
+{
+  "id": "landing",
+  "name": "Landing",
+  "description": "A heading, a short paragraph, and a button.",
+  "pages": [
+    {
+      "slug": "",
+      "title": "Home",
+      "tree": {
+        "id": "root",
+        "kind": "section",
+        "style": {
+          "padding": "80px 24px",
+          "maxWidth": "40rem"
+        },
+        "children": [
+          {
+            "id": "hero",
+            "kind": "heading",
+            "text": "Hello",
+            "style": { "fontSize": "2.5rem" }
+          },
+          {
+            "id": "intro",
+            "kind": "text",
+            "text": "A short page you can change.",
+            "style": { "fontSize": "1.125rem" }
+          },
+          {
+            "id": "cta",
+            "kind": "button",
+            "text": "Get started"
+          }
+        ]
+      }
+    }
+  ]
+}

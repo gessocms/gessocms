@@ -97,10 +97,45 @@ pub fn editor_api_router(state: &AppState) -> Router<AppState> {
     Router::new()
         .merge(crate::media::editor_router(state))
         .merge(crate::content::router())
+        .merge(crate::templates::router())
 }
 
 async fn healthz() -> &'static str {
     "ok"
+}
+
+/// GET `/healthz` on loopback using `addr`'s port. Distroless has no curl, so
+/// the image HEALTHCHECK runs `gesso --healthcheck`.
+pub fn probe_health(addr: std::net::SocketAddr) -> Result<(), std::io::Error> {
+    use std::io::{Read, Write};
+    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, TcpStream};
+    use std::time::Duration;
+
+    let dest = std::net::SocketAddr::new(
+        match addr.ip() {
+            IpAddr::V4(_) => IpAddr::V4(Ipv4Addr::LOCALHOST),
+            IpAddr::V6(_) => IpAddr::V6(Ipv6Addr::LOCALHOST),
+        },
+        addr.port(),
+    );
+    let mut stream = TcpStream::connect_timeout(&dest, Duration::from_secs(2))?;
+    stream.set_read_timeout(Some(Duration::from_secs(2)))?;
+    stream.set_write_timeout(Some(Duration::from_secs(2)))?;
+    write!(
+        stream,
+        "GET /healthz HTTP/1.1\r\nHost: localhost:{}\r\nConnection: close\r\n\r\n",
+        dest.port()
+    )?;
+    let mut buf = Vec::new();
+    stream.read_to_end(&mut buf)?;
+    let text = std::str::from_utf8(&buf).unwrap_or("");
+    if (text.starts_with("HTTP/1.1 200") || text.starts_with("HTTP/1.0 200"))
+        && text.contains("\r\n\r\nok")
+    {
+        Ok(())
+    } else {
+        Err(std::io::Error::other("unhealthy"))
+    }
 }
 
 pub(crate) async fn bind(
@@ -403,5 +438,22 @@ mod tests {
         assert_eq!(blocked.status(), StatusCode::TOO_MANY_REQUESTS);
         let health = send(app, Request::get("/healthz").body(Body::empty()).unwrap()).await;
         assert_eq!(health.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn probe_health_accepts_ok() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let app = test_app().await;
+        tokio::spawn(async move {
+            axum::serve(listener, app.into_make_service())
+                .await
+                .unwrap();
+        });
+        tokio::task::yield_now().await;
+        tokio::task::spawn_blocking(move || probe_health(addr))
+            .await
+            .unwrap()
+            .unwrap();
     }
 }
