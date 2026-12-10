@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import preact from '@preact/preset-vite';
 
 const ENTRIES = {
+  content: 'src/panels/content/ContentPanel.tsx',
   design: 'src/panels/design/DesignPanel.tsx',
   frame: 'src/canvas/frame.ts',
   signin: 'src/auth/AuthGate.tsx',

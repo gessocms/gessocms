@@ -8,6 +8,7 @@ mod listen;
 pub(crate) mod rate_limit;
 mod security;
 mod trace;
+pub(crate) mod wire;
 
 pub use error::{ApiError, ErrorBody};
 pub use rate_limit::RateLimiter;
@@ -81,7 +82,7 @@ pub fn app(config: &Config, pool: sqlx::SqlitePool) -> Router {
 
 /// Authenticated editor API. Other issues merge their routes into this.
 pub fn editor_api_router() -> Router<AppState> {
-    Router::new()
+    Router::new().merge(crate::content::router())
 }
 
 async fn healthz() -> &'static str {
@@ -321,7 +322,7 @@ mod tests {
                 .unwrap(),
         )
         .await;
-        // CSRF passed; no editor route is registered yet.
+        // CSRF passed; `/pages` is not a content-tab route.
         assert_eq!(res.status(), StatusCode::NOT_FOUND);
     }
 

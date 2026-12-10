@@ -28,6 +28,7 @@ DIST="${ROOT}/editor/dist"
 MAX_BYTES="${EDITOR_JS_BUDGET_BYTES:-15360}"
 # name:budget — one line per on-demand entry (alphabetical).
 ON_DEMAND=(
+  "content:${CONTENT_BUDGET_BYTES:-12288}"
   "design:${DESIGN_BUDGET_BYTES:-6144}"
   "frame:${FRAME_BUDGET_BYTES:-4096}"
   "signin:${SIGNIN_BUDGET_BYTES:-4096}"

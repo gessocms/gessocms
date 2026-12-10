@@ -87,11 +87,10 @@ pub async fn list(pool: &SqlitePool, site_id: &str) -> Result<Vec<Page>, DbError
 pub async fn list_summaries(
     pool: &SqlitePool,
     site_id: &str,
+    after_slug: Option<&str>,
     limit: i64,
-    offset: i64,
 ) -> Result<Vec<PageSummary>, DbError> {
     let limit = clamp_limit(limit);
-    let offset = offset.max(0);
     let rows = sqlx::query_as!(
         PageSummary,
         r#"
@@ -99,12 +98,14 @@ pub async fn list_summaries(
                updated_at AS "updated_at!"
         FROM pages
         WHERE site_id = ?
+          AND (? IS NULL OR slug > ?)
         ORDER BY slug ASC, id ASC
-        LIMIT ? OFFSET ?
+        LIMIT ?
         "#,
         site_id,
-        limit,
-        offset
+        after_slug,
+        after_slug,
+        limit
     )
     .fetch_all(pool)
     .await?;
@@ -231,7 +232,10 @@ mod tests {
 
         assert_eq!(list(&pool, &site.id).await.unwrap().len(), 1);
         assert_eq!(
-            list_summaries(&pool, &site.id, 50, 0).await.unwrap().len(),
+            list_summaries(&pool, &site.id, None, 50)
+                .await
+                .unwrap()
+                .len(),
             1
         );
         delete(&pool, &created.id).await.unwrap();
