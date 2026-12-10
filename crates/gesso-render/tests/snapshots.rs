@@ -1,8 +1,8 @@
 //! HTML and sitemap snapshot tests. Refresh with `UPDATE_SNAPSHOTS=1`.
 
 use gesso_render::{
-    render_page, render_sitemap, Collection, CollectionItem, FieldValue, ImageAsset, Node,
-    NodeKind, Page, RenderOptions, Seo, Site, Style,
+    render_page, render_sitemap, Collection, CollectionItem, FieldValue, ImageAsset, RenderNode,
+    RenderNodeKind, RenderOptions, RenderPage, RenderSite, Seo, Style,
 };
 use std::collections::BTreeMap;
 use std::fs;
@@ -38,11 +38,11 @@ fn compact() -> RenderOptions {
 
 #[test]
 fn snapshot_home_heading() {
-    let page = Page::new(
+    let page = RenderPage::new(
         "p1",
         "",
         "Home",
-        Node::new("n1", NodeKind::Heading)
+        RenderNode::new("n1", RenderNodeKind::Heading)
             .with_text("Hello")
             .with_level(1),
     );
@@ -51,8 +51,8 @@ fn snapshot_home_heading() {
         description: Some("A tiny site".into()),
         ..Seo::default()
     };
-    let site = Site::single(page);
-    let html = render_page(&site, &site.pages[0], &pretty()).html;
+    let site = RenderSite::single(page);
+    let html = render_page(&site, &site.pages[0], &pretty()).unwrap().html;
     snap("home_heading.html", &html);
     assert!(!html.contains("<script"));
 }
@@ -64,25 +64,25 @@ fn snapshot_styled_section() {
     let mut mobile = Style::default();
     mobile.props.insert("padding".into(), "8px".into());
 
-    let mut section = Node::new("s", NodeKind::Section)
+    let mut section = RenderNode::new("s", RenderNodeKind::Section)
         .with_style_prop("display", "flex")
         .with_style_prop("flex-direction", "column")
         .with_style_prop("gap", "16px")
         .with_style_prop("padding", "32px")
         .with_child(
-            Node::new("h", NodeKind::Heading)
+            RenderNode::new("h", RenderNodeKind::Heading)
                 .with_text("Gesso")
                 .with_level(1)
                 .with_style_prop("font-size", "32px")
                 .with_style_prop("color", "#111"),
         )
         .with_child(
-            Node::new("t", NodeKind::Text)
+            RenderNode::new("t", RenderNodeKind::Text)
                 .with_text("Own your site.")
                 .with_style_prop("line-height", "1.5"),
         )
         .with_child(
-            Node::new("b", NodeKind::Button)
+            RenderNode::new("b", RenderNodeKind::Button)
                 .with_text("Start")
                 .with_href("/start/")
                 .with_style_prop("background-color", "#6d28d9")
@@ -92,10 +92,10 @@ fn snapshot_styled_section() {
     section.style.tablet = Some(Box::new(tablet));
     section.style.mobile = Some(Box::new(mobile));
 
-    let page = Page::new("p1", "about", "About", section);
-    let mut site = Site::single(page);
+    let page = RenderPage::new("p1", "about", "About", section);
+    let mut site = RenderSite::single(page);
     site.base_url = "https://gessocms.com".into();
-    let html = render_page(&site, &site.pages[0], &pretty()).html;
+    let html = render_page(&site, &site.pages[0], &pretty()).unwrap().html;
     snap("styled_section.html", &html);
     assert!(html.contains("<style>"));
     assert!(html.contains("@media (max-width:768px)"));
@@ -109,19 +109,19 @@ fn snapshot_image_srcset() {
         .with_variant("/media/hero-480.jpg", 480)
         .with_variant("/media/hero-960.jpg", 960)
         .with_variant("/media/hero-1600.jpg", 1600);
-    let page = Page::new(
+    let page = RenderPage::new(
         "p1",
         "",
         "Home",
-        Node::new("s", NodeKind::Section)
-            .with_child(Node::new("i1", NodeKind::Image).with_image(image))
+        RenderNode::new("s", RenderNodeKind::Section)
+            .with_child(RenderNode::new("i1", RenderNodeKind::Image).with_image(image))
             .with_child(
-                Node::new("i2", NodeKind::Image)
+                RenderNode::new("i2", RenderNodeKind::Image)
                     .with_image(ImageAsset::new("/media/small.jpg", "Small").with_size(200, 100)),
             ),
     );
-    let site = Site::single(page);
-    let html = render_page(&site, &site.pages[0], &pretty()).html;
+    let site = RenderSite::single(page);
+    let html = render_page(&site, &site.pages[0], &pretty()).unwrap().html;
     snap("image_srcset.html", &html);
     assert!(html.contains("srcset="));
     assert!(html.contains("480w"));
@@ -132,24 +132,24 @@ fn snapshot_image_srcset() {
 
 #[test]
 fn snapshot_collection_list() {
-    let template = Node::new("list", NodeKind::CollectionList)
+    let template = RenderNode::new("list", RenderNodeKind::CollectionList)
         .with_collection("posts")
         .with_style_prop("display", "grid")
         .with_style_prop("gap", "24px")
         .with_child(
-            Node::new("card", NodeKind::Section)
+            RenderNode::new("card", RenderNodeKind::Section)
                 .with_child(
-                    Node::new("h", NodeKind::Heading)
+                    RenderNode::new("h", RenderNodeKind::Heading)
                         .with_bind("title")
                         .with_level(2),
                 )
                 .with_child(
-                    Node::new("b", NodeKind::Text)
+                    RenderNode::new("b", RenderNodeKind::Text)
                         .with_bind("body")
                         .with_rich(""),
                 ),
         );
-    let page = Page::new("p1", "blog", "Blog", template);
+    let page = RenderPage::new("p1", "blog", "Blog", template);
 
     let item = |slug: &str, title: &str, body: &str| {
         let mut data = BTreeMap::new();
@@ -161,7 +161,7 @@ fn snapshot_collection_list() {
         }
     };
 
-    let mut site = Site::single(page);
+    let mut site = RenderSite::single(page);
     site.collections.push(Collection {
         slug: "posts".into(),
         items: vec![
@@ -169,7 +169,7 @@ fn snapshot_collection_list() {
             item("next", "Next", "<p>Second post.</p>"),
         ],
     });
-    let html = render_page(&site, &site.pages[0], &pretty()).html;
+    let html = render_page(&site, &site.pages[0], &pretty()).unwrap().html;
     snap("collection_list.html", &html);
     assert!(html.contains("<h2>Hello</h2>"));
     assert!(html.contains("<h2>Next</h2>"));
@@ -178,28 +178,28 @@ fn snapshot_collection_list() {
 
 #[test]
 fn snapshot_xss_escaped() {
-    let page = Page::new(
+    let page = RenderPage::new(
         "p1",
         "",
         "<script>steal()</script>",
-        Node::new("s", NodeKind::Section)
+        RenderNode::new("s", RenderNodeKind::Section)
             .with_child(
-                Node::new("h", NodeKind::Heading)
+                RenderNode::new("h", RenderNodeKind::Heading)
                     .with_level(1)
                     .with_text("<img src=x onerror=alert(1)>"),
             )
-            .with_child(Node::new("t", NodeKind::Text).with_rich(
+            .with_child(RenderNode::new("t", RenderNodeKind::Text).with_rich(
                 r#"<p>ok</p><script>alert(1)</script><a href="javascript:alert(1)">x</a>"#,
             ))
             .with_child(
-                Node::new("l", NodeKind::Link)
+                RenderNode::new("l", RenderNodeKind::Link)
                     .with_text("click")
                     .with_href("javascript:alert(1)"),
             )
             .with_style_prop("color", "red;}</style><script>alert(1)</script>"),
     );
-    let site = Site::single(page);
-    let html = render_page(&site, &site.pages[0], &pretty()).html;
+    let site = RenderSite::single(page);
+    let html = render_page(&site, &site.pages[0], &pretty()).unwrap().html;
     snap("xss_escaped.html", &html);
     assert!(!html.contains("<script"));
     assert!(!html.to_ascii_lowercase().contains("javascript:"));
@@ -208,12 +208,27 @@ fn snapshot_xss_escaped() {
 
 #[test]
 fn snapshot_sitemap() {
-    let home = Page::new("p1", "", "Home", Node::new("n", NodeKind::Section));
-    let mut about = Page::new("p2", "about", "About", Node::new("n", NodeKind::Section));
+    let home = RenderPage::new(
+        "p1",
+        "",
+        "Home",
+        RenderNode::new("n", RenderNodeKind::Section),
+    );
+    let mut about = RenderPage::new(
+        "p2",
+        "about",
+        "About",
+        RenderNode::new("n", RenderNodeKind::Section),
+    );
     about.updated_at = Some("2026-12-10".into());
-    let mut draft = Page::new("p3", "draft", "Draft", Node::new("n", NodeKind::Section));
+    let mut draft = RenderPage::new(
+        "p3",
+        "draft",
+        "Draft",
+        RenderNode::new("n", RenderNodeKind::Section),
+    );
     draft.seo.noindex = true;
-    let mut site = Site::single(home);
+    let mut site = RenderSite::single(home);
     site.pages.push(about);
     site.pages.push(draft);
     snap("sitemap.xml", &render_sitemap(&site));
@@ -221,21 +236,21 @@ fn snapshot_sitemap() {
 
 #[test]
 fn compact_output_has_no_scripts_and_is_smaller_than_pretty() {
-    let page = Page::new(
+    let page = RenderPage::new(
         "p1",
         "",
         "Home",
-        Node::new("s", NodeKind::Section)
+        RenderNode::new("s", RenderNodeKind::Section)
             .with_style_prop("padding", "24px")
             .with_child(
-                Node::new("h", NodeKind::Heading)
+                RenderNode::new("h", RenderNodeKind::Heading)
                     .with_text("Hi")
                     .with_level(1),
             ),
     );
-    let site = Site::single(page);
-    let pretty_html = render_page(&site, &site.pages[0], &pretty()).html;
-    let compact_html = render_page(&site, &site.pages[0], &compact()).html;
+    let site = RenderSite::single(page);
+    let pretty_html = render_page(&site, &site.pages[0], &pretty()).unwrap().html;
+    let compact_html = render_page(&site, &site.pages[0], &compact()).unwrap().html;
     assert!(compact_html.len() < pretty_html.len());
     assert!(!compact_html.contains('\n'));
     assert!(!compact_html.contains("<script"));

@@ -12,9 +12,9 @@ serde.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
-criterion = "0.5"
+criterion.workspace = true
 serde_json.workspace = true
-tempfile = "3"
+tempfile.workspace = true
 
 [[bench]]
 name = "render"

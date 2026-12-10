@@ -1,26 +1,28 @@
 //! Output-folder writer tests.
 
-use gesso_render::{write_site, Node, NodeKind, Page, RenderError, RenderOptions, Site};
+use gesso_render::{
+    write_site, RenderError, RenderNode, RenderNodeKind, RenderOptions, RenderPage, RenderSite,
+};
 
 #[test]
 fn writes_pretty_urls_sitemap_and_robots() {
-    let home = Page::new(
+    let home = RenderPage::new(
         "p1",
         "",
         "Home",
-        Node::new("h", NodeKind::Heading)
+        RenderNode::new("h", RenderNodeKind::Heading)
             .with_text("Home")
             .with_level(1),
     );
-    let about = Page::new(
+    let about = RenderPage::new(
         "p2",
         "about",
         "About",
-        Node::new("h", NodeKind::Heading)
+        RenderNode::new("h", RenderNodeKind::Heading)
             .with_text("About")
             .with_level(1),
     );
-    let mut site = Site::single(home);
+    let mut site = RenderSite::single(home);
     site.pages.push(about);
 
     let dir = tempfile::tempdir().unwrap();
@@ -56,18 +58,120 @@ fn writes_pretty_urls_sitemap_and_robots() {
 
 #[test]
 fn rejects_duplicate_and_unsafe_slugs() {
-    let a = Page::new("p1", "about", "A", Node::new("n", NodeKind::Section));
-    let b = Page::new("p2", "about", "B", Node::new("n", NodeKind::Section));
-    let mut site = Site::single(a);
+    let a = RenderPage::new(
+        "p1",
+        "about",
+        "A",
+        RenderNode::new("n", RenderNodeKind::Section),
+    );
+    let b = RenderPage::new(
+        "p2",
+        "about",
+        "B",
+        RenderNode::new("n", RenderNodeKind::Section),
+    );
+    let mut site = RenderSite::single(a);
     site.pages.push(b);
     let dir = tempfile::tempdir().unwrap();
     let err = write_site(&site, dir.path(), &RenderOptions::default()).unwrap_err();
     assert!(matches!(err, RenderError::DuplicateSlug(_)));
 
-    let evil = Page::new("p1", "../etc", "X", Node::new("n", NodeKind::Section));
-    let site = Site::single(evil);
+    let evil = RenderPage::new(
+        "p1",
+        "../etc",
+        "X",
+        RenderNode::new("n", RenderNodeKind::Section),
+    );
+    let site = RenderSite::single(evil);
     let err = write_site(&site, dir.path(), &RenderOptions::default()).unwrap_err();
     assert!(matches!(err, RenderError::InvalidSlug(_)));
+}
+
+#[test]
+fn slash_only_slug_is_home_and_duplicates_empty() {
+    let home = RenderPage::new(
+        "p1",
+        "",
+        "Home",
+        RenderNode::new("n", RenderNodeKind::Section),
+    );
+    let slashes = RenderPage::new(
+        "p2",
+        "//",
+        "Also home",
+        RenderNode::new("n", RenderNodeKind::Section),
+    );
+    let mut site = RenderSite::single(home);
+    site.pages.push(slashes);
+    let dir = tempfile::tempdir().unwrap();
+    let err = write_site(&site, dir.path(), &RenderOptions::default()).unwrap_err();
+    assert!(matches!(err, RenderError::DuplicateSlug(_)));
+    assert!(!dir.path().join("index.html").exists());
+}
+
+#[test]
+fn rejects_base_url_newline_before_writing_robots() {
+    let page = RenderPage::new(
+        "p1",
+        "",
+        "Home",
+        RenderNode::new("n", RenderNodeKind::Section),
+    );
+    let mut site = RenderSite::single(page);
+    site.base_url = "https://x.test\nDisallow: /".into();
+    let dir = tempfile::tempdir().unwrap();
+    let err = write_site(&site, dir.path(), &RenderOptions::default()).unwrap_err();
+    assert!(matches!(err, RenderError::InvalidBaseUrl(_)));
+    assert!(!dir.path().join("robots.txt").exists());
+}
+
+#[test]
+fn refuses_symlink_escape_out_of_output_dir() {
+    let page = RenderPage::new(
+        "p1",
+        "about",
+        "About",
+        RenderNode::new("h", RenderNodeKind::Heading)
+            .with_text("About")
+            .with_level(1),
+    );
+    let site = RenderSite::single(page);
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("out");
+    let elsewhere = dir.path().join("elsewhere");
+    std::fs::create_dir_all(&out).unwrap();
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, out.join("about")).unwrap();
+    let err = write_site(&site, &out, &RenderOptions::default()).unwrap_err();
+    assert!(matches!(err, RenderError::PathEscape(_)));
+    assert!(
+        !elsewhere.join("index.html").exists(),
+        "publish must not follow a planted symlink out of the output folder"
+    );
+}
+
+#[test]
+fn atomic_write_leaves_no_tmp_files() {
+    let page = RenderPage::new(
+        "p1",
+        "",
+        "Home",
+        RenderNode::new("h", RenderNodeKind::Heading)
+            .with_text("Home")
+            .with_level(1),
+    );
+    let site = RenderSite::single(page);
+    let dir = tempfile::tempdir().unwrap();
+    write_site(&site, dir.path(), &RenderOptions::default()).unwrap();
+    let leftovers: Vec<_> = std::fs::read_dir(dir.path())
+        .unwrap()
+        .filter_map(|e| {
+            let name = e.ok()?.file_name();
+            let s = name.to_string_lossy();
+            s.ends_with(".tmp").then(|| s.into_owned())
+        })
+        .collect();
+    assert!(leftovers.is_empty(), "tmp files left behind: {leftovers:?}");
 }
 
 fn walkdir_js(root: &std::path::Path) -> Vec<String> {

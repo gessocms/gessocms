@@ -142,18 +142,21 @@ impl CssIntern {
     }
 
     fn intern(&mut self, media: u8, prop: String, value: String) {
-        if self.map.contains_key(&(media, prop.clone(), value.clone())) {
-            return;
+        use std::collections::btree_map::Entry;
+        match self.map.entry((media, prop, value)) {
+            Entry::Occupied(_) => {}
+            Entry::Vacant(slot) => {
+                let class = class_name(self.decls.len() as u32);
+                let (media, prop, value) = slot.key().clone();
+                slot.insert(class.clone());
+                self.decls.push(Decl {
+                    class,
+                    media,
+                    prop,
+                    value,
+                });
+            }
         }
-        let class = class_name(self.decls.len() as u32);
-        self.map
-            .insert((media, prop.clone(), value.clone()), class.clone());
-        self.decls.push(Decl {
-            class,
-            media,
-            prop,
-            value,
-        });
     }
 
     pub(crate) fn class_attr(&self, style: &Style) -> String {
@@ -266,24 +269,64 @@ fn normalize_prop(raw: &str) -> Option<String> {
     }
 }
 
-/// Reject CSS values that could break out of `<style>` or load a URL.
+const ALLOWED_FUNCS: &[&str] = &[
+    "calc",
+    "clamp",
+    "hsl",
+    "hsla",
+    "linear-gradient",
+    "max",
+    "min",
+    "radial-gradient",
+    "rgb",
+    "rgba",
+    "var",
+];
+
+/// Allowlist check for a CSS value: plain tokens, quoted font names and a few
+/// safe functions. Anything else is dropped.
 pub(crate) fn sanitize_css_value(raw: &str) -> Option<String> {
     let v = raw.trim();
-    if v.is_empty() || v.len() > 256 {
+    if v.is_empty() || v.len() > 256 || v.contains("/*") {
         return None;
     }
-    let lower = v.to_ascii_lowercase();
-    if lower.contains("url(")
-        || lower.contains("expression(")
-        || lower.contains("javascript:")
-        || lower.contains("behavior:")
-        || lower.contains("</")
-    {
-        return None;
+    let mut depth = 0u32;
+    let mut word = String::new();
+    let mut chars = v.chars();
+    while let Some(c) = chars.next() {
+        if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+            word.push(c.to_ascii_lowercase());
+            continue;
+        }
+        match c {
+            '(' => {
+                if !ALLOWED_FUNCS.contains(&word.as_str()) {
+                    return None;
+                }
+                depth += 1;
+            }
+            ')' => depth = depth.checked_sub(1)?,
+            '"' | '\'' => {
+                let mut closed = false;
+                for q in chars.by_ref() {
+                    if q == c {
+                        closed = true;
+                        break;
+                    }
+                    if !(q.is_ascii_alphanumeric() || matches!(q, ' ' | '-' | '_')) {
+                        return None;
+                    }
+                }
+                if !closed {
+                    return None;
+                }
+            }
+            ' ' | '#' | '%' | '.' | ',' | '/' | '+' | '*' | '!' => {}
+            _ => return None,
+        }
+        word.clear();
     }
-    if v.chars()
-        .any(|c| matches!(c, '<' | '>' | '{' | '}' | '\\' | '\0') || c.is_control())
-    {
+    if depth != 0 {
         return None;
     }
     Some(v.to_string())
@@ -305,6 +348,25 @@ mod tests {
         assert!(sanitize_css_value("red;}</style><script>").is_none());
         assert!(sanitize_css_value("url(https://x)").is_none());
         assert_eq!(sanitize_css_value("24px").as_deref(), Some("24px"));
+        assert_eq!(
+            sanitize_css_value("12px 20px").as_deref(),
+            Some("12px 20px")
+        );
+        assert_eq!(sanitize_css_value("#6d28d9").as_deref(), Some("#6d28d9"));
+    }
+
+    #[test]
+    fn rejects_declaration_injection_and_image_set() {
+        assert!(sanitize_css_value(
+            "red;position:fixed;top:0;left:0;width:100vw;height:100vh;z-index:99999"
+        )
+        .is_none());
+        assert!(sanitize_css_value(r#"image-set("https://evil.test/t.png" 1x)"#).is_none());
+        assert!(sanitize_css_value(r#"-webkit-image-set("https://evil.test/t.png" 1x)"#).is_none());
+        assert!(sanitize_css_value(r#"cross-fade("https://evil.test/t.png")"#).is_none());
+        assert!(sanitize_css_value("rgb(0,0,0").is_none());
+        assert!(sanitize_css_value("\"unclosed").is_none());
+        assert!(sanitize_css_value("/* comment */ red").is_none());
     }
 
     #[test]

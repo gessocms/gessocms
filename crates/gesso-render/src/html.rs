@@ -1,11 +1,15 @@
 //! Page tree → HTML document. Zero JavaScript. Inline critical CSS.
 
 use crate::css::CssIntern;
+use crate::error::RenderError;
 use crate::escape::{escape_attr_into, escape_text_into};
-use crate::model::{FieldValue, ImageAsset, Node, NodeKind, Page, Site};
-use crate::paths::url_path;
+use crate::model::{FieldValue, ImageAsset, RenderNode, RenderNodeKind, RenderPage, RenderSite};
+use crate::paths::{url_path, validate_base_url};
 use crate::sanitize::{sanitize_rich_text, sanitize_url, UrlKind};
 use std::fmt::Write as _;
+
+/// Maximum layout-tree depth. Matches `serde_json`'s default nesting limit.
+pub const MAX_TREE_DEPTH: usize = 128;
 
 /// How to serialize a page.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,35 +52,43 @@ pub struct RenderedPage {
 ///
 /// Bindings and collection lists are resolved from `site.collections`.
 /// Output contains no `<script>` tags.
-#[must_use]
-pub fn render_page(site: &Site, page: &Page, opts: &RenderOptions) -> RenderedPage {
+pub fn render_page(
+    site: &RenderSite,
+    page: &RenderPage,
+    opts: &RenderOptions,
+) -> Result<RenderedPage, RenderError> {
+    validate_base_url(&site.base_url)?;
     let mut intern = CssIntern::default();
-    intern_tree(&page.tree, &mut intern);
+    intern_tree(&page.tree, &mut intern, 0)?;
     let css = intern.emit(opts.include_reset);
     let mut html = String::with_capacity(estimate(page, &css));
-    write_document(&mut html, site, page, opts, &intern, &css);
-    RenderedPage { html, css }
+    write_document(&mut html, site, page, opts, &intern, &css)?;
+    Ok(RenderedPage { html, css })
 }
 
-fn intern_tree(node: &Node, intern: &mut CssIntern) {
+fn intern_tree(node: &RenderNode, intern: &mut CssIntern, level: usize) -> Result<(), RenderError> {
+    if level >= MAX_TREE_DEPTH {
+        return Err(RenderError::MaxDepth);
+    }
     intern.add_style(&node.style);
     for child in &node.children {
-        intern_tree(child, intern);
+        intern_tree(child, intern, level + 1)?;
     }
+    Ok(())
 }
 
-fn estimate(page: &Page, css: &str) -> usize {
+fn estimate(page: &RenderPage, css: &str) -> usize {
     256 + page.title.len() + css.len() + 128
 }
 
 fn write_document(
     out: &mut String,
-    site: &Site,
-    page: &Page,
+    site: &RenderSite,
+    page: &RenderPage,
     opts: &RenderOptions,
     intern: &CssIntern,
     css: &str,
-) {
+) -> Result<(), RenderError> {
     let lang = if site.lang.is_empty() {
         "en"
     } else {
@@ -105,9 +117,10 @@ fn write_document(
             intern,
             opts,
             1,
+            0,
             &mut first_image,
             &mut stack,
-        );
+        )?;
     } else {
         write_node(
             out,
@@ -116,9 +129,10 @@ fn write_document(
             intern,
             opts,
             0,
+            0,
             &mut first_image,
             &mut stack,
-        );
+        )?;
     }
     if opts.pretty {
         out.push('\n');
@@ -129,12 +143,13 @@ fn write_document(
     if opts.pretty {
         out.push('\n');
     }
+    Ok(())
 }
 
 fn write_head(
     out: &mut String,
-    site: &Site,
-    page: &Page,
+    site: &RenderSite,
+    page: &RenderPage,
     opts: &RenderOptions,
     intern: &CssIntern,
     css: &str,
@@ -185,28 +200,42 @@ fn write_head(
 #[allow(clippy::too_many_arguments)]
 fn write_node(
     out: &mut String,
-    site: &Site,
-    node: &Node,
+    site: &RenderSite,
+    node: &RenderNode,
     intern: &CssIntern,
     opts: &RenderOptions,
     depth: usize,
+    level: usize,
     first_image: &mut bool,
     stack: &mut Vec<(usize, usize)>,
-) {
+) -> Result<(), RenderError> {
+    if level >= MAX_TREE_DEPTH {
+        return Err(RenderError::MaxDepth);
+    }
     match node.kind {
-        NodeKind::Image => {
+        RenderNodeKind::Image => {
             indent(out, opts, depth);
             write_image(out, site, node, intern, first_image, stack);
-            return;
+            return Ok(());
         }
-        NodeKind::CollectionList => {
-            write_collection_list(out, site, node, intern, opts, depth, first_image, stack);
-            return;
+        RenderNodeKind::CollectionList => {
+            write_collection_list(
+                out,
+                site,
+                node,
+                intern,
+                opts,
+                depth,
+                level,
+                first_image,
+                stack,
+            )?;
+            return Ok(());
         }
         _ => {}
     }
 
-    let href = if matches!(node.kind, NodeKind::Link | NodeKind::Button) {
+    let href = if matches!(node.kind, RenderNodeKind::Link | RenderNodeKind::Button) {
         node_href(site, node, stack)
     } else {
         None
@@ -241,9 +270,10 @@ fn write_node(
             intern,
             opts,
             inner_depth,
+            level + 1,
             first_image,
             stack,
-        );
+        )?;
         if opts.pretty {
             out.push('\n');
         }
@@ -254,19 +284,24 @@ fn write_node(
     out.push_str("</");
     out.push_str(tag);
     out.push('>');
+    Ok(())
 }
 
 #[allow(clippy::too_many_arguments)]
 fn write_collection_list(
     out: &mut String,
-    site: &Site,
-    node: &Node,
+    site: &RenderSite,
+    node: &RenderNode,
     intern: &CssIntern,
     opts: &RenderOptions,
     depth: usize,
+    level: usize,
     first_image: &mut bool,
     stack: &mut Vec<(usize, usize)>,
-) {
+) -> Result<(), RenderError> {
+    if !stack.is_empty() {
+        return Ok(());
+    }
     indent(out, opts, depth);
     out.push_str("<div");
     write_class(out, intern, node);
@@ -288,9 +323,10 @@ fn write_collection_list(
                     intern,
                     opts,
                     inner_depth,
+                    level + 1,
                     first_image,
                     stack,
-                );
+                )?;
                 if opts.pretty {
                     out.push('\n');
                 }
@@ -300,12 +336,13 @@ fn write_collection_list(
     }
     indent(out, opts, depth);
     out.push_str("</div>");
+    Ok(())
 }
 
 fn write_image(
     out: &mut String,
-    site: &Site,
-    node: &Node,
+    site: &RenderSite,
+    node: &RenderNode,
     intern: &CssIntern,
     first_image: &mut bool,
     stack: &[(usize, usize)],
@@ -383,7 +420,7 @@ fn srcset_attr(img: &ImageAsset) -> Option<String> {
     Some(out)
 }
 
-fn sizes_attr(node: &Node, img: &ImageAsset) -> String {
+fn sizes_attr(node: &RenderNode, img: &ImageAsset) -> String {
     if let Some(w) = node.style.props.get("width") {
         if w.ends_with("px") {
             return format!("(max-width:{w}) 100vw,{w}");
@@ -395,7 +432,7 @@ fn sizes_attr(node: &Node, img: &ImageAsset) -> String {
     "100vw".into()
 }
 
-fn write_class(out: &mut String, intern: &CssIntern, node: &Node) {
+fn write_class(out: &mut String, intern: &CssIntern, node: &RenderNode) {
     let classes = intern.class_attr(&node.style);
     if classes.is_empty() {
         return;
@@ -405,7 +442,7 @@ fn write_class(out: &mut String, intern: &CssIntern, node: &Node) {
     out.push('"');
 }
 
-fn node_href(site: &Site, node: &Node, stack: &[(usize, usize)]) -> Option<String> {
+fn node_href(site: &RenderSite, node: &RenderNode, stack: &[(usize, usize)]) -> Option<String> {
     if let Some(field) = node.bind.as_deref() {
         if let Some(FieldValue::Ref(r) | FieldValue::Text(r)) = lookup(site, stack, field) {
             return sanitize_url(r, UrlKind::Link);
@@ -416,7 +453,12 @@ fn node_href(site: &Site, node: &Node, stack: &[(usize, usize)]) -> Option<Strin
         .and_then(|h| sanitize_url(h, UrlKind::Link))
 }
 
-fn write_inner_text(out: &mut String, site: &Site, node: &Node, stack: &[(usize, usize)]) {
+fn write_inner_text(
+    out: &mut String,
+    site: &RenderSite,
+    node: &RenderNode,
+    stack: &[(usize, usize)],
+) {
     if let Some(field) = node.bind.as_deref() {
         if let Some(value) = lookup(site, stack, field) {
             write_field(out, value, node.rich);
@@ -463,14 +505,18 @@ fn write_number(n: f64, out: &mut String) {
     }
 }
 
-fn lookup<'a>(site: &'a Site, stack: &[(usize, usize)], field: &str) -> Option<&'a FieldValue> {
+fn lookup<'a>(
+    site: &'a RenderSite,
+    stack: &[(usize, usize)],
+    field: &str,
+) -> Option<&'a FieldValue> {
     let (ci, ii) = *stack.last()?;
     site.collections.get(ci)?.items.get(ii)?.data.get(field)
 }
 
 fn resolve_image<'a>(
-    site: &'a Site,
-    node: &'a Node,
+    site: &'a RenderSite,
+    node: &'a RenderNode,
     stack: &[(usize, usize)],
 ) -> Option<&'a ImageAsset> {
     if let Some(field) = node.bind.as_deref() {
@@ -481,7 +527,7 @@ fn resolve_image<'a>(
     node.image.as_ref()
 }
 
-fn is_rich_text(site: &Site, node: &Node, stack: &[(usize, usize)]) -> bool {
+fn is_rich_text(site: &RenderSite, node: &RenderNode, stack: &[(usize, usize)]) -> bool {
     if node.rich {
         return true;
     }
@@ -491,11 +537,13 @@ fn is_rich_text(site: &Site, node: &Node, stack: &[(usize, usize)]) -> bool {
     )
 }
 
-fn semantic_tag(node: &Node, has_href: bool, rich: bool) -> &'static str {
+fn semantic_tag(node: &RenderNode, has_href: bool, rich: bool) -> &'static str {
     match node.kind {
-        NodeKind::Section => "section",
-        NodeKind::Container | NodeKind::Unknown | NodeKind::CollectionList => "div",
-        NodeKind::Heading => match node.level.unwrap_or(2).clamp(1, 6) {
+        RenderNodeKind::Section => "section",
+        RenderNodeKind::Container | RenderNodeKind::Unknown | RenderNodeKind::CollectionList => {
+            "div"
+        }
+        RenderNodeKind::Heading => match node.level.unwrap_or(2).clamp(1, 6) {
             1 => "h1",
             2 => "h2",
             3 => "h3",
@@ -503,16 +551,16 @@ fn semantic_tag(node: &Node, has_href: bool, rich: bool) -> &'static str {
             5 => "h5",
             _ => "h6",
         },
-        NodeKind::Text => {
+        RenderNodeKind::Text => {
             if node.children.is_empty() && !rich {
                 "p"
             } else {
                 "div"
             }
         }
-        NodeKind::Image => "img",
-        NodeKind::Link => "a",
-        NodeKind::Button => {
+        RenderNodeKind::Image => "img",
+        RenderNodeKind::Link => "a",
+        RenderNodeKind::Button => {
             if has_href {
                 "a"
             } else {
@@ -539,20 +587,22 @@ fn indent(out: &mut String, opts: &RenderOptions, depth: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{ImageAsset, Node, NodeKind, Page};
+    use crate::model::{ImageAsset, RenderNode, RenderNodeKind, RenderPage};
 
     #[test]
     fn no_script_tags_even_with_payload() {
-        let page = Page::new(
+        let page = RenderPage::new(
             "p",
             "",
             "Home",
-            Node::new("h", NodeKind::Heading)
+            RenderNode::new("h", RenderNodeKind::Heading)
                 .with_level(1)
                 .with_text("<script>alert(1)</script>"),
         );
-        let site = Site::single(page);
-        let html = render_page(&site, &site.pages[0], &RenderOptions::default()).html;
+        let site = RenderSite::single(page);
+        let html = render_page(&site, &site.pages[0], &RenderOptions::default())
+            .unwrap()
+            .html;
         assert!(!html.contains("<script"));
         assert!(html.contains("&lt;script&gt;"));
     }
@@ -560,21 +610,108 @@ mod tests {
     #[test]
     fn first_image_is_eager_rest_lazy() {
         let img = |id: &str, src: &str| {
-            Node::new(id, NodeKind::Image)
+            RenderNode::new(id, RenderNodeKind::Image)
                 .with_image(ImageAsset::new(src, "pic").with_size(800, 400))
         };
-        let page = Page::new(
+        let page = RenderPage::new(
             "p",
             "",
             "Home",
-            Node::new("s", NodeKind::Section)
+            RenderNode::new("s", RenderNodeKind::Section)
                 .with_child(img("i1", "/a.jpg"))
                 .with_child(img("i2", "/b.jpg")),
         );
-        let site = Site::single(page);
-        let html = render_page(&site, &site.pages[0], &RenderOptions::default()).html;
+        let site = RenderSite::single(page);
+        let html = render_page(&site, &site.pages[0], &RenderOptions::default())
+            .unwrap()
+            .html;
         assert!(html.contains("loading=\"eager\" fetchpriority=\"high\""));
         assert!(html.contains("loading=\"lazy\""));
         assert!(html.contains("width=\"800\" height=\"400\""));
+    }
+
+    #[test]
+    fn rejects_trees_deeper_than_max() {
+        let mut node = RenderNode::new("leaf", RenderNodeKind::Text).with_text("x");
+        for i in 0..MAX_TREE_DEPTH {
+            node = RenderNode::new(format!("n{i}"), RenderNodeKind::Container).with_child(node);
+        }
+        let page = RenderPage::new("p", "", "Home", node);
+        let site = RenderSite::single(page);
+        let err = render_page(&site, &site.pages[0], &RenderOptions::default()).unwrap_err();
+        assert!(matches!(err, RenderError::MaxDepth));
+    }
+
+    #[test]
+    fn nested_collection_lists_do_not_multiply() {
+        let inner = RenderNode::new("inner", RenderNodeKind::CollectionList)
+            .with_collection("posts")
+            .with_child(RenderNode::new("t", RenderNodeKind::Text).with_bind("title"));
+        let outer = RenderNode::new("outer", RenderNodeKind::CollectionList)
+            .with_collection("posts")
+            .with_child(inner);
+        let page = RenderPage::new("p", "", "Home", outer);
+        let mut data = std::collections::BTreeMap::new();
+        data.insert("title".into(), FieldValue::Text("Hello".into()));
+        let mut site = RenderSite::single(page);
+        site.collections.push(crate::model::Collection {
+            slug: "posts".into(),
+            items: vec![
+                crate::model::CollectionItem {
+                    slug: "a".into(),
+                    data: data.clone(),
+                },
+                crate::model::CollectionItem {
+                    slug: "b".into(),
+                    data,
+                },
+            ],
+        });
+        let html = render_page(&site, &site.pages[0], &RenderOptions::default())
+            .unwrap()
+            .html;
+        assert!(
+            !html.contains("Hello"),
+            "nested lists must not expand items: {html}"
+        );
+    }
+
+    #[test]
+    fn css_declaration_injection_is_dropped() {
+        let page = RenderPage::new(
+            "p",
+            "",
+            "Home",
+            RenderNode::new("s", RenderNodeKind::Section)
+                .with_style_prop(
+                    "color",
+                    "red;position:fixed;top:0;left:0;width:100vw;height:100vh;z-index:99999",
+                )
+                .with_style_prop(
+                    "background-image",
+                    r#"image-set("https://evil.test/t.png" 1x)"#,
+                )
+                .with_text("ok"),
+        );
+        let site = RenderSite::single(page);
+        let rendered = render_page(&site, &site.pages[0], &RenderOptions::default()).unwrap();
+        assert!(!rendered.css.contains("position:fixed"));
+        assert!(!rendered.css.contains("image-set"));
+        assert!(!rendered.html.contains("position:fixed"));
+        assert!(!rendered.html.contains("evil.test"));
+    }
+
+    #[test]
+    fn rejects_base_url_with_newline() {
+        let page = RenderPage::new(
+            "p",
+            "",
+            "Home",
+            RenderNode::new("n", RenderNodeKind::Section),
+        );
+        let mut site = RenderSite::single(page);
+        site.base_url = "https://x.test\nDisallow: /".into();
+        let err = render_page(&site, &site.pages[0], &RenderOptions::default()).unwrap_err();
+        assert!(matches!(err, RenderError::InvalidBaseUrl(_)));
     }
 }

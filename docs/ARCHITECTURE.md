@@ -52,7 +52,7 @@ gesso-server ──▶ gesso-db ──▶ gesso-core
 ### `gesso-render`
 Turns a page node tree into static HTML and CSS. No JavaScript by default. CSS is atomic and inlined in `<style>` (critical CSS = the whole page). Images get `width`/`height`, `srcset` from variants, and `loading="lazy"` except the first image. Collection list nodes are expanded with published items at render time. Also writes an output folder plus `sitemap.xml`.
 
-Input types live in this crate for now so it can land in parallel with the content model. **TODO(#2):** switch to `gesso-core` types once that issue merges. `gesso publish` CLI wiring and the public API live in later work on `gesso-server`.
+Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do not collide with `gesso-core`. **TODO(#18):** switch to `gesso_core::content` types once that PR merges. `gesso publish` CLI wiring and the public API live in later work on `gesso-server`.
 
 ### `gesso-server`
 Planned modules, each in its own file or folder:

@@ -1,7 +1,9 @@
-//! Local input types for the renderer.
+//! Render input types. Names are prefixed so they do not collide with
+//! `gesso_core::content::{Node, Page, Site}` while #18 is still open.
 //!
-//! TODO(#2): switch to `gesso_core::content` types once that issue merges.
-//! Other agents own `gesso-core`; this crate must not depend on it yet.
+//! TODO(#18): replace this adapter with `gesso_core::content` types (and call
+//! `gesso_core::content::validate_slug`) once that PR merges. Do not depend on
+//! `gesso-core` until then; other agents own that crate.
 //!
 //! Node kinds match the alpha set from the canvas issue: section, container,
 //! heading, text, image, button, link, collection list.
@@ -11,21 +13,21 @@ use std::collections::BTreeMap;
 
 /// A site to publish: pages plus the collections those pages may list.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Site {
+pub struct RenderSite {
     /// Display name (not currently emitted; reserved for later).
     pub name: String,
     /// Origin used for canonical URLs and the sitemap, with no trailing slash.
     pub base_url: String,
     /// `html lang` value. Defaults to `"en"` when empty.
     pub lang: String,
-    pub pages: Vec<Page>,
+    pub pages: Vec<RenderPage>,
     pub collections: Vec<Collection>,
 }
 
-impl Site {
+impl RenderSite {
     /// A one-page site for tests and benches.
     #[must_use]
-    pub fn single(page: Page) -> Self {
+    pub fn single(page: RenderPage) -> Self {
         Self {
             name: "test".into(),
             base_url: "https://example.com".into(),
@@ -38,9 +40,9 @@ impl Site {
 
 /// One page. `tree` is the layout root.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Page {
+pub struct RenderPage {
     pub id: String,
-    /// Empty, `/` or `index` is the home page. Otherwise `[a-z0-9-]+` segments.
+    /// Empty, `/` or `index` is the home page. Otherwise one `[a-z0-9-]+` segment.
     pub slug: String,
     pub title: String,
     /// ISO-8601 timestamp for sitemap `<lastmod>`, if known.
@@ -48,16 +50,16 @@ pub struct Page {
     pub updated_at: Option<String>,
     #[serde(default)]
     pub seo: Seo,
-    pub tree: Node,
+    pub tree: RenderNode,
 }
 
-impl Page {
+impl RenderPage {
     #[must_use]
     pub fn new(
         id: impl Into<String>,
         slug: impl Into<String>,
         title: impl Into<String>,
-        tree: Node,
+        tree: RenderNode,
     ) -> Self {
         Self {
             id: id.into(),
@@ -84,9 +86,9 @@ pub struct Seo {
 
 /// One element in the layout tree.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Node {
+pub struct RenderNode {
     pub id: String,
-    pub kind: NodeKind,
+    pub kind: RenderNodeKind,
     #[serde(default)]
     pub style: Style,
     /// Literal text. Ignored when a binding resolves.
@@ -105,16 +107,16 @@ pub struct Node {
     pub level: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image: Option<ImageAsset>,
-    /// Collection slug for [`NodeKind::CollectionList`].
+    /// Collection slug for [`RenderNodeKind::CollectionList`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub collection: Option<String>,
     #[serde(default)]
-    pub children: Vec<Node>,
+    pub children: Vec<RenderNode>,
 }
 
-impl Node {
+impl RenderNode {
     #[must_use]
-    pub fn new(id: impl Into<String>, kind: NodeKind) -> Self {
+    pub fn new(id: impl Into<String>, kind: RenderNodeKind) -> Self {
         Self {
             id: id.into(),
             kind,
@@ -180,22 +182,22 @@ impl Node {
     }
 
     #[must_use]
-    pub fn with_child(mut self, child: Node) -> Self {
+    pub fn with_child(mut self, child: RenderNode) -> Self {
         self.children.push(child);
         self
     }
 
     #[must_use]
-    pub fn with_children(mut self, children: Vec<Node>) -> Self {
+    pub fn with_children(mut self, children: Vec<RenderNode>) -> Self {
         self.children = children;
         self
     }
 }
 
-/// Alpha node kinds. Unknown values deserialize as [`NodeKind::Unknown`].
+/// Alpha node kinds. Unknown values deserialize as [`RenderNodeKind::Unknown`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub enum NodeKind {
+pub enum RenderNodeKind {
     Section,
     Container,
     Heading,

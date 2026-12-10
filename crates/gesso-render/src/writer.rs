@@ -2,8 +2,8 @@
 
 use crate::error::RenderError;
 use crate::html::{render_page, RenderOptions};
-use crate::model::Site;
-use crate::paths::{normalize_slug, rel_file, safe_join, validate_slug};
+use crate::model::RenderSite;
+use crate::paths::{normalize_slug, rel_file, safe_join, validate_base_url, validate_slug};
 use crate::sitemap::render_sitemap;
 use std::collections::BTreeSet;
 use std::fs;
@@ -18,15 +18,14 @@ pub struct WriteReport {
 /// Render every page and write `index.html` files, `sitemap.xml` and `robots.txt`.
 ///
 /// Does not delete existing files in `out_dir` (safer if `--out` is pointed at
-/// the wrong folder). Does not emit JavaScript.
+/// the wrong folder). Does not emit JavaScript. Pages are rendered first so a
+/// validation error does not leave a half-written site.
 pub fn write_site(
-    site: &Site,
+    site: &RenderSite,
     out_dir: impl AsRef<Path>,
     opts: &RenderOptions,
 ) -> Result<WriteReport, RenderError> {
-    let out_dir = out_dir.as_ref();
-    fs::create_dir_all(out_dir)?;
-    let root = out_dir.canonicalize()?;
+    validate_base_url(&site.base_url)?;
 
     let mut slugs = BTreeSet::new();
     for page in &site.pages {
@@ -37,28 +36,51 @@ pub fn write_site(
         }
     }
 
-    let mut files = Vec::new();
+    let mut rendered_pages = Vec::with_capacity(site.pages.len());
     for page in &site.pages {
-        let rendered = render_page(site, page, opts);
-        let rel = rel_file(&page.slug);
+        rendered_pages.push((rel_file(&page.slug), render_page(site, page, opts)?));
+    }
+
+    let out_dir = out_dir.as_ref();
+    fs::create_dir_all(out_dir)?;
+    let root = out_dir.canonicalize()?;
+
+    let mut files = Vec::new();
+    for (rel, rendered) in rendered_pages {
         let dest = safe_join(&root, &rel)?;
         if let Some(parent) = dest.parent() {
             fs::create_dir_all(parent)?;
+            if !parent.canonicalize()?.starts_with(&root) || dest.is_symlink() {
+                return Err(RenderError::PathEscape(dest.clone()));
+            }
         }
-        fs::write(&dest, rendered.html.as_bytes())?;
+        write_atomic(&dest, rendered.html.as_bytes())?;
         files.push(rel);
     }
 
-    fs::write(root.join("sitemap.xml"), render_sitemap(site).as_bytes())?;
+    write_atomic(&root.join("sitemap.xml"), render_sitemap(site).as_bytes())?;
     files.push("sitemap.xml".into());
 
     let robots = format!(
         "User-agent: *\nAllow: /\nSitemap: {}/sitemap.xml\n",
         site.base_url.trim_end_matches('/')
     );
-    fs::write(root.join("robots.txt"), robots.as_bytes())?;
+    write_atomic(&root.join("robots.txt"), robots.as_bytes())?;
     files.push("robots.txt".into());
 
     files.sort();
     Ok(WriteReport { files })
+}
+
+fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), RenderError> {
+    let tmp_name = format!(
+        "{}.tmp",
+        path.file_name()
+            .map(|n| n.to_string_lossy())
+            .unwrap_or_default()
+    );
+    let tmp = path.with_file_name(tmp_name);
+    fs::write(&tmp, bytes)?;
+    fs::rename(&tmp, path)?;
+    Ok(())
 }

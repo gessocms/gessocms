@@ -6,22 +6,25 @@
 //! layout shift), `srcset` from media variants, and `loading="lazy"` except
 //! the first image (LCP).
 //!
-//! Input types are local for now.
-//! TODO(#2): switch to `gesso_core::content` types once that issue merges.
+//! Input types are a thin adapter (`RenderNode`, `RenderPage`, `RenderSite`)
+//! so they do not collide with `gesso_core::content`.
+//! TODO(#18): switch to `gesso_core::content` types once that PR merges.
 //!
 //! ```
-//! use gesso_render::{Node, NodeKind, Page, RenderOptions, Site, render_page};
+//! use gesso_render::{
+//!     RenderNode, RenderNodeKind, RenderPage, RenderOptions, RenderSite, render_page,
+//! };
 //!
-//! let page = Page::new(
+//! let page = RenderPage::new(
 //!     "01h",
 //!     "",
 //!     "Home",
-//!     Node::new("n1", NodeKind::Heading)
+//!     RenderNode::new("n1", RenderNodeKind::Heading)
 //!         .with_text("Hello")
 //!         .with_level(1),
 //! );
-//! let site = Site::single(page);
-//! let rendered = render_page(&site, &site.pages[0], &RenderOptions::default());
+//! let site = RenderSite::single(page);
+//! let rendered = render_page(&site, &site.pages[0], &RenderOptions::default()).unwrap();
 //! assert!(rendered.html.contains("<h1>Hello</h1>"));
 //! assert!(!rendered.html.contains("<script"));
 //! ```
@@ -39,10 +42,10 @@ mod sitemap;
 mod writer;
 
 pub use error::RenderError;
-pub use html::{render_page, RenderOptions, RenderedPage};
+pub use html::{render_page, RenderOptions, RenderedPage, MAX_TREE_DEPTH};
 pub use model::{
-    Collection, CollectionItem, FieldValue, ImageAsset, ImageVariant, Node, NodeKind, Page, Seo,
-    Site, Style,
+    Collection, CollectionItem, FieldValue, ImageAsset, ImageVariant, RenderNode, RenderNodeKind,
+    RenderPage, RenderSite, Seo, Style,
 };
 pub use sitemap::render_sitemap;
 pub use writer::{write_site, WriteReport};

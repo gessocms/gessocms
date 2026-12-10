@@ -4,7 +4,7 @@ use crate::error::RenderError;
 use std::path::{Component, Path, PathBuf};
 
 pub(crate) fn is_home(slug: &str) -> bool {
-    slug.is_empty() || slug == "/" || slug == "index"
+    slug.trim_matches('/').is_empty() || slug == "index"
 }
 
 pub(crate) fn normalize_slug(slug: &str) -> String {
@@ -33,24 +33,46 @@ pub(crate) fn rel_file(slug: &str) -> String {
     }
 }
 
+/// Same rule as #18's `gesso_core::content::validate_slug(slug, allow_empty)`:
+/// one `[a-z0-9-]+` segment, no leading or trailing hyphen. Empty / `/` /
+/// `index` are the home page.
+///
+/// TODO(#18): call the core function and delete this copy once that PR merges.
 pub(crate) fn validate_slug(slug: &str) -> Result<(), RenderError> {
     if is_home(slug) {
         return Ok(());
     }
     let s = slug.trim_matches('/');
-    if s.is_empty() {
-        return Ok(());
+    if s.contains('/') || s.starts_with('-') || s.ends_with('-') || s == "." || s == ".." {
+        return Err(RenderError::InvalidSlug(slug.into()));
     }
-    for segment in s.split('/') {
-        if segment.is_empty() || segment == "." || segment == ".." {
-            return Err(RenderError::InvalidSlug(slug.into()));
-        }
-        if !segment
+    if !s
+        .chars()
+        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+    {
+        return Err(RenderError::InvalidSlug(slug.into()));
+    }
+    Ok(())
+}
+
+/// `http://` or `https://` origin with no whitespace or control characters.
+pub(crate) fn validate_base_url(raw: &str) -> Result<(), RenderError> {
+    if raw.is_empty()
+        || raw
             .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
-        {
-            return Err(RenderError::InvalidSlug(slug.into()));
-        }
+            .any(|c| c.is_control() || c.is_whitespace() || c == '\\')
+    {
+        return Err(RenderError::InvalidBaseUrl(raw.into()));
+    }
+    let Some((scheme, rest)) = raw.split_once("://") else {
+        return Err(RenderError::InvalidBaseUrl(raw.into()));
+    };
+    if scheme != "http" && scheme != "https" {
+        return Err(RenderError::InvalidBaseUrl(raw.into()));
+    }
+    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if host.is_empty() || !host.chars().any(|c| c.is_ascii_alphanumeric()) {
+        return Err(RenderError::InvalidBaseUrl(raw.into()));
     }
     Ok(())
 }
@@ -85,5 +107,30 @@ mod tests {
     fn rejects_dotdot() {
         assert!(validate_slug("../etc").is_err());
         assert!(validate_slug("ok/../../x").is_err());
+    }
+
+    #[test]
+    fn slash_only_slug_is_home() {
+        assert!(is_home("//"));
+        assert!(is_home("/"));
+        assert_eq!(rel_file("//"), "index.html");
+        assert!(validate_slug("//").is_ok());
+    }
+
+    #[test]
+    fn slug_matches_core_one_segment_rule() {
+        assert!(validate_slug("about").is_ok());
+        assert!(validate_slug("a/b").is_err());
+        assert!(validate_slug("-a-").is_err());
+        assert!(validate_slug("a-").is_err());
+        assert!(validate_slug("-a").is_err());
+    }
+
+    #[test]
+    fn base_url_rejects_newlines_and_non_http() {
+        assert!(validate_base_url("https://example.com").is_ok());
+        assert!(validate_base_url("https://x.test\nDisallow: /").is_err());
+        assert!(validate_base_url("javascript:alert(1)").is_err());
+        assert!(validate_base_url("ftp://x.test").is_err());
     }
 }

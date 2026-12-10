@@ -120,6 +120,15 @@ pub(crate) fn sanitize_rich_text(input: &str) -> String {
             continue;
         }
 
+        if !rest[1..].starts_with(|c: char| c.is_ascii_alphabetic() || matches!(c, '/' | '!' | '?'))
+        {
+            if skipping.is_none() {
+                out.push_str("&lt;");
+            }
+            i += 1;
+            continue;
+        }
+
         let Some(end) = find_tag_end(rest) else {
             if skipping.is_none() {
                 escape_text_into(rest, &mut out);
@@ -168,6 +177,10 @@ pub(crate) fn sanitize_rich_text(input: &str) -> String {
             out.push('<');
             out.push_str(&name);
             out.push('>');
+            continue;
+        }
+
+        if stack.len() >= 64 {
             continue;
         }
 
@@ -315,5 +328,19 @@ mod tests {
     fn rich_text_escapes_bare_text() {
         let clean = sanitize_rich_text("a < b & c");
         assert_eq!(clean, "a &lt; b &amp; c");
+    }
+
+    #[test]
+    fn rich_text_escapes_comparison_less_than() {
+        let clean = sanitize_rich_text("x < y and z > w");
+        assert_eq!(clean, "x &lt; y and z &gt; w");
+    }
+
+    #[test]
+    fn rich_text_caps_open_tag_depth() {
+        let input = "<ul>".repeat(80) + &"</b>".repeat(80);
+        let clean = sanitize_rich_text(&input);
+        assert!(clean.matches("<ul>").count() <= 64);
+        assert!(clean.len() < input.len());
     }
 }
