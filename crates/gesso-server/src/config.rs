@@ -64,6 +64,12 @@ pub struct Config {
     /// slot, then get 503 + Retry-After without their body being read.
     #[arg(long, env = "GESSO_MEDIA_MAX_UPLOADS", default_value_t = 4)]
     pub media_max_uploads: usize,
+
+    /// Memory budget, in MiB, shared by all image decodes. Each decode takes a
+    /// share proportional to its pixel count and waits when the budget is
+    /// spent; an image that could never fit is refused with 422.
+    #[arg(long, env = "GESSO_MEDIA_MEMORY_MIB", default_value_t = 512)]
+    pub media_memory_mib: u32,
 }
 
 impl Config {
@@ -155,6 +161,7 @@ pub(crate) fn test_config() -> Config {
         media_max_bytes: 10 * 1024 * 1024,
         media_max_pixels: 24_000_000,
         media_max_uploads: 4,
+        media_memory_mib: 512,
     }
 }
 

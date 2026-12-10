@@ -5,6 +5,7 @@
 
 use crate::{map_db_err, now_ms, DbError};
 use sqlx::SqlitePool;
+use std::collections::HashMap;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Media {
@@ -156,10 +157,27 @@ pub async fn list(
     )
     .fetch_all(pool)
     .await?;
-    let mut out = Vec::with_capacity(rows.len());
-    for r in rows {
-        let variants = variants_of(pool, &r.id).await?;
-        out.push(Media {
+    // One query for the whole page, grouped by media id.
+    let ids = serde_json::to_string(&rows.iter().map(|r| r.id.as_str()).collect::<Vec<_>>())?;
+    let found = sqlx::query!(
+        r#"SELECT media_id AS "media_id!", width, height, bytes FROM media_variants
+           WHERE media_id IN (SELECT value FROM json_each(?)) ORDER BY media_id, width"#,
+        ids
+    )
+    .fetch_all(pool)
+    .await?;
+    let mut by_media: HashMap<String, Vec<Variant>> = HashMap::new();
+    for v in found {
+        by_media.entry(v.media_id).or_default().push(Variant {
+            width: v.width,
+            height: v.height,
+            bytes: v.bytes,
+        });
+    }
+    Ok(rows
+        .into_iter()
+        .map(|r| Media {
+            variants: by_media.remove(&r.id).unwrap_or_default(),
             id: r.id,
             mime: r.mime,
             ext: r.ext,
@@ -170,10 +188,8 @@ pub async fn list(
             alt: r.alt,
             uploaded_by: r.uploaded_by,
             created_at: r.created_at,
-            variants,
-        });
-    }
-    Ok(out)
+        })
+        .collect())
 }
 
 /// Remove a row (variants cascade) and return what it was, so the caller can
@@ -227,6 +243,44 @@ mod tests {
         assert!(!created);
         assert_eq!(again.id, m.id);
         assert_eq!(again.variants.len(), 1, "second insert must not touch rows");
+    }
+
+    #[tokio::test]
+    async fn list_attaches_each_rows_variants_ordered_by_width() {
+        let pool = crate::test_pool().await;
+        let v = |w| Variant {
+            width: w,
+            height: w / 2,
+            bytes: w,
+        };
+        let (a, b, c) = (id(1), id(2), id(3));
+        // Variants given out of order; one row has none.
+        insert(&pool, &new(&a, &[v(960), v(480), v(1600)]))
+            .await
+            .unwrap();
+        insert(&pool, &new(&b, &[])).await.unwrap();
+        insert(&pool, &new(&c, &[v(480)])).await.unwrap();
+        let rows = list(&pool, 50, None).await.unwrap();
+        assert_eq!(rows.len(), 3);
+        let of = |id: &str| rows.iter().find(|m| m.id == id).unwrap();
+        let widths = |m: &Media| m.variants.iter().map(|v| v.width).collect::<Vec<_>>();
+        assert_eq!(widths(of(&a)), [480, 960, 1600]);
+        assert!(of(&b).variants.is_empty());
+        assert_eq!(widths(of(&c)), [480]);
+        for m in &rows {
+            assert_eq!(*m, get(&pool, &m.id).await.unwrap().unwrap(), "same as get");
+        }
+        assert!(list(
+            &pool,
+            50,
+            Some(&Cursor {
+                created_at: 0,
+                id: String::new()
+            })
+        )
+        .await
+        .unwrap()
+        .is_empty());
     }
 
     #[tokio::test]

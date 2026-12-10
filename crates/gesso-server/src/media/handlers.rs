@@ -66,6 +66,12 @@ fn spool_io(e: std::io::Error) -> ApiError {
     ApiError::internal()
 }
 
+struct UploadMeta {
+    hash: String,
+    name: String,
+    alt: String,
+}
+
 struct Upload {
     spool: Spool,
     hash: String,
@@ -241,6 +247,65 @@ fn transform(kind: Kind, data: &[u8], limits: &super::Limits) -> Result<Stored, 
     })
 }
 
+/// Write the variants, then the original, then the row. The original's
+/// presence implies the rest, and the row comes last.
+async fn persist(
+    state: &AppState,
+    up: &UploadMeta,
+    stored: &Stored,
+    user_id: &str,
+    kind: Kind,
+) -> Result<(Row, bool), ApiError> {
+    let media = &state.media;
+    let io = |e: std::io::Error| {
+        tracing::error!(error = %e, "media write failed");
+        ApiError::internal()
+    };
+    for (w, _, bytes) in &stored.variants {
+        let name = FileName {
+            hash: up.hash.clone(),
+            width: Some(*w),
+            kind,
+        };
+        store::write_atomic(&media.dir, &name, bytes)
+            .await
+            .map_err(io)?;
+    }
+    let name = FileName {
+        hash: up.hash.clone(),
+        width: None,
+        kind,
+    };
+    store::write_atomic(&media.dir, &name, &stored.original)
+        .await
+        .map_err(io)?;
+    let variants: Vec<Variant> = stored
+        .variants
+        .iter()
+        .map(|(w, h, b)| Variant {
+            width: i64::from(*w),
+            height: i64::from(*h),
+            bytes: i64::try_from(b.len()).unwrap_or(i64::MAX),
+        })
+        .collect();
+    Ok(gesso_db::media::insert(
+        &state.pool,
+        &NewMedia {
+            id: &up.hash,
+            mime: stored.mime,
+            ext: stored.ext,
+            bytes: i64::try_from(stored.original.len()).unwrap_or(i64::MAX),
+            width: i64::from(stored.width),
+            height: i64::from(stored.height),
+            original_name: &up.name,
+            alt: &up.alt,
+            uploaded_by: Some(user_id),
+            variants: &variants,
+        },
+    )
+    .await?)
+}
+
 async fn upload(
     State(state): State<AppState>,
     Extension(AuthUser(user)): Extension<AuthUser>,
@@ -261,7 +326,7 @@ async fn upload(
     let multipart = multipart.map_err(|_| ApiError::bad_request("expected a multipart upload"))?;
     // Take an upload slot before reading any of the body; if the server is
     // saturated, answer 503 and leave the body unread.
-    let slot = tokio::time::timeout(super::UPLOAD_WAIT, media.uploads.acquire())
+    let slot = tokio::time::timeout(super::UPLOAD_WAIT, media.uploads.clone().acquire_owned())
         .await
         .map_err(|_| ApiError::busy())?
         .map_err(|_| ApiError::internal())?;
@@ -274,76 +339,83 @@ async fn upload(
 
     let permit = media
         .cpu
-        .acquire()
+        .clone()
+        .acquire_owned()
         .await
         .map_err(|_| ApiError::internal())?;
     let limits = media.limits;
     let (kind, spool) = (up.kind, up.spool);
+    let up_meta = UploadMeta {
+        hash: up.hash,
+        name: up.name,
+        alt: up.alt,
+    };
     // The file is read into memory only here, at most `cpu` jobs at a time.
-    let stored = tokio::task::spawn_blocking(move || {
+    // Both jobs own their permits: if this request is cancelled (client gone,
+    // timeout) they keep holding the caps until the decode really ends.
+    let held = (permit, slot);
+    let probe = tokio::task::spawn_blocking(move || {
         let data = std::fs::read(&spool.0).map_err(|e| {
             tracing::error!(error = %e, "upload spool read failed");
             MediaError::Internal
         })?;
         drop(spool);
+        // Header only: how much memory would decoding this take?
+        let cost = if kind == Kind::Svg {
+            0
+        } else {
+            super::pixel_cost(raster::pixels(kind, &data, &limits)?)
+        };
+        Ok::<_, MediaError>((data, cost, held))
+    })
+    .await
+    .map_err(|_| ApiError::internal())??;
+    let (data, cost, held) = probe;
+    if cost > media.memory_total {
+        return Err(MediaError::TooManyPixels.into());
+    }
+    let mem = if cost == 0 {
+        None
+    } else {
+        Some(
+            media
+                .memory
+                .clone()
+                .acquire_many_owned(cost)
+                .await
+                .map_err(|_| ApiError::internal())?,
+        )
+    };
+    #[cfg(test)]
+    let gate = media.gate.clone();
+    let stored = tokio::task::spawn_blocking(move || {
+        let _held = (held, mem); // freed when the job ends, not the request
+        #[cfg(test)]
+        gate.enter();
         transform(kind, &data, &limits)
     })
     .await
     .map_err(|_| ApiError::internal())?;
-    drop(permit);
-    drop(slot);
     let stored = stored?;
 
     let widths: Vec<u32> = stored.variants.iter().map(|v| v.0).collect();
-    let io = |e: std::io::Error| {
-        tracing::error!(error = %e, "media write failed");
-        ApiError::internal()
+    let persisted = persist(&state, &up_meta, &stored, &user.user_id, kind).await;
+    let (row, created) = match persisted {
+        Ok(done) => done,
+        Err(e) => {
+            // Files may be on disk without a row. Remove them unless a row
+            // for this hash exists (a concurrent upload of the same bytes).
+            let has_row = gesso_db::media::get(&state.pool, &up_meta.hash)
+                .await
+                .ok()
+                .flatten()
+                .is_some();
+            if !has_row {
+                store::remove_all(&media.dir, &up_meta.hash, kind, &widths).await;
+            }
+            return Err(e);
+        }
     };
-    // Variants first, original last: the original's presence implies the rest.
-    for (w, _, bytes) in &stored.variants {
-        let name = FileName {
-            hash: up.hash.clone(),
-            width: Some(*w),
-            kind,
-        };
-        store::write_atomic(&media.dir, &name, bytes)
-            .await
-            .map_err(io)?;
-    }
-    let name = FileName {
-        hash: up.hash.clone(),
-        width: None,
-        kind,
-    };
-    store::write_atomic(&media.dir, &name, &stored.original)
-        .await
-        .map_err(io)?;
-
-    let variants: Vec<Variant> = stored
-        .variants
-        .iter()
-        .map(|(w, h, b)| Variant {
-            width: i64::from(*w),
-            height: i64::from(*h),
-            bytes: i64::try_from(b.len()).unwrap_or(i64::MAX),
-        })
-        .collect();
-    let (row, created) = gesso_db::media::insert(
-        &state.pool,
-        &NewMedia {
-            id: &up.hash,
-            mime: stored.mime,
-            ext: stored.ext,
-            bytes: i64::try_from(stored.original.len()).unwrap_or(i64::MAX),
-            width: i64::from(stored.width),
-            height: i64::from(stored.height),
-            original_name: &up.name,
-            alt: &up.alt,
-            uploaded_by: Some(&user.user_id),
-            variants: &variants,
-        },
-    )
-    .await?;
     if created {
         let detail = format!(
             "{} {}B {} variants",
@@ -494,7 +566,9 @@ async fn list(
         None => None,
     };
     let limit = q.limit.unwrap_or(0);
-    let page_size = if limit <= 0 { 50 } else { limit.min(200) };
+    // One below the database clamp (200), so the extra row that signals a next
+    // page is never cut off.
+    let page_size = if limit <= 0 { 50 } else { limit.min(199) };
     // One extra row tells us whether another page exists.
     let mut rows = gesso_db::media::list(&state.pool, page_size + 1, after.as_ref()).await?;
     let more = i64::try_from(rows.len()).unwrap_or(i64::MAX) > page_size;

@@ -39,32 +39,111 @@ pub struct Processed {
     pub variants: Vec<Encoded>,
 }
 
+/// Header-only size check: how many pixels a decode would hold at once, so the
+/// caller can reserve memory for it. For an animated GIF that is every frame
+/// (counted by walking the block structure, without decoding anything).
+/// Applies the same limits as [`process`], before any pixel is read.
+pub fn pixels(kind: Kind, data: &[u8], limits: &Limits) -> Result<u64, MediaError> {
+    let cur = Cursor::new(data);
+    let (w, h) = match kind {
+        Kind::Jpeg => JpegDecoder::new(cur).map_err(bad)?.dimensions(),
+        Kind::Png => image::codecs::png::PngDecoder::new(cur)
+            .map_err(bad)?
+            .dimensions(),
+        Kind::Webp => WebPDecoder::new(cur).map_err(bad)?.dimensions(),
+        Kind::Gif => GifDecoder::new(cur).map_err(bad)?.dimensions(),
+        Kind::Svg => return Err(MediaError::Internal),
+    };
+    check_dims(w, h, limits)?;
+    let frames = if kind == Kind::Gif {
+        gif_frame_count(data, limits.max_gif_frames)
+            .ok_or(MediaError::Invalid("the image has no frames"))?
+    } else {
+        1
+    };
+    let total = u64::from(w) * u64::from(h) * frames as u64;
+    if frames > limits.max_gif_frames || total > limits.max_pixels {
+        return Err(MediaError::TooManyPixels);
+    }
+    Ok(total)
+}
+
+/// Image blocks in a GIF, stopping early once `cap` is passed. `None` when no
+/// frame is found. A truncated or odd file just ends the count; the decoder
+/// has the final say.
+fn gif_frame_count(data: &[u8], cap: usize) -> Option<usize> {
+    fn skip_sub_blocks(data: &[u8], mut i: usize) -> Option<usize> {
+        loop {
+            let n = usize::from(*data.get(i)?);
+            i += 1 + n;
+            if n == 0 {
+                return Some(i);
+            }
+        }
+    }
+    let flags = *data.get(10)?;
+    let mut i = 13
+        + if flags & 0x80 != 0 {
+            3 << ((flags & 7) + 1)
+        } else {
+            0
+        };
+    let mut frames = 0usize;
+    while let Some(&block) = data.get(i) {
+        let next = match block {
+            0x21 => skip_sub_blocks(data, i + 2),
+            0x2C => {
+                frames += 1;
+                if frames > cap {
+                    break;
+                }
+                let local = *data.get(i + 9)?;
+                let table = if local & 0x80 != 0 {
+                    3 << ((local & 7) + 1)
+                } else {
+                    0
+                };
+                skip_sub_blocks(data, i + 10 + table + 1)
+            }
+            _ => None,
+        };
+        match next {
+            Some(n) => i = n,
+            None => break,
+        }
+    }
+    (frames > 0).then_some(frames)
+}
+
 pub fn process(kind: Kind, data: &[u8], limits: &Limits) -> Result<Processed, MediaError> {
     let cur = Cursor::new(data);
-    let (img, frames) = match kind {
-        Kind::Jpeg => (read(JpegDecoder::new(cur).map_err(bad)?, limits)?, None),
-        Kind::Png => (
-            read(
-                image::codecs::png::PngDecoder::new(cur).map_err(bad)?,
-                limits,
-            )?,
-            None,
-        ),
+    let img = match kind {
+        Kind::Jpeg => read(JpegDecoder::new(cur).map_err(bad)?, limits)?,
+        Kind::Png => read(
+            image::codecs::png::PngDecoder::new(cur).map_err(bad)?,
+            limits,
+        )?,
         Kind::Webp => {
             let d = WebPDecoder::new(cur).map_err(bad)?;
             if d.has_animation() {
                 return Err(MediaError::Invalid("animated WebP is not supported"));
             }
-            (read(d, limits)?, None)
+            read(d, limits)?
         }
-        Kind::Gif => read_gif(cur, limits)?,
+        Kind::Gif => match read_gif(cur, limits)? {
+            Gif::Still(img) => img,
+            // Resizing keeps only the first frame, so animated GIFs get no
+            // variants: the original (all frames) is what gets served.
+            Gif::Animated(frames, w, h) => {
+                return Ok(Processed {
+                    original: encode_gif_frames(frames, w, h)?,
+                    variants: Vec::new(),
+                });
+            }
+        },
         Kind::Svg => return Err(MediaError::Internal),
     };
-    let (w, h) = (img.width(), img.height());
-    let original = match frames {
-        Some(frames) => encode_gif_frames(frames, w, h)?,
-        None => encode(kind, &img)?,
-    };
+    let original = encode(kind, &img)?;
     let variants = make_variants(kind, img)?;
     Ok(Processed { original, variants })
 }
@@ -110,11 +189,13 @@ fn read<D: ImageDecoder>(mut d: D, limits: &Limits) -> Result<DynamicImage, Medi
     Ok(img)
 }
 
-/// First frame as the still, plus every frame when the GIF is animated.
-fn read_gif(
-    cur: Cursor<&[u8]>,
-    limits: &Limits,
-) -> Result<(DynamicImage, Option<Vec<Frame>>), MediaError> {
+enum Gif {
+    Still(DynamicImage),
+    /// Every frame, and the canvas size.
+    Animated(Vec<Frame>, u32, u32),
+}
+
+fn read_gif(cur: Cursor<&[u8]>, limits: &Limits) -> Result<Gif, MediaError> {
     let mut d = GifDecoder::new(cur).map_err(bad)?;
     let (w, h) = d.dimensions();
     check_dims(w, h, limits)?;
@@ -130,12 +211,14 @@ fn read_gif(
         }
         frames.push(frame.map_err(bad)?);
     }
-    let first = frames
-        .first()
-        .ok_or(MediaError::Invalid("the image has no frames"))?;
-    let still = DynamicImage::ImageRgba8(first.buffer().clone());
-    let animated = frames.len() > 1;
-    Ok((still, animated.then_some(frames)))
+    match frames.len() {
+        0 => Err(MediaError::Invalid("the image has no frames")),
+        1 => {
+            let only = frames.remove(0);
+            Ok(Gif::Still(DynamicImage::ImageRgba8(only.into_buffer())))
+        }
+        _ => Ok(Gif::Animated(frames, w, h)),
+    }
 }
 
 fn encode(kind: Kind, img: &DynamicImage) -> Result<Encoded, MediaError> {
@@ -425,6 +508,71 @@ mod tests {
             ..limits()
         };
         assert!(process(Kind::Gif, &frames(5), &budget).is_err());
+    }
+
+    #[test]
+    fn animated_gifs_get_no_variants_and_keep_every_frame() {
+        let mut out = Vec::new();
+        {
+            let mut enc = GifEncoder::new_with_speed(&mut out, 30);
+            enc.set_repeat(Repeat::Infinite).unwrap();
+            for i in 0..2u8 {
+                let buf = image::RgbaImage::from_pixel(1000, 10, image::Rgba([i * 90, 0, 0, 255]));
+                enc.encode_frame(Frame::new(buf)).unwrap();
+            }
+        }
+        let p = process(Kind::Gif, &out, &limits()).unwrap();
+        assert!(p.variants.is_empty(), "a still variant would freeze it");
+        assert_eq!((p.original.width, p.original.height), (1000, 10));
+        let n = GifDecoder::new(Cursor::new(&p.original.bytes[..]))
+            .unwrap()
+            .into_frames()
+            .count();
+        assert_eq!(n, 2);
+        // A single-frame GIF still gets its variants.
+        let still = encode_as(Kind::Gif, &gradient(1000, 10));
+        assert_eq!(
+            process(Kind::Gif, &still, &limits())
+                .unwrap()
+                .variants
+                .len(),
+            2
+        );
+    }
+
+    #[test]
+    fn pixels_reads_only_the_header_and_counts_gif_frames() {
+        let src = encode_as(Kind::Png, &gradient(300, 200));
+        assert_eq!(pixels(Kind::Png, &src, &limits()).unwrap(), 60_000);
+        let tight = Limits {
+            max_pixels: 100,
+            ..limits()
+        };
+        assert_eq!(
+            pixels(Kind::Png, &src, &tight).unwrap_err(),
+            MediaError::TooManyPixels
+        );
+        for kind in [Kind::Jpeg, Kind::Webp, Kind::Gif] {
+            let src = encode_as(kind, &gradient(64, 32));
+            assert_eq!(pixels(kind, &src, &limits()).unwrap(), 2048);
+        }
+        // Every frame counts, so frame-heavy GIFs reserve what they really use.
+        let mut out = Vec::new();
+        {
+            let mut enc = GifEncoder::new_with_speed(&mut out, 30);
+            for i in 0..5u8 {
+                let px = image::Rgba([i * 40, 0, 0, 255]);
+                enc.encode_frame(Frame::new(image::RgbaImage::from_pixel(8, 8, px)))
+                    .unwrap();
+            }
+        }
+        assert_eq!(pixels(Kind::Gif, &out, &limits()).unwrap(), 5 * 64);
+        assert_eq!(gif_frame_count(&out, 100), Some(5));
+        assert_eq!(
+            gif_frame_count(&out[..out.len() - 40], 100).map(|n| n < 5),
+            Some(true)
+        );
+        assert_eq!(gif_frame_count(b"GIF89a", 100), None);
     }
 
     /// Minimal EXIF APP1 segment: orientation tag plus a GPS-looking payload.

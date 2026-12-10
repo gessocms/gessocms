@@ -15,6 +15,7 @@ const CSRF: &str = "abababababababababababababababababababababababababababababab
 
 struct Env {
     app: Router,
+    media: std::sync::Arc<super::Media>,
     pool: sqlx::SqlitePool,
     dir: tempfile::TempDir,
     owner: String,
@@ -27,6 +28,11 @@ async fn env() -> Env {
 }
 
 async fn env_with(tweak: impl FnOnce(&mut Config)) -> Env {
+    env_custom(tweak, |_| {}).await
+}
+
+/// Like `env_with`, and `media` may also swap the semaphores.
+async fn env_custom(tweak: impl FnOnce(&mut Config), media: impl FnOnce(&mut super::Media)) -> Env {
     let dir = tempfile::tempdir().unwrap();
     let mut cfg = test_config();
     cfg.data_dir = dir.path().to_path_buf();
@@ -35,9 +41,15 @@ async fn env_with(tweak: impl FnOnce(&mut Config)) -> Env {
     let owner = crate::auth::test_session(&pool, "olive", "owner").await;
     let editor = crate::auth::test_session(&pool, "ed", "editor").await;
     let viewer = crate::auth::test_session(&pool, "vi", "viewer").await;
-    let app = crate::http::app(&cfg, pool.clone());
+    let mut state = crate::http::AppState::new(&cfg, pool.clone());
+    let mut m = super::Media::new(&cfg);
+    media(&mut m);
+    state.media = std::sync::Arc::new(m);
+    let media = state.media.clone();
+    let app = crate::http::app_for_test(state);
     Env {
         app,
+        media,
         pool,
         dir,
         owner,
@@ -938,4 +950,274 @@ async fn upload_spool_files_do_not_linger() {
         .unwrap()
         .count();
     assert_eq!(left, 0);
+}
+
+// ------------------------------------------ cancellation and memory budget
+
+async fn wait_for(what: &str, cond: impl Fn() -> bool) {
+    for _ in 0..1000 {
+        if cond() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("timed out waiting for {what}");
+}
+
+/// Start an upload in the background and cancel-able via `abort`.
+fn spawn_upload(env: &Env, name: &str, data: &[u8]) -> tokio::task::JoinHandle<Reply> {
+    let app = env.app.clone();
+    let req = upload_req(Some(&env.owner), true, name, data, None);
+    tokio::spawn(async move { send(&app, req).await })
+}
+
+#[tokio::test]
+async fn cancelled_upload_keeps_its_upload_slot_until_the_decode_ends() {
+    let env = env_with(|c| c.media_max_uploads = 1).await;
+    env.media.gate.close();
+    let first = spawn_upload(&env, "a.png", &png(40, 40));
+    wait_for("the decode to start", || env.media.gate.started() == 1).await;
+
+    // The client goes away (or the 30 s timeout fires) mid-decode.
+    first.abort();
+    let _ = first.await;
+
+    // The job is still running, so the slot is still taken.
+    let r = upload(&env, &env.owner, "b.png", &png(41, 41)).await;
+    assert_eq!(r.status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(env.media.gate.started(), 1);
+
+    // Once the job ends, the slot comes back.
+    env.media.gate.open();
+    let media = env.media.clone();
+    wait_for("the slot to be freed", || {
+        media.uploads.available_permits() == 1
+    })
+    .await;
+    let r = upload(&env, &env.owner, "c.png", &png(42, 42)).await;
+    assert_eq!(r.status, StatusCode::CREATED);
+}
+
+#[tokio::test]
+async fn cancelled_upload_keeps_its_cpu_permit_until_the_decode_ends() {
+    let env = env_custom(
+        |c| c.media_max_uploads = 8,
+        |m| m.cpu = std::sync::Arc::new(tokio::sync::Semaphore::new(1)),
+    )
+    .await;
+    env.media.gate.close();
+    let first = spawn_upload(&env, "a.png", &png(40, 40));
+    wait_for("the decode to start", || env.media.gate.started() == 1).await;
+    first.abort();
+    let _ = first.await;
+
+    // A second upload has a free slot but must wait for the CPU permit.
+    let second = spawn_upload(&env, "b.png", &png(41, 41));
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert!(!second.is_finished(), "must wait while the job still runs");
+    assert_eq!(env.media.gate.started(), 1, "no second concurrent decode");
+
+    env.media.gate.open();
+    let r = second.await.unwrap();
+    assert_eq!(r.status, StatusCode::CREATED);
+    assert_eq!(env.media.gate.started(), 2);
+}
+
+#[tokio::test]
+async fn memory_budget_is_weighted_by_pixels_and_held_by_the_job() {
+    // 1000x1000 costs 12 permits; the budget fits exactly one such decode.
+    let cost = super::pixel_cost(1000 * 1000);
+    let env = env_with(|c| c.media_memory_mib = cost + 1).await;
+    env.media.gate.close();
+    let first = spawn_upload(&env, "a.png", &png(1000, 1000));
+    wait_for("the decode to start", || env.media.gate.started() == 1).await;
+    first.abort();
+    let _ = first.await;
+
+    // Even cancelled, the first decode still holds its share, so a second
+    // big image waits...
+    let second = spawn_upload(&env, "b.png", &png(1000, 999));
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert!(!second.is_finished());
+    assert_eq!(env.media.gate.started(), 1);
+    // ...until the first job ends and returns its share.
+    env.media.gate.open();
+    let r = second.await.unwrap();
+    assert_eq!(r.status, StatusCode::CREATED);
+    assert_eq!(env.media.memory.available_permits(), (cost + 1) as usize);
+}
+
+#[tokio::test]
+async fn an_image_larger_than_the_whole_memory_budget_is_refused() {
+    let env = env_with(|c| c.media_memory_mib = 4).await;
+    // 1000x1000 would need 12 MiB of the 4 MiB budget: never fits, no waiting.
+    let r = upload(&env, &env.owner, "big.png", &png(1000, 1000)).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(media_rows(&env).await, 0);
+    assert!(files_under(&env.dir.path().join("media")).is_empty());
+    // Small images are fine, and the budget is whole again afterwards.
+    let r = upload(&env, &env.owner, "ok.png", &png(100, 100)).await;
+    assert_eq!(r.status, StatusCode::CREATED);
+    assert_eq!(env.media.memory.available_permits(), 4);
+}
+
+#[test]
+fn pixel_cost_scales_with_pixels_and_is_clamped() {
+    assert_eq!(super::pixel_cost(1), 1);
+    assert_eq!(super::pixel_cost(1_000_000), 12);
+    assert!(super::pixel_cost(24_000_000) > super::pixel_cost(16_000_000));
+    assert_eq!(super::pixel_cost(u64::MAX), u32::MAX);
+}
+
+// ------------------------------------------------------------ animated GIFs
+
+fn gif_frames(frames: u8, w: u32, h: u32) -> Vec<u8> {
+    use image::codecs::gif::{GifEncoder, Repeat};
+    let mut out = Vec::new();
+    {
+        let mut enc = GifEncoder::new_with_speed(&mut out, 30);
+        enc.set_repeat(Repeat::Infinite).unwrap();
+        for i in 0..frames {
+            let px = image::Rgba([i * 80, 20, 90, 255]);
+            enc.encode_frame(image::Frame::new(image::RgbaImage::from_pixel(w, h, px)))
+                .unwrap();
+        }
+    }
+    out
+}
+
+fn frame_count(bytes: &[u8]) -> usize {
+    use image::AnimationDecoder;
+    image::codecs::gif::GifDecoder::new(std::io::Cursor::new(bytes))
+        .unwrap()
+        .into_frames()
+        .count()
+}
+
+#[tokio::test]
+async fn animated_gifs_have_no_variants_and_the_original_keeps_its_frames() {
+    let env = env().await;
+    let r = upload(&env, &env.owner, "anim.gif", &gif_frames(2, 1000, 20)).await;
+    assert_eq!(r.status, StatusCode::CREATED);
+    let item = r.json();
+    assert_eq!(item["variants"].as_array().unwrap().len(), 0);
+    let id = item["id"].as_str().unwrap();
+    let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM media_variants")
+        .fetch_one(&env.pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
+    // Only the original file exists, and it still has both frames.
+    let files = files_under(&env.dir.path().join("media"));
+    assert_eq!(files.len(), 1, "{files:?}");
+    let original = send(&env.app, get(item["src"].as_str().unwrap(), None)).await;
+    assert_eq!(original.status, StatusCode::OK);
+    assert_eq!(frame_count(&original.body), 2);
+    let missing = send(&env.app, get(&format!("/media/{id}-480.gif"), None)).await;
+    assert_eq!(missing.status, StatusCode::NOT_FOUND);
+    // The list does not offer variants either.
+    let list = send(&env.app, get("/api/editor/media", Some(&env.viewer)))
+        .await
+        .json();
+    assert_eq!(list["items"][0]["variants"].as_array().unwrap().len(), 0);
+
+    // A single-frame GIF of the same size still gets its variants.
+    let r = upload(&env, &env.owner, "still.gif", &gif_frames(1, 1000, 20)).await;
+    assert_eq!(r.json()["variants"].as_array().unwrap().len(), 2);
+}
+
+// ------------------------------------------------------------- list paging
+
+#[tokio::test]
+async fn limit_200_still_returns_a_next_cursor_when_there_are_more_rows() {
+    use gesso_db::media::{insert, NewMedia};
+    let env = env().await;
+    for n in 0..201u32 {
+        let id = format!("{n:064x}");
+        insert(
+            &env.pool,
+            &NewMedia {
+                id: &id,
+                mime: "image/png",
+                ext: "png",
+                bytes: 1,
+                width: 1,
+                height: 1,
+                original_name: "a.png",
+                alt: "",
+                uploaded_by: None,
+                variants: &[],
+            },
+        )
+        .await
+        .unwrap();
+    }
+    let p1 = send(
+        &env.app,
+        get("/api/editor/media?limit=200", Some(&env.viewer)),
+    )
+    .await
+    .json();
+    let first = p1["items"].as_array().unwrap().len();
+    assert!(first >= 199, "got {first}");
+    let next = p1["next"].as_str().expect("a next cursor").to_owned();
+    // Follow it: every row is seen exactly once.
+    let p2 = send(
+        &env.app,
+        get(
+            &format!("/api/editor/media?limit=200&before={next}"),
+            Some(&env.viewer),
+        ),
+    )
+    .await
+    .json();
+    assert_eq!(first + p2["items"].as_array().unwrap().len(), 201);
+    assert!(p2["next"].is_null());
+}
+
+#[tokio::test]
+async fn list_shows_each_rows_own_variants_ordered_by_width() {
+    let env = env().await;
+    let wide = upload(&env, &env.owner, "w.png", &png(1700, 20))
+        .await
+        .json();
+    let mid = upload(&env, &env.owner, "m.png", &png(700, 20))
+        .await
+        .json();
+    let small = upload(&env, &env.owner, "s.png", &png(100, 20))
+        .await
+        .json();
+    let list = send(&env.app, get("/api/editor/media", Some(&env.viewer)))
+        .await
+        .json();
+    let items = list["items"].as_array().unwrap();
+    assert_eq!(items.len(), 3);
+    let widths = |id: &Value| -> Vec<i64> {
+        let it = items.iter().find(|i| i["id"] == *id).unwrap();
+        it["variants"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v["width"].as_i64().unwrap())
+            .collect()
+    };
+    assert_eq!(widths(&wide["id"]), [480, 960, 1600]);
+    assert_eq!(widths(&mid["id"]), [480]);
+    assert!(widths(&small["id"]).is_empty());
+}
+
+// ---------------------------------------------------------- failed writes
+
+#[tokio::test]
+async fn failed_insert_leaves_no_orphan_files() {
+    let env = env().await;
+    sqlx::query("ALTER TABLE media_variants RENAME TO media_variants_gone")
+        .execute(&env.pool)
+        .await
+        .unwrap();
+    let r = upload(&env, &env.owner, "big.png", &png(1000, 20)).await;
+    assert_eq!(r.status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(media_rows(&env).await, 0);
+    let left = files_under(&env.dir.path().join("media"));
+    assert!(left.is_empty(), "orphans: {left:?}");
 }

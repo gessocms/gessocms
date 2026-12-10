@@ -50,7 +50,16 @@ impl AppState {
 
 /// Assemble the application. Feature modules register on this router.
 pub fn app(config: &Config, pool: sqlx::SqlitePool) -> Router {
-    let state = AppState::new(config, pool);
+    app_with_state(AppState::new(config, pool))
+}
+
+/// Same as [`app`] for tests that need to reach into the shared state.
+#[cfg(test)]
+pub(crate) fn app_for_test(state: AppState) -> Router {
+    app_with_state(state)
+}
+
+fn app_with_state(state: AppState) -> Router {
     Router::<AppState>::new()
         .route("/", get(|| async { Redirect::temporary("/editor/") }))
         .route("/healthz", get(healthz))
