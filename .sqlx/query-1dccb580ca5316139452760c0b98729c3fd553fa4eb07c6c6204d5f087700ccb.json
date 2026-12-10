@@ -1,0 +1,56 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        SELECT id AS \"id!\", site_id AS \"site_id!\", slug AS \"slug!\", title AS \"title!\",\n               tree_json AS \"tree_json!\", seo_json AS \"seo_json!\", updated_at AS \"updated_at!\"\n        FROM pages\n        WHERE id = ?\n        ",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Text"
+      },
+      {
+        "name": "site_id!",
+        "ordinal": 1,
+        "type_info": "Text"
+      },
+      {
+        "name": "slug!",
+        "ordinal": 2,
+        "type_info": "Text"
+      },
+      {
+        "name": "title!",
+        "ordinal": 3,
+        "type_info": "Text"
+      },
+      {
+        "name": "tree_json!",
+        "ordinal": 4,
+        "type_info": "Text"
+      },
+      {
+        "name": "seo_json!",
+        "ordinal": 5,
+        "type_info": "Text"
+      },
+      {
+        "name": "updated_at!",
+        "ordinal": 6,
+        "type_info": "Integer"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "1dccb580ca5316139452760c0b98729c3fd553fa4eb07c6c6204d5f087700ccb"
+}

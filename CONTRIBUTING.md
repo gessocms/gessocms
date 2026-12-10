@@ -2,6 +2,10 @@
 
 Thanks for wanting to help. GessoCMS is pre-alpha, so things move fast and some parts are still sketches.
 
+## Goal
+
+GessoCMS aims to be the fastest and most secure CMS. When a change has two ways to do it, pick the faster and safer one. If you had to trade one for the other, say so in the PR.
+
 ## Setup
 
 You need Rust (see `rust-toolchain.toml`) and Node 24.
@@ -28,6 +32,23 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
+
+## AI agents
+
+If a PR is written by an AI agent, end its description with one line in the format `Built by <agent name>`, for example:
+
+```
+Built by Claude Code
+Built by a cloud agent
+```
+
+AI code reviews end with this line, as the last line of the review summary:
+
+```
+Reviewed by Severino/samwise (AI code review) · GessoCMS
+```
+
+Don't add an "ai-generated" label.
 
 ## Where things live
 

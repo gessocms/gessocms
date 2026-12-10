@@ -1,0 +1,56 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        UPDATE fields\n        SET name = ?, key = ?, type = ?, required = ?, position = ?\n        WHERE id = ?\n        RETURNING id AS \"id!\", collection_id AS \"collection_id!\", name AS \"name!\", key AS \"key!\",\n                  type AS \"field_type!\", required AS \"required!\", position AS \"position!\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Text"
+      },
+      {
+        "name": "collection_id!",
+        "ordinal": 1,
+        "type_info": "Text"
+      },
+      {
+        "name": "name!",
+        "ordinal": 2,
+        "type_info": "Text"
+      },
+      {
+        "name": "key!",
+        "ordinal": 3,
+        "type_info": "Text"
+      },
+      {
+        "name": "field_type!",
+        "ordinal": 4,
+        "type_info": "Text"
+      },
+      {
+        "name": "required!",
+        "ordinal": 5,
+        "type_info": "Integer"
+      },
+      {
+        "name": "position!",
+        "ordinal": 6,
+        "type_info": "Integer"
+      }
+    ],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "a49b89fcca64c6c0fd4381b63f595313b591c5e6f680f56e443c0ad7cf019278"
+}

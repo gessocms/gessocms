@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE items SET data_json = json_remove(data_json, ?) WHERE collection_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "586124fe7c82b9cf49a50a0af67b5aa8610085d16e892d053d520c9b5d18387a"
+}

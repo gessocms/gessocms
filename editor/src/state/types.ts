@@ -11,9 +11,13 @@ interface NodeBase<K extends string, P> {
 export type Node =
   | NodeBase<'page', {}>
   | NodeBase<'section', { padding: number }>
+  | NodeBase<'container', { padding?: number; gap?: number }>
   | NodeBase<'heading', { text: string; level: 1 | 2 | 3 }>
   | NodeBase<'text', { text: string }>
-  | NodeBase<'button', { label: string; href: string }>;
+  | NodeBase<'image', { src?: string; alt?: string }>
+  | NodeBase<'button', { label: string; href: string }>
+  | NodeBase<'link', { href?: string; text?: string }>
+  | NodeBase<'collection-list', {}>;
 
 export type Patch = Op[];
 

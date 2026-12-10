@@ -8,6 +8,10 @@
 
 > **Status: pre-alpha.** Nothing here is usable yet. We're building the alpha in the open, and the plan is in [docs/ROADMAP.md](docs/ROADMAP.md). Star or watch the repo if you want to see it come together.
 
+## Goal
+
+GessoCMS aims to be the fastest and most secure CMS. Published sites are static files, the core is Rust, and plugins will run in a WASM sandbox.
+
 ## Why
 
 Gesso is the white primer painters put on a canvas before the first stroke. That's the idea: a clean surface you can build on, and you own it.
@@ -46,6 +50,8 @@ Later: WASM plugins in a sandbox, Postgres, and multi-site for franchises and ag
 cargo run -p gesso-server
 # open http://127.0.0.1:4848
 ```
+
+Docs for install (including Docker), architecture, and security live in [`docs-site/`](docs-site/). They are pre-alpha, like the rest of the repo.
 
 ## Contributing
 
