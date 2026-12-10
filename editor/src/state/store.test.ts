@@ -1,0 +1,101 @@
+import { describe, expect, it, vi } from 'vitest';
+import { fixturePage } from '../api/fixtures';
+import { applyPatch, findNode } from './patch';
+import { createStore } from './store';
+
+const fresh = () => structuredClone(fixturePage);
+const ids = (n: { children: { id: string }[] }) => n.children.map((c) => c.id);
+
+describe('store', () => {
+  it('loads a fixture page', () => {
+    const s = createStore();
+    s.load(fresh());
+    expect(s.getState().page?.name).toBe('Home');
+    expect(s.getState().selection).toBeNull();
+  });
+
+  it('applies set and notifies subscribers', () => {
+    const s = createStore();
+    s.load(fresh());
+    const fn = vi.fn();
+    s.subscribe(fn);
+    s.apply([{ op: 'set', id: 'hero-title', prop: 'text', value: 'Hi' }]);
+    expect(findNode(s.getState().page!.root, 'hero-title')?.props.text).toBe('Hi');
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+
+  it('selects only existing nodes and clears selection on removal', () => {
+    const s = createStore();
+    s.load(fresh());
+    s.select('nope');
+    expect(s.getState().selection).toBeNull();
+    s.select('hero-sub');
+    expect(s.getState().selection).toBe('hero-sub');
+    s.apply([{ op: 'remove', id: 'hero' }]);
+    expect(s.getState().selection).toBeNull();
+  });
+
+  it('throws when applying without a page', () => {
+    expect(() => createStore().apply([])).toThrow();
+  });
+});
+
+describe('applyPatch', () => {
+  it('is pure', () => {
+    const root = fresh().root;
+    const copy = structuredClone(root);
+    const next = applyPatch(root, [{ op: 'set', id: 'hero-sub', prop: 'text', value: 'x' }]);
+    expect(root).toEqual(copy);
+    expect(next).not.toBe(root);
+    expect(next.children[1]).toBe(root.children[1]); // untouched branch shared
+  });
+
+  it('inserts at an index, clamping out of range', () => {
+    const root = fresh().root;
+    const node = { id: 'n1', kind: 'text', props: {}, children: [] };
+    expect(ids(findNode(applyPatch(root, [{ op: 'insert', parent: 'hero', index: 1, node }]), 'hero')!)).toEqual([
+      'hero-title', 'n1', 'hero-sub', 'hero-cta',
+    ]);
+    expect(ids(applyPatch(root, [{ op: 'insert', parent: 'root', index: 99, node }]))).toEqual(['hero', 'footer', 'n1']);
+  });
+
+  it('rejects duplicate ids and unknown parents', () => {
+    const root = fresh().root;
+    const dup = { id: 'hero', kind: 'x', props: {}, children: [] };
+    expect(() => applyPatch(root, [{ op: 'insert', parent: 'root', index: 0, node: dup }])).toThrow();
+    expect(() => applyPatch(root, [{ op: 'insert', parent: 'zz', index: 0, node: { ...dup, id: 'q' } }])).toThrow();
+  });
+
+  it('removes a subtree but not the root', () => {
+    const root = fresh().root;
+    const next = applyPatch(root, [{ op: 'remove', id: 'hero' }]);
+    expect(findNode(next, 'hero-title')).toBeUndefined();
+    expect(() => applyPatch(root, [{ op: 'remove', id: 'root' }])).toThrow();
+  });
+
+  it('moves between parents and reorders', () => {
+    const root = fresh().root;
+    const a = applyPatch(root, [{ op: 'move', id: 'hero-cta', parent: 'footer', index: 0 }]);
+    expect(ids(findNode(a, 'footer')!)).toEqual(['hero-cta', 'footer-text']);
+    expect(ids(findNode(a, 'hero')!)).toEqual(['hero-title', 'hero-sub']);
+    const b = applyPatch(root, [{ op: 'move', id: 'footer', parent: 'root', index: 0 }]);
+    expect(ids(b)).toEqual(['footer', 'hero']);
+  });
+
+  it('refuses to move a node into its own subtree', () => {
+    expect(() => applyPatch(fresh().root, [{ op: 'move', id: 'hero', parent: 'hero-title', index: 0 }])).toThrow();
+  });
+
+  it('is atomic: a failing op leaves the store unchanged', () => {
+    const s = createStore();
+    s.load(fresh());
+    const before = s.getState();
+    expect(() =>
+      s.apply([
+        { op: 'set', id: 'hero-sub', prop: 'text', value: 'x' },
+        { op: 'remove', id: 'missing' },
+      ]),
+    ).toThrow();
+    expect(s.getState()).toBe(before);
+  });
+});
