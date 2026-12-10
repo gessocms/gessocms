@@ -1,0 +1,643 @@
+//! `/api/auth/*` routes.
+//!
+//! Sign-in uses discoverable credentials, so no username is sent and none can
+//! be enumerated. Every sign-in failure returns the same 401.
+
+use super::guard::{self, AuthUser};
+use super::session;
+use super::webauthn::{self, b64url, b64url_decode, sha256, Expect};
+use crate::http::rate_limit::{bucket_key, client_ip};
+use crate::http::{ApiError, AppState};
+use axum::body::Bytes;
+use axum::extract::{ConnectInfo, DefaultBodyLimit, FromRequestParts, Path, State};
+use axum::http::header::{self, HeaderValue};
+use axum::http::request::Parts;
+use axum::middleware;
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, patch, post};
+use axum::{Extension, Json, Router};
+use gesso_core::roles::Role;
+use gesso_db::users::{self, Audit, NewAccount};
+use gesso_db::{audit, sessions, DbError};
+use serde::de::DeserializeOwned;
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::convert::Infallible;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+
+const CHALLENGE_TTL_MS: i64 = 2 * 60_000;
+const MAX_PENDING_CHALLENGES: i64 = 1000;
+const BODY_LIMIT: usize = 16 * 1024;
+const DEFAULT_INVITE_HOURS: u32 = 72;
+const MAX_INVITE_HOURS: u32 = 24 * 14;
+
+pub fn router(state: AppState) -> Router<AppState> {
+    let public = Router::new()
+        .route("/status", get(status))
+        .route("/setup/begin", post(setup_begin))
+        .route("/setup/finish", post(setup_finish))
+        .route("/login/begin", post(login_begin))
+        .route("/login/finish", post(login_finish))
+        .route("/invite/begin", post(invite_begin))
+        .route("/invite/finish", post(invite_finish));
+    let signed_in = Router::new()
+        .route("/me", get(me))
+        .route("/logout", post(logout))
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            guard::any_user,
+        ));
+    let owner = Router::new()
+        .route("/invites", post(create_invite))
+        .route("/users", get(list_users))
+        .route("/users/{id}", patch(set_role).delete(remove_user))
+        .route_layer(middleware::from_fn_with_state(state, guard::owner));
+    Router::new()
+        .merge(public)
+        .merge(signed_in)
+        .merge(owner)
+        .layer(DefaultBodyLimit::max(BODY_LIMIT))
+}
+
+// ---------------------------------------------------------------- plumbing
+
+/// Handler failure: a plain API error, or a lockout with a retry hint.
+enum Reply {
+    Api(ApiError),
+    Locked(u64),
+}
+
+impl From<ApiError> for Reply {
+    fn from(e: ApiError) -> Self {
+        Reply::Api(e)
+    }
+}
+
+impl From<DbError> for Reply {
+    fn from(e: DbError) -> Self {
+        Reply::Api(ApiError::from(e))
+    }
+}
+
+impl IntoResponse for Reply {
+    fn into_response(self) -> Response {
+        match self {
+            Reply::Api(e) => e.into_response(),
+            Reply::Locked(ms) => {
+                let mut res = ApiError::rate_limited().into_response();
+                let secs = ms.div_ceil(1000).max(1);
+                if let Ok(v) = HeaderValue::from_str(&secs.to_string()) {
+                    res.headers_mut().insert(header::RETRY_AFTER, v);
+                }
+                res
+            }
+        }
+    }
+}
+
+type Res<T> = Result<T, Reply>;
+
+struct ClientIp(IpAddr);
+
+impl FromRequestParts<AppState> for ClientIp {
+    type Rejection = Infallible;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Infallible> {
+        let peer = parts
+            .extensions
+            .get::<ConnectInfo<SocketAddr>>()
+            .map(|c| c.0.ip().to_canonical())
+            .unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED));
+        Ok(ClientIp(bucket_key(client_ip(
+            peer,
+            &parts.headers,
+            state.trusted_proxy,
+        ))))
+    }
+}
+
+fn parse<T: DeserializeOwned>(body: &Bytes) -> Res<T> {
+    serde_json::from_slice(body).map_err(|_| ApiError::unprocessable("invalid request").into())
+}
+
+fn now() -> i64 {
+    gesso_db::now_ms()
+}
+
+fn now_u64() -> u64 {
+    u64::try_from(now()).unwrap_or(0)
+}
+
+fn internal<E>(_: E) -> Reply {
+    Reply::Api(ApiError::internal())
+}
+
+fn check_ip(state: &AppState, ip: IpAddr) -> Res<()> {
+    state
+        .auth
+        .ip_lock
+        .check(&ip, now_u64())
+        .map_err(Reply::Locked)
+}
+
+fn valid_name(raw: &str) -> Res<String> {
+    let name = raw.trim();
+    let len = name.chars().count();
+    if len == 0 || len > 64 || name.chars().any(char::is_control) {
+        return Err(ApiError::unprocessable("invalid name").into());
+    }
+    Ok(name.to_owned())
+}
+
+fn user_json(u: &users::User) -> Value {
+    json!({ "id": u.id, "name": u.name, "role": u.role, "createdAt": u.created_at })
+}
+
+fn with_cookie(mut res: Response, cookie: &str) -> Response {
+    if let Ok(v) = HeaderValue::from_str(cookie) {
+        res.headers_mut().append(header::SET_COOKIE, v);
+    }
+    res
+}
+
+/// Store a fresh challenge; returns its raw bytes for the client.
+async fn issue_challenge(state: &AppState, kind: &str, payload: &Value) -> Res<[u8; 32]> {
+    let mut challenge = [0u8; 32];
+    getrandom::fill(&mut challenge).map_err(internal)?;
+    let t = now();
+    let stored = sessions::put_challenge(
+        &state.pool,
+        &sha256(&challenge),
+        kind,
+        &payload.to_string(),
+        t,
+        t + CHALLENGE_TTL_MS,
+        MAX_PENDING_CHALLENGES,
+    )
+    .await?;
+    if !stored {
+        return Err(Reply::Locked(5_000));
+    }
+    Ok(challenge)
+}
+
+/// Consume the challenge named in `client_data_json` (single use, expiring).
+async fn consume_challenge(
+    state: &AppState,
+    kind: &str,
+    client_data_json: &[u8],
+) -> Res<Option<(Vec<u8>, Value)>> {
+    let Some(challenge) = webauthn::challenge_from_client_data(client_data_json) else {
+        return Ok(None);
+    };
+    let taken = sessions::take_challenge(&state.pool, &sha256(&challenge), now()).await?;
+    Ok(taken
+        .filter(|(k, _)| k == kind)
+        .and_then(|(_, p)| serde_json::from_str(&p).ok())
+        .map(|p| (challenge, p)))
+}
+
+fn expect<'a>(state: &'a AppState, challenge: &'a [u8]) -> Expect<'a> {
+    Expect {
+        challenge,
+        origin: &state.auth.origin,
+        rp_id: &state.auth.rp_id,
+    }
+}
+
+fn creation_options(state: &AppState, challenge: &[u8], user_id: &str, name: &str) -> Value {
+    json!({
+        "challenge": b64url(challenge),
+        "rp": { "id": state.auth.rp_id, "name": "GessoCMS" },
+        "user": { "id": b64url(user_id.as_bytes()), "name": name, "displayName": name },
+        "pubKeyCredParams": [{ "type": "public-key", "alg": -7 }],
+        "authenticatorSelection": { "residentKey": "required", "userVerification": "required" },
+        "attestation": "none",
+        "timeout": 60000,
+    })
+}
+
+async fn start_session(state: &AppState, user_id: &str) -> Res<String> {
+    let token = session::new_token().map_err(internal)?;
+    let t = now();
+    sessions::purge_expired(&state.pool, t).await?;
+    sessions::create(
+        &state.pool,
+        &session::hash_token(&token),
+        user_id,
+        t,
+        t + session::TTL_MS,
+    )
+    .await?;
+    Ok(session::set_cookie(&token))
+}
+
+async fn audit_event(
+    state: &AppState,
+    event: &str,
+    actor: Option<&str>,
+    ip: IpAddr,
+    detail: Option<&str>,
+) {
+    let ip = ip.to_string();
+    if let Err(e) = audit::record(&state.pool, event, actor, None, Some(&ip), detail).await {
+        tracing::error!(error = %e, "audit write failed");
+    }
+}
+
+/// Count a failed attempt, log it, and return the generic 401.
+async fn fail_sign_in(
+    state: &AppState,
+    ip: IpAddr,
+    account: Option<&str>,
+    event: &str,
+    reason: &str,
+) -> Reply {
+    let t = now_u64();
+    state.auth.ip_lock.record_failure(&ip, t);
+    if let Some(id) = account {
+        state.auth.account_lock.record_failure(&id.to_owned(), t);
+    }
+    let ip_s = ip.to_string();
+    if let Err(e) =
+        audit::record(&state.pool, event, None, account, Some(&ip_s), Some(reason)).await
+    {
+        tracing::error!(error = %e, "audit write failed");
+    }
+    Reply::Api(ApiError::unauthorized())
+}
+
+// ----------------------------------------------------------------- status
+
+async fn status(State(state): State<AppState>, headers: axum::http::HeaderMap) -> Res<Json<Value>> {
+    let setup_required = users::count(&state.pool).await? == 0;
+    let user = guard::current_user(&state, &headers).await;
+    Ok(Json(json!({
+        "setupRequired": setup_required,
+        "user": user.map(|u| json!({ "id": u.user_id, "name": u.name, "role": u.role })),
+    })))
+}
+
+async fn me(Extension(AuthUser(u)): Extension<AuthUser>) -> Json<Value> {
+    Json(json!({ "id": u.user_id, "name": u.name, "role": u.role }))
+}
+
+async fn logout(State(state): State<AppState>, headers: axum::http::HeaderMap) -> Res<Response> {
+    if let Some(token) = session::token_from_headers(&headers) {
+        sessions::revoke(&state.pool, &session::hash_token(token)).await?;
+    }
+    Ok(with_cookie(
+        Json(json!({ "ok": true })).into_response(),
+        &session::clear_cookie(),
+    ))
+}
+
+// ------------------------------------------------------ registration bodies
+
+#[derive(Deserialize)]
+struct NameBody {
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct InviteBeginBody {
+    token: String,
+    name: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RegisterBody {
+    id: String,
+    #[serde(rename = "clientDataJSON")]
+    client_data_json: String,
+    attestation_object: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LoginBody {
+    id: String,
+    #[serde(rename = "clientDataJSON")]
+    client_data_json: String,
+    authenticator_data: String,
+    signature: String,
+}
+
+/// Verify a registration against its stored ceremony.
+async fn finish_registration(
+    state: &AppState,
+    ip: IpAddr,
+    kind: &str,
+    body: &RegisterBody,
+) -> Res<(webauthn::Registered, Value)> {
+    let bad = |_| ApiError::unprocessable("invalid request");
+    let cd = b64url_decode(&body.client_data_json)
+        .ok_or(())
+        .map_err(bad)?;
+    let att = b64url_decode(&body.attestation_object)
+        .ok_or(())
+        .map_err(bad)?;
+    let claimed_id = b64url_decode(&body.id).ok_or(()).map_err(bad)?;
+    let Some((challenge, payload)) = consume_challenge(state, kind, &cd).await? else {
+        return Err(fail_sign_in(state, ip, None, "register_failed", "challenge").await);
+    };
+    let reg = match webauthn::verify_registration(&expect(state, &challenge), &cd, &att) {
+        Ok(r) if webauthn::ct_eq(&r.credential_id, &claimed_id) => r,
+        Ok(_) => {
+            return Err(fail_sign_in(state, ip, None, "register_failed", "credential_id").await)
+        }
+        Err(e) => return Err(fail_sign_in(state, ip, None, "register_failed", e.as_str()).await),
+    };
+    Ok((reg, payload))
+}
+
+fn payload_str<'a>(p: &'a Value, key: &str) -> Res<&'a str> {
+    p.get(key)
+        .and_then(Value::as_str)
+        .ok_or_else(|| Reply::Api(ApiError::internal()))
+}
+
+fn account<'a>(
+    user_id: &'a str,
+    name: &'a str,
+    role: Role,
+    reg: &'a webauthn::Registered,
+    cred_id: &'a str,
+) -> NewAccount<'a> {
+    NewAccount {
+        id: user_id,
+        name,
+        role,
+        credential_id: cred_id,
+        public_key: &reg.public_key,
+        sign_count: reg.sign_count,
+        now: now(),
+    }
+}
+
+// ------------------------------------------------------------------- setup
+
+async fn setup_begin(
+    State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
+    body: Bytes,
+) -> Res<Json<Value>> {
+    check_ip(&state, ip)?;
+    let name = valid_name(&parse::<NameBody>(&body)?.name)?;
+    if users::count(&state.pool).await? > 0 {
+        return Err(ApiError::conflict("already set up").into());
+    }
+    let user_id = gesso_core::content::new_id();
+    let challenge = issue_challenge(
+        &state,
+        "setup",
+        &json!({ "user_id": user_id, "name": name }),
+    )
+    .await?;
+    Ok(Json(creation_options(&state, &challenge, &user_id, &name)))
+}
+
+async fn setup_finish(
+    State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
+    body: Bytes,
+) -> Res<Response> {
+    check_ip(&state, ip)?;
+    let body: RegisterBody = parse(&body)?;
+    let (reg, payload) = finish_registration(&state, ip, "setup", &body).await?;
+    let user_id = payload_str(&payload, "user_id")?;
+    let name = payload_str(&payload, "name")?;
+    let cred_id = b64url(&reg.credential_id);
+    let ip_s = ip.to_string();
+    users::create_owner_if_empty(
+        &state.pool,
+        &account(user_id, name, Role::Owner, &reg, &cred_id),
+        Some(&ip_s),
+    )
+    .await?;
+    let cookie = start_session(&state, user_id).await?;
+    let user = json!({ "id": user_id, "name": name, "role": Role::Owner });
+    Ok(with_cookie(
+        Json(json!({ "user": user })).into_response(),
+        &cookie,
+    ))
+}
+
+// ------------------------------------------------------------------- login
+
+async fn login_begin(State(state): State<AppState>, ClientIp(ip): ClientIp) -> Res<Json<Value>> {
+    check_ip(&state, ip)?;
+    let challenge = issue_challenge(&state, "login", &json!({})).await?;
+    Ok(Json(json!({
+        "challenge": b64url(&challenge),
+        "rpId": state.auth.rp_id,
+        "userVerification": "required",
+        "allowCredentials": [],
+        "timeout": 60000,
+    })))
+}
+
+async fn login_finish(
+    State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
+    body: Bytes,
+) -> Res<Response> {
+    check_ip(&state, ip)?;
+    let body: LoginBody = parse(&body)?;
+    let (Some(cd), Some(ad), Some(sig)) = (
+        b64url_decode(&body.client_data_json),
+        b64url_decode(&body.authenticator_data),
+        b64url_decode(&body.signature),
+    ) else {
+        return Err(fail_sign_in(&state, ip, None, "login_failed", "encoding").await);
+    };
+    let Some((challenge, _)) = consume_challenge(&state, "login", &cd).await? else {
+        return Err(fail_sign_in(&state, ip, None, "login_failed", "challenge").await);
+    };
+    let Some(pk) = users::passkey(&state.pool, &body.id).await? else {
+        return Err(fail_sign_in(&state, ip, None, "login_failed", "unknown_credential").await);
+    };
+    state
+        .auth
+        .account_lock
+        .check(&pk.user_id, now_u64())
+        .map_err(Reply::Locked)?;
+    let new_count = match webauthn::verify_assertion(
+        &expect(&state, &challenge),
+        &cd,
+        &ad,
+        &sig,
+        &pk.public_key,
+        pk.sign_count,
+    ) {
+        Ok(n) => n,
+        Err(e) => {
+            return Err(
+                fail_sign_in(&state, ip, Some(&pk.user_id), "login_failed", e.as_str()).await,
+            )
+        }
+    };
+    // Compare-and-set: a concurrent replay of the same assertion loses.
+    if !users::advance_sign_count(
+        &state.pool,
+        &pk.credential_id,
+        pk.sign_count,
+        new_count,
+        now(),
+    )
+    .await?
+    {
+        return Err(
+            fail_sign_in(&state, ip, Some(&pk.user_id), "login_failed", "sign_count").await,
+        );
+    }
+    let Some(user) = users::get(&state.pool, &pk.user_id).await? else {
+        return Err(fail_sign_in(&state, ip, None, "login_failed", "no_user").await);
+    };
+    state.auth.account_lock.record_success(&user.id);
+    let cookie = start_session(&state, &user.id).await?;
+    audit_event(&state, "login", Some(&user.id), ip, None).await;
+    Ok(with_cookie(
+        Json(json!({ "user": user_json(&user) })).into_response(),
+        &cookie,
+    ))
+}
+
+// ----------------------------------------------------------------- invites
+
+#[derive(Deserialize)]
+struct CreateInviteBody {
+    role: Role,
+    #[serde(default)]
+    ttl_hours: Option<u32>,
+}
+
+async fn create_invite(
+    State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
+    Extension(AuthUser(me)): Extension<AuthUser>,
+    body: Bytes,
+) -> Res<Json<Value>> {
+    let body: CreateInviteBody = parse(&body)?;
+    let hours = body
+        .ttl_hours
+        .unwrap_or(DEFAULT_INVITE_HOURS)
+        .clamp(1, MAX_INVITE_HOURS);
+    let token = session::new_token().map_err(internal)?;
+    let t = now();
+    let expires_at = t + i64::from(hours) * 3_600_000;
+    let ip_s = ip.to_string();
+    users::create_invite(
+        &state.pool,
+        &session::hash_token(&token),
+        body.role,
+        &me.user_id,
+        t,
+        expires_at,
+        Some(&ip_s),
+    )
+    .await?;
+    // The plaintext token is shown once; only its hash is stored.
+    Ok(Json(
+        json!({ "token": token, "role": body.role, "expiresAt": expires_at }),
+    ))
+}
+
+async fn invite_begin(
+    State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
+    body: Bytes,
+) -> Res<Json<Value>> {
+    check_ip(&state, ip)?;
+    let body: InviteBeginBody = parse(&body)?;
+    let name = valid_name(&body.name)?;
+    let hash = session::hash_token(&body.token);
+    if !users::invite_is_valid(&state.pool, &hash, now()).await? {
+        state.auth.ip_lock.record_failure(&ip, now_u64());
+        return Err(ApiError::not_found().into());
+    }
+    let user_id = gesso_core::content::new_id();
+    let challenge = issue_challenge(
+        &state,
+        "invite",
+        &json!({ "user_id": user_id, "name": name, "invite": b64url(&hash) }),
+    )
+    .await?;
+    Ok(Json(creation_options(&state, &challenge, &user_id, &name)))
+}
+
+async fn invite_finish(
+    State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
+    body: Bytes,
+) -> Res<Response> {
+    check_ip(&state, ip)?;
+    let body: RegisterBody = parse(&body)?;
+    let (reg, payload) = finish_registration(&state, ip, "invite", &body).await?;
+    let user_id = payload_str(&payload, "user_id")?;
+    let name = payload_str(&payload, "name")?;
+    let hash = b64url_decode(payload_str(&payload, "invite")?)
+        .ok_or_else(|| Reply::Api(ApiError::internal()))?;
+    let cred_id = b64url(&reg.credential_id);
+    let ip_s = ip.to_string();
+    let user = users::create_from_invite(
+        &state.pool,
+        &hash,
+        // The role is replaced by the invite's role inside the transaction.
+        account(user_id, name, Role::Viewer, &reg, &cred_id),
+        Some(&ip_s),
+    )
+    .await?;
+    let cookie = start_session(&state, &user.id).await?;
+    Ok(with_cookie(
+        Json(json!({ "user": user_json(&user) })).into_response(),
+        &cookie,
+    ))
+}
+
+// ------------------------------------------------------------ user admin
+
+async fn list_users(State(state): State<AppState>) -> Res<Json<Value>> {
+    let all = users::list(&state.pool).await?;
+    Ok(Json(
+        json!({ "users": all.iter().map(user_json).collect::<Vec<_>>() }),
+    ))
+}
+
+#[derive(Deserialize)]
+struct RoleBody {
+    role: Role,
+}
+
+async fn set_role(
+    State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
+    Extension(AuthUser(me)): Extension<AuthUser>,
+    Path(id): Path<String>,
+    body: Bytes,
+) -> Res<Json<Value>> {
+    let body: RoleBody = parse(&body)?;
+    let ip_s = ip.to_string();
+    let by = Audit {
+        actor: Some(&me.user_id),
+        ip: Some(&ip_s),
+    };
+    users::set_role(&state.pool, &id, body.role, by).await?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+async fn remove_user(
+    State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
+    Extension(AuthUser(me)): Extension<AuthUser>,
+    Path(id): Path<String>,
+) -> Res<Json<Value>> {
+    let ip_s = ip.to_string();
+    let by = Audit {
+        actor: Some(&me.user_id),
+        ip: Some(&ip_s),
+    };
+    users::remove(&state.pool, &id, by).await?;
+    Ok(Json(json!({ "ok": true })))
+}

@@ -1,0 +1,499 @@
+//! Users, passkeys and invites.
+//!
+//! Anything that must not race (first-run setup, invite redemption, the
+//! last-owner rule) runs inside a `BEGIN IMMEDIATE` transaction, so SQLite's
+//! single writer serializes it.
+
+use crate::{audit, begin_immediate, DbError};
+use gesso_core::roles::Role;
+use sqlx::SqlitePool;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct User {
+    pub id: String,
+    pub name: String,
+    pub role: Role,
+    pub created_at: i64,
+}
+
+/// A stored passkey. `public_key` is a SEC1 uncompressed P-256 point.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Passkey {
+    pub credential_id: String,
+    pub user_id: String,
+    pub public_key: Vec<u8>,
+    pub sign_count: u32,
+}
+
+pub fn role_str(role: Role) -> &'static str {
+    match role {
+        Role::Owner => "owner",
+        Role::Editor => "editor",
+        Role::Viewer => "viewer",
+    }
+}
+
+pub fn parse_role(s: &str) -> Option<Role> {
+    match s {
+        "owner" => Some(Role::Owner),
+        "editor" => Some(Role::Editor),
+        "viewer" => Some(Role::Viewer),
+        _ => None,
+    }
+}
+
+fn role_from_db(s: &str) -> Result<Role, DbError> {
+    parse_role(s).ok_or(DbError::NotAnObject("role"))
+}
+
+fn sign_count_from_db(n: i64) -> u32 {
+    u32::try_from(n).unwrap_or(u32::MAX)
+}
+
+/// Who did it and from where, for the audit log.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Audit<'a> {
+    pub actor: Option<&'a str>,
+    pub ip: Option<&'a str>,
+}
+
+pub async fn count(pool: &SqlitePool) -> Result<i64, DbError> {
+    let row = sqlx::query!(r#"SELECT COUNT(*) AS "n!: i64" FROM users"#)
+        .fetch_one(pool)
+        .await?;
+    Ok(row.n)
+}
+
+pub async fn get(pool: &SqlitePool, id: &str) -> Result<Option<User>, DbError> {
+    let row = sqlx::query!(
+        r#"SELECT id AS "id!", name AS "name!", role AS "role!", created_at AS "created_at!"
+           FROM users WHERE id = ?"#,
+        id
+    )
+    .fetch_optional(pool)
+    .await?;
+    row.map(|r| {
+        Ok(User {
+            id: r.id,
+            name: r.name,
+            role: role_from_db(&r.role)?,
+            created_at: r.created_at,
+        })
+    })
+    .transpose()
+}
+
+pub async fn list(pool: &SqlitePool) -> Result<Vec<User>, DbError> {
+    let rows = sqlx::query!(
+        r#"SELECT id AS "id!", name AS "name!", role AS "role!", created_at AS "created_at!"
+           FROM users ORDER BY created_at ASC, id ASC"#
+    )
+    .fetch_all(pool)
+    .await?;
+    rows.into_iter()
+        .map(|r| {
+            Ok(User {
+                id: r.id,
+                name: r.name,
+                role: role_from_db(&r.role)?,
+                created_at: r.created_at,
+            })
+        })
+        .collect()
+}
+
+/// New user and first passkey, as the ceremony produced them.
+pub struct NewAccount<'a> {
+    pub id: &'a str,
+    pub name: &'a str,
+    pub role: Role,
+    pub credential_id: &'a str,
+    pub public_key: &'a [u8],
+    pub sign_count: u32,
+    pub now: i64,
+}
+
+async fn insert_account(
+    tx: &mut sqlx::Transaction<'static, sqlx::Sqlite>,
+    a: &NewAccount<'_>,
+) -> Result<(), DbError> {
+    let role = role_str(a.role);
+    sqlx::query!(
+        "INSERT INTO users (id, name, role, created_at) VALUES (?, ?, ?, ?)",
+        a.id,
+        a.name,
+        role,
+        a.now
+    )
+    .execute(&mut **tx)
+    .await?;
+    let sign_count = i64::from(a.sign_count);
+    sqlx::query!(
+        "INSERT INTO passkeys (credential_id, user_id, public_key, sign_count, created_at)
+         VALUES (?, ?, ?, ?, ?)",
+        a.credential_id,
+        a.id,
+        a.public_key,
+        sign_count,
+        a.now
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+/// First-run setup: create the owner only while zero users exist.
+///
+/// Returns [`DbError::Conflict`] if any user exists. The count and the insert
+/// share one immediate transaction, so concurrent setups cannot both win.
+pub async fn create_owner_if_empty(
+    pool: &SqlitePool,
+    account: &NewAccount<'_>,
+    ip: Option<&str>,
+) -> Result<(), DbError> {
+    let mut tx = begin_immediate(pool).await?;
+    let existing = sqlx::query!(r#"SELECT COUNT(*) AS "n!: i64" FROM users"#)
+        .fetch_one(&mut *tx)
+        .await?;
+    if existing.n > 0 {
+        return Err(DbError::Conflict);
+    }
+    insert_account(&mut tx, account).await?;
+    audit::record(
+        &mut *tx,
+        "setup",
+        Some(account.id),
+        Some(account.id),
+        ip,
+        None,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Redeem an invite: mark it used (once) and create the account with the
+/// invite's role. `token_hash` is the SHA-256 of the invite token.
+pub async fn create_from_invite(
+    pool: &SqlitePool,
+    token_hash: &[u8],
+    mut account: NewAccount<'_>,
+    ip: Option<&str>,
+) -> Result<User, DbError> {
+    let mut tx = begin_immediate(pool).await?;
+    let row = sqlx::query!(
+        r#"UPDATE invites SET used_at = ?
+           WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?
+           RETURNING role AS "role!", created_by"#,
+        account.now,
+        token_hash,
+        account.now
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(row) = row else {
+        return Err(DbError::NotFound);
+    };
+    account.role = role_from_db(&row.role)?;
+    insert_account(&mut tx, &account).await?;
+    audit::record(
+        &mut *tx,
+        "invite_redeemed",
+        Some(account.id),
+        Some(account.id),
+        ip,
+        Some(role_str(account.role)),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(User {
+        id: account.id.to_owned(),
+        name: account.name.to_owned(),
+        role: account.role,
+        created_at: account.now,
+    })
+}
+
+pub async fn create_invite(
+    pool: &SqlitePool,
+    token_hash: &[u8],
+    role: Role,
+    created_by: &str,
+    now: i64,
+    expires_at: i64,
+    ip: Option<&str>,
+) -> Result<(), DbError> {
+    let mut tx = begin_immediate(pool).await?;
+    let role_s = role_str(role);
+    sqlx::query!(
+        "INSERT INTO invites (token_hash, role, created_by, created_at, expires_at)
+         VALUES (?, ?, ?, ?, ?)",
+        token_hash,
+        role_s,
+        created_by,
+        now,
+        expires_at
+    )
+    .execute(&mut *tx)
+    .await?;
+    audit::record(
+        &mut *tx,
+        "invite_created",
+        Some(created_by),
+        None,
+        ip,
+        Some(role_s),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Whether an unused, unexpired invite exists.
+pub async fn invite_is_valid(
+    pool: &SqlitePool,
+    token_hash: &[u8],
+    now: i64,
+) -> Result<bool, DbError> {
+    let row = sqlx::query!(
+        r#"SELECT COUNT(*) AS "n!: i64" FROM invites
+           WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?"#,
+        token_hash,
+        now
+    )
+    .fetch_one(pool)
+    .await?;
+    Ok(row.n > 0)
+}
+
+async fn owner_count(tx: &mut sqlx::Transaction<'static, sqlx::Sqlite>) -> Result<i64, DbError> {
+    let row = sqlx::query!(r#"SELECT COUNT(*) AS "n!: i64" FROM users WHERE role = 'owner'"#)
+        .fetch_one(&mut **tx)
+        .await?;
+    Ok(row.n)
+}
+
+/// Change a role. Refuses to demote the last owner ([`DbError::LastOwner`]).
+pub async fn set_role(
+    pool: &SqlitePool,
+    id: &str,
+    role: Role,
+    by: Audit<'_>,
+) -> Result<(), DbError> {
+    let mut tx = begin_immediate(pool).await?;
+    let current = sqlx::query!(r#"SELECT role AS "role!" FROM users WHERE id = ?"#, id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(DbError::NotFound)?;
+    let current = role_from_db(&current.role)?;
+    if current == Role::Owner && role != Role::Owner && owner_count(&mut tx).await? <= 1 {
+        return Err(DbError::LastOwner);
+    }
+    let role_s = role_str(role);
+    sqlx::query!("UPDATE users SET role = ? WHERE id = ?", role_s, id)
+        .execute(&mut *tx)
+        .await?;
+    let detail = format!("{}->{}", role_str(current), role_s);
+    audit::record(
+        &mut *tx,
+        "role_changed",
+        by.actor,
+        Some(id),
+        by.ip,
+        Some(&detail),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Remove a user (passkeys and sessions cascade). Refuses the last owner.
+pub async fn remove(pool: &SqlitePool, id: &str, by: Audit<'_>) -> Result<(), DbError> {
+    let mut tx = begin_immediate(pool).await?;
+    let current = sqlx::query!(r#"SELECT role AS "role!" FROM users WHERE id = ?"#, id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(DbError::NotFound)?;
+    if role_from_db(&current.role)? == Role::Owner && owner_count(&mut tx).await? <= 1 {
+        return Err(DbError::LastOwner);
+    }
+    sqlx::query!("DELETE FROM users WHERE id = ?", id)
+        .execute(&mut *tx)
+        .await?;
+    audit::record(&mut *tx, "user_removed", by.actor, Some(id), by.ip, None).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+pub async fn passkey(pool: &SqlitePool, credential_id: &str) -> Result<Option<Passkey>, DbError> {
+    let row = sqlx::query!(
+        r#"SELECT credential_id AS "credential_id!", user_id AS "user_id!",
+                  public_key AS "public_key!", sign_count AS "sign_count!"
+           FROM passkeys WHERE credential_id = ?"#,
+        credential_id
+    )
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.map(|r| Passkey {
+        credential_id: r.credential_id,
+        user_id: r.user_id,
+        public_key: r.public_key,
+        sign_count: sign_count_from_db(r.sign_count),
+    }))
+}
+
+/// Compare-and-set the signature counter. Returns `false` if another request
+/// already moved it (a concurrent replay of the same assertion loses).
+pub async fn advance_sign_count(
+    pool: &SqlitePool,
+    credential_id: &str,
+    old: u32,
+    new: u32,
+    now: i64,
+) -> Result<bool, DbError> {
+    let old = i64::from(old);
+    let new = i64::from(new);
+    let res = sqlx::query!(
+        "UPDATE passkeys SET sign_count = ?, last_used_at = ?
+         WHERE credential_id = ? AND sign_count = ?",
+        new,
+        now,
+        credential_id,
+        old
+    )
+    .execute(pool)
+    .await?;
+    Ok(res.rows_affected() == 1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_pool;
+
+    fn account<'a>(id: &'a str, name: &'a str, cred: &'a str) -> NewAccount<'a> {
+        NewAccount {
+            id,
+            name,
+            role: Role::Owner,
+            credential_id: cred,
+            public_key: &[4u8; 65],
+            sign_count: 0,
+            now: 1000,
+        }
+    }
+
+    #[tokio::test]
+    async fn setup_only_while_empty() {
+        let pool = test_pool().await;
+        create_owner_if_empty(&pool, &account("u1", "Ann", "c1"), None)
+            .await
+            .unwrap();
+        let err = create_owner_if_empty(&pool, &account("u2", "Bob", "c2"), None)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, DbError::Conflict));
+        assert_eq!(count(&pool).await.unwrap(), 1);
+        assert_eq!(get(&pool, "u1").await.unwrap().unwrap().role, Role::Owner);
+    }
+
+    #[tokio::test]
+    async fn concurrent_setups_create_one_owner() {
+        let path =
+            std::env::temp_dir().join(format!("gesso-setup-{}.db", gesso_core::content::new_id()));
+        let url = format!("sqlite://{}", path.display());
+        let pool = crate::connect(&url).await.unwrap();
+        let mut tasks = Vec::new();
+        for i in 0..8 {
+            let pool = pool.clone();
+            tasks.push(tokio::spawn(async move {
+                let id = format!("u{i}");
+                let name = format!("n{i}");
+                let cred = format!("c{i}");
+                create_owner_if_empty(&pool, &account(&id, &name, &cred), None).await
+            }));
+        }
+        let mut ok = 0;
+        for t in tasks {
+            if t.await.unwrap().is_ok() {
+                ok += 1;
+            }
+        }
+        assert_eq!(ok, 1);
+        assert_eq!(count(&pool).await.unwrap(), 1);
+        drop(pool);
+        for suffix in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
+        }
+    }
+
+    #[tokio::test]
+    async fn last_owner_cannot_be_demoted_or_removed() {
+        let pool = test_pool().await;
+        create_owner_if_empty(&pool, &account("u1", "Ann", "c1"), None)
+            .await
+            .unwrap();
+        let by = Audit::default();
+        assert!(matches!(
+            set_role(&pool, "u1", Role::Editor, by).await,
+            Err(DbError::LastOwner)
+        ));
+        assert!(matches!(
+            remove(&pool, "u1", by).await,
+            Err(DbError::LastOwner)
+        ));
+        // A second owner makes the first removable.
+        let mut second = account("u2", "Bob", "c2");
+        second.role = Role::Owner;
+        let mut tx = begin_immediate(&pool).await.unwrap();
+        insert_account(&mut tx, &second).await.unwrap();
+        tx.commit().await.unwrap();
+        set_role(&pool, "u1", Role::Viewer, by).await.unwrap();
+        assert_eq!(get(&pool, "u1").await.unwrap().unwrap().role, Role::Viewer);
+        assert!(matches!(
+            remove(&pool, "u2", by).await,
+            Err(DbError::LastOwner)
+        ));
+    }
+
+    #[tokio::test]
+    async fn invites_are_single_use_and_expire() {
+        let pool = test_pool().await;
+        create_owner_if_empty(&pool, &account("u1", "Ann", "c1"), None)
+            .await
+            .unwrap();
+        let hash = [7u8; 32];
+        create_invite(&pool, &hash, Role::Viewer, "u1", 1000, 5000, None)
+            .await
+            .unwrap();
+        assert!(invite_is_valid(&pool, &hash, 2000).await.unwrap());
+        assert!(!invite_is_valid(&pool, &hash, 6000).await.unwrap());
+        let mut a = account("u2", "Bob", "c2");
+        a.now = 6000;
+        assert!(matches!(
+            create_from_invite(&pool, &hash, a, None).await,
+            Err(DbError::NotFound)
+        ));
+        let mut a = account("u2", "Bob", "c2");
+        a.now = 2000;
+        let user = create_from_invite(&pool, &hash, a, None).await.unwrap();
+        assert_eq!(user.role, Role::Viewer);
+        let mut a = account("u3", "Cy", "c3");
+        a.now = 2000;
+        assert!(matches!(
+            create_from_invite(&pool, &hash, a, None).await,
+            Err(DbError::NotFound)
+        ));
+    }
+
+    #[tokio::test]
+    async fn sign_count_is_compare_and_set() {
+        let pool = test_pool().await;
+        create_owner_if_empty(&pool, &account("u1", "Ann", "c1"), None)
+            .await
+            .unwrap();
+        assert!(advance_sign_count(&pool, "c1", 0, 5, 10).await.unwrap());
+        assert!(!advance_sign_count(&pool, "c1", 0, 6, 10).await.unwrap());
+        assert_eq!(passkey(&pool, "c1").await.unwrap().unwrap().sign_count, 5);
+    }
+}

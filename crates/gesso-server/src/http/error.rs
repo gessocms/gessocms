@@ -32,6 +32,22 @@ impl ApiError {
         }
     }
 
+    pub const fn unauthorized() -> Self {
+        Self {
+            status: StatusCode::UNAUTHORIZED,
+            error: "unauthorized",
+            message: "sign in required",
+        }
+    }
+
+    pub const fn bad_request(message: &'static str) -> Self {
+        Self {
+            status: StatusCode::BAD_REQUEST,
+            error: "bad_request",
+            message,
+        }
+    }
+
     pub const fn rate_limited() -> Self {
         Self {
             status: StatusCode::TOO_MANY_REQUESTS,
@@ -84,6 +100,7 @@ impl From<gesso_db::DbError> for ApiError {
             }
             gesso_db::DbError::Conflict => Self::conflict("conflict"),
             gesso_db::DbError::SchemaInUse => Self::conflict("schema in use"),
+            gesso_db::DbError::LastOwner => Self::conflict("cannot remove the last owner"),
             gesso_db::DbError::ForeignKey => Self::unprocessable("invalid reference"),
             gesso_db::DbError::Validation(_) => Self::unprocessable("validation"),
             gesso_db::DbError::Sqlx(ref e) => {

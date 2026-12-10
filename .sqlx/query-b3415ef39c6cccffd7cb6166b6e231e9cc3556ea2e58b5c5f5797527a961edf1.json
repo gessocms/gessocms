@@ -1,0 +1,62 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT credential_id AS \"credential_id!\", user_id AS \"user_id!\",\n                  public_key AS \"public_key!\", sign_count AS \"sign_count!\"\n           FROM passkeys WHERE credential_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "credential_id!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "passkeys",
+            "name": "credential_id"
+          }
+        }
+      },
+      {
+        "name": "user_id!",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "passkeys",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "name": "public_key!",
+        "ordinal": 2,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "passkeys",
+            "name": "public_key"
+          }
+        }
+      },
+      {
+        "name": "sign_count!",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "passkeys",
+            "name": "sign_count"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "b3415ef39c6cccffd7cb6166b6e231e9cc3556ea2e58b5c5f5797527a961edf1"
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE passkeys SET sign_count = ?, last_used_at = ?\n         WHERE credential_id = ? AND sign_count = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "3b5743f129b30efd86f5677df2fba0c0054c27e9294c99f224264c25881e3699"
+}
