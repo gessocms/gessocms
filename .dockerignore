@@ -9,6 +9,7 @@
 target
 editor/dist
 docs-site
+website
 e2e
 test-results
 dist-e2e

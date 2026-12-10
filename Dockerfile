@@ -24,6 +24,14 @@ COPY editor/ ./
 RUN npm run build
 
 # -----------------------------------------------------------------------------
+# Workspace manifests only. A new crate does not require Dockerfile edits.
+# -----------------------------------------------------------------------------
+FROM rust:1.100.1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85 AS manifests
+WORKDIR /src
+COPY crates ./crates
+RUN find crates -type f ! -name Cargo.toml -delete
+
+# -----------------------------------------------------------------------------
 # Statically linked musl binary. Bundled SQLite (libsqlite3-sys + cc) is
 # compiled with musl-gcc so the result has no glibc and no libsqlite3.so.
 # -----------------------------------------------------------------------------
@@ -50,19 +58,19 @@ ENV CARGO_INCREMENTAL=0
 # rust-toolchain.toml is not copied: this image already is 1.100.1, and
 # copying it would make rustup install rustfmt/clippy we do not need.
 COPY Cargo.toml Cargo.lock ./
-COPY crates/gesso-core/Cargo.toml crates/gesso-core/
-COPY crates/gesso-db/Cargo.toml crates/gesso-db/
-COPY crates/gesso-server/Cargo.toml crates/gesso-server/
+COPY --from=manifests /src/crates ./crates
 
 # Dependency layer: dummy sources so Cargo.lock crates land in an image
 # layer that GHA cache-from can reuse. Cache mounts are not exported.
-RUN mkdir -p crates/gesso-core/src crates/gesso-db/src crates/gesso-server/src \
-    && printf 'pub fn _deps() {}\n' > crates/gesso-core/src/lib.rs \
-    && printf 'pub fn _deps() {}\n' > crates/gesso-db/src/lib.rs \
-    && printf 'pub fn _deps() {}\n' > crates/gesso-server/src/lib.rs \
-    && printf 'fn main() {}\n' > crates/gesso-server/src/main.rs \
+RUN for d in crates/*; do \
+      mkdir -p "$d/src"; \
+      printf 'pub fn _deps() {}\n' > "$d/src/lib.rs"; \
+      if grep -q '^\[\[bin\]\]' "$d/Cargo.toml"; then \
+        printf 'fn main() {}\n' > "$d/src/main.rs"; \
+      fi; \
+    done \
     && cargo build --release --locked --target "$(cat /rust-target)" -p gesso-server \
-    && rm -rf crates/gesso-core/src crates/gesso-db/src crates/gesso-server/src
+    && rm -rf crates/*/src
 
 COPY crates ./crates
 COPY --from=editor /src/editor/dist ./editor/dist
