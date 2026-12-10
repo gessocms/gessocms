@@ -98,7 +98,7 @@ The image is built to shrink what a container break buys.
 | Non-root | uid 65532 (`nonroot`) | Root in the container is not required to bind 4848 |
 | Read-only rootfs | `--read-only`; SQLite and temp on `/data` | Must mount `/data`; misconfig that omits the volume makes the process fail closed |
 | Dropped capabilities | `--cap-drop ALL`, `no-new-privileges` | Still needs `NET_BIND` if you ever bind :80; we use 4848 |
-| Binary not writable | `/usr/bin/gesso` owned by root, executed by nonroot | A write to the volume cannot replace the binary |
+| Binary not writable | `/gesso` owned by root, executed by nonroot | A write to the volume cannot replace the binary |
 | Health check out of band | no curl in the image | Orchestrator must probe `/healthz` over the network |
 
 Recommended run flags are on [Install](@/install.md). A compose file that publishes `4848:4848` without `127.0.0.1` is a mistake until auth exists.

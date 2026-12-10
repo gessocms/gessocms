@@ -43,7 +43,7 @@ RUN case "${TARGETARCH:-$(uname -m)}" in \
     && echo "$t" >/rust-target \
     && rustup target add "$t" \
     && mkdir -p .cargo \
-    && printf '[target.%s]\nlinker = "musl-gcc"\n' "$t" > .cargo/config.toml
+    && printf '[target.%s]\nlinker = "musl-gcc"\nrustflags = ["-C", "target-feature=+crt-static", "-C", "relocation-model=static"]\n' "$t" > .cargo/config.toml
 
 # rust-toolchain.toml is not copied: this image already is 1.100.1, and
 # copying it would make rustup install rustfmt/clippy we do not need.
@@ -52,13 +52,19 @@ COPY crates ./crates
 COPY --from=editor /src/editor/dist ./editor/dist
 
 ENV CARGO_INCREMENTAL=0 \
-    RUSTFLAGS="-C target-feature=+crt-static"
+    RUSTFLAGS="-C target-feature=+crt-static -C relocation-model=static"
 
+# ET_EXEC static, not static-pie (ET_DYN). Distroless/static rejects
+# pie-without-interpreter with "exec ...: no such file or directory".
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/src/target \
     cargo build --release --locked --target "$(cat /rust-target)" -p gesso-server \
-    && cp "target/$(cat /rust-target)/release/gesso" /gesso
+    && cp "target/$(cat /rust-target)/release/gesso" /gesso \
+    && chmod 755 /gesso \
+    && file /gesso \
+    && readelf -h /gesso | grep -q 'EXEC (Executable file)' \
+    && ! readelf -l /gesso | grep -q INTERP
 
 RUN mkdir -p /data && chown 65532:65532 /data
 
@@ -68,7 +74,7 @@ RUN mkdir -p /data && chown 65532:65532 /data
 # -----------------------------------------------------------------------------
 FROM gcr.io/distroless/static-debian12:nonroot
 
-COPY --from=builder /gesso /usr/bin/gesso
+COPY --from=builder /gesso /gesso
 COPY --from=builder --chown=65532:65532 /data /data
 
 ENV GESSO_ADDR=0.0.0.0:4848 \
@@ -82,4 +88,4 @@ VOLUME ["/data"]
 EXPOSE 4848
 STOPSIGNAL SIGINT
 USER nonroot:nonroot
-ENTRYPOINT ["/usr/bin/gesso"]
+ENTRYPOINT ["/gesso"]

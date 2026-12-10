@@ -96,6 +96,7 @@ jobs:
             --mount type=volume,src=gesso-ci-data,dst=/data \
             -p 127.0.0.1:4848:4848 \
             gesso:ci
+          docker inspect gesso-ci --format 'status={{.State.Status}} error={{.State.Error}}'
           ok=0
           for _ in $(seq 1 20); do
             if curl -fsS http://127.0.0.1:4848/healthz | grep -qx ok; then
