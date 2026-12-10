@@ -23,7 +23,7 @@ pub fn new_id() -> String {
         .unwrap_or(0)
         & 0xFFFF_FFFF_FFFF;
     let mut bytes = [0u8; 10];
-    getrandom::getrandom(&mut bytes).expect("system entropy");
+    getrandom::fill(&mut bytes).expect("system entropy");
     let mut rand80: u128 = 0;
     for b in bytes {
         rand80 = (rand80 << 8) | u128::from(b);
