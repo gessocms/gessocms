@@ -81,7 +81,7 @@ pub fn app(config: &Config, pool: sqlx::SqlitePool) -> Router {
 
 /// Authenticated editor API. Other issues merge their routes into this.
 pub fn editor_api_router() -> Router<AppState> {
-    Router::new()
+    crate::content::router()
 }
 
 async fn healthz() -> &'static str {
@@ -321,7 +321,7 @@ mod tests {
                 .unwrap(),
         )
         .await;
-        // CSRF passed; no editor route is registered yet.
+        // CSRF passed; `/pages` is not a content-tab route.
         assert_eq!(res.status(), StatusCode::NOT_FOUND);
     }
 

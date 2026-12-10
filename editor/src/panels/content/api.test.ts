@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest';
+import {
+  createMockContent,
+  isCollection,
+  isItem,
+  isSimpleField,
+  itemTitle,
+  slugify,
+  type Collection,
+  type Item,
+} from './api';
+
+const collection: Collection = {
+  id: 'col_posts',
+  site_id: 'site_acme',
+  name: 'Posts',
+  slug: 'posts',
+  fields: [{ id: 'fld_title', name: 'Title', key: 'title', type: 'text', required: true, position: 0 }],
+};
+
+describe('content guards', () => {
+  it('slugify lowers and hyphens', () => {
+    expect(slugify('Hello World')).toBe('hello-world');
+    expect(slugify('  --Hi--  ')).toBe('hi');
+  });
+
+  it('accepts a collection and item payload', () => {
+    expect(isCollection(collection)).toBe(true);
+    const item: Item = {
+      id: 'itm1',
+      collection_id: 'col_posts',
+      slug: 'hello',
+      data: { title: 'Hello' },
+      status: 'draft',
+      updated_at: 1,
+    };
+    expect(isItem(item)).toBe(true);
+    expect(itemTitle(item)).toBe('Hello');
+    expect(isSimpleField('text')).toBe(true);
+    expect(isSimpleField('richtext')).toBe(false);
+  });
+
+  it('rejects unknown item keys and nested data', () => {
+    expect(isItem({ id: 'i', collection_id: 'c', slug: 's', data: { title: { n: 1 } }, status: 'draft', updated_at: 1 })).toBe(
+      false,
+    );
+    expect(isCollection({ ...collection, fields: [{ ...collection.fields[0], type: 'nope' }] })).toBe(false);
+  });
+});
+
+describe('mock content api', () => {
+  it('creates, edits, duplicates and deletes an item', async () => {
+    const api = createMockContent({
+      sites: [{ id: 'site_acme', name: 'Acme', domain: 'acme.test', created_at: 1 }],
+      pages: [],
+      collections: [collection],
+      items: [],
+    });
+    const created = await api.createItem('col_posts', 'hello', { title: 'Hello' });
+    expect(created.slug).toBe('hello');
+    const patched = await api.patchItem(created.id, {
+      patch: [{ op: 'set', id: created.id, prop: 'title', value: 'Hello world' }],
+    });
+    expect(patched.data.title).toBe('Hello world');
+    const copy = await api.duplicateItem(created.id);
+    expect(copy.slug).toBe('hello-copy');
+    expect(copy.status).toBe('draft');
+    await api.deleteItem(created.id);
+    expect(await api.listItems('col_posts')).toEqual([expect.objectContaining({ slug: 'hello-copy' })]);
+  });
+
+  it('surfaces field errors', async () => {
+    const api = createMockContent({
+      sites: [],
+      pages: [],
+      collections: [collection],
+      items: [],
+    });
+    await expect(api.createItem('col_posts', 'Hello', { title: 'x' })).rejects.toMatchObject({
+      field: 'slug',
+      status: 422,
+    });
+    await expect(api.createItem('col_posts', 'hello', {})).rejects.toMatchObject({ field: 'title', status: 422 });
+  });
+});
