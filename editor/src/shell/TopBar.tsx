@@ -1,7 +1,7 @@
 import { DEVICES, store, useDoc } from '../state';
 
 export function TopBar({ pageName }: { pageName: string }) {
-  const { device } = useDoc();
+  const device = useDoc((s) => s.device);
   return (
     <header class="topbar">
       <span class="wordmark" aria-label="gesso">gesso<i /></span>

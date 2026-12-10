@@ -1,4 +1,5 @@
-import type { Node, Page, Patch } from '../state/types';
+import { isNode, isRecord, subtreeIds } from '../state';
+import type { Page, Patch } from '../state/types';
 import { fixturePages } from './fixtures';
 
 export interface PageSummary {
@@ -14,34 +15,10 @@ export interface ApiClient {
 
 const clone = <T,>(v: T): T => structuredClone(v);
 
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return !!v && typeof v === 'object' && !Array.isArray(v);
-}
-
-function isNode(v: unknown): v is Node {
-  if (!isRecord(v) || typeof v.id !== 'string' || !Array.isArray(v.children) || !v.children.every(isNode)) {
-    return false;
-  }
-  const props = v.props;
-  if (!isRecord(props)) return false;
-  switch (v.kind) {
-    case 'page':
-      return true;
-    case 'section':
-      return typeof props.padding === 'number';
-    case 'heading':
-      return typeof props.text === 'string' && (props.level === 1 || props.level === 2 || props.level === 3);
-    case 'text':
-      return typeof props.text === 'string';
-    case 'button':
-      return typeof props.label === 'string' && typeof props.href === 'string';
-    default:
-      return false;
-  }
-}
-
 function isPage(v: unknown): v is Page {
-  return isRecord(v) && typeof v.id === 'string' && typeof v.name === 'string' && isNode(v.root);
+  if (!(isRecord(v) && typeof v.id === 'string' && typeof v.name === 'string' && isNode(v.root))) return false;
+  const ids = subtreeIds(v.root);
+  return new Set(ids).size === ids.length;
 }
 
 function isPageSummaryList(v: unknown): v is PageSummary[] {
@@ -93,7 +70,9 @@ export function createHttpClient(base = '/api/editor'): ApiClient {
 /** Mock by default in dev; `?api=http` or VITE_API=http switches to the real server. */
 export function createClient(): ApiClient {
   const mode = import.meta.env.DEV
-    ? (new URLSearchParams(location.search).get('api') ?? import.meta.env.VITE_API ?? 'mock')
+    ? ((typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('api')) ??
+      import.meta.env.VITE_API ??
+      'mock')
     : 'http';
   return import.meta.env.DEV && mode === 'mock' ? createMockClient() : createHttpClient();
 }

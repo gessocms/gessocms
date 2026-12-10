@@ -51,13 +51,13 @@ describe('applyPatch', () => {
     expect(next.children[1]).toBe(root.children[1]); // untouched branch shared
   });
 
-  it('inserts at an index, clamping out of range', () => {
+  it('inserts at an index and rejects out of range', () => {
     const root = fresh().root;
     const node: Node = { id: 'n1', kind: 'text', props: { text: '' }, children: [] };
     expect(ids(findNode(applyPatch(root, [{ op: 'insert', parent: 'hero', index: 1, node }]), 'hero')!)).toEqual([
       'hero-title', 'n1', 'hero-sub', 'hero-cta',
     ]);
-    expect(ids(applyPatch(root, [{ op: 'insert', parent: 'root', index: 99, node }]))).toEqual(['hero', 'footer', 'n1']);
+    expect(() => applyPatch(root, [{ op: 'insert', parent: 'root', index: 99, node }])).toThrow();
   });
 
   it('rejects duplicate ids and unknown parents', () => {

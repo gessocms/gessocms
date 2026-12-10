@@ -8,10 +8,10 @@ import { Tabs } from './Tabs';
 import { TopBar } from './TopBar';
 
 export function Shell({ error }: { error: string | null }) {
-  const { page } = useDoc();
+  const pageName = useDoc((s) => s.page?.name ?? '');
   return (
     <div class="shell">
-      <TopBar pageName={page?.name ?? ''} />
+      <TopBar pageName={pageName} />
       <aside class="layers" aria-label="Layers">
         <LayersPanel />
       </aside>
