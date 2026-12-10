@@ -16,9 +16,12 @@ export default {
         readyUrl: 'http://127.0.0.1:4848/healthz',
         command: {
           executable: 'cargo',
-          args: ['run', '-p', 'gesso-server', '--', '--database-url', 'sqlite::memory:'],
+          args: ['run', '-p', 'gesso-server', '--locked', '--', '--database-url', 'sqlite::memory:'],
+          cwd: '..',
+          inheritEnv: ['CARGO_*', 'RUSTUP_*'],
           reuseExisting: true,
           log: '.e2e/logs/app.log',
+          startupTimeout: 180_000,
         },
       },
     },
