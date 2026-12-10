@@ -4,7 +4,22 @@
 #
 # Initial JS = every <script src> and <link rel="modulepreload"> in
 # editor/dist/index.html, plus the chunks those files import statically.
-# assets/signin.js is loaded on demand by main.tsx, so it has its own budget.
+# assets/signin.js is loaded on demand by main.tsx (only when nobody is signed
+# in), so it has its own budget and is the ONLY asset an initial file may load
+# at runtime.
+#
+# Runtime loads are detected by scanning every initial file for:
+#   - import(...) calls: a plain string/template literal must resolve to
+#     assets/signin.js; any other specifier (a variable, a concatenation, a
+#     literal that names another file) fails, since it cannot be vouched for.
+#     Each import( must also be parseable (no nested parentheses in its
+#     argument), otherwise the script fails rather than guess.
+#   - import.meta.url (new URL(..., import.meta.url) asset/worker loads) and
+#     Vite's preload helper (__vitePreload / __vite__mapDeps), which load files
+#     named in dependency lists.
+# Not detectable: a URL assembled at runtime and passed to fetch() or inserted
+# as a <script>; the minified output has no reliable shape for that. Code review
+# must keep such loads out of the initial entry.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -72,6 +87,41 @@ if [[ -n "${seen[$SIGNIN]:-}" ]]; then
   exit 1
 fi
 
+status=0
+
+# Fail on any runtime load of a dist asset other than assets/signin.js (see header).
+call_re='(^|[^A-Za-z0-9_$.])import[[:space:]]*\('
+lit_re="^([\"'\`])([^\"'\`\$]+)\1\$"
+for f in "${!seen[@]}"; do
+  rel="${f#"$ROOT"/}"
+  n_all="$(grep -oE "$call_re" "$f" | wc -l || true)"
+  n_ok=0
+  while IFS= read -r call; do
+    [[ -n "$call" ]] || continue
+    n_ok=$((n_ok + 1))
+    arg="${call#*(}"
+    arg="${arg%)}"
+    arg="${arg//[[:space:]]/}"
+    if [[ "$arg" =~ $lit_re ]]; then
+      spec="${BASH_REMATCH[2]}"
+      target="$(to_path "$spec" "$(dirname "$f")" || true)"
+      [[ "$target" == "$SIGNIN" ]] && continue
+      echo "${rel} loads ${spec} at runtime; only assets/signin.js may be loaded on demand" >&2
+    else
+      echo "${rel} has a dynamic import with a non-literal specifier: import(${arg})" >&2
+    fi
+    status=1
+  done < <(grep -oE "${call_re}[^()]*\)" "$f" | sed -E 's/^[^i]*//' || true)
+  if ((n_ok != n_all)); then
+    echo "${rel} has an import( call this check cannot parse" >&2
+    status=1
+  fi
+  if grep -qE 'import\.meta\.url|__vitePreload|__vite__mapDeps' "$f"; then
+    echo "${rel} uses import.meta.url or the Vite preload helper, which load assets at runtime" >&2
+    status=1
+  fi
+done
+
 total=0
 echo "gzip -9 sizes (initial load):"
 while IFS= read -r f; do
@@ -81,7 +131,6 @@ while IFS= read -r f; do
 done < <(printf '%s\n' "${!seen[@]}" | sort)
 printf '  %8d  total initial gzipped JS (budget %d)\n' "$total" "$MAX_BYTES"
 
-status=0
 if ((total > MAX_BYTES)); then
   echo "editor initial JS is ${total} bytes gzipped; budget is ${MAX_BYTES}" >&2
   status=1

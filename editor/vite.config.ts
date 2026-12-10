@@ -11,6 +11,9 @@ export default defineConfig({
     outDir: 'dist',
     emptyOutDir: true,
     target: 'es2022',
+    // Every ES2022 browser supports <link rel="modulepreload"> natively (and without it the
+    // chunk just loads normally), so the polyfill is dead weight in the initial bundle.
+    modulePreload: { polyfill: false },
     rollupOptions: {
       // The sign-in page is its own entry, loaded by URL from main.tsx, so its
       // bytes stay out of the initial bundle budget (a plain dynamic import()
