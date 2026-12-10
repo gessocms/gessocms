@@ -1,0 +1,130 @@
+//! JSON error body shared by the HTTP layer.
+
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use axum::Json;
+use serde::Serialize;
+
+/// Stable error payload. Keep keys small so clients can match on `error`.
+#[derive(Debug, Serialize)]
+pub struct ErrorBody {
+    pub error: &'static str,
+    pub message: &'static str,
+}
+
+/// Request failure with a JSON body.
+///
+/// Constructors stay additive so handler PRs can reuse this type. `From<DbError>`
+/// lists every current variant so a new one fails to compile until it is mapped.
+#[derive(Debug, Clone, Copy)]
+pub struct ApiError {
+    status: StatusCode,
+    error: &'static str,
+    message: &'static str,
+}
+
+impl ApiError {
+    pub const fn forbidden(message: &'static str) -> Self {
+        Self {
+            status: StatusCode::FORBIDDEN,
+            error: "forbidden",
+            message,
+        }
+    }
+
+    pub const fn rate_limited() -> Self {
+        Self {
+            status: StatusCode::TOO_MANY_REQUESTS,
+            error: "rate_limited",
+            message: "too many requests",
+        }
+    }
+
+    pub const fn not_found() -> Self {
+        Self {
+            status: StatusCode::NOT_FOUND,
+            error: "not_found",
+            message: "not found",
+        }
+    }
+
+    pub const fn conflict(message: &'static str) -> Self {
+        Self {
+            status: StatusCode::CONFLICT,
+            error: "conflict",
+            message,
+        }
+    }
+
+    pub const fn unprocessable(message: &'static str) -> Self {
+        Self {
+            status: StatusCode::UNPROCESSABLE_ENTITY,
+            error: "validation",
+            message,
+        }
+    }
+
+    pub const fn internal() -> Self {
+        Self {
+            status: StatusCode::INTERNAL_SERVER_ERROR,
+            error: "internal",
+            message: "internal error",
+        }
+    }
+}
+
+impl From<gesso_db::DbError> for ApiError {
+    fn from(err: gesso_db::DbError) -> Self {
+        match err {
+            gesso_db::DbError::Sqlx(sqlx::Error::RowNotFound) => Self::not_found(),
+            gesso_db::DbError::Sqlx(sqlx::Error::Database(ref db)) if db.is_unique_violation() => {
+                Self::conflict("conflict")
+            }
+            gesso_db::DbError::Sqlx(ref e) => {
+                tracing::error!(error = %e, "database error");
+                Self::internal()
+            }
+            gesso_db::DbError::Migrate(ref e) => {
+                tracing::error!(error = %e, "migration error");
+                Self::internal()
+            }
+        }
+    }
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        let mut res = Json(ErrorBody {
+            error: self.error,
+            message: self.message,
+        })
+        .into_response();
+        *res.status_mut() = self.status;
+        if self.status == StatusCode::TOO_MANY_REQUESTS {
+            res.headers_mut().insert(
+                axum::http::header::RETRY_AFTER,
+                axum::http::HeaderValue::from_static("1"),
+            );
+        }
+        res
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sqlx_row_not_found_is_404() {
+        let err = ApiError::from(gesso_db::DbError::Sqlx(sqlx::Error::RowNotFound));
+        assert_eq!(err.status, StatusCode::NOT_FOUND);
+        assert_eq!(err.error, "not_found");
+    }
+
+    #[test]
+    fn other_db_errors_are_500() {
+        let err = ApiError::from(gesso_db::DbError::Sqlx(sqlx::Error::PoolClosed));
+        assert_eq!(err.status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(err.error, "internal");
+    }
+}
