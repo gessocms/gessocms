@@ -8,6 +8,10 @@
 
 > **Status: pre-alpha.** Nothing here is usable yet. We're building the alpha in the open, and the plan is in [docs/ROADMAP.md](docs/ROADMAP.md). Star or watch the repo if you want to see it come together.
 
+## Goal
+
+GessoCMS aims to be the fastest and most secure CMS. Published sites are static files, the core is Rust, and plugins will run in a WASM sandbox. When there's a choice, we take the faster and safer option, and PRs note any perf or security tradeoff.
+
 ## Why
 
 Gesso is the white primer painters put on a canvas before the first stroke. That's the idea: a clean surface you can build on, and you own it.
