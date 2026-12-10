@@ -16,7 +16,7 @@ gesso-db = { path = "crates/gesso-db" }
 axum = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal"] }
 # sqlx 0.8 is the last line before 0.9 (which needs Rust 1.94).
-sqlx = { version = "0.8", default-features = false, features = [
+sqlx = { version = "0.9", default-features = false, features = [
   "runtime-tokio",
   "sqlite",
   "macros",
@@ -29,7 +29,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 thiserror = "2"
 tower = { version = "0.5", features = ["util"] }
-tower-http = { version = "0.6", default-features = false, features = ["timeout"] }
+tower-http = { version = "0.7", default-features = false, features = ["timeout"] }
 hyper = { version = "1", default-features = false, features = ["http1", "server"] }
 hyper-util = { version = "0.1", default-features = false, features = [
   "tokio",
@@ -38,9 +38,9 @@ hyper-util = { version = "0.1", default-features = false, features = [
   "http1",
 ] }
 flate2 = "1"
-brotli = "8"
+brotli = "9"
 rust-embed = { version = "8", features = ["interpolate-folder-path"] }
-getrandom = "0.2"
+getrandom = "0.4"
 
 [profile.release]
 lto = "thin"
