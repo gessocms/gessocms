@@ -1,4 +1,4 @@
-use super::id::{require_nonempty, validate_id, validate_slug};
+use super::id::{require_nonempty, validate_field_key, validate_id, validate_slug};
 use super::ValidationError;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -8,9 +8,13 @@ use std::collections::HashSet;
 pub const MAX_TREE_DEPTH: usize = 32;
 /// Hard cap on nodes in one page tree.
 pub const MAX_TREE_NODES: usize = 2048;
+/// Total bytes of text and keys in a page (tree + seo).
+pub const MAX_PAGE_BYTES: usize = 1024 * 1024;
 const MAX_TEXT_LEN: usize = 65_536;
 const MAX_STYLE_VALUE_LEN: usize = 256;
 const MAX_STYLE_KEY_LEN: usize = 64;
+const MAX_KIND_LEN: usize = 64;
+const MAX_SEO_DEPTH: usize = 8;
 
 /// A page in a site. Layout is a tree of [`Node`]s, stored as JSON.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -31,7 +35,15 @@ impl Page {
         validate_id(&self.site_id)?;
         validate_slug(&self.slug, true)?;
         require_nonempty(&self.title, "title")?;
-        self.tree.validate()?;
+        let mut bytes = 0usize;
+        self.tree.validate_budget(&mut bytes)?;
+        for (key, value) in &self.seo {
+            bytes = bytes.saturating_add(key.len());
+            json_bytes(value, &mut bytes, 1, "seo")?;
+        }
+        if bytes > MAX_PAGE_BYTES {
+            return Err(ValidationError::TooLong("page"));
+        }
         Ok(())
     }
 }
@@ -70,9 +82,14 @@ pub struct Binding {
 
 impl Node {
     pub fn validate(&self) -> Result<(), ValidationError> {
+        let mut bytes = 0usize;
+        self.validate_budget(&mut bytes)
+    }
+
+    fn validate_budget(&self, bytes: &mut usize) -> Result<(), ValidationError> {
         let mut seen = HashSet::new();
         let mut nodes = 0usize;
-        self.validate_unique(&mut seen, 0, &mut nodes)
+        self.validate_unique(&mut seen, 0, &mut nodes, bytes)
     }
 
     fn validate_unique<'a>(
@@ -80,6 +97,7 @@ impl Node {
         seen: &mut HashSet<&'a str>,
         depth: usize,
         nodes: &mut usize,
+        bytes: &mut usize,
     ) -> Result<(), ValidationError> {
         if depth > MAX_TREE_DEPTH {
             return Err(ValidationError::TreeTooDeep);
@@ -92,27 +110,83 @@ impl Node {
         if self.kind.trim().is_empty() {
             return Err(ValidationError::EmptyNodeKind);
         }
+        if self.kind.len() > MAX_KIND_LEN {
+            return Err(ValidationError::TooLong("kind"));
+        }
         if !seen.insert(self.id.as_str()) {
             return Err(ValidationError::DuplicateNodeId(self.id.clone()));
         }
+        *bytes = bytes.saturating_add(self.kind.len());
         if let Some(text) = &self.text {
             if text.len() > MAX_TEXT_LEN {
                 return Err(ValidationError::TooLong("text"));
             }
+            *bytes = bytes.saturating_add(text.len());
         }
         for (key, value) in &self.style {
             if key.len() > MAX_STYLE_KEY_LEN {
                 return Err(ValidationError::TooLong("style"));
             }
-            if let Some(s) = value.as_str() {
-                if s.len() > MAX_STYLE_VALUE_LEN {
-                    return Err(ValidationError::TooLong("style"));
-                }
+            let ok = match value {
+                Value::String(s) => s.len() <= MAX_STYLE_VALUE_LEN,
+                Value::Number(_) | Value::Bool(_) => true,
+                _ => false,
+            };
+            if !ok {
+                return Err(ValidationError::TooLong("style"));
+            }
+            *bytes = bytes.saturating_add(key.len());
+            if let Value::String(s) = value {
+                *bytes = bytes.saturating_add(s.len());
             }
         }
-        for child in &self.children {
-            child.validate_unique(seen, depth + 1, nodes)?;
+        if let Some(binding) = &self.binding {
+            validate_slug(&binding.collection, false)?;
+            validate_field_key(&binding.field)?;
+            *bytes = bytes
+                .saturating_add(binding.collection.len())
+                .saturating_add(binding.field.len());
         }
+        if *bytes > MAX_PAGE_BYTES {
+            return Err(ValidationError::TooLong("page"));
+        }
+        for child in &self.children {
+            child.validate_unique(seen, depth + 1, nodes, bytes)?;
+        }
+        Ok(())
+    }
+}
+
+fn json_bytes(
+    value: &Value,
+    acc: &mut usize,
+    depth: usize,
+    field: &'static str,
+) -> Result<(), ValidationError> {
+    if depth > MAX_SEO_DEPTH {
+        return Err(ValidationError::TooLong(field));
+    }
+    match value {
+        Value::Null | Value::Bool(_) | Value::Number(_) => {}
+        Value::String(s) => *acc = acc.saturating_add(s.len()),
+        Value::Array(items) => {
+            if items.len() > 256 {
+                return Err(ValidationError::TooLong(field));
+            }
+            for item in items {
+                json_bytes(item, acc, depth + 1, field)?;
+            }
+        }
+        Value::Object(map) => {
+            for (key, nested) in map {
+                *acc = acc.saturating_add(key.len());
+                json_bytes(nested, acc, depth + 1, field)?;
+            }
+        }
+    }
+    if *acc > MAX_PAGE_BYTES {
+        Err(ValidationError::TooLong(field))
+    } else {
         Ok(())
     }
 }
@@ -243,6 +317,24 @@ mod tests {
             updated_at: 0,
         };
         page.validate().unwrap();
+    }
+
+    #[test]
+    fn nested_style_values_are_rejected() {
+        let mut style = Map::new();
+        style.insert("shadow".into(), serde_json::json!(["1px", "2px"]));
+        let node = Node {
+            id: new_id(),
+            kind: "root".into(),
+            style,
+            text: None,
+            binding: None,
+            children: vec![],
+        };
+        assert!(matches!(
+            node.validate(),
+            Err(ValidationError::TooLong("style"))
+        ));
     }
 
     #[test]

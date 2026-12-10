@@ -1,6 +1,6 @@
 //! Collection and field aggregates.
 
-use crate::{begin_immediate, commit, parse_object, rollback, DbError};
+use crate::{begin_immediate, parse_object, DbError};
 use gesso_core::content::{validate_item_data, Collection, Field, FieldType};
 use sqlx::{SqliteConnection, SqlitePool};
 use std::str::FromStr;
@@ -196,14 +196,10 @@ async fn item_count_on(conn: &mut SqliteConnection, collection_id: &str) -> Resu
 
 pub async fn update_field(pool: &SqlitePool, field: &Field) -> Result<Field, DbError> {
     field.validate()?;
-    let mut conn = begin_immediate(pool).await?;
-    let result = update_field_in(&mut conn, field).await;
-    if result.is_ok() {
-        commit(&mut conn).await?;
-    } else {
-        rollback(&mut conn).await;
-    }
-    result
+    let mut tx = begin_immediate(pool).await?;
+    let out = update_field_in(&mut tx, field).await?;
+    tx.commit().await?;
+    Ok(out)
 }
 
 async fn update_field_in(conn: &mut SqliteConnection, field: &Field) -> Result<Field, DbError> {
@@ -214,7 +210,7 @@ async fn update_field_in(conn: &mut SqliteConnection, field: &Field) -> Result<F
     if (stored.field_type != field.field_type || stored.key != field.key) && count > 0 {
         return Err(DbError::SchemaInUse);
     }
-    if field.required && count > 0 {
+    if field.required && !stored.required && count > 0 {
         let mut fields = list_fields_on(conn, &stored.collection_id).await?;
         for f in &mut fields {
             if f.id == field.id {
@@ -272,41 +268,22 @@ async fn get_field_on(conn: &mut SqliteConnection, id: &str) -> Result<Option<Fi
 }
 
 pub async fn delete_field(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
-    let mut conn = begin_immediate(pool).await?;
-    let result = delete_field_in(&mut conn, id).await;
-    if result.is_ok() {
-        commit(&mut conn).await?;
-    } else {
-        rollback(&mut conn).await;
-    }
-    result
+    let mut tx = begin_immediate(pool).await?;
+    delete_field_in(&mut tx, id).await?;
+    tx.commit().await?;
+    Ok(())
 }
 
 async fn delete_field_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbError> {
     let stored = get_field_on(conn, id).await?.ok_or(DbError::NotFound)?;
-    let rows = sqlx::query!(
-        r#"
-        SELECT id AS "id!", data_json AS "data_json!"
-        FROM items
-        WHERE collection_id = ?
-        "#,
+    let path = format!("$.{}", stored.key);
+    sqlx::query!(
+        r#"UPDATE items SET data_json = json_remove(data_json, ?) WHERE collection_id = ?"#,
+        path,
         stored.collection_id
     )
-    .fetch_all(&mut *conn)
+    .execute(&mut *conn)
     .await?;
-    for row in rows {
-        let mut data = parse_object(&row.data_json, "data_json")?;
-        if data.remove(&stored.key).is_some() {
-            let data_json = serde_json::to_string(&data)?;
-            sqlx::query!(
-                r#"UPDATE items SET data_json = ? WHERE id = ?"#,
-                data_json,
-                row.id
-            )
-            .execute(&mut *conn)
-            .await?;
-        }
-    }
     let res = sqlx::query!("DELETE FROM fields WHERE id = ?", id)
         .execute(&mut *conn)
         .await?;

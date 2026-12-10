@@ -88,19 +88,8 @@ pub(crate) fn parse_object(
 
 pub(crate) async fn begin_immediate(
     pool: &SqlitePool,
-) -> Result<sqlx::pool::PoolConnection<sqlx::Sqlite>, DbError> {
-    let mut conn = pool.acquire().await?;
-    sqlx::query("BEGIN IMMEDIATE").execute(&mut *conn).await?;
-    Ok(conn)
-}
-
-pub(crate) async fn commit(conn: &mut sqlx::SqliteConnection) -> Result<(), DbError> {
-    sqlx::query("COMMIT").execute(&mut *conn).await?;
-    Ok(())
-}
-
-pub(crate) async fn rollback(conn: &mut sqlx::SqliteConnection) {
-    let _ = sqlx::query("ROLLBACK").execute(&mut *conn).await;
+) -> Result<sqlx::Transaction<'static, sqlx::Sqlite>, DbError> {
+    Ok(pool.begin_with("BEGIN IMMEDIATE").await?)
 }
 
 /// Open the database, creating the file if it is missing, and run migrations.

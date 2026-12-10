@@ -1,7 +1,7 @@
 //! Collection item aggregate. Data is checked against the collection's fields.
 
 use crate::collections::list_fields_on;
-use crate::{begin_immediate, clamp_limit, commit, now_ms, parse_object, rollback, DbError};
+use crate::{begin_immediate, clamp_limit, now_ms, parse_object, DbError};
 use gesso_core::content::{Item, ItemStatus};
 use sqlx::{SqliteConnection, SqlitePool};
 use std::str::FromStr;
@@ -36,14 +36,10 @@ async fn persist_on(conn: &mut SqliteConnection, mut item: Item) -> Result<Item,
 }
 
 pub async fn create(pool: &SqlitePool, item: Item) -> Result<Item, DbError> {
-    let mut conn = begin_immediate(pool).await?;
-    let result = create_in(&mut conn, item).await;
-    if result.is_ok() {
-        commit(&mut conn).await?;
-    } else {
-        rollback(&mut conn).await;
-    }
-    result
+    let mut tx = begin_immediate(pool).await?;
+    let out = create_in(&mut tx, item).await?;
+    tx.commit().await?;
+    Ok(out)
 }
 
 async fn create_in(conn: &mut SqliteConnection, item: Item) -> Result<Item, DbError> {
@@ -117,14 +113,10 @@ pub async fn list(
 }
 
 pub async fn update(pool: &SqlitePool, item: Item) -> Result<Item, DbError> {
-    let mut conn = begin_immediate(pool).await?;
-    let result = update_in(&mut conn, item).await;
-    if result.is_ok() {
-        commit(&mut conn).await?;
-    } else {
-        rollback(&mut conn).await;
-    }
-    result
+    let mut tx = begin_immediate(pool).await?;
+    let out = update_in(&mut tx, item).await?;
+    tx.commit().await?;
+    Ok(out)
 }
 
 async fn update_in(conn: &mut SqliteConnection, item: Item) -> Result<Item, DbError> {
