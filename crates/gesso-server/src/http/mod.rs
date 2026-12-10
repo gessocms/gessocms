@@ -31,6 +31,7 @@ pub struct AppState {
     pub limiter: Arc<RateLimiter>,
     pub trusted_proxy: Option<std::net::IpAddr>,
     pub auth: Arc<crate::auth::Auth>,
+    pub media: Arc<crate::media::Media>,
 }
 
 impl AppState {
@@ -43,23 +44,34 @@ impl AppState {
             )),
             trusted_proxy: config.trusted_proxy,
             auth: Arc::new(crate::auth::Auth::new(config)),
+            media: Arc::new(crate::media::Media::new(config)),
         }
     }
 }
 
 /// Assemble the application. Feature modules register on this router.
 pub fn app(config: &Config, pool: sqlx::SqlitePool) -> Router {
-    let state = AppState::new(config, pool);
+    app_with_state(AppState::new(config, pool))
+}
+
+/// Same as [`app`] for tests that need to reach into the shared state.
+#[cfg(test)]
+pub(crate) fn app_for_test(state: AppState) -> Router {
+    app_with_state(state)
+}
+
+fn app_with_state(state: AppState) -> Router {
     Router::<AppState>::new()
         .route("/", get(|| async { Redirect::temporary("/editor/") }))
         .route("/healthz", get(healthz))
         .merge(crate::editor_assets::router())
+        .merge(crate::media::public_router())
         .nest("/api/auth", crate::auth::router(state.clone()))
         // Every route merged into the editor API needs a session; writes need
         // the editor or owner role.
         .nest(
             "/api/editor",
-            editor_api_router().layer(middleware::from_fn_with_state(
+            editor_api_router(&state).layer(middleware::from_fn_with_state(
                 state.clone(),
                 crate::auth::editor_guard,
             )),
@@ -81,8 +93,10 @@ pub fn app(config: &Config, pool: sqlx::SqlitePool) -> Router {
 }
 
 /// Authenticated editor API. Other issues merge their routes into this.
-pub fn editor_api_router() -> Router<AppState> {
-    Router::new().merge(crate::content::router())
+pub fn editor_api_router(state: &AppState) -> Router<AppState> {
+    Router::new()
+        .merge(crate::media::editor_router(state))
+        .merge(crate::content::router())
 }
 
 async fn healthz() -> &'static str {

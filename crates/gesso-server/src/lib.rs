@@ -1,12 +1,16 @@
 //! HTTP layer for GessoCMS. `main.rs` only parses flags and calls [`serve`].
 
-#![forbid(unsafe_code)]
+// Release builds forbid unsafe outright. Test builds only deny it, so the
+// counting allocator in `media::memtest` can opt in for memory measurements.
+#![cfg_attr(not(test), forbid(unsafe_code))]
+#![cfg_attr(test, deny(unsafe_code))]
 
 pub mod auth;
 pub mod config;
 pub mod content;
 pub mod editor_assets;
 pub mod http;
+pub mod media;
 
 pub use config::Config;
 pub use http::{app, AppState};

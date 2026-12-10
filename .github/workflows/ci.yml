@@ -117,6 +117,10 @@ jobs:
       - name: Install Chromium
         working-directory: e2e
         run: npx e2e-web install chromium --with-deps
+      # The server embeds editor/dist at compile time; the media test drives the real editor.
+      - name: Build editor
+        working-directory: editor
+        run: npm run build
       - name: Build gesso-server
         run: cargo build -p gesso-server --locked
       - name: e2e (server)

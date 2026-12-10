@@ -14,5 +14,5 @@ test('the editor page loads and sends a Content-Security-Policy', async ({
   expect(res.headers['x-content-type-options']).toBe('nosniff');
 
   await app.open('/editor/');
-  await expect(browser.locator('body')).toContainText('gesso');
+  await expect(browser).toHaveTitle('gesso.');
 });
