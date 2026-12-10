@@ -105,8 +105,6 @@ Recommended run flags are on [Install](@/install.md). A compose file that publis
 
 There is no `HEALTHCHECK` in the Dockerfile on purpose: Distroless cannot run a shell healthcheck, and we will not add a second binary just to curl ourselves.
 
-`STOPSIGNAL SIGINT` matches the server, which waits on `ctrl_c` (SIGINT) only. Changing that to SIGTERM is a server change, not an image change.
-
 ## What we will not do
 
 - Broker AI keys through a Gesso-operated service.

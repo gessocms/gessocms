@@ -9,17 +9,17 @@
 #     -p 127.0.0.1:4848:4848 gesso
 #
 # Distroless has no curl/wget; probe http://127.0.0.1:4848/healthz from
-# the host or orchestrator. The server shuts down on SIGINT (not SIGTERM).
+# the host or orchestrator.
 
 # -----------------------------------------------------------------------------
 # Editor. Output lands at editor/dist, the path rust-embed will use once
 # the binary starts serving the UI. Until then the runtime image stays
 # binary-only so it can be scratch-small.
 # -----------------------------------------------------------------------------
-FROM node:24-bookworm-slim AS editor
+FROM node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS editor
 WORKDIR /src/editor
 COPY editor/package.json editor/package-lock.json ./
-RUN npm ci
+RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts
 COPY editor/ ./
 RUN npm run build
 
@@ -27,7 +27,7 @@ RUN npm run build
 # Statically linked musl binary. Bundled SQLite (libsqlite3-sys + cc) is
 # compiled with musl-gcc so the result has no glibc and no libsqlite3.so.
 # -----------------------------------------------------------------------------
-FROM rust:1.100.1-bookworm AS builder
+FROM rust:1.100.1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85 AS builder
 WORKDIR /src
 
 RUN apt-get update \
@@ -45,21 +45,32 @@ RUN case "${TARGETARCH:-$(uname -m)}" in \
     && mkdir -p .cargo \
     && printf '[target.%s]\nlinker = "musl-gcc"\nrustflags = ["-C", "target-feature=+crt-static", "-C", "relocation-model=static"]\n' "$t" > .cargo/config.toml
 
+ENV CARGO_INCREMENTAL=0
+
 # rust-toolchain.toml is not copied: this image already is 1.100.1, and
 # copying it would make rustup install rustfmt/clippy we do not need.
 COPY Cargo.toml Cargo.lock ./
+COPY crates/gesso-core/Cargo.toml crates/gesso-core/
+COPY crates/gesso-db/Cargo.toml crates/gesso-db/
+COPY crates/gesso-server/Cargo.toml crates/gesso-server/
+
+# Dependency layer: dummy sources so Cargo.lock crates land in an image
+# layer that GHA cache-from can reuse. Cache mounts are not exported.
+RUN mkdir -p crates/gesso-core/src crates/gesso-db/src crates/gesso-server/src \
+    && printf 'pub fn _deps() {}\n' > crates/gesso-core/src/lib.rs \
+    && printf 'pub fn _deps() {}\n' > crates/gesso-db/src/lib.rs \
+    && printf 'pub fn _deps() {}\n' > crates/gesso-server/src/lib.rs \
+    && printf 'fn main() {}\n' > crates/gesso-server/src/main.rs \
+    && cargo build --release --locked --target "$(cat /rust-target)" -p gesso-server \
+    && rm -rf crates/gesso-core/src crates/gesso-db/src crates/gesso-server/src
+
 COPY crates ./crates
 COPY --from=editor /src/editor/dist ./editor/dist
 
-ENV CARGO_INCREMENTAL=0 \
-    RUSTFLAGS="-C target-feature=+crt-static -C relocation-model=static"
-
 # ET_EXEC static, not static-pie (ET_DYN). Distroless/static rejects
 # pie-without-interpreter with "exec ...: no such file or directory".
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/usr/local/cargo/git \
-    --mount=type=cache,target=/src/target \
-    cargo build --release --locked --target "$(cat /rust-target)" -p gesso-server \
+RUN find crates -name '*.rs' -exec touch {} + \
+    && cargo build --release --locked --target "$(cat /rust-target)" -p gesso-server \
     && cp "target/$(cat /rust-target)/release/gesso" /gesso \
     && chmod 755 /gesso \
     && file /gesso \
@@ -72,7 +83,7 @@ RUN mkdir -p /data && chown 65532:65532 /data
 # Runtime: ca-certs + passwd for uid 65532, nothing else. No shell.
 # Binary owned by root (executable, not writable). SQLite lives on /data.
 # -----------------------------------------------------------------------------
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 
 COPY --from=builder /gesso /gesso
 COPY --from=builder --chown=65532:65532 /data /data
@@ -86,6 +97,5 @@ ENV GESSO_ADDR=0.0.0.0:4848 \
 WORKDIR /data
 VOLUME ["/data"]
 EXPOSE 4848
-STOPSIGNAL SIGINT
 USER nonroot:nonroot
 ENTRYPOINT ["/gesso"]

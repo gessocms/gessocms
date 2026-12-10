@@ -64,7 +64,6 @@ Notes:
 - `GESSO_DATABASE_URL` defaults to `sqlite:///data/gesso.db`. The volume keeps the file across restarts.
 - `TMPDIR` and `SQLITE_TMPDIR` point at `/data`, so SQLite temp files still work with `--read-only`.
 - Distroless has no `sh`, `curl`, or `wget`. Health checks belong on the host or in the orchestrator, against `/healthz`.
-- The process listens for **SIGINT**. `docker stop` sends that because the image sets `STOPSIGNAL SIGINT`. SIGTERM would not shut it down cleanly today.
 - The editor is built in an earlier stage and copied to `editor/dist` for a future embed. The runtime image is the binary only, so it stays small.
 
 Rebuild after pulling `main`. A published image tag is <span class="planned">planned</span>.
