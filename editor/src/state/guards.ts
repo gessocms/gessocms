@@ -4,12 +4,21 @@ export function isRecord(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === 'object' && !Array.isArray(v);
 }
 
+const PROP_KEYS = new Map<unknown, readonly string[]>([
+  ['page', []],
+  ['section', ['padding']],
+  ['heading', ['text', 'level']],
+  ['text', ['text']],
+  ['button', ['label', 'href']],
+]);
+
 const HREF = /^(https?:\/\/|mailto:|tel:|\/(?![/\\])|#)/i;
 
 export function hasValidProps(v: unknown): v is Node {
   if (!isRecord(v)) return false;
   const props = v.props;
-  if (!isRecord(props)) return false;
+  const allowed = PROP_KEYS.get(v.kind);
+  if (!isRecord(props) || !allowed || !Object.keys(props).every((k) => allowed.includes(k))) return false;
   switch (v.kind) {
     case 'page':
       return true;
