@@ -504,12 +504,15 @@ version = "0.0.1"
 dependencies = [
  "serde",
  "serde_json",
+ "thiserror",
 ]
 
 [[package]]
 name = "gesso-db"
 version = "0.0.1"
 dependencies = [
+ "gesso-core",
+ "serde_json",
  "sqlx",
  "thiserror",
  "tokio",

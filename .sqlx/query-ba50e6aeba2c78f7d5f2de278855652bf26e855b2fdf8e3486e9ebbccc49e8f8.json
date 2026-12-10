@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        INSERT INTO items (id, collection_id, slug, data_json, status, updated_at)\n        VALUES (?, ?, ?, ?, ?, ?)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "ba50e6aeba2c78f7d5f2de278855652bf26e855b2fdf8e3486e9ebbccc49e8f8"
+}

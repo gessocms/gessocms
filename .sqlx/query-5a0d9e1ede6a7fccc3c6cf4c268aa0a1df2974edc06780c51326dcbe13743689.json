@@ -1,0 +1,56 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        SELECT id AS \"id!\", site_id AS \"site_id!\", target_kind AS \"target_kind!\",\n               target_id AS \"target_id!\", snapshot_json AS \"snapshot_json!\",\n               author_id, created_at AS \"created_at!\"\n        FROM versions\n        WHERE target_kind = ? AND target_id = ?\n        ORDER BY created_at DESC, id DESC\n        ",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Text"
+      },
+      {
+        "name": "site_id!",
+        "ordinal": 1,
+        "type_info": "Text"
+      },
+      {
+        "name": "target_kind!",
+        "ordinal": 2,
+        "type_info": "Text"
+      },
+      {
+        "name": "target_id!",
+        "ordinal": 3,
+        "type_info": "Text"
+      },
+      {
+        "name": "snapshot_json!",
+        "ordinal": 4,
+        "type_info": "Text"
+      },
+      {
+        "name": "author_id",
+        "ordinal": 5,
+        "type_info": "Text"
+      },
+      {
+        "name": "created_at!",
+        "ordinal": 6,
+        "type_info": "Integer"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "5a0d9e1ede6a7fccc3c6cf4c268aa0a1df2974edc06780c51326dcbe13743689"
+}

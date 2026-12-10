@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        INSERT INTO sites (id, name, domain, settings_json, created_at)\n        VALUES (?, ?, ?, ?, ?)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "422170cb41ac005ba9a090b82b362cdac9adb5163fcbb213ed104993ea7e7db0"
+}
