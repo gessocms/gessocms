@@ -45,7 +45,7 @@ Built by a cloud agent
 AI code reviews end with this line, as the last line of the review summary:
 
 ```
-Reviewed by samwise (AI code review) · GessoCMS
+Reviewed by Severino/samwise (AI code review) · GessoCMS
 ```
 
 Don't add an "ai-generated" label.
