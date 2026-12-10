@@ -26,7 +26,7 @@ body {
   background: #fff;
   color: var(--text);
   font: 17px/1.6 'Geist', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  font-feature-settings: 'ss01', 'cv11';
+  font-feature-settings: 'ss01';
 }
 
 main {

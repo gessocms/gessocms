@@ -1,2 +1,4 @@
 .wrangler/
 node_modules/
+public/favicon.svg
+public/wordmark.svg

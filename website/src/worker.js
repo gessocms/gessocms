@@ -1,5 +1,3 @@
-// Serves the static landing page in ./public.
-// www.gessocms.com is redirected (301) to the apex, keeping path and query.
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
