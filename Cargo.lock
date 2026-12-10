@@ -605,6 +605,7 @@ name = "gesso-render"
 version = "0.0.1"
 dependencies = [
  "criterion",
+ "libc",
  "serde",
  "serde_json",
  "tempfile",

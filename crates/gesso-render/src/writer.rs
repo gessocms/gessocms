@@ -81,15 +81,32 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), RenderError> {
             .unwrap_or_default()
     );
     let tmp = path.with_file_name(tmp_name);
-    // Drop a leftover (or planted symlink) so `create_new` cannot follow it.
+    // Unlink a leftover regular file or planted symlink (does not follow).
     let _ = fs::remove_file(&tmp);
-    let mut f = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&tmp)?;
+    let mut f = open_exclusive_nofollow(&tmp)?;
     f.write_all(bytes)?;
     f.sync_all()?;
     drop(f);
     fs::rename(&tmp, path)?;
     Ok(())
+}
+
+/// `O_CREAT|O_EXCL` plus `O_NOFOLLOW` so a symlink planted after the unlink
+/// cannot be opened and written through.
+fn open_exclusive_nofollow(path: &Path) -> Result<fs::File, RenderError> {
+    let mut opts = fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(libc::O_NOFOLLOW);
+    }
+    match opts.open(path) {
+        Ok(f) => Ok(f),
+        #[cfg(unix)]
+        Err(e) if e.raw_os_error() == Some(libc::ELOOP) => {
+            Err(RenderError::PathEscape(path.to_path_buf()))
+        }
+        Err(e) => Err(e.into()),
+    }
 }

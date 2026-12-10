@@ -11,6 +11,9 @@ rust-version.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [dev-dependencies]
 criterion.workspace = true
 serde_json.workspace = true

@@ -33,7 +33,7 @@ pub(crate) fn rel_file(slug: &str) -> String {
     }
 }
 
-/// Same cap as #18's `gesso_core::content::MAX_SLUG_LEN`.
+/// Same cap as #18's `gesso_core::content::MAX_SLUG_LEN` (`13da63b`).
 pub(crate) const MAX_SLUG_LEN: usize = 64;
 
 /// Same rule as #18's `gesso_core::content::validate_slug(slug, allow_empty)`:
