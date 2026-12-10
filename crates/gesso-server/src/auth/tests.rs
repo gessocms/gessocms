@@ -5,11 +5,13 @@ use super::webauthn::{b64url, b64url_decode};
 use crate::config::test_config;
 use crate::http::AppState;
 use axum::body::Body;
+use axum::extract::ConnectInfo;
 use axum::http::{header, HeaderMap, Method, Request, StatusCode};
 use axum::middleware;
 use axum::routing::get;
 use axum::Router;
 use serde_json::{json, Value};
+use std::net::{IpAddr, SocketAddr};
 use tower::ServiceExt;
 
 async fn ok() -> &'static str {
@@ -43,6 +45,8 @@ async fn env() -> Env {
 struct Client {
     app: Router,
     cookie: Option<String>,
+    /// Peer address presented to the server (none = unspecified).
+    ip: Option<IpAddr>,
 }
 
 struct Reply {
@@ -56,6 +60,14 @@ impl Client {
         Self {
             app: env.app.clone(),
             cookie: None,
+            ip: None,
+        }
+    }
+
+    fn from_ip(env: &Env, ip: &str) -> Self {
+        Self {
+            ip: Some(ip.parse().unwrap()),
+            ..Self::new(env)
         }
     }
 
@@ -75,12 +87,12 @@ impl Client {
             }
             None => Body::empty(),
         };
-        let res = self
-            .app
-            .clone()
-            .oneshot(req.body(body).unwrap())
-            .await
-            .unwrap();
+        let mut req = req.body(body).unwrap();
+        if let Some(ip) = self.ip {
+            req.extensions_mut()
+                .insert(ConnectInfo(SocketAddr::new(ip, 50_000)));
+        }
+        let res = self.app.clone().oneshot(req).await.unwrap();
         let status = res.status();
         let headers = res.headers().clone();
         let bytes = axum::body::to_bytes(res.into_body(), 1 << 20)
@@ -398,6 +410,77 @@ async fn account_lockout_blocks_even_a_valid_login() {
 }
 
 #[tokio::test]
+async fn account_lock_is_per_ip_so_a_stranger_cannot_lock_out_the_owner() {
+    let env = env().await;
+    let mut owner_client = Client::from_ip(&env, "203.0.113.7");
+    let owner = Authenticator::new(1);
+    owner_client.setup(&owner).await;
+    owner_client.cookie = None;
+
+    // An attacker at address A knows the credential ID and fails repeatedly.
+    let mut attacker = Client::from_ip(&env, "198.51.100.1");
+    let forger = Authenticator::new(5);
+    for _ in 0..6 {
+        let opts = attacker.post("/api/auth/login/begin", json!({})).await;
+        let ch = Client::challenge(&opts);
+        let (cd, ad, _) = owner.assert(&ch, 1);
+        let (_, _, sig) = forger.assert(&ch, 1);
+        let r = attacker
+            .post("/api/auth/login/finish", login_json(&owner, &cd, &ad, &sig))
+            .await;
+        assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    }
+    // From address A the account is now locked, even for a valid assertion.
+    let r = attacker.login(&owner, 1).await;
+    assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
+    // The real owner, from address B, still signs in.
+    let r = owner_client.login(&owner, 1).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+}
+
+#[tokio::test]
+async fn challenge_flood_from_one_ip_does_not_block_others() {
+    let env = env().await;
+    let mut flooder = Client::from_ip(&env, "198.51.100.1");
+    for _ in 0..5 {
+        let r = flooder.post("/api/auth/login/begin", json!({})).await;
+        assert_eq!(r.status, StatusCode::OK);
+    }
+    let r = flooder.post("/api/auth/login/begin", json!({})).await;
+    assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
+    let mut other = Client::from_ip(&env, "203.0.113.7");
+    let r = other.post("/api/auth/login/begin", json!({})).await;
+    assert_eq!(r.status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn global_challenge_cap_evicts_oldest_instead_of_refusing() {
+    let mut env = env().await;
+    // Rebuild the app with a tiny global cap.
+    let mut state = AppState::new(&test_config(), env.state.pool.clone());
+    let mut auth = super::Auth::new(&test_config());
+    auth.max_pending_challenges = 2;
+    state.auth = std::sync::Arc::new(auth);
+    env.app = Router::new()
+        .nest("/api/auth", super::router(state.clone()))
+        .with_state(state.clone());
+    let mut first = Client::from_ip(&env, "10.0.0.1");
+    let opts = first.post("/api/auth/login/begin", json!({})).await;
+    let oldest = Client::challenge(&opts);
+    for ip in ["10.0.0.2", "10.0.0.3"] {
+        let r = Client::from_ip(&env, ip)
+            .post("/api/auth/login/begin", json!({}))
+            .await;
+        assert_eq!(r.status, StatusCode::OK);
+    }
+    let gone =
+        gesso_db::sessions::take_challenge(&state.pool, &super::webauthn::sha256(&oldest), 0)
+            .await
+            .unwrap();
+    assert!(gone.is_none(), "oldest challenge should have been evicted");
+}
+
+#[tokio::test]
 async fn ip_lockout_after_repeated_failures() {
     let env = env().await;
     let mut c = Client::new(&env);
@@ -434,6 +517,7 @@ async fn invites_roles_and_guards() {
             let mut guest = Client {
                 app: env_app,
                 cookie: None,
+                ip: None,
             };
             let key = Authenticator::new(seed);
             let done = guest

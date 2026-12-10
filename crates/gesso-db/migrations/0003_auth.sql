@@ -44,9 +44,11 @@ CREATE TABLE IF NOT EXISTS challenges (
     kind           TEXT NOT NULL CHECK (kind IN ('setup', 'invite', 'login')),
     payload        TEXT NOT NULL DEFAULT '{}'
                    CHECK (json_valid(payload) AND json_type(payload) = 'object'),
+    ip             TEXT NOT NULL,             -- client address, for per-IP caps
     expires_at     INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS challenges_expiry ON challenges(expires_at);
+CREATE INDEX IF NOT EXISTS challenges_ip ON challenges(ip);
 
 -- No foreign keys: audit rows must outlive the users they mention.
 CREATE TABLE IF NOT EXISTS audit_log (

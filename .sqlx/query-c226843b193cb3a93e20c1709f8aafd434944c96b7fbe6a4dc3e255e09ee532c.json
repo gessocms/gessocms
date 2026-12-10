@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO challenges (challenge_hash, kind, payload, ip, expires_at)\n         SELECT ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM challenges WHERE ip = ?) < ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": []
+  },
+  "hash": "c226843b193cb3a93e20c1709f8aafd434944c96b7fbe6a4dc3e255e09ee532c"
+}

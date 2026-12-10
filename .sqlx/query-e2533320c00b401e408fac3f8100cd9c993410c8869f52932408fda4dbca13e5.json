@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM challenges WHERE challenge_hash IN (\n             SELECT challenge_hash FROM challenges\n             ORDER BY expires_at, rowid\n             LIMIT MAX(0, (SELECT COUNT(*) FROM challenges) - ?))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "e2533320c00b401e408fac3f8100cd9c993410c8869f52932408fda4dbca13e5"
+}

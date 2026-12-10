@@ -7,6 +7,21 @@ export default defineConfig({
   plugins: [preact()],
   // Embedded under /editor/ in the gesso binary (see crates/gesso-server/build.rs).
   base: '/editor/',
-  build: { outDir: 'dist', emptyOutDir: true, target: 'es2022' },
+  build: {
+    outDir: 'dist',
+    emptyOutDir: true,
+    target: 'es2022',
+    rollupOptions: {
+      // The sign-in page is its own entry, loaded by URL from main.tsx, so its
+      // bytes stay out of the initial bundle budget (a plain dynamic import()
+      // still leaves Vite's preload helper in the entry). It keeps a stable
+      // name; the server serves it with `no-cache` (see editor_assets.rs).
+      input: { index: 'index.html', signin: 'src/auth/AuthGate.tsx' },
+      output: {
+        entryFileNames: (chunk) => (chunk.name === 'signin' ? 'assets/signin.js' : 'assets/[name]-[hash].js'),
+      },
+      preserveEntrySignatures: 'exports-only',
+    },
+  },
   server: { port: 5173, proxy: { '/api': 'http://127.0.0.1:4848' } },
 });

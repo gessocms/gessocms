@@ -26,7 +26,11 @@ use std::net::IpAddr;
 pub struct Auth {
     pub(crate) rp_id: String,
     pub(crate) origin: String,
-    pub(crate) account_lock: Lockout<String>,
+    /// Keyed by (user, client address): knowing a credential ID must not let
+    /// anyone lock the owner out from every other address.
+    pub(crate) account_lock: Lockout<(String, IpAddr)>,
+    /// Global ceiling on pending challenges; the oldest are evicted past it.
+    pub(crate) max_pending_challenges: i64,
     pub(crate) ip_lock: Lockout<IpAddr>,
 }
 
@@ -36,6 +40,7 @@ impl Auth {
             rp_id: config.rp_id.clone(),
             origin: config.origin.clone(),
             account_lock: Lockout::new(Policy::ACCOUNT),
+            max_pending_challenges: handlers::MAX_PENDING_CHALLENGES,
             ip_lock: Lockout::new(Policy::IP),
         }
     }

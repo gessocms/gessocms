@@ -89,33 +89,65 @@ pub async fn purge_expired(pool: &SqlitePool, now: i64) -> Result<(), DbError> {
     Ok(())
 }
 
-/// Store a challenge. Returns `false` (stored nothing) if `max_pending`
-/// unexpired challenges already exist, so unauthenticated callers cannot
-/// grow the table without bound.
+/// Limits on pending (unexpired) challenges.
+#[derive(Debug, Clone, Copy)]
+pub struct ChallengeCaps {
+    /// Most one client address may hold; past it the request is refused.
+    pub per_ip: i64,
+    /// Most the table may hold; past it the oldest are evicted, so a flood
+    /// from one client cannot stop everyone else from signing in.
+    pub global: i64,
+}
+
+/// Store a challenge for client address `ip`. Returns `false` (stored
+/// nothing) if that address already holds `caps.per_ip` unexpired
+/// challenges. If the table then exceeds `caps.global`, the oldest
+/// challenges are dropped. All of it runs in one transaction.
+#[allow(clippy::too_many_arguments)]
 pub async fn put_challenge(
     pool: &SqlitePool,
     challenge_hash: &[u8],
     kind: &str,
     payload: &str,
+    ip: &str,
     now: i64,
     expires_at: i64,
-    max_pending: i64,
+    caps: ChallengeCaps,
 ) -> Result<bool, DbError> {
+    // The first statement writes, so the transaction holds the write lock
+    // from the start and the count-then-insert below cannot race.
+    let mut tx = pool.begin().await?;
     sqlx::query!("DELETE FROM challenges WHERE expires_at <= ?", now)
-        .execute(pool)
+        .execute(&mut *tx)
         .await?;
     let res = sqlx::query!(
-        "INSERT INTO challenges (challenge_hash, kind, payload, expires_at)
-         SELECT ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM challenges) < ?",
+        "INSERT INTO challenges (challenge_hash, kind, payload, ip, expires_at)
+         SELECT ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM challenges WHERE ip = ?) < ?",
         challenge_hash,
         kind,
         payload,
+        ip,
         expires_at,
-        max_pending
+        ip,
+        caps.per_ip
     )
-    .execute(pool)
+    .execute(&mut *tx)
     .await?;
-    Ok(res.rows_affected() == 1)
+    if res.rows_affected() != 1 {
+        tx.rollback().await?;
+        return Ok(false);
+    }
+    sqlx::query!(
+        "DELETE FROM challenges WHERE challenge_hash IN (
+             SELECT challenge_hash FROM challenges
+             ORDER BY expires_at, rowid
+             LIMIT MAX(0, (SELECT COUNT(*) FROM challenges) - ?))",
+        caps.global
+    )
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(true)
 }
 
 /// Atomically consume a challenge: returns `(kind, payload)` once, `None`
@@ -170,37 +202,93 @@ mod tests {
         assert!(lookup(&pool, &h, 50).await.unwrap().is_none());
     }
 
+    const CAPS: ChallengeCaps = ChallengeCaps {
+        per_ip: 10,
+        global: 100,
+    };
+
+    async fn put(pool: &SqlitePool, n: u8, ip: &str, now: i64, caps: ChallengeCaps) -> bool {
+        put_challenge(pool, &[n; 32], "login", "{}", ip, now, now + 100, caps)
+            .await
+            .unwrap()
+    }
+
     #[tokio::test]
     async fn challenges_are_single_use_and_expire() {
         let pool = crate::test_pool().await;
         let h = [9u8; 32];
-        assert!(put_challenge(&pool, &h, "login", "{}", 0, 100, 10)
-            .await
-            .unwrap());
+        assert!(
+            put_challenge(&pool, &h, "login", "{}", "1.1.1.1", 0, 100, CAPS)
+                .await
+                .unwrap()
+        );
         assert_eq!(
             take_challenge(&pool, &h, 50).await.unwrap(),
             Some(("login".into(), "{}".into()))
         );
         assert_eq!(take_challenge(&pool, &h, 50).await.unwrap(), None);
-        assert!(put_challenge(&pool, &h, "login", "{}", 0, 100, 10)
-            .await
-            .unwrap());
+        assert!(
+            put_challenge(&pool, &h, "login", "{}", "1.1.1.1", 0, 100, CAPS)
+                .await
+                .unwrap()
+        );
         assert_eq!(take_challenge(&pool, &h, 100).await.unwrap(), None);
     }
 
     #[tokio::test]
-    async fn pending_challenges_are_capped() {
+    async fn per_ip_cap_refuses_one_client_but_not_another() {
         let pool = crate::test_pool().await;
-        assert!(put_challenge(&pool, &[1u8; 32], "login", "{}", 0, 100, 1)
+        let caps = ChallengeCaps {
+            per_ip: 5,
+            global: 1000,
+        };
+        for n in 0..5 {
+            assert!(put(&pool, n, "1.1.1.1", 0, caps).await);
+        }
+        assert!(!put(&pool, 5, "1.1.1.1", 0, caps).await);
+        // A different address is unaffected.
+        assert!(put(&pool, 6, "2.2.2.2", 0, caps).await);
+        // Once the first client's challenges expire there is room again.
+        assert!(put(&pool, 7, "1.1.1.1", 200, caps).await);
+    }
+
+    #[tokio::test]
+    async fn global_cap_evicts_the_oldest_instead_of_refusing() {
+        let pool = crate::test_pool().await;
+        let caps = ChallengeCaps {
+            per_ip: 5,
+            global: 3,
+        };
+        for (n, ip) in [(1u8, "1.1.1.1"), (2, "2.2.2.2"), (3, "3.3.3.3")] {
+            assert!(put(&pool, n, ip, i64::from(n), caps).await);
+        }
+        // The table is full; a new client still gets a challenge and the
+        // oldest one (1) is evicted.
+        assert!(put(&pool, 4, "4.4.4.4", 4, caps).await);
+        assert_eq!(take_challenge(&pool, &[1u8; 32], 5).await.unwrap(), None);
+        for n in 2..=4u8 {
+            assert!(take_challenge(&pool, &[n; 32], 5).await.unwrap().is_some());
+        }
+    }
+
+    #[tokio::test]
+    async fn refused_requests_do_not_evict_anything() {
+        let pool = crate::test_pool().await;
+        let caps = ChallengeCaps {
+            per_ip: 1,
+            global: 2,
+        };
+        assert!(put(&pool, 1, "1.1.1.1", 1, caps).await);
+        assert!(put(&pool, 2, "2.2.2.2", 2, caps).await);
+        assert!(!put(&pool, 3, "2.2.2.2", 3, caps).await);
+        assert!(take_challenge(&pool, &[1u8; 32], 4)
             .await
-            .unwrap());
-        assert!(!put_challenge(&pool, &[2u8; 32], "login", "{}", 0, 100, 1)
+            .unwrap()
+            .is_some());
+        assert!(take_challenge(&pool, &[2u8; 32], 4)
             .await
-            .unwrap());
-        // Once the first expires there is room again.
-        assert!(put_challenge(&pool, &[2u8; 32], "login", "{}", 200, 300, 1)
-            .await
-            .unwrap());
+            .unwrap()
+            .is_some());
     }
 
     #[tokio::test]

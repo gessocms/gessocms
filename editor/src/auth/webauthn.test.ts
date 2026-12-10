@@ -12,14 +12,62 @@ describe('base64url', () => {
   });
 });
 
+const serverCreation = () => ({
+  challenge: bytesToB64url(buf(1, 2, 3)),
+  rp: { id: 'localhost', name: 'GessoCMS' },
+  user: { id: bytesToB64url(buf(9)), name: 'A', displayName: 'A' },
+  pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+  authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+  attestation: 'none',
+});
+
+describe('option validation', () => {
+  it('creationOptions rejects invalid input', () => {
+    for (const bad of [null, 'x', [], {}, { ...serverCreation(), challenge: 1 }, { ...serverCreation(), rp: null }]) {
+      expect(() => creationOptions(bad)).toThrow('invalid options');
+    }
+    expect(() => creationOptions({ ...serverCreation(), user: { id: 'AQ', name: 'A' } })).toThrow('invalid options');
+    expect(() => creationOptions({ ...serverCreation(), authenticatorSelection: { residentKey: 'x', userVerification: 'required' } })).toThrow('invalid options');
+    expect(() => creationOptions({ ...serverCreation(), excludeCredentials: 'nope' })).toThrow('invalid options');
+    expect(() => creationOptions({ ...serverCreation(), excludeCredentials: [{}] })).toThrow('invalid options');
+  });
+
+  it('creationOptions ignores extra server keys and fixes the policy client-side', () => {
+    const o = creationOptions({
+      ...serverCreation(),
+      attestation: 'direct',
+      extensions: { evil: true },
+      pubKeyCredParams: [{ type: 'public-key', alg: -257 }],
+      hints: ['x'],
+    });
+    expect(o.attestation).toBe('none');
+    expect(o.pubKeyCredParams).toEqual([{ type: 'public-key', alg: -7 }]);
+    expect(Object.keys(o).sort()).toEqual(['attestation', 'authenticatorSelection', 'challenge', 'pubKeyCredParams', 'rp', 'timeout', 'user']);
+  });
+
+  it('creationOptions decodes validated excludeCredentials', () => {
+    const o = creationOptions({ ...serverCreation(), excludeCredentials: [{ id: 'AQID', type: 'x' }] });
+    expect(o.excludeCredentials).toHaveLength(1);
+    expect(o.excludeCredentials?.[0]?.type).toBe('public-key');
+    expect([...new Uint8Array(o.excludeCredentials?.[0]?.id as ArrayBuffer)]).toEqual([1, 2, 3]);
+  });
+
+  it('requestOptions rejects invalid input', () => {
+    for (const bad of [null, undefined, 'x', [], {}, { challenge: 'AQID' }, { rpId: 'localhost' }, { challenge: 1, rpId: 'localhost' }, { challenge: 'AQID', rpId: 2 }]) {
+      expect(() => requestOptions(bad)).toThrow('invalid options');
+    }
+  });
+
+  it('requestOptions ignores extra keys', () => {
+    const o = requestOptions({ challenge: 'AQID', rpId: 'localhost', userVerification: 'discouraged', allowCredentials: [{ id: 'x' }], extensions: {} });
+    expect(Object.keys(o).sort()).toEqual(['challenge', 'rpId', 'timeout', 'userVerification']);
+    expect(o.userVerification).toBe('required');
+  });
+});
+
 describe('options', () => {
   it('decodes challenge and user id for registration', () => {
-    const o = creationOptions({
-      challenge: bytesToB64url(buf(1, 2, 3)),
-      rp: { id: 'localhost', name: 'GessoCMS' },
-      user: { id: bytesToB64url(buf(9)), name: 'A', displayName: 'A' },
-      attestation: 'none',
-    });
+    const o = creationOptions(serverCreation());
     expect([...new Uint8Array(o.challenge as ArrayBuffer)]).toEqual([1, 2, 3]);
     expect([...new Uint8Array(o.user.id as ArrayBuffer)]).toEqual([9]);
     expect(o.rp.id).toBe('localhost');

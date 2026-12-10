@@ -27,7 +27,10 @@ use std::convert::Infallible;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 const CHALLENGE_TTL_MS: i64 = 2 * 60_000;
-const MAX_PENDING_CHALLENGES: i64 = 1000;
+/// Pending challenges one client address may hold.
+const MAX_PENDING_PER_IP: i64 = 5;
+/// Pending challenges overall; past this the oldest are evicted.
+pub(super) const MAX_PENDING_CHALLENGES: i64 = 1000;
 const BODY_LIMIT: usize = 16 * 1024;
 const DEFAULT_INVITE_HOURS: u32 = 72;
 const MAX_INVITE_HOURS: u32 = 24 * 14;
@@ -234,7 +237,12 @@ fn with_cookie(mut res: Response, cookie: &str) -> Response {
 }
 
 /// Store a fresh challenge; returns its raw bytes for the client.
-async fn issue_challenge(state: &AppState, kind: &str, payload: &Value) -> Res<[u8; 32]> {
+async fn issue_challenge(
+    state: &AppState,
+    ip: IpAddr,
+    kind: &str,
+    payload: &Value,
+) -> Res<[u8; 32]> {
     let mut challenge = [0u8; 32];
     getrandom::fill(&mut challenge).map_err(internal)?;
     let t = now();
@@ -243,9 +251,13 @@ async fn issue_challenge(state: &AppState, kind: &str, payload: &Value) -> Res<[
         &sha256(&challenge),
         kind,
         &payload.to_string(),
+        &ip.to_string(),
         t,
         t + CHALLENGE_TTL_MS,
-        MAX_PENDING_CHALLENGES,
+        sessions::ChallengeCaps {
+            per_ip: MAX_PENDING_PER_IP,
+            global: state.auth.max_pending_challenges,
+        },
     )
     .await?;
     if !stored {
@@ -329,7 +341,10 @@ async fn fail_sign_in(
     let t = now_u64();
     state.auth.ip_lock.record_failure(&ip, t);
     if let Some(id) = account {
-        state.auth.account_lock.record_failure(&id.to_owned(), t);
+        state
+            .auth
+            .account_lock
+            .record_failure(&(id.to_owned(), ip), t);
     }
     let ip_s = ip.to_string();
     if let Err(e) =
@@ -511,6 +526,7 @@ async fn setup_begin(
     let user_id = gesso_core::content::new_id();
     let challenge = issue_challenge(
         &state,
+        ip,
         "setup",
         &json!({ "user_id": user_id, "name": name }),
     )
@@ -547,7 +563,7 @@ async fn setup_finish(
 
 async fn login_begin(State(state): State<AppState>, ClientIp(ip): ClientIp) -> Res<Json<Value>> {
     check_ip(&state, ip)?;
-    let challenge = issue_challenge(&state, "login", &json!({})).await?;
+    let challenge = issue_challenge(&state, ip, "login", &json!({})).await?;
     Ok(Json(json!({
         "challenge": b64url(&challenge),
         "rpId": state.auth.rp_id,
@@ -579,7 +595,7 @@ async fn login_finish(
     state
         .auth
         .account_lock
-        .check(&pk.user_id, now_u64())
+        .check(&(pk.user_id.clone(), ip), now_u64())
         .map_err(Reply::Locked)?;
     let new_count = match webauthn::verify_assertion(
         &expect(&state, &challenge),
@@ -613,7 +629,10 @@ async fn login_finish(
     let Some(user) = users::get(&state.pool, &pk.user_id).await? else {
         return Err(fail_sign_in(&state, ip, None, "login_failed", "no_user").await);
     };
-    state.auth.account_lock.record_success(&user.id);
+    state
+        .auth
+        .account_lock
+        .record_success(&(user.id.clone(), ip));
     let cookie = start_session(&state, &user.id).await?;
     audit_event(&state, "login", Some(&user.id), ip, None).await;
     Ok(with_cookie(
@@ -684,6 +703,7 @@ async fn invite_begin(
     let user_id = gesso_core::content::new_id();
     let challenge = issue_challenge(
         &state,
+        ip,
         "invite",
         &json!({ "user_id": user_id, "name": name, "invite": b64url(&hash) }),
     )

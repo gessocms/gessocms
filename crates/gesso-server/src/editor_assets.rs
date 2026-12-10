@@ -182,8 +182,12 @@ fn content_type(path: &str) -> &'static str {
     }
 }
 
+/// The sign-in entry has a stable, unhashed name (the main bundle loads it by
+/// URL), so it must be revalidated rather than cached as immutable.
+const SIGNIN_ENTRY: &str = "assets/signin.js";
+
 fn cache_control(path: &str) -> &'static str {
-    if path.starts_with("assets/") {
+    if path.starts_with("assets/") && path != SIGNIN_ENTRY {
         "public, max-age=31536000, immutable"
     } else {
         "no-cache"
@@ -196,6 +200,21 @@ mod tests {
     use crate::http::test_app;
     use axum::http::Request;
     use tower::ServiceExt;
+
+    #[test]
+    fn only_hashed_assets_are_immutable() {
+        assert_eq!(
+            cache_control("assets/index-AbC123.js"),
+            "public, max-age=31536000, immutable"
+        );
+        // Stable name => must revalidate, or an upgrade would be shadowed.
+        assert_eq!(cache_control("assets/signin.js"), "no-cache");
+        assert_eq!(cache_control("index.html"), "no-cache");
+        assert_eq!(
+            content_type("assets/signin.js"),
+            "text/javascript; charset=utf-8"
+        );
+    }
 
     #[tokio::test]
     async fn editor_page_is_html() {
