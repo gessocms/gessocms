@@ -17,6 +17,7 @@ gessocms/
   crates/
     gesso-core/     domain model and rules. No I/O.
     gesso-db/       storage. SQLite, migrations, repositories.
+    gesso-render/   page tree → static HTML/CSS, sitemap, folder writer.
     gesso-server/   the 'gesso' binary. HTTP, auth, API, publishing, media.
   editor/           editor UI (Preact + TypeScript + Vite)
   e2e/              browser tests (e2e library)
@@ -29,6 +30,7 @@ Dependencies point one way:
 ```
 gesso-server ──▶ gesso-db ──▶ gesso-core
       │                           ▲
+      ├──────────▶ gesso-render ──┘   (after #2; render currently uses local types)
       └───────────────────────────┘
 ```
 
@@ -46,6 +48,11 @@ gesso-server ──▶ gesso-db ──▶ gesso-core
 - One repository module per aggregate: `sites`, `pages`, `collections`, `users`, `media`, `versions`.
 - Queries use sqlx macros (`query!`, `query_as!`) so SQL is checked at compile time. Checked-in `.sqlx/` offline data keeps CI from needing a database.
 - Rule for parallel work: **one migration file per issue**, numbered with the issue number (for example `0107_media.sql`), so migrations never collide.
+
+### `gesso-render`
+Turns a page node tree into static HTML and CSS. No JavaScript by default. CSS is atomic and inlined in `<style>` (critical CSS = the whole page). Images get `width`/`height`, `srcset` from variants, and `loading="lazy"` except the first image. Collection list nodes are expanded with published items at render time. Also writes an output folder plus `sitemap.xml`.
+
+Input types live in this crate for now so it can land in parallel with the content model. **TODO(#2):** switch to `gesso-core` types once that issue merges. `gesso publish` CLI wiring and the public API live in later work on `gesso-server`.
 
 ### `gesso-server`
 Planned modules, each in its own file or folder:

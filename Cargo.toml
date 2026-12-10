@@ -1,6 +1,11 @@
 [workspace]
 resolver = "2"
-members = ["crates/gesso-core", "crates/gesso-db", "crates/gesso-server"]
+members = [
+    "crates/gesso-core",
+    "crates/gesso-db",
+    "crates/gesso-render",
+    "crates/gesso-server",
+]
 
 [workspace.package]
 version = "0.0.1"

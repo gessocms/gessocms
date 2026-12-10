@@ -1,0 +1,21 @@
+[package]
+name = "gesso-render"
+description = "Static HTML/CSS renderer for GessoCMS page trees. No JavaScript by default."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+criterion = "0.5"
+serde_json.workspace = true
+tempfile = "3"
+
+[[bench]]
+name = "render"
+harness = false
