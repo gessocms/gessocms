@@ -36,5 +36,13 @@ export function hasValidProps(v: unknown): v is Node {
 }
 
 export function isNode(v: unknown): v is Node {
-  return isRecord(v) && typeof v.id === 'string' && Array.isArray(v.children) && v.children.every(isNode) && hasValidProps(v);
+  return (
+    isRecord(v) &&
+    Object.keys(v).every((k) => ['id', 'kind', 'props', 'content', 'children'].includes(k)) &&
+    typeof v.id === 'string' &&
+    (v.content === undefined || typeof v.content === 'string') &&
+    Array.isArray(v.children) &&
+    v.children.every(isNode) &&
+    hasValidProps(v)
+  );
 }

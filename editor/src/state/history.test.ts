@@ -104,6 +104,14 @@ describe('validateNode', () => {
     expect(() => validateNode(textNode('ok', 'x'))).not.toThrow();
   });
 
+  it('rejects extra keys and non-string content on insert', () => {
+    const root = fresh().root;
+    const extra = { ...textNode('e1', 'x'), evil: 'x'.repeat(100_000) } as unknown as Node;
+    expect(() => applyPatch(root, [{ op: 'insert', parent: 'root', index: 0, node: extra }])).toThrow();
+    const badContent = { ...textNode('e2', 'x'), content: { a: 1 } } as unknown as Node;
+    expect(() => applyPatch(root, [{ op: 'insert', parent: 'root', index: 0, node: badContent }])).toThrow();
+  });
+
   it('rejects an insert that would exceed MAX_NODES for the whole tree', () => {
     const bush = (prefix: string, depth: number): Node =>
       depth === 0
