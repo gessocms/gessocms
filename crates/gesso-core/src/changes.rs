@@ -562,11 +562,11 @@ fn check_prop(prop: &str) -> Result<(), ChangeError> {
 }
 
 fn check_style(prop: &str, v: &Value) -> Result<(), ChangeError> {
-    if !crate::css::is_css_prop(prop) {
+    let Some(prop) = crate::css::normalize_prop(prop) else {
         return Ok(());
-    }
+    };
     match v {
-        Value::String(s) if crate::css::sanitize_css(prop, s).is_some() => Ok(()),
+        Value::String(s) if crate::css::sanitize_css(&prop, s).is_some() => Ok(()),
         Value::Number(_) | Value::Bool(_) => Ok(()),
         _ => Err(ChangeError::InvalidProp),
     }
@@ -943,6 +943,8 @@ mod tests {
 
     #[derive(serde::Deserialize)]
     struct CssPayloads {
+        #[serde(rename = "rejectKeys")]
+        reject_keys: Vec<String>,
         reject: Vec<String>,
         accept: Vec<(String, String)>,
     }
@@ -956,13 +958,13 @@ mod tests {
         let tree = fixture();
         let payloads = css_payloads();
         for raw in &payloads.reject {
-            for prop in ["color", "background"] {
+            for prop in &payloads.reject_keys {
                 assert_eq!(
                     apply(
                         &tree,
                         &[Op::Set {
                             id: "hero-title".into(),
-                            prop: prop.into(),
+                            prop: prop.clone(),
                             value: json!(raw),
                         }]
                     ),
@@ -983,6 +985,20 @@ mod tests {
                 ),
                 Err(ChangeError::InvalidProp),
                 "insert color {raw:?}"
+            );
+            let mut camel = text("evil-camel", "x");
+            camel.props.insert("backgroundImage".into(), json!(raw));
+            assert_eq!(
+                apply(
+                    &tree,
+                    &[Op::Insert {
+                        parent: "hero".into(),
+                        index: 0,
+                        node: camel,
+                    }]
+                ),
+                Err(ChangeError::InvalidProp),
+                "insert backgroundImage {raw:?}"
             );
         }
         for (prop, value) in &payloads.accept {

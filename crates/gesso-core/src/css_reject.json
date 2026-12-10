@@ -1,4 +1,13 @@
 {
+  "rejectKeys": [
+    "color",
+    "background",
+    "backgroundImage",
+    "backgroundColor",
+    "fontSize",
+    "FontSize",
+    "BackgroundImage"
+  ],
   "reject": [
     "url(https://evil.test/x.png)",
     "url(//evil.test/x.png)",
@@ -51,7 +60,10 @@
     "@import\"x.css\"",
     "\\u0075rl(https://evil.test)",
     "image-set(\"x\" 1x), url(https://evil.test)",
-    "cross-fade(url(https://a), url(https://b), 50%)"
+    "cross-fade(url(https://a), url(https://b), 50%)",
+    " ",
+    "\t",
+    "   "
   ],
   "accept": [
     ["font-size", "24px"],

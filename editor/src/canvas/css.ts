@@ -5,7 +5,7 @@ export function cssOk(k: unknown, v: unknown): v is string {
   return (
     typeof k === 'string' &&
     typeof v === 'string' &&
-    v.length > 0 &&
+    v.trim().length > 0 &&
     v.length < 257 &&
     /^(display|flex-direction|flex-wrap|align-items|justify-content|(row-|column-)?gap|(padding|margin)(-(top|right|bottom|left))?|(min-|max-)?(width|height)|font-(family|size|weight)|line-height|letter-spacing|text-align|color|background-color|border-(width|style|color|radius)|box-shadow|opacity)$/.test(
       k,

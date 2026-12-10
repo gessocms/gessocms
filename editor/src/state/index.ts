@@ -37,4 +37,4 @@ declare global {
   var __gesso: GessoHost | undefined;
 }
 
-globalThis.__gesso = { store, findNode, useDoc, isRecord, isCssValue, role: 'editor' };
+globalThis.__gesso = { store, findNode, useDoc, isRecord, isCssValue, role: 'viewer' };

@@ -163,26 +163,7 @@ fn class_name(mut n: u32) -> String {
 }
 
 fn normalize_prop(raw: &str) -> Option<String> {
-    let mut out = String::with_capacity(raw.len() + 4);
-    for (i, c) in raw.chars().enumerate() {
-        if c.is_ascii_uppercase() {
-            if i > 0 {
-                out.push('-');
-            }
-            out.extend(c.to_lowercase());
-        } else if c == '_' {
-            out.push('-');
-        } else if c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' {
-            out.push(c);
-        } else {
-            return None;
-        }
-    }
-    if gesso_core::css::is_css_prop(&out) {
-        Some(out)
-    } else {
-        None
-    }
+    gesso_core::css::normalize_prop(raw)
 }
 
 #[cfg(test)]
@@ -231,6 +212,8 @@ mod tests {
     fn shared_payloads() {
         #[derive(serde::Deserialize)]
         struct Payloads {
+            #[serde(rename = "rejectKeys")]
+            reject_keys: Vec<String>,
             reject: Vec<String>,
             accept: Vec<(String, String)>,
         }
@@ -238,14 +221,15 @@ mod tests {
             serde_json::from_str(include_str!("../../gesso-core/src/css_reject.json")).unwrap();
         for raw in &p.reject {
             assert!(sanitize_css_value(raw).is_none(), "{raw}");
-            assert!(
-                gesso_core::css::sanitize_css("color", raw).is_none(),
-                "{raw}"
-            );
-            assert!(
-                gesso_core::css::sanitize_css("background", raw).is_none(),
-                "{raw}"
-            );
+            for key in &p.reject_keys {
+                let Some(prop) = gesso_core::css::normalize_prop(key) else {
+                    panic!("{key} should normalize");
+                };
+                assert!(
+                    gesso_core::css::sanitize_css(&prop, raw).is_none(),
+                    "{key} {raw}"
+                );
+            }
         }
         for (prop, value) in &p.accept {
             assert!(

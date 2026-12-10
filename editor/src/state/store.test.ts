@@ -132,6 +132,15 @@ describe('applyPatch', () => {
 });
 
 describe('viewer gate', () => {
+  it('defaults to a viewer so apply is blocked until a role is confirmed', () => {
+    expect(canEdit()).toBe(false);
+    store.load(fresh());
+    store.apply([{ op: 'set', id: 'hero-title', prop: 'text', value: 'nope' }]);
+    expect(findNode(store.getState().page!.root, 'hero-title')?.props).toMatchObject({
+      text: 'Make something quiet.',
+    });
+  });
+
   it('blocks apply, undo and redo on the live store', () => {
     const host = globalThis.__gesso;
     expect(host).toBeTruthy();

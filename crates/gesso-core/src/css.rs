@@ -121,6 +121,31 @@ pub fn is_css_prop(prop: &str) -> bool {
     CSS_PROPS.binary_search(&prop).is_ok()
 }
 
+/// Lowercase kebab-case form of a CSS property, or `None` if it is not CSS.
+/// `backgroundImage` and `FontSize` become `background-image` / `font-size`.
+pub fn normalize_prop(raw: &str) -> Option<String> {
+    let mut out = String::with_capacity(raw.len() + 4);
+    for (i, c) in raw.chars().enumerate() {
+        if c.is_ascii_uppercase() {
+            if i > 0 {
+                out.push('-');
+            }
+            out.extend(c.to_lowercase());
+        } else if c == '_' {
+            out.push('-');
+        } else if c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' {
+            out.push(c);
+        } else {
+            return None;
+        }
+    }
+    if is_css_prop(&out) {
+        Some(out)
+    } else {
+        None
+    }
+}
+
 /// Generic token allowlist (no property kind). Used when the key is unknown.
 pub fn sanitize_css_value(raw: &str) -> Option<&str> {
     let v = raw.trim();
@@ -457,6 +482,23 @@ mod tests {
         assert!(sanitize_css_value("\\75rl(https://x)").is_none());
         assert!(sanitize_css_value("@import 'x'").is_none());
         assert!(sanitize_css_value("red}body{display:none").is_none());
+    }
+
+    #[test]
+    fn camel_case_props_normalize() {
+        assert_eq!(
+            normalize_prop("backgroundImage").as_deref(),
+            Some("background-image")
+        );
+        assert_eq!(normalize_prop("fontSize").as_deref(), Some("font-size"));
+        assert_eq!(normalize_prop("FontSize").as_deref(), Some("font-size"));
+        assert_eq!(
+            normalize_prop("BackgroundImage").as_deref(),
+            Some("background-image")
+        );
+        assert_eq!(normalize_prop("color").as_deref(), Some("color"));
+        assert!(normalize_prop("text").is_none());
+        assert!(normalize_prop("aria-label").is_none());
     }
 
     #[test]
