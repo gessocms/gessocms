@@ -97,7 +97,10 @@ fn copy_slug(base: &str, n: u32) -> String {
     } else {
         format!("-copy-{n}")
     };
-    let max = MAX_SLUG_LEN.saturating_sub(suffix.len());
+    // Always trim for the longest suffix (`-copy-10000`) so every copy shares a
+    // prefix and sorts inside `copy_slug_range`. Trimming by the current suffix
+    // lets later copies sort before the range start on a max-length slug.
+    let max = MAX_SLUG_LEN.saturating_sub("-copy-10000".len());
     let prefix: String = base.chars().take(max).collect();
     format!("{prefix}{suffix}")
 }
@@ -1118,6 +1121,16 @@ mod tests {
         assert_eq!(hi, "zz-copz");
         assert!(lo.as_str() <= "zz-copy-2" && "zz-copy-2" < hi.as_str());
         assert!("zz-coq" >= hi.as_str());
+        let long = "a".repeat(MAX_SLUG_LEN);
+        let (lo, hi) = copy_slug_range(&long);
+        for n in 1..=30 {
+            let slug = copy_slug(&long, n);
+            assert!(slug.len() <= MAX_SLUG_LEN);
+            assert!(
+                lo.as_str() <= slug.as_str() && slug.as_str() < hi.as_str(),
+                "{n}: {slug} outside {lo}..{hi}"
+            );
+        }
     }
 
     #[tokio::test]
@@ -1153,6 +1166,29 @@ mod tests {
         assert_eq!(dup.status, StatusCode::CREATED);
         assert_eq!(dup.body["slug"], "zz-copy-81");
         assert_eq!(dup.body["status"], "draft");
+    }
+
+    #[tokio::test]
+    async fn duplicate_max_length_slug_more_than_twenty_times() {
+        let env = env().await;
+        let ed = env.authed(Role::Editor).await;
+        let url = format!("/api/editor/collections/{}/items", env.collection_id);
+        let slug = "a".repeat(MAX_SLUG_LEN);
+        let src = ed
+            .post(&url, json!({ "slug": slug, "data": { "title": "A" } }))
+            .await;
+        assert_eq!(src.status, StatusCode::CREATED);
+        let id = src.body["id"].as_str().unwrap();
+        let mut last = String::new();
+        for n in 1..=30 {
+            let dup = ed
+                .post(&format!("/api/editor/items/{id}/duplicate"), json!({}))
+                .await;
+            assert_eq!(dup.status, StatusCode::CREATED, "duplicate {n}");
+            last = dup.body["slug"].as_str().unwrap().to_owned();
+            assert_eq!(last, copy_slug(&slug, n));
+        }
+        assert_eq!(last, copy_slug(&slug, 30));
     }
 
     #[tokio::test]
