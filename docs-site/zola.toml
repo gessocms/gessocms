@@ -1,0 +1,50 @@
+base_url = "https://gessocms.github.io/gessocms"
+title = "GessoCMS"
+description = "Fast, open-source visual CMS. Pre-alpha."
+compile_sass = false
+minify_html = true
+build_search_index = false
+generate_feeds = false
+generate_sitemap = true
+generate_robots_txt = true
+# Content is Markdown, not Tera. Skipping templating keeps ASCII diagrams
+# and code samples from being parsed as template syntax.
+skip_content_templating = ["**/*.md"]
+
+[markdown]
+render_emoji = false
+smart_punctuation = false
+insert_anchor_links = "heading"
+github_alerts = false
+external_links_target_blank = false
+
+[link_checker]
+internal_level = "error"
+external_level = "warn"
+
+[extra]
+repo = "https://github.com/gessocms/gessocms"
+
+[[extra.nav]]
+title = "Introduction"
+path = "/"
+
+[[extra.nav]]
+title = "Install"
+path = "/install/"
+
+[[extra.nav]]
+title = "Quick start"
+path = "/quick-start/"
+
+[[extra.nav]]
+title = "Architecture"
+path = "/architecture/"
+
+[[extra.nav]]
+title = "Security"
+path = "/security/"
+
+[[extra.nav]]
+title = "Contributing"
+path = "/contributing/"
