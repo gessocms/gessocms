@@ -83,6 +83,16 @@ impl HashLocks {
         guard
     }
 
+    /// Whether a task other than the current holder waits for `hash`. The map
+    /// holds one reference and the held guard two (`lock` and `held`); every
+    /// waiter adds one.
+    #[cfg(test)]
+    pub(crate) fn has_waiter(&self, hash: &str) -> bool {
+        self.entries()
+            .get(hash)
+            .is_some_and(|l| Arc::strong_count(l) > 3)
+    }
+
     /// Hashes currently locked or waited on.
     #[cfg(test)]
     pub(crate) fn len(&self) -> usize {

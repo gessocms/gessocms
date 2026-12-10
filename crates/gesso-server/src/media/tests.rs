@@ -1396,7 +1396,11 @@ async fn a_dropped_request_does_not_cancel_the_write_and_insert() {
     let up = spawn_upload(&env, "a.png", &data);
     wait_for("the decode to start", || env.media.gate.started() == 1).await;
     env.media.gate.open();
-    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    // Wait until the commit task is parked on the lock.
+    wait_for("the commit to wait for the hash lock", || {
+        env.media.locks.has_waiter(&id)
+    })
+    .await;
 
     // The client goes away while the commit is pending.
     up.abort();
@@ -1461,7 +1465,10 @@ async fn a_dropped_delete_request_still_finishes_and_is_audited() {
     let app = env.app.clone();
     let (cookie, path) = (env.owner.clone(), format!("/api/editor/media/{id}"));
     let del = tokio::spawn(async move { send(&app, delete(&path, &cookie)).await });
-    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    wait_for("the delete to wait for the hash lock", || {
+        env.media.locks.has_waiter(&id)
+    })
+    .await;
     del.abort();
     let _ = del.await;
     drop(guard);
