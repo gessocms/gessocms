@@ -9,8 +9,8 @@ use axum::extract::Path;
 use axum::routing::get;
 use axum::{Json, Router};
 use gesso_core::content::{
-    new_id, validate_field_key, validate_id, validate_slug, Change, ChangeSource, ChangeStatus,
-    Collection, Field, FieldType, Node, Page, TargetKind, MAX_NAME_LEN,
+    new_id, validate_field_key, validate_id, validate_slug, Collection, Field, FieldType, Node,
+    Page, MAX_NAME_LEN,
 };
 use rust_embed::Embed;
 use serde::{Deserialize, Serialize};
@@ -84,14 +84,6 @@ pub struct Instance {
     pub collections: Vec<(Collection, Vec<Field>)>,
 }
 
-/// Pages and collections written by [`apply`], plus the change-log row for undo.
-#[derive(Debug, Clone)]
-pub struct Applied {
-    pub pages: Vec<Page>,
-    pub collections: Vec<(Collection, Vec<Field>)>,
-    pub change: Change,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LoadError {
     NotFound,
@@ -152,14 +144,14 @@ pub fn instantiate(id: &str, site_id: &str) -> Result<Instance, LoadError> {
 
 /// Insert the template's pages and collections into an existing site.
 ///
-/// Slug conflicts are detected inside one `BEGIN IMMEDIATE` transaction so a
-/// failed apply leaves nothing behind. A change-log row records the new ids
-/// so [`undo`] can delete them.
+/// Slug conflicts are checked first inside one `BEGIN IMMEDIATE` transaction
+/// so a failed apply leaves nothing behind. Template undo is not in this path;
+/// it will go through the regular `changes` log and `Patch` inverse later.
 pub async fn apply(
     pool: &sqlx::SqlitePool,
     site_id: &str,
     template_id: &str,
-) -> Result<Applied, LoadError> {
+) -> Result<Instance, LoadError> {
     match gesso_db::sites::get(pool, site_id).await.map_err(map_db)? {
         Some(_) => {}
         None => return Err(LoadError::NotFound),
@@ -200,72 +192,8 @@ pub async fn apply(
             .await
             .map_err(map_db)?;
     }
-
-    let page_ids: Vec<String> = instance.pages.iter().map(|p| p.id.clone()).collect();
-    let collection_ids: Vec<String> = instance
-        .collections
-        .iter()
-        .map(|(c, _)| c.id.clone())
-        .collect();
-    let change = gesso_db::changes::create_in(
-        &mut tx,
-        Change {
-            id: new_id(),
-            site_id: site_id.into(),
-            target_kind: TargetKind::Page,
-            target_id: page_ids
-                .first()
-                .cloned()
-                .ok_or(LoadError::Invalid("pages"))?,
-            patch: serde_json::json!({
-                "template": template_id,
-                "pages": page_ids,
-                "collections": collection_ids,
-            }),
-            source: ChangeSource::User,
-            status: ChangeStatus::Kept,
-            created_at: 0,
-        },
-    )
-    .await
-    .map_err(map_db)?;
     tx.commit().await.map_err(|e| map_db(e.into()))?;
-    Ok(Applied {
-        pages: instance.pages,
-        collections: instance.collections,
-        change,
-    })
-}
-
-/// Delete the pages and collections recorded by [`apply`] and mark the change undone.
-pub async fn undo(pool: &sqlx::SqlitePool, change_id: &str) -> Result<(), LoadError> {
-    let change = gesso_db::changes::get(pool, change_id)
-        .await
-        .map_err(map_db)?
-        .ok_or(LoadError::NotFound)?;
-    if change.status == ChangeStatus::Undone {
-        return Err(LoadError::Invalid("undone"));
-    }
-    let page_ids = patch_ids(&change.patch, "pages")?;
-    let collection_ids = patch_ids(&change.patch, "collections")?;
-    let mut tx = gesso_db::begin_immediate(pool).await.map_err(map_db)?;
-    for id in &collection_ids {
-        match gesso_db::collections::delete_in(&mut tx, id).await {
-            Ok(()) | Err(gesso_db::DbError::NotFound) => {}
-            Err(err) => return Err(map_db(err)),
-        }
-    }
-    for id in &page_ids {
-        match gesso_db::pages::delete_in(&mut tx, id).await {
-            Ok(()) | Err(gesso_db::DbError::NotFound) => {}
-            Err(err) => return Err(map_db(err)),
-        }
-    }
-    gesso_db::changes::set_status_in(&mut tx, change_id, ChangeStatus::Undone)
-        .await
-        .map_err(map_db)?;
-    tx.commit().await.map_err(|e| map_db(e.into()))?;
-    Ok(())
+    Ok(instance)
 }
 
 fn map_db(err: gesso_db::DbError) -> LoadError {
@@ -274,20 +202,6 @@ fn map_db(err: gesso_db::DbError) -> LoadError {
         gesso_db::DbError::NotFound => LoadError::NotFound,
         _ => LoadError::Invalid("db"),
     }
-}
-
-fn patch_ids(patch: &Value, key: &str) -> Result<Vec<String>, LoadError> {
-    patch
-        .get(key)
-        .and_then(Value::as_array)
-        .ok_or(LoadError::Invalid("patch"))?
-        .iter()
-        .map(|v| {
-            v.as_str()
-                .map(str::to_owned)
-                .ok_or(LoadError::Invalid("patch"))
-        })
-        .collect()
 }
 
 fn parse(bytes: &[u8], file_id: &str) -> Result<Template, LoadError> {
@@ -586,8 +500,6 @@ mod tests {
             1
         );
         assert_eq!(inst.pages[0].title, "Home");
-        assert_eq!(inst.change.status, ChangeStatus::Kept);
-        assert_eq!(inst.change.target_id, inst.pages[0].id);
     }
 
     #[tokio::test]
@@ -634,29 +546,45 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn undo_removes_applied_pages_and_collections() {
-        let pool = crate::http::test_pool().await;
+    async fn apply_concurrent_writes_once() {
+        let path = std::env::temp_dir().join(format!("gesso-tpl-{}.db", new_id()));
+        let url = format!("sqlite://{}", path.display());
+        let pool = gesso_db::connect(&url).await.unwrap();
         let site = seed_site(&pool).await;
-        let inst = apply(&pool, &site.id, "blog").await.unwrap();
-        undo(&pool, &inst.change.id).await.unwrap();
-        assert!(gesso_db::pages::list(&pool, &site.id)
-            .await
-            .unwrap()
-            .is_empty());
-        assert!(gesso_db::collections::list(&pool, &site.id)
-            .await
-            .unwrap()
-            .is_empty());
-        let change = gesso_db::changes::get(&pool, &inst.change.id)
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(change.status, ChangeStatus::Undone);
-        apply(&pool, &site.id, "blog").await.unwrap();
+        let site_id = site.id.clone();
+        let tasks: Vec<_> = (0..2)
+            .map(|_| {
+                let pool = pool.clone();
+                let site_id = site_id.clone();
+                tokio::spawn(async move { apply(&pool, &site_id, "blog").await })
+            })
+            .collect();
+        let mut ok = 0;
+        let mut conflict = 0;
+        for task in tasks {
+            match task.await.unwrap() {
+                Ok(_) => ok += 1,
+                Err(LoadError::Conflict) => conflict += 1,
+                Err(err) => panic!("unexpected {err:?}"),
+            }
+        }
+        assert_eq!(ok, 1);
+        assert_eq!(conflict, 1);
         assert_eq!(
-            gesso_db::pages::list(&pool, &site.id).await.unwrap().len(),
+            gesso_db::pages::list(&pool, &site_id).await.unwrap().len(),
             1
         );
+        assert_eq!(
+            gesso_db::collections::list(&pool, &site_id)
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
+        drop(pool);
+        for suffix in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
+        }
     }
 
     #[tokio::test]
