@@ -161,7 +161,7 @@ fn ct_eq(a: &[u8], b: &[u8]) -> bool {
 fn new_token() -> Result<String, getrandom::Error> {
     const HEX: &[u8; 16] = b"0123456789abcdef";
     let mut raw = [0u8; 32];
-    getrandom::getrandom(&mut raw)?;
+    getrandom::fill(&mut raw)?;
     let mut hex = [0u8; TOKEN_LEN];
     for (i, byte) in raw.iter().enumerate() {
         hex[i * 2] = HEX[(byte >> 4) as usize];
