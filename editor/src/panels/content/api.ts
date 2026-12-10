@@ -1,3 +1,5 @@
+import { isRecord } from '../../state/isRecord';
+
 export type Role = 'owner' | 'editor' | 'viewer';
 export type FieldType = 'text' | 'richtext' | 'number' | 'date' | 'image' | 'ref' | 'bool';
 export type ItemStatus = 'draft' | 'published';
@@ -51,13 +53,23 @@ export interface FieldError {
   field: string | null;
 }
 
+export interface PageList {
+  pages: PageRow[];
+  next_after: string | null;
+}
+
+export interface ItemList {
+  items: Item[];
+  next_after: string | null;
+}
+
 export interface ContentApi {
   canEdit(): Promise<boolean>;
   listSites(): Promise<Site[]>;
-  listPages(siteId: string): Promise<PageRow[]>;
+  listPages(siteId: string, after?: string): Promise<PageList>;
   listCollections(siteId: string): Promise<Collection[]>;
   createCollection(siteId: string, name: string, slug?: string): Promise<Collection>;
-  listItems(collectionId: string): Promise<Item[]>;
+  listItems(collectionId: string, after?: string, limit?: number): Promise<ItemList>;
   createItem(collectionId: string, slug: string, data: ItemData, status?: ItemStatus): Promise<Item>;
   patchItem(
     id: string,
@@ -79,10 +91,6 @@ const STATUSES: readonly ItemStatus[] = ['draft', 'published'];
 const ROLES: readonly Role[] = ['owner', 'editor', 'viewer'];
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const MAX_STRING = 32 * 1024;
-
-export function isRecord(v: unknown): v is Record<string, unknown> {
-  return !!v && typeof v === 'object' && !Array.isArray(v);
-}
 
 export function slugify(name: string): string {
   let out = '';
@@ -168,24 +176,32 @@ function isPageRow(v: unknown): v is PageRow {
   );
 }
 
+function isCursor(v: unknown): v is string | null {
+  return v === null || typeof v === 'string';
+}
+
 function isSiteList(v: unknown): v is { sites: Site[] } {
   return isRecord(v) && Array.isArray(v.sites) && v.sites.every(isSite);
 }
 
-function isPageList(v: unknown): v is { pages: PageRow[] } {
-  return isRecord(v) && Array.isArray(v.pages) && v.pages.every(isPageRow);
+function isPageList(v: unknown): v is PageList {
+  return isRecord(v) && Array.isArray(v.pages) && v.pages.every(isPageRow) && isCursor(v.next_after);
 }
 
 function isCollectionList(v: unknown): v is { collections: Collection[] } {
   return isRecord(v) && Array.isArray(v.collections) && v.collections.every(isCollection);
 }
 
-function isItemList(v: unknown): v is { items: Item[] } {
-  return isRecord(v) && Array.isArray(v.items) && v.items.every(isItem);
+function isItemList(v: unknown): v is ItemList {
+  return isRecord(v) && Array.isArray(v.items) && v.items.every(isItem) && isCursor(v.next_after);
+}
+
+export function dataValue(data: ItemData, key: string): DataValue | undefined {
+  return Object.hasOwn(data, key) ? data[key] : undefined;
 }
 
 export function itemTitle(item: Item): string {
-  const t = item.data.title;
+  const t = dataValue(item.data, 'title');
   return typeof t === 'string' && t.trim() ? t : item.slug;
 }
 
@@ -193,21 +209,40 @@ export function isSimpleField(t: FieldType): boolean {
   return t === 'text' || t === 'number' || t === 'bool' || t === 'date';
 }
 
+export function fieldError(status: number, message: string, field: string | null): FieldError {
+  return { status, message, field };
+}
+
+export function checkSlug(slug: string): void {
+  if (!SLUG.test(slug) || slug.length > 64) throw fieldError(422, 'invalid slug', 'slug');
+}
+
+export function validateData(fields: Field[], data: ItemData): void {
+  for (const key of Object.keys(data)) {
+    if (!fields.some((f) => f.key === key)) throw fieldError(422, 'unknown field', key);
+  }
+  for (const field of fields) {
+    const value = dataValue(data, field.key);
+    if (value === undefined || value === null) {
+      if (field.required) throw fieldError(422, 'required', field.key);
+      continue;
+    }
+    const ok =
+      (field.type === 'text' || field.type === 'richtext') && typeof value === 'string'
+        ? value.length <= MAX_STRING
+        : field.type === 'number'
+          ? typeof value === 'number'
+          : field.type === 'bool'
+            ? typeof value === 'boolean'
+            : field.type === 'date'
+              ? typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
+              : typeof value === 'string';
+    if (!ok) throw fieldError(422, 'invalid value', field.key);
+  }
+}
+
 function csrf(): string {
   return /(?:^|;\s*)gesso_csrf=([^;]*)/.exec(document.cookie)?.[1] ?? '';
-}
-
-function useMock(): boolean {
-  if (!import.meta.env.DEV) return false;
-  const mode =
-    (typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('api')) ??
-    import.meta.env.VITE_API ??
-    'mock';
-  return mode === 'mock';
-}
-
-function fieldError(status: number, message: string, field: string | null): FieldError {
-  return { status, message, field };
 }
 
 function parseError(status: number, data: unknown): FieldError {
@@ -240,6 +275,13 @@ async function req<T>(path: string, guard: (v: unknown) => v is T, init?: Reques
   return data;
 }
 
+function query(after?: string, limit?: number): string {
+  const parts: string[] = [];
+  if (after) parts.push('after=' + encodeURIComponent(after));
+  if (limit !== undefined) parts.push('limit=' + String(limit));
+  return parts.length ? '?' + parts.join('&') : '';
+}
+
 export function createHttpContent(): ContentApi {
   return {
     async canEdit() {
@@ -252,8 +294,8 @@ export function createHttpContent(): ContentApi {
     async listSites() {
       return (await req('/sites', isSiteList)).sites;
     },
-    async listPages(siteId) {
-      return (await req(`/sites/${encodeURIComponent(siteId)}/pages`, isPageList)).pages;
+    async listPages(siteId, after) {
+      return req(`/sites/${encodeURIComponent(siteId)}/pages${query(after)}`, isPageList);
     },
     async listCollections(siteId) {
       return (await req(`/sites/${encodeURIComponent(siteId)}/collections`, isCollectionList)).collections;
@@ -264,8 +306,8 @@ export function createHttpContent(): ContentApi {
         body: JSON.stringify(slug ? { name, slug } : { name }),
       });
     },
-    async listItems(collectionId) {
-      return (await req(`/collections/${encodeURIComponent(collectionId)}/items`, isItemList)).items;
+    async listItems(collectionId, after, limit) {
+      return req(`/collections/${encodeURIComponent(collectionId)}/items${query(after, limit)}`, isItemList);
     },
     async createItem(collectionId, slug, data, status) {
       return req(`/collections/${encodeURIComponent(collectionId)}/items`, isItem, {
@@ -289,146 +331,4 @@ export function createHttpContent(): ContentApi {
       await send(`/items/${encodeURIComponent(id)}`, { method: 'DELETE' });
     },
   };
-}
-
-function mockId(prefix: string, n: { n: number }): string {
-  n.n += 1;
-  return `${prefix}${n.n}`;
-}
-
-function checkSlug(slug: string): void {
-  if (!SLUG.test(slug) || slug.length > 64) throw fieldError(422, 'invalid slug', 'slug');
-}
-
-function validateData(fields: Field[], data: ItemData): void {
-  for (const key of Object.keys(data)) {
-    if (!fields.some((f) => f.key === key)) throw fieldError(422, 'unknown field', key);
-  }
-  for (const field of fields) {
-    const value = data[field.key];
-    if (value === undefined || value === null) {
-      if (field.required) throw fieldError(422, 'required', field.key);
-      continue;
-    }
-    const ok =
-      (field.type === 'text' || field.type === 'richtext') && typeof value === 'string'
-        ? value.length <= MAX_STRING
-        : field.type === 'number'
-          ? typeof value === 'number'
-          : field.type === 'bool'
-            ? typeof value === 'boolean'
-            : field.type === 'date'
-              ? typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
-              : typeof value === 'string';
-    if (!ok) throw fieldError(422, 'invalid value', field.key);
-  }
-}
-
-export function createMockContent(seed?: { collections: Collection[]; items: Item[]; pages: PageRow[]; sites: Site[] }): ContentApi {
-  const seq = { n: 0 };
-  const sites = seed ? seed.sites.map((s) => ({ ...s })) : [];
-  const pages = seed ? seed.pages.map((p) => ({ ...p })) : [];
-  const collections = seed ? seed.collections.map((c) => ({ ...c, fields: c.fields.map((f) => ({ ...f })) })) : [];
-  const items = seed ? seed.items.map((i) => ({ ...i, data: { ...i.data } })) : [];
-
-  return {
-    async canEdit() {
-      return true;
-    },
-    async listSites() {
-      return sites.map((s) => ({ ...s }));
-    },
-    async listPages(siteId) {
-      return pages.filter((p) => p.site_id === siteId).map((p) => ({ ...p }));
-    },
-    async listCollections(siteId) {
-      return collections
-        .filter((c) => c.site_id === siteId)
-        .map((c) => ({ ...c, fields: c.fields.map((f) => ({ ...f })) }));
-    },
-    async createCollection(siteId, name, slug) {
-      const s = slug ?? slugify(name);
-      if (!name.trim()) throw fieldError(422, 'required', 'name');
-      checkSlug(s);
-      if (collections.some((c) => c.site_id === siteId && c.slug === s)) throw fieldError(409, 'conflict', 'slug');
-      const collection: Collection = {
-        id: mockId('col', seq),
-        site_id: siteId,
-        name,
-        slug: s,
-        fields: [{ id: mockId('fld', seq), name: 'Title', key: 'title', type: 'text', required: true, position: 0 }],
-      };
-      collections.push(collection);
-      return { ...collection, fields: collection.fields.map((f) => ({ ...f })) };
-    },
-    async listItems(collectionId) {
-      return items
-        .filter((i) => i.collection_id === collectionId)
-        .sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0))
-        .map((i) => ({ ...i, data: { ...i.data } }));
-    },
-    async createItem(collectionId, slug, data, status) {
-      const collection = collections.find((c) => c.id === collectionId);
-      if (!collection) throw fieldError(404, 'not found', null);
-      checkSlug(slug);
-      if (items.some((i) => i.collection_id === collectionId && i.slug === slug)) throw fieldError(409, 'conflict', 'slug');
-      validateData(collection.fields, data);
-      const item: Item = {
-        id: mockId('itm', seq),
-        collection_id: collectionId,
-        slug,
-        data: { ...data },
-        status: status ?? 'draft',
-        updated_at: Date.now(),
-      };
-      items.push(item);
-      return { ...item, data: { ...item.data } };
-    },
-    async patchItem(id, body) {
-      const item = items.find((i) => i.id === id);
-      if (!item) throw fieldError(404, 'not found', null);
-      const collection = collections.find((c) => c.id === item.collection_id);
-      if (!collection) throw fieldError(404, 'not found', null);
-      if (body.slug) {
-        checkSlug(body.slug);
-        if (items.some((i) => i.collection_id === item.collection_id && i.slug === body.slug && i.id !== id)) {
-          throw fieldError(409, 'conflict', 'slug');
-        }
-        item.slug = body.slug;
-      }
-      if (body.status) item.status = body.status;
-      if (body.data) item.data = { ...body.data };
-      if (body.patch) {
-        for (const op of body.patch) {
-          if (op.id !== item.id) throw fieldError(422, 'invalid patch', null);
-          if (op.op === 'unset') delete item.data[op.prop];
-          else if (op.value !== undefined) item.data[op.prop] = op.value;
-        }
-      }
-      validateData(collection.fields, item.data);
-      item.updated_at = Date.now();
-      return { ...item, data: { ...item.data } };
-    },
-    async duplicateItem(id) {
-      const item = items.find((i) => i.id === id);
-      if (!item) throw fieldError(404, 'not found', null);
-      const taken = new Set(items.filter((i) => i.collection_id === item.collection_id).map((i) => i.slug));
-      let slug = `${item.slug}-copy`;
-      let n = 2;
-      while (taken.has(slug)) {
-        slug = `${item.slug}-copy-${n}`;
-        n += 1;
-      }
-      return this.createItem(item.collection_id, slug, { ...item.data }, 'draft');
-    },
-    async deleteItem(id) {
-      const i = items.findIndex((x) => x.id === id);
-      if (i < 0) throw fieldError(404, 'not found', null);
-      items.splice(i, 1);
-    },
-  };
-}
-
-export function createContent(seed?: Parameters<typeof createMockContent>[0]): ContentApi {
-  return useMock() ? createMockContent(seed) : createHttpContent();
 }

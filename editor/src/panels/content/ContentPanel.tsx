@@ -1,10 +1,13 @@
+import { Component } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import {
-  createContent,
+  createHttpContent,
+  dataValue,
   isSimpleField,
   itemTitle,
   slugify,
   type Collection,
+  type ContentApi,
   type DataValue,
   type Field,
   type FieldError,
@@ -14,14 +17,6 @@ import {
   type PageRow,
   type PatchOp,
 } from './api';
-import { fixtureCollections, fixtureItems, fixturePages, fixtureSites } from './fixtures';
-
-const api = createContent({
-  collections: fixtureCollections,
-  items: fixtureItems,
-  pages: fixturePages,
-  sites: fixtureSites,
-});
 
 type Sheet =
   | { mode: 'create'; collection: Collection; slug: string; data: ItemData; status: ItemStatus }
@@ -149,15 +144,142 @@ function FieldInput({
   );
 }
 
+type ItemRowProps = {
+  api: ContentApi;
+  item: Item;
+  collection: Collection;
+  canEdit: boolean;
+  error: string | null;
+  onSaved: (item: Item) => void;
+  onOpen: () => void;
+  onError: (message: string) => void;
+};
+
+function ItemRowView({
+  api,
+  item,
+  collection,
+  canEdit,
+  error,
+  onSaved,
+  onOpen,
+  onError,
+}: ItemRowProps) {
+  const titleValue = dataValue(item.data, 'title');
+  const savedTitle = typeof titleValue === 'string' ? titleValue : '';
+  const [title, setTitle] = useState(savedTitle);
+  const [slug, setSlug] = useState(item.slug);
+  useEffect(() => {
+    setTitle(savedTitle);
+    setSlug(item.slug);
+  }, [item, savedTitle]);
+
+  const save = (body: { slug?: string; status?: ItemStatus; patch?: PatchOp[] }, revert: () => void) => {
+    api.patchItem(item.id, body).then(onSaved, (e: unknown) => {
+      revert();
+      const fe = errField(e);
+      onError(fe ? fe.message : "Couldn't save.");
+    });
+  };
+
+  const titleField = collection.fields.find((f) => f.key === 'title' && isSimpleField(f.type));
+  return (
+    <tr aria-label={itemTitle(item)}>
+      <td>
+        {canEdit && titleField ? (
+          <input
+            aria-label={`title, ${item.slug}`}
+            value={title}
+            aria-invalid={error ? true : undefined}
+            onInput={(e) => setTitle(e.currentTarget.value)}
+            onBlur={(e) => {
+              const value = e.currentTarget.value;
+              if (value === savedTitle) return;
+              const op: PatchOp = { op: 'set', id: item.id, prop: 'title', value };
+              save({ patch: [op] }, () => setTitle(savedTitle));
+            }}
+          />
+        ) : (
+          itemTitle(item)
+        )}
+      </td>
+      <td>
+        {canEdit ? (
+          <input
+            aria-label={`slug, ${item.slug}`}
+            value={slug}
+            aria-invalid={error ? true : undefined}
+            onInput={(e) => setSlug(e.currentTarget.value)}
+            onBlur={(e) => {
+              const value = e.currentTarget.value;
+              if (value === item.slug) return;
+              save({ slug: value }, () => setSlug(item.slug));
+            }}
+          />
+        ) : (
+          item.slug
+        )}
+      </td>
+      <td>
+        {canEdit ? (
+          <select
+            aria-label={`status, ${item.slug}`}
+            value={item.status}
+            onChange={(e) => {
+              const v = e.currentTarget.value;
+              if (v === 'draft' || v === 'published') {
+                if (v === item.status) return;
+                save({ status: v }, () => undefined);
+              }
+            }}
+          >
+            <option value="draft">draft</option>
+            <option value="published">published</option>
+          </select>
+        ) : (
+          item.status
+        )}
+      </td>
+      <td class="content-muted">
+        <button type="button" class="content-link" aria-label={`Open ${itemTitle(item)}`} onClick={onOpen}>
+          Open
+        </button>
+        <span> {formatUpdated(item.updated_at)}</span>
+        {error && <span role="alert"> {error}</span>}
+      </td>
+    </tr>
+  );
+}
+
+class ItemRow extends Component<ItemRowProps> {
+  shouldComponentUpdate(next: ItemRowProps) {
+    const p = this.props;
+    return (
+      next.item !== p.item ||
+      next.error !== p.error ||
+      next.canEdit !== p.canEdit ||
+      next.collection !== p.collection ||
+      next.api !== p.api
+    );
+  }
+  render() {
+    return <ItemRowView {...this.props} />;
+  }
+}
+
 export function ContentPanel() {
+  const [api, setApi] = useState<ContentApi | null>(() => (import.meta.env.DEV ? null : createHttpContent()));
   const [canEdit, setCanEdit] = useState(true);
   const [pages, setPages] = useState<PageRow[]>([]);
+  const [pagesAfter, setPagesAfter] = useState<string | null>(null);
   const [collections, setCollections] = useState<Collection[]>([]);
   const [collectionId, setCollectionId] = useState<string | null>(null);
   const [items, setItems] = useState<Item[]>([]);
+  const [itemsAfter, setItemsAfter] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [newName, setNewName] = useState('');
   const [addingCollection, setAddingCollection] = useState(false);
@@ -165,7 +287,32 @@ export function ContentPanel() {
 
   const collection = collections.find((c) => c.id === collectionId) ?? null;
 
-  const loadAll = () => {
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    let live = true;
+    Promise.all([import('./mock'), import('./fixtures')]).then(
+      ([mock, fixtures]) => {
+        if (!live) return;
+        setApi(
+          mock.createMockContent({
+            collections: fixtures.fixtureCollections,
+            items: fixtures.fixtureItems,
+            pages: fixtures.fixturePages,
+            sites: fixtures.fixtureSites,
+          }),
+        );
+      },
+      () => {
+        if (live) setLoadError("Couldn't load content.");
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!api) return;
     let cancelled = false;
     setLoadError(null);
     Promise.all([api.canEdit(), api.listSites()])
@@ -182,7 +329,8 @@ export function ContentPanel() {
         setSiteId(site.id);
         return Promise.all([api.listPages(site.id), api.listCollections(site.id)]).then(([p, c]) => {
           if (cancelled) return;
-          setPages(p);
+          setPages(p.pages);
+          setPagesAfter(p.next_after);
           setCollections(c);
           setCollectionId((id) => (id && c.some((x) => x.id === id) ? id : (c[0]?.id ?? null)));
         });
@@ -193,19 +341,21 @@ export function ContentPanel() {
     return () => {
       cancelled = true;
     };
-  };
-
-  useEffect(loadAll, []);
+  }, [api]);
 
   useEffect(() => {
-    if (!collectionId) {
+    if (!api || !collectionId) {
       setItems([]);
+      setItemsAfter(null);
       return;
     }
     let cancelled = false;
     api.listItems(collectionId).then(
-      (rows) => {
-        if (!cancelled) setItems(rows);
+      (page) => {
+        if (!cancelled) {
+          setItems(page.items);
+          setItemsAfter(page.next_after);
+        }
       },
       () => {
         if (!cancelled) setLoadError("Couldn't load items.");
@@ -214,7 +364,7 @@ export function ContentPanel() {
     return () => {
       cancelled = true;
     };
-  }, [collectionId]);
+  }, [api, collectionId]);
 
   const showErr = (e: unknown) => {
     const fe = errField(e);
@@ -225,17 +375,6 @@ export function ContentPanel() {
     if (fe.status === 403) setErrors({ _: "You can't edit this." });
     else if (fe.field) setErrors({ [fe.field]: fe.message });
     else setErrors({ _: fe.message });
-  };
-
-  const saveInline = (item: Item, patch: { slug?: string; status?: ItemStatus; prop?: string; value?: DataValue }) => {
-    if (!canEdit) return;
-    const done = (saved: Item) => setItems((rows) => rows.map((r) => (r.id === saved.id ? saved : r)));
-    if (patch.prop !== undefined) {
-      const op: PatchOp = { op: 'set', id: item.id, prop: patch.prop, value: patch.value ?? null };
-      api.patchItem(item.id, { patch: [op] }).then(done, showErr);
-      return;
-    }
-    api.patchItem(item.id, { slug: patch.slug, status: patch.status }).then(done, showErr);
   };
 
   const openCreate = () => {
@@ -251,7 +390,7 @@ export function ContentPanel() {
   };
 
   const submitSheet = () => {
-    if (!sheet || busy) return;
+    if (!sheet || busy || !api) return;
     setBusy(true);
     setErrors({});
     const done = (item: Item) => {
@@ -266,7 +405,8 @@ export function ContentPanel() {
       showErr(e);
     };
     if (sheet.mode === 'create') {
-      const slug = sheet.slug || slugify(String(sheet.data.title ?? ''));
+      const title = dataValue(sheet.data, 'title');
+      const slug = sheet.slug || slugify(typeof title === 'string' ? title : '');
       api.createItem(sheet.collection.id, slug, sheet.data, sheet.status).then(done, fail).finally(() => setBusy(false));
     } else {
       api
@@ -277,19 +417,24 @@ export function ContentPanel() {
   };
 
   const addCollection = () => {
-    if (!siteId || !newName.trim() || busy) return;
+    if (!api || !siteId || !newName.trim() || busy) return;
     setBusy(true);
     setErrors({});
-    api.createCollection(siteId, newName.trim()).then(
-      (c) => {
-        setCollections((rows) => [...rows, c]);
-        setCollectionId(c.id);
-        setNewName('');
-        setAddingCollection(false);
-      },
-      showErr,
-    ).finally(() => setBusy(false));
+    api
+      .createCollection(siteId, newName.trim())
+      .then(
+        (c) => {
+          setCollections((rows) => [...rows, c]);
+          setCollectionId(c.id);
+          setNewName('');
+          setAddingCollection(false);
+        },
+        showErr,
+      )
+      .finally(() => setBusy(false));
   };
+
+  if (!api) return <p class="slot-label">Content</p>;
 
   if (sheet) {
     const fields = sheet.collection.fields;
@@ -303,7 +448,8 @@ export function ContentPanel() {
     const setData = (key: string, v: DataValue) => {
       if (sheet.mode === 'create') {
         const next = { ...sheet.data, [key]: v };
-        const auto = !sheet.slug || sheet.slug === slugify(String(sheet.data.title ?? ''));
+        const prevTitle = dataValue(sheet.data, 'title');
+        const auto = !sheet.slug || sheet.slug === slugify(typeof prevTitle === 'string' ? prevTitle : '');
         setSheet({
           ...sheet,
           data: next,
@@ -326,7 +472,7 @@ export function ContentPanel() {
           <FieldInput
             key={f.id}
             field={f}
-            value={data[f.key]}
+            value={dataValue(data, f.key)}
             disabled={!canEdit}
             error={errors[f.key] ?? null}
             onChange={(v) => setData(f.key, v)}
@@ -367,24 +513,34 @@ export function ContentPanel() {
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() =>
-                    api.duplicateItem(sheet.item.id).then((item) => {
-                      setItems((rows) => [...rows, item].sort((a, b) => (a.slug < b.slug ? -1 : 1)));
-                      setSheet({ mode: 'edit', collection: sheet.collection, item });
-                    }, showErr)
-                  }
+                  onClick={() => {
+                    if (busy) return;
+                    setBusy(true);
+                    api
+                      .duplicateItem(sheet.item.id)
+                      .then((item) => {
+                        setItems((rows) => [...rows, item].sort((a, b) => (a.slug < b.slug ? -1 : 1)));
+                        setSheet({ mode: 'edit', collection: sheet.collection, item });
+                      }, showErr)
+                      .finally(() => setBusy(false));
+                  }}
                 >
                   Duplicate
                 </button>
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() =>
-                    api.deleteItem(sheet.item.id).then(() => {
-                      setItems((rows) => rows.filter((r) => r.id !== sheet.item.id));
-                      setSheet(null);
-                    }, showErr)
-                  }
+                  onClick={() => {
+                    if (busy || !confirm('Delete this item?')) return;
+                    setBusy(true);
+                    api
+                      .deleteItem(sheet.item.id)
+                      .then(() => {
+                        setItems((rows) => rows.filter((r) => r.id !== sheet.item.id));
+                        setSheet(null);
+                      }, showErr)
+                      .finally(() => setBusy(false));
+                  }}
                 >
                   Delete
                 </button>
@@ -414,6 +570,25 @@ export function ContentPanel() {
               </li>
             ))}
           </ul>
+        )}
+        {pagesAfter && siteId && (
+          <button
+            type="button"
+            class="content-link"
+            disabled={busy}
+            onClick={() => {
+              setBusy(true);
+              api
+                .listPages(siteId, pagesAfter)
+                .then((page) => {
+                  setPages((rows) => [...rows, ...page.pages]);
+                  setPagesAfter(page.next_after);
+                }, showErr)
+                .finally(() => setBusy(false));
+            }}
+          >
+            Load more
+          </button>
         )}
       </section>
 
@@ -481,74 +656,50 @@ export function ContentPanel() {
               </thead>
               <tbody>
                 {items.map((item) => (
-                  <tr key={item.id} aria-label={itemTitle(item)}>
-                    <td>
-                      {canEdit && collection.fields.some((f) => f.key === 'title' && isSimpleField(f.type)) ? (
-                        <input
-                          aria-label={`title, ${item.slug}`}
-                          value={typeof item.data.title === 'string' ? item.data.title : ''}
-                          onInput={(e) => {
-                            const value = e.currentTarget.value;
-                            setItems((rows) =>
-                              rows.map((r) => (r.id === item.id ? { ...r, data: { ...r.data, title: value } } : r)),
-                            );
-                          }}
-                          onBlur={(e) => saveInline(item, { prop: 'title', value: e.currentTarget.value })}
-                        />
-                      ) : (
-                        itemTitle(item)
-                      )}
-                    </td>
-                    <td>
-                      {canEdit ? (
-                        <input
-                          aria-label={`slug, ${item.slug}`}
-                          value={item.slug}
-                          onInput={(e) => {
-                            const value = e.currentTarget.value;
-                            setItems((rows) => rows.map((r) => (r.id === item.id ? { ...r, slug: value } : r)));
-                          }}
-                          onBlur={(e) => saveInline(item, { slug: e.currentTarget.value })}
-                        />
-                      ) : (
-                        item.slug
-                      )}
-                    </td>
-                    <td>
-                      {canEdit ? (
-                        <select
-                          aria-label={`status, ${item.slug}`}
-                          value={item.status}
-                          onChange={(e) => {
-                            const v = e.currentTarget.value;
-                            if (v === 'draft' || v === 'published') saveInline(item, { status: v });
-                          }}
-                        >
-                          <option value="draft">draft</option>
-                          <option value="published">published</option>
-                        </select>
-                      ) : (
-                        item.status
-                      )}
-                    </td>
-                    <td class="content-muted">
-                      <button
-                        type="button"
-                        class="content-link"
-                        aria-label={`Open ${itemTitle(item)}`}
-                        onClick={() => {
-                          setErrors({});
-                          setSheet({ mode: 'edit', collection, item: { ...item, data: { ...item.data } } });
-                        }}
-                      >
-                        Open
-                      </button>
-                      <span> {formatUpdated(item.updated_at)}</span>
-                    </td>
-                  </tr>
+                  <ItemRow
+                    key={item.id}
+                    api={api}
+                    item={item}
+                    collection={collection}
+                    canEdit={canEdit}
+                    error={rowErrors[item.id] ?? null}
+                    onSaved={(saved) => {
+                      setItems((rows) => rows.map((r) => (r.id === saved.id ? saved : r)));
+                      setRowErrors((errs) => {
+                        if (!Object.hasOwn(errs, saved.id)) return errs;
+                        const next = { ...errs };
+                        delete next[saved.id];
+                        return next;
+                      });
+                    }}
+                    onOpen={() => {
+                      setErrors({});
+                      setSheet({ mode: 'edit', collection, item: { ...item, data: { ...item.data } } });
+                    }}
+                    onError={(message) => setRowErrors((errs) => ({ ...errs, [item.id]: message }))}
+                  />
                 ))}
               </tbody>
             </table>
+          )}
+          {itemsAfter && (
+            <button
+              type="button"
+              class="content-link"
+              disabled={busy}
+              onClick={() => {
+                setBusy(true);
+                api
+                  .listItems(collection.id, itemsAfter)
+                  .then((page) => {
+                    setItems((rows) => [...rows, ...page.items]);
+                    setItemsAfter(page.next_after);
+                  }, showErr)
+                  .finally(() => setBusy(false));
+              }}
+            >
+              Load more
+            </button>
           )}
         </section>
       )}

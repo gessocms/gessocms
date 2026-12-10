@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  createMockContent,
+  dataValue,
   isCollection,
   isItem,
   isSimpleField,
@@ -8,7 +8,9 @@ import {
   slugify,
   type Collection,
   type Item,
+  type ItemData,
 } from './api';
+import { createMockContent } from './mock';
 
 const collection: Collection = {
   id: 'col_posts',
@@ -40,6 +42,13 @@ describe('content guards', () => {
     expect(isSimpleField('richtext')).toBe(false);
   });
 
+  it('reads own fields only', () => {
+    expect(dataValue({ title: 'Hello' }, 'title')).toBe('Hello');
+    const inherited: ItemData = {};
+    Object.setPrototypeOf(inherited, { title: 'nope' });
+    expect(dataValue(inherited, 'title')).toBeUndefined();
+  });
+
   it('rejects unknown item keys and nested data', () => {
     expect(isItem({ id: 'i', collection_id: 'c', slug: 's', data: { title: { n: 1 } }, status: 'draft', updated_at: 1 })).toBe(
       false,
@@ -66,7 +75,7 @@ describe('mock content api', () => {
     expect(copy.slug).toBe('hello-copy');
     expect(copy.status).toBe('draft');
     await api.deleteItem(created.id);
-    expect(await api.listItems('col_posts')).toEqual([expect.objectContaining({ slug: 'hello-copy' })]);
+    expect((await api.listItems('col_posts')).items).toEqual([expect.objectContaining({ slug: 'hello-copy' })]);
   });
 
   it('surfaces field errors', async () => {
@@ -81,5 +90,28 @@ describe('mock content api', () => {
       status: 422,
     });
     await expect(api.createItem('col_posts', 'hello', {})).rejects.toMatchObject({ field: 'title', status: 422 });
+  });
+
+  it('pages items with a cursor and returns the boundary row', async () => {
+    const seeded: Item[] = ['a', 'b', 'c'].map((slug, i) => ({
+      id: `itm${i}`,
+      collection_id: 'col_posts',
+      slug,
+      data: { title: slug },
+      status: 'draft',
+      updated_at: 1,
+    }));
+    const api = createMockContent({
+      sites: [{ id: 'site_acme', name: 'Acme', domain: 'acme.test', created_at: 1 }],
+      pages: [],
+      collections: [collection],
+      items: seeded,
+    });
+    const first = await api.listItems('col_posts', undefined, 2);
+    expect(first.items.map((i) => i.slug)).toEqual(['a', 'b']);
+    expect(first.next_after).toBe('b');
+    const rest = await api.listItems('col_posts', first.next_after ?? undefined, 2);
+    expect(rest.items.map((i) => i.slug)).toEqual(['c']);
+    expect(rest.next_after).toBeNull();
   });
 });

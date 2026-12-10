@@ -1,11 +1,10 @@
 import type { Node } from './types';
+import { isRecord } from './isRecord';
+
+export { isRecord };
 
 /** Same cap as `set_content` / `validateNode` so a loaded page cannot carry unbounded text. */
 export const MAX_STRING_LEN = 32 * 1024;
-
-export function isRecord(v: unknown): v is Record<string, unknown> {
-  return !!v && typeof v === 'object' && !Array.isArray(v);
-}
 
 const PROP_KEYS = {
   page: [],
