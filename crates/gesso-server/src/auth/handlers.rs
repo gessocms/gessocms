@@ -8,8 +8,10 @@ use super::session;
 use super::webauthn::{self, b64url, b64url_decode, sha256, Expect};
 use crate::http::rate_limit::{bucket_key, client_ip};
 use crate::http::{ApiError, AppState};
-use axum::body::Bytes;
-use axum::extract::{ConnectInfo, DefaultBodyLimit, FromRequestParts, Path, State};
+use axum::body::to_bytes;
+use axum::extract::{
+    ConnectInfo, DefaultBodyLimit, FromRequest, FromRequestParts, Path, Request, State,
+};
 use axum::http::header::{self, HeaderValue};
 use axum::http::request::Parts;
 use axum::middleware;
@@ -19,7 +21,6 @@ use axum::{Extension, Json, Router};
 use gesso_core::roles::Role;
 use gesso_db::users::{self, Audit, NewAccount};
 use gesso_db::{audit, sessions, DbError};
-use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::convert::Infallible;
@@ -116,8 +117,80 @@ impl FromRequestParts<AppState> for ClientIp {
     }
 }
 
-fn parse<T: DeserializeOwned>(body: &Bytes) -> Res<T> {
-    serde_json::from_slice(body).map_err(|_| ApiError::unprocessable("invalid request").into())
+/// A request body that has passed, in order: the `Content-Type` check, an
+/// explicit per-type size cap (enforced before parsing), strict
+/// deserialization into a concrete struct, and field validation.
+struct Wire<T>(T);
+
+/// Implemented by every auth request body: a concrete struct with
+/// `deny_unknown_fields`, a hard byte cap and bounded string fields.
+trait WireBody: serde::de::DeserializeOwned {
+    /// Largest accepted body, in bytes.
+    const MAX_BYTES: usize;
+    /// Field checks run right after parsing.
+    fn validate(&self) -> Res<()>;
+}
+
+fn bad_request() -> Reply {
+    ApiError::unprocessable("invalid request").into()
+}
+
+fn is_json(headers: &axum::http::HeaderMap) -> bool {
+    headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(';').next())
+        .is_some_and(|m| m.trim().eq_ignore_ascii_case("application/json"))
+}
+
+impl<T: WireBody> FromRequest<AppState> for Wire<T> {
+    type Rejection = Reply;
+
+    async fn from_request(req: Request, _: &AppState) -> Res<Self> {
+        if !is_json(req.headers()) {
+            return Err(ApiError::unsupported_media_type().into());
+        }
+        // Reject on the declared length before reading anything.
+        let declared = req
+            .headers()
+            .get(header::CONTENT_LENGTH)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.parse::<usize>().ok());
+        if declared.is_some_and(|n| n > T::MAX_BYTES) {
+            return Err(ApiError::payload_too_large().into());
+        }
+        // Chunked bodies carry no length: the read itself is capped.
+        let bytes = to_bytes(req.into_body(), T::MAX_BYTES)
+            .await
+            .map_err(|_| Reply::Api(ApiError::payload_too_large()))?;
+        if bytes.len() > T::MAX_BYTES {
+            return Err(ApiError::payload_too_large().into());
+        }
+        let value: T = serde_json::from_slice(&bytes).map_err(|_| bad_request())?;
+        value.validate()?;
+        Ok(Wire(value))
+    }
+}
+
+/// Bounded length, URL-safe base64 alphabet only (padding tolerated).
+fn check_b64(s: &str, max: usize) -> Res<()> {
+    let ok = !s.is_empty()
+        && s.len() <= max
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'='));
+    if ok {
+        Ok(())
+    } else {
+        Err(bad_request())
+    }
+}
+
+fn check_len(s: &str, max: usize) -> Res<()> {
+    if s.len() <= max {
+        Ok(())
+    } else {
+        Err(bad_request())
+    }
 }
 
 fn now() -> i64 {
@@ -294,19 +367,47 @@ async fn logout(State(state): State<AppState>, headers: axum::http::HeaderMap) -
 
 // ------------------------------------------------------ registration bodies
 
+/// Raw display-name cap (bytes) before `valid_name` applies the char rules.
+const NAME_FIELD_MAX: usize = 256;
+/// Invite tokens are 43 chars of base64url; allow a little slack.
+const TOKEN_FIELD_MAX: usize = 64;
+/// WebAuthn credential ids are at most 1023 bytes (1364 chars base64url).
+const CRED_ID_MAX: usize = 1400;
+const CLIENT_DATA_MAX: usize = 4 * 1024;
+const ATTESTATION_MAX: usize = 8 * 1024;
+const AUTH_DATA_MAX: usize = 1024;
+const SIGNATURE_MAX: usize = 1024;
+
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct NameBody {
     name: String,
 }
 
+impl WireBody for NameBody {
+    const MAX_BYTES: usize = 1024;
+    fn validate(&self) -> Res<()> {
+        check_len(&self.name, NAME_FIELD_MAX)
+    }
+}
+
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct InviteBeginBody {
     token: String,
     name: String,
 }
 
+impl WireBody for InviteBeginBody {
+    const MAX_BYTES: usize = 1024;
+    fn validate(&self) -> Res<()> {
+        check_b64(&self.token, TOKEN_FIELD_MAX)?;
+        check_len(&self.name, NAME_FIELD_MAX)
+    }
+}
+
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct RegisterBody {
     id: String,
     #[serde(rename = "clientDataJSON")]
@@ -314,14 +415,33 @@ struct RegisterBody {
     attestation_object: String,
 }
 
+impl WireBody for RegisterBody {
+    const MAX_BYTES: usize = BODY_LIMIT;
+    fn validate(&self) -> Res<()> {
+        check_b64(&self.id, CRED_ID_MAX)?;
+        check_b64(&self.client_data_json, CLIENT_DATA_MAX)?;
+        check_b64(&self.attestation_object, ATTESTATION_MAX)
+    }
+}
+
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct LoginBody {
     id: String,
     #[serde(rename = "clientDataJSON")]
     client_data_json: String,
     authenticator_data: String,
     signature: String,
+}
+
+impl WireBody for LoginBody {
+    const MAX_BYTES: usize = 8 * 1024;
+    fn validate(&self) -> Res<()> {
+        check_b64(&self.id, CRED_ID_MAX)?;
+        check_b64(&self.client_data_json, CLIENT_DATA_MAX)?;
+        check_b64(&self.authenticator_data, AUTH_DATA_MAX)?;
+        check_b64(&self.signature, SIGNATURE_MAX)
+    }
 }
 
 /// Verify a registration against its stored ceremony.
@@ -381,10 +501,10 @@ fn account<'a>(
 async fn setup_begin(
     State(state): State<AppState>,
     ClientIp(ip): ClientIp,
-    body: Bytes,
+    Wire(body): Wire<NameBody>,
 ) -> Res<Json<Value>> {
     check_ip(&state, ip)?;
-    let name = valid_name(&parse::<NameBody>(&body)?.name)?;
+    let name = valid_name(&body.name)?;
     if users::count(&state.pool).await? > 0 {
         return Err(ApiError::conflict("already set up").into());
     }
@@ -401,10 +521,9 @@ async fn setup_begin(
 async fn setup_finish(
     State(state): State<AppState>,
     ClientIp(ip): ClientIp,
-    body: Bytes,
+    Wire(body): Wire<RegisterBody>,
 ) -> Res<Response> {
     check_ip(&state, ip)?;
-    let body: RegisterBody = parse(&body)?;
     let (reg, payload) = finish_registration(&state, ip, "setup", &body).await?;
     let user_id = payload_str(&payload, "user_id")?;
     let name = payload_str(&payload, "name")?;
@@ -441,10 +560,9 @@ async fn login_begin(State(state): State<AppState>, ClientIp(ip): ClientIp) -> R
 async fn login_finish(
     State(state): State<AppState>,
     ClientIp(ip): ClientIp,
-    body: Bytes,
+    Wire(body): Wire<LoginBody>,
 ) -> Res<Response> {
     check_ip(&state, ip)?;
-    let body: LoginBody = parse(&body)?;
     let (Some(cd), Some(ad), Some(sig)) = (
         b64url_decode(&body.client_data_json),
         b64url_decode(&body.authenticator_data),
@@ -507,19 +625,26 @@ async fn login_finish(
 // ----------------------------------------------------------------- invites
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct CreateInviteBody {
     role: Role,
     #[serde(default)]
     ttl_hours: Option<u32>,
 }
 
+impl WireBody for CreateInviteBody {
+    const MAX_BYTES: usize = 256;
+    fn validate(&self) -> Res<()> {
+        Ok(())
+    }
+}
+
 async fn create_invite(
     State(state): State<AppState>,
     ClientIp(ip): ClientIp,
     Extension(AuthUser(me)): Extension<AuthUser>,
-    body: Bytes,
+    Wire(body): Wire<CreateInviteBody>,
 ) -> Res<Json<Value>> {
-    let body: CreateInviteBody = parse(&body)?;
     let hours = body
         .ttl_hours
         .unwrap_or(DEFAULT_INVITE_HOURS)
@@ -547,10 +672,9 @@ async fn create_invite(
 async fn invite_begin(
     State(state): State<AppState>,
     ClientIp(ip): ClientIp,
-    body: Bytes,
+    Wire(body): Wire<InviteBeginBody>,
 ) -> Res<Json<Value>> {
     check_ip(&state, ip)?;
-    let body: InviteBeginBody = parse(&body)?;
     let name = valid_name(&body.name)?;
     let hash = session::hash_token(&body.token);
     if !users::invite_is_valid(&state.pool, &hash, now()).await? {
@@ -570,10 +694,9 @@ async fn invite_begin(
 async fn invite_finish(
     State(state): State<AppState>,
     ClientIp(ip): ClientIp,
-    body: Bytes,
+    Wire(body): Wire<RegisterBody>,
 ) -> Res<Response> {
     check_ip(&state, ip)?;
-    let body: RegisterBody = parse(&body)?;
     let (reg, payload) = finish_registration(&state, ip, "invite", &body).await?;
     let user_id = payload_str(&payload, "user_id")?;
     let name = payload_str(&payload, "name")?;
@@ -606,8 +729,16 @@ async fn list_users(State(state): State<AppState>) -> Res<Json<Value>> {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct RoleBody {
     role: Role,
+}
+
+impl WireBody for RoleBody {
+    const MAX_BYTES: usize = 256;
+    fn validate(&self) -> Res<()> {
+        Ok(())
+    }
 }
 
 async fn set_role(
@@ -615,9 +746,8 @@ async fn set_role(
     ClientIp(ip): ClientIp,
     Extension(AuthUser(me)): Extension<AuthUser>,
     Path(id): Path<String>,
-    body: Bytes,
+    Wire(body): Wire<RoleBody>,
 ) -> Res<Json<Value>> {
-    let body: RoleBody = parse(&body)?;
     let ip_s = ip.to_string();
     let by = Audit {
         actor: Some(&me.user_id),

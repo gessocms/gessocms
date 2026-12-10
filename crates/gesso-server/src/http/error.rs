@@ -80,6 +80,22 @@ impl ApiError {
         }
     }
 
+    pub const fn payload_too_large() -> Self {
+        Self {
+            status: StatusCode::PAYLOAD_TOO_LARGE,
+            error: "payload_too_large",
+            message: "request body too large",
+        }
+    }
+
+    pub const fn unsupported_media_type() -> Self {
+        Self {
+            status: StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            error: "unsupported_media_type",
+            message: "expected application/json",
+        }
+    }
+
     pub const fn internal() -> Self {
         Self {
             status: StatusCode::INTERNAL_SERVER_ERROR,

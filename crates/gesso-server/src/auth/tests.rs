@@ -583,6 +583,130 @@ async fn malformed_and_oversized_bodies_are_rejected() {
     assert_eq!(r.status, StatusCode::PAYLOAD_TOO_LARGE);
 }
 
+async fn raw_post(
+    env: &Env,
+    uri: &str,
+    content_type: Option<&str>,
+    declare_len: bool,
+    body: String,
+) -> StatusCode {
+    let mut req = Request::builder()
+        .method(Method::POST)
+        .uri(uri)
+        .header(header::HOST, "localhost:4848")
+        .header(header::ORIGIN, ORIGIN);
+    if let Some(ct) = content_type {
+        req = req.header(header::CONTENT_TYPE, ct);
+    }
+    // Without a declared length only the capped read can stop an oversized body.
+    if declare_len {
+        req = req.header(header::CONTENT_LENGTH, body.len());
+    }
+    let body = Body::from(body);
+    env.app
+        .clone()
+        .oneshot(req.body(body).unwrap())
+        .await
+        .unwrap()
+        .status()
+}
+
+#[tokio::test]
+async fn body_size_caps_apply_per_route_before_parsing() {
+    let env = env().await;
+    // Small routes cap far below the router-wide limit.
+    let pad = "a".repeat(2 * 1024);
+    let small = json!({ "name": pad }).to_string();
+    for declare_len in [false, true] {
+        let s = raw_post(
+            &env,
+            "/api/auth/setup/begin",
+            Some("application/json"),
+            declare_len,
+            small.clone(),
+        )
+        .await;
+        assert_eq!(
+            s,
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "declare_len={declare_len}"
+        );
+    }
+    // Over the router-wide limit, even for a route with a bigger cap.
+    let huge =
+        json!({ "id": "a", "clientDataJSON": "a".repeat(40 * 1024), "attestationObject": "a" });
+    let s = raw_post(
+        &env,
+        "/api/auth/setup/finish",
+        Some("application/json"),
+        false,
+        huge.to_string(),
+    )
+    .await;
+    assert_eq!(s, StatusCode::PAYLOAD_TOO_LARGE);
+    // Within the body cap but over a field cap.
+    let long_field =
+        json!({ "id": "a", "clientDataJSON": "a".repeat(8 * 1024), "attestationObject": "a" });
+    let s = raw_post(
+        &env,
+        "/api/auth/setup/finish",
+        Some("application/json"),
+        false,
+        long_field.to_string(),
+    )
+    .await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[tokio::test]
+async fn wrong_content_type_and_unknown_fields_are_rejected() {
+    let env = env().await;
+    let ok_body = json!({ "name": "Ada" }).to_string();
+    for ct in [
+        None,
+        Some("text/plain"),
+        Some("application/x-www-form-urlencoded"),
+    ] {
+        let s = raw_post(&env, "/api/auth/setup/begin", ct, false, ok_body.clone()).await;
+        assert_eq!(s, StatusCode::UNSUPPORTED_MEDIA_TYPE, "{ct:?}");
+    }
+    let s = raw_post(
+        &env,
+        "/api/auth/setup/begin",
+        Some("application/json; charset=utf-8"),
+        false,
+        ok_body,
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+
+    let mut c = Client::new(&env);
+    let r = c
+        .post(
+            "/api/auth/setup/begin",
+            json!({ "name": "Ada", "role": "owner" }),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let r = c
+        .post(
+            "/api/auth/login/finish",
+            json!({ "id": "a", "clientDataJSON": "a", "authenticatorData": "a",
+                    "signature": "a", "extra": 1 }),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    // Non-base64url characters are refused before any decoding.
+    let r = c
+        .post(
+            "/api/auth/login/finish",
+            json!({ "id": "a b", "clientDataJSON": "a", "authenticatorData": "a",
+                    "signature": "a" }),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
 #[tokio::test]
 async fn full_app_requires_csrf_on_auth_posts() {
     let app = crate::http::app(&test_config(), crate::http::test_pool().await);
