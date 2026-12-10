@@ -29,6 +29,8 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 thiserror = "2"
 tower = { version = "0.5", features = ["util"] }
+rust-embed = { version = "8", features = ["interpolate-folder-path"] }
+getrandom = "0.2"
 
 [profile.release]
 lto = "thin"
