@@ -20,3 +20,6 @@ test-results/
 .env
 .env.*
 !.env.example
+
+# Docs site
+docs-site/public/

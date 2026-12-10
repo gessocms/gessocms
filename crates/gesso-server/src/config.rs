@@ -1,0 +1,188 @@
+//! Process config from CLI flags and `GESSO_*` environment variables.
+
+use clap::Parser;
+use std::net::{IpAddr, SocketAddr};
+use std::path::{Path, PathBuf};
+
+/// Flags and env vars for the `gesso` binary.
+#[derive(Debug, Clone, Parser)]
+#[command(name = "gesso", version, about = "fast, open-source visual CMS")]
+pub struct Config {
+    /// Address to listen on.
+    #[arg(long, env = "GESSO_ADDR", default_value = "127.0.0.1:4848")]
+    pub addr: SocketAddr,
+
+    /// Directory for the SQLite file and uploads.
+    #[arg(long, env = "GESSO_DATA_DIR", default_value = "./data")]
+    pub data_dir: PathBuf,
+
+    /// Log filter when `RUST_LOG` is unset (for example `info` or `gesso_server=debug`).
+    #[arg(long, env = "GESSO_LOG_LEVEL", default_value = "info")]
+    pub log_level: String,
+
+    /// Override the SQLite URL. Default is `{data_dir}/gesso.db`.
+    #[arg(long, env = "GESSO_DATABASE_URL")]
+    pub database_url: Option<String>,
+
+    /// Token-bucket burst (requests an IP can spend at once).
+    #[arg(long, env = "GESSO_RATE_LIMIT_BURST", default_value_t = 120)]
+    pub rate_limit_burst: u32,
+
+    /// Tokens added to each IP bucket per second.
+    #[arg(
+        long = "rate-limit-refill",
+        env = "GESSO_RATE_LIMIT_REFILL",
+        default_value_t = 30
+    )]
+    pub rate_limit_refill_per_sec: u32,
+
+    /// Peer address allowed to set `X-Forwarded-For`. IPv6 clients are keyed by
+    /// /64. Leave unset unless gesso sits behind a reverse proxy you control.
+    #[arg(long, env = "GESSO_TRUSTED_PROXY")]
+    pub trusted_proxy: Option<IpAddr>,
+}
+
+impl Config {
+    /// Create `data_dir` and `data_dir/uploads` if they are missing.
+    pub fn ensure_data_dirs(&self) -> std::io::Result<()> {
+        std::fs::create_dir_all(&self.data_dir)?;
+        std::fs::create_dir_all(self.uploads_dir())?;
+        Ok(())
+    }
+
+    /// Uploads live under the data directory.
+    pub fn uploads_dir(&self) -> PathBuf {
+        self.data_dir.join("uploads")
+    }
+
+    /// SQLite URL: the explicit override, or a file inside `data_dir`.
+    pub fn database_url(&self) -> String {
+        if let Some(url) = self.database_url.as_deref().filter(|s| !s.is_empty()) {
+            return url.to_owned();
+        }
+        sqlite_file_url(&self.data_dir.join("gesso.db"))
+    }
+}
+
+fn sqlite_file_url(path: &Path) -> String {
+    let abs = match path.parent() {
+        Some(parent) => parent
+            .canonicalize()
+            .map(|dir| {
+                dir.join(
+                    path.file_name()
+                        .unwrap_or_else(|| std::ffi::OsStr::new("gesso.db")),
+                )
+            })
+            .unwrap_or_else(|_| path.to_path_buf()),
+        None => path.to_path_buf(),
+    };
+    format!("sqlite://{}", abs.display())
+}
+
+#[cfg(test)]
+pub(crate) fn test_config() -> Config {
+    Config {
+        addr: "127.0.0.1:0".parse().unwrap(),
+        data_dir: PathBuf::from("./data"),
+        log_level: "info".into(),
+        database_url: Some("sqlite::memory:".into()),
+        rate_limit_burst: 120,
+        rate_limit_refill_per_sec: 30,
+        trusted_proxy: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::Parser;
+
+    #[test]
+    fn version_flag_is_defined() {
+        let err = Config::try_parse_from(["gesso", "--version"]).unwrap_err();
+        assert!(err.to_string().contains("0.0.1"));
+    }
+
+    #[test]
+    fn defaults_listen_locally_and_use_data_dir() {
+        let cfg = Config::try_parse_from(["gesso"]).unwrap();
+        assert_eq!(cfg.addr, "127.0.0.1:4848".parse().unwrap());
+        assert_eq!(cfg.data_dir, PathBuf::from("./data"));
+        assert_eq!(cfg.log_level, "info");
+        assert_eq!(cfg.rate_limit_burst, 120);
+        assert_eq!(cfg.rate_limit_refill_per_sec, 30);
+    }
+
+    #[test]
+    fn flags_and_database_override() {
+        let cfg = Config::try_parse_from([
+            "gesso",
+            "--addr",
+            "0.0.0.0:9000",
+            "--data-dir",
+            "/tmp/gesso-data",
+            "--log-level",
+            "debug",
+            "--database-url",
+            "sqlite::memory:",
+            "--rate-limit-burst",
+            "4",
+            "--rate-limit-refill",
+            "1",
+        ])
+        .unwrap();
+        assert_eq!(cfg.addr, "0.0.0.0:9000".parse().unwrap());
+        assert_eq!(cfg.data_dir, PathBuf::from("/tmp/gesso-data"));
+        assert_eq!(cfg.log_level, "debug");
+        assert_eq!(cfg.database_url(), "sqlite::memory:");
+        assert_eq!(cfg.rate_limit_burst, 4);
+        assert_eq!(cfg.rate_limit_refill_per_sec, 1);
+        assert_eq!(cfg.trusted_proxy, None);
+    }
+
+    #[test]
+    fn trusted_proxy_flag() {
+        let cfg = Config::try_parse_from(["gesso", "--trusted-proxy", "192.0.2.1"]).unwrap();
+        assert_eq!(cfg.trusted_proxy, Some("192.0.2.1".parse().unwrap()));
+    }
+
+    #[test]
+    fn creates_data_dir_and_uploads() {
+        let mut raw = [0u8; 8];
+        getrandom::getrandom(&mut raw).unwrap();
+        let dir = std::env::temp_dir().join(format!(
+            "gesso-cfg-{}-{:x}",
+            std::process::id(),
+            u64::from_le_bytes(raw)
+        ));
+        let cfg = Config {
+            data_dir: dir.clone(),
+            ..test_config()
+        };
+        cfg.ensure_data_dirs().unwrap();
+        assert!(dir.is_dir());
+        assert!(dir.join("uploads").is_dir());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn fresh_start_creates_sqlite_file() {
+        let mut raw = [0u8; 8];
+        getrandom::getrandom(&mut raw).unwrap();
+        let dir = std::env::temp_dir().join(format!(
+            "gesso-db-{}-{:x}",
+            std::process::id(),
+            u64::from_le_bytes(raw)
+        ));
+        let cfg = Config {
+            data_dir: dir.clone(),
+            database_url: None,
+            ..test_config()
+        };
+        cfg.ensure_data_dirs().unwrap();
+        gesso_db::connect(&cfg.database_url()).await.unwrap();
+        assert!(dir.join("gesso.db").is_file());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

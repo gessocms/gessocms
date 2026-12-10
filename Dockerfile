@@ -1,0 +1,109 @@
+# syntax=docker/dockerfile:1
+#
+# Multi-stage image: editor (Vite) + statically linked `gesso` on
+# distroless/static. No shell, non-root, ready for a read-only rootfs.
+#
+#   docker build -t gesso .
+#   docker run --read-only --cap-drop ALL --security-opt no-new-privileges \
+#     --mount type=volume,src=gesso-data,dst=/data \
+#     -p 127.0.0.1:4848:4848 gesso
+#
+# Distroless has no curl/wget; probe http://127.0.0.1:4848/healthz from
+# the host or orchestrator.
+
+# -----------------------------------------------------------------------------
+# Editor. Output lands at editor/dist, the path rust-embed will use once
+# the binary starts serving the UI. Until then the runtime image stays
+# binary-only so it can be scratch-small.
+# -----------------------------------------------------------------------------
+FROM node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS editor
+WORKDIR /src/editor
+COPY editor/package.json editor/package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts
+COPY editor/ ./
+RUN npm run build
+
+# -----------------------------------------------------------------------------
+# Workspace manifests only. A new crate does not require Dockerfile edits.
+# -----------------------------------------------------------------------------
+FROM rust:1.100.1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85 AS manifests
+WORKDIR /src
+COPY crates ./crates
+RUN find crates -type f ! -name Cargo.toml -delete
+
+# -----------------------------------------------------------------------------
+# Statically linked musl binary. Bundled SQLite (libsqlite3-sys + cc) is
+# compiled with musl-gcc so the result has no glibc and no libsqlite3.so.
+# -----------------------------------------------------------------------------
+FROM rust:1.100.1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85 AS builder
+WORKDIR /src
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends musl-tools musl-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+ARG TARGETARCH
+RUN case "${TARGETARCH:-$(uname -m)}" in \
+      amd64|x86_64) t=x86_64-unknown-linux-musl ;; \
+      arm64|aarch64) t=aarch64-unknown-linux-musl ;; \
+      *) echo "unsupported architecture: ${TARGETARCH:-$(uname -m)}" >&2; exit 1 ;; \
+    esac \
+    && echo "$t" >/rust-target \
+    && rustup target add "$t" \
+    && mkdir -p .cargo \
+    && printf '[target.%s]\nlinker = "musl-gcc"\nrustflags = ["-C", "target-feature=+crt-static", "-C", "relocation-model=static"]\n' "$t" > .cargo/config.toml
+
+ENV CARGO_INCREMENTAL=0
+
+# rust-toolchain.toml is not copied: this image already is 1.100.1, and
+# copying it would make rustup install rustfmt/clippy we do not need.
+COPY Cargo.toml Cargo.lock ./
+COPY --from=manifests /src/crates ./crates
+
+# Dependency layer: dummy sources so Cargo.lock crates land in an image
+# layer that GHA cache-from can reuse. Cache mounts are not exported.
+RUN for d in crates/*; do \
+      mkdir -p "$d/src"; \
+      printf 'pub fn _deps() {}\n' > "$d/src/lib.rs"; \
+      if grep -q '^\[\[bin\]\]' "$d/Cargo.toml"; then \
+        printf 'fn main() {}\n' > "$d/src/main.rs"; \
+      fi; \
+    done \
+    && cargo build --release --locked --target "$(cat /rust-target)" -p gesso-server \
+    && rm -rf crates/*/src
+
+COPY crates ./crates
+COPY --from=editor /src/editor/dist ./editor/dist
+
+# ET_EXEC static, not static-pie (ET_DYN). Distroless/static rejects
+# pie-without-interpreter with "exec ...: no such file or directory".
+RUN find crates -name '*.rs' -exec touch {} + \
+    && cargo build --release --locked --target "$(cat /rust-target)" -p gesso-server \
+    && cp "target/$(cat /rust-target)/release/gesso" /gesso \
+    && chmod 755 /gesso \
+    && file /gesso \
+    && readelf -h /gesso | grep -q 'EXEC (Executable file)' \
+    && ! readelf -l /gesso | grep -q INTERP
+
+RUN mkdir -p /data && chown 65532:65532 /data
+
+# -----------------------------------------------------------------------------
+# Runtime: ca-certs + passwd for uid 65532, nothing else. No shell.
+# Binary owned by root (executable, not writable). SQLite lives on /data.
+# -----------------------------------------------------------------------------
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
+
+COPY --from=builder /gesso /gesso
+COPY --from=builder --chown=65532:65532 /data /data
+
+ENV GESSO_ADDR=0.0.0.0:4848 \
+    GESSO_DATABASE_URL=sqlite:///data/gesso.db \
+    HOME=/data \
+    TMPDIR=/data \
+    SQLITE_TMPDIR=/data
+
+WORKDIR /data
+VOLUME ["/data"]
+EXPOSE 4848
+USER nonroot:nonroot
+ENTRYPOINT ["/gesso"]

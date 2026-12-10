@@ -1,0 +1,39 @@
+.layers-panel { height: 100%; overflow: auto; }
+.layers-tree { padding: 8px; }
+.layer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  margin: 1px 0;
+  padding: 0 8px 0 0;
+  border-radius: 6px;
+  cursor: default;
+  user-select: none;
+}
+.layer:hover { background: var(--bg); }
+.layer[aria-selected='true'] { background: var(--bg); color: var(--ink); }
+.layer.is-drop-before { box-shadow: inset 0 2px 0 var(--ink); }
+.layer.is-drop-after { box-shadow: inset 0 -2px 0 var(--ink); }
+.layer.is-drop-inside { outline: 1px dashed var(--ink); outline-offset: -2px; }
+.layer-twist {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 16px;
+  text-align: center;
+  cursor: pointer;
+}
+.layer-twist.is-leaf { visibility: hidden; }
+.layer-kind { color: var(--muted); flex: 0 0 auto; }
+.layer-extra {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
