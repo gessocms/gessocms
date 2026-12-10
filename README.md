@@ -10,7 +10,7 @@
 
 ## Goal
 
-GessoCMS aims to be the fastest and most secure CMS. Published sites are static files, the core is Rust, and plugins will run in a WASM sandbox. When there's a choice, we take the faster and safer option, and PRs note any perf or security tradeoff.
+GessoCMS aims to be the fastest and most secure CMS. Published sites are static files, the core is Rust, and plugins will run in a WASM sandbox.
 
 ## Why
 

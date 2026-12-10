@@ -35,17 +35,14 @@ cargo test --workspace
 
 ## AI agents
 
-If a PR is written by an AI agent, end its description with one line saying which one, for example:
+If a PR is written by an AI agent, end its description with one line in the format `Built by <agent name>`, for example:
 
 ```
 Built by Claude Code
-```
-
-```
 Built by a cloud agent
 ```
 
-AI code reviews end with:
+AI code reviews end with this line, as the last line of the review summary:
 
 ```
 Reviewed by samwise (AI code review) · GessoCMS
