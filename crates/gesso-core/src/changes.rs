@@ -5,17 +5,16 @@
 //! yields the original tree. Undo is that inverse; redo is the original patch.
 //!
 //! The JSON form is a compact array of ops, matching the editor's `Patch`.
-//! `set` always has a `value` (JSON `null` is a real value). Clearing a prop
-//! is a separate `unset` op, so the same JSON means the same thing in Rust
-//! and in the editor.
+//! `set` / `unset` write **field** keys (`[a-z][a-z0-9_]*`, collection schema
+//! on items). `set_style` / `unset_style` write **CSS** keys, which must
+//! normalize to [`crate::css::CSS_PROPS`]. The two never share a check.
+//! `set` always has a `value` (JSON `null` is a real value).
 //!
 //! Follow-up (rest of #9): persist a change log (`source`, `status`) and named
 //! versions once the #2 repositories land. The server must call [`apply_mut`]
 //! (or [`apply`]) before writing anything.
 //!
-//! This [`Node`] (`props`, `content`) is the apply/editor tree. Stored pages
-//! (#18) should use this shape so `apply` can run on what the db returns. Do
-//! not keep a second layout type (`style`/`text`/`binding`) next to this one.
+//! This [`Node`] (`props`, `style`, `content`) is the apply/editor tree.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -40,8 +39,12 @@ pub const MAX_PATCH_WEIGHT: usize = 64 * 1024;
 pub struct Node {
     pub id: String,
     pub kind: String,
+    /// Content / collection-field values. Keys are [`crate::content::validate_field_key`].
     #[serde(default)]
     pub props: BTreeMap<String, Value>,
+    /// CSS declarations. Keys must normalize to [`crate::css::CSS_PROPS`].
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub style: BTreeMap<String, Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content: Option<String>,
     #[serde(default)]
@@ -85,14 +88,25 @@ pub enum Op {
         parent: String,
         index: u32,
     },
-    /// Set a prop. `value` is always present; JSON `null` is `Value::Null`.
+    /// Set a field prop. `value` is always present; JSON `null` is `Value::Null`.
     Set {
         id: String,
         prop: String,
         value: Value,
     },
-    /// Remove a prop. Inverse of [`Op::Set`] when the prop was missing.
+    /// Remove a field prop. Inverse of [`Op::Set`] when the prop was missing.
     Unset {
+        id: String,
+        prop: String,
+    },
+    /// Set a CSS declaration. The key must normalize to an allowlisted property.
+    SetStyle {
+        id: String,
+        prop: String,
+        value: Value,
+    },
+    /// Remove a CSS declaration. Inverse of [`Op::SetStyle`] when it was missing.
+    UnsetStyle {
         id: String,
         prop: String,
     },
@@ -287,17 +301,37 @@ fn apply_op(tree: &mut Node, op: &Op, ids: &mut HashSet<String>) -> Result<(), C
         }
         Op::Set { id, prop, value } => {
             check_id(id)?;
-            check_prop(prop)?;
             check_value(value)?;
             let n = find_mut(tree, id).ok_or(ChangeError::NodeNotFound)?;
+            check_field_key(&n.kind, prop)?;
             n.props.insert(prop.clone(), value.clone());
             Ok(())
         }
         Op::Unset { id, prop } => {
             check_id(id)?;
-            check_prop(prop)?;
             let n = find_mut(tree, id).ok_or(ChangeError::NodeNotFound)?;
+            check_field_key(&n.kind, prop)?;
             n.props.remove(prop);
+            Ok(())
+        }
+        Op::SetStyle { id, prop, value } => {
+            check_id(id)?;
+            let key = check_style_key(prop, value)?;
+            let n = find_mut(tree, id).ok_or(ChangeError::NodeNotFound)?;
+            if n.kind == "item" {
+                return Err(ChangeError::InvalidProp);
+            }
+            n.style.insert(key, value.clone());
+            Ok(())
+        }
+        Op::UnsetStyle { id, prop } => {
+            check_id(id)?;
+            let key = style_key(prop)?;
+            let n = find_mut(tree, id).ok_or(ChangeError::NodeNotFound)?;
+            if n.kind == "item" {
+                return Err(ChangeError::InvalidProp);
+            }
+            n.style.remove(&key);
             Ok(())
         }
         Op::SetContent { id, content } => {
@@ -358,8 +392,8 @@ fn invert_op(tree: &Node, op: &Op) -> Result<Op, ChangeError> {
         }
         Op::Set { id, prop, .. } => {
             check_id(id)?;
-            check_prop(prop)?;
             let n = find(tree, id).ok_or(ChangeError::NodeNotFound)?;
+            check_field_key(&n.kind, prop)?;
             Ok(match n.props.get(prop) {
                 Some(old) => Op::Set {
                     id: id.clone(),
@@ -374,8 +408,8 @@ fn invert_op(tree: &Node, op: &Op) -> Result<Op, ChangeError> {
         }
         Op::Unset { id, prop } => {
             check_id(id)?;
-            check_prop(prop)?;
             let n = find(tree, id).ok_or(ChangeError::NodeNotFound)?;
+            check_field_key(&n.kind, prop)?;
             Ok(match n.props.get(prop) {
                 Some(old) => Op::Set {
                     id: id.clone(),
@@ -385,6 +419,38 @@ fn invert_op(tree: &Node, op: &Op) -> Result<Op, ChangeError> {
                 None => Op::Unset {
                     id: id.clone(),
                     prop: prop.clone(),
+                },
+            })
+        }
+        Op::SetStyle { id, prop, .. } => {
+            check_id(id)?;
+            let key = style_key(prop)?;
+            let n = find(tree, id).ok_or(ChangeError::NodeNotFound)?;
+            Ok(match n.style.get(&key) {
+                Some(old) => Op::SetStyle {
+                    id: id.clone(),
+                    prop: key,
+                    value: old.clone(),
+                },
+                None => Op::UnsetStyle {
+                    id: id.clone(),
+                    prop: key,
+                },
+            })
+        }
+        Op::UnsetStyle { id, prop } => {
+            check_id(id)?;
+            let key = style_key(prop)?;
+            let n = find(tree, id).ok_or(ChangeError::NodeNotFound)?;
+            Ok(match n.style.get(&key) {
+                Some(old) => Op::SetStyle {
+                    id: id.clone(),
+                    prop: key,
+                    value: old.clone(),
+                },
+                None => Op::UnsetStyle {
+                    id: id.clone(),
+                    prop: key,
                 },
             })
         }
@@ -523,8 +589,11 @@ fn check_subtree<'a>(
         }
     }
     for (k, v) in &node.props {
-        check_prop(k)?;
+        check_field_key(&node.kind, k)?;
         check_value(v)?;
+    }
+    for (k, v) in &node.style {
+        check_style_key(k, v)?;
     }
     for c in &node.children {
         check_subtree(c, depth + 1, seen)?;
@@ -548,14 +617,34 @@ fn check_kind(kind: &str) -> Result<(), ChangeError> {
     }
 }
 
-fn check_prop(prop: &str) -> Result<(), ChangeError> {
+/// Page-tree field keys. Collection items use [`crate::content::validate_field_key`].
+const PAGE_FIELDS: &[&str] = &[
+    "alt", "gap", "href", "label", "level", "padding", "src", "text",
+];
+
+fn check_field_key(kind: &str, prop: &str) -> Result<(), ChangeError> {
     if prop == "__proto__" || prop == "constructor" || prop == "prototype" {
         return Err(ChangeError::InvalidProp);
     }
-    if valid_token(prop, MAX_PROP_LEN) {
+    if kind == "item" {
+        return crate::content::validate_field_key(prop).map_err(|_| ChangeError::InvalidProp);
+    }
+    if PAGE_FIELDS.binary_search(&prop).is_ok() {
         Ok(())
     } else {
         Err(ChangeError::InvalidProp)
+    }
+}
+
+fn style_key(prop: &str) -> Result<String, ChangeError> {
+    crate::css::normalize_prop(prop).ok_or(ChangeError::InvalidProp)
+}
+
+fn check_style_key(prop: &str, v: &Value) -> Result<String, ChangeError> {
+    let key = style_key(prop)?;
+    match v {
+        Value::String(s) if crate::css::sanitize_css(&key, s).is_some() => Ok(key),
+        _ => Err(ChangeError::InvalidProp),
     }
 }
 
@@ -616,14 +705,20 @@ fn node_weight(node: &Node) -> usize {
                 .map(|(k, v)| k.len().saturating_add(value_weight(v)))
                 .sum::<usize>(),
         )
+        .saturating_add(
+            node.style
+                .iter()
+                .map(|(k, v)| k.len().saturating_add(value_weight(v)))
+                .sum::<usize>(),
+        )
         .saturating_add(node.children.iter().map(node_weight).sum::<usize>())
 }
 
 fn op_weight(op: &Op) -> usize {
     match op {
         Op::Insert { node, .. } => node_weight(node),
-        Op::Remove { .. } | Op::Move { .. } | Op::Unset { .. } => 8,
-        Op::Set { value, .. } => 8 + value_weight(value),
+        Op::Remove { .. } | Op::Move { .. } | Op::Unset { .. } | Op::UnsetStyle { .. } => 8,
+        Op::Set { value, .. } | Op::SetStyle { value, .. } => 8 + value_weight(value),
         Op::SetContent { content, .. } => 8 + content.as_ref().map(String::len).unwrap_or(0),
     }
 }
@@ -638,6 +733,7 @@ mod tests {
             id: id.into(),
             kind: "section".into(),
             props: BTreeMap::new(),
+            style: BTreeMap::new(),
             content: None,
             children: kids,
         }
@@ -650,6 +746,7 @@ mod tests {
             id: id.into(),
             kind: "text".into(),
             props,
+            style: BTreeMap::new(),
             content: None,
             children: vec![],
         }
@@ -807,6 +904,7 @@ mod tests {
             id: "z".into(),
             kind: "text".into(),
             props: BTreeMap::new(),
+            style: BTreeMap::new(),
             content: None,
             children: vec![text("d", "a"), text("d", "b")],
         };
@@ -928,6 +1026,121 @@ mod tests {
         assert_eq!(owned, tree);
     }
 
+    #[derive(serde::Deserialize)]
+    struct CssPayloads {
+        #[serde(rename = "rejectKeys")]
+        reject_keys: Vec<String>,
+        reject: Vec<String>,
+        accept: Vec<(String, String)>,
+    }
+
+    fn css_payloads() -> CssPayloads {
+        serde_json::from_str(include_str!("css_reject.json")).unwrap()
+    }
+
+    #[test]
+    fn set_and_insert_reject_css_payloads() {
+        let tree = fixture();
+        let payloads = css_payloads();
+        for raw in &payloads.reject {
+            for prop in &payloads.reject_keys {
+                assert_eq!(
+                    apply(
+                        &tree,
+                        &[Op::Set {
+                            id: "hero-title".into(),
+                            prop: prop.clone(),
+                            value: json!(raw),
+                        }]
+                    ),
+                    Err(ChangeError::InvalidProp),
+                    "set {prop} {raw:?}"
+                );
+                assert_eq!(
+                    apply(
+                        &tree,
+                        &[Op::SetStyle {
+                            id: "hero-title".into(),
+                            prop: prop.clone(),
+                            value: json!(raw),
+                        }]
+                    ),
+                    Err(ChangeError::InvalidProp),
+                    "set_style {prop} {raw:?}"
+                );
+                let mut node = text("evil", "x");
+                node.style.insert(prop.clone(), json!(raw));
+                assert_eq!(
+                    apply(
+                        &tree,
+                        &[Op::Insert {
+                            parent: "hero".into(),
+                            index: 0,
+                            node,
+                        }]
+                    ),
+                    Err(ChangeError::InvalidProp),
+                    "insert style {prop} {raw:?}"
+                );
+            }
+        }
+        for (prop, value) in &payloads.accept {
+            let key = crate::css::normalize_prop(prop).expect(prop);
+            let ok = apply(
+                &tree,
+                &[Op::SetStyle {
+                    id: "hero-title".into(),
+                    prop: prop.clone(),
+                    value: json!(value),
+                }],
+            )
+            .unwrap_or_else(|e| panic!("accept {prop} {value:?}: {e}"));
+            assert_eq!(
+                find(&ok, "hero-title").unwrap().style[key.as_str()],
+                json!(value)
+            );
+        }
+        assert_eq!(
+            apply(
+                &tree,
+                &[Op::SetStyle {
+                    id: "hero-title".into(),
+                    prop: "font-size".into(),
+                    value: json!(["url(x)"]),
+                }]
+            ),
+            Err(ChangeError::InvalidProp)
+        );
+        let mut item = text("item-1", "x");
+        item.kind = "item".into();
+        item.props.clear();
+        let with_item = apply(
+            &tree,
+            &[Op::Insert {
+                parent: "hero".into(),
+                index: 0,
+                node: item,
+            }],
+        )
+        .unwrap();
+        apply(
+            &with_item,
+            &[Op::Set {
+                id: "item-1".into(),
+                prop: "body_html".into(),
+                value: json!("<p>hi</p>"),
+            }],
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn page_fields_are_sorted() {
+        let mut sorted = PAGE_FIELDS.to_vec();
+        sorted.sort_unstable();
+        assert_eq!(PAGE_FIELDS, sorted.as_slice());
+    }
+
     #[test]
     fn editor_set_json_parses() {
         let p: Patch =
@@ -1023,6 +1236,7 @@ mod tests {
                     p.insert("text".into(), json!(format!("t{i}")));
                     p
                 },
+                style: BTreeMap::new(),
                 content: None,
                 children: vec![],
             };

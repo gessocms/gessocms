@@ -5,22 +5,25 @@
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
-test('edit, undo and redo restore the heading text', async ({ app, screen }) => {
+test('edit, undo and redo restore the heading font size', async ({ app, screen, browser }) => {
   await app.open('/');
-  const text = screen.getByRole('textbox', 'Text');
-  await expect(text).toHaveValue('Make something quiet.');
+  const frame = browser.frameLocator('iframe[title="Page canvas"]');
+  await frame.getByRole('heading', 'Make something quiet.').tap();
 
-  await text.fill('Hello');
-  await expect(text).toHaveValue('Hello');
+  const size = screen.getByRole('textbox', 'Font size');
+  await expect(size).toHaveValue('');
+
+  await size.fill('32');
+  await expect(size).toHaveValue('32');
 
   await screen.getByRole('button', 'Undo').tap();
-  await expect(text).toHaveValue('Make something quiet.');
+  await expect(size).toHaveValue('');
 
   await screen.getByRole('button', 'Redo').tap();
-  await expect(text).toHaveValue('Hello');
+  await expect(size).toHaveValue('32');
 
-  await text.press('Control+z');
-  await expect(text).toHaveValue('Make something quiet.');
-  await text.press('Control+Shift+z');
-  await expect(text).toHaveValue('Hello');
+  await size.press('Control+z');
+  await expect(size).toHaveValue('');
+  await size.press('Control+Shift+z');
+  await expect(size).toHaveValue('32');
 });

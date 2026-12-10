@@ -3,7 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { Canvas } from '../canvas/Canvas';
 import { LayersPanel } from '../layers/LayersPanel';
 import { AiPanel } from '../panels/ai/AiPanel';
-import { DesignPanel } from '../panels/design/DesignPanel';
+import { DesignSlot } from '../panels/design/DesignSlot';
 import { isDocUndoTarget, isRecord, store, useDoc } from '../state';
 import { Tabs } from './Tabs';
 import { TopBar } from './TopBar';
@@ -64,7 +64,7 @@ export function Shell({ error }: { error: string | null }) {
         {error ? <p class="load-error" role="alert">{error}</p> : <Canvas />}
       </main>
       <aside class="panel" aria-label="Inspector">
-        <Tabs panels={{ design: <DesignPanel />, content: <ContentSlot />, ai: <AiPanel /> }} />
+        <Tabs panels={{ design: <DesignSlot />, content: <ContentSlot />, ai: <AiPanel /> }} />
       </aside>
     </div>
   );

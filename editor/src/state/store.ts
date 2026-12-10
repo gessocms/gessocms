@@ -1,6 +1,7 @@
 import { canvasWidth, type DeviceId } from './device';
 import { applyPatch, findNode } from './patch';
 import { invertPatch, pushHistory, type ChangePair } from './history';
+import { canEdit } from './role';
 import type { Node, NodeId, Page, Patch } from './types';
 
 export interface DocState {
@@ -23,7 +24,7 @@ export interface DocStore {
   canRedo(): boolean;
 }
 
-export function createStore(): DocStore {
+export function createStore(guarded = false): DocStore {
   let state: DocState = { page: null, selection: null, device: 'desktop' };
   let undo: ChangePair[] = [];
   let redo: ChangePair[] = [];
@@ -58,6 +59,7 @@ export function createStore(): DocStore {
       set({ ...state, device: id });
     },
     apply(patch) {
+      if (guarded && !canEdit()) return;
       if (!state.page) throw new Error('no page loaded');
       if (patch.length === 0) return;
       const { inverse, next } = invertPatch(state.page.root, patch);
@@ -68,6 +70,7 @@ export function createStore(): DocStore {
       applyTree(next, state.selection);
     },
     undo() {
+      if (guarded && !canEdit()) return;
       const pair = undo.pop();
       if (!pair || !state.page) return;
       try {
@@ -80,6 +83,7 @@ export function createStore(): DocStore {
       }
     },
     redo() {
+      if (guarded && !canEdit()) return;
       const pair = redo.pop();
       if (!pair || !state.page) return;
       try {
@@ -91,9 +95,9 @@ export function createStore(): DocStore {
         listeners.forEach((l) => l());
       }
     },
-    canUndo: () => undo.length > 0,
-    canRedo: () => redo.length > 0,
+    canUndo: () => undo.length > 0 && !(guarded && !canEdit()),
+    canRedo: () => redo.length > 0 && !(guarded && !canEdit()),
   };
 }
 
-export const store = createStore();
+export const store = createStore(true);

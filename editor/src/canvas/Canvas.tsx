@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { store } from '../state';
 import './canvas.css';
-import { FRAME_SRCDOC } from './frame';
 
 export function Canvas() {
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -12,6 +11,7 @@ export function Canvas() {
     let ready = false;
     let lastTree: unknown;
     let lastSel: unknown;
+    let dead = false;
 
     const send = () => {
       if (!ready) return;
@@ -54,9 +54,15 @@ export function Canvas() {
 
     window.addEventListener('message', onMsg);
     iframe.addEventListener('load', onLoad);
-    iframe.srcdoc = FRAME_SRCDOC;
+    const url = './frame.js';
+    const load = (): Promise<{ FRAME_SRCDOC: string }> =>
+      import.meta.env.DEV ? import('./frame') : import(/* @vite-ignore */ url);
+    void load().then((m) => {
+      if (!dead) iframe.srcdoc = m.FRAME_SRCDOC;
+    });
     const unsub = store.subscribe(send);
     return () => {
+      dead = true;
       window.removeEventListener('message', onMsg);
       iframe.removeEventListener('load', onLoad);
       unsub();
