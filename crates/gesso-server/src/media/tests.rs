@@ -1244,6 +1244,26 @@ async fn user_id(env: &Env, name: &str) -> String {
     id
 }
 
+const LOCAL: std::net::IpAddr = std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST);
+
+async fn audit_count(env: &Env, event: &str) -> i64 {
+    let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM audit_log WHERE event = ?")
+        .bind(event)
+        .fetch_one(&env.pool)
+        .await
+        .unwrap();
+    n
+}
+
+async fn wait_for_audit(env: &Env, event: &str, n: i64) {
+    for _ in 0..500 {
+        if audit_count(env, event).await == n {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+}
+
 /// What an upload hands to `commit_upload` after decoding.
 fn decoded(data: &[u8]) -> (handlers::UploadMeta, handlers::Stored) {
     let meta = handlers::UploadMeta {
@@ -1281,6 +1301,8 @@ async fn a_failed_upload_cannot_delete_the_files_of_the_same_bytes_uploaded_by_b
             stored,
             "no-such-user".into(),
             Kind::Png,
+            LOCAL,
+            String::new(),
         ));
         let b = spawn_upload(&env, "b.png", &data);
         let (a, b) = (a.await.unwrap(), b.await.unwrap());
@@ -1333,6 +1355,8 @@ async fn writes_and_deletes_of_one_hash_wait_for_its_lock() {
         stored,
         owner,
         Kind::Png,
+        LOCAL,
+        String::new(),
     ));
     // A different hash is not held up.
     let other = upload(&env, &env.owner, "o.png", &png(40, 40)).await;
@@ -1388,6 +1412,12 @@ async fn a_dropped_request_does_not_cancel_the_write_and_insert() {
     }
     let row = gesso_db::media::get(&pool, &id).await.unwrap();
     assert!(row.is_some(), "the commit still ran to the end");
+    wait_for_audit(&env, "media.upload", 1).await;
+    assert_eq!(
+        audit_count(&env, "media.upload").await,
+        1,
+        "row and audit entry go together"
+    );
     let item = serde_json::json!({
         "src": format!("/media/{id}.png"),
         "variants": row.unwrap().variants.iter()
@@ -1416,4 +1446,56 @@ fn hash_locks_do_not_grow() {
         drop(held);
         assert_eq!(locks.len(), 0);
     });
+}
+
+#[tokio::test]
+async fn a_dropped_delete_request_still_finishes_and_is_audited() {
+    let env = env().await;
+    let first = upload(&env, &env.owner, "a.png", &png(1000, 32)).await;
+    assert_eq!(first.status, StatusCode::CREATED);
+    let id = first.json()["id"].as_str().unwrap().to_owned();
+    assert_eq!(audit_count(&env, "media.delete").await, 0);
+
+    // Park the delete behind the hash lock, then drop the request.
+    let guard = env.media.locks.lock(&id).await;
+    let app = env.app.clone();
+    let (cookie, path) = (env.owner.clone(), format!("/api/editor/media/{id}"));
+    let del = tokio::spawn(async move { send(&app, delete(&path, &cookie)).await });
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    del.abort();
+    let _ = del.await;
+    drop(guard);
+
+    wait_for_audit(&env, "media.delete", 1).await;
+    assert_eq!(audit_count(&env, "media.delete").await, 1);
+    assert_eq!(media_rows(&env).await, 0);
+    assert!(files_under(&env.dir.path().join("media")).is_empty());
+}
+
+#[tokio::test]
+async fn an_unreadable_database_keeps_the_files_of_a_failed_commit() {
+    let env = env().await;
+    let data = png(1000, 33);
+    let first = upload(&env, &env.owner, "a.png", &data).await;
+    assert_eq!(first.status, StatusCode::CREATED);
+    let before = files_under(&env.dir.path().join("media")).len();
+    assert!(before > 1);
+
+    // The database goes away: the insert fails and so does the has-a-row
+    // lookup. We cannot tell, so the files must stay.
+    let owner = user_id(&env, "olive").await;
+    env.pool.close().await;
+    let (meta, stored) = decoded(&data);
+    let r = super::handlers::commit_upload(
+        env.state.clone(),
+        meta,
+        stored,
+        owner,
+        Kind::Png,
+        LOCAL,
+        String::new(),
+    )
+    .await;
+    assert!(r.is_err());
+    assert_eq!(files_under(&env.dir.path().join("media")).len(), before);
 }

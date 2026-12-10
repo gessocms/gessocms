@@ -320,17 +320,26 @@ pub(super) async fn commit_upload(
     stored: Stored,
     user_id: String,
     kind: Kind,
+    ip: IpAddr,
+    detail: String,
 ) -> Result<(Row, bool), ApiError> {
     let media = &state.media;
     let _lock = media.locks.lock(&up.hash).await;
     match persist(&state, &up, &stored, &user_id, kind).await {
-        Ok(done) => Ok(done),
+        Ok((row, created)) => {
+            // Row and audit entry go together, even if the client is gone.
+            if created {
+                audit(&state, "media.upload", &user_id, &row.id, ip, &detail).await;
+            }
+            Ok((row, created))
+        }
         Err(e) => {
-            let has_row = gesso_db::media::get(&state.pool, &up.hash)
-                .await
-                .ok()
-                .flatten()
-                .is_some();
+            // When the lookup itself fails we cannot tell, so keep the files:
+            // a leftover file is harmless, a row without files is a broken image.
+            let has_row = match gesso_db::media::get(&state.pool, &up.hash).await {
+                Ok(row) => row.is_some(),
+                Err(_) => true,
+            };
             if !has_row {
                 let widths: Vec<u32> = stored.variants.iter().map(|v| v.0).collect();
                 store::remove_all(&media.dir, &up.hash, kind, &widths).await;
@@ -446,11 +455,10 @@ async fn upload(
         stored,
         user.user_id.clone(),
         kind,
+        ip,
+        detail,
     ));
     let (row, created) = task.await.map_err(|_| ApiError::internal())??;
-    if created {
-        audit(&state, "media.upload", &user.user_id, &row.id, ip, &detail).await;
-    }
     let status = if created {
         StatusCode::CREATED
     } else {
@@ -624,6 +632,7 @@ async fn remove(
     // request cannot cancel half way.
     let task = {
         let state = state.clone();
+        let user_id = user.user_id.clone();
         tokio::spawn(async move {
             let _lock = state.media.locks.lock(&id).await;
             let row = gesso_db::media::delete(&state.pool, &id)
@@ -637,19 +646,19 @@ async fn remove(
                     .collect();
                 store::remove_all(&state.media.dir, &row.id, kind, &widths).await;
             }
+            audit(
+                &state,
+                "media.delete",
+                &user_id,
+                &row.id,
+                ip,
+                &row.original_name,
+            )
+            .await;
             Ok::<_, ApiError>(row)
         })
     };
-    let row = task.await.map_err(|_| ApiError::internal())??;
-    audit(
-        &state,
-        "media.delete",
-        &user.user_id,
-        &row.id,
-        ip,
-        &row.original_name,
-    )
-    .await;
+    task.await.map_err(|_| ApiError::internal())??;
     Ok(StatusCode::NO_CONTENT)
 }
 
