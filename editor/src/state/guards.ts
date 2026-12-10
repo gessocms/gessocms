@@ -1,5 +1,8 @@
 import type { Node } from './types';
 
+/** Same cap as `set_content` / `validateNode` so a loaded page cannot carry unbounded text. */
+export const MAX_STRING_LEN = 32 * 1024;
+
 export function isRecord(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === 'object' && !Array.isArray(v);
 }
@@ -67,8 +70,10 @@ export function hasValidProps(v: unknown): v is Node {
 export function isNode(v: unknown): v is Node {
   return (
     isRecord(v) &&
-    Object.keys(v).every((k) => ['id', 'kind', 'props', 'children'].includes(k)) &&
+    Object.keys(v).every((k) => ['id', 'kind', 'props', 'content', 'children'].includes(k)) &&
     typeof v.id === 'string' &&
+    (v.content === undefined ||
+      (typeof v.content === 'string' && v.content.length <= MAX_STRING_LEN)) &&
     Array.isArray(v.children) &&
     v.children.every(isNode) &&
     hasValidProps(v)

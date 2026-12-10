@@ -4,6 +4,7 @@ interface NodeBase<K extends string, P> {
   id: NodeId;
   kind: K;
   props: P;
+  content?: string;
   children: Node[];
 }
 
@@ -32,7 +33,9 @@ export type Op =
   | { op: 'insert'; parent: NodeId; index: number; node: Node }
   | { op: 'remove'; id: NodeId }
   | { op: 'move'; id: NodeId; parent: NodeId; index: number }
-  | SetOp;
+  | SetOp
+  | { op: 'unset'; id: NodeId; prop: string }
+  | { op: 'set_content'; id: NodeId; content: string | null };
 
 export interface Page {
   id: string;

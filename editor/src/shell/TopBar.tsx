@@ -2,10 +2,41 @@ import { DEVICES, store, useDoc } from '../state';
 
 export function TopBar({ pageName }: { pageName: string }) {
   const device = useDoc((s) => s.device);
+  useDoc((s) => s.page);
+  const canUndo = store.canUndo();
+  const canRedo = store.canRedo();
   return (
     <header class="topbar">
       <span class="wordmark" aria-label="gesso">gesso<i /></span>
       <span class="page-name">{pageName}</span>
+      <div class="history" role="group" aria-label="History">
+        <button
+          type="button"
+          class="icon-btn"
+          aria-label="Undo"
+          title="Undo"
+          disabled={!canUndo}
+          onClick={() => store.undo()}
+        >
+          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true">
+            <path d="M4 7H12.5A2.5 2.5 0 0 1 15 9.5V11" />
+            <path d="M6.5 4.5 4 7l2.5 2.5" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          class="icon-btn"
+          aria-label="Redo"
+          title="Redo"
+          disabled={!canRedo}
+          onClick={() => store.redo()}
+        >
+          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true">
+            <path d="M12 7H3.5A2.5 2.5 0 0 0 1 9.5V11" />
+            <path d="M9.5 4.5 12 7 9.5 9.5" />
+          </svg>
+        </button>
+      </div>
       <div class="devices" role="group" aria-label="Canvas width">
         {DEVICES.map((d) => (
           <button
