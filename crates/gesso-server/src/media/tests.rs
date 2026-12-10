@@ -1362,7 +1362,10 @@ async fn writes_and_deletes_of_one_hash_wait_for_its_lock() {
     let other = upload(&env, &env.owner, "o.png", &png(40, 40)).await;
     assert_eq!(other.status, StatusCode::CREATED);
 
-    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+    wait_for("the commit to wait for the hash lock", || {
+        env.media.locks.waiters(&id) == 1
+    })
+    .await;
     assert!(!commit.is_finished(), "must wait for the hash lock");
     assert_eq!(media_rows(&env).await, 1, "only the other hash is stored");
 
@@ -1376,7 +1379,10 @@ async fn writes_and_deletes_of_one_hash_wait_for_its_lock() {
     let app = env.app.clone();
     let (cookie, path) = (env.owner.clone(), format!("/api/editor/media/{id}"));
     let del = tokio::spawn(async move { send(&app, delete(&path, &cookie)).await });
-    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+    wait_for("the delete to wait for the hash lock", || {
+        env.media.locks.waiters(&id) == 1
+    })
+    .await;
     assert!(!del.is_finished(), "delete must wait for the hash lock");
     assert_eq!(media_rows(&env).await, 2);
     drop(guard);
@@ -1398,7 +1404,7 @@ async fn a_dropped_request_does_not_cancel_the_write_and_insert() {
     env.media.gate.open();
     // Wait until the commit task is parked on the lock.
     wait_for("the commit to wait for the hash lock", || {
-        env.media.locks.has_waiter(&id)
+        env.media.locks.waiters(&id) == 1
     })
     .await;
 
@@ -1466,7 +1472,7 @@ async fn a_dropped_delete_request_still_finishes_and_is_audited() {
     let (cookie, path) = (env.owner.clone(), format!("/api/editor/media/{id}"));
     let del = tokio::spawn(async move { send(&app, delete(&path, &cookie)).await });
     wait_for("the delete to wait for the hash lock", || {
-        env.media.locks.has_waiter(&id)
+        env.media.locks.waiters(&id) == 1
     })
     .await;
     del.abort();
