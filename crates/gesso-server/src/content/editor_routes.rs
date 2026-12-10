@@ -327,6 +327,7 @@ fn item_node(item: &Item) -> gesso_core::changes::Node {
             .iter()
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect(),
+        style: std::collections::BTreeMap::new(),
         content: None,
         children: vec![],
     }
@@ -335,7 +336,11 @@ fn item_node(item: &Item) -> gesso_core::changes::Node {
 fn apply_item_patch(item: &mut Item, patch: &[Op]) -> Res<()> {
     let mut node = item_node(item);
     apply_mut(&mut node, patch).map_err(|_| ApiError::unprocessable("invalid patch"))?;
-    if node.id != item.id || node.kind != "item" || !node.children.is_empty() {
+    if node.id != item.id
+        || node.kind != "item"
+        || !node.children.is_empty()
+        || !node.style.is_empty()
+    {
         return Err(ApiError::unprocessable("invalid patch").into());
     }
     item.data = node.props.into_iter().collect();
@@ -919,6 +924,44 @@ mod tests {
             ed.get(&format!("/api/editor/items/{id}")).await.status,
             StatusCode::NOT_FOUND
         );
+    }
+
+    #[tokio::test]
+    async fn item_patch_body_html_field_is_ok() {
+        let env = env().await;
+        let ed = env.authed(Role::Editor).await;
+        gesso_db::collections::create_field(
+            &env.pool,
+            Field {
+                id: new_id(),
+                collection_id: env.collection_id.clone(),
+                name: "Body".into(),
+                key: "body_html".into(),
+                field_type: FieldType::RichText,
+                required: false,
+                position: 1,
+            },
+        )
+        .await
+        .unwrap();
+        let created = ed
+            .post(
+                &format!("/api/editor/collections/{}/items", env.collection_id),
+                json!({ "slug": "hello", "data": { "title": "Hello", "body_html": "" } }),
+            )
+            .await;
+        assert_eq!(created.status, StatusCode::CREATED);
+        let id = created.body["id"].as_str().unwrap().to_owned();
+        let patched = ed
+            .patch(
+                &format!("/api/editor/items/{id}"),
+                json!({
+                    "patch": [{ "op": "set", "id": id, "prop": "body_html", "value": "<p>Hi</p>" }]
+                }),
+            )
+            .await;
+        assert_eq!(patched.status, StatusCode::OK);
+        assert_eq!(patched.body["data"]["body_html"], "<p>Hi</p>");
     }
 
     #[tokio::test]

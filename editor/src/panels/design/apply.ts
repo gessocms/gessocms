@@ -6,8 +6,8 @@ function current(id: NodeId, prop: string): unknown {
   const page = store.getState().page;
   if (!page) return undefined;
   const node = findNode(page.root, id);
-  if (!node) return undefined;
-  return Object.hasOwn(node.props, prop) ? Reflect.get(node.props, prop) : undefined;
+  if (!node || !node.style) return undefined;
+  return Object.hasOwn(node.style, prop) ? Reflect.get(node.style, prop) : undefined;
 }
 
 /** One undoable patch: set a CSS property, or unset it when `value` is empty. */
@@ -17,11 +17,11 @@ export function applyStyle(id: NodeId, prop: StyleName, value: string): void {
   const prev = current(id, prop);
   if (!next) {
     if (prev === undefined) return;
-    store.apply([{ op: 'unset', id, prop }]);
+    store.apply([{ op: 'unset_style', id, prop }]);
     return;
   }
   if (!isCssValue(next) || prev === next) return;
-  store.apply([{ op: 'set', id, prop, value: next }]);
+  store.apply([{ op: 'set_style', id, prop, value: next }]);
 }
 
 /** Several style writes as a single undoable patch (linked padding/margin). */
@@ -32,11 +32,11 @@ export function applyStyles(id: NodeId, writes: readonly { prop: StyleName; valu
     const next = w.value.trim();
     const prev = current(id, w.prop);
     if (!next) {
-      if (prev !== undefined) ops.push({ op: 'unset', id, prop: w.prop });
+      if (prev !== undefined) ops.push({ op: 'unset_style', id, prop: w.prop });
       continue;
     }
     if (!isCssValue(next) || prev === next) continue;
-    ops.push({ op: 'set', id, prop: w.prop, value: next });
+    ops.push({ op: 'set_style', id, prop: w.prop, value: next });
   }
   if (ops.length) store.apply(ops);
 }

@@ -25,6 +25,7 @@ export function bootCanvas(
     id: string;
     kind: string;
     props: Record<string, unknown>;
+    style: Record<string, unknown>;
     children: CanvasNode[];
   };
 
@@ -36,6 +37,11 @@ export function bootCanvas(
     const n = raw as { id?: unknown; kind?: unknown; props?: unknown; children?: unknown };
     if (typeof n.id !== 'string' || !n.id || typeof n.kind !== 'string') return null;
     const props = n.props && typeof n.props === 'object' && !Array.isArray(n.props) ? (n.props as Record<string, unknown>) : {};
+    const rawStyle = 'style' in n ? n.style : undefined;
+    const style =
+      rawStyle && typeof rawStyle === 'object' && !Array.isArray(rawStyle)
+        ? Object.fromEntries(Object.entries(rawStyle))
+        : {};
     const children: CanvasNode[] = [];
     if (Array.isArray(n.children)) {
       for (const c of n.children) {
@@ -43,7 +49,7 @@ export function bootCanvas(
         if (node) children.push(node);
       }
     }
-    return { id: n.id, kind: n.kind, props, children };
+    return { id: n.id, kind: n.kind, props, style, children };
   }
 
   function headingTag(level: unknown): string {
@@ -75,13 +81,13 @@ export function bootCanvas(
     }
   }
 
-  function applyStyle(el: HTMLElement, props: Record<string, unknown>): void {
+  function applyStyle(el: HTMLElement, node: CanvasNode): void {
     el.style.cssText = '';
-    const padding = num(props.padding);
+    const padding = num(node.props.padding);
     if (padding !== null && padding >= 0 && padding <= 256) el.style.padding = padding + 'px';
-    const gap = num(props.gap);
+    const gap = num(node.props.gap);
     if (gap !== null && gap >= 0 && gap <= 128) el.style.gap = gap + 'px';
-    for (const [k, v] of Object.entries(props)) {
+    for (const [k, v] of Object.entries(node.style)) {
       if (cssOk(k, v)) el.style.setProperty(`${k}`, `${v}`);
     }
   }
@@ -90,7 +96,7 @@ export function bootCanvas(
     const props = node.props;
     el.setAttribute('data-node-id', node.id);
     if (node.kind === 'button') el.setAttribute('data-kind', 'button');
-    applyStyle(el, props);
+    applyStyle(el, node);
     switch (node.kind) {
       case 'heading':
       case 'text':

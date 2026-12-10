@@ -12,7 +12,12 @@
     "BackGround-IMAGE",
     "background_image",
     "FONT_SIZE",
-    "BACKGROUND_IMAGE"
+    "BACKGROUND_IMAGE",
+    "mask-image",
+    "list-style-image",
+    "content",
+    "background--image",
+    "-webkit-mask-image"
   ],
   "reject": [
     "url(https://evil.test/x.png)",

@@ -71,6 +71,20 @@ function invertOp(root: Node, op: Op): Op {
       if (prev === undefined) return op;
       return { op: 'set', id: op.id, prop: op.prop, value: prev } as Op;
     }
+    case 'set_style': {
+      const node = findNode(root, op.id);
+      if (!node) throw new Error(`node ${op.id} not found`);
+      const prev = node.style ? Reflect.get(node.style, op.prop) : undefined;
+      if (typeof prev !== 'string') return { op: 'unset_style', id: op.id, prop: op.prop };
+      return { op: 'set_style', id: op.id, prop: op.prop, value: prev };
+    }
+    case 'unset_style': {
+      const node = findNode(root, op.id);
+      if (!node) throw new Error(`node ${op.id} not found`);
+      const prev = node.style ? Reflect.get(node.style, op.prop) : undefined;
+      if (typeof prev !== 'string') return op;
+      return { op: 'set_style', id: op.id, prop: op.prop, value: prev };
+    }
     case 'set_content': {
       const node = findNode(root, op.id);
       if (!node) throw new Error(`node ${op.id} not found`);

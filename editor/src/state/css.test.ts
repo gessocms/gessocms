@@ -37,7 +37,7 @@ describe('shared CSS payload list', () => {
         expect(cssOk(key, raw), `${key}=${raw}`).toBe(false);
       }
       expect(() =>
-        applyPatch(fixturePage.root, [{ op: 'set', id: 'hero-title', prop: 'color', value: raw }]),
+        applyPatch(fixturePage.root, [{ op: 'set_style', id: 'hero-title', prop: 'color', value: raw }]),
       ).toThrow();
     }
   });
@@ -63,8 +63,9 @@ describe('shared CSS payload list', () => {
       expect(cssOk(prop, value), `${prop}=${value}`).toBe(true);
       const s = createStore();
       s.load(structuredClone(fixturePage));
-      s.apply([{ op: 'set', id: 'hero-title', prop, value }]);
-      expect(Reflect.get(findNode(s.getState().page!.root, 'hero-title')!.props, prop)).toBe(value);
+      s.apply([{ op: 'set_style', id: 'hero-title', prop, value }]);
+      const style = findNode(s.getState().page!.root, 'hero-title')!.style;
+      expect(style && Reflect.get(style, prop)).toBe(value);
     }
   });
 

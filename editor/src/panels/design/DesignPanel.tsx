@@ -93,7 +93,7 @@ function marProp(side: Side): StyleName {
 }
 
 function linkedDefault(node: Node, kind: 'padding' | 'margin'): boolean {
-  const s = readSides(node.props, kind);
+  const s = readSides(node.style ?? {}, kind);
   return !(s.top || s.right || s.bottom || s.left) || sidesEqual(s);
 }
 
@@ -115,7 +115,7 @@ export function DesignPanel() {
   if (!node) return <p class="d-empty">Select a layer</p>;
 
   const id = node.id;
-  const p = node.props;
+  const p = node.style ?? {};
   const pad = readSides(p, 'padding');
   const mar = readSides(p, 'margin');
   const shadow = parseShadow(readProp(p, 'box-shadow')) ?? {

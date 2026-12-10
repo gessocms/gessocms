@@ -105,13 +105,12 @@ describe('style patches', () => {
   it('sets font-size on a heading as one undoable patch', () => {
     const s = createStore();
     s.load(structuredClone(fixturePage));
-    s.apply([{ op: 'set', id: 'hero-title', prop: 'font-size', value: '32px' }]);
-    expect(findNode(s.getState().page!.root, 'hero-title')?.props).toMatchObject({
-      text: 'Make something quiet.',
+    s.apply([{ op: 'set_style', id: 'hero-title', prop: 'font-size', value: '32px' }]);
+    expect(findNode(s.getState().page!.root, 'hero-title')?.style).toMatchObject({
       'font-size': '32px',
     });
     s.undo();
-    expect(findNode(s.getState().page!.root, 'hero-title')?.props).not.toMatchObject({
+    expect(findNode(s.getState().page!.root, 'hero-title')?.style).not.toMatchObject({
       'font-size': '32px',
     });
   });
@@ -119,7 +118,7 @@ describe('style patches', () => {
   it('rejects a style value that injects url()', () => {
     expect(() =>
       applyPatch(fixturePage.root, [
-        { op: 'set', id: 'hero-title', prop: 'background-color', value: 'url(https://evil)' },
+        { op: 'set_style', id: 'hero-title', prop: 'background-color', value: 'url(https://evil)' },
       ]),
     ).toThrow();
   });
@@ -129,12 +128,12 @@ describe('style patches', () => {
     s.load(structuredClone(fixturePage));
     s.apply([
       { op: 'unset', id: 'hero', prop: 'padding' },
-      { op: 'set', id: 'hero', prop: 'padding-top', value: '64px' },
-      { op: 'set', id: 'hero', prop: 'padding-right', value: '64px' },
-      { op: 'set', id: 'hero', prop: 'padding-bottom', value: '64px' },
-      { op: 'set', id: 'hero', prop: 'padding-left', value: '64px' },
+      { op: 'set_style', id: 'hero', prop: 'padding-top', value: '64px' },
+      { op: 'set_style', id: 'hero', prop: 'padding-right', value: '64px' },
+      { op: 'set_style', id: 'hero', prop: 'padding-bottom', value: '64px' },
+      { op: 'set_style', id: 'hero', prop: 'padding-left', value: '64px' },
     ]);
-    expect(findNode(s.getState().page!.root, 'hero')?.props).toMatchObject({
+    expect(findNode(s.getState().page!.root, 'hero')?.style).toMatchObject({
       'padding-top': '64px',
       'padding-right': '64px',
     });

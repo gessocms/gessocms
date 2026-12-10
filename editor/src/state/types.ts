@@ -1,29 +1,6 @@
 export type NodeId = string;
 
-interface NodeBase<K extends string, P> {
-  id: NodeId;
-  kind: K;
-  props: P;
-  content?: string;
-  children: Node[];
-}
-
-type Len = number | string;
-
-export type Node =
-  | NodeBase<'page', {}>
-  | NodeBase<'section', { padding?: Len }>
-  | NodeBase<'container', { padding?: Len; gap?: Len }>
-  | NodeBase<'heading', { text: string; level: 1 | 2 | 3 }>
-  | NodeBase<'text', { text: string }>
-  | NodeBase<'image', { src?: string; alt?: string }>
-  | NodeBase<'button', { label: string; href: string }>
-  | NodeBase<'link', { href?: string; text?: string }>
-  | NodeBase<'collection-list', {}>;
-
-export type Patch = Op[];
-
-/** CSS properties the Design tab writes. Each is one undoable `set`/`unset`. */
+/** CSS properties the Design tab writes. Each is one undoable `set_style`/`unset_style`. */
 export type StyleName =
   | 'display'
   | 'flex-direction'
@@ -64,6 +41,30 @@ export type StyleName =
   | 'box-shadow'
   | 'opacity';
 
+interface NodeBase<K extends string, P> {
+  id: NodeId;
+  kind: K;
+  props: P;
+  style?: { [K in StyleName]?: string };
+  content?: string;
+  children: Node[];
+}
+
+type Len = number | string;
+
+export type Node =
+  | NodeBase<'page', {}>
+  | NodeBase<'section', { padding?: Len }>
+  | NodeBase<'container', { padding?: Len; gap?: Len }>
+  | NodeBase<'heading', { text: string; level: 1 | 2 | 3 }>
+  | NodeBase<'text', { text: string }>
+  | NodeBase<'image', { src?: string; alt?: string }>
+  | NodeBase<'button', { label: string; href: string }>
+  | NodeBase<'link', { href?: string; text?: string }>
+  | NodeBase<'collection-list', {}>;
+
+export type Patch = Op[];
+
 type PropsOf<K extends Node['kind']> = Extract<Node, { kind: K }>['props'];
 
 type SetOp = {
@@ -77,8 +78,9 @@ export type Op =
   | { op: 'remove'; id: NodeId }
   | { op: 'move'; id: NodeId; parent: NodeId; index: number }
   | SetOp
-  | { op: 'set'; id: NodeId; prop: StyleName; value: string }
   | { op: 'unset'; id: NodeId; prop: string }
+  | { op: 'set_style'; id: NodeId; prop: StyleName; value: string }
+  | { op: 'unset_style'; id: NodeId; prop: StyleName }
   | { op: 'set_content'; id: NodeId; content: string | null };
 
 export interface Page {

@@ -49,7 +49,13 @@ function isOptLen(v: unknown): boolean {
 }
 
 function extraOk(allowed: readonly string[], props: Record<string, unknown>): boolean {
-  return Object.keys(props).every((k) => allowed.includes(k) || cssOk(k, props[k]));
+  return Object.keys(props).every((k) => allowed.includes(k));
+}
+
+function styleOk(v: unknown): boolean {
+  if (v === undefined) return true;
+  if (!isRecord(v)) return false;
+  return Object.entries(v).every(([k, x]) => cssOk(k, x));
 }
 
 function isNodeKind(k: string): k is Node['kind'] {
@@ -74,7 +80,7 @@ export function hasValidProps(v: unknown): v is Node {
   const props = v.props;
   const kind = v.kind;
   if (typeof kind !== 'string' || !isNodeKind(kind) || !isRecord(props)) return false;
-  if (!extraOk(PROP_KEYS[kind], props)) return false;
+  if (!extraOk(PROP_KEYS[kind], props) || !styleOk(v.style)) return false;
   switch (kind) {
     case 'page':
       return true;
@@ -102,7 +108,7 @@ export function hasValidProps(v: unknown): v is Node {
 export function isNode(v: unknown): v is Node {
   return (
     isRecord(v) &&
-    Object.keys(v).every((k) => ['id', 'kind', 'props', 'content', 'children'].includes(k)) &&
+    Object.keys(v).every((k) => ['id', 'kind', 'props', 'style', 'content', 'children'].includes(k)) &&
     typeof v.id === 'string' &&
     (v.content === undefined ||
       (typeof v.content === 'string' && v.content.length <= MAX_STRING_LEN)) &&
