@@ -1,13 +1,37 @@
 import { kindLabel } from '../canvas/kinds';
 import type { Node } from '../state';
 
+function ownString(props: object, key: string): string | undefined {
+  const v: unknown = Object.getOwnPropertyDescriptor(props, key)?.value;
+  return typeof v === 'string' ? v : undefined;
+}
+
+function clip(v: string | undefined): string {
+  const t = v?.trim();
+  return t ? t.slice(0, 80) : '';
+}
+
 export function extraText(node: Node): string {
-  const p = node.props;
-  for (const key of ['text', 'label', 'alt'] as const) {
-    const v: unknown = Object.getOwnPropertyDescriptor(p, key)?.value;
-    if (typeof v === 'string' && v.trim()) return v.trim().slice(0, 80);
+  switch (node.kind) {
+    case 'heading':
+    case 'text':
+    case 'link':
+      return clip(ownString(node.props, 'text'));
+    case 'button':
+      return clip(ownString(node.props, 'label'));
+    case 'image':
+      return clip(ownString(node.props, 'alt'));
+    case 'page':
+    case 'section':
+    case 'container':
+    case 'collection-list':
+      return '';
+    default: {
+      const unhandled: never = node;
+      void unhandled;
+      return '';
+    }
   }
-  return '';
 }
 
 export function nodeLabel(node: Node): string {

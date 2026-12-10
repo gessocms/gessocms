@@ -4,17 +4,17 @@ export function isRecord(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === 'object' && !Array.isArray(v);
 }
 
-const PROP_KEYS = new Map<unknown, readonly string[]>([
-  ['page', []],
-  ['section', ['padding']],
-  ['container', ['padding', 'gap']],
-  ['heading', ['text', 'level']],
-  ['text', ['text']],
-  ['image', ['src', 'alt']],
-  ['button', ['label', 'href']],
-  ['link', ['href', 'text']],
-  ['collection-list', []],
-]);
+const PROP_KEYS = {
+  page: [],
+  section: ['padding'],
+  container: ['padding', 'gap'],
+  heading: ['text', 'level'],
+  text: ['text'],
+  image: ['src', 'alt'],
+  button: ['label', 'href'],
+  link: ['href', 'text'],
+  'collection-list': [],
+} satisfies Record<Node['kind'], readonly string[]>;
 
 const HREF = /^(https?:\/\/|mailto:|tel:|\/(?![/\\])|#)/i;
 const DATA_IMG = /^data:image\/(?:png|jpe?g|gif|webp);base64,[a-z0-9+/]+=*$/i;
@@ -38,7 +38,7 @@ function isOptStr(v: unknown): boolean {
 export function hasValidProps(v: unknown): v is Node {
   if (!isRecord(v)) return false;
   const props = v.props;
-  const allowed = PROP_KEYS.get(v.kind);
+  const allowed = typeof v.kind === 'string' && Object.hasOwn(PROP_KEYS, v.kind) ? PROP_KEYS[v.kind as Node['kind']] : undefined;
   if (!isRecord(props) || !allowed || !Object.keys(props).every((k) => allowed.includes(k))) return false;
   switch (v.kind) {
     case 'page':
