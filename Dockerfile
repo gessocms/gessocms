@@ -68,6 +68,14 @@ RUN for d in crates/*; do \
       if grep -q '^\[\[bin\]\]' "$d/Cargo.toml"; then \
         printf 'fn main() {}\n' > "$d/src/main.rs"; \
       fi; \
+      if grep -q '^\[\[bench\]\]' "$d/Cargo.toml"; then \
+        mkdir -p "$d/benches"; \
+        grep -A1 '^\[\[bench\]\]' "$d/Cargo.toml" \
+          | sed -n 's/^name = "\(.*\)"/\1/p' \
+          | while read -r n; do \
+              printf 'fn main() {}\n' > "$d/benches/$n.rs"; \
+            done; \
+      fi; \
     done \
     && cargo build --release --locked --target "$(cat /rust-target)" -p gesso-server \
     && rm -rf crates/*/src
