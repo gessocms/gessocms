@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block title %}Not found · {{ config.title }}{% endblock %}
+{% block content %}
+  <h1>Not found</h1>
+  <p>That page is not in these docs. Start from the <a href="{{ get_url(path='/') }}">introduction</a>.</p>
+{% endblock %}

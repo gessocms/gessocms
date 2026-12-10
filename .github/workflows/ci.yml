@@ -46,3 +46,63 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
+
+  docs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: docs-site
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Zola
+        env:
+          ZOLA_VERSION: "0.23.6"
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -sSL "https://github.com/getzola/zola/releases/download/v${ZOLA_VERSION}/zola-v${ZOLA_VERSION}-x86_64-unknown-linux-musl.tar.gz" \
+            | tar -xz -C "$HOME/.local/bin" zola
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: zola --version
+      - run: zola build
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          load: true
+          tags: gesso:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Run image (read-only root, volume for /data)
+        run: |
+          cleanup() {
+            docker logs gesso-ci || true
+            docker rm -f gesso-ci || true
+            docker volume rm gesso-ci-data || true
+          }
+          trap cleanup EXIT
+          docker run -d --name gesso-ci --read-only --cap-drop ALL \
+            --security-opt no-new-privileges \
+            --mount type=volume,src=gesso-ci-data,dst=/data \
+            -p 127.0.0.1:4848:4848 \
+            gesso:ci
+          ok=0
+          for _ in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:4848/healthz | grep -qx ok; then
+              ok=1
+              break
+            fi
+            sleep 1
+          done
+          test "$ok" = 1
+
