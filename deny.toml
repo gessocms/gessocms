@@ -15,12 +15,6 @@ feature-depth = 1
 # is added below with a reason.
 yanked = "deny"
 unmaintained = "all"
-ignore = [
-    # sqlx 0.8 pins libsqlite3-sys ^0.30.1 (bundled SQLite 3.53). The fix is
-    # libsqlite3-sys 0.39+ / a sqlx upgrade; that is a crate change, not CI.
-    # Local WAL page-size mismatch; system SQLite builds are unaffected.
-    { id = "RUSTSEC-2026-0459", reason = "sqlx 0.8 pins libsqlite3-sys 0.30; needs a sqlx upgrade to pick up SQLite 3.54" },
-]
 
 [licenses]
 confidence-threshold = 0.8

@@ -150,7 +150,7 @@ mod tests {
     #[test]
     fn creates_data_dir_and_uploads() {
         let mut raw = [0u8; 8];
-        getrandom::getrandom(&mut raw).unwrap();
+        getrandom::fill(&mut raw).unwrap();
         let dir = std::env::temp_dir().join(format!(
             "gesso-cfg-{}-{:x}",
             std::process::id(),
@@ -169,7 +169,7 @@ mod tests {
     #[tokio::test]
     async fn fresh_start_creates_sqlite_file() {
         let mut raw = [0u8; 8];
-        getrandom::getrandom(&mut raw).unwrap();
+        getrandom::fill(&mut raw).unwrap();
         let dir = std::env::temp_dir().join(format!(
             "gesso-db-{}-{:x}",
             std::process::id(),
