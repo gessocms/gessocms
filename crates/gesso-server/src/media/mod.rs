@@ -22,7 +22,8 @@
 //! together with its CPU permit and upload slot until the blocking job really
 //! ends, even if the request is cancelled. `BYTES_PER_PIXEL` comes from
 //! measuring `raster::process` with a counting allocator (`memtest.rs`):
-//! the worst case is ~232 MB for a 24 MP image (9.7 B/pixel). Peak memory is
+//! the worst case is a 16-bit RGBA PNG at about 13.4 B/pixel, so 16 B/pixel are
+//! reserved (a 24 MP image takes 366 of the 512 MiB). Peak memory is
 //! therefore bounded by the budget plus the file bytes (at most `cpu` x
 //! `max_bytes`) that jobs hold while waiting for it, not by a job count.
 
@@ -42,9 +43,64 @@ pub use handlers::{editor_router, public_router};
 
 use crate::config::Config;
 use crate::http::ApiError;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
-use tokio::sync::Semaphore;
+use tokio::sync::{OwnedMutexGuard, Semaphore};
+
+/// One async lock per media hash. An upload's write-and-cleanup and a delete
+/// of the same hash take it, so neither can remove the files of the other.
+/// An entry is removed as soon as its last holder or waiter is done, so the
+/// map only holds hashes that are being worked on right now.
+#[derive(Default)]
+pub(crate) struct HashLocks {
+    map: std::sync::Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+}
+
+pub(crate) struct HashGuard<'a> {
+    locks: &'a HashLocks,
+    key: String,
+    lock: Arc<tokio::sync::Mutex<()>>,
+    held: Option<OwnedMutexGuard<()>>,
+}
+
+impl HashLocks {
+    fn entries(&self) -> std::sync::MutexGuard<'_, HashMap<String, Arc<tokio::sync::Mutex<()>>>> {
+        self.map.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Wait for and take the lock for `hash`.
+    pub(crate) async fn lock(&self, hash: &str) -> HashGuard<'_> {
+        let lock = self.entries().entry(hash.to_owned()).or_default().clone();
+        // Built before waiting, so a cancelled wait still cleans up.
+        let mut guard = HashGuard {
+            locks: self,
+            key: hash.to_owned(),
+            lock,
+            held: None,
+        };
+        guard.held = Some(guard.lock.clone().lock_owned().await);
+        guard
+    }
+
+    /// Hashes currently locked or waited on.
+    #[cfg(test)]
+    pub(crate) fn len(&self) -> usize {
+        self.entries().len()
+    }
+}
+
+impl Drop for HashGuard<'_> {
+    fn drop(&mut self) {
+        self.held = None; // unlock first
+        let mut map = self.locks.entries();
+        // Every clone comes out of the map under its mutex: the map's own
+        // copy plus ours means nobody else holds or waits on this hash.
+        if Arc::strong_count(&self.lock) == 2 {
+            map.remove(&self.key);
+        }
+    }
+}
 
 /// Widths of the generated variants. Never upscaled.
 pub const VARIANT_WIDTHS: [u32; 3] = [480, 960, 1600];
@@ -97,6 +153,8 @@ pub struct Media {
     pub(crate) memory: Arc<Semaphore>,
     /// Size of `memory`, to refuse images that could never fit.
     pub(crate) memory_total: u32,
+    /// Per-hash locks around writing, cleaning up and deleting files.
+    pub(crate) locks: HashLocks,
     /// Test hook: lets a test hold decode jobs open.
     #[cfg(test)]
     pub(crate) gate: Arc<memtest::Gate>,
@@ -118,6 +176,7 @@ impl Media {
             uploads: Arc::new(Semaphore::new(config.media_max_uploads.max(1))),
             memory: Arc::new(Semaphore::new(memory_total as usize)),
             memory_total,
+            locks: HashLocks::default(),
             #[cfg(test)]
             gate: Arc::default(),
             spool_dir: config.uploads_dir(),
@@ -126,9 +185,9 @@ impl Media {
 }
 
 /// Peak decode memory per pixel, in bytes, measured on `raster::process`
-/// (see `memtest.rs` and the table in the PR): the worst case measured is
-/// below this, with margin for allocator overhead.
-pub(crate) const BYTES_PER_PIXEL: u64 = 12;
+/// (see `memtest.rs` and the table in the PR). The worst case measured is a
+/// 16-bit RGBA PNG; this is above it, with margin for allocator overhead.
+pub(crate) const BYTES_PER_PIXEL: u64 = 16;
 
 /// Memory-budget permits (MiB) a decode holding `pixels` pixels takes.
 pub(crate) fn pixel_cost(pixels: u64) -> u32 {

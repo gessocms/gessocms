@@ -1,6 +1,7 @@
 //! End-to-end tests through the real router: roles, CSRF, limits, storage,
 //! serving headers, dedupe and delete.
 
+use super::handlers;
 use super::raster::testkit::{encode_as, gradient, png_claiming};
 use super::sniff::Kind;
 use crate::config::{test_config, Config};
@@ -15,6 +16,7 @@ const CSRF: &str = "abababababababababababababababababababababababababababababab
 
 struct Env {
     app: Router,
+    state: crate::http::AppState,
     media: std::sync::Arc<super::Media>,
     pool: sqlx::SqlitePool,
     dir: tempfile::TempDir,
@@ -46,9 +48,10 @@ async fn env_custom(tweak: impl FnOnce(&mut Config), media: impl FnOnce(&mut sup
     media(&mut m);
     state.media = std::sync::Arc::new(m);
     let media = state.media.clone();
-    let app = crate::http::app_for_test(state);
+    let app = crate::http::app_for_test(state.clone());
     Env {
         app,
+        state,
         media,
         pool,
         dir,
@@ -1064,7 +1067,7 @@ async fn an_image_larger_than_the_whole_memory_budget_is_refused() {
 #[test]
 fn pixel_cost_scales_with_pixels_and_is_clamped() {
     assert_eq!(super::pixel_cost(1), 1);
-    assert_eq!(super::pixel_cost(1_000_000), 12);
+    assert_eq!(super::pixel_cost(1_000_000), 16);
     assert!(super::pixel_cost(24_000_000) > super::pixel_cost(16_000_000));
     assert_eq!(super::pixel_cost(u64::MAX), u32::MAX);
 }
@@ -1220,4 +1223,197 @@ async fn failed_insert_leaves_no_orphan_files() {
     assert_eq!(media_rows(&env).await, 0);
     let left = files_under(&env.dir.path().join("media"));
     assert!(left.is_empty(), "orphans: {left:?}");
+}
+
+// ------------------------------------------------- same-bytes races
+
+fn sha_hex(data: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(data)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+async fn user_id(env: &Env, name: &str) -> String {
+    let (id,): (String,) = sqlx::query_as("SELECT id FROM users WHERE name = ?")
+        .bind(name)
+        .fetch_one(&env.pool)
+        .await
+        .unwrap();
+    id
+}
+
+/// What an upload hands to `commit_upload` after decoding.
+fn decoded(data: &[u8]) -> (handlers::UploadMeta, handlers::Stored) {
+    let meta = handlers::UploadMeta {
+        hash: sha_hex(data),
+        name: "x.png".into(),
+        alt: String::new(),
+    };
+    let stored = handlers::transform(Kind::Png, data, &super::raster::testkit::limits()).unwrap();
+    (meta, stored)
+}
+
+/// Every file the row points at is on disk and served.
+async fn assert_served(env: &Env, item: &Value) {
+    let mut srcs = vec![item["src"].as_str().unwrap().to_owned()];
+    for v in item["variants"].as_array().unwrap() {
+        srcs.push(v["src"].as_str().unwrap().to_owned());
+    }
+    for src in srcs {
+        let r = send(&env.app, get(&src, None)).await;
+        assert_eq!(r.status, StatusCode::OK, "{src} must still be served");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_failed_upload_cannot_delete_the_files_of_the_same_bytes_uploaded_by_b() {
+    for round in 0..15u32 {
+        let env = env().await;
+        let data = png(1000, 20 + round);
+        // A writes its files, then its insert fails (no such user), then it
+        // looks for a row and cleans up. B is a normal upload of the same bytes.
+        let (meta, stored) = decoded(&data);
+        let a = tokio::spawn(super::handlers::commit_upload(
+            env.state.clone(),
+            meta,
+            stored,
+            "no-such-user".into(),
+            Kind::Png,
+        ));
+        let b = spawn_upload(&env, "b.png", &data);
+        let (a, b) = (a.await.unwrap(), b.await.unwrap());
+        assert!(a.is_err(), "A must fail");
+        assert_eq!(b.status, StatusCode::CREATED, "round {round}");
+        assert_eq!(media_rows(&env).await, 1);
+        assert_served(&env, &b.json()).await;
+        assert_eq!(env.media.locks.len(), 0, "idle locks are dropped");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn delete_and_upload_of_the_same_bytes_never_leave_a_row_without_files() {
+    for round in 0..15u32 {
+        let env = env().await;
+        let data = png(1000, 20 + round);
+        let first = upload(&env, &env.owner, "a.png", &data).await;
+        assert_eq!(first.status, StatusCode::CREATED);
+        let item = first.json();
+        let id = item["id"].as_str().unwrap().to_owned();
+        let app = env.app.clone();
+        let (cookie, path) = (env.owner.clone(), format!("/api/editor/media/{id}"));
+        let del = tokio::spawn(async move { send(&app, delete(&path, &cookie)).await });
+        let up = spawn_upload(&env, "again.png", &data);
+        let (del, up) = (del.await.unwrap(), up.await.unwrap());
+        assert_eq!(del.status, StatusCode::NO_CONTENT);
+        assert!(up.status == StatusCode::OK || up.status == StatusCode::CREATED);
+        let files = files_under(&env.dir.path().join("media")).len();
+        match media_rows(&env).await {
+            0 => assert_eq!(files, 0, "round {round}: files without a row"),
+            1 => assert_served(&env, &item).await,
+            n => panic!("{n} rows"),
+        }
+        assert_eq!(env.media.locks.len(), 0);
+    }
+}
+
+#[tokio::test]
+async fn writes_and_deletes_of_one_hash_wait_for_its_lock() {
+    let env = env().await;
+    let data = png(1000, 30);
+    let id = sha_hex(&data);
+    let guard = env.media.locks.lock(&id).await;
+
+    let (meta, stored) = decoded(&data);
+    let owner = user_id(&env, "olive").await;
+    let commit = tokio::spawn(super::handlers::commit_upload(
+        env.state.clone(),
+        meta,
+        stored,
+        owner,
+        Kind::Png,
+    ));
+    // A different hash is not held up.
+    let other = upload(&env, &env.owner, "o.png", &png(40, 40)).await;
+    assert_eq!(other.status, StatusCode::CREATED);
+
+    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+    assert!(!commit.is_finished(), "must wait for the hash lock");
+    assert_eq!(media_rows(&env).await, 1, "only the other hash is stored");
+
+    drop(guard);
+    let (row, created) = commit.await.unwrap().unwrap();
+    assert!(created);
+    assert_eq!(row.id, id);
+
+    // The same goes for a delete.
+    let guard = env.media.locks.lock(&id).await;
+    let app = env.app.clone();
+    let (cookie, path) = (env.owner.clone(), format!("/api/editor/media/{id}"));
+    let del = tokio::spawn(async move { send(&app, delete(&path, &cookie)).await });
+    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+    assert!(!del.is_finished(), "delete must wait for the hash lock");
+    assert_eq!(media_rows(&env).await, 2);
+    drop(guard);
+    assert_eq!(del.await.unwrap().status, StatusCode::NO_CONTENT);
+    assert_eq!(media_rows(&env).await, 1);
+    assert_eq!(env.media.locks.len(), 0, "no idle entries remain");
+}
+
+#[tokio::test]
+async fn a_dropped_request_does_not_cancel_the_write_and_insert() {
+    let env = env().await;
+    let data = png(1000, 31);
+    let id = sha_hex(&data);
+    // Hold the lock so the commit step is parked after the decode.
+    let guard = env.media.locks.lock(&id).await;
+    env.media.gate.close();
+    let up = spawn_upload(&env, "a.png", &data);
+    wait_for("the decode to start", || env.media.gate.started() == 1).await;
+    env.media.gate.open();
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+
+    // The client goes away while the commit is pending.
+    up.abort();
+    let _ = up.await;
+    drop(guard);
+
+    let pool = env.pool.clone();
+    for _ in 0..500 {
+        if gesso_db::media::get(&pool, &id).await.unwrap().is_some() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    let row = gesso_db::media::get(&pool, &id).await.unwrap();
+    assert!(row.is_some(), "the commit still ran to the end");
+    let item = serde_json::json!({
+        "src": format!("/media/{id}.png"),
+        "variants": row.unwrap().variants.iter()
+            .map(|v| serde_json::json!({"src": format!("/media/{id}-{}.png", v.width)}))
+            .collect::<Vec<_>>(),
+    });
+    assert_served(&env, &item).await;
+}
+
+#[test]
+fn hash_locks_do_not_grow() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap();
+    rt.block_on(async {
+        let locks = super::HashLocks::default();
+        for i in 0..5000 {
+            let _g = locks.lock(&format!("{i:064}")).await;
+        }
+        assert_eq!(locks.len(), 0);
+        // A cancelled wait cleans up after itself too.
+        let held = locks.lock("k").await;
+        let waiting = tokio::time::timeout(std::time::Duration::from_millis(20), locks.lock("k"));
+        assert!(waiting.await.is_err());
+        drop(held);
+        assert_eq!(locks.len(), 0);
+    });
 }

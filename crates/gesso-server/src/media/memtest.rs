@@ -110,7 +110,7 @@ mod tests {
     use super::super::sniff::Kind;
     use super::super::{pixel_cost, BYTES_PER_PIXEL};
     use image::codecs::gif::{GifEncoder, Repeat};
-    use image::{DynamicImage, Frame};
+    use image::{DynamicImage, Frame, ImageEncoder};
 
     fn gif(frames: usize, w: u32, h: u32) -> Vec<u8> {
         let mut out = Vec::new();
@@ -161,6 +161,39 @@ mod tests {
             ),
         ];
         drop(big);
+        // 16-bit RGBA PNG: the widest pixel the decoder sees.
+        let png16 = {
+            let (w, h) = (6000u32, 4000u32);
+            let mut raw = Vec::with_capacity(w as usize * h as usize * 8);
+            for y in 0..h {
+                for x in 0..w {
+                    for c in 0..4u32 {
+                        // Smooth, so the file fits the upload cap like a real one.
+                        let v = (x * 10 + y * 7 + c * 977) as u16;
+                        raw.extend_from_slice(&v.to_ne_bytes());
+                    }
+                }
+            }
+            let mut out = Vec::new();
+            image::codecs::png::PngEncoder::new(&mut out)
+                .write_image(&raw, w, h, image::ExtendedColorType::Rgba16)
+                .unwrap();
+            out
+        };
+        let rgba = |w, h| {
+            DynamicImage::ImageRgba8(image::RgbaImage::from_fn(w, h, |x, y| {
+                image::Rgba([
+                    (x * 7 % 251) as u8,
+                    (y * 3 % 241) as u8,
+                    ((x ^ y) % 256) as u8,
+                    (x.wrapping_mul(31) ^ y) as u8,
+                ])
+            }))
+        };
+        let webp_rgba = testkit::encode_as(Kind::Webp, &rgba(4000, 4000));
+        let mut cases = cases;
+        cases.push(("PNG 16-bit RGBA 6000x4000", Kind::Png, png16));
+        cases.push(("WebP RGBA 4000x4000", Kind::Webp, webp_rgba));
         println!("BYTES_PER_PIXEL = {BYTES_PER_PIXEL}");
         println!("| case | input KB | measured peak MB | permits (MiB) |");
         for (name, kind, data) in cases {

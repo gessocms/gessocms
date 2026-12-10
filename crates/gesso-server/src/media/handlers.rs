@@ -66,10 +66,10 @@ fn spool_io(e: std::io::Error) -> ApiError {
     ApiError::internal()
 }
 
-struct UploadMeta {
-    hash: String,
-    name: String,
-    alt: String,
+pub(super) struct UploadMeta {
+    pub(super) hash: String,
+    pub(super) name: String,
+    pub(super) alt: String,
 }
 
 struct Upload {
@@ -211,7 +211,7 @@ fn clean_alt(raw: &str) -> Result<String, ApiError> {
     Ok(alt)
 }
 
-struct Stored {
+pub(super) struct Stored {
     mime: &'static str,
     ext: &'static str,
     original: Vec<u8>,
@@ -221,7 +221,11 @@ struct Stored {
 }
 
 /// CPU-heavy part: runs on the blocking pool behind the semaphore.
-fn transform(kind: Kind, data: &[u8], limits: &super::Limits) -> Result<Stored, MediaError> {
+pub(super) fn transform(
+    kind: Kind,
+    data: &[u8],
+    limits: &super::Limits,
+) -> Result<Stored, MediaError> {
     if kind == Kind::Svg {
         let s = svg::sanitize(data)?;
         return Ok(Stored {
@@ -304,6 +308,36 @@ async fn persist(
         },
     )
     .await?)
+}
+
+/// Write the files and the row for one upload, holding the lock of its hash.
+/// If that fails and no row exists, the files are removed. The lock makes the
+/// "is there a row?" check and the removal atomic with respect to another
+/// upload or a delete of the same bytes, so neither can lose its files.
+pub(super) async fn commit_upload(
+    state: AppState,
+    up: UploadMeta,
+    stored: Stored,
+    user_id: String,
+    kind: Kind,
+) -> Result<(Row, bool), ApiError> {
+    let media = &state.media;
+    let _lock = media.locks.lock(&up.hash).await;
+    match persist(&state, &up, &stored, &user_id, kind).await {
+        Ok(done) => Ok(done),
+        Err(e) => {
+            let has_row = gesso_db::media::get(&state.pool, &up.hash)
+                .await
+                .ok()
+                .flatten()
+                .is_some();
+            if !has_row {
+                let widths: Vec<u32> = stored.variants.iter().map(|v| v.0).collect();
+                store::remove_all(&media.dir, &up.hash, kind, &widths).await;
+            }
+            Err(e)
+        }
+    }
 }
 
 async fn upload(
@@ -398,31 +432,23 @@ async fn upload(
     .map_err(|_| ApiError::internal())?;
     let stored = stored?;
 
-    let widths: Vec<u32> = stored.variants.iter().map(|v| v.0).collect();
-    let persisted = persist(&state, &up_meta, &stored, &user.user_id, kind).await;
-    let (row, created) = match persisted {
-        Ok(done) => done,
-        Err(e) => {
-            // Files may be on disk without a row. Remove them unless a row
-            // for this hash exists (a concurrent upload of the same bytes).
-            let has_row = gesso_db::media::get(&state.pool, &up_meta.hash)
-                .await
-                .ok()
-                .flatten()
-                .is_some();
-            if !has_row {
-                store::remove_all(&media.dir, &up_meta.hash, kind, &widths).await;
-            }
-            return Err(e);
-        }
-    };
+    let detail = format!(
+        "{} {}B {} variants",
+        stored.mime,
+        stored.original.len(),
+        stored.variants.len()
+    );
+    // Writing files and the row, and cleaning up after a failure, run as one
+    // task that a dropped request cannot cancel half way.
+    let task = tokio::spawn(commit_upload(
+        state.clone(),
+        up_meta,
+        stored,
+        user.user_id.clone(),
+        kind,
+    ));
+    let (row, created) = task.await.map_err(|_| ApiError::internal())??;
     if created {
-        let detail = format!(
-            "{} {}B {} variants",
-            stored.mime,
-            stored.original.len(),
-            widths.len()
-        );
         audit(&state, "media.upload", &user.user_id, &row.id, ip, &detail).await;
     }
     let status = if created {
@@ -594,17 +620,27 @@ async fn remove(
     if !store::is_hash(&id) {
         return Err(ApiError::not_found());
     }
-    let row = gesso_db::media::delete(&state.pool, &id)
-        .await?
-        .ok_or(ApiError::not_found())?;
-    if let Some(kind) = Kind::from_ext(&row.ext) {
-        let widths: Vec<u32> = row
-            .variants
-            .iter()
-            .filter_map(|v| u32::try_from(v.width).ok())
-            .collect();
-        store::remove_all(&state.media.dir, &row.id, kind, &widths).await;
-    }
+    // Row and files go together, under the hash lock, in a task a dropped
+    // request cannot cancel half way.
+    let task = {
+        let state = state.clone();
+        tokio::spawn(async move {
+            let _lock = state.media.locks.lock(&id).await;
+            let row = gesso_db::media::delete(&state.pool, &id)
+                .await?
+                .ok_or(ApiError::not_found())?;
+            if let Some(kind) = Kind::from_ext(&row.ext) {
+                let widths: Vec<u32> = row
+                    .variants
+                    .iter()
+                    .filter_map(|v| u32::try_from(v.width).ok())
+                    .collect();
+                store::remove_all(&state.media.dir, &row.id, kind, &widths).await;
+            }
+            Ok::<_, ApiError>(row)
+        })
+    };
+    let row = task.await.map_err(|_| ApiError::internal())??;
     audit(
         &state,
         "media.delete",
