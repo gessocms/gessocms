@@ -4,9 +4,9 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 DIST="${ROOT}/editor/dist"
-# ~50 KB gzipped. Raise this on purpose when a feature needs more JS, and say
+# ~15 KB gzipped (the editor is ~8.4 KB today). Raise this on purpose when a feature needs more JS, and say
 # why in the PR; do not let the bundle grow by accident.
-MAX_BYTES="${EDITOR_JS_BUDGET_BYTES:-51200}"
+MAX_BYTES="${EDITOR_JS_BUDGET_BYTES:-15360}"
 
 if [[ ! -d "$DIST" ]]; then
   echo "editor/dist is missing; run 'npm run build' in editor/ first" >&2

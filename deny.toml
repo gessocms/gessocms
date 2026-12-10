@@ -14,7 +14,7 @@ feature-depth = 1
 # the same: they must be upgraded, not ignored, unless a time-boxed exception
 # is added below with a reason.
 yanked = "deny"
-unmaintained = "workspace"
+unmaintained = "all"
 ignore = [
     # sqlx 0.8 pins libsqlite3-sys ^0.30.1 (bundled SQLite 3.53). The fix is
     # libsqlite3-sys 0.39+ / a sqlx upgrade; that is a crate change, not CI.
@@ -61,9 +61,8 @@ multiple-versions = "warn"
 wildcards = "warn"
 allow-wildcard-paths = true
 highlight = "all"
-# Explicit crate bans live here. Vulnerabilities are enforced by [advisories]
-# (RustSec) rather than a hand-maintained list that would go stale.
-deny = []
+# Keep C TLS stacks out of the graph; use rustls or terminate TLS at a proxy.
+deny = [{ crate = "openssl" }, { crate = "openssl-sys" }, { crate = "native-tls" }]
 skip = []
 skip-tree = []
 
