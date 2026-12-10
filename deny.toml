@@ -1,0 +1,74 @@
+# cargo-deny policy for GessoCMS (AGPL-3.0-only).
+# Known-vulnerable and yanked crates fail via [advisories].
+# Licenses must be compatible with AGPL-3.0 distribution.
+
+[graph]
+all-features = false
+no-default-features = false
+
+[output]
+feature-depth = 1
+
+[advisories]
+# RustSec vulnerabilities are denied by default. Yanked crates are treated
+# the same: they must be upgraded, not ignored, unless a time-boxed exception
+# is added below with a reason.
+yanked = "deny"
+unmaintained = "workspace"
+ignore = [
+    # sqlx 0.8 pins libsqlite3-sys ^0.30.1 (bundled SQLite 3.53). The fix is
+    # libsqlite3-sys 0.39+ / a sqlx upgrade; that is a crate change, not CI.
+    # Local WAL page-size mismatch; system SQLite builds are unaffected.
+    { id = "RUSTSEC-2026-0459", reason = "sqlx 0.8 pins libsqlite3-sys 0.30; needs a sqlx upgrade to pick up SQLite 3.54" },
+]
+
+[licenses]
+confidence-threshold = 0.8
+# Unused entries stay allowed so a new crate with a common AGPL-compatible
+# license does not fail CI; GPL-2.0-only and proprietary licenses stay out.
+unused-allowed-license = "allow"
+allow = [
+    "AGPL-3.0-only",
+    "AGPL-3.0-or-later",
+    "GPL-3.0-only",
+    "GPL-3.0-or-later",
+    "LGPL-3.0-only",
+    "LGPL-3.0-or-later",
+    "MIT",
+    "MIT-0",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "0BSD",
+    "Unlicense",
+    "CC0-1.0",
+    "BSL-1.0",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    "OpenSSL",
+]
+
+[bans]
+multiple-versions = "warn"
+# Workspace crates inherit path deps with no version. cargo-deny treats those
+# as wildcards on any crate that has a repository URL (ours do). Deny once
+# crates are published with real versions; until then warn so registry '*'
+# still shows up.
+wildcards = "warn"
+allow-wildcard-paths = true
+highlight = "all"
+# Explicit crate bans live here. Vulnerabilities are enforced by [advisories]
+# (RustSec) rather than a hand-maintained list that would go stale.
+deny = []
+skip = []
+skip-tree = []
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []
