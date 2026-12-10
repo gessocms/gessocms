@@ -1,0 +1,15 @@
+[package]
+name = "gesso-db"
+description = "Storage for GessoCMS: SQLite by default, migrations, sqlx-checked queries."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+sqlx.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true

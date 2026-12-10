@@ -1,0 +1,36 @@
+[workspace]
+resolver = "2"
+members = ["crates/gesso-core", "crates/gesso-db", "crates/gesso-server"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2021"
+license = "AGPL-3.0-only"
+repository = "https://github.com/gessocms/gessocms"
+rust-version = "1.88"
+
+[workspace.dependencies]
+gesso-core = { path = "crates/gesso-core" }
+gesso-db = { path = "crates/gesso-db" }
+
+axum = "0.8"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal"] }
+# sqlx 0.8 is the last line before 0.9 (which needs Rust 1.94).
+sqlx = { version = "0.8", default-features = false, features = [
+  "runtime-tokio",
+  "sqlite",
+  "macros",
+  "migrate",
+] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+clap = { version = "4", features = ["derive", "env"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+thiserror = "2"
+tower = { version = "0.5", features = ["util"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

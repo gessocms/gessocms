@@ -1,0 +1,26 @@
+:root {
+  --ink: #0a0a0b;
+  --muted: #6b6b73;
+  --line: #ececef;
+  --bg: #fafafa;
+  --violet: #7c6cff;
+  font: 13px/1.4 'Geist', 'Inter', system-ui, sans-serif;
+  color: var(--ink);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); }
+.shell {
+  display: grid;
+  grid-template: 44px 1fr / 240px 1fr 300px;
+  grid-template-areas: 'top top top' 'layers canvas panel';
+  height: 100vh;
+}
+.topbar { grid-area: top; display: flex; align-items: center; padding: 0 12px; border-bottom: 1px solid var(--line); background: #fff; }
+.wordmark { font-weight: 600; letter-spacing: -0.02em; }
+.wordmark i { display: inline-block; width: 5px; height: 5px; margin-left: 2px; background: var(--violet); }
+.layers { grid-area: layers; border-right: 1px solid var(--line); background: #fff; }
+.canvas { grid-area: canvas; }
+.panel { grid-area: panel; border-left: 1px solid var(--line); background: #fff; }
+.tabs { display: flex; gap: 4px; padding: 8px; border-bottom: 1px solid var(--line); }
+.tabs button { border: 0; background: none; padding: 6px 10px; border-radius: 6px; color: var(--muted); font: inherit; cursor: pointer; }
+.tabs button[aria-selected='true'] { background: var(--bg); color: var(--ink); }

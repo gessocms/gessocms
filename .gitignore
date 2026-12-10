@@ -1,0 +1,22 @@
+# Rust
+/target
+
+# Editor
+node_modules/
+editor/dist/
+dist-e2e/
+
+# e2e
+**/.e2e/*
+!**/.e2e/cache/
+test-results/
+
+# Local data
+*.db
+*.db-shm
+*.db-wal
+/data/
+/uploads/
+.env
+.env.*
+!.env.example
