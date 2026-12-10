@@ -1,3 +1,709 @@
+import { Component } from 'preact';
+import { useEffect, useState } from 'preact/hooks';
+import {
+  appendById,
+  createHttpContent,
+  dataValue,
+  isSimpleField,
+  itemTitle,
+  slugify,
+  type Collection,
+  type ContentApi,
+  type DataValue,
+  type Field,
+  type FieldError,
+  type Item,
+  type ItemData,
+  type ItemStatus,
+  type PageRow,
+  type PatchOp,
+} from './api';
+
+type Sheet =
+  | { mode: 'create'; collection: Collection; slug: string; data: ItemData; status: ItemStatus }
+  | { mode: 'edit'; collection: Collection; item: Item };
+
+function emptyData(fields: Field[]): ItemData {
+  const data: ItemData = {};
+  for (const f of fields) {
+    if (f.required && f.type === 'text') data[f.key] = '';
+  }
+  return data;
+}
+
+function errField(e: unknown): FieldError | null {
+  if (e && typeof e === 'object' && 'message' in e && 'status' in e && 'field' in e) {
+    const o = e;
+    if (typeof o.message === 'string' && typeof o.status === 'number') {
+      return { status: o.status, message: o.message, field: typeof o.field === 'string' ? o.field : null };
+    }
+  }
+  return null;
+}
+
+function formatUpdated(ms: number): string {
+  const d = new Date(ms);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toISOString().slice(0, 10);
+}
+
+function FieldInput({
+  field,
+  value,
+  disabled,
+  error,
+  onChange,
+}: {
+  field: Field;
+  value: DataValue | undefined;
+  disabled: boolean;
+  error: string | null;
+  onChange: (v: DataValue) => void;
+}) {
+  const name = field.name;
+  const invalid = error ? true : undefined;
+  if (field.type === 'bool') {
+    return (
+      <label class="field">
+        <span>
+          <input
+            type="checkbox"
+            checked={value === true}
+            disabled={disabled}
+            aria-invalid={invalid}
+            onInput={(e) => onChange(e.currentTarget.checked)}
+          />{' '}
+          {name}
+        </span>
+        {error && <span role="alert">{error}</span>}
+      </label>
+    );
+  }
+  if (field.type === 'number') {
+    return (
+      <label class="field">
+        {name}
+        <input
+          type="number"
+          value={typeof value === 'number' ? String(value) : ''}
+          disabled={disabled}
+          required={field.required}
+          aria-invalid={invalid}
+          onInput={(e) => {
+            const n = e.currentTarget.valueAsNumber;
+            onChange(Number.isFinite(n) ? n : null);
+          }}
+        />
+        {error && <span role="alert">{error}</span>}
+      </label>
+    );
+  }
+  if (field.type === 'date') {
+    return (
+      <label class="field">
+        {name}
+        <input
+          type="date"
+          value={typeof value === 'string' ? value : ''}
+          disabled={disabled}
+          required={field.required}
+          aria-invalid={invalid}
+          onInput={(e) => onChange(e.currentTarget.value || null)}
+        />
+        {error && <span role="alert">{error}</span>}
+      </label>
+    );
+  }
+  const text = typeof value === 'string' ? value : '';
+  if (field.type === 'richtext') {
+    return (
+      <label class="field">
+        {name}
+        <textarea
+          value={text}
+          disabled={disabled}
+          required={field.required}
+          aria-invalid={invalid}
+          onInput={(e) => onChange(e.currentTarget.value)}
+        />
+        {error && <span role="alert">{error}</span>}
+      </label>
+    );
+  }
+  return (
+    <label class="field">
+      {name}
+      <input
+        value={text}
+        disabled={disabled}
+        required={field.required}
+        aria-invalid={invalid}
+        onInput={(e) => onChange(e.currentTarget.value)}
+      />
+      {error && <span role="alert">{error}</span>}
+    </label>
+  );
+}
+
+type ItemRowProps = {
+  api: ContentApi;
+  item: Item;
+  collection: Collection;
+  canEdit: boolean;
+  error: string | null;
+  onSaved: (item: Item) => void;
+  onOpen: () => void;
+  onError: (message: string) => void;
+};
+
+function ItemRowView({
+  api,
+  item,
+  collection,
+  canEdit,
+  error,
+  onSaved,
+  onOpen,
+  onError,
+}: ItemRowProps) {
+  const titleValue = dataValue(item.data, 'title');
+  const savedTitle = typeof titleValue === 'string' ? titleValue : '';
+  const [title, setTitle] = useState(savedTitle);
+  const [slug, setSlug] = useState(item.slug);
+  useEffect(() => {
+    setTitle(savedTitle);
+    setSlug(item.slug);
+  }, [item, savedTitle]);
+
+  const save = (body: { slug?: string; status?: ItemStatus; patch?: PatchOp[] }, revert: () => void) => {
+    api.patchItem(item.id, body).then(onSaved, (e: unknown) => {
+      revert();
+      const fe = errField(e);
+      onError(fe ? fe.message : "Couldn't save.");
+    });
+  };
+
+  const titleField = collection.fields.find((f) => f.key === 'title' && isSimpleField(f.type));
+  return (
+    <tr aria-label={itemTitle(item)}>
+      <td>
+        {canEdit && titleField ? (
+          <input
+            aria-label={`title, ${item.slug}`}
+            value={title}
+            aria-invalid={error ? true : undefined}
+            onInput={(e) => setTitle(e.currentTarget.value)}
+            onBlur={(e) => {
+              const value = e.currentTarget.value;
+              if (value === savedTitle) return;
+              const op: PatchOp = { op: 'set', id: item.id, prop: 'title', value };
+              save({ patch: [op] }, () => setTitle(savedTitle));
+            }}
+          />
+        ) : (
+          itemTitle(item)
+        )}
+      </td>
+      <td>
+        {canEdit ? (
+          <input
+            aria-label={`slug, ${item.slug}`}
+            value={slug}
+            aria-invalid={error ? true : undefined}
+            onInput={(e) => setSlug(e.currentTarget.value)}
+            onBlur={(e) => {
+              const value = e.currentTarget.value;
+              if (value === item.slug) return;
+              save({ slug: value }, () => setSlug(item.slug));
+            }}
+          />
+        ) : (
+          item.slug
+        )}
+      </td>
+      <td>
+        {canEdit ? (
+          <select
+            aria-label={`status, ${item.slug}`}
+            value={item.status}
+            onChange={(e) => {
+              const v = e.currentTarget.value;
+              if (v === 'draft' || v === 'published') {
+                if (v === item.status) return;
+                save({ status: v }, () => undefined);
+              }
+            }}
+          >
+            <option value="draft">draft</option>
+            <option value="published">published</option>
+          </select>
+        ) : (
+          item.status
+        )}
+      </td>
+      <td class="content-muted">
+        <button type="button" class="content-link" aria-label={`Open ${itemTitle(item)}`} onClick={onOpen}>
+          Open
+        </button>
+        <span> {formatUpdated(item.updated_at)}</span>
+        {error && <span role="alert"> {error}</span>}
+      </td>
+    </tr>
+  );
+}
+
+class ItemRow extends Component<ItemRowProps> {
+  shouldComponentUpdate(next: ItemRowProps) {
+    const p = this.props;
+    return (
+      next.item !== p.item ||
+      next.error !== p.error ||
+      next.canEdit !== p.canEdit ||
+      next.collection !== p.collection ||
+      next.api !== p.api
+    );
+  }
+  render() {
+    return <ItemRowView {...this.props} />;
+  }
+}
+
 export function ContentPanel() {
-  return <p class="slot-label">Content</p>;
+  const [api, setApi] = useState<ContentApi | null>(() => (import.meta.env.DEV ? null : createHttpContent()));
+  const [canEdit, setCanEdit] = useState(true);
+  const [pages, setPages] = useState<PageRow[]>([]);
+  const [pagesAfter, setPagesAfter] = useState<string | null>(null);
+  const [collections, setCollections] = useState<Collection[]>([]);
+  const [collectionId, setCollectionId] = useState<string | null>(null);
+  const [items, setItems] = useState<Item[]>([]);
+  const [itemsAfter, setItemsAfter] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [sheet, setSheet] = useState<Sheet | null>(null);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [addingCollection, setAddingCollection] = useState(false);
+  const [siteId, setSiteId] = useState<string | null>(null);
+
+  const collection = collections.find((c) => c.id === collectionId) ?? null;
+
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    let live = true;
+    Promise.all([import('./mock'), import('./fixtures')]).then(
+      ([mock, fixtures]) => {
+        if (!live) return;
+        setApi(
+          mock.createMockContent({
+            collections: fixtures.fixtureCollections,
+            items: fixtures.fixtureItems,
+            pages: fixtures.fixturePages,
+            sites: fixtures.fixtureSites,
+          }),
+        );
+      },
+      () => {
+        if (live) setLoadError("Couldn't load content.");
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!api) return;
+    let cancelled = false;
+    setLoadError(null);
+    Promise.all([api.canEdit(), api.listSites()])
+      .then(([edit, sites]) => {
+        if (cancelled) return;
+        setCanEdit(edit);
+        const site = sites[0];
+        if (!site) {
+          setSiteId(null);
+          setPages([]);
+          setCollections([]);
+          return;
+        }
+        setSiteId(site.id);
+        return Promise.all([api.listPages(site.id), api.listCollections(site.id)]).then(([p, c]) => {
+          if (cancelled) return;
+          setPages(p.pages);
+          setPagesAfter(p.next_after);
+          setCollections(c);
+          setCollectionId((id) => (id && c.some((x) => x.id === id) ? id : (c[0]?.id ?? null)));
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError("Couldn't load content.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [api]);
+
+  useEffect(() => {
+    if (!api || !collectionId) {
+      setItems([]);
+      setItemsAfter(null);
+      return;
+    }
+    let cancelled = false;
+    api.listItems(collectionId).then(
+      (page) => {
+        if (!cancelled) {
+          setItems(page.items);
+          setItemsAfter(page.next_after);
+        }
+      },
+      () => {
+        if (!cancelled) setLoadError("Couldn't load items.");
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [api, collectionId]);
+
+  const showErr = (e: unknown) => {
+    const fe = errField(e);
+    if (!fe) {
+      setErrors({ _: "Couldn't save." });
+      return;
+    }
+    if (fe.status === 403) setErrors({ _: "You can't edit this." });
+    else if (fe.field) setErrors({ [fe.field]: fe.message });
+    else setErrors({ _: fe.message });
+  };
+
+  const openCreate = () => {
+    if (!collection) return;
+    setErrors({});
+    setSheet({
+      mode: 'create',
+      collection,
+      slug: '',
+      data: emptyData(collection.fields),
+      status: 'draft',
+    });
+  };
+
+  const submitSheet = () => {
+    if (!sheet || busy || !api) return;
+    setBusy(true);
+    setErrors({});
+    const done = (item: Item) => {
+      setItems((rows) => {
+        const rest = rows.filter((r) => r.id !== item.id);
+        return [...rest, item].sort((a, b) => (a.slug < b.slug ? -1 : 1));
+      });
+      setSheet(null);
+    };
+    const fail = (e: unknown) => {
+      setBusy(false);
+      showErr(e);
+    };
+    if (sheet.mode === 'create') {
+      const title = dataValue(sheet.data, 'title');
+      const slug = sheet.slug || slugify(typeof title === 'string' ? title : '');
+      api.createItem(sheet.collection.id, slug, sheet.data, sheet.status).then(done, fail).finally(() => setBusy(false));
+    } else {
+      api
+        .patchItem(sheet.item.id, { slug: sheet.item.slug, status: sheet.item.status, data: sheet.item.data })
+        .then(done, fail)
+        .finally(() => setBusy(false));
+    }
+  };
+
+  const addCollection = () => {
+    if (!api || !siteId || !newName.trim() || busy) return;
+    setBusy(true);
+    setErrors({});
+    api
+      .createCollection(siteId, newName.trim())
+      .then(
+        (c) => {
+          setCollections((rows) => [...rows, c]);
+          setCollectionId(c.id);
+          setNewName('');
+          setAddingCollection(false);
+        },
+        showErr,
+      )
+      .finally(() => setBusy(false));
+  };
+
+  if (!api) return <p class="slot-label">Content</p>;
+
+  if (sheet) {
+    const fields = sheet.collection.fields;
+    const slug = sheet.mode === 'create' ? sheet.slug : sheet.item.slug;
+    const status = sheet.mode === 'create' ? sheet.status : sheet.item.status;
+    const data = sheet.mode === 'create' ? sheet.data : sheet.item.data;
+    const setSlug = (v: string) =>
+      setSheet(sheet.mode === 'create' ? { ...sheet, slug: v } : { ...sheet, item: { ...sheet.item, slug: v } });
+    const setStatus = (v: ItemStatus) =>
+      setSheet(sheet.mode === 'create' ? { ...sheet, status: v } : { ...sheet, item: { ...sheet.item, status: v } });
+    const setData = (key: string, v: DataValue) => {
+      if (sheet.mode === 'create') {
+        const next = { ...sheet.data, [key]: v };
+        const prevTitle = dataValue(sheet.data, 'title');
+        const auto = !sheet.slug || sheet.slug === slugify(typeof prevTitle === 'string' ? prevTitle : '');
+        setSheet({
+          ...sheet,
+          data: next,
+          slug: key === 'title' && auto && typeof v === 'string' ? slugify(v) : sheet.slug,
+        });
+      } else {
+        setSheet({ ...sheet, item: { ...sheet.item, data: { ...sheet.item.data, [key]: v } } });
+      }
+    };
+    return (
+      <div class="content-panel" role="dialog" aria-labelledby="content-sheet-title">
+        <div class="content-head">
+          <h2 id="content-sheet-title">{sheet.mode === 'create' ? 'New item' : 'Edit item'}</h2>
+          <button type="button" class="content-link" onClick={() => setSheet(null)}>
+            Back
+          </button>
+        </div>
+        {errors._ && <p role="alert">{errors._}</p>}
+        {fields.map((f) => (
+          <FieldInput
+            key={f.id}
+            field={f}
+            value={dataValue(data, f.key)}
+            disabled={!canEdit}
+            error={errors[f.key] ?? null}
+            onChange={(v) => setData(f.key, v)}
+          />
+        ))}
+        <label class="field">
+          Slug
+          <input
+            value={slug}
+            disabled={!canEdit}
+            required
+            aria-invalid={errors.slug ? true : undefined}
+            onInput={(e) => setSlug(e.currentTarget.value)}
+          />
+          {errors.slug && <span role="alert">{errors.slug}</span>}
+        </label>
+        <label class="field">
+          Status
+          <select
+            value={status}
+            disabled={!canEdit}
+            onChange={(e) => {
+              const v = e.currentTarget.value;
+              if (v === 'draft' || v === 'published') setStatus(v);
+            }}
+          >
+            <option value="draft">draft</option>
+            <option value="published">published</option>
+          </select>
+        </label>
+        {canEdit && (
+          <div class="content-actions">
+            <button type="button" class="btn-ai" disabled={busy} onClick={submitSheet}>
+              {sheet.mode === 'create' ? 'Create' : 'Save'}
+            </button>
+            {sheet.mode === 'edit' && (
+              <>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    if (busy) return;
+                    setBusy(true);
+                    api
+                      .duplicateItem(sheet.item.id)
+                      .then((item) => {
+                        setItems((rows) => [...rows, item].sort((a, b) => (a.slug < b.slug ? -1 : 1)));
+                        setSheet({ mode: 'edit', collection: sheet.collection, item });
+                      }, showErr)
+                      .finally(() => setBusy(false));
+                  }}
+                >
+                  Duplicate
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    if (busy || !confirm('Delete this item?')) return;
+                    setBusy(true);
+                    api
+                      .deleteItem(sheet.item.id)
+                      .then(() => {
+                        setItems((rows) => rows.filter((r) => r.id !== sheet.item.id));
+                        setSheet(null);
+                      }, showErr)
+                      .finally(() => setBusy(false));
+                  }}
+                >
+                  Delete
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div class="content-panel">
+      {loadError && <p class="load-error" role="alert">{loadError}</p>}
+      {errors._ && <p role="alert">{errors._}</p>}
+
+      <section>
+        <h2>Pages</h2>
+        {pages.length === 0 ? (
+          <p class="slot-label">No pages</p>
+        ) : (
+          <ul class="content-list">
+            {pages.map((p) => (
+              <li key={p.id}>
+                <span>{p.title}</span>
+                <span class="content-muted">{p.slug ? `/${p.slug}` : '/'}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {pagesAfter && siteId && (
+          <button
+            type="button"
+            class="content-link"
+            disabled={busy}
+            onClick={() => {
+              setBusy(true);
+              api
+                .listPages(siteId, pagesAfter)
+                .then((page) => {
+                  setPages((rows) => appendById(rows, page.pages));
+                  setPagesAfter(page.next_after);
+                }, showErr)
+                .finally(() => setBusy(false));
+            }}
+          >
+            Load more
+          </button>
+        )}
+      </section>
+
+      <section>
+        <div class="content-head">
+          <h2>Collections</h2>
+          {canEdit && (
+            <button type="button" class="content-link" onClick={() => setAddingCollection(true)}>
+              New collection
+            </button>
+          )}
+        </div>
+        {addingCollection && (
+          <div class="content-actions">
+            <label class="field">
+              Name
+              <input value={newName} onInput={(e) => setNewName(e.currentTarget.value)} />
+              {errors.name && <span role="alert">{errors.name}</span>}
+            </label>
+            <button type="button" class="btn-ai" disabled={busy} onClick={addCollection}>
+              Create
+            </button>
+          </div>
+        )}
+        {collections.length === 0 ? (
+          <p class="slot-label">No collections</p>
+        ) : (
+          <div class="content-pills">
+            {collections.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                aria-pressed={c.id === collectionId}
+                onClick={() => setCollectionId(c.id)}
+              >
+                {c.name}
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {collection && (
+        <section>
+          <div class="content-head">
+            <h2>Items</h2>
+            {canEdit && (
+              <button type="button" class="content-link" onClick={openCreate}>
+                New item
+              </button>
+            )}
+          </div>
+          {items.length === 0 ? (
+            <p class="slot-label">No items</p>
+          ) : (
+            <table class="content-table">
+              <caption class="sr-only">Items</caption>
+              <thead>
+                <tr>
+                  <th>Title</th>
+                  <th>Slug</th>
+                  <th>Status</th>
+                  <th>Updated</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((item) => (
+                  <ItemRow
+                    key={item.id}
+                    api={api}
+                    item={item}
+                    collection={collection}
+                    canEdit={canEdit}
+                    error={rowErrors[item.id] ?? null}
+                    onSaved={(saved) => {
+                      setItems((rows) => rows.map((r) => (r.id === saved.id ? saved : r)));
+                      setRowErrors((errs) => {
+                        if (!Object.hasOwn(errs, saved.id)) return errs;
+                        const next = { ...errs };
+                        delete next[saved.id];
+                        return next;
+                      });
+                    }}
+                    onOpen={() => {
+                      setErrors({});
+                      setSheet({ mode: 'edit', collection, item: { ...item, data: { ...item.data } } });
+                    }}
+                    onError={(message) => setRowErrors((errs) => ({ ...errs, [item.id]: message }))}
+                  />
+                ))}
+              </tbody>
+            </table>
+          )}
+          {itemsAfter && (
+            <button
+              type="button"
+              class="content-link"
+              disabled={busy}
+              onClick={() => {
+                setBusy(true);
+                api
+                  .listItems(collection.id, itemsAfter)
+                  .then((page) => {
+                    setItems((rows) => appendById(rows, page.items));
+                    setItemsAfter(page.next_after);
+                  }, showErr)
+                  .finally(() => setBusy(false));
+              }}
+            >
+              Load more
+            </button>
+          )}
+        </section>
+      )}
+    </div>
+  );
 }

@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n        SELECT id AS \"id!\", site_id AS \"site_id!\", slug AS \"slug!\", title AS \"title!\",\n               updated_at AS \"updated_at!\"\n        FROM pages\n        WHERE site_id = ?\n        ORDER BY slug ASC, id ASC\n        LIMIT ? OFFSET ?\n        ",
+  "query": "\n        SELECT id AS \"id!\", site_id AS \"site_id!\", slug AS \"slug!\", title AS \"title!\",\n               updated_at AS \"updated_at!\"\n        FROM pages\n        WHERE site_id = ?\n          AND (? IS NULL OR slug > ?)\n        ORDER BY slug ASC, id ASC\n        LIMIT ?\n        ",
   "describe": {
     "columns": [
       {
@@ -60,7 +60,7 @@
       }
     ],
     "parameters": {
-      "Right": 3
+      "Right": 4
     },
     "nullable": [
       true,
@@ -70,5 +70,5 @@
       false
     ]
   },
-  "hash": "b1ea2a9434c9f236ddb9b8dbebab0846fdb135eb2dc94f935c1d1923c8d43a87"
+  "hash": "e9f7871fa00c7b4cf9523edf46d60dc17e1fd52883d5f8d0aa6fe2e1ab4195f1"
 }

@@ -1,9 +1,12 @@
 //! Collection and field aggregates.
 
 use crate::{begin_immediate, parse_object, DbError};
-use gesso_core::content::{validate_item_data, Collection, Field, FieldType};
+use gesso_core::content::{validate_item_data, Collection, Field, FieldType, ValidationError};
 use sqlx::{SqliteConnection, SqlitePool};
 use std::str::FromStr;
+
+/// Hard cap so a site cannot grow an unbounded collection list.
+pub const MAX_PER_SITE: i64 = 100;
 
 struct CollectionRow {
     id: String,
@@ -45,6 +48,40 @@ fn to_field(row: FieldRow) -> Result<Field, DbError> {
 
 pub async fn create(pool: &SqlitePool, collection: Collection) -> Result<Collection, DbError> {
     collection.validate()?;
+    let mut conn = pool.acquire().await?;
+    insert_collection(&mut conn, &collection).await?;
+    Ok(collection)
+}
+
+/// Create a collection and its Title field in one transaction. Refuses a
+/// create that would take the site past [`MAX_PER_SITE`].
+pub async fn create_with_title(
+    pool: &SqlitePool,
+    collection: Collection,
+    title: Field,
+) -> Result<(Collection, Field), DbError> {
+    collection.validate()?;
+    title.validate()?;
+    let mut tx = begin_immediate(pool).await?;
+    let row = sqlx::query!(
+        r#"SELECT COUNT(*) AS "count!" FROM collections WHERE site_id = ?"#,
+        collection.site_id
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    if row.count >= MAX_PER_SITE {
+        return Err(DbError::Validation(ValidationError::TooLong("collections")));
+    }
+    insert_collection(&mut tx, &collection).await?;
+    insert_field(&mut tx, &title).await?;
+    tx.commit().await?;
+    Ok((collection, title))
+}
+
+async fn insert_collection(
+    conn: &mut SqliteConnection,
+    collection: &Collection,
+) -> Result<(), DbError> {
     sqlx::query!(
         r#"
         INSERT INTO collections (id, site_id, name, slug)
@@ -55,9 +92,9 @@ pub async fn create(pool: &SqlitePool, collection: Collection) -> Result<Collect
         collection.name,
         collection.slug
     )
-    .execute(pool)
+    .execute(&mut *conn)
     .await?;
-    Ok(collection)
+    Ok(())
 }
 
 pub async fn get(pool: &SqlitePool, id: &str) -> Result<Option<Collection>, DbError> {
@@ -123,6 +160,12 @@ pub async fn delete(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
 
 pub async fn create_field(pool: &SqlitePool, field: Field) -> Result<Field, DbError> {
     field.validate()?;
+    let mut conn = pool.acquire().await?;
+    insert_field(&mut conn, &field).await?;
+    Ok(field)
+}
+
+async fn insert_field(conn: &mut SqliteConnection, field: &Field) -> Result<(), DbError> {
     let field_type = field.field_type.as_str();
     let required = i64::from(field.required);
     sqlx::query!(
@@ -138,9 +181,9 @@ pub async fn create_field(pool: &SqlitePool, field: Field) -> Result<Field, DbEr
         required,
         field.position
     )
-    .execute(pool)
+    .execute(&mut *conn)
     .await?;
-    Ok(field)
+    Ok(())
 }
 
 pub async fn get_field(pool: &SqlitePool, id: &str) -> Result<Option<Field>, DbError> {
@@ -162,6 +205,24 @@ pub async fn get_field(pool: &SqlitePool, id: &str) -> Result<Option<Field>, DbE
 pub async fn list_fields(pool: &SqlitePool, collection_id: &str) -> Result<Vec<Field>, DbError> {
     let mut conn = pool.acquire().await?;
     list_fields_on(&mut conn, collection_id).await
+}
+
+/// All fields of every collection on a site, ordered for grouping by collection.
+pub async fn list_fields_for_site(pool: &SqlitePool, site_id: &str) -> Result<Vec<Field>, DbError> {
+    let rows = sqlx::query_as!(
+        FieldRow,
+        r#"
+        SELECT id AS "id!", collection_id AS "collection_id!", name AS "name!", key AS "key!",
+               type AS "field_type!", required AS "required!", position AS "position!"
+        FROM fields
+        WHERE collection_id IN (SELECT id FROM collections WHERE site_id = ?)
+        ORDER BY collection_id ASC, position ASC, id ASC
+        "#,
+        site_id
+    )
+    .fetch_all(pool)
+    .await?;
+    rows.into_iter().map(to_field).collect()
 }
 
 pub(crate) async fn list_fields_on(
@@ -455,5 +516,40 @@ mod tests {
         assert!(got.data.get("extra").is_none());
         assert_eq!(got.data.get("title").unwrap(), "Hi");
         let _ = title;
+    }
+
+    #[tokio::test]
+    async fn create_with_title_is_one_write_and_lists_fields_for_site() {
+        let pool = test_pool().await;
+        let site = seed_site(&pool).await;
+        let collection = sample_collection(site.id.clone());
+        let title = sample_field(collection.id.clone(), "title", 0);
+        let (created, field) = create_with_title(&pool, collection, title).await.unwrap();
+        assert_eq!(field.key, "title");
+        let fields = list_fields_for_site(&pool, &site.id).await.unwrap();
+        assert_eq!(fields.len(), 1);
+        assert_eq!(fields[0].collection_id, created.id);
+    }
+
+    #[tokio::test]
+    async fn create_with_title_refuses_past_site_cap() {
+        let pool = test_pool().await;
+        let site = seed_site(&pool).await;
+        for i in 0..MAX_PER_SITE {
+            let collection = Collection {
+                id: new_id(),
+                site_id: site.id.clone(),
+                name: format!("C{i}"),
+                slug: format!("c{i}"),
+            };
+            let title = sample_field(collection.id.clone(), "title", 0);
+            create_with_title(&pool, collection, title).await.unwrap();
+        }
+        let extra = sample_collection(site.id);
+        let title = sample_field(extra.id.clone(), "title", 0);
+        assert!(matches!(
+            create_with_title(&pool, extra, title).await,
+            Err(DbError::Validation(ValidationError::TooLong("collections")))
+        ));
     }
 }

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Fail if the editor's initial JS (what index.html loads up front) or the
-# separately loaded sign-in entry exceeds its gzipped size budget.
+# Fail if the editor's initial JS (what index.html loads up front) or a
+# separately loaded on-demand entry exceeds its gzipped size budget.
 #
 # Initial JS = every <script src> and <link rel="modulepreload"> in
 # editor/dist/index.html, plus the chunks those files import statically.
 # assets/signin.js is loaded on demand by main.tsx (only when nobody is signed
-# in), so it has its own budget and is the ONLY asset an initial file may load
-# at runtime.
+# in) and assets/content.js by the Content tab. Each has its own budget; they
+# are the ONLY assets an initial file may load at runtime.
 #
 # Runtime loads are detected by scanning every initial file for:
 #   - import(...) calls: a plain string/template literal must resolve to
@@ -28,7 +28,9 @@ DIST="${ROOT}/editor/dist"
 # why in the PR; do not let the bundle grow by accident.
 MAX_BYTES="${EDITOR_JS_BUDGET_BYTES:-15360}"
 SIGNIN_BUDGET="${SIGNIN_BUDGET_BYTES:-4096}"
+CONTENT_BUDGET="${CONTENT_BUDGET_BYTES:-12288}"
 SIGNIN="${DIST}/assets/signin.js"
+CONTENT="${DIST}/assets/content.js"
 INDEX="${DIST}/index.html"
 
 if [[ ! -f "$INDEX" ]]; then
@@ -86,10 +88,14 @@ if [[ -n "${seen[$SIGNIN]:-}" ]]; then
   echo "assets/signin.js is loaded up front; it must stay a separate on-demand entry" >&2
   exit 1
 fi
+if [[ -n "${seen[$CONTENT]:-}" ]]; then
+  echo "assets/content.js is loaded up front; it must stay a separate on-demand entry" >&2
+  exit 1
+fi
 
 status=0
 
-# Fail on any runtime load of a dist asset other than assets/signin.js (see header).
+# Fail on any runtime load of a dist asset other than signin.js / content.js.
 call_re='(^|[^A-Za-z0-9_$.])import[[:space:]]*\('
 lit_re="^([\"'\`])([^\"'\`\$]+)\1\$"
 for f in "${!seen[@]}"; do
@@ -105,8 +111,8 @@ for f in "${!seen[@]}"; do
     if [[ "$arg" =~ $lit_re ]]; then
       spec="${BASH_REMATCH[2]}"
       target="$(to_path "$spec" "$(dirname "$f")" || true)"
-      [[ "$target" == "$SIGNIN" ]] && continue
-      echo "${rel} loads ${spec} at runtime; only assets/signin.js may be loaded on demand" >&2
+      [[ "$target" == "$SIGNIN" || "$target" == "$CONTENT" ]] && continue
+      echo "${rel} loads ${spec} at runtime; only assets/signin.js or assets/content.js may be loaded on demand" >&2
     else
       echo "${rel} has a dynamic import with a non-literal specifier: import(${arg})" >&2
     fi
@@ -144,6 +150,17 @@ signin_size="$(gzip -c -9 "$SIGNIN" | wc -c)"
 printf '  %8d  assets/signin.js (loaded on demand; budget %d)\n' "$signin_size" "$SIGNIN_BUDGET"
 if ((signin_size > SIGNIN_BUDGET)); then
   echo "assets/signin.js is ${signin_size} bytes gzipped; budget is ${SIGNIN_BUDGET}" >&2
+  status=1
+fi
+
+if [[ ! -f "$CONTENT" ]]; then
+  echo "editor/dist/assets/content.js is missing" >&2
+  exit 1
+fi
+content_size="$(gzip -c -9 "$CONTENT" | wc -c)"
+printf '  %8d  assets/content.js (loaded on demand; budget %d)\n' "$content_size" "$CONTENT_BUDGET"
+if ((content_size > CONTENT_BUDGET)); then
+  echo "assets/content.js is ${content_size} bytes gzipped; budget is ${CONTENT_BUDGET}" >&2
   status=1
 fi
 

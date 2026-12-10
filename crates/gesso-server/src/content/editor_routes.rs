@@ -1,0 +1,1228 @@
+//! Editor CRUD for collections, items and page listings.
+
+use crate::http::wire::{parse_fail, Fail, Res, Wire, WireBody};
+use crate::http::{ApiError, AppState};
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
+use axum::http::StatusCode;
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use gesso_core::changes::{apply_mut, Op, MAX_OPS, MAX_STRING_LEN};
+use gesso_core::content::{
+    new_id, validate_id, validate_slug, Collection, Field, FieldType, Item, ItemStatus,
+    MAX_NAME_LEN, MAX_SLUG_LEN,
+};
+use gesso_db::{collections, items, pages, sites};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use std::collections::{HashMap, HashSet};
+use std::str::FromStr;
+
+const BODY_LIMIT: usize = 64 * 1024;
+const MAX_DATA_KEYS: usize = 64;
+const MAX_FIELD_KEY_LEN: usize = 64;
+const MAX_COPY_TRIES: u32 = 10_000;
+const COPY_RACE_TRIES: u32 = 20;
+const PAGE_DEFAULT: i64 = 50;
+const PAGE_MAX: i64 = 200;
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/sites", get(list_sites))
+        .route("/sites/{site_id}/pages", get(list_pages))
+        .route(
+            "/sites/{site_id}/collections",
+            get(list_collections).post(create_collection),
+        )
+        .route("/collections/{id}", get(get_collection))
+        .route("/collections/{id}/items", get(list_items).post(create_item))
+        .route(
+            "/items/{id}",
+            get(get_item).patch(patch_item).delete(delete_item),
+        )
+        .route("/items/{id}/duplicate", post(duplicate_item))
+        .layer(DefaultBodyLimit::max(BODY_LIMIT))
+}
+
+fn check_id(id: &str) -> Res<()> {
+    validate_id(id).map_err(|_| Fail::from(ApiError::bad_request("invalid id")))
+}
+
+fn parse_status(raw: &str) -> Res<ItemStatus> {
+    ItemStatus::from_str(raw).map_err(|_| Fail::field("status", "invalid status"))
+}
+
+fn check_data(data: &Map<String, Value>) -> Res<()> {
+    if data.len() > MAX_DATA_KEYS {
+        return Err(ApiError::unprocessable("too many fields").into());
+    }
+    for (key, value) in data {
+        if key.len() > MAX_FIELD_KEY_LEN {
+            return Err(Fail::field(key.clone(), "invalid key"));
+        }
+        match value {
+            Value::String(s) if s.len() > MAX_STRING_LEN => {
+                return Err(Fail::field(key.clone(), "too long"));
+            }
+            Value::Object(_) | Value::Array(_) => {
+                return Err(Fail::field(key.clone(), "invalid value"));
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+fn slugify(name: &str) -> String {
+    let mut out = String::new();
+    for c in name.chars() {
+        let c = c.to_ascii_lowercase();
+        if c.is_ascii_alphanumeric() {
+            out.push(c);
+        } else if matches!(c, ' ' | '-' | '_') && !out.is_empty() && !out.ends_with('-') {
+            out.push('-');
+        }
+        if out.len() >= MAX_SLUG_LEN {
+            break;
+        }
+    }
+    while out.ends_with('-') {
+        out.pop();
+    }
+    out
+}
+
+fn copy_slug(base: &str, n: u32) -> String {
+    let suffix = if n <= 1 {
+        "-copy".to_string()
+    } else {
+        format!("-copy-{n}")
+    };
+    // Always trim for the longest suffix (`-copy-10000`) so every copy shares a
+    // prefix and sorts inside `copy_slug_range`. Trimming by the current suffix
+    // lets later copies sort before the range start on a max-length slug.
+    let max = MAX_SLUG_LEN.saturating_sub("-copy-10000".len());
+    let prefix: String = base.chars().take(max).collect();
+    format!("{prefix}{suffix}")
+}
+
+/// Inclusive start and exclusive end for copy slugs: `{base}-copy` .. `{base}-copz`.
+fn copy_slug_range(base: &str) -> (String, String) {
+    let start = copy_slug(base, 1);
+    let end = match start.strip_suffix("copy") {
+        Some(prefix) => format!("{prefix}copz"),
+        None => format!("{start}z"),
+    };
+    (start, end)
+}
+
+fn first_free_copy_n(base: &str, taken: &[String]) -> Option<u32> {
+    let occupied: HashSet<&str> = taken.iter().map(String::as_str).collect();
+    (1..=MAX_COPY_TRIES).find(|&n| {
+        let slug = copy_slug(base, n);
+        !occupied.contains(slug.as_str()) && validate_slug(&slug, false).is_ok()
+    })
+}
+
+fn page_limit(raw: Option<i64>) -> i64 {
+    match raw {
+        Some(n) if n > 0 => n.min(PAGE_MAX),
+        _ => PAGE_DEFAULT,
+    }
+}
+
+fn next_after(last: Option<&str>, got: usize, limit: i64) -> Option<String> {
+    if got as i64 >= limit {
+        last.map(str::to_owned)
+    } else {
+        None
+    }
+}
+
+async fn require_site(pool: &sqlx::SqlitePool, site_id: &str) -> Res<()> {
+    check_id(site_id)?;
+    match sites::get(pool, site_id).await? {
+        Some(_) => Ok(()),
+        None => Err(ApiError::not_found().into()),
+    }
+}
+
+async fn require_collection(pool: &sqlx::SqlitePool, id: &str) -> Res<Collection> {
+    check_id(id)?;
+    collections::get(pool, id)
+        .await?
+        .ok_or_else(|| ApiError::not_found().into())
+}
+
+fn field_out(field: &Field) -> FieldOut {
+    FieldOut {
+        id: field.id.clone(),
+        name: field.name.clone(),
+        key: field.key.clone(),
+        ty: field.field_type.as_str(),
+        required: field.required,
+        position: field.position,
+    }
+}
+
+fn collection_out(collection: Collection, fields: &[Field]) -> CollectionOut {
+    CollectionOut {
+        id: collection.id,
+        site_id: collection.site_id,
+        name: collection.name,
+        slug: collection.slug,
+        fields: fields.iter().map(field_out).collect(),
+    }
+}
+
+#[derive(Serialize)]
+struct SiteOut {
+    id: String,
+    name: String,
+    domain: String,
+    created_at: i64,
+}
+
+#[derive(Serialize)]
+struct FieldOut {
+    id: String,
+    name: String,
+    key: String,
+    #[serde(rename = "type")]
+    ty: &'static str,
+    required: bool,
+    position: i64,
+}
+
+#[derive(Serialize)]
+struct CollectionOut {
+    id: String,
+    site_id: String,
+    name: String,
+    slug: String,
+    fields: Vec<FieldOut>,
+}
+
+#[derive(Serialize)]
+struct SitesBody {
+    sites: Vec<SiteOut>,
+}
+
+#[derive(Serialize)]
+struct PagesBody {
+    pages: Vec<gesso_core::content::PageSummary>,
+    next_after: Option<String>,
+}
+
+#[derive(Serialize)]
+struct CollectionsBody {
+    collections: Vec<CollectionOut>,
+}
+
+#[derive(Serialize)]
+struct ItemsBody {
+    items: Vec<Item>,
+    next_after: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ListQuery {
+    status: Option<String>,
+    after: Option<String>,
+    limit: Option<i64>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CreateCollection {
+    name: String,
+    slug: Option<String>,
+}
+
+impl WireBody for CreateCollection {
+    const MAX_BYTES: usize = 4 * 1024;
+    fn validate(&self) -> Res<()> {
+        if self.name.trim().is_empty() {
+            return Err(Fail::field("name", "required"));
+        }
+        if self.name.len() > MAX_NAME_LEN {
+            return Err(Fail::field("name", "too long"));
+        }
+        if let Some(slug) = &self.slug {
+            validate_slug(slug, false).map_err(|_| Fail::field("slug", "invalid slug"))?;
+        }
+        Ok(())
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CreateItem {
+    slug: String,
+    status: Option<String>,
+    #[serde(default)]
+    data: Map<String, Value>,
+}
+
+impl WireBody for CreateItem {
+    const MAX_BYTES: usize = BODY_LIMIT;
+    fn validate(&self) -> Res<()> {
+        validate_slug(&self.slug, false).map_err(|_| Fail::field("slug", "invalid slug"))?;
+        if let Some(status) = &self.status {
+            parse_status(status)?;
+        }
+        check_data(&self.data)
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Empty {}
+
+impl WireBody for Empty {
+    const MAX_BYTES: usize = 64;
+    fn validate(&self) -> Res<()> {
+        Ok(())
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PatchItem {
+    slug: Option<String>,
+    status: Option<String>,
+    data: Option<Map<String, Value>>,
+    patch: Option<Vec<Op>>,
+}
+
+impl WireBody for PatchItem {
+    const MAX_BYTES: usize = BODY_LIMIT;
+    fn validate(&self) -> Res<()> {
+        if self.data.is_some() && self.patch.is_some() {
+            return Err(parse_fail());
+        }
+        if let Some(slug) = &self.slug {
+            validate_slug(slug, false).map_err(|_| Fail::field("slug", "invalid slug"))?;
+        }
+        if let Some(status) = &self.status {
+            parse_status(status)?;
+        }
+        if let Some(data) = &self.data {
+            check_data(data)?;
+        }
+        if let Some(patch) = &self.patch {
+            if patch.len() > MAX_OPS {
+                return Err(ApiError::unprocessable("invalid patch").into());
+            }
+        }
+        Ok(())
+    }
+}
+
+fn item_node(item: &Item) -> gesso_core::changes::Node {
+    gesso_core::changes::Node {
+        id: item.id.clone(),
+        kind: "item".into(),
+        props: item
+            .data
+            .iter()
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect(),
+        content: None,
+        children: vec![],
+    }
+}
+
+fn apply_item_patch(item: &mut Item, patch: &[Op]) -> Res<()> {
+    let mut node = item_node(item);
+    apply_mut(&mut node, patch).map_err(|_| ApiError::unprocessable("invalid patch"))?;
+    if node.id != item.id || node.kind != "item" || !node.children.is_empty() {
+        return Err(ApiError::unprocessable("invalid patch").into());
+    }
+    item.data = node.props.into_iter().collect();
+    Ok(())
+}
+
+async fn list_sites(State(state): State<AppState>) -> Res<Json<SitesBody>> {
+    let sites = sites::list(&state.pool)
+        .await?
+        .into_iter()
+        .map(|s| SiteOut {
+            id: s.id,
+            name: s.name,
+            domain: s.domain,
+            created_at: s.created_at,
+        })
+        .collect();
+    Ok(Json(SitesBody { sites }))
+}
+
+async fn list_pages(
+    State(state): State<AppState>,
+    Path(site_id): Path<String>,
+    Query(q): Query<ListQuery>,
+) -> Res<Json<PagesBody>> {
+    require_site(&state.pool, &site_id).await?;
+    if let Some(after) = &q.after {
+        validate_slug(after, true).map_err(|_| Fail::from(ApiError::bad_request("invalid id")))?;
+    }
+    let limit = page_limit(q.limit);
+    let pages = pages::list_summaries(&state.pool, &site_id, q.after.as_deref(), limit).await?;
+    let next_after = next_after(pages.last().map(|p| p.slug.as_str()), pages.len(), limit);
+    Ok(Json(PagesBody { pages, next_after }))
+}
+
+async fn list_collections(
+    State(state): State<AppState>,
+    Path(site_id): Path<String>,
+) -> Res<Json<CollectionsBody>> {
+    require_site(&state.pool, &site_id).await?;
+    let listed = collections::list(&state.pool, &site_id).await?;
+    let fields = collections::list_fields_for_site(&state.pool, &site_id).await?;
+    let mut by_id: HashMap<String, Vec<Field>> = HashMap::new();
+    for field in fields {
+        by_id
+            .entry(field.collection_id.clone())
+            .or_default()
+            .push(field);
+    }
+    let collections = listed
+        .into_iter()
+        .map(|c| {
+            let fields = by_id.remove(&c.id).unwrap_or_default();
+            collection_out(c, &fields)
+        })
+        .collect();
+    Ok(Json(CollectionsBody { collections }))
+}
+
+async fn create_collection(
+    State(state): State<AppState>,
+    Path(site_id): Path<String>,
+    Wire(body): Wire<CreateCollection>,
+) -> Res<(StatusCode, Json<CollectionOut>)> {
+    require_site(&state.pool, &site_id).await?;
+    let slug = match body.slug {
+        Some(s) => s,
+        None => {
+            let s = slugify(&body.name);
+            if s.is_empty() {
+                return Err(Fail::field("slug", "invalid slug"));
+            }
+            s
+        }
+    };
+    let id = new_id();
+    let title = Field {
+        id: new_id(),
+        collection_id: id.clone(),
+        name: "Title".into(),
+        key: "title".into(),
+        field_type: FieldType::Text,
+        required: true,
+        position: 0,
+    };
+    let (collection, title) = collections::create_with_title(
+        &state.pool,
+        Collection {
+            id,
+            site_id,
+            name: body.name,
+            slug,
+        },
+        title,
+    )
+    .await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(collection_out(collection, std::slice::from_ref(&title))),
+    ))
+}
+
+async fn get_collection(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Res<Json<CollectionOut>> {
+    let collection = require_collection(&state.pool, &id).await?;
+    let fields = collections::list_fields(&state.pool, &id).await?;
+    Ok(Json(collection_out(collection, &fields)))
+}
+
+async fn list_items(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Query(q): Query<ListQuery>,
+) -> Res<Json<ItemsBody>> {
+    require_collection(&state.pool, &id).await?;
+    let status = match q.status.as_deref() {
+        Some(s) => Some(parse_status(s)?),
+        None => None,
+    };
+    if let Some(after) = &q.after {
+        validate_slug(after, false).map_err(|_| Fail::from(ApiError::bad_request("invalid id")))?;
+    }
+    let limit = page_limit(q.limit);
+    let items = items::list(&state.pool, &id, status, q.after.as_deref(), limit).await?;
+    let next_after = next_after(items.last().map(|i| i.slug.as_str()), items.len(), limit);
+    Ok(Json(ItemsBody { items, next_after }))
+}
+
+async fn create_item(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Wire(body): Wire<CreateItem>,
+) -> Res<(StatusCode, Json<Item>)> {
+    require_collection(&state.pool, &id).await?;
+    let status = match body.status.as_deref() {
+        Some(s) => parse_status(s)?,
+        None => ItemStatus::Draft,
+    };
+    let item = items::create(
+        &state.pool,
+        Item {
+            id: new_id(),
+            collection_id: id,
+            slug: body.slug,
+            data: body.data,
+            status,
+            updated_at: 0,
+        },
+    )
+    .await?;
+    Ok((StatusCode::CREATED, Json(item)))
+}
+
+async fn get_item(State(state): State<AppState>, Path(id): Path<String>) -> Res<Json<Item>> {
+    check_id(&id)?;
+    items::get(&state.pool, &id)
+        .await?
+        .map(Json)
+        .ok_or_else(|| ApiError::not_found().into())
+}
+
+async fn patch_item(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Wire(body): Wire<PatchItem>,
+) -> Res<Json<Item>> {
+    check_id(&id)?;
+    let mut item = items::get(&state.pool, &id)
+        .await?
+        .ok_or(ApiError::not_found())?;
+    if body.slug.is_none()
+        && body.status.is_none()
+        && body.data.is_none()
+        && body.patch.as_ref().is_none_or(|p| p.is_empty())
+    {
+        return Err(parse_fail());
+    }
+    if let Some(slug) = body.slug {
+        item.slug = slug;
+    }
+    if let Some(status) = body.status.as_deref() {
+        item.status = parse_status(status)?;
+    }
+    if let Some(data) = body.data {
+        item.data = data;
+    }
+    if let Some(patch) = body.patch {
+        apply_item_patch(&mut item, &patch)?;
+    }
+    Ok(Json(items::update(&state.pool, item).await?))
+}
+
+async fn delete_item(State(state): State<AppState>, Path(id): Path<String>) -> Res<StatusCode> {
+    check_id(&id)?;
+    items::delete(&state.pool, &id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn duplicate_item(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Wire(_): Wire<Empty>,
+) -> Res<(StatusCode, Json<Item>)> {
+    check_id(&id)?;
+    let src = items::get(&state.pool, &id)
+        .await?
+        .ok_or(ApiError::not_found())?;
+    let (lo, hi) = copy_slug_range(&src.slug);
+    let mut taken = items::list_slugs_in_range(
+        &state.pool,
+        &src.collection_id,
+        &lo,
+        &hi,
+        i64::from(MAX_COPY_TRIES),
+    )
+    .await?;
+    for _ in 0..COPY_RACE_TRIES {
+        let Some(n) = first_free_copy_n(&src.slug, &taken) else {
+            break;
+        };
+        let slug = copy_slug(&src.slug, n);
+        match items::create(
+            &state.pool,
+            Item {
+                id: new_id(),
+                collection_id: src.collection_id.clone(),
+                slug: slug.clone(),
+                data: src.data.clone(),
+                status: ItemStatus::Draft,
+                updated_at: 0,
+            },
+        )
+        .await
+        {
+            Ok(item) => return Ok((StatusCode::CREATED, Json(item))),
+            Err(gesso_db::DbError::Conflict) => {
+                taken.push(slug);
+                continue;
+            }
+            Err(err) => return Err(err.into()),
+        }
+    }
+    Err(ApiError::conflict("conflict").into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::test_config;
+    use crate::http::app;
+    use axum::body::Body;
+    use axum::http::{header, Method, Request};
+    use gesso_core::content::{new_id, Node, Page, Site};
+    use gesso_core::roles::Role;
+    use gesso_db::users::role_str;
+    use serde_json::{json, Value};
+    use sha2::{Digest, Sha256};
+    use sqlx::SqlitePool;
+    use tower::ServiceExt;
+
+    struct Env {
+        app: axum::Router,
+        pool: SqlitePool,
+        site_id: String,
+        collection_id: String,
+        csrf: String,
+        csrf_cookie: String,
+    }
+
+    struct Reply {
+        status: StatusCode,
+        body: Value,
+    }
+
+    fn hash_token(token: &str) -> [u8; 32] {
+        Sha256::digest(token.as_bytes()).into()
+    }
+
+    fn session_token() -> String {
+        let mut raw = [0u8; 32];
+        getrandom::fill(&mut raw).unwrap();
+        base64::Engine::encode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, raw)
+    }
+
+    async fn insert_user(pool: &SqlitePool, role: Role) -> String {
+        let id = new_id();
+        let name = format!("{}-{id}", role_str(role));
+        let role = role_str(role);
+        sqlx::query("INSERT INTO users (id, name, role, created_at) VALUES (?, ?, ?, 1)")
+            .bind(&id)
+            .bind(&name)
+            .bind(role)
+            .execute(pool)
+            .await
+            .unwrap();
+        id
+    }
+
+    async fn session_cookie(pool: &SqlitePool, user_id: &str) -> String {
+        let token = session_token();
+        let hash = hash_token(&token);
+        let now = gesso_db::now_ms();
+        gesso_db::sessions::create(pool, &hash, user_id, now, now + 60_000)
+            .await
+            .unwrap();
+        format!("__Host-gesso_session={token}")
+    }
+
+    fn tree() -> Node {
+        Node {
+            id: new_id(),
+            kind: "root".into(),
+            style: Map::new(),
+            text: None,
+            binding: None,
+            children: vec![],
+        }
+    }
+
+    async fn seed_site(pool: &SqlitePool) -> (String, String) {
+        let site = sites::create(
+            pool,
+            Site {
+                id: new_id(),
+                name: "Acme".into(),
+                domain: "acme.test".into(),
+                settings: Map::new(),
+                created_at: 0,
+            },
+        )
+        .await
+        .unwrap();
+        pages::create(
+            pool,
+            Page {
+                id: new_id(),
+                site_id: site.id.clone(),
+                slug: String::new(),
+                title: "Home".into(),
+                tree: tree(),
+                seo: Map::new(),
+                updated_at: 0,
+            },
+        )
+        .await
+        .unwrap();
+        let collection = collections::create(
+            pool,
+            Collection {
+                id: new_id(),
+                site_id: site.id.clone(),
+                name: "Posts".into(),
+                slug: "posts".into(),
+            },
+        )
+        .await
+        .unwrap();
+        collections::create_field(
+            pool,
+            Field {
+                id: new_id(),
+                collection_id: collection.id.clone(),
+                name: "Title".into(),
+                key: "title".into(),
+                field_type: FieldType::Text,
+                required: true,
+                position: 0,
+            },
+        )
+        .await
+        .unwrap();
+        (site.id, collection.id)
+    }
+
+    async fn csrf_from(app: &axum::Router) -> (String, String) {
+        let res = app
+            .clone()
+            .oneshot(Request::get("/editor/").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let header = res
+            .headers()
+            .get_all(header::SET_COOKIE)
+            .iter()
+            .filter_map(|v| v.to_str().ok())
+            .find(|v| v.starts_with("gesso_csrf="))
+            .unwrap();
+        let pair = header.split(';').next().unwrap();
+        let token = pair.strip_prefix("gesso_csrf=").unwrap().to_owned();
+        (token, pair.to_owned())
+    }
+
+    async fn env() -> Env {
+        let pool = crate::http::test_pool().await;
+        let (site_id, collection_id) = seed_site(&pool).await;
+        let app = app(&test_config(), pool.clone());
+        let (csrf, csrf_cookie) = csrf_from(&app).await;
+        Env {
+            app,
+            pool,
+            site_id,
+            collection_id,
+            csrf,
+            csrf_cookie,
+        }
+    }
+
+    impl Env {
+        async fn authed(&self, role: Role) -> Client {
+            let user = insert_user(&self.pool, role).await;
+            let session = session_cookie(&self.pool, &user).await;
+            Client {
+                app: self.app.clone(),
+                cookie: format!("{}; {session}", self.csrf_cookie),
+                csrf: self.csrf.clone(),
+            }
+        }
+    }
+
+    struct Client {
+        app: axum::Router,
+        cookie: String,
+        csrf: String,
+    }
+
+    impl Client {
+        async fn call(&self, method: Method, uri: &str, body: Option<Value>) -> Reply {
+            self.call_ct(method, uri, body, Some("application/json"))
+                .await
+        }
+
+        async fn call_ct(
+            &self,
+            method: Method,
+            uri: &str,
+            body: Option<Value>,
+            content_type: Option<&str>,
+        ) -> Reply {
+            let mut req = Request::builder()
+                .method(method)
+                .uri(uri)
+                .header(header::HOST, "localhost:4848")
+                .header(header::ORIGIN, "http://localhost:4848")
+                .header(header::COOKIE, &self.cookie)
+                .header("x-csrf-token", &self.csrf);
+            let body = match body {
+                Some(b) => {
+                    if let Some(ct) = content_type {
+                        req = req.header(header::CONTENT_TYPE, ct);
+                    }
+                    Body::from(b.to_string())
+                }
+                None => Body::empty(),
+            };
+            let res = self
+                .app
+                .clone()
+                .oneshot(req.body(body).unwrap())
+                .await
+                .unwrap();
+            let status = res.status();
+            let bytes = axum::body::to_bytes(res.into_body(), 1 << 20)
+                .await
+                .unwrap();
+            let body = if bytes.is_empty() {
+                Value::Null
+            } else {
+                serde_json::from_slice(&bytes).unwrap_or(Value::Null)
+            };
+            Reply { status, body }
+        }
+
+        async fn get(&self, uri: &str) -> Reply {
+            self.call(Method::GET, uri, None).await
+        }
+
+        async fn post(&self, uri: &str, body: Value) -> Reply {
+            self.call(Method::POST, uri, Some(body)).await
+        }
+
+        async fn patch(&self, uri: &str, body: Value) -> Reply {
+            self.call(Method::PATCH, uri, Some(body)).await
+        }
+
+        async fn delete(&self, uri: &str) -> Reply {
+            self.call(Method::DELETE, uri, None).await
+        }
+    }
+
+    #[tokio::test]
+    async fn unsigned_get_is_401() {
+        let env = env().await;
+        let res = env
+            .app
+            .clone()
+            .oneshot(
+                Request::get("/api/editor/sites")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn viewer_can_read_but_not_write() {
+        let env = env().await;
+        let viewer = env.authed(Role::Viewer).await;
+        let list = viewer
+            .get(&format!("/api/editor/sites/{}/collections", env.site_id))
+            .await;
+        assert_eq!(list.status, StatusCode::OK);
+        assert_eq!(list.body["collections"].as_array().unwrap().len(), 1);
+
+        let write = viewer
+            .post(
+                &format!("/api/editor/collections/{}/items", env.collection_id),
+                json!({ "slug": "hello", "data": { "title": "Hi" } }),
+            )
+            .await;
+        assert_eq!(write.status, StatusCode::FORBIDDEN);
+        assert_eq!(write.body["error"], "forbidden");
+    }
+
+    #[tokio::test]
+    async fn editor_item_crud_duplicate_and_pages() {
+        let env = env().await;
+        let ed = env.authed(Role::Editor).await;
+
+        let pages = ed
+            .get(&format!("/api/editor/sites/{}/pages", env.site_id))
+            .await;
+        assert_eq!(pages.status, StatusCode::OK);
+        assert_eq!(pages.body["pages"][0]["title"], "Home");
+
+        let created = ed
+            .post(
+                &format!("/api/editor/collections/{}/items", env.collection_id),
+                json!({ "slug": "hello", "data": { "title": "Hello" } }),
+            )
+            .await;
+        assert_eq!(created.status, StatusCode::CREATED);
+        assert_eq!(created.body["status"], "draft");
+        let id = created.body["id"].as_str().unwrap().to_owned();
+
+        let listed = ed
+            .get(&format!(
+                "/api/editor/collections/{}/items",
+                env.collection_id
+            ))
+            .await;
+        assert_eq!(listed.body["items"].as_array().unwrap().len(), 1);
+
+        let patched = ed
+            .patch(
+                &format!("/api/editor/items/{id}"),
+                json!({
+                    "status": "published",
+                    "patch": [{ "op": "set", "id": id, "prop": "title", "value": "Hello world" }]
+                }),
+            )
+            .await;
+        assert_eq!(patched.status, StatusCode::OK);
+        assert_eq!(patched.body["status"], "published");
+        assert_eq!(patched.body["data"]["title"], "Hello world");
+
+        let dup = ed
+            .post(&format!("/api/editor/items/{id}/duplicate"), json!({}))
+            .await;
+        assert_eq!(dup.status, StatusCode::CREATED);
+        assert_eq!(dup.body["slug"], "hello-copy");
+        assert_eq!(dup.body["status"], "draft");
+        assert_eq!(dup.body["data"]["title"], "Hello world");
+
+        let gone = ed.delete(&format!("/api/editor/items/{id}")).await;
+        assert_eq!(gone.status, StatusCode::NO_CONTENT);
+        assert_eq!(
+            ed.get(&format!("/api/editor/items/{id}")).await.status,
+            StatusCode::NOT_FOUND
+        );
+    }
+
+    #[tokio::test]
+    async fn validation_unknown_fields_and_json_rules() {
+        let env = env().await;
+        let ed = env.authed(Role::Editor).await;
+        let url = format!("/api/editor/collections/{}/items", env.collection_id);
+
+        let bad_slug = ed
+            .post(&url, json!({ "slug": "Hello", "data": { "title": "x" } }))
+            .await;
+        assert_eq!(bad_slug.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(bad_slug.body["field"], "slug");
+
+        let missing = ed.post(&url, json!({ "slug": "hello", "data": {} })).await;
+        assert_eq!(missing.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(missing.body["field"], "title");
+        assert_eq!(missing.body["message"], "required");
+
+        let extra = ed
+            .post(
+                &url,
+                json!({ "slug": "hello", "data": { "title": "x" }, "nope": 1 }),
+            )
+            .await;
+        assert_eq!(extra.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+        let not_json = ed
+            .call_ct(
+                Method::POST,
+                &url,
+                Some(json!({ "slug": "hello" })),
+                Some("text/plain"),
+            )
+            .await;
+        assert_eq!(not_json.status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+
+        let huge = "x".repeat(BODY_LIMIT + 8);
+        let too_big = ed
+            .post(&url, json!({ "slug": "hello", "data": { "title": huge } }))
+            .await;
+        assert_eq!(too_big.status, StatusCode::PAYLOAD_TOO_LARGE);
+    }
+
+    #[tokio::test]
+    async fn create_collection_and_conflict_on_slug() {
+        let env = env().await;
+        let ed = env.authed(Role::Owner).await;
+        let url = format!("/api/editor/sites/{}/collections", env.site_id);
+        let created = ed.post(&url, json!({ "name": "News" })).await;
+        assert_eq!(created.status, StatusCode::CREATED);
+        assert_eq!(created.body["slug"], "news");
+        assert_eq!(created.body["fields"][0]["key"], "title");
+
+        let clash = ed
+            .post(
+                &format!("/api/editor/collections/{}/items", env.collection_id),
+                json!({ "slug": "same", "data": { "title": "A" } }),
+            )
+            .await;
+        assert_eq!(clash.status, StatusCode::CREATED);
+        let clash2 = ed
+            .post(
+                &format!("/api/editor/collections/{}/items", env.collection_id),
+                json!({ "slug": "same", "data": { "title": "B" } }),
+            )
+            .await;
+        assert_eq!(clash2.status, StatusCode::CONFLICT);
+    }
+
+    #[tokio::test]
+    async fn write_without_csrf_is_403() {
+        let env = env().await;
+        let user = insert_user(&env.pool, Role::Editor).await;
+        let session = session_cookie(&env.pool, &user).await;
+        let res = env
+            .app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(format!(
+                        "/api/editor/collections/{}/items",
+                        env.collection_id
+                    ))
+                    .header(header::HOST, "localhost:4848")
+                    .header(header::ORIGIN, "http://localhost:4848")
+                    .header(header::COOKIE, session)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        json!({ "slug": "hello", "data": { "title": "Hi" } }).to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::FORBIDDEN);
+    }
+
+    #[tokio::test]
+    async fn item_list_cursor_returns_the_boundary_row() {
+        let env = env().await;
+        let ed = env.authed(Role::Editor).await;
+        let url = format!("/api/editor/collections/{}/items", env.collection_id);
+        for slug in ["a", "b", "c"] {
+            let res = ed
+                .post(&url, json!({ "slug": slug, "data": { "title": slug } }))
+                .await;
+            assert_eq!(res.status, StatusCode::CREATED);
+        }
+        let first = ed.get(&format!("{url}?limit=2")).await;
+        assert_eq!(first.status, StatusCode::OK);
+        assert_eq!(first.body["items"].as_array().unwrap().len(), 2);
+        assert_eq!(first.body["next_after"], "b");
+        let rest = ed.get(&format!("{url}?limit=2&after=b")).await;
+        assert_eq!(rest.body["items"].as_array().unwrap().len(), 1);
+        assert_eq!(rest.body["items"][0]["slug"], "c");
+        assert!(rest.body["next_after"].is_null());
+    }
+
+    #[tokio::test]
+    async fn page_list_cursor_returns_the_boundary_row() {
+        let env = env().await;
+        for slug in ["about", "blog"] {
+            pages::create(
+                &env.pool,
+                Page {
+                    id: new_id(),
+                    site_id: env.site_id.clone(),
+                    slug: slug.into(),
+                    title: slug.into(),
+                    tree: tree(),
+                    seo: Map::new(),
+                    updated_at: 0,
+                },
+            )
+            .await
+            .unwrap();
+        }
+        let ed = env.authed(Role::Editor).await;
+        let first = ed
+            .get(&format!("/api/editor/sites/{}/pages?limit=2", env.site_id))
+            .await;
+        assert_eq!(first.status, StatusCode::OK);
+        assert_eq!(first.body["pages"].as_array().unwrap().len(), 2);
+        assert_eq!(first.body["next_after"], "about");
+        let rest = ed
+            .get(&format!(
+                "/api/editor/sites/{}/pages?limit=2&after=about",
+                env.site_id
+            ))
+            .await;
+        assert_eq!(rest.body["pages"].as_array().unwrap().len(), 1);
+        assert_eq!(rest.body["pages"][0]["slug"], "blog");
+        assert!(rest.body["next_after"].is_null());
+    }
+
+    #[tokio::test]
+    async fn duplicate_retries_when_copy_slug_exists() {
+        let env = env().await;
+        let ed = env.authed(Role::Editor).await;
+        let url = format!("/api/editor/collections/{}/items", env.collection_id);
+        let zz = ed
+            .post(&url, json!({ "slug": "zz", "data": { "title": "Z" } }))
+            .await;
+        assert_eq!(zz.status, StatusCode::CREATED);
+        let copy = ed
+            .post(
+                &url,
+                json!({ "slug": "zz-copy", "data": { "title": "Zc" } }),
+            )
+            .await;
+        assert_eq!(copy.status, StatusCode::CREATED);
+        let id = zz.body["id"].as_str().unwrap();
+        let dup = ed
+            .post(&format!("/api/editor/items/{id}/duplicate"), json!({}))
+            .await;
+        assert_eq!(dup.status, StatusCode::CREATED);
+        assert_eq!(dup.body["slug"], "zz-copy-2");
+        assert_eq!(dup.body["status"], "draft");
+    }
+
+    #[test]
+    fn first_free_copy_n_fills_gaps_and_skips_taken() {
+        assert_eq!(first_free_copy_n("zz", &[]), Some(1));
+        assert_eq!(first_free_copy_n("zz", &["zz-copy".into()]), Some(2));
+        assert_eq!(
+            first_free_copy_n("zz", &["zz-copy".into(), "zz-copy-3".into()]),
+            Some(2)
+        );
+        assert_eq!(
+            first_free_copy_n(
+                "zz",
+                &["zz-copy".into(), "zz-copy-2".into(), "zz-copy-3".into()]
+            ),
+            Some(4)
+        );
+        let (lo, hi) = copy_slug_range("zz");
+        assert_eq!(lo, "zz-copy");
+        assert_eq!(hi, "zz-copz");
+        assert!(lo.as_str() <= "zz-copy-2" && "zz-copy-2" < hi.as_str());
+        assert!("zz-coq" >= hi.as_str());
+        let long = "a".repeat(MAX_SLUG_LEN);
+        let (lo, hi) = copy_slug_range(&long);
+        for n in 1..=30 {
+            let slug = copy_slug(&long, n);
+            assert!(slug.len() <= MAX_SLUG_LEN);
+            assert!(
+                lo.as_str() <= slug.as_str() && slug.as_str() < hi.as_str(),
+                "{n}: {slug} outside {lo}..{hi}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn duplicate_picks_next_free_after_a_block_of_copies() {
+        let env = env().await;
+        let ed = env.authed(Role::Editor).await;
+        let url = format!("/api/editor/collections/{}/items", env.collection_id);
+        let zz = ed
+            .post(&url, json!({ "slug": "zz", "data": { "title": "Z" } }))
+            .await;
+        assert_eq!(zz.status, StatusCode::CREATED);
+        let id = zz.body["id"].as_str().unwrap().to_owned();
+        let mut data = Map::new();
+        data.insert("title".into(), json!("Z"));
+        for n in 1..=80 {
+            items::create(
+                &env.pool,
+                Item {
+                    id: new_id(),
+                    collection_id: env.collection_id.clone(),
+                    slug: copy_slug("zz", n),
+                    data: data.clone(),
+                    status: ItemStatus::Draft,
+                    updated_at: 0,
+                },
+            )
+            .await
+            .unwrap();
+        }
+        let dup = ed
+            .post(&format!("/api/editor/items/{id}/duplicate"), json!({}))
+            .await;
+        assert_eq!(dup.status, StatusCode::CREATED);
+        assert_eq!(dup.body["slug"], "zz-copy-81");
+        assert_eq!(dup.body["status"], "draft");
+    }
+
+    #[tokio::test]
+    async fn duplicate_max_length_slug_more_than_twenty_times() {
+        let env = env().await;
+        let ed = env.authed(Role::Editor).await;
+        let url = format!("/api/editor/collections/{}/items", env.collection_id);
+        let slug = "a".repeat(MAX_SLUG_LEN);
+        let src = ed
+            .post(&url, json!({ "slug": slug, "data": { "title": "A" } }))
+            .await;
+        assert_eq!(src.status, StatusCode::CREATED);
+        let id = src.body["id"].as_str().unwrap();
+        let mut last = String::new();
+        for n in 1..=30 {
+            let dup = ed
+                .post(&format!("/api/editor/items/{id}/duplicate"), json!({}))
+                .await;
+            assert_eq!(dup.status, StatusCode::CREATED, "duplicate {n}");
+            last = dup.body["slug"].as_str().unwrap().to_owned();
+            assert_eq!(last, copy_slug(&slug, n));
+        }
+        assert_eq!(last, copy_slug(&slug, 30));
+    }
+
+    #[tokio::test]
+    async fn collection_create_is_capped_per_site() {
+        let env = env().await;
+        for i in 1..collections::MAX_PER_SITE {
+            let collection = Collection {
+                id: new_id(),
+                site_id: env.site_id.clone(),
+                name: format!("C{i}"),
+                slug: format!("c{i}"),
+            };
+            let title = Field {
+                id: new_id(),
+                collection_id: collection.id.clone(),
+                name: "Title".into(),
+                key: "title".into(),
+                field_type: FieldType::Text,
+                required: true,
+                position: 0,
+            };
+            collections::create_with_title(&env.pool, collection, title)
+                .await
+                .unwrap();
+        }
+        let ed = env.authed(Role::Owner).await;
+        let denied = ed
+            .post(
+                &format!("/api/editor/sites/{}/collections", env.site_id),
+                json!({ "name": "Overflow" }),
+            )
+            .await;
+        assert_eq!(denied.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(denied.body["field"], "name");
+        assert_eq!(denied.body["message"], "too many");
+    }
+}
