@@ -8,6 +8,7 @@ mod listen;
 pub(crate) mod rate_limit;
 mod security;
 mod trace;
+pub(crate) mod wire;
 
 pub use error::{ApiError, ErrorBody};
 pub use rate_limit::RateLimiter;
@@ -93,7 +94,9 @@ fn app_with_state(state: AppState) -> Router {
 
 /// Authenticated editor API. Other issues merge their routes into this.
 pub fn editor_api_router(state: &AppState) -> Router<AppState> {
-    Router::new().merge(crate::media::editor_router(state))
+    Router::new()
+        .merge(crate::media::editor_router(state))
+        .merge(crate::content::router())
 }
 
 async fn healthz() -> &'static str {
@@ -333,7 +336,7 @@ mod tests {
                 .unwrap(),
         )
         .await;
-        // CSRF passed; no editor route is registered yet.
+        // CSRF passed; `/pages` is not a content-tab route.
         assert_eq!(res.status(), StatusCode::NOT_FOUND);
     }
 

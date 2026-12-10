@@ -112,6 +112,36 @@ pub async fn list(
     rows.into_iter().map(to_item).collect()
 }
 
+/// Slugs in `[start, end)` for one collection, used to pick a free `-copy` suffix.
+pub async fn list_slugs_in_range(
+    pool: &SqlitePool,
+    collection_id: &str,
+    start: &str,
+    end_exclusive: &str,
+    limit: i64,
+) -> Result<Vec<String>, DbError> {
+    const MAX: i64 = 10_000;
+    let limit = if limit <= 0 { 512 } else { limit.min(MAX) };
+    let rows = sqlx::query!(
+        r#"
+        SELECT slug AS "slug!"
+        FROM items
+        WHERE collection_id = ?
+          AND slug >= ?
+          AND slug < ?
+        ORDER BY slug ASC
+        LIMIT ?
+        "#,
+        collection_id,
+        start,
+        end_exclusive,
+        limit
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows.into_iter().map(|row| row.slug).collect())
+}
+
 pub async fn update(pool: &SqlitePool, item: Item) -> Result<Item, DbError> {
     let mut tx = begin_immediate(pool).await?;
     let out = update_in(&mut tx, item).await?;
@@ -313,5 +343,26 @@ mod tests {
         let collection = seed_collection(&pool).await;
         let item = sample_item(collection.id, "Hello World", "Hello");
         assert!(create(&pool, item).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn list_slugs_in_range_is_bounded_by_copy_prefix() {
+        let pool = test_pool().await;
+        let collection = seed_collection(&pool).await;
+        for slug in [
+            "hello",
+            "hello-copy",
+            "hello-copy-2",
+            "hello-coq",
+            "other-copy",
+        ] {
+            create(&pool, sample_item(collection.id.clone(), slug, slug))
+                .await
+                .unwrap();
+        }
+        let slugs = list_slugs_in_range(&pool, &collection.id, "hello-copy", "hello-copz", 100)
+            .await
+            .unwrap();
+        assert_eq!(slugs, vec!["hello-copy".to_string(), "hello-copy-2".into()]);
     }
 }

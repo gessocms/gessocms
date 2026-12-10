@@ -1,0 +1,342 @@
+export type Role = 'owner' | 'editor' | 'viewer';
+export type FieldType = 'text' | 'richtext' | 'number' | 'date' | 'image' | 'ref' | 'bool';
+export type ItemStatus = 'draft' | 'published';
+export type DataValue = string | number | boolean | null;
+export type ItemData = Record<string, DataValue>;
+
+export interface Site {
+  id: string;
+  name: string;
+  domain: string;
+  created_at: number;
+}
+
+export interface PageRow {
+  id: string;
+  site_id: string;
+  slug: string;
+  title: string;
+  updated_at: number;
+}
+
+export interface Field {
+  id: string;
+  name: string;
+  key: string;
+  type: FieldType;
+  required: boolean;
+  position: number;
+}
+
+export interface Collection {
+  id: string;
+  site_id: string;
+  name: string;
+  slug: string;
+  fields: Field[];
+}
+
+export interface Item {
+  id: string;
+  collection_id: string;
+  slug: string;
+  data: ItemData;
+  status: ItemStatus;
+  updated_at: number;
+}
+
+export interface FieldError {
+  status: number;
+  message: string;
+  field: string | null;
+}
+
+export interface PageList {
+  pages: PageRow[];
+  next_after: string | null;
+}
+
+export interface ItemList {
+  items: Item[];
+  next_after: string | null;
+}
+
+export interface ContentApi {
+  canEdit(): Promise<boolean>;
+  listSites(): Promise<Site[]>;
+  listPages(siteId: string, after?: string): Promise<PageList>;
+  listCollections(siteId: string): Promise<Collection[]>;
+  createCollection(siteId: string, name: string, slug?: string): Promise<Collection>;
+  listItems(collectionId: string, after?: string, limit?: number): Promise<ItemList>;
+  createItem(collectionId: string, slug: string, data: ItemData, status?: ItemStatus): Promise<Item>;
+  patchItem(
+    id: string,
+    body: { slug?: string; status?: ItemStatus; data?: ItemData; patch?: PatchOp[] },
+  ): Promise<Item>;
+  duplicateItem(id: string): Promise<Item>;
+  deleteItem(id: string): Promise<void>;
+}
+
+export interface PatchOp {
+  op: 'set' | 'unset';
+  id: string;
+  prop: string;
+  value?: DataValue;
+}
+
+const FIELD_TYPES: readonly FieldType[] = ['text', 'richtext', 'number', 'date', 'image', 'ref', 'bool'];
+const STATUSES: readonly ItemStatus[] = ['draft', 'published'];
+const ROLES: readonly Role[] = ['owner', 'editor', 'viewer'];
+const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const MAX_STRING = 32 * 1024;
+
+export function slugify(name: string): string {
+  let out = '';
+  for (const ch of name) {
+    const c = ch.toLowerCase();
+    if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) out += c;
+    else if ((c === ' ' || c === '-' || c === '_') && out && !out.endsWith('-')) out += '-';
+    if (out.length >= 64) break;
+  }
+  return out.replace(/-+$/g, '');
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return !!v && typeof v === 'object' && !Array.isArray(v);
+}
+
+/** Later pages can repeat a row already inserted (create/duplicate). Keep the first. */
+export function appendById<T extends { id: string }>(rows: T[], extra: T[]): T[] {
+  const seen = new Set(rows.map((r) => r.id));
+  return [...rows, ...extra.filter((row) => !seen.has(row.id))];
+}
+
+export function isFieldType(v: unknown): v is FieldType {
+  return typeof v === 'string' && FIELD_TYPES.some((t) => t === v);
+}
+
+export function isItemStatus(v: unknown): v is ItemStatus {
+  return typeof v === 'string' && STATUSES.some((t) => t === v);
+}
+
+export function isDataValue(v: unknown): v is DataValue {
+  return v === null || typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean';
+}
+
+export function isItemData(v: unknown): v is ItemData {
+  return isRecord(v) && Object.values(v).every(isDataValue);
+}
+
+export function isField(v: unknown): v is Field {
+  return (
+    isRecord(v) &&
+    typeof v.id === 'string' &&
+    typeof v.name === 'string' &&
+    typeof v.key === 'string' &&
+    isFieldType(v.type) &&
+    typeof v.required === 'boolean' &&
+    typeof v.position === 'number'
+  );
+}
+
+export function isCollection(v: unknown): v is Collection {
+  return (
+    isRecord(v) &&
+    typeof v.id === 'string' &&
+    typeof v.site_id === 'string' &&
+    typeof v.name === 'string' &&
+    typeof v.slug === 'string' &&
+    Array.isArray(v.fields) &&
+    v.fields.every(isField)
+  );
+}
+
+export function isItem(v: unknown): v is Item {
+  return (
+    isRecord(v) &&
+    typeof v.id === 'string' &&
+    typeof v.collection_id === 'string' &&
+    typeof v.slug === 'string' &&
+    isItemData(v.data) &&
+    isItemStatus(v.status) &&
+    typeof v.updated_at === 'number'
+  );
+}
+
+function isSite(v: unknown): v is Site {
+  return (
+    isRecord(v) &&
+    typeof v.id === 'string' &&
+    typeof v.name === 'string' &&
+    typeof v.domain === 'string' &&
+    typeof v.created_at === 'number'
+  );
+}
+
+function isPageRow(v: unknown): v is PageRow {
+  return (
+    isRecord(v) &&
+    typeof v.id === 'string' &&
+    typeof v.site_id === 'string' &&
+    typeof v.slug === 'string' &&
+    typeof v.title === 'string' &&
+    typeof v.updated_at === 'number'
+  );
+}
+
+function isCursor(v: unknown): v is string | null {
+  return v === null || typeof v === 'string';
+}
+
+function isSiteList(v: unknown): v is { sites: Site[] } {
+  return isRecord(v) && Array.isArray(v.sites) && v.sites.every(isSite);
+}
+
+function isPageList(v: unknown): v is PageList {
+  return isRecord(v) && Array.isArray(v.pages) && v.pages.every(isPageRow) && isCursor(v.next_after);
+}
+
+function isCollectionList(v: unknown): v is { collections: Collection[] } {
+  return isRecord(v) && Array.isArray(v.collections) && v.collections.every(isCollection);
+}
+
+function isItemList(v: unknown): v is ItemList {
+  return isRecord(v) && Array.isArray(v.items) && v.items.every(isItem) && isCursor(v.next_after);
+}
+
+export function dataValue(data: ItemData, key: string): DataValue | undefined {
+  return Object.hasOwn(data, key) ? data[key] : undefined;
+}
+
+export function itemTitle(item: Item): string {
+  const t = dataValue(item.data, 'title');
+  return typeof t === 'string' && t.trim() ? t : item.slug;
+}
+
+export function isSimpleField(t: FieldType): boolean {
+  return t === 'text' || t === 'number' || t === 'bool' || t === 'date';
+}
+
+export function fieldError(status: number, message: string, field: string | null): FieldError {
+  return { status, message, field };
+}
+
+export function checkSlug(slug: string): void {
+  if (!SLUG.test(slug) || slug.length > 64) throw fieldError(422, 'invalid slug', 'slug');
+}
+
+export function validateData(fields: Field[], data: ItemData): void {
+  for (const key of Object.keys(data)) {
+    if (!fields.some((f) => f.key === key)) throw fieldError(422, 'unknown field', key);
+  }
+  for (const field of fields) {
+    const value = dataValue(data, field.key);
+    if (value === undefined || value === null) {
+      if (field.required) throw fieldError(422, 'required', field.key);
+      continue;
+    }
+    const ok =
+      (field.type === 'text' || field.type === 'richtext') && typeof value === 'string'
+        ? value.length <= MAX_STRING
+        : field.type === 'number'
+          ? typeof value === 'number'
+          : field.type === 'bool'
+            ? typeof value === 'boolean'
+            : field.type === 'date'
+              ? typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
+              : typeof value === 'string';
+    if (!ok) throw fieldError(422, 'invalid value', field.key);
+  }
+}
+
+function csrf(): string {
+  return /(?:^|;\s*)gesso_csrf=([^;]*)/.exec(document.cookie)?.[1] ?? '';
+}
+
+function parseError(status: number, data: unknown): FieldError {
+  if (isRecord(data) && typeof data.message === 'string') {
+    return fieldError(status, data.message, typeof data.field === 'string' ? data.field : null);
+  }
+  if (status === 401) return fieldError(status, 'sign in required', null);
+  if (status === 403) return fieldError(status, 'not allowed', null);
+  return fieldError(status, 'request failed', null);
+}
+
+async function send(path: string, init?: RequestInit): Promise<unknown> {
+  const res = await fetch('/api/editor' + path, {
+    ...init,
+    headers: {
+      'content-type': 'application/json',
+      'x-csrf-token': csrf(),
+      ...init?.headers,
+    },
+  });
+  if (res.status === 204) return null;
+  const data: unknown = await res.json().catch(() => null);
+  if (!res.ok) throw parseError(res.status, data);
+  return data;
+}
+
+async function req<T>(path: string, guard: (v: unknown) => v is T, init?: RequestInit): Promise<T> {
+  const data = await send(path, init);
+  if (!guard(data)) throw fieldError(500, 'invalid response', null);
+  return data;
+}
+
+function query(after?: string, limit?: number): string {
+  const parts: string[] = [];
+  if (after) parts.push('after=' + encodeURIComponent(after));
+  if (limit !== undefined) parts.push('limit=' + String(limit));
+  return parts.length ? '?' + parts.join('&') : '';
+}
+
+export function createHttpContent(): ContentApi {
+  return {
+    async canEdit() {
+      const res = await fetch('/api/auth/status');
+      const data: unknown = await res.json().catch(() => null);
+      if (!isRecord(data) || !isRecord(data.user)) return false;
+      const role = data.user.role;
+      return typeof role === 'string' && ROLES.some((r) => r === role) && role !== 'viewer';
+    },
+    async listSites() {
+      return (await req('/sites', isSiteList)).sites;
+    },
+    async listPages(siteId, after) {
+      return req(`/sites/${encodeURIComponent(siteId)}/pages${query(after)}`, isPageList);
+    },
+    async listCollections(siteId) {
+      return (await req(`/sites/${encodeURIComponent(siteId)}/collections`, isCollectionList)).collections;
+    },
+    async createCollection(siteId, name, slug) {
+      return req(`/sites/${encodeURIComponent(siteId)}/collections`, isCollection, {
+        method: 'POST',
+        body: JSON.stringify(slug ? { name, slug } : { name }),
+      });
+    },
+    async listItems(collectionId, after, limit) {
+      return req(`/collections/${encodeURIComponent(collectionId)}/items${query(after, limit)}`, isItemList);
+    },
+    async createItem(collectionId, slug, data, status) {
+      return req(`/collections/${encodeURIComponent(collectionId)}/items`, isItem, {
+        method: 'POST',
+        body: JSON.stringify({ slug, data, status: status ?? 'draft' }),
+      });
+    },
+    async patchItem(id, body) {
+      return req(`/items/${encodeURIComponent(id)}`, isItem, {
+        method: 'PATCH',
+        body: JSON.stringify(body),
+      });
+    },
+    async duplicateItem(id) {
+      return req(`/items/${encodeURIComponent(id)}/duplicate`, isItem, {
+        method: 'POST',
+        body: '{}',
+      });
+    },
+    async deleteItem(id) {
+      await send(`/items/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    },
+  };
+}

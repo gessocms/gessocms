@@ -184,7 +184,7 @@ fn content_type(path: &str) -> &'static str {
 
 /// On-demand entries have stable, unhashed names (the main bundle loads them
 /// by URL), so they must be revalidated rather than cached as immutable.
-const STABLE_ENTRIES: [&str; 2] = ["assets/signin.js", "assets/media.js"];
+const STABLE_ENTRIES: [&str; 3] = ["assets/signin.js", "assets/media.js", "assets/content.js"];
 
 fn cache_control(path: &str) -> &'static str {
     if path.starts_with("assets/") && !STABLE_ENTRIES.contains(&path) {
@@ -210,6 +210,7 @@ mod tests {
         // Stable name => must revalidate, or an upgrade would be shadowed.
         assert_eq!(cache_control("assets/signin.js"), "no-cache");
         assert_eq!(cache_control("assets/media.js"), "no-cache");
+        assert_eq!(cache_control("assets/content.js"), "no-cache");
         assert_eq!(cache_control("index.html"), "no-cache");
         assert_eq!(
             content_type("assets/signin.js"),

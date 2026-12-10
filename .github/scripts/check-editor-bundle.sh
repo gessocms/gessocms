@@ -5,9 +5,10 @@
 # Initial JS = every <script src> and <link rel="modulepreload"> in
 # editor/dist/index.html, plus the chunks those files import statically.
 # The on-demand entries (ON_DEMAND below: assets/signin.js, loaded by main.tsx
-# only when nobody is signed in, and assets/media.js, loaded by the Media
-# button on first click) each have their own budget, counting the entry plus
-# any chunk it imports statically that the initial load does not already have.
+# only when nobody is signed in; assets/media.js, loaded by the Media button on
+# first click; assets/content.js, loaded by the Content tab) each have their
+# own budget, counting the entry plus any chunk it imports statically that the
+# initial load does not already have.
 # They are the ONLY assets an initial file may load at runtime. To add one,
 # list it in ON_DEMAND with a budget; nothing else about the checks relaxes.
 #
@@ -35,6 +36,7 @@ INDEX="${DIST}/index.html"
 declare -A ON_DEMAND=(
   ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/media.js"]="${MEDIA_BUDGET_BYTES:-6144}"
+  ["${DIST}/assets/content.js"]="${CONTENT_BUDGET_BYTES:-12288}"
 )
 
 if [[ ! -f "$INDEX" ]]; then
