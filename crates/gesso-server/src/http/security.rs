@@ -56,7 +56,9 @@ pub async fn csrf(req: Request, next: Next) -> Response {
     }
 
     let is_editor_page = path == "/editor/";
-    let had_cookie = cookie_named(req.headers(), CSRF_COOKIE).is_some();
+    let had_cookie = cookie_named(req.headers(), CSRF_COOKIE)
+        .and_then(token_bytes)
+        .is_some();
     let mut res = next.run(req).await;
     if is_editor_page && !had_cookie {
         if let Ok(token) = new_token() {

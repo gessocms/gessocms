@@ -10,12 +10,15 @@ use hyper_util::server::conn::auto::Builder;
 use hyper_util::server::graceful::GracefulShutdown;
 use std::convert::Infallible;
 use std::net::SocketAddr;
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::TcpListener;
+use tokio::sync::Semaphore;
 use tower::ServiceExt;
 
 const HEADER_READ_TIMEOUT: Duration = Duration::from_secs(10);
 const SHUTDOWN_DRAIN: Duration = Duration::from_secs(10);
+const MAX_CONNECTIONS: usize = 1024;
 
 pub async fn bind(addr: SocketAddr, router: Router) -> Result<(), Box<dyn std::error::Error>> {
     let listener = TcpListener::bind(addr).await?;
@@ -31,11 +34,24 @@ async fn serve(listener: TcpListener, router: Router) -> Result<(), Box<dyn std:
         .header_read_timeout(HEADER_READ_TIMEOUT);
 
     let graceful = GracefulShutdown::new();
+    let limit = Arc::new(Semaphore::new(MAX_CONNECTIONS));
     let mut shutdown = std::pin::pin!(shutdown_signal());
 
     loop {
+        let permit = tokio::select! {
+            permit = limit.clone().acquire_owned() => permit.expect("semaphore open"),
+            _ = shutdown.as_mut() => break,
+        };
         let (stream, addr) = tokio::select! {
-            result = listener.accept() => result?,
+            result = listener.accept() => match result {
+                Ok(conn) => conn,
+                Err(err) => {
+                    tracing::warn!("accept failed: {err}");
+                    drop(permit);
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                    continue;
+                }
+            },
             _ = shutdown.as_mut() => break,
         };
         let app = router.clone();
@@ -46,6 +62,7 @@ async fn serve(listener: TcpListener, router: Router) -> Result<(), Box<dyn std:
         let conn = builder.serve_connection_with_upgrades(io, hyper_service);
         let fut = graceful.watch(conn.into_owned());
         tokio::spawn(async move {
+            let _permit = permit;
             let _ = fut.await;
         });
     }
@@ -72,15 +89,18 @@ async fn handle(
 
 async fn shutdown_signal() {
     let ctrl_c = async {
-        let _ = tokio::signal::ctrl_c().await;
+        if tokio::signal::ctrl_c().await.is_err() {
+            std::future::pending::<()>().await;
+        }
     };
 
     #[cfg(unix)]
     let terminate = async {
-        if let Ok(mut signal) =
-            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
-        {
-            signal.recv().await;
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut signal) => {
+                signal.recv().await;
+            }
+            Err(_) => std::future::pending::<()>().await,
         }
     };
 

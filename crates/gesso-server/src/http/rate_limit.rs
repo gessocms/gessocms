@@ -49,12 +49,12 @@ impl RateLimiter {
         let ip = bucket_key(ip);
         let mut map = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         let now = Instant::now();
-        if map.len() >= self.max_buckets {
-            map.retain(|_, b| now.saturating_duration_since(b.seen) < IDLE);
-        }
         if !map.contains_key(&ip) && map.len() >= self.max_buckets {
-            if let Some(oldest) = map.iter().min_by_key(|(_, b)| b.seen).map(|(k, _)| *k) {
-                map.remove(&oldest);
+            map.retain(|_, b| now.saturating_duration_since(b.seen) < IDLE);
+            if map.len() >= self.max_buckets {
+                if let Some(oldest) = map.iter().min_by_key(|(_, b)| b.seen).map(|(k, _)| *k) {
+                    map.remove(&oldest);
+                }
             }
         }
         let burst = self.burst;

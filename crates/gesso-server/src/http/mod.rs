@@ -208,6 +208,26 @@ mod tests {
         assert!(cookie.contains("SameSite=Lax"));
     }
 
+    #[tokio::test]
+    async fn invalid_csrf_cookie_is_replaced() {
+        let res = send(
+            test_app().await,
+            Request::get("/editor/")
+                .header(header::COOKIE, "gesso_csrf=bad")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        let cookie = res
+            .headers()
+            .get(header::SET_COOKIE)
+            .unwrap()
+            .to_str()
+            .unwrap();
+        assert!(cookie.starts_with("gesso_csrf="));
+        assert_ne!(cookie.split(';').next().unwrap(), "gesso_csrf=bad");
+    }
+
     fn csrf_from(res: &axum::http::Response<Body>) -> String {
         let cookie = res
             .headers()

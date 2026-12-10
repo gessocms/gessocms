@@ -15,8 +15,7 @@ pub struct ErrorBody {
 /// Request failure with a JSON body.
 ///
 /// Constructors stay additive so handler PRs can reuse this type. `From<DbError>`
-/// maps what `gesso-db` has today and uses a wildcard so later variants still
-/// compile; map `NotFound`/`Conflict`/`Validation` here when they land.
+/// lists every current variant so a new one fails to compile until it is mapped.
 #[derive(Debug, Clone, Copy)]
 pub struct ApiError {
     status: StatusCode,
@@ -78,8 +77,15 @@ impl From<gesso_db::DbError> for ApiError {
     fn from(err: gesso_db::DbError) -> Self {
         match err {
             gesso_db::DbError::Sqlx(sqlx::Error::RowNotFound) => Self::not_found(),
-            other => {
-                tracing::error!(error = %other, "database error");
+            gesso_db::DbError::Sqlx(sqlx::Error::Database(ref db)) if db.is_unique_violation() => {
+                Self::conflict("conflict")
+            }
+            gesso_db::DbError::Sqlx(ref e) => {
+                tracing::error!(error = %e, "database error");
+                Self::internal()
+            }
+            gesso_db::DbError::Migrate(ref e) => {
+                tracing::error!(error = %e, "migration error");
                 Self::internal()
             }
         }
