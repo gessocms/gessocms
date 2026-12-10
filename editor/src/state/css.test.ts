@@ -42,6 +42,12 @@ describe('shared CSS payload list', () => {
     }
   });
 
+  it('rejects all-caps, mixed and underscore keys', () => {
+    for (const key of ['BACKGROUND-IMAGE', 'COLOR', 'BackGround-IMAGE', 'background_image', 'FONT_SIZE']) {
+      expect(cssOk(key, 'url(//evil.test/x.png)'), key).toBe(false);
+    }
+  });
+
   it('rejects whitespace-only values', () => {
     expect(isCssValue(' ')).toBe(false);
     expect(cssOk('color', ' ')).toBe(false);

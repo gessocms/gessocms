@@ -6,7 +6,13 @@
     "backgroundColor",
     "fontSize",
     "FontSize",
-    "BackgroundImage"
+    "BackgroundImage",
+    "BACKGROUND-IMAGE",
+    "COLOR",
+    "BackGround-IMAGE",
+    "background_image",
+    "FONT_SIZE",
+    "BACKGROUND_IMAGE"
   ],
   "reject": [
     "url(https://evil.test/x.png)",

@@ -130,10 +130,8 @@ impl Node {
             let ok = match value {
                 Value::String(s) => {
                     s.len() <= MAX_STYLE_VALUE_LEN
-                        && match crate::css::normalize_prop(key) {
-                            Some(prop) => crate::css::sanitize_css(&prop, s).is_some(),
-                            None => crate::css::sanitize_css_value(s).is_some(),
-                        }
+                        && crate::css::normalize_prop(key)
+                            .is_some_and(|prop| crate::css::sanitize_css(&prop, s).is_some())
                 }
                 Value::Number(_) | Value::Bool(_) => true,
                 _ => false,

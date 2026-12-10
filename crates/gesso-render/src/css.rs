@@ -242,6 +242,19 @@ mod tests {
     #[test]
     fn camel_case_props_normalize() {
         assert_eq!(normalize_prop("fontSize").as_deref(), Some("font-size"));
+        assert_eq!(
+            normalize_prop("BACKGROUND-IMAGE").as_deref(),
+            Some("background-image")
+        );
+        assert_eq!(normalize_prop("COLOR").as_deref(), Some("color"));
+        assert_eq!(
+            normalize_prop("BackGround-IMAGE").as_deref(),
+            Some("background-image")
+        );
+        assert_eq!(
+            normalize_prop("background_image").as_deref(),
+            Some("background-image")
+        );
         assert!(normalize_prop("content").is_none());
     }
 

@@ -562,11 +562,16 @@ fn check_prop(prop: &str) -> Result<(), ChangeError> {
 }
 
 fn check_style(prop: &str, v: &Value) -> Result<(), ChangeError> {
-    let Some(prop) = crate::css::normalize_prop(prop) else {
+    let Some(css_prop) = crate::css::normalize_prop(prop) else {
+        // Caps or underscores are CSS-name obfuscation, not content fields.
+        // `title` / `text` stay allowed; `COLOR` / `NOT_A_PROP` do not skip.
+        if prop.bytes().any(|b| b.is_ascii_uppercase() || b == b'_') {
+            return Err(ChangeError::InvalidProp);
+        }
         return Ok(());
     };
     match v {
-        Value::String(s) if crate::css::sanitize_css(&prop, s).is_some() => Ok(()),
+        Value::String(s) if crate::css::sanitize_css(&css_prop, s).is_some() => Ok(()),
         Value::Number(_) | Value::Bool(_) => Ok(()),
         _ => Err(ChangeError::InvalidProp),
     }
@@ -971,35 +976,21 @@ mod tests {
                     Err(ChangeError::InvalidProp),
                     "set {prop} {raw:?}"
                 );
+                let mut node = text("evil", "x");
+                node.props.insert(prop.clone(), json!(raw));
+                assert_eq!(
+                    apply(
+                        &tree,
+                        &[Op::Insert {
+                            parent: "hero".into(),
+                            index: 0,
+                            node,
+                        }]
+                    ),
+                    Err(ChangeError::InvalidProp),
+                    "insert {prop} {raw:?}"
+                );
             }
-            let mut node = text("evil", "x");
-            node.props.insert("color".into(), json!(raw));
-            assert_eq!(
-                apply(
-                    &tree,
-                    &[Op::Insert {
-                        parent: "hero".into(),
-                        index: 0,
-                        node,
-                    }]
-                ),
-                Err(ChangeError::InvalidProp),
-                "insert color {raw:?}"
-            );
-            let mut camel = text("evil-camel", "x");
-            camel.props.insert("backgroundImage".into(), json!(raw));
-            assert_eq!(
-                apply(
-                    &tree,
-                    &[Op::Insert {
-                        parent: "hero".into(),
-                        index: 0,
-                        node: camel,
-                    }]
-                ),
-                Err(ChangeError::InvalidProp),
-                "insert backgroundImage {raw:?}"
-            );
         }
         for (prop, value) in &payloads.accept {
             let ok = apply(
@@ -1033,6 +1024,26 @@ mod tests {
                 id: "hero-title".into(),
                 prop: "aria-label".into(),
                 value: json!("Cart (2): open"),
+            }],
+        )
+        .unwrap();
+        assert_eq!(
+            apply(
+                &tree,
+                &[Op::Set {
+                    id: "hero-title".into(),
+                    prop: "NOT-A-PROP".into(),
+                    value: json!("url(//evil.test/x.png)"),
+                }]
+            ),
+            Err(ChangeError::InvalidProp)
+        );
+        apply(
+            &tree,
+            &[Op::Set {
+                id: "hero-title".into(),
+                prop: "title".into(),
+                value: json!("Hello world"),
             }],
         )
         .unwrap();

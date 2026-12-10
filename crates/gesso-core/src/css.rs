@@ -122,8 +122,21 @@ pub fn is_css_prop(prop: &str) -> bool {
 }
 
 /// Lowercase kebab-case form of a CSS property, or `None` if it is not CSS.
-/// `backgroundImage` and `FontSize` become `background-image` / `font-size`.
+///
+/// `backgroundImage` / `FontSize` split on capitals. Names with no lowercase
+/// letters (`COLOR`, `BACKGROUND-IMAGE`, `FONT_SIZE`) and mixed kebab/underscore
+/// (`BackGround-IMAGE`, `background_image`) are lowercased instead, so a dash
+/// is not inserted before every letter.
 pub fn normalize_prop(raw: &str) -> Option<String> {
+    if raw.is_empty() {
+        return None;
+    }
+    let has_lower = raw.bytes().any(|b| b.is_ascii_lowercase());
+    let has_sep = raw.bytes().any(|b| b == b'-' || b == b'_');
+    if !has_lower || has_sep {
+        let lower = raw.to_ascii_lowercase().replace('_', "-");
+        return is_css_prop(&lower).then_some(lower);
+    }
     let mut out = String::with_capacity(raw.len() + 4);
     for (i, c) in raw.chars().enumerate() {
         if c.is_ascii_uppercase() {
@@ -131,19 +144,13 @@ pub fn normalize_prop(raw: &str) -> Option<String> {
                 out.push('-');
             }
             out.extend(c.to_lowercase());
-        } else if c == '_' {
-            out.push('-');
-        } else if c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' {
+        } else if c.is_ascii_lowercase() || c.is_ascii_digit() {
             out.push(c);
         } else {
             return None;
         }
     }
-    if is_css_prop(&out) {
-        Some(out)
-    } else {
-        None
-    }
+    is_css_prop(&out).then_some(out)
 }
 
 /// Generic token allowlist (no property kind). Used when the key is unknown.
@@ -497,8 +504,27 @@ mod tests {
             Some("background-image")
         );
         assert_eq!(normalize_prop("color").as_deref(), Some("color"));
+        assert_eq!(
+            normalize_prop("BACKGROUND-IMAGE").as_deref(),
+            Some("background-image")
+        );
+        assert_eq!(normalize_prop("COLOR").as_deref(), Some("color"));
+        assert_eq!(
+            normalize_prop("BackGround-IMAGE").as_deref(),
+            Some("background-image")
+        );
+        assert_eq!(
+            normalize_prop("background_image").as_deref(),
+            Some("background-image")
+        );
+        assert_eq!(normalize_prop("FONT_SIZE").as_deref(), Some("font-size"));
+        assert_eq!(
+            normalize_prop("BACKGROUND_IMAGE").as_deref(),
+            Some("background-image")
+        );
         assert!(normalize_prop("text").is_none());
         assert!(normalize_prop("aria-label").is_none());
+        assert!(normalize_prop("NOT-A-PROP").is_none());
     }
 
     #[test]
