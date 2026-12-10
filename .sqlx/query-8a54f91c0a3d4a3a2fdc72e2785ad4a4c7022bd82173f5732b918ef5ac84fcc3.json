@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM challenges WHERE challenge_hash = ? AND expires_at > ?\n           RETURNING kind AS \"kind!\", payload AS \"payload!\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "kind!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "challenges",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "name": "payload!",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "challenges",
+            "name": "payload"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "8a54f91c0a3d4a3a2fdc72e2785ad4a4c7022bd82173f5732b918ef5ac84fcc3"
+}

@@ -5,10 +5,13 @@
 
 #![forbid(unsafe_code)]
 
+pub mod audit;
 pub mod collections;
 pub mod items;
 pub mod pages;
+pub mod sessions;
 pub mod sites;
+pub mod users;
 pub mod versions;
 
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
@@ -34,6 +37,8 @@ pub enum DbError {
     Conflict,
     #[error("foreign key constraint violated")]
     ForeignKey,
+    #[error("cannot demote or remove the last owner")]
+    LastOwner,
     #[error("schema change not allowed while items exist")]
     SchemaInUse,
 }
@@ -56,7 +61,7 @@ pub(crate) fn map_db_err(err: sqlx::Error) -> DbError {
     DbError::Sqlx(err)
 }
 
-pub(crate) fn now_ms() -> i64 {
+pub fn now_ms() -> i64 {
     i64::try_from(
         SystemTime::now()
             .duration_since(UNIX_EPOCH)

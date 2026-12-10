@@ -45,6 +45,10 @@ flate2 = "1"
 brotli = "9"
 rust-embed = { version = "8", features = ["interpolate-folder-path"] }
 getrandom = "0.4"
+p256 = { version = "0.14", default-features = false, features = ["ecdsa"] }
+sha2 = "0.11"
+base64 = "0.22"
+ciborium = "0.2"
 criterion = { version = "0.5", default-features = false, features = ["cargo_bench_support"] }
 tempfile = "3"
 

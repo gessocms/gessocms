@@ -5,7 +5,7 @@
 
 mod error;
 mod listen;
-mod rate_limit;
+pub(crate) mod rate_limit;
 mod security;
 mod trace;
 
@@ -29,6 +29,7 @@ pub struct AppState {
     pub pool: sqlx::SqlitePool,
     pub limiter: Arc<RateLimiter>,
     pub trusted_proxy: Option<std::net::IpAddr>,
+    pub auth: Arc<crate::auth::Auth>,
 }
 
 impl AppState {
@@ -40,6 +41,7 @@ impl AppState {
                 config.rate_limit_refill_per_sec,
             )),
             trusted_proxy: config.trusted_proxy,
+            auth: Arc::new(crate::auth::Auth::new(config)),
         }
     }
 }
@@ -51,7 +53,16 @@ pub fn app(config: &Config, pool: sqlx::SqlitePool) -> Router {
         .route("/", get(|| async { Redirect::temporary("/editor/") }))
         .route("/healthz", get(healthz))
         .merge(crate::editor_assets::router())
-        .nest("/api/editor", editor_api_router())
+        .nest("/api/auth", crate::auth::router(state.clone()))
+        // Every route merged into the editor API needs a session; writes need
+        // the editor or owner role.
+        .nest(
+            "/api/editor",
+            editor_api_router().layer(middleware::from_fn_with_state(
+                state.clone(),
+                crate::auth::editor_guard,
+            )),
+        )
         .fallback(|| async { ApiError::not_found() })
         .layer(middleware::from_fn(security::csrf))
         .layer(middleware::from_fn_with_state(

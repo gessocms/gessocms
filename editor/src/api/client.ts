@@ -68,11 +68,15 @@ export function createHttpClient(base = '/api/editor'): ApiClient {
 }
 
 /** Mock by default in dev; `?api=http` or VITE_API=http switches to the real server. */
-export function createClient(): ApiClient {
+export function useMockApi(): boolean {
   const mode = import.meta.env.DEV
     ? ((typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('api')) ??
       import.meta.env.VITE_API ??
       'mock')
     : 'http';
-  return import.meta.env.DEV && mode === 'mock' ? createMockClient() : createHttpClient();
+  return import.meta.env.DEV && mode === 'mock';
+}
+
+export function createClient(): ApiClient {
+  return useMockApi() ? createMockClient() : createHttpClient();
 }

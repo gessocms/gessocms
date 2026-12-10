@@ -101,14 +101,18 @@ pub async fn check(State(state): State<AppState>, req: Request, next: Next) -> R
     next.run(req).await
 }
 
-fn bucket_key(ip: IpAddr) -> IpAddr {
+pub(crate) fn bucket_key(ip: IpAddr) -> IpAddr {
     match ip.to_canonical() {
         IpAddr::V6(v6) => IpAddr::V6(Ipv6Addr::from(u128::from(v6) & (u128::MAX << 64))),
         v4 => v4,
     }
 }
 
-fn client_ip(peer: IpAddr, headers: &HeaderMap, trusted_proxy: Option<IpAddr>) -> IpAddr {
+pub(crate) fn client_ip(
+    peer: IpAddr,
+    headers: &HeaderMap,
+    trusted_proxy: Option<IpAddr>,
+) -> IpAddr {
     if trusted_proxy.is_some_and(|p| p == peer) {
         if let Some(ip) = forwarded_client(headers) {
             return ip;

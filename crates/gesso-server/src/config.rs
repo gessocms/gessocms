@@ -40,9 +40,49 @@ pub struct Config {
     /// /64. Leave unset unless gesso sits behind a reverse proxy you control.
     #[arg(long, env = "GESSO_TRUSTED_PROXY")]
     pub trusted_proxy: Option<IpAddr>,
+
+    /// WebAuthn relying-party ID: the site's registrable domain, no port.
+    /// Passkeys are bound to it. Never taken from request headers.
+    #[arg(long, env = "GESSO_RP_ID", default_value = "localhost")]
+    pub rp_id: String,
+
+    /// Exact origin browsers use to reach the editor (scheme://host[:port]).
+    /// Must be https, except for localhost. Never taken from request headers.
+    #[arg(long, env = "GESSO_ORIGIN", default_value = "http://localhost:4848")]
+    pub origin: String,
 }
 
 impl Config {
+    /// Why the passkey settings are unusable, if they are.
+    pub fn auth_problem(&self) -> Option<String> {
+        let host = if let Some(rest) = self.origin.strip_prefix("https://") {
+            rest
+        } else if let Some(rest) = self.origin.strip_prefix("http://") {
+            if !(rest == "localhost" || rest.starts_with("localhost:")) {
+                return Some(
+                    "GESSO_ORIGIN must be https (http is only allowed for localhost)".into(),
+                );
+            }
+            rest
+        } else {
+            return Some("GESSO_ORIGIN must start with https:// or http://localhost".into());
+        };
+        if host.is_empty() || host.contains(['/', '?', '#', '@']) {
+            return Some("GESSO_ORIGIN must be scheme://host[:port] with no path".into());
+        }
+        let host_only = host.rsplit_once(':').map_or(host, |(h, _)| h);
+        let ok = host_only == self.rp_id
+            || host_only
+                .strip_suffix(self.rp_id.as_str())
+                .is_some_and(|p| p.ends_with('.'));
+        if self.rp_id.is_empty() || !ok {
+            return Some(
+                "GESSO_RP_ID must equal the origin host or be a parent domain of it".into(),
+            );
+        }
+        None
+    }
+
     /// Create `data_dir` and `data_dir/uploads` if they are missing.
     pub fn ensure_data_dirs(&self) -> std::io::Result<()> {
         std::fs::create_dir_all(&self.data_dir)?;
@@ -90,6 +130,8 @@ pub(crate) fn test_config() -> Config {
         rate_limit_burst: 120,
         rate_limit_refill_per_sec: 30,
         trusted_proxy: None,
+        rp_id: "localhost".into(),
+        origin: "http://localhost:4848".into(),
     }
 }
 
@@ -139,6 +181,27 @@ mod tests {
         assert_eq!(cfg.rate_limit_burst, 4);
         assert_eq!(cfg.rate_limit_refill_per_sec, 1);
         assert_eq!(cfg.trusted_proxy, None);
+    }
+
+    #[test]
+    fn auth_settings_are_validated() {
+        let mut cfg = test_config();
+        assert_eq!(cfg.auth_problem(), None);
+        cfg.origin = "http://example.com".into();
+        cfg.rp_id = "example.com".into();
+        assert!(cfg.auth_problem().is_some(), "plain http off localhost");
+        cfg.origin = "https://cms.example.com".into();
+        assert_eq!(cfg.auth_problem(), None, "parent domain is a valid rp id");
+        cfg.rp_id = "other.com".into();
+        assert!(cfg.auth_problem().is_some());
+        cfg.rp_id = "ample.com".into();
+        assert!(
+            cfg.auth_problem().is_some(),
+            "suffix must be a label boundary"
+        );
+        cfg.origin = "https://cms.example.com/path".into();
+        cfg.rp_id = "example.com".into();
+        assert!(cfg.auth_problem().is_some());
     }
 
     #[test]
