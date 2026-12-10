@@ -7,16 +7,16 @@ import { useDoc } from '../state';
 import { Tabs } from './Tabs';
 import { TopBar } from './TopBar';
 
-export function Shell() {
-  const { page } = useDoc();
+export function Shell({ error }: { error: string | null }) {
+  const pageName = useDoc((s) => s.page?.name ?? '');
   return (
     <div class="shell">
-      <TopBar pageName={page?.name ?? ''} />
+      <TopBar pageName={pageName} />
       <aside class="layers" aria-label="Layers">
         <LayersPanel />
       </aside>
       <main class="canvas" aria-label="Canvas">
-        <Canvas />
+        {error ? <p class="load-error" role="alert">{error}</p> : <Canvas />}
       </main>
       <aside class="panel" aria-label="Inspector">
         <Tabs panels={{ design: <DesignPanel />, content: <ContentPanel />, ai: <AiPanel /> }} />

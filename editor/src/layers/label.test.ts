@@ -2,12 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { Node } from '../state';
 import { extraText, nodeLabel } from './label';
 
-const node = (kind: string, props: Record<string, unknown>): Node => ({
-  id: 'n',
-  kind,
-  props,
-  children: [],
-});
+const node = (kind: string, props: Record<string, unknown>): Node =>
+  ({ id: 'n', kind, props, children: [] }) as Node;
 
 describe('extraText', () => {
   it('uses own text, label, or alt, trimmed', () => {

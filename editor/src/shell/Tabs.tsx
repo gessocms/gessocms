@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { TABS, tabFromHash, type TabId } from './hash';
+import { tabFromHash } from './hash';
+import { TABS, type TabId } from './tabs';
 
 export function Tabs({ panels }: { panels: Record<TabId, ComponentChildren> }) {
   const [tab, setTab] = useState<TabId>(() => tabFromHash(location.hash));
