@@ -28,9 +28,10 @@ describe('safeUrl', () => {
 });
 
 describe('FRAME_SRCDOC', () => {
-  it('injects the tested safeUrl into the iframe boot script', () => {
+  it('injects the tested safeUrl and cssOk into the iframe boot script', () => {
     expect(FRAME_SRCDOC).toContain('function bootCanvas');
     expect(FRAME_SRCDOC).toContain('function safeUrl');
+    expect(FRAME_SRCDOC).toContain('function cssOk');
   });
 });
 

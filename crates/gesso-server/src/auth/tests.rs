@@ -560,6 +560,18 @@ async fn invites_roles_and_guards() {
         viewer.post("/api/editor/ping", json!({})).await.status,
         StatusCode::FORBIDDEN
     );
+    // Design writes are editor-API POSTs: a viewer must get 403 even when the
+    // body looks like a style patch.
+    assert_eq!(
+        viewer
+            .post(
+                "/api/editor/ping",
+                json!([{ "op": "set", "id": "hero-title", "prop": "color", "value": "red" }]),
+            )
+            .await
+            .status,
+        StatusCode::FORBIDDEN
+    );
     assert_eq!(
         editor.post("/api/editor/ping", json!({})).await.status,
         StatusCode::OK

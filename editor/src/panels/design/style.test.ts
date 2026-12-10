@@ -3,7 +3,6 @@ import { fixturePage } from '../../api/fixtures';
 import { applyPatch, createStore, findNode, isCssValue } from '../../state';
 import {
   bumpLength,
-  isSafeCssValue,
   parseColor,
   parseLength,
   parseShadow,
@@ -95,8 +94,6 @@ describe('color and shadow', () => {
 
 describe('css sanitization', () => {
   it('rejects url(), expression and declaration breakout', () => {
-    expect(isSafeCssValue('url(https://x)')).toBe(false);
-    expect(isSafeCssValue('expression(alert(1))')).toBe(false);
     expect(isCssValue('url(https://x)')).toBe(false);
     expect(isCssValue('red;position:fixed')).toBe(false);
     expect(isCssValue('24px')).toBe(true);

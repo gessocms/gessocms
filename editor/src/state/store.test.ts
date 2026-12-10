@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fixturePage } from '../api/fixtures';
 import { applyPatch, findNode, subtreeIds } from './patch';
-import { createStore } from './store';
+import { createStore, store } from './store';
+import { canEdit } from './role';
+import './index';
 import type { Node } from './types';
 
 const fresh = () => structuredClone(fixturePage);
@@ -126,5 +128,27 @@ describe('applyPatch', () => {
       ]),
     ).toThrow();
     expect(s.getState()).toBe(before);
+  });
+});
+
+describe('viewer gate', () => {
+  it('blocks apply, undo and redo on the live store', () => {
+    const host = globalThis.__gesso;
+    expect(host).toBeTruthy();
+    if (!host) return;
+    const prev = host.role;
+    try {
+      host.role = 'viewer';
+      expect(canEdit()).toBe(false);
+      store.load(fresh());
+      store.apply([{ op: 'set', id: 'hero-title', prop: 'text', value: 'nope' }]);
+      expect(findNode(store.getState().page!.root, 'hero-title')?.props).toMatchObject({
+        text: 'Make something quiet.',
+      });
+      expect(store.canUndo()).toBe(false);
+      expect(store.canRedo()).toBe(false);
+    } finally {
+      host.role = prev;
+    }
   });
 });

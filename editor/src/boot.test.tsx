@@ -1,6 +1,7 @@
 import type { VNode } from 'preact';
 import { describe, expect, it, vi } from 'vitest';
 import { boot, type Signin } from './boot';
+import './state';
 
 const json = (body: unknown, init?: ResponseInit) => Promise.resolve(new Response(JSON.stringify(body), init));
 const user = { id: 'u1', name: 'Ann', role: 'owner' };
@@ -21,6 +22,13 @@ describe('boot', () => {
     expect(shown).toEqual([app]);
     expect(get).toHaveBeenCalledTimes(1);
     expect(get.mock.calls[0]?.[0]).toBe('/api/auth/status');
+    expect(globalThis.__gesso?.role).toBe('owner');
+  });
+
+  it('records a viewer role so the Design tab stays read-only', async () => {
+    const get = vi.fn<typeof fetch>(() => json({ setupRequired: false, user: { ...user, role: 'viewer' } }));
+    await run(get);
+    expect(globalThis.__gesso?.role).toBe('viewer');
   });
 
   const gated: [string, typeof fetch][] = [

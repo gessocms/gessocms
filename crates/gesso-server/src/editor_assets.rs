@@ -184,12 +184,15 @@ fn content_type(path: &str) -> &'static str {
 
 /// On-demand entries have stable, unhashed names (the main bundle loads them
 /// by URL), so they must be revalidated rather than cached as immutable.
-fn is_stable_entry(path: &str) -> bool {
-    path == "assets/signin.js" || path == "assets/design.js"
-}
+const STABLE_ENTRIES: &[&str] = &[
+    "assets/design.js",
+    "assets/frame.js",
+    "assets/media.js",
+    "assets/signin.js",
+];
 
 fn cache_control(path: &str) -> &'static str {
-    if path.starts_with("assets/") && !is_stable_entry(path) {
+    if path.starts_with("assets/") && !STABLE_ENTRIES.contains(&path) {
         "public, max-age=31536000, immutable"
     } else {
         "no-cache"
@@ -210,8 +213,10 @@ mod tests {
             "public, max-age=31536000, immutable"
         );
         // Stable names => must revalidate, or an upgrade would be shadowed.
-        assert_eq!(cache_control("assets/signin.js"), "no-cache");
         assert_eq!(cache_control("assets/design.js"), "no-cache");
+        assert_eq!(cache_control("assets/frame.js"), "no-cache");
+        assert_eq!(cache_control("assets/media.js"), "no-cache");
+        assert_eq!(cache_control("assets/signin.js"), "no-cache");
         assert_eq!(cache_control("index.html"), "no-cache");
         assert_eq!(
             content_type("assets/signin.js"),

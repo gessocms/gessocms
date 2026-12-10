@@ -3,7 +3,10 @@
  * Must stay self-contained: the parent injects this via Function.prototype.toString, so it cannot close over imports.
  * `safeUrl` is passed in from sanitize.ts so the tested function is the one that ships.
  */
-export function bootCanvas(safeUrl: (value: unknown, img?: boolean) => string): void {
+export function bootCanvas(
+  safeUrl: (value: unknown, img?: boolean) => string,
+  cssOk: (k: unknown, v: unknown) => boolean,
+): void {
   const pageEl = document.getElementById('page');
   const hoverEl = document.getElementById('hover');
   const selEl = document.getElementById('sel');
@@ -78,11 +81,8 @@ export function bootCanvas(safeUrl: (value: unknown, img?: boolean) => string): 
     if (padding !== null && padding >= 0 && padding <= 256) el.style.padding = padding + 'px';
     const gap = num(props.gap);
     if (gap !== null && gap >= 0 && gap <= 128) el.style.gap = gap + 'px';
-    for (const k in props) {
-      const v = props[k];
-      if (typeof v === 'string' && v.length <= 256 && /^[a-z]+(-[a-z]+)*$/.test(k) && !/url\s*\(|expression|;|<\/|\/\*/i.test(v)) {
-        el.style.setProperty(k, v);
-      }
+    for (const [k, v] of Object.entries(props)) {
+      if (cssOk(k, v)) el.style.setProperty(`${k}`, `${v}`);
     }
   }
 

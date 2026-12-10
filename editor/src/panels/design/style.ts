@@ -207,14 +207,3 @@ export function withUnit(n: string, unit: Unit, prev: string): string {
   return '';
 }
 
-/** True when a CSS value is safe to put on a node (no url()/expression injection). */
-export function isSafeCssValue(raw: string): boolean {
-  const v = raw.trim();
-  if (!v || v.length > 256) return false;
-  if (/url\s*\(|expression\s*\(|javascript:|;|<\/|\/\*/i.test(v)) return false;
-  return /^[a-zA-Z0-9#.,%+\-*/()!\s'"_]+$/.test(v);
-}
-
-export function isCssName(k: string): boolean {
-  return /^[a-z]+(?:-[a-z]+)*$/.test(k);
-}

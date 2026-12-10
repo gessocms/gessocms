@@ -98,24 +98,13 @@ function linkedDefault(node: Node, kind: 'padding' | 'margin'): boolean {
 }
 
 export function DesignPanel() {
-  const { useDoc, findNode, isRecord } = host();
+  const { useDoc, findNode } = host();
   const selection = useDoc((s) => s.selection);
   const root = useDoc((s) => s.page?.root);
   const node = root && selection ? findNode(root, selection) : undefined;
-  const [canEdit, setCanEdit] = useState(true);
+  const canEdit = host().role === 'owner' || host().role === 'editor';
   const [padLink, setPadLink] = useState(true);
   const [marLink, setMarLink] = useState(true);
-
-  useEffect(() => {
-    if (import.meta.env.DEV) return;
-    void fetch('/api/auth/status')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((v: unknown) => {
-        if (!isRecord(v) || !isRecord(v.user)) return;
-        setCanEdit(v.user.role !== 'viewer');
-      })
-      .catch(() => {});
-  }, []);
 
   useEffect(() => {
     if (!node) return;

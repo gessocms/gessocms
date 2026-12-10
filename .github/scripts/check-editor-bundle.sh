@@ -4,15 +4,13 @@
 #
 # Initial JS = every <script src> and <link rel="modulepreload"> in
 # editor/dist/index.html, plus the chunks those files import statically.
-# assets/signin.js is loaded on demand by main.tsx (only when nobody is signed
-# in). assets/design.js is loaded on demand by the Design tab. Those two are
-# the only assets an initial file may load at runtime.
+# ON_DEMAND entries are loaded by URL from the main bundle. They are the only
+# assets an initial file may load at runtime.
 #
 # Runtime loads are detected by scanning every initial file for:
-#   - import(...) calls: a plain string/template literal must resolve to
-#     assets/signin.js or assets/design.js; any other specifier (a variable, a
-#     concatenation, a literal that names another file) fails, since it cannot
-#     be vouched for.
+#   - import(...) calls: a plain string/template literal must resolve to an
+#     ON_DEMAND asset; any other specifier (a variable, a concatenation, a
+#     literal that names another file) fails, since it cannot be vouched for.
 #     Each import( must also be parseable (no nested parentheses in its
 #     argument), otherwise the script fails rather than guess.
 #   - import.meta.url (new URL(..., import.meta.url) asset/worker loads) and
@@ -28,16 +26,27 @@ DIST="${ROOT}/editor/dist"
 # 15 KB gzipped for the initial bundle. Raise this on purpose when a feature needs more JS, and say
 # why in the PR; do not let the bundle grow by accident.
 MAX_BYTES="${EDITOR_JS_BUDGET_BYTES:-15360}"
-SIGNIN_BUDGET="${SIGNIN_BUDGET_BYTES:-4096}"
-DESIGN_BUDGET="${DESIGN_BUDGET_BYTES:-16384}"
-SIGNIN="${DIST}/assets/signin.js"
-DESIGN="${DIST}/assets/design.js"
+# name:budget — one line per on-demand entry (alphabetical).
+ON_DEMAND=(
+  "design:${DESIGN_BUDGET_BYTES:-6144}"
+  "frame:${FRAME_BUDGET_BYTES:-4096}"
+  "signin:${SIGNIN_BUDGET_BYTES:-4096}"
+)
 INDEX="${DIST}/index.html"
 
 if [[ ! -f "$INDEX" ]]; then
   echo "editor/dist/index.html is missing; run 'npm run build' in editor/ first" >&2
   exit 1
 fi
+
+declare -A ON_PATH=()
+declare -A ON_BUDGET=()
+for spec in "${ON_DEMAND[@]}"; do
+  name="${spec%%:*}"
+  budget="${spec##*:}"
+  ON_PATH[$name]="${DIST}/assets/${name}.js"
+  ON_BUDGET[$name]="$budget"
+done
 
 # Map a URL found in a file to a path under dist (the app is served at /editor/).
 to_path() { # <url> <dir of the referencing file>
@@ -48,6 +57,15 @@ to_path() { # <url> <dir of the referencing file>
     http:* | https:* | //*) return 1 ;;
     *) realpath -m "$2/$url" ;;
   esac
+}
+
+is_on_demand() {
+  local p="$1"
+  local n
+  for n in "${!ON_PATH[@]}"; do
+    [[ "$p" == "${ON_PATH[$n]}" ]] && return 0
+  done
+  return 1
 }
 
 # Files named by index.html: script src + modulepreload href.
@@ -85,18 +103,16 @@ if ((${#seen[@]} == 0)); then
   echo "no JS files found for editor/dist/index.html" >&2
   exit 1
 fi
-if [[ -n "${seen[$SIGNIN]:-}" ]]; then
-  echo "assets/signin.js is loaded up front; it must stay a separate on-demand entry" >&2
-  exit 1
-fi
-if [[ -n "${seen[$DESIGN]:-}" ]]; then
-  echo "assets/design.js is loaded up front; it must stay a separate on-demand entry" >&2
-  exit 1
-fi
+for n in "${!ON_PATH[@]}"; do
+  if [[ -n "${seen[${ON_PATH[$n]}]:-}" ]]; then
+    echo "assets/${n}.js is loaded up front; it must stay a separate on-demand entry" >&2
+    exit 1
+  fi
+done
 
 status=0
 
-# Fail on any runtime load of a dist asset other than signin.js / design.js (see header).
+# Fail on any runtime load of a dist asset other than ON_DEMAND (see header).
 call_re='(^|[^A-Za-z0-9_$.])import[[:space:]]*\('
 lit_re="^([\"'\`])([^\"'\`\$]+)\1\$"
 for f in "${!seen[@]}"; do
@@ -112,8 +128,8 @@ for f in "${!seen[@]}"; do
     if [[ "$arg" =~ $lit_re ]]; then
       spec="${BASH_REMATCH[2]}"
       target="$(to_path "$spec" "$(dirname "$f")" || true)"
-      [[ "$target" == "$SIGNIN" || "$target" == "$DESIGN" ]] && continue
-      echo "${rel} loads ${spec} at runtime; only assets/signin.js and assets/design.js may be loaded on demand" >&2
+      is_on_demand "$target" && continue
+      echo "${rel} loads ${spec} at runtime; only on-demand entries may be loaded that way" >&2
     else
       echo "${rel} has a dynamic import with a non-literal specifier: import(${arg})" >&2
     fi
@@ -143,26 +159,19 @@ if ((total > MAX_BYTES)); then
   status=1
 fi
 
-if [[ ! -f "$SIGNIN" ]]; then
-  echo "editor/dist/assets/signin.js is missing" >&2
-  exit 1
-fi
-signin_size="$(gzip -c -9 "$SIGNIN" | wc -c)"
-printf '  %8d  assets/signin.js (loaded on demand; budget %d)\n' "$signin_size" "$SIGNIN_BUDGET"
-if ((signin_size > SIGNIN_BUDGET)); then
-  echo "assets/signin.js is ${signin_size} bytes gzipped; budget is ${SIGNIN_BUDGET}" >&2
-  status=1
-fi
-
-if [[ ! -f "$DESIGN" ]]; then
-  echo "editor/dist/assets/design.js is missing" >&2
-  exit 1
-fi
-design_size="$(gzip -c -9 "$DESIGN" | wc -c)"
-printf '  %8d  assets/design.js (loaded on demand; budget %d)\n' "$design_size" "$DESIGN_BUDGET"
-if ((design_size > DESIGN_BUDGET)); then
-  echo "assets/design.js is ${design_size} bytes gzipped; budget is ${DESIGN_BUDGET}" >&2
-  status=1
-fi
+while IFS= read -r n; do
+  f="${ON_PATH[$n]}"
+  if [[ ! -f "$f" ]]; then
+    echo "editor/dist/assets/${n}.js is missing" >&2
+    exit 1
+  fi
+  size="$(gzip -c -9 "$f" | wc -c)"
+  budget="${ON_BUDGET[$n]}"
+  printf '  %8d  assets/%s.js (loaded on demand; budget %d)\n' "$size" "$n" "$budget"
+  if ((size > budget)); then
+    echo "assets/${n}.js is ${size} bytes gzipped; budget is ${budget}" >&2
+    status=1
+  fi
+done < <(printf '%s\n' "${!ON_PATH[@]}" | sort)
 
 exit "$status"

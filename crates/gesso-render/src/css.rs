@@ -14,92 +14,6 @@ const BASE: u8 = 0;
 const TABLET: u8 = 1;
 const MOBILE: u8 = 2;
 
-/// Sorted allowlist. Unknown properties are dropped, not emitted.
-static ALLOWED_PROPS: &[&str] = &[
-    "align-items",
-    "align-self",
-    "aspect-ratio",
-    "background",
-    "background-color",
-    "background-image",
-    "background-position",
-    "background-repeat",
-    "background-size",
-    "border",
-    "border-bottom",
-    "border-color",
-    "border-left",
-    "border-radius",
-    "border-right",
-    "border-style",
-    "border-top",
-    "border-width",
-    "bottom",
-    "box-shadow",
-    "color",
-    "column-gap",
-    "cursor",
-    "display",
-    "filter",
-    "flex",
-    "flex-basis",
-    "flex-direction",
-    "flex-grow",
-    "flex-shrink",
-    "flex-wrap",
-    "font-family",
-    "font-size",
-    "font-style",
-    "font-weight",
-    "gap",
-    "grid-column",
-    "grid-row",
-    "grid-template-columns",
-    "grid-template-rows",
-    "height",
-    "justify-content",
-    "left",
-    "letter-spacing",
-    "line-height",
-    "margin",
-    "margin-bottom",
-    "margin-left",
-    "margin-right",
-    "margin-top",
-    "max-height",
-    "max-width",
-    "min-height",
-    "min-width",
-    "object-fit",
-    "object-position",
-    "opacity",
-    "order",
-    "overflow",
-    "overflow-wrap",
-    "overflow-x",
-    "overflow-y",
-    "padding",
-    "padding-bottom",
-    "padding-left",
-    "padding-right",
-    "padding-top",
-    "position",
-    "right",
-    "row-gap",
-    "text-align",
-    "text-decoration",
-    "text-overflow",
-    "text-transform",
-    "top",
-    "transform",
-    "transition",
-    "visibility",
-    "white-space",
-    "width",
-    "word-break",
-    "z-index",
-];
-
 #[derive(Debug, Default)]
 pub(crate) struct CssIntern {
     map: BTreeMap<(u8, String, String), String>,
@@ -134,7 +48,8 @@ impl CssIntern {
             let Some(prop) = normalize_prop(prop) else {
                 continue;
             };
-            let Some(value) = sanitize_css_value(value) else {
+            let Some(value) = gesso_core::css::sanitize_css(&prop, value).map(str::to_string)
+            else {
                 continue;
             };
             self.intern(media, prop, value);
@@ -181,7 +96,8 @@ impl CssIntern {
             let Some(prop) = normalize_prop(prop) else {
                 continue;
             };
-            let Some(value) = sanitize_css_value(value) else {
+            let Some(value) = gesso_core::css::sanitize_css(&prop, value).map(str::to_string)
+            else {
                 continue;
             };
             if let Some(class) = self.map.get(&(media, prop, value)) {
@@ -262,74 +178,16 @@ fn normalize_prop(raw: &str) -> Option<String> {
             return None;
         }
     }
-    if ALLOWED_PROPS.binary_search(&out.as_str()).is_ok() {
+    if gesso_core::css::is_css_prop(&out) {
         Some(out)
     } else {
         None
     }
 }
 
-const ALLOWED_FUNCS: &[&str] = &[
-    "calc",
-    "clamp",
-    "hsl",
-    "hsla",
-    "linear-gradient",
-    "max",
-    "min",
-    "radial-gradient",
-    "rgb",
-    "rgba",
-    "var",
-];
-
-/// Allowlist check for a CSS value: plain tokens, quoted font names and a few
-/// safe functions. Anything else is dropped.
-pub(crate) fn sanitize_css_value(raw: &str) -> Option<String> {
-    let v = raw.trim();
-    if v.is_empty() || v.len() > 256 || v.contains("/*") {
-        return None;
-    }
-    let mut depth = 0u32;
-    let mut word = String::new();
-    let mut chars = v.chars();
-    while let Some(c) = chars.next() {
-        if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
-            word.push(c.to_ascii_lowercase());
-            continue;
-        }
-        match c {
-            '(' => {
-                if !ALLOWED_FUNCS.contains(&word.as_str()) {
-                    return None;
-                }
-                depth += 1;
-            }
-            ')' => depth = depth.checked_sub(1)?,
-            '"' | '\'' => {
-                let mut closed = false;
-                for q in chars.by_ref() {
-                    if q == c {
-                        closed = true;
-                        break;
-                    }
-                    if !(q.is_ascii_alphanumeric() || matches!(q, ' ' | '-' | '_')) {
-                        return None;
-                    }
-                }
-                if !closed {
-                    return None;
-                }
-            }
-            ' ' | '#' | '%' | '.' | ',' | '/' | '+' | '*' | '!' => {}
-            _ => return None,
-        }
-        word.clear();
-    }
-    if depth != 0 {
-        return None;
-    }
-    Some(v.to_string())
+#[cfg(test)]
+fn sanitize_css_value(raw: &str) -> Option<String> {
+    gesso_core::css::sanitize_css_value(raw).map(str::to_string)
 }
 
 #[cfg(test)]
@@ -367,6 +225,34 @@ mod tests {
         assert!(sanitize_css_value("rgb(0,0,0").is_none());
         assert!(sanitize_css_value("\"unclosed").is_none());
         assert!(sanitize_css_value("/* comment */ red").is_none());
+    }
+
+    #[test]
+    fn shared_payloads() {
+        #[derive(serde::Deserialize)]
+        struct Payloads {
+            reject: Vec<String>,
+            accept: Vec<(String, String)>,
+        }
+        let p: Payloads =
+            serde_json::from_str(include_str!("../../gesso-core/src/css_reject.json")).unwrap();
+        for raw in &p.reject {
+            assert!(sanitize_css_value(raw).is_none(), "{raw}");
+            assert!(
+                gesso_core::css::sanitize_css("color", raw).is_none(),
+                "{raw}"
+            );
+            assert!(
+                gesso_core::css::sanitize_css("background", raw).is_none(),
+                "{raw}"
+            );
+        }
+        for (prop, value) in &p.accept {
+            assert!(
+                gesso_core::css::sanitize_css(prop, value).is_some(),
+                "{prop} {value}"
+            );
+        }
     }
 
     #[test]

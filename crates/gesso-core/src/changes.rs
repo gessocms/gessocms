@@ -289,13 +289,7 @@ fn apply_op(tree: &mut Node, op: &Op, ids: &mut HashSet<String>) -> Result<(), C
             check_id(id)?;
             check_prop(prop)?;
             check_value(value)?;
-            if crate::css::is_css_prop(prop) {
-                if let Value::String(s) = value {
-                    if crate::css::sanitize_css_value(s).is_none() {
-                        return Err(ChangeError::InvalidProp);
-                    }
-                }
-            }
+            check_style(prop, value)?;
             let n = find_mut(tree, id).ok_or(ChangeError::NodeNotFound)?;
             n.props.insert(prop.clone(), value.clone());
             Ok(())
@@ -532,6 +526,7 @@ fn check_subtree<'a>(
     for (k, v) in &node.props {
         check_prop(k)?;
         check_value(v)?;
+        check_style(k, v)?;
     }
     for c in &node.children {
         check_subtree(c, depth + 1, seen)?;
@@ -563,6 +558,17 @@ fn check_prop(prop: &str) -> Result<(), ChangeError> {
         Ok(())
     } else {
         Err(ChangeError::InvalidProp)
+    }
+}
+
+fn check_style(prop: &str, v: &Value) -> Result<(), ChangeError> {
+    if !crate::css::is_css_prop(prop) {
+        return Ok(());
+    }
+    match v {
+        Value::String(s) if crate::css::sanitize_css(prop, s).is_some() => Ok(()),
+        Value::Number(_) | Value::Bool(_) => Ok(()),
+        _ => Err(ChangeError::InvalidProp),
     }
 }
 
@@ -935,33 +941,85 @@ mod tests {
         assert_eq!(owned, tree);
     }
 
+    #[derive(serde::Deserialize)]
+    struct CssPayloads {
+        reject: Vec<String>,
+        accept: Vec<(String, String)>,
+    }
+
+    fn css_payloads() -> CssPayloads {
+        serde_json::from_str(include_str!("css_reject.json")).unwrap()
+    }
+
     #[test]
-    fn set_rejects_css_url_injection() {
+    fn set_and_insert_reject_css_payloads() {
         let tree = fixture();
+        let payloads = css_payloads();
+        for raw in &payloads.reject {
+            for prop in ["color", "background"] {
+                assert_eq!(
+                    apply(
+                        &tree,
+                        &[Op::Set {
+                            id: "hero-title".into(),
+                            prop: prop.into(),
+                            value: json!(raw),
+                        }]
+                    ),
+                    Err(ChangeError::InvalidProp),
+                    "set {prop} {raw:?}"
+                );
+            }
+            let mut node = text("evil", "x");
+            node.props.insert("color".into(), json!(raw));
+            assert_eq!(
+                apply(
+                    &tree,
+                    &[Op::Insert {
+                        parent: "hero".into(),
+                        index: 0,
+                        node,
+                    }]
+                ),
+                Err(ChangeError::InvalidProp),
+                "insert color {raw:?}"
+            );
+        }
+        for (prop, value) in &payloads.accept {
+            let ok = apply(
+                &tree,
+                &[Op::Set {
+                    id: "hero-title".into(),
+                    prop: prop.clone(),
+                    value: json!(value),
+                }],
+            )
+            .unwrap_or_else(|e| panic!("accept {prop} {value:?}: {e}"));
+            assert_eq!(
+                find(&ok, "hero-title").unwrap().props[prop.as_str()],
+                json!(value)
+            );
+        }
         assert_eq!(
             apply(
                 &tree,
                 &[Op::Set {
                     id: "hero-title".into(),
-                    prop: "background-color".into(),
-                    value: json!("url(https://evil.example)"),
+                    prop: "font-size".into(),
+                    value: json!(["url(x)"]),
                 }]
             ),
             Err(ChangeError::InvalidProp)
         );
-        let ok = apply(
+        apply(
             &tree,
             &[Op::Set {
                 id: "hero-title".into(),
-                prop: "font-size".into(),
-                value: json!("32px"),
+                prop: "aria-label".into(),
+                value: json!("Cart (2): open"),
             }],
         )
         .unwrap();
-        assert_eq!(
-            find(&ok, "hero-title").unwrap().props["font-size"],
-            json!("32px")
-        );
     }
 
     #[test]

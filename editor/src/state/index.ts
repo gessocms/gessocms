@@ -1,12 +1,15 @@
 import { isCssValue, isRecord } from './guards';
 import { useDoc } from './hooks';
 import { findNode } from './patch';
+import type { Role } from './role';
 import { store, type DocStore } from './store';
 import type { Node, NodeId } from './types';
 
 export * from './types';
 export { DEVICES, canvasWidth, type DeviceId } from './device';
+export { isStyleName } from '../canvas/css';
 export { hasValidProps, isCssValue, isNode, isRecord, MAX_STRING_LEN } from './guards';
+export { canEdit, isRole, type Role } from './role';
 export { applyPatch, findNode, findParent, subtreeIds, validateNode } from './patch';
 export { createStore, store, type DocState, type DocStore } from './store';
 export {
@@ -27,10 +30,11 @@ export interface GessoHost {
   useDoc: typeof useDoc;
   isRecord: typeof isRecord;
   isCssValue: typeof isCssValue;
+  role: Role;
 }
 
 declare global {
   var __gesso: GessoHost | undefined;
 }
 
-globalThis.__gesso = { store, findNode, useDoc, isRecord, isCssValue };
+globalThis.__gesso = { store, findNode, useDoc, isRecord, isCssValue, role: 'editor' };

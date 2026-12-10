@@ -1,5 +1,5 @@
 import type { VNode } from 'preact';
-import { isRecord } from './state';
+import { isRecord, isRole } from './state';
 
 export type Signin = typeof import('./auth/AuthGate');
 
@@ -10,7 +10,12 @@ export type Signin = typeof import('./auth/AuthGate');
  */
 export async function boot(app: VNode, show: (v: VNode) => void, load: () => Promise<Signin>, get: typeof fetch = fetch) {
   const s = await get('/api/auth/status').then((r) => (r.ok ? r.json() : null)).catch(() => null);
-  if (isRecord(s) && isRecord(s.user)) return show(app);
+  if (isRecord(s) && isRecord(s.user)) {
+    const role = s.user.role;
+    const host = globalThis.__gesso;
+    if (host) host.role = isRole(role) ? role : 'viewer';
+    return show(app);
+  }
   const { AuthGate } = await load();
   show(<AuthGate>{app}</AuthGate>);
 }

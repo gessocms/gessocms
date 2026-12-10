@@ -1,3 +1,4 @@
+import { cssOk } from '../canvas/css';
 import type { Node } from './types';
 
 /** Same cap as `set_content` / `validateNode` so a loaded page cannot carry unbounded text. */
@@ -34,19 +35,9 @@ function isOptStr(v: unknown): boolean {
   return v === undefined || typeof v === 'string';
 }
 
-/** Safe CSS value: no url(), expression, breakout, or oversized payload. */
+/** Same token rules as `cssOk`; any allowlisted property name is used as the key. */
 export function isCssValue(v: unknown): v is string {
-  return (
-    typeof v === 'string' &&
-    v.length > 0 &&
-    v.length <= 256 &&
-    !/url\s*\(|expression\s*\(|javascript:|;|<\/|\/\*/i.test(v) &&
-    /^[a-zA-Z0-9#.,%+\-*/()!\s'"_]+$/.test(v)
-  );
-}
-
-function isCssName(k: string): boolean {
-  return /^[a-z]+(?:-[a-z]+)*$/.test(k);
+  return cssOk('color', v);
 }
 
 function isLen(v: unknown): boolean {
@@ -58,7 +49,7 @@ function isOptLen(v: unknown): boolean {
 }
 
 function extraOk(allowed: readonly string[], props: Record<string, unknown>): boolean {
-  return Object.keys(props).every((k) => allowed.includes(k) || (isCssName(k) && isCssValue(props[k])));
+  return Object.keys(props).every((k) => allowed.includes(k) || cssOk(k, props[k]));
 }
 
 function isNodeKind(k: string): k is Node['kind'] {
