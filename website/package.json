@@ -1,0 +1,13 @@
+{
+  "name": "@gessocms/website",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "copy-brand": "node scripts/copy-brand.mjs",
+    "dev": "wrangler dev",
+    "check": "wrangler deploy --dry-run"
+  },
+  "devDependencies": {
+    "wrangler": "4.172.1"
+  }
+}

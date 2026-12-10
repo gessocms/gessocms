@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "gessocms-site",
+  "build": { "command": "node scripts/copy-brand.mjs" },
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "account_id": "c9eaa4d689e11f1d0862a69e2c52f658",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": false,
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  },
+  "routes": [
+    { "pattern": "gessocms.com", "custom_domain": true },
+    { "pattern": "www.gessocms.com", "custom_domain": true }
+  ]
+}
