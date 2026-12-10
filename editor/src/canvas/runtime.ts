@@ -93,13 +93,21 @@ export function bootCanvas(safeUrl: (value: unknown, img?: boolean) => string): 
         el.textContent = str(props.label) || str(props.text) || 'Button';
         {
           const href = safeUrl(props.href, false);
-          if (el.tagName === 'A' && href) el.setAttribute('href', href);
+          if (el.tagName === 'A' && href) {
+            el.setAttribute('href', href);
+            el.setAttribute('rel', 'noopener noreferrer');
+          }
         }
         break;
       case 'link': {
         const href = safeUrl(props.href, false);
-        if (href) el.setAttribute('href', href);
-        else el.removeAttribute('href');
+        if (href) {
+          el.setAttribute('href', href);
+          el.setAttribute('rel', 'noopener noreferrer');
+        } else {
+          el.removeAttribute('href');
+          el.removeAttribute('rel');
+        }
         el.textContent = str(props.text) || href;
         break;
       }

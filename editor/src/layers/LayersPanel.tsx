@@ -140,14 +140,14 @@ export function LayersPanel() {
         store.select(prev.node.id);
         focusRow(prev.node.id);
       }
-    } else if (e.key === 'ArrowRight') {
+    } else if (e.key === 'ArrowRight' && !e.altKey && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
       if (kids && !open) toggle(row.node.id);
       else if (row.node.children[0]) {
         store.select(row.node.children[0].id);
         focusRow(row.node.children[0].id);
       }
-    } else if (e.key === 'ArrowLeft') {
+    } else if (e.key === 'ArrowLeft' && !e.altKey && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
       if (kids && open) toggle(row.node.id);
       else {
@@ -165,7 +165,7 @@ export function LayersPanel() {
       if (!root) return;
       const op = siblingMoveOp(root, id, e.key === 'ArrowUp' ? 'up' : 'down');
       if (op) store.apply([op]);
-      focusRow(id);
+      requestAnimationFrame(() => focusRow(id));
     }
   };
 
