@@ -7,12 +7,33 @@ export function isRecord(v: unknown): v is Record<string, unknown> {
 const PROP_KEYS = new Map<unknown, readonly string[]>([
   ['page', []],
   ['section', ['padding']],
+  ['container', ['padding', 'gap']],
   ['heading', ['text', 'level']],
   ['text', ['text']],
+  ['image', ['src', 'alt']],
   ['button', ['label', 'href']],
+  ['link', ['href', 'text']],
+  ['collection-list', []],
 ]);
 
 const HREF = /^(https?:\/\/|mailto:|tel:|\/(?![/\\])|#)/i;
+const DATA_IMG = /^data:image\/(?:png|jpe?g|gif|webp);base64,[a-z0-9+/]+=*$/i;
+
+function isHref(v: unknown): v is string {
+  return typeof v === 'string' && HREF.test(v);
+}
+
+function isImgSrc(v: unknown): v is string {
+  return typeof v === 'string' && (HREF.test(v) || DATA_IMG.test(v));
+}
+
+function isOptNum(v: unknown): boolean {
+  return v === undefined || typeof v === 'number';
+}
+
+function isOptStr(v: unknown): boolean {
+  return v === undefined || typeof v === 'string';
+}
 
 export function hasValidProps(v: unknown): v is Node {
   if (!isRecord(v)) return false;
@@ -24,12 +45,20 @@ export function hasValidProps(v: unknown): v is Node {
       return true;
     case 'section':
       return typeof props.padding === 'number';
+    case 'container':
+      return isOptNum(props.padding) && isOptNum(props.gap);
     case 'heading':
       return typeof props.text === 'string' && (props.level === 1 || props.level === 2 || props.level === 3);
     case 'text':
       return typeof props.text === 'string';
+    case 'image':
+      return (props.src === undefined || isImgSrc(props.src)) && isOptStr(props.alt);
     case 'button':
-      return typeof props.label === 'string' && typeof props.href === 'string' && HREF.test(props.href);
+      return typeof props.label === 'string' && isHref(props.href);
+    case 'link':
+      return (props.href === undefined || isHref(props.href)) && isOptStr(props.text);
+    case 'collection-list':
+      return true;
     default:
       return false;
   }

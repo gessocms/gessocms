@@ -1,0 +1,16 @@
+.slot.slot-canvas {
+  display: flex;
+  justify-content: center;
+  align-items: stretch;
+  overflow: auto;
+  padding: 24px;
+}
+.canvas-frame {
+  display: block;
+  width: var(--canvas-width, 1280px);
+  max-width: 100%;
+  min-height: 100%;
+  border: 0;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--line);
+}

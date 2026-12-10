@@ -1,0 +1,143 @@
+//! Stage editor assets into OUT_DIR so rust-embed never needs Node.
+//!
+//! If `editor/dist` exists it is copied; otherwise a tiny placeholder is
+//! written. `cargo build` therefore works on a fresh checkout.
+
+use std::fs;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+
+fn main() {
+    let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
+    let dest = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("editor");
+    fs::create_dir_all(&dest).expect("create OUT_DIR/editor");
+
+    let dist = manifest.join("..").join("..").join("editor").join("dist");
+
+    println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed={}", dist.display());
+
+    if dist.join("index.html").is_file() {
+        copy_dir(&dist, &dest).expect("copy editor/dist");
+    } else {
+        println!("cargo:warning=editor/dist not found; embedding the placeholder page");
+        write_placeholder(&dest).expect("write editor placeholder");
+    }
+    compress_tree(&dest).expect("precompress editor assets");
+}
+
+fn copy_dir(from: &Path, to: &Path) -> io::Result<()> {
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let name_str = name.to_string_lossy();
+        if name_str.starts_with('.') {
+            continue;
+        }
+        let ft = entry.file_type()?;
+        if ft.is_symlink() {
+            continue;
+        }
+        let dest = to.join(&name);
+        if ft.is_dir() {
+            fs::create_dir_all(&dest)?;
+            copy_dir(&entry.path(), &dest)?;
+        } else {
+            fs::copy(entry.path(), dest)?;
+        }
+    }
+    Ok(())
+}
+
+fn compress_tree(root: &Path) -> io::Result<()> {
+    let mut files = Vec::new();
+    collect_compressible(root, &mut files)?;
+    for path in files {
+        let data = fs::read(&path)?;
+        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+        gz.write_all(&data)?;
+        fs::write(gz_path(&path), gz.finish()?)?;
+        fs::write(br_path(&path), brotli_bytes(&data)?)?;
+    }
+    Ok(())
+}
+
+fn collect_compressible(dir: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        let ft = entry.file_type()?;
+        if ft.is_dir() {
+            collect_compressible(&path, out)?;
+            continue;
+        }
+        if ft.is_symlink() {
+            continue;
+        }
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.ends_with(".gz") || name.ends_with(".br") {
+            continue;
+        }
+        let Some(ext) = path.extension().and_then(|e| e.to_str()) else {
+            continue;
+        };
+        if matches!(
+            ext,
+            "html" | "js" | "mjs" | "css" | "svg" | "json" | "map" | "txt" | "xml"
+        ) {
+            out.push(path);
+        }
+    }
+    Ok(())
+}
+
+fn gz_path(path: &Path) -> PathBuf {
+    let mut s = path.as_os_str().to_os_string();
+    s.push(".gz");
+    PathBuf::from(s)
+}
+
+fn br_path(path: &Path) -> PathBuf {
+    let mut s = path.as_os_str().to_os_string();
+    s.push(".br");
+    PathBuf::from(s)
+}
+
+fn brotli_bytes(data: &[u8]) -> io::Result<Vec<u8>> {
+    let mut out = Vec::new();
+    {
+        let mut encoder = brotli::CompressorWriter::new(&mut out, 4096, 11, 22);
+        encoder.write_all(data)?;
+        encoder.flush()?;
+    }
+    Ok(out)
+}
+
+fn write_placeholder(dest: &Path) -> io::Result<()> {
+    fs::write(
+        dest.join("index.html"),
+        concat!(
+            "<!doctype html>\n",
+            "<html lang=\"en\">\n",
+            "<head>\n",
+            "<meta charset=\"utf-8\">\n",
+            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n",
+            "<title>gesso.</title>\n",
+            "<link rel=\"stylesheet\" href=\"/editor/placeholder.css\">\n",
+            "</head>\n",
+            "<body><div><b>gesso</b><i></i><p>It runs. The editor isn't here yet.</p></div></body>\n",
+            "</html>\n",
+        ),
+    )?;
+    fs::write(
+        dest.join("placeholder.css"),
+        concat!(
+            "body{font:16px/1.5 system-ui,sans-serif;color:#0A0A0B;background:#fff;",
+            "display:grid;place-items:center;min-height:100vh;margin:0}",
+            "b{font-size:48px;letter-spacing:-0.02em}",
+            "i{display:inline-block;width:12px;height:12px;background:#7C6CFF;margin-left:4px}\n",
+        ),
+    )?;
+    Ok(())
+}
