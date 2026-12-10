@@ -1,0 +1,44 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        UPDATE sites\n        SET name = ?, domain = ?, settings_json = ?\n        WHERE id = ?\n        RETURNING id AS \"id!\", name AS \"name!\", domain AS \"domain!\",\n                  settings_json AS \"settings_json!\", created_at AS \"created_at!\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Text"
+      },
+      {
+        "name": "name!",
+        "ordinal": 1,
+        "type_info": "Text"
+      },
+      {
+        "name": "domain!",
+        "ordinal": 2,
+        "type_info": "Text"
+      },
+      {
+        "name": "settings_json!",
+        "ordinal": 3,
+        "type_info": "Text"
+      },
+      {
+        "name": "created_at!",
+        "ordinal": 4,
+        "type_info": "Integer"
+      }
+    ],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "933d8bc085b0b88aa194e321ac5e51e953b2d1b06e5b0769fdb810d8e2946232"
+}

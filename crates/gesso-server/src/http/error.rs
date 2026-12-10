@@ -76,16 +76,30 @@ impl ApiError {
 impl From<gesso_db::DbError> for ApiError {
     fn from(err: gesso_db::DbError) -> Self {
         match err {
-            gesso_db::DbError::Sqlx(sqlx::Error::RowNotFound) => Self::not_found(),
+            gesso_db::DbError::Sqlx(sqlx::Error::RowNotFound) | gesso_db::DbError::NotFound => {
+                Self::not_found()
+            }
             gesso_db::DbError::Sqlx(sqlx::Error::Database(ref db)) if db.is_unique_violation() => {
                 Self::conflict("conflict")
             }
+            gesso_db::DbError::Conflict => Self::conflict("conflict"),
+            gesso_db::DbError::SchemaInUse => Self::conflict("schema in use"),
+            gesso_db::DbError::ForeignKey => Self::unprocessable("invalid reference"),
+            gesso_db::DbError::Validation(_) => Self::unprocessable("validation"),
             gesso_db::DbError::Sqlx(ref e) => {
                 tracing::error!(error = %e, "database error");
                 Self::internal()
             }
             gesso_db::DbError::Migrate(ref e) => {
                 tracing::error!(error = %e, "migration error");
+                Self::internal()
+            }
+            gesso_db::DbError::Json(ref e) => {
+                tracing::error!(error = %e, "json error");
+                Self::internal()
+            }
+            gesso_db::DbError::NotAnObject(column) => {
+                tracing::error!(column, "column is not a json object");
                 Self::internal()
             }
         }

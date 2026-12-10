@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        INSERT INTO pages (id, site_id, slug, title, tree_json, seo_json, updated_at)\n        VALUES (?, ?, ?, ?, ?, ?, ?)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": []
+  },
+  "hash": "21b1ea03b5092b7f1826130a2b8f0acb137bce353804c90a922d858f40fe9b28"
+}

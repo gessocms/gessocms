@@ -1,0 +1,44 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        SELECT id AS \"id!\", name AS \"name!\", domain AS \"domain!\",\n               settings_json AS \"settings_json!\", created_at AS \"created_at!\"\n        FROM sites\n        WHERE id = ?\n        ",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Text"
+      },
+      {
+        "name": "name!",
+        "ordinal": 1,
+        "type_info": "Text"
+      },
+      {
+        "name": "domain!",
+        "ordinal": 2,
+        "type_info": "Text"
+      },
+      {
+        "name": "settings_json!",
+        "ordinal": 3,
+        "type_info": "Text"
+      },
+      {
+        "name": "created_at!",
+        "ordinal": 4,
+        "type_info": "Integer"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "cfbf5c0ada85b67e9142133eac0843e27a61fe558160cbab2c3d1d21c2b2c684"
+}

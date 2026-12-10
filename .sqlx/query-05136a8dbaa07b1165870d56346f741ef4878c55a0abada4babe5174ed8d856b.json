@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        UPDATE items\n        SET slug = ?, data_json = ?, status = ?, updated_at = ?\n        WHERE id = ?\n        RETURNING id AS \"id!\", collection_id AS \"collection_id!\", slug AS \"slug!\",\n                  data_json AS \"data_json!\", status AS \"status!\", updated_at AS \"updated_at!\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Text"
+      },
+      {
+        "name": "collection_id!",
+        "ordinal": 1,
+        "type_info": "Text"
+      },
+      {
+        "name": "slug!",
+        "ordinal": 2,
+        "type_info": "Text"
+      },
+      {
+        "name": "data_json!",
+        "ordinal": 3,
+        "type_info": "Text"
+      },
+      {
+        "name": "status!",
+        "ordinal": 4,
+        "type_info": "Text"
+      },
+      {
+        "name": "updated_at!",
+        "ordinal": 5,
+        "type_info": "Integer"
+      }
+    ],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "05136a8dbaa07b1165870d56346f741ef4878c55a0abada4babe5174ed8d856b"
+}
