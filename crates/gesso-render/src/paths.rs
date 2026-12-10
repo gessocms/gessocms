@@ -33,9 +33,12 @@ pub(crate) fn rel_file(slug: &str) -> String {
     }
 }
 
+/// Same cap as #18's `gesso_core::content::MAX_SLUG_LEN`.
+pub(crate) const MAX_SLUG_LEN: usize = 64;
+
 /// Same rule as #18's `gesso_core::content::validate_slug(slug, allow_empty)`:
-/// one `[a-z0-9-]+` segment, no leading or trailing hyphen. Empty / `/` /
-/// `index` are the home page.
+/// one `[a-z0-9-]+` segment, no leading or trailing hyphen, at most
+/// [`MAX_SLUG_LEN`] bytes. Empty / `/` / `index` are the home page.
 ///
 /// TODO(#18): call the core function and delete this copy once that PR merges.
 pub(crate) fn validate_slug(slug: &str) -> Result<(), RenderError> {
@@ -43,7 +46,13 @@ pub(crate) fn validate_slug(slug: &str) -> Result<(), RenderError> {
         return Ok(());
     }
     let s = slug.trim_matches('/');
-    if s.contains('/') || s.starts_with('-') || s.ends_with('-') || s == "." || s == ".." {
+    if s.len() > MAX_SLUG_LEN
+        || s.contains('/')
+        || s.starts_with('-')
+        || s.ends_with('-')
+        || s == "."
+        || s == ".."
+    {
         return Err(RenderError::InvalidSlug(slug.into()));
     }
     if !s
@@ -124,6 +133,8 @@ mod tests {
         assert!(validate_slug("-a-").is_err());
         assert!(validate_slug("a-").is_err());
         assert!(validate_slug("-a").is_err());
+        assert!(validate_slug(&"a".repeat(MAX_SLUG_LEN)).is_ok());
+        assert!(validate_slug(&"a".repeat(MAX_SLUG_LEN + 1)).is_err());
     }
 
     #[test]

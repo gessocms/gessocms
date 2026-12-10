@@ -85,6 +85,18 @@ fn rejects_duplicate_and_unsafe_slugs() {
     let site = RenderSite::single(evil);
     let err = write_site(&site, dir.path(), &RenderOptions::default()).unwrap_err();
     assert!(matches!(err, RenderError::InvalidSlug(_)));
+
+    let long = "a".repeat(65);
+    let huge = RenderPage::new(
+        "p1",
+        long,
+        "X",
+        RenderNode::new("n", RenderNodeKind::Section),
+    );
+    let site = RenderSite::single(huge);
+    let err = write_site(&site, dir.path(), &RenderOptions::default()).unwrap_err();
+    assert!(matches!(err, RenderError::InvalidSlug(_)));
+    assert!(dir.path().read_dir().unwrap().next().is_none());
 }
 
 #[test]
@@ -172,6 +184,28 @@ fn atomic_write_leaves_no_tmp_files() {
         })
         .collect();
     assert!(leftovers.is_empty(), "tmp files left behind: {leftovers:?}");
+}
+
+#[test]
+fn atomic_write_does_not_follow_planted_tmp_symlink() {
+    let page = RenderPage::new(
+        "p1",
+        "",
+        "Home",
+        RenderNode::new("h", RenderNodeKind::Heading)
+            .with_text("Home")
+            .with_level(1),
+    );
+    let site = RenderSite::single(page);
+    let dir = tempfile::tempdir().unwrap();
+    let scratch = dir.path().join("scratch.txt");
+    std::fs::write(&scratch, b"secret").unwrap();
+    std::os::unix::fs::symlink(&scratch, dir.path().join("sitemap.xml.tmp")).unwrap();
+    write_site(&site, dir.path(), &RenderOptions::default()).unwrap();
+    assert_eq!(std::fs::read(&scratch).unwrap(), b"secret");
+    let sitemap = std::fs::read_to_string(dir.path().join("sitemap.xml")).unwrap();
+    assert!(sitemap.contains("<urlset"));
+    assert!(!dir.path().join("sitemap.xml").is_symlink());
 }
 
 fn walkdir_js(root: &std::path::Path) -> Vec<String> {

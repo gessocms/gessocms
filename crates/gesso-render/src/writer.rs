@@ -7,6 +7,7 @@ use crate::paths::{normalize_slug, rel_file, safe_join, validate_base_url, valid
 use crate::sitemap::render_sitemap;
 use std::collections::BTreeSet;
 use std::fs;
+use std::io::Write;
 use std::path::Path;
 
 /// Files written relative to the output directory.
@@ -80,7 +81,15 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), RenderError> {
             .unwrap_or_default()
     );
     let tmp = path.with_file_name(tmp_name);
-    fs::write(&tmp, bytes)?;
+    // Drop a leftover (or planted symlink) so `create_new` cannot follow it.
+    let _ = fs::remove_file(&tmp);
+    let mut f = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&tmp)?;
+    f.write_all(bytes)?;
+    f.sync_all()?;
+    drop(f);
     fs::rename(&tmp, path)?;
     Ok(())
 }
