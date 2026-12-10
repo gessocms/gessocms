@@ -6,6 +6,7 @@ pub mod auth;
 pub mod config;
 pub mod editor_assets;
 pub mod http;
+pub mod media;
 
 pub use config::Config;
 pub use http::{app, AppState};

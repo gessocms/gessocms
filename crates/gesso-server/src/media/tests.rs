@@ -1,0 +1,941 @@
+//! End-to-end tests through the real router: roles, CSRF, limits, storage,
+//! serving headers, dedupe and delete.
+
+use super::raster::testkit::{encode_as, gradient, png_claiming};
+use super::sniff::Kind;
+use crate::config::{test_config, Config};
+use axum::body::Body;
+use axum::http::{header, HeaderMap, Request, StatusCode};
+use axum::Router;
+use serde_json::Value;
+use tower::ServiceExt;
+
+/// 64 hex chars, as the CSRF check requires.
+const CSRF: &str = "abababababababababababababababababababababababababababababababab";
+
+struct Env {
+    app: Router,
+    pool: sqlx::SqlitePool,
+    dir: tempfile::TempDir,
+    owner: String,
+    editor: String,
+    viewer: String,
+}
+
+async fn env() -> Env {
+    env_with(|_| {}).await
+}
+
+async fn env_with(tweak: impl FnOnce(&mut Config)) -> Env {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cfg = test_config();
+    cfg.data_dir = dir.path().to_path_buf();
+    tweak(&mut cfg);
+    let pool = crate::http::test_pool().await;
+    let owner = crate::auth::test_session(&pool, "olive", "owner").await;
+    let editor = crate::auth::test_session(&pool, "ed", "editor").await;
+    let viewer = crate::auth::test_session(&pool, "vi", "viewer").await;
+    let app = crate::http::app(&cfg, pool.clone());
+    Env {
+        app,
+        pool,
+        dir,
+        owner,
+        editor,
+        viewer,
+    }
+}
+
+struct Reply {
+    status: StatusCode,
+    headers: HeaderMap,
+    body: Vec<u8>,
+}
+
+impl Reply {
+    fn json(&self) -> Value {
+        serde_json::from_slice(&self.body).unwrap_or(Value::Null)
+    }
+    fn header(&self, name: &str) -> &str {
+        self.headers
+            .get(name)
+            .unwrap_or_else(|| panic!("missing header {name}"))
+            .to_str()
+            .unwrap()
+    }
+}
+
+async fn send(app: &Router, req: Request<Body>) -> Reply {
+    let res = app.clone().oneshot(req).await.unwrap();
+    let (parts, body) = res.into_parts();
+    let body = axum::body::to_bytes(body, 64 << 20).await.unwrap().to_vec();
+    Reply {
+        status: parts.status,
+        headers: parts.headers,
+        body,
+    }
+}
+
+fn multipart(parts: &[(&str, Option<&str>, &[u8])]) -> (String, Vec<u8>) {
+    let boundary = "----gesso-test-boundary";
+    let mut body = Vec::new();
+    for (name, filename, data) in parts {
+        body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
+        match filename {
+            Some(f) => body.extend_from_slice(
+                format!("Content-Disposition: form-data; name=\"{name}\"; filename=\"{f}\"\r\nContent-Type: image/png\r\n\r\n")
+                    .as_bytes(),
+            ),
+            None => body.extend_from_slice(
+                format!("Content-Disposition: form-data; name=\"{name}\"\r\n\r\n").as_bytes(),
+            ),
+        }
+        body.extend_from_slice(data);
+        body.extend_from_slice(b"\r\n");
+    }
+    body.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
+    (format!("multipart/form-data; boundary={boundary}"), body)
+}
+
+fn upload_req(
+    cookie: Option<&str>,
+    csrf: bool,
+    filename: &str,
+    data: &[u8],
+    alt: Option<&str>,
+) -> Request<Body> {
+    let mut parts: Vec<(&str, Option<&str>, &[u8])> = Vec::new();
+    if let Some(a) = alt {
+        parts.push(("alt", None, a.as_bytes()));
+    }
+    parts.push(("file", Some(filename), data));
+    let (ct, body) = multipart(&parts);
+    let mut req = Request::builder()
+        .method("POST")
+        .uri("/api/editor/media")
+        .header(header::CONTENT_TYPE, ct);
+    let mut cookies = Vec::new();
+    if let Some(c) = cookie {
+        cookies.push(c.to_owned());
+    }
+    if csrf {
+        cookies.push(format!("gesso_csrf={CSRF}"));
+        req = req.header("x-csrf-token", CSRF);
+    }
+    if !cookies.is_empty() {
+        req = req.header(header::COOKIE, cookies.join("; "));
+    }
+    req.body(Body::from(body)).unwrap()
+}
+
+async fn upload(env: &Env, cookie: &str, filename: &str, data: &[u8]) -> Reply {
+    send(
+        &env.app,
+        upload_req(Some(cookie), true, filename, data, None),
+    )
+    .await
+}
+
+fn get(path: &str, cookie: Option<&str>) -> Request<Body> {
+    let mut req = Request::get(path);
+    if let Some(c) = cookie {
+        req = req.header(header::COOKIE, c);
+    }
+    req.body(Body::empty()).unwrap()
+}
+
+fn delete(path: &str, cookie: &str) -> Request<Body> {
+    Request::builder()
+        .method("DELETE")
+        .uri(path)
+        .header(header::COOKIE, format!("{cookie}; gesso_csrf={CSRF}"))
+        .header("x-csrf-token", CSRF)
+        .body(Body::empty())
+        .unwrap()
+}
+
+fn png(w: u32, h: u32) -> Vec<u8> {
+    encode_as(Kind::Png, &gradient(w, h))
+}
+
+async fn media_rows(env: &Env) -> i64 {
+    let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM media")
+        .fetch_one(&env.pool)
+        .await
+        .unwrap();
+    n
+}
+
+fn files_under(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut out = Vec::new();
+    if let Ok(rd) = std::fs::read_dir(dir) {
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                out.extend(files_under(&p));
+            } else {
+                out.push(p);
+            }
+        }
+    }
+    out
+}
+
+// ------------------------------------------------------------- happy path
+
+#[tokio::test]
+async fn upload_stores_variants_and_serves_them_with_long_cache_headers() {
+    let env = env().await;
+    let r = upload(&env, &env.owner, "holiday photo.png", &png(1200, 600)).await;
+    assert_eq!(
+        r.status,
+        StatusCode::CREATED,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    let item = r.json();
+    let id = item["id"].as_str().unwrap();
+    assert_eq!(id.len(), 64);
+    assert_eq!(item["mime"], "image/png");
+    assert_eq!(
+        (item["width"].as_i64(), item["height"].as_i64()),
+        (Some(1200), Some(600))
+    );
+    assert_eq!(item["name"], "holiday photo.png");
+    assert_eq!(item["src"], format!("/media/{id}.png"));
+    let widths: Vec<i64> = item["variants"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v["width"].as_i64().unwrap())
+        .collect();
+    assert_eq!(widths, [480, 960], "no 1600 variant for a 1200px image");
+    assert_eq!(item["variants"][0]["src"], format!("/media/{id}-480.png"));
+    assert_eq!(item["variants"][0]["height"], 240);
+
+    // Original and variant are public and cacheable for a year.
+    for (path, w) in [
+        (format!("/media/{id}.png"), 1200),
+        (format!("/media/{id}-480.png"), 480),
+    ] {
+        let f = send(&env.app, get(&path, None)).await;
+        assert_eq!(f.status, StatusCode::OK, "{path}");
+        assert_eq!(f.header("content-type"), "image/png");
+        assert_eq!(
+            f.header("cache-control"),
+            "public, max-age=31536000, immutable"
+        );
+        assert_eq!(f.header("x-content-type-options"), "nosniff");
+        assert_eq!(f.header("cross-origin-resource-policy"), "same-origin");
+        assert_eq!(f.header("content-length"), f.body.len().to_string());
+        assert!(f.headers.get("set-cookie").is_none());
+        let img = image::load_from_memory(&f.body).unwrap();
+        assert_eq!(img.width(), w);
+    }
+    // The 1600 variant does not exist.
+    let none = send(&env.app, get(&format!("/media/{id}-1600.png"), None)).await;
+    assert_eq!(none.status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn every_allowed_raster_type_uploads() {
+    let env = env().await;
+    for (kind, ct, ext) in [
+        (Kind::Jpeg, "image/jpeg", "jpg"),
+        (Kind::Png, "image/png", "png"),
+        (Kind::Webp, "image/webp", "webp"),
+        (Kind::Gif, "image/gif", "gif"),
+    ] {
+        let data = encode_as(kind, &gradient(700, 300));
+        // The client's file name lies about the type; it is never used.
+        let r = upload(&env, &env.editor, "x.txt", &data).await;
+        assert_eq!(r.status, StatusCode::CREATED, "{ct}");
+        assert_eq!(r.json()["mime"], ct);
+        let src = r.json()["src"].as_str().unwrap().to_owned();
+        assert!(src.ends_with(&format!(".{ext}")), "{src}");
+        let f = send(&env.app, get(&src, None)).await;
+        assert_eq!(f.header("content-type"), ct);
+    }
+}
+
+#[tokio::test]
+async fn etag_gives_304_and_head_has_no_body() {
+    let env = env().await;
+    let r = upload(&env, &env.owner, "a.png", &png(100, 100)).await;
+    let src = r.json()["src"].as_str().unwrap().to_owned();
+    let first = send(&env.app, get(&src, None)).await;
+    let etag = first.header("etag").to_owned();
+    let cond = Request::get(&src)
+        .header(header::IF_NONE_MATCH, &etag)
+        .body(Body::empty())
+        .unwrap();
+    let r = send(&env.app, cond).await;
+    assert_eq!(r.status, StatusCode::NOT_MODIFIED);
+    assert!(r.body.is_empty());
+    assert_eq!(
+        r.header("cache-control"),
+        "public, max-age=31536000, immutable"
+    );
+    let head = Request::head(&src).body(Body::empty()).unwrap();
+    let r = send(&env.app, head).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert!(r.body.is_empty());
+}
+
+#[tokio::test]
+async fn duplicate_upload_is_idempotent() {
+    let env = env().await;
+    let data = png(800, 400);
+    let a = upload(&env, &env.owner, "one.png", &data).await;
+    let b = upload(&env, &env.editor, "two.png", &data).await;
+    assert_eq!(a.status, StatusCode::CREATED);
+    assert_eq!(b.status, StatusCode::OK);
+    assert_eq!(a.json()["id"], b.json()["id"]);
+    assert_eq!(
+        b.json()["name"],
+        "one.png",
+        "the first upload's row is kept"
+    );
+    assert_eq!(media_rows(&env).await, 1);
+    let audit = gesso_db::audit::recent(&env.pool, 10).await.unwrap();
+    assert_eq!(
+        audit.iter().filter(|e| e.event == "media.upload").count(),
+        1
+    );
+}
+
+#[tokio::test]
+async fn files_on_disk_are_hash_named_in_a_shard_directory() {
+    let env = env().await;
+    let r = upload(&env, &env.owner, "../../etc/passwd.png", &png(1000, 500)).await;
+    let id = r.json()["id"].as_str().unwrap().to_owned();
+    assert_eq!(
+        r.json()["name"],
+        "passwd.png",
+        "only a display name, never a path"
+    );
+    let root = env.dir.path().join("media");
+    let mut names: Vec<_> = files_under(&root)
+        .iter()
+        .map(|p| {
+            p.strip_prefix(&root)
+                .unwrap()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    names.sort();
+    let shard = &id[..2];
+    assert_eq!(
+        names,
+        [
+            format!("{shard}/{id}-480.png"),
+            format!("{shard}/{id}-960.png"),
+            format!("{shard}/{id}.png"),
+        ],
+        "no temp files left behind"
+    );
+}
+
+// ----------------------------------------------------------------- roles
+
+#[tokio::test]
+async fn only_editors_and_owners_can_upload() {
+    let env = env().await;
+    let data = png(50, 50);
+    // Anonymous: 401 (CSRF is satisfied, so this is the guard speaking).
+    let anon = send(&env.app, upload_req(None, true, "a.png", &data, None)).await;
+    assert_eq!(anon.status, StatusCode::UNAUTHORIZED);
+    let viewer = upload(&env, &env.viewer, "a.png", &data).await;
+    assert_eq!(viewer.status, StatusCode::FORBIDDEN);
+    assert_eq!(media_rows(&env).await, 0);
+    assert_eq!(
+        upload(&env, &env.editor, "a.png", &data).await.status,
+        StatusCode::CREATED
+    );
+    assert_eq!(
+        upload(&env, &env.owner, "b.png", &png(51, 50)).await.status,
+        StatusCode::CREATED
+    );
+}
+
+#[tokio::test]
+async fn upload_needs_the_csrf_token() {
+    let env = env().await;
+    let r = send(
+        &env.app,
+        upload_req(Some(&env.owner), false, "a.png", &png(10, 10), None),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    assert_eq!(media_rows(&env).await, 0);
+}
+
+#[tokio::test]
+async fn viewers_can_list_but_not_delete_and_anonymous_cannot_list() {
+    let env = env().await;
+    let r = upload(&env, &env.owner, "a.png", &png(60, 60)).await;
+    let id = r.json()["id"].as_str().unwrap().to_owned();
+    let list = send(&env.app, get("/api/editor/media", Some(&env.viewer))).await;
+    assert_eq!(list.status, StatusCode::OK);
+    assert_eq!(list.json()["items"].as_array().unwrap().len(), 1);
+    assert_eq!(list.header("cache-control"), "no-store");
+    let anon = send(&env.app, get("/api/editor/media", None)).await;
+    assert_eq!(anon.status, StatusCode::UNAUTHORIZED);
+    let del = send(
+        &env.app,
+        delete(&format!("/api/editor/media/{id}"), &env.viewer),
+    )
+    .await;
+    assert_eq!(del.status, StatusCode::FORBIDDEN);
+    assert_eq!(media_rows(&env).await, 1);
+}
+
+// ------------------------------------------------------------ rejections
+
+#[tokio::test]
+async fn disguised_files_are_rejected_whatever_their_name_says() {
+    let env = env().await;
+    let cases: [(&str, &[u8]); 6] = [
+        (
+            "evil.png",
+            b"<!DOCTYPE html><html><script>alert(1)</script></html>",
+        ),
+        ("evil.jpg", b"<html><body onload=alert(1)></body></html>"),
+        ("evil.gif", b"<script>alert(1)</script>"),
+        ("evil.svg", b"MZ\x90\x00\x03\x00\x00\x00"),
+        ("a.png", b"%PDF-1.7 not an image"),
+        ("b.png", b"plain text pretending to be a picture"),
+    ];
+    for (name, data) in cases {
+        let r = upload(&env, &env.owner, name, data).await;
+        assert_eq!(r.status, StatusCode::UNSUPPORTED_MEDIA_TYPE, "{name}");
+    }
+    // Long enough to trigger the early (first 512 bytes) rejection path too.
+    let mut long = b"<html>".to_vec();
+    long.extend(std::iter::repeat_n(b'a', 4096));
+    assert_eq!(
+        upload(&env, &env.owner, "x.png", &long).await.status,
+        StatusCode::UNSUPPORTED_MEDIA_TYPE
+    );
+    assert_eq!(media_rows(&env).await, 0);
+    assert!(files_under(&env.dir.path().join("media")).is_empty());
+}
+
+#[tokio::test]
+async fn polyglots_and_corrupt_images_are_unprocessable() {
+    let env = env().await;
+    // Starts like a GIF but is really script: sniffed GIF, fails to decode.
+    let r = upload(
+        &env,
+        &env.owner,
+        "x.gif",
+        b"GIF89a/*<script>alert(1)</script>*/",
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    // A PNG whose body is cut off.
+    let data = png(200, 200);
+    let r = upload(&env, &env.owner, "x.png", &data[..data.len() / 2]).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    // Valid JPEG magic and nothing else.
+    let r = upload(
+        &env,
+        &env.owner,
+        "x.jpg",
+        &[0xFF, 0xD8, 0xFF, 0xE0, 0, 0, 0, 0],
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(media_rows(&env).await, 0);
+}
+
+#[tokio::test]
+async fn empty_file_and_missing_file_part_are_rejected() {
+    let env = env().await;
+    assert_eq!(
+        upload(&env, &env.owner, "e.png", b"").await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let (ct, body) = multipart(&[("alt", None, b"just text")]);
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/editor/media")
+        .header(header::CONTENT_TYPE, ct)
+        .header(header::COOKIE, format!("{}; gesso_csrf={CSRF}", env.owner))
+        .header("x-csrf-token", CSRF)
+        .body(Body::from(body))
+        .unwrap();
+    assert_eq!(send(&env.app, req).await.status, StatusCode::BAD_REQUEST);
+    // Not multipart at all.
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/editor/media")
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::COOKIE, format!("{}; gesso_csrf={CSRF}", env.owner))
+        .header("x-csrf-token", CSRF)
+        .body(Body::from("{}"))
+        .unwrap();
+    assert_eq!(send(&env.app, req).await.status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn oversized_uploads_get_413_while_streaming() {
+    let env = env_with(|c| c.media_max_bytes = 4096).await;
+    let big = png(300, 300);
+    assert!(big.len() > 4096);
+    let r = upload(&env, &env.owner, "big.png", &big).await;
+    assert_eq!(r.status, StatusCode::PAYLOAD_TOO_LARGE);
+    // Declared up front: refused without reading the body.
+    let mut req = upload_req(Some(&env.owner), true, "big.png", &big, None);
+    req.headers_mut().insert(
+        header::CONTENT_LENGTH,
+        (4096 + super::BODY_OVERHEAD + 1)
+            .to_string()
+            .parse()
+            .unwrap(),
+    );
+    assert_eq!(
+        send(&env.app, req).await.status,
+        StatusCode::PAYLOAD_TOO_LARGE
+    );
+    // Far beyond the route's body limit, with no declared length: cut off mid-stream.
+    let huge = vec![0x89u8; 1 << 20];
+    let r = upload(&env, &env.owner, "huge.png", &huge).await;
+    assert_eq!(r.status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(media_rows(&env).await, 0);
+    // Under the cap still works.
+    assert_eq!(
+        upload(&env, &env.owner, "ok.png", &png(20, 20))
+            .await
+            .status,
+        StatusCode::CREATED
+    );
+}
+
+#[tokio::test]
+async fn pixel_bombs_are_rejected_before_decoding() {
+    let env = env().await;
+    // A 1 KiB PNG whose header claims 60000 x 60000 pixels.
+    let bomb = png_claiming(60_000, 60_000);
+    let r = upload(&env, &env.owner, "bomb.png", &bomb).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(media_rows(&env).await, 0);
+
+    let tight = env_with(|c| c.media_max_pixels = 10_000).await;
+    assert_eq!(
+        upload(&tight, &tight.owner, "a.png", &png(200, 200))
+            .await
+            .status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(
+        upload(&tight, &tight.owner, "a.png", &png(90, 90))
+            .await
+            .status,
+        StatusCode::CREATED
+    );
+}
+
+#[tokio::test]
+async fn alt_text_is_stored_trimmed_and_capped() {
+    let env = env().await;
+    let r = send(
+        &env.app,
+        upload_req(
+            Some(&env.owner),
+            true,
+            "a.png",
+            &png(30, 30),
+            Some("  A red door \u{7} "),
+        ),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CREATED);
+    assert_eq!(r.json()["alt"], "A red door");
+    let long = "x".repeat(301);
+    let r = send(
+        &env.app,
+        upload_req(Some(&env.owner), true, "b.png", &png(31, 30), Some(&long)),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(media_rows(&env).await, 1);
+}
+
+// ------------------------------------------------------------------ SVG
+
+#[tokio::test]
+async fn svg_is_sanitized_and_served_inert() {
+    let env = env().await;
+    let evil = br##"<?xml version="1.0"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20" onload="alert(1)">
+  <script>alert(2)</script>
+  <foreignObject><iframe src="javascript:alert(3)"/></foreignObject>
+  <a href="javascript:alert(4)"><rect width="10" height="10" fill="red" onclick="alert(5)"/></a>
+  <use xlink:href="https://evil.test/x.svg#a"/>
+  <circle cx="5" cy="5" r="4" fill="blue"/>
+</svg>"##;
+    let r = upload(&env, &env.owner, "logo.svg", evil).await;
+    assert_eq!(
+        r.status,
+        StatusCode::CREATED,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    let item = r.json();
+    assert_eq!(item["mime"], "image/svg+xml");
+    assert_eq!(
+        (item["width"].as_i64(), item["height"].as_i64()),
+        (Some(40), Some(20))
+    );
+    assert_eq!(item["variants"].as_array().unwrap().len(), 0);
+
+    let f = send(&env.app, get(item["src"].as_str().unwrap(), None)).await;
+    assert_eq!(f.status, StatusCode::OK);
+    assert_eq!(f.header("content-type"), "image/svg+xml");
+    assert_eq!(
+        f.header("content-security-policy"),
+        "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+    );
+    assert_eq!(f.header("x-content-type-options"), "nosniff");
+    assert!(f.header("content-disposition").starts_with("attachment;"));
+    let body = String::from_utf8(f.body).unwrap();
+    for gone in [
+        "script",
+        "alert",
+        "foreignObject",
+        "iframe",
+        "javascript",
+        "evil.test",
+        "onload",
+        "onclick",
+        "<a",
+    ] {
+        assert!(!body.contains(gone), "{gone} survived: {body}");
+    }
+    // The `<a>` wrapper (and so its `<rect>`) is dropped; the circle stays.
+    assert!(body.contains("<circle") && !body.contains("<rect"));
+    // The stored file is the sanitized one, not the upload.
+    let stored = files_under(&env.dir.path().join("media"));
+    assert_eq!(stored.len(), 1);
+    assert!(!std::fs::read_to_string(&stored[0])
+        .unwrap()
+        .contains("alert"));
+}
+
+#[tokio::test]
+async fn svg_with_doctype_or_html_is_rejected() {
+    let env = env().await;
+    let xxe = br#"<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY x SYSTEM "file:///etc/passwd">]><svg xmlns="http://www.w3.org/2000/svg"><text>&x;</text></svg>"#;
+    assert_eq!(
+        upload(&env, &env.owner, "a.svg", xxe).await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let html = b"<?xml version=\"1.0\"?><html xmlns=\"http://www.w3.org/1999/xhtml\"><script>alert(1)</script></html>";
+    assert_eq!(
+        upload(&env, &env.owner, "a.svg", html).await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(media_rows(&env).await, 0);
+}
+
+#[tokio::test]
+async fn non_svg_media_does_not_get_the_svg_csp() {
+    let env = env().await;
+    let r = upload(&env, &env.owner, "a.png", &png(20, 20)).await;
+    let f = send(&env.app, get(r.json()["src"].as_str().unwrap(), None)).await;
+    assert!(!f.header("content-security-policy").contains("sandbox"));
+    assert!(f.headers.get("content-disposition").is_none());
+}
+
+// ------------------------------------------------------------- metadata
+
+#[tokio::test]
+async fn stored_files_carry_no_exif_or_gps() {
+    let env = env().await;
+    // JPEG with an EXIF APP1 segment holding GPS text, spliced after SOI.
+    let base = encode_as(Kind::Jpeg, &gradient(1000, 500));
+    let mut tiff = b"MM\0\x2A\0\0\0\x08\0\0\0\0\0\0".to_vec();
+    tiff.extend_from_slice(b"GPSLatitude=51.5007N GPSLongitude=0.1246W");
+    let mut seg = vec![0xFF, 0xE1];
+    seg.extend_from_slice(&u16::try_from(2 + 6 + tiff.len()).unwrap().to_be_bytes());
+    seg.extend_from_slice(b"Exif\0\0");
+    seg.extend_from_slice(&tiff);
+    let mut jpeg = base[..2].to_vec();
+    jpeg.extend_from_slice(&seg);
+    jpeg.extend_from_slice(&base[2..]);
+    assert!(jpeg.windows(11).any(|w| w == b"GPSLatitude"));
+
+    let r = upload(&env, &env.owner, "gps.jpg", &jpeg).await;
+    assert_eq!(r.status, StatusCode::CREATED);
+    let files = files_under(&env.dir.path().join("media"));
+    assert_eq!(files.len(), 3);
+    for f in files {
+        let bytes = std::fs::read(&f).unwrap();
+        for needle in [&b"Exif"[..], b"GPSLatitude", b"51.5007"] {
+            assert!(!bytes.windows(needle.len()).any(|w| w == needle), "{f:?}");
+        }
+    }
+}
+
+// ----------------------------------------------------- serving: safety
+
+#[tokio::test]
+async fn path_traversal_and_odd_names_never_reach_the_filesystem() {
+    let env = env().await;
+    // A real secret next to the media dir that a traversal would hit.
+    std::fs::write(env.dir.path().join("secret.txt"), "top secret").unwrap();
+    let r = upload(&env, &env.owner, "a.png", &png(30, 30)).await;
+    let id = r.json()["id"].as_str().unwrap().to_owned();
+    let bad = [
+        "/media/../secret.txt".to_owned(),
+        "/media/..%2Fsecret.txt".to_owned(),
+        "/media/%2e%2e%2fsecret.txt".to_owned(),
+        "/media/%2e%2e/%2e%2e/secret.txt".to_owned(),
+        "/media/..%5Csecret.txt".to_owned(),
+        "/media/%2Fetc%2Fpasswd".to_owned(),
+        "/media//etc/passwd".to_owned(),
+        format!("/media/{id}.png%00.html"),
+        format!("/media/{}/{id}.png", &id[..2]),
+        format!("/media/..%2F{id}.png"),
+        format!("/media/{id}.PNG"),
+        format!("/media/{id}.html"),
+        format!("/media/{id}-481.png"),
+        format!("/media/{}.png", &id[..63]),
+        "/media/".to_owned(),
+        "/media/gesso.db".to_owned(),
+    ];
+    for path in &bad {
+        let res = send(&env.app, get(path, None)).await;
+        assert!(
+            matches!(res.status, StatusCode::NOT_FOUND | StatusCode::BAD_REQUEST),
+            "{path} -> {}",
+            res.status
+        );
+        assert!(
+            !String::from_utf8_lossy(&res.body).contains("top secret"),
+            "{path}"
+        );
+    }
+    // Sanity: the valid name still works.
+    assert_eq!(
+        send(&env.app, get(&format!("/media/{id}.png"), None))
+            .await
+            .status,
+        StatusCode::OK
+    );
+}
+
+#[tokio::test]
+async fn a_valid_name_with_the_wrong_extension_is_not_found() {
+    let env = env().await;
+    let r = upload(&env, &env.owner, "a.png", &png(30, 30)).await;
+    let id = r.json()["id"].as_str().unwrap().to_owned();
+    for ext in ["jpg", "webp", "gif", "svg"] {
+        let res = send(&env.app, get(&format!("/media/{id}.{ext}"), None)).await;
+        assert_eq!(res.status, StatusCode::NOT_FOUND, "{ext}");
+    }
+}
+
+// ------------------------------------------------------- list & delete
+
+#[tokio::test]
+async fn list_is_paginated_newest_first() {
+    let env = env().await;
+    let mut ids = Vec::new();
+    for w in [20, 21, 22] {
+        let r = upload(&env, &env.owner, "a.png", &png(w, 10)).await;
+        ids.push(r.json()["id"].as_str().unwrap().to_owned());
+        tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+    }
+    let p1 = send(
+        &env.app,
+        get("/api/editor/media?limit=2", Some(&env.viewer)),
+    )
+    .await
+    .json();
+    assert_eq!(p1["items"].as_array().unwrap().len(), 2);
+    assert_eq!(p1["items"][0]["id"], ids[2]);
+    let next = p1["next"].as_str().unwrap().to_owned();
+    let p2 = send(
+        &env.app,
+        get(
+            &format!("/api/editor/media?limit=2&before={next}"),
+            Some(&env.viewer),
+        ),
+    )
+    .await
+    .json();
+    assert_eq!(p2["items"].as_array().unwrap().len(), 1);
+    assert_eq!(p2["items"][0]["id"], ids[0]);
+    assert!(p2["next"].is_null());
+    let bad = send(
+        &env.app,
+        get("/api/editor/media?before=nonsense", Some(&env.viewer)),
+    )
+    .await;
+    assert_eq!(bad.status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn delete_removes_rows_and_files() {
+    let env = env().await;
+    let r = upload(&env, &env.editor, "a.png", &png(1000, 500)).await;
+    let id = r.json()["id"].as_str().unwrap().to_owned();
+    let keep = upload(&env, &env.editor, "b.png", &png(300, 200))
+        .await
+        .json();
+    assert_eq!(files_under(&env.dir.path().join("media")).len(), 4);
+
+    let del = send(
+        &env.app,
+        delete(&format!("/api/editor/media/{id}"), &env.editor),
+    )
+    .await;
+    assert_eq!(del.status, StatusCode::NO_CONTENT);
+    assert_eq!(media_rows(&env).await, 1);
+    let (variants,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM media_variants")
+        .fetch_one(&env.pool)
+        .await
+        .unwrap();
+    assert_eq!(variants, 0, "the other image has no variants");
+    for path in [
+        format!("/media/{id}.png"),
+        format!("/media/{id}-480.png"),
+        format!("/media/{id}-960.png"),
+    ] {
+        assert_eq!(
+            send(&env.app, get(&path, None)).await.status,
+            StatusCode::NOT_FOUND,
+            "{path}"
+        );
+    }
+    assert_eq!(files_under(&env.dir.path().join("media")).len(), 1);
+    assert_eq!(
+        send(&env.app, get(keep["src"].as_str().unwrap(), None))
+            .await
+            .status,
+        StatusCode::OK
+    );
+    // Gone means gone; junk ids are just 404.
+    assert_eq!(
+        send(
+            &env.app,
+            delete(&format!("/api/editor/media/{id}"), &env.owner)
+        )
+        .await
+        .status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        send(
+            &env.app,
+            delete("/api/editor/media/..%2F..%2Fetc", &env.owner)
+        )
+        .await
+        .status,
+        StatusCode::NOT_FOUND
+    );
+    let audit = gesso_db::audit::recent(&env.pool, 10).await.unwrap();
+    assert!(audit
+        .iter()
+        .any(|e| e.event == "media.delete" && e.subject.as_deref() == Some(&id)));
+    // Re-uploading the same bytes after delete works and recreates the files.
+    let again = upload(&env, &env.owner, "a.png", &png(1000, 500)).await;
+    assert_eq!(again.status, StatusCode::CREATED);
+}
+
+#[tokio::test]
+async fn delete_needs_csrf() {
+    let env = env().await;
+    let r = upload(&env, &env.owner, "a.png", &png(30, 30)).await;
+    let id = r.json()["id"].as_str().unwrap().to_owned();
+    let req = Request::builder()
+        .method("DELETE")
+        .uri(format!("/api/editor/media/{id}"))
+        .header(header::COOKIE, &env.owner)
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(send(&env.app, req).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(media_rows(&env).await, 1);
+}
+
+/// A request body that records whether anyone polled it, then either ends
+/// at once or never produces data.
+struct Probe {
+    polled: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    hang: bool,
+}
+
+impl axum::body::HttpBody for Probe {
+    type Data = axum::body::Bytes;
+    type Error = std::convert::Infallible;
+
+    fn poll_frame(
+        self: std::pin::Pin<&mut Self>,
+        _: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<Result<hyper::body::Frame<Self::Data>, Self::Error>>> {
+        self.polled.store(true, std::sync::atomic::Ordering::SeqCst);
+        if self.hang {
+            std::task::Poll::Pending
+        } else {
+            std::task::Poll::Ready(None)
+        }
+    }
+}
+
+#[tokio::test]
+async fn saturated_uploads_get_503_without_reading_the_body() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+    let env = env_with(|c| c.media_max_uploads = 1).await;
+
+    // First upload takes the only slot and then stalls mid-body.
+    let first_polled = Arc::new(AtomicBool::new(false));
+    let mut slow = upload_req(Some(&env.owner), true, "a.png", &png(10, 10), None);
+    *slow.body_mut() = Body::new(Probe {
+        polled: first_polled.clone(),
+        hang: true,
+    });
+    let app = env.app.clone();
+    let held = tokio::spawn(async move { app.oneshot(slow).await });
+    while !first_polled.load(Ordering::SeqCst) {
+        tokio::task::yield_now().await;
+    }
+
+    let second_polled = Arc::new(AtomicBool::new(false));
+    let mut req = upload_req(Some(&env.owner), true, "b.png", &png(10, 10), None);
+    *req.body_mut() = Body::new(Probe {
+        polled: second_polled.clone(),
+        hang: false,
+    });
+    let r = send(&env.app, req).await;
+    assert_eq!(r.status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(r.header("retry-after"), "1");
+    assert_eq!(r.json()["error"], "busy");
+    assert!(
+        !second_polled.load(Ordering::SeqCst),
+        "the body must not be read"
+    );
+
+    // Releasing the slot (client gone) lets uploads through again.
+    held.abort();
+    let _ = held.await;
+    let r = upload(&env, &env.owner, "c.png", &png(40, 20)).await;
+    assert_eq!(r.status, StatusCode::CREATED);
+}
+
+#[tokio::test]
+async fn upload_spool_files_do_not_linger() {
+    let env = env().await;
+    let first = upload(&env, &env.owner, "a.png", &png(30, 30)).await;
+    assert_eq!(first.status, StatusCode::CREATED);
+    // A duplicate (skips decoding) and a rejected upload clean up too.
+    let _ = upload(&env, &env.owner, "a.png", &png(30, 30)).await;
+    let _ = upload(&env, &env.owner, "x.png", b"not an image at all").await;
+    let left = std::fs::read_dir(env.dir.path().join("uploads"))
+        .unwrap()
+        .count();
+    assert_eq!(left, 0);
+}

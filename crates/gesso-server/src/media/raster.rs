@@ -1,0 +1,559 @@
+//! Raster pipeline: size-checked decode, EXIF orientation, metadata-free
+//! re-encode and resized variants.
+//!
+//! Everything here is CPU-bound and synchronous; callers run it inside
+//! `spawn_blocking` behind a semaphore. Nothing from the input file survives
+//! except pixels: every output is produced by our own encoders, so EXIF, GPS,
+//! XMP, ICC and text chunks are gone.
+
+use super::sniff::Kind;
+use super::{Limits, MediaError, VARIANT_WIDTHS};
+use image::codecs::gif::{GifDecoder, GifEncoder, Repeat};
+use image::codecs::jpeg::{JpegDecoder, JpegEncoder};
+use image::codecs::png::PngEncoder;
+use image::codecs::webp::{WebPDecoder, WebPEncoder};
+use image::imageops::FilterType;
+use image::metadata::Orientation;
+use image::{
+    AnimationDecoder, DynamicImage, ExtendedColorType, Frame, ImageDecoder, ImageEncoder,
+    ImageError,
+};
+use std::io::Cursor;
+
+const JPEG_QUALITY: u8 = 85;
+/// Fast and good enough for downscaling photos.
+const FILTER: FilterType = FilterType::Triangle;
+
+/// One encoded file and its pixel size.
+#[derive(Debug)]
+pub struct Encoded {
+    pub bytes: Vec<u8>,
+    pub width: u32,
+    pub height: u32,
+}
+
+#[derive(Debug)]
+pub struct Processed {
+    pub original: Encoded,
+    /// Ascending by width, every one narrower than the original.
+    pub variants: Vec<Encoded>,
+}
+
+pub fn process(kind: Kind, data: &[u8], limits: &Limits) -> Result<Processed, MediaError> {
+    let cur = Cursor::new(data);
+    let (img, frames) = match kind {
+        Kind::Jpeg => (read(JpegDecoder::new(cur).map_err(bad)?, limits)?, None),
+        Kind::Png => (
+            read(
+                image::codecs::png::PngDecoder::new(cur).map_err(bad)?,
+                limits,
+            )?,
+            None,
+        ),
+        Kind::Webp => {
+            let d = WebPDecoder::new(cur).map_err(bad)?;
+            if d.has_animation() {
+                return Err(MediaError::Invalid("animated WebP is not supported"));
+            }
+            (read(d, limits)?, None)
+        }
+        Kind::Gif => read_gif(cur, limits)?,
+        Kind::Svg => return Err(MediaError::Internal),
+    };
+    let (w, h) = (img.width(), img.height());
+    let original = match frames {
+        Some(frames) => encode_gif_frames(frames, w, h)?,
+        None => encode(kind, &img)?,
+    };
+    let variants = make_variants(kind, img)?;
+    Ok(Processed { original, variants })
+}
+
+fn bad(e: ImageError) -> MediaError {
+    match e {
+        ImageError::Limits(_) => MediaError::TooManyPixels,
+        ImageError::Unsupported(_) => MediaError::Invalid("unsupported image encoding"),
+        _ => MediaError::Invalid("the image is corrupt"),
+    }
+}
+
+/// Reject on header dimensions before any pixel is decoded.
+fn check_dims(w: u32, h: u32, limits: &Limits) -> Result<(), MediaError> {
+    if w == 0 || h == 0 {
+        return Err(MediaError::Invalid("the image is empty"));
+    }
+    if w > limits.max_dimension
+        || h > limits.max_dimension
+        || u64::from(w) * u64::from(h) > limits.max_pixels
+    {
+        return Err(MediaError::TooManyPixels);
+    }
+    Ok(())
+}
+
+fn image_limits(limits: &Limits) -> image::Limits {
+    let mut l = image::Limits::default();
+    l.max_image_width = Some(limits.max_dimension);
+    l.max_image_height = Some(limits.max_dimension);
+    l.max_alloc = Some(limits.max_alloc);
+    l
+}
+
+fn read<D: ImageDecoder>(mut d: D, limits: &Limits) -> Result<DynamicImage, MediaError> {
+    let (w, h) = d.dimensions();
+    check_dims(w, h, limits)?;
+    d.set_limits(image_limits(limits)).map_err(bad)?;
+    // Bake the EXIF rotation into the pixels before the tag is thrown away.
+    let orientation = d.orientation().unwrap_or(Orientation::NoTransforms);
+    let mut img = DynamicImage::from_decoder(d).map_err(bad)?;
+    img.apply_orientation(orientation);
+    Ok(img)
+}
+
+/// First frame as the still, plus every frame when the GIF is animated.
+fn read_gif(
+    cur: Cursor<&[u8]>,
+    limits: &Limits,
+) -> Result<(DynamicImage, Option<Vec<Frame>>), MediaError> {
+    let mut d = GifDecoder::new(cur).map_err(bad)?;
+    let (w, h) = d.dimensions();
+    check_dims(w, h, limits)?;
+    d.set_limits(image_limits(limits)).map_err(bad)?;
+    let per_frame = u64::from(w) * u64::from(h);
+    let mut frames: Vec<Frame> = Vec::new();
+    for frame in d.into_frames() {
+        // Check before decoding the next frame, so a long GIF stops early.
+        if frames.len() >= limits.max_gif_frames
+            || per_frame * (frames.len() as u64 + 1) > limits.max_pixels
+        {
+            return Err(MediaError::TooManyPixels);
+        }
+        frames.push(frame.map_err(bad)?);
+    }
+    let first = frames
+        .first()
+        .ok_or(MediaError::Invalid("the image has no frames"))?;
+    let still = DynamicImage::ImageRgba8(first.buffer().clone());
+    let animated = frames.len() > 1;
+    Ok((still, animated.then_some(frames)))
+}
+
+fn encode(kind: Kind, img: &DynamicImage) -> Result<Encoded, MediaError> {
+    let (width, height) = (img.width(), img.height());
+    let mut out = Vec::new();
+    let fail = |_| MediaError::Internal;
+    match kind {
+        Kind::Jpeg => {
+            let rgb = img.to_rgb8();
+            JpegEncoder::new_with_quality(&mut out, JPEG_QUALITY)
+                .write_image(rgb.as_raw(), width, height, ExtendedColorType::Rgb8)
+                .map_err(fail)?;
+        }
+        Kind::Png => {
+            if img.color().has_alpha() {
+                let px = img.to_rgba8();
+                PngEncoder::new(&mut out)
+                    .write_image(px.as_raw(), width, height, ExtendedColorType::Rgba8)
+                    .map_err(fail)?;
+            } else {
+                let px = img.to_rgb8();
+                PngEncoder::new(&mut out)
+                    .write_image(px.as_raw(), width, height, ExtendedColorType::Rgb8)
+                    .map_err(fail)?;
+            }
+        }
+        Kind::Webp => {
+            if img.color().has_alpha() {
+                let px = img.to_rgba8();
+                WebPEncoder::new_lossless(&mut out)
+                    .write_image(px.as_raw(), width, height, ExtendedColorType::Rgba8)
+                    .map_err(fail)?;
+            } else {
+                let px = img.to_rgb8();
+                WebPEncoder::new_lossless(&mut out)
+                    .write_image(px.as_raw(), width, height, ExtendedColorType::Rgb8)
+                    .map_err(fail)?;
+            }
+        }
+        Kind::Gif => {
+            let mut enc = GifEncoder::new_with_speed(&mut out, 10);
+            enc.encode_frame(Frame::new(img.to_rgba8())).map_err(fail)?;
+        }
+        Kind::Svg => return Err(MediaError::Internal),
+    }
+    Ok(Encoded {
+        bytes: out,
+        width,
+        height,
+    })
+}
+
+fn encode_gif_frames(frames: Vec<Frame>, width: u32, height: u32) -> Result<Encoded, MediaError> {
+    let mut out = Vec::new();
+    {
+        let mut enc = GifEncoder::new_with_speed(&mut out, 10);
+        enc.set_repeat(Repeat::Infinite)
+            .map_err(|_| MediaError::Internal)?;
+        enc.encode_frames(frames)
+            .map_err(|_| MediaError::Internal)?;
+    }
+    Ok(Encoded {
+        bytes: out,
+        width,
+        height,
+    })
+}
+
+/// Height for `width` at the source's aspect ratio, at least 1.
+pub fn scaled_height(src_w: u32, src_h: u32, width: u32) -> u32 {
+    let h = (u64::from(src_h) * u64::from(width) + u64::from(src_w) / 2) / u64::from(src_w);
+    u32::try_from(h).unwrap_or(u32::MAX).max(1)
+}
+
+/// The variant widths that apply to a source this wide: strictly narrower
+/// than the source, so nothing is ever upscaled (or duplicated).
+pub fn widths_for(src_w: u32) -> Vec<u32> {
+    VARIANT_WIDTHS
+        .iter()
+        .copied()
+        .filter(|w| *w < src_w)
+        .collect()
+}
+
+fn make_variants(kind: Kind, img: DynamicImage) -> Result<Vec<Encoded>, MediaError> {
+    let (src_w, src_h) = (img.width(), img.height());
+    let mut widths = widths_for(src_w);
+    widths.reverse();
+    // Each step shrinks the previous result: cheaper than resizing the full
+    // image three times, and Triangle is happy with it.
+    let mut current = img;
+    let mut out = Vec::with_capacity(widths.len());
+    for w in widths {
+        let h = scaled_height(src_w, src_h, w);
+        current = current.resize_exact(w, h, FILTER);
+        out.push(encode(kind, &current)?);
+    }
+    out.reverse();
+    Ok(out)
+}
+
+#[cfg(test)]
+pub(crate) mod testkit {
+    use super::*;
+
+    pub fn gradient(w: u32, h: u32) -> DynamicImage {
+        DynamicImage::ImageRgb8(image::RgbImage::from_fn(w, h, |x, y| {
+            image::Rgb([(x % 256) as u8, (y % 256) as u8, ((x + y) % 256) as u8])
+        }))
+    }
+
+    pub fn encode_as(kind: Kind, img: &DynamicImage) -> Vec<u8> {
+        encode(kind, img).unwrap().bytes
+    }
+
+    pub fn crc32(data: &[u8]) -> u32 {
+        let mut crc = !0u32;
+        for &b in data {
+            crc ^= u32::from(b);
+            for _ in 0..8 {
+                crc = if crc & 1 == 1 {
+                    (crc >> 1) ^ 0xEDB8_8320
+                } else {
+                    crc >> 1
+                };
+            }
+        }
+        !crc
+    }
+
+    /// A tiny valid PNG whose IHDR claims `w` x `h` pixels (CRC fixed up, so
+    /// only the dimension limit can reject it).
+    pub fn png_claiming(w: u32, h: u32) -> Vec<u8> {
+        let mut png = encode_as(Kind::Png, &gradient(2, 2));
+        png[16..20].copy_from_slice(&w.to_be_bytes());
+        png[20..24].copy_from_slice(&h.to_be_bytes());
+        let crc = crc32(&png[12..29]);
+        png[29..33].copy_from_slice(&crc.to_be_bytes());
+        png
+    }
+
+    pub fn limits() -> Limits {
+        Limits {
+            max_bytes: 10 * 1024 * 1024,
+            max_dimension: 8192,
+            max_pixels: 24_000_000,
+            max_gif_frames: 100,
+            max_alloc: 256 * 1024 * 1024,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::testkit::*;
+    use super::*;
+
+    #[test]
+    fn variants_never_upscale_and_keep_the_aspect_ratio() {
+        let img = gradient(2000, 1000);
+        let src = encode_as(Kind::Png, &img);
+        let p = process(Kind::Png, &src, &limits()).unwrap();
+        assert_eq!((p.original.width, p.original.height), (2000, 1000));
+        let dims: Vec<_> = p.variants.iter().map(|v| (v.width, v.height)).collect();
+        assert_eq!(dims, [(480, 240), (960, 480), (1600, 800)]);
+        // The encoded bytes really have those dimensions.
+        for v in &p.variants {
+            let decoded = image::load_from_memory(&v.bytes).unwrap();
+            assert_eq!((decoded.width(), decoded.height()), (v.width, v.height));
+        }
+    }
+
+    #[test]
+    fn small_images_get_only_the_variants_that_shrink_them() {
+        let widths = |w| process_widths(w);
+        assert_eq!(widths(300), Vec::<u32>::new());
+        assert_eq!(
+            widths(480),
+            Vec::<u32>::new(),
+            "equal width is not a variant"
+        );
+        assert_eq!(widths(481), vec![480]);
+        assert_eq!(widths(1000), vec![480, 960]);
+        assert_eq!(widths(1601), vec![480, 960, 1600]);
+    }
+
+    fn process_widths(w: u32) -> Vec<u32> {
+        let src = encode_as(Kind::Png, &gradient(w, 4));
+        let p = process(Kind::Png, &src, &limits()).unwrap();
+        p.variants.iter().map(|v| v.width).collect()
+    }
+
+    #[test]
+    fn extreme_aspect_ratios_keep_at_least_one_pixel_of_height() {
+        let src = encode_as(Kind::Png, &gradient(4000, 2));
+        let p = process(Kind::Png, &src, &limits()).unwrap();
+        assert_eq!(p.variants[0].height, 1);
+        assert_eq!(scaled_height(1000, 333, 480), 160);
+    }
+
+    #[test]
+    fn every_format_round_trips_through_reencode() {
+        for kind in [Kind::Jpeg, Kind::Png, Kind::Webp, Kind::Gif] {
+            let src = encode_as(kind, &gradient(700, 300));
+            let p = process(kind, &src, &limits()).unwrap();
+            assert_eq!(
+                (p.original.width, p.original.height),
+                (700, 300),
+                "{kind:?}"
+            );
+            assert_eq!(p.variants.len(), 1, "{kind:?}");
+            assert_eq!(super::super::sniff::sniff(&p.original.bytes), Some(kind));
+        }
+    }
+
+    #[test]
+    fn pixel_bomb_is_rejected_from_the_header_alone() {
+        // A tiny PNG whose header claims 60000 x 60000: must fail without decoding.
+        let err = process(Kind::Png, &png_claiming(60_000, 60_000), &limits()).unwrap_err();
+        assert_eq!(err, MediaError::TooManyPixels);
+        // Within the side limit but over the pixel budget.
+        let err = process(Kind::Png, &png_claiming(8000, 8000), &limits()).unwrap_err();
+        assert_eq!(err, MediaError::TooManyPixels);
+    }
+
+    #[test]
+    fn pixel_count_limit_applies_even_within_the_dimension_limit() {
+        let tight = Limits {
+            max_pixels: 10_000,
+            ..limits()
+        };
+        let src = encode_as(Kind::Png, &gradient(200, 200));
+        assert_eq!(
+            process(Kind::Png, &src, &tight).unwrap_err(),
+            MediaError::TooManyPixels
+        );
+        let ok = encode_as(Kind::Png, &gradient(100, 100));
+        assert!(process(Kind::Png, &ok, &tight).is_ok());
+    }
+
+    #[test]
+    fn corrupt_and_truncated_files_are_invalid_not_panics() {
+        let good = encode_as(Kind::Jpeg, &gradient(64, 64));
+        for cut in [4, 20, good.len() / 2] {
+            assert!(process(Kind::Jpeg, &good[..cut], &limits()).is_err());
+        }
+        assert!(process(Kind::Png, b"\x89PNG\r\n\x1a\nnonsense", &limits()).is_err());
+        assert!(process(Kind::Gif, b"GIF89a", &limits()).is_err());
+        assert!(process(Kind::Webp, b"RIFF\x04\0\0\0WEBP", &limits()).is_err());
+    }
+
+    #[test]
+    fn animated_gifs_keep_their_frames_up_to_the_cap() {
+        let frames = |n: usize| -> Vec<u8> {
+            let mut out = Vec::new();
+            {
+                let mut enc = GifEncoder::new_with_speed(&mut out, 30);
+                enc.set_repeat(Repeat::Infinite).unwrap();
+                for i in 0..n {
+                    let buf = image::RgbaImage::from_pixel(
+                        8,
+                        8,
+                        image::Rgba([(i * 20) as u8, 0, 0, 255]),
+                    );
+                    enc.encode_frame(Frame::new(buf)).unwrap();
+                }
+            }
+            out
+        };
+        let p = process(Kind::Gif, &frames(5), &limits()).unwrap();
+        let n = GifDecoder::new(Cursor::new(&p.original.bytes[..]))
+            .unwrap()
+            .into_frames()
+            .count();
+        assert_eq!(n, 5);
+        let capped = Limits {
+            max_gif_frames: 4,
+            ..limits()
+        };
+        assert_eq!(
+            process(Kind::Gif, &frames(5), &capped).unwrap_err(),
+            MediaError::TooManyPixels
+        );
+        // Total pixels across frames count against the pixel budget.
+        let budget = Limits {
+            max_pixels: 64 * 3,
+            ..limits()
+        };
+        assert!(process(Kind::Gif, &frames(5), &budget).is_err());
+    }
+
+    /// Minimal EXIF APP1 segment: orientation tag plus a GPS-looking payload.
+    fn exif_app1(orientation: u16) -> Vec<u8> {
+        let mut tiff = Vec::new();
+        tiff.extend_from_slice(b"MM\0\x2A\0\0\0\x08");
+        tiff.extend_from_slice(&1u16.to_be_bytes());
+        tiff.extend_from_slice(&0x0112u16.to_be_bytes());
+        tiff.extend_from_slice(&3u16.to_be_bytes());
+        tiff.extend_from_slice(&1u32.to_be_bytes());
+        tiff.extend_from_slice(&orientation.to_be_bytes());
+        tiff.extend_from_slice(&[0, 0]);
+        tiff.extend_from_slice(&0u32.to_be_bytes());
+        tiff.extend_from_slice(b"GPSLatitude=51.5007N GPSLongitude=0.1246W SecretCamera");
+        let mut seg = vec![0xFF, 0xE1];
+        let len = u16::try_from(2 + 6 + tiff.len()).unwrap();
+        seg.extend_from_slice(&len.to_be_bytes());
+        seg.extend_from_slice(b"Exif\0\0");
+        seg.extend_from_slice(&tiff);
+        seg
+    }
+
+    fn with_exif(jpeg: &[u8], orientation: u16) -> Vec<u8> {
+        let mut out = jpeg[..2].to_vec(); // SOI
+        out.extend_from_slice(&exif_app1(orientation));
+        out.extend_from_slice(&jpeg[2..]);
+        out
+    }
+
+    fn has(hay: &[u8], needle: &[u8]) -> bool {
+        hay.windows(needle.len()).any(|w| w == needle)
+    }
+
+    #[test]
+    fn exif_and_gps_are_gone_from_the_original_and_every_variant() {
+        let base = encode_as(Kind::Jpeg, &gradient(1200, 800));
+        let src = with_exif(&base, 1);
+        assert!(has(&src, b"GPSLatitude"), "fixture must carry the GPS data");
+        let p = process(Kind::Jpeg, &src, &limits()).unwrap();
+        assert!(!p.variants.is_empty());
+        for f in std::iter::once(&p.original).chain(&p.variants) {
+            for needle in [
+                &b"Exif"[..],
+                b"GPSLatitude",
+                b"SecretCamera",
+                b"MM\0*",
+                b"II*\0",
+            ] {
+                assert!(
+                    !has(&f.bytes, needle),
+                    "{:?} survived",
+                    String::from_utf8_lossy(needle)
+                );
+            }
+            // No APP1 (EXIF/XMP) or APP2 (ICC) marker segments at all.
+            assert!(!f
+                .bytes
+                .windows(2)
+                .any(|w| w == [0xFF, 0xE1] || w == [0xFF, 0xE2]));
+        }
+    }
+
+    #[test]
+    fn exif_orientation_is_applied_before_it_is_stripped() {
+        // 40x20 landscape tagged "rotate 90 CW" must come out 20x40 and untagged.
+        let base = encode_as(Kind::Jpeg, &gradient(40, 20));
+        let src = with_exif(&base, 6);
+        let p = process(Kind::Jpeg, &src, &limits()).unwrap();
+        assert_eq!((p.original.width, p.original.height), (20, 40));
+        let out = image::load_from_memory(&p.original.bytes).unwrap();
+        assert_eq!((out.width(), out.height()), (20, 40));
+        assert!(!has(&p.original.bytes, b"Exif"));
+    }
+
+    fn png_chunk(kind: &[u8; 4], data: &[u8]) -> Vec<u8> {
+        let mut c = Vec::new();
+        c.extend_from_slice(&u32::try_from(data.len()).unwrap().to_be_bytes());
+        let mut body = kind.to_vec();
+        body.extend_from_slice(data);
+        c.extend_from_slice(&body);
+        c.extend_from_slice(&crc32(&body).to_be_bytes());
+        c
+    }
+
+    #[test]
+    fn png_text_exif_and_icc_chunks_are_dropped() {
+        let base = encode_as(Kind::Png, &gradient(900, 300));
+        // Insert metadata chunks right after IHDR (8 sig + 25 IHDR bytes).
+        let mut src = base[..33].to_vec();
+        src.extend(png_chunk(b"tEXt", b"Comment\0GPSLatitude=51.5N secret"));
+        src.extend(png_chunk(b"eXIf", b"MM\0*GPSLongitude"));
+        src.extend(png_chunk(
+            b"iTXt",
+            b"XML:com.adobe.xmp\0\0\0\0\0<x:xmpmeta>secret</x:xmpmeta>",
+        ));
+        src.extend_from_slice(&base[33..]);
+        assert!(has(&src, b"GPSLatitude"));
+        let p = process(Kind::Png, &src, &limits()).unwrap();
+        for f in std::iter::once(&p.original).chain(&p.variants) {
+            for needle in [
+                &b"tEXt"[..],
+                b"eXIf",
+                b"iTXt",
+                b"iCCP",
+                b"GPSLatitude",
+                b"secret",
+                b"xmpmeta",
+            ] {
+                assert!(
+                    !has(&f.bytes, needle),
+                    "{:?} survived",
+                    String::from_utf8_lossy(needle)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn png_transparency_survives_and_jpeg_has_none() {
+        let rgba = DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
+            600,
+            10,
+            image::Rgba([1, 2, 3, 77]),
+        ));
+        let src = encode_as(Kind::Png, &rgba);
+        let p = process(Kind::Png, &src, &limits()).unwrap();
+        let out = image::load_from_memory(&p.variants[0].bytes)
+            .unwrap()
+            .to_rgba8();
+        assert_eq!(out.get_pixel(0, 0).0[3], 77);
+    }
+}

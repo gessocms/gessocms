@@ -19,9 +19,12 @@ export default defineConfig({
       // bytes stay out of the initial bundle budget (a plain dynamic import()
       // still leaves Vite's preload helper in the entry). It keeps a stable
       // name; the server serves it with `no-cache` (see editor_assets.rs).
-      input: { index: 'index.html', signin: 'src/auth/AuthGate.tsx' },
+      // The media picker works the same way: its own entry, fetched by URL when
+      // the Media button is first clicked (see src/media/Trigger.tsx).
+      input: { index: 'index.html', signin: 'src/auth/AuthGate.tsx', media: 'src/media/MediaPicker.tsx' },
       output: {
-        entryFileNames: (chunk) => (chunk.name === 'signin' ? 'assets/signin.js' : 'assets/[name]-[hash].js'),
+        entryFileNames: (chunk) =>
+          chunk.name === 'signin' || chunk.name === 'media' ? `assets/${chunk.name}.js` : 'assets/[name]-[hash].js',
       },
       preserveEntrySignatures: 'exports-only',
     },

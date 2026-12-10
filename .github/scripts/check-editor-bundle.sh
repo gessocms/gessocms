@@ -1,16 +1,19 @@
 #!/usr/bin/env bash
-# Fail if the editor's initial JS (what index.html loads up front) or the
-# separately loaded sign-in entry exceeds its gzipped size budget.
+# Fail if the editor's initial JS (what index.html loads up front) or one of the
+# separately loaded on-demand entries exceeds its gzipped size budget.
 #
 # Initial JS = every <script src> and <link rel="modulepreload"> in
 # editor/dist/index.html, plus the chunks those files import statically.
-# assets/signin.js is loaded on demand by main.tsx (only when nobody is signed
-# in), so it has its own budget and is the ONLY asset an initial file may load
-# at runtime.
+# The on-demand entries (ON_DEMAND below: assets/signin.js, loaded by main.tsx
+# only when nobody is signed in, and assets/media.js, loaded by the Media
+# button on first click) each have their own budget, counting the entry plus
+# any chunk it imports statically that the initial load does not already have.
+# They are the ONLY assets an initial file may load at runtime. To add one,
+# list it in ON_DEMAND with a budget; nothing else about the checks relaxes.
 #
 # Runtime loads are detected by scanning every initial file for:
-#   - import(...) calls: a plain string/template literal must resolve to
-#     assets/signin.js; any other specifier (a variable, a concatenation, a
+#   - import(...) calls: a plain string/template literal must resolve to an
+#     ON_DEMAND entry; any other specifier (a variable, a concatenation, a
 #     literal that names another file) fails, since it cannot be vouched for.
 #     Each import( must also be parseable (no nested parentheses in its
 #     argument), otherwise the script fails rather than guess.
@@ -27,9 +30,12 @@ DIST="${ROOT}/editor/dist"
 # 15 KB gzipped for the initial bundle. Raise this on purpose when a feature needs more JS, and say
 # why in the PR; do not let the bundle grow by accident.
 MAX_BYTES="${EDITOR_JS_BUDGET_BYTES:-15360}"
-SIGNIN_BUDGET="${SIGNIN_BUDGET_BYTES:-4096}"
-SIGNIN="${DIST}/assets/signin.js"
 INDEX="${DIST}/index.html"
+# On-demand entries and their gzipped budgets (entry + its own static chunks).
+declare -A ON_DEMAND=(
+  ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-4096}"
+  ["${DIST}/assets/media.js"]="${MEDIA_BUDGET_BYTES:-6144}"
+)
 
 if [[ ! -f "$INDEX" ]]; then
   echo "editor/dist/index.html is missing; run 'npm run build' in editor/ first" >&2
@@ -82,14 +88,16 @@ if ((${#seen[@]} == 0)); then
   echo "no JS files found for editor/dist/index.html" >&2
   exit 1
 fi
-if [[ -n "${seen[$SIGNIN]:-}" ]]; then
-  echo "assets/signin.js is loaded up front; it must stay a separate on-demand entry" >&2
-  exit 1
-fi
+for entry in "${!ON_DEMAND[@]}"; do
+  if [[ -n "${seen[$entry]:-}" ]]; then
+    echo "${entry#"$ROOT"/} is loaded up front; it must stay a separate on-demand entry" >&2
+    exit 1
+  fi
+done
 
 status=0
 
-# Fail on any runtime load of a dist asset other than assets/signin.js (see header).
+# Fail on any runtime load of a dist asset that is not an ON_DEMAND entry (see header).
 call_re='(^|[^A-Za-z0-9_$.])import[[:space:]]*\('
 lit_re="^([\"'\`])([^\"'\`\$]+)\1\$"
 for f in "${!seen[@]}"; do
@@ -105,8 +113,8 @@ for f in "${!seen[@]}"; do
     if [[ "$arg" =~ $lit_re ]]; then
       spec="${BASH_REMATCH[2]}"
       target="$(to_path "$spec" "$(dirname "$f")" || true)"
-      [[ "$target" == "$SIGNIN" ]] && continue
-      echo "${rel} loads ${spec} at runtime; only assets/signin.js may be loaded on demand" >&2
+      [[ -n "$target" && -n "${ON_DEMAND[$target]:-}" ]] && continue
+      echo "${rel} loads ${spec} at runtime; only the ON_DEMAND entries may be loaded on demand" >&2
     else
       echo "${rel} has a dynamic import with a non-literal specifier: import(${arg})" >&2
     fi
@@ -136,15 +144,40 @@ if ((total > MAX_BYTES)); then
   status=1
 fi
 
-if [[ ! -f "$SIGNIN" ]]; then
-  echo "editor/dist/assets/signin.js is missing" >&2
-  exit 1
-fi
-signin_size="$(gzip -c -9 "$SIGNIN" | wc -c)"
-printf '  %8d  assets/signin.js (loaded on demand; budget %d)\n' "$signin_size" "$SIGNIN_BUDGET"
-if ((signin_size > SIGNIN_BUDGET)); then
-  echo "assets/signin.js is ${signin_size} bytes gzipped; budget is ${SIGNIN_BUDGET}" >&2
-  status=1
-fi
+# Each on-demand entry: itself plus static imports the initial load lacks.
+for entry in $(printf '%s\n' "${!ON_DEMAND[@]}" | sort); do
+  rel="${entry#"$ROOT"/}"
+  budget="${ON_DEMAND[$entry]}"
+  if [[ ! -f "$entry" ]]; then
+    echo "${rel} is missing" >&2
+    exit 1
+  fi
+  declare -A own=()
+  oqueue=("$entry")
+  while ((${#oqueue[@]})); do
+    f="${oqueue[0]}"
+    oqueue=("${oqueue[@]:1}")
+    [[ -n "${own[$f]:-}" || -n "${seen[$f]:-}" ]] && continue
+    if [[ ! -f "$f" ]]; then
+      echo "${rel} imports ${f#"$ROOT"/} but it does not exist" >&2
+      exit 1
+    fi
+    own[$f]=1
+    while IFS= read -r spec; do
+      [[ -n "$spec" ]] || continue
+      oqueue+=("$(realpath -m "$(dirname "$f")/$spec")")
+    done < <(grep -oE '(from|import) ?"\.{1,2}/[^"]+\.js"' "$f" | sed -E 's/^(from|import) ?"//; s/"$//' || true)
+  done
+  size=0
+  for f in "${!own[@]}"; do
+    size=$((size + $(gzip -c -9 "$f" | wc -c)))
+  done
+  unset own
+  printf '  %8d  %s (loaded on demand; budget %d)\n' "$size" "${rel#editor/dist/}" "$budget"
+  if ((size > budget)); then
+    echo "${rel} is ${size} bytes gzipped (with its own chunks); budget is ${budget}" >&2
+    status=1
+  fi
+done
 
 exit "$status"
