@@ -13,6 +13,10 @@ pub struct ErrorBody {
 }
 
 /// Request failure with a JSON body.
+///
+/// Constructors stay additive so handler PRs can reuse this type. `From<DbError>`
+/// maps what `gesso-db` has today and uses a wildcard so later variants still
+/// compile; map `NotFound`/`Conflict`/`Validation` here when they land.
 #[derive(Debug, Clone, Copy)]
 pub struct ApiError {
     status: StatusCode,
@@ -44,6 +48,42 @@ impl ApiError {
             message: "not found",
         }
     }
+
+    pub const fn conflict(message: &'static str) -> Self {
+        Self {
+            status: StatusCode::CONFLICT,
+            error: "conflict",
+            message,
+        }
+    }
+
+    pub const fn unprocessable(message: &'static str) -> Self {
+        Self {
+            status: StatusCode::UNPROCESSABLE_ENTITY,
+            error: "validation",
+            message,
+        }
+    }
+
+    pub const fn internal() -> Self {
+        Self {
+            status: StatusCode::INTERNAL_SERVER_ERROR,
+            error: "internal",
+            message: "internal error",
+        }
+    }
+}
+
+impl From<gesso_db::DbError> for ApiError {
+    fn from(err: gesso_db::DbError) -> Self {
+        match err {
+            gesso_db::DbError::Sqlx(sqlx::Error::RowNotFound) => Self::not_found(),
+            other => {
+                tracing::error!(error = %other, "database error");
+                Self::internal()
+            }
+        }
+    }
 }
 
 impl IntoResponse for ApiError {
@@ -61,5 +101,24 @@ impl IntoResponse for ApiError {
             );
         }
         res
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sqlx_row_not_found_is_404() {
+        let err = ApiError::from(gesso_db::DbError::Sqlx(sqlx::Error::RowNotFound));
+        assert_eq!(err.status, StatusCode::NOT_FOUND);
+        assert_eq!(err.error, "not_found");
+    }
+
+    #[test]
+    fn other_db_errors_are_500() {
+        let err = ApiError::from(gesso_db::DbError::Sqlx(sqlx::Error::PoolClosed));
+        assert_eq!(err.status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(err.error, "internal");
     }
 }

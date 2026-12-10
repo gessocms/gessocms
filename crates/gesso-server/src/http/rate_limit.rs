@@ -1,11 +1,16 @@
 //! In-memory per-IP token bucket. No extra crates; not shared across processes.
+//!
+//! IPv6 clients share a /64 key. `X-Forwarded-For` is used only when the peer
+//! is `GESSO_TRUSTED_PROXY`. At cap, the least-recently-seen key is evicted.
 
 use super::error::ApiError;
+use super::AppState;
 use axum::extract::{ConnectInfo, Request, State};
+use axum::http::HeaderMap;
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use std::collections::HashMap;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -17,32 +22,39 @@ pub struct RateLimiter {
     inner: Arc<Mutex<HashMap<IpAddr, Bucket>>>,
     burst: u128,
     refill_per_sec: u128,
+    max_buckets: usize,
 }
 
 struct Bucket {
     tokens: u128,
     last: Instant,
+    seen: Instant,
 }
 
 impl RateLimiter {
     pub fn new(burst: u32, refill_per_sec: u32) -> Self {
+        Self::with_max_buckets(burst, refill_per_sec, MAX_BUCKETS)
+    }
+
+    pub fn with_max_buckets(burst: u32, refill_per_sec: u32, max_buckets: usize) -> Self {
         Self {
             inner: Arc::new(Mutex::new(HashMap::new())),
             burst: u128::from(burst.max(1)),
             refill_per_sec: u128::from(refill_per_sec),
+            max_buckets: max_buckets.max(1),
         }
     }
 
     pub fn allow(&self, ip: IpAddr) -> bool {
+        let ip = bucket_key(ip);
         let mut map = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         let now = Instant::now();
-        if map.len() >= MAX_BUCKETS {
-            map.retain(|_, b| now.saturating_duration_since(b.last) < IDLE);
-            if map.len() >= MAX_BUCKETS {
-                // Prefer dropping idle keys; if still full, refuse this new IP.
-                if !map.contains_key(&ip) {
-                    return false;
-                }
+        if map.len() >= self.max_buckets {
+            map.retain(|_, b| now.saturating_duration_since(b.seen) < IDLE);
+        }
+        if !map.contains_key(&ip) && map.len() >= self.max_buckets {
+            if let Some(oldest) = map.iter().min_by_key(|(_, b)| b.seen).map(|(k, _)| *k) {
+                map.remove(&oldest);
             }
         }
         let burst = self.burst;
@@ -50,7 +62,9 @@ impl RateLimiter {
         let bucket = map.entry(ip).or_insert(Bucket {
             tokens: burst,
             last: now,
+            seen: now,
         });
+        bucket.seen = now;
         if refill > 0 {
             let elapsed = now.saturating_duration_since(bucket.last).as_nanos();
             let add = elapsed.saturating_mul(refill) / 1_000_000_000;
@@ -71,25 +85,48 @@ impl RateLimiter {
     }
 }
 
-pub async fn check(State(limiter): State<Arc<RateLimiter>>, req: Request, next: Next) -> Response {
+pub async fn check(State(state): State<AppState>, req: Request, next: Next) -> Response {
     if req.uri().path() == "/healthz" {
         return next.run(req).await;
     }
-    let ip = req
+    let peer = req
         .extensions()
         .get::<ConnectInfo<SocketAddr>>()
         .map(|c| c.0.ip().to_canonical())
         .unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED));
-    if !limiter.allow(ip) {
+    let ip = client_ip(peer, req.headers(), state.trusted_proxy);
+    if !state.limiter.allow(ip) {
         return ApiError::rate_limited().into_response();
     }
     next.run(req).await
 }
 
+fn bucket_key(ip: IpAddr) -> IpAddr {
+    match ip.to_canonical() {
+        IpAddr::V6(v6) => IpAddr::V6(Ipv6Addr::from(u128::from(v6) & (u128::MAX << 64))),
+        v4 => v4,
+    }
+}
+
+fn client_ip(peer: IpAddr, headers: &HeaderMap, trusted_proxy: Option<IpAddr>) -> IpAddr {
+    if trusted_proxy.is_some_and(|p| p == peer) {
+        if let Some(ip) = forwarded_client(headers) {
+            return ip;
+        }
+    }
+    peer
+}
+
+fn forwarded_client(headers: &HeaderMap) -> Option<IpAddr> {
+    let value = headers.get("x-forwarded-for")?.to_str().ok()?;
+    let last = value.rsplit(',').next()?.trim();
+    last.parse::<IpAddr>().ok().map(|ip| ip.to_canonical())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::net::Ipv4Addr;
+    use axum::http::HeaderValue;
 
     #[test]
     fn burst_then_429() {
@@ -109,5 +146,44 @@ mod tests {
         assert!(lim.allow(a));
         assert!(!lim.allow(a));
         assert!(lim.allow(b));
+    }
+
+    #[test]
+    fn ipv6_is_keyed_by_slash_64() {
+        let lim = RateLimiter::new(1, 0);
+        let a: IpAddr = "2001:db8:1::1".parse().unwrap();
+        let b: IpAddr = "2001:db8:1::2".parse().unwrap();
+        let c: IpAddr = "2001:db8:2::1".parse().unwrap();
+        assert!(lim.allow(a));
+        assert!(!lim.allow(b));
+        assert!(lim.allow(c));
+    }
+
+    #[test]
+    fn full_table_evicts_least_recently_seen() {
+        let lim = RateLimiter::with_max_buckets(1, 0, 2);
+        let a = IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1));
+        let b = IpAddr::V4(Ipv4Addr::new(10, 0, 0, 2));
+        let c = IpAddr::V4(Ipv4Addr::new(10, 0, 0, 3));
+        assert!(lim.allow(a));
+        assert!(lim.allow(b));
+        assert!(lim.allow(c));
+        assert!(lim.allow(a));
+        assert!(!lim.allow(c));
+    }
+
+    #[test]
+    fn xff_is_ignored_unless_peer_is_trusted() {
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            "x-forwarded-for",
+            HeaderValue::from_static("203.0.113.9, 10.0.0.1"),
+        );
+        let peer = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1));
+        let client = IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1));
+        assert_eq!(client_ip(peer, &headers, None), peer);
+        assert_eq!(client_ip(peer, &headers, Some(peer)), client);
+        let other = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 2));
+        assert_eq!(client_ip(peer, &headers, Some(other)), peer);
     }
 }

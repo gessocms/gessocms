@@ -29,6 +29,16 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 thiserror = "2"
 tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.6", default-features = false, features = ["timeout"] }
+hyper = { version = "1", default-features = false, features = ["http1", "server"] }
+hyper-util = { version = "0.1", default-features = false, features = [
+  "tokio",
+  "server-auto",
+  "server-graceful",
+  "http1",
+] }
+flate2 = "1"
+brotli = "8"
 rust-embed = { version = "8", features = ["interpolate-folder-path"] }
 getrandom = "0.2"
 

@@ -1,9 +1,10 @@
 //! Shared HTTP layer: router, errors, tracing, security, rate limits.
 //!
-//! Feature modules merge routes into [`editor_api_router`]. Keep those
-//! edits additive so parallel issues do not rewrite this file.
+//! Feature modules merge routes into [`editor_api_router`]. Keep `AppState`
+//! and [`app`] additive so #18 and #21 can add fields without rewriting this.
 
 mod error;
+mod listen;
 mod rate_limit;
 mod security;
 mod trace;
@@ -12,45 +13,58 @@ pub use error::{ApiError, ErrorBody};
 pub use rate_limit::RateLimiter;
 
 use crate::config::Config;
-use axum::http::header;
+use axum::extract::DefaultBodyLimit;
+use axum::http::StatusCode;
 use axum::middleware;
-use axum::response::IntoResponse;
+use axum::response::Redirect;
 use axum::routing::get;
 use axum::Router;
 use std::sync::Arc;
-
-const PLACEHOLDER: &str = include_str!("../placeholder.html");
+use std::time::Duration;
+use tower_http::timeout::TimeoutLayer;
 
 /// Process-wide state. Feature modules add fields here as they land.
 #[derive(Clone)]
 pub struct AppState {
+    pub pool: sqlx::SqlitePool,
     pub limiter: Arc<RateLimiter>,
+    pub trusted_proxy: Option<std::net::IpAddr>,
 }
 
 impl AppState {
-    pub fn new(config: &Config) -> Self {
+    pub fn new(config: &Config, pool: sqlx::SqlitePool) -> Self {
         Self {
+            pool,
             limiter: Arc::new(RateLimiter::new(
                 config.rate_limit_burst,
                 config.rate_limit_refill_per_sec,
             )),
+            trusted_proxy: config.trusted_proxy,
         }
     }
 }
 
 /// Assemble the application. Feature modules register on this router.
-pub fn app(config: &Config) -> Router {
-    let state = AppState::new(config);
-    let limiter = state.limiter.clone();
+pub fn app(config: &Config, pool: sqlx::SqlitePool) -> Router {
+    let state = AppState::new(config, pool);
     Router::<AppState>::new()
-        .route("/", get(index))
+        .route("/", get(|| async { Redirect::temporary("/editor/") }))
         .route("/healthz", get(healthz))
         .merge(crate::editor_assets::router())
         .nest("/api/editor", editor_api_router())
+        .fallback(|| async { ApiError::not_found() })
         .layer(middleware::from_fn(security::csrf))
-        .layer(middleware::from_fn_with_state(limiter, rate_limit::check))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            rate_limit::check,
+        ))
+        .layer(TimeoutLayer::with_status_code(
+            StatusCode::REQUEST_TIMEOUT,
+            Duration::from_secs(30),
+        ))
         .layer(middleware::from_fn(security::headers))
         .layer(middleware::from_fn(trace::layer))
+        .layer(DefaultBodyLimit::max(1024 * 1024))
         .with_state(state)
 }
 
@@ -59,15 +73,27 @@ pub fn editor_api_router() -> Router<AppState> {
     Router::new()
 }
 
-async fn index() -> impl IntoResponse {
-    (
-        [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
-        PLACEHOLDER,
-    )
-}
-
 async fn healthz() -> &'static str {
     "ok"
+}
+
+pub(crate) async fn bind(
+    addr: std::net::SocketAddr,
+    router: Router,
+) -> Result<(), Box<dyn std::error::Error>> {
+    listen::bind(addr, router).await
+}
+
+#[cfg(test)]
+pub(crate) async fn test_pool() -> sqlx::SqlitePool {
+    gesso_db::connect("sqlite::memory:")
+        .await
+        .expect("memory sqlite")
+}
+
+#[cfg(test)]
+pub(crate) async fn test_app() -> Router {
+    app(&crate::config::test_config(), test_pool().await)
 }
 
 #[cfg(test)]
@@ -75,18 +101,14 @@ mod tests {
     use super::*;
     use crate::config::test_config;
     use axum::body::Body;
-    use axum::http::{Request, StatusCode};
+    use axum::http::{header, Request, StatusCode};
     use tower::ServiceExt;
 
-    fn test_app() -> Router {
-        app(&test_config())
-    }
-
-    fn app_with_burst(burst: u32) -> Router {
+    async fn app_with_burst(burst: u32) -> Router {
         let mut cfg = test_config();
         cfg.rate_limit_burst = burst;
         cfg.rate_limit_refill_per_sec = 0;
-        app(&cfg)
+        app(&cfg, test_pool().await)
     }
 
     async fn send(app: Router, req: Request<Body>) -> axum::http::Response<Body> {
@@ -96,17 +118,42 @@ mod tests {
     #[tokio::test]
     async fn healthz_says_ok() {
         let res = send(
-            test_app(),
+            test_app().await,
             Request::get("/healthz").body(Body::empty()).unwrap(),
         )
         .await;
         assert_eq!(res.status(), StatusCode::OK);
+        assert!(res.headers().get(header::SET_COOKIE).is_none());
+    }
+
+    #[tokio::test]
+    async fn root_redirects_to_editor() {
+        let res = send(
+            test_app().await,
+            Request::get("/").body(Body::empty()).unwrap(),
+        )
+        .await;
+        assert_eq!(res.status(), StatusCode::TEMPORARY_REDIRECT);
+        assert_eq!(res.headers().get(header::LOCATION).unwrap(), "/editor/");
+    }
+
+    #[tokio::test]
+    async fn unknown_path_is_json_404() {
+        let res = send(
+            test_app().await,
+            Request::get("/no-such-route").body(Body::empty()).unwrap(),
+        )
+        .await;
+        assert_eq!(res.status(), StatusCode::NOT_FOUND);
+        let body = axum::body::to_bytes(res.into_body(), 1024).await.unwrap();
+        let text = std::str::from_utf8(&body).unwrap();
+        assert!(text.contains("not_found"));
     }
 
     #[tokio::test]
     async fn responses_carry_security_headers() {
         let res = send(
-            test_app(),
+            test_app().await,
             Request::get("/healthz").body(Body::empty()).unwrap(),
         )
         .await;
@@ -122,12 +169,32 @@ mod tests {
         assert_eq!(h.get(header::X_CONTENT_TYPE_OPTIONS).unwrap(), "nosniff");
         assert_eq!(h.get(header::REFERRER_POLICY).unwrap(), "no-referrer");
         assert_eq!(h.get(header::X_FRAME_OPTIONS).unwrap(), "DENY");
+        assert_eq!(
+            h.get(header::STRICT_TRANSPORT_SECURITY).unwrap(),
+            "max-age=31536000"
+        );
+    }
+
+    #[tokio::test]
+    async fn api_responses_are_not_stored() {
+        let res = send(
+            test_app().await,
+            Request::get("/api/editor/pages")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(res.status(), StatusCode::NOT_FOUND);
+        assert_eq!(
+            res.headers().get(header::CACHE_CONTROL).unwrap(),
+            "no-store"
+        );
     }
 
     #[tokio::test]
     async fn editor_sets_csrf_cookie() {
         let res = send(
-            test_app(),
+            test_app().await,
             Request::get("/editor/").body(Body::empty()).unwrap(),
         )
         .await;
@@ -160,7 +227,7 @@ mod tests {
     #[tokio::test]
     async fn cross_site_editor_post_without_csrf_is_403() {
         let res = send(
-            test_app(),
+            test_app().await,
             Request::builder()
                 .method("POST")
                 .uri("/api/editor/pages")
@@ -174,9 +241,23 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn mutating_route_without_token_is_403() {
+        let res = send(
+            test_app().await,
+            Request::builder()
+                .method("POST")
+                .uri("/api/login")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(res.status(), StatusCode::FORBIDDEN);
+    }
+
+    #[tokio::test]
     async fn editor_post_without_token_is_403() {
         let res = send(
-            test_app(),
+            test_app().await,
             Request::builder()
                 .method("POST")
                 .uri("/api/editor/pages")
@@ -189,7 +270,7 @@ mod tests {
 
     #[tokio::test]
     async fn editor_post_with_matching_csrf_passes_the_check() {
-        let app = test_app();
+        let app = test_app().await;
         let get = send(
             app.clone(),
             Request::get("/editor/").body(Body::empty()).unwrap(),
@@ -215,7 +296,7 @@ mod tests {
 
     #[tokio::test]
     async fn editor_post_with_mismatched_csrf_is_403() {
-        let app = test_app();
+        let app = test_app().await;
         let get = send(
             app.clone(),
             Request::get("/editor/").body(Body::empty()).unwrap(),
@@ -238,12 +319,16 @@ mod tests {
 
     #[tokio::test]
     async fn rate_limit_returns_429_after_burst() {
-        let app = app_with_burst(3);
+        let app = app_with_burst(3).await;
         for _ in 0..3 {
-            let res = send(app.clone(), Request::get("/").body(Body::empty()).unwrap()).await;
+            let res = send(
+                app.clone(),
+                Request::get("/editor/").body(Body::empty()).unwrap(),
+            )
+            .await;
             assert_eq!(res.status(), StatusCode::OK);
         }
-        let res = send(app, Request::get("/").body(Body::empty()).unwrap()).await;
+        let res = send(app, Request::get("/editor/").body(Body::empty()).unwrap()).await;
         assert_eq!(res.status(), StatusCode::TOO_MANY_REQUESTS);
         assert_eq!(res.headers().get(header::RETRY_AFTER).unwrap(), "1");
         let csp = res
@@ -257,10 +342,18 @@ mod tests {
 
     #[tokio::test]
     async fn healthz_is_not_rate_limited() {
-        let app = app_with_burst(1);
-        let first = send(app.clone(), Request::get("/").body(Body::empty()).unwrap()).await;
+        let app = app_with_burst(1).await;
+        let first = send(
+            app.clone(),
+            Request::get("/editor/").body(Body::empty()).unwrap(),
+        )
+        .await;
         assert_eq!(first.status(), StatusCode::OK);
-        let blocked = send(app.clone(), Request::get("/").body(Body::empty()).unwrap()).await;
+        let blocked = send(
+            app.clone(),
+            Request::get("/editor/").body(Body::empty()).unwrap(),
+        )
+        .await;
         assert_eq!(blocked.status(), StatusCode::TOO_MANY_REQUESTS);
         let health = send(app, Request::get("/healthz").body(Body::empty()).unwrap()).await;
         assert_eq!(health.status(), StatusCode::OK);

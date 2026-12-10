@@ -4,7 +4,7 @@
 //! written. `cargo build` therefore works on a fresh checkout.
 
 use std::fs;
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 fn main() {
@@ -13,18 +13,17 @@ fn main() {
     fs::create_dir_all(&dest).expect("create OUT_DIR/editor");
 
     let dist = manifest.join("..").join("..").join("editor").join("dist");
-    let placeholder = manifest.join("src").join("placeholder.html");
 
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed={}", dist.display());
-    println!("cargo:rerun-if-changed={}", placeholder.display());
 
     if dist.join("index.html").is_file() {
         copy_dir(&dist, &dest).expect("copy editor/dist");
-        rewrite_root_paths(&dest).expect("rewrite editor asset paths");
     } else {
+        println!("cargo:warning=editor/dist not found; embedding the placeholder page");
         write_placeholder(&dest).expect("write editor placeholder");
     }
+    compress_tree(&dest).expect("precompress editor assets");
 }
 
 fn copy_dir(from: &Path, to: &Path) -> io::Result<()> {
@@ -50,42 +49,69 @@ fn copy_dir(from: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Vite's default `base` is `/`. Serve the embed under `/editor`.
-fn rewrite_root_paths(root: &Path) -> io::Result<()> {
-    rewrite_walk(root)
+fn compress_tree(root: &Path) -> io::Result<()> {
+    let mut files = Vec::new();
+    collect_compressible(root, &mut files)?;
+    for path in files {
+        let data = fs::read(&path)?;
+        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+        gz.write_all(&data)?;
+        fs::write(gz_path(&path), gz.finish()?)?;
+        fs::write(br_path(&path), brotli_bytes(&data)?)?;
+    }
+    Ok(())
 }
 
-fn rewrite_walk(dir: &Path) -> io::Result<()> {
+fn collect_compressible(dir: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
         let path = entry.path();
         let ft = entry.file_type()?;
         if ft.is_dir() {
-            rewrite_walk(&path)?;
+            collect_compressible(&path, out)?;
             continue;
         }
         if ft.is_symlink() {
             continue;
         }
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.ends_with(".gz") || name.ends_with(".br") {
+            continue;
+        }
         let Some(ext) = path.extension().and_then(|e| e.to_str()) else {
             continue;
         };
-        if !matches!(ext, "html" | "js" | "css" | "svg" | "json" | "map") {
-            continue;
-        }
-        let Ok(src) = fs::read_to_string(&path) else {
-            continue;
-        };
-        let next = src
-            .replace("\"/assets/", "\"/editor/assets/")
-            .replace("'/assets/", "'/editor/assets/")
-            .replace("\"/icon.svg", "\"/editor/icon.svg")
-            .replace("'/icon.svg", "'/editor/icon.svg");
-        if next != src {
-            fs::write(path, next)?;
+        if matches!(
+            ext,
+            "html" | "js" | "mjs" | "css" | "svg" | "json" | "map" | "txt" | "xml"
+        ) {
+            out.push(path);
         }
     }
     Ok(())
+}
+
+fn gz_path(path: &Path) -> PathBuf {
+    let mut s = path.as_os_str().to_os_string();
+    s.push(".gz");
+    PathBuf::from(s)
+}
+
+fn br_path(path: &Path) -> PathBuf {
+    let mut s = path.as_os_str().to_os_string();
+    s.push(".br");
+    PathBuf::from(s)
+}
+
+fn brotli_bytes(data: &[u8]) -> io::Result<Vec<u8>> {
+    let mut out = Vec::new();
+    {
+        let mut encoder = brotli::CompressorWriter::new(&mut out, 4096, 11, 22);
+        encoder.write_all(data)?;
+        encoder.flush()?;
+    }
+    Ok(out)
 }
 
 fn write_placeholder(dest: &Path) -> io::Result<()> {

@@ -1,7 +1,7 @@
 //! Process config from CLI flags and `GESSO_*` environment variables.
 
 use clap::Parser;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 
 /// Flags and env vars for the `gesso` binary.
@@ -35,6 +35,11 @@ pub struct Config {
         default_value_t = 30
     )]
     pub rate_limit_refill_per_sec: u32,
+
+    /// Peer address allowed to set `X-Forwarded-For`. IPv6 clients are keyed by
+    /// /64. Leave unset unless gesso sits behind a reverse proxy you control.
+    #[arg(long, env = "GESSO_TRUSTED_PROXY")]
+    pub trusted_proxy: Option<IpAddr>,
 }
 
 impl Config {
@@ -84,6 +89,7 @@ pub(crate) fn test_config() -> Config {
         database_url: Some("sqlite::memory:".into()),
         rate_limit_burst: 120,
         rate_limit_refill_per_sec: 30,
+        trusted_proxy: None,
     }
 }
 
@@ -132,6 +138,13 @@ mod tests {
         assert_eq!(cfg.database_url(), "sqlite::memory:");
         assert_eq!(cfg.rate_limit_burst, 4);
         assert_eq!(cfg.rate_limit_refill_per_sec, 1);
+        assert_eq!(cfg.trusted_proxy, None);
+    }
+
+    #[test]
+    fn trusted_proxy_flag() {
+        let cfg = Config::try_parse_from(["gesso", "--trusted-proxy", "192.0.2.1"]).unwrap();
+        assert_eq!(cfg.trusted_proxy, Some("192.0.2.1".parse().unwrap()));
     }
 
     #[test]

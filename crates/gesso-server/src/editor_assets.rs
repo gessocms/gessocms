@@ -5,7 +5,7 @@
 
 use crate::http::ApiError;
 use axum::body::Body;
-use axum::http::header::{self, HeaderValue};
+use axum::http::header::{self, HeaderMap, HeaderValue};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::get;
@@ -31,18 +31,21 @@ async fn redirect_slash() -> Redirect {
     Redirect::permanent("/editor/")
 }
 
-async fn index() -> Response {
-    serve("index.html")
+async fn index(headers: HeaderMap) -> Response {
+    serve("index.html", &headers)
 }
 
-async fn file(axum::extract::Path(path): axum::extract::Path<String>) -> Response {
+async fn file(
+    axum::extract::Path(path): axum::extract::Path<String>,
+    headers: HeaderMap,
+) -> Response {
     let Some(path) = safe_path(&path) else {
         return ApiError::not_found().into_response();
     };
     if path.is_empty() || path.ends_with('/') {
-        return serve("index.html");
+        return serve("index.html", &headers);
     }
-    serve(path)
+    serve(path, &headers)
 }
 
 fn safe_path(path: &str) -> Option<&str> {
@@ -58,14 +61,19 @@ fn safe_path(path: &str) -> Option<&str> {
     Some(path)
 }
 
-fn serve(path: &str) -> Response {
+fn serve(path: &str, req_headers: &HeaderMap) -> Response {
     let Some(file) = Assets::get(path) else {
-        if path == "index.html" {
-            return fallback_placeholder();
-        }
         return ApiError::not_found().into_response();
     };
-    let body = match file.data {
+    let etag = etag_for(&file.metadata.sha256_hash());
+    if not_modified(req_headers, &etag) {
+        return not_modified_response(path, etag);
+    }
+    let (encoding, data) = match encoded(path, req_headers) {
+        Some((coding, file)) => (Some(coding), file.data),
+        None => (None, file.data),
+    };
+    let body = match data {
         Cow::Borrowed(bytes) => Body::from(bytes),
         Cow::Owned(bytes) => Body::from(bytes),
     };
@@ -80,28 +88,78 @@ fn serve(path: &str) -> Response {
         header::CACHE_CONTROL,
         HeaderValue::from_static(cache_control(path)),
     );
+    headers.insert(header::ETAG, etag);
+    headers.insert(header::VARY, HeaderValue::from_static("Accept-Encoding"));
+    if let Some(coding) = encoding {
+        headers.insert(header::CONTENT_ENCODING, HeaderValue::from_static(coding));
+    }
     res
 }
 
-fn fallback_placeholder() -> Response {
-    let html = concat!(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">",
-        "<title>gesso.</title>",
-        "<link rel=\"stylesheet\" href=\"/editor/placeholder.css\">",
-        "</head><body><div><b>gesso</b><i></i>",
-        "<p>It runs. The editor isn't here yet.</p></div></body></html>",
+fn not_modified_response(path: &str, etag: HeaderValue) -> Response {
+    let mut res = Response::new(Body::empty());
+    *res.status_mut() = StatusCode::NOT_MODIFIED;
+    let headers = res.headers_mut();
+    headers.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static(cache_control(path)),
     );
-    (
-        [
-            (
-                header::CONTENT_TYPE,
-                HeaderValue::from_static("text/html; charset=utf-8"),
-            ),
-            (header::CACHE_CONTROL, HeaderValue::from_static("no-cache")),
-        ],
-        html,
-    )
-        .into_response()
+    headers.insert(header::ETAG, etag);
+    headers.insert(header::VARY, HeaderValue::from_static("Accept-Encoding"));
+    res
+}
+
+fn encoded(path: &str, headers: &HeaderMap) -> Option<(&'static str, rust_embed::EmbeddedFile)> {
+    if accepts(headers, "br") {
+        if let Some(file) = Assets::get(&format!("{path}.br")) {
+            return Some(("br", file));
+        }
+    }
+    if accepts(headers, "gzip") {
+        if let Some(file) = Assets::get(&format!("{path}.gz")) {
+            return Some(("gzip", file));
+        }
+    }
+    None
+}
+
+fn accepts(headers: &HeaderMap, coding: &str) -> bool {
+    let Some(value) = headers
+        .get(header::ACCEPT_ENCODING)
+        .and_then(|v| v.to_str().ok())
+    else {
+        return false;
+    };
+    value.split(',').any(|part| {
+        let token = part.split(';').next().unwrap_or("").trim();
+        token.eq_ignore_ascii_case(coding)
+    })
+}
+
+fn etag_for(hash: &[u8; 32]) -> HeaderValue {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut buf = [0u8; 66];
+    buf[0] = b'"';
+    buf[65] = b'"';
+    for (i, byte) in hash.iter().enumerate() {
+        buf[1 + i * 2] = HEX[(byte >> 4) as usize];
+        buf[2 + i * 2] = HEX[(byte & 0xf) as usize];
+    }
+    HeaderValue::from_bytes(&buf).expect("etag is ascii")
+}
+
+fn not_modified(headers: &HeaderMap, etag: &HeaderValue) -> bool {
+    let Some(value) = headers
+        .get(header::IF_NONE_MATCH)
+        .and_then(|v| v.to_str().ok())
+    else {
+        return false;
+    };
+    let tag = etag.to_str().unwrap_or("");
+    value.split(',').any(|part| {
+        let part = part.trim();
+        part == "*" || part == tag || part.strip_prefix("W/").is_some_and(|w| w.trim() == tag)
+    })
 }
 
 fn content_type(path: &str) -> &'static str {
@@ -135,15 +193,14 @@ fn cache_control(path: &str) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::test_config;
-    use crate::http::app;
-    use axum::body::Body;
+    use crate::http::test_app;
     use axum::http::Request;
     use tower::ServiceExt;
 
     #[tokio::test]
     async fn editor_page_is_html() {
-        let res = app(&test_config())
+        let res = test_app()
+            .await
             .oneshot(Request::get("/editor/").body(Body::empty()).unwrap())
             .await
             .unwrap();
@@ -155,17 +212,20 @@ mod tests {
             .to_str()
             .unwrap();
         assert!(ct.starts_with("text/html"));
+        assert!(res.headers().get(header::ETAG).is_some());
         let body = axum::body::to_bytes(res.into_body(), 64 * 1024)
             .await
             .unwrap();
         let html = std::str::from_utf8(&body).unwrap();
         assert!(html.contains("gesso"));
         assert!(!html.contains("<script>"));
+        assert!(!html.contains("<style"));
     }
 
     #[tokio::test]
     async fn editor_rejects_dotdot() {
-        let res = app(&test_config())
+        let res = test_app()
+            .await
             .oneshot(
                 Request::get("/editor/..%2FCargo.toml")
                     .body(Body::empty())
@@ -174,5 +234,43 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(res.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn matching_etag_is_304() {
+        let first = test_app()
+            .await
+            .oneshot(Request::get("/editor/").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let etag = first.headers().get(header::ETAG).unwrap().clone();
+        let res = test_app()
+            .await
+            .oneshot(
+                Request::get("/editor/")
+                    .header(header::IF_NONE_MATCH, etag)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::NOT_MODIFIED);
+    }
+
+    #[tokio::test]
+    async fn gzip_is_served_when_asked() {
+        let res = test_app()
+            .await
+            .oneshot(
+                Request::get("/editor/")
+                    .header(header::ACCEPT_ENCODING, "gzip")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        assert_eq!(res.headers().get(header::CONTENT_ENCODING).unwrap(), "gzip");
+        assert_eq!(res.headers().get(header::VARY).unwrap(), "Accept-Encoding");
     }
 }

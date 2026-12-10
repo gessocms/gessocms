@@ -1,4 +1,4 @@
-//! Security headers and CSRF for `/api/editor` mutations.
+//! Security headers and CSRF for unsafe methods.
 
 use super::error::ApiError;
 use axum::extract::Request;
@@ -22,24 +22,31 @@ const COOP: HeaderValue = HeaderValue::from_static("same-origin");
 const PERMISSIONS_NAME: HeaderName = HeaderName::from_static("permissions-policy");
 const PERMISSIONS: HeaderValue =
     HeaderValue::from_static("camera=(), microphone=(), geolocation=(), payment=(), usb=()");
+const HSTS: HeaderValue = HeaderValue::from_static("max-age=31536000");
+const NO_STORE: HeaderValue = HeaderValue::from_static("no-store");
 
 pub async fn headers(req: Request, next: Next) -> Response {
+    let is_api = req.uri().path().starts_with("/api/");
     let mut res = next.run(req).await;
     let h = res.headers_mut();
-    h.insert(header::CONTENT_SECURITY_POLICY, CSP);
+    h.entry(header::CONTENT_SECURITY_POLICY).or_insert(CSP);
     h.insert(header::X_CONTENT_TYPE_OPTIONS, NOSNIFF);
     h.insert(header::REFERRER_POLICY, REFERRER);
     h.insert(header::X_FRAME_OPTIONS, FRAME);
     h.insert(COOP_NAME, COOP);
     h.insert(PERMISSIONS_NAME, PERMISSIONS);
+    h.insert(header::STRICT_TRANSPORT_SECURITY, HSTS);
+    if is_api {
+        h.entry(header::CACHE_CONTROL).or_insert(NO_STORE);
+    }
     res
 }
 
 pub async fn csrf(req: Request, next: Next) -> Response {
-    let path_is_editor_api = req.uri().path().starts_with("/api/editor");
+    let path = req.uri().path().to_owned();
     let unsafe_method = !req.method().is_safe() && *req.method() != Method::TRACE;
 
-    if path_is_editor_api && unsafe_method {
+    if unsafe_method && !csrf_exempt(&path) {
         if !origin_allowed(req.headers()) {
             return ApiError::forbidden("cross-site request blocked").into_response();
         }
@@ -48,9 +55,10 @@ pub async fn csrf(req: Request, next: Next) -> Response {
         }
     }
 
+    let is_editor_page = path == "/editor/";
     let had_cookie = cookie_named(req.headers(), CSRF_COOKIE).is_some();
     let mut res = next.run(req).await;
-    if !had_cookie {
+    if is_editor_page && !had_cookie {
         if let Ok(token) = new_token() {
             if let Ok(value) =
                 HeaderValue::from_str(&format!("{CSRF_COOKIE}={token}; Path=/; SameSite=Lax"))
@@ -60,6 +68,11 @@ pub async fn csrf(req: Request, next: Next) -> Response {
         }
     }
     res
+}
+
+/// Public mutating routes opt out here. Keep the list explicit.
+fn csrf_exempt(_path: &str) -> bool {
+    false
 }
 
 fn origin_allowed(headers: &HeaderMap) -> bool {
