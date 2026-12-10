@@ -28,6 +28,7 @@ button, textarea { font: inherit; color: inherit; }
 .wordmark { font-weight: 600; font-size: 15px; letter-spacing: -0.04em; }
 .wordmark i { display: inline-block; width: 5px; height: 5px; margin-left: 2px; background: var(--violet); }
 .page-name { color: var(--muted); }
+.history { display: flex; gap: 2px; }
 .devices { display: flex; gap: 2px; margin: 0 auto; }
 .icon-btn {
   display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 6px;
@@ -35,6 +36,7 @@ button, textarea { font: inherit; color: inherit; }
 }
 .icon-btn:hover { color: var(--ink); }
 .icon-btn[aria-pressed='true'] { color: var(--ink); background: var(--bg); }
+.icon-btn:disabled { opacity: 0.35; cursor: not-allowed; }
 .publish {
   padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--muted);
 }
@@ -57,6 +59,10 @@ button, textarea { font: inherit; color: inherit; }
 .tab:hover { color: var(--ink); }
 .tab[aria-selected='true'] { background: var(--bg); color: var(--ink); box-shadow: inset 0 -1px 0 var(--ink); }
 .tab-ai[aria-selected='true'] { box-shadow: inset 0 -1px 0 var(--violet); color: var(--violet); }
+.field { display: flex; flex-direction: column; gap: 6px; color: var(--muted); }
+.field input {
+  padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink);
+}
 .tabpanel { padding: 16px; }
 .tabpanel:focus-visible { outline-offset: -2px; }
 .tabpanel[hidden] { display: none; }

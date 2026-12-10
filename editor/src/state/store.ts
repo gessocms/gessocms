@@ -1,5 +1,6 @@
 import { canvasWidth, type DeviceId } from './device';
 import { applyPatch, findNode } from './patch';
+import { invertPatch, pushHistory, type ChangePair } from './history';
 import type { Node, NodeId, Page, Patch } from './types';
 
 export interface DocState {
@@ -14,16 +15,26 @@ export interface DocStore {
   load(page: Page): void;
   select(id: NodeId | null): void;
   setDevice(id: DeviceId): void;
-  /** The single entry point for edits. Later issues wrap it for undo and AI proposals. */
+  /** The single entry point for edits. Records an inverse for undo. */
   apply(patch: Patch): void;
+  undo(): void;
+  redo(): void;
+  canUndo(): boolean;
+  canRedo(): boolean;
 }
 
 export function createStore(): DocStore {
   let state: DocState = { page: null, selection: null, device: 'desktop' };
+  let undo: ChangePair[] = [];
+  let redo: ChangePair[] = [];
   const listeners = new Set<() => void>();
   const set = (next: DocState) => {
     state = next;
     listeners.forEach((l) => l());
+  };
+  const applyTree = (root: Node, selection: NodeId | null) => {
+    const nextSel = selection && findNode(root, selection) ? selection : null;
+    set({ ...state, page: { ...state.page!, root }, selection: nextSel });
   };
   return {
     getState: () => state,
@@ -31,7 +42,11 @@ export function createStore(): DocStore {
       listeners.add(fn);
       return () => listeners.delete(fn);
     },
-    load: (page) => set({ ...state, page, selection: null }),
+    load: (page) => {
+      undo = [];
+      redo = [];
+      set({ ...state, page, selection: null });
+    },
     select(id) {
       if (id !== null && !(state.page && findNode(state.page.root, id))) return;
       set({ ...state, selection: id });
@@ -44,10 +59,40 @@ export function createStore(): DocStore {
     },
     apply(patch) {
       if (!state.page) throw new Error('no page loaded');
-      const root: Node = applyPatch(state.page.root, patch);
-      const selection = state.selection && findNode(root, state.selection) ? state.selection : null;
-      set({ ...state, page: { ...state.page, root }, selection });
+      if (patch.length === 0) return;
+      const { inverse, next } = invertPatch(state.page.root, patch);
+      const now = Date.now();
+      const pair: ChangePair = { patch, inverse, at: now, since: now, selection: state.selection };
+      undo = pushHistory(undo, pair, state.selection);
+      redo = [];
+      applyTree(next, state.selection);
     },
+    undo() {
+      const pair = undo.pop();
+      if (!pair || !state.page) return;
+      try {
+        const root = applyPatch(state.page.root, pair.inverse);
+        redo.push(pair);
+        applyTree(root, pair.selection);
+      } catch {
+        undo = [];
+        listeners.forEach((l) => l());
+      }
+    },
+    redo() {
+      const pair = redo.pop();
+      if (!pair || !state.page) return;
+      try {
+        const root = applyPatch(state.page.root, pair.patch);
+        undo.push(pair);
+        applyTree(root, pair.selection);
+      } catch {
+        redo = [];
+        listeners.forEach((l) => l());
+      }
+    },
+    canUndo: () => undo.length > 0,
+    canRedo: () => redo.length > 0,
   };
 }
 

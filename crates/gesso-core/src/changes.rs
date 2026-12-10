@@ -1,0 +1,1086 @@
+//! Patch format for edits to a page tree (and later, collection items).
+//!
+//! Pure logic: no I/O. The editor and the server both apply the same ops.
+//! Every patch has an inverse: `apply(tree, patch)` then `apply(result, inverse)`
+//! yields the original tree. Undo is that inverse; redo is the original patch.
+//!
+//! The JSON form is a compact array of ops, matching the editor's `Patch`.
+//! `set` always has a `value` (JSON `null` is a real value). Clearing a prop
+//! is a separate `unset` op, so the same JSON means the same thing in Rust
+//! and in the editor.
+//!
+//! Follow-up (rest of #9): persist a change log (`source`, `status`) and named
+//! versions once the #2 repositories land. The server must call [`apply_mut`]
+//! (or [`apply`]) before writing anything.
+//!
+//! This [`Node`] (`props`, `content`) is the apply/editor tree. Stored pages
+//! (#18) should use this shape so `apply` can run on what the db returns. Do
+//! not keep a second layout type (`style`/`text`/`binding`) next to this one.
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::{BTreeMap, HashSet};
+use std::fmt;
+
+/// Hard caps so a hostile patch cannot blow CPU or memory. The server should
+/// reject bodies that deserialize to more than this; `apply` enforces it too.
+pub const MAX_OPS: usize = 256;
+pub const MAX_NODES: usize = 4096;
+pub const MAX_DEPTH: usize = 32;
+pub const MAX_CHILDREN: usize = 512;
+pub const MAX_ID_LEN: usize = 64;
+pub const MAX_PROP_LEN: usize = 64;
+pub const MAX_STRING_LEN: usize = 32 * 1024;
+pub const MAX_VALUE_WEIGHT: usize = 32 * 1024;
+pub const MAX_PATCH_WEIGHT: usize = 64 * 1024;
+
+/// One element in a layout tree. Independent of `content::Node` so this file
+/// does not collide with the content-model work in #2.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Node {
+    pub id: String,
+    pub kind: String,
+    #[serde(default)]
+    pub props: BTreeMap<String, Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content: Option<String>,
+    #[serde(default)]
+    pub children: Vec<Node>,
+}
+
+/// Who produced a change. Stored with the log once persistence lands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ChangeSource {
+    User,
+    Ai,
+}
+
+/// Lifecycle of a persisted change. Stored with the log once persistence lands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ChangeStatus {
+    Proposed,
+    Kept,
+    Undone,
+}
+
+/// A list of ops. Serialized as a JSON array.
+pub type Patch = Vec<Op>;
+
+/// One edit. Internally tagged with `"op"` so the payload stays small.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum Op {
+    Insert {
+        parent: String,
+        index: u32,
+        node: Node,
+    },
+    Remove {
+        id: String,
+    },
+    Move {
+        id: String,
+        parent: String,
+        index: u32,
+    },
+    /// Set a prop. `value` is always present; JSON `null` is `Value::Null`.
+    Set {
+        id: String,
+        prop: String,
+        value: Value,
+    },
+    /// Remove a prop. Inverse of [`Op::Set`] when the prop was missing.
+    Unset {
+        id: String,
+        prop: String,
+    },
+    /// Literal content on a node (as opposed to a style/data prop).
+    SetContent {
+        id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        content: Option<String>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ChangeError {
+    TooManyOps,
+    PatchTooLarge,
+    InvalidId,
+    InvalidKind,
+    InvalidProp,
+    DuplicateId,
+    NodeNotFound,
+    ParentNotFound,
+    CannotModifyRoot,
+    IndexOutOfRange,
+    Cycle,
+    TreeTooDeep,
+    TreeTooLarge,
+    TooManyChildren,
+    ValueTooLarge,
+    StringTooLong,
+}
+
+impl fmt::Display for ChangeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::TooManyOps => write!(f, "patch has too many ops"),
+            Self::PatchTooLarge => write!(f, "patch exceeds size limit"),
+            Self::InvalidId => write!(f, "invalid node id"),
+            Self::InvalidKind => write!(f, "invalid node kind"),
+            Self::InvalidProp => write!(f, "invalid prop name"),
+            Self::DuplicateId => write!(f, "duplicate node id"),
+            Self::NodeNotFound => write!(f, "node not found"),
+            Self::ParentNotFound => write!(f, "parent not found"),
+            Self::CannotModifyRoot => write!(f, "cannot remove or move the root"),
+            Self::IndexOutOfRange => write!(f, "index out of range"),
+            Self::Cycle => write!(f, "cannot move a node into itself"),
+            Self::TreeTooDeep => write!(f, "tree exceeds depth limit"),
+            Self::TreeTooLarge => write!(f, "tree exceeds node limit"),
+            Self::TooManyChildren => write!(f, "node has too many children"),
+            Self::ValueTooLarge => write!(f, "value exceeds size limit"),
+            Self::StringTooLong => write!(f, "string exceeds size limit"),
+        }
+    }
+}
+
+impl std::error::Error for ChangeError {}
+
+/// Apply `patch` and return a new tree. Clones once. The input is never mutated.
+pub fn apply(tree: &Node, patch: &[Op]) -> Result<Node, ChangeError> {
+    let mut next = tree.clone();
+    apply_mut(&mut next, patch)?;
+    Ok(next)
+}
+
+/// Inverse ops, reversed so they undo `patch` when applied to the result of
+/// `apply(tree, patch)`. Clones once (needed for intermediate state).
+pub fn invert(tree: &Node, patch: &[Op]) -> Result<Patch, ChangeError> {
+    let mut cur = tree.clone();
+    apply_mut(&mut cur, patch)
+}
+
+/// Apply `patch` in place and return its inverse. On error, `tree` is restored.
+/// This is the server path: no extra clone beyond what the ops themselves need.
+pub fn apply_mut(tree: &mut Node, patch: &[Op]) -> Result<Patch, ChangeError> {
+    check_patch(patch)?;
+    let mut ids = HashSet::new();
+    collect_ids(tree, &mut ids);
+    let mut invs = Vec::with_capacity(patch.len());
+    for op in patch {
+        let inv = match invert_op(tree, op) {
+            Ok(i) => i,
+            Err(e) => {
+                rollback(tree, &invs, &mut ids);
+                return Err(e);
+            }
+        };
+        if let Err(e) = apply_op(tree, op, &mut ids) {
+            rollback(tree, &invs, &mut ids);
+            return Err(e);
+        }
+        invs.push(inv);
+    }
+    invs.reverse();
+    Ok(invs)
+}
+
+/// `apply` then inverse identity helper used by tests and, later, the server.
+pub fn apply_inverse_is_identity(tree: &Node, patch: &[Op]) -> Result<bool, ChangeError> {
+    let mut after = tree.clone();
+    let inv = apply_mut(&mut after, patch)?;
+    apply_mut(&mut after, &inv)?;
+    Ok(after == *tree)
+}
+
+fn rollback(tree: &mut Node, invs: &[Op], ids: &mut HashSet<String>) {
+    for inv in invs.iter().rev() {
+        let _ = apply_op(tree, inv, ids);
+    }
+}
+
+fn check_patch(patch: &[Op]) -> Result<(), ChangeError> {
+    if patch.len() > MAX_OPS {
+        return Err(ChangeError::TooManyOps);
+    }
+    let mut weight = 0usize;
+    for op in patch {
+        weight = weight.saturating_add(op_weight(op));
+        if weight > MAX_PATCH_WEIGHT {
+            return Err(ChangeError::PatchTooLarge);
+        }
+    }
+    Ok(())
+}
+
+fn apply_op(tree: &mut Node, op: &Op, ids: &mut HashSet<String>) -> Result<(), ChangeError> {
+    match op {
+        Op::Insert {
+            parent,
+            index,
+            node,
+        } => {
+            check_id(parent)?;
+            check_new_subtree(ids, node)?;
+            let depth = depth_of(tree, parent).ok_or(ChangeError::ParentNotFound)?;
+            if depth + 1 + subtree_height(node) > MAX_DEPTH {
+                return Err(ChangeError::TreeTooDeep);
+            }
+            if ids.len() + count_nodes(node) > MAX_NODES {
+                return Err(ChangeError::TreeTooLarge);
+            }
+            let p = find_mut(tree, parent).ok_or(ChangeError::ParentNotFound)?;
+            let i = *index as usize;
+            if i > p.children.len() {
+                return Err(ChangeError::IndexOutOfRange);
+            }
+            if p.children.len() >= MAX_CHILDREN {
+                return Err(ChangeError::TooManyChildren);
+            }
+            p.children.insert(i, node.clone());
+            collect_ids(node, ids);
+            Ok(())
+        }
+        Op::Remove { id } => {
+            check_id(id)?;
+            let taken = take_node(tree, id)?.2;
+            drop_ids(&taken, ids);
+            Ok(())
+        }
+        Op::Move { id, parent, index } => {
+            check_id(id)?;
+            check_id(parent)?;
+            if id == parent {
+                return Err(ChangeError::Cycle);
+            }
+            let (from_id, from_i, node) = take_node(tree, id)?;
+            if contains_id(&node, parent) {
+                restore(tree, &from_id, from_i, node);
+                return Err(ChangeError::Cycle);
+            }
+            let dest_depth = match depth_of(tree, parent) {
+                Some(d) => d,
+                None => {
+                    restore(tree, &from_id, from_i, node);
+                    return Err(ChangeError::ParentNotFound);
+                }
+            };
+            if dest_depth + 1 + subtree_height(&node) > MAX_DEPTH {
+                restore(tree, &from_id, from_i, node);
+                return Err(ChangeError::TreeTooDeep);
+            }
+            let p = find_mut(tree, parent).expect("depth_of found parent");
+            let i = *index as usize;
+            if i > p.children.len() {
+                restore(tree, &from_id, from_i, node);
+                return Err(ChangeError::IndexOutOfRange);
+            }
+            if p.children.len() >= MAX_CHILDREN {
+                restore(tree, &from_id, from_i, node);
+                return Err(ChangeError::TooManyChildren);
+            }
+            p.children.insert(i, node);
+            Ok(())
+        }
+        Op::Set { id, prop, value } => {
+            check_id(id)?;
+            check_prop(prop)?;
+            check_value(value)?;
+            let n = find_mut(tree, id).ok_or(ChangeError::NodeNotFound)?;
+            n.props.insert(prop.clone(), value.clone());
+            Ok(())
+        }
+        Op::Unset { id, prop } => {
+            check_id(id)?;
+            check_prop(prop)?;
+            let n = find_mut(tree, id).ok_or(ChangeError::NodeNotFound)?;
+            n.props.remove(prop);
+            Ok(())
+        }
+        Op::SetContent { id, content } => {
+            check_id(id)?;
+            if let Some(s) = content {
+                if s.len() > MAX_STRING_LEN {
+                    return Err(ChangeError::StringTooLong);
+                }
+            }
+            let n = find_mut(tree, id).ok_or(ChangeError::NodeNotFound)?;
+            n.content = content.clone();
+            Ok(())
+        }
+    }
+}
+
+fn invert_op(tree: &Node, op: &Op) -> Result<Op, ChangeError> {
+    match op {
+        Op::Insert { node, .. } => {
+            check_id(&node.id)?;
+            Ok(Op::Remove {
+                id: node.id.clone(),
+            })
+        }
+        Op::Remove { id } => {
+            check_id(id)?;
+            if *id == tree.id {
+                return Err(ChangeError::CannotModifyRoot);
+            }
+            let parent = find_parent(tree, id).ok_or(ChangeError::NodeNotFound)?;
+            let index = parent
+                .children
+                .iter()
+                .position(|c| c.id == *id)
+                .ok_or(ChangeError::NodeNotFound)?;
+            Ok(Op::Insert {
+                parent: parent.id.clone(),
+                index: index as u32,
+                node: parent.children[index].clone(),
+            })
+        }
+        Op::Move { id, .. } => {
+            check_id(id)?;
+            if *id == tree.id {
+                return Err(ChangeError::CannotModifyRoot);
+            }
+            let parent = find_parent(tree, id).ok_or(ChangeError::NodeNotFound)?;
+            let index = parent
+                .children
+                .iter()
+                .position(|c| c.id == *id)
+                .ok_or(ChangeError::NodeNotFound)?;
+            Ok(Op::Move {
+                id: id.clone(),
+                parent: parent.id.clone(),
+                index: index as u32,
+            })
+        }
+        Op::Set { id, prop, .. } => {
+            check_id(id)?;
+            check_prop(prop)?;
+            let n = find(tree, id).ok_or(ChangeError::NodeNotFound)?;
+            Ok(match n.props.get(prop) {
+                Some(old) => Op::Set {
+                    id: id.clone(),
+                    prop: prop.clone(),
+                    value: old.clone(),
+                },
+                None => Op::Unset {
+                    id: id.clone(),
+                    prop: prop.clone(),
+                },
+            })
+        }
+        Op::Unset { id, prop } => {
+            check_id(id)?;
+            check_prop(prop)?;
+            let n = find(tree, id).ok_or(ChangeError::NodeNotFound)?;
+            Ok(match n.props.get(prop) {
+                Some(old) => Op::Set {
+                    id: id.clone(),
+                    prop: prop.clone(),
+                    value: old.clone(),
+                },
+                None => Op::Unset {
+                    id: id.clone(),
+                    prop: prop.clone(),
+                },
+            })
+        }
+        Op::SetContent { id, .. } => {
+            check_id(id)?;
+            let n = find(tree, id).ok_or(ChangeError::NodeNotFound)?;
+            Ok(Op::SetContent {
+                id: id.clone(),
+                content: n.content.clone(),
+            })
+        }
+    }
+}
+
+fn take_node(tree: &mut Node, id: &str) -> Result<(String, u32, Node), ChangeError> {
+    if tree.id == id {
+        return Err(ChangeError::CannotModifyRoot);
+    }
+    take_rec(tree, id).ok_or(ChangeError::NodeNotFound)
+}
+
+fn take_rec(node: &mut Node, id: &str) -> Option<(String, u32, Node)> {
+    if let Some(i) = node.children.iter().position(|c| c.id == id) {
+        let taken = node.children.remove(i);
+        return Some((node.id.clone(), i as u32, taken));
+    }
+    for c in &mut node.children {
+        if let Some(got) = take_rec(c, id) {
+            return Some(got);
+        }
+    }
+    None
+}
+
+fn restore(tree: &mut Node, parent: &str, index: u32, node: Node) {
+    if let Some(p) = find_mut(tree, parent) {
+        let i = (index as usize).min(p.children.len());
+        p.children.insert(i, node);
+    }
+}
+
+fn find<'a>(node: &'a Node, id: &str) -> Option<&'a Node> {
+    if node.id == id {
+        return Some(node);
+    }
+    node.children.iter().find_map(|c| find(c, id))
+}
+
+fn find_mut<'a>(node: &'a mut Node, id: &str) -> Option<&'a mut Node> {
+    if node.id == id {
+        return Some(node);
+    }
+    node.children.iter_mut().find_map(|c| find_mut(c, id))
+}
+
+fn find_parent<'a>(node: &'a Node, id: &str) -> Option<&'a Node> {
+    if node.children.iter().any(|c| c.id == id) {
+        return Some(node);
+    }
+    node.children.iter().find_map(|c| find_parent(c, id))
+}
+
+fn contains_id(node: &Node, id: &str) -> bool {
+    node.id == id || node.children.iter().any(|c| contains_id(c, id))
+}
+
+fn count_nodes(node: &Node) -> usize {
+    1 + node.children.iter().map(count_nodes).sum::<usize>()
+}
+
+fn subtree_height(node: &Node) -> usize {
+    node.children
+        .iter()
+        .map(subtree_height)
+        .max()
+        .map(|h| h + 1)
+        .unwrap_or(0)
+}
+
+fn depth_of(node: &Node, id: &str) -> Option<usize> {
+    if node.id == id {
+        return Some(0);
+    }
+    node.children
+        .iter()
+        .find_map(|c| depth_of(c, id).map(|d| d + 1))
+}
+
+fn collect_ids(node: &Node, ids: &mut HashSet<String>) {
+    ids.insert(node.id.clone());
+    for c in &node.children {
+        collect_ids(c, ids);
+    }
+}
+
+fn drop_ids(node: &Node, ids: &mut HashSet<String>) {
+    ids.remove(&node.id);
+    for c in &node.children {
+        drop_ids(c, ids);
+    }
+}
+
+fn check_new_subtree(tree_ids: &HashSet<String>, node: &Node) -> Result<(), ChangeError> {
+    let mut seen = HashSet::new();
+    check_subtree(node, 0, &mut seen)?;
+    for id in &seen {
+        if tree_ids.contains(*id) {
+            return Err(ChangeError::DuplicateId);
+        }
+    }
+    Ok(())
+}
+
+fn check_subtree<'a>(
+    node: &'a Node,
+    depth: usize,
+    seen: &mut HashSet<&'a str>,
+) -> Result<(), ChangeError> {
+    if depth > MAX_DEPTH {
+        return Err(ChangeError::TreeTooDeep);
+    }
+    check_id(&node.id)?;
+    check_kind(&node.kind)?;
+    if !seen.insert(node.id.as_str()) {
+        return Err(ChangeError::DuplicateId);
+    }
+    if seen.len() > MAX_NODES {
+        return Err(ChangeError::TreeTooLarge);
+    }
+    if node.children.len() > MAX_CHILDREN {
+        return Err(ChangeError::TooManyChildren);
+    }
+    if let Some(s) = &node.content {
+        if s.len() > MAX_STRING_LEN {
+            return Err(ChangeError::StringTooLong);
+        }
+    }
+    for (k, v) in &node.props {
+        check_prop(k)?;
+        check_value(v)?;
+    }
+    for c in &node.children {
+        check_subtree(c, depth + 1, seen)?;
+    }
+    Ok(())
+}
+
+fn check_id(id: &str) -> Result<(), ChangeError> {
+    if valid_token(id, MAX_ID_LEN) {
+        Ok(())
+    } else {
+        Err(ChangeError::InvalidId)
+    }
+}
+
+fn check_kind(kind: &str) -> Result<(), ChangeError> {
+    if valid_token(kind, MAX_ID_LEN) {
+        Ok(())
+    } else {
+        Err(ChangeError::InvalidKind)
+    }
+}
+
+fn check_prop(prop: &str) -> Result<(), ChangeError> {
+    if prop == "__proto__" || prop == "constructor" || prop == "prototype" {
+        return Err(ChangeError::InvalidProp);
+    }
+    if valid_token(prop, MAX_PROP_LEN) {
+        Ok(())
+    } else {
+        Err(ChangeError::InvalidProp)
+    }
+}
+
+fn valid_token(s: &str, max: usize) -> bool {
+    let b = s.as_bytes();
+    (1..=max).contains(&b.len())
+        && b.iter()
+            .all(|c| c.is_ascii_alphanumeric() || *c == b'-' || *c == b'_')
+}
+
+fn check_value(v: &Value) -> Result<(), ChangeError> {
+    if value_weight(v) > MAX_VALUE_WEIGHT {
+        return Err(ChangeError::ValueTooLarge);
+    }
+    check_value_depth(v, 0)
+}
+
+fn check_value_depth(v: &Value, depth: usize) -> Result<(), ChangeError> {
+    if depth > 4 {
+        return Err(ChangeError::ValueTooLarge);
+    }
+    match v {
+        Value::String(s) if s.len() > MAX_STRING_LEN => Err(ChangeError::StringTooLong),
+        Value::Array(a) => a.iter().try_for_each(|x| check_value_depth(x, depth + 1)),
+        Value::Object(o) => o.iter().try_for_each(|(k, x)| {
+            if k.len() > MAX_PROP_LEN {
+                Err(ChangeError::InvalidProp)
+            } else {
+                check_value_depth(x, depth + 1)
+            }
+        }),
+        _ => Ok(()),
+    }
+}
+
+fn value_weight(v: &Value) -> usize {
+    match v {
+        Value::Null | Value::Bool(_) => 1,
+        Value::Number(_) => 8,
+        Value::String(s) => s.len(),
+        Value::Array(a) => a.iter().map(value_weight).sum::<usize>().saturating_add(1),
+        Value::Object(o) => o
+            .iter()
+            .map(|(k, v)| k.len().saturating_add(value_weight(v)))
+            .sum::<usize>()
+            .saturating_add(1),
+    }
+}
+
+fn node_weight(node: &Node) -> usize {
+    node.id
+        .len()
+        .saturating_add(node.kind.len())
+        .saturating_add(node.content.as_ref().map(String::len).unwrap_or(0))
+        .saturating_add(
+            node.props
+                .iter()
+                .map(|(k, v)| k.len().saturating_add(value_weight(v)))
+                .sum::<usize>(),
+        )
+        .saturating_add(node.children.iter().map(node_weight).sum::<usize>())
+}
+
+fn op_weight(op: &Op) -> usize {
+    match op {
+        Op::Insert { node, .. } => node_weight(node),
+        Op::Remove { .. } | Op::Move { .. } | Op::Unset { .. } => 8,
+        Op::Set { value, .. } => 8 + value_weight(value),
+        Op::SetContent { content, .. } => 8 + content.as_ref().map(String::len).unwrap_or(0),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn n(id: &str, kids: Vec<Node>) -> Node {
+        Node {
+            id: id.into(),
+            kind: "section".into(),
+            props: BTreeMap::new(),
+            content: None,
+            children: kids,
+        }
+    }
+
+    fn text(id: &str, t: &str) -> Node {
+        let mut props = BTreeMap::new();
+        props.insert("text".into(), json!(t));
+        Node {
+            id: id.into(),
+            kind: "text".into(),
+            props,
+            content: None,
+            children: vec![],
+        }
+    }
+
+    fn fixture() -> Node {
+        n(
+            "root",
+            vec![
+                n(
+                    "hero",
+                    vec![
+                        text("hero-title", "Make something quiet."),
+                        text("hero-sub", "A visual CMS."),
+                    ],
+                ),
+                n("footer", vec![text("footer-text", "Made with gesso.")]),
+            ],
+        )
+    }
+
+    fn ids(node: &Node) -> Vec<&str> {
+        node.children.iter().map(|c| c.id.as_str()).collect()
+    }
+
+    #[test]
+    fn set_then_inverse_restores_text() {
+        let tree = fixture();
+        let patch = vec![Op::Set {
+            id: "hero-title".into(),
+            prop: "text".into(),
+            value: json!("Hi"),
+        }];
+        assert!(apply_inverse_is_identity(&tree, &patch).unwrap());
+        let after = apply(&tree, &patch).unwrap();
+        assert_eq!(
+            find(&after, "hero-title").unwrap().props["text"],
+            json!("Hi")
+        );
+    }
+
+    #[test]
+    fn unset_clears_a_prop() {
+        let tree = fixture();
+        let patch = vec![Op::Unset {
+            id: "hero-title".into(),
+            prop: "text".into(),
+        }];
+        let after = apply(&tree, &patch).unwrap();
+        assert!(!find(&after, "hero-title")
+            .unwrap()
+            .props
+            .contains_key("text"));
+        assert!(apply_inverse_is_identity(&tree, &patch).unwrap());
+        assert_eq!(
+            serde_json::to_string(&patch).unwrap(),
+            r#"[{"op":"unset","id":"hero-title","prop":"text"}]"#
+        );
+    }
+
+    #[test]
+    fn set_null_round_trips_as_null_not_unset() {
+        let p: Patch =
+            serde_json::from_str(r#"[{"op":"set","id":"hero-title","prop":"text","value":null}]"#)
+                .unwrap();
+        match &p[0] {
+            Op::Set { value, .. } => assert_eq!(value, &Value::Null),
+            other => panic!("expected set, got {other:?}"),
+        }
+        assert_eq!(
+            serde_json::to_string(&p).unwrap(),
+            r#"[{"op":"set","id":"hero-title","prop":"text","value":null}]"#
+        );
+        let tree = fixture();
+        let after = apply(&tree, &p).unwrap();
+        assert_eq!(
+            find(&after, "hero-title").unwrap().props["text"],
+            Value::Null
+        );
+        assert!(apply_inverse_is_identity(&tree, &p).unwrap());
+    }
+
+    #[test]
+    fn insert_remove_move_set_content_are_inverses() {
+        let tree = fixture();
+        let leaf = text("n1", "x");
+        let insert = vec![Op::Insert {
+            parent: "hero".into(),
+            index: 1,
+            node: leaf,
+        }];
+        assert!(apply_inverse_is_identity(&tree, &insert).unwrap());
+        assert_eq!(
+            ids(find(&apply(&tree, &insert).unwrap(), "hero").unwrap()),
+            ["hero-title", "n1", "hero-sub"]
+        );
+
+        let remove = vec![Op::Remove {
+            id: "hero-sub".into(),
+        }];
+        assert!(apply_inverse_is_identity(&tree, &remove).unwrap());
+
+        let mv = vec![Op::Move {
+            id: "hero-title".into(),
+            parent: "footer".into(),
+            index: 0,
+        }];
+        assert!(apply_inverse_is_identity(&tree, &mv).unwrap());
+
+        let content = vec![Op::SetContent {
+            id: "hero".into(),
+            content: Some("note".into()),
+        }];
+        assert!(apply_inverse_is_identity(&tree, &content).unwrap());
+    }
+
+    #[test]
+    fn move_within_parent_reorders_and_inverts() {
+        let tree = fixture();
+        let patch = vec![Op::Move {
+            id: "footer".into(),
+            parent: "root".into(),
+            index: 0,
+        }];
+        let after = apply(&tree, &patch).unwrap();
+        assert_eq!(ids(&after), ["footer", "hero"]);
+        assert!(apply_inverse_is_identity(&tree, &patch).unwrap());
+    }
+
+    #[test]
+    fn rejects_out_of_range_index_duplicate_id_and_cycles() {
+        let tree = fixture();
+        let leaf = text("n1", "x");
+        assert_eq!(
+            apply(
+                &tree,
+                &[Op::Insert {
+                    parent: "root".into(),
+                    index: 99,
+                    node: leaf,
+                }]
+            ),
+            Err(ChangeError::IndexOutOfRange)
+        );
+        assert!(apply(
+            &tree,
+            &[Op::Insert {
+                parent: "root".into(),
+                index: 0,
+                node: text("hero", "dup"),
+            }]
+        )
+        .is_err());
+        let dup = Node {
+            id: "z".into(),
+            kind: "text".into(),
+            props: BTreeMap::new(),
+            content: None,
+            children: vec![text("d", "a"), text("d", "b")],
+        };
+        assert_eq!(
+            apply(
+                &tree,
+                &[Op::Insert {
+                    parent: "root".into(),
+                    index: 0,
+                    node: dup,
+                }]
+            ),
+            Err(ChangeError::DuplicateId)
+        );
+        assert_eq!(
+            apply(
+                &tree,
+                &[Op::Move {
+                    id: "hero".into(),
+                    parent: "hero-title".into(),
+                    index: 0,
+                }]
+            ),
+            Err(ChangeError::Cycle)
+        );
+        assert_eq!(
+            apply(&tree, &[Op::Remove { id: "root".into() }]),
+            Err(ChangeError::CannotModifyRoot)
+        );
+    }
+
+    #[test]
+    fn rejects_polluting_prop_bad_ids_and_huge_kind() {
+        let tree = fixture();
+        assert_eq!(
+            apply(
+                &tree,
+                &[Op::Set {
+                    id: "hero".into(),
+                    prop: "__proto__".into(),
+                    value: json!("x"),
+                }]
+            ),
+            Err(ChangeError::InvalidProp)
+        );
+        assert_eq!(
+            apply(
+                &tree,
+                &[Op::Set {
+                    id: "../etc".into(),
+                    prop: "text".into(),
+                    value: json!("x"),
+                }]
+            ),
+            Err(ChangeError::InvalidId)
+        );
+        let mut node = text("n1", "x");
+        node.kind = "k".repeat(MAX_ID_LEN + 1);
+        assert_eq!(
+            apply(
+                &tree,
+                &[Op::Insert {
+                    parent: "root".into(),
+                    index: 0,
+                    node: node.clone(),
+                }]
+            ),
+            Err(ChangeError::InvalidKind)
+        );
+        node.kind = "bad kind".into();
+        assert_eq!(
+            apply(
+                &tree,
+                &[Op::Insert {
+                    parent: "root".into(),
+                    index: 0,
+                    node: node.clone(),
+                }]
+            ),
+            Err(ChangeError::InvalidKind)
+        );
+        node.kind = "k".repeat(1_000_000);
+        assert_eq!(
+            apply(
+                &tree,
+                &[Op::Insert {
+                    parent: "root".into(),
+                    index: 0,
+                    node,
+                }]
+            ),
+            Err(ChangeError::PatchTooLarge)
+        );
+    }
+
+    #[test]
+    fn atomic_second_op_failure_does_not_apply_the_first() {
+        let tree = fixture();
+        let patch = vec![
+            Op::Set {
+                id: "hero-sub".into(),
+                prop: "text".into(),
+                value: json!("x"),
+            },
+            Op::Remove {
+                id: "missing".into(),
+            },
+        ];
+        assert_eq!(apply(&tree, &patch), Err(ChangeError::NodeNotFound));
+        assert_eq!(
+            find(&tree, "hero-sub").unwrap().props["text"],
+            json!("A visual CMS.")
+        );
+        let mut owned = tree.clone();
+        assert_eq!(
+            apply_mut(&mut owned, &patch),
+            Err(ChangeError::NodeNotFound)
+        );
+        assert_eq!(owned, tree);
+    }
+
+    #[test]
+    fn editor_set_json_parses() {
+        let p: Patch =
+            serde_json::from_str(r#"[{"op":"set","id":"hero-title","prop":"text","value":"Hi"}]"#)
+                .unwrap();
+        match &p[0] {
+            Op::Set { id, prop, value } => {
+                assert_eq!(id, "hero-title");
+                assert_eq!(prop, "text");
+                assert_eq!(value, &json!("Hi"));
+            }
+            _ => panic!("expected set"),
+        }
+    }
+
+    #[test]
+    fn empty_patch_is_identity() {
+        let tree = fixture();
+        assert_eq!(apply(&tree, &[]).unwrap(), tree);
+        assert!(invert(&tree, &[]).unwrap().is_empty());
+    }
+
+    /// Property: for random valid patches (and sequences), apply + inverse
+    /// returns the original tree. No extra test crate; a tiny LCG is enough.
+    #[test]
+    fn random_patches_plus_inverse_are_identity() {
+        let mut rng = Lcg(0xC0FFEE);
+        for _ in 0..200 {
+            let tree = random_tree(&mut rng, 8);
+            let patch = random_patch(&mut rng, &tree);
+            if patch.is_empty() {
+                continue;
+            }
+            assert!(
+                apply_inverse_is_identity(&tree, &patch).unwrap(),
+                "patch={patch:?} tree={tree:?}"
+            );
+        }
+        for _ in 0..50 {
+            let start = random_tree(&mut rng, 6);
+            let mut cur = start.clone();
+            let mut invs = Vec::new();
+            for _ in 0..6 {
+                let patch = random_patch(&mut rng, &cur);
+                if patch.is_empty() {
+                    continue;
+                }
+                invs.push(apply_mut(&mut cur, &patch).unwrap());
+            }
+            for inv in invs.into_iter().rev() {
+                apply_mut(&mut cur, &inv).unwrap();
+            }
+            assert_eq!(cur, start);
+        }
+    }
+
+    struct Lcg(u64);
+    impl Lcg {
+        fn next(&mut self) -> u64 {
+            self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1);
+            self.0
+        }
+        fn pick(&mut self, n: usize) -> usize {
+            if n == 0 {
+                0
+            } else {
+                (self.next() as usize) % n
+            }
+        }
+    }
+
+    fn walk<'a>(n: &'a Node, out: &mut Vec<&'a Node>) {
+        out.push(n);
+        for c in &n.children {
+            walk(c, out);
+        }
+    }
+
+    fn random_tree(rng: &mut Lcg, max: usize) -> Node {
+        let count = 1 + rng.pick(max);
+        let mut root = n("n0", vec![]);
+        for i in 1..count {
+            let parent = {
+                let mut nodes = Vec::new();
+                walk(&root, &mut nodes);
+                nodes[rng.pick(nodes.len())].id.clone()
+            };
+            let leaf = Node {
+                id: format!("n{i}"),
+                kind: "text".into(),
+                props: {
+                    let mut p = BTreeMap::new();
+                    p.insert("text".into(), json!(format!("t{i}")));
+                    p
+                },
+                content: None,
+                children: vec![],
+            };
+            let p = find_mut(&mut root, &parent).unwrap();
+            let idx = rng.pick(p.children.len() + 1) as u32;
+            p.children.insert(idx as usize, leaf);
+        }
+        root
+    }
+
+    fn random_patch(rng: &mut Lcg, tree: &Node) -> Patch {
+        let mut nodes = Vec::new();
+        walk(tree, &mut nodes);
+        match rng.pick(5) {
+            0 => {
+                let parent = nodes[rng.pick(nodes.len())];
+                let id = format!("x{}", rng.next() % 1_000_000);
+                vec![Op::Insert {
+                    parent: parent.id.clone(),
+                    index: rng.pick(parent.children.len() + 1) as u32,
+                    node: text(&id, "new"),
+                }]
+            }
+            1 if nodes.len() > 1 => {
+                let node = nodes[1 + rng.pick(nodes.len() - 1)];
+                vec![Op::Remove {
+                    id: node.id.clone(),
+                }]
+            }
+            2 if nodes.len() > 1 => {
+                let node = nodes[1 + rng.pick(nodes.len() - 1)];
+                let dest = nodes[rng.pick(nodes.len())];
+                if contains_id(node, &dest.id) || node.id == dest.id {
+                    return vec![];
+                }
+                let same_parent = dest.children.iter().any(|c| c.id == node.id);
+                let max = dest.children.len() + usize::from(!same_parent);
+                vec![Op::Move {
+                    id: node.id.clone(),
+                    parent: dest.id.clone(),
+                    index: rng.pick(max) as u32,
+                }]
+            }
+            3 => {
+                let node = nodes[rng.pick(nodes.len())];
+                vec![Op::Set {
+                    id: node.id.clone(),
+                    prop: "text".into(),
+                    value: json!(format!("v{}", rng.next() % 100)),
+                }]
+            }
+            _ => {
+                let node = nodes[rng.pick(nodes.len())];
+                vec![Op::SetContent {
+                    id: node.id.clone(),
+                    content: Some(format!("c{}", rng.next() % 100)),
+                }]
+            }
+        }
+    }
+}
