@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO media_variants (media_id, width, height, bytes) VALUES (?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "404f579e53114df839d36ea78e5f8c923a02b2311493637b40788a3f3cbdded2"
+}

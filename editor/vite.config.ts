@@ -5,6 +5,7 @@ const ENTRIES = {
   content: 'src/panels/content/ContentPanel.tsx',
   design: 'src/panels/design/DesignPanel.tsx',
   frame: 'src/canvas/frame.ts',
+  media: 'src/media/MediaPicker.tsx',
   signin: 'src/auth/AuthGate.tsx',
 } satisfies Record<string, string>;
 
@@ -25,7 +26,8 @@ export default defineConfig({
       // On-demand entries are loaded by URL from the main bundle, so their bytes
       // stay out of the initial budget (a plain dynamic import() still leaves
       // Vite's preload helper in the entry). Stable names; the server serves
-      // them with `no-cache` (see editor_assets.rs).
+      // them with `no-cache` (see editor_assets.rs). The media picker is fetched
+      // when the Media button is first clicked (see src/media/Trigger.tsx).
       input: { index: 'index.html', ...ENTRIES },
       output: {
         entryFileNames: (chunk) =>

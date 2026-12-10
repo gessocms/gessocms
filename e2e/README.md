@@ -9,7 +9,9 @@ npx e2e-web install chromium --with-deps
 npx e2e run
 ```
 
-The config starts `cargo run -p gesso-server` on an in-memory database, so you don't need to start anything first.
+The config starts `cargo run -p gesso-server` on an in-memory database, so you don't need to start anything first. The server embeds `editor/dist` at compile time, so run `npm ci && npm run build` in `editor/` first when a test drives the real editor (`media.e2e.ts` does). The app URL is `http://localhost:4848`, not `127.0.0.1`: passkeys are bound to the server's default origin and RP ID.
+
+Signing in: the server has no password login, so a test that needs a session creates the owner through the first-run passkey flow, using Chromium's virtual authenticator (see `tests/media.e2e.ts`). It needs a fresh server, so don't run it against one that already has an owner (`reuseExisting` will reuse one that is still running).
 
 Rules for tests here:
 - Prefer exact locators and `expect`. They need no model or key.

@@ -50,9 +50,34 @@ pub struct Config {
     /// Must be https, except for localhost. Never taken from request headers.
     #[arg(long, env = "GESSO_ORIGIN", default_value = "http://localhost:4848")]
     pub origin: String,
+
+    /// Largest accepted media upload, in bytes. Enforced while streaming.
+    #[arg(long, env = "GESSO_MEDIA_MAX_BYTES", default_value_t = 10 * 1024 * 1024)]
+    pub media_max_bytes: usize,
+
+    /// Largest accepted image, as width x height (animated GIFs: summed over
+    /// all frames). Guards against decompression bombs.
+    #[arg(long, env = "GESSO_MEDIA_MAX_PIXELS", default_value_t = 24_000_000)]
+    pub media_max_pixels: u64,
+
+    /// Uploads handled at once. Further uploads wait about a second for a
+    /// slot, then get 503 + Retry-After without their body being read.
+    #[arg(long, env = "GESSO_MEDIA_MAX_UPLOADS", default_value_t = 4)]
+    pub media_max_uploads: usize,
+
+    /// Memory budget, in MiB, shared by all image decodes. Each decode takes a
+    /// share proportional to its pixel count and waits when the budget is
+    /// spent; an image that could never fit is refused with 422.
+    #[arg(long, env = "GESSO_MEDIA_MEMORY_MIB", default_value_t = 512)]
+    pub media_memory_mib: u32,
 }
 
 impl Config {
+    /// Media files (originals and variants) live under the data directory.
+    pub fn media_dir(&self) -> PathBuf {
+        self.data_dir.join("media")
+    }
+
     /// Why the passkey settings are unusable, if they are.
     pub fn auth_problem(&self) -> Option<String> {
         let host = if let Some(rest) = self.origin.strip_prefix("https://") {
@@ -87,6 +112,7 @@ impl Config {
     pub fn ensure_data_dirs(&self) -> std::io::Result<()> {
         std::fs::create_dir_all(&self.data_dir)?;
         std::fs::create_dir_all(self.uploads_dir())?;
+        std::fs::create_dir_all(self.media_dir())?;
         Ok(())
     }
 
@@ -132,6 +158,10 @@ pub(crate) fn test_config() -> Config {
         trusted_proxy: None,
         rp_id: "localhost".into(),
         origin: "http://localhost:4848".into(),
+        media_max_bytes: 10 * 1024 * 1024,
+        media_max_pixels: 24_000_000,
+        media_max_uploads: 4,
+        media_memory_mib: 512,
     }
 }
 
@@ -226,6 +256,7 @@ mod tests {
         cfg.ensure_data_dirs().unwrap();
         assert!(dir.is_dir());
         assert!(dir.join("uploads").is_dir());
+        assert!(dir.join("media").is_dir());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

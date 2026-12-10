@@ -1,5 +1,5 @@
 import type { E2EConfig } from 'e2e';
-import { web } from '@e2e-dev/web';
+import { engine } from './support/engine.ts';
 
 // Browser tests for the editor and the published site.
 // The runner builds and starts the gesso binary on a throwaway database.
@@ -10,9 +10,11 @@ export default {
   targets: [
     {
       name: 'web',
-      engine: web(),
+      engine,
       app: {
-        url: process.env.APP_URL ?? 'http://127.0.0.1:4848',
+        // `localhost`, not 127.0.0.1: passkeys are bound to the server's default
+        // origin and RP ID (http://localhost:4848), which browsers insist match.
+        url: process.env.APP_URL ?? 'http://localhost:4848',
         readyUrl: 'http://127.0.0.1:4848/healthz',
         command: {
           executable: 'cargo',

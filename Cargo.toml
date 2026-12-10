@@ -18,8 +18,8 @@ rust-version = "1.88"
 gesso-core = { path = "crates/gesso-core" }
 gesso-db = { path = "crates/gesso-db" }
 
-axum = "0.8"
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal"] }
+axum = { version = "0.8", features = ["multipart"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "fs", "sync", "io-util"] }
 sqlx = { version = "0.9", default-features = false, features = [
   "runtime-tokio",
   "sqlite",
@@ -51,6 +51,9 @@ base64 = "0.22"
 ciborium = "0.2"
 criterion = { version = "0.5", default-features = false, features = ["cargo_bench_support"] }
 tempfile = "3"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
+quick-xml = "0.42"
+tokio-util = { version = "0.7", default-features = false, features = ["io"] }
 
 [profile.release]
 lto = "thin"

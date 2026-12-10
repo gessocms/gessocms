@@ -1,0 +1,742 @@
+//! HTTP routes for the media library.
+
+use super::raster::{self, Processed};
+use super::sniff::{sniff, Kind, SNIFF_LEN};
+use super::store::{self, FileName};
+use super::svg;
+use super::{MediaError, BODY_OVERHEAD, MAX_ALT_CHARS, MAX_NAME_CHARS};
+use crate::auth::AuthUser;
+use crate::http::rate_limit::{bucket_key, client_ip};
+use crate::http::{ApiError, AppState};
+use axum::body::Body;
+use axum::extract::multipart::{Multipart, MultipartError, MultipartRejection};
+use axum::extract::rejection::QueryRejection;
+use axum::extract::{ConnectInfo, DefaultBodyLimit, FromRequestParts, Path, Query, State};
+use axum::http::header::{self, HeaderMap, HeaderName, HeaderValue};
+use axum::http::request::Parts;
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use axum::routing::{delete, get};
+use axum::{Extension, Json, Router};
+use gesso_db::media::{Cursor, Media as Row, NewMedia, Variant};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::convert::Infallible;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use tokio_util::io::ReaderStream;
+
+/// Mounted under `/api/editor` (session + role guard + CSRF apply).
+pub fn editor_router(state: &AppState) -> Router<AppState> {
+    let cap = state.media.limits.max_bytes.saturating_add(BODY_OVERHEAD);
+    Router::new()
+        .route(
+            "/media",
+            get(list).post(upload).layer(DefaultBodyLimit::max(cap)),
+        )
+        .route("/media/{id}", delete(remove))
+}
+
+/// Public, cacheable file route.
+pub fn public_router() -> Router<AppState> {
+    Router::new().route("/media/{name}", get(serve))
+}
+
+// ---------------------------------------------------------------- upload
+
+/// A spooled upload body; the file is removed when this is dropped.
+struct Spool(std::path::PathBuf);
+
+impl Drop for Spool {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+async fn create_spool(dir: &std::path::Path) -> std::io::Result<(Spool, tokio::fs::File)> {
+    let mut nonce = [0u8; 8];
+    getrandom::fill(&mut nonce).map_err(|_| std::io::Error::other("no randomness"))?;
+    tokio::fs::create_dir_all(dir).await?;
+    let path = dir.join(format!("upload-{:016x}.part", u64::from_le_bytes(nonce)));
+    let file = tokio::fs::File::create(&path).await?;
+    Ok((Spool(path), file))
+}
+
+fn spool_io(e: std::io::Error) -> ApiError {
+    tracing::error!(error = %e, "upload spool failed");
+    ApiError::internal()
+}
+
+pub(super) struct UploadMeta {
+    pub(super) hash: String,
+    pub(super) name: String,
+    pub(super) alt: String,
+}
+
+struct Upload {
+    spool: Spool,
+    hash: String,
+    kind: Kind,
+    name: String,
+    alt: String,
+}
+
+fn multipart_err(e: &MultipartError) -> ApiError {
+    if e.status() == StatusCode::PAYLOAD_TOO_LARGE {
+        ApiError::payload_too_large()
+    } else {
+        ApiError::bad_request("malformed multipart body")
+    }
+}
+
+/// Stream the multipart body: the file part is hashed and spooled to disk up
+/// to the byte cap, and the request is refused the moment it goes over. A file
+/// that does not even start like an image is refused after the first 512 bytes.
+async fn read_upload(
+    mut mp: Multipart,
+    max: usize,
+    spool_dir: &std::path::Path,
+) -> Result<Upload, ApiError> {
+    use tokio::io::AsyncWriteExt;
+    let mut file: Option<(Spool, String, Kind, String)> = None;
+    let mut alt = String::new();
+    let mut fields = 0;
+    while let Some(mut field) = mp.next_field().await.map_err(|e| multipart_err(&e))? {
+        fields += 1;
+        if fields > 8 {
+            return Err(ApiError::bad_request("too many form fields"));
+        }
+        match field.name() {
+            Some("file") => {
+                if file.is_some() {
+                    return Err(ApiError::bad_request("send exactly one file"));
+                }
+                let name = clean_name(field.file_name().unwrap_or(""));
+                let (spool, mut out) = create_spool(spool_dir).await.map_err(spool_io)?;
+                // Only the first bytes stay in memory, for type sniffing.
+                let mut head: Vec<u8> = Vec::with_capacity(SNIFF_LEN);
+                let mut len = 0usize;
+                let mut hasher = Sha256::new();
+                let mut kind = None;
+                while let Some(chunk) = field.chunk().await.map_err(|e| multipart_err(&e))? {
+                    if len + chunk.len() > max {
+                        return Err(MediaError::TooLarge.into());
+                    }
+                    len += chunk.len();
+                    hasher.update(&chunk);
+                    if head.len() < SNIFF_LEN {
+                        let take = (SNIFF_LEN - head.len()).min(chunk.len());
+                        head.extend_from_slice(&chunk[..take]);
+                    }
+                    if kind.is_none() && head.len() >= SNIFF_LEN {
+                        kind = Some(sniff(&head).ok_or(MediaError::Unsupported)?);
+                    }
+                    out.write_all(&chunk).await.map_err(spool_io)?;
+                }
+                out.flush().await.map_err(spool_io)?;
+                drop(out);
+                let kind = match kind {
+                    Some(k) => k,
+                    None if len == 0 => return Err(MediaError::Invalid("the file is empty").into()),
+                    None => sniff(&head).ok_or(MediaError::Unsupported)?,
+                };
+                file = Some((spool, hex(&hasher.finalize()), kind, name));
+            }
+            Some("alt") => {
+                let mut raw = Vec::new();
+                while let Some(chunk) = field.chunk().await.map_err(|e| multipart_err(&e))? {
+                    // Four bytes per char is the UTF-8 ceiling.
+                    if raw.len() + chunk.len() > MAX_ALT_CHARS * 4 {
+                        return Err(ApiError::unprocessable("alt text is too long"));
+                    }
+                    raw.extend_from_slice(&chunk);
+                }
+                let text = String::from_utf8(raw)
+                    .map_err(|_| ApiError::bad_request("alt text must be UTF-8"))?;
+                alt = clean_alt(&text)?;
+            }
+            _ => {
+                // Unknown fields are ignored but still drained under the body limit.
+                while field
+                    .chunk()
+                    .await
+                    .map_err(|e| multipart_err(&e))?
+                    .is_some()
+                {}
+            }
+        }
+    }
+    let (spool, hash, kind, name) =
+        file.ok_or(ApiError::bad_request("a `file` part is required"))?;
+    Ok(Upload {
+        spool,
+        hash,
+        kind,
+        name,
+        alt,
+    })
+}
+
+fn hex(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut s = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        s.push(HEX[(b >> 4) as usize] as char);
+        s.push(HEX[(b & 0xf) as usize] as char);
+    }
+    s
+}
+
+/// Display name only: last path component, no control characters, bounded.
+fn clean_name(raw: &str) -> String {
+    let base = raw.rsplit(['/', '\\']).next().unwrap_or("");
+    let name: String = base
+        .chars()
+        .filter(|c| !c.is_control() && !matches!(c, '<' | '>' | '"' | '\u{202e}'))
+        .take(MAX_NAME_CHARS)
+        .collect();
+    let name = name.trim().to_owned();
+    if name.is_empty() || name == "." || name == ".." {
+        "upload".to_owned()
+    } else {
+        name
+    }
+}
+
+fn clean_alt(raw: &str) -> Result<String, ApiError> {
+    let alt: String = raw.chars().filter(|c| !c.is_control()).collect();
+    let alt = alt.trim().to_owned();
+    if alt.chars().count() > MAX_ALT_CHARS {
+        return Err(ApiError::unprocessable("alt text is too long"));
+    }
+    Ok(alt)
+}
+
+pub(super) struct Stored {
+    mime: &'static str,
+    ext: &'static str,
+    original: Vec<u8>,
+    width: u32,
+    height: u32,
+    variants: Vec<(u32, u32, Vec<u8>)>,
+}
+
+/// CPU-heavy part: runs on the blocking pool behind the semaphore.
+pub(super) fn transform(
+    kind: Kind,
+    data: &[u8],
+    limits: &super::Limits,
+) -> Result<Stored, MediaError> {
+    if kind == Kind::Svg {
+        let s = svg::sanitize(data)?;
+        return Ok(Stored {
+            mime: kind.mime(),
+            ext: kind.ext(),
+            original: s.bytes,
+            width: s.width,
+            height: s.height,
+            variants: vec![],
+        });
+    }
+    let Processed { original, variants } = raster::process(kind, data, limits)?;
+    Ok(Stored {
+        mime: kind.mime(),
+        ext: kind.ext(),
+        width: original.width,
+        height: original.height,
+        original: original.bytes,
+        variants: variants
+            .into_iter()
+            .map(|v| (v.width, v.height, v.bytes))
+            .collect(),
+    })
+}
+
+/// Write the variants, then the original, then the row. The original's
+/// presence implies the rest, and the row comes last.
+async fn persist(
+    state: &AppState,
+    up: &UploadMeta,
+    stored: &Stored,
+    user_id: &str,
+    kind: Kind,
+) -> Result<(Row, bool), ApiError> {
+    let media = &state.media;
+    let io = |e: std::io::Error| {
+        tracing::error!(error = %e, "media write failed");
+        ApiError::internal()
+    };
+    for (w, _, bytes) in &stored.variants {
+        let name = FileName {
+            hash: up.hash.clone(),
+            width: Some(*w),
+            kind,
+        };
+        store::write_atomic(&media.dir, &name, bytes)
+            .await
+            .map_err(io)?;
+    }
+    let name = FileName {
+        hash: up.hash.clone(),
+        width: None,
+        kind,
+    };
+    store::write_atomic(&media.dir, &name, &stored.original)
+        .await
+        .map_err(io)?;
+    let variants: Vec<Variant> = stored
+        .variants
+        .iter()
+        .map(|(w, h, b)| Variant {
+            width: i64::from(*w),
+            height: i64::from(*h),
+            bytes: i64::try_from(b.len()).unwrap_or(i64::MAX),
+        })
+        .collect();
+    Ok(gesso_db::media::insert(
+        &state.pool,
+        &NewMedia {
+            id: &up.hash,
+            mime: stored.mime,
+            ext: stored.ext,
+            bytes: i64::try_from(stored.original.len()).unwrap_or(i64::MAX),
+            width: i64::from(stored.width),
+            height: i64::from(stored.height),
+            original_name: &up.name,
+            alt: &up.alt,
+            uploaded_by: Some(user_id),
+            variants: &variants,
+        },
+    )
+    .await?)
+}
+
+/// Write the files and the row for one upload, holding the lock of its hash.
+/// If that fails and no row exists, the files are removed. The lock makes the
+/// "is there a row?" check and the removal atomic with respect to another
+/// upload or a delete of the same bytes, so neither can lose its files.
+pub(super) async fn commit_upload(
+    state: AppState,
+    up: UploadMeta,
+    stored: Stored,
+    user_id: String,
+    kind: Kind,
+    ip: IpAddr,
+    detail: String,
+) -> Result<(Row, bool), ApiError> {
+    let media = &state.media;
+    let _lock = media.locks.lock(&up.hash).await;
+    match persist(&state, &up, &stored, &user_id, kind).await {
+        Ok((row, created)) => {
+            // Row and audit entry go together, even if the client is gone.
+            if created {
+                audit(&state, "media.upload", &user_id, &row.id, ip, &detail).await;
+            }
+            Ok((row, created))
+        }
+        Err(e) => {
+            // When the lookup itself fails we cannot tell, so keep the files:
+            // a leftover file is harmless, a row without files is a broken image.
+            let has_row = match gesso_db::media::get(&state.pool, &up.hash).await {
+                Ok(row) => row.is_some(),
+                Err(_) => true,
+            };
+            if !has_row {
+                let widths: Vec<u32> = stored.variants.iter().map(|v| v.0).collect();
+                store::remove_all(&media.dir, &up.hash, kind, &widths).await;
+            }
+            Err(e)
+        }
+    }
+}
+
+async fn upload(
+    State(state): State<AppState>,
+    Extension(AuthUser(user)): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
+    multipart: Result<Multipart, MultipartRejection>,
+) -> Result<Response, ApiError> {
+    let media = &state.media;
+    let max = media.limits.max_bytes;
+    // Refuse an honest oversized upload before reading a byte of it.
+    let declared = headers
+        .get(header::CONTENT_LENGTH)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse::<usize>().ok());
+    if declared.is_some_and(|n| n > max.saturating_add(BODY_OVERHEAD)) {
+        return Err(MediaError::TooLarge.into());
+    }
+    let multipart = multipart.map_err(|_| ApiError::bad_request("expected a multipart upload"))?;
+    // Take an upload slot before reading any of the body; if the server is
+    // saturated, answer 503 and leave the body unread.
+    let slot = tokio::time::timeout(super::UPLOAD_WAIT, media.uploads.clone().acquire_owned())
+        .await
+        .map_err(|_| ApiError::busy())?
+        .map_err(|_| ApiError::internal())?;
+    let up = read_upload(multipart, max, &media.spool_dir).await?;
+
+    // Same bytes as before: nothing to decode, and the answer is idempotent.
+    if let Some(existing) = gesso_db::media::get(&state.pool, &up.hash).await? {
+        return Ok((StatusCode::OK, Json(Item::from(&existing))).into_response());
+    }
+
+    let permit = media
+        .cpu
+        .clone()
+        .acquire_owned()
+        .await
+        .map_err(|_| ApiError::internal())?;
+    let limits = media.limits;
+    let (kind, spool) = (up.kind, up.spool);
+    let up_meta = UploadMeta {
+        hash: up.hash,
+        name: up.name,
+        alt: up.alt,
+    };
+    // The file is read into memory only here, at most `cpu` jobs at a time.
+    // Both jobs own their permits: if this request is cancelled (client gone,
+    // timeout) they keep holding the caps until the decode really ends.
+    let held = (permit, slot);
+    let probe = tokio::task::spawn_blocking(move || {
+        let data = std::fs::read(&spool.0).map_err(|e| {
+            tracing::error!(error = %e, "upload spool read failed");
+            MediaError::Internal
+        })?;
+        drop(spool);
+        // Header only: how much memory would decoding this take?
+        let cost = if kind == Kind::Svg {
+            0
+        } else {
+            super::pixel_cost(raster::pixels(kind, &data, &limits)?)
+        };
+        Ok::<_, MediaError>((data, cost, held))
+    })
+    .await
+    .map_err(|_| ApiError::internal())??;
+    let (data, cost, held) = probe;
+    if cost > media.memory_total {
+        return Err(MediaError::TooManyPixels.into());
+    }
+    let mem = if cost == 0 {
+        None
+    } else {
+        Some(
+            media
+                .memory
+                .clone()
+                .acquire_many_owned(cost)
+                .await
+                .map_err(|_| ApiError::internal())?,
+        )
+    };
+    #[cfg(test)]
+    let gate = media.gate.clone();
+    let stored = tokio::task::spawn_blocking(move || {
+        let _held = (held, mem); // freed when the job ends, not the request
+        #[cfg(test)]
+        gate.enter();
+        transform(kind, &data, &limits)
+    })
+    .await
+    .map_err(|_| ApiError::internal())?;
+    let stored = stored?;
+
+    let detail = format!(
+        "{} {}B {} variants",
+        stored.mime,
+        stored.original.len(),
+        stored.variants.len()
+    );
+    // Writing files and the row, and cleaning up after a failure, run as one
+    // task that a dropped request cannot cancel half way.
+    let task = tokio::spawn(commit_upload(
+        state.clone(),
+        up_meta,
+        stored,
+        user.user_id.clone(),
+        kind,
+        ip,
+        detail,
+    ));
+    let (row, created) = task.await.map_err(|_| ApiError::internal())??;
+    let status = if created {
+        StatusCode::CREATED
+    } else {
+        StatusCode::OK
+    };
+    Ok((status, Json(Item::from(&row))).into_response())
+}
+
+/// The caller's address as the rate limiter sees it (for the audit log).
+struct ClientIp(IpAddr);
+
+impl FromRequestParts<AppState> for ClientIp {
+    type Rejection = Infallible;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Infallible> {
+        let peer = parts
+            .extensions
+            .get::<ConnectInfo<SocketAddr>>()
+            .map_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED), |c| {
+                c.0.ip().to_canonical()
+            });
+        Ok(ClientIp(bucket_key(client_ip(
+            peer,
+            &parts.headers,
+            state.trusted_proxy,
+        ))))
+    }
+}
+
+async fn audit(
+    state: &AppState,
+    event: &str,
+    actor: &str,
+    subject: &str,
+    ip: IpAddr,
+    detail: &str,
+) {
+    let ip = ip.to_string();
+    if let Err(e) = gesso_db::audit::record(
+        &state.pool,
+        event,
+        Some(actor),
+        Some(subject),
+        Some(&ip),
+        Some(detail),
+    )
+    .await
+    {
+        tracing::error!(error = %e, "audit write failed");
+    }
+}
+
+// ------------------------------------------------------------------ list
+
+/// Matches `gesso_render::ImageAsset` (`src`, `alt`, `width`, `height`,
+/// `variants[].{src,width}`), plus what the picker needs.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Item {
+    id: String,
+    mime: String,
+    bytes: i64,
+    name: String,
+    alt: String,
+    width: i64,
+    height: i64,
+    src: String,
+    variants: Vec<ItemVariant>,
+    created_at: i64,
+}
+
+#[derive(Debug, Serialize)]
+struct ItemVariant {
+    src: String,
+    width: i64,
+    height: i64,
+}
+
+impl From<&Row> for Item {
+    fn from(r: &Row) -> Self {
+        let kind = Kind::from_ext(&r.ext);
+        let url = |w: Option<u32>| match kind {
+            Some(k) => format!("/media/{}", store::file_name(&r.id, w, k)),
+            None => String::new(),
+        };
+        Item {
+            id: r.id.clone(),
+            mime: r.mime.clone(),
+            bytes: r.bytes,
+            name: r.original_name.clone(),
+            alt: r.alt.clone(),
+            width: r.width,
+            height: r.height,
+            src: url(None),
+            variants: r
+                .variants
+                .iter()
+                .filter_map(|v| {
+                    Some(ItemVariant {
+                        src: url(Some(u32::try_from(v.width).ok()?)),
+                        width: v.width,
+                        height: v.height,
+                    })
+                })
+                .collect(),
+            created_at: r.created_at,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct ListQuery {
+    limit: Option<i64>,
+    before: Option<String>,
+}
+
+#[derive(Serialize)]
+struct Page {
+    items: Vec<Item>,
+    next: Option<String>,
+}
+
+fn parse_cursor(s: &str) -> Option<Cursor> {
+    let (at, id) = s.split_once('.')?;
+    store::is_hash(id).then_some(())?;
+    Some(Cursor {
+        created_at: at.parse().ok()?,
+        id: id.to_owned(),
+    })
+}
+
+async fn list(
+    State(state): State<AppState>,
+    query: Result<Query<ListQuery>, QueryRejection>,
+) -> Result<Json<Page>, ApiError> {
+    let Query(q) = query.map_err(|_| ApiError::bad_request("invalid query"))?;
+    let after = match q.before.as_deref() {
+        Some(s) => Some(parse_cursor(s).ok_or(ApiError::bad_request("invalid cursor"))?),
+        None => None,
+    };
+    let limit = q.limit.unwrap_or(0);
+    // One below the database clamp (200), so the extra row that signals a next
+    // page is never cut off.
+    let page_size = if limit <= 0 { 50 } else { limit.min(199) };
+    // One extra row tells us whether another page exists.
+    let mut rows = gesso_db::media::list(&state.pool, page_size + 1, after.as_ref()).await?;
+    let more = i64::try_from(rows.len()).unwrap_or(i64::MAX) > page_size;
+    rows.truncate(usize::try_from(page_size).unwrap_or(50));
+    let next = match (more, rows.last()) {
+        (true, Some(last)) => Some(format!("{}.{}", last.created_at, last.id)),
+        _ => None,
+    };
+    Ok(Json(Page {
+        items: rows.iter().map(Item::from).collect(),
+        next,
+    }))
+}
+
+// ---------------------------------------------------------------- delete
+
+async fn remove(
+    State(state): State<AppState>,
+    Extension(AuthUser(user)): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    if !store::is_hash(&id) {
+        return Err(ApiError::not_found());
+    }
+    // Row and files go together, under the hash lock, in a task a dropped
+    // request cannot cancel half way.
+    let task = {
+        let state = state.clone();
+        let user_id = user.user_id.clone();
+        tokio::spawn(async move {
+            let _lock = state.media.locks.lock(&id).await;
+            let row = gesso_db::media::delete(&state.pool, &id)
+                .await?
+                .ok_or(ApiError::not_found())?;
+            if let Some(kind) = Kind::from_ext(&row.ext) {
+                let widths: Vec<u32> = row
+                    .variants
+                    .iter()
+                    .filter_map(|v| u32::try_from(v.width).ok())
+                    .collect();
+                store::remove_all(&state.media.dir, &row.id, kind, &widths).await;
+            }
+            audit(
+                &state,
+                "media.delete",
+                &user_id,
+                &row.id,
+                ip,
+                &row.original_name,
+            )
+            .await;
+            Ok::<_, ApiError>(row)
+        })
+    };
+    task.await.map_err(|_| ApiError::internal())??;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ----------------------------------------------------------------- serve
+
+const CORP: HeaderName = HeaderName::from_static("cross-origin-resource-policy");
+/// SVG is data, never a document: no script, no network, no navigation.
+const SVG_CSP: HeaderValue =
+    HeaderValue::from_static("default-src 'none'; style-src 'unsafe-inline'; sandbox");
+
+fn not_found() -> Response {
+    ApiError::not_found().into_response()
+}
+
+async fn serve(
+    State(state): State<AppState>,
+    Path(name): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    // Everything after this line only sees a validated, server-shaped name.
+    let Some(file) = store::parse_name(&name) else {
+        return not_found();
+    };
+    let etag = file.etag();
+    let mut res = if headers
+        .get(header::IF_NONE_MATCH)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| etag_matches(v, &etag))
+    {
+        let mut r = Response::new(Body::empty());
+        *r.status_mut() = StatusCode::NOT_MODIFIED;
+        r
+    } else {
+        let Ok(f) = tokio::fs::File::open(file.path(&state.media.dir)).await else {
+            return not_found();
+        };
+        let Ok(meta) = f.metadata().await else {
+            return not_found();
+        };
+        if !meta.is_file() {
+            return not_found();
+        }
+        let mut r = Response::new(Body::from_stream(ReaderStream::new(f)));
+        r.headers_mut()
+            .insert(header::CONTENT_LENGTH, meta.len().into());
+        r
+    };
+    let h = res.headers_mut();
+    if let Ok(v) = HeaderValue::from_str(&etag) {
+        h.insert(header::ETAG, v);
+    }
+    h.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static(file.kind.mime()),
+    );
+    h.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("public, max-age=31536000, immutable"),
+    );
+    h.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    h.insert(CORP, HeaderValue::from_static("same-origin"));
+    if file.kind == Kind::Svg {
+        h.insert(header::CONTENT_SECURITY_POLICY, SVG_CSP);
+        // Images embed fine as attachments; opening one directly downloads it.
+        if let Ok(v) = HeaderValue::from_str(&format!("attachment; filename=\"{}.svg\"", file.hash))
+        {
+            h.insert(header::CONTENT_DISPOSITION, v);
+        }
+    }
+    res
+}
+
+fn etag_matches(header: &str, etag: &str) -> bool {
+    header.split(',').any(|part| {
+        let part = part.trim();
+        part == "*" || part == etag || part.strip_prefix("W/").is_some_and(|w| w == etag)
+    })
+}

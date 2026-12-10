@@ -56,6 +56,15 @@ impl ApiError {
         }
     }
 
+    /// 503 + `Retry-After`: the server is at capacity for this kind of work.
+    pub const fn busy() -> Self {
+        Self {
+            status: StatusCode::SERVICE_UNAVAILABLE,
+            error: "busy",
+            message: "too many uploads in progress, retry shortly",
+        }
+    }
+
     pub const fn not_found() -> Self {
         Self {
             status: StatusCode::NOT_FOUND,
@@ -93,6 +102,15 @@ impl ApiError {
             status: StatusCode::UNSUPPORTED_MEDIA_TYPE,
             error: "unsupported_media_type",
             message: "expected application/json",
+        }
+    }
+
+    /// 415 with a message that says what *is* accepted.
+    pub const fn unsupported_type(message: &'static str) -> Self {
+        Self {
+            status: StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            error: "unsupported_media_type",
+            message,
         }
     }
 
@@ -147,7 +165,10 @@ impl IntoResponse for ApiError {
         })
         .into_response();
         *res.status_mut() = self.status;
-        if self.status == StatusCode::TOO_MANY_REQUESTS {
+        if matches!(
+            self.status,
+            StatusCode::TOO_MANY_REQUESTS | StatusCode::SERVICE_UNAVAILABLE
+        ) {
             res.headers_mut().insert(
                 axum::http::header::RETRY_AFTER,
                 axum::http::HeaderValue::from_static("1"),

@@ -1,0 +1,323 @@
+//! Media library rows: one per uploaded file, plus its resized variants.
+//!
+//! The row id is the SHA-256 hex of the uploaded bytes; the files themselves
+//! live on disk and are managed by the server.
+
+use crate::{map_db_err, now_ms, DbError};
+use sqlx::SqlitePool;
+use std::collections::HashMap;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Media {
+    pub id: String,
+    pub mime: String,
+    pub ext: String,
+    pub bytes: i64,
+    pub width: i64,
+    pub height: i64,
+    pub original_name: String,
+    pub alt: String,
+    pub uploaded_by: Option<String>,
+    pub created_at: i64,
+    pub variants: Vec<Variant>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Variant {
+    pub width: i64,
+    pub height: i64,
+    pub bytes: i64,
+}
+
+/// What to store for a new upload.
+#[derive(Debug, Clone)]
+pub struct NewMedia<'a> {
+    pub id: &'a str,
+    pub mime: &'a str,
+    pub ext: &'a str,
+    pub bytes: i64,
+    pub width: i64,
+    pub height: i64,
+    pub original_name: &'a str,
+    pub alt: &'a str,
+    pub uploaded_by: Option<&'a str>,
+    pub variants: &'a [Variant],
+}
+
+/// Keyset position for [`list`]: the last row of the previous page.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Cursor {
+    pub created_at: i64,
+    pub id: String,
+}
+
+/// Insert a row and its variants in one transaction. Returns the stored row
+/// and whether it was new: an existing id is left untouched (same bytes, same
+/// files), which makes uploads idempotent even when two race.
+pub async fn insert(pool: &SqlitePool, new: &NewMedia<'_>) -> Result<(Media, bool), DbError> {
+    let now = now_ms();
+    let mut tx = crate::begin_immediate(pool).await?;
+    let done = sqlx::query!(
+        "INSERT INTO media (id, mime, ext, bytes, width, height, original_name, alt, uploaded_by, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO NOTHING",
+        new.id,
+        new.mime,
+        new.ext,
+        new.bytes,
+        new.width,
+        new.height,
+        new.original_name,
+        new.alt,
+        new.uploaded_by,
+        now
+    )
+    .execute(&mut *tx)
+    .await
+    .map_err(map_db_err)?;
+    let created = done.rows_affected() == 1;
+    if created {
+        for v in new.variants {
+            sqlx::query!(
+                "INSERT INTO media_variants (media_id, width, height, bytes) VALUES (?, ?, ?, ?)",
+                new.id,
+                v.width,
+                v.height,
+                v.bytes
+            )
+            .execute(&mut *tx)
+            .await
+            .map_err(map_db_err)?;
+        }
+    }
+    tx.commit().await?;
+    let media = get(pool, new.id).await?.ok_or(DbError::NotFound)?;
+    Ok((media, created))
+}
+
+pub async fn get(pool: &SqlitePool, id: &str) -> Result<Option<Media>, DbError> {
+    let row = sqlx::query!(
+        r#"SELECT id AS "id!", mime, ext, bytes, width, height, original_name, alt, uploaded_by, created_at
+           FROM media WHERE id = ?"#,
+        id
+    )
+    .fetch_optional(pool)
+    .await?;
+    let Some(r) = row else { return Ok(None) };
+    let variants = variants_of(pool, &r.id).await?;
+    Ok(Some(Media {
+        id: r.id,
+        mime: r.mime,
+        ext: r.ext,
+        bytes: r.bytes,
+        width: r.width,
+        height: r.height,
+        original_name: r.original_name,
+        alt: r.alt,
+        uploaded_by: r.uploaded_by,
+        created_at: r.created_at,
+        variants,
+    }))
+}
+
+async fn variants_of(pool: &SqlitePool, id: &str) -> Result<Vec<Variant>, DbError> {
+    let rows = sqlx::query!(
+        "SELECT width, height, bytes FROM media_variants WHERE media_id = ? ORDER BY width",
+        id
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|v| Variant {
+            width: v.width,
+            height: v.height,
+            bytes: v.bytes,
+        })
+        .collect())
+}
+
+/// Newest first, `limit` rows (clamped) after `after`.
+pub async fn list(
+    pool: &SqlitePool,
+    limit: i64,
+    after: Option<&Cursor>,
+) -> Result<Vec<Media>, DbError> {
+    let limit = crate::clamp_limit(limit);
+    let (at, id) = after.map_or((i64::MAX, ""), |c| (c.created_at, c.id.as_str()));
+    let rows = sqlx::query!(
+        r#"SELECT id AS "id!", mime, ext, bytes, width, height, original_name, alt, uploaded_by, created_at
+           FROM media
+           WHERE created_at < ?1 OR (created_at = ?1 AND id < ?2)
+           ORDER BY created_at DESC, id DESC
+           LIMIT ?3"#,
+        at,
+        id,
+        limit
+    )
+    .fetch_all(pool)
+    .await?;
+    // One query for the whole page, grouped by media id.
+    let ids = serde_json::to_string(&rows.iter().map(|r| r.id.as_str()).collect::<Vec<_>>())?;
+    let found = sqlx::query!(
+        r#"SELECT media_id AS "media_id!", width, height, bytes FROM media_variants
+           WHERE media_id IN (SELECT value FROM json_each(?)) ORDER BY media_id, width"#,
+        ids
+    )
+    .fetch_all(pool)
+    .await?;
+    let mut by_media: HashMap<String, Vec<Variant>> = HashMap::new();
+    for v in found {
+        by_media.entry(v.media_id).or_default().push(Variant {
+            width: v.width,
+            height: v.height,
+            bytes: v.bytes,
+        });
+    }
+    Ok(rows
+        .into_iter()
+        .map(|r| Media {
+            variants: by_media.remove(&r.id).unwrap_or_default(),
+            id: r.id,
+            mime: r.mime,
+            ext: r.ext,
+            bytes: r.bytes,
+            width: r.width,
+            height: r.height,
+            original_name: r.original_name,
+            alt: r.alt,
+            uploaded_by: r.uploaded_by,
+            created_at: r.created_at,
+        })
+        .collect())
+}
+
+/// Remove a row (variants cascade) and return what it was, so the caller can
+/// delete the files. `None` when the id is unknown.
+pub async fn delete(pool: &SqlitePool, id: &str) -> Result<Option<Media>, DbError> {
+    let Some(media) = get(pool, id).await? else {
+        return Ok(None);
+    };
+    let done = sqlx::query!("DELETE FROM media WHERE id = ?", id)
+        .execute(pool)
+        .await?;
+    Ok((done.rows_affected() == 1).then_some(media))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn id(n: u8) -> String {
+        format!("{n:02x}").repeat(32)
+    }
+
+    fn new<'a>(id: &'a str, variants: &'a [Variant]) -> NewMedia<'a> {
+        NewMedia {
+            id,
+            mime: "image/png",
+            ext: "png",
+            bytes: 10,
+            width: 2000,
+            height: 1000,
+            original_name: "a.png",
+            alt: "alt",
+            uploaded_by: None,
+            variants,
+        }
+    }
+
+    #[tokio::test]
+    async fn insert_is_idempotent_and_keeps_variants() {
+        let pool = crate::test_pool().await;
+        let vs = [Variant {
+            width: 480,
+            height: 240,
+            bytes: 5,
+        }];
+        let a = id(1);
+        let (m, created) = insert(&pool, &new(&a, &vs)).await.unwrap();
+        assert!(created);
+        assert_eq!(m.variants, vs);
+        let (again, created) = insert(&pool, &new(&a, &[])).await.unwrap();
+        assert!(!created);
+        assert_eq!(again.id, m.id);
+        assert_eq!(again.variants.len(), 1, "second insert must not touch rows");
+    }
+
+    #[tokio::test]
+    async fn list_attaches_each_rows_variants_ordered_by_width() {
+        let pool = crate::test_pool().await;
+        let v = |w| Variant {
+            width: w,
+            height: w / 2,
+            bytes: w,
+        };
+        let (a, b, c) = (id(1), id(2), id(3));
+        // Variants given out of order; one row has none.
+        insert(&pool, &new(&a, &[v(960), v(480), v(1600)]))
+            .await
+            .unwrap();
+        insert(&pool, &new(&b, &[])).await.unwrap();
+        insert(&pool, &new(&c, &[v(480)])).await.unwrap();
+        let rows = list(&pool, 50, None).await.unwrap();
+        assert_eq!(rows.len(), 3);
+        let of = |id: &str| rows.iter().find(|m| m.id == id).unwrap();
+        let widths = |m: &Media| m.variants.iter().map(|v| v.width).collect::<Vec<_>>();
+        assert_eq!(widths(of(&a)), [480, 960, 1600]);
+        assert!(of(&b).variants.is_empty());
+        assert_eq!(widths(of(&c)), [480]);
+        for m in &rows {
+            assert_eq!(*m, get(&pool, &m.id).await.unwrap().unwrap(), "same as get");
+        }
+        assert!(list(
+            &pool,
+            50,
+            Some(&Cursor {
+                created_at: 0,
+                id: String::new()
+            })
+        )
+        .await
+        .unwrap()
+        .is_empty());
+    }
+
+    #[tokio::test]
+    async fn list_pages_newest_first_and_delete_cascades() {
+        let pool = crate::test_pool().await;
+        for n in 1..=5u8 {
+            let i = id(n);
+            insert(&pool, &new(&i, &[])).await.unwrap();
+        }
+        let first = list(&pool, 2, None).await.unwrap();
+        assert_eq!(first.len(), 2);
+        let last = first.last().unwrap();
+        let cursor = Cursor {
+            created_at: last.created_at,
+            id: last.id.clone(),
+        };
+        let rest = list(&pool, 50, Some(&cursor)).await.unwrap();
+        assert_eq!(rest.len(), 3);
+        let mut all: Vec<_> = first.iter().chain(&rest).map(|m| m.id.clone()).collect();
+        all.sort();
+        all.dedup();
+        assert_eq!(all.len(), 5, "pages must not overlap or skip rows");
+
+        let vs = [Variant {
+            width: 480,
+            height: 240,
+            bytes: 5,
+        }];
+        let x = id(9);
+        insert(&pool, &new(&x, &vs)).await.unwrap();
+        assert!(delete(&pool, &x).await.unwrap().is_some());
+        assert!(get(&pool, &x).await.unwrap().is_none());
+        assert!(delete(&pool, &x).await.unwrap().is_none());
+        let (left,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM media_variants")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(left, 0);
+    }
+}

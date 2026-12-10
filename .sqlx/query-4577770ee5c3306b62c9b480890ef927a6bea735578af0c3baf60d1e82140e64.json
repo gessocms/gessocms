@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO media (id, mime, ext, bytes, width, height, original_name, alt, uploaded_by, created_at)\n         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)\n         ON CONFLICT(id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 10
+    },
+    "nullable": []
+  },
+  "hash": "4577770ee5c3306b62c9b480890ef927a6bea735578af0c3baf60d1e82140e64"
+}
