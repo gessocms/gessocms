@@ -1,26 +1,69 @@
 :root {
   --ink: #0a0a0b;
   --muted: #6b6b73;
-  --line: #ececef;
+  --line: #e8e8ec;
   --bg: #fafafa;
+  --surface: #fff;
   --violet: #7c6cff;
-  font: 13px/1.4 'Geist', 'Inter', system-ui, sans-serif;
+  --canvas-width: 1280px;
+  font: 13px/1.45 'Geist', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
   color: var(--ink);
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); }
+button, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
 .shell {
   display: grid;
-  grid-template: 44px 1fr / 240px 1fr 300px;
+  grid-template: 48px 1fr / 240px 1fr 300px;
   grid-template-areas: 'top top top' 'layers canvas panel';
   height: 100vh;
 }
-.topbar { grid-area: top; display: flex; align-items: center; padding: 0 12px; border-bottom: 1px solid var(--line); background: #fff; }
-.wordmark { font-weight: 600; letter-spacing: -0.02em; }
+.topbar {
+  grid-area: top; display: flex; align-items: center; gap: 20px; padding: 0 16px;
+  border-bottom: 1px solid var(--line); background: var(--surface);
+}
+.wordmark { font-weight: 600; font-size: 15px; letter-spacing: -0.04em; }
 .wordmark i { display: inline-block; width: 5px; height: 5px; margin-left: 2px; background: var(--violet); }
-.layers { grid-area: layers; border-right: 1px solid var(--line); background: #fff; }
-.canvas { grid-area: canvas; }
-.panel { grid-area: panel; border-left: 1px solid var(--line); background: #fff; }
-.tabs { display: flex; gap: 4px; padding: 8px; border-bottom: 1px solid var(--line); }
-.tabs button { border: 0; background: none; padding: 6px 10px; border-radius: 6px; color: var(--muted); font: inherit; cursor: pointer; }
-.tabs button[aria-selected='true'] { background: var(--bg); color: var(--ink); }
+.page-name { color: var(--muted); }
+.devices { display: flex; gap: 2px; margin: 0 auto; }
+.icon-btn {
+  display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 6px;
+  background: none; color: var(--muted); cursor: pointer;
+}
+.icon-btn:hover { color: var(--ink); }
+.icon-btn[aria-pressed='true'] { color: var(--ink); background: var(--bg); }
+.publish {
+  padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--muted);
+}
+.publish:disabled { cursor: not-allowed; }
+
+.layers { grid-area: layers; border-right: 1px solid var(--line); background: var(--surface); overflow: auto; }
+.panel { grid-area: panel; border-left: 1px solid var(--line); background: var(--surface); overflow: auto; }
+.canvas { grid-area: canvas; min-width: 0; }
+.slot { height: 100%; padding: 16px; }
+.slot-canvas {
+  display: grid; place-items: center;
+  background-image: radial-gradient(var(--line) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+.slot-label { margin: 0; color: var(--muted); }
+
+.tabs { display: flex; gap: 4px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.tab { border: 0; background: none; padding: 5px 10px; border-radius: 6px; color: var(--muted); cursor: pointer; }
+.tab:hover { color: var(--ink); }
+.tab[aria-selected='true'] { background: var(--bg); color: var(--ink); box-shadow: inset 0 -1px 0 var(--ink); }
+.tab-ai[aria-selected='true'] { box-shadow: inset 0 -1px 0 var(--violet); color: var(--violet); }
+.tabpanel { padding: 16px; }
+.tabpanel:focus-visible { outline-offset: -2px; }
+.tabpanel[hidden] { display: none; }
+
+.ai-form { display: flex; flex-direction: column; gap: 12px; }
+.ai-form textarea {
+  width: 100%; resize: vertical; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface);
+}
+.ai-form textarea:focus-visible { outline: 0; border-color: var(--violet); }
+.btn-ai { align-self: flex-end; padding: 5px 14px; border: 1px solid var(--violet); border-radius: 6px; background: var(--surface); color: var(--violet); }
+.btn-ai:disabled { opacity: 0.45; cursor: not-allowed; }
