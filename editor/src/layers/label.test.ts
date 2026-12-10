@@ -2,30 +2,30 @@ import { describe, expect, it } from 'vitest';
 import type { Node } from '../state';
 import { extraText, nodeLabel } from './label';
 
-const node = (kind: string, props: Record<string, unknown>): Node =>
-  ({ id: 'n', kind, props, children: [] }) as Node;
+const heading = (text: string): Node => ({
+  id: 'n',
+  kind: 'heading',
+  props: { text, level: 1 },
+  children: [],
+});
 
 describe('extraText', () => {
-  it('uses own text, label, or alt, trimmed', () => {
-    expect(extraText(node('heading', { text: '  Hello  ' }))).toBe('Hello');
-    expect(extraText(node('button', { label: 'Go' }))).toBe('Go');
-    expect(extraText(node('image', { alt: 'Photo' }))).toBe('Photo');
+  it('uses text, label, or alt from the matching kind, trimmed', () => {
+    expect(extraText(heading('  Hello  '))).toBe('Hello');
+    expect(extraText({ id: 'n', kind: 'button', props: { label: 'Go', href: '/' }, children: [] })).toBe('Go');
+    expect(extraText({ id: 'n', kind: 'image', props: { alt: 'Photo' }, children: [] })).toBe('Photo');
+    expect(extraText({ id: 'n', kind: 'link', props: { text: 'Home', href: '/' }, children: [] })).toBe('Home');
   });
 
   it('cuts long copy to 80 characters', () => {
     const text = 'a'.repeat(120);
-    expect(extraText(node('text', { text }))).toBe('a'.repeat(80));
-  });
-
-  it('ignores inherited props', () => {
-    const props = Object.create({ text: 'inherited' }) as Record<string, unknown>;
-    expect(extraText(node('heading', props))).toBe('');
+    expect(extraText({ id: 'n', kind: 'text', props: { text }, children: [] })).toBe('a'.repeat(80));
   });
 });
 
 describe('nodeLabel', () => {
   it('joins kind and extra text', () => {
-    expect(nodeLabel(node('heading', { text: 'Title' }))).toBe('heading · Title');
-    expect(nodeLabel(node('section', {}))).toBe('section');
+    expect(nodeLabel(heading('Title'))).toBe('heading · Title');
+    expect(nodeLabel({ id: 'n', kind: 'section', props: { padding: 0 }, children: [] })).toBe('section');
   });
 });

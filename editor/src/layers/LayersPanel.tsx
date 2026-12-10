@@ -1,30 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useMemo, useRef, useState } from 'preact/hooks';
 import { kindLabel } from '../canvas/kinds';
-import { store, type DocState, type Node } from '../state';
+import { store, useDoc, type Node } from '../state';
 import { extraText, nodeLabel } from './label';
 import './layers.css';
 import { dropWhere, moveOp, siblingMoveOp, type DropWhere } from './move';
 
 const EMPTY = new Set<string>();
 
-function usePageAndSelection(): Pick<DocState, 'page' | 'selection'> {
-  const [snap, setSnap] = useState(() => {
-    const { page, selection } = store.getState();
-    return { page, selection };
-  });
-  useEffect(
-    () =>
-      store.subscribe(() => {
-        const { page, selection } = store.getState();
-        setSnap((prev) => (prev.page === page && prev.selection === selection ? prev : { page, selection }));
-      }),
-    [],
-  );
-  return snap;
-}
-
 export function LayersPanel() {
-  const { page, selection } = usePageAndSelection();
+  const page = useDoc((s) => s.page);
+  const selection = useDoc((s) => s.selection);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(EMPTY);
   const treeRef = useRef<HTMLDivElement>(null);
   const dragId = useRef<string | null>(null);

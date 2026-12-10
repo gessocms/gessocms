@@ -48,7 +48,10 @@ export function hasValidProps(v: unknown): v is Node {
     case 'container':
       return isOptNum(props.padding) && isOptNum(props.gap);
     case 'heading':
-      return typeof props.text === 'string' && (props.level === 1 || props.level === 2 || props.level === 3);
+      return (
+        typeof props.text === 'string' &&
+        (props.level === 1 || props.level === 2 || props.level === 3 || props.level === 4 || props.level === 5 || props.level === 6)
+      );
     case 'text':
       return typeof props.text === 'string';
     case 'image':
