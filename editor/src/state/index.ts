@@ -1,6 +1,6 @@
 export * from './types';
 export { DEVICES, canvasWidth, type DeviceId } from './device';
-export { hasValidProps, isNode, isRecord } from './guards';
+export { hasValidProps, isNode, isRecord, MAX_STRING_LEN } from './guards';
 export { applyPatch, findNode, findParent, subtreeIds, validateNode } from './patch';
 export { createStore, store, type DocState, type DocStore } from './store';
 export {

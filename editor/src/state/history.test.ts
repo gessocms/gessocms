@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fixturePage } from '../api/fixtures';
+import { isNode } from './guards';
 import { invertPatch, pushHistory, MAX_HISTORY, MAX_HISTORY_BYTES, type ChangePair } from './history';
-import { applyPatch, findNode, validateNode, MAX_OPS, MAX_NODES } from './patch';
+import { applyPatch, findNode, validateNode, MAX_OPS, MAX_NODES, MAX_STRING_LEN } from './patch';
 import { createStore } from './store';
-import type { Node, Patch } from './types';
+import type { Node, Op, Patch } from './types';
 
 const fresh = () => structuredClone(fixturePage);
 const textNode = (id: string, text = ''): Node => ({
@@ -110,6 +111,22 @@ describe('validateNode', () => {
     expect(() => applyPatch(root, [{ op: 'insert', parent: 'root', index: 0, node: extra }])).toThrow();
     const badContent = { ...textNode('e2', 'x'), content: { a: 1 } } as unknown as Node;
     expect(() => applyPatch(root, [{ op: 'insert', parent: 'root', index: 0, node: badContent }])).toThrow();
+  });
+
+  it('rejects set_content unless content is a string or null', () => {
+    const root = fresh().root;
+    const bad = (content: unknown) =>
+      applyPatch(root, [{ op: 'set_content', id: 'hero', content } as Op]);
+    expect(() => bad(1)).toThrow();
+    expect(() => bad({ a: 1 })).toThrow();
+    expect(() => bad(['x'])).toThrow();
+    expect(applyPatch(root, [{ op: 'set_content', id: 'hero', content: 'ok' }]).children[0].content).toBe('ok');
+    expect(applyPatch(root, [{ op: 'set_content', id: 'hero', content: null }]).children[0].content).toBeUndefined();
+  });
+
+  it('isNode rejects content longer than MAX_STRING_LEN', () => {
+    expect(isNode({ ...textNode('ok'), content: 'x'.repeat(MAX_STRING_LEN) })).toBe(true);
+    expect(isNode({ ...textNode('big'), content: 'x'.repeat(MAX_STRING_LEN + 1) })).toBe(false);
   });
 
   it('rejects an insert that would exceed MAX_NODES for the whole tree', () => {
@@ -269,6 +286,26 @@ describe('history stack', () => {
     const weight = (p: ChangePair) => JSON.stringify(p.patch).length + JSON.stringify(p.inverse).length;
     expect(bytes.reduce((n, p) => n + weight(p), 0)).toBeLessThanOrEqual(MAX_HISTORY_BYTES);
     expect(bytes.length).toBeLessThan(20);
+  });
+
+  it('keeps the newest undo entry when it alone exceeds the byte budget', () => {
+    const older: ChangePair = {
+      patch: [{ op: 'set', id: 'hero-title', prop: 'text', value: 'old' }],
+      inverse: [{ op: 'set', id: 'hero-title', prop: 'text', value: 'orig' }],
+      at: 0,
+      since: 0,
+      selection: null,
+    };
+    const huge = 'x'.repeat(MAX_HISTORY_BYTES);
+    const newest: ChangePair = {
+      patch: [{ op: 'set', id: 'hero-title', prop: 'text', value: huge }],
+      inverse: [{ op: 'set', id: 'hero-title', prop: 'text', value: 'old' }],
+      at: 2000,
+      since: 2000,
+      selection: null,
+    };
+    const undo = pushHistory([older], newest, null);
+    expect(undo).toEqual([newest]);
   });
 
   it('load clears history', () => {

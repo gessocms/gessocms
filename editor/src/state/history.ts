@@ -107,12 +107,17 @@ export function pushHistory(
     pair.at - prev.at < COALESCE_MS &&
     pair.at - prev.since < MAX_COALESCE_MS
   ) {
-    const merged: ChangePair = { ...prev, patch: pair.patch, at: pair.at };
-    if (pairWeight(merged) > MAX_HISTORY_BYTES) return [...undo];
-    return [...undo.slice(0, -1), merged];
+    return trimHistory([...undo.slice(0, -1), { ...prev, patch: pair.patch, at: pair.at }]);
   }
-  const next = [...undo, pair];
-  while (next.length > MAX_HISTORY || next.reduce((n, p) => n + pairWeight(p), 0) > MAX_HISTORY_BYTES) {
+  return trimHistory([...undo, pair]);
+}
+
+/** Drop oldest first. Never drop the newest entry, even if it alone exceeds the byte budget. */
+function trimHistory(next: ChangePair[]): ChangePair[] {
+  while (
+    next.length > 1 &&
+    (next.length > MAX_HISTORY || next.reduce((n, p) => n + pairWeight(p), 0) > MAX_HISTORY_BYTES)
+  ) {
     next.shift();
   }
   return next;

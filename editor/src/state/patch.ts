@@ -1,5 +1,7 @@
-import { hasValidProps, isNode } from './guards';
+import { hasValidProps, isNode, MAX_STRING_LEN } from './guards';
 import type { Node, NodeId, Op, Patch } from './types';
+
+export { MAX_STRING_LEN };
 
 export const MAX_OPS = 256;
 export const MAX_NODES = 4096;
@@ -7,7 +9,6 @@ export const MAX_DEPTH = 32;
 export const MAX_CHILDREN = 512;
 export const MAX_ID_LEN = 64;
 export const MAX_PROP_LEN = 64;
-export const MAX_STRING_LEN = 32 * 1024;
 export const MAX_VALUE_WEIGHT = 32 * 1024;
 
 const TOKEN = /^[A-Za-z0-9_-]+$/;
@@ -175,6 +176,7 @@ function applyOp(root: Node, op: Op): Node {
       });
     }
     case 'set_content': {
+      if (op.content !== null && typeof op.content !== 'string') throw new Error('invalid content');
       if (op.content !== null && op.content.length > MAX_STRING_LEN) throw new Error('string too long');
       if (!findNode(root, op.id)) throw new Error(`node ${op.id} not found`);
       return update(root, op.id, (n) => {
