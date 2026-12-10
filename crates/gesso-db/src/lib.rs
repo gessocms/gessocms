@@ -11,20 +11,20 @@ pub mod pages;
 pub mod sites;
 pub mod versions;
 
-use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
+use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
 use sqlx::SqlitePool;
 use std::str::FromStr;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, thiserror::Error)]
 pub enum DbError {
-    #[error("database error: {0}")]
-    Sqlx(sqlx::Error),
-    #[error("migration error: {0}")]
+    #[error("database error")]
+    Sqlx(#[source] sqlx::Error),
+    #[error("migration error")]
     Migrate(#[from] sqlx::migrate::MigrateError),
     #[error(transparent)]
     Validation(#[from] gesso_core::content::ValidationError),
-    #[error("json error: {0}")]
+    #[error("json error")]
     Json(#[from] serde_json::Error),
     #[error("column {0} is not a json object")]
     NotAnObject(&'static str),
@@ -34,6 +34,8 @@ pub enum DbError {
     Conflict,
     #[error("foreign key constraint violated")]
     ForeignKey,
+    #[error("schema change not allowed while items exist")]
+    SchemaInUse,
 }
 
 impl From<sqlx::Error> for DbError {
@@ -64,6 +66,16 @@ pub(crate) fn now_ms() -> i64 {
     .unwrap_or(i64::MAX)
 }
 
+pub(crate) fn clamp_limit(limit: i64) -> i64 {
+    const DEFAULT: i64 = 50;
+    const MAX: i64 = 200;
+    if limit <= 0 {
+        DEFAULT
+    } else {
+        limit.min(MAX)
+    }
+}
+
 pub(crate) fn parse_object(
     json: &str,
     column: &'static str,
@@ -74,13 +86,36 @@ pub(crate) fn parse_object(
     }
 }
 
+pub(crate) async fn begin_immediate(
+    pool: &SqlitePool,
+) -> Result<sqlx::pool::PoolConnection<sqlx::Sqlite>, DbError> {
+    let mut conn = pool.acquire().await?;
+    sqlx::query("BEGIN IMMEDIATE").execute(&mut *conn).await?;
+    Ok(conn)
+}
+
+pub(crate) async fn commit(conn: &mut sqlx::SqliteConnection) -> Result<(), DbError> {
+    sqlx::query("COMMIT").execute(&mut *conn).await?;
+    Ok(())
+}
+
+pub(crate) async fn rollback(conn: &mut sqlx::SqliteConnection) {
+    let _ = sqlx::query("ROLLBACK").execute(&mut *conn).await;
+}
+
 /// Open the database, creating the file if it is missing, and run migrations.
 ///
 /// `url` looks like `sqlite://gesso.db` or `sqlite::memory:`.
+///
+/// WAL + `NORMAL` is the usual SQLite fast path: readers don't block the writer.
+/// A crash can lose the last transaction; `FULL` would fsync every commit.
 pub async fn connect(url: &str) -> Result<SqlitePool, DbError> {
     let options = SqliteConnectOptions::from_str(url)?
         .create_if_missing(true)
-        .foreign_keys(true);
+        .foreign_keys(true)
+        .journal_mode(SqliteJournalMode::Wal)
+        .synchronous(SqliteSynchronous::Normal)
+        .busy_timeout(Duration::from_secs(5));
     // One connection for in-memory DBs so every query sees the same catalog.
     let in_memory = url.contains(":memory:") || url.contains("mode=memory");
     let max_connections = if in_memory { 1 } else { 5 };
@@ -126,5 +161,15 @@ mod tests {
         connect(&url).await.unwrap();
         connect(&url).await.unwrap();
         let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(format!("{}-wal", path.display()));
+        let _ = std::fs::remove_file(format!("{}-shm", path.display()));
+    }
+
+    #[test]
+    fn db_error_display_hides_driver_detail() {
+        let err = DbError::Sqlx(sqlx::Error::Protocol("secret/path.db".into()));
+        assert_eq!(err.to_string(), "database error");
+        let err = DbError::Json(serde_json::from_str::<u8>("nope").unwrap_err());
+        assert_eq!(err.to_string(), "json error");
     }
 }

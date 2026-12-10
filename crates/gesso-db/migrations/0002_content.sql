@@ -5,7 +5,8 @@ CREATE TABLE IF NOT EXISTS sites (
     id            TEXT PRIMARY KEY,
     name          TEXT NOT NULL,
     domain        TEXT NOT NULL,
-    settings_json TEXT NOT NULL DEFAULT '{}',
+    settings_json TEXT NOT NULL DEFAULT '{}'
+                  CHECK (json_valid(settings_json) AND json_type(settings_json) = 'object'),
     created_at    INTEGER NOT NULL
 );
 
@@ -14,8 +15,10 @@ CREATE TABLE IF NOT EXISTS pages (
     site_id    TEXT NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
     slug       TEXT NOT NULL,
     title      TEXT NOT NULL,
-    tree_json  TEXT NOT NULL,
-    seo_json   TEXT NOT NULL DEFAULT '{}',
+    tree_json  TEXT NOT NULL
+               CHECK (json_valid(tree_json) AND json_type(tree_json) = 'object'),
+    seo_json   TEXT NOT NULL DEFAULT '{}'
+               CHECK (json_valid(seo_json) AND json_type(seo_json) = 'object'),
     updated_at INTEGER NOT NULL,
     UNIQUE (site_id, slug)
 );
@@ -44,7 +47,8 @@ CREATE TABLE IF NOT EXISTS items (
     id            TEXT PRIMARY KEY,
     collection_id TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
     slug          TEXT NOT NULL,
-    data_json     TEXT NOT NULL,
+    data_json     TEXT NOT NULL
+                  CHECK (json_valid(data_json) AND json_type(data_json) = 'object'),
     status        TEXT NOT NULL CHECK (status IN ('draft', 'published')),
     updated_at    INTEGER NOT NULL,
     UNIQUE (collection_id, slug)
@@ -57,10 +61,24 @@ CREATE TABLE IF NOT EXISTS versions (
     site_id       TEXT NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
     target_kind   TEXT NOT NULL CHECK (target_kind IN ('page', 'item')),
     target_id     TEXT NOT NULL,
-    snapshot_json TEXT NOT NULL,
+    snapshot_json TEXT NOT NULL CHECK (json_valid(snapshot_json)),
     author_id     TEXT,
     created_at    INTEGER NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS versions_target_idx
     ON versions (target_kind, target_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS versions_site_idx ON versions (site_id);
+
+CREATE TRIGGER IF NOT EXISTS pages_delete_versions
+AFTER DELETE ON pages
+BEGIN
+    DELETE FROM versions WHERE target_kind = 'page' AND target_id = OLD.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS items_delete_versions
+AFTER DELETE ON items
+BEGIN
+    DELETE FROM versions WHERE target_kind = 'item' AND target_id = OLD.id;
+END;

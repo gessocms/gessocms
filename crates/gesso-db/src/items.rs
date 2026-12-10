@@ -1,9 +1,9 @@
 //! Collection item aggregate. Data is checked against the collection's fields.
 
-use crate::collections::list_fields;
-use crate::{now_ms, parse_object, DbError};
+use crate::collections::list_fields_on;
+use crate::{begin_immediate, clamp_limit, commit, now_ms, parse_object, rollback, DbError};
 use gesso_core::content::{Item, ItemStatus};
-use sqlx::SqlitePool;
+use sqlx::{SqliteConnection, SqlitePool};
 use std::str::FromStr;
 
 struct ItemRow {
@@ -26,8 +26,8 @@ fn to_item(row: ItemRow) -> Result<Item, DbError> {
     })
 }
 
-async fn persist(pool: &SqlitePool, mut item: Item) -> Result<Item, DbError> {
-    let fields = list_fields(pool, &item.collection_id).await?;
+async fn persist_on(conn: &mut SqliteConnection, mut item: Item) -> Result<Item, DbError> {
+    let fields = list_fields_on(conn, &item.collection_id).await?;
     item.validate(&fields)?;
     if item.updated_at == 0 {
         item.updated_at = now_ms();
@@ -36,7 +36,18 @@ async fn persist(pool: &SqlitePool, mut item: Item) -> Result<Item, DbError> {
 }
 
 pub async fn create(pool: &SqlitePool, item: Item) -> Result<Item, DbError> {
-    let item = persist(pool, item).await?;
+    let mut conn = begin_immediate(pool).await?;
+    let result = create_in(&mut conn, item).await;
+    if result.is_ok() {
+        commit(&mut conn).await?;
+    } else {
+        rollback(&mut conn).await;
+    }
+    result
+}
+
+async fn create_in(conn: &mut SqliteConnection, item: Item) -> Result<Item, DbError> {
+    let item = persist_on(conn, item).await?;
     let data_json = serde_json::to_string(&item.data)?;
     let status = item.status.as_str();
     sqlx::query!(
@@ -51,7 +62,7 @@ pub async fn create(pool: &SqlitePool, item: Item) -> Result<Item, DbError> {
         status,
         item.updated_at
     )
-    .execute(pool)
+    .execute(&mut *conn)
     .await?;
     Ok(item)
 }
@@ -72,7 +83,15 @@ pub async fn get(pool: &SqlitePool, id: &str) -> Result<Option<Item>, DbError> {
     row.map(to_item).transpose()
 }
 
-pub async fn list(pool: &SqlitePool, collection_id: &str) -> Result<Vec<Item>, DbError> {
+pub async fn list(
+    pool: &SqlitePool,
+    collection_id: &str,
+    status: Option<ItemStatus>,
+    after_slug: Option<&str>,
+    limit: i64,
+) -> Result<Vec<Item>, DbError> {
+    let status = status.map(ItemStatus::as_str);
+    let limit = clamp_limit(limit);
     let rows = sqlx::query_as!(
         ItemRow,
         r#"
@@ -80,9 +99,17 @@ pub async fn list(pool: &SqlitePool, collection_id: &str) -> Result<Vec<Item>, D
                data_json AS "data_json!", status AS "status!", updated_at AS "updated_at!"
         FROM items
         WHERE collection_id = ?
-        ORDER BY slug ASC, id ASC
+          AND (? IS NULL OR status = ?)
+          AND (? IS NULL OR slug > ?)
+        ORDER BY slug ASC
+        LIMIT ?
         "#,
-        collection_id
+        collection_id,
+        status,
+        status,
+        after_slug,
+        after_slug,
+        limit
     )
     .fetch_all(pool)
     .await?;
@@ -90,7 +117,26 @@ pub async fn list(pool: &SqlitePool, collection_id: &str) -> Result<Vec<Item>, D
 }
 
 pub async fn update(pool: &SqlitePool, item: Item) -> Result<Item, DbError> {
-    let mut item = persist(pool, item).await?;
+    let mut conn = begin_immediate(pool).await?;
+    let result = update_in(&mut conn, item).await;
+    if result.is_ok() {
+        commit(&mut conn).await?;
+    } else {
+        rollback(&mut conn).await;
+    }
+    result
+}
+
+async fn update_in(conn: &mut SqliteConnection, item: Item) -> Result<Item, DbError> {
+    let stored = get_on(conn, &item.id).await?.ok_or(DbError::NotFound)?;
+    let mut item = persist_on(
+        conn,
+        Item {
+            collection_id: stored.collection_id,
+            ..item
+        },
+    )
+    .await?;
     item.updated_at = now_ms();
     let data_json = serde_json::to_string(&item.data)?;
     let status = item.status.as_str();
@@ -109,9 +155,25 @@ pub async fn update(pool: &SqlitePool, item: Item) -> Result<Item, DbError> {
         item.updated_at,
         item.id
     )
-    .fetch_optional(pool)
+    .fetch_optional(&mut *conn)
     .await?;
     to_item(row.ok_or(DbError::NotFound)?)
+}
+
+async fn get_on(conn: &mut SqliteConnection, id: &str) -> Result<Option<Item>, DbError> {
+    let row = sqlx::query_as!(
+        ItemRow,
+        r#"
+        SELECT id AS "id!", collection_id AS "collection_id!", slug AS "slug!",
+               data_json AS "data_json!", status AS "status!", updated_at AS "updated_at!"
+        FROM items
+        WHERE id = ?
+        "#,
+        id
+    )
+    .fetch_optional(&mut *conn)
+    .await?;
+    row.map(to_item).transpose()
 }
 
 pub async fn delete(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
@@ -206,9 +268,38 @@ mod tests {
         assert_eq!(saved.status, ItemStatus::Published);
         assert_eq!(saved.data.get("title").unwrap(), "Hello world");
 
-        assert_eq!(list(&pool, &collection.id).await.unwrap().len(), 1);
+        assert_eq!(
+            list(&pool, &collection.id, None, None, 50)
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(
+            list(&pool, &collection.id, Some(ItemStatus::Published), None, 50)
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
         delete(&pool, &created.id).await.unwrap();
         assert!(get(&pool, &created.id).await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn item_update_keeps_stored_collection() {
+        let pool = test_pool().await;
+        let collection = seed_collection(&pool).await;
+        let created = create(&pool, sample_item(collection.id.clone(), "hello", "Hello"))
+            .await
+            .unwrap();
+        let mut spoofed = created.clone();
+        spoofed.collection_id = new_id();
+        spoofed.data.clear();
+        assert!(update(&pool, spoofed).await.is_err());
+        let got = get(&pool, &created.id).await.unwrap().unwrap();
+        assert_eq!(got.data.get("title").unwrap(), "Hello");
+        assert_eq!(got.collection_id, collection.id);
     }
 
     #[tokio::test]

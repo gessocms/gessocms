@@ -4,6 +4,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::HashSet;
 
+/// Nesting limit so stored JSON stays within serde_json's recursion cap (128).
+pub const MAX_TREE_DEPTH: usize = 32;
+/// Hard cap on nodes in one page tree.
+pub const MAX_TREE_NODES: usize = 2048;
+const MAX_TEXT_LEN: usize = 65_536;
+const MAX_STYLE_VALUE_LEN: usize = 256;
+const MAX_STYLE_KEY_LEN: usize = 64;
+
 /// A page in a site. Layout is a tree of [`Node`]s, stored as JSON.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Page {
@@ -26,6 +34,16 @@ impl Page {
         self.tree.validate()?;
         Ok(())
     }
+}
+
+/// Columns needed to list pages without loading `tree_json`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PageSummary {
+    pub id: String,
+    pub site_id: String,
+    pub slug: String,
+    pub title: String,
+    pub updated_at: i64,
 }
 
 /// One element in a page layout: section, heading, image, and so on.
@@ -53,10 +71,23 @@ pub struct Binding {
 impl Node {
     pub fn validate(&self) -> Result<(), ValidationError> {
         let mut seen = HashSet::new();
-        self.validate_unique(&mut seen)
+        let mut nodes = 0usize;
+        self.validate_unique(&mut seen, 0, &mut nodes)
     }
 
-    fn validate_unique<'a>(&'a self, seen: &mut HashSet<&'a str>) -> Result<(), ValidationError> {
+    fn validate_unique<'a>(
+        &'a self,
+        seen: &mut HashSet<&'a str>,
+        depth: usize,
+        nodes: &mut usize,
+    ) -> Result<(), ValidationError> {
+        if depth > MAX_TREE_DEPTH {
+            return Err(ValidationError::TreeTooDeep);
+        }
+        *nodes += 1;
+        if *nodes > MAX_TREE_NODES {
+            return Err(ValidationError::TreeTooLarge);
+        }
         validate_id(&self.id)?;
         if self.kind.trim().is_empty() {
             return Err(ValidationError::EmptyNodeKind);
@@ -64,8 +95,23 @@ impl Node {
         if !seen.insert(self.id.as_str()) {
             return Err(ValidationError::DuplicateNodeId(self.id.clone()));
         }
+        if let Some(text) = &self.text {
+            if text.len() > MAX_TEXT_LEN {
+                return Err(ValidationError::TooLong("text"));
+            }
+        }
+        for (key, value) in &self.style {
+            if key.len() > MAX_STYLE_KEY_LEN {
+                return Err(ValidationError::TooLong("style"));
+            }
+            if let Some(s) = value.as_str() {
+                if s.len() > MAX_STYLE_VALUE_LEN {
+                    return Err(ValidationError::TooLong("style"));
+                }
+            }
+        }
         for child in &self.children {
-            child.validate_unique(seen)?;
+            child.validate_unique(seen, depth + 1, nodes)?;
         }
         Ok(())
     }
@@ -197,5 +243,14 @@ mod tests {
             updated_at: 0,
         };
         page.validate().unwrap();
+    }
+
+    #[test]
+    fn tree_deeper_than_limit_is_rejected() {
+        let mut tree = node(&new_id(), "root", vec![]);
+        for _ in 0..=MAX_TREE_DEPTH {
+            tree = node(&new_id(), "section", vec![tree]);
+        }
+        assert!(matches!(tree.validate(), Err(ValidationError::TreeTooDeep)));
     }
 }

@@ -1,4 +1,4 @@
-use super::id::{require_nonempty, validate_id};
+use super::id::{require_nonempty, validate_domain, validate_id};
 use super::ValidationError;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -18,7 +18,7 @@ impl Site {
     pub fn validate(&self) -> Result<(), ValidationError> {
         validate_id(&self.id)?;
         require_nonempty(&self.name, "name")?;
-        require_nonempty(&self.domain, "domain")?;
+        validate_domain(&self.domain)?;
         Ok(())
     }
 }

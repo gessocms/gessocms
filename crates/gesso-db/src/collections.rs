@@ -1,8 +1,8 @@
 //! Collection and field aggregates.
 
-use crate::DbError;
-use gesso_core::content::{Collection, Field, FieldType};
-use sqlx::SqlitePool;
+use crate::{begin_immediate, commit, parse_object, rollback, DbError};
+use gesso_core::content::{validate_item_data, Collection, Field, FieldType};
+use sqlx::{SqliteConnection, SqlitePool};
 use std::str::FromStr;
 
 struct CollectionRow {
@@ -160,6 +160,14 @@ pub async fn get_field(pool: &SqlitePool, id: &str) -> Result<Option<Field>, DbE
 }
 
 pub async fn list_fields(pool: &SqlitePool, collection_id: &str) -> Result<Vec<Field>, DbError> {
+    let mut conn = pool.acquire().await?;
+    list_fields_on(&mut conn, collection_id).await
+}
+
+pub(crate) async fn list_fields_on(
+    conn: &mut SqliteConnection,
+    collection_id: &str,
+) -> Result<Vec<Field>, DbError> {
     let rows = sqlx::query_as!(
         FieldRow,
         r#"
@@ -171,13 +179,59 @@ pub async fn list_fields(pool: &SqlitePool, collection_id: &str) -> Result<Vec<F
         "#,
         collection_id
     )
-    .fetch_all(pool)
+    .fetch_all(&mut *conn)
     .await?;
     rows.into_iter().map(to_field).collect()
 }
 
+async fn item_count_on(conn: &mut SqliteConnection, collection_id: &str) -> Result<i64, DbError> {
+    let row = sqlx::query!(
+        r#"SELECT COUNT(*) AS "count!" FROM items WHERE collection_id = ?"#,
+        collection_id
+    )
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(row.count)
+}
+
 pub async fn update_field(pool: &SqlitePool, field: &Field) -> Result<Field, DbError> {
     field.validate()?;
+    let mut conn = begin_immediate(pool).await?;
+    let result = update_field_in(&mut conn, field).await;
+    if result.is_ok() {
+        commit(&mut conn).await?;
+    } else {
+        rollback(&mut conn).await;
+    }
+    result
+}
+
+async fn update_field_in(conn: &mut SqliteConnection, field: &Field) -> Result<Field, DbError> {
+    let stored = get_field_on(conn, &field.id)
+        .await?
+        .ok_or(DbError::NotFound)?;
+    let count = item_count_on(conn, &stored.collection_id).await?;
+    if (stored.field_type != field.field_type || stored.key != field.key) && count > 0 {
+        return Err(DbError::SchemaInUse);
+    }
+    if field.required && count > 0 {
+        let mut fields = list_fields_on(conn, &stored.collection_id).await?;
+        for f in &mut fields {
+            if f.id == field.id {
+                *f = field.clone();
+            }
+        }
+        let rows = sqlx::query!(
+            r#"SELECT data_json AS "data_json!" FROM items WHERE collection_id = ?"#,
+            stored.collection_id
+        )
+        .fetch_all(&mut *conn)
+        .await?;
+        for row in rows {
+            let data = parse_object(&row.data_json, "data_json")?;
+            validate_item_data(&data, &fields)?;
+        }
+    }
     let field_type = field.field_type.as_str();
     let required = i64::from(field.required);
     let row = sqlx::query_as!(
@@ -196,14 +250,65 @@ pub async fn update_field(pool: &SqlitePool, field: &Field) -> Result<Field, DbE
         field.position,
         field.id
     )
-    .fetch_optional(pool)
+    .fetch_optional(&mut *conn)
     .await?;
     to_field(row.ok_or(DbError::NotFound)?)
 }
 
+async fn get_field_on(conn: &mut SqliteConnection, id: &str) -> Result<Option<Field>, DbError> {
+    let row = sqlx::query_as!(
+        FieldRow,
+        r#"
+        SELECT id AS "id!", collection_id AS "collection_id!", name AS "name!", key AS "key!",
+               type AS "field_type!", required AS "required!", position AS "position!"
+        FROM fields
+        WHERE id = ?
+        "#,
+        id
+    )
+    .fetch_optional(&mut *conn)
+    .await?;
+    row.map(to_field).transpose()
+}
+
 pub async fn delete_field(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
+    let mut conn = begin_immediate(pool).await?;
+    let result = delete_field_in(&mut conn, id).await;
+    if result.is_ok() {
+        commit(&mut conn).await?;
+    } else {
+        rollback(&mut conn).await;
+    }
+    result
+}
+
+async fn delete_field_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbError> {
+    let stored = get_field_on(conn, id).await?.ok_or(DbError::NotFound)?;
+    let rows = sqlx::query!(
+        r#"
+        SELECT id AS "id!", data_json AS "data_json!"
+        FROM items
+        WHERE collection_id = ?
+        "#,
+        stored.collection_id
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    for row in rows {
+        let mut data = parse_object(&row.data_json, "data_json")?;
+        if data.remove(&stored.key).is_some() {
+            let data_json = serde_json::to_string(&data)?;
+            sqlx::query!(
+                r#"UPDATE items SET data_json = ? WHERE id = ?"#,
+                data_json,
+                row.id
+            )
+            .execute(&mut *conn)
+            .await?;
+        }
+    }
     let res = sqlx::query!("DELETE FROM fields WHERE id = ?", id)
-        .execute(pool)
+        .execute(&mut *conn)
         .await?;
     if res.rows_affected() == 0 {
         Err(DbError::NotFound)
@@ -306,5 +411,72 @@ mod tests {
         let mut c = sample_collection(site.id);
         c.slug = "Posts".into();
         assert!(create(&pool, c).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn field_type_change_rejected_when_items_exist() {
+        let pool = test_pool().await;
+        let site = seed_site(&pool).await;
+        let collection = create(&pool, sample_collection(site.id)).await.unwrap();
+        let mut field = create_field(&pool, sample_field(collection.id.clone(), "title", 0))
+            .await
+            .unwrap();
+        let mut data = Map::new();
+        data.insert("title".into(), serde_json::json!("Hi"));
+        crate::items::create(
+            &pool,
+            gesso_core::content::Item {
+                id: new_id(),
+                collection_id: collection.id,
+                slug: "hello".into(),
+                data,
+                status: gesso_core::content::ItemStatus::Draft,
+                updated_at: 0,
+            },
+        )
+        .await
+        .unwrap();
+        field.field_type = FieldType::Number;
+        assert!(matches!(
+            update_field(&pool, &field).await,
+            Err(DbError::SchemaInUse)
+        ));
+    }
+
+    #[tokio::test]
+    async fn delete_field_strips_item_data() {
+        let pool = test_pool().await;
+        let site = seed_site(&pool).await;
+        let collection = create(&pool, sample_collection(site.id)).await.unwrap();
+        let title = create_field(&pool, sample_field(collection.id.clone(), "title", 0))
+            .await
+            .unwrap();
+        let extra = create_field(&pool, sample_field(collection.id.clone(), "extra", 1))
+            .await
+            .unwrap();
+        let mut extra = extra;
+        extra.required = false;
+        update_field(&pool, &extra).await.unwrap();
+        let mut data = Map::new();
+        data.insert("title".into(), serde_json::json!("Hi"));
+        data.insert("extra".into(), serde_json::json!("x"));
+        let item = crate::items::create(
+            &pool,
+            gesso_core::content::Item {
+                id: new_id(),
+                collection_id: collection.id,
+                slug: "hello".into(),
+                data,
+                status: gesso_core::content::ItemStatus::Draft,
+                updated_at: 0,
+            },
+        )
+        .await
+        .unwrap();
+        delete_field(&pool, &extra.id).await.unwrap();
+        let got = crate::items::get(&pool, &item.id).await.unwrap().unwrap();
+        assert!(got.data.get("extra").is_none());
+        assert_eq!(got.data.get("title").unwrap(), "Hi");
+        let _ = title;
     }
 }

@@ -1,7 +1,7 @@
 //! Page aggregate. The layout tree is stored as JSON.
 
-use crate::{now_ms, parse_object, DbError};
-use gesso_core::content::Page;
+use crate::{clamp_limit, now_ms, parse_object, DbError};
+use gesso_core::content::{Page, PageSummary};
 use sqlx::SqlitePool;
 
 struct PageRow {
@@ -82,6 +82,33 @@ pub async fn list(pool: &SqlitePool, site_id: &str) -> Result<Vec<Page>, DbError
     .fetch_all(pool)
     .await?;
     rows.into_iter().map(to_page).collect()
+}
+
+pub async fn list_summaries(
+    pool: &SqlitePool,
+    site_id: &str,
+    limit: i64,
+    offset: i64,
+) -> Result<Vec<PageSummary>, DbError> {
+    let limit = clamp_limit(limit);
+    let offset = offset.max(0);
+    let rows = sqlx::query_as!(
+        PageSummary,
+        r#"
+        SELECT id AS "id!", site_id AS "site_id!", slug AS "slug!", title AS "title!",
+               updated_at AS "updated_at!"
+        FROM pages
+        WHERE site_id = ?
+        ORDER BY slug ASC, id ASC
+        LIMIT ? OFFSET ?
+        "#,
+        site_id,
+        limit,
+        offset
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows)
 }
 
 pub async fn update(pool: &SqlitePool, page: &Page) -> Result<Page, DbError> {
@@ -203,6 +230,10 @@ mod tests {
         assert!(saved.updated_at >= created.updated_at);
 
         assert_eq!(list(&pool, &site.id).await.unwrap().len(), 1);
+        assert_eq!(
+            list_summaries(&pool, &site.id, 50, 0).await.unwrap().len(),
+            1
+        );
         delete(&pool, &created.id).await.unwrap();
         assert!(get(&pool, &created.id).await.unwrap().is_none());
     }

@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n        SELECT id AS \"id!\", collection_id AS \"collection_id!\", slug AS \"slug!\",\n               data_json AS \"data_json!\", status AS \"status!\", updated_at AS \"updated_at!\"\n        FROM items\n        WHERE collection_id = ?\n        ORDER BY slug ASC, id ASC\n        ",
+  "query": "\n        SELECT id AS \"id!\", collection_id AS \"collection_id!\", slug AS \"slug!\",\n               data_json AS \"data_json!\", status AS \"status!\", updated_at AS \"updated_at!\"\n        FROM items\n        WHERE collection_id = ?\n          AND (? IS NULL OR status = ?)\n          AND (? IS NULL OR slug > ?)\n        ORDER BY slug ASC\n        LIMIT ?\n        ",
   "describe": {
     "columns": [
       {
@@ -35,7 +35,7 @@
       }
     ],
     "parameters": {
-      "Right": 1
+      "Right": 6
     },
     "nullable": [
       true,
@@ -46,5 +46,5 @@
       false
     ]
   },
-  "hash": "79a3b7de5f166b9337de96e247ed6f0d418666889af85f031402665d623bf1be"
+  "hash": "a18d4336e621e0ca88984819887279a5c990266f8a4c339ab17dd3360ab1f3f2"
 }

@@ -29,6 +29,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 thiserror = "2"
 tower = { version = "0.5", features = ["util"] }
+getrandom = "0.2"
 
 [profile.release]
 lto = "thin"

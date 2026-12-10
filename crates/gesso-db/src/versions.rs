@@ -1,7 +1,7 @@
-//! Version snapshots of pages and items.
+//! Version snapshots of pages and items. Snapshots are immutable.
 
-use crate::{now_ms, DbError};
-use gesso_core::content::{TargetKind, Version};
+use crate::{clamp_limit, now_ms, DbError};
+use gesso_core::content::{TargetKind, Version, VersionSummary};
 use sqlx::SqlitePool;
 use std::str::FromStr;
 
@@ -15,6 +15,15 @@ struct VersionRow {
     created_at: i64,
 }
 
+struct VersionSummaryRow {
+    id: String,
+    site_id: String,
+    target_kind: String,
+    target_id: String,
+    author_id: Option<String>,
+    created_at: i64,
+}
+
 fn to_version(row: VersionRow) -> Result<Version, DbError> {
     Ok(Version {
         id: row.id,
@@ -22,6 +31,17 @@ fn to_version(row: VersionRow) -> Result<Version, DbError> {
         target_kind: TargetKind::from_str(&row.target_kind)?,
         target_id: row.target_id,
         snapshot: serde_json::from_str(&row.snapshot_json)?,
+        author_id: row.author_id,
+        created_at: row.created_at,
+    })
+}
+
+fn to_summary(row: VersionSummaryRow) -> Result<VersionSummary, DbError> {
+    Ok(VersionSummary {
+        id: row.id,
+        site_id: row.site_id,
+        target_kind: TargetKind::from_str(&row.target_kind)?,
+        target_id: row.target_id,
         author_id: row.author_id,
         created_at: row.created_at,
     })
@@ -74,51 +94,27 @@ pub async fn list(
     pool: &SqlitePool,
     target_kind: TargetKind,
     target_id: &str,
-) -> Result<Vec<Version>, DbError> {
+    limit: i64,
+) -> Result<Vec<VersionSummary>, DbError> {
     let kind = target_kind.as_str();
+    let limit = clamp_limit(limit);
     let rows = sqlx::query_as!(
-        VersionRow,
+        VersionSummaryRow,
         r#"
         SELECT id AS "id!", site_id AS "site_id!", target_kind AS "target_kind!",
-               target_id AS "target_id!", snapshot_json AS "snapshot_json!",
-               author_id, created_at AS "created_at!"
+               target_id AS "target_id!", author_id, created_at AS "created_at!"
         FROM versions
         WHERE target_kind = ? AND target_id = ?
         ORDER BY created_at DESC, id DESC
+        LIMIT ?
         "#,
         kind,
-        target_id
+        target_id,
+        limit
     )
     .fetch_all(pool)
     .await?;
-    rows.into_iter().map(to_version).collect()
-}
-
-pub async fn update(pool: &SqlitePool, version: &Version) -> Result<Version, DbError> {
-    version.validate()?;
-    let snapshot_json = serde_json::to_string(&version.snapshot)?;
-    let target_kind = version.target_kind.as_str();
-    let author_id = version.author_id.as_deref();
-    let row = sqlx::query_as!(
-        VersionRow,
-        r#"
-        UPDATE versions
-        SET site_id = ?, target_kind = ?, target_id = ?, snapshot_json = ?, author_id = ?
-        WHERE id = ?
-        RETURNING id AS "id!", site_id AS "site_id!", target_kind AS "target_kind!",
-                  target_id AS "target_id!", snapshot_json AS "snapshot_json!",
-                  author_id, created_at AS "created_at!"
-        "#,
-        version.site_id,
-        target_kind,
-        version.target_id,
-        snapshot_json,
-        author_id,
-        version.id
-    )
-    .fetch_optional(pool)
-    .await?;
-    to_version(row.ok_or(DbError::NotFound)?)
+    rows.into_iter().map(to_summary).collect()
 }
 
 pub async fn delete(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
@@ -142,7 +138,7 @@ mod tests {
     use serde_json::Map;
 
     #[tokio::test]
-    async fn version_crud() {
+    async fn version_create_get_list_delete() {
         let pool = test_pool().await;
         let site = sites::create(
             &pool,
@@ -189,16 +185,11 @@ mod tests {
         assert_eq!(got.target_kind, TargetKind::Page);
         assert_eq!(got.snapshot, serde_json::to_value(&page.tree).unwrap());
 
-        let mut updated = got.clone();
-        updated.snapshot = serde_json::json!({"kind": "root"});
-        let saved = update(&pool, &updated).await.unwrap();
-        assert_eq!(saved.snapshot["kind"], "root");
+        let listed = list(&pool, TargetKind::Page, &page.id, 50).await.unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].id, created.id);
 
-        assert_eq!(
-            list(&pool, TargetKind::Page, &page.id).await.unwrap().len(),
-            1
-        );
-        delete(&pool, &created.id).await.unwrap();
+        pages::delete(&pool, &page.id).await.unwrap();
         assert!(get(&pool, &created.id).await.unwrap().is_none());
     }
 }

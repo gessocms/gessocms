@@ -502,6 +502,7 @@ dependencies = [
 name = "gesso-core"
 version = "0.0.1"
 dependencies = [
+ "getrandom",
  "serde",
  "serde_json",
  "thiserror",

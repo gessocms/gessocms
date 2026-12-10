@@ -157,4 +157,12 @@ mod tests {
         site.name = "  ".into();
         assert!(create(&pool, site).await.is_err());
     }
+
+    #[tokio::test]
+    async fn site_rejects_bad_domain() {
+        let pool = test_pool().await;
+        let mut site = sample();
+        site.domain = "http://acme.test".into();
+        assert!(create(&pool, site).await.is_err());
+    }
 }

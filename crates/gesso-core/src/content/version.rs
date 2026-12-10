@@ -26,6 +26,17 @@ impl Version {
     }
 }
 
+/// History row without the snapshot payload.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VersionSummary {
+    pub id: String,
+    pub site_id: String,
+    pub target_kind: TargetKind,
+    pub target_id: String,
+    pub author_id: Option<String>,
+    pub created_at: i64,
+}
+
 /// A patch on a page or item. Inverse is applied on undo. Format lands in a later issue.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Change {
