@@ -1,15 +1,15 @@
 //! Adapter so the editor can load imported (and other) stored pages.
 //!
-//! The editor's `GET /api/editor/pages` client expects `{id, name}` summaries
+//! The editor's `GET /api/editor/pages` client expects `{ pages: [{id, name}], next? }`
 //! and a page whose `root` uses `props` (not the stored `text` field). Style
 //! keys are filtered to the Design tab allowlist so `isNode` accepts the tree.
 
 use crate::http::wire::Res;
 use crate::http::{ApiError, AppState};
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::Json;
-use gesso_core::content::{validate_id, Node, Page};
-use serde::Serialize;
+use gesso_core::content::{validate_id, validate_slug, Node, Page};
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 
@@ -54,10 +54,27 @@ const EDITOR_STYLE: &[&str] = &[
     "width",
 ];
 
+const LIST_DEFAULT: i64 = 200;
+const LIST_MAX: i64 = 200;
+
 #[derive(Serialize)]
 pub struct Summary {
     pub id: String,
     pub name: String,
+}
+
+#[derive(Serialize)]
+pub struct PageList {
+    pub pages: Vec<Summary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct ListQuery {
+    pub site_id: Option<String>,
+    pub after: Option<String>,
+    pub limit: Option<i64>,
 }
 
 #[derive(Serialize)]
@@ -77,19 +94,41 @@ pub struct EditorNode {
     pub children: Vec<EditorNode>,
 }
 
-pub async fn list_pages(State(state): State<AppState>) -> Res<Json<Vec<Summary>>> {
-    let sites = gesso_db::sites::list(&state.pool).await?;
-    let mut out = Vec::new();
-    for site in sites {
-        let pages = gesso_db::pages::list_summaries(&state.pool, &site.id, None, 200).await?;
-        for page in pages {
-            out.push(Summary {
-                id: page.id,
-                name: page.title,
-            });
-        }
+pub async fn list_pages(
+    State(state): State<AppState>,
+    Query(q): Query<ListQuery>,
+) -> Res<Json<PageList>> {
+    if let Some(id) = &q.site_id {
+        validate_id(id).map_err(|_| ApiError::bad_request("invalid id"))?;
     }
-    Ok(Json(out))
+    if let Some(after) = &q.after {
+        validate_slug(after, true).map_err(|_| ApiError::bad_request("invalid slug"))?;
+    }
+    let limit = match q.limit {
+        Some(n) if n > 0 => n.min(LIST_MAX),
+        _ => LIST_DEFAULT,
+    };
+    let rows = gesso_db::pages::list_all_summaries(
+        &state.pool,
+        q.site_id.as_deref(),
+        q.after.as_deref(),
+        limit + 1,
+    )
+    .await?;
+    let next = if rows.len() as i64 > limit {
+        rows.get(limit as usize - 1).map(|p| p.slug.clone())
+    } else {
+        None
+    };
+    let pages = rows
+        .into_iter()
+        .take(limit as usize)
+        .map(|p| Summary {
+            id: p.id,
+            name: p.title,
+        })
+        .collect();
+    Ok(Json(PageList { pages, next }))
 }
 
 pub async fn get_page(

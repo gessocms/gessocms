@@ -8,9 +8,9 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
-import { surfaceOf, test } from '@e2e-dev/web';
+import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { engine } from '../support/engine.ts';
+import { ensureOwner } from '../support/owner.ts';
 
 /** A valid, wide-enough RGB PNG so the server generates resized variants. */
 function pngFile(width: number, height: number): string {
@@ -46,26 +46,7 @@ function pngFile(width: number, height: number): string {
 }
 
 test('upload an image in the media picker and see it listed', async ({ app, screen, browser }) => {
-  // First run: no users yet, so the page offers to create the owner.
-  await app.open('/editor/');
-  const live = surfaceOf(engine);
-  if (!live) throw new Error('no live browser surface');
-  const cdp = await live.context().newCDPSession(live.page());
-  await cdp.send('WebAuthn.enable');
-  await cdp.send('WebAuthn.addVirtualAuthenticator', {
-    options: {
-      protocol: 'ctap2',
-      transport: 'internal',
-      hasResidentKey: true,
-      hasUserVerification: true,
-      isUserVerified: true,
-      automaticPresenceSimulation: true,
-    },
-  });
-
-  await expect(screen.getByRole('heading', 'Create the owner account')).toBeVisible();
-  await screen.getByLabel('Your name').fill('Media Tester');
-  await screen.getByRole('button', 'Create passkey').tap();
+  await ensureOwner(app, screen, 'Media Tester');
 
   // Signed in: open the picker (loads assets/media.js on demand).
   await screen.getByRole('button', 'Media').tap();

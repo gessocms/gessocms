@@ -3,18 +3,17 @@
 use super::apply::{self, ImportError};
 use super::editor_pages;
 use crate::auth::AuthUser;
-use crate::http::rate_limit::{bucket_key, client_ip};
-use crate::http::{ApiError, AppState};
+use crate::http::{ApiError, AppState, ClientIp};
+use axum::body::Bytes;
 use axum::extract::multipart::{Multipart, MultipartError, MultipartRejection};
-use axum::extract::{ConnectInfo, DefaultBodyLimit, FromRequestParts, State};
+use axum::extract::{DefaultBodyLimit, State};
 use axum::http::header::{self, HeaderMap};
-use axum::http::request::Parts;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
-use std::convert::Infallible;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use serde_json::json;
+use std::time::Duration;
 
 const BODY_OVERHEAD: usize = 64 * 1024;
 pub(super) const MAX_ZIP_BYTES: usize = 20 * 1024 * 1024;
@@ -25,26 +24,6 @@ pub fn router(_state: &AppState) -> Router<AppState> {
         .route("/import", post(import).layer(DefaultBodyLimit::max(cap)))
         .route("/pages", get(editor_pages::list_pages))
         .route("/pages/{id}", get(editor_pages::get_page))
-}
-
-struct ClientIp(IpAddr);
-
-impl FromRequestParts<AppState> for ClientIp {
-    type Rejection = Infallible;
-
-    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Infallible> {
-        let peer = parts
-            .extensions
-            .get::<ConnectInfo<SocketAddr>>()
-            .map_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED), |c| {
-                c.0.ip().to_canonical()
-            });
-        Ok(ClientIp(bucket_key(client_ip(
-            peer,
-            &parts.headers,
-            state.trusted_proxy,
-        ))))
-    }
 }
 
 async fn import(
@@ -61,8 +40,15 @@ async fn import(
     if declared.is_some_and(|n| n > MAX_ZIP_BYTES.saturating_add(BODY_OVERHEAD)) {
         return Err(ApiError::payload_too_large());
     }
+    let _slot = tokio::time::timeout(
+        Duration::from_secs(1),
+        state.import_slots.clone().acquire_owned(),
+    )
+    .await
+    .map_err(|_| ApiError::busy())?
+    .map_err(|_| ApiError::internal())?;
     let mut mp = multipart.map_err(|_| ApiError::bad_request("expected a multipart upload"))?;
-    let mut zip: Option<Vec<u8>> = None;
+    let mut zip: Option<Bytes> = None;
     let mut site_id: Option<String> = None;
     let mut fields = 0;
     while let Some(field) = mp.next_field().await.map_err(multipart_err)? {
@@ -79,7 +65,7 @@ async fn import(
                 if bytes.len() > MAX_ZIP_BYTES {
                     return Err(ApiError::payload_too_large());
                 }
-                zip = Some(bytes.to_vec());
+                zip = Some(bytes);
             }
             Some("site_id") => {
                 let text = field.text().await.map_err(multipart_err)?;
@@ -95,8 +81,13 @@ async fn import(
     if zip.len() < 4 || &zip[..2] != b"PK" {
         return Err(ApiError::bad_request("expected a zip archive"));
     }
-    match apply::run(&state, &zip, site_id.as_deref(), &user.user_id, ip).await {
+    match apply::run(&state, zip, site_id.as_deref(), &user.user_id, ip).await {
         Ok(report) => Ok((StatusCode::OK, Json(report)).into_response()),
+        Err(ImportError::Duplicate(message)) => Ok((
+            StatusCode::CONFLICT,
+            Json(json!({ "error": "conflict", "message": message })),
+        )
+            .into_response()),
         Err(ImportError::Zip(
             super::zip::ZipError::TooLarge
             | super::zip::ZipError::Bomb

@@ -8,6 +8,7 @@ import { crc32 } from 'node:zlib';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
+import { ensureOwner } from '../support/owner.ts';
 
 const HTML = `<!DOCTYPE html>
 <html>
@@ -83,25 +84,9 @@ test('import a fixture export and open the imported page in the editor', async (
   screen,
   browser,
 }) => {
-  await app.open('/editor/');
+  await ensureOwner(app, screen, 'Import Tester');
   const live = surfaceOf(engine);
   if (!live) throw new Error('no live browser surface');
-  const cdp = await live.context().newCDPSession(live.page());
-  await cdp.send('WebAuthn.enable');
-  await cdp.send('WebAuthn.addVirtualAuthenticator', {
-    options: {
-      protocol: 'ctap2',
-      transport: 'internal',
-      hasResidentKey: true,
-      hasUserVerification: true,
-      isUserVerified: true,
-      automaticPresenceSimulation: true,
-    },
-  });
-
-  await expect(screen.getByRole('heading', 'Create the owner account')).toBeVisible();
-  await screen.getByLabel('Your name').fill('Import Tester');
-  await screen.getByRole('button', 'Create passkey').tap();
 
   const zip = zipStore([{ name: 'index.html', data: Buffer.from(HTML, 'utf8') }]);
   const b64 = zip.toString('base64');

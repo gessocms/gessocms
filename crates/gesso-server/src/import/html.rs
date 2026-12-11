@@ -1,10 +1,12 @@
 //! HTML tokenizer and mapping onto Gesso node kinds.
 
-use super::css::{self, Rule};
-use super::report::Warning;
-use gesso_core::content::{new_id, Node};
+use super::css::{self, RuleIndex};
+use super::report::{Warning, Warnings};
+use gesso_core::content::{new_id, Node, MAX_TREE_DEPTH, MAX_TREE_NODES};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
+
+const MAX_PARSE_NODES: usize = MAX_TREE_NODES * 2;
 
 const INLINE: &[&str] = &[
     "a", "abbr", "b", "br", "cite", "code", "em", "i", "kbd", "mark", "q", "s", "samp", "small",
@@ -38,9 +40,15 @@ pub struct MappedPage {
     pub extras: BTreeMap<String, Map<String, Value>>,
 }
 
+struct ParseLimits {
+    depth: usize,
+    nodes: usize,
+}
+
 pub fn parse_document(html: &str) -> Element {
     let mut i = 0;
-    let children = parse_fragment(html.as_bytes(), html, &mut i, None);
+    let mut lim = ParseLimits { depth: 0, nodes: 0 };
+    let children = parse_fragment(html.as_bytes(), html, &mut i, None, &mut lim);
     Element {
         tag: "#root".into(),
         attrs: BTreeMap::new(),
@@ -48,21 +56,32 @@ pub fn parse_document(html: &str) -> Element {
     }
 }
 
+#[cfg(test)]
 pub fn map_page(
     html_path: &str,
     html: &str,
-    sheets: &[Rule],
+    sheets: &RuleIndex,
     media: &BTreeMap<String, String>,
-    warnings: &mut Vec<Warning>,
+    warnings: &mut Warnings,
 ) -> MappedPage {
-    let root = parse_document(html);
-    let title = find_title(&root).unwrap_or_else(|| title_from_path(html_path));
-    let body = find_tag(&root, "body").unwrap_or(&root);
+    map_parsed(html_path, &parse_document(html), sheets, media, warnings)
+}
+
+pub fn map_parsed(
+    html_path: &str,
+    root: &Element,
+    sheets: &RuleIndex,
+    media: &BTreeMap<String, String>,
+    warnings: &mut Warnings,
+) -> MappedPage {
+    let title = find_title(root).unwrap_or_else(|| title_from_path(html_path));
+    let body = find_tag(root, "body").unwrap_or(root);
     let mut extras = BTreeMap::new();
     let mut mapped = Vec::new();
     for child in &body.children {
         if let Child::Element(el) = child {
-            if let Some(node) = map_element(el, html_path, sheets, media, warnings, &mut extras) {
+            if let Some(node) = map_element(el, html_path, sheets, media, warnings, &mut extras, 0)
+            {
                 mapped.push(node);
             }
         }
@@ -86,24 +105,21 @@ pub fn map_page(
     }
 }
 
-pub fn local_assets(html_path: &str, html: &str) -> Vec<String> {
-    let root = parse_document(html);
+pub fn local_assets_from(root: &Element, html_path: &str) -> Vec<String> {
     let mut out = Vec::new();
-    walk_imgs(&root, html_path, &mut out);
+    walk_imgs(root, html_path, &mut out);
     out
 }
 
-pub fn stylesheet_hrefs(html: &str) -> Vec<String> {
-    let root = parse_document(html);
+pub fn stylesheet_hrefs_from(root: &Element) -> Vec<String> {
     let mut out = Vec::new();
-    walk_links(&root, &mut out);
+    walk_links(root, &mut out);
     out
 }
 
-pub fn inline_stylesheets(html: &str) -> Vec<String> {
-    let root = parse_document(html);
+pub fn inline_stylesheets_from(root: &Element) -> Vec<String> {
     let mut out = Vec::new();
-    walk_style_tags(&root, &mut out);
+    walk_style_tags(root, &mut out);
     out
 }
 
@@ -152,11 +168,16 @@ fn walk_style_tags(el: &Element, out: &mut Vec<String>) {
 fn map_element(
     el: &Element,
     html_path: &str,
-    sheets: &[Rule],
+    sheets: &RuleIndex,
     media: &BTreeMap<String, String>,
-    warnings: &mut Vec<Warning>,
+    warnings: &mut Warnings,
     extras: &mut BTreeMap<String, Map<String, Value>>,
+    depth: usize,
 ) -> Option<Node> {
+    if depth > MAX_TREE_DEPTH {
+        warnings.push(Warning::element(html_path, "tree too deep"));
+        return None;
+    }
     let tag = el.tag.as_str();
     if SKIP.contains(&tag) {
         warnings.push(Warning::element(html_path, tag));
@@ -167,13 +188,11 @@ fn map_element(
     }
     let class = el.attrs.get("class").cloned().unwrap_or_default();
     let id_attr = el.attrs.get("id").cloned().unwrap_or_default();
-    let mut inline_warnings = Vec::new();
     let inline = el
         .attrs
         .get("style")
-        .map(|s| css::parse_decls(s, html_path, &mut inline_warnings))
+        .map(|s| css::parse_decls(s, html_path, warnings))
         .unwrap_or_default();
-    warnings.extend(inline_warnings);
     let style_map = css::computed(tag, &class, &id_attr, &inline, sheets);
     let style = style_to_json(&style_map);
 
@@ -209,9 +228,15 @@ fn map_element(
                     if !["br", "span", "strong", "em", "b", "i"].contains(&child_el.tag.as_str()) {
                         warnings.push(Warning::element(html_path, &child_el.tag));
                     }
-                } else if let Some(n) =
-                    map_element(child_el, html_path, sheets, media, warnings, extras)
-                {
+                } else if let Some(n) = map_element(
+                    child_el,
+                    html_path,
+                    sheets,
+                    media,
+                    warnings,
+                    extras,
+                    depth + 1,
+                ) {
                     flush_text(&mut text_buf, &mut children);
                     children.push(n);
                 }
@@ -238,10 +263,7 @@ fn map_element(
                 if let Some(safe) = safe_href(href) {
                     extra.insert("href".into(), json!(safe));
                 } else if is_remote(href) {
-                    warnings.push(Warning::remote(
-                        html_path,
-                        super::egress::remote_skip_detail(href),
-                    ));
+                    warnings.push(Warning::remote(html_path, format!("{href} (not fetched)")));
                     extra.insert("href".into(), json!("#"));
                 } else {
                     extra.insert("href".into(), json!("#"));
@@ -282,7 +304,7 @@ fn map_image(
     html_path: &str,
     style: Map<String, Value>,
     media: &BTreeMap<String, String>,
-    warnings: &mut Vec<Warning>,
+    warnings: &mut Warnings,
     extras: &mut BTreeMap<String, Map<String, Value>>,
 ) -> Option<Node> {
     let src = el.attrs.get("src").cloned().unwrap_or_default();
@@ -291,10 +313,7 @@ fn map_image(
     let mut extra = Map::new();
     extra.insert("alt".into(), json!(alt));
     let text = if is_remote(&src) {
-        warnings.push(Warning::remote(
-            html_path,
-            super::egress::remote_skip_detail(&src),
-        ));
+        warnings.push(Warning::remote(html_path, format!("{src} (not fetched)")));
         None
     } else if let Some(local) = resolve_local(html_path, &src) {
         match media.get(&local) {
@@ -527,9 +546,19 @@ pub fn safe_href(raw: &str) -> Option<String> {
     None
 }
 
-fn parse_fragment(bytes: &[u8], src: &str, i: &mut usize, until: Option<&str>) -> Vec<Child> {
+fn parse_fragment(
+    bytes: &[u8],
+    src: &str,
+    i: &mut usize,
+    until: Option<&str>,
+    lim: &mut ParseLimits,
+) -> Vec<Child> {
     let mut out = Vec::new();
     while *i < bytes.len() {
+        if lim.nodes >= MAX_PARSE_NODES {
+            *i = bytes.len();
+            return out;
+        }
         if bytes[*i] == b'<' {
             if *i + 1 < bytes.len() && bytes[*i + 1] == b'/' {
                 let (name, next) = read_end_tag(bytes, *i);
@@ -547,7 +576,7 @@ fn parse_fragment(bytes: &[u8], src: &str, i: &mut usize, until: Option<&str>) -
                 skip_until(bytes, i, b">");
                 continue;
             }
-            if let Some((el, next)) = read_start(bytes, src, *i) {
+            if let Some((el, next)) = read_start(bytes, src, *i, lim) {
                 *i = next;
                 out.push(Child::Element(el));
                 continue;
@@ -569,7 +598,12 @@ fn parse_fragment(bytes: &[u8], src: &str, i: &mut usize, until: Option<&str>) -
     out
 }
 
-fn read_start(bytes: &[u8], src: &str, mut i: usize) -> Option<(Element, usize)> {
+fn read_start(
+    bytes: &[u8],
+    src: &str,
+    mut i: usize,
+    lim: &mut ParseLimits,
+) -> Option<(Element, usize)> {
     if i >= bytes.len() || bytes[i] != b'<' {
         return None;
     }
@@ -596,6 +630,7 @@ fn read_start(bytes: &[u8], src: &str, mut i: usize) -> Option<(Element, usize)>
         }
         if bytes[i] == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'>' {
             i += 2;
+            lim.nodes = lim.nodes.saturating_add(1);
             return Some((
                 Element {
                     tag,
@@ -609,6 +644,7 @@ fn read_start(bytes: &[u8], src: &str, mut i: usize) -> Option<(Element, usize)>
         i = next;
         attrs.insert(key, val);
     }
+    lim.nodes = lim.nodes.saturating_add(1);
     let children = if VOID.contains(&tag.as_str()) {
         vec![]
     } else if tag == "script" || tag == "style" || tag == "noscript" {
@@ -619,8 +655,14 @@ fn read_start(bytes: &[u8], src: &str, mut i: usize) -> Option<(Element, usize)>
         } else {
             vec![Child::Text(text)]
         }
+    } else if lim.depth >= MAX_TREE_DEPTH || lim.nodes >= MAX_PARSE_NODES {
+        // Flatten overflow as siblings in the caller; do not nest further.
+        vec![]
     } else {
-        parse_fragment(bytes, src, &mut i, Some(&tag))
+        lim.depth += 1;
+        let kids = parse_fragment(bytes, src, &mut i, Some(&tag), lim);
+        lim.depth -= 1;
+        kids
     };
     Some((
         Element {
@@ -689,16 +731,18 @@ fn read_attr(bytes: &[u8], src: &str, mut i: usize) -> Option<(String, String, u
 
 fn raw_until(bytes: &[u8], src: &str, i: usize, tag: &str) -> (String, usize) {
     let close = format!("</{tag}");
-    let rest = src.get(i..).unwrap_or("");
-    let lower = rest.to_ascii_lowercase();
-    if let Some(pos) = lower.find(&close) {
-        let text = rest[..pos].to_owned();
-        let mut j = i + pos + close.len();
-        skip_until(bytes, &mut j, b">");
-        (text, j)
-    } else {
-        (rest.to_owned(), bytes.len())
+    let close_b = close.as_bytes();
+    let mut j = i;
+    while j + close_b.len() <= bytes.len() {
+        if starts_with_ci(&bytes[j..], close_b) {
+            let text = src.get(i..j).unwrap_or("").to_owned();
+            j += close_b.len();
+            skip_until(bytes, &mut j, b">");
+            return (text, j);
+        }
+        j += 1;
     }
+    (src.get(i..).unwrap_or("").to_owned(), bytes.len())
 }
 
 fn skip_until(bytes: &[u8], i: &mut usize, needle: &[u8]) {
@@ -765,14 +809,62 @@ mod tests {
             <p>Hello</p>
             <iframe src="https://example.com"></iframe>
             </body></html>"#;
-        let mut w = Vec::new();
-        let page = map_page("index.html", html, &[], &BTreeMap::new(), &mut w);
+        let mut w = Warnings::default();
+        let page = map_page(
+            "index.html",
+            html,
+            &RuleIndex::default(),
+            &BTreeMap::new(),
+            &mut w,
+        );
         assert_eq!(page.title, "Home");
         fn find_kind(n: &Node, kind: &str) -> bool {
             n.kind == kind || n.children.iter().any(|c| find_kind(c, kind))
         }
         assert!(find_kind(&page.tree, "heading"));
         assert!(w.iter().any(|x| x.detail == "iframe"));
+    }
+
+    fn tree_depth(el: &Element) -> usize {
+        1 + el
+            .children
+            .iter()
+            .filter_map(|c| match c {
+                Child::Element(e) => Some(tree_depth(e)),
+                Child::Text(_) => None,
+            })
+            .max()
+            .unwrap_or(0)
+    }
+
+    fn count_elements(el: &Element) -> usize {
+        1 + el
+            .children
+            .iter()
+            .map(|c| match c {
+                Child::Element(e) => count_elements(e),
+                Child::Text(_) => 0,
+            })
+            .sum::<usize>()
+    }
+
+    #[test]
+    fn deeply_nested_html_does_not_overflow() {
+        let html = "<div>".repeat(200_000);
+        let root = parse_document(&html);
+        assert!(tree_depth(&root) <= MAX_TREE_DEPTH + 2);
+        assert!(count_elements(&root) <= MAX_PARSE_NODES + 2);
+    }
+
+    #[test]
+    fn raw_until_is_linear_in_script_tags() {
+        let mut html = String::new();
+        for _ in 0..2_000 {
+            html.push_str("<script></script>");
+        }
+        html.push_str("<p>ok</p>");
+        let root = parse_document(&html);
+        assert!(count_elements(&root) < 3_000);
     }
 
     #[test]

@@ -11,6 +11,7 @@ mod trace;
 pub(crate) mod wire;
 
 pub use error::{ApiError, ErrorBody};
+pub(crate) use rate_limit::ClientIp;
 pub use rate_limit::RateLimiter;
 
 use crate::config::Config;
@@ -22,6 +23,7 @@ use axum::routing::get;
 use axum::Router;
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::sync::Semaphore;
 use tower_http::timeout::TimeoutLayer;
 
 /// Process-wide state. Feature modules add fields here as they land.
@@ -32,6 +34,8 @@ pub struct AppState {
     pub trusted_proxy: Option<std::net::IpAddr>,
     pub auth: Arc<crate::auth::Auth>,
     pub media: Arc<crate::media::Media>,
+    /// At most one zip import at a time so unzip/parse cannot pile up.
+    pub import_slots: Arc<Semaphore>,
 }
 
 impl AppState {
@@ -45,6 +49,7 @@ impl AppState {
             trusted_proxy: config.trusted_proxy,
             auth: Arc::new(crate::auth::Auth::new(config)),
             media: Arc::new(crate::media::Media::new(config)),
+            import_slots: Arc::new(Semaphore::new(1)),
         }
     }
 }

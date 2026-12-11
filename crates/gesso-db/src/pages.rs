@@ -127,6 +127,37 @@ pub async fn list_summaries(
     Ok(rows)
 }
 
+/// All pages across sites in one query. Optional `site_id` / `after_slug` filter.
+pub async fn list_all_summaries(
+    pool: &SqlitePool,
+    site_id: Option<&str>,
+    after_slug: Option<&str>,
+    limit: i64,
+) -> Result<Vec<PageSummary>, DbError> {
+    // Allow 201 so callers can fetch `limit + 1` (max 200) to detect a next page.
+    let limit = if limit <= 0 { 50 } else { limit.min(201) };
+    let rows = sqlx::query_as!(
+        PageSummary,
+        r#"
+        SELECT id AS "id!", site_id AS "site_id!", slug AS "slug!", title AS "title!",
+               updated_at AS "updated_at!"
+        FROM pages
+        WHERE (? IS NULL OR site_id = ?)
+          AND (? IS NULL OR slug > ?)
+        ORDER BY slug ASC, id ASC
+        LIMIT ?
+        "#,
+        site_id,
+        site_id,
+        after_slug,
+        after_slug,
+        limit
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows)
+}
+
 pub async fn update(pool: &SqlitePool, page: &Page) -> Result<Page, DbError> {
     page.validate()?;
     let updated_at = now_ms();
@@ -253,6 +284,13 @@ mod tests {
         assert_eq!(list(&pool, &site.id).await.unwrap().len(), 1);
         assert_eq!(
             list_summaries(&pool, &site.id, None, 50)
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(
+            list_all_summaries(&pool, None, None, 50)
                 .await
                 .unwrap()
                 .len(),

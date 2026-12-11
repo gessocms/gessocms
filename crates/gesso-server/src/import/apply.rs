@@ -1,23 +1,32 @@
 //! Map an opened archive onto pages, media and collections, then write once.
 
 use super::collections::{self, MappedCollection};
-use super::css::{self, Rule};
-use super::html::{self, MappedPage};
-use super::report::{ImportedCollection, ImportedMedia, ImportedPage, Report, Warning};
+use super::css::{self, RuleIndex, MAX_RULES};
+use super::html::{self, Element, MappedPage};
+use super::report::{ImportedCollection, ImportedMedia, ImportedPage, Report, Warning, Warnings};
 use super::zip::{self, Archive, Limits, ZipError};
 use crate::http::{ApiError, AppState};
+use axum::body::Bytes;
 use gesso_core::content::{new_id, validate_id, validate_slug, Page, Site, MAX_NAME_LEN};
-use serde_json::{Map, Value};
-use std::collections::{BTreeMap, HashSet};
+use gesso_db::collections::MAX_PER_SITE;
+use serde_json::{json, Map, Value};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::net::IpAddr;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ImportError {
     Zip(ZipError),
     Empty,
     Conflict,
+    Duplicate(String),
     Invalid,
     NotFound,
+}
+
+impl From<collections::CollectionError> for ImportError {
+    fn from(e: collections::CollectionError) -> Self {
+        ImportError::Duplicate(e.message())
+    }
 }
 
 impl From<ImportError> for ApiError {
@@ -29,20 +38,34 @@ impl From<ImportError> for ApiError {
             ImportError::Zip(_) => ApiError::bad_request("invalid zip archive"),
             ImportError::Empty => ApiError::unprocessable("no html pages in the archive"),
             ImportError::Conflict => ApiError::conflict("slug already exists"),
+            ImportError::Duplicate(_) => ApiError::conflict("duplicate slug"),
             ImportError::Invalid => ApiError::unprocessable("import could not be applied"),
             ImportError::NotFound => ApiError::not_found(),
         }
     }
 }
 
+struct Prepared {
+    archive: Archive,
+    html: Vec<(String, Element)>,
+    css_files: HashMap<String, RuleIndex>,
+}
+
 pub async fn run(
     state: &AppState,
-    zip_bytes: &[u8],
+    zip_bytes: Bytes,
     site_id: Option<&str>,
     user_id: &str,
-    _ip: IpAddr,
+    ip: IpAddr,
 ) -> Result<Report, ImportError> {
-    let archive = zip::open(zip_bytes, Limits::default()).map_err(ImportError::Zip)?;
+    let prepared = tokio::task::spawn_blocking(move || prepare(zip_bytes))
+        .await
+        .map_err(|_| ImportError::Invalid)??;
+    apply_prepared(state, prepared, site_id, user_id, ip).await
+}
+
+fn prepare(zip_bytes: Bytes) -> Result<Prepared, ImportError> {
+    let archive = zip::open(&zip_bytes, Limits::default()).map_err(ImportError::Zip)?;
     let html_paths: Vec<String> = archive
         .paths()
         .filter(|p| p.ends_with(".html") || p.ends_with(".htm"))
@@ -51,22 +74,101 @@ pub async fn run(
     if html_paths.is_empty() {
         return Err(ImportError::Empty);
     }
+    let mut html = Vec::new();
+    for path in html_paths {
+        let Some(bytes) = archive.get(&path) else {
+            continue;
+        };
+        let Ok(text) = std::str::from_utf8(bytes) else {
+            continue;
+        };
+        html.push((path, html::parse_document(text)));
+    }
+    if html.is_empty() {
+        return Err(ImportError::Empty);
+    }
+    Ok(Prepared {
+        archive,
+        html,
+        css_files: HashMap::new(),
+    })
+}
 
-    let site_id = resolve_site(&state.pool, site_id).await?;
-    let mut warnings = Vec::new();
-    let sheets = load_sheets(&archive, &html_paths, &mut warnings);
-    let media_map = ingest_images(state, &archive, &html_paths, user_id, &mut warnings).await;
+async fn apply_prepared(
+    state: &AppState,
+    mut prepared: Prepared,
+    site_id: Option<&str>,
+    user_id: &str,
+    ip: IpAddr,
+) -> Result<Report, ImportError> {
+    let mut warnings = Warnings::default();
+    let (site_id, create_site) = resolve_site_plan(&state.pool, site_id).await?;
+
+    let mut budget = MAX_RULES;
+    let mut css_files: HashMap<String, RuleIndex> = HashMap::new();
+    for (path, bytes) in prepared.archive.iter() {
+        if !path.ends_with(".css") {
+            continue;
+        }
+        let Ok(text) = std::str::from_utf8(bytes) else {
+            warnings.push(Warning::css(path, "not utf-8"));
+            continue;
+        };
+        css_files.insert(
+            path.to_owned(),
+            css::parse_sheet(text, path, &mut warnings, &mut budget),
+        );
+    }
+    prepared.css_files = css_files;
+
+    let planned_page_slugs: HashSet<String> =
+        prepared.html.iter().map(|(p, _)| page_slug(p)).collect();
+    let mut collections = collections::from_archive(&prepared.archive, &site_id, &mut warnings)?;
+    if !create_site {
+        let mut conn = state
+            .pool
+            .acquire()
+            .await
+            .map_err(|_| ImportError::Invalid)?;
+        let page_slugs = gesso_db::pages::slugs_in(&mut conn, &site_id)
+            .await
+            .map_err(|_| ImportError::Invalid)?;
+        let collection_slugs = gesso_db::collections::slugs_in(&mut conn, &site_id)
+            .await
+            .map_err(|_| ImportError::Invalid)?;
+        if planned_page_slugs
+            .iter()
+            .any(|s| page_slugs.iter().any(|e| e == s))
+            || collections
+                .iter()
+                .any(|c| collection_slugs.iter().any(|e| e == &c.collection.slug))
+        {
+            return Err(ImportError::Conflict);
+        }
+    }
+
+    let media_map = ingest_images(state, &prepared, user_id, ip, &mut warnings).await;
     let mut pages = Vec::new();
     let mut slugs = HashSet::new();
-    for path in &html_paths {
-        let Some(bytes) = archive.get(path) else {
-            continue;
-        };
-        let Ok(html) = std::str::from_utf8(bytes) else {
-            warnings.push(Warning::asset(path, "not utf-8"));
-            continue;
-        };
-        let mapped = html::map_page(path, html, &sheets, &media_map.urls, &mut warnings);
+    for (path, root) in &prepared.html {
+        let mut page_budget = MAX_RULES;
+        let mut sheets = RuleIndex::default();
+        for href in html::stylesheet_hrefs_from(root) {
+            if html::is_remote(&href) {
+                warnings.push(Warning::remote(path, format!("{href} (not fetched)")));
+                continue;
+            }
+            if let Some(local) = html::resolve_local(path, &href) {
+                if let Some(idx) = prepared.css_files.get(&local) {
+                    sheets.extend_from(idx, &mut page_budget);
+                }
+            }
+        }
+        for sheet in html::inline_stylesheets_from(root) {
+            let idx = css::parse_sheet(&sheet, path, &mut warnings, &mut page_budget);
+            sheets.extend_from(&idx, &mut page_budget);
+        }
+        let mapped = html::map_parsed(path, root, &sheets, &media_map.urls, &mut warnings);
         let MappedPage {
             title,
             tree,
@@ -97,12 +199,29 @@ pub async fn run(
         pages.push(page);
     }
     if pages.is_empty() {
+        cleanup_media(state, &media_map.created).await;
         return Err(ImportError::Empty);
     }
-    let collections = collections::from_archive(&archive, &site_id, &mut warnings);
-    persist(&state.pool, &site_id, &pages, &collections).await?;
-    Ok(Report {
-        site_id,
+    match persist(
+        &state.pool,
+        &site_id,
+        create_site,
+        &pages,
+        &mut collections,
+        &mut warnings,
+    )
+    .await
+    {
+        Ok(()) => {}
+        Err(e) => {
+            cleanup_media(state, &media_map.created).await;
+            return Err(e);
+        }
+    }
+
+    let warnings = warnings.finish();
+    let report = Report {
+        site_id: site_id.clone(),
         pages: pages
             .iter()
             .map(|p| ImportedPage {
@@ -122,135 +241,117 @@ pub async fn run(
             .collect(),
         media: media_map.imported,
         warnings,
+    };
+    audit_import(state, user_id, ip, &report).await;
+    Ok(report)
+}
+
+async fn audit_import(state: &AppState, user_id: &str, ip: IpAddr, report: &Report) {
+    let detail = json!({
+        "pages": report.pages.len(),
+        "collections": report.collections.len(),
+        "media": report.media.len(),
+        "warnings": report.warnings.len(),
     })
+    .to_string();
+    if let Err(e) = gesso_db::audit::record(
+        &state.pool,
+        "site.import",
+        Some(user_id),
+        Some(&report.site_id),
+        Some(&ip.to_string()),
+        Some(&detail),
+    )
+    .await
+    {
+        tracing::error!(error = %e, "audit write failed");
+    }
 }
 
 struct MediaMap {
     urls: BTreeMap<String, String>,
     imported: Vec<ImportedMedia>,
+    created: Vec<String>,
 }
 
 async fn ingest_images(
     state: &AppState,
-    archive: &Archive,
-    html_paths: &[String],
+    prepared: &Prepared,
     user_id: &str,
-    warnings: &mut Vec<Warning>,
+    ip: IpAddr,
+    warnings: &mut Warnings,
 ) -> MediaMap {
     let mut needed = HashSet::new();
-    for path in html_paths {
-        let Some(bytes) = archive.get(path) else {
-            continue;
-        };
-        let Ok(html) = std::str::from_utf8(bytes) else {
-            continue;
-        };
-        for asset in html::local_assets(path, html) {
+    for (path, root) in &prepared.html {
+        for asset in html::local_assets_from(root, path) {
             needed.insert(asset);
         }
     }
     let mut urls = BTreeMap::new();
     let mut imported = Vec::new();
+    let mut created = Vec::new();
     for path in needed {
-        let Some(bytes) = archive.get(&path) else {
+        let Some(bytes) = prepared.archive.get(&path) else {
             warnings.push(Warning::asset(&path, "missing file"));
             continue;
         };
-        match crate::media::ingest_bytes(state, bytes, &path, "", user_id).await {
-            Ok(row) => {
+        match crate::media::ingest_bytes(state, bytes, &path, "", user_id, ip).await {
+            Ok((row, is_new)) => {
                 let src = media_src(&row.id, &row.ext);
                 urls.insert(path.clone(), src.clone());
                 imported.push(ImportedMedia {
-                    id: row.id,
+                    id: row.id.clone(),
                     name: row.original_name,
                     src,
                 });
+                if is_new {
+                    created.push(row.id);
+                }
             }
             Err(_) => warnings.push(Warning::asset(&path, "rejected by media pipeline")),
         }
     }
-    MediaMap { urls, imported }
+    MediaMap {
+        urls,
+        imported,
+        created,
+    }
+}
+
+async fn cleanup_media(state: &AppState, created: &[String]) {
+    for id in created {
+        if let Err(_e) = crate::media::delete_ingested(state, id).await {
+            tracing::error!(id, "import media cleanup failed");
+        }
+    }
 }
 
 fn media_src(id: &str, ext: &str) -> String {
     format!("/media/{id}.{ext}")
 }
 
-fn load_sheets(archive: &Archive, html_paths: &[String], warnings: &mut Vec<Warning>) -> Vec<Rule> {
-    let mut rules = Vec::new();
-    for (path, bytes) in archive.iter() {
-        if !path.ends_with(".css") {
-            continue;
-        }
-        let Ok(text) = std::str::from_utf8(bytes) else {
-            warnings.push(Warning::css(path, "not utf-8"));
-            continue;
-        };
-        rules.extend(css::parse_sheet(text, path, warnings));
-    }
-    for path in html_paths {
-        let Some(bytes) = archive.get(path) else {
-            continue;
-        };
-        let Ok(html) = std::str::from_utf8(bytes) else {
-            continue;
-        };
-        for href in html::stylesheet_hrefs(html) {
-            if html::is_remote(&href) {
-                warnings.push(Warning::remote(
-                    path,
-                    super::egress::remote_skip_detail(&href),
-                ));
-                continue;
-            }
-            if let Some(local) = html::resolve_local(path, &href) {
-                if let Some(bytes) = archive.get(&local) {
-                    if let Ok(text) = std::str::from_utf8(bytes) {
-                        rules.extend(css::parse_sheet(text, &local, warnings));
-                    }
-                }
-            }
-        }
-        for sheet in html::inline_stylesheets(html) {
-            rules.extend(css::parse_sheet(&sheet, path, warnings));
-        }
-    }
-    rules
-}
-
-async fn resolve_site(
+async fn resolve_site_plan(
     pool: &sqlx::SqlitePool,
     site_id: Option<&str>,
-) -> Result<String, ImportError> {
+) -> Result<(String, bool), ImportError> {
     if let Some(id) = site_id {
         validate_id(id).map_err(|_| ImportError::Invalid)?;
         match gesso_db::sites::get(pool, id)
             .await
             .map_err(|_| ImportError::Invalid)?
         {
-            Some(_) => Ok(id.to_owned()),
+            Some(_) => Ok((id.to_owned(), false)),
             None => Err(ImportError::NotFound),
         }
     } else {
-        let listed = gesso_db::sites::list(pool)
+        let mut conn = pool.acquire().await.map_err(|_| ImportError::Invalid)?;
+        if let Some(id) = gesso_db::sites::first_id_in(&mut conn)
             .await
-            .map_err(|_| ImportError::Invalid)?;
-        if let Some(site) = listed.into_iter().next() {
-            Ok(site.id)
+            .map_err(|_| ImportError::Invalid)?
+        {
+            Ok((id, false))
         } else {
-            let site = gesso_db::sites::create(
-                pool,
-                Site {
-                    id: new_id(),
-                    name: "Site".into(),
-                    domain: "localhost".into(),
-                    settings: Map::new(),
-                    created_at: 0,
-                },
-            )
-            .await
-            .map_err(|_| ImportError::Invalid)?;
-            Ok(site.id)
+            Ok((new_id(), true))
         }
     }
 }
@@ -258,12 +359,34 @@ async fn resolve_site(
 async fn persist(
     pool: &sqlx::SqlitePool,
     site_id: &str,
+    create_site: bool,
     pages: &[Page],
-    collections: &[MappedCollection],
+    collections: &mut Vec<MappedCollection>,
+    warnings: &mut Warnings,
 ) -> Result<(), ImportError> {
     let mut tx = gesso_db::begin_immediate(pool)
         .await
         .map_err(|_| ImportError::Invalid)?;
+    if create_site {
+        gesso_db::sites::create_in(
+            &mut tx,
+            Site {
+                id: site_id.to_owned(),
+                name: "Site".into(),
+                domain: "localhost".into(),
+                settings: Map::new(),
+                created_at: 0,
+            },
+        )
+        .await
+        .map_err(|_| ImportError::Invalid)?;
+    } else if gesso_db::sites::get_in(&mut tx, site_id)
+        .await
+        .map_err(|_| ImportError::Invalid)?
+        .is_none()
+    {
+        return Err(ImportError::NotFound);
+    }
     let page_slugs = gesso_db::pages::slugs_in(&mut tx, site_id)
         .await
         .map_err(|_| ImportError::Invalid)?;
@@ -279,7 +402,21 @@ async fn persist(
     {
         return Err(ImportError::Conflict);
     }
-    for mapped in collections {
+    let existing = gesso_db::collections::count_in(&mut tx, site_id)
+        .await
+        .map_err(|_| ImportError::Invalid)?;
+    let room = (MAX_PER_SITE - existing).max(0) as usize;
+    if collections.len() > room {
+        warnings.push(Warning::collection(
+            "",
+            format!(
+                "skipped {} collections over the per-site cap",
+                collections.len() - room
+            ),
+        ));
+        collections.truncate(room);
+    }
+    for mapped in collections.iter() {
         gesso_db::collections::create_in(&mut tx, mapped.collection.clone())
             .await
             .map_err(map_db)?;

@@ -2,7 +2,7 @@
 
 use crate::{now_ms, parse_object, DbError};
 use gesso_core::content::Site;
-use sqlx::SqlitePool;
+use sqlx::{SqliteConnection, SqlitePool};
 
 struct SiteRow {
     id: String,
@@ -22,7 +22,12 @@ fn to_site(row: SiteRow) -> Result<Site, DbError> {
     })
 }
 
-pub async fn create(pool: &SqlitePool, mut site: Site) -> Result<Site, DbError> {
+pub async fn create(pool: &SqlitePool, site: Site) -> Result<Site, DbError> {
+    let mut conn = pool.acquire().await?;
+    create_in(&mut conn, site).await
+}
+
+pub async fn create_in(conn: &mut SqliteConnection, mut site: Site) -> Result<Site, DbError> {
     site.validate()?;
     if site.created_at == 0 {
         site.created_at = now_ms();
@@ -39,12 +44,26 @@ pub async fn create(pool: &SqlitePool, mut site: Site) -> Result<Site, DbError> 
         settings_json,
         site.created_at
     )
-    .execute(pool)
+    .execute(&mut *conn)
     .await?;
     Ok(site)
 }
 
+pub async fn first_id_in(conn: &mut SqliteConnection) -> Result<Option<String>, DbError> {
+    let id = sqlx::query_scalar!(
+        r#"SELECT id AS "id!" FROM sites ORDER BY created_at ASC, id ASC LIMIT 1"#
+    )
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(id)
+}
+
 pub async fn get(pool: &SqlitePool, id: &str) -> Result<Option<Site>, DbError> {
+    let mut conn = pool.acquire().await?;
+    get_in(&mut conn, id).await
+}
+
+pub async fn get_in(conn: &mut SqliteConnection, id: &str) -> Result<Option<Site>, DbError> {
     let row = sqlx::query_as!(
         SiteRow,
         r#"
@@ -55,7 +74,7 @@ pub async fn get(pool: &SqlitePool, id: &str) -> Result<Option<Site>, DbError> {
         "#,
         id
     )
-    .fetch_optional(pool)
+    .fetch_optional(&mut *conn)
     .await?;
     row.map(to_site).transpose()
 }

@@ -25,6 +25,10 @@ function isPageSummaryList(v: unknown): v is PageSummary[] {
   return Array.isArray(v) && v.every((x) => isRecord(x) && typeof x.id === 'string' && typeof x.name === 'string');
 }
 
+function isPageListBody(v: unknown): v is { pages: PageSummary[] } {
+  return isRecord(v) && isPageSummaryList(v.pages);
+}
+
 export function createMockClient(): ApiClient {
   return {
     async listPages() {
@@ -60,7 +64,7 @@ export function createHttpClient(base = '/api/editor'): ApiClient {
   }
 
   return {
-    listPages: () => req('/pages', isPageSummaryList),
+    listPages: () => req('/pages', isPageListBody).then((r) => r.pages),
     getPage: (id) => req(`/pages/${encodeURIComponent(id)}`, isPage),
     savePatch: (id, patch) =>
       reqVoid(`/pages/${encodeURIComponent(id)}/patch`, { method: 'POST', body: JSON.stringify(patch) }),

@@ -2,6 +2,8 @@
 
 use serde::Serialize;
 
+pub const MAX_WARNINGS: usize = 200;
+
 /// Outcome of a successful import. Failures use [`crate::http::ApiError`].
 #[derive(Debug, Clone, Serialize)]
 pub struct Report {
@@ -91,5 +93,35 @@ impl Warning {
             kind: WarningKind::Collection,
             detail: detail.into(),
         }
+    }
+}
+
+/// Bounded warning list. Extra items become a trailing `"and N more"` entry.
+#[derive(Debug, Default)]
+pub struct Warnings {
+    items: Vec<Warning>,
+    extra: usize,
+}
+
+impl Warnings {
+    pub fn push(&mut self, w: Warning) {
+        if self.items.len() < MAX_WARNINGS {
+            self.items.push(w);
+        } else {
+            self.extra += 1;
+        }
+    }
+
+    #[cfg(test)]
+    pub fn iter(&self) -> impl Iterator<Item = &Warning> {
+        self.items.iter()
+    }
+
+    pub fn finish(self) -> Vec<Warning> {
+        let mut items = self.items;
+        if self.extra > 0 {
+            items.push(Warning::css("", format!("and {} more", self.extra)));
+        }
+        items
     }
 }

@@ -8,7 +8,6 @@ mod apply;
 mod collections;
 mod css;
 mod editor_pages;
-mod egress;
 mod handlers;
 mod html;
 mod report;

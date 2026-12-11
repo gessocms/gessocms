@@ -4,10 +4,13 @@ use super::zip::pack;
 use crate::config::test_config;
 use crate::http::AppState;
 use axum::body::Body;
+use axum::extract::ConnectInfo;
 use axum::http::{header, Method, Request, StatusCode};
 use axum::Router;
-use gesso_core::content::{new_id, Node, Page, Site};
+use gesso_core::content::{new_id, Collection, Node, Page, Site};
 use serde_json::{json, Map, Value};
+use std::net::SocketAddr;
+use std::path::Path;
 use tower::ServiceExt;
 
 const CSRF: &str = "abababababababababababababababababababababababababababababababab";
@@ -47,6 +50,7 @@ async fn env() -> Env {
     let dir = tempfile::tempdir().unwrap();
     let mut cfg = test_config();
     cfg.data_dir = dir.path().to_path_buf();
+    cfg.ensure_data_dirs().unwrap();
     let pool = crate::http::test_pool().await;
     let owner = crate::auth::test_session(&pool, "olive", "owner").await;
     let editor = crate::auth::test_session(&pool, "ed", "editor").await;
@@ -229,7 +233,15 @@ async fn valid_export_imports_pages_media_and_csv() {
     )
     .await;
     assert_eq!(listed.status, StatusCode::OK);
-    assert_eq!(listed.body.as_array().unwrap().len(), 1);
+    assert_eq!(listed.body["pages"].as_array().unwrap().len(), 1);
+    assert!(listed.body.get("next").is_none() || listed.body["next"].is_null());
+
+    let audits: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM audit_log WHERE event = 'site.import'")
+            .fetch_one(&env.pool)
+            .await
+            .unwrap();
+    assert_eq!(audits, 1);
 
     let got = send(
         &env.app,
@@ -331,8 +343,19 @@ async fn conflict_leaves_nothing_written() {
         .fetch_one(&env.pool)
         .await
         .unwrap();
+    let after_media: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM media")
+        .fetch_one(&env.pool)
+        .await
+        .unwrap();
+    let after_sites: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sites")
+        .fetch_one(&env.pool)
+        .await
+        .unwrap();
     assert_eq!(after_pages, before_pages);
     assert_eq!(after_col, before_col);
+    assert_eq!(after_media, 0);
+    assert_eq!(after_sites, 1);
+    assert_eq!(media_file_count(env._dir.path()), 0);
 }
 
 #[tokio::test]
@@ -356,6 +379,159 @@ async fn empty_html_archive_is_422() {
     let zip = pack(&[("readme.txt", b"hello")]);
     let res = send(&env.app, import_req(Some(&env.owner), &zip, None)).await;
     assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+fn media_file_count(dir: &Path) -> usize {
+    fn walk(p: &Path) -> usize {
+        let Ok(rd) = std::fs::read_dir(p) else {
+            return 0;
+        };
+        rd.filter_map(|e| e.ok())
+            .map(|e| {
+                let path = e.path();
+                if path.is_dir() {
+                    walk(&path)
+                } else {
+                    1
+                }
+            })
+            .sum()
+    }
+    walk(&dir.join("media"))
+}
+
+#[tokio::test]
+async fn inline_styles_stay_on_their_page() {
+    let env = env().await;
+    let a = r#"<html><head><title>A</title><style>h1{color:#111111}</style></head><body><h1>Alpha</h1></body></html>"#;
+    let b = r#"<html><head><title>B</title><style>h1{color:#eeeeee}</style></head><body><h1>Beta</h1></body></html>"#;
+    let zip = pack(&[("a.html", a.as_bytes()), ("b.html", b.as_bytes())]);
+    let res = send(&env.app, import_req(Some(&env.owner), &zip, None)).await;
+    assert_eq!(res.status, StatusCode::OK, "{:?}", res.body);
+    let mut colors = Vec::new();
+    for page in res.body["pages"].as_array().unwrap() {
+        let id = page["id"].as_str().unwrap();
+        let got = send(
+            &env.app,
+            Request::get(format!("/api/editor/pages/{id}"))
+                .header(header::COOKIE, env.owner.as_str())
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        let heading = find_kind(&got.body["root"], "heading").expect("heading");
+        colors.push((
+            heading["props"]["text"].as_str().unwrap().to_owned(),
+            heading["style"]["color"].as_str().unwrap().to_owned(),
+        ));
+    }
+    colors.sort();
+    assert_eq!(
+        colors,
+        vec![
+            ("Alpha".into(), "#111111".into()),
+            ("Beta".into(), "#eeeeee".into()),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn duplicate_item_slug_is_409_with_file_and_row() {
+    let env = env().await;
+    let zip = pack(&[
+        ("index.html", SAMPLE_HTML.as_bytes()),
+        ("posts.csv", b"title\nHello\nHello\n"),
+    ]);
+    let res = send(&env.app, import_req(Some(&env.owner), &zip, None)).await;
+    assert_eq!(res.status, StatusCode::CONFLICT, "{:?}", res.body);
+    let msg = res.body["message"].as_str().unwrap_or("");
+    assert!(msg.contains("posts.csv"), "{msg}");
+    assert!(msg.contains("row 3"), "{msg}");
+    let pages: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM pages")
+        .fetch_one(&env.pool)
+        .await
+        .unwrap();
+    assert_eq!(pages, 0);
+}
+
+#[tokio::test]
+async fn collection_cap_skips_overflow() {
+    let env = env().await;
+    let site = seed_site(&env.pool).await;
+    for i in 0..gesso_db::collections::MAX_PER_SITE {
+        gesso_db::collections::create(
+            &env.pool,
+            Collection {
+                id: new_id(),
+                site_id: site.id.clone(),
+                name: format!("C{i}"),
+                slug: format!("c{i}"),
+            },
+        )
+        .await
+        .unwrap();
+    }
+    let res = send(
+        &env.app,
+        import_req(Some(&env.owner), &sample_zip(), Some(&site.id)),
+    )
+    .await;
+    assert_eq!(res.status, StatusCode::OK, "{:?}", res.body);
+    assert_eq!(res.body["collections"].as_array().unwrap().len(), 0);
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM collections")
+        .fetch_one(&env.pool)
+        .await
+        .unwrap();
+    assert_eq!(n, gesso_db::collections::MAX_PER_SITE);
+}
+
+#[tokio::test]
+async fn pages_list_is_one_query_with_next() {
+    let env = env().await;
+    let site = seed_site(&env.pool).await;
+    for slug in ["about", "blog", "care"] {
+        gesso_db::pages::create(&env.pool, empty_page(site.id.clone(), slug))
+            .await
+            .unwrap();
+    }
+    let listed = send(
+        &env.app,
+        Request::get("/api/editor/pages?limit=2")
+            .header(header::COOKIE, env.owner.as_str())
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(listed.status, StatusCode::OK, "{:?}", listed.body);
+    assert_eq!(listed.body["pages"].as_array().unwrap().len(), 2);
+    let next = listed.body["next"].as_str().expect("next cursor");
+    let page2 = send(
+        &env.app,
+        Request::get(format!("/api/editor/pages?limit=2&after={next}"))
+            .header(header::COOKIE, env.owner.as_str())
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(page2.status, StatusCode::OK, "{:?}", page2.body);
+    assert_eq!(page2.body["pages"].as_array().unwrap().len(), 1);
+    assert!(page2.body.get("next").is_none() || page2.body["next"].is_null());
+}
+
+#[tokio::test]
+async fn import_records_client_ip_in_audit() {
+    let env = env().await;
+    let mut req = import_req(Some(&env.owner), &sample_zip(), None);
+    req.extensions_mut()
+        .insert(ConnectInfo(SocketAddr::from(([203, 0, 113, 9], 1))));
+    let res = send(&env.app, req).await;
+    assert_eq!(res.status, StatusCode::OK, "{:?}", res.body);
+    let ip: Option<String> =
+        sqlx::query_scalar("SELECT ip FROM audit_log WHERE event = 'site.import' LIMIT 1")
+            .fetch_one(&env.pool)
+            .await
+            .unwrap();
+    assert_eq!(ip.as_deref(), Some("203.0.113.9"));
 }
 
 #[test]

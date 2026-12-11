@@ -6,14 +6,12 @@ use super::store::{self, FileName};
 use super::svg;
 use super::{MediaError, BODY_OVERHEAD, MAX_ALT_CHARS, MAX_NAME_CHARS};
 use crate::auth::AuthUser;
-use crate::http::rate_limit::{bucket_key, client_ip};
-use crate::http::{ApiError, AppState};
+use crate::http::{ApiError, AppState, ClientIp};
 use axum::body::Body;
 use axum::extract::multipart::{Multipart, MultipartError, MultipartRejection};
 use axum::extract::rejection::QueryRejection;
-use axum::extract::{ConnectInfo, DefaultBodyLimit, FromRequestParts, Path, Query, State};
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::header::{self, HeaderMap, HeaderName, HeaderValue};
-use axum::http::request::Parts;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get};
@@ -21,8 +19,7 @@ use axum::{Extension, Json, Router};
 use gesso_db::media::{Cursor, Media as Row, NewMedia, Variant};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::convert::Infallible;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::net::IpAddr;
 use tokio_util::io::ReaderStream;
 
 /// Mounted under `/api/editor` (session + role guard + CSRF apply).
@@ -469,13 +466,15 @@ async fn upload(
 
 /// Validate, re-encode and store image bytes using the same pipeline as
 /// an HTTP upload. Used by the site importer for local assets in a zip.
+/// The `bool` is whether this call inserted a new row (false = same-hash reuse).
 pub(crate) async fn ingest_bytes(
     state: &AppState,
     bytes: &[u8],
     name: &str,
     alt: &str,
     user_id: &str,
-) -> Result<Row, ApiError> {
+    ip: IpAddr,
+) -> Result<(Row, bool), ApiError> {
     let media = &state.media;
     if bytes.is_empty() {
         return Err(MediaError::Invalid("the file is empty").into());
@@ -486,7 +485,7 @@ pub(crate) async fn ingest_bytes(
     let kind = sniff(bytes).ok_or(MediaError::Unsupported)?;
     let hash = hex(&Sha256::digest(bytes));
     if let Some(existing) = gesso_db::media::get(&state.pool, &hash).await? {
-        return Ok(existing);
+        return Ok((existing, false));
     }
     let slot = tokio::time::timeout(super::UPLOAD_WAIT, media.uploads.clone().acquire_owned())
         .await
@@ -540,38 +539,35 @@ pub(crate) async fn ingest_bytes(
         name: clean_name(name),
         alt: clean_alt(alt)?,
     };
-    let (row, _) = commit_upload(
+    let (row, created) = commit_upload(
         state.clone(),
         up,
         stored,
         user_id.to_owned(),
         kind,
-        IpAddr::V4(Ipv4Addr::UNSPECIFIED),
+        ip,
         "import".into(),
     )
     .await?;
-    Ok(row)
+    Ok((row, created))
 }
 
-/// The caller's address as the rate limiter sees it (for the audit log).
-struct ClientIp(IpAddr);
-
-impl FromRequestParts<AppState> for ClientIp {
-    type Rejection = Infallible;
-
-    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Infallible> {
-        let peer = parts
-            .extensions
-            .get::<ConnectInfo<SocketAddr>>()
-            .map_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED), |c| {
-                c.0.ip().to_canonical()
-            });
-        Ok(ClientIp(bucket_key(client_ip(
-            peer,
-            &parts.headers,
-            state.trusted_proxy,
-        ))))
+/// Delete a media row and its files under the hash lock. Used to roll back
+/// images created by a failed import; a reused same-hash row is never passed in.
+pub(crate) async fn delete_ingested(state: &AppState, id: &str) -> Result<(), ApiError> {
+    let _lock = state.media.locks.lock(id).await;
+    let row = gesso_db::media::delete(&state.pool, id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    if let Some(kind) = Kind::from_ext(&row.ext) {
+        let widths: Vec<u32> = row
+            .variants
+            .iter()
+            .filter_map(|v| u32::try_from(v.width).ok())
+            .collect();
+        store::remove_all(&state.media.dir, &row.id, kind, &widths).await;
     }
+    Ok(())
 }
 
 async fn audit(

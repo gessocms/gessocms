@@ -1,8 +1,12 @@
 //! Parse CSS from the export and keep only allowlisted, sanitized properties.
 
-use super::report::Warning;
+use super::report::{Warning, Warnings};
 use gesso_core::css::{normalize_prop, sanitize_css};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
+
+pub const MAX_RULES: usize = 10_000;
+pub const MAX_SELECTORS_PER_RULE: usize = 16;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Selector {
@@ -18,16 +22,71 @@ pub struct Rule {
     pub tag: String,
     pub class: String,
     pub id: String,
-    pub decls: BTreeMap<String, String>,
+    pub decls: Arc<BTreeMap<String, String>>,
+}
+
+/// Rules indexed by tag / class / id so matching is not O(elements × rules).
+#[derive(Debug, Clone, Default)]
+pub struct RuleIndex {
+    by_tag: HashMap<String, Vec<usize>>,
+    by_class: HashMap<String, Vec<usize>>,
+    by_id: HashMap<String, Vec<usize>>,
+    rules: Vec<Rule>,
+}
+
+impl RuleIndex {
+    pub fn push(&mut self, rule: Rule) {
+        let i = self.rules.len();
+        match rule.selector {
+            Selector::Tag | Selector::TagClass => {
+                self.by_tag.entry(rule.tag.clone()).or_default().push(i);
+            }
+            Selector::Class => {
+                self.by_class.entry(rule.class.clone()).or_default().push(i);
+            }
+            Selector::Id => {
+                self.by_id.entry(rule.id.clone()).or_default().push(i);
+            }
+        }
+        self.rules.push(rule);
+    }
+
+    #[cfg(test)]
+    pub fn len(&self) -> usize {
+        self.rules.len()
+    }
+
+    pub fn extend_from(&mut self, other: &Self, budget: &mut usize) {
+        for rule in &other.rules {
+            if *budget == 0 {
+                break;
+            }
+            *budget = budget.saturating_sub(1);
+            self.push(rule.clone());
+        }
+    }
 }
 
 /// Parse a stylesheet. `@` rules are skipped and reported. Unknown properties
 /// and unsafe values are dropped (fail closed).
-pub fn parse_sheet(css: &str, path: &str, warnings: &mut Vec<Warning>) -> Vec<Rule> {
-    let mut rules = Vec::new();
+pub fn parse_sheet(
+    css: &str,
+    path: &str,
+    warnings: &mut Warnings,
+    budget: &mut usize,
+) -> RuleIndex {
+    let mut idx = RuleIndex::default();
+    if *budget == 0 {
+        warnings.push(Warning::css(path, "rule cap reached"));
+        return idx;
+    }
     let mut i = 0;
     let b = css.as_bytes();
     while i < b.len() {
+        if *budget == 0 {
+            warnings.push(Warning::css(path, "rule cap reached"));
+            break;
+        }
         skip_ws_and_comments(b, &mut i);
         if i >= b.len() {
             break;
@@ -67,16 +126,27 @@ pub fn parse_sheet(css: &str, path: &str, warnings: &mut Vec<Warning>) -> Vec<Ru
         }
         let body_end = i.saturating_sub(1);
         let body = css.get(body_start..body_end).unwrap_or("");
-        let decls = parse_decls(body, path, warnings);
-        for sel in split_selectors(selector) {
+        let decls = Arc::new(parse_decls(body, path, warnings));
+        for (nsel, sel) in split_selectors(selector).into_iter().enumerate() {
+            if nsel >= MAX_SELECTORS_PER_RULE {
+                warnings.push(Warning::css(path, "too many selectors"));
+                break;
+            }
             match parse_selector(sel) {
-                Some(rule_sel) => rules.push(Rule {
-                    selector: rule_sel.0,
-                    tag: rule_sel.1,
-                    class: rule_sel.2,
-                    id: rule_sel.3,
-                    decls: decls.clone(),
-                }),
+                Some(rule_sel) => {
+                    if *budget == 0 {
+                        warnings.push(Warning::css(path, "rule cap reached"));
+                        break;
+                    }
+                    *budget = budget.saturating_sub(1);
+                    idx.push(Rule {
+                        selector: rule_sel.0,
+                        tag: rule_sel.1,
+                        class: rule_sel.2,
+                        id: rule_sel.3,
+                        decls: Arc::clone(&decls),
+                    });
+                }
                 None => {
                     if !sel.trim().is_empty() {
                         warnings.push(Warning::css(
@@ -88,15 +158,11 @@ pub fn parse_sheet(css: &str, path: &str, warnings: &mut Vec<Warning>) -> Vec<Ru
             }
         }
     }
-    rules
+    idx
 }
 
 /// Inline `style=""` attribute.
-pub fn parse_decls(
-    body: &str,
-    path: &str,
-    warnings: &mut Vec<Warning>,
-) -> BTreeMap<String, String> {
+pub fn parse_decls(body: &str, path: &str, warnings: &mut Warnings) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
     for part in body.split(';') {
         let part = part.trim();
@@ -130,16 +196,39 @@ pub fn computed(
     class_attr: &str,
     id_attr: &str,
     inline: &BTreeMap<String, String>,
-    rules: &[Rule],
+    index: &RuleIndex,
 ) -> BTreeMap<String, String> {
     let mut scored: Vec<(u32, &BTreeMap<String, String>)> = Vec::new();
     let classes: Vec<&str> = class_attr.split_whitespace().collect();
-    let tag = tag.to_ascii_lowercase();
-    for rule in rules {
-        let Some(spec) = matches_rule(rule, &tag, &classes, id_attr) else {
-            continue;
-        };
-        scored.push((spec, &rule.decls));
+    let tag_l = tag.to_ascii_lowercase();
+    if let Some(ids) = index.by_tag.get(&tag_l) {
+        for &i in ids {
+            let rule = &index.rules[i];
+            if let Some(spec) = matches_rule(rule, &tag_l, &classes, id_attr) {
+                scored.push((spec, rule.decls.as_ref()));
+            }
+        }
+    }
+    for class in &classes {
+        let c = class.to_ascii_lowercase();
+        if let Some(ids) = index.by_class.get(&c) {
+            for &i in ids {
+                let rule = &index.rules[i];
+                if let Some(spec) = matches_rule(rule, &tag_l, &classes, id_attr) {
+                    scored.push((spec, rule.decls.as_ref()));
+                }
+            }
+        }
+    }
+    if !id_attr.is_empty() {
+        if let Some(ids) = index.by_id.get(id_attr) {
+            for &i in ids {
+                let rule = &index.rules[i];
+                if let Some(spec) = matches_rule(rule, &tag_l, &classes, id_attr) {
+                    scored.push((spec, rule.decls.as_ref()));
+                }
+            }
+        }
     }
     scored.sort_by_key(|(s, _)| *s);
     let mut out = BTreeMap::new();
@@ -153,11 +242,14 @@ pub fn computed(
 fn matches_rule(rule: &Rule, tag: &str, classes: &[&str], id: &str) -> Option<u32> {
     match rule.selector {
         Selector::Tag => (rule.tag == tag).then_some(1),
-        Selector::Class => classes.iter().any(|c| *c == rule.class).then_some(10),
+        Selector::Class => classes
+            .iter()
+            .any(|c| c.eq_ignore_ascii_case(&rule.class))
+            .then_some(10),
         Selector::Id => (!id.is_empty() && id == rule.id).then_some(100),
-        Selector::TagClass => {
-            (rule.tag == tag && classes.iter().any(|c| *c == rule.class)).then_some(11)
-        }
+        Selector::TagClass => (rule.tag == tag
+            && classes.iter().any(|c| c.eq_ignore_ascii_case(&rule.class)))
+        .then_some(11),
     }
 }
 
@@ -277,17 +369,20 @@ fn skip_at_rule(b: &[u8], i: &mut usize) {
 
 #[cfg(test)]
 mod tests {
+    use super::super::report::MAX_WARNINGS;
     use super::*;
 
     #[test]
     fn drops_unknown_props_and_keeps_allowlisted() {
-        let mut w = Vec::new();
-        let rules = parse_sheet(
+        let mut w = Warnings::default();
+        let mut budget = MAX_RULES;
+        let idx = parse_sheet(
             "h1 { color: #111111; zoom: 1; font-size: 32px } .x { background: url(x) }",
             "a.css",
             &mut w,
+            &mut budget,
         );
-        let h1 = rules.iter().find(|r| r.tag == "h1").unwrap();
+        let h1 = idx.rules.iter().find(|r| r.tag == "h1").unwrap();
         assert_eq!(h1.decls.get("color").map(String::as_str), Some("#111111"));
         assert_eq!(h1.decls.get("font-size").map(String::as_str), Some("32px"));
         assert!(!h1.decls.contains_key("zoom"));
@@ -297,19 +392,41 @@ mod tests {
 
     #[test]
     fn skips_at_rules() {
-        let mut w = Vec::new();
-        let rules = parse_sheet("@import url(x.css); p { color: #000000 }", "a.css", &mut w);
-        assert_eq!(rules.len(), 1);
+        let mut w = Warnings::default();
+        let mut budget = MAX_RULES;
+        let idx = parse_sheet(
+            "@import url(x.css); p { color: #000000 }",
+            "a.css",
+            &mut w,
+            &mut budget,
+        );
+        assert_eq!(idx.len(), 1);
         assert!(w.iter().any(|x| x.detail.contains("at-rule")));
     }
 
     #[test]
     fn inline_decls_win_over_sheet() {
-        let mut w = Vec::new();
-        let rules = parse_sheet("p { color: #111111 }", "a.css", &mut w);
+        let mut w = Warnings::default();
+        let mut budget = MAX_RULES;
+        let idx = parse_sheet("p { color: #111111 }", "a.css", &mut w, &mut budget);
         let mut inline = BTreeMap::new();
         inline.insert("color".into(), "#ffffff".into());
-        let out = computed("p", "", "", &inline, &rules);
+        let out = computed("p", "", "", &inline, &idx);
         assert_eq!(out.get("color").map(String::as_str), Some("#ffffff"));
+    }
+
+    #[test]
+    fn huge_stylesheet_is_capped() {
+        let mut sheet = String::new();
+        for _ in 0..20_000 {
+            sheet.push_str("a,a,a,a{color:#000000;zz:1}");
+        }
+        let mut w = Warnings::default();
+        let mut budget = MAX_RULES;
+        let idx = parse_sheet(&sheet, "big.css", &mut w, &mut budget);
+        assert!(idx.len() <= MAX_RULES);
+        let finished = w.finish();
+        assert!(finished.len() <= MAX_WARNINGS + 1);
+        assert!(idx.len() == MAX_RULES || finished.iter().any(|x| x.detail.contains("cap")));
     }
 }

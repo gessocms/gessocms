@@ -6,14 +6,10 @@
 use super::guard::{self, AuthUser};
 use super::session;
 use super::webauthn::{self, b64url, b64url_decode, sha256, Expect};
-use crate::http::rate_limit::{bucket_key, client_ip};
-use crate::http::{ApiError, AppState};
+use crate::http::{ApiError, AppState, ClientIp};
 use axum::body::to_bytes;
-use axum::extract::{
-    ConnectInfo, DefaultBodyLimit, FromRequest, FromRequestParts, Path, Request, State,
-};
+use axum::extract::{DefaultBodyLimit, FromRequest, Path, Request, State};
 use axum::http::header::{self, HeaderValue};
-use axum::http::request::Parts;
 use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post};
@@ -23,8 +19,7 @@ use gesso_db::users::{self, Audit, NewAccount};
 use gesso_db::{audit, sessions, DbError};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::convert::Infallible;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::net::IpAddr;
 
 const CHALLENGE_TTL_MS: i64 = 2 * 60_000;
 /// Pending challenges one client address may hold.
@@ -100,25 +95,6 @@ impl IntoResponse for Reply {
 }
 
 type Res<T> = Result<T, Reply>;
-
-struct ClientIp(IpAddr);
-
-impl FromRequestParts<AppState> for ClientIp {
-    type Rejection = Infallible;
-
-    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Infallible> {
-        let peer = parts
-            .extensions
-            .get::<ConnectInfo<SocketAddr>>()
-            .map(|c| c.0.ip().to_canonical())
-            .unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED));
-        Ok(ClientIp(bucket_key(client_ip(
-            peer,
-            &parts.headers,
-            state.trusted_proxy,
-        ))))
-    }
-}
 
 /// A request body that has passed, in order: the `Content-Type` check, an
 /// explicit per-type size cap (enforced before parsing), strict
