@@ -235,6 +235,89 @@ async fn read_only_with_cors_and_cache_headers() {
 }
 
 #[tokio::test]
+async fn public_reads_cannot_take_every_db_connection() {
+    let pool = crate::http::test_pool().await;
+    fixture::seed(&pool).await;
+    let mut cfg = test_config();
+    cfg.public_api.public_concurrency = 1;
+    let mut state = crate::http::AppState::new(&cfg, pool);
+    state.public.slot_wait = std::time::Duration::from_millis(50);
+    let app = crate::http::app_for_test(state.clone());
+
+    // Every public slot is busy (a slow query, say).
+    let held = state.public.slots.clone().acquire_owned().await.unwrap();
+    let r = get(&app, "/api/v1/pages").await;
+    assert_eq!(r.status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(r.body["error"], "busy");
+    assert_eq!(r.headers[header::RETRY_AFTER], "1");
+    assert_eq!(r.headers["access-control-allow-origin"], "*");
+    let g = send(
+        &app,
+        Request::post("/graphql")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(r#"{"query":"{ pages { items { slug } } }"}"#))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(g.status, StatusCode::SERVICE_UNAVAILABLE);
+    // The editor side is not queued behind public traffic.
+    assert_eq!(get(&app, "/healthz").await.status, StatusCode::OK);
+    assert_eq!(get(&app, "/editor/").await.status, StatusCode::OK);
+
+    drop(held);
+    assert_eq!(get(&app, "/api/v1/pages").await.status, StatusCode::OK);
+    // Slots are returned after each request.
+    for _ in 0..5 {
+        assert_eq!(get(&app, "/api/v1/pages").await.status, StatusCode::OK);
+    }
+    assert_eq!(state.public.slots.available_permits(), 1);
+}
+
+#[tokio::test]
+async fn slots_are_returned_under_concurrent_load() {
+    let pool = crate::http::test_pool().await;
+    fixture::seed(&pool).await;
+    let mut cfg = test_config();
+    cfg.public_api.public_concurrency = 2;
+    cfg.public_api.public_rate_limit_burst = 1000;
+    let state = crate::http::AppState::new(&cfg, pool);
+    let app = crate::http::app_for_test(state.clone());
+    let calls = (0..24).map(|i| {
+        let app = app.clone();
+        async move {
+            let uri = if i % 2 == 0 {
+                "/api/v1/collections/posts/items?filter[title][contains]=a".to_owned()
+            } else {
+                "/graphql?query=%7Bposts%7Bitems%7Bslug%7D%7D%7D".to_owned()
+            };
+            get(&app, &uri).await.status
+        }
+    });
+    let statuses = futures_join_all(calls).await;
+    for s in statuses {
+        assert!(
+            s == StatusCode::OK || s == StatusCode::SERVICE_UNAVAILABLE,
+            "{s}"
+        );
+    }
+    assert_eq!(state.public.slots.available_permits(), 2);
+}
+
+/// Run futures on separate tasks (truly concurrent) and collect results.
+async fn futures_join_all<F>(fs: impl IntoIterator<Item = F>) -> Vec<F::Output>
+where
+    F: std::future::Future + Send + 'static,
+    F::Output: Send + 'static,
+{
+    let handles: Vec<_> = fs.into_iter().map(tokio::spawn).collect();
+    let mut out = Vec::new();
+    for h in handles {
+        out.push(h.await.unwrap());
+    }
+    out
+}
+
+#[tokio::test]
 async fn public_api_has_its_own_rate_limit() {
     let pool = crate::http::test_pool().await;
     fixture::seed(&pool).await;

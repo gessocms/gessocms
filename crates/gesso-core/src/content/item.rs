@@ -88,9 +88,11 @@ fn type_ok(field: &Field, value: &Value) -> Result<(), ValidationError> {
         FieldType::Number => value.as_number().is_some(),
         FieldType::Bool => value.as_bool().is_some(),
         FieldType::Date => value.as_str().is_some_and(is_iso_date),
-        FieldType::Image | FieldType::Reference => {
-            value.as_str().is_some_and(|s| validate_id(s).is_ok())
-        }
+        // A media library id (the SHA-256 of the upload), not a ULID.
+        FieldType::Image => value
+            .as_str()
+            .is_some_and(|s| super::id::validate_media_id(s).is_ok()),
+        FieldType::Reference => value.as_str().is_some_and(|s| validate_id(s).is_ok()),
     };
     if ok {
         Ok(())
@@ -108,7 +110,8 @@ fn mismatch_reason(ty: FieldType) -> &'static str {
         FieldType::Number => "expected number",
         FieldType::Bool => "expected bool",
         FieldType::Date => "expected date YYYY-MM-DD",
-        FieldType::Image | FieldType::Reference => "expected id",
+        FieldType::Image => "expected media id",
+        FieldType::Reference => "expected id",
     }
 }
 
@@ -153,8 +156,43 @@ mod tests {
     }
 
     #[test]
+    fn image_fields_hold_media_ids() {
+        let fields = vec![field("hero", FieldType::Image, false)];
+        let ok = data(&[("hero", Value::String("ab".repeat(32)))]);
+        validate_item_data(&ok, &fields).unwrap();
+        for bad in [
+            new_id(),
+            "AB".repeat(32),
+            "ab".repeat(31),
+            "ab".repeat(33),
+            format!("{}.jpg", "ab".repeat(32)),
+            format!("../{}", "ab".repeat(31)),
+            "/media/x.jpg".to_owned(),
+        ] {
+            let d = data(&[("hero", Value::String(bad.clone()))]);
+            let err = validate_item_data(&d, &fields).unwrap_err();
+            assert!(
+                matches!(
+                    err,
+                    ValidationError::ItemDataField {
+                        reason: "expected media id",
+                        ..
+                    }
+                ),
+                "{bad}"
+            );
+        }
+        // References still take a ULID.
+        let fields = vec![field("author", FieldType::Reference, false)];
+        let d = data(&[("author", Value::String("ab".repeat(32)))]);
+        assert!(validate_item_data(&d, &fields).is_err());
+        let d = data(&[("author", Value::String(new_id()))]);
+        validate_item_data(&d, &fields).unwrap();
+    }
+
+    #[test]
     fn valid_item_data_passes() {
-        let image = new_id();
+        let image = "0f".repeat(32);
         let fields = vec![
             field("title", FieldType::Text, true),
             field("body", FieldType::RichText, false),

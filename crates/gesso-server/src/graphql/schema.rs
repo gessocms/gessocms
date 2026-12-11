@@ -37,6 +37,9 @@ use std::sync::Arc;
 pub(crate) struct GqlCtx {
     pub pool: sqlx::SqlitePool,
     pub site_id: String,
+    /// Held around every query: async-graphql resolves aliases concurrently,
+    /// and this keeps one request on one pool connection at a time.
+    pub db: tokio::sync::Mutex<()>,
 }
 
 #[derive(Clone, Copy)]
@@ -403,6 +406,7 @@ fn list_items_field(name: &str, conn: &str, coll: Arc<SchemaCollection>) -> Fiel
                         }
                     }
                 }
+                let _db = g.db.lock().await;
                 let rows = published::list_items(
                     &g.pool,
                     &coll.id,
@@ -450,6 +454,7 @@ fn item_field(name: &str, item_t: &str, coll: Arc<SchemaCollection>) -> Field {
             if gesso_core::content::validate_slug(slug, false).is_err() {
                 return Ok(None);
             }
+            let _db = g.db.lock().await;
             let found = published::item_by_slug(&g.pool, &coll.id, slug)
                 .await
                 .map_err(internal)?;
@@ -471,6 +476,7 @@ fn pages_field() -> Field {
                     .map(decode_page_cursor)
                     .transpose()
                     .map_err(Error::new)?;
+                let _db = g.db.lock().await;
                 let rows =
                     published::list_page_summaries(&g.pool, &g.site_id, after.as_deref(), first + 1)
                         .await
@@ -503,6 +509,7 @@ fn page_field() -> Field {
             if gesso_core::content::validate_slug(slug, true).is_err() {
                 return Ok(None);
             }
+            let _db = g.db.lock().await;
             let mut page = None;
             if slug == "index" || slug.is_empty() {
                 page = published::page_by_slug(&g.pool, &g.site_id, "")

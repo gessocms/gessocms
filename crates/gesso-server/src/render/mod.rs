@@ -221,6 +221,21 @@ pub fn listed_collections(tree: &Value, out: &mut Vec<String>) {
     });
 }
 
+/// Media ids stored in the image fields of `items`.
+pub fn image_field_values(fields: &[SchemaField], items: &[PublishedItem], out: &mut Vec<String>) {
+    for f in fields.iter().filter(|f| f.field_type == FieldType::Image) {
+        for item in items {
+            if let Some(id) = item.data.get(&f.key).and_then(Value::as_str) {
+                if gesso_core::content::validate_media_id(id).is_ok()
+                    && !out.iter().any(|o| o == id)
+                {
+                    out.push(id.to_owned());
+                }
+            }
+        }
+    }
+}
+
 /// Every image `src` in `tree`.
 pub fn image_srcs(tree: &Value, out: &mut Vec<String>) {
     walk(tree, 0, &mut |n| {

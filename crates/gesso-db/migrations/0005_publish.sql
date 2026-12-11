@@ -27,6 +27,10 @@ ALTER TABLE pages ADD COLUMN published_at INTEGER
 CREATE UNIQUE INDEX IF NOT EXISTS pages_published_slug_idx
     ON pages (site_id, published_slug) WHERE published_at IS NOT NULL;
 
--- Keyset pagination over published items (collection, status, slug).
+-- Keyset pagination over published items, one index per sort order, so a
+-- page never sorts the whole collection.
 CREATE INDEX IF NOT EXISTS items_collection_status_slug_idx
     ON items (collection_id, status, slug);
+
+CREATE INDEX IF NOT EXISTS items_collection_status_updated_idx
+    ON items (collection_id, status, updated_at, slug);

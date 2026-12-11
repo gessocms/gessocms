@@ -209,6 +209,7 @@ async fn execute(state: &PublicState, headers: &HeaderMap, body: GqlBody, get: b
         .data(schema::GqlCtx {
             pool: state.pool.clone(),
             site_id,
+            db: tokio::sync::Mutex::new(()),
         });
     if let Some(name) = body.operation_name {
         request = request.operation_name(name);

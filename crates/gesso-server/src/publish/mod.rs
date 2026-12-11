@@ -60,6 +60,8 @@ pub struct PublishArgs {
 pub enum PublishError {
     #[error("{0}")]
     OutDir(String),
+    #[error("another publish is running for {0}; try again when it finishes")]
+    Busy(String),
     #[error("no site in the database")]
     NoSite,
     #[error("site {0:?} not found")]
@@ -148,6 +150,8 @@ pub async fn publish_site(
 ) -> Result<PublishReport, PublishError> {
     // Check the destination before reading anything.
     let root = out_dir::plan(req.out, &req.protected)?;
+    // Held until the new site is swapped in (moved into the blocking task).
+    let lock = out_dir::lock(&root)?;
     let site = resolve_site(pool, req.site).await?;
     let pages = published::list_pages(pool, &site.id).await?;
     for p in &pages {
@@ -162,20 +166,27 @@ pub async fn publish_site(
         render::image_srcs(&p.tree, &mut srcs);
         render::listed_collections(&p.tree, &mut wanted);
     }
-    let media = match &req.media_dir {
-        Some(dir) => media::MediaFiles::load(pool, dir, &srcs).await?,
-        None => media::MediaFiles::default(),
-    };
-
-    let mut collections = Vec::new();
+    // Published items of listed collections, and the media ids in their
+    // image fields.
+    let mut listed = Vec::new();
+    let mut media_ids = Vec::new();
     if !wanted.is_empty() {
         for c in published::site_schema(pool, &site.id).await? {
             if wanted.contains(&c.slug) {
                 let items = published::all_items(pool, &c.id, MAX_LIST_ITEMS).await?;
-                collections.push(render::collection(&c.slug, &c.fields, &items, &media));
+                render::image_field_values(&c.fields, &items, &mut media_ids);
+                listed.push((c, items));
             }
         }
     }
+    let media = match &req.media_dir {
+        Some(dir) => media::MediaFiles::load(pool, dir, &srcs, &media_ids).await?,
+        None => media::MediaFiles::default(),
+    };
+    let collections = listed
+        .iter()
+        .map(|(c, items)| render::collection(&c.slug, &c.fields, items, &media))
+        .collect();
 
     let render_site = RenderSite {
         name: site.name.clone(),
@@ -199,6 +210,7 @@ pub async fn publish_site(
     let site_id = site.id.clone();
     let media_dir = req.media_dir.clone();
     tokio::task::spawn_blocking(move || {
+        let _lock = lock;
         let staging = out_dir::stage(&root)?;
         let built = (|| {
             let mut files = gesso_render::write_site(&render_site, &staging, &opts)?.files;

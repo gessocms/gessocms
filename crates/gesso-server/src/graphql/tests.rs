@@ -168,6 +168,41 @@ async fn invalid_arguments_are_errors() {
 }
 
 #[tokio::test]
+async fn many_filtered_lists_are_refused_before_any_scan() {
+    let app = app_with(false).await;
+    // The review's probe shape: cheap output, one full scan per alias.
+    let probe: String = (0..29)
+        .map(|i| {
+            format!("a{i}: posts(first: 1, filter: {{ body: {{ contains: \"zzzz\" }} }}) {{ hasNextPage }} ")
+        })
+        .collect();
+    let r = q(&app, &format!("{{ {probe} }}")).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST, "{}", r.text);
+    assert!(
+        errors(&r).contains("filtered or sorted lists"),
+        "{}",
+        r.text
+    );
+    let sorted: String = (0..4)
+        .map(|i| format!("a{i}: posts(first: 100, sort: UPDATED_DESC) {{ hasNextPage }} "))
+        .collect();
+    assert_eq!(
+        q(&app, &format!("{{ {sorted} }}")).await.status,
+        StatusCode::BAD_REQUEST
+    );
+    // A few are fine.
+    let few: String = (0..3)
+        .map(|i| format!("a{i}: posts(filter: {{ rank: {{ gt: 1 }} }}) {{ items {{ slug }} }} "))
+        .collect();
+    let r = q(&app, &format!("{{ {few} }}")).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(
+        r.body["data"]["a0"]["items"],
+        json!([{ "slug": "beta" }, { "slug": "gamma" }])
+    );
+}
+
+#[tokio::test]
 async fn limits_reject_abusive_documents() {
     let app = app_with(false).await;
     let deep = format!(

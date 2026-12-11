@@ -5,10 +5,18 @@
 //!   sit inside the data folder or database file.
 //! - An existing `--out` must be empty or carry our manifest
 //!   (`.gesso-publish.json`); gesso never replaces a folder it did not write.
+//! - One publish per output folder at a time: an exclusive `flock` on a
+//!   sibling `.{name}.gesso-lock` file, held until the swap is done. The OS
+//!   drops it if the process dies, so there are no stale locks.
 //! - The whole site is built in a fresh sibling folder (`create_dir`, so it
-//!   cannot be a planted path), then swapped in with two renames. If the swap
-//!   fails the old site is put back; on any error the staging folder is
-//!   removed and the old output is untouched.
+//!   cannot be a planted path), then swapped in with one atomic
+//!   `renameat2(RENAME_EXCHANGE)` (Linux; `RENAME_SWAP` on macOS): readers of
+//!   `--out` always see either the old site or the new one, never a missing
+//!   folder. `--out` stays a plain directory, so any static host can serve it.
+//!   Where the exchange is unsupported, two renames are used instead and the
+//!   old site is put back if the second one fails.
+//! - On any error the staging folder is removed and the old output is
+//!   untouched.
 
 use super::PublishError;
 use std::fs;
@@ -97,6 +105,27 @@ fn resolve(path: &Path) -> Result<PathBuf, PublishError> {
 
 /// Create the staging folder next to `root`.
 pub(crate) fn stage(root: &Path) -> Result<PathBuf, PublishError> {
+    let staging = sibling(root, "new")?;
+    fs::create_dir(&staging)?;
+    Ok(staging)
+}
+
+/// Exclusive lock on one output folder. On drop the lock file is unlinked
+/// first, then closed (which releases the lock); a crash releases it too.
+pub(crate) struct PublishLock {
+    _file: fs::File,
+    path: PathBuf,
+}
+
+impl Drop for PublishLock {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.path);
+    }
+}
+
+/// Take the publish lock for `root`, creating its parent folder if needed.
+/// Fails fast with [`PublishError::Busy`] if another publish holds it.
+pub(crate) fn lock(root: &Path) -> Result<PublishLock, PublishError> {
     let parent = root
         .parent()
         .ok_or_else(|| PublishError::OutDir("no parent folder".into()))?;
@@ -107,9 +136,60 @@ pub(crate) fn stage(root: &Path) -> Result<PathBuf, PublishError> {
             parent.display()
         )));
     }
-    let staging = sibling(root, "new")?;
-    fs::create_dir(&staging)?;
-    Ok(staging)
+    let name = root
+        .file_name()
+        .ok_or_else(|| PublishError::OutDir("no folder name".into()))?
+        .to_string_lossy();
+    let path = root.with_file_name(format!(".{name}.gesso-lock"));
+    let busy = || PublishError::Busy(root.display().to_string());
+    #[cfg(unix)]
+    {
+        use rustix::fs::{flock, fstat, FileType, FlockOperation, Mode, OFlags};
+        // NOFOLLOW: a planted symlink is refused; NONBLOCK: a planted FIFO
+        // cannot hang the open.
+        let fd = rustix::fs::open(
+            &path,
+            OFlags::CREATE | OFlags::RDWR | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
+            Mode::from_raw_mode(0o600),
+        )
+        .map_err(|e| PublishError::OutDir(format!("lock {}: {e}", path.display())))?;
+        if FileType::from_raw_mode(fstat(&fd).map_err(std::io::Error::from)?.st_mode)
+            != FileType::RegularFile
+        {
+            return Err(PublishError::OutDir(format!(
+                "{} is not a regular file",
+                path.display()
+            )));
+        }
+        match flock(&fd, FlockOperation::NonBlockingLockExclusive) {
+            Ok(()) => {}
+            Err(rustix::io::Errno::WOULDBLOCK) => return Err(busy()),
+            Err(e) => return Err(std::io::Error::from(e).into()),
+        }
+        // The holder unlinks the file when done. If that happened between our
+        // open and flock, we locked an orphan: the path is someone else's now.
+        let held = fstat(&fd).map_err(std::io::Error::from)?;
+        match rustix::fs::lstat(&path) {
+            Ok(now) if now.st_dev == held.st_dev && now.st_ino == held.st_ino => {}
+            _ => return Err(busy()),
+        }
+        Ok(PublishLock {
+            _file: fs::File::from(fd),
+            path,
+        })
+    }
+    #[cfg(not(unix))]
+    {
+        match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
+            Ok(file) => Ok(PublishLock { _file: file, path }),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(busy()),
+            Err(e) => Err(e.into()),
+        }
+    }
 }
 
 fn sibling(root: &Path, tag: &str) -> Result<PathBuf, PublishError> {
@@ -123,11 +203,16 @@ fn sibling(root: &Path, tag: &str) -> Result<PathBuf, PublishError> {
     Ok(root.with_file_name(format!(".{name}.gesso-{tag}-{suffix}")))
 }
 
-/// Swap `staging` in at `root`. Restores the old site if the swap fails.
+/// Swap `staging` in at `root`. Call with the [`lock`] held.
 pub(crate) fn commit(root: &Path, staging: &Path) -> Result<(), PublishError> {
     check_replaceable(root)?;
     if fs::symlink_metadata(root).is_err() {
         fs::rename(staging, root)?;
+        return Ok(());
+    }
+    if exchange(staging, root)? {
+        // `staging` now holds the previous site.
+        discard(staging);
         return Ok(());
     }
     let old = sibling(root, "old")?;
@@ -143,6 +228,26 @@ pub(crate) fn commit(root: &Path, staging: &Path) -> Result<(), PublishError> {
         tracing::warn!(error = %e, old = %old.display(), "could not remove previous output");
     }
     Ok(())
+}
+
+/// Atomically swap two folders. `Ok(false)` when the OS or filesystem does
+/// not support it (the caller falls back to two renames).
+#[cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple"))]
+fn exchange(a: &Path, b: &Path) -> Result<bool, PublishError> {
+    use rustix::fs::{renameat_with, RenameFlags, CWD};
+    use rustix::io::Errno;
+    match renameat_with(CWD, a, CWD, b, RenameFlags::EXCHANGE) {
+        Ok(()) => Ok(true),
+        Err(e) if [Errno::INVAL, Errno::NOSYS, Errno::NOTSUP, Errno::OPNOTSUPP].contains(&e) => {
+            Ok(false)
+        }
+        Err(e) => Err(std::io::Error::from(e).into()),
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "android", target_vendor = "apple")))]
+fn exchange(_a: &Path, _b: &Path) -> Result<bool, PublishError> {
+    Ok(false)
 }
 
 /// Best-effort cleanup after a failed publish.

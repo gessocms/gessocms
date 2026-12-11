@@ -44,6 +44,8 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::Semaphore;
 
 /// Longest query string the REST API reads.
 const MAX_QUERY_LEN: usize = 2048;
@@ -75,6 +77,12 @@ pub struct PublicApiConfig {
     /// header to a site domain, else the only site.
     #[arg(long, env = "GESSO_PUBLIC_SITE")]
     pub public_site: Option<String>,
+
+    /// Public API requests served at once. Each uses at most one database
+    /// connection, so the editor always keeps the rest of the pool. Others
+    /// wait briefly, then get 503 + Retry-After.
+    #[arg(long, env = "GESSO_PUBLIC_CONCURRENCY", default_value_t = 2)]
+    pub public_concurrency: usize,
 }
 
 impl Default for PublicApiConfig {
@@ -84,9 +92,13 @@ impl Default for PublicApiConfig {
             public_rate_limit_refill_per_sec: 10,
             graphql_introspection: false,
             public_site: None,
+            public_concurrency: 2,
         }
     }
 }
+
+/// How long a public request waits for a free slot before 503.
+const SLOT_WAIT: Duration = Duration::from_millis(500);
 
 /// State behind the public routes. Not part of `AppState`: the public router
 /// carries its own.
@@ -97,6 +109,9 @@ pub struct PublicState {
     pub trusted_proxy: Option<IpAddr>,
     pub site: Option<String>,
     pub graphql: Arc<crate::graphql::GraphqlState>,
+    /// Public requests in flight (see [`PublicApiConfig::public_concurrency`]).
+    pub slots: Arc<Semaphore>,
+    pub slot_wait: Duration,
 }
 
 impl PublicState {
@@ -111,6 +126,8 @@ impl PublicState {
             trusted_proxy: config.trusted_proxy,
             site: c.public_site.clone(),
             graphql: Arc::new(crate::graphql::GraphqlState::new(c.graphql_introspection)),
+            slots: Arc::new(Semaphore::new(c.public_concurrency.clamp(1, 64))),
+            slot_wait: SLOT_WAIT,
         }
     }
 }
@@ -192,7 +209,28 @@ async fn guard(State(state): State<PublicState>, req: Request, next: Next) -> Re
             .insert(header::ALLOW, HeaderValue::from_static(allow));
         return with_public_headers(res);
     }
+    // Held until the response is built: bounds public database use.
+    let Ok(Ok(_slot)) =
+        tokio::time::timeout(state.slot_wait, state.slots.clone().acquire_owned()).await
+    else {
+        return with_public_headers(busy());
+    };
     with_public_headers(next.run(req).await)
+}
+
+/// 503 + Retry-After when every public slot is taken.
+fn busy() -> Response {
+    let mut res = (
+        StatusCode::SERVICE_UNAVAILABLE,
+        Json(ErrorBody {
+            error: "busy",
+            message: "too many requests in progress, retry shortly",
+        }),
+    )
+        .into_response();
+    res.headers_mut()
+        .insert(header::RETRY_AFTER, HeaderValue::from_static("1"));
+    res
 }
 
 fn with_public_headers(mut res: Response) -> Response {

@@ -789,6 +789,58 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn every_sort_order_is_served_by_an_index() {
+        let pool = test_pool().await;
+        let (_, c) = seed(&pool).await;
+        for (i, s) in ["a", "b", "c"].iter().enumerate() {
+            item(&pool, &c, s, i as i64, ItemStatus::Published).await;
+        }
+        for sort in [
+            ItemSort::SlugAsc,
+            ItemSort::SlugDesc,
+            ItemSort::UpdatedAsc,
+            ItemSort::UpdatedDesc,
+        ] {
+            for after in [
+                None,
+                Some(ItemCursor {
+                    slug: "b".into(),
+                    updated_at: 5,
+                }),
+            ] {
+                let q = ItemQuery {
+                    sort,
+                    after: after.clone(),
+                    limit: 101,
+                    ..ItemQuery::default()
+                };
+                let sql = build_list_query(&c.id, &q).unwrap().into_string();
+                let explain = format!("EXPLAIN QUERY PLAN {sql}");
+                // The builder's own SQL (static fragments only), prefixed.
+                let mut query = sqlx::query(sqlx::AssertSqlSafe(explain)).bind(&c.id);
+                if let Some(a) = &after {
+                    if matches!(sort, ItemSort::UpdatedAsc | ItemSort::UpdatedDesc) {
+                        query = query.bind(a.updated_at).bind(a.updated_at);
+                    }
+                    query = query.bind(&a.slug);
+                }
+                let rows = query.bind(101_i64).fetch_all(&pool).await.unwrap();
+                let plan: Vec<String> = rows
+                    .iter()
+                    .map(|r| r.try_get::<String, _>("detail").unwrap())
+                    .collect();
+                let plan = plan.join(" | ");
+                let want = match sort {
+                    ItemSort::SlugAsc | ItemSort::SlugDesc => "items_collection_status_slug_idx",
+                    _ => "items_collection_status_updated_idx",
+                };
+                assert!(plan.contains(want), "{sort:?} {after:?}: {plan}");
+                assert!(!plan.contains("TEMP B-TREE"), "{sort:?} {after:?}: {plan}");
+            }
+        }
+    }
+
+    #[tokio::test]
     async fn schema_lists_collections_with_fields_in_order() {
         let pool = test_pool().await;
         let (site, _) = seed(&pool).await;

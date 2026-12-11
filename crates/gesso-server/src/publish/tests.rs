@@ -269,6 +269,229 @@ async fn srcset_uses_existing_media_variants_and_copies_files() {
     assert_eq!(files(&out.join("media")).len(), 2);
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn concurrent_publishes_never_hide_the_site_or_fail_with_io() {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::Arc;
+
+    let pool = pool().await;
+    fixture::seed(&pool).await;
+    let tmp = tempfile::tempdir().unwrap();
+    let out = tmp.path().join("dist");
+    let data = tmp.path().join("data");
+    publish_site(&pool, request(&out, &data)).await.unwrap();
+
+    // Reader: from now on index.html must always be there and complete.
+    let stop = Arc::new(AtomicBool::new(false));
+    let reads = Arc::new(AtomicUsize::new(0));
+    let misses = Arc::new(AtomicUsize::new(0));
+    let reader = {
+        let (stop, reads, misses) = (stop.clone(), reads.clone(), misses.clone());
+        let index = out.join("index.html");
+        std::thread::spawn(move || {
+            while !stop.load(Ordering::Relaxed) {
+                match fs::read_to_string(&index) {
+                    Ok(s) if s.ends_with("</html>") => {}
+                    _ => {
+                        misses.fetch_add(1, Ordering::Relaxed);
+                    }
+                }
+                reads.fetch_add(1, Ordering::Relaxed);
+            }
+        })
+    };
+
+    let mut ok = 0;
+    let mut busy = 0;
+    for _ in 0..20 {
+        let (a, b, c, d) = tokio::join!(
+            publish_site(&pool, request(&out, &data)),
+            publish_site(&pool, request(&out, &data)),
+            publish_site(&pool, request(&out, &data)),
+            publish_site(&pool, request(&out, &data)),
+        );
+        for r in [a, b, c, d] {
+            match r {
+                Ok(_) => ok += 1,
+                Err(PublishError::Busy(_)) => busy += 1,
+                Err(e) => panic!("concurrent publish failed: {e}"),
+            }
+        }
+    }
+    stop.store(true, Ordering::Relaxed);
+    reader.join().unwrap();
+
+    assert!(
+        ok >= 20,
+        "at least one publish per round wins ({ok} ok, {busy} busy)"
+    );
+    assert!(reads.load(Ordering::Relaxed) > 0);
+    assert_eq!(misses.load(Ordering::Relaxed), 0, "index.html went missing");
+    assert!(out.join("about/index.html").is_file());
+    assert!(
+        leftovers(tmp.path()).is_empty(),
+        "{:?}",
+        leftovers(tmp.path())
+    );
+}
+
+#[tokio::test]
+async fn a_held_lock_fails_fast_with_a_clear_error() {
+    let pool = pool().await;
+    fixture::seed(&pool).await;
+    let tmp = tempfile::tempdir().unwrap();
+    let out = tmp.path().join("dist");
+    let data = tmp.path().join("data");
+    let root = out_dir::plan(&out, std::slice::from_ref(&data)).unwrap();
+    let held = out_dir::lock(&root).unwrap();
+    let err = publish_site(&pool, request(&out, &data)).await.unwrap_err();
+    assert!(matches!(err, PublishError::Busy(_)), "{err}");
+    assert!(err.to_string().contains("another publish is running"));
+    assert!(!out.exists(), "a refused publish writes nothing");
+    drop(held);
+    publish_site(&pool, request(&out, &data)).await.unwrap();
+    assert!(leftovers(tmp.path()).is_empty(), "lock file is removed");
+}
+
+#[tokio::test]
+async fn planted_lock_symlink_is_refused() {
+    let pool = pool().await;
+    fixture::seed(&pool).await;
+    let tmp = tempfile::tempdir().unwrap();
+    let target = tmp.path().join("victim.txt");
+    fs::write(&target, b"keep").unwrap();
+    std::os::unix::fs::symlink(&target, tmp.path().join(".dist.gesso-lock")).unwrap();
+    let out = tmp.path().join("dist");
+    let err = publish_site(&pool, request(&out, &tmp.path().join("data")))
+        .await
+        .unwrap_err();
+    assert!(matches!(err, PublishError::OutDir(_)), "{err}");
+    assert_eq!(fs::read(&target).unwrap(), b"keep");
+    assert!(!out.exists());
+}
+
+/// A media row with a 480 px variant, and its files on disk.
+async fn media(pool: &SqlitePool, media_dir: &Path, hash: &str, alt: &str) {
+    let variants = [gesso_db::media::Variant {
+        width: 480,
+        height: 240,
+        bytes: 1,
+    }];
+    gesso_db::media::insert(
+        pool,
+        &gesso_db::media::NewMedia {
+            id: hash,
+            mime: "image/jpeg",
+            ext: "jpg",
+            bytes: 1,
+            width: 1200,
+            height: 600,
+            original_name: "x.jpg",
+            alt,
+            uploaded_by: None,
+            variants: &variants,
+        },
+    )
+    .await
+    .unwrap();
+    let shard = media_dir.join(&hash[..2]);
+    fs::create_dir_all(&shard).unwrap();
+    fs::write(shard.join(format!("{hash}.jpg")), b"orig").unwrap();
+    fs::write(shard.join(format!("{hash}-480.jpg")), b"small").unwrap();
+}
+
+#[tokio::test]
+async fn image_fields_render_in_collection_lists() {
+    use gesso_core::content::{Collection, Field, FieldType, Item, ItemStatus};
+    let pool = pool().await;
+    let site = fixture::site(&pool, "acme.test").await;
+    let gallery = gesso_db::collections::create(
+        &pool,
+        Collection {
+            id: new_id(),
+            site_id: site.clone(),
+            name: "Gallery".into(),
+            slug: "gallery".into(),
+        },
+    )
+    .await
+    .unwrap();
+    for (i, (key, ty)) in [("title", FieldType::Text), ("photo", FieldType::Image)]
+        .into_iter()
+        .enumerate()
+    {
+        gesso_db::collections::create_field(
+            &pool,
+            Field {
+                id: new_id(),
+                collection_id: gallery.id.clone(),
+                name: key.into(),
+                key: key.into(),
+                field_type: ty,
+                required: false,
+                position: i as i64,
+            },
+        )
+        .await
+        .unwrap();
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let media_dir = tmp.path().join("data/media");
+    let shown = "aa".repeat(32);
+    let draft = "bb".repeat(32);
+    media(&pool, &media_dir, &shown, "Rex the dog").await;
+    media(&pool, &media_dir, &draft, "SECRET").await;
+    for (slug, title, photo, status) in [
+        ("rex", "Rex", &shown, ItemStatus::Published),
+        ("hidden", "SECRET", &draft, ItemStatus::Draft),
+    ] {
+        let mut data = serde_json::Map::new();
+        data.insert("title".into(), json!(title));
+        data.insert("photo".into(), json!(photo));
+        gesso_db::items::create(
+            &pool,
+            Item {
+                id: new_id(),
+                collection_id: gallery.id.clone(),
+                slug: slug.into(),
+                data,
+                status,
+                updated_at: 0,
+            },
+        )
+        .await
+        .unwrap();
+    }
+    let tree = json!({ "id": "root", "kind": "page", "children": [
+        { "id": "list", "kind": "collection-list",
+          "binding": { "collection": "gallery", "field": "title" }, "children": [
+            { "id": "t", "kind": "heading", "binding": { "collection": "gallery", "field": "title" } },
+            { "id": "p", "kind": "image", "binding": { "collection": "gallery", "field": "photo" } }
+        ]}
+    ]});
+    let page = fixture::page(&pool, &site, "", "Home", tree).await;
+    published::publish_page(&pool, &page).await.unwrap();
+
+    let out = tmp.path().join("dist");
+    let mut req = request(&out, &tmp.path().join("data"));
+    req.media_dir = Some(media_dir);
+    publish_site(&pool, req).await.unwrap();
+    let html = fs::read_to_string(out.join("index.html")).unwrap();
+    assert!(html.contains("<h1>Rex</h1>"), "{html}");
+    assert!(
+        html.contains(&format!(
+            "<img src=\"/media/{shown}.jpg\" srcset=\"/media/{shown}-480.jpg 480w,/media/{shown}.jpg 1200w\""
+        )),
+        "{html}"
+    );
+    assert!(html.contains("alt=\"Rex the dog\""), "{html}");
+    assert!(!html.contains("SECRET") && !html.contains(&draft));
+    assert_eq!(
+        files(&out.join("media")),
+        [format!("{shown}-480.jpg"), format!("{shown}.jpg")]
+    );
+}
+
 #[test]
 fn cli_parses_publish_with_global_flags() {
     use clap::Parser;

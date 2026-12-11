@@ -54,6 +54,8 @@ criterion = { version = "0.5", default-features = false, features = ["cargo_benc
 tempfile = "3"
 # Public content API only: dynamic schema, no playground/upload/email extras.
 async-graphql = { version = "7", default-features = false, features = ["dynamic-schema"] }
+# Publish: flock + atomic renameat2(RENAME_EXCHANGE), safe Rust.
+rustix = { version = "1", default-features = false, features = ["std", "fs"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
 quick-xml = "0.42"
 tokio-util = { version = "0.7", default-features = false, features = ["io"] }

@@ -4,6 +4,9 @@
 //! - depth, selection count, alias count and directive count caps;
 //! - a cost estimate where a list field multiplies the cost of everything
 //!   below it by its `first` argument (default page size when absent);
+//! - output rows are not the only work: a list with a `filter` or a non-slug
+//!   `sort` may scan its whole collection, so it costs [`SCAN_COST`] more and
+//!   at most [`MAX_SCANS`] of them fit in one request;
 //! - `__schema` / `__type` rejected unless introspection is enabled.
 //!
 //! Fragments are expanded with a cycle check, so a fragment bomb counts
@@ -31,6 +34,10 @@ pub const MAX_SELECTIONS: usize = 300;
 pub const MAX_ALIASES: usize = 30;
 pub const MAX_DIRECTIVES: usize = 20;
 pub const MAX_COST: u64 = 5_000;
+/// Extra cost of a list that may scan its whole collection (see `scans_rows`).
+pub const SCAN_COST: u64 = 500;
+/// Most such lists in one request, whatever their cost.
+pub const MAX_SCANS: usize = 3;
 
 /// Page size assumed for a list without `first` (matches the resolvers).
 const DEFAULT_FIRST: u64 = crate::api_rest::DEFAULT_PAGE_SIZE as u64;
@@ -48,6 +55,7 @@ struct Walk<'a> {
     aliases: usize,
     directives: usize,
     cost: u64,
+    scans: usize,
     stack: Vec<&'a str>,
 }
 
@@ -75,6 +83,7 @@ pub fn check(query: &str, vars: &Value, introspection: bool) -> Result<(), Strin
         aliases: 0,
         directives: op.node.directives.len(),
         cost: 0,
+        scans: 0,
         stack: Vec::new(),
     };
     w.set(&op.node.selection_set, 1, 1)?;
@@ -112,6 +121,15 @@ impl<'a> Walk<'a> {
                     }
                     self.count_directives(f.directives.len())?;
                     self.cost = self.cost.saturating_add(mult);
+                    if self.scans_rows(f) {
+                        self.scans += 1;
+                        if self.scans > MAX_SCANS {
+                            return Err(format!(
+                                "query has more than {MAX_SCANS} filtered or sorted lists"
+                            ));
+                        }
+                        self.cost = self.cost.saturating_add(SCAN_COST.saturating_mul(mult));
+                    }
                     if self.cost > MAX_COST {
                         return Err(format!("query cost exceeds {MAX_COST}"));
                     }
@@ -150,6 +168,27 @@ impl<'a> Walk<'a> {
             }
         }
         Ok(())
+    }
+
+    /// A list that may read every row of its collection: any `filter`
+    /// (JSON fields are not indexed), or a sort other than by slug.
+    fn scans_rows(&self, f: &async_graphql::parser::types::Field) -> bool {
+        f.arguments.iter().any(|(n, v)| {
+            let text = v.node.to_string();
+            let value = match text.strip_prefix('$') {
+                Some(var) => match self.vars.get(var) {
+                    None | Some(Value::Null) => return false,
+                    Some(Value::String(s)) => s.clone(),
+                    Some(_) => return n.node.as_str() == "filter",
+                },
+                None => text,
+            };
+            match n.node.as_str() {
+                "filter" => value != "null",
+                "sort" => !matches!(value.as_str(), "null" | "SLUG_ASC" | "SLUG_DESC"),
+                _ => false,
+            }
+        })
     }
 
     fn count_directives(&mut self, n: usize) -> Result<(), String> {
@@ -225,6 +264,48 @@ mod tests {
         // A variable cannot hide the size.
         let q = format!("query($n: Int) {{ {} }}", many.replace("100", "$n"));
         assert!(check(&q, &json!({ "n": 100 }), false).is_err());
+    }
+
+    #[test]
+    fn filtered_and_sorted_lists_pay_for_the_scan() {
+        // The review's probe: many cheap-looking aliased filtered lists.
+        let probe: String = (0..29)
+            .map(|i| {
+                format!(
+                    "a{i}: posts(first: 1, filter: {{ body: {{ contains: \"zzzz\" }} }}) {{ hasNextPage }} "
+                )
+            })
+            .collect();
+        assert!(ok(&format!("{{ {probe} }}"))
+            .unwrap_err()
+            .contains("filtered or sorted"));
+
+        let list = |args: &str, n: usize| -> String {
+            let fields: String = (0..n)
+                .map(|i| format!("a{i}: posts(first: 1{args}) {{ hasNextPage }} "))
+                .collect();
+            format!("{{ {fields} }}")
+        };
+        let filter = ", filter: { rank: { gt: 1 } }";
+        ok(&list(filter, MAX_SCANS)).unwrap();
+        assert!(ok(&list(filter, MAX_SCANS + 1)).is_err());
+        assert!(ok(&list(", sort: UPDATED_DESC", MAX_SCANS + 1)).is_err());
+        // Slug order uses the slug index: not a scan.
+        ok(&list(", sort: SLUG_DESC", MAX_SCANS + 5)).unwrap();
+        ok(&list(", filter: null", MAX_SCANS + 5)).unwrap();
+
+        // Variables are looked up, so they cannot hide a scan.
+        let vars = |n: usize| -> String {
+            let fields: String = (0..n)
+                .map(|i| format!("a{i}: posts(first: 1, filter: $f, sort: $s) {{ hasNextPage }} "))
+                .collect();
+            format!("query($f: PostsFilter, $s: ItemSort) {{ {fields} }}")
+        };
+        let q = vars(MAX_SCANS + 1);
+        assert!(check(&q, &json!({ "f": { "rank": { "gt": 1 } } }), false).is_err());
+        assert!(check(&q, &json!({ "s": "UPDATED_ASC" }), false).is_err());
+        check(&q, &json!({ "s": "SLUG_ASC" }), false).unwrap();
+        check(&q, &json!({}), false).unwrap();
     }
 
     #[test]
