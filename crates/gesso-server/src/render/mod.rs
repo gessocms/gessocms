@@ -1,71 +1,57 @@
-//! Adapter from stored content (`gesso_core::content`, `gesso_db::published`)
-//! to the shared renderer's input types (`gesso_render`).
+//! Maps stored, published content to the shared renderer (`gesso_render`).
 //!
-//! The renderer itself lives in `gesso-render`; this module only maps data so
-//! that published HTML has the same element structure as the editor canvas
-//! (`editor/src/canvas/runtime.ts`):
+//! Output follows the editor canvas (`editor/src/canvas/runtime.ts`):
 //!
-//! | kind              | canvas tag                  | published tag          |
-//! |-------------------|-----------------------------|------------------------|
-//! | page / root       | `div`                       | `div`                  |
-//! | section           | `section`                   | `section`              |
-//! | container         | `div`                       | `div`                  |
-//! | heading           | `h1`..`h6` (default `h1`)   | same                   |
-//! | text              | `p`                         | `p`                    |
-//! | button            | `a` with href, else `button`| same                   |
-//! | link              | `a`                         | `a`                    |
-//! | image             | `img`                       | `img` (+ srcset)       |
-//! | collection-list   | `div`                       | `div` + one copy of the children per published item |
+//! | kind            | tag                                         |
+//! |-----------------|---------------------------------------------|
+//! | page / root     | `div`                                       |
+//! | section         | `section`                                   |
+//! | container       | `div`                                       |
+//! | heading         | `h1`..`h6` (default `h1`)                   |
+//! | text            | `p`                                         |
+//! | button          | `a` when it has a safe href, else `button`  |
+//! | link            | `a`                                         |
+//! | image           | `img` (+ `srcset` from media variants)      |
+//! | collection-list | `div`, children repeated per published item |
 //!
-//! Editor props live in the node's `style` map (core `Node` has no separate
-//! props bag). Keys in [`ATTR_KEYS`] are content/attributes; every other key is
-//! CSS. Numeric CSS lengths get `px`, like the canvas does for padding and gap.
-//! `tablet:<prop>` and `mobile:<prop>` keys become breakpoint overrides.
+//! The tree is read as JSON so both stored shapes work: core nodes (`style`,
+//! `text`, `binding`) and editor nodes (`props`, `style`, `content`). Content
+//! keys come from `props` (falling back to non-string `style` entries such as
+//! `level: 2`). String `style` entries are CSS and pass through the renderer's
+//! allowlist; numeric `padding`/`gap` become px like on the canvas.
 
-use gesso_core::content::{FieldType, Node};
+use gesso_core::content::FieldType;
 use gesso_db::published::{PublishedItem, PublishedPage, SchemaField};
 use gesso_render::{
-    Collection, CollectionItem, FieldValue, ImageAsset, ImageVariant, RenderNode, RenderNodeKind,
-    RenderPage, Seo, Style,
+    Collection, CollectionItem, FieldValue, ImageAsset, RenderNode, RenderNodeKind, RenderPage,
+    Seo, Style,
 };
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 
-/// Where image variants (for `srcset`) and media ids come from.
-///
-/// This is the seam for media (#6 / PR #35). Publish asks it for the resized
-/// variants of every image URL and to resolve media ids stored in `image`
-/// fields. Until the media table exists, [`NoVariants`] yields nothing, so
-/// images render with a plain `src` and image *fields* are omitted.
-pub trait VariantSource: Send + Sync {
-    /// Resized copies of the image at `src` (e.g. 480 / 960 / 1600 px wide).
-    fn variants(&self, src: &str) -> Vec<ImageVariant>;
-    /// The image stored under media id `id`, with its variants.
-    fn image(&self, id: &str) -> Option<ImageAsset>;
+/// Deeper nodes are dropped (stored trees are capped at 32 levels anyway).
+const MAX_DEPTH: usize = 64;
+/// Nodes per page; later ones are dropped.
+const MAX_NODES: usize = 4096;
+
+/// Image metadata for published `src` URLs: size and resized variants.
+pub trait MediaSource: Send + Sync {
+    /// Full asset for `src`, or `None` to render a plain `<img src>`.
+    fn resolve(&self, src: &str) -> Option<ImageAsset>;
 }
 
-/// No media table yet: no variants, no media ids.
-///
-/// TODO(#6): after #35 merges, add a `MediaVariants` source that loads the
-/// site's media rows once (one query) into a map keyed by URL and id, and pass
-/// it to `publish::publish_site` instead of `NoVariants` (see
-/// `publish::run_cli`). Nothing else needs to change: `ImageAsset::variants`
-/// already feeds `srcset`/`sizes` in `gesso-render`.
+/// No media lookups (plain `src`, no `srcset`).
 #[derive(Debug, Clone, Copy, Default)]
-pub struct NoVariants;
+pub struct NoMedia;
 
-impl VariantSource for NoVariants {
-    fn variants(&self, _src: &str) -> Vec<ImageVariant> {
-        Vec::new()
-    }
-
-    fn image(&self, _id: &str) -> Option<ImageAsset> {
+impl MediaSource for NoMedia {
+    fn resolve(&self, _src: &str) -> Option<ImageAsset> {
         None
     }
 }
 
-/// Style-map keys that are node content or attributes, never CSS.
-pub const ATTR_KEYS: &[&str] = &[
+/// Keys read as node content or attributes, never as CSS.
+const ATTR_KEYS: &[&str] = &[
     "alt",
     "collection",
     "href",
@@ -109,14 +95,17 @@ const PX_PROPS: &[&str] = &[
 ];
 
 /// Published page → renderer page.
-pub fn page(p: &PublishedPage, media: &dyn VariantSource) -> RenderPage {
+pub fn page(p: &PublishedPage, media: &dyn MediaSource) -> RenderPage {
+    let mut budget = MAX_NODES;
+    let tree = node(&p.tree, media, 0, &mut budget)
+        .unwrap_or_else(|| RenderNode::new("root", RenderNodeKind::Unknown));
     RenderPage {
         id: p.id.clone(),
         slug: p.slug.clone(),
         title: p.title.clone(),
         updated_at: Some(iso_date(p.published_at)),
         seo: seo(&p.seo),
-        tree: node(&p.tree, media),
+        tree,
     }
 }
 
@@ -125,7 +114,7 @@ pub fn collection(
     slug: &str,
     fields: &[SchemaField],
     items: &[PublishedItem],
-    media: &dyn VariantSource,
+    media: &dyn MediaSource,
 ) -> Collection {
     Collection {
         slug: slug.to_owned(),
@@ -142,7 +131,7 @@ pub fn collection(
 fn item_fields(
     fields: &[SchemaField],
     data: &Map<String, Value>,
-    media: &dyn VariantSource,
+    media: &dyn MediaSource,
 ) -> BTreeMap<String, FieldValue> {
     let mut out = BTreeMap::new();
     for f in fields {
@@ -159,7 +148,7 @@ fn item_fields(
                 None => continue,
             },
             (FieldType::Bool, Value::Bool(b)) => FieldValue::Boolean(*b),
-            (FieldType::Image, Value::String(id)) => match media.image(id) {
+            (FieldType::Image, Value::String(src)) => match media.resolve(src) {
                 Some(img) => FieldValue::Image(img),
                 None => continue,
             },
@@ -170,81 +159,25 @@ fn item_fields(
     out
 }
 
-/// Every collection slug a collection-list node in `tree` refers to.
-pub fn listed_collections(tree: &Node, out: &mut Vec<String>) {
-    if kind(&tree.kind) == RenderNodeKind::CollectionList {
-        if let Some(slug) = list_collection(tree) {
-            if !out.contains(&slug) {
-                out.push(slug);
-            }
-        }
-    }
-    for c in &tree.children {
-        listed_collections(c, out);
-    }
+fn obj<'a>(v: &'a Value, key: &str) -> Option<&'a Map<String, Value>> {
+    v.get(key).and_then(Value::as_object)
 }
 
-fn list_collection(n: &Node) -> Option<String> {
-    n.binding
-        .as_ref()
-        .map(|b| b.collection.clone())
-        .or_else(|| str_attr(&n.style, "collection").map(str::to_owned))
+/// A content attribute: `props[key]`, else a non-CSS `style[key]`.
+fn attr<'a>(n: &'a Value, key: &str) -> Option<&'a Value> {
+    obj(n, "props")
+        .and_then(|p| p.get(key))
+        .or_else(|| obj(n, "style").and_then(|s| s.get(key)))
 }
 
-/// Core node → renderer node (recursive; depth is bounded by core validation
-/// and again by `gesso_render::MAX_TREE_DEPTH`).
-pub fn node(n: &Node, media: &dyn VariantSource) -> RenderNode {
-    let kind = kind(&n.kind);
-    let mut out = RenderNode::new(n.id.clone(), kind);
-    out.style = style(&n.style);
-    out.rich = n.kind == "rich-text" || matches!(n.style.get("rich"), Some(Value::Bool(true)));
-    let text = n
-        .text
-        .as_deref()
-        .or_else(|| str_attr(&n.style, "text"))
-        .filter(|s| !s.is_empty());
-    let href = str_attr(&n.style, "href").filter(|s| !s.is_empty());
-    match kind {
-        RenderNodeKind::Heading => {
-            out.level = Some(
-                n.style
-                    .get("level")
-                    .and_then(Value::as_u64)
-                    .filter(|l| (1..=6).contains(l))
-                    .map_or(1, |l| l as u8),
-            );
-            out.text = text.map(str::to_owned);
-        }
-        RenderNodeKind::Button => {
-            let label = str_attr(&n.style, "label").filter(|s| !s.is_empty());
-            out.text = Some(label.or(text).unwrap_or("Button").to_owned());
-            out.href = href.map(str::to_owned);
-        }
-        RenderNodeKind::Link => {
-            out.text = text.or(href).map(str::to_owned);
-            out.href = href.map(str::to_owned);
-        }
-        RenderNodeKind::Image => {
-            if let Some(src) = str_attr(&n.style, "src").filter(|s| !s.is_empty()) {
-                let mut img = ImageAsset::new(src, str_attr(&n.style, "alt").unwrap_or(""));
-                img.variants = media.variants(src);
-                out.image = Some(img);
-            }
-        }
-        RenderNodeKind::CollectionList => {
-            out.collection = list_collection(n);
-        }
-        _ => out.text = text.map(str::to_owned),
-    }
-    if kind != RenderNodeKind::CollectionList {
-        out.bind = n.binding.as_ref().map(|b| b.field.clone());
-    }
-    out.children = n.children.iter().map(|c| node(c, media)).collect();
-    out
+fn attr_str<'a>(n: &'a Value, key: &str) -> Option<&'a str> {
+    attr(n, key)
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
 }
 
-fn kind(k: &str) -> RenderNodeKind {
-    match k {
+fn kind_of(n: &Value) -> RenderNodeKind {
+    match n.get("kind").and_then(Value::as_str).unwrap_or("") {
         "section" => RenderNodeKind::Section,
         "container" => RenderNodeKind::Container,
         "heading" => RenderNodeKind::Heading,
@@ -253,32 +186,159 @@ fn kind(k: &str) -> RenderNodeKind {
         "button" => RenderNodeKind::Button,
         "link" => RenderNodeKind::Link,
         "collection-list" => RenderNodeKind::CollectionList,
-        // `page` (editor) and `root` (core) render as the canvas does: a div.
+        // `page` (editor) and `root` (core) render as a div, like the canvas.
         _ => RenderNodeKind::Unknown,
     }
 }
 
-fn str_attr<'a>(style: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
-    style.get(key).and_then(Value::as_str)
+fn binding(n: &Value) -> Option<(&str, &str)> {
+    let b = obj(n, "binding")?;
+    Some((b.get("collection")?.as_str()?, b.get("field")?.as_str()?))
 }
 
-fn style(map: &Map<String, Value>) -> Style {
+fn list_collection(n: &Value) -> Option<String> {
+    binding(n)
+        .map(|(c, _)| c.to_owned())
+        .or_else(|| attr_str(n, "collection").map(str::to_owned))
+}
+
+fn children(n: &Value) -> &[Value] {
+    n.get("children")
+        .and_then(Value::as_array)
+        .map_or(&[], Vec::as_slice)
+}
+
+/// Every collection slug a collection-list node in `tree` refers to.
+pub fn listed_collections(tree: &Value, out: &mut Vec<String>) {
+    walk(tree, 0, &mut |n| {
+        if kind_of(n) == RenderNodeKind::CollectionList {
+            if let Some(slug) = list_collection(n) {
+                if !out.contains(&slug) {
+                    out.push(slug);
+                }
+            }
+        }
+    });
+}
+
+/// Every image `src` in `tree`.
+pub fn image_srcs(tree: &Value, out: &mut Vec<String>) {
+    walk(tree, 0, &mut |n| {
+        if kind_of(n) == RenderNodeKind::Image {
+            if let Some(src) = attr_str(n, "src") {
+                if !out.iter().any(|s| s == src) {
+                    out.push(src.to_owned());
+                }
+            }
+        }
+    });
+}
+
+fn walk(n: &Value, depth: usize, f: &mut dyn FnMut(&Value)) {
+    if depth >= MAX_DEPTH || !n.is_object() {
+        return;
+    }
+    f(n);
+    for c in children(n) {
+        walk(c, depth + 1, f);
+    }
+}
+
+fn node(
+    n: &Value,
+    media: &dyn MediaSource,
+    depth: usize,
+    budget: &mut usize,
+) -> Option<RenderNode> {
+    if depth >= MAX_DEPTH || *budget == 0 || !n.is_object() {
+        return None;
+    }
+    *budget -= 1;
+    let kind = kind_of(n);
+    let id = n.get("id").and_then(Value::as_str).unwrap_or("");
+    let mut out = RenderNode::new(id, kind);
+    out.style = style(n);
+    out.rich = n.get("kind").and_then(Value::as_str) == Some("rich-text")
+        || matches!(attr(n, "rich"), Some(Value::Bool(true)));
+    let text = attr_str(n, "text")
+        .or_else(|| n.get("text").and_then(Value::as_str))
+        .or_else(|| n.get("content").and_then(Value::as_str))
+        .filter(|s| !s.is_empty());
+    let href = attr_str(n, "href");
+    match kind {
+        RenderNodeKind::Heading => {
+            out.level = Some(
+                attr(n, "level")
+                    .and_then(Value::as_u64)
+                    .filter(|l| (1..=6).contains(l))
+                    .map_or(1, |l| l as u8),
+            );
+            out.text = text.map(str::to_owned);
+        }
+        RenderNodeKind::Button => {
+            let label = attr_str(n, "label");
+            out.text = Some(label.or(text).unwrap_or("Button").to_owned());
+            out.href = href.map(str::to_owned);
+        }
+        RenderNodeKind::Link => {
+            out.text = text.or(href).map(str::to_owned);
+            out.href = href.map(str::to_owned);
+        }
+        RenderNodeKind::Image => {
+            if let Some(src) = attr_str(n, "src") {
+                let alt = attr_str(n, "alt");
+                let mut img = media
+                    .resolve(src)
+                    .unwrap_or_else(|| ImageAsset::new(src, ""));
+                if let Some(alt) = alt {
+                    img.alt = alt.to_owned();
+                }
+                out.image = Some(img);
+            }
+        }
+        RenderNodeKind::CollectionList => out.collection = list_collection(n),
+        _ => out.text = text.map(str::to_owned),
+    }
+    if kind != RenderNodeKind::CollectionList {
+        out.bind = binding(n).map(|(_, f)| f.to_owned());
+    }
+    for c in children(n) {
+        if let Some(child) = node(c, media, depth + 1, budget) {
+            out.children.push(child);
+        }
+    }
+    Some(out)
+}
+
+fn style(n: &Value) -> Style {
     let mut base = Style::default();
     let mut tablet = Style::default();
     let mut mobile = Style::default();
-    for (key, value) in map {
-        let (target, prop) = if let Some(p) = key.strip_prefix("tablet:") {
-            (&mut tablet, p)
-        } else if let Some(p) = key.strip_prefix("mobile:") {
-            (&mut mobile, p)
-        } else if ATTR_KEYS.contains(&key.as_str()) {
-            continue;
-        } else {
-            (&mut base, key.as_str())
-        };
-        if let Some(v) = css_value(prop, value) {
-            // `gesso_render` normalizes names and drops anything not allowlisted.
-            target.props.insert(prop.to_owned(), v);
+    if let Some(map) = obj(n, "style") {
+        for (key, value) in map {
+            let (target, prop) = if let Some(p) = key.strip_prefix("tablet:") {
+                (&mut tablet, p)
+            } else if let Some(p) = key.strip_prefix("mobile:") {
+                (&mut mobile, p)
+            } else if ATTR_KEYS.contains(&key.as_str()) {
+                continue;
+            } else {
+                (&mut base, key.as_str())
+            };
+            if let Some(v) = css_value(prop, value) {
+                // The renderer normalizes names and drops anything off the allowlist.
+                target.props.insert(prop.to_owned(), v);
+            }
+        }
+    }
+    // Editor props the canvas turns into CSS.
+    if let Some(props) = obj(n, "props") {
+        for key in ["padding", "gap"] {
+            if let Some(v) = props.get(key).filter(|v| v.is_number()) {
+                if let Some(v) = css_value(key, v) {
+                    base.props.entry(key.to_owned()).or_insert(v);
+                }
+            }
         }
     }
     if !tablet.props.is_empty() {
@@ -295,16 +355,14 @@ fn css_value(prop: &str, value: &Value) -> Option<String> {
         Value::String(s) => Some(s.clone()),
         Value::Number(n) => {
             let f = n.as_f64().filter(|f| f.is_finite())?;
-            // Same bounds the canvas applies before it shows a value.
-            let bounds = match prop {
+            // Same bounds the canvas applies.
+            let max = match prop {
                 "padding" => Some(256.0),
                 "gap" => Some(128.0),
                 _ => None,
             };
-            if let Some(max) = bounds {
-                if !(0.0..=max).contains(&f) {
-                    return None;
-                }
+            if max.is_some_and(|max| !(0.0..=max).contains(&f)) {
+                return None;
             }
             let num = if f.fract() == 0.0 && f.abs() < 1e15 {
                 format!("{f:.0}")
@@ -332,15 +390,10 @@ fn kebab(prop: &str) -> String {
 }
 
 fn seo(map: &Map<String, Value>) -> Seo {
+    let s = |k: &str| map.get(k).and_then(Value::as_str).map(str::to_owned);
     Seo {
-        description: map
-            .get("description")
-            .and_then(Value::as_str)
-            .map(str::to_owned),
-        canonical: map
-            .get("canonical")
-            .and_then(Value::as_str)
-            .map(str::to_owned),
+        description: s("description"),
+        canonical: s("canonical"),
         noindex: matches!(map.get("noindex"), Some(Value::Bool(true))),
     }
 }

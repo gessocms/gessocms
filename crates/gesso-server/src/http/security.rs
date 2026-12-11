@@ -73,8 +73,9 @@ pub async fn csrf(req: Request, next: Next) -> Response {
 }
 
 /// Public mutating routes opt out here. Keep the list explicit.
-fn csrf_exempt(_path: &str) -> bool {
-    false
+fn csrf_exempt(path: &str) -> bool {
+    // Anonymous, read-only, never reads cookies: no ambient authority to forge.
+    path == "/graphql"
 }
 
 fn origin_allowed(headers: &HeaderMap) -> bool {

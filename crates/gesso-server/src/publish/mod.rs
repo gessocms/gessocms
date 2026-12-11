@@ -1,16 +1,17 @@
 //! `gesso publish --out dist`: render every published page of a site to static
-//! HTML (inline, per-page minimal CSS), plus `sitemap.xml` and `robots.txt`.
+//! HTML with inline, per-page CSS, plus `sitemap.xml`, `robots.txt` and the
+//! media files the pages use.
 //!
-//! - Only published content is read (`gesso_db::published`): pages with a
-//!   published snapshot and items with `status = 'published'`.
-//! - Collection-list nodes are expanded at publish time: one query per listed
+//! - Reads only published content (`gesso_db::published`).
+//! - Collection lists are expanded at publish time: one query per listed
 //!   collection, never one per item.
-//! - Rendering is `gesso_render` (escaping, rich-text sanitizing, URL and CSS
-//!   allow-lists, no JavaScript). This module only maps data and guards paths.
-//! - Output safety lives in [`out_dir`].
+//! - Rendering is `gesso_render`: escaping, rich-text sanitizing, URL and CSS
+//!   allowlists, no JavaScript. This module maps data and guards paths.
+//! - The site is built in a staging folder and swapped in (see [`out_dir`]).
 //!
-//! Also provides the editor routes that publish / unpublish a page.
+//! Also the editor routes that publish and unpublish a page.
 
+mod media;
 mod out_dir;
 #[cfg(test)]
 mod tests;
@@ -18,7 +19,7 @@ mod tests;
 use crate::auth::AuthUser;
 use crate::config::Config;
 use crate::http::{ApiError, AppState};
-use crate::render::{self, NoVariants, VariantSource};
+use crate::render;
 use axum::extract::{Path as UrlPath, State};
 use axum::routing::post;
 use axum::{Extension, Json, Router};
@@ -34,8 +35,8 @@ pub const MAX_LIST_ITEMS: i64 = 1000;
 /// Flags for `gesso publish`.
 #[derive(Debug, Clone, clap::Args)]
 pub struct PublishArgs {
-    /// Output folder. Created if missing. Must not be `/`, the data folder,
-    /// inside it, or a parent of it.
+    /// Output folder. Created if missing; if it exists it must be empty or
+    /// come from an earlier publish. Must not overlap the data folder.
     #[arg(long, value_name = "DIR")]
     pub out: PathBuf,
 
@@ -43,13 +44,13 @@ pub struct PublishArgs {
     #[arg(long)]
     pub site: Option<String>,
 
-    /// Public origin for canonical URLs, sitemap.xml and robots.txt (for
-    /// example `https://example.com`). Default: the site's `base_url` setting,
-    /// else `https://{domain}`.
+    /// Public origin for canonical URLs, sitemap.xml and robots.txt, like
+    /// `https://example.com`. Default: the site's `base_url` setting, else
+    /// `https://{domain}`.
     #[arg(long, env = "GESSO_SITE_URL")]
     pub base_url: Option<String>,
 
-    /// Indent the HTML (bigger files; for reading and diffs).
+    /// Indent the HTML (bigger files; easier to read and diff).
     #[arg(long)]
     pub pretty: bool,
 }
@@ -83,8 +84,6 @@ pub struct PublishReport {
     pub pages: usize,
     /// Written files, relative to `out`, sorted.
     pub files: Vec<String>,
-    /// Files from the previous publish that are gone now (unpublished pages).
-    pub removed: Vec<String>,
 }
 
 /// Inputs to [`publish_site`].
@@ -95,21 +94,20 @@ pub struct PublishRequest<'a> {
     pub pretty: bool,
     /// Paths `out` must not overlap (data folder, database file).
     pub protected: Vec<PathBuf>,
-    pub media: &'a dyn VariantSource,
+    /// Media library folder; `None` renders images without `srcset`.
+    pub media_dir: Option<PathBuf>,
 }
 
 /// `gesso publish`: open the database, publish, print a summary.
 pub async fn run_cli(config: &Config, args: PublishArgs) -> Result<(), Box<dyn std::error::Error>> {
     let mut protected = vec![config.data_dir.clone()];
     if let Some(file) = sqlite_file(&config.database_url()) {
-        if !file.exists() {
+        if !file.is_file() {
             return Err(format!("no database at {}", file.display()).into());
         }
         protected.push(file);
     }
     let pool = gesso_db::connect(&config.database_url()).await?;
-    // TODO(#6): pass the media-table VariantSource here once #35 merges.
-    let media = NoVariants;
     let report = publish_site(
         &pool,
         PublishRequest {
@@ -118,7 +116,7 @@ pub async fn run_cli(config: &Config, args: PublishArgs) -> Result<(), Box<dyn s
             base_url: args.base_url.as_deref(),
             pretty: args.pretty,
             protected,
-            media: &media,
+            media_dir: Some(config.media_dir()),
         },
     )
     .await?;
@@ -131,9 +129,6 @@ pub async fn run_cli(config: &Config, args: PublishArgs) -> Result<(), Box<dyn s
         report.files.len(),
         report.out.display()
     );
-    for f in &report.removed {
-        println!("removed {f}");
-    }
     Ok(())
 }
 
@@ -151,6 +146,8 @@ pub async fn publish_site(
     pool: &sqlx::SqlitePool,
     req: PublishRequest<'_>,
 ) -> Result<PublishReport, PublishError> {
+    // Check the destination before reading anything.
+    let root = out_dir::plan(req.out, &req.protected)?;
     let site = resolve_site(pool, req.site).await?;
     let pages = published::list_pages(pool, &site.id).await?;
     for p in &pages {
@@ -159,18 +156,24 @@ pub async fn publish_site(
         }
     }
 
+    let mut srcs = Vec::new();
     let mut wanted = Vec::new();
     for p in &pages {
+        render::image_srcs(&p.tree, &mut srcs);
         render::listed_collections(&p.tree, &mut wanted);
     }
+    let media = match &req.media_dir {
+        Some(dir) => media::MediaFiles::load(pool, dir, &srcs).await?,
+        None => media::MediaFiles::default(),
+    };
+
     let mut collections = Vec::new();
     if !wanted.is_empty() {
         for c in published::site_schema(pool, &site.id).await? {
-            if !wanted.contains(&c.slug) {
-                continue;
+            if wanted.contains(&c.slug) {
+                let items = published::all_items(pool, &c.id, MAX_LIST_ITEMS).await?;
+                collections.push(render::collection(&c.slug, &c.fields, &items, &media));
             }
-            let items = published::all_items(pool, &c.id, MAX_LIST_ITEMS).await?;
-            collections.push(render::collection(&c.slug, &c.fields, &items, req.media));
         }
     }
 
@@ -181,9 +184,10 @@ pub async fn publish_site(
             .settings
             .get("lang")
             .and_then(Value::as_str)
+            .filter(|l| l.len() <= 35 && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
             .unwrap_or("en")
             .to_owned(),
-        pages: pages.iter().map(|p| render::page(p, req.media)).collect(),
+        pages: pages.iter().map(|p| render::page(p, &media)).collect(),
         collections,
     };
     let opts = if req.pretty {
@@ -191,22 +195,33 @@ pub async fn publish_site(
     } else {
         RenderOptions::default()
     };
-    let out = req.out.to_path_buf();
-    let protected = req.protected;
     let page_count = pages.len();
     let site_id = site.id.clone();
+    let media_dir = req.media_dir.clone();
     tokio::task::spawn_blocking(move || {
-        let root = out_dir::prepare(&out, &protected)?;
-        let written = gesso_render::write_site(&render_site, &root, &opts)?;
-        let removed = out_dir::sweep(&root, &written.files)?;
-        out_dir::write_manifest(&root, &written.files)?;
-        Ok(PublishReport {
-            site_id,
-            out: root,
-            pages: page_count,
-            files: written.files,
-            removed,
-        })
+        let staging = out_dir::stage(&root)?;
+        let built = (|| {
+            let mut files = gesso_render::write_site(&render_site, &staging, &opts)?.files;
+            if let Some(dir) = &media_dir {
+                files.extend(media.copy_into(dir, &staging)?);
+            }
+            files.sort();
+            out_dir::write_manifest(&staging, &files)?;
+            out_dir::commit(&root, &staging)?;
+            Ok(files)
+        })();
+        match built {
+            Ok(files) => Ok(PublishReport {
+                site_id,
+                out: root,
+                pages: page_count,
+                files,
+            }),
+            Err(e) => {
+                out_dir::discard(&staging);
+                Err(e)
+            }
+        }
     })
     .await
     .map_err(|e| PublishError::OutDir(format!("publish task failed: {e}")))?
@@ -243,33 +258,47 @@ fn base_url(site: &Site, flag: Option<&str>) -> String {
         .to_owned()
 }
 
-/// Names Windows (and some sync tools) refuse as a folder, whatever the case.
+/// Device names some filesystems and sync tools refuse as folder names.
 const RESERVED: &[&str] = &[
     "aux", "con", "nul", "prn", "com0", "com1", "com2", "com3", "com4", "com5", "com6", "com7",
     "com8", "com9", "lpt0", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
+    // Our own top-level output names.
+    "media",
 ];
 
-/// A slug that maps to exactly one folder directly under the output: the core
-/// allow-list (`[a-z0-9-]`, no leading/trailing `-`, ≤ 64 bytes; empty = home)
-/// minus reserved device names. Rejects `..`, `/`, `\`, `%2e`, NUL and the like
-/// by construction.
+/// One folder directly under the output: the core slug rule (`[a-z0-9-]`, no
+/// leading/trailing `-`, at most 64 bytes, empty = home) minus reserved names.
+/// `..`, `/`, `\`, `%2e`, NUL and absolute paths fail by construction.
 pub fn is_publishable_slug(slug: &str) -> bool {
     validate_slug(slug, true).is_ok() && !RESERVED.contains(&slug)
 }
 
-/// Editor routes: `POST /api/editor/pages/{id}/publish` and `/unpublish`.
-/// Merged under the editor guard (session + write role) and CSRF.
+/// Editor routes: `POST /pages/{id}/publish` and `/unpublish`, merged under
+/// the editor session guard and CSRF check.
 pub fn editor_routes() -> Router<AppState> {
     Router::new()
         .route("/pages/{id}/publish", post(publish_page))
         .route("/pages/{id}/unpublish", post(unpublish_page))
 }
 
+/// The guard already requires a write role for POST; check again here so the
+/// route fails closed if it is ever mounted elsewhere.
+fn require_writer(user: Option<Extension<AuthUser>>) -> Result<AuthUser, ApiError> {
+    let Some(Extension(user)) = user else {
+        return Err(ApiError::unauthorized());
+    };
+    if !user.0.role.can_edit() {
+        return Err(ApiError::forbidden("not allowed"));
+    }
+    Ok(user)
+}
+
 async fn publish_page(
     State(state): State<AppState>,
-    Extension(user): Extension<AuthUser>,
+    user: Option<Extension<AuthUser>>,
     UrlPath(id): UrlPath<String>,
 ) -> Result<Json<Value>, ApiError> {
+    let user = require_writer(user)?;
     validate_id(&id).map_err(|_| ApiError::not_found())?;
     let page = published::publish_page(&state.pool, &id)
         .await
@@ -290,9 +319,10 @@ async fn publish_page(
 
 async fn unpublish_page(
     State(state): State<AppState>,
-    Extension(user): Extension<AuthUser>,
+    user: Option<Extension<AuthUser>>,
     UrlPath(id): UrlPath<String>,
 ) -> Result<Json<Value>, ApiError> {
+    let user = require_writer(user)?;
     validate_id(&id).map_err(|_| ApiError::not_found())?;
     published::unpublish_page(&state.pool, &id).await?;
     audit(&state, "page.unpublish", &user, &id).await;

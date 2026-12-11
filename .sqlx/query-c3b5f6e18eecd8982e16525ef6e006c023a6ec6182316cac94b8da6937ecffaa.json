@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        UPDATE pages\n        SET published_slug = NULL, published_title = NULL, published_tree_json = NULL,\n            published_seo_json = NULL, published_at = NULL\n        WHERE id = ?\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "c3b5f6e18eecd8982e16525ef6e006c023a6ec6182316cac94b8da6937ecffaa"
+}

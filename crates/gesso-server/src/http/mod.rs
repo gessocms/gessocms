@@ -32,12 +32,12 @@ pub struct AppState {
     pub trusted_proxy: Option<std::net::IpAddr>,
     pub auth: Arc<crate::auth::Auth>,
     pub media: Arc<crate::media::Media>,
+    pub public: crate::api_rest::PublicState,
 }
 
 impl AppState {
     pub fn new(config: &Config, pool: sqlx::SqlitePool) -> Self {
         Self {
-            pool,
             limiter: Arc::new(RateLimiter::new(
                 config.rate_limit_burst,
                 config.rate_limit_refill_per_sec,
@@ -45,6 +45,8 @@ impl AppState {
             trusted_proxy: config.trusted_proxy,
             auth: Arc::new(crate::auth::Auth::new(config)),
             media: Arc::new(crate::media::Media::new(config)),
+            public: crate::api_rest::PublicState::new(config, pool.clone()),
+            pool,
         }
     }
 }
@@ -66,6 +68,7 @@ fn app_with_state(state: AppState) -> Router {
         .route("/healthz", get(healthz))
         .merge(crate::editor_assets::router())
         .merge(crate::media::public_router())
+        .merge(crate::api_rest::router(state.public.clone()))
         .nest("/api/auth", crate::auth::router(state.clone()))
         // Every route merged into the editor API needs a session; writes need
         // the editor or owner role.
@@ -97,6 +100,7 @@ pub fn editor_api_router(state: &AppState) -> Router<AppState> {
     Router::new()
         .merge(crate::media::editor_router(state))
         .merge(crate::content::router())
+        .merge(crate::publish::editor_routes())
 }
 
 async fn healthz() -> &'static str {

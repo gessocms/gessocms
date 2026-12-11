@@ -10,7 +10,7 @@
 //! validated again here as defence in depth.
 
 use crate::{map_db_err, now_ms, parse_object, DbError};
-use gesso_core::content::{validate_field_key, validate_slug, FieldType, Node};
+use gesso_core::content::{validate_field_key, validate_slug, FieldType};
 use serde_json::{Map, Value};
 use sqlx::{QueryBuilder, Row, Sqlite, SqlitePool};
 use std::str::FromStr;
@@ -29,7 +29,10 @@ pub struct PublishedPage {
     pub site_id: String,
     pub slug: String,
     pub title: String,
-    pub tree: Node,
+    /// Layout tree as stored (a JSON object). Kept raw so editor props
+    /// (`props`, `content`) and core fields (`text`, `binding`) both reach
+    /// the renderer.
+    pub tree: Value,
     pub seo: Map<String, Value>,
     pub published_at: i64,
 }
@@ -85,7 +88,10 @@ fn to_published(row: PublishedRow) -> Result<PublishedPage, DbError> {
         site_id: row.site_id,
         slug: row.slug,
         title: row.title,
-        tree: serde_json::from_str(&row.tree_json)?,
+        tree: match serde_json::from_str(&row.tree_json)? {
+            tree @ Value::Object(_) => tree,
+            _ => return Err(DbError::NotAnObject("published_tree_json")),
+        },
         seo: parse_object(&row.seo_json, "published_seo_json")?,
         published_at: row.published_at,
     })
@@ -595,8 +601,14 @@ mod tests {
             limit: 50,
             ..ItemQuery::default()
         };
-        assert_eq!(slugs(&list_items(&pool, &c.id, &q).await.unwrap()), ["a", "c"]);
-        assert_eq!(slugs(&all_items(&pool, &c.id, 100).await.unwrap()), ["a", "c"]);
+        assert_eq!(
+            slugs(&list_items(&pool, &c.id, &q).await.unwrap()),
+            ["a", "c"]
+        );
+        assert_eq!(
+            slugs(&all_items(&pool, &c.id, 100).await.unwrap()),
+            ["a", "c"]
+        );
         assert!(item_by_slug(&pool, &c.id, "b").await.unwrap().is_none());
         // A cursor or filter that points straight at the draft still skips it.
         let q = ItemQuery {

@@ -86,7 +86,8 @@ impl RateLimiter {
 }
 
 pub async fn check(State(state): State<AppState>, req: Request, next: Next) -> Response {
-    if req.uri().path() == "/healthz" {
+    // The public content API has its own bucket (`api_rest::guard`).
+    if req.uri().path() == "/healthz" || crate::api_rest::is_public_path(req.uri().path()) {
         return next.run(req).await;
     }
     let peer = req

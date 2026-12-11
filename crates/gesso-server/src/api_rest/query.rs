@@ -108,7 +108,11 @@ fn parse_sort(raw: &str) -> Result<ItemSort, ApiError> {
         "-slug" => ItemSort::SlugDesc,
         "updatedAt" => ItemSort::UpdatedAsc,
         "-updatedAt" => ItemSort::UpdatedDesc,
-        _ => return Err(ApiError::bad_request("sort must be slug, -slug, updatedAt or -updatedAt")),
+        _ => {
+            return Err(ApiError::bad_request(
+                "sort must be slug, -slug, updatedAt or -updatedAt",
+            ))
+        }
     })
 }
 
@@ -382,9 +386,7 @@ mod tests {
                 "{bad:?} must be rejected"
             );
         }
-        let many: Vec<_> = (0..=MAX_FILTERS)
-            .map(|_| ("filter[title]", "x"))
-            .collect();
+        let many: Vec<_> = (0..=MAX_FILTERS).map(|_| ("filter[title]", "x")).collect();
         assert!(parse_list_params(&pairs(&many), Some(&schema)).is_err());
         // Pages take no filters or sort.
         assert!(parse_list_params(&pairs(&[("sort", "slug")]), None).is_err());

@@ -17,6 +17,8 @@
 //! Site: `--public-site` (id or domain), else the site whose domain equals the
 //! `Host` header, else the only site. Otherwise 404.
 
+#[cfg(test)]
+pub(crate) mod fixture;
 mod query;
 #[cfg(test)]
 mod tests;
@@ -119,8 +121,7 @@ pub fn is_public_path(path: &str) -> bool {
 }
 
 /// REST + GraphQL routes with their own state, ready to merge into the app.
-pub fn router<S: Clone + Send + Sync + 'static>(config: &Config, pool: sqlx::SqlitePool) -> Router<S> {
-    let state = PublicState::new(config, pool);
+pub fn router<S: Clone + Send + Sync + 'static>(state: PublicState) -> Router<S> {
     Router::new()
         .route("/api/v1/collections", get(list_collections))
         .route("/api/v1/collections/{slug}/items", get(list_items))

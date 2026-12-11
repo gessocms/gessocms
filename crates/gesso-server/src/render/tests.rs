@@ -1,0 +1,213 @@
+//! Adapter tests: canvas structure, snapshots, CSS minimality, escaping.
+//! Refresh snapshots with `UPDATE_SNAPSHOTS=1 cargo test -p gesso-server render::`.
+
+use super::*;
+use crate::api_rest::fixture::home_tree;
+use gesso_render::{render_page, ImageVariant, RenderOptions, RenderSite};
+use serde_json::json;
+use std::path::PathBuf;
+
+fn published(slug: &str, tree: Value) -> PublishedPage {
+    PublishedPage {
+        id: "01HZZZZZZZZZZZZZZZZZZZZZZZ".into(),
+        site_id: "01HZZZZZZZZZZZZZZZZZZZZZZY".into(),
+        slug: slug.into(),
+        title: "Home".into(),
+        tree,
+        seo: Map::new(),
+        published_at: 1_765_324_800_000,
+    }
+}
+
+fn posts(media: &dyn MediaSource) -> Collection {
+    let fields = vec![SchemaField {
+        key: "title".into(),
+        name: "Title".into(),
+        field_type: FieldType::Text,
+        required: true,
+    }];
+    let items = ["Alpha", "Beta"]
+        .iter()
+        .map(|t| PublishedItem {
+            id: "x".into(),
+            slug: t.to_lowercase(),
+            data: [("title".to_owned(), json!(t))].into_iter().collect(),
+            updated_at: 0,
+        })
+        .collect::<Vec<_>>();
+    collection("posts", &fields, &items, media)
+}
+
+fn html(tree: Value, media: &dyn MediaSource, pretty: bool) -> String {
+    let mut site = RenderSite::single(page(&published("", tree), media));
+    site.collections.push(posts(media));
+    let opts = if pretty {
+        RenderOptions::pretty()
+    } else {
+        RenderOptions::default()
+    };
+    render_page(&site, &site.pages[0], &opts).unwrap().html
+}
+
+fn snap(name: &str, actual: &str) {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("src/render/snapshots")
+        .join(name);
+    if std::env::var("UPDATE_SNAPSHOTS").ok().as_deref() == Some("1") {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, actual).unwrap();
+        return;
+    }
+    let expected = std::fs::read_to_string(&path)
+        .unwrap_or_else(|_| panic!("missing snapshot {name}; run with UPDATE_SNAPSHOTS=1"));
+    assert_eq!(expected.replace("\r\n", "\n"), actual, "snapshot {name}");
+}
+
+/// Opening tags inside `<body>`, in order.
+fn body_tags(html: &str) -> Vec<String> {
+    let body = &html[html.find("<body>").unwrap() + 6..html.find("</body>").unwrap()];
+    body.split('<')
+        .skip(1)
+        .filter(|t| !t.starts_with('/'))
+        .map(|t| t.split([' ', '>']).next().unwrap().to_owned())
+        .collect()
+}
+
+#[test]
+fn editor_fixture_matches_canvas_structure() {
+    let out = html(home_tree(), &NoMedia, true);
+    snap("editor_fixture.html", &out);
+    // Canvas: page→div, section, heading→h1, text→p, button with href→a,
+    // collection list→div repeating its children per item.
+    assert_eq!(
+        body_tags(&out),
+        ["div", "section", "h1", "p", "a", "div", "h2", "h2", "section", "p"]
+    );
+    assert!(out.contains("<h1>Make something quiet.</h1>"));
+    assert!(out.contains("href=\"/start\""));
+    assert!(out.contains(">Alpha</h2>") && out.contains(">Beta</h2>"));
+    // Numeric padding becomes px like on the canvas.
+    assert!(out.contains("padding:64px") && out.contains("padding:24px"));
+    for banned in ["<script", "data-node-id", " on", "javascript:", ".js\""] {
+        assert!(!out.contains(banned), "{banned} in output");
+    }
+}
+
+#[test]
+fn css_is_minimal_per_page() {
+    let red = json!({ "id": "r", "kind": "section", "style": { "color": "#ff0000" } });
+    let blue = json!({ "id": "b", "kind": "section", "style": { "color": "#0000ff" } });
+    let a = html(red, &NoMedia, false);
+    let b = html(blue, &NoMedia, false);
+    assert!(a.contains("color:#ff0000") && !a.contains("color:#0000ff"));
+    assert!(b.contains("color:#0000ff") && !b.contains("color:#ff0000"));
+    // Unused declarations from the stylesheet allowlist never appear.
+    assert!(!a.contains("padding") && !a.contains("@media"));
+}
+
+#[test]
+fn hostile_content_is_escaped_or_dropped() {
+    let tree = json!({ "id": "root", "kind": "page", "children": [
+        { "id": "h", "kind": "heading", "props": { "text": "<script>alert(1)</script>" } },
+        { "id": "l", "kind": "link", "props": { "text": "x\" onclick=\"y", "href": "javascript:alert(1)" } },
+        { "id": "b", "kind": "button", "props": { "label": "Go", "href": "data:text/html,hi" } },
+        { "id": "i", "kind": "image", "props": { "src": "javascript:alert(1)" } },
+        { "id": "k", "kind": "image", "props": { "src": "/ok.png", "alt": "\"><svg onload=x>" } },
+        { "id": "r", "kind": "text", "props": { "rich": true, "text": "<b>ok</b><img src=x onerror=alert(1)>" } },
+        { "id": "s", "kind": "section", "style": {
+            "background": "url(https://evil.test/x)", "color": "red;}</style><script>",
+            "content": "\"x\"", "padding": 9999 } }
+    ]});
+    let out = html(tree, &NoMedia, false);
+    assert!(!out.contains("<script"), "{out}");
+    assert!(out.contains("&lt;script&gt;"));
+    assert!(!out.contains("javascript:"));
+    assert!(!out.contains("data:text/html"));
+    // Quotes in text stay text; the link has no href or handler attribute.
+    assert!(out.contains("<a>x\" onclick=\"y</a>"), "{out}");
+    assert!(
+        out.contains("alt=\"&quot;&gt;&lt;svg onload=x&gt;\""),
+        "{out}"
+    );
+    assert!(!out.contains("<svg") && !out.contains("onerror"));
+    assert!(!out.contains("evil.test") && out.matches("</style>").count() == 1);
+    assert!(!out.contains("content:") && !out.contains("9999"));
+    assert!(out.contains("<button type=\"button\">Go</button>"));
+    assert!(out.contains("<b>ok</b>"));
+}
+
+struct FakeMedia;
+
+impl MediaSource for FakeMedia {
+    fn resolve(&self, src: &str) -> Option<ImageAsset> {
+        (src == "/media/a.jpg").then(|| ImageAsset {
+            src: src.into(),
+            alt: "library alt".into(),
+            width: Some(1600),
+            height: Some(800),
+            variants: vec![
+                ImageVariant {
+                    src: "/media/a-480.jpg".into(),
+                    width: 480,
+                },
+                ImageVariant {
+                    src: "/media/a\"-960.jpg".into(),
+                    width: 960,
+                },
+            ],
+        })
+    }
+}
+
+#[test]
+fn images_get_srcset_from_media_variants() {
+    let tree = json!({ "id": "root", "kind": "page", "children": [
+        { "id": "i", "kind": "image", "props": { "src": "/media/a.jpg", "alt": "A <cat>" } },
+        { "id": "j", "kind": "image", "props": { "src": "/elsewhere.png" } }
+    ]});
+    let out = html(tree, &FakeMedia, false);
+    assert!(
+        out.contains("srcset=\"/media/a-480.jpg 480w,/media/a.jpg 1600w\""),
+        "{out}"
+    );
+    // A variant URL that is not safe is left out, not escaped into the page.
+    assert!(!out.contains("a\"-960") && !out.contains("a&quot;-960"));
+    assert!(out.contains("width=\"1600\" height=\"800\""));
+    assert!(out.contains("alt=\"A &lt;cat&gt;\""));
+    assert!(out.contains("<img src=\"/elsewhere.png\" alt=\"\""));
+    let mut srcs = Vec::new();
+    image_srcs(
+        &json!({ "kind": "page", "children": [
+            { "kind": "image", "props": { "src": "/media/a.jpg" } },
+            { "kind": "image", "props": { "src": "/media/a.jpg" } }
+        ]}),
+        &mut srcs,
+    );
+    assert_eq!(srcs, ["/media/a.jpg"]);
+}
+
+#[test]
+fn core_shaped_nodes_render_too() {
+    let tree = json!({ "id": "root", "kind": "root", "children": [
+        { "id": "h", "kind": "heading", "text": "Core heading", "style": { "level": 3, "fontSize": "24px" } }
+    ]});
+    let out = html(tree, &NoMedia, false);
+    assert!(out.contains(">Core heading</h3>"), "{out}");
+    assert!(out.contains("font-size:24px"));
+}
+
+#[test]
+fn deep_trees_are_cut_not_crashing() {
+    let mut tree = json!({ "id": "leaf", "kind": "text", "props": { "text": "deep" } });
+    for i in 0..200 {
+        tree = json!({ "id": format!("n{i}"), "kind": "container", "children": [tree] });
+    }
+    let out = html(tree, &NoMedia, false);
+    assert!(!out.contains("deep"));
+}
+
+#[test]
+fn iso_dates() {
+    assert_eq!(iso_date(0), "1970-01-01");
+    assert_eq!(iso_date(1_765_324_800_000), "2025-12-10");
+}

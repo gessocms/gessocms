@@ -13,7 +13,7 @@ pub struct Config {
     pub addr: SocketAddr,
 
     /// Directory for the SQLite file and uploads.
-    #[arg(long, env = "GESSO_DATA_DIR", default_value = "./data")]
+    #[arg(long, env = "GESSO_DATA_DIR", default_value = "./data", global = true)]
     pub data_dir: PathBuf,
 
     /// Log filter when `RUST_LOG` is unset (for example `info` or `gesso_server=debug`).
@@ -21,7 +21,7 @@ pub struct Config {
     pub log_level: String,
 
     /// Override the SQLite URL. Default is `{data_dir}/gesso.db`.
-    #[arg(long, env = "GESSO_DATABASE_URL")]
+    #[arg(long, env = "GESSO_DATABASE_URL", global = true)]
     pub database_url: Option<String>,
 
     /// Token-bucket burst (requests an IP can spend at once).
@@ -70,6 +70,19 @@ pub struct Config {
     /// spent; an image that could never fit is refused with 422.
     #[arg(long, env = "GESSO_MEDIA_MEMORY_MIB", default_value_t = 512)]
     pub media_memory_mib: u32,
+
+    #[command(flatten)]
+    pub public_api: crate::api_rest::PublicApiConfig,
+
+    #[command(subcommand)]
+    pub command: Option<Command>,
+}
+
+/// Subcommands. Without one, `gesso` runs the server.
+#[derive(Debug, Clone, clap::Subcommand)]
+pub enum Command {
+    /// Render published pages to a static folder.
+    Publish(crate::publish::PublishArgs),
 }
 
 impl Config {
@@ -162,6 +175,8 @@ pub(crate) fn test_config() -> Config {
         media_max_pixels: 24_000_000,
         media_max_uploads: 4,
         media_memory_mib: 512,
+        public_api: Default::default(),
+        command: None,
     }
 }
 
