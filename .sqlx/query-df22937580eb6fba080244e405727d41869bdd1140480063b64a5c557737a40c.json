@@ -1,0 +1,62 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        SELECT provider AS \"provider!\", nonce AS \"nonce!\", ciphertext AS \"ciphertext!\",\n               hint AS \"hint!\"\n        FROM ai_credentials WHERE user_id = ?\n        ",
+  "describe": {
+    "columns": [
+      {
+        "name": "provider!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ai_credentials",
+            "name": "provider"
+          }
+        }
+      },
+      {
+        "name": "nonce!",
+        "ordinal": 1,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "ai_credentials",
+            "name": "nonce"
+          }
+        }
+      },
+      {
+        "name": "ciphertext!",
+        "ordinal": 2,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "ai_credentials",
+            "name": "ciphertext"
+          }
+        }
+      },
+      {
+        "name": "hint!",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ai_credentials",
+            "name": "hint"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "df22937580eb6fba080244e405727d41869bdd1140480063b64a5c557737a40c"
+}

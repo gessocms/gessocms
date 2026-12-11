@@ -1,5 +1,5 @@
 import { isNode, isRecord, subtreeIds } from '../state';
-import type { Page, Patch } from '../state/types';
+import type { Page } from '../state/types';
 import { fixturePages } from './fixtures';
 
 export interface PageSummary {
@@ -10,7 +10,6 @@ export interface PageSummary {
 export interface ApiClient {
   listPages(): Promise<PageSummary[]>;
   getPage(id: string): Promise<Page>;
-  savePatch(pageId: string, patch: Patch): Promise<void>;
 }
 
 const clone = <T,>(v: T): T => structuredClone(v);
@@ -25,6 +24,10 @@ function isPageSummaryList(v: unknown): v is PageSummary[] {
   return Array.isArray(v) && v.every((x) => isRecord(x) && typeof x.id === 'string' && typeof x.name === 'string');
 }
 
+function isPageListBody(v: unknown): v is { pages: PageSummary[]; next?: string } {
+  return isRecord(v) && isPageSummaryList(v.pages) && (v.next === undefined || typeof v.next === 'string');
+}
+
 export function createMockClient(): ApiClient {
   return {
     async listPages() {
@@ -35,7 +38,6 @@ export function createMockClient(): ApiClient {
       if (!p) throw new Error(`page ${id} not found`);
       return clone(p);
     },
-    async savePatch() {},
   };
 }
 
@@ -55,15 +57,19 @@ export function createHttpClient(base = '/api/editor'): ApiClient {
     return data;
   }
 
-  async function reqVoid(path: string, init?: RequestInit): Promise<void> {
-    await send(path, init);
-  }
-
   return {
-    listPages: () => req('/pages', isPageSummaryList),
+    async listPages() {
+      const pages: PageSummary[] = [];
+      let path = '/pages';
+      for (let n = 0; n < 50; n++) {
+        const r = await req(path, isPageListBody);
+        pages.push(...r.pages);
+        if (!r.next) break;
+        path = '/pages?after=' + encodeURIComponent(r.next);
+      }
+      return pages;
+    },
     getPage: (id) => req(`/pages/${encodeURIComponent(id)}`, isPage),
-    savePatch: (id, patch) =>
-      reqVoid(`/pages/${encodeURIComponent(id)}/patch`, { method: 'POST', body: JSON.stringify(patch) }),
   };
 }
 

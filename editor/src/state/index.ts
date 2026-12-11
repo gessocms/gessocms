@@ -1,9 +1,11 @@
-import { isCssValue, isRecord } from './guards';
+import { enqueuePersist, flushPersist, saveError } from '../api/persist';
+import { setCanvasPreview } from '../canvas/preview';
+import { isCssValue, isNode, isRecord } from './guards';
 import { useDoc } from './hooks';
-import { findNode } from './patch';
+import { applyPatch, findNode } from './patch';
 import type { Role } from './role';
 import { store, type DocStore } from './store';
-import type { Node, NodeId } from './types';
+import type { Node, NodeId, Page } from './types';
 
 export * from './types';
 export { DEVICES, canvasWidth, type DeviceId } from './device';
@@ -29,7 +31,15 @@ export interface GessoHost {
   findNode: (root: Node, id: NodeId) => Node | undefined;
   useDoc: typeof useDoc;
   isRecord: typeof isRecord;
+  isNode: typeof isNode;
   isCssValue: typeof isCssValue;
+  flushPersist: typeof flushPersist;
+  enqueuePersist: typeof enqueuePersist;
+  saveError: typeof saveError;
+  applyPatch: typeof applyPatch;
+  setPreview: (root: Node, marks: string[]) => void;
+  clearPreview: () => void;
+  replacePage: (raw: unknown) => boolean;
   role: Role;
 }
 
@@ -37,4 +47,33 @@ declare global {
   var __gesso: GessoHost | undefined;
 }
 
-globalThis.__gesso = { store, findNode, useDoc, isRecord, isCssValue, role: 'viewer' };
+function asPage(v: unknown): Page | null {
+  if (!(isRecord(v) && typeof v.id === 'string' && typeof v.name === 'string' && isNode(v.root))) return null;
+  const siteId = v.siteId;
+  if (siteId !== undefined && typeof siteId !== 'string') return null;
+  const page: Page = { id: v.id, name: v.name, root: v.root };
+  if (typeof siteId === 'string') page.siteId = siteId;
+  return page;
+}
+
+globalThis.__gesso = {
+  store,
+  findNode,
+  useDoc,
+  isRecord,
+  isNode,
+  isCssValue,
+  flushPersist,
+  enqueuePersist,
+  saveError,
+  applyPatch,
+  setPreview: (root, marks) => setCanvasPreview({ root, marks }),
+  clearPreview: () => setCanvasPreview(null),
+  replacePage: (raw) => {
+    const page = asPage(raw);
+    if (!page) return false;
+    store.load(page);
+    return true;
+  },
+  role: 'viewer',
+};

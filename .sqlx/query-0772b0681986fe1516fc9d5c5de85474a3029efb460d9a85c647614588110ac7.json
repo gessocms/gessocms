@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            DELETE FROM changes WHERE id IN (\n                SELECT id FROM changes\n                WHERE page_id = ? AND site_id = ? AND status = 'kept'\n                ORDER BY kept_seq ASC, id ASC\n                LIMIT ?\n            )\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "0772b0681986fe1516fc9d5c5de85474a3029efb460d9a85c647614588110ac7"
+}

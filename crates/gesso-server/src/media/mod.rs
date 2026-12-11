@@ -39,6 +39,7 @@ mod svg;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use handlers::{content_hash, ingest_bytes, rollback_ingested, Ingested};
 pub use handlers::{editor_router, public_router};
 
 use crate::config::Config;
@@ -46,7 +47,13 @@ use crate::http::ApiError;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::sync::{OwnedMutexGuard, Semaphore};
+
+/// How long an upload or import waits for another task to finish with the
+/// same content hash before it is told to retry. Defense against a missed
+/// self-deadlock; concurrent work on one hash still serializes.
+pub(crate) const HASH_LOCK_WAIT: Duration = Duration::from_secs(10);
 
 /// One async lock per media hash. An upload's write-and-cleanup and a delete
 /// of the same hash take it, so neither can remove the files of the other.
@@ -64,23 +71,49 @@ pub(crate) struct HashGuard<'a> {
     held: Option<OwnedMutexGuard<()>>,
 }
 
+/// Timed out waiting for another task to release a hash lock.
+#[derive(Debug)]
+pub(crate) struct HashLockTimeout;
+
 impl HashLocks {
     fn entries(&self) -> std::sync::MutexGuard<'_, HashMap<String, Arc<tokio::sync::Mutex<()>>>> {
         self.map.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Wait for and take the lock for `hash`.
-    pub(crate) async fn lock(&self, hash: &str) -> HashGuard<'_> {
+    fn prepare(&self, hash: &str) -> HashGuard<'_> {
         let lock = self.entries().entry(hash.to_owned()).or_default().clone();
         // Built before waiting, so a cancelled wait still cleans up.
-        let mut guard = HashGuard {
+        HashGuard {
             locks: self,
             key: hash.to_owned(),
             lock,
             held: None,
-        };
+        }
+    }
+
+    /// Wait for and take the lock for `hash`. Tests hold this without a
+    /// timeout so they can park a commit or delete behind it.
+    #[cfg(test)]
+    pub(crate) async fn lock(&self, hash: &str) -> HashGuard<'_> {
+        let mut guard = self.prepare(hash);
         guard.held = Some(guard.lock.clone().lock_owned().await);
         guard
+    }
+
+    /// Same as [`Self::lock`], but give up after `wait` rather than hanging.
+    pub(crate) async fn lock_timeout(
+        &self,
+        hash: &str,
+        wait: Duration,
+    ) -> Result<HashGuard<'_>, HashLockTimeout> {
+        let mut guard = self.prepare(hash);
+        match tokio::time::timeout(wait, guard.lock.clone().lock_owned()).await {
+            Ok(held) => {
+                guard.held = Some(held);
+                Ok(guard)
+            }
+            Err(_) => Err(HashLockTimeout),
+        }
     }
 
     /// Tasks waiting for the lock of a hash while another holds it. The map

@@ -20,6 +20,7 @@ export function bootCanvas(
   let tree: CanvasNode | null = null;
   let selId: string | null = null;
   let hoverId: string | null = null;
+  let marks: string[] = [];
 
   type CanvasNode = {
     id: string;
@@ -207,12 +208,26 @@ export function bootCanvas(
     place(hover, hoverEl);
   }
 
-  function setTree(raw: unknown, nextSel: unknown): void {
+  function paintMarks(): void {
+    const want = new Set(marks);
+    page.querySelectorAll('[data-node-id]').forEach((el) => {
+      const id = el.getAttribute('data-node-id');
+      if (id && want.has(id)) el.setAttribute('data-proposed', '');
+      else el.removeAttribute('data-proposed');
+    });
+  }
+
+  function setTree(raw: unknown, nextSel: unknown, nextMarks: unknown): void {
     tree = readNode(raw);
     selId = typeof nextSel === 'string' ? nextSel : null;
     hoverId = null;
+    marks = [];
+    if (Array.isArray(nextMarks)) {
+      for (const id of nextMarks) if (typeof id === 'string') marks.push(id);
+    }
     if (!tree) page.replaceChildren();
     else morph(page, [tree]);
+    paintMarks();
     paint();
   }
 
@@ -221,7 +236,10 @@ export function bootCanvas(
     const d = e.data;
     if (!d || typeof d !== 'object') return;
     const type = (d as { type?: unknown }).type;
-    if (type === 'gesso:tree') setTree((d as { tree?: unknown }).tree, (d as { selection?: unknown }).selection);
+    if (type === 'gesso:tree') {
+      const msg = d as { tree?: unknown; selection?: unknown; marks?: unknown };
+      setTree(msg.tree, msg.selection, msg.marks);
+    }
     else if (type === 'gesso:sel') {
       selId = typeof (d as { id?: unknown }).id === 'string' ? (d as { id: string }).id : null;
       paint();

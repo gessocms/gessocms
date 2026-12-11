@@ -1453,6 +1453,10 @@ fn hash_locks_do_not_grow() {
         let held = locks.lock("k").await;
         let waiting = tokio::time::timeout(std::time::Duration::from_millis(20), locks.lock("k"));
         assert!(waiting.await.is_err());
+        let timed = locks
+            .lock_timeout("k", std::time::Duration::from_millis(20))
+            .await;
+        assert!(timed.is_err(), "lock_timeout must not wait forever");
         drop(held);
         assert_eq!(locks.len(), 0);
     });

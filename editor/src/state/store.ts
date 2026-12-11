@@ -1,8 +1,14 @@
+import { persistPatch, resetPersist } from '../api/persist';
 import { canvasWidth, type DeviceId } from './device';
 import { applyPatch, findNode } from './patch';
 import { invertPatch, pushHistory, type ChangePair } from './history';
 import { canEdit } from './role';
 import type { Node, NodeId, Page, Patch } from './types';
+
+function persist(page: Page, patch: Patch): void {
+  if (!page.siteId) return;
+  void persistPatch(page.siteId, page.id, patch).catch(() => {});
+}
 
 export interface DocState {
   page: Page | null;
@@ -16,8 +22,10 @@ export interface DocStore {
   load(page: Page): void;
   select(id: NodeId | null): void;
   setDevice(id: DeviceId): void;
-  /** The single entry point for edits. Records an inverse for undo. */
+  /** Records an inverse and persists the edit. */
   apply(patch: Patch): void;
+  /** Records one undo step for a change the server already stored. Does not persist or clear history. */
+  applyKept(patch: Patch): void;
   undo(): void;
   redo(): void;
   canUndo(): boolean;
@@ -37,6 +45,27 @@ export function createStore(guarded = false): DocStore {
     const nextSel = selection && findNode(root, selection) ? selection : null;
     set({ ...state, page: { ...state.page!, root }, selection: nextSel });
   };
+  const commit = (patch: Patch, persistIt: boolean) => {
+    if (guarded && !canEdit()) return;
+    if (!state.page) throw new Error('no page loaded');
+    if (patch.length === 0) return;
+    const { inverse, next } = invertPatch(state.page.root, patch);
+    const now = Date.now();
+    const pair: ChangePair = {
+      patch,
+      inverse,
+      at: now,
+      since: now,
+      selection: state.selection,
+      // A kept proposal must stay its own step. A later keystroke must not fold into it.
+      coalesce: persistIt,
+    };
+    undo = pushHistory(undo, pair, state.selection);
+    redo = [];
+    const page = state.page;
+    applyTree(next, state.selection);
+    if (persistIt) persist(page, patch);
+  };
   return {
     getState: () => state,
     subscribe(fn) {
@@ -46,6 +75,7 @@ export function createStore(guarded = false): DocStore {
     load: (page) => {
       undo = [];
       redo = [];
+      resetPersist();
       set({ ...state, page, selection: null });
     },
     select(id) {
@@ -59,24 +89,21 @@ export function createStore(guarded = false): DocStore {
       set({ ...state, device: id });
     },
     apply(patch) {
-      if (guarded && !canEdit()) return;
-      if (!state.page) throw new Error('no page loaded');
-      if (patch.length === 0) return;
-      const { inverse, next } = invertPatch(state.page.root, patch);
-      const now = Date.now();
-      const pair: ChangePair = { patch, inverse, at: now, since: now, selection: state.selection };
-      undo = pushHistory(undo, pair, state.selection);
-      redo = [];
-      applyTree(next, state.selection);
+      commit(patch, true);
+    },
+    applyKept(patch) {
+      commit(patch, false);
     },
     undo() {
       if (guarded && !canEdit()) return;
       const pair = undo.pop();
       if (!pair || !state.page) return;
       try {
-        const root = applyPatch(state.page.root, pair.inverse);
+        const page = state.page;
+        const root = applyPatch(page.root, pair.inverse);
         redo.push(pair);
         applyTree(root, pair.selection);
+        persist(page, pair.inverse);
       } catch {
         undo = [];
         listeners.forEach((l) => l());
@@ -87,9 +114,11 @@ export function createStore(guarded = false): DocStore {
       const pair = redo.pop();
       if (!pair || !state.page) return;
       try {
-        const root = applyPatch(state.page.root, pair.patch);
+        const page = state.page;
+        const root = applyPatch(page.root, pair.patch);
         undo.push(pair);
         applyTree(root, pair.selection);
+        persist(page, pair.patch);
       } catch {
         redo = [];
         listeners.forEach((l) => l());

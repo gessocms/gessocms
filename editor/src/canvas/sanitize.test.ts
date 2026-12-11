@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FRAME_SRCDOC } from './frame';
+import { FRAME_SCRIPT, FRAME_SRCDOC, FRAME_STYLE } from './frame';
 import { NODE_KINDS } from './kinds';
 import { safeUrl } from './sanitize';
 
@@ -32,6 +32,8 @@ describe('FRAME_SRCDOC', () => {
     expect(FRAME_SRCDOC).toContain('function bootCanvas');
     expect(FRAME_SRCDOC).toContain('function safeUrl');
     expect(FRAME_SRCDOC).toContain('function cssOk');
+    expect(FRAME_SRCDOC).toContain('<style>' + FRAME_STYLE + '</style>');
+    expect(FRAME_SRCDOC).toContain('<script>' + FRAME_SCRIPT + '</script>');
   });
 });
 

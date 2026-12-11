@@ -1,0 +1,25 @@
+import { useState } from 'preact/hooks';
+
+type Dialog = typeof import('./VersionsDialog');
+
+/**
+ * The only versions code in the initial bundle: a button that loads the dialog
+ * (assets/versions.js) by URL the first time it is clicked.
+ */
+export function VersionsButton() {
+  const [Open, setOpen] = useState<Dialog['VersionsDialog'] | null>(null);
+  const url = './versions.js';
+  const show = () =>
+    (import.meta.env.DEV ? import('./VersionsDialog') : import(/* @vite-ignore */ url)).then(
+      (m: Dialog) => setOpen(() => m.VersionsDialog),
+      () => {},
+    );
+  return (
+    <>
+      <button type="button" class="icon-btn" title="Versions" onClick={show}>
+        Versions
+      </button>
+      {Open && <Open onClose={() => setOpen(null)} />}
+    </>
+  );
+}

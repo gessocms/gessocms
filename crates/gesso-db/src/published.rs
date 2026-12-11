@@ -1,7 +1,7 @@
 //! Published content: the only reads the public API and `gesso publish` use.
 //!
 //! Every query here is scoped to published rows: pages with a published
-//! snapshot (`published_at IS NOT NULL`, see `0005_publish.sql`) and items with
+//! snapshot (`published_at IS NOT NULL`, see `0007_publish.sql`) and items with
 //! `status = 'published'`. Drafts never leave this module.
 //!
 //! Item listing with filters is the one dynamic query. Its SQL text is built

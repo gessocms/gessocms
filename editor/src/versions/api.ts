@@ -1,0 +1,122 @@
+import { isRecord } from '../state/guards';
+
+export interface VersionSummary {
+  id: string;
+  name: string;
+  createdAt: number;
+}
+
+export function csrfFromCookie(cookie: string): string {
+  return /(?:^|;\s*)gesso_csrf=([^;]*)/.exec(cookie)?.[1] ?? '';
+}
+
+export const MAX_VERSION_NAME_BYTES = 120;
+
+export function versionNameTooLong(name: string): boolean {
+  return new TextEncoder().encode(name).length > MAX_VERSION_NAME_BYTES;
+}
+
+type VersionRow = { id: string; name: string; created_at: number };
+
+function isVersion(v: unknown): v is VersionRow {
+  return isRecord(v) && typeof v.id === 'string' && typeof v.name === 'string' && typeof v.created_at === 'number';
+}
+
+function toSummary(v: VersionRow): VersionSummary {
+  return { id: v.id, name: v.name, createdAt: v.created_at };
+}
+
+async function failure(res: Response): Promise<Error> {
+  const body: unknown = await res.json().catch(() => null);
+  if (isRecord(body) && typeof body.message === 'string') return new Error(body.message);
+  const byStatus: Record<number, string> = {
+    401: 'Sign in again to continue.',
+    403: "You don't have permission to do that.",
+  };
+  return new Error(byStatus[res.status] ?? `The server answered ${res.status}.`);
+}
+
+function headers(cookie: string): HeadersInit {
+  return { 'content-type': 'application/json', 'x-csrf-token': csrfFromCookie(cookie) };
+}
+
+export function versionsUrl(siteId: string, pageId: string): string {
+  return `/api/editor/sites/${encodeURIComponent(siteId)}/pages/${encodeURIComponent(pageId)}/versions`;
+}
+
+export async function listVersions(siteId: string, pageId: string, get: typeof fetch = fetch): Promise<VersionSummary[]> {
+  const res = await get(versionsUrl(siteId, pageId));
+  if (!res.ok) throw await failure(res);
+  const data: unknown = await res.json();
+  if (!(isRecord(data) && Array.isArray(data.versions) && data.versions.every(isVersion))) {
+    throw new Error('Unexpected response from the server.');
+  }
+  return data.versions.map(toSummary);
+}
+
+export async function saveVersion(
+  siteId: string,
+  pageId: string,
+  name: string,
+  cookie: string = document.cookie,
+  post: typeof fetch = fetch,
+): Promise<VersionSummary> {
+  const res = await post(versionsUrl(siteId, pageId), {
+    method: 'POST',
+    headers: headers(cookie),
+    body: JSON.stringify({ name }),
+  });
+  if (!res.ok) throw await failure(res);
+  const data: unknown = await res.json();
+  if (!isVersion(data)) throw new Error('Unexpected response from the server.');
+  return toSummary(data);
+}
+
+export interface RestoredPage {
+  id: string;
+  name: string;
+  siteId: string;
+  root: unknown;
+}
+
+export async function restoreVersion(
+  siteId: string,
+  pageId: string,
+  versionId: string,
+  cookie: string = document.cookie,
+  post: typeof fetch = fetch,
+): Promise<RestoredPage> {
+  const res = await post(`${versionsUrl(siteId, pageId)}/${encodeURIComponent(versionId)}/restore`, {
+    method: 'POST',
+    headers: headers(cookie),
+    body: JSON.stringify({}),
+  });
+  if (!res.ok) throw await failure(res);
+  const data: unknown = await res.json();
+  if (
+    !(
+      isRecord(data) &&
+      typeof data.id === 'string' &&
+      typeof data.name === 'string' &&
+      typeof data.siteId === 'string' &&
+      isRecord(data.root)
+    )
+  ) {
+    throw new Error('Unexpected response from the server.');
+  }
+  return { id: data.id, name: data.name, siteId: data.siteId, root: data.root };
+}
+
+export async function deleteVersion(
+  siteId: string,
+  pageId: string,
+  versionId: string,
+  cookie: string = document.cookie,
+  del: typeof fetch = fetch,
+): Promise<void> {
+  const res = await del(`${versionsUrl(siteId, pageId)}/${encodeURIComponent(versionId)}`, {
+    method: 'DELETE',
+    headers: headers(cookie),
+  });
+  if (!res.ok) throw await failure(res);
+}

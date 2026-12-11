@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n        SELECT id AS \"id!\", site_id AS \"site_id!\", target_kind AS \"target_kind!\",\n               target_id AS \"target_id!\", snapshot_json AS \"snapshot_json!\",\n               author_id, created_at AS \"created_at!\"\n        FROM versions\n        WHERE id = ?\n        ",
+  "query": "\n        UPDATE pages\n        SET slug = ?, title = ?, tree_json = ?, seo_json = ?, updated_at = ?\n        WHERE id = ? AND site_id = ?\n        RETURNING id AS \"id!\", site_id AS \"site_id!\", slug AS \"slug!\", title AS \"title!\",\n                  tree_json AS \"tree_json!\", seo_json AS \"seo_json!\", updated_at AS \"updated_at!\"\n        ",
   "describe": {
     "columns": [
       {
@@ -9,7 +9,7 @@
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "versions",
+            "table": "pages",
             "name": "id"
           }
         }
@@ -20,69 +20,69 @@
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "versions",
+            "table": "pages",
             "name": "site_id"
           }
         }
       },
       {
-        "name": "target_kind!",
+        "name": "slug!",
         "ordinal": 2,
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "versions",
-            "name": "target_kind"
+            "table": "pages",
+            "name": "slug"
           }
         }
       },
       {
-        "name": "target_id!",
+        "name": "title!",
         "ordinal": 3,
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "versions",
-            "name": "target_id"
+            "table": "pages",
+            "name": "title"
           }
         }
       },
       {
-        "name": "snapshot_json!",
+        "name": "tree_json!",
         "ordinal": 4,
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "versions",
-            "name": "snapshot_json"
+            "table": "pages",
+            "name": "tree_json"
           }
         }
       },
       {
-        "name": "author_id",
+        "name": "seo_json!",
         "ordinal": 5,
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "versions",
-            "name": "author_id"
+            "table": "pages",
+            "name": "seo_json"
           }
         }
       },
       {
-        "name": "created_at!",
+        "name": "updated_at!",
         "ordinal": 6,
         "type_info": "Integer",
         "origin": {
           "Table": {
-            "table": "versions",
-            "name": "created_at"
+            "table": "pages",
+            "name": "updated_at"
           }
         }
       }
     ],
     "parameters": {
-      "Right": 1
+      "Right": 7
     },
     "nullable": [
       true,
@@ -90,9 +90,9 @@
       false,
       false,
       false,
-      true,
+      false,
       false
     ]
   },
-  "hash": "e3571a784fb4d9849f0934ba98d1387ac762de61e0d545e9a5a058fa2a7947a5"
+  "hash": "b03e37be7e3c31c7e8ec49206adf87829f29b9b4bf237890de6add5b0e5d8b01"
 }

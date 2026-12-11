@@ -1,8 +1,9 @@
 import type { ComponentType } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+import { saveError, subscribeSaveError } from '../api/persist';
 import { Canvas } from '../canvas/Canvas';
 import { LayersPanel } from '../layers/LayersPanel';
-import { AiPanel } from '../panels/ai/AiPanel';
+import { AiSlot } from '../panels/ai/AiSlot';
 import { DesignSlot } from '../panels/design/DesignSlot';
 import { isDocUndoTarget, isRecord, store, useDoc } from '../state';
 import { Tabs } from './Tabs';
@@ -43,6 +44,8 @@ function ContentSlot() {
 
 export function Shell({ error }: { error: string | null }) {
   const pageName = useDoc((s) => s.page?.name ?? '');
+  const [saveErr, setSaveErr] = useState(saveError);
+  useEffect(() => subscribeSaveError(() => setSaveErr(saveError())), []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z') return;
@@ -61,10 +64,17 @@ export function Shell({ error }: { error: string | null }) {
         <LayersPanel />
       </aside>
       <main class="canvas" aria-label="Canvas">
-        {error ? <p class="load-error" role="alert">{error}</p> : <Canvas />}
+        {error ? (
+          <p class="load-error" role="alert">{error}</p>
+        ) : (
+          <>
+            {saveErr && <p class="load-error" role="alert">{saveErr}</p>}
+            <Canvas />
+          </>
+        )}
       </main>
       <aside class="panel" aria-label="Inspector">
-        <Tabs panels={{ design: <DesignSlot />, content: <ContentSlot />, ai: <AiPanel /> }} />
+        <Tabs panels={{ design: <DesignSlot />, content: <ContentSlot />, ai: <AiSlot /> }} />
       </aside>
     </div>
   );
