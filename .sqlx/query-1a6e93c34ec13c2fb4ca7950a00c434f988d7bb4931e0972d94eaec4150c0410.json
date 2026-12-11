@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        INSERT INTO versions (id, site_id, target_kind, target_id, name, snapshot_json, author_id, created_at)\n        VALUES (?, ?, ?, ?, ?, ?, ?, ?)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 8
+    },
+    "nullable": []
+  },
+  "hash": "1a6e93c34ec13c2fb4ca7950a00c434f988d7bb4931e0972d94eaec4150c0410"
+}

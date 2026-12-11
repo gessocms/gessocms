@@ -81,6 +81,8 @@ pub struct ListQuery {
 pub struct EditorPage {
     pub id: String,
     pub name: String,
+    #[serde(rename = "siteId")]
+    pub site_id: String,
     pub root: EditorNode,
 }
 
@@ -151,6 +153,7 @@ pub fn to_editor(page: &Page) -> EditorPage {
     EditorPage {
         id: page.id.clone(),
         name: page.title.clone(),
+        site_id: page.site_id.clone(),
         root: EditorNode {
             id: page.id.clone(),
             kind: "page".into(),

@@ -87,4 +87,5 @@ export interface Page {
   id: string;
   name: string;
   root: Node;
+  siteId?: string;
 }

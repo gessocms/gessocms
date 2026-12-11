@@ -1,5 +1,5 @@
 import { isNode, isRecord, subtreeIds } from '../state';
-import type { Page, Patch } from '../state/types';
+import type { Page } from '../state/types';
 import { fixturePages } from './fixtures';
 
 export interface PageSummary {
@@ -10,7 +10,6 @@ export interface PageSummary {
 export interface ApiClient {
   listPages(): Promise<PageSummary[]>;
   getPage(id: string): Promise<Page>;
-  savePatch(pageId: string, patch: Patch): Promise<void>;
 }
 
 const clone = <T,>(v: T): T => structuredClone(v);
@@ -39,7 +38,6 @@ export function createMockClient(): ApiClient {
       if (!p) throw new Error(`page ${id} not found`);
       return clone(p);
     },
-    async savePatch() {},
   };
 }
 
@@ -59,10 +57,6 @@ export function createHttpClient(base = '/api/editor'): ApiClient {
     return data;
   }
 
-  async function reqVoid(path: string, init?: RequestInit): Promise<void> {
-    await send(path, init);
-  }
-
   return {
     async listPages() {
       const pages: PageSummary[] = [];
@@ -76,8 +70,6 @@ export function createHttpClient(base = '/api/editor'): ApiClient {
       return pages;
     },
     getPage: (id) => req(`/pages/${encodeURIComponent(id)}`, isPage),
-    savePatch: (id, patch) =>
-      reqVoid(`/pages/${encodeURIComponent(id)}/patch`, { method: 'POST', body: JSON.stringify(patch) }),
   };
 }
 

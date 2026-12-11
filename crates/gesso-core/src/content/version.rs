@@ -9,6 +9,9 @@ pub struct Version {
     pub site_id: String,
     pub target_kind: TargetKind,
     pub target_id: String,
+    /// Display name. Empty for unnamed snapshots from the generic #2 table.
+    #[serde(default)]
+    pub name: String,
     pub snapshot: serde_json::Value,
     pub author_id: Option<String>,
     pub created_at: i64,
@@ -19,6 +22,9 @@ impl Version {
         validate_id(&self.id)?;
         validate_id(&self.site_id)?;
         validate_id(&self.target_id)?;
+        if self.name.len() > super::MAX_NAME_LEN {
+            return Err(ValidationError::TooLong("name"));
+        }
         if let Some(author) = &self.author_id {
             validate_id(author)?;
         }
@@ -33,6 +39,8 @@ pub struct VersionSummary {
     pub site_id: String,
     pub target_kind: TargetKind,
     pub target_id: String,
+    #[serde(default)]
+    pub name: String,
     pub author_id: Option<String>,
     pub created_at: i64,
 }
@@ -158,6 +166,7 @@ mod tests {
             site_id: new_id(),
             target_kind: TargetKind::Page,
             target_id: new_id(),
+            name: "Before launch".into(),
             snapshot: serde_json::json!({"kind": "root"}),
             author_id: None,
             created_at: 1,

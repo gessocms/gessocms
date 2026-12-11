@@ -190,6 +190,7 @@ const STABLE_ENTRIES: &[&str] = &[
     "assets/frame.js",
     "assets/media.js",
     "assets/signin.js",
+    "assets/versions.js",
 ];
 
 fn cache_control(path: &str) -> &'static str {
@@ -219,6 +220,7 @@ mod tests {
         assert_eq!(cache_control("assets/media.js"), "no-cache");
         assert_eq!(cache_control("assets/signin.js"), "no-cache");
         assert_eq!(cache_control("assets/content.js"), "no-cache");
+        assert_eq!(cache_control("assets/versions.js"), "no-cache");
         assert_eq!(cache_control("index.html"), "no-cache");
         assert_eq!(
             content_type("assets/signin.js"),

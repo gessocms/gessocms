@@ -10,14 +10,13 @@
 //! normalize to [`crate::css::CSS_PROPS`]. The two never share a check.
 //! `set` always has a `value` (JSON `null` is a real value).
 //!
-//! Follow-up (rest of #9): persist a change log (`source`, `status`) and named
-//! versions once the #2 repositories land. The server must call [`apply_mut`]
-//! (or [`apply`]) before writing anything.
+//! Persistence (rest of #9): the server stores a change log (`source`, `status`)
+//! and named versions. It must call [`apply_mut`] (or [`apply`]) before writing.
 //!
 //! This [`Node`] (`props`, `style`, `content`) is the apply/editor tree.
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 
@@ -51,7 +50,7 @@ pub struct Node {
     pub children: Vec<Node>,
 }
 
-/// Who produced a change. Stored with the log once persistence lands.
+/// Who produced a change. Stored with the log (`source` column).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ChangeSource {
@@ -59,13 +58,65 @@ pub enum ChangeSource {
     Ai,
 }
 
-/// Lifecycle of a persisted change. Stored with the log once persistence lands.
+impl ChangeSource {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::User => "user",
+            Self::Ai => "ai",
+        }
+    }
+}
+
+impl std::str::FromStr for ChangeSource {
+    type Err = ChangeError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "user" => Ok(Self::User),
+            "ai" => Ok(Self::Ai),
+            _ => Err(ChangeError::InvalidSource),
+        }
+    }
+}
+
+/// Lifecycle of a persisted change. Stored with the log (`status` column).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ChangeStatus {
     Proposed,
     Kept,
     Undone,
+}
+
+impl ChangeStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Proposed => "proposed",
+            Self::Kept => "kept",
+            Self::Undone => "undone",
+        }
+    }
+
+    /// `proposed → kept`, `proposed → undone`, `kept → undone`.
+    pub fn can_transition(self, to: Self) -> bool {
+        matches!(
+            (self, to),
+            (Self::Proposed, Self::Kept | Self::Undone) | (Self::Kept, Self::Undone)
+        )
+    }
+}
+
+impl std::str::FromStr for ChangeStatus {
+    type Err = ChangeError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "proposed" => Ok(Self::Proposed),
+            "kept" => Ok(Self::Kept),
+            "undone" => Ok(Self::Undone),
+            _ => Err(ChangeError::InvalidStatus),
+        }
+    }
 }
 
 /// A list of ops. Serialized as a JSON array.
@@ -136,6 +187,8 @@ pub enum ChangeError {
     TooManyChildren,
     ValueTooLarge,
     StringTooLong,
+    InvalidSource,
+    InvalidStatus,
 }
 
 impl fmt::Display for ChangeError {
@@ -157,6 +210,8 @@ impl fmt::Display for ChangeError {
             Self::TooManyChildren => write!(f, "node has too many children"),
             Self::ValueTooLarge => write!(f, "value exceeds size limit"),
             Self::StringTooLong => write!(f, "string exceeds size limit"),
+            Self::InvalidSource => write!(f, "invalid change source"),
+            Self::InvalidStatus => write!(f, "invalid change status"),
         }
     }
 }
@@ -302,6 +357,7 @@ fn apply_op(tree: &mut Node, op: &Op, ids: &mut HashSet<String>) -> Result<(), C
         Op::Set { id, prop, value } => {
             check_id(id)?;
             check_value(value)?;
+            check_prop_value(prop, value)?;
             let n = find_mut(tree, id).ok_or(ChangeError::NodeNotFound)?;
             check_field_key(&n.kind, prop)?;
             n.props.insert(prop.clone(), value.clone());
@@ -591,6 +647,7 @@ fn check_subtree<'a>(
     for (k, v) in &node.props {
         check_field_key(&node.kind, k)?;
         check_value(v)?;
+        check_prop_value(k, v)?;
     }
     for (k, v) in &node.style {
         check_style_key(k, v)?;
@@ -662,6 +719,44 @@ fn check_value(v: &Value) -> Result<(), ChangeError> {
     check_value_depth(v, 0)
 }
 
+/// `http(s)`, `mailto`, `tel`, site-absolute `/…`, or in-page `#…`.
+pub fn looks_like_href(s: &str) -> bool {
+    let l = s.to_ascii_lowercase();
+    l.starts_with("https://")
+        || l.starts_with("http://")
+        || l.starts_with("mailto:")
+        || l.starts_with("tel:")
+        || (s.starts_with('/') && !s.starts_with("//"))
+        || s.starts_with('#')
+}
+
+/// Href schemes plus `data:image/…` for inline images.
+pub fn looks_like_img(s: &str) -> bool {
+    looks_like_href(s) || s.to_ascii_lowercase().starts_with("data:image/")
+}
+
+fn check_prop_value(prop: &str, value: &Value) -> Result<(), ChangeError> {
+    match prop {
+        "href" => match value.as_str() {
+            Some(s) if looks_like_href(s) => Ok(()),
+            _ => Err(ChangeError::InvalidProp),
+        },
+        "src" => match value.as_str() {
+            Some(s) if looks_like_img(s) => Ok(()),
+            _ => Err(ChangeError::InvalidProp),
+        },
+        "alt" => match value {
+            Value::String(_) => Ok(()),
+            _ => Err(ChangeError::InvalidProp),
+        },
+        "level" => match value.as_u64() {
+            Some(1..=3) => Ok(()),
+            _ => Err(ChangeError::InvalidProp),
+        },
+        _ => Ok(()),
+    }
+}
+
 fn check_value_depth(v: &Value, depth: usize) -> Result<(), ChangeError> {
     if depth > 4 {
         return Err(ChangeError::ValueTooLarge);
@@ -712,6 +807,196 @@ fn node_weight(node: &Node) -> usize {
                 .sum::<usize>(),
         )
         .saturating_add(node.children.iter().map(node_weight).sum::<usize>())
+}
+
+/// Extra per-node field props stored under `seo.import.nodes` (`href`, `level`, …).
+pub type NodeExtras = BTreeMap<String, Map<String, Value>>;
+
+/// Read `seo.import.nodes` into a per-id prop map.
+pub fn extras_from_seo(seo: &Map<String, Value>) -> NodeExtras {
+    let mut out = BTreeMap::new();
+    let Some(Value::Object(import)) = seo.get("import") else {
+        return out;
+    };
+    let Some(Value::Object(nodes)) = import.get("nodes") else {
+        return out;
+    };
+    for (id, value) in nodes {
+        if let Value::Object(props) = value {
+            out.insert(id.clone(), props.clone());
+        }
+    }
+    out
+}
+
+/// Write extras back into `seo.import.nodes`, leaving other seo keys alone.
+pub fn extras_into_seo(seo: &mut Map<String, Value>, extras: &NodeExtras) {
+    if extras.is_empty() {
+        if let Some(Value::Object(import)) = seo.get_mut("import") {
+            import.remove("nodes");
+            if import.is_empty() {
+                seo.remove("import");
+            }
+        }
+        return;
+    }
+    let mut nodes = Map::new();
+    for (id, props) in extras {
+        nodes.insert(id.clone(), Value::Object(props.clone()));
+    }
+    match seo.get_mut("import") {
+        Some(Value::Object(import)) => {
+            import.insert("nodes".into(), Value::Object(nodes));
+        }
+        _ => {
+            let mut import = Map::new();
+            import.insert("nodes".into(), Value::Object(nodes));
+            seo.insert("import".into(), Value::Object(import));
+        }
+    }
+}
+
+/// Convert a stored page tree (`content::Node`) into the apply/editor shape.
+pub fn from_content_tree(node: &crate::content::Node) -> Node {
+    from_content_tree_ex(node, &BTreeMap::new())
+}
+
+fn from_content_tree_ex(node: &crate::content::Node, extras: &NodeExtras) -> Node {
+    let mut props = BTreeMap::new();
+    if let Some(text) = &node.text {
+        props.insert("text".into(), Value::String(text.clone()));
+    }
+    if let Some(extra) = extras.get(&node.id) {
+        for (k, v) in extra {
+            props.insert(k.clone(), v.clone());
+        }
+    }
+    Node {
+        id: node.id.clone(),
+        kind: node.kind.clone(),
+        props,
+        style: node
+            .style
+            .iter()
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect(),
+        content: None,
+        children: node
+            .children
+            .iter()
+            .map(|c| from_content_tree_ex(c, extras))
+            .collect(),
+    }
+}
+
+/// Convert an apply-tree back to a stored page tree, restoring `binding`s by id.
+pub fn to_content_tree(node: &Node, original: &crate::content::Node) -> crate::content::Node {
+    let mut bindings = std::collections::HashMap::new();
+    collect_bindings(original, &mut bindings);
+    to_content_tree_with(node, &bindings)
+}
+
+fn collect_bindings<'a>(
+    node: &'a crate::content::Node,
+    out: &mut std::collections::HashMap<&'a str, &'a crate::content::Binding>,
+) {
+    if let Some(binding) = &node.binding {
+        out.insert(node.id.as_str(), binding);
+    }
+    for child in &node.children {
+        collect_bindings(child, out);
+    }
+}
+
+fn node_text(node: &Node) -> Option<String> {
+    node.props
+        .get("text")
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+        .or_else(|| {
+            node.props
+                .get("label")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        })
+        .or_else(|| node.content.clone())
+}
+
+fn to_content_tree_with(
+    node: &Node,
+    bindings: &std::collections::HashMap<&str, &crate::content::Binding>,
+) -> crate::content::Node {
+    crate::content::Node {
+        id: node.id.clone(),
+        kind: node.kind.clone(),
+        style: node
+            .style
+            .iter()
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect(),
+        text: node_text(node),
+        binding: bindings.get(node.id.as_str()).cloned().cloned(),
+        children: node
+            .children
+            .iter()
+            .map(|c| to_content_tree_with(c, bindings))
+            .collect(),
+    }
+}
+
+fn extra_props(node: &Node) -> Result<Map<String, Value>, ChangeError> {
+    let mut props = Map::new();
+    for (k, v) in &node.props {
+        match k.as_str() {
+            "text" | "label" => {}
+            "href" | "src" | "alt" | "level" | "gap" | "padding" => {
+                check_prop_value(k, v)?;
+                props.insert(k.clone(), v.clone());
+            }
+            _ if node.kind == "item" => {
+                props.insert(k.clone(), v.clone());
+            }
+            _ => return Err(ChangeError::InvalidProp),
+        }
+    }
+    Ok(props)
+}
+
+fn collect_extras(node: &Node, extras: &mut NodeExtras) -> Result<(), ChangeError> {
+    let props = extra_props(node)?;
+    if !props.is_empty() {
+        extras.insert(node.id.clone(), props);
+    }
+    for child in &node.children {
+        collect_extras(child, extras)?;
+    }
+    Ok(())
+}
+
+/// Apply `patch` to a stored page tree. Extra field props (`href`, `level`, …)
+/// round-trip through `seo.import.nodes`. Returns the new tree, seo, and inverse.
+pub fn apply_to_page(
+    tree: &crate::content::Node,
+    seo: &Map<String, Value>,
+    patch: &[Op],
+) -> Result<(crate::content::Node, Map<String, Value>, Patch), ChangeError> {
+    let extras = extras_from_seo(seo);
+    let mut apply_tree = from_content_tree_ex(tree, &extras);
+    let inverse = apply_mut(&mut apply_tree, patch)?;
+    let mut next_extras = BTreeMap::new();
+    collect_extras(&apply_tree, &mut next_extras)?;
+    let mut next_seo = seo.clone();
+    extras_into_seo(&mut next_seo, &next_extras);
+    Ok((to_content_tree(&apply_tree, tree), next_seo, inverse))
+}
+
+/// Apply `patch` to a stored page tree. Returns the new tree and the inverse.
+pub fn apply_to_content(
+    tree: &crate::content::Node,
+    patch: &[Op],
+) -> Result<(crate::content::Node, Patch), ChangeError> {
+    let (next, _, inverse) = apply_to_page(tree, &Map::new(), patch)?;
+    Ok((next, inverse))
 }
 
 fn op_weight(op: &Op) -> usize {
@@ -1132,6 +1417,165 @@ mod tests {
             }],
         )
         .unwrap();
+    }
+
+    #[test]
+    fn apply_to_content_set_then_inverse_restores() {
+        let tree = crate::content::Node {
+            id: "root".into(),
+            kind: "section".into(),
+            style: Default::default(),
+            text: None,
+            binding: None,
+            children: vec![crate::content::Node {
+                id: "hero-title".into(),
+                kind: "heading".into(),
+                style: Default::default(),
+                text: Some("Hello".into()),
+                binding: None,
+                children: vec![],
+            }],
+        };
+        let patch = vec![Op::Set {
+            id: "hero-title".into(),
+            prop: "text".into(),
+            value: json!("Hi"),
+        }];
+        let (after, inverse) = apply_to_content(&tree, &patch).unwrap();
+        assert_eq!(after.children[0].text.as_deref(), Some("Hi"));
+        let (back, _) = apply_to_content(&after, &inverse).unwrap();
+        assert_eq!(back, tree);
+    }
+
+    fn extra<'a>(seo: &'a Map<String, Value>, id: &str, key: &str) -> &'a Value {
+        seo["import"]["nodes"][id].get(key).unwrap()
+    }
+
+    #[test]
+    fn apply_to_page_round_trips_href_level_alt_src() {
+        let tree = crate::content::Node {
+            id: "root".into(),
+            kind: "section".into(),
+            style: Default::default(),
+            text: None,
+            binding: None,
+            children: vec![
+                crate::content::Node {
+                    id: "h1".into(),
+                    kind: "heading".into(),
+                    style: Default::default(),
+                    text: Some("Hello".into()),
+                    binding: None,
+                    children: vec![],
+                },
+                crate::content::Node {
+                    id: "btn".into(),
+                    kind: "button".into(),
+                    style: Default::default(),
+                    text: Some("Go".into()),
+                    binding: None,
+                    children: vec![],
+                },
+                crate::content::Node {
+                    id: "pic".into(),
+                    kind: "image".into(),
+                    style: Default::default(),
+                    text: None,
+                    binding: None,
+                    children: vec![],
+                },
+            ],
+        };
+        let seo = Map::new();
+        let patch = vec![
+            Op::Set {
+                id: "h1".into(),
+                prop: "level".into(),
+                value: json!(2),
+            },
+            Op::Set {
+                id: "btn".into(),
+                prop: "href".into(),
+                value: json!("https://example.com"),
+            },
+            Op::Set {
+                id: "pic".into(),
+                prop: "src".into(),
+                value: json!("/media/photo.jpg"),
+            },
+            Op::Set {
+                id: "pic".into(),
+                prop: "alt".into(),
+                value: json!("A photo"),
+            },
+        ];
+        let (after, next_seo, inverse) = apply_to_page(&tree, &seo, &patch).unwrap();
+        assert_eq!(after.children[0].text.as_deref(), Some("Hello"));
+        assert_eq!(*extra(&next_seo, "h1", "level"), json!(2));
+        assert_eq!(
+            *extra(&next_seo, "btn", "href"),
+            json!("https://example.com")
+        );
+        assert_eq!(*extra(&next_seo, "pic", "src"), json!("/media/photo.jpg"));
+        assert_eq!(*extra(&next_seo, "pic", "alt"), json!("A photo"));
+        let (back, back_seo, _) = apply_to_page(&after, &next_seo, &inverse).unwrap();
+        assert_eq!(back, tree);
+        assert!(extras_from_seo(&back_seo).is_empty());
+    }
+
+    #[test]
+    fn rejects_javascript_href_and_unknown_props() {
+        let tree = crate::content::Node {
+            id: "root".into(),
+            kind: "section".into(),
+            style: Default::default(),
+            text: None,
+            binding: None,
+            children: vec![crate::content::Node {
+                id: "btn".into(),
+                kind: "button".into(),
+                style: Default::default(),
+                text: Some("Go".into()),
+                binding: None,
+                children: vec![],
+            }],
+        };
+        assert_eq!(
+            apply_to_page(
+                &tree,
+                &Map::new(),
+                &[Op::Set {
+                    id: "btn".into(),
+                    prop: "href".into(),
+                    value: json!("javascript:alert(1)"),
+                }]
+            )
+            .unwrap_err(),
+            ChangeError::InvalidProp
+        );
+        assert_eq!(
+            apply_to_page(
+                &tree,
+                &Map::new(),
+                &[Op::Set {
+                    id: "btn".into(),
+                    prop: "onclick".into(),
+                    value: json!("x"),
+                }]
+            )
+            .unwrap_err(),
+            ChangeError::InvalidProp
+        );
+    }
+
+    #[test]
+    fn status_transitions_are_one_way() {
+        assert!(ChangeStatus::Proposed.can_transition(ChangeStatus::Kept));
+        assert!(ChangeStatus::Proposed.can_transition(ChangeStatus::Undone));
+        assert!(ChangeStatus::Kept.can_transition(ChangeStatus::Undone));
+        assert!(!ChangeStatus::Undone.can_transition(ChangeStatus::Kept));
+        assert!(!ChangeStatus::Kept.can_transition(ChangeStatus::Proposed));
+        assert!(!ChangeStatus::Kept.can_transition(ChangeStatus::Kept));
     }
 
     #[test]

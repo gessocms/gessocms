@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        INSERT INTO changes (\n            id, page_id, site_id, source, status, patch_json, inverse_json,\n            created_by, created_at, updated_at\n        )\n        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 10
+    },
+    "nullable": []
+  },
+  "hash": "aca99c831d5f61aef83e93fed2e7dd3b4af434aa0d86ebcd4b2c299f5426c73e"
+}

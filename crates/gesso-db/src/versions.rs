@@ -1,15 +1,21 @@
 //! Version snapshots of pages and items. Snapshots are immutable.
 
-use crate::{clamp_limit, now_ms, DbError};
-use gesso_core::content::{TargetKind, Version, VersionSummary};
-use sqlx::SqlitePool;
+use crate::pages;
+use crate::{audit, begin_immediate, clamp_limit, now_ms, DbError};
+use gesso_core::content::{new_id, Page, TargetKind, ValidationError, Version, VersionSummary};
+use serde_json::{Map, Value};
+use sqlx::{SqliteConnection, SqlitePool};
 use std::str::FromStr;
+
+/// Named snapshots kept per page (unnamed #2 rows count too).
+pub const MAX_PER_PAGE: i64 = 50;
 
 struct VersionRow {
     id: String,
     site_id: String,
     target_kind: String,
     target_id: String,
+    name: String,
     snapshot_json: String,
     author_id: Option<String>,
     created_at: i64,
@@ -20,6 +26,7 @@ struct VersionSummaryRow {
     site_id: String,
     target_kind: String,
     target_id: String,
+    name: String,
     author_id: Option<String>,
     created_at: i64,
 }
@@ -30,10 +37,29 @@ fn to_version(row: VersionRow) -> Result<Version, DbError> {
         site_id: row.site_id,
         target_kind: TargetKind::from_str(&row.target_kind)?,
         target_id: row.target_id,
+        name: row.name,
         snapshot: serde_json::from_str(&row.snapshot_json)?,
         author_id: row.author_id,
         created_at: row.created_at,
     })
+}
+
+fn parse_page_snapshot(
+    snapshot: Value,
+) -> Result<(gesso_core::content::Node, Map<String, Value>), DbError> {
+    if let Value::Object(mut obj) = snapshot {
+        if obj.contains_key("tree") {
+            let tree = obj.remove("tree").ok_or(DbError::NotFound)?;
+            let seo = match obj.remove("seo") {
+                Some(Value::Object(m)) => m,
+                None => Map::new(),
+                Some(_) => return Err(DbError::Validation(ValidationError::Empty("snapshot"))),
+            };
+            return Ok((serde_json::from_value(tree)?, seo));
+        }
+        return Ok((serde_json::from_value(Value::Object(obj))?, Map::new()));
+    }
+    Ok((serde_json::from_value(snapshot)?, Map::new()))
 }
 
 fn to_summary(row: VersionSummaryRow) -> Result<VersionSummary, DbError> {
@@ -42,6 +68,7 @@ fn to_summary(row: VersionSummaryRow) -> Result<VersionSummary, DbError> {
         site_id: row.site_id,
         target_kind: TargetKind::from_str(&row.target_kind)?,
         target_id: row.target_id,
+        name: row.name,
         author_id: row.author_id,
         created_at: row.created_at,
     })
@@ -52,40 +79,76 @@ pub async fn create(pool: &SqlitePool, mut version: Version) -> Result<Version, 
     if version.created_at == 0 {
         version.created_at = now_ms();
     }
+    let mut conn = pool.acquire().await?;
+    insert(&mut conn, &version).await?;
+    Ok(version)
+}
+
+async fn insert(conn: &mut SqliteConnection, version: &Version) -> Result<(), DbError> {
     let snapshot_json = serde_json::to_string(&version.snapshot)?;
     let target_kind = version.target_kind.as_str();
     let author_id = version.author_id.as_deref();
     sqlx::query!(
         r#"
-        INSERT INTO versions (id, site_id, target_kind, target_id, snapshot_json, author_id, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO versions (id, site_id, target_kind, target_id, name, snapshot_json, author_id, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         "#,
         version.id,
         version.site_id,
         target_kind,
         version.target_id,
+        version.name,
         snapshot_json,
         author_id,
         version.created_at
     )
-    .execute(pool)
+    .execute(&mut *conn)
     .await?;
-    Ok(version)
+    Ok(())
 }
 
 pub async fn get(pool: &SqlitePool, id: &str) -> Result<Option<Version>, DbError> {
+    let mut conn = pool.acquire().await?;
+    get_in(&mut conn, id).await
+}
+
+async fn get_in(conn: &mut SqliteConnection, id: &str) -> Result<Option<Version>, DbError> {
     let row = sqlx::query_as!(
         VersionRow,
         r#"
         SELECT id AS "id!", site_id AS "site_id!", target_kind AS "target_kind!",
-               target_id AS "target_id!", snapshot_json AS "snapshot_json!",
+               target_id AS "target_id!", name AS "name!", snapshot_json AS "snapshot_json!",
                author_id, created_at AS "created_at!"
         FROM versions
         WHERE id = ?
         "#,
         id
     )
-    .fetch_optional(pool)
+    .fetch_optional(&mut *conn)
+    .await?;
+    row.map(to_version).transpose()
+}
+
+async fn get_for_page(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    page_id: &str,
+    id: &str,
+) -> Result<Option<Version>, DbError> {
+    let row = sqlx::query_as!(
+        VersionRow,
+        r#"
+        SELECT id AS "id!", site_id AS "site_id!", target_kind AS "target_kind!",
+               target_id AS "target_id!", name AS "name!", snapshot_json AS "snapshot_json!",
+               author_id, created_at AS "created_at!"
+        FROM versions
+        WHERE id = ? AND site_id = ? AND target_kind = 'page' AND target_id = ?
+        "#,
+        id,
+        site_id,
+        page_id
+    )
+    .fetch_optional(&mut *conn)
     .await?;
     row.map(to_version).transpose()
 }
@@ -102,7 +165,7 @@ pub async fn list(
         VersionSummaryRow,
         r#"
         SELECT id AS "id!", site_id AS "site_id!", target_kind AS "target_kind!",
-               target_id AS "target_id!", author_id, created_at AS "created_at!"
+               target_id AS "target_id!", name AS "name!", author_id, created_at AS "created_at!"
         FROM versions
         WHERE target_kind = ? AND target_id = ?
         ORDER BY created_at DESC, id DESC
@@ -110,6 +173,33 @@ pub async fn list(
         "#,
         kind,
         target_id,
+        limit
+    )
+    .fetch_all(pool)
+    .await?;
+    rows.into_iter().map(to_summary).collect()
+}
+
+/// Named (and unnamed) snapshots for one page, newest first.
+pub async fn list_page(
+    pool: &SqlitePool,
+    site_id: &str,
+    page_id: &str,
+    limit: i64,
+) -> Result<Vec<VersionSummary>, DbError> {
+    let limit = clamp_limit(limit);
+    let rows = sqlx::query_as!(
+        VersionSummaryRow,
+        r#"
+        SELECT id AS "id!", site_id AS "site_id!", target_kind AS "target_kind!",
+               target_id AS "target_id!", name AS "name!", author_id, created_at AS "created_at!"
+        FROM versions
+        WHERE site_id = ? AND target_kind = 'page' AND target_id = ?
+        ORDER BY created_at DESC, id DESC
+        LIMIT ?
+        "#,
+        site_id,
+        page_id,
         limit
     )
     .fetch_all(pool)
@@ -128,6 +218,125 @@ pub async fn delete(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
     }
 }
 
+/// Delete one page version. Site and page must match or this is not found.
+pub async fn delete_for_page(
+    pool: &SqlitePool,
+    site_id: &str,
+    page_id: &str,
+    version_id: &str,
+    actor: Option<&str>,
+    ip: Option<&str>,
+) -> Result<(), DbError> {
+    let mut tx = begin_immediate(pool).await?;
+    let version = get_for_page(&mut tx, site_id, page_id, version_id)
+        .await?
+        .ok_or(DbError::NotFound)?;
+    sqlx::query!("DELETE FROM versions WHERE id = ?", version.id)
+        .execute(&mut *tx)
+        .await?;
+    audit::record(
+        &mut *tx,
+        "version_delete",
+        actor,
+        Some(page_id),
+        ip,
+        Some(version_id),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+pub struct NewNamed<'a> {
+    pub site_id: &'a str,
+    pub page_id: &'a str,
+    pub name: &'a str,
+    pub author_id: Option<&'a str>,
+    pub ip: Option<&'a str>,
+}
+
+/// Snapshot the current page tree under `name`.
+pub async fn save_named(pool: &SqlitePool, new: NewNamed<'_>) -> Result<Version, DbError> {
+    let name = new.name.trim();
+    if name.is_empty() {
+        return Err(DbError::Validation(ValidationError::Empty("name")));
+    }
+    if name.len() > gesso_core::content::MAX_NAME_LEN {
+        return Err(DbError::Validation(ValidationError::TooLong("name")));
+    }
+    let mut tx = begin_immediate(pool).await?;
+    let page = pages::get_in_site(&mut tx, new.site_id, new.page_id)
+        .await?
+        .ok_or(DbError::NotFound)?;
+    let count = sqlx::query!(
+        r#"SELECT COUNT(*) AS "n!: i64" FROM versions WHERE target_kind = 'page' AND target_id = ?"#,
+        new.page_id
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    if count.n >= MAX_PER_PAGE {
+        return Err(DbError::Validation(ValidationError::TooLong("versions")));
+    }
+    let version = Version {
+        id: new_id(),
+        site_id: page.site_id.clone(),
+        target_kind: TargetKind::Page,
+        target_id: page.id.clone(),
+        name: name.to_owned(),
+        snapshot: serde_json::json!({ "tree": page.tree, "seo": page.seo }),
+        author_id: new.author_id.map(str::to_owned),
+        created_at: now_ms(),
+    };
+    version.validate()?;
+    insert(&mut tx, &version).await?;
+    audit::record(
+        &mut *tx,
+        "version_save",
+        new.author_id,
+        Some(&page.id),
+        new.ip,
+        Some(&version.id),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(version)
+}
+
+/// Write a stored snapshot back onto the page after re-validating the tree.
+pub async fn restore_page(
+    pool: &SqlitePool,
+    site_id: &str,
+    page_id: &str,
+    version_id: &str,
+    actor: Option<&str>,
+    ip: Option<&str>,
+) -> Result<Page, DbError> {
+    let mut tx = begin_immediate(pool).await?;
+    let version = get_for_page(&mut tx, site_id, page_id, version_id)
+        .await?
+        .ok_or(DbError::NotFound)?;
+    let mut page = pages::get_in_site(&mut tx, site_id, page_id)
+        .await?
+        .ok_or(DbError::NotFound)?;
+    let (tree, seo) = parse_page_snapshot(version.snapshot)?;
+    page.tree = tree;
+    page.seo = seo;
+    page.validate()?;
+    let saved = pages::update_in(&mut tx, &page).await?;
+    crate::changes::supersede_open(&mut tx, site_id, page_id).await?;
+    audit::record(
+        &mut *tx,
+        "version_restore",
+        actor,
+        Some(page_id),
+        ip,
+        Some(version_id),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(saved)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -137,8 +346,7 @@ mod tests {
     use gesso_core::content::{new_id, Page, Site};
     use serde_json::Map;
 
-    #[tokio::test]
-    async fn version_create_get_list_delete() {
+    async fn seed() -> (sqlx::SqlitePool, Site, Page) {
         let pool = test_pool().await;
         let site = sites::create(
             &pool,
@@ -166,6 +374,12 @@ mod tests {
         )
         .await
         .unwrap();
+        (pool, site, page)
+    }
+
+    #[tokio::test]
+    async fn version_create_get_list_delete() {
+        let (pool, site, page) = seed().await;
 
         let created = create(
             &pool,
@@ -174,6 +388,7 @@ mod tests {
                 site_id: site.id.clone(),
                 target_kind: TargetKind::Page,
                 target_id: page.id.clone(),
+                name: String::new(),
                 snapshot: serde_json::to_value(&page.tree).unwrap(),
                 author_id: None,
                 created_at: 0,
@@ -184,6 +399,7 @@ mod tests {
         let got = get(&pool, &created.id).await.unwrap().unwrap();
         assert_eq!(got.target_kind, TargetKind::Page);
         assert_eq!(got.snapshot, serde_json::to_value(&page.tree).unwrap());
+        assert_eq!(got.name, "");
 
         let listed = list(&pool, TargetKind::Page, &page.id, 50).await.unwrap();
         assert_eq!(listed.len(), 1);
@@ -191,5 +407,244 @@ mod tests {
 
         pages::delete(&pool, &page.id).await.unwrap();
         assert!(get(&pool, &created.id).await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn named_save_list_restore_round_trip() {
+        let (pool, site, page) = seed().await;
+        let original = page.tree.clone();
+        let saved = save_named(
+            &pool,
+            NewNamed {
+                site_id: &site.id,
+                page_id: &page.id,
+                name: "  Before  ",
+                author_id: None,
+                ip: Some("127.0.0.1"),
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(saved.name, "Before");
+
+        let listed = list_page(&pool, &site.id, &page.id, 50).await.unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].name, "Before");
+
+        let mut edited = page.clone();
+        edited.tree.children[0].text = Some("Changed".into());
+        pages::update(&pool, &edited).await.unwrap();
+        assert_eq!(
+            pages::get(&pool, &page.id)
+                .await
+                .unwrap()
+                .unwrap()
+                .tree
+                .children[0]
+                .text
+                .as_deref(),
+            Some("Changed")
+        );
+
+        let restored = restore_page(
+            &pool,
+            &site.id,
+            &page.id,
+            &saved.id,
+            None,
+            Some("127.0.0.1"),
+        )
+        .await
+        .unwrap();
+        assert_eq!(restored.tree, original);
+
+        let audit = crate::audit::recent(&pool, 10).await.unwrap();
+        assert!(audit.iter().any(|e| e.event == "version_save"));
+        assert!(audit.iter().any(|e| e.event == "version_restore"));
+        assert!(audit.iter().any(|e| e.ip.as_deref() == Some("127.0.0.1")));
+    }
+
+    #[tokio::test]
+    async fn restore_from_another_page_is_not_found() {
+        let (pool, site, page) = seed().await;
+        let other = pages::create(
+            &pool,
+            Page {
+                id: new_id(),
+                site_id: site.id.clone(),
+                slug: "other".into(),
+                title: "Other".into(),
+                tree: sample_tree(),
+                seo: Map::new(),
+                updated_at: 0,
+            },
+        )
+        .await
+        .unwrap();
+        let saved = save_named(
+            &pool,
+            NewNamed {
+                site_id: &site.id,
+                page_id: &page.id,
+                name: "A",
+                author_id: None,
+                ip: None,
+            },
+        )
+        .await
+        .unwrap();
+        let err = restore_page(&pool, &site.id, &other.id, &saved.id, None, None)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, DbError::NotFound));
+    }
+
+    #[tokio::test]
+    async fn restore_rejects_a_tree_that_fails_validate() {
+        let (pool, site, page) = seed().await;
+        let mut bad = page.tree.clone();
+        bad.style.insert(
+            "background".into(),
+            serde_json::Value::String("url(https://x)".into()),
+        );
+        create(
+            &pool,
+            Version {
+                id: new_id(),
+                site_id: site.id.clone(),
+                target_kind: TargetKind::Page,
+                target_id: page.id.clone(),
+                name: "evil".into(),
+                snapshot: serde_json::to_value(&bad).unwrap(),
+                author_id: None,
+                created_at: 0,
+            },
+        )
+        .await
+        .unwrap();
+        let listed = list_page(&pool, &site.id, &page.id, 50).await.unwrap();
+        let id = listed[0].id.clone();
+        let err = restore_page(&pool, &site.id, &page.id, &id, None, None)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, DbError::Validation(_)));
+        let still = pages::get(&pool, &page.id).await.unwrap().unwrap();
+        assert_eq!(still.tree, page.tree);
+    }
+
+    #[tokio::test]
+    async fn per_page_cap() {
+        let (pool, site, page) = seed().await;
+        for i in 0..MAX_PER_PAGE {
+            save_named(
+                &pool,
+                NewNamed {
+                    site_id: &site.id,
+                    page_id: &page.id,
+                    name: &format!("v{i}"),
+                    author_id: None,
+                    ip: None,
+                },
+            )
+            .await
+            .unwrap();
+        }
+        let err = save_named(
+            &pool,
+            NewNamed {
+                site_id: &site.id,
+                page_id: &page.id,
+                name: "overflow",
+                author_id: None,
+                ip: None,
+            },
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(
+            err,
+            DbError::Validation(ValidationError::TooLong("versions"))
+        ));
+        let oldest = list_page(&pool, &site.id, &page.id, 50).await.unwrap();
+        let last = oldest.last().unwrap();
+        delete_for_page(
+            &pool,
+            &site.id,
+            &page.id,
+            &last.id,
+            Some("actor"),
+            Some("10.0.0.1"),
+        )
+        .await
+        .unwrap();
+        save_named(
+            &pool,
+            NewNamed {
+                site_id: &site.id,
+                page_id: &page.id,
+                name: "freed",
+                author_id: None,
+                ip: None,
+            },
+        )
+        .await
+        .unwrap();
+        let err = delete_for_page(&pool, &site.id, "missing", &last.id, None, None)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, DbError::NotFound));
+    }
+
+    #[tokio::test]
+    async fn concurrent_restore_serializes() {
+        let path = std::env::temp_dir().join(format!("gesso-ver-{}.db", new_id()));
+        let url = format!("sqlite://{}", path.display());
+        let pool = crate::connect(&url).await.unwrap();
+        let site = sites::create(
+            &pool,
+            Site {
+                id: new_id(),
+                name: "Acme".into(),
+                domain: "acme.test".into(),
+                settings: Map::new(),
+                created_at: 0,
+            },
+        )
+        .await
+        .unwrap();
+        let page = pages::create(
+            &pool,
+            Page {
+                id: new_id(),
+                site_id: site.id.clone(),
+                slug: "home".into(),
+                title: "Home".into(),
+                tree: sample_tree(),
+                seo: Map::new(),
+                updated_at: 0,
+            },
+        )
+        .await
+        .unwrap();
+        let a = save_named(
+            &pool,
+            NewNamed {
+                site_id: &site.id,
+                page_id: &page.id,
+                name: "a",
+                author_id: None,
+                ip: None,
+            },
+        )
+        .await
+        .unwrap();
+        let ra = restore_page(&pool, &site.id, &page.id, &a.id, None, None);
+        let rb = restore_page(&pool, &site.id, &page.id, &a.id, None, None);
+        let (x, y) = tokio::join!(ra, rb);
+        assert!(x.is_ok());
+        assert!(y.is_ok());
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(format!("{}-wal", path.display()));
+        let _ = std::fs::remove_file(format!("{}-shm", path.display()));
     }
 }
