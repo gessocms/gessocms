@@ -22,7 +22,10 @@ use url::Url;
 pub const MAX_RESPONSE: usize = 64 * 1024;
 const MAX_HEADER: usize = 16 * 1024;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
-const IO_TIMEOUT: Duration = Duration::from_secs(15);
+/// Writing the request. Provider request bodies are small.
+const WRITE_TIMEOUT: Duration = Duration::from_secs(15);
+/// Reading the response. A model often takes 20–60s to answer.
+const READ_TIMEOUT: Duration = Duration::from_secs(60);
 const MAX_REDIRECTS: u8 = 1;
 
 const HOSTS: &[&str] = &[
@@ -45,7 +48,7 @@ pub enum EgressError {
     Redirect,
     Timeout,
     TooLarge,
-    Status,
+    Status(u16),
     Io,
     Tls,
 }
@@ -62,7 +65,7 @@ impl std::fmt::Display for EgressError {
             Self::Redirect => "provider redirect was rejected",
             Self::Timeout => "provider request timed out",
             Self::TooLarge => "provider response is too large",
-            Self::Status => "provider request failed",
+            Self::Status(_) => "provider request failed",
             Self::Io => "provider request failed",
             Self::Tls => "provider TLS handshake failed",
         })
@@ -253,7 +256,7 @@ pub async fn post_json<R: Resolve, D: Dial>(
             continue;
         }
         if reply.status != 200 {
-            return Err(EgressError::Status);
+            return Err(EgressError::Status(reply.status));
         }
         return Ok(reply.body);
     }
@@ -408,7 +411,38 @@ fn is_blocked_v6(ip: Ipv6Addr) -> bool {
     if s[0] == 0x64 && s[1] == 0xff9b && s[2] == 0 && s[3] == 0 && s[4] == 0 && s[5] == 0 {
         return true;
     }
+    // 6to4 2002::/16. The next 32 bits are an IPv4 address, and the prefix
+    // itself is a tunnel. Block the whole prefix.
+    if s[0] == 0x2002 {
+        return true;
+    }
+    // IPv4-compatible ::a.b.c.d (::/96) and IPv4-mapped ::ffff:a.b.c.d.
+    // `to_canonical` folds the mapped form before this function runs; the
+    // check still covers a mapped address that was not canonicalized.
+    if let Some(v4) = embedded_v4(ip) {
+        if is_blocked_v4(v4) {
+            return true;
+        }
+    }
     false
+}
+
+fn embedded_v4(ip: Ipv6Addr) -> Option<Ipv4Addr> {
+    let s = ip.segments();
+    let v4 = Ipv4Addr::new(
+        (s[6] >> 8) as u8,
+        (s[6] & 0xff) as u8,
+        (s[7] >> 8) as u8,
+        (s[7] & 0xff) as u8,
+    );
+    let prefix_clear = s[0] == 0 && s[1] == 0 && s[2] == 0 && s[3] == 0 && s[4] == 0;
+    if prefix_clear && s[5] == 0xffff {
+        return Some(v4);
+    }
+    if prefix_clear && s[5] == 0 && !v4.is_unspecified() {
+        return Some(v4);
+    }
+    None
 }
 
 fn build_request(url: &Url, headers: &[(&str, &str)], body: &[u8]) -> Result<Vec<u8>, EgressError> {
@@ -500,16 +534,19 @@ async fn write_and_read<S>(stream: &mut S, request: &[u8]) -> Result<HttpReply, 
 where
     S: AsyncReadExt + AsyncWriteExt + Unpin,
 {
-    tokio::time::timeout(IO_TIMEOUT, async {
+    tokio::time::timeout(WRITE_TIMEOUT, async {
         stream
             .write_all(request)
             .await
             .map_err(|_| EgressError::Io)?;
         stream.flush().await.map_err(|_| EgressError::Io)?;
-        read_message(stream).await
+        Ok::<(), EgressError>(())
     })
     .await
-    .map_err(|_| EgressError::Timeout)?
+    .map_err(|_| EgressError::Timeout)??;
+    tokio::time::timeout(READ_TIMEOUT, read_message(stream))
+        .await
+        .map_err(|_| EgressError::Timeout)?
 }
 
 async fn read_message<S>(stream: &mut S) -> Result<HttpReply, EgressError>
@@ -764,6 +801,11 @@ mod tests {
             "::ffff:169.254.169.254",
             "::ffff:10.0.0.1",
             "2001:db8::1",
+            "2002:7f00:0001::1",
+            "2002:a9fe:a9fe::1",
+            "2002:0808:0808::1",
+            "::127.0.0.1",
+            "::169.254.169.254",
         ] {
             assert!(is_blocked_ip(ip(raw)), "{raw} should be blocked");
         }
@@ -771,7 +813,7 @@ mod tests {
 
     #[test]
     fn allows_public_addresses() {
-        for raw in ["8.8.8.8", "1.1.1.1", "2606:4700:4700::1111"] {
+        for raw in ["8.8.8.8", "1.1.1.1", "2606:4700:4700::1111", "::8.8.8.8"] {
             assert!(!is_blocked_ip(ip(raw)), "{raw} should be public");
         }
         assert!(!is_blocked_ip(IpAddr::V6(Ipv6Addr::new(
@@ -831,6 +873,37 @@ mod tests {
             body.len()
         )
         .into_bytes()
+    }
+
+    #[test]
+    fn response_read_budget_covers_a_slow_model() {
+        assert_eq!(CONNECT_TIMEOUT, Duration::from_secs(5));
+        assert_eq!(READ_TIMEOUT, Duration::from_secs(60));
+        assert!(READ_TIMEOUT > WRITE_TIMEOUT);
+    }
+
+    #[tokio::test]
+    async fn non_200_keeps_the_provider_status() {
+        for (line, code) in [
+            ("401 Unauthorized", 401),
+            ("403 Forbidden", 403),
+            ("429 Too Many Requests", 429),
+            ("500 Internal Server Error", 500),
+        ] {
+            let dial = ScriptDial::new(vec![http(line, "", "{}")]);
+            let resolver = resolver(&[("api.openai.com", "1.1.1.1")]);
+            let err = post_json(
+                "https://api.openai.com/v1/chat/completions",
+                &[],
+                b"{}",
+                &Policy::Production,
+                &resolver,
+                &dial,
+            )
+            .await
+            .unwrap_err();
+            assert_eq!(err, EgressError::Status(code), "{line}");
+        }
     }
 
     #[tokio::test]

@@ -154,8 +154,8 @@ async fn put_key(
     let secret = secret_of(&state)?;
     let provider = Provider::parse(&body.provider)
         .ok_or_else(|| Fail::field("provider", "invalid provider"))?;
-    let sealed =
-        crypto::seal(secret, provider.as_str(), &body.key).map_err(|_| ApiError::internal())?;
+    let sealed = crypto::seal(secret, &user.user_id, provider.as_str(), &body.key)
+        .map_err(|_| ApiError::internal())?;
     let hint = crypto::hint(&body.key);
     body.key.zeroize();
     let ip = ip.to_string();
@@ -261,8 +261,8 @@ async fn create_prompt(
             .map_err(|_| ApiError::internal())?,
         ciphertext: stored.ciphertext,
     };
-    let mut key =
-        crypto::open(secret, provider.as_str(), &sealed).map_err(|_| ApiError::internal())?;
+    let mut key = crypto::open(secret, &user.user_id, provider.as_str(), &sealed)
+        .map_err(|_| ApiError::unprocessable("Re-enter your API key."))?;
     let selection = body.selection.as_deref().filter(|s| !s.is_empty());
     let tree = gesso_core::changes::editor_tree(&page.tree, &page.seo);
     let built = match prompt::build(&tree, selection, &body.prompt) {
@@ -272,6 +272,18 @@ async fn create_prompt(
             return Err(prompt_fail(err));
         }
     };
+    let at_cap =
+        match gesso_db::changes::proposed_cap_reached(&state.pool, &site_id, &page_id).await {
+            Ok(full) => full,
+            Err(err) => {
+                key.zeroize();
+                return Err(err.into());
+            }
+        };
+    if at_cap {
+        key.zeroize();
+        return Err(ApiError::unprocessable("validation").into());
+    }
     let model_text = match provider::complete(
         provider,
         &key,
@@ -285,9 +297,9 @@ async fn create_prompt(
             key.zeroize();
             text
         }
-        Err(_) => {
+        Err(err) => {
             key.zeroize();
-            return Err(ApiError::bad_gateway().into());
+            return Err(provider_fail(err));
         }
     };
     let patch = match validate::parse_and_check(&page, &model_text) {
@@ -337,6 +349,18 @@ async fn create_prompt(
             },
         }),
     ))
+}
+
+fn provider_fail(err: provider::ProviderError) -> Fail {
+    match err {
+        provider::ProviderError::RejectedKey => {
+            ApiError::unprocessable("The provider rejected your API key.").into()
+        }
+        provider::ProviderError::RateLimited => {
+            ApiError::too_many("The provider is rate limiting requests. Try again shortly.").into()
+        }
+        provider::ProviderError::Failed => ApiError::bad_gateway().into(),
+    }
 }
 
 fn prompt_fail(err: PromptError) -> Fail {

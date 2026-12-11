@@ -70,42 +70,57 @@ pub fn hint(key: &str) -> String {
     }
 }
 
-pub fn seal(secret: &str, provider: &str, plaintext: &str) -> Result<Sealed, CryptoError> {
-    if secret.len() < 16 || !key_ok(plaintext) || provider.is_empty() {
+pub fn seal(
+    secret: &str,
+    user_id: &str,
+    provider: &str,
+    plaintext: &str,
+) -> Result<Sealed, CryptoError> {
+    if secret.len() < 16 || user_id.is_empty() || !key_ok(plaintext) || provider.is_empty() {
         return Err(CryptoError);
     }
     let mut key = derive_key(secret);
     let mut nonce = [0u8; NONCE_LEN];
     getrandom::fill(&mut nonce).map_err(|_| CryptoError)?;
-    let ciphertext = aead(
-        &key,
-        &nonce,
-        provider.as_bytes(),
-        plaintext.as_bytes(),
-        true,
-    )?;
+    let associated = aad(user_id, provider)?;
+    let ciphertext = aead(&key, &nonce, &associated, plaintext.as_bytes(), true)?;
     key.zeroize();
     Ok(Sealed { nonce, ciphertext })
 }
 
-pub fn open(secret: &str, provider: &str, sealed: &Sealed) -> Result<String, CryptoError> {
-    if secret.len() < 16 || provider.is_empty() {
+pub fn open(
+    secret: &str,
+    user_id: &str,
+    provider: &str,
+    sealed: &Sealed,
+) -> Result<String, CryptoError> {
+    if secret.len() < 16 || user_id.is_empty() || provider.is_empty() {
         return Err(CryptoError);
     }
     let mut key = derive_key(secret);
-    let plain = aead(
-        &key,
-        &sealed.nonce,
-        provider.as_bytes(),
-        &sealed.ciphertext,
-        false,
-    )?;
+    let associated = aad(user_id, provider)?;
+    let plain = aead(&key, &sealed.nonce, &associated, &sealed.ciphertext, false)?;
     key.zeroize();
     let text = String::from_utf8(plain).map_err(|_| CryptoError)?;
     if !key_ok(&text) {
         return Err(CryptoError);
     }
     Ok(text)
+}
+
+/// Length-prefixed user id and provider, so a copied row cannot be opened
+/// for a different user and the two fields cannot be swapped by concatenation.
+fn aad(user_id: &str, provider: &str) -> Result<Vec<u8>, CryptoError> {
+    let user = user_id.as_bytes();
+    let name = provider.as_bytes();
+    let user_len = u32::try_from(user.len()).map_err(|_| CryptoError)?;
+    let name_len = u32::try_from(name.len()).map_err(|_| CryptoError)?;
+    let mut out = Vec::with_capacity(8 + user.len() + name.len());
+    out.extend_from_slice(&user_len.to_be_bytes());
+    out.extend_from_slice(user);
+    out.extend_from_slice(&name_len.to_be_bytes());
+    out.extend_from_slice(name);
+    Ok(out)
 }
 
 fn aead(
@@ -177,10 +192,11 @@ mod tests {
 
     #[test]
     fn round_trip_and_rejects_tampering() {
-        let sealed = seal(SECRET, "openai", KEY).unwrap();
-        assert_eq!(open(SECRET, "openai", &sealed).unwrap(), KEY);
-        assert!(open("another-secret-value", "openai", &sealed).is_err());
-        assert!(open(SECRET, "anthropic", &sealed).is_err());
+        let sealed = seal(SECRET, "user-1", "openai", KEY).unwrap();
+        assert_eq!(open(SECRET, "user-1", "openai", &sealed).unwrap(), KEY);
+        assert!(open("another-secret-value", "user-1", "openai", &sealed).is_err());
+        assert!(open(SECRET, "user-1", "anthropic", &sealed).is_err());
+        assert!(open(SECRET, "user-2", "openai", &sealed).is_err());
 
         let mut flipped = Sealed {
             nonce: sealed.nonce,
@@ -188,13 +204,13 @@ mod tests {
         };
         let last = flipped.ciphertext.len() - 1;
         flipped.ciphertext[last] ^= 0x01;
-        assert!(open(SECRET, "openai", &flipped).is_err());
+        assert!(open(SECRET, "user-1", "openai", &flipped).is_err());
         let _ = flipped;
     }
 
     #[test]
     fn debug_and_errors_do_not_contain_the_key() {
-        let sealed = seal(SECRET, "openai", KEY).unwrap();
+        let sealed = seal(SECRET, "user-1", "openai", KEY).unwrap();
         let rendered = format!("{sealed:?} {err}", err = CryptoError);
         assert!(!rendered.contains(KEY));
         assert!(!rendered.contains(SECRET));
@@ -219,7 +235,7 @@ mod tests {
 
     #[test]
     fn rejects_short_secret_and_header_breaking_keys() {
-        assert!(seal("short", "openai", KEY).is_err());
+        assert!(seal("short", "user-1", "openai", KEY).is_err());
         assert!(!key_ok("short"));
         assert!(!key_ok("has space-in-it"));
         assert!(!key_ok("line\nbreak-key"));

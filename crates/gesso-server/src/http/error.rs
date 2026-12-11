@@ -48,12 +48,16 @@ impl ApiError {
         }
     }
 
-    pub const fn rate_limited() -> Self {
+    pub const fn too_many(message: &'static str) -> Self {
         Self {
             status: StatusCode::TOO_MANY_REQUESTS,
             error: "rate_limited",
-            message: "too many requests",
+            message,
         }
+    }
+
+    pub const fn rate_limited() -> Self {
+        Self::too_many("too many requests")
     }
 
     pub const fn unavailable(message: &'static str) -> Self {

@@ -112,9 +112,11 @@ export function pushHistory(
   undo: ChangePair[],
   pair: ChangePair,
   selection: NodeId | null,
+  coalesce = true,
 ): ChangePair[] {
   const prev = undo[undo.length - 1];
   if (
+    coalesce &&
     prev &&
     sameSet(prev.patch, pair.patch) &&
     prev.selection === selection &&

@@ -30,7 +30,8 @@ line-height, margin, margin-bottom, margin-left, margin-right, margin-top, max-h
 max-width, min-height, min-width, opacity, padding, padding-bottom, padding-left, \
 padding-right, padding-top, row-gap, text-align, width.
 Use only ids that exist in the tree, except ids on nodes you insert. \
-Inserted ids are letters, digits, hyphens, or underscores. \
+A new node's id may be a short placeholder of letters, digits, hyphens, or underscores. \
+The server replaces every placeholder with a real id, including references to it in this array. \
 Do not remove the root. Do not emit scripts, event handlers, or javascript: URLs.\
 ";
 

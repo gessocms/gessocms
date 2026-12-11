@@ -22,16 +22,19 @@ const FRAME_CSS = [
   '#sel-label{position:absolute;left:-2px;top:0;transform:translateY(-100%);background:#7C6CFF;color:#fff;font:11px/16px system-ui,sans-serif;padding:0 6px;white-space:nowrap}',
 ].join('');
 
+/** Exact bytes of the canvas `<style>` element. The editor build hashes this for CSP. */
+export const FRAME_STYLE = FRAME_CSS;
+
+/** Exact bytes of the canvas `<script>` element. The editor build hashes this for CSP. */
+export const FRAME_SCRIPT =
+  '(' + bootCanvas.toString() + ')(' + safeUrl.toString() + ',' + cssOk.toString() + ')';
+
 /** Static srcdoc. User content is never interpolated here; the tree arrives later as JSON. */
 export const FRAME_SRCDOC =
   '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
   '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src http: https: data:; style-src \'unsafe-inline\'; script-src \'unsafe-inline\'">' +
   '<title>Canvas</title><style>' +
-  FRAME_CSS +
-  '</style></head><body><div id="page"></div><div id="hover" hidden></div><div id="sel" hidden><span id="sel-label" role="status"></span></div><script>(' +
-  bootCanvas.toString() +
-  ')(' +
-  safeUrl.toString() +
-  ',' +
-  cssOk.toString() +
-  ')</script></body></html>';
+  FRAME_STYLE +
+  '</style></head><body><div id="page"></div><div id="hover" hidden></div><div id="sel" hidden><span id="sel-label" role="status"></span></div><script>' +
+  FRAME_SCRIPT +
+  '</script></body></html>';

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { GessoHost, Node, Patch } from '../../state';
+import { isRecord } from '../../state/guards';
+import { previewTree } from './previewTree';
 
 declare global {
   var __gesso: GessoHost | undefined;
@@ -33,6 +35,7 @@ interface PromptRow {
 
 interface Proposal {
   id: string;
+  pageId: string;
   patch: Patch;
 }
 
@@ -58,10 +61,6 @@ async function send(path: string, method: string, body?: unknown): Promise<unkno
 
 function isKey(v: unknown): v is KeyStatus {
   return !!v && typeof v === 'object' && 'configured' in v && typeof v.configured === 'boolean';
-}
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return !!v && typeof v === 'object';
 }
 
 function isPatch(v: unknown): v is Patch {
@@ -106,6 +105,7 @@ export function AiPanel() {
 
   const siteId = page?.siteId;
   const pageId = page?.id;
+  const pageRoot = page?.root ?? null;
 
   useEffect(() => {
     let live = true;
@@ -130,10 +130,10 @@ export function AiPanel() {
     const path = `/api/editor/sites/${encodeURIComponent(siteId)}/pages/${encodeURIComponent(pageId)}/ai/prompts`;
     send(path, 'GET')
       .then((data) => {
-        if (!live || !data || typeof data !== 'object' || !('prompts' in data) || !Array.isArray(data.prompts)) return;
+        if (!live || !isRecord(data) || !Array.isArray(data.prompts)) return;
         const rows: PromptRow[] = [];
         for (const row of data.prompts) {
-          if (row && typeof row === 'object' && typeof row.id === 'string' && typeof row.body === 'string') {
+          if (isRecord(row) && typeof row.id === 'string' && typeof row.body === 'string') {
             rows.push({ id: row.id, body: row.body });
           }
         }
@@ -151,6 +151,16 @@ export function AiPanel() {
     setProposal(null);
     host().clearPreview();
   }, [pageId]);
+
+  useEffect(() => {
+    if (!proposal || !pageRoot || proposal.pageId !== pageId) return;
+    try {
+      const next = previewTree(pageRoot, proposal.patch, (root, patch) => host().applyPatch(root, patch));
+      host().setPreview(next, marksFor(proposal.patch));
+    } catch {
+      host().clearPreview();
+    }
+  }, [proposal, pageRoot, pageId]);
 
   const saveKey = async (e: Event) => {
     e.preventDefault();
@@ -201,11 +211,8 @@ export function AiPanel() {
       if (!isRecord(data) || !isRecord(data.change)) throw new Error('Unexpected response from the server.');
       const change = data.change;
       if (typeof change.id !== 'string' || !isPatch(change.patch)) throw new Error('The model returned an invalid change.');
-      const root = host().store.getState().page?.root;
-      if (!root) throw new Error('No page is open.');
-      const next = host().applyPatch(structuredClone(root), change.patch);
-      host().setPreview(next, marksFor(change.patch));
-      setProposal({ id: change.id, patch: change.patch });
+      if (!pageRoot) throw new Error('No page is open.');
+      setProposal({ id: change.id, pageId, patch: change.patch });
       if (isRecord(data.prompt) && typeof data.prompt.id === 'string' && typeof data.prompt.body === 'string') {
         const row = { id: data.prompt.id, body: data.prompt.body };
         setHistory((old) => [row, ...old.filter((item) => item.id !== row.id)].slice(0, 20));
@@ -233,9 +240,11 @@ export function AiPanel() {
       const path = `/api/editor/sites/${encodeURIComponent(siteId)}/pages/${encodeURIComponent(pageId)}/changes/${encodeURIComponent(proposal.id)}/${action}`;
       await send(path, 'POST', {});
       if (action === 'keep') {
-        const res = await fetch(`/api/editor/pages/${encodeURIComponent(pageId)}`);
-        const fresh: unknown = await res.json().catch(() => null);
-        if (!res.ok || !host().replacePage(fresh)) throw new Error('The change was kept, but the page did not reload.');
+        try {
+          host().store.applyKept(proposal.patch);
+        } catch {
+          throw new Error('The change was kept, but the page did not update.');
+        }
       }
       host().clearPreview();
       setProposal(null);

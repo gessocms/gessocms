@@ -6,8 +6,9 @@
 //! A failure here writes nothing.
 
 use gesso_core::changes::{apply_mut, apply_to_page, Node, Op, Patch, MAX_OPS};
-use gesso_core::content::Page;
+use gesso_core::content::{new_id, validate_id, Page};
 use serde_json::Value;
+use std::collections::HashMap;
 
 const KINDS: &[&str] = &[
     "section",
@@ -80,9 +81,67 @@ impl ProposalError {
     }
 }
 
+/// Mint a real id for every inserted node whose id is not already a ULID,
+/// and rewrite references to those placeholders in the same patch.
+fn remap_inserted_ids(patch: &mut [Op]) {
+    let mut map = HashMap::<String, String>::new();
+    for op in patch.iter() {
+        if let Op::Insert { node, .. } = op {
+            collect_inserted(&mut map, node);
+        }
+    }
+    if map.is_empty() {
+        return;
+    }
+    for op in patch.iter_mut() {
+        rewrite_op(op, &map);
+    }
+}
+
+fn collect_inserted(map: &mut HashMap<String, String>, node: &Node) {
+    if validate_id(&node.id).is_err() {
+        map.entry(node.id.clone()).or_insert_with(new_id);
+    }
+    for child in &node.children {
+        collect_inserted(map, child);
+    }
+}
+
+fn rewrite_op(op: &mut Op, map: &HashMap<String, String>) {
+    match op {
+        Op::Insert { parent, node, .. } => {
+            rewrite_ref(parent, map);
+            rewrite_node(node, map);
+        }
+        Op::Move { id, parent, .. } => {
+            rewrite_ref(id, map);
+            rewrite_ref(parent, map);
+        }
+        Op::Remove { id }
+        | Op::Set { id, .. }
+        | Op::Unset { id, .. }
+        | Op::SetStyle { id, .. }
+        | Op::UnsetStyle { id, .. }
+        | Op::SetContent { id, .. } => rewrite_ref(id, map),
+    }
+}
+
+fn rewrite_node(node: &mut Node, map: &HashMap<String, String>) {
+    rewrite_ref(&mut node.id, map);
+    for child in &mut node.children {
+        rewrite_node(child, map);
+    }
+}
+
+fn rewrite_ref(id: &mut String, map: &HashMap<String, String>) {
+    if let Some(next) = map.get(id.as_str()) {
+        *id = next.clone();
+    }
+}
+
 pub fn parse_and_check(page: &Page, model_text: &str) -> Result<Patch, ProposalError> {
     let value = parse_model_text(model_text)?;
-    let patch = strict_patch(&value)?;
+    let mut patch = strict_patch(&value)?;
     if patch.is_empty() {
         return Err(ProposalError::Empty);
     }
@@ -90,6 +149,7 @@ pub fn parse_and_check(page: &Page, model_text: &str) -> Result<Patch, ProposalE
         return Err(ProposalError::Rejected);
     }
     scan_strings(&value)?;
+    remap_inserted_ids(&mut patch);
     let mut sim = gesso_core::changes::editor_tree(&page.tree, &page.seo);
     check_ops(&mut sim, &patch)?;
     apply_to_page(&page.tree, &page.seo, &patch).map_err(|_| ProposalError::Rejected)?;
@@ -432,6 +492,55 @@ mod tests {
         assert_eq!(
             parse_and_check(&page, style).unwrap_err(),
             ProposalError::Unsafe
+        );
+    }
+
+    #[test]
+    fn placeholder_insert_ids_become_ulids() {
+        let section = "01ARZ3NDEKTSV4RRFFQ69G5FAY";
+        let page = Page {
+            id: "01ARZ3NDEKTSV4RRFFQ69G5FAV".into(),
+            site_id: "01ARZ3NDEKTSV4RRFFQ69G5FAX".into(),
+            slug: "home".into(),
+            title: "Home".into(),
+            tree: ContentNode {
+                id: section.into(),
+                kind: "section".into(),
+                style: Map::new(),
+                text: None,
+                binding: None,
+                children: vec![],
+            },
+            seo: Map::new(),
+            updated_at: 0,
+        };
+        let raw = format!(
+            r#"[{{"op":"insert","parent":"{section}","index":0,"node":{{"id":"n1","kind":"text","props":{{"text":"Hi"}},"children":[{{"id":"new-text-1","kind":"text","props":{{"text":"Nested"}},"children":[]}}]}}}},{{"op":"set","id":"n1","prop":"text","value":"Hello"}}]"#
+        );
+        let patch = parse_and_check(&page, &raw).unwrap();
+        let json = serde_json::to_string(&patch).unwrap();
+        assert!(!json.contains("n1"), "{json}");
+        assert!(!json.contains("new-text-1"), "{json}");
+        match &patch[..] {
+            [Op::Insert { parent, node, .. }, Op::Set { id, .. }] => {
+                assert_eq!(parent, section);
+                assert_eq!(id, &node.id);
+                assert_eq!(node.children.len(), 1);
+                assert_ne!(node.id, node.children[0].id);
+                assert!(gesso_core::content::validate_id(&node.id).is_ok());
+                assert!(gesso_core::content::validate_id(&node.children[0].id).is_ok());
+            }
+            other => panic!("unexpected patch: {other:?}"),
+        }
+        let (tree, seo, _) = apply_to_page(&page.tree, &page.seo, &patch).unwrap();
+        let mut preview = page;
+        preview.tree = tree;
+        preview.seo = seo;
+        preview.validate().unwrap();
+        assert_eq!(preview.tree.children[0].text.as_deref(), Some("Hello"));
+        assert_eq!(
+            preview.tree.children[0].children[0].text.as_deref(),
+            Some("Nested")
         );
     }
 }

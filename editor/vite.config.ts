@@ -37,12 +37,11 @@ function canvasCsp(): Plugin {
         load<{ pathToFileURL(path: string): { href: string } }>('node:url'),
       ]);
       const href = pathToFileURL(resolve('dist/assets/frame.js')).href;
-      const mod = await load<{ FRAME_SRCDOC?: string }>(href);
-      const html = mod.FRAME_SRCDOC;
-      if (typeof html !== 'string') throw new Error('frame.js is missing FRAME_SRCDOC');
-      const style = /<style>([\s\S]*?)<\/style>/.exec(html)?.[1];
-      const script = /<script>([\s\S]*?)<\/script>/.exec(html)?.[1];
-      if (!style || !script) throw new Error('canvas document is missing its style or script');
+      const mod = await load<{ FRAME_STYLE?: string; FRAME_SCRIPT?: string }>(href);
+      const { FRAME_STYLE: style, FRAME_SCRIPT: script } = mod;
+      if (typeof style !== 'string' || typeof script !== 'string' || style.length === 0 || script.length === 0) {
+        throw new Error('frame.js is missing FRAME_STYLE or FRAME_SCRIPT');
+      }
       const hash = (body: string) => 'sha256-' + createHash('sha256').update(body).digest('base64');
       await writeFile(
         'dist/canvas-csp.json',

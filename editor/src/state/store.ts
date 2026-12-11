@@ -22,8 +22,10 @@ export interface DocStore {
   load(page: Page): void;
   select(id: NodeId | null): void;
   setDevice(id: DeviceId): void;
-  /** The single entry point for edits. Records an inverse for undo. */
+  /** Records an inverse and persists the edit. */
   apply(patch: Patch): void;
+  /** Records one undo step for a change the server already stored. Does not persist or clear history. */
+  applyKept(patch: Patch): void;
   undo(): void;
   redo(): void;
   canUndo(): boolean;
@@ -42,6 +44,20 @@ export function createStore(guarded = false): DocStore {
   const applyTree = (root: Node, selection: NodeId | null) => {
     const nextSel = selection && findNode(root, selection) ? selection : null;
     set({ ...state, page: { ...state.page!, root }, selection: nextSel });
+  };
+  const commit = (patch: Patch, persistIt: boolean) => {
+    if (guarded && !canEdit()) return;
+    if (!state.page) throw new Error('no page loaded');
+    if (patch.length === 0) return;
+    const { inverse, next } = invertPatch(state.page.root, patch);
+    const now = Date.now();
+    const pair: ChangePair = { patch, inverse, at: now, since: now, selection: state.selection };
+    // A kept proposal is already stored. It is its own undo step, not a coalesced keystroke.
+    undo = pushHistory(undo, pair, state.selection, persistIt);
+    redo = [];
+    const page = state.page;
+    applyTree(next, state.selection);
+    if (persistIt) persist(page, patch);
   };
   return {
     getState: () => state,
@@ -66,17 +82,10 @@ export function createStore(guarded = false): DocStore {
       set({ ...state, device: id });
     },
     apply(patch) {
-      if (guarded && !canEdit()) return;
-      if (!state.page) throw new Error('no page loaded');
-      if (patch.length === 0) return;
-      const { inverse, next } = invertPatch(state.page.root, patch);
-      const now = Date.now();
-      const pair: ChangePair = { patch, inverse, at: now, since: now, selection: state.selection };
-      undo = pushHistory(undo, pair, state.selection);
-      redo = [];
-      const page = state.page;
-      applyTree(next, state.selection);
-      persist(page, patch);
+      commit(patch, true);
+    },
+    applyKept(patch) {
+      commit(patch, false);
     },
     undo() {
       if (guarded && !canEdit()) return;

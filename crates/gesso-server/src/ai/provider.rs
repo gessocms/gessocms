@@ -64,18 +64,38 @@ impl Provider {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ProviderError;
+pub enum ProviderError {
+    RejectedKey,
+    RateLimited,
+    Failed,
+}
 
 impl std::fmt::Display for ProviderError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("provider request failed")
+        f.write_str(match self {
+            Self::RejectedKey => "provider rejected the API key",
+            Self::RateLimited => "provider rate limited the request",
+            Self::Failed => "provider request failed",
+        })
     }
 }
 
 impl From<EgressError> for ProviderError {
     fn from(err: EgressError) -> Self {
-        tracing::warn!(error = %err, "ai provider request failed");
-        Self
+        match err {
+            EgressError::Status(401 | 403) => {
+                tracing::warn!("ai provider rejected the API key");
+                Self::RejectedKey
+            }
+            EgressError::Status(429) => {
+                tracing::warn!("ai provider rate limited the request");
+                Self::RateLimited
+            }
+            other => {
+                tracing::warn!(error = %other, "ai provider request failed");
+                Self::Failed
+            }
+        }
     }
 }
 
@@ -110,9 +130,9 @@ pub async fn complete(
             "generationConfig": {"temperature": 0},
         })
     };
-    let bytes = serde_json::to_vec(&body).map_err(|_| ProviderError)?;
+    let bytes = serde_json::to_vec(&body).map_err(|_| ProviderError::Failed)?;
     if bytes.len() > MAX_RESPONSE {
-        return Err(ProviderError);
+        return Err(ProviderError::Failed);
     }
     let auth = auth_headers(provider, key, test_mode);
     let header_refs: Vec<(&str, &str)> =
@@ -160,7 +180,7 @@ fn openai_body(model: &str, system: &str, user: &str) -> Value {
 }
 
 fn extract(provider: Provider, test_mode: bool, body: &[u8]) -> Result<String, ProviderError> {
-    let value: Value = serde_json::from_slice(body).map_err(|_| ProviderError)?;
+    let value: Value = serde_json::from_slice(body).map_err(|_| ProviderError::Failed)?;
     let text = if test_mode
         || matches!(
             provider,
@@ -175,18 +195,42 @@ fn extract(provider: Provider, test_mode: bool, body: &[u8]) -> Result<String, P
     let text = text
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .ok_or(ProviderError)?;
+        .ok_or(ProviderError::Failed)?;
     if text.len() > MAX_RESPONSE {
-        return Err(ProviderError);
+        return Err(ProviderError::Failed);
     }
     Ok(text.to_owned())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::egress::{parse_test_base, Policy};
+    use super::super::egress::{parse_test_base, EgressError, Policy};
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn classifies_auth_and_rate_limit_statuses() {
+        assert_eq!(
+            ProviderError::from(EgressError::Status(401)),
+            ProviderError::RejectedKey
+        );
+        assert_eq!(
+            ProviderError::from(EgressError::Status(403)),
+            ProviderError::RejectedKey
+        );
+        assert_eq!(
+            ProviderError::from(EgressError::Status(429)),
+            ProviderError::RateLimited
+        );
+        assert_eq!(
+            ProviderError::from(EgressError::Status(500)),
+            ProviderError::Failed
+        );
+        assert_eq!(
+            ProviderError::from(EgressError::Timeout),
+            ProviderError::Failed
+        );
+    }
 
     #[tokio::test]
     async fn mock_provider_returns_model_text() {

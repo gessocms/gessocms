@@ -2,13 +2,17 @@ use crate::config::test_config;
 use crate::http::app;
 use axum::body::Body;
 use axum::http::{header, Method, Request, StatusCode};
+use gesso_core::changes::{ChangeSource, Op};
 use gesso_core::content::{new_id, Node, Page, Site};
 use gesso_core::roles::Role;
+use gesso_db::changes::{record, NewChange, MAX_PROPOSED_PER_PAGE};
 use gesso_db::users::role_str;
 use gesso_db::{pages, sites};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -669,4 +673,138 @@ async fn prompt_rate_limit() {
     }
     let limited = client.post(&uri, json!({"prompt": "One more."})).await;
     assert_eq!(limited.status, StatusCode::TOO_MANY_REQUESTS);
+}
+
+async fn mock_status(status_line: &str, body: &str) -> (String, Arc<AtomicUsize>) {
+    let hits = Arc::new(AtomicUsize::new(0));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let body = body.to_owned();
+    let status_line = status_line.to_owned();
+    let counter = Arc::clone(&hits);
+    tokio::spawn(async move {
+        let Ok((mut sock, _)) = listener.accept().await else {
+            return;
+        };
+        counter.fetch_add(1, Ordering::SeqCst);
+        let mut buf = vec![0u8; 8192];
+        let mut got = Vec::new();
+        loop {
+            let n = match tokio::time::timeout(Duration::from_secs(2), sock.read(&mut buf)).await {
+                Ok(Ok(0)) | Err(_) => break,
+                Ok(Ok(n)) => n,
+                Ok(Err(_)) => break,
+            };
+            got.extend_from_slice(&buf[..n]);
+            if got.windows(4).any(|w| w == b"\r\n\r\n") {
+                break;
+            }
+        }
+        let resp = format!(
+            "HTTP/1.1 {status_line}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        let _ = sock.write_all(resp.as_bytes()).await;
+    });
+    (format!("http://127.0.0.1:{port}"), hits)
+}
+
+async fn editor_with_key(base: String) -> (Env, Client) {
+    let env = env_with(Some(base)).await;
+    let client = env.authed(Role::Editor).await;
+    let saved = client
+        .put(
+            "/api/editor/ai/key",
+            json!({"provider": "openai", "key": KEY}),
+        )
+        .await;
+    assert_eq!(saved.status, StatusCode::OK, "{}", saved.body);
+    (env, client)
+}
+
+#[tokio::test]
+async fn proposed_cap_does_not_call_the_provider() {
+    let (base, hits) = mock_status("200 OK", &model_body("[]")).await;
+    let (env, client) = editor_with_key(base).await;
+    let page = pages::get(&env.pool, &env.page_id).await.unwrap().unwrap();
+    let heading = page.tree.children[0].id.clone();
+    for i in 0..MAX_PROPOSED_PER_PAGE {
+        record(
+            &env.pool,
+            NewChange {
+                site_id: &env.site_id,
+                page_id: &env.page_id,
+                source: ChangeSource::User,
+                patch: vec![Op::Set {
+                    id: heading.clone(),
+                    prop: "text".into(),
+                    value: json!(format!("p{i}")),
+                }],
+                created_by: None,
+                ip: None,
+                keep: false,
+            },
+        )
+        .await
+        .unwrap();
+    }
+    let res = client
+        .post(&env.prompts(), json!({"prompt": "Change the heading."}))
+        .await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
+    assert_eq!(res.body["message"], "validation");
+    assert_eq!(hits.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn rotated_secret_asks_for_the_key_again() {
+    let (base, hits) = mock_status("200 OK", &model_body("[]")).await;
+    let (env, client) = editor_with_key(base.clone()).await;
+    let mut cfg = test_config();
+    cfg.secret = Some(crate::config::Secret::new("rotated-secret-01"));
+    cfg.ai_test_base_url = Some(base);
+    let rotated = Client {
+        app: app(&cfg, env.pool.clone()),
+        cookie: client.cookie.clone(),
+        csrf: client.csrf.clone(),
+        user_id: client.user_id.clone(),
+    };
+    let res = rotated
+        .post(&env.prompts(), json!({"prompt": "Change the heading."}))
+        .await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
+    assert_eq!(res.body["message"], "Re-enter your API key.");
+    assert_eq!(hits.load(Ordering::SeqCst), 0);
+    no_key(&res.body);
+}
+
+#[tokio::test]
+async fn provider_auth_and_rate_limit_are_not_a_bad_gateway() {
+    for (line, status, message) in [
+        (
+            "401 Unauthorized",
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "The provider rejected your API key.",
+        ),
+        (
+            "403 Forbidden",
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "The provider rejected your API key.",
+        ),
+        (
+            "429 Too Many Requests",
+            StatusCode::TOO_MANY_REQUESTS,
+            "The provider is rate limiting requests. Try again shortly.",
+        ),
+    ] {
+        let (base, hits) = mock_status(line, "{}").await;
+        let (env, client) = editor_with_key(base).await;
+        let res = client
+            .post(&env.prompts(), json!({"prompt": "Change the heading."}))
+            .await;
+        assert_eq!(res.status, status, "{line} {}", res.body);
+        assert_eq!(res.body["message"], message, "{line}");
+        assert_eq!(hits.load(Ordering::SeqCst), 1, "{line}");
+        no_key(&res.body);
+    }
 }
