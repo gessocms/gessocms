@@ -1,4 +1,4 @@
-const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+import { isRecord } from '../state/guards';
 
 export interface VersionSummary {
   id: string;
@@ -8,6 +8,12 @@ export interface VersionSummary {
 
 export function csrfFromCookie(cookie: string): string {
   return /(?:^|;\s*)gesso_csrf=([^;]*)/.exec(cookie)?.[1] ?? '';
+}
+
+export const MAX_VERSION_NAME_BYTES = 120;
+
+export function versionNameTooLong(name: string): boolean {
+  return new TextEncoder().encode(name).length > MAX_VERSION_NAME_BYTES;
 }
 
 type VersionRow = { id: string; name: string; created_at: number };
@@ -99,4 +105,18 @@ export async function restoreVersion(
     throw new Error('Unexpected response from the server.');
   }
   return { id: data.id, name: data.name, siteId: data.siteId, root: data.root };
+}
+
+export async function deleteVersion(
+  siteId: string,
+  pageId: string,
+  versionId: string,
+  cookie: string = document.cookie,
+  del: typeof fetch = fetch,
+): Promise<void> {
+  const res = await del(`${versionsUrl(siteId, pageId)}/${encodeURIComponent(versionId)}`, {
+    method: 'DELETE',
+    headers: headers(cookie),
+  });
+  if (!res.ok) throw await failure(res);
 }

@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'preact/hooks';
-import type { GessoHost, Node, Page } from '../state';
-import { listVersions, restoreVersion, saveVersion, type VersionSummary } from './api';
+import type { GessoHost, Page } from '../state';
+import {
+  deleteVersion,
+  listVersions,
+  restoreVersion,
+  saveVersion,
+  versionNameTooLong,
+  type VersionSummary,
+} from './api';
 
 declare global {
   var __gesso: GessoHost | undefined;
@@ -38,9 +45,11 @@ export function VersionsDialog({ onClose }: { onClose: () => void }) {
     if (!siteId || !pageId) return;
     const trimmed = name.trim();
     if (!trimmed) return setError('Name this version.');
+    if (versionNameTooLong(trimmed)) return setError('Name is too long.');
     setBusy(true);
     setError('');
     try {
+      await host().flushPersist();
       const row = await saveVersion(siteId, pageId, trimmed);
       setItems((old) => [row, ...old.filter((x) => x.id !== row.id)]);
       setName('');
@@ -57,15 +66,29 @@ export function VersionsDialog({ onClose }: { onClose: () => void }) {
     setError('');
     try {
       const restored = await restoreVersion(siteId, pageId, id);
-      if (!host().isRecord(restored.root)) throw new Error('Unexpected response from the server.');
+      if (!host().isNode(restored.root)) throw new Error('Unexpected response from the server.');
       const next: Page = {
         id: restored.id,
         name: restored.name,
         siteId: restored.siteId,
-        root: restored.root as unknown as Node,
+        root: restored.root,
       };
       host().store.load(next);
       onClose();
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async (id: string) => {
+    if (!siteId || !pageId) return;
+    setBusy(true);
+    setError('');
+    try {
+      await deleteVersion(siteId, pageId, id);
+      setItems((old) => old.filter((x) => x.id !== id));
     } catch (err) {
       setError(message(err));
     } finally {
@@ -112,6 +135,9 @@ export function VersionsDialog({ onClose }: { onClose: () => void }) {
                 <span>{item.name}</span>
                 <button type="button" class="content-link" disabled={busy} onClick={() => void restore(item.id)}>
                   Restore
+                </button>
+                <button type="button" class="content-link" disabled={busy} onClick={() => void remove(item.id)}>
+                  Delete
                 </button>
               </li>
             ))

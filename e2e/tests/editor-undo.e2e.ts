@@ -128,13 +128,19 @@ test('edit, undo, redo, save a named version and restore it', async ({ app, scre
   await expect(dialog).toContainText('Before the type change');
 
   await screen.getByRole('button', 'Close versions').tap();
-  await heading.tap();
-  await size.fill('48');
-  await expect(size).toHaveValue('48');
+  await app.open(`/editor/?page=${encodeURIComponent(pageId)}`);
+  const headingAfterReload = screen.getByRole('treeitem', 'heading · Make something quiet.');
+  await expect(headingAfterReload).toBeVisible();
+  await headingAfterReload.tap();
+  const sizeAfterReload = screen.getByRole('textbox', 'Font size');
+  await expect(sizeAfterReload).toHaveValue('32');
+
+  await sizeAfterReload.fill('48');
+  await expect(sizeAfterReload).toHaveValue('48');
 
   await screen.getByRole('button', 'Versions').tap();
   await screen.getByRole('button', 'Restore').tap();
   await expect(dialog).not.toBeVisible();
-  await heading.tap();
-  await expect(size).toHaveValue('');
+  await headingAfterReload.tap();
+  await expect(sizeAfterReload).toHaveValue('32');
 });

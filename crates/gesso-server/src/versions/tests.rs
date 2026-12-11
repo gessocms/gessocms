@@ -217,6 +217,10 @@ impl Client {
     async fn post(&self, uri: &str, body: Value) -> Reply {
         self.call(Method::POST, uri, Some(body)).await
     }
+
+    async fn delete(&self, uri: &str) -> Reply {
+        self.call(Method::DELETE, uri, None).await
+    }
 }
 
 fn set_patch(id: &str, text: &str) -> Value {
@@ -363,6 +367,8 @@ async fn version_save_list_restore_round_trip() {
     let audit = gesso_db::audit::recent(&env.pool, 10).await.unwrap();
     assert!(audit.iter().any(|e| e.event == "version_save"));
     assert!(audit.iter().any(|e| e.event == "version_restore"));
+    assert!(audit.iter().any(|e| e.event == "change_record"));
+    assert!(audit.iter().any(|e| e.event == "change_keep"));
     assert!(audit.iter().any(|e| e.ip.is_some()));
 }
 
@@ -433,4 +439,250 @@ async fn invalid_patch_and_empty_name() {
     let empty = ed.post(&env.versions(), json!({ "name": "   " })).await;
     assert_eq!(empty.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(empty.body["field"], "name");
+}
+
+#[tokio::test]
+async fn out_of_order_undo_is_409_and_leaves_later_edit() {
+    let env = env().await;
+    let ed = env.authed(Role::Editor).await;
+    let a = ed
+        .post(&env.changes(), set_patch(&env.heading_id, "A"))
+        .await;
+    let aid = a.body["id"].as_str().unwrap().to_owned();
+    ed.post(&format!("{}/{aid}/keep", env.changes()), json!({}))
+        .await;
+    let b = ed
+        .post(&env.changes(), set_patch(&env.heading_id, "B"))
+        .await;
+    let bid = b.body["id"].as_str().unwrap().to_owned();
+    ed.post(&format!("{}/{bid}/keep", env.changes()), json!({}))
+        .await;
+    let undo = ed
+        .post(&format!("{}/{aid}/undo", env.changes()), json!({}))
+        .await;
+    assert_eq!(undo.status, StatusCode::CONFLICT);
+    assert_eq!(
+        pages::get(&env.pool, &env.page_id)
+            .await
+            .unwrap()
+            .unwrap()
+            .tree
+            .children[0]
+            .text
+            .as_deref(),
+        Some("B")
+    );
+}
+
+#[tokio::test]
+async fn undo_after_version_restore_is_409() {
+    let env = env().await;
+    let ed = env.authed(Role::Editor).await;
+    let rec = ed
+        .post(&env.changes(), set_patch(&env.heading_id, "Hi"))
+        .await;
+    let cid = rec.body["id"].as_str().unwrap().to_owned();
+    ed.post(&format!("{}/{cid}/keep", env.changes()), json!({}))
+        .await;
+    let saved = ed.post(&env.versions(), json!({ "name": "snap" })).await;
+    let vid = saved.body["id"].as_str().unwrap().to_owned();
+    let restored = ed
+        .post(&format!("{}/{vid}/restore", env.versions()), json!({}))
+        .await;
+    assert_eq!(restored.status, StatusCode::OK);
+    let undo = ed
+        .post(&format!("{}/{cid}/undo", env.changes()), json!({}))
+        .await;
+    assert_eq!(undo.status, StatusCode::CONFLICT);
+}
+
+#[tokio::test]
+async fn extra_props_round_trip_on_keep() {
+    let env = env().await;
+    let ed = env.authed(Role::Editor).await;
+    let rec = ed
+        .post(
+            &env.changes(),
+            json!({ "patch": [{ "op": "set", "id": env.heading_id, "prop": "level", "value": 2 }] }),
+        )
+        .await;
+    assert_eq!(rec.status, StatusCode::CREATED);
+    let cid = rec.body["id"].as_str().unwrap().to_owned();
+    let kept = ed
+        .post(&format!("{}/{cid}/keep", env.changes()), json!({}))
+        .await;
+    assert_eq!(kept.status, StatusCode::OK);
+    let page = ed.get(&format!("/api/editor/pages/{}", env.page_id)).await;
+    assert_eq!(page.status, StatusCode::OK);
+    assert_eq!(
+        page.body["root"]["children"][0]["children"][0]["props"]["level"],
+        2
+    );
+
+    let link_id = new_id();
+    let parent = pages::get(&env.pool, &env.page_id)
+        .await
+        .unwrap()
+        .unwrap()
+        .tree
+        .id;
+    let href = ed
+        .post(
+            &env.changes(),
+            json!({
+                "patch": [{
+                    "op": "insert",
+                    "parent": parent,
+                    "index": 1,
+                    "node": {
+                        "id": link_id,
+                        "kind": "link",
+                        "props": { "text": "Go", "href": "https://example.com" },
+                        "children": []
+                    }
+                }]
+            }),
+        )
+        .await;
+    assert_eq!(href.status, StatusCode::CREATED, "{}", href.body);
+    let hid = href.body["id"].as_str().unwrap().to_owned();
+    ed.post(&format!("{}/{hid}/keep", env.changes()), json!({}))
+        .await;
+    let page = ed.get(&format!("/api/editor/pages/{}", env.page_id)).await;
+    let kids = page.body["root"]["children"][0]["children"]
+        .as_array()
+        .unwrap();
+    let link = kids.iter().find(|n| n["id"] == link_id).unwrap();
+    assert_eq!(link["props"]["href"], "https://example.com");
+
+    let img_id = new_id();
+    let img = ed
+        .post(
+            &env.changes(),
+            json!({
+                "patch": [{
+                    "op": "insert",
+                    "parent": parent,
+                    "index": 2,
+                    "node": {
+                        "id": img_id,
+                        "kind": "image",
+                        "props": { "src": "/media/photo.jpg", "alt": "A photo" },
+                        "children": []
+                    }
+                }]
+            }),
+        )
+        .await;
+    assert_eq!(img.status, StatusCode::CREATED, "{}", img.body);
+    let iid = img.body["id"].as_str().unwrap().to_owned();
+    ed.post(&format!("{}/{iid}/keep", env.changes()), json!({}))
+        .await;
+    let page = ed.get(&format!("/api/editor/pages/{}", env.page_id)).await;
+    let kids = page.body["root"]["children"][0]["children"]
+        .as_array()
+        .unwrap();
+    let image = kids.iter().find(|n| n["id"] == img_id).unwrap();
+    assert_eq!(image["props"]["src"], "/media/photo.jpg");
+    assert_eq!(image["props"]["alt"], "A photo");
+
+    let bad = ed
+        .post(
+            &env.changes(),
+            json!({ "patch": [{ "op": "set", "id": env.heading_id, "prop": "href", "value": "javascript:alert(1)" }] }),
+        )
+        .await;
+    assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[tokio::test]
+async fn delete_version_auth_csrf_isolation_and_frees_slot() {
+    let env = env().await;
+    let anon = env
+        .app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::DELETE)
+                .uri(format!("{}/x", env.versions()))
+                .header(header::HOST, "localhost:4848")
+                .header(header::ORIGIN, "http://localhost:4848")
+                .header(header::COOKIE, &env.csrf_cookie)
+                .header("x-csrf-token", &env.csrf)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(anon.status(), StatusCode::UNAUTHORIZED);
+
+    let viewer = env.authed(Role::Viewer).await;
+    let saved_owner = env.authed(Role::Owner).await;
+    let saved = saved_owner
+        .post(&env.versions(), json!({ "name": "keep" }))
+        .await;
+    let vid = saved.body["id"].as_str().unwrap().to_owned();
+    let forbidden = viewer.delete(&format!("{}/{vid}", env.versions())).await;
+    assert_eq!(forbidden.status, StatusCode::FORBIDDEN);
+
+    let ed = env.authed(Role::Editor).await;
+    let no_csrf = ed
+        .call_csrf(
+            Method::DELETE,
+            &format!("{}/{vid}", env.versions()),
+            None,
+            false,
+        )
+        .await;
+    assert_eq!(no_csrf.status, StatusCode::FORBIDDEN);
+
+    let other = pages::create(
+        &env.pool,
+        Page {
+            id: new_id(),
+            site_id: env.site_id.clone(),
+            slug: "other".into(),
+            title: "Other".into(),
+            tree: tree(&new_id()),
+            seo: Map::new(),
+            updated_at: 0,
+        },
+    )
+    .await
+    .unwrap();
+    let cross = ed
+        .delete(&format!(
+            "/api/editor/sites/{}/pages/{}/versions/{vid}",
+            env.site_id, other.id
+        ))
+        .await;
+    assert_eq!(cross.status, StatusCode::NOT_FOUND);
+
+    let gone = ed.delete(&format!("{}/{vid}", env.versions())).await;
+    assert_eq!(gone.status, StatusCode::OK);
+    let listed = ed.get(&env.versions()).await;
+    assert_eq!(listed.body["versions"].as_array().unwrap().len(), 0);
+    let audit = gesso_db::audit::recent(&env.pool, 10).await.unwrap();
+    assert!(audit.iter().any(|e| e.event == "version_delete"));
+}
+
+#[tokio::test]
+async fn change_mutations_write_audit_with_ip() {
+    let env = env().await;
+    let ed = env.authed(Role::Editor).await;
+    let rec = ed
+        .post(&env.changes(), set_patch(&env.heading_id, "Hi"))
+        .await;
+    let id = rec.body["id"].as_str().unwrap().to_owned();
+    ed.post(&format!("{}/{id}/keep", env.changes()), json!({}))
+        .await;
+    ed.post(&format!("{}/{id}/undo", env.changes()), json!({}))
+        .await;
+    let audit = gesso_db::audit::recent(&env.pool, 20).await.unwrap();
+    for event in ["change_record", "change_keep", "change_undo"] {
+        assert!(
+            audit.iter().any(|e| e.event == event && e.ip.is_some()),
+            "missing {event}"
+        );
+    }
 }

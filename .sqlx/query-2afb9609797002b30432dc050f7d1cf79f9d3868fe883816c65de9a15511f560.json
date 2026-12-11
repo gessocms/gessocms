@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE changes SET status = ?, inverse_json = ?, updated_at = ? WHERE id = ? AND page_id = ? AND site_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "2afb9609797002b30432dc050f7d1cf79f9d3868fe883816c65de9a15511f560"
+}

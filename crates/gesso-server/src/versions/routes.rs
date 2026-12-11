@@ -5,7 +5,7 @@ use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use axum::routing::{get, post};
+use axum::routing::{delete, get, post};
 use axum::{Extension, Json, Router};
 use gesso_core::changes::{ChangeSource, ChangeStatus, Patch, MAX_OPS};
 use gesso_core::content::{validate_id, MAX_NAME_LEN};
@@ -34,6 +34,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/sites/{site_id}/pages/{page_id}/versions",
             get(list_versions).post(save_version),
+        )
+        .route(
+            "/sites/{site_id}/pages/{page_id}/versions/{version_id}",
+            delete(delete_version),
         )
         .route(
             "/sites/{site_id}/pages/{page_id}/versions/{version_id}/restore",
@@ -225,6 +229,7 @@ async fn list_changes(
 async fn record_change(
     State(state): State<AppState>,
     Extension(AuthUser(user)): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
     Path((site_id, page_id)): Path<(String, String)>,
     Wire(body): Wire<RecordChange>,
 ) -> Res<(StatusCode, Json<ChangeOut>)> {
@@ -235,6 +240,7 @@ async fn record_change(
         }
         None => ChangeSource::User,
     };
+    let ip = ip.to_string();
     let change = changes::record(
         &state.pool,
         NewChange {
@@ -243,6 +249,7 @@ async fn record_change(
             source,
             patch: body.patch,
             created_by: Some(&user.user_id),
+            ip: Some(&ip),
         },
     )
     .await?;
@@ -251,17 +258,22 @@ async fn record_change(
 
 async fn keep_change(
     State(state): State<AppState>,
+    Extension(AuthUser(user)): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
     Path((site_id, page_id, change_id)): Path<(String, String, String)>,
     Wire(_): Wire<Empty>,
 ) -> Res<Json<ChangeOut>> {
     check_id(&change_id)?;
     require_page(&state.pool, &site_id, &page_id).await?;
+    let ip = ip.to_string();
     let change = changes::transition(
         &state.pool,
         &site_id,
         &page_id,
         &change_id,
         ChangeStatus::Kept,
+        Some(&user.user_id),
+        Some(&ip),
     )
     .await?;
     Ok(Json(change_out(change)))
@@ -269,17 +281,22 @@ async fn keep_change(
 
 async fn undo_change(
     State(state): State<AppState>,
+    Extension(AuthUser(user)): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
     Path((site_id, page_id, change_id)): Path<(String, String, String)>,
     Wire(_): Wire<Empty>,
 ) -> Res<Json<ChangeOut>> {
     check_id(&change_id)?;
     require_page(&state.pool, &site_id, &page_id).await?;
+    let ip = ip.to_string();
     let change = changes::transition(
         &state.pool,
         &site_id,
         &page_id,
         &change_id,
         ChangeStatus::Undone,
+        Some(&user.user_id),
+        Some(&ip),
     )
     .await?;
     Ok(Json(change_out(change)))
@@ -360,4 +377,25 @@ async fn restore_version(
     )
     .await?;
     Ok(Json(crate::import::to_editor(&page)))
+}
+
+async fn delete_version(
+    State(state): State<AppState>,
+    Extension(AuthUser(user)): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    Path((site_id, page_id, version_id)): Path<(String, String, String)>,
+) -> Res<StatusCode> {
+    check_id(&version_id)?;
+    require_page(&state.pool, &site_id, &page_id).await?;
+    let ip = ip.to_string();
+    versions::delete_for_page(
+        &state.pool,
+        &site_id,
+        &page_id,
+        &version_id,
+        Some(&user.user_id),
+        Some(&ip),
+    )
+    .await?;
+    Ok(StatusCode::OK)
 }

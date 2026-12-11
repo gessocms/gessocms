@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        SELECT id AS \"id!\" FROM changes\n        WHERE page_id = ? AND site_id = ? AND status = 'kept'\n          AND (created_at > ? OR (created_at = ? AND id > ?))\n        LIMIT 1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "changes",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "375c44da439962fbf887680d42059382a0272ad247ed28e3c60607a6f17449a1"
+}

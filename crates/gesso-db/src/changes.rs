@@ -1,14 +1,18 @@
 //! Page change log: patches with inverses, `source` and `status`.
 
 use crate::pages;
-use crate::{begin_immediate, clamp_limit, now_ms, DbError};
-use gesso_core::changes::{apply_to_content, ChangeSource, ChangeStatus, Patch, MAX_OPS};
+use crate::{audit, begin_immediate, clamp_limit, now_ms, DbError};
+use gesso_core::changes::{apply_to_page, ChangeSource, ChangeStatus, Patch, MAX_OPS};
 use gesso_core::content::{new_id, ValidationError};
 use sqlx::{SqliteConnection, SqlitePool};
 use std::str::FromStr;
 
 /// Hard cap on one keyset page of history.
 pub const LIST_MAX: i64 = 200;
+/// Open `proposed` rows kept per page.
+pub const MAX_PROPOSED_PER_PAGE: i64 = 200;
+/// Total change rows (any status) kept per page.
+pub const MAX_CHANGES_PER_PAGE: i64 = 400;
 
 #[derive(Debug)]
 pub struct Change {
@@ -111,6 +115,7 @@ pub struct NewChange<'a> {
     pub source: ChangeSource,
     pub patch: Patch,
     pub created_by: Option<&'a str>,
+    pub ip: Option<&'a str>,
 }
 
 /// Validate `patch` against the current page tree, store it as `proposed`.
@@ -126,12 +131,111 @@ async fn record_in(conn: &mut SqliteConnection, new: NewChange<'_>) -> Result<Ch
     let page = pages::get_in_site(conn, new.site_id, new.page_id)
         .await?
         .ok_or(DbError::NotFound)?;
-    let (next_tree, inverse) = apply_to_content(&page.tree, &new.patch)
+    cap_page(conn, new.site_id, new.page_id).await?;
+    let (next_tree, next_seo, inverse) = apply_to_page(&page.tree, &page.seo, &new.patch)
         .map_err(|_| DbError::Validation(ValidationError::TooLong("patch")))?;
     let mut preview = page.clone();
     preview.tree = next_tree;
+    preview.seo = next_seo;
     preview.validate()?;
-    insert_change(conn, new, inverse).await
+    let ip = new.ip;
+    let change = insert_change(conn, new, inverse).await?;
+    audit::record(
+        &mut *conn,
+        "change_record",
+        change.created_by.as_deref(),
+        Some(&change.page_id),
+        ip,
+        Some(&change.id),
+    )
+    .await?;
+    Ok(change)
+}
+
+async fn count_status(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    page_id: &str,
+    status: &str,
+) -> Result<i64, DbError> {
+    let row = sqlx::query!(
+        r#"SELECT COUNT(*) AS "n!: i64" FROM changes WHERE page_id = ? AND site_id = ? AND status = ?"#,
+        page_id,
+        site_id,
+        status
+    )
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(row.n)
+}
+
+async fn count_all(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    page_id: &str,
+) -> Result<i64, DbError> {
+    let row = sqlx::query!(
+        r#"SELECT COUNT(*) AS "n!: i64" FROM changes WHERE page_id = ? AND site_id = ?"#,
+        page_id,
+        site_id
+    )
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(row.n)
+}
+
+async fn prune_status(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    page_id: &str,
+    status: &str,
+    n: i64,
+) -> Result<u64, DbError> {
+    if n <= 0 {
+        return Ok(0);
+    }
+    let res = sqlx::query!(
+        r#"
+        DELETE FROM changes WHERE id IN (
+            SELECT id FROM changes
+            WHERE page_id = ? AND site_id = ? AND status = ?
+            ORDER BY created_at ASC, id ASC
+            LIMIT ?
+        )
+        "#,
+        page_id,
+        site_id,
+        status,
+        n
+    )
+    .execute(&mut *conn)
+    .await?;
+    Ok(res.rows_affected())
+}
+
+async fn cap_page(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    page_id: &str,
+) -> Result<(), DbError> {
+    let proposed = count_status(conn, site_id, page_id, "proposed").await?;
+    if proposed >= MAX_PROPOSED_PER_PAGE {
+        return Err(DbError::Validation(ValidationError::TooLong("changes")));
+    }
+    let total = count_all(conn, site_id, page_id).await?;
+    let overflow = total - MAX_CHANGES_PER_PAGE + 1;
+    if overflow > 0 {
+        let dropped = prune_status(conn, site_id, page_id, "undone", overflow).await?;
+        let still = overflow - dropped as i64;
+        if still > 0 {
+            prune_status(conn, site_id, page_id, "kept", still).await?;
+        }
+    }
+    let total = count_all(conn, site_id, page_id).await?;
+    if total >= MAX_CHANGES_PER_PAGE {
+        return Err(DbError::Validation(ValidationError::TooLong("changes")));
+    }
+    Ok(())
 }
 
 async fn insert_change(
@@ -262,11 +366,59 @@ pub async fn transition(
     page_id: &str,
     id: &str,
     to: ChangeStatus,
+    actor: Option<&str>,
+    ip: Option<&str>,
 ) -> Result<Change, DbError> {
     let mut tx = begin_immediate(pool).await?;
-    let out = transition_in(&mut tx, site_id, page_id, id, to).await?;
+    let out = transition_in(&mut tx, site_id, page_id, id, to, actor, ip).await?;
     tx.commit().await?;
     Ok(out)
+}
+
+/// Mark open proposed/kept rows undone without applying inverses (version restore).
+pub async fn supersede_open(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    page_id: &str,
+) -> Result<(), DbError> {
+    let now = now_ms();
+    sqlx::query!(
+        r#"
+        UPDATE changes SET status = 'undone', updated_at = ?
+        WHERE page_id = ? AND site_id = ? AND status IN ('proposed', 'kept')
+        "#,
+        now,
+        page_id,
+        site_id
+    )
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+async fn later_kept_exists(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    page_id: &str,
+    created_at: i64,
+    id: &str,
+) -> Result<bool, DbError> {
+    let row = sqlx::query!(
+        r#"
+        SELECT id AS "id!" FROM changes
+        WHERE page_id = ? AND site_id = ? AND status = 'kept'
+          AND (created_at > ? OR (created_at = ? AND id > ?))
+        LIMIT 1
+        "#,
+        page_id,
+        site_id,
+        created_at,
+        created_at,
+        id
+    )
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(row.is_some())
 }
 
 async fn transition_in(
@@ -275,6 +427,8 @@ async fn transition_in(
     page_id: &str,
     id: &str,
     to: ChangeStatus,
+    actor: Option<&str>,
+    ip: Option<&str>,
 ) -> Result<Change, DbError> {
     let change = get_in(conn, site_id, page_id, id)
         .await?
@@ -282,6 +436,13 @@ async fn transition_in(
     if !change.status.can_transition(to) {
         return Err(DbError::Conflict);
     }
+    if to == ChangeStatus::Undone
+        && change.status == ChangeStatus::Kept
+        && later_kept_exists(conn, site_id, page_id, change.created_at, &change.id).await?
+    {
+        return Err(DbError::Conflict);
+    }
+    let mut inverse = change.inverse.clone();
     if matches!(
         (change.status, to),
         (ChangeStatus::Proposed, ChangeStatus::Kept) | (ChangeStatus::Kept, ChangeStatus::Undone)
@@ -292,18 +453,24 @@ async fn transition_in(
         let ops = if to == ChangeStatus::Kept {
             &change.patch
         } else {
-            &change.inverse
+            &inverse
         };
-        let (tree, _) = apply_to_content(&page.tree, ops)
+        let (tree, seo, next_inverse) = apply_to_page(&page.tree, &page.seo, ops)
             .map_err(|_| DbError::Validation(ValidationError::TooLong("patch")))?;
         page.tree = tree;
+        page.seo = seo;
         pages::update_in(conn, &page).await?;
+        if to == ChangeStatus::Kept {
+            inverse = next_inverse;
+        }
     }
     let now = now_ms();
     let status = to.as_str();
+    let inverse_json = serde_json::to_string(&inverse)?;
     sqlx::query!(
-        r#"UPDATE changes SET status = ?, updated_at = ? WHERE id = ? AND page_id = ? AND site_id = ?"#,
+        r#"UPDATE changes SET status = ?, inverse_json = ?, updated_at = ? WHERE id = ? AND page_id = ? AND site_id = ?"#,
         status,
+        inverse_json,
         now,
         id,
         page_id,
@@ -311,8 +478,15 @@ async fn transition_in(
     )
     .execute(&mut *conn)
     .await?;
+    let event = if to == ChangeStatus::Kept {
+        "change_keep"
+    } else {
+        "change_undo"
+    };
+    audit::record(&mut *conn, event, actor, Some(page_id), ip, Some(id)).await?;
     Ok(Change {
         status: to,
+        inverse,
         updated_at: now,
         ..change
     })
@@ -381,6 +555,7 @@ mod tests {
                 source: ChangeSource::User,
                 patch: set_text(&heading, "Hi"),
                 created_by: None,
+                ip: None,
             },
         )
         .await
@@ -389,22 +564,46 @@ mod tests {
         let still = pages::get(&pool, &page.id).await.unwrap().unwrap();
         assert_eq!(still.tree.children[0].text, original);
 
-        let kept = transition(&pool, &site_id, &page.id, &change.id, ChangeStatus::Kept)
-            .await
-            .unwrap();
+        let kept = transition(
+            &pool,
+            &site_id,
+            &page.id,
+            &change.id,
+            ChangeStatus::Kept,
+            None,
+            None,
+        )
+        .await
+        .unwrap();
         assert_eq!(kept.status, ChangeStatus::Kept);
         let after = pages::get(&pool, &page.id).await.unwrap().unwrap();
         assert_eq!(after.tree.children[0].text.as_deref(), Some("Hi"));
 
-        transition(&pool, &site_id, &page.id, &change.id, ChangeStatus::Undone)
-            .await
-            .unwrap();
+        transition(
+            &pool,
+            &site_id,
+            &page.id,
+            &change.id,
+            ChangeStatus::Undone,
+            None,
+            None,
+        )
+        .await
+        .unwrap();
         let undone = pages::get(&pool, &page.id).await.unwrap().unwrap();
         assert_eq!(undone.tree.children[0].text, original);
 
-        let err = transition(&pool, &site_id, &page.id, &change.id, ChangeStatus::Kept)
-            .await
-            .unwrap_err();
+        let err = transition(
+            &pool,
+            &site_id,
+            &page.id,
+            &change.id,
+            ChangeStatus::Kept,
+            None,
+            None,
+        )
+        .await
+        .unwrap_err();
         assert!(matches!(err, DbError::Conflict));
     }
 
@@ -421,13 +620,22 @@ mod tests {
                 source: ChangeSource::Ai,
                 patch: set_text(&heading, "Nope"),
                 created_by: None,
+                ip: None,
             },
         )
         .await
         .unwrap();
-        transition(&pool, &site_id, &page.id, &change.id, ChangeStatus::Undone)
-            .await
-            .unwrap();
+        transition(
+            &pool,
+            &site_id,
+            &page.id,
+            &change.id,
+            ChangeStatus::Undone,
+            None,
+            None,
+        )
+        .await
+        .unwrap();
         let still = pages::get(&pool, &page.id).await.unwrap().unwrap();
         assert_eq!(still.tree, page.tree);
     }
@@ -447,6 +655,7 @@ mod tests {
                     source: ChangeSource::User,
                     patch: set_text(&heading, text),
                     created_by: None,
+                    ip: None,
                 },
             )
             .await
@@ -491,6 +700,7 @@ mod tests {
                 source: ChangeSource::User,
                 patch: set_text("missing", "x"),
                 created_by: None,
+                ip: None,
             },
         )
         .await
@@ -511,6 +721,7 @@ mod tests {
                 source: ChangeSource::User,
                 patch: set_text(&heading, "Hi"),
                 created_by: None,
+                ip: None,
             },
         )
         .await
@@ -550,12 +761,29 @@ mod tests {
                 source: ChangeSource::User,
                 patch: set_text(&heading, "Hi"),
                 created_by: None,
+                ip: None,
             },
         )
         .await
         .unwrap();
-        let a = transition(&pool, &site_id, &page.id, &change.id, ChangeStatus::Kept);
-        let b = transition(&pool, &site_id, &page.id, &change.id, ChangeStatus::Kept);
+        let a = transition(
+            &pool,
+            &site_id,
+            &page.id,
+            &change.id,
+            ChangeStatus::Kept,
+            None,
+            None,
+        );
+        let b = transition(
+            &pool,
+            &site_id,
+            &page.id,
+            &change.id,
+            ChangeStatus::Kept,
+            None,
+            None,
+        );
         let (ra, rb) = tokio::join!(a, b);
         let wins = [&ra, &rb].iter().filter(|r| r.is_ok()).count();
         let conflicts = [&ra, &rb]
@@ -567,5 +795,189 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         let _ = std::fs::remove_file(format!("{}-wal", path.display()));
         let _ = std::fs::remove_file(format!("{}-shm", path.display()));
+    }
+
+    async fn rec(pool: &SqlitePool, site_id: &str, page_id: &str, patch: Patch) -> Change {
+        record(
+            pool,
+            NewChange {
+                site_id,
+                page_id,
+                source: ChangeSource::User,
+                patch,
+                created_by: None,
+                ip: Some("10.0.0.1"),
+            },
+        )
+        .await
+        .unwrap()
+    }
+
+    async fn keep(pool: &SqlitePool, site_id: &str, page_id: &str, id: &str) -> Change {
+        transition(
+            pool,
+            site_id,
+            page_id,
+            id,
+            ChangeStatus::Kept,
+            Some("actor"),
+            Some("10.0.0.1"),
+        )
+        .await
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn out_of_order_undo_is_conflict_and_leaves_later_edit() {
+        let pool = test_pool().await;
+        let (site_id, page) = seed(&pool).await;
+        let heading = page.tree.children[0].id.clone();
+        let a = rec(&pool, &site_id, &page.id, set_text(&heading, "A")).await;
+        keep(&pool, &site_id, &page.id, &a.id).await;
+        let b = rec(&pool, &site_id, &page.id, set_text(&heading, "B")).await;
+        keep(&pool, &site_id, &page.id, &b.id).await;
+        let err = transition(
+            &pool,
+            &site_id,
+            &page.id,
+            &a.id,
+            ChangeStatus::Undone,
+            None,
+            None,
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(err, DbError::Conflict));
+        let still = pages::get(&pool, &page.id).await.unwrap().unwrap();
+        assert_eq!(still.tree.children[0].text.as_deref(), Some("B"));
+    }
+
+    #[tokio::test]
+    async fn href_and_level_round_trip_on_keep() {
+        let pool = test_pool().await;
+        let (site_id, page) = seed(&pool).await;
+        let heading = page.tree.children[0].id.clone();
+        let a = rec(
+            &pool,
+            &site_id,
+            &page.id,
+            vec![Op::Set {
+                id: heading.clone(),
+                prop: "level".into(),
+                value: json!(2),
+            }],
+        )
+        .await;
+        keep(&pool, &site_id, &page.id, &a.id).await;
+        let after = pages::get(&pool, &page.id).await.unwrap().unwrap();
+        let extras = gesso_core::changes::extras_from_seo(&after.seo);
+        assert_eq!(extras[&heading]["level"], json!(2));
+
+        let btn = new_id();
+        let insert = rec(
+            &pool,
+            &site_id,
+            &page.id,
+            vec![Op::Insert {
+                parent: after.tree.id.clone(),
+                index: 1,
+                node: gesso_core::changes::Node {
+                    id: btn.clone(),
+                    kind: "button".into(),
+                    props: [
+                        ("label".into(), json!("Go")),
+                        ("href".into(), json!("https://example.com")),
+                    ]
+                    .into_iter()
+                    .collect(),
+                    style: Default::default(),
+                    content: None,
+                    children: vec![],
+                },
+            }],
+        )
+        .await;
+        keep(&pool, &site_id, &page.id, &insert.id).await;
+        let after = pages::get(&pool, &page.id).await.unwrap().unwrap();
+        let extras = gesso_core::changes::extras_from_seo(&after.seo);
+        assert_eq!(extras[&btn]["href"], json!("https://example.com"));
+    }
+
+    #[tokio::test]
+    async fn proposed_cap_rejects_and_undone_rows_are_pruned() {
+        let pool = test_pool().await;
+        let (site_id, page) = seed(&pool).await;
+        let heading = page.tree.children[0].id.clone();
+        for i in 0..MAX_PROPOSED_PER_PAGE {
+            rec(
+                &pool,
+                &site_id,
+                &page.id,
+                set_text(&heading, &format!("p{i}")),
+            )
+            .await;
+        }
+        let err = record(
+            &pool,
+            NewChange {
+                site_id: &site_id,
+                page_id: &page.id,
+                source: ChangeSource::User,
+                patch: set_text(&heading, "overflow"),
+                created_by: None,
+                ip: None,
+            },
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(
+            err,
+            DbError::Validation(ValidationError::TooLong("changes"))
+        ));
+
+        let (site_id, page) = seed(&pool).await;
+        let heading = page.tree.children[0].id.clone();
+        for i in 0..MAX_CHANGES_PER_PAGE {
+            let c = rec(
+                &pool,
+                &site_id,
+                &page.id,
+                set_text(&heading, &format!("u{i}")),
+            )
+            .await;
+            keep(&pool, &site_id, &page.id, &c.id).await;
+            transition(
+                &pool,
+                &site_id,
+                &page.id,
+                &c.id,
+                ChangeStatus::Undone,
+                None,
+                None,
+            )
+            .await
+            .unwrap();
+        }
+        rec(&pool, &site_id, &page.id, set_text(&heading, "fits")).await;
+        let n = sqlx::query_scalar!(
+            r#"SELECT COUNT(*) AS "n!: i64" FROM changes WHERE page_id = ?"#,
+            page.id
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert!(n <= MAX_CHANGES_PER_PAGE);
+    }
+
+    #[tokio::test]
+    async fn record_writes_audit_with_ip() {
+        let pool = test_pool().await;
+        let (site_id, page) = seed(&pool).await;
+        let heading = page.tree.children[0].id.clone();
+        rec(&pool, &site_id, &page.id, set_text(&heading, "Hi")).await;
+        let log = crate::audit::recent(&pool, 10).await.unwrap();
+        assert!(log
+            .iter()
+            .any(|e| e.event == "change_record" && e.ip.as_deref() == Some("10.0.0.1")));
     }
 }

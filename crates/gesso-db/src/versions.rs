@@ -3,6 +3,7 @@
 use crate::pages;
 use crate::{audit, begin_immediate, clamp_limit, now_ms, DbError};
 use gesso_core::content::{new_id, Page, TargetKind, ValidationError, Version, VersionSummary};
+use serde_json::{Map, Value};
 use sqlx::{SqliteConnection, SqlitePool};
 use std::str::FromStr;
 
@@ -41,6 +42,24 @@ fn to_version(row: VersionRow) -> Result<Version, DbError> {
         author_id: row.author_id,
         created_at: row.created_at,
     })
+}
+
+fn parse_page_snapshot(
+    snapshot: Value,
+) -> Result<(gesso_core::content::Node, Map<String, Value>), DbError> {
+    if let Value::Object(mut obj) = snapshot {
+        if obj.contains_key("tree") {
+            let tree = obj.remove("tree").ok_or(DbError::NotFound)?;
+            let seo = match obj.remove("seo") {
+                Some(Value::Object(m)) => m,
+                None => Map::new(),
+                Some(_) => return Err(DbError::Validation(ValidationError::Empty("snapshot"))),
+            };
+            return Ok((serde_json::from_value(tree)?, seo));
+        }
+        return Ok((serde_json::from_value(Value::Object(obj))?, Map::new()));
+    }
+    Ok((serde_json::from_value(snapshot)?, Map::new()))
 }
 
 fn to_summary(row: VersionSummaryRow) -> Result<VersionSummary, DbError> {
@@ -199,6 +218,35 @@ pub async fn delete(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
     }
 }
 
+/// Delete one page version. Site and page must match or this is not found.
+pub async fn delete_for_page(
+    pool: &SqlitePool,
+    site_id: &str,
+    page_id: &str,
+    version_id: &str,
+    actor: Option<&str>,
+    ip: Option<&str>,
+) -> Result<(), DbError> {
+    let mut tx = begin_immediate(pool).await?;
+    let version = get_for_page(&mut tx, site_id, page_id, version_id)
+        .await?
+        .ok_or(DbError::NotFound)?;
+    sqlx::query!("DELETE FROM versions WHERE id = ?", version.id)
+        .execute(&mut *tx)
+        .await?;
+    audit::record(
+        &mut *tx,
+        "version_delete",
+        actor,
+        Some(page_id),
+        ip,
+        Some(version_id),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
 pub struct NewNamed<'a> {
     pub site_id: &'a str,
     pub page_id: &'a str,
@@ -235,7 +283,7 @@ pub async fn save_named(pool: &SqlitePool, new: NewNamed<'_>) -> Result<Version,
         target_kind: TargetKind::Page,
         target_id: page.id.clone(),
         name: name.to_owned(),
-        snapshot: serde_json::to_value(&page.tree)?,
+        snapshot: serde_json::json!({ "tree": page.tree, "seo": page.seo }),
         author_id: new.author_id.map(str::to_owned),
         created_at: now_ms(),
     };
@@ -270,9 +318,12 @@ pub async fn restore_page(
     let mut page = pages::get_in_site(&mut tx, site_id, page_id)
         .await?
         .ok_or(DbError::NotFound)?;
-    page.tree = serde_json::from_value(version.snapshot)?;
+    let (tree, seo) = parse_page_snapshot(version.snapshot)?;
+    page.tree = tree;
+    page.seo = seo;
     page.validate()?;
     let saved = pages::update_in(&mut tx, &page).await?;
+    crate::changes::supersede_open(&mut tx, site_id, page_id).await?;
     audit::record(
         &mut *tx,
         "version_restore",
@@ -514,6 +565,34 @@ mod tests {
             err,
             DbError::Validation(ValidationError::TooLong("versions"))
         ));
+        let oldest = list_page(&pool, &site.id, &page.id, 50).await.unwrap();
+        let last = oldest.last().unwrap();
+        delete_for_page(
+            &pool,
+            &site.id,
+            &page.id,
+            &last.id,
+            Some("actor"),
+            Some("10.0.0.1"),
+        )
+        .await
+        .unwrap();
+        save_named(
+            &pool,
+            NewNamed {
+                site_id: &site.id,
+                page_id: &page.id,
+                name: "freed",
+                author_id: None,
+                ip: None,
+            },
+        )
+        .await
+        .unwrap();
+        let err = delete_for_page(&pool, &site.id, "missing", &last.id, None, None)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, DbError::NotFound));
     }
 
     #[tokio::test]

@@ -1,4 +1,5 @@
-import { isCssValue, isRecord } from './guards';
+import { flushPersist } from '../api/persist';
+import { isCssValue, isNode, isRecord } from './guards';
 import { useDoc } from './hooks';
 import { findNode } from './patch';
 import type { Role } from './role';
@@ -29,7 +30,9 @@ export interface GessoHost {
   findNode: (root: Node, id: NodeId) => Node | undefined;
   useDoc: typeof useDoc;
   isRecord: typeof isRecord;
+  isNode: typeof isNode;
   isCssValue: typeof isCssValue;
+  flushPersist: typeof flushPersist;
   role: Role;
 }
 
@@ -37,4 +40,4 @@ declare global {
   var __gesso: GessoHost | undefined;
 }
 
-globalThis.__gesso = { store, findNode, useDoc, isRecord, isCssValue, role: 'viewer' };
+globalThis.__gesso = { store, findNode, useDoc, isRecord, isNode, isCssValue, flushPersist, role: 'viewer' };

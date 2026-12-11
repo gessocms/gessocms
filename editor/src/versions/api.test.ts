@@ -1,5 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
-import { csrfFromCookie, listVersions, restoreVersion, saveVersion, versionsUrl } from './api';
+import {
+  csrfFromCookie,
+  deleteVersion,
+  listVersions,
+  restoreVersion,
+  saveVersion,
+  versionNameTooLong,
+  versionsUrl,
+} from './api';
 
 describe('versions api', () => {
   it('reads the csrf cookie', () => {
@@ -35,5 +43,17 @@ describe('versions api', () => {
     );
     const page = await restoreVersion('site', 'page', '2', 'gesso_csrf=tok', restore);
     expect(page.siteId).toBe('site');
+
+    const del = vi.fn(async () => new Response(null, { status: 200 }));
+    await deleteVersion('site', 'page', '2', 'gesso_csrf=tok', del);
+    expect(del).toHaveBeenCalledWith(`${versionsUrl('site', 'page')}/2`, {
+      method: 'DELETE',
+      headers: { 'content-type': 'application/json', 'x-csrf-token': 'tok' },
+    });
+  });
+
+  it('counts version name length in UTF-8 bytes', () => {
+    expect(versionNameTooLong('a'.repeat(120))).toBe(false);
+    expect(versionNameTooLong('é'.repeat(70))).toBe(true);
   });
 });
