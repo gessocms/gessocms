@@ -3,7 +3,8 @@
 use crate::pages;
 use crate::{audit, begin_immediate, clamp_limit, now_ms, DbError};
 use gesso_core::changes::{
-    apply_to_page, ChangeError, ChangeSource, ChangeStatus, Op, Patch, MAX_OPS,
+    apply_inverse_to_page, apply_to_page, ChangeError, ChangeSource, ChangeStatus, Op, Patch,
+    MAX_OPS,
 };
 use gesso_core::content::{new_id, Node, Page, ValidationError};
 use serde_json::{Map, Value};
@@ -112,12 +113,12 @@ fn patch_err(_: ChangeError) -> DbError {
     DbError::Validation(ValidationError::TooLong("patch"))
 }
 
-/// Apply `ops` and dry-run the inverse on the result. The inverse carries old
-/// page content, which can exceed patch caps; such a change could never be
-/// undone (and would block undo of every earlier kept change), so refuse it.
+/// Apply `ops` and dry-run the inverse on the result. A change whose inverse
+/// fails structure checks could never be undone (and would block undo of every
+/// earlier kept change), so refuse it. Size caps do not apply to the inverse.
 fn apply_undoable(page: &Page, ops: &[Op]) -> Result<(Node, Map<String, Value>, Patch), DbError> {
     let (tree, seo, inverse) = apply_to_page(&page.tree, &page.seo, ops).map_err(patch_err)?;
-    apply_to_page(&tree, &seo, &inverse).map_err(patch_err)?;
+    apply_inverse_to_page(&tree, &seo, &inverse).map_err(patch_err)?;
     Ok((tree, seo, inverse))
 }
 
@@ -541,7 +542,7 @@ async fn transition_in(
         let (tree, seo, next_inverse) = if to == ChangeStatus::Kept {
             apply_undoable(&page, ops)?
         } else {
-            apply_to_page(&page.tree, &page.seo, ops).map_err(patch_err)?
+            apply_inverse_to_page(&page.tree, &page.seo, ops).map_err(patch_err)?
         };
         page.tree = tree;
         page.seo = seo;
@@ -592,7 +593,7 @@ mod tests {
     use crate::sites;
     use crate::test_pool;
     use gesso_core::changes::Op;
-    use gesso_core::content::{new_id, Page, Site};
+    use gesso_core::content::{new_id, Node, Page, Site};
     use serde_json::{json, Map};
 
     async fn seed(pool: &SqlitePool) -> (String, Page) {
@@ -701,22 +702,143 @@ mod tests {
         assert!(matches!(err, DbError::Conflict));
     }
 
+    fn leaf(kind: &str, text: &str) -> Node {
+        Node {
+            id: new_id(),
+            kind: kind.into(),
+            style: Map::new(),
+            text: Some(text.into()),
+            binding: None,
+            children: vec![],
+        }
+    }
+
+    /// Appends a section of 35 x 2 KB children (~70 KB, over the patch weight).
+    async fn seed_big_section(pool: &SqlitePool) -> (String, Page, String) {
+        let (site_id, mut page) = seed(pool).await;
+        let mut section = leaf("section", "");
+        section.text = None;
+        section.children = (0..35).map(|_| leaf("text", &"x".repeat(2048))).collect();
+        let id = section.id.clone();
+        page.tree.children.push(section);
+        let page = pages::update(pool, &page).await.unwrap();
+        (site_id, page, id)
+    }
+
+    async fn undo(pool: &SqlitePool, site_id: &str, page_id: &str, id: &str) {
+        transition(pool, site_id, page_id, id, ChangeStatus::Undone, None, None)
+            .await
+            .unwrap();
+    }
+
     #[tokio::test]
-    async fn kept_change_whose_undo_cannot_apply_is_refused() {
+    async fn delete_section_over_patch_weight_keep_and_undo() {
+        let pool = test_pool().await;
+        let (site_id, page, section) = seed_big_section(&pool).await;
+        let change = record(
+            &pool,
+            NewChange {
+                site_id: &site_id,
+                page_id: &page.id,
+                source: ChangeSource::User,
+                patch: vec![Op::Remove { id: section }],
+                created_by: None,
+                ip: None,
+                keep: true,
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(change.status, ChangeStatus::Kept);
+        let after = pages::get(&pool, &page.id).await.unwrap().unwrap();
+        assert_eq!(after.tree.children.len(), 1);
+        undo(&pool, &site_id, &page.id, &change.id).await;
+        let restored = pages::get(&pool, &page.id).await.unwrap().unwrap();
+        assert_eq!(restored.tree, page.tree);
+    }
+
+    #[tokio::test]
+    async fn ai_proposal_deleting_big_section_keep_and_undo() {
+        let pool = test_pool().await;
+        let (site_id, page, section) = seed_big_section(&pool).await;
+        let change = record(
+            &pool,
+            NewChange {
+                site_id: &site_id,
+                page_id: &page.id,
+                source: ChangeSource::Ai,
+                patch: vec![Op::Remove { id: section }],
+                created_by: None,
+                ip: None,
+                keep: false,
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(change.status, ChangeStatus::Proposed);
+        keep(&pool, &site_id, &page.id, &change.id).await;
+        let after = pages::get(&pool, &page.id).await.unwrap().unwrap();
+        assert_eq!(after.tree.children.len(), 1);
+        undo(&pool, &site_id, &page.id, &change.id).await;
+        let restored = pages::get(&pool, &page.id).await.unwrap().unwrap();
+        assert_eq!(restored.tree, page.tree);
+    }
+
+    #[tokio::test]
+    async fn long_text_node_replace_and_delete_undo() {
         let pool = test_pool().await;
         let (site_id, mut page) = seed(&pool).await;
-        // Page text may be longer than a patch string, so the inverse `set`
-        // carrying the old text would fail on undo.
+        // Over the 32 KB patch string cap, still a valid page.
         page.tree.children[0].text = Some("x".repeat(40 * 1024));
-        pages::update(&pool, &page).await.unwrap();
+        let page = pages::update(&pool, &page).await.unwrap();
         let heading = page.tree.children[0].id.clone();
+        for patch in [
+            set_text(&heading, "short"),
+            vec![Op::Remove {
+                id: heading.clone(),
+            }],
+        ] {
+            let change = record(
+                &pool,
+                NewChange {
+                    site_id: &site_id,
+                    page_id: &page.id,
+                    source: ChangeSource::User,
+                    patch,
+                    created_by: None,
+                    ip: None,
+                    keep: true,
+                },
+            )
+            .await
+            .unwrap();
+            let after = pages::get(&pool, &page.id).await.unwrap().unwrap();
+            assert_ne!(after.tree, page.tree);
+            undo(&pool, &site_id, &page.id, &change.id).await;
+            let restored = pages::get(&pool, &page.id).await.unwrap().unwrap();
+            assert_eq!(restored.tree, page.tree);
+        }
+    }
+
+    #[tokio::test]
+    async fn kept_change_whose_undo_fails_structure_checks_is_refused() {
+        let pool = test_pool().await;
+        let (site_id, mut page) = seed(&pool).await;
+        // The page accepts any kind, but patches only insert token kinds, so
+        // the inverse of deleting this section could never be applied.
+        let mut section = leaf("section", "");
+        section.text = None;
+        section.children = vec![leaf("two words", "hi")];
+        let id = section.id.clone();
+        page.tree.children.push(section);
+        let page = pages::update(&pool, &page).await.unwrap();
         let err = record(
             &pool,
             NewChange {
                 site_id: &site_id,
                 page_id: &page.id,
                 source: ChangeSource::User,
-                patch: set_text(&heading, "short"),
+                patch: vec![Op::Remove { id }],
                 created_by: None,
                 ip: None,
                 keep: true,
