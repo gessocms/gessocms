@@ -7,7 +7,7 @@ import type { Node, NodeId, Page, Patch } from './types';
 
 function persist(page: Page, patch: Patch): void {
   if (!page.siteId) return;
-  void persistPatch(page.siteId, page.id, patch);
+  void persistPatch(page.siteId, page.id, patch).catch(() => {});
 }
 
 export interface DocState {

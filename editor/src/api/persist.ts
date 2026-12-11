@@ -1,5 +1,6 @@
-import { isRecord } from '../state/guards';
 import type { Patch } from '../state/types';
+
+const SAVE_ERR = "Your last change wasn't saved. Reload to continue.";
 
 function csrf(cookie: string): string {
   return /(?:^|;\s*)gesso_csrf=([^;]*)/.exec(cookie)?.[1] ?? '';
@@ -7,21 +8,39 @@ function csrf(cookie: string): string {
 
 let tail: Promise<void> = Promise.resolve();
 let lastError: Error | null = null;
+let onErr: (() => void) | undefined;
+
+export function saveError(): string | null {
+  return lastError ? SAVE_ERR : null;
+}
+
+export function subscribeSaveError(fn: () => void): () => void {
+  onErr = fn;
+  return () => {
+    if (onErr === fn) onErr = undefined;
+  };
+}
+
+function setError(e: Error | null): void {
+  lastError = e;
+  onErr?.();
+}
 
 export function resetPersist(): void {
   tail = Promise.resolve();
-  lastError = null;
+  setError(null);
 }
 
 async function send(siteId: string, pageId: string, patch: Patch, cookie: string): Promise<void> {
-  const headers = { 'content-type': 'application/json', 'x-csrf-token': csrf(cookie) };
-  const base = `/api/editor/sites/${encodeURIComponent(siteId)}/pages/${encodeURIComponent(pageId)}/changes`;
-  const rec = await fetch(base, { method: 'POST', headers, body: JSON.stringify({ patch }) });
+  const rec = await fetch(
+    `/api/editor/sites/${encodeURIComponent(siteId)}/pages/${encodeURIComponent(pageId)}/changes`,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-csrf-token': csrf(cookie) },
+      body: JSON.stringify({ patch, keep: true }),
+    },
+  );
   if (!rec.ok) throw new Error(`The server answered ${rec.status}.`);
-  const data: unknown = await rec.json();
-  if (!(isRecord(data) && typeof data.id === 'string')) throw new Error('Unexpected response from the server.');
-  const keep = await fetch(`${base}/${encodeURIComponent(data.id)}/keep`, { method: 'POST', headers, body: '{}' });
-  if (!keep.ok) throw new Error(`The server answered ${keep.status}.`);
 }
 
 export function persistPatch(
@@ -30,13 +49,14 @@ export function persistPatch(
   patch: Patch,
   cookie = typeof document === 'undefined' ? '' : document.cookie,
 ): Promise<void> {
-  const job = tail.then(() => send(siteId, pageId, patch, cookie));
+  const job = tail.then(async () => {
+    if (lastError) throw lastError;
+    await send(siteId, pageId, patch, cookie);
+  });
   tail = job.then(
-    () => {
-      lastError = null;
-    },
+    () => {},
     (e) => {
-      lastError = e instanceof Error ? e : new Error('Could not save the edit.');
+      if (!lastError) setError(e instanceof Error ? e : new Error('Could not save the edit.'));
     },
   );
   return job;

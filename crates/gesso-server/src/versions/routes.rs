@@ -158,6 +158,8 @@ fn summary_out(c: ChangeSummary) -> ChangeSummaryOut {
 struct RecordChange {
     source: Option<String>,
     patch: Patch,
+    #[serde(default)]
+    keep: bool,
 }
 
 impl WireBody for RecordChange {
@@ -250,6 +252,7 @@ async fn record_change(
             patch: body.patch,
             created_by: Some(&user.user_id),
             ip: Some(&ip),
+            keep: body.keep,
         },
     )
     .await?;

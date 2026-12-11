@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT COALESCE(MAX(kept_seq), 0) AS \"n!: i64\" FROM changes WHERE page_id = ? AND site_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "n!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "20d6571f4789b8b5c6029b315fc20fab6bd1e507d94247e2756f0d89319784cc"
+}

@@ -26,6 +26,7 @@ pub struct Change {
     pub created_by: Option<String>,
     pub created_at: i64,
     pub updated_at: i64,
+    pub kept_seq: Option<i64>,
 }
 
 #[derive(Debug)]
@@ -51,6 +52,7 @@ struct ChangeRow {
     created_by: Option<String>,
     created_at: i64,
     updated_at: i64,
+    kept_seq: Option<i64>,
 }
 
 struct ChangeSummaryRow {
@@ -86,6 +88,7 @@ fn to_change(row: ChangeRow) -> Result<Change, DbError> {
         created_by: row.created_by,
         created_at: row.created_at,
         updated_at: row.updated_at,
+        kept_seq: row.kept_seq,
     })
 }
 
@@ -116,12 +119,30 @@ pub struct NewChange<'a> {
     pub patch: Patch,
     pub created_by: Option<&'a str>,
     pub ip: Option<&'a str>,
+    pub keep: bool,
 }
 
 /// Validate `patch` against the current page tree, store it as `proposed`.
 pub async fn record(pool: &SqlitePool, new: NewChange<'_>) -> Result<Change, DbError> {
     let mut tx = begin_immediate(pool).await?;
-    let out = record_in(&mut tx, new).await?;
+    let keep = new.keep && new.source == ChangeSource::User;
+    let site_id = new.site_id;
+    let page_id = new.page_id;
+    let actor = new.created_by;
+    let ip = new.ip;
+    let mut out = record_in(&mut tx, new).await?;
+    if keep {
+        out = transition_in(
+            &mut tx,
+            site_id,
+            page_id,
+            &out.id,
+            ChangeStatus::Kept,
+            actor,
+            ip,
+        )
+        .await?;
+    }
     tx.commit().await?;
     Ok(out)
 }
@@ -255,6 +276,7 @@ async fn insert_change(
         created_by: new.created_by.map(str::to_owned),
         created_at: now,
         updated_at: now,
+        kept_seq: None,
     };
     let source = change.source.as_str();
     let status = change.status.as_str();
@@ -297,7 +319,8 @@ pub async fn get_in(
         SELECT id AS "id!", page_id AS "page_id!", site_id AS "site_id!",
                source AS "source!", status AS "status!",
                patch_json AS "patch_json!", inverse_json AS "inverse_json!",
-               created_by, created_at AS "created_at!", updated_at AS "updated_at!"
+               created_by, created_at AS "created_at!", updated_at AS "updated_at!",
+               kept_seq
         FROM changes
         WHERE id = ? AND page_id = ? AND site_id = ?
         "#,
@@ -396,25 +419,37 @@ pub async fn supersede_open(
     Ok(())
 }
 
+async fn next_kept_seq(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    page_id: &str,
+) -> Result<i64, DbError> {
+    let row = sqlx::query!(
+        r#"SELECT COALESCE(MAX(kept_seq), 0) AS "n!: i64" FROM changes WHERE page_id = ? AND site_id = ?"#,
+        page_id,
+        site_id
+    )
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(row.n + 1)
+}
+
 async fn later_kept_exists(
     conn: &mut SqliteConnection,
     site_id: &str,
     page_id: &str,
-    created_at: i64,
-    id: &str,
+    kept_seq: i64,
 ) -> Result<bool, DbError> {
     let row = sqlx::query!(
         r#"
         SELECT id AS "id!" FROM changes
         WHERE page_id = ? AND site_id = ? AND status = 'kept'
-          AND (created_at > ? OR (created_at = ? AND id > ?))
+          AND kept_seq > ?
         LIMIT 1
         "#,
         page_id,
         site_id,
-        created_at,
-        created_at,
-        id
+        kept_seq
     )
     .fetch_optional(&mut *conn)
     .await?;
@@ -436,11 +471,11 @@ async fn transition_in(
     if !change.status.can_transition(to) {
         return Err(DbError::Conflict);
     }
-    if to == ChangeStatus::Undone
-        && change.status == ChangeStatus::Kept
-        && later_kept_exists(conn, site_id, page_id, change.created_at, &change.id).await?
-    {
-        return Err(DbError::Conflict);
+    if to == ChangeStatus::Undone && change.status == ChangeStatus::Kept {
+        let seq = change.kept_seq.ok_or(DbError::Conflict)?;
+        if later_kept_exists(conn, site_id, page_id, seq).await? {
+            return Err(DbError::Conflict);
+        }
     }
     let mut inverse = change.inverse.clone();
     if matches!(
@@ -467,11 +502,17 @@ async fn transition_in(
     let now = now_ms();
     let status = to.as_str();
     let inverse_json = serde_json::to_string(&inverse)?;
+    let kept_seq = if to == ChangeStatus::Kept {
+        Some(next_kept_seq(conn, site_id, page_id).await?)
+    } else {
+        change.kept_seq
+    };
     sqlx::query!(
-        r#"UPDATE changes SET status = ?, inverse_json = ?, updated_at = ? WHERE id = ? AND page_id = ? AND site_id = ?"#,
+        r#"UPDATE changes SET status = ?, inverse_json = ?, updated_at = ?, kept_seq = ? WHERE id = ? AND page_id = ? AND site_id = ?"#,
         status,
         inverse_json,
         now,
+        kept_seq,
         id,
         page_id,
         site_id
@@ -488,6 +529,7 @@ async fn transition_in(
         status: to,
         inverse,
         updated_at: now,
+        kept_seq,
         ..change
     })
 }
@@ -556,6 +598,7 @@ mod tests {
                 patch: set_text(&heading, "Hi"),
                 created_by: None,
                 ip: None,
+                keep: false,
             },
         )
         .await
@@ -621,6 +664,7 @@ mod tests {
                 patch: set_text(&heading, "Nope"),
                 created_by: None,
                 ip: None,
+                keep: false,
             },
         )
         .await
@@ -656,6 +700,7 @@ mod tests {
                     patch: set_text(&heading, text),
                     created_by: None,
                     ip: None,
+                    keep: false,
                 },
             )
             .await
@@ -701,6 +746,7 @@ mod tests {
                 patch: set_text("missing", "x"),
                 created_by: None,
                 ip: None,
+                keep: false,
             },
         )
         .await
@@ -722,6 +768,7 @@ mod tests {
                 patch: set_text(&heading, "Hi"),
                 created_by: None,
                 ip: None,
+                keep: false,
             },
         )
         .await
@@ -762,6 +809,7 @@ mod tests {
                 patch: set_text(&heading, "Hi"),
                 created_by: None,
                 ip: None,
+                keep: false,
             },
         )
         .await
@@ -807,6 +855,7 @@ mod tests {
                 patch,
                 created_by: None,
                 ip: Some("10.0.0.1"),
+                keep: false,
             },
         )
         .await
@@ -850,6 +899,95 @@ mod tests {
         assert!(matches!(err, DbError::Conflict));
         let still = pages::get(&pool, &page.id).await.unwrap().unwrap();
         assert_eq!(still.tree.children[0].text.as_deref(), Some("B"));
+    }
+
+    #[tokio::test]
+    async fn forty_same_ms_keeps_undo_in_reverse() {
+        let pool = test_pool().await;
+        let (site_id, page) = seed(&pool).await;
+        let heading = page.tree.children[0].id.clone();
+        let mut ids = Vec::new();
+        for i in 0..40 {
+            let c = rec(
+                &pool,
+                &site_id,
+                &page.id,
+                set_text(&heading, &format!("t{i}")),
+            )
+            .await;
+            keep(&pool, &site_id, &page.id, &c.id).await;
+            ids.push(c.id);
+        }
+        sqlx::query("UPDATE changes SET created_at = 1 WHERE page_id = ?")
+            .bind(&page.id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        for id in ids.iter().rev() {
+            transition(
+                &pool,
+                &site_id,
+                &page.id,
+                id,
+                ChangeStatus::Undone,
+                None,
+                None,
+            )
+            .await
+            .unwrap();
+        }
+        let back = pages::get(&pool, &page.id).await.unwrap().unwrap();
+        assert_eq!(back.tree.children[0].text, page.tree.children[0].text);
+    }
+
+    #[tokio::test]
+    async fn undo_follows_keep_order_not_record_order() {
+        let pool = test_pool().await;
+        let (site_id, page) = seed(&pool).await;
+        let heading = page.tree.children[0].id.clone();
+        let a = rec(&pool, &site_id, &page.id, set_text(&heading, "A")).await;
+        let b = rec(&pool, &site_id, &page.id, set_text(&heading, "B")).await;
+        keep(&pool, &site_id, &page.id, &b.id).await;
+        keep(&pool, &site_id, &page.id, &a.id).await;
+        let err = transition(
+            &pool,
+            &site_id,
+            &page.id,
+            &b.id,
+            ChangeStatus::Undone,
+            None,
+            None,
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(err, DbError::Conflict));
+        let still = pages::get(&pool, &page.id).await.unwrap().unwrap();
+        assert_eq!(still.tree.children[0].text.as_deref(), Some("A"));
+    }
+
+    #[tokio::test]
+    async fn record_with_keep_applies_immediately() {
+        let pool = test_pool().await;
+        let (site_id, page) = seed(&pool).await;
+        let heading = page.tree.children[0].id.clone();
+        let change = record(
+            &pool,
+            NewChange {
+                site_id: &site_id,
+                page_id: &page.id,
+                source: ChangeSource::User,
+                patch: set_text(&heading, "Hi"),
+                created_by: None,
+                ip: None,
+                keep: true,
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(change.status, ChangeStatus::Kept);
+        assert_eq!(change.kept_seq, Some(1));
+        let after = pages::get(&pool, &page.id).await.unwrap().unwrap();
+        assert_eq!(after.tree.children[0].text.as_deref(), Some("Hi"));
     }
 
     #[tokio::test]
@@ -926,6 +1064,7 @@ mod tests {
                 patch: set_text(&heading, "overflow"),
                 created_by: None,
                 ip: None,
+                keep: false,
             },
         )
         .await
@@ -959,13 +1098,11 @@ mod tests {
             .unwrap();
         }
         rec(&pool, &site_id, &page.id, set_text(&heading, "fits")).await;
-        let n = sqlx::query_scalar!(
-            r#"SELECT COUNT(*) AS "n!: i64" FROM changes WHERE page_id = ?"#,
-            page.id
-        )
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM changes WHERE page_id = ?")
+            .bind(&page.id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
         assert!(n <= MAX_CHANGES_PER_PAGE);
     }
 

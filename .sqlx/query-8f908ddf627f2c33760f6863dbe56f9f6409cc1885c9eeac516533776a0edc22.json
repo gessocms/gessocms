@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n        SELECT id AS \"id!\", page_id AS \"page_id!\", site_id AS \"site_id!\",\n               source AS \"source!\", status AS \"status!\",\n               patch_json AS \"patch_json!\", inverse_json AS \"inverse_json!\",\n               created_by, created_at AS \"created_at!\", updated_at AS \"updated_at!\"\n        FROM changes\n        WHERE id = ? AND page_id = ? AND site_id = ?\n        ",
+  "query": "\n        SELECT id AS \"id!\", page_id AS \"page_id!\", site_id AS \"site_id!\",\n               source AS \"source!\", status AS \"status!\",\n               patch_json AS \"patch_json!\", inverse_json AS \"inverse_json!\",\n               created_by, created_at AS \"created_at!\", updated_at AS \"updated_at!\",\n               kept_seq\n        FROM changes\n        WHERE id = ? AND page_id = ? AND site_id = ?\n        ",
   "describe": {
     "columns": [
       {
@@ -112,6 +112,17 @@
             "name": "updated_at"
           }
         }
+      },
+      {
+        "name": "kept_seq",
+        "ordinal": 10,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "changes",
+            "name": "kept_seq"
+          }
+        }
       }
     ],
     "parameters": {
@@ -127,8 +138,9 @@
       false,
       true,
       false,
-      false
+      false,
+      true
     ]
   },
-  "hash": "90f63c7d20096e41abcaa1db72d4954a997fed4a4a4cdd9d4f4cbcc86f667415"
+  "hash": "8f908ddf627f2c33760f6863dbe56f9f6409cc1885c9eeac516533776a0edc22"
 }

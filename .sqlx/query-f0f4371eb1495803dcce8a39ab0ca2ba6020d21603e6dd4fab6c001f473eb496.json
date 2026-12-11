@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n        SELECT id AS \"id!\" FROM changes\n        WHERE page_id = ? AND site_id = ? AND status = 'kept'\n          AND (created_at > ? OR (created_at = ? AND id > ?))\n        LIMIT 1\n        ",
+  "query": "\n        SELECT id AS \"id!\" FROM changes\n        WHERE page_id = ? AND site_id = ? AND status = 'kept'\n          AND kept_seq > ?\n        LIMIT 1\n        ",
   "describe": {
     "columns": [
       {
@@ -16,11 +16,11 @@
       }
     ],
     "parameters": {
-      "Right": 5
+      "Right": 3
     },
     "nullable": [
       true
     ]
   },
-  "hash": "375c44da439962fbf887680d42059382a0272ad247ed28e3c60607a6f17449a1"
+  "hash": "f0f4371eb1495803dcce8a39ab0ca2ba6020d21603e6dd4fab6c001f473eb496"
 }

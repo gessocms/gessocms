@@ -475,6 +475,96 @@ async fn out_of_order_undo_is_409_and_leaves_later_edit() {
 }
 
 #[tokio::test]
+async fn undo_follows_keep_order_not_record_order() {
+    let env = env().await;
+    let ed = env.authed(Role::Editor).await;
+    let a = ed
+        .post(&env.changes(), set_patch(&env.heading_id, "A"))
+        .await;
+    let aid = a.body["id"].as_str().unwrap().to_owned();
+    let b = ed
+        .post(&env.changes(), set_patch(&env.heading_id, "B"))
+        .await;
+    let bid = b.body["id"].as_str().unwrap().to_owned();
+    ed.post(&format!("{}/{bid}/keep", env.changes()), json!({}))
+        .await;
+    ed.post(&format!("{}/{aid}/keep", env.changes()), json!({}))
+        .await;
+    let undo = ed
+        .post(&format!("{}/{bid}/undo", env.changes()), json!({}))
+        .await;
+    assert_eq!(undo.status, StatusCode::CONFLICT);
+    assert_eq!(
+        pages::get(&env.pool, &env.page_id)
+            .await
+            .unwrap()
+            .unwrap()
+            .tree
+            .children[0]
+            .text
+            .as_deref(),
+        Some("A")
+    );
+}
+
+#[tokio::test]
+async fn record_with_keep_applies_immediately() {
+    let env = env().await;
+    let ed = env.authed(Role::Editor).await;
+    let created = ed
+        .post(
+            &env.changes(),
+            json!({
+                "patch": [{ "op": "set", "id": env.heading_id, "prop": "text", "value": "Hi" }],
+                "keep": true
+            }),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED);
+    assert_eq!(created.body["status"], "kept");
+    assert_eq!(
+        pages::get(&env.pool, &env.page_id)
+            .await
+            .unwrap()
+            .unwrap()
+            .tree
+            .children[0]
+            .text
+            .as_deref(),
+        Some("Hi")
+    );
+}
+
+#[tokio::test]
+async fn record_ai_with_keep_stays_proposed() {
+    let env = env().await;
+    let ed = env.authed(Role::Editor).await;
+    let created = ed
+        .post(
+            &env.changes(),
+            json!({
+                "source": "ai",
+                "patch": [{ "op": "set", "id": env.heading_id, "prop": "text", "value": "Hi" }],
+                "keep": true
+            }),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED);
+    assert_eq!(created.body["status"], "proposed");
+    assert_eq!(
+        pages::get(&env.pool, &env.page_id)
+            .await
+            .unwrap()
+            .unwrap()
+            .tree
+            .children[0]
+            .text
+            .as_deref(),
+        Some("Hello")
+    );
+}
+
+#[tokio::test]
 async fn undo_after_version_restore_is_409() {
     let env = env().await;
     let ed = env.authed(Role::Editor).await;
