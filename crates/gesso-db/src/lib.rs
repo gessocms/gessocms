@@ -9,6 +9,7 @@ pub mod audit;
 pub mod collections;
 pub mod items;
 pub mod pages;
+pub mod published;
 pub mod sessions;
 pub mod sites;
 pub mod users;

@@ -17,6 +17,7 @@ rust-version = "1.88"
 [workspace.dependencies]
 gesso-core = { path = "crates/gesso-core" }
 gesso-db = { path = "crates/gesso-db" }
+gesso-render = { path = "crates/gesso-render" }
 
 axum = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal"] }
@@ -51,6 +52,8 @@ base64 = "0.22"
 ciborium = "0.2"
 criterion = { version = "0.5", default-features = false, features = ["cargo_bench_support"] }
 tempfile = "3"
+# Public content API only: dynamic schema, no playground/upload/email extras.
+async-graphql = { version = "7", default-features = false, features = ["dynamic-schema"] }
 
 [profile.release]
 lto = "thin"
