@@ -32,11 +32,10 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 DIST="${ROOT}/editor/dist"
-# 16 KB gzipped for the initial bundle. The layer tree is part of the first
-# paint, so it is in this number rather than a second request. Measured size
-# is about 15.0 KB; the previous 15 KB cap left almost no room for that panel.
-# Raise this on purpose when a feature needs more JS, and say why in the PR.
-MAX_BYTES="${EDITOR_JS_BUDGET_BYTES:-16384}"
+# 15 KB gzipped for the initial bundle. The layer tree is part of this number.
+# Raise this on purpose when a feature needs more JS, and say why in the PR;
+# do not let the bundle grow by accident.
+MAX_BYTES="${EDITOR_JS_BUDGET_BYTES:-15360}"
 INDEX="${DIST}/index.html"
 # On-demand entries and their gzipped budgets (entry + its own static chunks).
 declare -A ON_DEMAND=(
