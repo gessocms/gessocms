@@ -2,8 +2,11 @@
 
 use crate::pages;
 use crate::{audit, begin_immediate, clamp_limit, now_ms, DbError};
-use gesso_core::changes::{apply_to_page, ChangeSource, ChangeStatus, Patch, MAX_OPS};
-use gesso_core::content::{new_id, ValidationError};
+use gesso_core::changes::{
+    apply_to_page, ChangeError, ChangeSource, ChangeStatus, Op, Patch, MAX_OPS,
+};
+use gesso_core::content::{new_id, Node, Page, ValidationError};
+use serde_json::{Map, Value};
 use sqlx::{SqliteConnection, SqlitePool};
 use std::str::FromStr;
 
@@ -105,6 +108,19 @@ fn to_summary(row: ChangeSummaryRow) -> Result<ChangeSummary, DbError> {
     })
 }
 
+fn patch_err(_: ChangeError) -> DbError {
+    DbError::Validation(ValidationError::TooLong("patch"))
+}
+
+/// Apply `ops` and dry-run the inverse on the result. The inverse carries old
+/// page content, which can exceed patch caps; such a change could never be
+/// undone (and would block undo of every earlier kept change), so refuse it.
+fn apply_undoable(page: &Page, ops: &[Op]) -> Result<(Node, Map<String, Value>, Patch), DbError> {
+    let (tree, seo, inverse) = apply_to_page(&page.tree, &page.seo, ops).map_err(patch_err)?;
+    apply_to_page(&tree, &seo, &inverse).map_err(patch_err)?;
+    Ok((tree, seo, inverse))
+}
+
 fn check_patch(patch: &Patch) -> Result<(), DbError> {
     if patch.is_empty() || patch.len() > MAX_OPS {
         return Err(DbError::Validation(ValidationError::TooLong("patch")));
@@ -168,8 +184,7 @@ pub(crate) async fn record_in(
         .await?
         .ok_or(DbError::NotFound)?;
     cap_page(conn, new.site_id, new.page_id).await?;
-    let (next_tree, next_seo, inverse) = apply_to_page(&page.tree, &page.seo, &new.patch)
-        .map_err(|_| DbError::Validation(ValidationError::TooLong("patch")))?;
+    let (next_tree, next_seo, inverse) = apply_undoable(&page, &new.patch)?;
     let mut preview = page.clone();
     preview.tree = next_tree;
     preview.seo = next_seo;
@@ -523,8 +538,11 @@ async fn transition_in(
         } else {
             &inverse
         };
-        let (tree, seo, next_inverse) = apply_to_page(&page.tree, &page.seo, ops)
-            .map_err(|_| DbError::Validation(ValidationError::TooLong("patch")))?;
+        let (tree, seo, next_inverse) = if to == ChangeStatus::Kept {
+            apply_undoable(&page, ops)?
+        } else {
+            apply_to_page(&page.tree, &page.seo, ops).map_err(patch_err)?
+        };
         page.tree = tree;
         page.seo = seo;
         pages::update_in(conn, &page).await?;
@@ -681,6 +699,34 @@ mod tests {
         .await
         .unwrap_err();
         assert!(matches!(err, DbError::Conflict));
+    }
+
+    #[tokio::test]
+    async fn kept_change_whose_undo_cannot_apply_is_refused() {
+        let pool = test_pool().await;
+        let (site_id, mut page) = seed(&pool).await;
+        // Page text may be longer than a patch string, so the inverse `set`
+        // carrying the old text would fail on undo.
+        page.tree.children[0].text = Some("x".repeat(40 * 1024));
+        pages::update(&pool, &page).await.unwrap();
+        let heading = page.tree.children[0].id.clone();
+        let err = record(
+            &pool,
+            NewChange {
+                site_id: &site_id,
+                page_id: &page.id,
+                source: ChangeSource::User,
+                patch: set_text(&heading, "short"),
+                created_by: None,
+                ip: None,
+                keep: true,
+            },
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(err, DbError::Validation(_)));
+        let still = pages::get(&pool, &page.id).await.unwrap().unwrap();
+        assert_eq!(still.tree, page.tree);
     }
 
     #[tokio::test]

@@ -271,7 +271,13 @@ pub fn computed(
     index: &RuleIndex,
 ) -> BTreeMap<String, String> {
     let mut hits: Vec<(u32, u32, &str, &str)> = Vec::new();
-    let classes: Vec<&str> = class_attr.split_whitespace().collect();
+    // Sorted and deduped: repeats must not multiply matching work.
+    let mut classes: Vec<String> = class_attr
+        .split_whitespace()
+        .map(str::to_ascii_lowercase)
+        .collect();
+    classes.sort_unstable();
+    classes.dedup();
     let tag_l = tag.to_ascii_lowercase();
     if let Some(ids) = index.by_tag.get(&tag_l) {
         for &i in ids {
@@ -279,8 +285,7 @@ pub fn computed(
         }
     }
     for class in &classes {
-        let c = class.to_ascii_lowercase();
-        if let Some(ids) = index.by_class.get(&c) {
+        if let Some(ids) = index.by_class.get(class) {
             for &i in ids {
                 push_hits(&index.rules[i], &tag_l, &classes, id_attr, &mut hits);
             }
@@ -305,7 +310,7 @@ pub fn computed(
 fn push_hits<'a>(
     rule: &'a Rule,
     tag: &str,
-    classes: &[&str],
+    classes: &[String],
     id: &str,
     hits: &mut Vec<(u32, u32, &'a str, &'a str)>,
 ) {
@@ -317,17 +322,14 @@ fn push_hits<'a>(
     }
 }
 
-fn matches_rule(rule: &Rule, tag: &str, classes: &[&str], id: &str) -> Option<u32> {
+/// `classes` is lowercase, sorted and deduped.
+fn matches_rule(rule: &Rule, tag: &str, classes: &[String], id: &str) -> Option<u32> {
+    let has_class = || classes.binary_search(&rule.class).is_ok();
     match rule.selector {
         Selector::Tag => (rule.tag == tag).then_some(1),
-        Selector::Class => classes
-            .iter()
-            .any(|c| c.eq_ignore_ascii_case(&rule.class))
-            .then_some(10),
+        Selector::Class => has_class().then_some(10),
         Selector::Id => (!id.is_empty() && id == rule.id).then_some(100),
-        Selector::TagClass => (rule.tag == tag
-            && classes.iter().any(|c| c.eq_ignore_ascii_case(&rule.class)))
-        .then_some(11),
+        Selector::TagClass => (rule.tag == tag && has_class()).then_some(11),
     }
 }
 
@@ -579,6 +581,23 @@ mod tests {
         );
         let out = computed("p", "b a", "", &BTreeMap::new(), &idx);
         assert_eq!(out.get("color").map(String::as_str), Some("#222222"));
+    }
+
+    #[test]
+    fn repeated_classes_do_not_multiply_work() {
+        let mut w = Warnings::default();
+        let mut budget = MAX_RULES;
+        let idx = parse_sheet(
+            ".a { color: #111111; opacity: 1 } div.a { width: 1px }",
+            "a.css",
+            &mut w,
+            &mut budget,
+        );
+        let class = "b ".repeat(100_000) + &"a A ".repeat(50_000);
+        let start = std::time::Instant::now();
+        let out = computed("div", &class, "", &BTreeMap::new(), &idx);
+        assert!(start.elapsed() < std::time::Duration::from_secs(2));
+        assert_eq!(out.len(), 3);
     }
 
     #[test]

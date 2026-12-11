@@ -721,7 +721,9 @@ fn read_attr(bytes: &[u8], src: &str, mut i: usize) -> Option<(String, String, u
         decode_entities(&v)
     } else {
         let vs = i;
-        while i < bytes.len() && !bytes[i].is_ascii_whitespace() && bytes[i] != b'>' {
+        // Stop at `<` too, or every later `<` rescans to the end (quadratic).
+        while i < bytes.len() && !bytes[i].is_ascii_whitespace() && !matches!(bytes[i], b'>' | b'<')
+        {
             i += 1;
         }
         decode_entities(src.get(vs..i).unwrap_or(""))
@@ -865,6 +867,18 @@ mod tests {
         html.push_str("<p>ok</p>");
         let root = parse_document(&html);
         assert!(count_elements(&root) < 3_000);
+    }
+
+    #[test]
+    fn unterminated_tags_parse_in_linear_time() {
+        // Each `<` used to rescan to the end of the file: quadratic.
+        for unit in ["<a x=", "<a x='", "<a x=\"", "<a x=' y=\"", "<a x=\"<b y='"] {
+            let html = unit.repeat(256 * 1024 / unit.len());
+            let start = std::time::Instant::now();
+            parse_document(&html);
+            let took = start.elapsed();
+            assert!(took < std::time::Duration::from_secs(2), "{unit}: {took:?}");
+        }
     }
 
     #[test]

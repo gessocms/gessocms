@@ -521,7 +521,7 @@ fn page_field() -> Field {
                     .await
                     .map_err(internal)?;
             }
-            Ok(page.map(|p| FieldValue::owned_any(crate::api_rest::page_json(&p))))
+            Ok(page.map(|p| FieldValue::owned_any(crate::api_rest::page_json(p))))
         })
     })
     .argument(InputValue::new("slug", TypeRef::named_nn(TypeRef::STRING)))

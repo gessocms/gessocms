@@ -165,27 +165,49 @@ pub async fn list_all_summaries(
 ) -> Result<Vec<PageSummary>, DbError> {
     // Allow 201 so callers can fetch `limit + 1` (max 200) to detect a next page.
     let limit = if limit <= 0 { 50 } else { limit.min(201) };
-    let rows = sqlx::query_as!(
-        PageSummary,
-        r#"
-        SELECT id AS "id!", site_id AS "site_id!", slug AS "slug!", title AS "title!",
-               updated_at AS "updated_at!"
-        FROM pages
-        WHERE (? IS NULL OR site_id = ?)
-          AND (? IS NULL OR slug > ? OR (slug = ? AND id > ?))
-        ORDER BY slug ASC, id ASC
-        LIMIT ?
-        "#,
-        site_id,
-        site_id,
-        after_id,
-        after_slug,
-        after_slug,
-        after_id,
-        limit
-    )
-    .fetch_all(pool)
-    .await?;
+    // ("", "") sorts before every row, so no cursor needs no extra branch.
+    let after_slug = after_slug.unwrap_or("");
+    let after_id = after_id.unwrap_or("");
+    // Separate queries so each one can seek an index instead of scanning pages.
+    let rows = match site_id {
+        Some(site_id) => {
+            sqlx::query_as!(
+                PageSummary,
+                r#"
+                SELECT id AS "id!", site_id AS "site_id!", slug AS "slug!", title AS "title!",
+                       updated_at AS "updated_at!"
+                FROM pages
+                WHERE site_id = ? AND (slug, id) > (?, ?)
+                ORDER BY slug ASC, id ASC
+                LIMIT ?
+                "#,
+                site_id,
+                after_slug,
+                after_id,
+                limit
+            )
+            .fetch_all(pool)
+            .await?
+        }
+        None => {
+            sqlx::query_as!(
+                PageSummary,
+                r#"
+                SELECT id AS "id!", site_id AS "site_id!", slug AS "slug!", title AS "title!",
+                       updated_at AS "updated_at!"
+                FROM pages
+                WHERE (slug, id) > (?, ?)
+                ORDER BY slug ASC, id ASC
+                LIMIT ?
+                "#,
+                after_slug,
+                after_id,
+                limit
+            )
+            .fetch_all(pool)
+            .await?
+        }
+    };
     Ok(rows)
 }
 
@@ -416,5 +438,52 @@ mod tests {
             .unwrap();
         sites::delete(&pool, &site.id).await.unwrap();
         assert!(get(&pool, &page.id).await.unwrap().is_none());
+    }
+
+    /// Measurement: page through every page the way the editor does.
+    #[tokio::test]
+    #[ignore = "measurement: run with --ignored --nocapture"]
+    async fn list_all_summaries_timing() {
+        let path = std::env::temp_dir().join(format!("gesso-list-{}.db", new_id()));
+        let pool = crate::connect(&format!("sqlite://{}", path.display()))
+            .await
+            .unwrap();
+        let site = seed_site(&pool).await;
+        let mut tree = sample_tree();
+        tree.children[0].text = Some("x".repeat(20_000));
+        for i in 0..3000 {
+            let mut t = tree.clone();
+            t.id = new_id();
+            t.children[0].id = new_id();
+            create(&pool, sample_page(site.id.clone(), &format!("p{i:05}"), t))
+                .await
+                .unwrap();
+        }
+        for site_id in [None, Some(site.id.as_str())] {
+            let start = std::time::Instant::now();
+            let (mut after, mut seen) = (None::<(String, String)>, 0);
+            loop {
+                let rows = list_all_summaries(
+                    &pool,
+                    site_id,
+                    after.as_ref().map(|a| a.0.as_str()),
+                    after.as_ref().map(|a| a.1.as_str()),
+                    200,
+                )
+                .await
+                .unwrap();
+                seen += rows.len();
+                match rows.last() {
+                    Some(p) if rows.len() == 200 => after = Some((p.slug.clone(), p.id.clone())),
+                    _ => break,
+                }
+            }
+            assert_eq!(seen, 3000);
+            println!("site filter {:?}: {:?}", site_id.is_some(), start.elapsed());
+        }
+        pool.close().await;
+        for ext in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{ext}", path.display()));
+        }
     }
 }

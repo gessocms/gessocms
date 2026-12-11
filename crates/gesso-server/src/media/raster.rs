@@ -56,8 +56,7 @@ pub fn pixels(kind: Kind, data: &[u8], limits: &Limits) -> Result<u64, MediaErro
     };
     check_dims(w, h, limits)?;
     let frames = if kind == Kind::Gif {
-        gif_frame_count(data, limits.max_gif_frames)
-            .ok_or(MediaError::Invalid("the image has no frames"))?
+        gif_frame_count(data, limits.max_gif_frames)?
     } else {
         1
     };
@@ -68,10 +67,22 @@ pub fn pixels(kind: Kind, data: &[u8], limits: &Limits) -> Result<u64, MediaErro
     Ok(total)
 }
 
-/// Image blocks in a GIF, stopping early once `cap` is passed. `None` when no
-/// frame is found. A truncated or odd file just ends the count; the decoder
-/// has the final say.
-fn gif_frame_count(data: &[u8], cap: usize) -> Option<usize> {
+/// Image blocks in a GIF, stopping early once `cap` is passed. Fails when no
+/// frame is found or a frame lies outside the canvas (the decoder allocates a
+/// frame at its own size, not the canvas size). A truncated or odd file just
+/// ends the count; the decoder has the final say.
+fn gif_frame_count(data: &[u8], cap: usize) -> Result<usize, MediaError> {
+    let u16_at = |i: usize| -> Option<u32> {
+        Some(u32::from(u16::from_le_bytes([
+            *data.get(i)?,
+            *data.get(i + 1)?,
+        ])))
+    };
+    let no_frames = MediaError::Invalid("the image has no frames");
+    let (Some(canvas_w), Some(canvas_h), Some(&flags)) = (u16_at(6), u16_at(8), data.get(10))
+    else {
+        return Err(no_frames);
+    };
     fn skip_sub_blocks(data: &[u8], mut i: usize) -> Option<usize> {
         loop {
             let n = usize::from(*data.get(i)?);
@@ -81,7 +92,6 @@ fn gif_frame_count(data: &[u8], cap: usize) -> Option<usize> {
             }
         }
     }
-    let flags = *data.get(10)?;
     let mut i = 13
         + if flags & 0x80 != 0 {
             3 << ((flags & 7) + 1)
@@ -97,7 +107,18 @@ fn gif_frame_count(data: &[u8], cap: usize) -> Option<usize> {
                 if frames > cap {
                     break;
                 }
-                let local = *data.get(i + 9)?;
+                let (Some(left), Some(top), Some(w), Some(h), Some(&local)) = (
+                    u16_at(i + 1),
+                    u16_at(i + 3),
+                    u16_at(i + 5),
+                    u16_at(i + 7),
+                    data.get(i + 9),
+                ) else {
+                    break;
+                };
+                if left + w > canvas_w || top + h > canvas_h {
+                    return Err(MediaError::Invalid("a GIF frame is larger than the image"));
+                }
                 let table = if local & 0x80 != 0 {
                     3 << ((local & 7) + 1)
                 } else {
@@ -112,7 +133,10 @@ fn gif_frame_count(data: &[u8], cap: usize) -> Option<usize> {
             None => break,
         }
     }
-    (frames > 0).then_some(frames)
+    if frames == 0 {
+        return Err(no_frames);
+    }
+    Ok(frames)
 }
 
 pub fn process(kind: Kind, data: &[u8], limits: &Limits) -> Result<Processed, MediaError> {
@@ -196,6 +220,7 @@ enum Gif {
 }
 
 fn read_gif(cur: Cursor<&[u8]>, limits: &Limits) -> Result<Gif, MediaError> {
+    gif_frame_count(cur.get_ref(), limits.max_gif_frames)?;
     let mut d = GifDecoder::new(cur).map_err(bad)?;
     let (w, h) = d.dimensions();
     check_dims(w, h, limits)?;
@@ -541,6 +566,27 @@ mod tests {
     }
 
     #[test]
+    fn gif_frames_larger_than_the_canvas_are_rejected() {
+        // Frames 2000x2000, logical screen patched down to 1x1.
+        let mut out = Vec::new();
+        {
+            let mut enc = GifEncoder::new_with_speed(&mut out, 30);
+            for _ in 0..3 {
+                let px = image::Rgba([9, 9, 9, 255]);
+                enc.encode_frame(Frame::new(image::RgbaImage::from_pixel(2000, 2000, px)))
+                    .unwrap();
+            }
+        }
+        out[6..10].copy_from_slice(&[1, 0, 1, 0]);
+        let tight = Limits {
+            max_pixels: 1_000_000,
+            ..limits()
+        };
+        assert!(pixels(Kind::Gif, &out, &tight).is_err());
+        assert!(process(Kind::Gif, &out, &tight).is_err());
+    }
+
+    #[test]
     fn pixels_reads_only_the_header_and_counts_gif_frames() {
         let src = encode_as(Kind::Png, &gradient(300, 200));
         assert_eq!(pixels(Kind::Png, &src, &limits()).unwrap(), 60_000);
@@ -567,12 +613,12 @@ mod tests {
             }
         }
         assert_eq!(pixels(Kind::Gif, &out, &limits()).unwrap(), 5 * 64);
-        assert_eq!(gif_frame_count(&out, 100), Some(5));
+        assert_eq!(gif_frame_count(&out, 100), Ok(5));
         assert_eq!(
             gif_frame_count(&out[..out.len() - 40], 100).map(|n| n < 5),
-            Some(true)
+            Ok(true)
         );
-        assert_eq!(gif_frame_count(b"GIF89a", 100), None);
+        assert!(gif_frame_count(b"GIF89a", 100).is_err());
     }
 
     /// Minimal EXIF APP1 segment: orientation tag plus a GPS-looking payload.
