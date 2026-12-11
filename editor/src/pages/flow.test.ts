@@ -1,0 +1,315 @@
+import { describe, expect, it, vi } from 'vitest';
+import { flushPersist, persistPatch, resetPersist, saveError } from '../api/persist';
+import { isNode } from '../state';
+import type { Node, Page } from '../state/types';
+import { postCreate, postPublish } from './api';
+import { createAndSwitch, publishAfterFlush, runPublish, slugError, suggestSlug, titleError } from './flow';
+
+const patch = [{ op: 'set' as const, id: 'h1', prop: 'text' as const, value: 'Hi' }];
+const sticky = "Your last change wasn't saved. Reload to continue.";
+
+const root: Node = {
+  id: 'page',
+  kind: 'page',
+  props: {},
+  children: [
+    {
+      id: 'section',
+      kind: 'section',
+      props: {},
+      children: [{ id: 'heading', kind: 'heading', props: { text: 'About', level: 1 }, children: [] }],
+    },
+  ],
+};
+
+const created: Page = { id: 'page', name: 'About', siteId: 'site', root, publishedAt: null };
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+}
+
+describe('publish button', () => {
+  it('flushes persist before publishing and records the published time', async () => {
+    const order: string[] = [];
+    let at: number | null = null;
+    const post = vi.fn(async () => {
+      order.push('post');
+      return json({ id: 'p', publishedAt: 42 });
+    });
+    await runPublish({
+      role: 'editor',
+      action: 'publish',
+      page: { id: 'p', publishedAt: null },
+      flush: async () => {
+        order.push('flush');
+      },
+      sticky: () => null,
+      cookie: 'gesso_csrf=tok',
+      post,
+      setPublished: (_id, next) => {
+        order.push('set');
+        at = next;
+      },
+    });
+    expect(order).toEqual(['flush', 'post', 'set']);
+    expect(at).toBe(42);
+    expect(post).toHaveBeenCalledWith('/api/editor/pages/p/publish', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-csrf-token': 'tok' },
+    });
+  });
+
+  it('aborts when a sticky save error is active and does not publish', async () => {
+    resetPersist();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('nope', { status: 500 })),
+    );
+    await expect(persistPatch('s', 'p', patch, 'gesso_csrf=tok')).rejects.toThrow();
+    const post = vi.fn();
+    const setPublished = vi.fn();
+    await expect(
+      runPublish({
+        role: 'owner',
+        action: 'publish',
+        page: { id: 'p' },
+        flush: flushPersist,
+        sticky: saveError,
+        cookie: 'gesso_csrf=tok',
+        post,
+        setPublished,
+      }),
+    ).rejects.toThrow(sticky);
+    expect(post).not.toHaveBeenCalled();
+    expect(setPublished).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+    resetPersist();
+  });
+
+  it('does not publish when flushPersist rejects', async () => {
+    const post = vi.fn();
+    await expect(
+      publishAfterFlush(
+        () => Promise.reject(new Error('save failed')),
+        () => null,
+        () => postPublish('p', 'gesso_csrf=tok', post),
+      ),
+    ).rejects.toThrow('save failed');
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('leaves viewers unable to publish', async () => {
+    const post = vi.fn();
+    await expect(
+      runPublish({
+        role: 'viewer',
+        action: 'publish',
+        page: { id: 'p' },
+        flush: async () => {},
+        sticky: () => null,
+        cookie: '',
+        post,
+        setPublished: () => {},
+      }),
+    ).rejects.toThrow(/permission/);
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('unpublishes a live page after the flush', async () => {
+    const setPublished = vi.fn();
+    const post = vi.fn(async () => json({ id: 'p', publishedAt: null }));
+    await runPublish({
+      role: 'owner',
+      action: 'unpublish',
+      page: { id: 'p', publishedAt: 9 },
+      flush: async () => {},
+      sticky: () => null,
+      cookie: 'gesso_csrf=tok',
+      post,
+      setPublished,
+    });
+    expect(post).toHaveBeenCalledWith('/api/editor/pages/p/unpublish', expect.anything());
+    expect(setPublished).toHaveBeenCalledWith('p', null);
+  });
+
+  it('republishes a live page without unpublishing first', async () => {
+    const setPublished = vi.fn();
+    const post = vi.fn(async () => json({ id: 'p', publishedAt: 11 }));
+    await runPublish({
+      role: 'editor',
+      action: 'publish',
+      page: { id: 'p', publishedAt: 9 },
+      flush: async () => {},
+      sticky: () => null,
+      cookie: 'gesso_csrf=tok',
+      post,
+      setPublished,
+    });
+    expect(post).toHaveBeenCalledWith('/api/editor/pages/p/publish', expect.anything());
+    expect(setPublished).toHaveBeenCalledWith('p', 11);
+  });
+
+  it('does not republish when a sticky save error is active', async () => {
+    const post = vi.fn();
+    await expect(
+      runPublish({
+        role: 'owner',
+        action: 'publish',
+        page: { id: 'p', publishedAt: 9 },
+        flush: async () => {},
+        sticky: () => sticky,
+        cookie: 'gesso_csrf=tok',
+        post,
+        setPublished: () => {},
+      }),
+    ).rejects.toThrow(sticky);
+    expect(post).not.toHaveBeenCalled();
+  });
+});
+
+describe('new page', () => {
+  it('flushes, creates, and switches to the new page', async () => {
+    const order: string[] = [];
+    const load = vi.fn((page: Page) => {
+      order.push('load');
+      expect(page.name).toBe('About');
+      expect(page.siteId).toBe('site');
+    });
+    const post = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => {
+      order.push('post');
+      return json(created, 201);
+    });
+    await createAndSwitch(
+      { title: ' About ', slug: 'about', siteId: 'site' },
+      {
+        hasPage: true,
+        flush: async () => {
+          order.push('flush');
+        },
+        sticky: () => null,
+        cookie: 'gesso_csrf=tok',
+        post,
+        nodeOk: isNode,
+        load,
+      },
+    );
+    expect(order).toEqual(['flush', 'post', 'flush', 'load']);
+    expect(JSON.parse(String(post.mock.calls[0]?.[1]?.body))).toEqual({
+      title: 'About',
+      slug: 'about',
+      site_id: 'site',
+    });
+  });
+
+  it('does not create a page when a sticky save error is active', async () => {
+    const post = vi.fn();
+    const load = vi.fn();
+    await expect(
+      createAndSwitch(
+        { title: 'About', slug: 'about' },
+        {
+          hasPage: true,
+          flush: flushPersist,
+          sticky: () => sticky,
+          cookie: '',
+          post,
+          nodeOk: isNode,
+          load,
+        },
+      ),
+    ).rejects.toThrow(sticky);
+    expect(post).not.toHaveBeenCalled();
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it('creates the first page without flushing when nothing is open', async () => {
+    const flush = vi.fn(async () => {});
+    const load = vi.fn();
+    await createAndSwitch(
+      { title: 'Home', slug: '' },
+      {
+        hasPage: false,
+        flush,
+        sticky: () => sticky,
+        cookie: 'gesso_csrf=tok',
+        post: async () => json({ ...created, name: 'Home' }, 201),
+        nodeOk: isNode,
+        load,
+      },
+    );
+    expect(flush).not.toHaveBeenCalled();
+    expect(load).toHaveBeenCalled();
+  });
+
+  it('does not open the new page when a save error lands while create is in flight', async () => {
+    let flushes = 0;
+    const load = vi.fn();
+    const post = vi.fn(async () => json(created, 201));
+    await expect(
+      createAndSwitch(
+        { title: 'About', slug: 'about' },
+        {
+          hasPage: true,
+          flush: async () => {
+            flushes += 1;
+          },
+          sticky: () => (flushes >= 2 ? sticky : null),
+          cookie: 'gesso_csrf=tok',
+          post,
+          nodeOk: isNode,
+          load,
+        },
+      ),
+    ).rejects.toThrow(sticky);
+    expect(post).toHaveBeenCalled();
+    expect(load).not.toHaveBeenCalled();
+    expect(flushes).toBe(2);
+  });
+
+  it('rejects a traversal slug before posting', async () => {
+    const post = vi.fn();
+    await expect(
+      createAndSwitch(
+        { title: 'About', slug: '../x' },
+        {
+          hasPage: false,
+          flush: async () => {},
+          sticky: () => null,
+          cookie: '',
+          post,
+          nodeOk: isNode,
+          load: () => {},
+        },
+      ),
+    ).rejects.toThrow(/lowercase/);
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('suggests a slug and checks title length in UTF-8 bytes', () => {
+    expect(suggestSlug('About Us!')).toBe('about-us');
+    expect(suggestSlug('   ')).toBe('');
+    expect(slugError('about')).toBeNull();
+    expect(slugError('')).toBeNull();
+    expect(slugError('../x')).toBeTruthy();
+    expect(slugError('media')).toBe('That slug is reserved.');
+    expect(slugError('index')).toBe('That slug is reserved.');
+    expect(slugError('con')).toBe('That slug is reserved.');
+    expect(slugError('nul')).toBe('That slug is reserved.');
+    expect(titleError('  ')).toBe('Title is required.');
+    expect(titleError('Hello\nWorld')).toBe('Title has characters that are not allowed.');
+    expect(titleError('a\0b')).toBe('Title has characters that are not allowed.');
+    expect(titleError('go\u202eod')).toBe('Title has characters that are not allowed.');
+    expect(titleError('Hello')).toBeNull();
+    expect(titleError('é'.repeat(61))).toBe('Title is too long.');
+    expect(titleError('a'.repeat(120))).toBeNull();
+  });
+});
+
+describe('page api', () => {
+  it('sends the csrf header and reads a created page', async () => {
+    const post = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => json(created, 201));
+    const page = await postCreate('About', 'about', undefined, 'gesso_csrf=tok', post, isNode);
+    expect(page.id).toBe('page');
+    expect(post.mock.calls[0]?.[1]?.headers).toMatchObject({ 'x-csrf-token': 'tok' });
+  });
+});

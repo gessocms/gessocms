@@ -2,7 +2,6 @@ import { useMemo, useRef, useState } from 'preact/hooks';
 import { kindLabel } from '../canvas/kinds';
 import { store, useDoc, type Node } from '../state';
 import { extraText, nodeLabel } from './label';
-import './layers.css';
 import { dropWhere, moveOp, siblingMoveOp, type DropWhere } from './move';
 
 const EMPTY = new Set<string>();

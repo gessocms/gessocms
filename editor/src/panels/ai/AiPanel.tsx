@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { csrfFromCookie } from '../../api/csrf';
 import type { GessoHost, Node, Patch } from '../../state';
 import { isRecord } from '../../state/guards';
 import { previewOutcome, proposalChoice, PROPOSAL_CONFLICT } from './previewTree';
@@ -40,7 +41,7 @@ interface Proposal {
 }
 
 function csrf(): string {
-  return /(?:^|;\s*)gesso_csrf=([^;]*)/.exec(document.cookie)?.[1] ?? '';
+  return csrfFromCookie(document.cookie);
 }
 
 function messageOf(data: unknown, status: number): string {

@@ -3,7 +3,7 @@ title = "Architecture"
 description = "Crate layout, module boundaries, and the draft data model for GessoCMS."
 +++
 
-This is the map for people building GessoCMS. It follows `docs/ARCHITECTURE.md` in the repository. That file is the source of truth for implementers; change it in a PR when reality disagrees. This page is a draft. Many modules are <span class="planned">planned</span>.
+This is the map for people building GessoCMS. It follows `docs/ARCHITECTURE.md` in the repository. That file is the source of truth for implementers; change it in a PR when reality disagrees. Plugins and Postgres are still <span class="planned">planned</span>.
 
 ## Goals that shape the design
 
@@ -48,7 +48,7 @@ gesso-server ──▶ gesso-db ──▶ gesso-core
 
 - `content`: sites, pages, the layout tree (nodes), collections, fields, collection items.
 - `roles`: owner, editor, viewer and what each can do.
-- Later: `changes` (the patch format used by undo, versions and AI proposals), validation.
+- `changes`: the patch format used by undo, named versions, and AI proposals. Validation sits next to the types.
 
 ### `gesso-db`
 
@@ -59,20 +59,22 @@ gesso-server ──▶ gesso-db ──▶ gesso-core
 
 ### `gesso-server`
 
-Planned modules, each in its own file or folder:
+Modules, each in its own file or folder:
 
 - `http`: router assembly, shared middleware (CSP, CSRF, rate limits), error type.
 - `auth`: passkeys (WebAuthn), sessions, lockout, role checks.
-- `content`: editor REST for pages, collections and items.
-- `graphql`: schema generated from collections. <span class="planned">planned</span>
+- `content`: editor REST for pages, collections and items. `POST /api/editor/pages` creates a page.
+- `graphql`: schema generated from collections, served at `/graphql`. Queries only.
 - `media`: uploads, validation, resizing, serving.
 - `templates`: starter page trees from `templates/*.json`.
-- `publish`: render pages to static HTML, write to a folder. <span class="planned">planned</span>
-- `ai`: bring-your-own-key calls, returns proposed changes, never applies them directly. <span class="planned">planned</span>
+- `publish`: `POST /api/editor/pages/{id}/publish` and `gesso publish --out`.
+- `ai`: bring-your-own-key calls. Needs `--secret`. Returns proposed changes and does not apply them directly.
+- `versions`: the page change log and named versions.
+- `import`: zip of HTML and CSS onto pages, media, and collections.
 - `editor_assets`: serves the embedded editor build under `/editor`.
-- Later: `plugins` (wasmtime).
+- Later: `plugins` (wasmtime). <span class="planned">planned</span>
 
-Today `/` redirects to `/editor/`. `/healthz` returns `ok`. Passkeys, the editor API, and media are in the binary.
+`/` redirects to `/editor/`. `/healthz` returns `ok`. Passkeys, the editor, publish, the public API, AI, versions, and zip import are in the binary.
 
 ### `editor/`
 
@@ -127,8 +129,8 @@ Notes:
 | editor | `/editor` | embedded UI |
 | editor | `/api/editor/…` | authenticated, CSRF-protected |
 
-The visitor paths and editor API are <span class="planned">planned</span>.
+The editor API is in the binary and requires a session. The public paths serve published content only. Static files are what `gesso publish` writes; the process does not serve that folder itself.
 
 ## Security baseline
 
-CSP with no inline scripts, CSRF tokens on editor mutations, rate limits per IP and per account, login lockout, an egress allowlist for any outbound fetch (AI, imports) against SSRF, upload validation by content type and size with re-encoding of images, an audit log, and signed releases. All of that is <span class="planned">planned</span>. See [Security](@/security.md).
+In the binary: CSP with no inline scripts, CSRF tokens on editor mutations, rate limits per IP, login lockout, an egress allowlist for AI calls, upload validation by sniffed type and size with re-encoding of images, and an audit log. Import does not fetch remote URLs. Signed releases are <span class="planned">planned</span>. See [Security](@/security.md).

@@ -1,6 +1,31 @@
+import { useEffect, useState } from 'preact/hooks';
 import { MediaButton } from '../media/Trigger';
-import { VersionsButton } from '../versions/Trigger';
 import { DEVICES, store, useDoc } from '../state';
+import { VersionsButton } from '../versions/Trigger';
+import { loadPages } from './lazyPages';
+
+type Actions = typeof import('../pages/entry');
+
+/**
+ * New and Publish live in assets/pages.js. This only mounts that entry.
+ * Until it loads, the bar keeps the same disabled Publish button as before.
+ */
+function PageActions() {
+  const [View, setView] = useState<Actions['PageActions'] | null>(null);
+  useEffect(() => {
+    let live = true;
+    loadPages().then(
+      (m) => {
+        if (live) setView(() => m.PageActions);
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  return View ? <View /> : <button type="button" class="publish" disabled>Publish</button>;
+}
 
 export function TopBar({ pageName }: { pageName: string }) {
   const device = useDoc((s) => s.device);
@@ -58,7 +83,7 @@ export function TopBar({ pageName }: { pageName: string }) {
       </div>
       <MediaButton />
       <VersionsButton />
-      <button type="button" class="publish" disabled>Publish</button>
+      <PageActions />
     </header>
   );
 }

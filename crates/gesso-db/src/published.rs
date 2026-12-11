@@ -144,6 +144,14 @@ pub async fn unpublish_page(pool: &SqlitePool, page_id: &str) -> Result<(), DbEr
     }
 }
 
+/// When this page was published, or `None` if it is missing or still a draft.
+pub async fn page_published_at(pool: &SqlitePool, page_id: &str) -> Result<Option<i64>, DbError> {
+    let row = sqlx::query!(r#"SELECT published_at FROM pages WHERE id = ?"#, page_id)
+        .fetch_optional(pool)
+        .await?;
+    Ok(row.and_then(|r| r.published_at))
+}
+
 /// Every published page of a site, for `gesso publish`.
 pub async fn list_pages(pool: &SqlitePool, site_id: &str) -> Result<Vec<PublishedPage>, DbError> {
     let rows = sqlx::query_as!(

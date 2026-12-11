@@ -84,6 +84,9 @@ pub struct EditorPage {
     #[serde(rename = "siteId")]
     pub site_id: String,
     pub root: EditorNode,
+    /// Unix milliseconds, or `null` while the page is a draft.
+    #[serde(rename = "publishedAt")]
+    pub published_at: Option<i64>,
 }
 
 #[derive(Serialize)]
@@ -144,7 +147,9 @@ pub async fn get_page(
     let page = gesso_db::pages::get(&state.pool, &id)
         .await?
         .ok_or_else(ApiError::not_found)?;
-    Ok(Json(to_editor(&page)))
+    let mut editor = to_editor(&page);
+    editor.published_at = gesso_db::published::page_published_at(&state.pool, &id).await?;
+    Ok(Json(editor))
 }
 
 pub fn to_editor(page: &Page) -> EditorPage {
@@ -161,6 +166,7 @@ pub fn to_editor(page: &Page) -> EditorPage {
             style: Map::new(),
             children: vec![child],
         },
+        published_at: None,
     }
 }
 

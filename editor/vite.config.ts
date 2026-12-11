@@ -16,6 +16,7 @@ const ENTRIES = {
   design: 'src/panels/design/DesignPanel.tsx',
   frame: 'src/canvas/frame.ts',
   media: 'src/media/MediaPicker.tsx',
+  pages: 'src/pages/entry.tsx',
   signin: 'src/auth/AuthGate.tsx',
   versions: 'src/versions/VersionsDialog.tsx',
 } satisfies Record<string, string>;
@@ -68,6 +69,8 @@ export default defineConfig({
       // Vite's preload helper in the entry). Stable names; the server serves
       // them with `no-cache` (see editor_assets.rs). The media picker is fetched
       // when the Media button is first clicked (see src/media/Trigger.tsx).
+      // assets/pages.js loads for New page and Publish. The layer tree is part
+      // of the first paint, so it stays in the initial graph.
       input: { index: 'index.html', ...ENTRIES },
       output: {
         entryFileNames: (chunk) =>

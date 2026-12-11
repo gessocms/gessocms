@@ -88,4 +88,6 @@ export interface Page {
   name: string;
   root: Node;
   siteId?: string;
+  /** Set when this draft has a published snapshot. */
+  publishedAt?: number | null;
 }

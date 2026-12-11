@@ -42,7 +42,7 @@ gesso-server ──▶ gesso-db ──▶ gesso-core
 ### `gesso-core`
 - `content`: sites, pages, the layout tree (nodes), collections, fields, collection items.
 - `roles`: owner, editor, viewer and what each can do.
-- Later: `changes` (the patch format used by undo, versions and AI proposals), validation.
+- `changes`: the patch format used by undo, named versions and AI proposals. Validation lives next to the types.
 
 ### `gesso-db`
 - Connection and migrations (`migrations/NNNN_name.sql`).
@@ -53,7 +53,7 @@ gesso-server ──▶ gesso-db ──▶ gesso-core
 ### `gesso-render`
 Turns a page node tree into static HTML and CSS. No JavaScript by default. CSS is atomic and inlined in `<style>` (critical CSS = the whole page). Images get `width`/`height`, `srcset` from variants, and `loading="lazy"` except the first image. Collection list nodes are expanded with published items at render time. Also writes an output folder plus `sitemap.xml`.
 
-Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do not collide with `gesso-core`. **TODO(#18):** switch to `gesso_core::content` types once that PR merges. `gesso publish` CLI wiring and the public API live in later work on `gesso-server`.
+Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do not collide with `gesso-core`. **TODO(#18):** switch to `gesso_core::content` types once that PR merges. `gesso publish` and the public API (`/api/v1`, `/graphql`) are wired in `gesso-server`.
 
 ### `gesso-server`
 Planned modules, each in its own file or folder:
@@ -121,6 +121,6 @@ editor  ──▶ /editor                                         embedded UI
 editor  ──▶ /api/editor/...                                 authenticated, CSRF-protected
 ```
 
-## Security baseline (planned)
+## Security baseline
 
-CSP with no inline scripts, CSRF tokens on editor mutations, rate limits per IP and per account, login lockout, an egress allowlist for AI provider calls against SSRF, upload validation by content type and size with re-encoding of images, an audit log, and signed releases. See [SECURITY.md](../SECURITY.md).
+In the binary today: CSP with no inline scripts (the canvas frame is allowlisted by build-time hashes), CSRF tokens on editor mutations, rate limits per IP, login lockout, an egress allowlist for AI provider calls, upload validation by sniffed type and size with re-encoding of images, and an audit log. Signed releases and WASM plugins are still planned. See [SECURITY.md](../SECURITY.md).
