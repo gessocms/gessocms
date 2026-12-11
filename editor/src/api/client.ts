@@ -25,8 +25,8 @@ function isPageSummaryList(v: unknown): v is PageSummary[] {
   return Array.isArray(v) && v.every((x) => isRecord(x) && typeof x.id === 'string' && typeof x.name === 'string');
 }
 
-function isPageListBody(v: unknown): v is { pages: PageSummary[] } {
-  return isRecord(v) && isPageSummaryList(v.pages);
+function isPageListBody(v: unknown): v is { pages: PageSummary[]; next?: string } {
+  return isRecord(v) && isPageSummaryList(v.pages) && (v.next === undefined || typeof v.next === 'string');
 }
 
 export function createMockClient(): ApiClient {
@@ -64,7 +64,17 @@ export function createHttpClient(base = '/api/editor'): ApiClient {
   }
 
   return {
-    listPages: () => req('/pages', isPageListBody).then((r) => r.pages),
+    async listPages() {
+      const pages: PageSummary[] = [];
+      let path = '/pages';
+      for (let n = 0; n < 50; n++) {
+        const r = await req(path, isPageListBody);
+        pages.push(...r.pages);
+        if (!r.next) break;
+        path = '/pages?after=' + encodeURIComponent(r.next);
+      }
+      return pages;
+    },
     getPage: (id) => req(`/pages/${encodeURIComponent(id)}`, isPage),
     savePatch: (id, patch) =>
       reqVoid(`/pages/${encodeURIComponent(id)}/patch`, { method: 'POST', body: JSON.stringify(patch) }),

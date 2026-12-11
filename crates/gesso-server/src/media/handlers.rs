@@ -248,6 +248,47 @@ pub(super) fn transform(
     })
 }
 
+fn media_io(e: std::io::Error) -> ApiError {
+    tracing::error!(error = %e, "media write failed");
+    ApiError::internal()
+}
+
+/// Write the variants, then the original. The original's presence implies the rest.
+async fn write_files(
+    media: &super::Media,
+    hash: &str,
+    stored: &Stored,
+    kind: Kind,
+) -> Result<Vec<Variant>, ApiError> {
+    for (w, _, bytes) in &stored.variants {
+        let name = FileName {
+            hash: hash.to_owned(),
+            width: Some(*w),
+            kind,
+        };
+        store::write_atomic(&media.dir, &name, bytes)
+            .await
+            .map_err(media_io)?;
+    }
+    let name = FileName {
+        hash: hash.to_owned(),
+        width: None,
+        kind,
+    };
+    store::write_atomic(&media.dir, &name, &stored.original)
+        .await
+        .map_err(media_io)?;
+    Ok(stored
+        .variants
+        .iter()
+        .map(|(w, h, b)| Variant {
+            width: i64::from(*w),
+            height: i64::from(*h),
+            bytes: i64::try_from(b.len()).unwrap_or(i64::MAX),
+        })
+        .collect())
+}
+
 /// Write the variants, then the original, then the row. The original's
 /// presence implies the rest, and the row comes last.
 async fn persist(
@@ -257,38 +298,7 @@ async fn persist(
     user_id: &str,
     kind: Kind,
 ) -> Result<(Row, bool), ApiError> {
-    let media = &state.media;
-    let io = |e: std::io::Error| {
-        tracing::error!(error = %e, "media write failed");
-        ApiError::internal()
-    };
-    for (w, _, bytes) in &stored.variants {
-        let name = FileName {
-            hash: up.hash.clone(),
-            width: Some(*w),
-            kind,
-        };
-        store::write_atomic(&media.dir, &name, bytes)
-            .await
-            .map_err(io)?;
-    }
-    let name = FileName {
-        hash: up.hash.clone(),
-        width: None,
-        kind,
-    };
-    store::write_atomic(&media.dir, &name, &stored.original)
-        .await
-        .map_err(io)?;
-    let variants: Vec<Variant> = stored
-        .variants
-        .iter()
-        .map(|(w, h, b)| Variant {
-            width: i64::from(*w),
-            height: i64::from(*h),
-            bytes: i64::try_from(b.len()).unwrap_or(i64::MAX),
-        })
-        .collect();
+    let variants = write_files(&state.media, &up.hash, stored, kind).await?;
     Ok(gesso_db::media::insert(
         &state.pool,
         &NewMedia {
@@ -464,17 +474,57 @@ async fn upload(
     Ok((status, Json(Item::from(&row))).into_response())
 }
 
+/// Image files written for an import, with the per-hash lock still held when
+/// this call created them. The row is inserted in the import transaction so a
+/// concurrent same-hash upload cannot observe a row that import later rolls back.
+pub(crate) struct Ingested<'a> {
+    pub row: Row,
+    commit: Option<IngestCommit<'a>>,
+}
+
+struct IngestCommit<'a> {
+    _lock: super::HashGuard<'a>,
+    kind: Kind,
+    widths: Vec<u32>,
+    mime: &'static str,
+    ext: &'static str,
+    bytes: i64,
+    width: i64,
+    height: i64,
+    original_name: String,
+    alt: String,
+    uploaded_by: String,
+    variants: Vec<Variant>,
+}
+
+impl Ingested<'_> {
+    pub(crate) fn new_row(&self) -> Option<NewMedia<'_>> {
+        self.commit.as_ref().map(|c| NewMedia {
+            id: &self.row.id,
+            mime: c.mime,
+            ext: c.ext,
+            bytes: c.bytes,
+            width: c.width,
+            height: c.height,
+            original_name: &c.original_name,
+            alt: &c.alt,
+            uploaded_by: Some(&c.uploaded_by),
+            variants: &c.variants,
+        })
+    }
+}
+
 /// Validate, re-encode and store image bytes using the same pipeline as
 /// an HTTP upload. Used by the site importer for local assets in a zip.
-/// The `bool` is whether this call inserted a new row (false = same-hash reuse).
-pub(crate) async fn ingest_bytes(
-    state: &AppState,
+/// Files are written under the hash lock; the database row is left to the
+/// import transaction.
+pub(crate) async fn ingest_bytes<'a>(
+    state: &'a AppState,
     bytes: &[u8],
     name: &str,
     alt: &str,
     user_id: &str,
-    ip: IpAddr,
-) -> Result<(Row, bool), ApiError> {
+) -> Result<Ingested<'a>, ApiError> {
     let media = &state.media;
     if bytes.is_empty() {
         return Err(MediaError::Invalid("the file is empty").into());
@@ -484,8 +534,12 @@ pub(crate) async fn ingest_bytes(
     }
     let kind = sniff(bytes).ok_or(MediaError::Unsupported)?;
     let hash = hex(&Sha256::digest(bytes));
+    let lock = media.locks.lock(&hash).await;
     if let Some(existing) = gesso_db::media::get(&state.pool, &hash).await? {
-        return Ok((existing, false));
+        return Ok(Ingested {
+            row: existing,
+            commit: None,
+        });
     }
     let slot = tokio::time::timeout(super::UPLOAD_WAIT, media.uploads.clone().acquire_owned())
         .await
@@ -534,40 +588,69 @@ pub(crate) async fn ingest_bytes(
     })
     .await
     .map_err(|_| ApiError::internal())??;
-    let up = UploadMeta {
-        hash,
-        name: clean_name(name),
-        alt: clean_alt(alt)?,
+    let original_name = clean_name(name);
+    let alt = clean_alt(alt)?;
+    let variants = write_files(media, &hash, &stored, kind).await?;
+    let widths: Vec<u32> = stored.variants.iter().map(|(w, _, _)| *w).collect();
+    let bytes = i64::try_from(stored.original.len()).unwrap_or(i64::MAX);
+    let width = i64::from(stored.width);
+    let height = i64::from(stored.height);
+    let row = Row {
+        id: hash,
+        mime: stored.mime.to_owned(),
+        ext: stored.ext.to_owned(),
+        bytes,
+        width,
+        height,
+        original_name: original_name.clone(),
+        alt: alt.clone(),
+        uploaded_by: Some(user_id.to_owned()),
+        created_at: 0,
+        variants: variants.clone(),
     };
-    let (row, created) = commit_upload(
-        state.clone(),
-        up,
-        stored,
-        user_id.to_owned(),
-        kind,
-        ip,
-        "import".into(),
-    )
-    .await?;
-    Ok((row, created))
+    Ok(Ingested {
+        commit: Some(IngestCommit {
+            _lock: lock,
+            kind,
+            widths,
+            mime: stored.mime,
+            ext: stored.ext,
+            bytes,
+            width,
+            height,
+            original_name,
+            alt,
+            uploaded_by: user_id.to_owned(),
+            variants,
+        }),
+        row,
+    })
 }
 
-/// Delete a media row and its files under the hash lock. Used to roll back
-/// images created by a failed import; a reused same-hash row is never passed in.
-pub(crate) async fn delete_ingested(state: &AppState, id: &str) -> Result<(), ApiError> {
-    let _lock = state.media.locks.lock(id).await;
-    let row = gesso_db::media::delete(&state.pool, id)
-        .await?
-        .ok_or_else(ApiError::not_found)?;
-    if let Some(kind) = Kind::from_ext(&row.ext) {
-        let widths: Vec<u32> = row
-            .variants
-            .iter()
-            .filter_map(|v| u32::try_from(v.width).ok())
-            .collect();
-        store::remove_all(&state.media.dir, &row.id, kind, &widths).await;
+/// Remove files written for a rolled-back import. Skips a hash if a live row
+/// exists (another upload of the same bytes committed while we held the lock
+/// is impossible; a row after we drop the lock is left alone).
+pub(crate) async fn rollback_ingested(state: &AppState, pending: Vec<Ingested<'_>>) {
+    for item in pending {
+        let Some(commit) = item.commit else {
+            continue;
+        };
+        let id = item.row.id;
+        let IngestCommit {
+            _lock,
+            kind,
+            widths,
+            ..
+        } = commit;
+        match gesso_db::media::get(&state.pool, &id).await {
+            Ok(Some(_)) => {}
+            Ok(None) => {
+                store::remove_all(&state.media.dir, &id, kind, &widths).await;
+            }
+            Err(e) => tracing::error!(error = %e, id, "import media cleanup lookup failed"),
+        }
+        drop(_lock);
     }
-    Ok(())
 }
 
 async fn audit(

@@ -101,9 +101,10 @@ pub async fn list_pages(
     if let Some(id) = &q.site_id {
         validate_id(id).map_err(|_| ApiError::bad_request("invalid id"))?;
     }
-    if let Some(after) = &q.after {
-        validate_slug(after, true).map_err(|_| ApiError::bad_request("invalid slug"))?;
-    }
+    let after = match q.after.as_deref() {
+        Some(cursor) => Some(parse_after(cursor)?),
+        None => None,
+    };
     let limit = match q.limit {
         Some(n) if n > 0 => n.min(LIST_MAX),
         _ => LIST_DEFAULT,
@@ -111,12 +112,14 @@ pub async fn list_pages(
     let rows = gesso_db::pages::list_all_summaries(
         &state.pool,
         q.site_id.as_deref(),
-        q.after.as_deref(),
+        after.as_ref().map(|(slug, _)| slug.as_str()),
+        after.as_ref().map(|(_, id)| id.as_str()),
         limit + 1,
     )
     .await?;
     let next = if rows.len() as i64 > limit {
-        rows.get(limit as usize - 1).map(|p| p.slug.clone())
+        rows.get(limit as usize - 1)
+            .map(|p| encode_after(&p.slug, &p.id))
     } else {
         None
     };
@@ -156,6 +159,19 @@ pub fn to_editor(page: &Page) -> EditorPage {
             children: vec![child],
         },
     }
+}
+
+fn parse_after(after: &str) -> Result<(String, String), ApiError> {
+    let (slug, id) = after
+        .rsplit_once('.')
+        .ok_or_else(|| ApiError::bad_request("invalid cursor"))?;
+    validate_slug(slug, true).map_err(|_| ApiError::bad_request("invalid cursor"))?;
+    validate_id(id).map_err(|_| ApiError::bad_request("invalid cursor"))?;
+    Ok((slug.to_owned(), id.to_owned()))
+}
+
+fn encode_after(slug: &str, id: &str) -> String {
+    format!("{slug}.{id}")
 }
 
 fn extras_of(seo: &Map<String, Value>) -> BTreeMap<String, Map<String, Value>> {

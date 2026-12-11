@@ -39,8 +39,8 @@ mod svg;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use handlers::{delete_ingested, ingest_bytes};
 pub use handlers::{editor_router, public_router};
+pub(crate) use handlers::{ingest_bytes, rollback_ingested, Ingested};
 
 use crate::config::Config;
 use crate::http::ApiError;

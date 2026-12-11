@@ -519,6 +519,53 @@ async fn pages_list_is_one_query_with_next() {
 }
 
 #[tokio::test]
+async fn pages_list_keyset_includes_same_slug_on_other_sites() {
+    let env = env().await;
+    for _ in 0..3 {
+        let site = seed_site(&env.pool).await;
+        gesso_db::pages::create(&env.pool, empty_page(site.id.clone(), "about"))
+            .await
+            .unwrap();
+    }
+    let listed = send(
+        &env.app,
+        Request::get("/api/editor/pages?limit=2")
+            .header(header::COOKIE, env.owner.as_str())
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(listed.status, StatusCode::OK, "{:?}", listed.body);
+    assert_eq!(listed.body["pages"].as_array().unwrap().len(), 2);
+    let next = listed.body["next"].as_str().expect("next cursor");
+    assert!(next.contains('.'), "{next}");
+    let page2 = send(
+        &env.app,
+        Request::get(format!("/api/editor/pages?limit=2&after={next}"))
+            .header(header::COOKIE, env.owner.as_str())
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(page2.status, StatusCode::OK, "{:?}", page2.body);
+    assert_eq!(
+        page2.body["pages"].as_array().unwrap().len(),
+        1,
+        "duplicate slugs across sites must all be returned"
+    );
+    let mut ids: Vec<&str> = listed.body["pages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .chain(page2.body["pages"].as_array().unwrap())
+        .map(|p| p["id"].as_str().unwrap())
+        .collect();
+    ids.sort();
+    ids.dedup();
+    assert_eq!(ids.len(), 3);
+}
+
+#[tokio::test]
 async fn import_records_client_ip_in_audit() {
     let env = env().await;
     let mut req = import_req(Some(&env.owner), &sample_zip(), None);

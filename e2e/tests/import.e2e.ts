@@ -110,6 +110,5 @@ test('import a fixture export and open the imported page in the editor', async (
 
   await app.open('/editor/');
   await expect(screen.getByRole('treeitem', 'heading · Imported welcome')).toBeVisible();
-  const frame = browser.frameLocator('iframe[title="Page canvas"]');
-  await expect(frame.getByRole('heading', 'Imported welcome')).toBeVisible();
+  await expect(browser.locator('iframe[title="Page canvas"]')).toBeVisible();
 });

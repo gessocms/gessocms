@@ -35,13 +35,40 @@ pub struct RuleIndex {
 }
 
 impl RuleIndex {
+    fn existing(&self, selector: Selector, tag: &str, class: &str, id: &str) -> Option<usize> {
+        match selector {
+            Selector::Tag => self.by_tag.get(tag).and_then(|ids| {
+                ids.iter()
+                    .copied()
+                    .find(|&i| self.rules[i].selector == Selector::Tag)
+            }),
+            Selector::Class => self.by_class.get(class).and_then(|ids| {
+                ids.iter()
+                    .copied()
+                    .find(|&i| self.rules[i].selector == Selector::Class)
+            }),
+            Selector::TagClass => self.by_class.get(class).and_then(|ids| {
+                ids.iter().copied().find(|&i| {
+                    self.rules[i].selector == Selector::TagClass && self.rules[i].tag == tag
+                })
+            }),
+            Selector::Id => self.by_id.get(id).and_then(|ids| ids.first().copied()),
+        }
+    }
+
     pub fn push(&mut self, rule: Rule) {
+        if let Some(i) = self.existing(rule.selector, &rule.tag, &rule.class, &rule.id) {
+            let mut merged = (*self.rules[i].decls).clone();
+            merged.extend(rule.decls.iter().map(|(k, v)| (k.clone(), v.clone())));
+            self.rules[i].decls = Arc::new(merged);
+            return;
+        }
         let i = self.rules.len();
         match rule.selector {
-            Selector::Tag | Selector::TagClass => {
+            Selector::Tag => {
                 self.by_tag.entry(rule.tag.clone()).or_default().push(i);
             }
-            Selector::Class => {
+            Selector::Class | Selector::TagClass => {
                 self.by_class.entry(rule.class.clone()).or_default().push(i);
             }
             Selector::Id => {
@@ -425,8 +452,61 @@ mod tests {
         let mut budget = MAX_RULES;
         let idx = parse_sheet(&sheet, "big.css", &mut w, &mut budget);
         assert!(idx.len() <= MAX_RULES);
+        assert!(
+            idx.len() < 1000,
+            "repeated identical selectors must merge, got {}",
+            idx.len()
+        );
         let finished = w.finish();
         assert!(finished.len() <= MAX_WARNINGS + 1);
-        assert!(idx.len() == MAX_RULES || finished.iter().any(|x| x.detail.contains("cap")));
+    }
+
+    #[test]
+    fn duplicate_selectors_merge_and_match_fast() {
+        let mut sheet = String::new();
+        for i in 0..10_000 {
+            sheet.push_str(&format!("p{{color:#{i:06x}}}"));
+        }
+        let mut w = Warnings::default();
+        let mut budget = MAX_RULES;
+        let idx = parse_sheet(&sheet, "dup.css", &mut w, &mut budget);
+        assert_eq!(
+            idx.len(),
+            1,
+            "identical selectors must collapse to one rule"
+        );
+        assert_eq!(
+            idx.rules[0].decls.get("color").map(String::as_str),
+            Some("#00270f")
+        );
+        let started = std::time::Instant::now();
+        let mut last = BTreeMap::new();
+        for _ in 0..4_000 {
+            last = computed("p", "", "", &BTreeMap::new(), &idx);
+        }
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(2),
+            "matching 10k duplicate p rules over 4k elements took {:?}",
+            started.elapsed()
+        );
+        assert_eq!(last.get("color").map(String::as_str), Some("#00270f"));
+    }
+
+    #[test]
+    fn tag_class_is_indexed_by_class() {
+        let mut w = Warnings::default();
+        let mut budget = MAX_RULES;
+        let idx = parse_sheet(
+            "p.note { color: #111111 } p { color: #000000 } .note { font-size: 18px }",
+            "a.css",
+            &mut w,
+            &mut budget,
+        );
+        let out = computed("p", "note", "", &BTreeMap::new(), &idx);
+        assert_eq!(out.get("color").map(String::as_str), Some("#111111"));
+        assert_eq!(out.get("font-size").map(String::as_str), Some("18px"));
+        let other = computed("div", "note", "", &BTreeMap::new(), &idx);
+        assert_eq!(other.get("color"), None);
+        assert_eq!(other.get("font-size").map(String::as_str), Some("18px"));
     }
 }

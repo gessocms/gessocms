@@ -40,13 +40,6 @@ async fn import(
     if declared.is_some_and(|n| n > MAX_ZIP_BYTES.saturating_add(BODY_OVERHEAD)) {
         return Err(ApiError::payload_too_large());
     }
-    let _slot = tokio::time::timeout(
-        Duration::from_secs(1),
-        state.import_slots.clone().acquire_owned(),
-    )
-    .await
-    .map_err(|_| ApiError::busy())?
-    .map_err(|_| ApiError::internal())?;
     let mut mp = multipart.map_err(|_| ApiError::bad_request("expected a multipart upload"))?;
     let mut zip: Option<Bytes> = None;
     let mut site_id: Option<String> = None;
@@ -81,7 +74,19 @@ async fn import(
     if zip.len() < 4 || &zip[..2] != b"PK" {
         return Err(ApiError::bad_request("expected a zip archive"));
     }
-    match apply::run(&state, zip, site_id.as_deref(), &user.user_id, ip).await {
+    let slot = tokio::time::timeout(
+        Duration::from_secs(1),
+        state.import_slots.clone().acquire_owned(),
+    )
+    .await
+    .map_err(|_| ApiError::busy())?
+    .map_err(|_| ApiError::internal())?;
+    let user_id = user.user_id.clone();
+    let task = tokio::spawn(async move {
+        let _slot = slot;
+        apply::run(&state, zip, site_id.as_deref(), &user_id, ip).await
+    });
+    match task.await.map_err(|_| ApiError::internal())? {
         Ok(report) => Ok((StatusCode::OK, Json(report)).into_response()),
         Err(ImportError::Duplicate(message)) => Ok((
             StatusCode::CONFLICT,
