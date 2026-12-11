@@ -7,8 +7,7 @@
 # The on-demand entries (ON_DEMAND below: assets/signin.js, loaded by main.tsx
 # only when nobody is signed in; assets/media.js, loaded by the Media button on
 # first click; assets/pages.js, loaded for Publish and New page;
-# assets/layers.js, loaded with the shell; assets/versions.js, loaded by the
-# Versions button on first click;
+# assets/versions.js, loaded by the Versions button on first click;
 # assets/ai.js, loaded by the AI tab; assets/content.js, loaded by the Content
 # tab; assets/design.js, loaded by the Design tab; assets/frame.js, loaded by
 # the canvas iframe) each
@@ -33,9 +32,11 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 DIST="${ROOT}/editor/dist"
-# 15 KB gzipped for the initial bundle. Raise this on purpose when a feature needs more JS, and say
-# why in the PR; do not let the bundle grow by accident.
-MAX_BYTES="${EDITOR_JS_BUDGET_BYTES:-15360}"
+# 16 KB gzipped for the initial bundle. The layer tree is part of the first
+# paint, so it is in this number rather than a second request. Measured size
+# is about 15.0 KB; the previous 15 KB cap left almost no room for that panel.
+# Raise this on purpose when a feature needs more JS, and say why in the PR.
+MAX_BYTES="${EDITOR_JS_BUDGET_BYTES:-16384}"
 INDEX="${DIST}/index.html"
 # On-demand entries and their gzipped budgets (entry + its own static chunks).
 declare -A ON_DEMAND=(
@@ -43,7 +44,6 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/content.js"]="${CONTENT_BUDGET_BYTES:-12288}"
   ["${DIST}/assets/design.js"]="${DESIGN_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/frame.js"]="${FRAME_BUDGET_BYTES:-4096}"
-  ["${DIST}/assets/layers.js"]="${LAYERS_BUDGET_BYTES:-8192}"
   ["${DIST}/assets/media.js"]="${MEDIA_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-4096}"

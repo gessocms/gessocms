@@ -5,7 +5,7 @@ description = "Publish a page in the editor, then write a static folder with ges
 
 Publishing a page copies its current draft (slug, title, tree, SEO) into a snapshot. Later edits stay on the draft until you publish again. Visitors and the public API only see the snapshot. Unpublishing clears it. The draft is kept.
 
-In the editor, the top-bar **Publish** button does this for the open page. Owners and editors can use it. Viewers see it disabled. The button waits until pending saves have finished, and it refuses to publish while the last save failed. A published page shows **Published**; click it to unpublish.
+In the editor, the top-bar **Publish** button does this for the open page. Owners and editors can use it. Viewers see it disabled. The button waits until pending saves have finished, and it refuses to publish while the last save failed. A published page keeps **Publish changes** (publish the draft again) and **Unpublish**.
 
 The static site is a folder, not the editor process:
 

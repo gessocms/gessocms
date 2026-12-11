@@ -21,7 +21,8 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await expect(screen.getByRole('treeitem', 'heading · About')).toBeVisible();
 
   await screen.getByRole('button', 'Publish').tap();
-  const published = screen.getByRole('button', 'Published');
-  await expect(published).toBeVisible();
-  await expect(published).toHaveAttribute('aria-pressed', 'true');
+  const again = screen.getByRole('button', 'Publish changes');
+  await expect(again).toBeVisible();
+  await expect(again).toHaveAttribute('aria-pressed', 'true');
+  await expect(screen.getByRole('button', 'Unpublish')).toBeVisible();
 });

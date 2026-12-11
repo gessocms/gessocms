@@ -275,12 +275,14 @@ const RESERVED: &[&str] = &[
     "aux", "con", "nul", "prn", "com0", "com1", "com2", "com3", "com4", "com5", "com6", "com7",
     "com8", "com9", "lpt0", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
     // Our own top-level output names.
-    "media",
+    "media", // `GET /api/v1/pages/index` is the home page (published slug `""`).
+    "index",
 ];
 
 /// One folder directly under the output: the core slug rule (`[a-z0-9-]`, no
 /// leading/trailing `-`, at most 64 bytes, empty = home) minus reserved names.
 /// `..`, `/`, `\`, `%2e`, NUL and absolute paths fail by construction.
+/// The editor slug check keeps the same reserved list.
 pub fn is_publishable_slug(slug: &str) -> bool {
     validate_slug(slug, true).is_ok() && !RESERVED.contains(&slug)
 }
@@ -312,6 +314,14 @@ async fn publish_page(
 ) -> Result<Json<Value>, ApiError> {
     let user = require_writer(user)?;
     validate_id(&id).map_err(|_| ApiError::not_found())?;
+    let draft = gesso_db::pages::get(&state.pool, &id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    // A reserved slug publishes here and then fails `gesso publish`, which
+    // refuses to write `media/`, `con/`, or `index.html` over the home page.
+    if !is_publishable_slug(&draft.slug) {
+        return Err(ApiError::unprocessable("this slug cannot be published"));
+    }
     let page = published::publish_page(&state.pool, &id)
         .await
         .map_err(|e| match e {

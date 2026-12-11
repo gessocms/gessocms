@@ -1,12 +1,6 @@
+import { csrfFromCookie } from '../api/csrf';
+import { isRecord } from '../state/guards';
 import type { Node, Page } from '../state/types';
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return !!v && typeof v === 'object' && !Array.isArray(v);
-}
-
-export function csrfFromCookie(cookie: string): string {
-  return /(?:^|;\s*)gesso_csrf=([^;]*)/.exec(cookie)?.[1] ?? '';
-}
 
 async function failure(res: Response): Promise<Error> {
   const body: unknown = await res.json().catch(() => null);

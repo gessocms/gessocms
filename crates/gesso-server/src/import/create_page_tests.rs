@@ -235,6 +235,13 @@ async fn invalid_slug_or_title_is_422_and_writes_nothing() {
         "-bad",
         "Bad",
         "has space",
+        "media",
+        "con",
+        "nul",
+        "prn",
+        "com1",
+        "lpt1",
+        "index",
     ] {
         let res = send(&env.app, post(Some(&env.owner), true, page("About", slug))).await;
         assert_eq!(
@@ -255,6 +262,22 @@ async fn invalid_slug_or_title_is_422_and_writes_nothing() {
     .await;
     assert_eq!(long.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(long.body["field"], "title");
+    for title in [
+        "Hello\nWorld",
+        "Hello\rWorld",
+        "a\0b",
+        "go\u{202e}od",
+        "a\u{2028}b",
+    ] {
+        let res = send(&env.app, post(Some(&env.owner), true, page(title, "about"))).await;
+        assert_eq!(
+            res.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{title:?} {:?}",
+            res.body
+        );
+        assert_eq!(res.body["field"], "title");
+    }
     let extra = send(
         &env.app,
         post(

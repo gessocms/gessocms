@@ -13,7 +13,7 @@ The first page on an empty database also creates a site named Site with domain `
 
 ## Publish
 
-**Publish** in the top bar publishes the open page. The label switches to **Published**; click it again to unpublish. The click waits for unsaved edits to finish, and it stops if the last save failed. Viewers see the button disabled. Writing the static folder is [Publish](@/publish.md) (`gesso publish --out`).
+**Publish** in the top bar publishes the open page. Later edits use **Publish changes**, which updates the live snapshot without taking the page offline. **Unpublish** clears it. Both wait for unsaved edits to finish, and they stop if the last save failed. Viewers see them disabled. Writing the static folder is [Publish](@/publish.md) (`gesso publish --out`).
 
 ## Versions
 

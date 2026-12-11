@@ -7,15 +7,32 @@ use super::editor_pages::{to_editor, EditorPage};
 use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
+use crate::publish::is_publishable_slug;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::{Extension, Json};
-use gesso_core::content::{new_id, validate_id, validate_slug, Node, Page, Site, MAX_NAME_LEN};
+use gesso_core::content::{new_id, validate_id, Node, Page, Site, MAX_NAME_LEN};
 use serde::Deserialize;
 use serde_json::Map;
 
 const DEFAULT_SITE_NAME: &str = "Site";
 const DEFAULT_SITE_DOMAIN: &str = "localhost";
+
+/// Control characters (NUL, newlines, C1) and bidi overrides must not become
+/// a page name or the starter heading.
+fn title_banned(title: &str) -> bool {
+    title.chars().any(|c| {
+        c.is_control()
+            || matches!(
+                c,
+                '\u{061C}'
+                    | '\u{200E}'
+                    | '\u{200F}'
+                    | '\u{2028}'..='\u{202E}'
+                    | '\u{2066}'..='\u{2069}'
+            )
+    })
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -37,9 +54,15 @@ impl WireBody for NewPage {
         if title.len() > MAX_NAME_LEN {
             return Err(Fail::field("title", "too long"));
         }
-        // `validate_slug` allows only `[a-z0-9-]`, so `..`, slashes and
-        // encoded dots cannot become a path.
-        validate_slug(self.slug.trim(), true).map_err(|_| Fail::field("slug", "invalid slug"))?;
+        if title_banned(title) {
+            return Err(Fail::field("title", "invalid title"));
+        }
+        // Publishable slugs are `[a-z0-9-]`, empty for home, and not a
+        // reserved folder name (`media`, `con`, `index`, …). `..` and
+        // slashes fail the same check.
+        if !is_publishable_slug(self.slug.trim()) {
+            return Err(Fail::field("slug", "invalid slug"));
+        }
         if let Some(id) = self.site_id.as_deref() {
             let id = id.trim();
             if !id.is_empty() {

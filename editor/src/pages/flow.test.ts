@@ -38,6 +38,7 @@ describe('publish button', () => {
     });
     await runPublish({
       role: 'editor',
+      action: 'publish',
       page: { id: 'p', publishedAt: null },
       flush: async () => {
         order.push('flush');
@@ -70,6 +71,7 @@ describe('publish button', () => {
     await expect(
       runPublish({
         role: 'owner',
+        action: 'publish',
         page: { id: 'p' },
         flush: flushPersist,
         sticky: saveError,
@@ -101,6 +103,7 @@ describe('publish button', () => {
     await expect(
       runPublish({
         role: 'viewer',
+        action: 'publish',
         page: { id: 'p' },
         flush: async () => {},
         sticky: () => null,
@@ -117,6 +120,7 @@ describe('publish button', () => {
     const post = vi.fn(async () => json({ id: 'p', publishedAt: null }));
     await runPublish({
       role: 'owner',
+      action: 'unpublish',
       page: { id: 'p', publishedAt: 9 },
       flush: async () => {},
       sticky: () => null,
@@ -126,6 +130,40 @@ describe('publish button', () => {
     });
     expect(post).toHaveBeenCalledWith('/api/editor/pages/p/unpublish', expect.anything());
     expect(setPublished).toHaveBeenCalledWith('p', null);
+  });
+
+  it('republishes a live page without unpublishing first', async () => {
+    const setPublished = vi.fn();
+    const post = vi.fn(async () => json({ id: 'p', publishedAt: 11 }));
+    await runPublish({
+      role: 'editor',
+      action: 'publish',
+      page: { id: 'p', publishedAt: 9 },
+      flush: async () => {},
+      sticky: () => null,
+      cookie: 'gesso_csrf=tok',
+      post,
+      setPublished,
+    });
+    expect(post).toHaveBeenCalledWith('/api/editor/pages/p/publish', expect.anything());
+    expect(setPublished).toHaveBeenCalledWith('p', 11);
+  });
+
+  it('does not republish when a sticky save error is active', async () => {
+    const post = vi.fn();
+    await expect(
+      runPublish({
+        role: 'owner',
+        action: 'publish',
+        page: { id: 'p', publishedAt: 9 },
+        flush: async () => {},
+        sticky: () => sticky,
+        cookie: 'gesso_csrf=tok',
+        post,
+        setPublished: () => {},
+      }),
+    ).rejects.toThrow(sticky);
+    expect(post).not.toHaveBeenCalled();
   });
 });
 
@@ -155,7 +193,7 @@ describe('new page', () => {
         load,
       },
     );
-    expect(order).toEqual(['flush', 'post', 'load']);
+    expect(order).toEqual(['flush', 'post', 'flush', 'load']);
     expect(JSON.parse(String(post.mock.calls[0]?.[1]?.body))).toEqual({
       title: 'About',
       slug: 'about',
@@ -203,6 +241,31 @@ describe('new page', () => {
     expect(load).toHaveBeenCalled();
   });
 
+  it('does not open the new page when a save error lands while create is in flight', async () => {
+    let flushes = 0;
+    const load = vi.fn();
+    const post = vi.fn(async () => json(created, 201));
+    await expect(
+      createAndSwitch(
+        { title: 'About', slug: 'about' },
+        {
+          hasPage: true,
+          flush: async () => {
+            flushes += 1;
+          },
+          sticky: () => (flushes >= 2 ? sticky : null),
+          cookie: 'gesso_csrf=tok',
+          post,
+          nodeOk: isNode,
+          load,
+        },
+      ),
+    ).rejects.toThrow(sticky);
+    expect(post).toHaveBeenCalled();
+    expect(load).not.toHaveBeenCalled();
+    expect(flushes).toBe(2);
+  });
+
   it('rejects a traversal slug before posting', async () => {
     const post = vi.fn();
     await expect(
@@ -228,7 +291,15 @@ describe('new page', () => {
     expect(slugError('about')).toBeNull();
     expect(slugError('')).toBeNull();
     expect(slugError('../x')).toBeTruthy();
+    expect(slugError('media')).toBe('That slug is reserved.');
+    expect(slugError('index')).toBe('That slug is reserved.');
+    expect(slugError('con')).toBe('That slug is reserved.');
+    expect(slugError('nul')).toBe('That slug is reserved.');
     expect(titleError('  ')).toBe('Title is required.');
+    expect(titleError('Hello\nWorld')).toBe('Title has characters that are not allowed.');
+    expect(titleError('a\0b')).toBe('Title has characters that are not allowed.');
+    expect(titleError('go\u202eod')).toBe('Title has characters that are not allowed.');
+    expect(titleError('Hello')).toBeNull();
     expect(titleError('é'.repeat(61))).toBe('Title is too long.');
     expect(titleError('a'.repeat(120))).toBeNull();
   });

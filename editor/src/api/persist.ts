@@ -1,10 +1,7 @@
 import type { Patch } from '../state/types';
+import { csrfFromCookie } from './csrf';
 
 const SAVE_ERR = "Your last change wasn't saved. Reload to continue.";
-
-function csrf(cookie: string): string {
-  return /(?:^|;\s*)gesso_csrf=([^;]*)/.exec(cookie)?.[1] ?? '';
-}
 
 let tail: Promise<void> = Promise.resolve();
 let lastError: Error | null = null;
@@ -36,7 +33,7 @@ async function send(siteId: string, pageId: string, patch: Patch, cookie: string
     `/api/editor/sites/${encodeURIComponent(siteId)}/pages/${encodeURIComponent(pageId)}/changes`,
     {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-csrf-token': csrf(cookie) },
+      headers: { 'content-type': 'application/json', 'x-csrf-token': csrfFromCookie(cookie) },
       body: JSON.stringify({ patch, keep: true }),
     },
   );

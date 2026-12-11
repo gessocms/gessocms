@@ -18,12 +18,49 @@ export async function publishAfterFlush<T>(
   return run();
 }
 
+// Control characters (NUL, newlines, C1), line separators, and bidi overrides.
+const BANNED_TITLE = /[\u0000-\u001F\u007F-\u009F\u061C\u200E\u200F\u2028-\u202E\u2066-\u2069]/;
+
 export function titleError(title: string): string | null {
   const trimmed = title.trim();
   if (!trimmed) return 'Title is required.';
+  if (BANNED_TITLE.test(trimmed)) return 'Title has characters that are not allowed.';
   if (new TextEncoder().encode(trimmed).length > MAX_TITLE_BYTES) return 'Title is too long.';
   return null;
 }
+
+/**
+ * Folder names `gesso publish` refuses, plus `index` (the public home URL).
+ * Keep this in step with `RESERVED` in `crates/gesso-server/src/publish/mod.rs`.
+ */
+const RESERVED_SLUGS = new Set([
+  'aux',
+  'con',
+  'nul',
+  'prn',
+  'com0',
+  'com1',
+  'com2',
+  'com3',
+  'com4',
+  'com5',
+  'com6',
+  'com7',
+  'com8',
+  'com9',
+  'lpt0',
+  'lpt1',
+  'lpt2',
+  'lpt3',
+  'lpt4',
+  'lpt5',
+  'lpt6',
+  'lpt7',
+  'lpt8',
+  'lpt9',
+  'media',
+  'index',
+]);
 
 /** Empty is the home page. Anything else must match the server slug rule. */
 export function slugError(slug: string): string | null {
@@ -32,6 +69,7 @@ export function slugError(slug: string): string | null {
   if (slug.startsWith('-') || slug.endsWith('-') || !/^[a-z0-9-]+$/.test(slug)) {
     return 'Use lowercase letters, numbers, and hyphens.';
   }
+  if (RESERVED_SLUGS.has(slug)) return 'That slug is reserved.';
   return null;
 }
 
@@ -45,8 +83,11 @@ export function suggestSlug(title: string): string {
   return slug;
 }
 
+export type PublishAction = 'publish' | 'unpublish';
+
 export interface PublishDeps {
   role: string;
+  action: PublishAction;
   page: { id: string; publishedAt?: number | null } | null;
   flush: () => Promise<void>;
   sticky: () => string | null;
@@ -55,18 +96,23 @@ export interface PublishDeps {
   setPublished: (id: string, at: number | null) => void;
 }
 
-/** Publish or unpublish the open page. Viewers and a sticky save error never POST. */
+/**
+ * Publish (including a later draft of a live page) or unpublish.
+ * Viewers and a sticky save error never POST.
+ */
 export async function runPublish(deps: PublishDeps): Promise<void> {
   if (deps.role !== 'owner' && deps.role !== 'editor') {
     throw new Error("You don't have permission to do that.");
   }
   const page = deps.page;
   if (!page) throw new Error('Open a page before publishing.');
-  const live = page.publishedAt != null;
   await publishAfterFlush(deps.flush, deps.sticky, async () => {
-    const at = live
-      ? await postUnpublish(page.id, deps.cookie, deps.post)
-      : await postPublish(page.id, deps.cookie, deps.post);
+    if (deps.action === 'unpublish') {
+      await postUnpublish(page.id, deps.cookie, deps.post);
+      deps.setPublished(page.id, null);
+      return;
+    }
+    const at = await postPublish(page.id, deps.cookie, deps.post);
     deps.setPublished(page.id, at);
   });
 }
@@ -94,6 +140,9 @@ export async function createAndSwitch(
   if (badSlug) throw new Error(badSlug);
   if (deps.hasPage) await publishAfterFlush(deps.flush, deps.sticky, async () => {});
   const page = await postCreate(title, slug, input.siteId, deps.cookie, deps.post, deps.nodeOk);
+  // `load` resets the save queue. An edit that started during the request
+  // has to finish, or show its error, before that reset.
+  if (deps.hasPage) await publishAfterFlush(deps.flush, deps.sticky, async () => {});
   deps.load(page);
   return page;
 }

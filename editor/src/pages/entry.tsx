@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { GessoHost } from '../state';
-import { createAndSwitch, runPublish, slugError, suggestSlug, titleError } from './flow';
+import { createAndSwitch, runPublish, slugError, suggestSlug, titleError, type PublishAction } from './flow';
 
 function host(): GessoHost {
   const h = globalThis.__gesso;
@@ -18,16 +18,18 @@ export function PageActions() {
   const published = page?.publishedAt != null;
   const [note, setNote] = useState('');
   const [open, setOpen] = useState(false);
-  const busy = note === '…';
+  const busy = note === 'publish' || note === 'unpublish';
   const err = busy ? '' : note;
-  const publish = () => {
+  const publish = (action: PublishAction) => {
     if (!writer || !page || busy) return;
-    setNote('…');
-    publishCurrent().then(
+    setNote(action);
+    publishCurrent(action).then(
       () => setNote(''),
       (e: unknown) => setNote(message(e)),
     );
   };
+  const publishing = busy && note === 'publish';
+  const unpublishing = busy && note === 'unpublish';
   return (
     <>
       <button type="button" class="text-btn" aria-label="New page" disabled={!writer} onClick={() => setOpen(true)}>
@@ -38,29 +40,41 @@ export function PageActions() {
         class="publish"
         disabled={!writer || !page || busy}
         aria-pressed={published}
-        aria-busy={busy}
+        aria-busy={publishing}
         data-err={err ? '1' : undefined}
-        title={err || (busy ? (published ? 'Unpublishing' : 'Publishing') : published ? 'Unpublish' : 'Publish')}
-        onClick={publish}
+        title={err || (published ? 'Publish changes' : 'Publish')}
+        onClick={() => publish('publish')}
       >
-        {busy ? (published ? 'Unpublishing…' : 'Publishing…') : published ? 'Published' : 'Publish'}
+        {publishing ? 'Publishing…' : published ? 'Publish changes' : 'Publish'}
         {err && (
           <span class="sr-only" role="alert">
             {err}
           </span>
         )}
       </button>
+      {published && (
+        <button
+          type="button"
+          class="text-btn"
+          disabled={!writer || busy}
+          aria-busy={unpublishing}
+          onClick={() => publish('unpublish')}
+        >
+          {unpublishing ? 'Unpublishing…' : 'Unpublish'}
+        </button>
+      )}
       {open && <NewPageDialog onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-/** Top-bar Publish / Unpublish. Flushes saves first and records the result on the store. */
-export function publishCurrent(): Promise<void> {
+/** Top-bar publish or unpublish. Flushes saves first and records the result on the store. */
+export function publishCurrent(action: PublishAction): Promise<void> {
   const h = host();
   const page = h.store.getState().page;
   return runPublish({
     role: h.role,
+    action,
     page: page ? { id: page.id, publishedAt: page.publishedAt } : null,
     flush: () => h.flushPersist(),
     sticky: () => h.saveError(),

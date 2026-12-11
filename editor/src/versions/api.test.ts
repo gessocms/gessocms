@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import { csrfFromCookie } from '../api/csrf';
 import {
-  csrfFromCookie,
   deleteVersion,
   listVersions,
   restoreVersion,
