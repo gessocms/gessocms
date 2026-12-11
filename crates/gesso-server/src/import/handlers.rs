@@ -22,7 +22,10 @@ pub fn router(_state: &AppState) -> Router<AppState> {
     let cap = MAX_ZIP_BYTES.saturating_add(BODY_OVERHEAD);
     Router::new()
         .route("/import", post(import).layer(DefaultBodyLimit::max(cap)))
-        .route("/pages", get(editor_pages::list_pages))
+        .route(
+            "/pages",
+            get(editor_pages::list_pages).post(super::create_page::create_page),
+        )
         .route("/pages/{id}", get(editor_pages::get_page))
 }
 

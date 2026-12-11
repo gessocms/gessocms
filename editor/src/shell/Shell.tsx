@@ -2,7 +2,6 @@ import type { ComponentType } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { saveError, subscribeSaveError } from '../api/persist';
 import { Canvas } from '../canvas/Canvas';
-import { LayersPanel } from '../layers/LayersPanel';
 import { AiSlot } from '../panels/ai/AiSlot';
 import { DesignSlot } from '../panels/design/DesignSlot';
 import { isDocUndoTarget, isRecord, store, useDoc } from '../state';
@@ -42,6 +41,29 @@ function ContentSlot() {
   return <Panel />;
 }
 
+/** Layer tree. Production loads assets/layers.js so it stays out of the initial bundle. */
+function LayersSlot() {
+  const [Panel, setPanel] = useState<ComponentType | null>(null);
+  useEffect(() => {
+    let live = true;
+    const url = './layers.js';
+    const load = (): Promise<unknown> =>
+      import.meta.env.DEV ? import('../layers/LayersPanel') : import(/* @vite-ignore */ url);
+    load().then(
+      (mod) => {
+        if (!live) return;
+        const panel = isRecord(mod) ? mod.LayersPanel : undefined;
+        if (isPanel(panel)) setPanel(() => panel);
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  return Panel ? <Panel /> : null;
+}
+
 export function Shell({ error }: { error: string | null }) {
   const pageName = useDoc((s) => s.page?.name ?? '');
   const [saveErr, setSaveErr] = useState(saveError);
@@ -61,7 +83,7 @@ export function Shell({ error }: { error: string | null }) {
     <div class="shell">
       <TopBar pageName={pageName} />
       <aside class="layers" aria-label="Layers">
-        <LayersPanel />
+        <LayersSlot />
       </aside>
       <main class="canvas" aria-label="Canvas">
         {error ? (

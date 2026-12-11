@@ -10,6 +10,19 @@ const fresh = () => structuredClone(fixturePage);
 const ids = (n: { children: { id: string }[] }) => n.children.map((c) => c.id);
 
 describe('store', () => {
+  it('records publish state without clearing undo', () => {
+    const s = createStore();
+    s.load(fresh());
+    s.apply([{ op: 'set', id: 'hero-title', prop: 'text', value: 'Hi' }]);
+    s.setPublished(s.getState().page!.id, 5);
+    expect(s.getState().page?.publishedAt).toBe(5);
+    expect(s.canUndo()).toBe(true);
+    s.setPublished('other', null);
+    expect(s.getState().page?.publishedAt).toBe(5);
+    s.undo();
+    expect(s.getState().page?.publishedAt).toBe(5);
+  });
+
   it('loads a fixture page', () => {
     const s = createStore();
     s.load(fresh());

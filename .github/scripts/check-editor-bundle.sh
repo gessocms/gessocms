@@ -6,7 +6,9 @@
 # editor/dist/index.html, plus the chunks those files import statically.
 # The on-demand entries (ON_DEMAND below: assets/signin.js, loaded by main.tsx
 # only when nobody is signed in; assets/media.js, loaded by the Media button on
-# first click; assets/versions.js, loaded by the Versions button on first click;
+# first click; assets/pages.js, loaded for Publish and New page;
+# assets/layers.js, loaded with the shell; assets/versions.js, loaded by the
+# Versions button on first click;
 # assets/ai.js, loaded by the AI tab; assets/content.js, loaded by the Content
 # tab; assets/design.js, loaded by the Design tab; assets/frame.js, loaded by
 # the canvas iframe) each
@@ -41,7 +43,9 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/content.js"]="${CONTENT_BUDGET_BYTES:-12288}"
   ["${DIST}/assets/design.js"]="${DESIGN_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/frame.js"]="${FRAME_BUDGET_BYTES:-4096}"
+  ["${DIST}/assets/layers.js"]="${LAYERS_BUDGET_BYTES:-8192}"
   ["${DIST}/assets/media.js"]="${MEDIA_BUDGET_BYTES:-6144}"
+  ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/versions.js"]="${VERSIONS_BUDGET_BYTES:-6144}"
 )

@@ -6,6 +6,7 @@
 
 mod apply;
 mod collections;
+mod create_page;
 mod css;
 mod editor_pages;
 mod handlers;
@@ -13,6 +14,8 @@ mod html;
 mod report;
 mod zip;
 
+#[cfg(test)]
+mod create_page_tests;
 #[cfg(test)]
 mod tests;
 

@@ -1,0 +1,330 @@
+//! `POST /api/editor/pages` through the real router.
+
+use crate::config::test_config;
+use crate::http::AppState;
+use axum::body::Body;
+use axum::http::{header, Method, Request, StatusCode};
+use axum::Router;
+use gesso_core::content::{new_id, Site};
+use serde_json::{json, Map, Value};
+use tower::ServiceExt;
+
+const CSRF: &str = "abababababababababababababababababababababababababababababababab";
+
+struct Env {
+    app: Router,
+    pool: sqlx::SqlitePool,
+    owner: String,
+    editor: String,
+    viewer: String,
+}
+
+async fn env() -> Env {
+    let pool = crate::http::test_pool().await;
+    let owner = crate::auth::test_session(&pool, "olive", "owner").await;
+    let editor = crate::auth::test_session(&pool, "ed", "editor").await;
+    let viewer = crate::auth::test_session(&pool, "vi", "viewer").await;
+    let app = crate::http::app(&test_config(), pool.clone());
+    Env {
+        app,
+        pool,
+        owner,
+        editor,
+        viewer,
+    }
+}
+
+struct Reply {
+    status: StatusCode,
+    body: Value,
+}
+
+async fn send(app: &Router, req: Request<Body>) -> Reply {
+    let res = app.clone().oneshot(req).await.unwrap();
+    let status = res.status();
+    let bytes = axum::body::to_bytes(res.into_body(), 64 * 1024)
+        .await
+        .unwrap();
+    let body = if bytes.is_empty() {
+        Value::Null
+    } else {
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null)
+    };
+    Reply { status, body }
+}
+
+fn post(cookie: Option<&str>, csrf: bool, body: Value) -> Request<Body> {
+    let mut cookies = Vec::new();
+    if let Some(c) = cookie {
+        cookies.push(c.to_owned());
+    }
+    if csrf {
+        cookies.push(format!("gesso_csrf={CSRF}"));
+    }
+    let mut req = Request::builder()
+        .method(Method::POST)
+        .uri("/api/editor/pages")
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::COOKIE, cookies.join("; "));
+    if csrf {
+        req = req.header("x-csrf-token", CSRF);
+    }
+    req.body(Body::from(body.to_string())).unwrap()
+}
+
+async fn counts(pool: &sqlx::SqlitePool) -> (i64, i64) {
+    let sites: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sites")
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    let pages: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM pages")
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    (sites, pages)
+}
+
+fn page(title: &str, slug: &str) -> Value {
+    json!({ "title": title, "slug": slug })
+}
+
+#[tokio::test]
+async fn fresh_database_creates_a_default_site_and_page() {
+    let env = env().await;
+    assert_eq!(counts(&env.pool).await, (0, 0));
+    let res = send(
+        &env.app,
+        post(Some(&env.owner), true, page("About", "about")),
+    )
+    .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{:?}", res.body);
+    assert_eq!(res.body["name"], "About");
+    assert!(res.body["publishedAt"].is_null());
+    assert_eq!(res.body["root"]["kind"], "page");
+    assert_eq!(res.body["root"]["children"][0]["kind"], "section");
+    let heading = &res.body["root"]["children"][0]["children"][0];
+    assert_eq!(heading["kind"], "heading");
+    assert_eq!(heading["props"]["text"], "About");
+    assert_eq!(heading["props"]["level"], 1);
+
+    let sites = gesso_db::sites::list(&env.pool).await.unwrap();
+    assert_eq!(sites.len(), 1);
+    assert_eq!(sites[0].name, "Site");
+    assert_eq!(sites[0].domain, "localhost");
+    assert_eq!(res.body["siteId"], sites[0].id);
+
+    let id = res.body["id"].as_str().unwrap();
+    let stored = gesso_db::pages::get(&env.pool, id).await.unwrap().unwrap();
+    assert_eq!(stored.slug, "about");
+    assert_eq!(stored.site_id, sites[0].id);
+
+    let audits = gesso_db::audit::recent(&env.pool, 10).await.unwrap();
+    let created = audits.iter().find(|e| e.event == "page.create").unwrap();
+    assert_eq!(created.subject.as_deref(), Some(id));
+    assert!(created.actor.is_some());
+
+    let got = send(
+        &env.app,
+        Request::get(format!("/api/editor/pages/{id}"))
+            .header(header::COOKIE, env.owner.as_str())
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(got.status, StatusCode::OK, "{:?}", got.body);
+    assert!(got.body["publishedAt"].is_null());
+
+    let published = send(
+        &env.app,
+        Request::builder()
+            .method(Method::POST)
+            .uri(format!("/api/editor/pages/{id}/publish"))
+            .header(header::COOKIE, format!("{}; gesso_csrf={CSRF}", env.owner))
+            .header("x-csrf-token", CSRF)
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(published.status, StatusCode::OK, "{:?}", published.body);
+    assert!(published.body["publishedAt"].is_number());
+
+    let again = send(
+        &env.app,
+        Request::get(format!("/api/editor/pages/{id}"))
+            .header(header::COOKIE, env.owner.as_str())
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(again.body["publishedAt"], published.body["publishedAt"]);
+}
+
+#[tokio::test]
+async fn editor_can_create_and_viewer_cannot() {
+    let env = env().await;
+    let site = gesso_db::sites::create(
+        &env.pool,
+        Site {
+            id: new_id(),
+            name: "Acme".into(),
+            domain: "acme.test".into(),
+            settings: Map::new(),
+            created_at: 0,
+        },
+    )
+    .await
+    .unwrap();
+
+    let denied = send(
+        &env.app,
+        post(Some(&env.viewer), true, page("Nope", "nope")),
+    )
+    .await;
+    assert_eq!(denied.status, StatusCode::FORBIDDEN);
+    assert_eq!(counts(&env.pool).await, (1, 0));
+
+    let res = send(
+        &env.app,
+        post(
+            Some(&env.editor),
+            true,
+            json!({ "title": "Hello", "slug": "hello", "site_id": site.id }),
+        ),
+    )
+    .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{:?}", res.body);
+    assert_eq!(res.body["siteId"], site.id);
+    assert_eq!(counts(&env.pool).await, (1, 1));
+
+    let home = send(&env.app, post(Some(&env.owner), true, page("Home", ""))).await;
+    assert_eq!(home.status, StatusCode::CREATED, "{:?}", home.body);
+    let home_id = home.body["id"].as_str().unwrap();
+    assert_eq!(
+        gesso_db::pages::get(&env.pool, home_id)
+            .await
+            .unwrap()
+            .unwrap()
+            .slug,
+        ""
+    );
+}
+
+#[tokio::test]
+async fn missing_csrf_is_403_and_missing_session_is_401() {
+    let env = env().await;
+    let no_csrf = send(
+        &env.app,
+        post(Some(&env.owner), false, page("About", "about")),
+    )
+    .await;
+    assert_eq!(no_csrf.status, StatusCode::FORBIDDEN);
+    let no_session = send(&env.app, post(None, true, page("About", "about"))).await;
+    assert_eq!(no_session.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(counts(&env.pool).await, (0, 0));
+}
+
+#[tokio::test]
+async fn invalid_slug_or_title_is_422_and_writes_nothing() {
+    let env = env().await;
+    for slug in [
+        "../x",
+        "foo/bar",
+        "foo\\bar",
+        "..",
+        "%2e%2e",
+        "-bad",
+        "Bad",
+        "has space",
+    ] {
+        let res = send(&env.app, post(Some(&env.owner), true, page("About", slug))).await;
+        assert_eq!(
+            res.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{slug} {:?}",
+            res.body
+        );
+        assert_eq!(res.body["field"], "slug");
+    }
+    let empty = send(&env.app, post(Some(&env.owner), true, page("   ", "about"))).await;
+    assert_eq!(empty.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(empty.body["field"], "title");
+    let long = send(
+        &env.app,
+        post(Some(&env.owner), true, page(&"a".repeat(121), "about")),
+    )
+    .await;
+    assert_eq!(long.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(long.body["field"], "title");
+    let extra = send(
+        &env.app,
+        post(
+            Some(&env.owner),
+            true,
+            json!({ "title": "About", "slug": "about", "tree": {} }),
+        ),
+    )
+    .await;
+    assert_eq!(extra.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let bad_site = send(
+        &env.app,
+        post(
+            Some(&env.owner),
+            true,
+            json!({ "title": "About", "slug": "about", "site_id": "../x" }),
+        ),
+    )
+    .await;
+    assert_eq!(bad_site.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(bad_site.body["field"], "site_id");
+    let missing = send(
+        &env.app,
+        post(
+            Some(&env.owner),
+            true,
+            json!({ "title": "About", "slug": "about", "site_id": new_id() }),
+        ),
+    )
+    .await;
+    assert_eq!(missing.status, StatusCode::NOT_FOUND);
+    assert_eq!(counts(&env.pool).await, (0, 0));
+}
+
+#[tokio::test]
+async fn duplicate_slug_is_409() {
+    let env = env().await;
+    let first = send(
+        &env.app,
+        post(Some(&env.owner), true, page("About", "about")),
+    )
+    .await;
+    assert_eq!(first.status, StatusCode::CREATED, "{:?}", first.body);
+    let second = send(
+        &env.app,
+        post(Some(&env.editor), true, page("Again", "about")),
+    )
+    .await;
+    assert_eq!(second.status, StatusCode::CONFLICT, "{:?}", second.body);
+    assert_eq!(counts(&env.pool).await, (1, 1));
+    let home = send(&env.app, post(Some(&env.owner), true, page("Home", "  "))).await;
+    assert_eq!(home.status, StatusCode::CREATED, "{:?}", home.body);
+    let home_again = send(&env.app, post(Some(&env.owner), true, page("Other", ""))).await;
+    assert_eq!(home_again.status, StatusCode::CONFLICT);
+}
+
+#[tokio::test]
+async fn create_is_rate_limited() {
+    let mut cfg = test_config();
+    cfg.rate_limit_burst = 2;
+    cfg.rate_limit_refill_per_sec = 0;
+    let pool = crate::http::test_pool().await;
+    let owner = crate::auth::test_session(&pool, "olive", "owner").await;
+    let state = AppState::new(&cfg, pool.clone());
+    let app = crate::http::app_for_test(state);
+    let a = send(&app, post(Some(&owner), true, page("A", "a"))).await;
+    let b = send(&app, post(Some(&owner), true, page("B", "b"))).await;
+    let c = send(&app, post(Some(&owner), true, page("C", "c"))).await;
+    assert_eq!(a.status, StatusCode::CREATED, "{:?}", a.body);
+    assert_eq!(b.status, StatusCode::CREATED, "{:?}", b.body);
+    assert_eq!(c.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(c.body["error"], "rate_limited");
+}
