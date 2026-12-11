@@ -14,6 +14,7 @@
 
 use async_graphql::parser::types::{
     DocumentOperations, ExecutableDocument, OperationType, Selection, SelectionSet,
+    VariableDefinition,
 };
 use async_graphql::parser::{parse_query, Positioned};
 use serde_json::Value;
@@ -47,9 +48,19 @@ fn is_list_root(name: &str) -> bool {
     !name.starts_with("__")
 }
 
+enum DefaultArg {
+    /// No default (or a null default): the argument is absent.
+    None,
+    /// The default, as GraphQL text.
+    Value(String),
+    /// The variable is not declared by the operation.
+    Unknown,
+}
+
 struct Walk<'a> {
     doc: &'a ExecutableDocument,
     vars: &'a Value,
+    var_defs: &'a [Positioned<VariableDefinition>],
     introspection: bool,
     selections: usize,
     aliases: usize,
@@ -78,6 +89,7 @@ pub fn check(query: &str, vars: &Value, introspection: bool) -> Result<(), Strin
     let mut w = Walk {
         doc: &doc,
         vars,
+        var_defs: &op.node.variable_definitions,
         introspection,
         selections: 0,
         aliases: 0,
@@ -177,9 +189,17 @@ impl<'a> Walk<'a> {
             let text = v.node.to_string();
             let value = match text.strip_prefix('$') {
                 Some(var) => match self.vars.get(var) {
-                    None | Some(Value::Null) => return false,
+                    // An explicit null wins over any default.
+                    Some(Value::Null) => return false,
                     Some(Value::String(s)) => s.clone(),
                     Some(_) => return n.node.as_str() == "filter",
+                    // Not passed: the operation's default applies, if any.
+                    None => match self.default_for(var) {
+                        DefaultArg::None => return false,
+                        DefaultArg::Value(v) => v,
+                        // Unknown variable: assume the worst.
+                        DefaultArg::Unknown => return true,
+                    },
                 },
                 None => text,
             };
@@ -189,6 +209,22 @@ impl<'a> Walk<'a> {
                 _ => false,
             }
         })
+    }
+
+    /// What a variable not passed in `variables` resolves to.
+    fn default_for(&self, var: &str) -> DefaultArg {
+        let Some(def) = self
+            .var_defs
+            .iter()
+            .find(|d| d.node.name.node.as_str() == var)
+        else {
+            return DefaultArg::Unknown;
+        };
+        match &def.node.default_value {
+            None => DefaultArg::None,
+            Some(v) if v.node.to_string() == "null" => DefaultArg::None,
+            Some(v) => DefaultArg::Value(v.node.to_string()),
+        }
     }
 
     fn count_directives(&mut self, n: usize) -> Result<(), String> {
@@ -306,6 +342,61 @@ mod tests {
         assert!(check(&q, &json!({ "s": "UPDATED_ASC" }), false).is_err());
         check(&q, &json!({ "s": "SLUG_ASC" }), false).unwrap();
         check(&q, &json!({}), false).unwrap();
+    }
+
+    #[test]
+    fn variable_defaults_cannot_hide_a_scan() {
+        let lists = |args: &str, n: usize| -> String {
+            (0..n)
+                .map(|i| format!("p{i}: posts(first: 1{args}) {{ hasNextPage }} "))
+                .collect()
+        };
+        let n = MAX_SCANS + 1;
+
+        // The review's probe: a default filter, no `variables` passed.
+        let f = format!(
+            "query($f: PostsFilter = {{ body: {{ contains: \"zzzz\" }} }}) {{ {} }}",
+            lists(", filter: $f", 29)
+        );
+        assert!(check(&f, &json!({}), false)
+            .unwrap_err()
+            .contains("filtered or sorted"));
+        assert!(check(&f, &Value::Null, false).is_err());
+        check(
+            &format!(
+                "query($f: PostsFilter = {{ body: {{ contains: \"zzzz\" }} }}) {{ {} }}",
+                lists(", filter: $f", MAX_SCANS)
+            ),
+            &json!({}),
+            false,
+        )
+        .unwrap();
+        // Passing the variable as null overrides the default: no filter.
+        check(&f, &json!({ "f": null }), false).unwrap();
+        // Passing a real filter is still charged.
+        assert!(check(&f, &json!({ "f": { "rank": { "gt": 1 } } }), false).is_err());
+
+        // Same for a default non-slug sort.
+        let srt = format!(
+            "query($s: ItemSort = UPDATED_DESC) {{ {} }}",
+            lists(", sort: $s", n)
+        );
+        assert!(check(&srt, &json!({}), false)
+            .unwrap_err()
+            .contains("filtered or sorted"));
+        check(&srt, &json!({ "s": null }), false).unwrap();
+        // A default slug sort uses the slug index: not a scan.
+        let slug = format!(
+            "query($s: ItemSort = SLUG_DESC) {{ {} }}",
+            lists(", sort: $s", MAX_SCANS + 5)
+        );
+        check(&slug, &json!({}), false).unwrap();
+        // A null default is no filter.
+        let nul = format!(
+            "query($f: PostsFilter = null) {{ {} }}",
+            lists(", filter: $f", MAX_SCANS + 5)
+        );
+        check(&nul, &json!({}), false).unwrap();
     }
 
     #[test]
