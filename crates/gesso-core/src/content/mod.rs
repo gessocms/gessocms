@@ -11,8 +11,8 @@ mod version;
 
 pub use collection::{Collection, Field, FieldType};
 pub use id::{
-    new_id, validate_domain, validate_field_key, validate_id, validate_slug, MAX_DOMAIN_LEN,
-    MAX_NAME_LEN, MAX_SLUG_LEN,
+    new_id, validate_domain, validate_field_key, validate_id, validate_media_id, validate_slug,
+    MAX_DOMAIN_LEN, MAX_NAME_LEN, MAX_SLUG_LEN,
 };
 pub use item::{validate_item_data, Item, ItemStatus};
 pub use page::{Binding, Node, Page, PageSummary, MAX_TREE_DEPTH, MAX_TREE_NODES};

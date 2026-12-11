@@ -1,0 +1,98 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        SELECT c.id AS \"cid!\", c.slug AS \"cslug!\", c.name AS \"cname!\",\n               f.key AS \"key?\", f.name AS \"fname?\", f.type AS \"ftype?\", f.required AS \"required?\"\n        FROM collections c\n        LEFT JOIN fields f ON f.collection_id = c.id\n        WHERE c.site_id = ?\n        ORDER BY c.slug ASC, c.id ASC, f.position ASC, f.id ASC\n        ",
+  "describe": {
+    "columns": [
+      {
+        "name": "cid!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "collections",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "cslug!",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "collections",
+            "name": "slug"
+          }
+        }
+      },
+      {
+        "name": "cname!",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "collections",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "key?",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "fields",
+            "name": "key"
+          }
+        }
+      },
+      {
+        "name": "fname?",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "fields",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "ftype?",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "fields",
+            "name": "type"
+          }
+        }
+      },
+      {
+        "name": "required?",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "fields",
+            "name": "required"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "970ef3f6db21a7081e522afa1afde06df12bd2e26395795441c91b0f04576a3e"
+}

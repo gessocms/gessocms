@@ -12,6 +12,7 @@ pub mod collections;
 pub mod items;
 pub mod media;
 pub mod pages;
+pub mod published;
 pub mod sessions;
 pub mod sites;
 pub mod users;

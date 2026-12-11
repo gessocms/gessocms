@@ -54,6 +54,16 @@ pub fn validate_id(id: &str) -> Result<(), ValidationError> {
     }
 }
 
+/// Media library id: the SHA-256 of the uploaded bytes, 64 lowercase hex
+/// characters (the `media.id` column; same rule as the media file names).
+pub fn validate_media_id(id: &str) -> Result<(), ValidationError> {
+    if id.len() == 64 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
+        Ok(())
+    } else {
+        Err(ValidationError::InvalidId(id.into()))
+    }
+}
+
 fn is_crockford(b: u8) -> bool {
     matches!(
         b,

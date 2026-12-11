@@ -1,0 +1,400 @@
+//! REST integration tests through the full app router.
+
+use super::fixture::{self, SECRET};
+use crate::config::test_config;
+use axum::body::Body;
+use axum::http::{header, Method, Request, StatusCode};
+use gesso_core::content::ItemStatus;
+use serde_json::Value;
+use sqlx::SqlitePool;
+use tower::ServiceExt;
+
+pub(crate) struct Reply {
+    pub status: StatusCode,
+    pub headers: axum::http::HeaderMap,
+    pub body: Value,
+    pub text: String,
+}
+
+pub(crate) async fn send(app: &axum::Router, req: Request<Body>) -> Reply {
+    let res = app.clone().oneshot(req).await.unwrap();
+    let status = res.status();
+    let headers = res.headers().clone();
+    let bytes = axum::body::to_bytes(res.into_body(), 1 << 20)
+        .await
+        .unwrap();
+    let text = String::from_utf8_lossy(&bytes).into_owned();
+    let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    Reply {
+        status,
+        headers,
+        body,
+        text,
+    }
+}
+
+pub(crate) async fn get(app: &axum::Router, uri: &str) -> Reply {
+    send(app, Request::get(uri).body(Body::empty()).unwrap()).await
+}
+
+async fn env() -> (axum::Router, SqlitePool, fixture::Fixture) {
+    let pool = crate::http::test_pool().await;
+    let f = fixture::seed(&pool).await;
+    (crate::http::app(&test_config(), pool.clone()), pool, f)
+}
+
+fn slugs(r: &Reply) -> Vec<String> {
+    r.body["data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["slug"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[tokio::test]
+async fn items_are_published_only() {
+    let (app, _, _) = env().await;
+    let r = get(&app, "/api/v1/collections/posts/items").await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(slugs(&r), ["alpha", "beta", "gamma"]);
+    assert!(!r.text.contains(SECRET));
+    let item = &r.body["data"][0];
+    assert_eq!(item["data"]["title"], "Alpha");
+    // Only public fields.
+    let keys: Vec<_> = item.as_object().unwrap().keys().cloned().collect();
+    assert_eq!(keys, ["data", "id", "slug", "updatedAt"]);
+    assert_eq!(
+        get(&app, "/api/v1/collections/posts/items/zz-draft")
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    let one = get(&app, "/api/v1/collections/posts/items/beta").await;
+    assert_eq!(one.body["data"]["data"]["rank"], 2);
+}
+
+#[tokio::test]
+async fn filters_and_cursors_never_reach_drafts() {
+    let (app, _, _) = env().await;
+    // The draft has rank 2 and a title containing SECRET.
+    for q in [
+        "filter[rank]=2",
+        "filter[title][contains]=secret",
+        "filter[rank][gte]=0&sort=-slug",
+        "sort=-updatedAt",
+    ] {
+        let r = get(&app, &format!("/api/v1/collections/posts/items?{q}")).await;
+        assert_eq!(r.status, StatusCode::OK, "{q}");
+        assert!(!r.text.contains(SECRET), "{q}");
+    }
+    let r = get(&app, "/api/v1/collections/posts/items?filter[rank]=2").await;
+    assert_eq!(slugs(&r), ["beta"]);
+
+    // Walk every page with limit=1: three items, then the end.
+    let mut seen = Vec::new();
+    let mut uri = "/api/v1/collections/posts/items?limit=1".to_owned();
+    loop {
+        let r = get(&app, &uri).await;
+        assert_eq!(r.status, StatusCode::OK);
+        seen.extend(slugs(&r));
+        match r.body["page"]["nextCursor"].as_str() {
+            Some(c) => uri = format!("/api/v1/collections/posts/items?limit=1&cursor={c}"),
+            None => break,
+        }
+    }
+    assert_eq!(seen, ["alpha", "beta", "gamma"]);
+
+    // A forged cursor pointing just before the draft still shows nothing secret.
+    let forged =
+        base64::Engine::encode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, "s:0:zz");
+    let r = get(
+        &app,
+        &format!("/api/v1/collections/posts/items?cursor={forged}"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert!(slugs(&r).is_empty());
+}
+
+#[tokio::test]
+async fn bad_parameters_are_400_json() {
+    let (app, _, _) = env().await;
+    for q in [
+        "limit=101",
+        "limit=0",
+        "limit=-1",
+        "limit=abc",
+        "filter[status]=draft",
+        "filter[title][like]=x",
+        "filter[rank]=1;DROP",
+        "filter[title)]=x",
+        "status=draft",
+        "sort=status",
+        "cursor=not-a-cursor",
+        "limit=1&limit=2",
+    ] {
+        let r = get(&app, &format!("/api/v1/collections/posts/items?{q}")).await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST, "{q}");
+        assert_eq!(r.body["error"], "bad_request", "{q}");
+    }
+    let long = format!(
+        "/api/v1/collections/posts/items?filter[title]={}",
+        "a".repeat(3000)
+    );
+    assert_eq!(get(&app, &long).await.status, StatusCode::BAD_REQUEST);
+    for p in [
+        "/api/v1/collections/nope/items",
+        "/api/v1/collections/..%2fx/items",
+        "/api/v1/pages/unreleased",
+        "/api/v1/pages/NOPE",
+        "/api/v1/whatever",
+    ] {
+        assert_eq!(get(&app, p).await.status, StatusCode::NOT_FOUND, "{p}");
+    }
+}
+
+#[tokio::test]
+async fn pages_serve_the_published_snapshot() {
+    let (app, _, _) = env().await;
+    let r = get(&app, "/api/v1/pages/about").await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.body["data"]["title"], "About");
+    assert!(!r.text.contains(SECRET));
+    let home = get(&app, "/api/v1/pages/index").await;
+    assert_eq!(home.body["data"]["slug"], "");
+    let list = get(&app, "/api/v1/pages?limit=1").await;
+    assert_eq!(slugs(&list), [""]);
+    let next = list.body["page"]["nextCursor"].as_str().unwrap();
+    let rest = get(&app, &format!("/api/v1/pages?limit=1&cursor={next}")).await;
+    assert_eq!(slugs(&rest), ["about"]);
+    assert!(rest.body["page"]["nextCursor"].is_null());
+    assert!(!rest.text.contains(SECRET));
+}
+
+#[tokio::test]
+async fn read_only_with_cors_and_cache_headers() {
+    let (app, _, _) = env().await;
+    for m in [Method::POST, Method::PUT, Method::PATCH, Method::DELETE] {
+        let r = send(
+            &app,
+            Request::builder()
+                .method(m.clone())
+                .uri("/api/v1/collections/posts/items")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        // CSRF answers first for cross-site writes; either way nothing is written.
+        assert!(
+            r.status == StatusCode::METHOD_NOT_ALLOWED || r.status == StatusCode::FORBIDDEN,
+            "{m}: {}",
+            r.status
+        );
+    }
+    let pre = send(
+        &app,
+        Request::builder()
+            .method(Method::OPTIONS)
+            .uri("/api/v1/pages")
+            .header(header::ORIGIN, "https://example.org")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(pre.status, StatusCode::NO_CONTENT);
+    assert_eq!(pre.headers["access-control-allow-origin"], "*");
+    assert_eq!(
+        pre.headers["access-control-allow-methods"],
+        "GET, HEAD, OPTIONS"
+    );
+    assert!(pre
+        .headers
+        .get("access-control-allow-credentials")
+        .is_none());
+
+    let r = get(&app, "/api/v1/pages/about").await;
+    assert_eq!(r.headers["access-control-allow-origin"], "*");
+    assert_eq!(r.headers[header::CACHE_CONTROL], "public, max-age=60");
+    assert_eq!(r.headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+    assert!(r.headers.get(header::SET_COOKIE).is_none());
+    let etag = r.headers[header::ETAG].to_str().unwrap().to_owned();
+    let again = send(
+        &app,
+        Request::get("/api/v1/pages/about")
+            .header(header::IF_NONE_MATCH, &etag)
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(again.status, StatusCode::NOT_MODIFIED);
+    assert!(again.text.is_empty());
+    // Errors are not cached.
+    let miss = get(&app, "/api/v1/pages/nope").await;
+    assert_eq!(miss.headers[header::CACHE_CONTROL], "no-store");
+}
+
+#[tokio::test]
+async fn public_reads_cannot_take_every_db_connection() {
+    let pool = crate::http::test_pool().await;
+    fixture::seed(&pool).await;
+    let mut cfg = test_config();
+    cfg.public_api.public_concurrency = 1;
+    let mut state = crate::http::AppState::new(&cfg, pool);
+    state.public.slot_wait = std::time::Duration::from_millis(50);
+    let app = crate::http::app_for_test(state.clone());
+
+    // Every public slot is busy (a slow query, say).
+    let held = state.public.slots.clone().acquire_owned().await.unwrap();
+    let r = get(&app, "/api/v1/pages").await;
+    assert_eq!(r.status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(r.body["error"], "busy");
+    assert_eq!(r.headers[header::RETRY_AFTER], "1");
+    assert_eq!(r.headers["access-control-allow-origin"], "*");
+    let g = send(
+        &app,
+        Request::post("/graphql")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(r#"{"query":"{ pages { items { slug } } }"}"#))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(g.status, StatusCode::SERVICE_UNAVAILABLE);
+    // The editor side is not queued behind public traffic.
+    assert_eq!(get(&app, "/healthz").await.status, StatusCode::OK);
+    assert_eq!(get(&app, "/editor/").await.status, StatusCode::OK);
+
+    drop(held);
+    assert_eq!(get(&app, "/api/v1/pages").await.status, StatusCode::OK);
+    // Slots are returned after each request.
+    for _ in 0..5 {
+        assert_eq!(get(&app, "/api/v1/pages").await.status, StatusCode::OK);
+    }
+    assert_eq!(state.public.slots.available_permits(), 1);
+}
+
+#[tokio::test]
+async fn slots_are_returned_under_concurrent_load() {
+    let pool = crate::http::test_pool().await;
+    fixture::seed(&pool).await;
+    let mut cfg = test_config();
+    cfg.public_api.public_concurrency = 2;
+    cfg.public_api.public_rate_limit_burst = 1000;
+    let state = crate::http::AppState::new(&cfg, pool);
+    let app = crate::http::app_for_test(state.clone());
+    let calls = (0..24).map(|i| {
+        let app = app.clone();
+        async move {
+            let uri = if i % 2 == 0 {
+                "/api/v1/collections/posts/items?filter[title][contains]=a".to_owned()
+            } else {
+                "/graphql?query=%7Bposts%7Bitems%7Bslug%7D%7D%7D".to_owned()
+            };
+            get(&app, &uri).await.status
+        }
+    });
+    let statuses = futures_join_all(calls).await;
+    for s in statuses {
+        assert!(
+            s == StatusCode::OK || s == StatusCode::SERVICE_UNAVAILABLE,
+            "{s}"
+        );
+    }
+    assert_eq!(state.public.slots.available_permits(), 2);
+}
+
+/// Run futures on separate tasks (truly concurrent) and collect results.
+async fn futures_join_all<F>(fs: impl IntoIterator<Item = F>) -> Vec<F::Output>
+where
+    F: std::future::Future + Send + 'static,
+    F::Output: Send + 'static,
+{
+    let handles: Vec<_> = fs.into_iter().map(tokio::spawn).collect();
+    let mut out = Vec::new();
+    for h in handles {
+        out.push(h.await.unwrap());
+    }
+    out
+}
+
+#[tokio::test]
+async fn public_api_has_its_own_rate_limit() {
+    let pool = crate::http::test_pool().await;
+    fixture::seed(&pool).await;
+    let mut cfg = test_config();
+    cfg.public_api.public_rate_limit_burst = 2;
+    cfg.public_api.public_rate_limit_refill_per_sec = 0;
+    cfg.rate_limit_burst = 1;
+    cfg.rate_limit_refill_per_sec = 0;
+    let app = crate::http::app(&cfg, pool);
+    assert_eq!(get(&app, "/api/v1/pages").await.status, StatusCode::OK);
+    assert_eq!(get(&app, "/api/v1/pages").await.status, StatusCode::OK);
+    let r = get(&app, "/api/v1/pages").await;
+    assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(r.headers[header::RETRY_AFTER], "1");
+    assert_eq!(r.headers["access-control-allow-origin"], "*");
+    // Unknown public paths and GraphQL share the public bucket.
+    assert_eq!(
+        get(&app, "/api/v1/nope").await.status,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    assert_eq!(
+        get(&app, "/graphql?query={pages{items{slug}}}")
+            .await
+            .status,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    // The editor bucket was not spent by public calls.
+    assert_eq!(get(&app, "/editor/").await.status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn sites_are_isolated() {
+    let pool = crate::http::test_pool().await;
+    fixture::seed(&pool).await;
+    let other = fixture::site(&pool, "other.test").await;
+    let posts = fixture::collection(&pool, &other, "posts").await;
+    fixture::item(
+        &pool,
+        &posts,
+        "only-other",
+        "Other",
+        1,
+        ItemStatus::Published,
+    )
+    .await;
+    let app = crate::http::app(&test_config(), pool);
+    let with_host = |host: &str| {
+        Request::get("/api/v1/collections/posts/items")
+            .header(header::HOST, host)
+            .body(Body::empty())
+            .unwrap()
+    };
+    let a = send(&app, with_host("acme.test")).await;
+    assert_eq!(slugs(&a), ["alpha", "beta", "gamma"]);
+    let b = send(&app, with_host("other.test:443")).await;
+    assert_eq!(slugs(&b), ["only-other"]);
+    // Two sites and an unknown host: nothing.
+    let c = send(&app, with_host("evil.test")).await;
+    assert_eq!(c.status, StatusCode::NOT_FOUND);
+    // Pages of one site are not visible from the other.
+    let r = send(
+        &app,
+        Request::get("/api/v1/pages/about")
+            .header(header::HOST, "other.test")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn schema_endpoint_lists_fields_not_content() {
+    let (app, _, _) = env().await;
+    let r = get(&app, "/api/v1/collections").await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.body["data"][0]["slug"], "posts");
+    assert_eq!(r.body["data"][0]["fields"][1]["key"], "rank");
+    assert!(!r.text.contains(SECRET) && !r.text.contains("count"));
+}

@@ -22,5 +22,5 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .unwrap_or_else(|_| config.log_level.clone().into()),
         )
         .init();
-    gesso_server::serve(config).await
+    gesso_server::run(config).await
 }

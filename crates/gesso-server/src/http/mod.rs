@@ -39,6 +39,7 @@ pub struct AppState {
     pub trusted_proxy: Option<std::net::IpAddr>,
     pub auth: Arc<crate::auth::Auth>,
     pub media: Arc<crate::media::Media>,
+    pub public: crate::api_rest::PublicState,
     /// At most one zip import at a time so unzip/parse cannot pile up.
     pub import_slots: Arc<Semaphore>,
     /// Encrypts stored AI API keys. Absent until `GESSO_SECRET` is set.
@@ -51,7 +52,6 @@ pub struct AppState {
 impl AppState {
     pub fn new(config: &Config, pool: sqlx::SqlitePool) -> Self {
         Self {
-            pool,
             limiter: Arc::new(RateLimiter::new(
                 config.rate_limit_burst,
                 config.rate_limit_refill_per_sec,
@@ -59,6 +59,8 @@ impl AppState {
             trusted_proxy: config.trusted_proxy,
             auth: Arc::new(crate::auth::Auth::new(config)),
             media: Arc::new(crate::media::Media::new(config)),
+            public: crate::api_rest::PublicState::new(config, pool.clone()),
+            pool,
             import_slots: Arc::new(Semaphore::new(1)),
             secret: config.secret.clone(),
             ai_test: config
@@ -103,6 +105,7 @@ fn app_with_state(state: AppState) -> Router {
         .route("/healthz", get(healthz))
         .merge(crate::editor_assets::router())
         .merge(crate::media::public_router())
+        .merge(crate::api_rest::router(state.public.clone()))
         .nest("/api/auth", crate::auth::router(state.clone()))
         // Every route merged into the editor API needs a session; writes need
         // the editor or owner role.
@@ -136,6 +139,7 @@ pub fn editor_api_router(state: &AppState) -> Router<AppState> {
     Router::new()
         .merge(crate::media::editor_router(state))
         .merge(crate::content::router())
+        .merge(crate::publish::editor_routes())
         .merge(crate::templates::router())
         .merge(crate::import::router(state))
         .merge(crate::versions::router())
