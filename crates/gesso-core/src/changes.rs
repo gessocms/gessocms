@@ -235,7 +235,20 @@ pub fn invert(tree: &Node, patch: &[Op]) -> Result<Patch, ChangeError> {
 /// Apply `patch` in place and return its inverse. On error, `tree` is restored.
 /// This is the server path: no extra clone beyond what the ops themselves need.
 pub fn apply_mut(tree: &mut Node, patch: &[Op]) -> Result<Patch, ChangeError> {
-    check_patch(patch)?;
+    apply_mut_with(tree, patch, true)
+}
+
+/// Like [`apply_mut`] for stored inverses (undo). Inverses carry content that
+/// was already on the page, so the user-input size caps (op count, patch
+/// weight, string and value length) are skipped. Structure checks still run.
+pub fn apply_inverse_mut(tree: &mut Node, patch: &[Op]) -> Result<Patch, ChangeError> {
+    apply_mut_with(tree, patch, false)
+}
+
+fn apply_mut_with(tree: &mut Node, patch: &[Op], caps: bool) -> Result<Patch, ChangeError> {
+    if caps {
+        check_patch(patch)?;
+    }
     let mut ids = HashSet::new();
     collect_ids(tree, &mut ids);
     let mut invs = Vec::with_capacity(patch.len());
@@ -247,7 +260,7 @@ pub fn apply_mut(tree: &mut Node, patch: &[Op]) -> Result<Patch, ChangeError> {
                 return Err(e);
             }
         };
-        if let Err(e) = apply_op(tree, op, &mut ids) {
+        if let Err(e) = apply_op(tree, op, &mut ids, caps) {
             rollback(tree, &invs, &mut ids);
             return Err(e);
         }
@@ -261,13 +274,14 @@ pub fn apply_mut(tree: &mut Node, patch: &[Op]) -> Result<Patch, ChangeError> {
 pub fn apply_inverse_is_identity(tree: &Node, patch: &[Op]) -> Result<bool, ChangeError> {
     let mut after = tree.clone();
     let inv = apply_mut(&mut after, patch)?;
-    apply_mut(&mut after, &inv)?;
+    apply_inverse_mut(&mut after, &inv)?;
     Ok(after == *tree)
 }
 
+// Earlier inverses may restore content larger than the caps, so skip them here.
 fn rollback(tree: &mut Node, invs: &[Op], ids: &mut HashSet<String>) {
     for inv in invs.iter().rev() {
-        let _ = apply_op(tree, inv, ids);
+        let _ = apply_op(tree, inv, ids, false);
     }
 }
 
@@ -285,7 +299,13 @@ fn check_patch(patch: &[Op]) -> Result<(), ChangeError> {
     Ok(())
 }
 
-fn apply_op(tree: &mut Node, op: &Op, ids: &mut HashSet<String>) -> Result<(), ChangeError> {
+/// `caps` enables the size caps (string and value length); structure checks always run.
+fn apply_op(
+    tree: &mut Node,
+    op: &Op,
+    ids: &mut HashSet<String>,
+    caps: bool,
+) -> Result<(), ChangeError> {
     match op {
         Op::Insert {
             parent,
@@ -293,7 +313,7 @@ fn apply_op(tree: &mut Node, op: &Op, ids: &mut HashSet<String>) -> Result<(), C
             node,
         } => {
             check_id(parent)?;
-            check_new_subtree(ids, node)?;
+            check_new_subtree(ids, node, caps)?;
             let depth = depth_of(tree, parent).ok_or(ChangeError::ParentNotFound)?;
             if depth + 1 + subtree_height(node) > MAX_DEPTH {
                 return Err(ChangeError::TreeTooDeep);
@@ -356,7 +376,7 @@ fn apply_op(tree: &mut Node, op: &Op, ids: &mut HashSet<String>) -> Result<(), C
         }
         Op::Set { id, prop, value } => {
             check_id(id)?;
-            check_value(value)?;
+            check_value(value, caps)?;
             check_prop_value(prop, value)?;
             let n = find_mut(tree, id).ok_or(ChangeError::NodeNotFound)?;
             check_field_key(&n.kind, prop)?;
@@ -392,7 +412,7 @@ fn apply_op(tree: &mut Node, op: &Op, ids: &mut HashSet<String>) -> Result<(), C
         }
         Op::SetContent { id, content } => {
             check_id(id)?;
-            if let Some(s) = content {
+            if let Some(s) = content.as_ref().filter(|_| caps) {
                 if s.len() > MAX_STRING_LEN {
                     return Err(ChangeError::StringTooLong);
                 }
@@ -609,9 +629,13 @@ fn drop_ids(node: &Node, ids: &mut HashSet<String>) {
     }
 }
 
-fn check_new_subtree(tree_ids: &HashSet<String>, node: &Node) -> Result<(), ChangeError> {
+fn check_new_subtree(
+    tree_ids: &HashSet<String>,
+    node: &Node,
+    caps: bool,
+) -> Result<(), ChangeError> {
     let mut seen = HashSet::new();
-    check_subtree(node, 0, &mut seen)?;
+    check_subtree(node, 0, &mut seen, caps)?;
     for id in &seen {
         if tree_ids.contains(*id) {
             return Err(ChangeError::DuplicateId);
@@ -624,6 +648,7 @@ fn check_subtree<'a>(
     node: &'a Node,
     depth: usize,
     seen: &mut HashSet<&'a str>,
+    caps: bool,
 ) -> Result<(), ChangeError> {
     if depth > MAX_DEPTH {
         return Err(ChangeError::TreeTooDeep);
@@ -639,21 +664,21 @@ fn check_subtree<'a>(
     if node.children.len() > MAX_CHILDREN {
         return Err(ChangeError::TooManyChildren);
     }
-    if let Some(s) = &node.content {
+    if let Some(s) = node.content.as_ref().filter(|_| caps) {
         if s.len() > MAX_STRING_LEN {
             return Err(ChangeError::StringTooLong);
         }
     }
     for (k, v) in &node.props {
         check_field_key(&node.kind, k)?;
-        check_value(v)?;
+        check_value(v, caps)?;
         check_prop_value(k, v)?;
     }
     for (k, v) in &node.style {
         check_style_key(k, v)?;
     }
     for c in &node.children {
-        check_subtree(c, depth + 1, seen)?;
+        check_subtree(c, depth + 1, seen, caps)?;
     }
     Ok(())
 }
@@ -712,11 +737,11 @@ fn valid_token(s: &str, max: usize) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || *c == b'-' || *c == b'_')
 }
 
-fn check_value(v: &Value) -> Result<(), ChangeError> {
-    if value_weight(v) > MAX_VALUE_WEIGHT {
+fn check_value(v: &Value, caps: bool) -> Result<(), ChangeError> {
+    if caps && value_weight(v) > MAX_VALUE_WEIGHT {
         return Err(ChangeError::ValueTooLarge);
     }
-    check_value_depth(v, 0)
+    check_value_depth(v, 0, caps)
 }
 
 /// `http(s)`, `mailto`, `tel`, site-absolute `/…`, or in-page `#…`.
@@ -757,18 +782,20 @@ fn check_prop_value(prop: &str, value: &Value) -> Result<(), ChangeError> {
     }
 }
 
-fn check_value_depth(v: &Value, depth: usize) -> Result<(), ChangeError> {
+fn check_value_depth(v: &Value, depth: usize, caps: bool) -> Result<(), ChangeError> {
     if depth > 4 {
         return Err(ChangeError::ValueTooLarge);
     }
     match v {
-        Value::String(s) if s.len() > MAX_STRING_LEN => Err(ChangeError::StringTooLong),
-        Value::Array(a) => a.iter().try_for_each(|x| check_value_depth(x, depth + 1)),
+        Value::String(s) if caps && s.len() > MAX_STRING_LEN => Err(ChangeError::StringTooLong),
+        Value::Array(a) => a
+            .iter()
+            .try_for_each(|x| check_value_depth(x, depth + 1, caps)),
         Value::Object(o) => o.iter().try_for_each(|(k, x)| {
             if k.len() > MAX_PROP_LEN {
                 Err(ChangeError::InvalidProp)
             } else {
-                check_value_depth(x, depth + 1)
+                check_value_depth(x, depth + 1, caps)
             }
         }),
         _ => Ok(()),
@@ -986,9 +1013,29 @@ pub fn apply_to_page(
     seo: &Map<String, Value>,
     patch: &[Op],
 ) -> Result<(crate::content::Node, Map<String, Value>, Patch), ChangeError> {
+    apply_to_page_with(tree, seo, patch, true)
+}
+
+/// [`apply_to_page`] for a stored inverse: size caps skipped, structure checked.
+pub fn apply_inverse_to_page(
+    tree: &crate::content::Node,
+    seo: &Map<String, Value>,
+    patch: &[Op],
+) -> Result<(crate::content::Node, Map<String, Value>, Patch), ChangeError> {
+    apply_to_page_with(tree, seo, patch, false)
+}
+
+type PageResult = (crate::content::Node, Map<String, Value>, Patch);
+
+fn apply_to_page_with(
+    tree: &crate::content::Node,
+    seo: &Map<String, Value>,
+    patch: &[Op],
+    caps: bool,
+) -> Result<PageResult, ChangeError> {
     let extras = extras_from_seo(seo);
     let mut apply_tree = from_content_tree_ex(tree, &extras);
-    let inverse = apply_mut(&mut apply_tree, patch)?;
+    let inverse = apply_mut_with(&mut apply_tree, patch, caps)?;
     let mut next_extras = BTreeMap::new();
     collect_extras(&apply_tree, &mut next_extras)?;
     let mut next_seo = seo.clone();
@@ -1604,6 +1651,101 @@ mod tests {
             }
             _ => panic!("expected set"),
         }
+    }
+
+    fn big_section() -> Node {
+        let kids = (0..35)
+            .map(|i| text(&format!("big-{i}"), &"x".repeat(2 * 1024)))
+            .collect();
+        n(
+            "root",
+            vec![n("big", kids), text("huge", &"y".repeat(40 * 1024))],
+        )
+    }
+
+    #[test]
+    fn inverse_of_large_delete_skips_size_caps() {
+        let tree = big_section();
+        let mut after = tree.clone();
+        let inv = apply_mut(
+            &mut after,
+            &[
+                Op::Remove { id: "big".into() },
+                Op::Remove { id: "huge".into() },
+            ],
+        )
+        .unwrap();
+        // The inverse is over the user caps, so the normal path refuses it.
+        assert_eq!(
+            apply_mut(&mut after.clone(), &inv),
+            Err(ChangeError::PatchTooLarge)
+        );
+        apply_inverse_mut(&mut after, &inv).unwrap();
+        assert_eq!(after, tree);
+    }
+
+    #[test]
+    fn user_patch_keeps_size_caps() {
+        let mut tree = fixture();
+        let long = "x".repeat(MAX_STRING_LEN + 1);
+        let set = Op::Set {
+            id: "hero-title".into(),
+            prop: "text".into(),
+            value: json!(long),
+        };
+        assert!(apply_mut(&mut tree, std::slice::from_ref(&set)).is_err());
+        let content = Op::SetContent {
+            id: "hero-title".into(),
+            content: Some(long),
+        };
+        assert_eq!(
+            apply_mut(&mut tree, &[content]),
+            Err(ChangeError::StringTooLong)
+        );
+        assert_eq!(tree, fixture());
+    }
+
+    #[test]
+    fn inverse_path_keeps_structure_checks() {
+        let mut tree = fixture();
+        let dup = Op::Insert {
+            parent: "root".into(),
+            index: 0,
+            node: text("hero-title", "dup"),
+        };
+        assert_eq!(
+            apply_inverse_mut(&mut tree, &[dup]),
+            Err(ChangeError::DuplicateId)
+        );
+        let mut bad = text("ok-id", "x");
+        bad.kind = "two words".into();
+        let bad_kind = Op::Insert {
+            parent: "root".into(),
+            index: 0,
+            node: bad,
+        };
+        assert_eq!(
+            apply_inverse_mut(&mut tree, &[bad_kind]),
+            Err(ChangeError::InvalidKind)
+        );
+        assert_eq!(tree, fixture());
+    }
+
+    #[test]
+    fn rollback_restores_large_removed_node() {
+        let tree = big_section();
+        let mut cur = tree.clone();
+        let err = apply_mut(
+            &mut cur,
+            &[
+                Op::Remove { id: "huge".into() },
+                Op::Remove {
+                    id: "missing".into(),
+                },
+            ],
+        );
+        assert_eq!(err, Err(ChangeError::NodeNotFound));
+        assert_eq!(cur, tree);
     }
 
     #[test]

@@ -40,7 +40,7 @@ use axum::routing::{any, get};
 use axum::{Json, Router};
 use gesso_core::content::validate_slug;
 use gesso_db::published::{self, ItemQuery, SchemaCollection};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
@@ -468,16 +468,19 @@ async fn get_page(
         page = published::page_by_slug(&state.pool, &site, &slug).await?;
     }
     let page = page.ok_or(ApiError::not_found())?;
-    Ok(cached_json(&headers, &json!({ "data": page_json(&page) })))
+    let mut body = Map::new();
+    body.insert("data".into(), page_json(page));
+    Ok(cached_json(&headers, &Value::Object(body)))
 }
 
-/// Public JSON for a published page snapshot.
-pub(crate) fn page_json(page: &published::PublishedPage) -> Value {
-    json!({
-        "slug": page.slug,
-        "title": page.title,
-        "publishedAt": page.published_at,
-        "seo": page.seo,
-        "tree": page.tree,
-    })
+/// Public JSON for a published page snapshot. Takes the page by value so the
+/// tree is moved, not deep-copied (`json!` copies every node).
+pub(crate) fn page_json(page: published::PublishedPage) -> Value {
+    let mut out = Map::new();
+    out.insert("slug".into(), page.slug.into());
+    out.insert("title".into(), page.title.into());
+    out.insert("publishedAt".into(), page.published_at.into());
+    out.insert("seo".into(), Value::Object(page.seo));
+    out.insert("tree".into(), page.tree);
+    Value::Object(out)
 }

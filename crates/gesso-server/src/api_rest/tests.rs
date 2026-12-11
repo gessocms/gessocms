@@ -398,3 +398,41 @@ async fn schema_endpoint_lists_fields_not_content() {
     assert_eq!(r.body["data"][0]["fields"][1]["key"], "rank");
     assert!(!r.text.contains(SECRET) && !r.text.contains("count"));
 }
+
+/// Measurement: JSON body for a large published page (public GET hot path).
+#[test]
+#[ignore = "measurement: run with --release --ignored --nocapture"]
+fn page_json_timing() {
+    use gesso_db::published::PublishedPage;
+    use serde_json::json;
+    let text = "lorem ipsum dolor sit amet ".repeat(4);
+    let children: Vec<Value> = (0..4000)
+        .map(|i| {
+            json!({
+                "id": format!("n{i}"),
+                "kind": "text",
+                "props": { "content": text },
+                "style": { "padding": "8px", "color": "#111111" },
+                "children": [],
+            })
+        })
+        .collect();
+    let page = PublishedPage {
+        id: "p".into(),
+        site_id: "s".into(),
+        slug: "home".into(),
+        title: "Home".into(),
+        tree: json!({ "id": "root", "kind": "root", "children": children }),
+        seo: serde_json::Map::new(),
+        published_at: 1,
+    };
+    let pages: Vec<PublishedPage> = (0..200).map(|_| page.clone()).collect();
+    let headers = axum::http::HeaderMap::new();
+    let start = std::time::Instant::now();
+    for p in pages {
+        let mut body = serde_json::Map::new();
+        body.insert("data".into(), super::page_json(p));
+        let _ = super::cached_json(&headers, &Value::Object(body));
+    }
+    println!("page_json + cached_json x200: {:?}", start.elapsed());
+}
