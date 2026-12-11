@@ -11,9 +11,40 @@ const CSRF_COOKIE: &str = "gesso_csrf";
 const CSRF_HEADER: HeaderName = HeaderName::from_static("x-csrf-token");
 const TOKEN_LEN: usize = 64;
 
-const CSP: HeaderValue = HeaderValue::from_static(
-    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
-);
+fn content_security_policy() -> HeaderValue {
+    use std::sync::OnceLock;
+    static VALUE: OnceLock<HeaderValue> = OnceLock::new();
+    VALUE
+        .get_or_init(|| {
+            let script = source_directive("script-src", option_env!("GESSO_CANVAS_SCRIPT_HASH"));
+            let style = source_directive("style-src", option_env!("GESSO_CANVAS_STYLE_HASH"));
+            let policy = format!(
+                "default-src 'self'; {script}; {style}; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+            );
+            HeaderValue::from_str(&policy).expect("content security policy is a valid header")
+        })
+        .clone()
+}
+
+/// `'self'`, plus one build-time hash for the canvas frame's single inline
+/// style or script. The hash is the editor build's `canvas-csp.json`. No other
+/// inline source is allowed.
+fn source_directive(name: &str, hash: Option<&str>) -> String {
+    match hash.filter(|h| is_csp_hash(h)) {
+        Some(hash) => format!("{name} 'self' '{hash}'"),
+        None => format!("{name} 'self'"),
+    }
+}
+
+fn is_csp_hash(value: &str) -> bool {
+    let Some(rest) = value.strip_prefix("sha256-") else {
+        return false;
+    };
+    (43..=44).contains(&rest.len())
+        && rest
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'+' || b == b'/' || b == b'=')
+}
 const NOSNIFF: HeaderValue = HeaderValue::from_static("nosniff");
 const REFERRER: HeaderValue = HeaderValue::from_static("no-referrer");
 const FRAME: HeaderValue = HeaderValue::from_static("DENY");
@@ -29,7 +60,8 @@ pub async fn headers(req: Request, next: Next) -> Response {
     let is_api = req.uri().path().starts_with("/api/");
     let mut res = next.run(req).await;
     let h = res.headers_mut();
-    h.entry(header::CONTENT_SECURITY_POLICY).or_insert(CSP);
+    h.entry(header::CONTENT_SECURITY_POLICY)
+        .or_insert_with(content_security_policy);
     h.insert(header::X_CONTENT_TYPE_OPTIONS, NOSNIFF);
     h.insert(header::REFERRER_POLICY, REFERRER);
     h.insert(header::X_FRAME_OPTIONS, FRAME);

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { store } from '../state';
+import { getPreview, previewGeneration, subscribePreview } from './preview';
 import './canvas.css';
 
 export function Canvas() {
@@ -11,18 +12,23 @@ export function Canvas() {
     let ready = false;
     let lastTree: unknown;
     let lastSel: unknown;
+    let lastGen = -1;
     let dead = false;
 
     const send = () => {
       if (!ready) return;
       const win = iframe.contentWindow;
       if (!win) return;
+      const preview = getPreview();
       const { page, selection } = store.getState();
-      const tree = page?.root ?? null;
-      if (tree !== lastTree) {
+      const tree = preview?.root ?? page?.root ?? null;
+      const marks = preview?.marks ?? [];
+      const gen = previewGeneration();
+      if (tree !== lastTree || gen !== lastGen) {
         lastTree = tree;
         lastSel = selection;
-        win.postMessage({ type: 'gesso:tree', tree, selection }, '*');
+        lastGen = gen;
+        win.postMessage({ type: 'gesso:tree', tree, selection, marks }, '*');
         return;
       }
       if (selection !== lastSel) {
@@ -61,11 +67,13 @@ export function Canvas() {
       if (!dead) iframe.srcdoc = m.FRAME_SRCDOC;
     });
     const unsub = store.subscribe(send);
+    const unsubPreview = subscribePreview(send);
     return () => {
       dead = true;
       window.removeEventListener('message', onMsg);
       iframe.removeEventListener('load', onLoad);
       unsub();
+      unsubPreview();
     };
   }, []);
 

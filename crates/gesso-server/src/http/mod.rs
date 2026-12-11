@@ -36,6 +36,11 @@ pub struct AppState {
     pub media: Arc<crate::media::Media>,
     /// At most one zip import at a time so unzip/parse cannot pile up.
     pub import_slots: Arc<Semaphore>,
+    /// Encrypts stored AI API keys. Absent until `GESSO_SECRET` is set.
+    pub secret: Option<crate::config::Secret>,
+    /// Loopback provider origin. Set only from process config.
+    pub ai_test: Option<crate::ai::TestBase>,
+    pub ai_limit: Arc<crate::ai::AiLimiter>,
 }
 
 impl AppState {
@@ -50,6 +55,14 @@ impl AppState {
             auth: Arc::new(crate::auth::Auth::new(config)),
             media: Arc::new(crate::media::Media::new(config)),
             import_slots: Arc::new(Semaphore::new(1)),
+            secret: config.secret.clone(),
+            ai_test: config
+                .ai_test_base_url
+                .as_deref()
+                .map(crate::ai::parse_test_base)
+                .transpose()
+                .unwrap_or_else(|err| panic!("invalid AI test base URL: {err}")),
+            ai_limit: Arc::new(crate::ai::AiLimiter::new()),
         }
     }
 }
@@ -105,6 +118,7 @@ pub fn editor_api_router(state: &AppState) -> Router<AppState> {
         .merge(crate::templates::router())
         .merge(crate::import::router(state))
         .merge(crate::versions::router())
+        .merge(crate::ai::router())
 }
 
 async fn healthz() -> &'static str {

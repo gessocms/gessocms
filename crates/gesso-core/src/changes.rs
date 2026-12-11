@@ -861,6 +861,12 @@ pub fn from_content_tree(node: &crate::content::Node) -> Node {
     from_content_tree_ex(node, &BTreeMap::new())
 }
 
+/// Apply-tree including `seo.import.nodes` extras (`href`, `level`, …).
+/// This is the tree a patch is validated against.
+pub fn editor_tree(node: &crate::content::Node, seo: &Map<String, Value>) -> Node {
+    from_content_tree_ex(node, &extras_from_seo(seo))
+}
+
 fn from_content_tree_ex(node: &crate::content::Node, extras: &NodeExtras) -> Node {
     let mut props = BTreeMap::new();
     if let Some(text) = &node.text {

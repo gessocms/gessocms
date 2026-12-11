@@ -18,6 +18,7 @@ const FRAME_CSS = [
   '#hover,#sel{position:absolute;pointer-events:none;box-sizing:border-box;z-index:1}',
   '#hover{outline:1px solid #c8c8d0}',
   '#sel{outline:2px solid #7C6CFF}',
+  '[data-proposed]{outline:1px dashed #c4b8ff;outline-offset:3px}',
   '#sel-label{position:absolute;left:-2px;top:0;transform:translateY(-100%);background:#7C6CFF;color:#fff;font:11px/16px system-ui,sans-serif;padding:0 6px;white-space:nowrap}',
 ].join('');
 

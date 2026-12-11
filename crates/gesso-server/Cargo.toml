@@ -36,6 +36,12 @@ image.workspace = true
 quick-xml.workspace = true
 tokio-util.workspace = true
 zip.workspace = true
+chacha20poly1305.workspace = true
+rustls.workspace = true
+tokio-rustls.workspace = true
+webpki-roots.workspace = true
+url.workspace = true
+zeroize.workspace = true
 
 [build-dependencies]
 flate2.workspace = true

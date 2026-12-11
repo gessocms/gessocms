@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        DELETE FROM ai_prompts WHERE id IN (\n            SELECT id FROM ai_prompts\n            WHERE user_id = ? AND page_id = ?\n            ORDER BY created_at DESC, id DESC\n            LIMIT -1 OFFSET ?\n        )\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "d3f2e83190ad7b2203d4d493ad88a8d34d63505ec0bf95457fe05c77c562af20"
+}

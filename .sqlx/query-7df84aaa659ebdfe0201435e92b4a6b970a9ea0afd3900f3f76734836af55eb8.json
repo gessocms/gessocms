@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        INSERT INTO ai_prompts (id, user_id, site_id, page_id, body, created_at)\n        VALUES (?, ?, ?, ?, ?, ?)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "7df84aaa659ebdfe0201435e92b4a6b970a9ea0afd3900f3f76734836af55eb8"
+}

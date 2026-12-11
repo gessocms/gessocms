@@ -39,6 +39,8 @@ allow = [
     "0BSD",
     "Unlicense",
     "CC0-1.0",
+    # Root certificates bundled by webpki-roots. Permissive data license.
+    "CDLA-Permissive-2.0",
     "BSL-1.0",
     "MPL-2.0",
     "Unicode-3.0",

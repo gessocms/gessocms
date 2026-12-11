@@ -123,4 +123,4 @@ editor  ──▶ /api/editor/...                                 authenticated,
 
 ## Security baseline (planned)
 
-CSP with no inline scripts, CSRF tokens on editor mutations, rate limits per IP and per account, login lockout, an egress allowlist for any outbound fetch (AI, imports) against SSRF, upload validation by content type and size with re-encoding of images, an audit log, and signed releases. See [SECURITY.md](../SECURITY.md).
+CSP with no inline scripts, CSRF tokens on editor mutations, rate limits per IP and per account, login lockout, an egress allowlist for AI provider calls against SSRF, upload validation by content type and size with re-encoding of images, an audit log, and signed releases. See [SECURITY.md](../SECURITY.md).

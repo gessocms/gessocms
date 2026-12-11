@@ -147,7 +147,10 @@ pub async fn record(pool: &SqlitePool, new: NewChange<'_>) -> Result<Change, DbE
     Ok(out)
 }
 
-async fn record_in(conn: &mut SqliteConnection, new: NewChange<'_>) -> Result<Change, DbError> {
+pub(crate) async fn record_in(
+    conn: &mut SqliteConnection,
+    new: NewChange<'_>,
+) -> Result<Change, DbError> {
     check_patch(&new.patch)?;
     let page = pages::get_in_site(conn, new.site_id, new.page_id)
         .await?

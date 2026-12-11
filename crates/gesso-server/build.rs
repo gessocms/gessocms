@@ -16,6 +16,12 @@ fn main() {
 
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed={}", dist.display());
+    let csp = dist.join("canvas-csp.json");
+    println!("cargo:rerun-if-changed={}", csp.display());
+    if let Some((style, script)) = read_canvas_hashes(&csp) {
+        println!("cargo:rustc-env=GESSO_CANVAS_STYLE_HASH={style}");
+        println!("cargo:rustc-env=GESSO_CANVAS_SCRIPT_HASH={script}");
+    }
 
     if dist.join("index.html").is_file() {
         copy_dir(&dist, &dest).expect("copy editor/dist");
@@ -24,6 +30,34 @@ fn main() {
         write_placeholder(&dest).expect("write editor placeholder");
     }
     compress_tree(&dest).expect("precompress editor assets");
+}
+
+/// `{"style":"sha256-...","script":"sha256-..."}` written by the editor build.
+fn read_canvas_hashes(path: &Path) -> Option<(String, String)> {
+    let text = fs::read_to_string(path).ok()?;
+    let style = json_string(&text, "style")?;
+    let script = json_string(&text, "script")?;
+    if !is_csp_hash(&style) || !is_csp_hash(&script) {
+        return None;
+    }
+    Some((style, script))
+}
+
+fn json_string(text: &str, key: &str) -> Option<String> {
+    let needle = format!("\"{key}\":\"");
+    let rest = text.get(text.find(&needle)? + needle.len()..)?;
+    let end = rest.find('"')?;
+    Some(rest[..end].to_owned())
+}
+
+fn is_csp_hash(value: &str) -> bool {
+    let Some(rest) = value.strip_prefix("sha256-") else {
+        return false;
+    };
+    (43..=44).contains(&rest.len())
+        && rest
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'+' || b == b'/' || b == b'=')
 }
 
 fn copy_dir(from: &Path, to: &Path) -> io::Result<()> {

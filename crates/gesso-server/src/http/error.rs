@@ -56,6 +56,22 @@ impl ApiError {
         }
     }
 
+    pub const fn unavailable(message: &'static str) -> Self {
+        Self {
+            status: StatusCode::SERVICE_UNAVAILABLE,
+            error: "unavailable",
+            message,
+        }
+    }
+
+    pub const fn bad_gateway() -> Self {
+        Self {
+            status: StatusCode::BAD_GATEWAY,
+            error: "provider",
+            message: "provider request failed",
+        }
+    }
+
     /// 503 + `Retry-After`: the server is at capacity for this kind of work.
     pub const fn busy() -> Self {
         Self {
