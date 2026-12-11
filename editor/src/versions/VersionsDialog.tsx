@@ -21,6 +21,12 @@ function host(): GessoHost {
 
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
 
+/** Wait for pending edits; do not restore if a write failed. */
+export async function restoreAfterFlush<T>(flush: () => Promise<void>, run: () => Promise<T>): Promise<T> {
+  await flush();
+  return run();
+}
+
 export function VersionsDialog({ onClose }: { onClose: () => void }) {
   const page = host().store.getState().page;
   const siteId = page?.siteId;
@@ -65,7 +71,7 @@ export function VersionsDialog({ onClose }: { onClose: () => void }) {
     setBusy(true);
     setError('');
     try {
-      const restored = await restoreVersion(siteId, pageId, id);
+      const restored = await restoreAfterFlush(() => host().flushPersist(), () => restoreVersion(siteId, pageId, id));
       if (!host().isNode(restored.root)) throw new Error('Unexpected response from the server.');
       const next: Page = {
         id: restored.id,

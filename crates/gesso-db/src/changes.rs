@@ -215,22 +215,40 @@ async fn prune_status(
     if n <= 0 {
         return Ok(0);
     }
-    let res = sqlx::query!(
-        r#"
-        DELETE FROM changes WHERE id IN (
-            SELECT id FROM changes
-            WHERE page_id = ? AND site_id = ? AND status = ?
-            ORDER BY created_at ASC, id ASC
-            LIMIT ?
+    let res = if status == "kept" {
+        sqlx::query!(
+            r#"
+            DELETE FROM changes WHERE id IN (
+                SELECT id FROM changes
+                WHERE page_id = ? AND site_id = ? AND status = 'kept'
+                ORDER BY kept_seq ASC, id ASC
+                LIMIT ?
+            )
+            "#,
+            page_id,
+            site_id,
+            n
         )
-        "#,
-        page_id,
-        site_id,
-        status,
-        n
-    )
-    .execute(&mut *conn)
-    .await?;
+        .execute(&mut *conn)
+        .await?
+    } else {
+        sqlx::query!(
+            r#"
+            DELETE FROM changes WHERE id IN (
+                SELECT id FROM changes
+                WHERE page_id = ? AND site_id = ? AND status = ?
+                ORDER BY created_at ASC, id ASC
+                LIMIT ?
+            )
+            "#,
+            page_id,
+            site_id,
+            status,
+            n
+        )
+        .execute(&mut *conn)
+        .await?
+    };
     Ok(res.rows_affected())
 }
 
@@ -1104,6 +1122,55 @@ mod tests {
             .await
             .unwrap();
         assert!(n <= MAX_CHANGES_PER_PAGE);
+    }
+
+    #[tokio::test]
+    async fn prune_keeps_latest_kept_seq_not_oldest_created() {
+        let pool = test_pool().await;
+        let (site_id, page) = seed(&pool).await;
+        let heading = page.tree.children[0].id.clone();
+        let a = rec(&pool, &site_id, &page.id, set_text(&heading, "A")).await;
+        for i in 0..(MAX_CHANGES_PER_PAGE - 1) {
+            let c = rec(
+                &pool,
+                &site_id,
+                &page.id,
+                set_text(&heading, &format!("k{i}")),
+            )
+            .await;
+            keep(&pool, &site_id, &page.id, &c.id).await;
+        }
+        keep(&pool, &site_id, &page.id, &a.id).await;
+        let extra = rec(&pool, &site_id, &page.id, set_text(&heading, "newest")).await;
+        keep(&pool, &site_id, &page.id, &extra.id).await;
+        assert!(get(&pool, &site_id, &page.id, &a.id)
+            .await
+            .unwrap()
+            .is_some());
+        transition(
+            &pool,
+            &site_id,
+            &page.id,
+            &extra.id,
+            ChangeStatus::Undone,
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+        let after_newest = pages::get(&pool, &page.id).await.unwrap().unwrap();
+        assert_eq!(after_newest.tree.children[0].text.as_deref(), Some("A"));
+        transition(
+            &pool,
+            &site_id,
+            &page.id,
+            &a.id,
+            ChangeStatus::Undone,
+            None,
+            None,
+        )
+        .await
+        .unwrap();
     }
 
     #[tokio::test]
