@@ -38,8 +38,52 @@ describe('store', () => {
     expect(s.getState().selection).toBeNull();
   });
 
+  it('does not fold a later edit into a kept step', () => {
+    const s = createStore();
+    s.load(fresh());
+    s.applyKept([{ op: 'set', id: 'hero-title', prop: 'text', value: 'Kept heading' }]);
+    s.apply([{ op: 'set', id: 'hero-title', prop: 'text', value: 'Manual' }]);
+    s.undo();
+    expect(findNode(s.getState().page!.root, 'hero-title')?.props).toMatchObject({ text: 'Kept heading' });
+    expect(s.canUndo()).toBe(true);
+    s.undo();
+    expect(findNode(s.getState().page!.root, 'hero-title')?.props).toMatchObject({
+      text: 'Make something quiet.',
+    });
+    expect(s.canUndo()).toBe(false);
+  });
+
   it('throws when applying without a page', () => {
     expect(() => createStore().apply([])).toThrow();
+  });
+
+  it('keeps a patch as one undo step without persisting or clearing earlier edits', async () => {
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', async (input: string) => {
+      calls.push(String(input));
+      return { ok: true };
+    });
+    try {
+      const s = createStore();
+      s.load({ ...fresh(), siteId: 'site_1' });
+      s.apply([{ op: 'set', id: 'hero-title', prop: 'text', value: 'User edit' }]);
+      await Promise.resolve();
+      expect(calls).toHaveLength(1);
+      s.applyKept([{ op: 'set', id: 'hero-title', prop: 'text', value: 'Kept heading' }]);
+      expect(calls).toHaveLength(1);
+      expect(findNode(s.getState().page!.root, 'hero-title')?.props).toMatchObject({ text: 'Kept heading' });
+      expect(s.canUndo()).toBe(true);
+      s.undo();
+      expect(findNode(s.getState().page!.root, 'hero-title')?.props).toMatchObject({ text: 'User edit' });
+      await vi.waitFor(() => expect(calls).toHaveLength(2));
+      s.undo();
+      expect(findNode(s.getState().page!.root, 'hero-title')?.props).toMatchObject({
+        text: 'Make something quiet.',
+      });
+      expect(s.canUndo()).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

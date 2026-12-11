@@ -12,6 +12,8 @@ export interface ChangePair {
   at: number;
   since: number;
   selection: NodeId | null;
+  /** When false, a later edit must not fold into this step. */
+  coalesce?: boolean;
 }
 
 export function isDocUndoTarget(el: EventTarget | null): boolean {
@@ -116,6 +118,8 @@ export function pushHistory(
   const prev = undo[undo.length - 1];
   if (
     prev &&
+    pair.coalesce !== false &&
+    prev.coalesce !== false &&
     sameSet(prev.patch, pair.patch) &&
     prev.selection === selection &&
     pair.at - prev.at < COALESCE_MS &&

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { saveError, subscribeSaveError } from '../api/persist';
 import { Canvas } from '../canvas/Canvas';
 import { LayersPanel } from '../layers/LayersPanel';
-import { AiPanel } from '../panels/ai/AiPanel';
+import { AiSlot } from '../panels/ai/AiSlot';
 import { DesignSlot } from '../panels/design/DesignSlot';
 import { isDocUndoTarget, isRecord, store, useDoc } from '../state';
 import { Tabs } from './Tabs';
@@ -74,7 +74,7 @@ export function Shell({ error }: { error: string | null }) {
         )}
       </main>
       <aside class="panel" aria-label="Inspector">
-        <Tabs panels={{ design: <DesignSlot />, content: <ContentSlot />, ai: <AiPanel /> }} />
+        <Tabs panels={{ design: <DesignSlot />, content: <ContentSlot />, ai: <AiSlot /> }} />
       </aside>
     </div>
   );

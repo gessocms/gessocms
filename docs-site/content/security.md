@@ -17,7 +17,7 @@ Until the first release, only `main` gets security fixes.
 
 ## What is true in the tree today
 
-Honesty first. Passkeys, CSRF, CSP, rate limits, lockout, and media re-encoding are in the binary. Publish, the public content API, AI, import, and WASM plugins are not.
+Honesty first. Passkeys, CSRF, CSP, rate limits, lockout, media re-encoding, import, and AI proposals are in the binary. Publish, the public content API, and WASM plugins are not. AI calls leave the machine only for an official provider host (or a loopback test origin set in process config), and stored API keys are encrypted.
 
 | Fact | Why it matters |
 | --- | --- |
@@ -41,7 +41,7 @@ Three surfaces. The editor HTTP row is real today. Publish and the public conten
 | Editor HTTP | Browser users, anyone who can reach `--addr` | Hostile if reachable | Passkeys, CSRF, CSP, lockout |
 | Published site | The public | Hostile | Static files. No app code in the request path |
 | Content API <span class="planned">planned</span> | The public | Hostile, read-only | No mutations; no private drafts |
-| Outbound fetch (AI, import) <span class="planned">planned</span> | The server, tricked by a URL | SSRF, data exfil | Egress allowlist, no link-local, no file URLs |
+| Outbound fetch (AI) | The server, tricked by a URL | SSRF, data exfil | Official provider hosts, HTTPS, public addresses only. Import does not fetch remote URLs. |
 
 We do not currently have a notion of "untrusted plugin code". Native plugins are out of scope. WASM plugins, when they exist, run in a sandbox with explicit permissions.
 
@@ -67,7 +67,7 @@ Each row is a control, the failure it addresses, and a sketch of the rule. Rows 
 
 **CSRF tokens on editor mutations.** In the binary. Cookie sessions plus cross-site POST is the classic browser CSRF path. Mutations under `/api/editor/` need a token the attacker cannot read.
 
-**Content-Security-Policy with no inline scripts.** In the binary. The editor is a static bundle. If we never need `unsafe-inline`, XSS that only injects a `<script>` tag or an inline handler does not run.
+**Content-Security-Policy with no inline scripts.** In the binary. The editor is a static bundle. `unsafe-inline` is not used. The canvas frame's one style and one script are allowed by hashes written when the editor is built, so a new inline script still does not run.
 
 **Rate limits per IP and per account, login lockout.** In the binary. Lockout is for repeated failures on one account, not a global ban on an office NAT without care.
 
@@ -75,7 +75,7 @@ Each row is a control, the failure it addresses, and a sketch of the rule. Rows 
 
 ### Data in and data out
 
-**Egress allowlist for AI and import.** The server will fetch URLs the user did not fully control (imported HTML, model callbacks). Without an allowlist this is SSRF: `http://169.254.169.254/`, `http://127.0.0.1:4848/`, `file:///data/gesso.db`. Default deny. Permit the AI provider hosts the operator configured, and nothing else, unless the operator adds a host. Block link-local, loopback, and non-HTTP(S) schemes.
+**Egress allowlist for AI.** In the binary. A prompt is sent only to the official host for the saved provider, over HTTPS, after DNS is resolved. Private, loopback, link-local, and metadata addresses are rejected, including a redirect that would land on one. Import does not fetch remote URLs. `GESSO_AI_TEST_BASE_URL` can point tests at a loopback mock; an HTTP request cannot set it.
 
 **Upload validation by sniffed content type and size; re-encode images.** In the binary. Do not trust `Content-Type` or the file extension. Re-encoding images strips polyglot payloads that are both a JPEG and HTML. Store by content hash so two uploads of the same bytes collapse.
 

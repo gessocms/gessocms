@@ -1,14 +1,10 @@
 +++
 title = "AI"
-description = "The AI tab. Calling a provider is not shipped yet."
+description = "The AI tab proposes a change. You keep it or undo it."
 +++
 
-The AI tab is a prompt box on the right of the editor. You describe a change; the idea is that the model proposes a patch, and you keep it or undo it. It should never apply a change on its own.
+The AI tab is a prompt box on the right of the editor. You describe a change. The server sends the current page and your selection to the provider you configured, checks the reply, and stores it as a proposal. The canvas shows that proposal with a dashed outline. Nothing is written to the page until you click **Keep**. **Undo** throws the proposal away.
 
-<span class="planned">Coming soon.</span> Send is disabled. There is no provider call, no key field, and no proposal in the change log yet.
+You bring your own API key. Set `GESSO_SECRET` (at least 16 characters) on the server, then save the key in the AI tab. The key is encrypted at rest and the editor only sees that a key is configured: the provider name and a short hint. Prompts go only to that provider's official host, over HTTPS, after the address is checked against the egress allowlist.
 
-When it ships:
-
-- You bring your own API key. It stays on your server. Nothing is sent to a Gesso-hosted proxy.
-- Prompts go only to the host you configured (egress allowlist).
-- A proposal is a change with `source = ai` and `status = proposed` until you keep or undo it.
+A proposal is a change with `source = ai` and `status = proposed` until you keep or undo it. Invalid model output is rejected and nothing is stored.

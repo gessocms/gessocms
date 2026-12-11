@@ -122,6 +122,18 @@ pub struct NewChange<'a> {
     pub keep: bool,
 }
 
+/// True when another `proposed` row would be rejected. Callers that pay for
+/// a provider request check this first; `record` enforces the same cap.
+pub async fn proposed_cap_reached(
+    pool: &SqlitePool,
+    site_id: &str,
+    page_id: &str,
+) -> Result<bool, DbError> {
+    let mut conn = pool.acquire().await?;
+    let n = count_status(&mut conn, site_id, page_id, "proposed").await?;
+    Ok(n >= MAX_PROPOSED_PER_PAGE)
+}
+
 /// Validate `patch` against the current page tree, store it as `proposed`.
 pub async fn record(pool: &SqlitePool, new: NewChange<'_>) -> Result<Change, DbError> {
     let mut tx = begin_immediate(pool).await?;
@@ -147,7 +159,10 @@ pub async fn record(pool: &SqlitePool, new: NewChange<'_>) -> Result<Change, DbE
     Ok(out)
 }
 
-async fn record_in(conn: &mut SqliteConnection, new: NewChange<'_>) -> Result<Change, DbError> {
+pub(crate) async fn record_in(
+    conn: &mut SqliteConnection,
+    new: NewChange<'_>,
+) -> Result<Change, DbError> {
     check_patch(&new.patch)?;
     let page = pages::get_in_site(conn, new.site_id, new.page_id)
         .await?

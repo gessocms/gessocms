@@ -1,7 +1,17 @@
-import { defineConfig } from 'vite';
 import preact from '@preact/preset-vite';
+import { defineConfig, type Plugin } from 'vite';
+
+type Hash = { update(data: string): { digest(encoding: 'base64'): string } };
+
+// The config is typechecked without Node's type packages. This keeps those
+// imports out of the checker; the config itself runs in Node.
+function load<T>(spec: string): Promise<T> {
+  const importer = new Function('spec', 'return import(spec)') as (spec: string) => Promise<T>;
+  return importer(spec);
+}
 
 const ENTRIES = {
+  ai: 'src/panels/ai/AiPanel.tsx',
   content: 'src/panels/content/ContentPanel.tsx',
   design: 'src/panels/design/DesignPanel.tsx',
   frame: 'src/canvas/frame.ts',
@@ -12,8 +22,37 @@ const ENTRIES = {
 
 // The built editor is embedded into the gesso binary (see docs/ARCHITECTURE.md),
 // so keep output in one predictable folder.
+// The canvas frame is an srcdoc, so its one style and one script inherit the
+// editor page's CSP. Hash those exact bytes so the page can allow them and
+// nothing else inline.
+function canvasCsp(): Plugin {
+  return {
+    name: 'canvas-csp',
+    apply: 'build',
+    async closeBundle() {
+      const [{ createHash }, { writeFile }, { resolve }, { pathToFileURL }] = await Promise.all([
+        load<{ createHash(algorithm: string): Hash }>('node:crypto'),
+        load<{ writeFile(path: string, data: string): Promise<void> }>('node:fs/promises'),
+        load<{ resolve(...paths: string[]): string }>('node:path'),
+        load<{ pathToFileURL(path: string): { href: string } }>('node:url'),
+      ]);
+      const href = pathToFileURL(resolve('dist/assets/frame.js')).href;
+      const mod = await load<{ FRAME_STYLE?: string; FRAME_SCRIPT?: string }>(href);
+      const { FRAME_STYLE: style, FRAME_SCRIPT: script } = mod;
+      if (typeof style !== 'string' || typeof script !== 'string' || style.length === 0 || script.length === 0) {
+        throw new Error('frame.js is missing FRAME_STYLE or FRAME_SCRIPT');
+      }
+      const hash = (body: string) => 'sha256-' + createHash('sha256').update(body).digest('base64');
+      await writeFile(
+        'dist/canvas-csp.json',
+        JSON.stringify({ style: hash(style), script: hash(script) }) + '\n',
+      );
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [preact()],
+  plugins: [preact(), canvasCsp()],
   // Embedded under /editor/ in the gesso binary (see crates/gesso-server/build.rs).
   base: '/editor/',
   build: {

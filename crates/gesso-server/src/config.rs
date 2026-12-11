@@ -1,8 +1,42 @@
 //! Process config from CLI flags and `GESSO_*` environment variables.
 
 use clap::Parser;
+use std::fmt;
 use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
+
+/// Server secret used to encrypt stored AI API keys. `Debug` never prints it.
+#[derive(Clone, Default)]
+pub struct Secret(Option<String>);
+
+impl Secret {
+    pub fn new(value: impl Into<String>) -> Self {
+        let value = value.into();
+        Self((!value.is_empty()).then_some(value))
+    }
+
+    pub fn expose(&self) -> Option<&str> {
+        self.0.as_deref()
+    }
+}
+
+impl fmt::Debug for Secret {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.0.is_some() {
+            f.write_str("Secret([redacted])")
+        } else {
+            f.write_str("Secret(none)")
+        }
+    }
+}
+
+impl std::str::FromStr for Secret {
+    type Err = std::convert::Infallible;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Ok(Self::new(s))
+    }
+}
 
 /// Flags and env vars for the `gesso` binary.
 #[derive(Debug, Clone, Parser)]
@@ -75,6 +109,17 @@ pub struct Config {
     /// Not an env var: that would make the main process exit instead of serve.
     #[arg(long)]
     pub healthcheck: bool,
+
+    /// High-entropy secret used to encrypt AI API keys at rest. At least 16
+    /// characters when set. Never logged.
+    #[arg(long, env = "GESSO_SECRET")]
+    pub secret: Option<Secret>,
+
+    /// Test-only AI provider origin. Loopback `http(s)://host:port` with no
+    /// path. Read from process config; HTTP requests cannot set it. When set,
+    /// provider calls go to this origin instead of the official hosts.
+    #[arg(long, env = "GESSO_AI_TEST_BASE_URL")]
+    pub ai_test_base_url: Option<String>,
 }
 
 impl Config {
@@ -168,6 +213,8 @@ pub(crate) fn test_config() -> Config {
         media_max_uploads: 4,
         media_memory_mib: 512,
         healthcheck: false,
+        secret: Some(Secret::new("test-secret-value")),
+        ai_test_base_url: None,
     }
 }
 
@@ -245,6 +292,18 @@ mod tests {
         cfg.origin = "https://cms.example.com/path".into();
         cfg.rp_id = "example.com".into();
         assert!(cfg.auth_problem().is_some());
+    }
+
+    #[test]
+    fn secret_is_redacted_in_debug() {
+        let cfg = Config::try_parse_from(["gesso", "--secret", "super-secret-value-xx"]).unwrap();
+        let rendered = format!("{cfg:?}");
+        assert!(!rendered.contains("super-secret-value-xx"));
+        assert_eq!(
+            cfg.secret.as_ref().and_then(Secret::expose),
+            Some("super-secret-value-xx")
+        );
+        assert!(cfg.ai_test_base_url.is_none());
     }
 
     #[test]

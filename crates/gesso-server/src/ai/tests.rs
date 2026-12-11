@@ -1,0 +1,908 @@
+use crate::config::test_config;
+use crate::http::app;
+use axum::body::Body;
+use axum::http::{header, Method, Request, StatusCode};
+use gesso_core::changes::{ChangeSource, Op};
+use gesso_core::content::{new_id, Node, Page, Site};
+use gesso_core::roles::Role;
+use gesso_db::changes::{record, NewChange, MAX_PROPOSED_PER_PAGE};
+use gesso_db::users::role_str;
+use gesso_db::{pages, sites};
+use serde_json::{json, Map, Value};
+use sha2::{Digest, Sha256};
+use sqlx::SqlitePool;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
+use tower::ServiceExt;
+
+const KEY: &str = "gesso-test-key-1234";
+
+struct Env {
+    app: axum::Router,
+    pool: SqlitePool,
+    site_id: String,
+    page_id: String,
+    csrf: String,
+    csrf_cookie: String,
+}
+
+struct Reply {
+    status: StatusCode,
+    body: Value,
+}
+
+fn hash_token(token: &str) -> [u8; 32] {
+    Sha256::digest(token.as_bytes()).into()
+}
+
+fn session_token() -> String {
+    let mut raw = [0u8; 32];
+    getrandom::fill(&mut raw).unwrap();
+    base64::Engine::encode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, raw)
+}
+
+async fn insert_user(pool: &SqlitePool, role: Role) -> String {
+    let id = new_id();
+    let name = format!("{}-{id}", role_str(role));
+    let role = role_str(role);
+    sqlx::query("INSERT INTO users (id, name, role, created_at) VALUES (?, ?, ?, 1)")
+        .bind(&id)
+        .bind(&name)
+        .bind(role)
+        .execute(pool)
+        .await
+        .unwrap();
+    id
+}
+
+async fn session_cookie(pool: &SqlitePool, user_id: &str) -> String {
+    let token = session_token();
+    let hash = hash_token(&token);
+    let now = gesso_db::now_ms();
+    gesso_db::sessions::create(pool, &hash, user_id, now, now + 60_000)
+        .await
+        .unwrap();
+    format!("__Host-gesso_session={token}")
+}
+
+fn tree(heading_id: &str) -> Node {
+    Node {
+        id: new_id(),
+        kind: "section".into(),
+        style: Map::new(),
+        text: None,
+        binding: None,
+        children: vec![Node {
+            id: heading_id.into(),
+            kind: "heading".into(),
+            style: Map::new(),
+            text: Some("Hello".into()),
+            binding: None,
+            children: vec![],
+        }],
+    }
+}
+
+async fn csrf_from(app: &axum::Router) -> (String, String) {
+    let res = app
+        .clone()
+        .oneshot(Request::get("/editor/").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let header = res
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .find(|v| v.starts_with("gesso_csrf="))
+        .unwrap();
+    let pair = header.split(';').next().unwrap();
+    let token = pair.strip_prefix("gesso_csrf=").unwrap().to_owned();
+    (token, pair.to_owned())
+}
+
+async fn env_with(base: Option<String>) -> Env {
+    let pool = crate::http::test_pool().await;
+    let site = sites::create(
+        &pool,
+        Site {
+            id: new_id(),
+            name: "Acme".into(),
+            domain: "acme.test".into(),
+            settings: Map::new(),
+            created_at: 0,
+        },
+    )
+    .await
+    .unwrap();
+    let heading_id = new_id();
+    let page = pages::create(
+        &pool,
+        Page {
+            id: new_id(),
+            site_id: site.id.clone(),
+            slug: String::new(),
+            title: "Home".into(),
+            tree: tree(&heading_id),
+            seo: Map::new(),
+            updated_at: 0,
+        },
+    )
+    .await
+    .unwrap();
+    let mut cfg = test_config();
+    cfg.ai_test_base_url = base;
+    let app = app(&cfg, pool.clone());
+    let (csrf, csrf_cookie) = csrf_from(&app).await;
+    Env {
+        app,
+        pool,
+        site_id: site.id,
+        page_id: page.id,
+        csrf,
+        csrf_cookie,
+    }
+}
+
+impl Env {
+    async fn authed(&self, role: Role) -> Client {
+        let user = insert_user(&self.pool, role).await;
+        let session = session_cookie(&self.pool, &user).await;
+        Client {
+            app: self.app.clone(),
+            cookie: format!("{}; {session}", self.csrf_cookie),
+            csrf: self.csrf.clone(),
+            user_id: user,
+        }
+    }
+
+    fn prompts(&self) -> String {
+        format!(
+            "/api/editor/sites/{}/pages/{}/ai/prompts",
+            self.site_id, self.page_id
+        )
+    }
+
+    fn changes(&self) -> String {
+        format!(
+            "/api/editor/sites/{}/pages/{}/changes",
+            self.site_id, self.page_id
+        )
+    }
+}
+
+struct Client {
+    app: axum::Router,
+    cookie: String,
+    csrf: String,
+    user_id: String,
+}
+
+impl Client {
+    async fn call(&self, method: Method, uri: &str, body: Option<Value>) -> Reply {
+        self.call_csrf(method, uri, body, true).await
+    }
+
+    async fn call_csrf(&self, method: Method, uri: &str, body: Option<Value>, csrf: bool) -> Reply {
+        let mut req = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header(header::HOST, "localhost:4848")
+            .header(header::ORIGIN, "http://localhost:4848")
+            .header(header::COOKIE, &self.cookie);
+        if csrf {
+            req = req.header("x-csrf-token", &self.csrf);
+        }
+        let body = match body {
+            Some(b) => {
+                req = req.header(header::CONTENT_TYPE, "application/json");
+                Body::from(b.to_string())
+            }
+            None => Body::empty(),
+        };
+        let res = self
+            .app
+            .clone()
+            .oneshot(req.body(body).unwrap())
+            .await
+            .unwrap();
+        let status = res.status();
+        let bytes = axum::body::to_bytes(res.into_body(), 1 << 20)
+            .await
+            .unwrap();
+        let body = if bytes.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null)
+        };
+        Reply { status, body }
+    }
+
+    async fn get(&self, uri: &str) -> Reply {
+        self.call(Method::GET, uri, None).await
+    }
+
+    async fn put(&self, uri: &str, body: Value) -> Reply {
+        self.call(Method::PUT, uri, Some(body)).await
+    }
+
+    async fn post(&self, uri: &str, body: Value) -> Reply {
+        self.call(Method::POST, uri, Some(body)).await
+    }
+
+    async fn delete(&self, uri: &str) -> Reply {
+        self.call(Method::DELETE, uri, None).await
+    }
+}
+
+fn no_key(body: &Value) {
+    let text = body.to_string();
+    assert!(!text.contains(KEY), "{text}");
+    assert!(!text.contains("ciphertext"));
+    assert!(!text.contains("nonce"));
+}
+
+async fn serve_json(listener: TcpListener, body: String, times: usize) {
+    for _ in 0..times {
+        let (mut sock, _) = listener.accept().await.unwrap();
+        let mut buf = vec![0u8; 8192];
+        let mut got = Vec::new();
+        loop {
+            let n = match tokio::time::timeout(Duration::from_secs(2), sock.read(&mut buf)).await {
+                Ok(Ok(0)) | Err(_) => break,
+                Ok(Ok(n)) => n,
+                Ok(Err(_)) => break,
+            };
+            got.extend_from_slice(&buf[..n]);
+            if let Some(header_end) = got.windows(4).position(|w| w == b"\r\n\r\n") {
+                let head = String::from_utf8_lossy(&got[..header_end]);
+                let len = head
+                    .lines()
+                    .find_map(|l| l.strip_prefix("Content-Length:"))
+                    .and_then(|n| n.trim().parse::<usize>().ok());
+                if len.is_some_and(|len| got.len() >= header_end + 4 + len) {
+                    break;
+                }
+            }
+            if got.len() > 256 * 1024 {
+                break;
+            }
+        }
+        let resp = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        let _ = sock.write_all(resp.as_bytes()).await;
+    }
+}
+
+fn model_body(content: &str) -> String {
+    serde_json::json!({ "choices": [{ "message": { "content": content } }] }).to_string()
+}
+
+async fn mock(content: &str, times: usize) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let body = model_body(content);
+    tokio::spawn(serve_json(listener, body, times));
+    format!("http://127.0.0.1:{port}")
+}
+
+async fn heading_text(pool: &SqlitePool, page_id: &str) -> String {
+    pages::get(pool, page_id)
+        .await
+        .unwrap()
+        .unwrap()
+        .tree
+        .children
+        .first()
+        .and_then(|node| node.text.clone())
+        .unwrap()
+}
+
+#[tokio::test]
+async fn anonymous_key_is_401() {
+    let env = env_with(None).await;
+    let res = env
+        .app
+        .clone()
+        .oneshot(
+            Request::get("/api/editor/ai/key")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn viewer_cannot_save_a_key_or_prompt() {
+    let env = env_with(None).await;
+    let viewer = env.authed(Role::Viewer).await;
+    let saved = viewer
+        .put(
+            "/api/editor/ai/key",
+            json!({"provider": "openai", "key": KEY}),
+        )
+        .await;
+    assert_eq!(saved.status, StatusCode::FORBIDDEN);
+    let prompted = viewer
+        .post(&env.prompts(), json!({"prompt": "Change the heading."}))
+        .await;
+    assert_eq!(prompted.status, StatusCode::FORBIDDEN);
+    let listed = viewer.get(&env.prompts()).await;
+    assert_eq!(listed.status, StatusCode::OK);
+    assert_eq!(listed.body["prompts"], json!([]));
+}
+
+#[tokio::test]
+async fn key_round_trip_never_returns_the_secret() {
+    let env = env_with(None).await;
+    let editor = env.authed(Role::Editor).await;
+    let missing = editor
+        .call(
+            Method::PUT,
+            "/api/editor/ai/key",
+            Some(json!({"provider": "openai", "key": KEY})),
+        )
+        .await;
+    // CSRF is included by call(). Confirm the happy path below.
+    assert_eq!(missing.status, StatusCode::OK, "{}", missing.body);
+    no_key(&missing.body);
+    assert_eq!(missing.body["configured"], true);
+    assert_eq!(missing.body["provider"], "openai");
+    assert_eq!(missing.body["hint"], "1234");
+
+    let got = editor.get("/api/editor/ai/key").await;
+    assert_eq!(got.status, StatusCode::OK);
+    no_key(&got.body);
+    assert_eq!(got.body["hint"], "1234");
+
+    let stored = gesso_db::ai::get_credential(&env.pool, &editor.user_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!String::from_utf8_lossy(&stored.ciphertext).contains(KEY));
+    assert_ne!(stored.ciphertext, KEY.as_bytes());
+
+    let no_csrf = editor
+        .call_csrf(
+            Method::PUT,
+            "/api/editor/ai/key",
+            Some(json!({"provider": "openai", "key": KEY})),
+            false,
+        )
+        .await;
+    assert_eq!(no_csrf.status, StatusCode::FORBIDDEN);
+
+    let removed = editor.delete("/api/editor/ai/key").await;
+    assert_eq!(removed.body["configured"], false);
+    assert!(removed.body.get("hint").is_none());
+    no_key(&removed.body);
+
+    let audits = gesso_db::audit::recent(&env.pool, 20).await.unwrap();
+    let dump = format!("{audits:?}");
+    assert!(!dump.contains(KEY));
+    assert!(audits
+        .iter()
+        .any(|r| r.event == "ai_key_save" && r.detail.as_deref() == Some("openai")));
+    assert!(audits.iter().any(|r| r.event == "ai_key_delete"));
+}
+
+#[tokio::test]
+async fn proposal_stays_proposed_until_keep_or_undo() {
+    let pool = crate::http::test_pool().await;
+    let site = sites::create(
+        &pool,
+        Site {
+            id: new_id(),
+            name: "Acme".into(),
+            domain: "acme.test".into(),
+            settings: Map::new(),
+            created_at: 0,
+        },
+    )
+    .await
+    .unwrap();
+    let heading_id = new_id();
+    let page = pages::create(
+        &pool,
+        Page {
+            id: new_id(),
+            site_id: site.id.clone(),
+            slug: String::new(),
+            title: "Home".into(),
+            tree: tree(&heading_id),
+            seo: Map::new(),
+            updated_at: 0,
+        },
+    )
+    .await
+    .unwrap();
+    let kept =
+        format!(r#"[{{"op":"set","id":"{heading_id}","prop":"text","value":"Kept heading"}}]"#);
+    let base = mock(&kept, 1).await;
+    let mut cfg = test_config();
+    cfg.ai_test_base_url = Some(base);
+    let app = app(&cfg, pool.clone());
+    let (csrf, csrf_cookie) = csrf_from(&app).await;
+    let env = Env {
+        app,
+        pool: pool.clone(),
+        site_id: site.id.clone(),
+        page_id: page.id.clone(),
+        csrf,
+        csrf_cookie,
+    };
+    let editor = env.authed(Role::Editor).await;
+    let saved = editor
+        .put(
+            "/api/editor/ai/key",
+            json!({"provider": "openai", "key": KEY}),
+        )
+        .await;
+    assert_eq!(saved.status, StatusCode::OK, "{}", saved.body);
+
+    let proposed = editor
+        .post(
+            &env.prompts(),
+            json!({"prompt": "Rename the heading.", "selection": heading_id}),
+        )
+        .await;
+    assert_eq!(proposed.status, StatusCode::CREATED, "{}", proposed.body);
+    no_key(&proposed.body);
+    assert_eq!(proposed.body["change"]["source"], "ai");
+    assert_eq!(proposed.body["change"]["status"], "proposed");
+    assert_eq!(proposed.body["change"]["patch"][0]["value"], "Kept heading");
+    assert_eq!(heading_text(&pool, &page.id).await, "Hello");
+
+    let history = editor.get(&env.prompts()).await;
+    assert_eq!(history.body["prompts"][0]["body"], "Rename the heading.");
+    no_key(&history.body);
+    let other = env.authed(Role::Editor).await;
+    let hidden = other.get(&env.prompts()).await;
+    assert_eq!(hidden.body["prompts"], json!([]));
+
+    let change_id = proposed.body["change"]["id"].as_str().unwrap().to_owned();
+    let keep = editor
+        .post(&format!("{}/{change_id}/keep", env.changes()), json!({}))
+        .await;
+    assert_eq!(keep.status, StatusCode::OK, "{}", keep.body);
+    assert_eq!(keep.body["status"], "kept");
+    assert_eq!(heading_text(&pool, &page.id).await, "Kept heading");
+
+    let discarded = format!(
+        r#"[{{"op":"set","id":"{heading_id}","prop":"text","value":"Discarded heading"}}]"#
+    );
+    let base = mock(&discarded, 1).await;
+    let mut cfg = test_config();
+    cfg.ai_test_base_url = Some(base);
+    let router = crate::http::app(&cfg, pool.clone());
+    let (csrf, csrf_cookie) = csrf_from(&router).await;
+    let editor = Client {
+        app: router,
+        cookie: format!(
+            "{}; {}",
+            csrf_cookie,
+            session_cookie(&pool, &editor.user_id).await
+        ),
+        csrf,
+        user_id: editor.user_id.clone(),
+    };
+    let again = editor
+        .post(&env.prompts(), json!({"prompt": "Try another heading."}))
+        .await;
+    assert_eq!(again.status, StatusCode::CREATED, "{}", again.body);
+    assert_eq!(heading_text(&pool, &page.id).await, "Kept heading");
+    let undo_id = again.body["change"]["id"].as_str().unwrap();
+    let undone = editor
+        .post(&format!("{}/{undo_id}/undo", env.changes()), json!({}))
+        .await;
+    assert_eq!(undone.status, StatusCode::OK, "{}", undone.body);
+    assert_eq!(undone.body["status"], "undone");
+    assert_eq!(heading_text(&pool, &page.id).await, "Kept heading");
+
+    let audits = gesso_db::audit::recent(&pool, 40).await.unwrap();
+    let dump = format!("{audits:?}");
+    assert!(!dump.contains(KEY));
+    assert!(audits.iter().any(|r| r.event == "ai_prompt"));
+    assert!(audits.iter().any(|r| r.event == "change_keep"));
+    assert!(audits.iter().any(|r| r.event == "change_undo"));
+}
+
+#[tokio::test]
+async fn invalid_model_output_writes_nothing() {
+    let pool = crate::http::test_pool().await;
+    let site = sites::create(
+        &pool,
+        Site {
+            id: new_id(),
+            name: "Acme".into(),
+            domain: "acme.test".into(),
+            settings: Map::new(),
+            created_at: 0,
+        },
+    )
+    .await
+    .unwrap();
+    let heading_id = new_id();
+    let page = pages::create(
+        &pool,
+        Page {
+            id: new_id(),
+            site_id: site.id.clone(),
+            slug: String::new(),
+            title: "Home".into(),
+            tree: tree(&heading_id),
+            seo: Map::new(),
+            updated_at: 0,
+        },
+    )
+    .await
+    .unwrap();
+    let script = format!(
+        r#"[{{"op":"set","id":"{heading_id}","prop":"text","value":"<script>alert(1)</script>"}}]"#
+    );
+    let base = mock(&script, 1).await;
+    let mut cfg = test_config();
+    cfg.ai_test_base_url = Some(base);
+    let app = app(&cfg, pool.clone());
+    let (csrf, csrf_cookie) = csrf_from(&app).await;
+    let user = insert_user(&pool, Role::Owner).await;
+    let client = Client {
+        app,
+        cookie: format!("{csrf_cookie}; {}", session_cookie(&pool, &user).await),
+        csrf,
+        user_id: user,
+    };
+    let prompts = format!("/api/editor/sites/{}/pages/{}/ai/prompts", site.id, page.id);
+    assert_eq!(
+        client
+            .put(
+                "/api/editor/ai/key",
+                json!({"provider": "openai", "key": KEY})
+            )
+            .await
+            .status,
+        StatusCode::OK
+    );
+    let bad = client
+        .post(&prompts, json!({"prompt": "Add a script."}))
+        .await;
+    assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", bad.body);
+    assert_eq!(bad.body["message"], "the model returned an unsafe change");
+    no_key(&bad.body);
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM changes")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let prompts_n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM ai_prompts")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
+    assert_eq!(prompts_n, 0);
+    assert_eq!(heading_text(&pool, &page.id).await, "Hello");
+
+    let base = mock("not json", 1).await;
+    let mut cfg = test_config();
+    cfg.ai_test_base_url = Some(base);
+    let router = crate::http::app(&cfg, pool.clone());
+    let (csrf, csrf_cookie) = csrf_from(&router).await;
+    let client = Client {
+        app: router,
+        cookie: format!(
+            "{csrf_cookie}; {}",
+            session_cookie(&pool, &client.user_id).await
+        ),
+        csrf,
+        user_id: client.user_id,
+    };
+    let malformed = client.post(&prompts, json!({"prompt": "Again."})).await;
+    assert_eq!(malformed.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(
+        malformed.body["message"],
+        "the model returned an invalid change"
+    );
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM changes")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
+}
+
+#[tokio::test]
+async fn prompt_rate_limit() {
+    let heading_id = new_id();
+    let pool = crate::http::test_pool().await;
+    let site = sites::create(
+        &pool,
+        Site {
+            id: new_id(),
+            name: "Acme".into(),
+            domain: "acme.test".into(),
+            settings: Map::new(),
+            created_at: 0,
+        },
+    )
+    .await
+    .unwrap();
+    let page = pages::create(
+        &pool,
+        Page {
+            id: new_id(),
+            site_id: site.id.clone(),
+            slug: String::new(),
+            title: "Home".into(),
+            tree: tree(&heading_id),
+            seo: Map::new(),
+            updated_at: 0,
+        },
+    )
+    .await
+    .unwrap();
+    let real = format!(r#"[{{"op":"set","id":"{heading_id}","prop":"text","value":"Hi"}}]"#);
+    let base = mock(&real, 8).await;
+    let mut cfg = test_config();
+    cfg.ai_test_base_url = Some(base);
+    let app = app(&cfg, pool.clone());
+    let (csrf, csrf_cookie) = csrf_from(&app).await;
+    let user = insert_user(&pool, Role::Editor).await;
+    let client = Client {
+        app,
+        cookie: format!("{csrf_cookie}; {}", session_cookie(&pool, &user).await),
+        csrf,
+        user_id: user,
+    };
+    client
+        .put(
+            "/api/editor/ai/key",
+            json!({"provider": "openai", "key": KEY}),
+        )
+        .await;
+    let uri = format!("/api/editor/sites/{}/pages/{}/ai/prompts", site.id, page.id);
+    for i in 0..8 {
+        let res = client
+            .post(&uri, json!({"prompt": format!("Change {i}.")}))
+            .await;
+        assert_eq!(res.status, StatusCode::CREATED, "{i} {}", res.body);
+    }
+    let limited = client.post(&uri, json!({"prompt": "One more."})).await;
+    assert_eq!(limited.status, StatusCode::TOO_MANY_REQUESTS);
+}
+
+async fn mock_status(status_line: &str, body: &str) -> (String, Arc<AtomicUsize>) {
+    let hits = Arc::new(AtomicUsize::new(0));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let body = body.to_owned();
+    let status_line = status_line.to_owned();
+    let counter = Arc::clone(&hits);
+    tokio::spawn(async move {
+        let Ok((mut sock, _)) = listener.accept().await else {
+            return;
+        };
+        counter.fetch_add(1, Ordering::SeqCst);
+        let mut buf = vec![0u8; 8192];
+        let mut got = Vec::new();
+        loop {
+            let n = match tokio::time::timeout(Duration::from_secs(2), sock.read(&mut buf)).await {
+                Ok(Ok(0)) | Err(_) => break,
+                Ok(Ok(n)) => n,
+                Ok(Err(_)) => break,
+            };
+            got.extend_from_slice(&buf[..n]);
+            if got.windows(4).any(|w| w == b"\r\n\r\n") {
+                break;
+            }
+        }
+        let resp = format!(
+            "HTTP/1.1 {status_line}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        let _ = sock.write_all(resp.as_bytes()).await;
+    });
+    (format!("http://127.0.0.1:{port}"), hits)
+}
+
+async fn editor_with_key(base: String) -> (Env, Client) {
+    let env = env_with(Some(base)).await;
+    let client = env.authed(Role::Editor).await;
+    let saved = client
+        .put(
+            "/api/editor/ai/key",
+            json!({"provider": "openai", "key": KEY}),
+        )
+        .await;
+    assert_eq!(saved.status, StatusCode::OK, "{}", saved.body);
+    (env, client)
+}
+
+#[tokio::test]
+async fn proposed_cap_does_not_call_the_provider() {
+    let (base, hits) = mock_status("200 OK", &model_body("[]")).await;
+    let (env, client) = editor_with_key(base).await;
+    let page = pages::get(&env.pool, &env.page_id).await.unwrap().unwrap();
+    let heading = page.tree.children[0].id.clone();
+    for i in 0..MAX_PROPOSED_PER_PAGE {
+        record(
+            &env.pool,
+            NewChange {
+                site_id: &env.site_id,
+                page_id: &env.page_id,
+                source: ChangeSource::User,
+                patch: vec![Op::Set {
+                    id: heading.clone(),
+                    prop: "text".into(),
+                    value: json!(format!("p{i}")),
+                }],
+                created_by: None,
+                ip: None,
+                keep: false,
+            },
+        )
+        .await
+        .unwrap();
+    }
+    let res = client
+        .post(&env.prompts(), json!({"prompt": "Change the heading."}))
+        .await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
+    assert_eq!(
+        res.body["message"],
+        "Too many pending AI proposals on this page. Keep or undo existing proposals before prompting again."
+    );
+    assert_eq!(hits.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn rotated_secret_asks_for_the_key_again() {
+    let (base, hits) = mock_status("200 OK", &model_body("[]")).await;
+    let (env, client) = editor_with_key(base.clone()).await;
+    let mut cfg = test_config();
+    cfg.secret = Some(crate::config::Secret::new("rotated-secret-01"));
+    cfg.ai_test_base_url = Some(base);
+    let rotated = Client {
+        app: app(&cfg, env.pool.clone()),
+        cookie: client.cookie.clone(),
+        csrf: client.csrf.clone(),
+        user_id: client.user_id.clone(),
+    };
+    let res = rotated
+        .post(&env.prompts(), json!({"prompt": "Change the heading."}))
+        .await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
+    assert_eq!(res.body["message"], "Re-enter your API key.");
+    assert_eq!(hits.load(Ordering::SeqCst), 0);
+    no_key(&res.body);
+}
+
+#[tokio::test]
+async fn provider_auth_and_rate_limit_are_not_a_bad_gateway() {
+    for (line, status, message) in [
+        (
+            "401 Unauthorized",
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "The provider rejected your API key.",
+        ),
+        (
+            "403 Forbidden",
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "The provider rejected your API key.",
+        ),
+        (
+            "429 Too Many Requests",
+            StatusCode::TOO_MANY_REQUESTS,
+            "The provider is rate limiting requests. Try again shortly.",
+        ),
+    ] {
+        let (base, hits) = mock_status(line, "{}").await;
+        let (env, client) = editor_with_key(base).await;
+        let res = client
+            .post(&env.prompts(), json!({"prompt": "Change the heading."}))
+            .await;
+        assert_eq!(res.status, status, "{line} {}", res.body);
+        assert_eq!(res.body["message"], message, "{line}");
+        assert_eq!(hits.load(Ordering::SeqCst), 1, "{line}");
+        no_key(&res.body);
+    }
+}
+
+async fn slow_mock(body: String, delay: Duration) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        let (mut sock, _) = listener.accept().await.unwrap();
+        let mut buf = vec![0u8; 8192];
+        let mut got = Vec::new();
+        loop {
+            let n = match sock.read(&mut buf).await {
+                Ok(0) => break,
+                Ok(n) => n,
+                Err(_) => break,
+            };
+            got.extend_from_slice(&buf[..n]);
+            if got.windows(4).any(|w| w == b"\r\n\r\n") {
+                break;
+            }
+        }
+        tokio::time::sleep(delay).await;
+        let resp = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        let _ = sock.write_all(resp.as_bytes()).await;
+    });
+    format!("http://127.0.0.1:{port}")
+}
+
+#[tokio::test]
+async fn slow_prompt_is_not_cut_off_at_thirty_seconds() {
+    let heading_id = new_id();
+    let content = format!(r#"[{{"op":"set","id":"{heading_id}","prop":"text","value":"Slow"}}]"#);
+    let base = slow_mock(model_body(&content), Duration::from_secs(35)).await;
+    let pool = crate::http::test_pool().await;
+    let site = sites::create(
+        &pool,
+        Site {
+            id: new_id(),
+            name: "Acme".into(),
+            domain: "slow.test".into(),
+            settings: Map::new(),
+            created_at: 0,
+        },
+    )
+    .await
+    .unwrap();
+    let page = pages::create(
+        &pool,
+        Page {
+            id: new_id(),
+            site_id: site.id.clone(),
+            slug: String::new(),
+            title: "Home".into(),
+            tree: tree(&heading_id),
+            seo: Map::new(),
+            updated_at: 0,
+        },
+    )
+    .await
+    .unwrap();
+    let mut cfg = test_config();
+    cfg.ai_test_base_url = Some(base);
+    let router = app(&cfg, pool.clone());
+    let (csrf, csrf_cookie) = csrf_from(&router).await;
+    let user = insert_user(&pool, Role::Editor).await;
+    let client = Client {
+        app: router,
+        cookie: format!("{csrf_cookie}; {}", session_cookie(&pool, &user).await),
+        csrf,
+        user_id: user,
+    };
+    assert_eq!(
+        client
+            .put(
+                "/api/editor/ai/key",
+                json!({"provider": "openai", "key": KEY})
+            )
+            .await
+            .status,
+        StatusCode::OK
+    );
+    let uri = format!("/api/editor/sites/{}/pages/{}/ai/prompts", site.id, page.id);
+    let started = std::time::Instant::now();
+    let res = client
+        .post(&uri, json!({"prompt": "Change the heading."}))
+        .await;
+    assert!(
+        started.elapsed() >= Duration::from_secs(32),
+        "prompt returned in {:?} — the 30s request limit still applies",
+        started.elapsed()
+    );
+    assert_ne!(res.status, StatusCode::REQUEST_TIMEOUT, "{}", res.body);
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.body);
+}
