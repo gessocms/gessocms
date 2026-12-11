@@ -51,7 +51,7 @@ cargo run -p gesso-server
 # open http://127.0.0.1:4848
 ```
 
-Docs for install (including Docker), architecture, and security live in [`docs-site/`](docs-site/). They are pre-alpha, like the rest of the repo.
+Docs for install (binary and Docker), first site, editor, AI, publish, and API live in [`docs-site/`](docs-site/). They are pre-alpha, like the rest of the repo.
 
 ## Contributing
 

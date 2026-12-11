@@ -1,6 +1,6 @@
 # Docs site
 
-Static docs for GessoCMS. Pre-alpha. Pages: introduction, install, quick start, architecture, security, contributing.
+Static docs for GessoCMS. Pre-alpha. Pages: introduction, install, first site, editor, AI, publish, API, architecture, security, contributing. CI runs `zola build` in the existing `docs` job.
 
 ## Why Zola
 

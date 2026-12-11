@@ -70,6 +70,11 @@ pub struct Config {
     /// spent; an image that could never fit is refused with 422.
     #[arg(long, env = "GESSO_MEDIA_MEMORY_MIB", default_value_t = 512)]
     pub media_memory_mib: u32,
+
+    /// Probe `/healthz` on loopback and exit. Used as the image HEALTHCHECK.
+    /// Not an env var: that would make the main process exit instead of serve.
+    #[arg(long)]
+    pub healthcheck: bool,
 }
 
 impl Config {
@@ -162,6 +167,7 @@ pub(crate) fn test_config() -> Config {
         media_max_pixels: 24_000_000,
         media_max_uploads: 4,
         media_memory_mib: 512,
+        healthcheck: false,
     }
 }
 
@@ -184,6 +190,13 @@ mod tests {
         assert_eq!(cfg.log_level, "info");
         assert_eq!(cfg.rate_limit_burst, 120);
         assert_eq!(cfg.rate_limit_refill_per_sec, 30);
+        assert!(!cfg.healthcheck);
+    }
+
+    #[test]
+    fn healthcheck_is_a_flag() {
+        let cfg = Config::try_parse_from(["gesso", "--healthcheck"]).unwrap();
+        assert!(cfg.healthcheck);
     }
 
     #[test]

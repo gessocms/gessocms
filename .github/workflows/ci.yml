@@ -180,6 +180,10 @@ jobs:
           tags: gesso:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: Image size
+        run: |
+          docker image inspect gesso:ci --format 'gesso:ci {{.Size}} bytes'
+          docker images gesso:ci --format 'gesso:ci {{.Size}}'
       - name: Run image (read-only root, volume for /data)
         run: |
           cleanup() {
@@ -188,18 +192,33 @@ jobs:
             docker volume rm gesso-ci-data || true
           }
           trap cleanup EXIT
+          wait_health() {
+            ok=0
+            for _ in $(seq 1 20); do
+              if curl -fsS http://127.0.0.1:4848/healthz | grep -qx ok; then
+                ok=1
+                break
+              fi
+              sleep 1
+            done
+            test "$ok" = 1
+          }
           docker run -d --name gesso-ci --read-only --cap-drop ALL \
             --security-opt no-new-privileges \
             --mount type=volume,src=gesso-ci-data,dst=/data \
             -p 127.0.0.1:4848:4848 \
             gesso:ci
           docker inspect gesso-ci --format 'status={{.State.Status}} error={{.State.Error}}'
-          ok=0
-          for _ in $(seq 1 20); do
-            if curl -fsS http://127.0.0.1:4848/healthz | grep -qx ok; then
-              ok=1
-              break
-            fi
-            sleep 1
-          done
-          test "$ok" = 1
+          wait_health
+          docker stop gesso-ci
+          docker cp gesso-ci:/data/gesso.db /tmp/gesso-volume.db
+          test -s /tmp/gesso-volume.db
+          docker rm gesso-ci
+          docker run -d --name gesso-ci --read-only --cap-drop ALL \
+            --security-opt no-new-privileges \
+            --mount type=volume,src=gesso-ci-data,dst=/data \
+            -p 127.0.0.1:4848:4848 \
+            gesso:ci
+          wait_health
+          docker cp gesso-ci:/data/gesso.db /tmp/gesso-volume-after.db
+          test -s /tmp/gesso-volume-after.db

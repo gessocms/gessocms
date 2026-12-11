@@ -17,28 +17,28 @@ Until the first release, only `main` gets security fixes.
 
 ## What is true in the tree today
 
-Honesty first. The skeleton does **not** implement the controls listed under "planned" below.
+Honesty first. Passkeys, CSRF, CSP, rate limits, lockout, and media re-encoding are in the binary. Publish, the public content API, AI, import, and WASM plugins are not.
 
 | Fact | Why it matters |
 | --- | --- |
-| The binary serves `GET /` and `GET /healthz`. Nothing else. | The attack surface of the HTTP server is two routes and no cookie, session, or upload parser. |
 | Default listen address is `127.0.0.1:4848`. | A local `cargo run` is not reachable from other hosts unless you pass `--addr`. |
-| Docker sets `GESSO_ADDR=0.0.0.0:4848`. | Needed so `-p` works. You must keep the published port on `127.0.0.1` (see [Install](@/install.md)). |
-| There is no authentication. | Anyone who can reach the port can hit every route that exists. |
+| Docker sets `GESSO_ADDR=0.0.0.0:4848`. | Needed so `-p` works. Keep the published port on `127.0.0.1` (see [Install](@/install.md)) unless a proxy you control sits in front. |
+| Passkeys, sessions, owner/editor/viewer roles. | Editor APIs return 401 until you sign in. Viewers cannot write. |
+| CSRF token on editor mutations; CSP with no `unsafe-inline`. | Cross-site POST and injected inline script are the cheap browser paths. |
 | SQLite is created on first start, foreign keys on. | No network database to expose. The file is the data. |
-| Crates are `#![forbid(unsafe_code)]`. | No `unsafe` in this workspace. Dependencies still have their own rules. |
+| Crates are `#![forbid(unsafe_code)]` in release builds. | No `unsafe` in production code. Dependencies still have their own rules. |
 | AGPL-3.0-only, lockfiles committed, CI on every PR. | Builds are reproducible enough to inspect. |
 
 `/healthz` returning `ok` is intentional and unauthenticated. It does not include version, config, or database paths. Keep it that way.
 
 ## Threat model
 
-Three surfaces, once the product exists. Only the first row is real today, and it is a placeholder page.
+Three surfaces. The editor HTTP row is real today. Publish and the public content API are not.
 
 | Surface | Who | What we assume | Goal |
 | --- | --- | --- | --- |
 | Process + SQLite file | Anyone with local filesystem or Docker volume access | They own the data | Disk permissions and the volume, not app auth, are the boundary |
-| Editor HTTP | Browser users, anyone who can reach `--addr` | Hostile if reachable | Authn, CSRF, CSP, lockout — all <span class="planned">planned</span> |
+| Editor HTTP | Browser users, anyone who can reach `--addr` | Hostile if reachable | Passkeys, CSRF, CSP, lockout |
 | Published site | The public | Hostile | Static files. No app code in the request path |
 | Content API <span class="planned">planned</span> | The public | Hostile, read-only | No mutations; no private drafts |
 | Outbound fetch (AI, import) <span class="planned">planned</span> | The server, tricked by a URL | SSRF, data exfil | Egress allowlist, no link-local, no file URLs |
@@ -59,17 +59,17 @@ Until publish exists, **running `gesso` is the site**. That is the opposite of t
 
 ## Planned controls
 
-Each row is a control we intend to ship, the failure it addresses, and a sketch of the rule. None of these are in the binary yet.
+Each row is a control, the failure it addresses, and a sketch of the rule. Rows say when they are already in the binary.
 
 ### Editor and API
 
-**Passkeys (WebAuthn), sessions, roles (owner / editor / viewer).** Passwords are a dump target. Passkeys keep a secret on the device. Sessions should be random tokens stored as hashes, with expiry. Viewers cannot mutate.
+**Passkeys (WebAuthn), sessions, roles (owner / editor / viewer).** In the binary. Passwords are a dump target. Passkeys keep a secret on the device. Sessions are random tokens stored as hashes, with expiry. Viewers cannot mutate.
 
-**CSRF tokens on editor mutations.** Cookie sessions plus cross-site POST is the classic browser CSRF path. Mutations under `/api/editor/` should need a token the attacker cannot read. Cross-origin requests should fail CORS for credentialed editor calls.
+**CSRF tokens on editor mutations.** In the binary. Cookie sessions plus cross-site POST is the classic browser CSRF path. Mutations under `/api/editor/` need a token the attacker cannot read.
 
-**Content-Security-Policy with no inline scripts.** The editor is a static bundle. If we never need `unsafe-inline`, XSS that only injects a `<script>` tag or an inline handler does not run. This is cheaper than a filter on every field. It requires the HTML we emit (editor and published pages) to cooperate: no inline handlers, hashes or nonces if a nonce is unavoidable.
+**Content-Security-Policy with no inline scripts.** In the binary. The editor is a static bundle. If we never need `unsafe-inline`, XSS that only injects a `<script>` tag or an inline handler does not run.
 
-**Rate limits per IP and per account, login lockout.** Passkey ceremony and any remaining secret-guessing should slow down. Lockout is for repeated failures on one account, not a global ban on an office NAT without care.
+**Rate limits per IP and per account, login lockout.** In the binary. Lockout is for repeated failures on one account, not a global ban on an office NAT without care.
 
 **Audit log.** Who published, who changed a role, who kept an AI proposal. Useful after an incident; not a preventative control.
 
@@ -77,7 +77,7 @@ Each row is a control we intend to ship, the failure it addresses, and a sketch 
 
 **Egress allowlist for AI and import.** The server will fetch URLs the user did not fully control (imported HTML, model callbacks). Without an allowlist this is SSRF: `http://169.254.169.254/`, `http://127.0.0.1:4848/`, `file:///data/gesso.db`. Default deny. Permit the AI provider hosts the operator configured, and nothing else, unless the operator adds a host. Block link-local, loopback, and non-HTTP(S) schemes.
 
-**Upload validation by sniffed content type and size; re-encode images.** Do not trust `Content-Type` or the file extension. Reject anything that is not a configured type. Re-encoding images strips polyglot payloads that are both a JPEG and HTML. Store by content hash so two uploads of the same bytes collapse.
+**Upload validation by sniffed content type and size; re-encode images.** In the binary. Do not trust `Content-Type` or the file extension. Re-encoding images strips polyglot payloads that are both a JPEG and HTML. Store by content hash so two uploads of the same bytes collapse.
 
 **AI never applies a change by itself.** A proposal is a `changes` row with `source = ai` and `status = proposed`. The user keeps or undoes it. A stolen API key should not be enough to rewrite the live tree without that step. Bring-your-own-key: the key stays on the operator's server; it is not sent to a Gesso-hosted proxy.
 
@@ -99,11 +99,11 @@ The image is built to shrink what a container break buys.
 | Read-only rootfs | `--read-only`; SQLite and temp on `/data` | Must mount `/data`; misconfig that omits the volume makes the process fail closed |
 | Dropped capabilities | `--cap-drop ALL`, `no-new-privileges` | Still needs `NET_BIND` if you ever bind :80; we use 4848 |
 | Binary not writable | `/gesso` owned by root, executed by nonroot | A write to the volume cannot replace the binary |
-| Health check out of band | no curl in the image | Orchestrator must probe `/healthz` over the network |
+| Health check | `gesso --healthcheck` GETs `/healthz` on loopback | Distroless has no curl; the binary probes itself |
 
-Recommended run flags are on [Install](@/install.md). A compose file that publishes `4848:4848` without `127.0.0.1` is a mistake until auth exists.
+Recommended run flags are on [Install](@/install.md). A compose file that publishes `4848:4848` without `127.0.0.1` still exposes the editor; put a proxy in front if that is not what you want.
 
-There is no `HEALTHCHECK` in the Dockerfile on purpose: Distroless cannot run a shell healthcheck, and we will not add a second binary just to curl ourselves.
+The image `HEALTHCHECK` runs `/gesso --healthcheck` (exec form, no shell). That process GETs `/healthz` on loopback and exits 0 only if the body is `ok`.
 
 ## What we will not do
 

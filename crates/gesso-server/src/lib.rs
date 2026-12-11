@@ -11,6 +11,7 @@ pub mod content;
 pub mod editor_assets;
 pub mod http;
 pub mod media;
+pub mod templates;
 
 pub use config::Config;
 pub use http::{app, AppState};

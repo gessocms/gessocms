@@ -47,10 +47,27 @@ fn to_field(row: FieldRow) -> Result<Field, DbError> {
 }
 
 pub async fn create(pool: &SqlitePool, collection: Collection) -> Result<Collection, DbError> {
-    collection.validate()?;
     let mut conn = pool.acquire().await?;
-    insert_collection(&mut conn, &collection).await?;
+    create_in(&mut conn, collection).await
+}
+
+pub async fn create_in(
+    conn: &mut SqliteConnection,
+    collection: Collection,
+) -> Result<Collection, DbError> {
+    collection.validate()?;
+    insert_collection(conn, &collection).await?;
     Ok(collection)
+}
+
+pub async fn slugs_in(conn: &mut SqliteConnection, site_id: &str) -> Result<Vec<String>, DbError> {
+    let rows = sqlx::query_scalar!(
+        r#"SELECT slug AS "slug!" FROM collections WHERE site_id = ?"#,
+        site_id
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(rows)
 }
 
 /// Create a collection and its Title field in one transaction. Refuses a
@@ -148,8 +165,13 @@ pub async fn update(pool: &SqlitePool, collection: &Collection) -> Result<Collec
 }
 
 pub async fn delete(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
+    let mut conn = pool.acquire().await?;
+    delete_in(&mut conn, id).await
+}
+
+pub async fn delete_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbError> {
     let res = sqlx::query!("DELETE FROM collections WHERE id = ?", id)
-        .execute(pool)
+        .execute(&mut *conn)
         .await?;
     if res.rows_affected() == 0 {
         Err(DbError::NotFound)
@@ -159,9 +181,13 @@ pub async fn delete(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
 }
 
 pub async fn create_field(pool: &SqlitePool, field: Field) -> Result<Field, DbError> {
-    field.validate()?;
     let mut conn = pool.acquire().await?;
-    insert_field(&mut conn, &field).await?;
+    create_field_in(&mut conn, field).await
+}
+
+pub async fn create_field_in(conn: &mut SqliteConnection, field: Field) -> Result<Field, DbError> {
+    field.validate()?;
+    insert_field(conn, &field).await?;
     Ok(field)
 }
 

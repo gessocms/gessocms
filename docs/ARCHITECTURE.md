@@ -21,6 +21,7 @@ gessocms/
     gesso-server/   the 'gesso' binary. HTTP, auth, API, publishing, media.
   editor/           editor UI (Preact + TypeScript + Vite)
   e2e/              browser tests (e2e library)
+  templates/        starter page trees (JSON), loaded by gesso-server
   assets/brand/     logo files
   docs/
 ```
@@ -61,6 +62,7 @@ Planned modules, each in its own file or folder:
 - `content`: REST endpoints for pages, collections and items.
 - `graphql`: schema generated from collections.
 - `media`: uploads, validation, resizing, serving.
+- `templates`: starter page trees from `templates/*.json`.
 - `publish`: render pages to static HTML, write to a folder.
 - `ai`: bring-your-own-key calls, returns proposed changes, never applies them directly.
 - `editor_assets`: serves the embedded editor build under `/editor`.

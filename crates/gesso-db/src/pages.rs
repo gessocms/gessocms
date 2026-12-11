@@ -2,7 +2,7 @@
 
 use crate::{clamp_limit, now_ms, parse_object, DbError};
 use gesso_core::content::{Page, PageSummary};
-use sqlx::SqlitePool;
+use sqlx::{SqliteConnection, SqlitePool};
 
 struct PageRow {
     id: String,
@@ -26,7 +26,12 @@ fn to_page(row: PageRow) -> Result<Page, DbError> {
     })
 }
 
-pub async fn create(pool: &SqlitePool, mut page: Page) -> Result<Page, DbError> {
+pub async fn create(pool: &SqlitePool, page: Page) -> Result<Page, DbError> {
+    let mut conn = pool.acquire().await?;
+    create_in(&mut conn, page).await
+}
+
+pub async fn create_in(conn: &mut SqliteConnection, mut page: Page) -> Result<Page, DbError> {
     page.validate()?;
     if page.updated_at == 0 {
         page.updated_at = now_ms();
@@ -46,9 +51,19 @@ pub async fn create(pool: &SqlitePool, mut page: Page) -> Result<Page, DbError> 
         seo_json,
         page.updated_at
     )
-    .execute(pool)
+    .execute(&mut *conn)
     .await?;
     Ok(page)
+}
+
+pub async fn slugs_in(conn: &mut SqliteConnection, site_id: &str) -> Result<Vec<String>, DbError> {
+    let rows = sqlx::query_scalar!(
+        r#"SELECT slug AS "slug!" FROM pages WHERE site_id = ?"#,
+        site_id
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(rows)
 }
 
 pub async fn get(pool: &SqlitePool, id: &str) -> Result<Option<Page>, DbError> {
@@ -139,8 +154,13 @@ pub async fn update(pool: &SqlitePool, page: &Page) -> Result<Page, DbError> {
 }
 
 pub async fn delete(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
+    let mut conn = pool.acquire().await?;
+    delete_in(&mut conn, id).await
+}
+
+pub async fn delete_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbError> {
     let res = sqlx::query!("DELETE FROM pages WHERE id = ?", id)
-        .execute(pool)
+        .execute(&mut *conn)
         .await?;
     if res.rows_affected() == 0 {
         Err(DbError::NotFound)
