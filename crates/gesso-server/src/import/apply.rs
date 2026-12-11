@@ -355,15 +355,36 @@ async fn ingest_images<'a>(
     let mut urls = BTreeMap::new();
     let mut imported = Vec::new();
     let mut pending = Vec::new();
+    // Group by content hash, then ingest unique hashes in sorted order so
+    // this task never re-locks a hash it already holds, and concurrent
+    // imports acquire overlapping hashes in the same order.
+    let mut by_hash: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for path in needed {
         let Some(bytes) = archive.get(&path) else {
             warnings.push(Warning::asset(&path, "missing file"));
             continue;
         };
-        match crate::media::ingest_bytes(state, bytes, &path, "", user_id).await {
+        if bytes.is_empty() {
+            warnings.push(Warning::asset(&path, "rejected by media pipeline"));
+            continue;
+        }
+        let hash = crate::media::content_hash(bytes);
+        by_hash.entry(hash).or_default().push(path);
+    }
+    for mut paths in by_hash.into_values() {
+        paths.sort();
+        let Some(name) = paths.first().cloned() else {
+            continue;
+        };
+        let Some(bytes) = archive.get(&name) else {
+            continue;
+        };
+        match crate::media::ingest_bytes(state, bytes, &name, "", user_id).await {
             Ok(ingested) => {
                 let src = media_src(&ingested.row.id, &ingested.row.ext);
-                urls.insert(path.clone(), src.clone());
+                for path in &paths {
+                    urls.insert(path.clone(), src.clone());
+                }
                 imported.push(ImportedMedia {
                     id: ingested.row.id.clone(),
                     name: ingested.row.original_name.clone(),
@@ -371,7 +392,11 @@ async fn ingest_images<'a>(
                 });
                 pending.push(ingested);
             }
-            Err(_) => warnings.push(Warning::asset(&path, "rejected by media pipeline")),
+            Err(_) => {
+                for path in &paths {
+                    warnings.push(Warning::asset(path, "rejected by media pipeline"));
+                }
+            }
         }
     }
     MediaMap {

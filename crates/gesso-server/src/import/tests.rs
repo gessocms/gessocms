@@ -274,11 +274,71 @@ fn find_kind<'a>(node: &'a Value, kind: &str) -> Option<&'a Value> {
     None
 }
 
+fn find_all_kind<'a>(node: &'a Value, kind: &str, out: &mut Vec<&'a Value>) {
+    if node["kind"] == kind {
+        out.push(node);
+    }
+    if let Some(kids) = node["children"].as_array() {
+        for c in kids {
+            find_all_kind(c, kind, out);
+        }
+    }
+}
+
 #[tokio::test]
 async fn editor_role_can_import() {
     let env = env().await;
     let res = send(&env.app, import_req(Some(&env.editor), &sample_zip(), None)).await;
     assert_eq!(res.status, StatusCode::OK, "{:?}", res.body);
+}
+
+#[tokio::test]
+async fn duplicate_image_bytes_import_without_deadlock() {
+    let env = env().await;
+    let img = png(32, 32);
+    let html = r#"<!DOCTYPE html>
+<html><head><title>Dup</title></head>
+<body>
+  <img src="images/a.png" alt="A">
+  <img src="images/b.png" alt="B">
+</body></html>"#;
+    let zip = pack(&[
+        ("index.html", html.as_bytes()),
+        ("images/a.png", &img),
+        ("images/b.png", &img),
+    ]);
+    let started = std::time::Instant::now();
+    let res = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        send(&env.app, import_req(Some(&env.owner), &zip, None)),
+    )
+    .await
+    .expect("import hung on duplicate image bytes");
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(5),
+        "import took {:?}",
+        started.elapsed()
+    );
+    assert_eq!(res.status, StatusCode::OK, "{:?}", res.body);
+    assert_eq!(res.body["media"].as_array().unwrap().len(), 1);
+    let page_id = res.body["pages"][0]["id"].as_str().unwrap();
+    let got = send(
+        &env.app,
+        Request::get(format!("/api/editor/pages/{page_id}"))
+            .header(header::COOKIE, env.owner.as_str())
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(got.status, StatusCode::OK, "{:?}", got.body);
+    let mut images = Vec::new();
+    find_all_kind(&got.body["root"], "image", &mut images);
+    assert_eq!(images.len(), 2, "{images:?}");
+    let src_a = images[0]["props"]["src"].as_str().expect("src a");
+    let src_b = images[1]["props"]["src"].as_str().expect("src b");
+    assert!(!src_a.is_empty());
+    assert_eq!(src_a, src_b);
+    assert_eq!(src_a, res.body["media"][0]["src"].as_str().unwrap());
 }
 
 #[tokio::test]

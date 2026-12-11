@@ -183,6 +183,10 @@ fn hex(bytes: &[u8]) -> String {
     s
 }
 
+pub(crate) fn content_hash(bytes: &[u8]) -> String {
+    hex(&Sha256::digest(bytes))
+}
+
 /// Display name only: last path component, no control characters, bounded.
 fn clean_name(raw: &str) -> String {
     let base = raw.rsplit(['/', '\\']).next().unwrap_or("");
@@ -331,7 +335,11 @@ pub(super) async fn commit_upload(
     detail: String,
 ) -> Result<(Row, bool), ApiError> {
     let media = &state.media;
-    let _lock = media.locks.lock(&up.hash).await;
+    let _lock = media
+        .locks
+        .lock_timeout(&up.hash, super::HASH_LOCK_WAIT)
+        .await
+        .map_err(|_| ApiError::busy())?;
     match persist(&state, &up, &stored, &user_id, kind).await {
         Ok((row, created)) => {
             // Row and audit entry go together, even if the client is gone.
@@ -533,8 +541,12 @@ pub(crate) async fn ingest_bytes<'a>(
         return Err(MediaError::TooLarge.into());
     }
     let kind = sniff(bytes).ok_or(MediaError::Unsupported)?;
-    let hash = hex(&Sha256::digest(bytes));
-    let lock = media.locks.lock(&hash).await;
+    let hash = content_hash(bytes);
+    let lock = media
+        .locks
+        .lock_timeout(&hash, super::HASH_LOCK_WAIT)
+        .await
+        .map_err(|_| ApiError::busy())?;
     if let Some(existing) = gesso_db::media::get(&state.pool, &hash).await? {
         return Ok(Ingested {
             row: existing,
@@ -799,7 +811,12 @@ async fn remove(
         let state = state.clone();
         let user_id = user.user_id.clone();
         tokio::spawn(async move {
-            let _lock = state.media.locks.lock(&id).await;
+            let _lock = state
+                .media
+                .locks
+                .lock_timeout(&id, super::HASH_LOCK_WAIT)
+                .await
+                .map_err(|_| ApiError::busy())?;
             let row = gesso_db::media::delete(&state.pool, &id)
                 .await?
                 .ok_or(ApiError::not_found())?;

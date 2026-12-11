@@ -16,13 +16,20 @@ pub enum Selector {
     TagClass,
 }
 
+/// One property/value pair with the stylesheet source order it came from.
+#[derive(Debug, Clone)]
+pub struct Decl {
+    pub value: String,
+    seq: u32,
+}
+
 #[derive(Debug, Clone)]
 pub struct Rule {
     pub selector: Selector,
     pub tag: String,
     pub class: String,
     pub id: String,
-    pub decls: Arc<BTreeMap<String, String>>,
+    pub decls: Arc<BTreeMap<String, Decl>>,
 }
 
 /// Rules indexed by tag / class / id so matching is not O(elements × rules).
@@ -32,6 +39,7 @@ pub struct RuleIndex {
     by_class: HashMap<String, Vec<usize>>,
     by_id: HashMap<String, Vec<usize>>,
     rules: Vec<Rule>,
+    next_seq: u32,
 }
 
 impl RuleIndex {
@@ -84,13 +92,30 @@ impl RuleIndex {
     }
 
     pub fn extend_from(&mut self, other: &Self, budget: &mut usize) {
+        let offset = self.next_seq;
         for rule in &other.rules {
             if *budget == 0 {
                 break;
             }
             *budget = budget.saturating_sub(1);
-            self.push(rule.clone());
+            let decls = rule
+                .decls
+                .iter()
+                .map(|(k, d)| {
+                    (
+                        k.clone(),
+                        Decl {
+                            value: d.value.clone(),
+                            seq: d.seq.saturating_add(offset),
+                        },
+                    )
+                })
+                .collect();
+            let mut rule = rule.clone();
+            rule.decls = Arc::new(decls);
+            self.push(rule);
         }
+        self.next_seq = self.next_seq.saturating_add(other.next_seq);
     }
 }
 
@@ -153,7 +178,7 @@ pub fn parse_sheet(
         }
         let body_end = i.saturating_sub(1);
         let body = css.get(body_start..body_end).unwrap_or("");
-        let decls = Arc::new(parse_decls(body, path, warnings));
+        let decls = Arc::new(parse_decls_seq(body, path, warnings, &mut idx.next_seq));
         for (nsel, sel) in split_selectors(selector).into_iter().enumerate() {
             if nsel >= MAX_SELECTORS_PER_RULE {
                 warnings.push(Warning::css(path, "too many selectors"));
@@ -190,6 +215,19 @@ pub fn parse_sheet(
 
 /// Inline `style=""` attribute.
 pub fn parse_decls(body: &str, path: &str, warnings: &mut Warnings) -> BTreeMap<String, String> {
+    let mut seq = 0;
+    parse_decls_seq(body, path, warnings, &mut seq)
+        .into_iter()
+        .map(|(k, d)| (k, d.value))
+        .collect()
+}
+
+fn parse_decls_seq(
+    body: &str,
+    path: &str,
+    warnings: &mut Warnings,
+    seq: &mut u32,
+) -> BTreeMap<String, Decl> {
     let mut out = BTreeMap::new();
     for part in body.split(';') {
         let part = part.trim();
@@ -207,7 +245,14 @@ pub fn parse_decls(body: &str, path: &str, warnings: &mut Warnings) -> BTreeMap<
         match normalize_prop(key) {
             Some(prop) => match sanitize_css(&prop, val) {
                 Some(safe) => {
-                    out.insert(prop, safe.to_owned());
+                    out.insert(
+                        prop,
+                        Decl {
+                            value: safe.to_owned(),
+                            seq: *seq,
+                        },
+                    );
+                    *seq = seq.saturating_add(1);
                 }
                 None => warnings.push(Warning::css(path, format!("dropped value {key}"))),
             },
@@ -225,45 +270,51 @@ pub fn computed(
     inline: &BTreeMap<String, String>,
     index: &RuleIndex,
 ) -> BTreeMap<String, String> {
-    let mut scored: Vec<(u32, &BTreeMap<String, String>)> = Vec::new();
+    let mut hits: Vec<(u32, u32, &str, &str)> = Vec::new();
     let classes: Vec<&str> = class_attr.split_whitespace().collect();
     let tag_l = tag.to_ascii_lowercase();
     if let Some(ids) = index.by_tag.get(&tag_l) {
         for &i in ids {
-            let rule = &index.rules[i];
-            if let Some(spec) = matches_rule(rule, &tag_l, &classes, id_attr) {
-                scored.push((spec, rule.decls.as_ref()));
-            }
+            push_hits(&index.rules[i], &tag_l, &classes, id_attr, &mut hits);
         }
     }
     for class in &classes {
         let c = class.to_ascii_lowercase();
         if let Some(ids) = index.by_class.get(&c) {
             for &i in ids {
-                let rule = &index.rules[i];
-                if let Some(spec) = matches_rule(rule, &tag_l, &classes, id_attr) {
-                    scored.push((spec, rule.decls.as_ref()));
-                }
+                push_hits(&index.rules[i], &tag_l, &classes, id_attr, &mut hits);
             }
         }
     }
     if !id_attr.is_empty() {
         if let Some(ids) = index.by_id.get(id_attr) {
             for &i in ids {
-                let rule = &index.rules[i];
-                if let Some(spec) = matches_rule(rule, &tag_l, &classes, id_attr) {
-                    scored.push((spec, rule.decls.as_ref()));
-                }
+                push_hits(&index.rules[i], &tag_l, &classes, id_attr, &mut hits);
             }
         }
     }
-    scored.sort_by_key(|(s, _)| *s);
+    hits.sort_by_key(|(spec, seq, _, _)| (*spec, *seq));
     let mut out = BTreeMap::new();
-    for (_, decls) in scored {
-        out.extend(decls.iter().map(|(k, v)| (k.clone(), v.clone())));
+    for (_, _, prop, value) in hits {
+        out.insert(prop.to_owned(), value.to_owned());
     }
     out.extend(inline.iter().map(|(k, v)| (k.clone(), v.clone())));
     out
+}
+
+fn push_hits<'a>(
+    rule: &'a Rule,
+    tag: &str,
+    classes: &[&str],
+    id: &str,
+    hits: &mut Vec<(u32, u32, &'a str, &'a str)>,
+) {
+    let Some(spec) = matches_rule(rule, tag, classes, id) else {
+        return;
+    };
+    for (prop, d) in rule.decls.iter() {
+        hits.push((spec, d.seq, prop.as_str(), d.value.as_str()));
+    }
 }
 
 fn matches_rule(rule: &Rule, tag: &str, classes: &[&str], id: &str) -> Option<u32> {
@@ -410,8 +461,14 @@ mod tests {
             &mut budget,
         );
         let h1 = idx.rules.iter().find(|r| r.tag == "h1").unwrap();
-        assert_eq!(h1.decls.get("color").map(String::as_str), Some("#111111"));
-        assert_eq!(h1.decls.get("font-size").map(String::as_str), Some("32px"));
+        assert_eq!(
+            h1.decls.get("color").map(|d| d.value.as_str()),
+            Some("#111111")
+        );
+        assert_eq!(
+            h1.decls.get("font-size").map(|d| d.value.as_str()),
+            Some("32px")
+        );
         assert!(!h1.decls.contains_key("zoom"));
         assert!(w.iter().any(|x| x.detail.contains("zoom")));
         assert!(w.iter().any(|x| x.detail.contains("dropped value")));
@@ -476,7 +533,7 @@ mod tests {
             "identical selectors must collapse to one rule"
         );
         assert_eq!(
-            idx.rules[0].decls.get("color").map(String::as_str),
+            idx.rules[0].decls.get("color").map(|d| d.value.as_str()),
             Some("#00270f")
         );
         let started = std::time::Instant::now();
@@ -508,5 +565,33 @@ mod tests {
         let other = computed("div", "note", "", &BTreeMap::new(), &idx);
         assert_eq!(other.get("color"), None);
         assert_eq!(other.get("font-size").map(String::as_str), Some("18px"));
+    }
+
+    #[test]
+    fn same_specificity_follows_source_order_not_class_attr() {
+        let mut w = Warnings::default();
+        let mut budget = MAX_RULES;
+        let idx = parse_sheet(
+            ".a { color: #111111 } .b { color: #222222 }",
+            "a.css",
+            &mut w,
+            &mut budget,
+        );
+        let out = computed("p", "b a", "", &BTreeMap::new(), &idx);
+        assert_eq!(out.get("color").map(String::as_str), Some("#222222"));
+    }
+
+    #[test]
+    fn merged_selector_keeps_later_decl_source_order() {
+        let mut w = Warnings::default();
+        let mut budget = MAX_RULES;
+        let idx = parse_sheet(
+            ".a { color: #111111 } .b { color: #222222 } .a { color: #333333 }",
+            "a.css",
+            &mut w,
+            &mut budget,
+        );
+        let out = computed("p", "a b", "", &BTreeMap::new(), &idx);
+        assert_eq!(out.get("color").map(String::as_str), Some("#333333"));
     }
 }
