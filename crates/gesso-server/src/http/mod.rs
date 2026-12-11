@@ -26,6 +26,11 @@ use std::time::Duration;
 use tokio::sync::Semaphore;
 use tower_http::timeout::TimeoutLayer;
 
+/// Every route except an AI prompt. A prompt waits on a model.
+const DEFAULT_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+/// Covers the egress read budget (60s) with room for connect and the reply.
+pub(crate) const AI_PROMPT_TIMEOUT: Duration = Duration::from_secs(75);
+
 /// Process-wide state. Feature modules add fields here as they land.
 #[derive(Clone)]
 pub struct AppState {
@@ -78,8 +83,22 @@ pub(crate) fn app_for_test(state: AppState) -> Router {
     app_with_state(state)
 }
 
+fn request_timeout(after: Duration) -> TimeoutLayer {
+    TimeoutLayer::with_status_code(StatusCode::REQUEST_TIMEOUT, after)
+}
+
+fn with_editor_guard(state: &AppState, router: Router<AppState>) -> Router<AppState> {
+    router.layer(middleware::from_fn_with_state(
+        state.clone(),
+        crate::auth::editor_guard,
+    ))
+}
+
 fn app_with_state(state: AppState) -> Router {
-    Router::<AppState>::new()
+    // The prompt route is merged beside this router so the 30s layer does not
+    // wrap it. An outer timeout would cancel the handler before a longer
+    // inner timeout could matter.
+    let quick = Router::new()
         .route("/", get(|| async { Redirect::temporary("/editor/") }))
         .route("/healthz", get(healthz))
         .merge(crate::editor_assets::router())
@@ -89,20 +108,22 @@ fn app_with_state(state: AppState) -> Router {
         // the editor or owner role.
         .nest(
             "/api/editor",
-            editor_api_router(&state).layer(middleware::from_fn_with_state(
-                state.clone(),
-                crate::auth::editor_guard,
-            )),
+            with_editor_guard(&state, editor_api_router(&state)),
         )
         .fallback(|| async { ApiError::not_found() })
+        .layer(request_timeout(DEFAULT_REQUEST_TIMEOUT));
+    let prompts = Router::new()
+        .nest(
+            "/api/editor",
+            with_editor_guard(&state, crate::ai::prompt_router()),
+        )
+        .layer(request_timeout(AI_PROMPT_TIMEOUT));
+    quick
+        .merge(prompts)
         .layer(middleware::from_fn(security::csrf))
         .layer(middleware::from_fn_with_state(
             state.clone(),
             rate_limit::check,
-        ))
-        .layer(TimeoutLayer::with_status_code(
-            StatusCode::REQUEST_TIMEOUT,
-            Duration::from_secs(30),
         ))
         .layer(middleware::from_fn(security::headers))
         .layer(middleware::from_fn(trace::layer))
@@ -195,6 +216,13 @@ mod tests {
 
     async fn send(app: Router, req: Request<Body>) -> axum::http::Response<Body> {
         app.oneshot(req).await.unwrap()
+    }
+
+    #[test]
+    fn ai_prompt_timeout_outlasts_the_default() {
+        assert_eq!(DEFAULT_REQUEST_TIMEOUT, Duration::from_secs(30));
+        assert!(AI_PROMPT_TIMEOUT >= Duration::from_secs(70));
+        assert!(AI_PROMPT_TIMEOUT > DEFAULT_REQUEST_TIMEOUT);
     }
 
     #[tokio::test]

@@ -43,23 +43,32 @@ async function send(siteId: string, pageId: string, patch: Patch, cookie: string
   if (!rec.ok) throw new Error(`The server answered ${rec.status}.`);
 }
 
+function follow(work: () => Promise<unknown>, sticky: boolean): Promise<void> {
+  const job = tail.then(async () => {
+    if (lastError) throw lastError;
+    await work();
+  });
+  tail = job.then(
+    () => {},
+    (e: unknown) => {
+      if (sticky && !lastError) setError(e instanceof Error ? e : new Error('Could not save the edit.'));
+    },
+  );
+  return job;
+}
+
 export function persistPatch(
   siteId: string,
   pageId: string,
   patch: Patch,
   cookie = typeof document === 'undefined' ? '' : document.cookie,
 ): Promise<void> {
-  const job = tail.then(async () => {
-    if (lastError) throw lastError;
-    await send(siteId, pageId, patch, cookie);
-  });
-  tail = job.then(
-    () => {},
-    (e) => {
-      if (!lastError) setError(e instanceof Error ? e : new Error('Could not save the edit.'));
-    },
-  );
-  return job;
+  return follow(() => send(siteId, pageId, patch, cookie), true);
+}
+
+/** Run after saves already queued. A failure here does not block later edits. */
+export function enqueuePersist(work: () => Promise<unknown>): Promise<void> {
+  return follow(work, false);
 }
 
 export async function flushPersist(): Promise<void> {

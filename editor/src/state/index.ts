@@ -1,4 +1,4 @@
-import { flushPersist, saveError } from '../api/persist';
+import { enqueuePersist, flushPersist, saveError } from '../api/persist';
 import { setCanvasPreview } from '../canvas/preview';
 import { isCssValue, isNode, isRecord } from './guards';
 import { useDoc } from './hooks';
@@ -34,6 +34,7 @@ export interface GessoHost {
   isNode: typeof isNode;
   isCssValue: typeof isCssValue;
   flushPersist: typeof flushPersist;
+  enqueuePersist: typeof enqueuePersist;
   saveError: typeof saveError;
   applyPatch: typeof applyPatch;
   setPreview: (root: Node, marks: string[]) => void;
@@ -63,6 +64,7 @@ globalThis.__gesso = {
   isNode,
   isCssValue,
   flushPersist,
+  enqueuePersist,
   saveError,
   applyPatch,
   setPreview: (root, marks) => setCanvasPreview({ root, marks }),

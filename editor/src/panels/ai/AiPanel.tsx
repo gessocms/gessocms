@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { GessoHost, Node, Patch } from '../../state';
 import { isRecord } from '../../state/guards';
-import { previewTree } from './previewTree';
+import { previewOutcome, proposalChoice, PROPOSAL_CONFLICT } from './previewTree';
 
 declare global {
   var __gesso: GessoHost | undefined;
@@ -100,6 +100,7 @@ export function AiPanel() {
   const [prompt, setPrompt] = useState('');
   const [history, setHistory] = useState<PromptRow[]>([]);
   const [proposal, setProposal] = useState<Proposal | null>(null);
+  const [conflict, setConflict] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -149,16 +150,19 @@ export function AiPanel() {
 
   useEffect(() => {
     setProposal(null);
+    setConflict(false);
     host().clearPreview();
   }, [pageId]);
 
   useEffect(() => {
     if (!proposal || !pageRoot || proposal.pageId !== pageId) return;
-    try {
-      const next = previewTree(pageRoot, proposal.patch, (root, patch) => host().applyPatch(root, patch));
-      host().setPreview(next, marksFor(proposal.patch));
-    } catch {
+    const outcome = previewOutcome(pageRoot, proposal.patch, (root, patch) => host().applyPatch(root, patch));
+    if (outcome.ok) {
+      host().setPreview(outcome.root, marksFor(proposal.patch));
+      setConflict(false);
+    } else {
       host().clearPreview();
+      setConflict(true);
     }
   }, [proposal, pageRoot, pageId]);
 
@@ -191,6 +195,7 @@ export function AiPanel() {
       setEditing(true);
       host().clearPreview();
       setProposal(null);
+      setConflict(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not remove the key.');
     } finally {
@@ -220,6 +225,7 @@ export function AiPanel() {
     } catch (err) {
       host().clearPreview();
       setProposal(null);
+      setConflict(false);
       setError(err instanceof Error ? err.message : 'The request failed.');
     } finally {
       setBusy(false);
@@ -233,21 +239,25 @@ export function AiPanel() {
       setError(sticky);
       return;
     }
+    if (action === 'keep' && conflict) return;
     setBusy(true);
     setError('');
     try {
-      await host().flushPersist();
       const path = `/api/editor/sites/${encodeURIComponent(siteId)}/pages/${encodeURIComponent(pageId)}/changes/${encodeURIComponent(proposal.id)}/${action}`;
-      await send(path, 'POST', {});
       if (action === 'keep') {
+        await host().enqueuePersist(() => send(path, 'POST', {}));
         try {
           host().store.applyKept(proposal.patch);
         } catch {
           throw new Error('The change was kept, but the page did not update.');
         }
+      } else {
+        await host().flushPersist();
+        await send(path, 'POST', {});
       }
       host().clearPreview();
       setProposal(null);
+      setConflict(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not update the proposal.');
     } finally {
@@ -307,12 +317,13 @@ export function AiPanel() {
         <div class="ai-proposal">
           <p>Proposed change</p>
           <div class="ai-actions">
-            <button type="button" disabled={busy} onClick={() => void finish('keep')}>Keep</button>
-            <button type="button" disabled={busy} onClick={() => void finish('undo')}>Undo</button>
+            <button type="button" disabled={busy || !proposalChoice(conflict).keep} onClick={() => void finish('keep')}>Keep</button>
+            <button type="button" disabled={busy || !proposalChoice(conflict).undo} onClick={() => void finish('undo')}>Undo</button>
           </div>
         </div>
       )}
 
+      {conflict && <p class="ai-error" role="alert">{PROPOSAL_CONFLICT}</p>}
       {error && <p class="ai-error" role="alert">{error}</p>}
 
       {history.length > 0 && (

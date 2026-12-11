@@ -51,9 +51,16 @@ export function createStore(guarded = false): DocStore {
     if (patch.length === 0) return;
     const { inverse, next } = invertPatch(state.page.root, patch);
     const now = Date.now();
-    const pair: ChangePair = { patch, inverse, at: now, since: now, selection: state.selection };
-    // A kept proposal is already stored. It is its own undo step, not a coalesced keystroke.
-    undo = pushHistory(undo, pair, state.selection, persistIt);
+    const pair: ChangePair = {
+      patch,
+      inverse,
+      at: now,
+      since: now,
+      selection: state.selection,
+      // A kept proposal must stay its own step. A later keystroke must not fold into it.
+      coalesce: persistIt,
+    };
+    undo = pushHistory(undo, pair, state.selection);
     redo = [];
     const page = state.page;
     applyTree(next, state.selection);

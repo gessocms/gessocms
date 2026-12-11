@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { flushPersist, persistPatch, resetPersist, saveError, subscribeSaveError } from './persist';
+import { enqueuePersist, flushPersist, persistPatch, resetPersist, saveError, subscribeSaveError } from './persist';
 
 const patch = [{ op: 'set' as const, id: 'h1', prop: 'text' as const, value: 'Hi' }];
 
@@ -41,6 +41,37 @@ describe('persistPatch', () => {
     expect(saveError()).toBe("Your last change wasn't saved. Reload to continue.");
     expect(noticed).toHaveBeenCalled();
     unsub();
+    vi.unstubAllGlobals();
+  });
+
+  it('runs a keep between an in-flight edit and an edit started while keep is in flight', async () => {
+    resetPersist();
+    const order: string[] = [];
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.stubGlobal('fetch', async (url: string) => {
+      order.push(String(url));
+      if (order.length === 1) await gate;
+      return new Response('{}', { status: 200 });
+    });
+    const edit = persistPatch('s', 'p', patch, 'gesso_csrf=tok');
+    const keep = enqueuePersist(async () => {
+      const res = await fetch('/api/editor/sites/s/pages/p/changes/id/keep', { method: 'POST' });
+      if (!res.ok) throw new Error('keep failed');
+    });
+    const later = persistPatch('s', 'p', patch, 'gesso_csrf=tok');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(order).toEqual(['/api/editor/sites/s/pages/p/changes']);
+    release();
+    await Promise.all([edit, keep, later]);
+    expect(order).toEqual([
+      '/api/editor/sites/s/pages/p/changes',
+      '/api/editor/sites/s/pages/p/changes/id/keep',
+      '/api/editor/sites/s/pages/p/changes',
+    ]);
     vi.unstubAllGlobals();
   });
 });

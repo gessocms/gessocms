@@ -17,4 +17,4 @@ mod tests;
 
 pub use egress::{parse_test_base, TestBase};
 pub use limit::AiLimiter;
-pub use routes::router;
+pub use routes::{prompt_router, router};

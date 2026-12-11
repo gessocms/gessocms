@@ -12,7 +12,7 @@ use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use gesso_core::changes::{ChangeSource, Patch};
 use gesso_core::content::validate_id;
@@ -30,9 +30,19 @@ pub fn router() -> Router<AppState> {
         .route("/ai/key", get(get_key).put(put_key).delete(delete_key))
         .route(
             "/sites/{site_id}/pages/{page_id}/ai/prompts",
-            get(list_prompts).post(create_prompt),
+            get(list_prompts),
         )
 }
+
+/// POST `/ai/prompts`. Mounted on its own so it can outlive the 30s request limit.
+pub fn prompt_router() -> Router<AppState> {
+    Router::new().route(
+        "/sites/{site_id}/pages/{page_id}/ai/prompts",
+        post(create_prompt),
+    )
+}
+
+pub(crate) const PROPOSAL_CAP_MESSAGE: &str = "Too many pending AI proposals on this page. Keep or undo existing proposals before prompting again.";
 
 #[derive(Serialize)]
 struct KeyStatus {
@@ -282,7 +292,7 @@ async fn create_prompt(
         };
     if at_cap {
         key.zeroize();
-        return Err(ApiError::unprocessable("validation").into());
+        return Err(ApiError::unprocessable(PROPOSAL_CAP_MESSAGE).into());
     }
     let model_text = match provider::complete(
         provider,

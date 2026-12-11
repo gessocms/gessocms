@@ -752,7 +752,10 @@ async fn proposed_cap_does_not_call_the_provider() {
         .post(&env.prompts(), json!({"prompt": "Change the heading."}))
         .await;
     assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
-    assert_eq!(res.body["message"], "validation");
+    assert_eq!(
+        res.body["message"],
+        "Too many pending AI proposals on this page. Keep or undo existing proposals before prompting again."
+    );
     assert_eq!(hits.load(Ordering::SeqCst), 0);
 }
 
@@ -807,4 +810,99 @@ async fn provider_auth_and_rate_limit_are_not_a_bad_gateway() {
         assert_eq!(hits.load(Ordering::SeqCst), 1, "{line}");
         no_key(&res.body);
     }
+}
+
+async fn slow_mock(body: String, delay: Duration) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        let (mut sock, _) = listener.accept().await.unwrap();
+        let mut buf = vec![0u8; 8192];
+        let mut got = Vec::new();
+        loop {
+            let n = match sock.read(&mut buf).await {
+                Ok(0) => break,
+                Ok(n) => n,
+                Err(_) => break,
+            };
+            got.extend_from_slice(&buf[..n]);
+            if got.windows(4).any(|w| w == b"\r\n\r\n") {
+                break;
+            }
+        }
+        tokio::time::sleep(delay).await;
+        let resp = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        let _ = sock.write_all(resp.as_bytes()).await;
+    });
+    format!("http://127.0.0.1:{port}")
+}
+
+#[tokio::test]
+async fn slow_prompt_is_not_cut_off_at_thirty_seconds() {
+    let heading_id = new_id();
+    let content = format!(r#"[{{"op":"set","id":"{heading_id}","prop":"text","value":"Slow"}}]"#);
+    let base = slow_mock(model_body(&content), Duration::from_secs(35)).await;
+    let pool = crate::http::test_pool().await;
+    let site = sites::create(
+        &pool,
+        Site {
+            id: new_id(),
+            name: "Acme".into(),
+            domain: "slow.test".into(),
+            settings: Map::new(),
+            created_at: 0,
+        },
+    )
+    .await
+    .unwrap();
+    let page = pages::create(
+        &pool,
+        Page {
+            id: new_id(),
+            site_id: site.id.clone(),
+            slug: String::new(),
+            title: "Home".into(),
+            tree: tree(&heading_id),
+            seo: Map::new(),
+            updated_at: 0,
+        },
+    )
+    .await
+    .unwrap();
+    let mut cfg = test_config();
+    cfg.ai_test_base_url = Some(base);
+    let router = app(&cfg, pool.clone());
+    let (csrf, csrf_cookie) = csrf_from(&router).await;
+    let user = insert_user(&pool, Role::Editor).await;
+    let client = Client {
+        app: router,
+        cookie: format!("{csrf_cookie}; {}", session_cookie(&pool, &user).await),
+        csrf,
+        user_id: user,
+    };
+    assert_eq!(
+        client
+            .put(
+                "/api/editor/ai/key",
+                json!({"provider": "openai", "key": KEY})
+            )
+            .await
+            .status,
+        StatusCode::OK
+    );
+    let uri = format!("/api/editor/sites/{}/pages/{}/ai/prompts", site.id, page.id);
+    let started = std::time::Instant::now();
+    let res = client
+        .post(&uri, json!({"prompt": "Change the heading."}))
+        .await;
+    assert!(
+        started.elapsed() >= Duration::from_secs(32),
+        "prompt returned in {:?} — the 30s request limit still applies",
+        started.elapsed()
+    );
+    assert_ne!(res.status, StatusCode::REQUEST_TIMEOUT, "{}", res.body);
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.body);
 }
