@@ -7,6 +7,7 @@ const ENTRIES = {
   frame: 'src/canvas/frame.ts',
   media: 'src/media/MediaPicker.tsx',
   signin: 'src/auth/AuthGate.tsx',
+  versions: 'src/versions/VersionsDialog.tsx',
 } satisfies Record<string, string>;
 
 // The built editor is embedded into the gesso binary (see docs/ARCHITECTURE.md),

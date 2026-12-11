@@ -1,0 +1,123 @@
+import { useEffect, useState } from 'preact/hooks';
+import type { GessoHost, Node, Page } from '../state';
+import { listVersions, restoreVersion, saveVersion, type VersionSummary } from './api';
+
+declare global {
+  var __gesso: GessoHost | undefined;
+}
+
+function host(): GessoHost {
+  const h = globalThis.__gesso;
+  if (!h) throw new Error('gesso not booted');
+  return h;
+}
+
+const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
+
+export function VersionsDialog({ onClose }: { onClose: () => void }) {
+  const page = host().store.getState().page;
+  const siteId = page?.siteId;
+  const pageId = page?.id;
+  const [items, setItems] = useState<VersionSummary[]>([]);
+  const [name, setName] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const ready = !!(siteId && pageId);
+  const load = () => {
+    if (!siteId || !pageId) return;
+    listVersions(siteId, pageId).then(
+      setItems,
+      (e) => setError(message(e)),
+    );
+  };
+  useEffect(() => void load(), [siteId, pageId]);
+
+  const save = async (e: Event) => {
+    e.preventDefault();
+    if (!siteId || !pageId) return;
+    const trimmed = name.trim();
+    if (!trimmed) return setError('Name this version.');
+    setBusy(true);
+    setError('');
+    try {
+      const row = await saveVersion(siteId, pageId, trimmed);
+      setItems((old) => [row, ...old.filter((x) => x.id !== row.id)]);
+      setName('');
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const restore = async (id: string) => {
+    if (!siteId || !pageId) return;
+    setBusy(true);
+    setError('');
+    try {
+      const restored = await restoreVersion(siteId, pageId, id);
+      if (!host().isRecord(restored.root)) throw new Error('Unexpected response from the server.');
+      const next: Page = {
+        id: restored.id,
+        name: restored.name,
+        siteId: restored.siteId,
+        root: restored.root as unknown as Node,
+      };
+      host().store.load(next);
+      onClose();
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div class="media-backdrop" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+      <div class="media-picker" role="dialog" aria-modal="true" aria-label="Versions">
+        <header>
+          <h2>Versions</h2>
+          <button type="button" class="icon-btn" aria-label="Close versions" onClick={onClose}>
+            ×
+          </button>
+        </header>
+        {!ready && <p class="content-muted">Load a page to save versions.</p>}
+        {ready && (
+          <form class="media-upload" onSubmit={save}>
+            <input
+              type="text"
+              aria-label="Version name"
+              placeholder="Name this version"
+              maxLength={120}
+              value={name}
+              onInput={(e) => setName(e.currentTarget.value)}
+            />
+            <button type="submit" disabled={busy}>
+              {busy ? 'Saving…' : 'Save version'}
+            </button>
+          </form>
+        )}
+        {error && (
+          <p role="alert" class="load-error">
+            {error}
+          </p>
+        )}
+        <ul class="content-list" aria-label="Saved versions">
+          {items.length === 0 ? (
+            <li class="content-muted">No versions yet.</li>
+          ) : (
+            items.map((item) => (
+              <li key={item.id}>
+                <span>{item.name}</span>
+                <button type="button" class="content-link" disabled={busy} onClick={() => void restore(item.id)}>
+                  Restore
+                </button>
+              </li>
+            ))
+          )}
+        </ul>
+      </div>
+    </div>
+  );
+}

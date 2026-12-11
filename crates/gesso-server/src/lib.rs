@@ -13,6 +13,7 @@ pub mod http;
 pub mod import;
 pub mod media;
 pub mod templates;
+pub mod versions;
 
 pub use config::Config;
 pub use http::{app, AppState};

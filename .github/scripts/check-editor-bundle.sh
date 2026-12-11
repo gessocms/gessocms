@@ -6,7 +6,8 @@
 # editor/dist/index.html, plus the chunks those files import statically.
 # The on-demand entries (ON_DEMAND below: assets/signin.js, loaded by main.tsx
 # only when nobody is signed in; assets/media.js, loaded by the Media button on
-# first click; assets/content.js, loaded by the Content tab; assets/design.js,
+# first click; assets/versions.js, loaded by the Versions button on first click;
+# assets/content.js, loaded by the Content tab; assets/design.js,
 # loaded by the Design tab; assets/frame.js, loaded by the canvas iframe) each
 # have their own budget, counting the entry plus any chunk it imports statically
 # that the initial load does not already have.
@@ -40,6 +41,7 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/frame.js"]="${FRAME_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/media.js"]="${MEDIA_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-4096}"
+  ["${DIST}/assets/versions.js"]="${VERSIONS_BUDGET_BYTES:-6144}"
 )
 
 if [[ ! -f "$INDEX" ]]; then

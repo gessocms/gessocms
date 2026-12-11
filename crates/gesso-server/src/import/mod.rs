@@ -16,4 +16,5 @@ mod zip;
 #[cfg(test)]
 mod tests;
 
+pub use editor_pages::{to_editor, EditorPage};
 pub use handlers::router;

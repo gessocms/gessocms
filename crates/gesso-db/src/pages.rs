@@ -67,6 +67,11 @@ pub async fn slugs_in(conn: &mut SqliteConnection, site_id: &str) -> Result<Vec<
 }
 
 pub async fn get(pool: &SqlitePool, id: &str) -> Result<Option<Page>, DbError> {
+    let mut conn = pool.acquire().await?;
+    get_in(&mut conn, id).await
+}
+
+pub async fn get_in(conn: &mut SqliteConnection, id: &str) -> Result<Option<Page>, DbError> {
     let row = sqlx::query_as!(
         PageRow,
         r#"
@@ -77,7 +82,29 @@ pub async fn get(pool: &SqlitePool, id: &str) -> Result<Option<Page>, DbError> {
         "#,
         id
     )
-    .fetch_optional(pool)
+    .fetch_optional(&mut *conn)
+    .await?;
+    row.map(to_page).transpose()
+}
+
+/// Page `id` belonging to `site_id`, or `None` if missing or on another site.
+pub async fn get_in_site(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    id: &str,
+) -> Result<Option<Page>, DbError> {
+    let row = sqlx::query_as!(
+        PageRow,
+        r#"
+        SELECT id AS "id!", site_id AS "site_id!", slug AS "slug!", title AS "title!",
+               tree_json AS "tree_json!", seo_json AS "seo_json!", updated_at AS "updated_at!"
+        FROM pages
+        WHERE id = ? AND site_id = ?
+        "#,
+        id,
+        site_id
+    )
+    .fetch_optional(&mut *conn)
     .await?;
     row.map(to_page).transpose()
 }
@@ -163,6 +190,11 @@ pub async fn list_all_summaries(
 }
 
 pub async fn update(pool: &SqlitePool, page: &Page) -> Result<Page, DbError> {
+    let mut conn = pool.acquire().await?;
+    update_in(&mut conn, page).await
+}
+
+pub async fn update_in(conn: &mut SqliteConnection, page: &Page) -> Result<Page, DbError> {
     page.validate()?;
     let updated_at = now_ms();
     let tree_json = serde_json::to_string(&page.tree)?;
@@ -172,7 +204,7 @@ pub async fn update(pool: &SqlitePool, page: &Page) -> Result<Page, DbError> {
         r#"
         UPDATE pages
         SET slug = ?, title = ?, tree_json = ?, seo_json = ?, updated_at = ?
-        WHERE id = ?
+        WHERE id = ? AND site_id = ?
         RETURNING id AS "id!", site_id AS "site_id!", slug AS "slug!", title AS "title!",
                   tree_json AS "tree_json!", seo_json AS "seo_json!", updated_at AS "updated_at!"
         "#,
@@ -181,9 +213,10 @@ pub async fn update(pool: &SqlitePool, page: &Page) -> Result<Page, DbError> {
         tree_json,
         seo_json,
         updated_at,
-        page.id
+        page.id,
+        page.site_id
     )
-    .fetch_optional(pool)
+    .fetch_optional(&mut *conn)
     .await?;
     to_page(row.ok_or(DbError::NotFound)?)
 }

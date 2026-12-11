@@ -10,9 +10,8 @@
 //! normalize to [`crate::css::CSS_PROPS`]. The two never share a check.
 //! `set` always has a `value` (JSON `null` is a real value).
 //!
-//! Follow-up (rest of #9): persist a change log (`source`, `status`) and named
-//! versions once the #2 repositories land. The server must call [`apply_mut`]
-//! (or [`apply`]) before writing anything.
+//! Persistence (rest of #9): the server stores a change log (`source`, `status`)
+//! and named versions. It must call [`apply_mut`] (or [`apply`]) before writing.
 //!
 //! This [`Node`] (`props`, `style`, `content`) is the apply/editor tree.
 
@@ -51,7 +50,7 @@ pub struct Node {
     pub children: Vec<Node>,
 }
 
-/// Who produced a change. Stored with the log once persistence lands.
+/// Who produced a change. Stored with the log (`source` column).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ChangeSource {
@@ -59,13 +58,65 @@ pub enum ChangeSource {
     Ai,
 }
 
-/// Lifecycle of a persisted change. Stored with the log once persistence lands.
+impl ChangeSource {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::User => "user",
+            Self::Ai => "ai",
+        }
+    }
+}
+
+impl std::str::FromStr for ChangeSource {
+    type Err = ChangeError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "user" => Ok(Self::User),
+            "ai" => Ok(Self::Ai),
+            _ => Err(ChangeError::InvalidSource),
+        }
+    }
+}
+
+/// Lifecycle of a persisted change. Stored with the log (`status` column).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ChangeStatus {
     Proposed,
     Kept,
     Undone,
+}
+
+impl ChangeStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Proposed => "proposed",
+            Self::Kept => "kept",
+            Self::Undone => "undone",
+        }
+    }
+
+    /// `proposed → kept`, `proposed → undone`, `kept → undone`.
+    pub fn can_transition(self, to: Self) -> bool {
+        matches!(
+            (self, to),
+            (Self::Proposed, Self::Kept | Self::Undone) | (Self::Kept, Self::Undone)
+        )
+    }
+}
+
+impl std::str::FromStr for ChangeStatus {
+    type Err = ChangeError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "proposed" => Ok(Self::Proposed),
+            "kept" => Ok(Self::Kept),
+            "undone" => Ok(Self::Undone),
+            _ => Err(ChangeError::InvalidStatus),
+        }
+    }
 }
 
 /// A list of ops. Serialized as a JSON array.
@@ -136,6 +187,8 @@ pub enum ChangeError {
     TooManyChildren,
     ValueTooLarge,
     StringTooLong,
+    InvalidSource,
+    InvalidStatus,
 }
 
 impl fmt::Display for ChangeError {
@@ -157,6 +210,8 @@ impl fmt::Display for ChangeError {
             Self::TooManyChildren => write!(f, "node has too many children"),
             Self::ValueTooLarge => write!(f, "value exceeds size limit"),
             Self::StringTooLong => write!(f, "string exceeds size limit"),
+            Self::InvalidSource => write!(f, "invalid change source"),
+            Self::InvalidStatus => write!(f, "invalid change status"),
         }
     }
 }
@@ -714,6 +769,89 @@ fn node_weight(node: &Node) -> usize {
         .saturating_add(node.children.iter().map(node_weight).sum::<usize>())
 }
 
+/// Convert a stored page tree (`content::Node`) into the apply/editor shape.
+pub fn from_content_tree(node: &crate::content::Node) -> Node {
+    let mut props = BTreeMap::new();
+    if let Some(text) = &node.text {
+        props.insert("text".into(), Value::String(text.clone()));
+    }
+    Node {
+        id: node.id.clone(),
+        kind: node.kind.clone(),
+        props,
+        style: node
+            .style
+            .iter()
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect(),
+        content: None,
+        children: node.children.iter().map(from_content_tree).collect(),
+    }
+}
+
+/// Convert an apply-tree back to a stored page tree, restoring `binding`s by id.
+pub fn to_content_tree(node: &Node, original: &crate::content::Node) -> crate::content::Node {
+    let mut bindings = std::collections::HashMap::new();
+    collect_bindings(original, &mut bindings);
+    to_content_tree_with(node, &bindings)
+}
+
+fn collect_bindings<'a>(
+    node: &'a crate::content::Node,
+    out: &mut std::collections::HashMap<&'a str, &'a crate::content::Binding>,
+) {
+    if let Some(binding) = &node.binding {
+        out.insert(node.id.as_str(), binding);
+    }
+    for child in &node.children {
+        collect_bindings(child, out);
+    }
+}
+
+fn to_content_tree_with(
+    node: &Node,
+    bindings: &std::collections::HashMap<&str, &crate::content::Binding>,
+) -> crate::content::Node {
+    let text = node
+        .props
+        .get("text")
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+        .or_else(|| {
+            node.props
+                .get("label")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        })
+        .or_else(|| node.content.clone());
+    crate::content::Node {
+        id: node.id.clone(),
+        kind: node.kind.clone(),
+        style: node
+            .style
+            .iter()
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect(),
+        text,
+        binding: bindings.get(node.id.as_str()).cloned().cloned(),
+        children: node
+            .children
+            .iter()
+            .map(|c| to_content_tree_with(c, bindings))
+            .collect(),
+    }
+}
+
+/// Apply `patch` to a stored page tree. Returns the new tree and the inverse.
+pub fn apply_to_content(
+    tree: &crate::content::Node,
+    patch: &[Op],
+) -> Result<(crate::content::Node, Patch), ChangeError> {
+    let mut apply_tree = from_content_tree(tree);
+    let inverse = apply_mut(&mut apply_tree, patch)?;
+    Ok((to_content_tree(&apply_tree, tree), inverse))
+}
+
 fn op_weight(op: &Op) -> usize {
     match op {
         Op::Insert { node, .. } => node_weight(node),
@@ -1132,6 +1270,44 @@ mod tests {
             }],
         )
         .unwrap();
+    }
+
+    #[test]
+    fn apply_to_content_set_then_inverse_restores() {
+        let tree = crate::content::Node {
+            id: "root".into(),
+            kind: "section".into(),
+            style: Default::default(),
+            text: None,
+            binding: None,
+            children: vec![crate::content::Node {
+                id: "hero-title".into(),
+                kind: "heading".into(),
+                style: Default::default(),
+                text: Some("Hello".into()),
+                binding: None,
+                children: vec![],
+            }],
+        };
+        let patch = vec![Op::Set {
+            id: "hero-title".into(),
+            prop: "text".into(),
+            value: json!("Hi"),
+        }];
+        let (after, inverse) = apply_to_content(&tree, &patch).unwrap();
+        assert_eq!(after.children[0].text.as_deref(), Some("Hi"));
+        let (back, _) = apply_to_content(&after, &inverse).unwrap();
+        assert_eq!(back, tree);
+    }
+
+    #[test]
+    fn status_transitions_are_one_way() {
+        assert!(ChangeStatus::Proposed.can_transition(ChangeStatus::Kept));
+        assert!(ChangeStatus::Proposed.can_transition(ChangeStatus::Undone));
+        assert!(ChangeStatus::Kept.can_transition(ChangeStatus::Undone));
+        assert!(!ChangeStatus::Undone.can_transition(ChangeStatus::Kept));
+        assert!(!ChangeStatus::Kept.can_transition(ChangeStatus::Proposed));
+        assert!(!ChangeStatus::Kept.can_transition(ChangeStatus::Kept));
     }
 
     #[test]

@@ -72,6 +72,7 @@ fn validation(err: ValidationError) -> Fail {
         ValidationError::InvalidSlug(_) => Fail::field("slug", "invalid slug"),
         ValidationError::Empty(name) => Fail::field(name, "required"),
         ValidationError::TooLong("collections") => Fail::field("name", "too many"),
+        ValidationError::TooLong("versions") => Fail::field("name", "too many"),
         ValidationError::TooLong(name) => Fail::field(name, "too long"),
         ValidationError::ItemDataField { field, reason } => Fail::field(field, reason),
         ValidationError::InvalidItemStatus(_) => Fail::field("status", "invalid status"),
