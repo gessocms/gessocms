@@ -2,6 +2,8 @@
 
 Target: a usable alpha in about 4 weeks. Cloud coding agents build in parallel, one issue per PR into `main`. Code review and QA are separate from building.
 
+The editor, passkeys, media, the change log and named versions, the AI tab (`--secret`), static publish (`gesso publish --out`), the public REST and GraphQL API, and the HTML/CSS zip importer are on `main`. WASM plugins, Postgres, and a tagged release are not.
+
 ## Week 0: setup (done)
 - Repo, README, AGPL-3.0 license, security policy, contributing guide.
 - Cargo workspace: `gesso-core`, `gesso-db`, `gesso-server`. Editor skeleton in `editor/`.
@@ -28,7 +30,7 @@ Target: a usable alpha in about 4 weeks. Cloud coding agents build in parallel, 
 - Automatic REST and GraphQL content API.
 
 ## Week 4: import and launch prep
-- Import from the most common visual builder.
+- Import a zip of HTML and CSS.
 - Docs site, Docker image, 2–3 starter templates, demo video.
 - Launch.
 

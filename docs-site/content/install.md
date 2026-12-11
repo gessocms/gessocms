@@ -17,7 +17,9 @@ cargo build --release --locked -p gesso-server
 ./target/release/gesso
 ```
 
-That listens on `127.0.0.1:4848`. Data (SQLite, uploads, media) goes in `./data`. Open `http://127.0.0.1:4848` — it redirects to `/editor/`. `GET /healthz` returns `ok`.
+That listens on `127.0.0.1:4848`. Data (SQLite, uploads, media) goes in `./data`. Open `http://localhost:4848` — it redirects to `/editor/`. `GET /healthz` returns `ok`.
+
+The process binds `127.0.0.1`, which is the same machine as `localhost`, but passkeys are not. The default `--origin` is `http://localhost:4848` and `--rp-id` is `localhost`. Sign in at `http://localhost:4848`. Opening `http://127.0.0.1:4848` is a different site to the browser, and the passkey ceremony will fail.
 
 Useful flags (also env vars):
 
@@ -28,6 +30,7 @@ Useful flags (also env vars):
 | `--database-url` | `GESSO_DATABASE_URL` | `{data_dir}/gesso.db` |
 | `--origin` | `GESSO_ORIGIN` | `http://localhost:4848` |
 | `--rp-id` | `GESSO_RP_ID` | `localhost` |
+| `--secret` | `GESSO_SECRET` | unset. Required for the AI tab. At least 16 characters. Never logged. |
 
 `--origin` is the URL you type in the browser. It must be `https://…` except on localhost. Passkeys are bound to `--rp-id`.
 
@@ -62,7 +65,7 @@ docker run --read-only \
   gesso
 ```
 
-Then open `http://127.0.0.1:4848`. `/healthz` returns `ok`. The image HEALTHCHECK runs `gesso --healthcheck`, which probes that same route on loopback.
+Then open `http://localhost:4848` (see the passkey note above). `/healthz` returns `ok`. The image HEALTHCHECK runs `gesso --healthcheck`, which probes that same route on loopback. Pass `--secret` or `GESSO_SECRET` if you want the AI tab to store a provider key.
 
 Notes:
 

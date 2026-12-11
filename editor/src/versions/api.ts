@@ -1,13 +1,10 @@
+import { csrfFromCookie } from '../api/csrf';
 import { isRecord } from '../state/guards';
 
 export interface VersionSummary {
   id: string;
   name: string;
   createdAt: number;
-}
-
-export function csrfFromCookie(cookie: string): string {
-  return /(?:^|;\s*)gesso_csrf=([^;]*)/.exec(cookie)?.[1] ?? '';
 }
 
 export const MAX_VERSION_NAME_BYTES = 120;

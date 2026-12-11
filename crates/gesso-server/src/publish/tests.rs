@@ -6,7 +6,7 @@ use crate::api_rest::fixture::{self, SECRET};
 use crate::config::test_config;
 use axum::body::Body;
 use axum::http::{header, Method, Request, StatusCode};
-use gesso_core::content::new_id;
+use gesso_core::content::{new_id, Node, Page, Site};
 use gesso_core::roles::Role;
 use serde_json::json;
 use sqlx::SqlitePool;
@@ -524,7 +524,7 @@ fn publishable_slugs() {
     for ok in ["", "about", "a-b", "2024"] {
         assert!(is_publishable_slug(ok), "{ok}");
     }
-    for bad in ["..", "a/b", "con", "media", "A", "a b", "a.html"] {
+    for bad in ["..", "a/b", "con", "media", "index", "A", "a b", "a.html"] {
         assert!(!is_publishable_slug(bad), "{bad}");
     }
     assert_eq!(
@@ -677,4 +677,55 @@ async fn publish_routes_need_csrf_session_and_write_role() {
         env.post(&missing, Some(&editor), true).await,
         StatusCode::NOT_FOUND
     );
+}
+
+#[tokio::test]
+async fn reserved_slug_is_not_published() {
+    let env = editor_env().await;
+    let editor = session(&env.pool, Role::Editor).await;
+    let site = gesso_db::sites::create(
+        &env.pool,
+        Site {
+            id: new_id(),
+            name: "Reserved".into(),
+            domain: "reserved.test".into(),
+            settings: serde_json::Map::new(),
+            created_at: 0,
+        },
+    )
+    .await
+    .unwrap();
+    for slug in ["media", "con", "nul", "index"] {
+        let page = gesso_db::pages::create(
+            &env.pool,
+            Page {
+                id: new_id(),
+                site_id: site.id.clone(),
+                slug: slug.into(),
+                title: "T".into(),
+                tree: Node {
+                    id: new_id(),
+                    kind: "text".into(),
+                    style: serde_json::Map::new(),
+                    text: Some("Hi".into()),
+                    binding: None,
+                    children: vec![],
+                },
+                seo: serde_json::Map::new(),
+                updated_at: 0,
+            },
+        )
+        .await
+        .unwrap();
+        let uri = format!("/api/editor/pages/{}/publish", page.id);
+        assert_eq!(
+            env.post(&uri, Some(&editor), true).await,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{slug}"
+        );
+        assert!(published::page_published_at(&env.pool, &page.id)
+            .await
+            .unwrap()
+            .is_none());
+    }
 }

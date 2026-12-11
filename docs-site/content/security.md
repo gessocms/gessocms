@@ -17,7 +17,7 @@ Until the first release, only `main` gets security fixes.
 
 ## What is true in the tree today
 
-Honesty first. Passkeys, CSRF, CSP, rate limits, lockout, media re-encoding, import, and AI proposals are in the binary. Publish, the public content API, and WASM plugins are not. AI calls leave the machine only for an official provider host (or a loopback test origin set in process config), and stored API keys are encrypted.
+Honesty first. Passkeys, CSRF, CSP, rate limits, lockout, media re-encoding, zip import, AI proposals, static publish, and the public content API are in the binary. WASM plugins are not. AI calls leave the machine only for an official provider host (or a loopback test origin set in process config), and stored API keys are encrypted. The AI tab stores a key only when the process was started with `--secret`.
 
 | Fact | Why it matters |
 | --- | --- |
@@ -33,14 +33,14 @@ Honesty first. Passkeys, CSRF, CSP, rate limits, lockout, media re-encoding, imp
 
 ## Threat model
 
-Three surfaces. The editor HTTP row is real today. Publish and the public content API are not.
+The editor, the static publish output, and the public content API are real today.
 
 | Surface | Who | What we assume | Goal |
 | --- | --- | --- | --- |
 | Process + SQLite file | Anyone with local filesystem or Docker volume access | They own the data | Disk permissions and the volume, not app auth, are the boundary |
 | Editor HTTP | Browser users, anyone who can reach `--addr` | Hostile if reachable | Passkeys, CSRF, CSP, lockout |
 | Published site | The public | Hostile | Static files. No app code in the request path |
-| Content API <span class="planned">planned</span> | The public | Hostile, read-only | No mutations; no private drafts |
+| Content API | The public | Hostile, read-only | No mutations; no private drafts. REST `/api/v1` and GraphQL `/graphql` |
 | Outbound fetch (AI) | The server, tricked by a URL | SSRF, data exfil | Official provider hosts, HTTPS, public addresses only. Import does not fetch remote URLs. |
 
 We do not currently have a notion of "untrusted plugin code". Native plugins are out of scope. WASM plugins, when they exist, run in a sandbox with explicit permissions.
@@ -53,9 +53,9 @@ We do not currently have a notion of "untrusted plugin code". Native plugins are
 
 ## Why static publish is the main control
 
-The plan is: visitors get HTML, CSS, and images from a folder or a CDN. The `gesso` process is for editors and for the content API. That split is the difference between "CMS RCE is a site-wide incident" and "the public site is files".
+Visitors get HTML, CSS, and images from the folder `gesso publish --out` writes, or from a CDN in front of that folder. The `gesso` process is for editors and for the content API. That split is the difference between "CMS RCE is a site-wide incident" and "the public site is files".
 
-Until publish exists, **running `gesso` is the site**. That is the opposite of the long-term model. Do not reverse-proxy the editor port as if it were the public site.
+Do not reverse-proxy the editor port as if it were the public site. Serve the publish folder.
 
 ## Planned controls
 

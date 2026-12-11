@@ -6,7 +6,7 @@
 
 ---
 
-> **Status: pre-alpha.** Nothing here is usable yet. We're building the alpha in the open, and the plan is in [docs/ROADMAP.md](docs/ROADMAP.md). Star or watch the repo if you want to see it come together.
+> **Status: pre-alpha.** You can run the binary, sign in with a passkey, edit pages, publish static HTML, and read the public API. There is no tagged release yet. The plan is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Goal
 
@@ -18,19 +18,21 @@ Gesso is the white primer painters put on a canvas before the first stroke. That
 
 Visual site builders are great to design in, but you rent them. Self-hosted CMSs let you own your site, but you end up editing forms instead of the page. Gesso wants both. You click the page to change it, and the result is plain HTML on your own server.
 
-## What it'll do
+## What it does
 
 - **Edit the page itself.** Click any element on the canvas. The right panel has three tabs:
   - **Design:** spacing, type, color and layout.
   - **Content:** your pages and collections as rows.
-  - **AI:** one prompt box. Describe a change and the AI proposes it, then you keep it or undo it.
+  - **AI:** one prompt box. Describe a change and the AI proposes it, then you keep it or undo it. Start the server with `--secret` (or `GESSO_SECRET`, at least 16 characters) and save your provider key in the tab.
 - **Bring your own AI key.** Nothing goes to us.
-- **Publish static HTML.** Pages are rendered ahead of time and served from a folder or a CDN. It's fast for visitors, and there's very little to attack.
-- **Headless too.** Every page and collection gets a REST and GraphQL API automatically.
+- **Publish static HTML.** Publish a page from the editor, then `gesso publish --out dist` writes the folder (HTML, CSS, sitemap, media). Visitors hit files, not the app server.
+- **Headless too.** Published pages and collections are on `GET /api/v1/…` and `GET`/`POST /graphql`. Drafts stay out.
 - **One binary.** Download it, run `gesso`, open the browser. SQLite is the default, so there's no database to set up. Postgres comes later.
-- **Passkey sign-in** with owner, editor and viewer roles.
+- **Passkey sign-in** with owner, editor and viewer roles. Open `http://localhost:4848` (the default passkey origin). `127.0.0.1` is a different site to a passkey.
 - **Media** uploads with automatic resizing.
-- **Import** from other site builders, starting with the most common one.
+- **Named versions** and a change log for undo, keep, and restore.
+- **Import** a zip of HTML and CSS (`POST /api/editor/import`). Remote URLs in the zip are not fetched.
+- **New page** from the editor, including the first page on a fresh database.
 
 Later: WASM plugins in a sandbox, Postgres, and multi-site for franchises and agencies.
 
@@ -48,10 +50,12 @@ Later: WASM plugins in a sandbox, Postgres, and multi-site for franchises and ag
 
 ```sh
 cargo run -p gesso-server
-# open http://127.0.0.1:4848
+# open http://localhost:4848
 ```
 
-Docs for install (binary and Docker), first site, editor, AI, publish, and API live in [`docs-site/`](docs-site/). They are pre-alpha, like the rest of the repo.
+Passkeys are bound to `localhost`, not `127.0.0.1`. For the AI tab, pass `--secret` with at least 16 characters (or set `GESSO_SECRET`). Publish the static site with `gesso publish --out dist`.
+
+Docs for install (binary and Docker), first site, editor, AI, publish, and API live in [`docs-site/`](docs-site/).
 
 ## Contributing
 

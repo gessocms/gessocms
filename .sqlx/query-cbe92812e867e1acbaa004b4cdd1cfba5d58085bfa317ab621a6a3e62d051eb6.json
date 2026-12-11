@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT published_at FROM pages WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "published_at",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "pages",
+            "name": "published_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "cbe92812e867e1acbaa004b4cdd1cfba5d58085bfa317ab621a6a3e62d051eb6"
+}

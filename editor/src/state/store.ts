@@ -30,6 +30,8 @@ export interface DocStore {
   redo(): void;
   canUndo(): boolean;
   canRedo(): boolean;
+  /** Records publish state for `id` without touching undo or the draft tree. */
+  setPublished(id: string, at: number | null): void;
 }
 
 export function createStore(guarded = false): DocStore {
@@ -126,6 +128,10 @@ export function createStore(guarded = false): DocStore {
     },
     canUndo: () => undo.length > 0 && !(guarded && !canEdit()),
     canRedo: () => redo.length > 0 && !(guarded && !canEdit()),
+    setPublished(id, at) {
+      if (!state.page || state.page.id !== id) return;
+      set({ ...state, page: { ...state.page, publishedAt: at } });
+    },
   };
 }
 

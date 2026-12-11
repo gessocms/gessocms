@@ -190,6 +190,7 @@ const STABLE_ENTRIES: &[&str] = &[
     "assets/design.js",
     "assets/frame.js",
     "assets/media.js",
+    "assets/pages.js",
     "assets/signin.js",
     "assets/versions.js",
 ];
@@ -220,6 +221,7 @@ mod tests {
         assert_eq!(cache_control("assets/design.js"), "no-cache");
         assert_eq!(cache_control("assets/frame.js"), "no-cache");
         assert_eq!(cache_control("assets/media.js"), "no-cache");
+        assert_eq!(cache_control("assets/pages.js"), "no-cache");
         assert_eq!(cache_control("assets/signin.js"), "no-cache");
         assert_eq!(cache_control("assets/content.js"), "no-cache");
         assert_eq!(cache_control("assets/versions.js"), "no-cache");

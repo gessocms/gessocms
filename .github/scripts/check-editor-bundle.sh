@@ -6,7 +6,8 @@
 # editor/dist/index.html, plus the chunks those files import statically.
 # The on-demand entries (ON_DEMAND below: assets/signin.js, loaded by main.tsx
 # only when nobody is signed in; assets/media.js, loaded by the Media button on
-# first click; assets/versions.js, loaded by the Versions button on first click;
+# first click; assets/pages.js, loaded for Publish and New page;
+# assets/versions.js, loaded by the Versions button on first click;
 # assets/ai.js, loaded by the AI tab; assets/content.js, loaded by the Content
 # tab; assets/design.js, loaded by the Design tab; assets/frame.js, loaded by
 # the canvas iframe) each
@@ -31,8 +32,9 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 DIST="${ROOT}/editor/dist"
-# 15 KB gzipped for the initial bundle. Raise this on purpose when a feature needs more JS, and say
-# why in the PR; do not let the bundle grow by accident.
+# 15 KB gzipped for the initial bundle. The layer tree is part of this number.
+# Raise this on purpose when a feature needs more JS, and say why in the PR;
+# do not let the bundle grow by accident.
 MAX_BYTES="${EDITOR_JS_BUDGET_BYTES:-15360}"
 INDEX="${DIST}/index.html"
 # On-demand entries and their gzipped budgets (entry + its own static chunks).
@@ -42,6 +44,7 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/design.js"]="${DESIGN_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/frame.js"]="${FRAME_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/media.js"]="${MEDIA_BUDGET_BYTES:-6144}"
+  ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/versions.js"]="${VERSIONS_BUDGET_BYTES:-6144}"
 )
