@@ -1,11 +1,12 @@
+import { cssOk } from '../canvas/css';
 import type { Node } from './types';
-
-/** Same cap as `set_content` / `validateNode` so a loaded page cannot carry unbounded text. */
-export const MAX_STRING_LEN = 32 * 1024;
 
 export function isRecord(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === 'object' && !Array.isArray(v);
 }
+
+/** Same cap as `set_content` / `validateNode` so a loaded page cannot carry unbounded text. */
+export const MAX_STRING_LEN = 32 * 1024;
 
 const PROP_KEYS = {
   page: [],
@@ -30,26 +31,63 @@ function isImgSrc(v: unknown): v is string {
   return typeof v === 'string' && (HREF.test(v) || DATA_IMG.test(v));
 }
 
-function isOptNum(v: unknown): boolean {
-  return v === undefined || typeof v === 'number';
-}
-
 function isOptStr(v: unknown): boolean {
   return v === undefined || typeof v === 'string';
+}
+
+/** Same token rules as `cssOk`; any allowlisted property name is used as the key. */
+export function isCssValue(v: unknown): v is string {
+  return cssOk('color', v);
+}
+
+function isLen(v: unknown): boolean {
+  return typeof v === 'number' || isCssValue(v);
+}
+
+function isOptLen(v: unknown): boolean {
+  return v === undefined || isLen(v);
+}
+
+function extraOk(allowed: readonly string[], props: Record<string, unknown>): boolean {
+  return Object.keys(props).every((k) => allowed.includes(k));
+}
+
+function styleOk(v: unknown): boolean {
+  if (v === undefined) return true;
+  if (!isRecord(v)) return false;
+  return Object.entries(v).every(([k, x]) => cssOk(k, x));
+}
+
+function isNodeKind(k: string): k is Node['kind'] {
+  switch (k) {
+    case 'page':
+    case 'section':
+    case 'container':
+    case 'heading':
+    case 'text':
+    case 'image':
+    case 'button':
+    case 'link':
+    case 'collection-list':
+      return true;
+    default:
+      return false;
+  }
 }
 
 export function hasValidProps(v: unknown): v is Node {
   if (!isRecord(v)) return false;
   const props = v.props;
-  const allowed = typeof v.kind === 'string' && Object.hasOwn(PROP_KEYS, v.kind) ? PROP_KEYS[v.kind as Node['kind']] : undefined;
-  if (!isRecord(props) || !allowed || !Object.keys(props).every((k) => allowed.includes(k))) return false;
-  switch (v.kind) {
+  const kind = v.kind;
+  if (typeof kind !== 'string' || !isNodeKind(kind) || !isRecord(props)) return false;
+  if (!extraOk(PROP_KEYS[kind], props) || !styleOk(v.style)) return false;
+  switch (kind) {
     case 'page':
       return true;
     case 'section':
-      return typeof props.padding === 'number';
+      return isOptLen(props.padding);
     case 'container':
-      return isOptNum(props.padding) && isOptNum(props.gap);
+      return isOptLen(props.padding) && isOptLen(props.gap);
     case 'heading':
       return typeof props.text === 'string' && (props.level === 1 || props.level === 2 || props.level === 3);
     case 'text':
@@ -70,7 +108,7 @@ export function hasValidProps(v: unknown): v is Node {
 export function isNode(v: unknown): v is Node {
   return (
     isRecord(v) &&
-    Object.keys(v).every((k) => ['id', 'kind', 'props', 'content', 'children'].includes(k)) &&
+    Object.keys(v).every((k) => ['id', 'kind', 'props', 'style', 'content', 'children'].includes(k)) &&
     typeof v.id === 'string' &&
     (v.content === undefined ||
       (typeof v.content === 'string' && v.content.length <= MAX_STRING_LEN)) &&

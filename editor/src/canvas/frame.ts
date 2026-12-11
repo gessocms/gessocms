@@ -1,3 +1,4 @@
+import { cssOk } from './css';
 import { bootCanvas } from './runtime';
 import { safeUrl } from './sanitize';
 
@@ -30,4 +31,6 @@ export const FRAME_SRCDOC =
   bootCanvas.toString() +
   ')(' +
   safeUrl.toString() +
+  ',' +
+  cssOk.toString() +
   ')</script></body></html>';

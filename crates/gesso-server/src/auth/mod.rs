@@ -18,6 +18,32 @@ mod tests;
 pub use guard::{editor_api as editor_guard, AuthUser, Need};
 pub use handlers::router;
 
+/// Test helper: insert a user with `role` and a live session; returns the
+/// `Cookie` header value that authenticates as them.
+#[cfg(test)]
+pub(crate) async fn test_session(pool: &sqlx::SqlitePool, name: &str, role: &str) -> String {
+    let id = gesso_core::content::new_id();
+    sqlx::query("INSERT INTO users (id, name, role, created_at) VALUES (?, ?, ?, 0)")
+        .bind(&id)
+        .bind(name)
+        .bind(role)
+        .execute(pool)
+        .await
+        .unwrap();
+    let token = session::new_token().unwrap();
+    let now = gesso_db::now_ms();
+    gesso_db::sessions::create(
+        pool,
+        &session::hash_token(&token),
+        &id,
+        now,
+        now + session::TTL_MS,
+    )
+    .await
+    .unwrap();
+    format!("{}={token}", session::COOKIE)
+}
+
 use crate::config::Config;
 use lockout::{Lockout, Policy};
 use std::net::IpAddr;

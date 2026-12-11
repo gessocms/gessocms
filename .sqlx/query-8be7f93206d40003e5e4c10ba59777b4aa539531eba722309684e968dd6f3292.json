@@ -1,0 +1,62 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT media_id AS \"media_id!\", width, height, bytes FROM media_variants\n           WHERE media_id IN (SELECT value FROM json_each(?)) ORDER BY media_id, width",
+  "describe": {
+    "columns": [
+      {
+        "name": "media_id!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_variants",
+            "name": "media_id"
+          }
+        }
+      },
+      {
+        "name": "width",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "media_variants",
+            "name": "width"
+          }
+        }
+      },
+      {
+        "name": "height",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "media_variants",
+            "name": "height"
+          }
+        }
+      },
+      {
+        "name": "bytes",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "media_variants",
+            "name": "bytes"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "8be7f93206d40003e5e4c10ba59777b4aa539531eba722309684e968dd6f3292"
+}

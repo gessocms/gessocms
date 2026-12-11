@@ -1,3 +1,4 @@
+import { MediaButton } from '../media/Trigger';
 import { DEVICES, store, useDoc } from '../state';
 
 export function TopBar({ pageName }: { pageName: string }) {
@@ -54,6 +55,7 @@ export function TopBar({ pageName }: { pageName: string }) {
           </button>
         ))}
       </div>
+      <MediaButton />
       <button type="button" class="publish" disabled>Publish</button>
     </header>
   );

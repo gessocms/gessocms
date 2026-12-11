@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT width, height, bytes FROM media_variants WHERE media_id = ? ORDER BY width",
+  "describe": {
+    "columns": [
+      {
+        "name": "width",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "media_variants",
+            "name": "width"
+          }
+        }
+      },
+      {
+        "name": "height",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "media_variants",
+            "name": "height"
+          }
+        }
+      },
+      {
+        "name": "bytes",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "media_variants",
+            "name": "bytes"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "307c69d717048bb7291de5f653468c48db8a750a5cd9edc9ac1e02c305071ad5"
+}

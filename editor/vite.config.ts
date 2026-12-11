@@ -1,6 +1,14 @@
 import { defineConfig } from 'vite';
 import preact from '@preact/preset-vite';
 
+const ENTRIES = {
+  content: 'src/panels/content/ContentPanel.tsx',
+  design: 'src/panels/design/DesignPanel.tsx',
+  frame: 'src/canvas/frame.ts',
+  media: 'src/media/MediaPicker.tsx',
+  signin: 'src/auth/AuthGate.tsx',
+} satisfies Record<string, string>;
+
 // The built editor is embedded into the gesso binary (see docs/ARCHITECTURE.md),
 // so keep output in one predictable folder.
 export default defineConfig({
@@ -15,13 +23,15 @@ export default defineConfig({
     // chunk just loads normally), so the polyfill is dead weight in the initial bundle.
     modulePreload: { polyfill: false },
     rollupOptions: {
-      // The sign-in page is its own entry, loaded by URL from main.tsx, so its
-      // bytes stay out of the initial bundle budget (a plain dynamic import()
-      // still leaves Vite's preload helper in the entry). It keeps a stable
-      // name; the server serves it with `no-cache` (see editor_assets.rs).
-      input: { index: 'index.html', signin: 'src/auth/AuthGate.tsx' },
+      // On-demand entries are loaded by URL from the main bundle, so their bytes
+      // stay out of the initial budget (a plain dynamic import() still leaves
+      // Vite's preload helper in the entry). Stable names; the server serves
+      // them with `no-cache` (see editor_assets.rs). The media picker is fetched
+      // when the Media button is first clicked (see src/media/Trigger.tsx).
+      input: { index: 'index.html', ...ENTRIES },
       output: {
-        entryFileNames: (chunk) => (chunk.name === 'signin' ? 'assets/signin.js' : 'assets/[name]-[hash].js'),
+        entryFileNames: (chunk) =>
+          Object.hasOwn(ENTRIES, chunk.name) ? `assets/${chunk.name}.js` : 'assets/[name]-[hash].js',
       },
       preserveEntrySignatures: 'exports-only',
     },

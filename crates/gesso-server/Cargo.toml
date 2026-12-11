@@ -35,6 +35,9 @@ hyper-util.workspace = true
 gesso-render.workspace = true
 async-graphql.workspace = true
 thiserror.workspace = true
+image.workspace = true
+quick-xml.workspace = true
+tokio-util.workspace = true
 
 [build-dependencies]
 flate2.workspace = true

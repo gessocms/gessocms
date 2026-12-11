@@ -1,3 +1,4 @@
+import { cssOk } from '../canvas/css';
 import { hasValidProps, isNode, MAX_STRING_LEN } from './guards';
 import type { Node, NodeId, Op, Patch } from './types';
 
@@ -98,6 +99,11 @@ export function validateNode(node: Node, depth = 0, seen?: Set<string>) {
     requireProp(k);
     checkValue(v);
   }
+  if (node.style) {
+    for (const [k, v] of Object.entries(node.style)) {
+      if (!cssOk(k, v)) throw new Error(`invalid style ${k}`);
+    }
+  }
   for (const c of node.children) validateNode(c, depth + 1, ids);
 }
 
@@ -172,6 +178,26 @@ function applyOp(root: Node, op: Op): Node {
         delete (props as Record<string, unknown>)[op.prop];
         const next = { ...n, props };
         if (!hasValidProps(next)) throw new Error(`invalid ${op.prop} for ${n.kind}`);
+        return next;
+      });
+    }
+    case 'set_style': {
+      if (!cssOk(op.prop, op.value)) throw new Error(`invalid style ${op.prop}`);
+      if (!findNode(root, op.id)) throw new Error(`node ${op.id} not found`);
+      return update(root, op.id, (n) => {
+        const style = { ...n.style, [op.prop]: op.value };
+        const next = { ...n, style };
+        if (!hasValidProps(next)) throw new Error(`invalid style ${op.prop} for ${n.kind}`);
+        return next;
+      });
+    }
+    case 'unset_style': {
+      if (!findNode(root, op.id)) throw new Error(`node ${op.id} not found`);
+      return update(root, op.id, (n) => {
+        const style = { ...n.style };
+        Reflect.deleteProperty(style, op.prop);
+        const next = { ...n, style };
+        if (!hasValidProps(next)) throw new Error(`invalid style ${op.prop} for ${n.kind}`);
         return next;
       });
     }

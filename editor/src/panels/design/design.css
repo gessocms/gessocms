@@ -1,0 +1,86 @@
+.d {
+  margin: 0;
+  padding: 8px 12px 24px;
+  border: 0;
+  min-width: 0;
+}
+.d:disabled { opacity: 0.55; }
+.d-empty { margin: 32px 16px; color: var(--muted); }
+.d-kind {
+  margin: 4px 0 8px;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.d-sec { border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+.d-sec > summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 12px 0 8px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  user-select: none;
+}
+.d-sec > summary::-webkit-details-marker { display: none; }
+.d-sec > summary::before { content: '▸ '; font-size: 9px; }
+.d-sec[open] > summary::before { content: '▾ '; }
+.d-row {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: 6px;
+  align-items: center;
+  min-height: 26px;
+  margin: 0 0 4px;
+  color: var(--muted);
+}
+.d-row > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.d-scrub { cursor: ew-resize; user-select: none; }
+.d input, .d select {
+  width: 100%;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+.d select { padding-right: 2px; }
+.d-len { display: flex; gap: 2px; min-width: 0; }
+.d-len input { flex: 1; }
+.d-len select { flex: 0 0 52px; width: 52px; padding-left: 2px; }
+.d-color { display: flex; gap: 6px; align-items: center; min-width: 0; }
+.d-color input[type='color'] {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: none;
+  cursor: pointer;
+}
+.d-color input[type='text'], .d-color input:not([type='color']) { flex: 1; }
+.d-space { margin: 4px 0 8px; }
+.d-space-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.d-link {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+}
+.d-link.is-on { color: var(--ink); }
+.d-sides { display: flex; flex-direction: column; }
+.d input[type='checkbox'] { width: 14px; justify-self: start; accent-color: var(--ink); }
