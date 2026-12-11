@@ -10,6 +10,7 @@ pub mod config;
 pub mod content;
 pub mod editor_assets;
 pub mod http;
+pub mod import;
 pub mod media;
 pub mod templates;
 

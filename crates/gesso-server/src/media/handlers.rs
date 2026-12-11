@@ -6,14 +6,12 @@ use super::store::{self, FileName};
 use super::svg;
 use super::{MediaError, BODY_OVERHEAD, MAX_ALT_CHARS, MAX_NAME_CHARS};
 use crate::auth::AuthUser;
-use crate::http::rate_limit::{bucket_key, client_ip};
-use crate::http::{ApiError, AppState};
+use crate::http::{ApiError, AppState, ClientIp};
 use axum::body::Body;
 use axum::extract::multipart::{Multipart, MultipartError, MultipartRejection};
 use axum::extract::rejection::QueryRejection;
-use axum::extract::{ConnectInfo, DefaultBodyLimit, FromRequestParts, Path, Query, State};
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::header::{self, HeaderMap, HeaderName, HeaderValue};
-use axum::http::request::Parts;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get};
@@ -21,8 +19,7 @@ use axum::{Extension, Json, Router};
 use gesso_db::media::{Cursor, Media as Row, NewMedia, Variant};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::convert::Infallible;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::net::IpAddr;
 use tokio_util::io::ReaderStream;
 
 /// Mounted under `/api/editor` (session + role guard + CSRF apply).
@@ -186,6 +183,10 @@ fn hex(bytes: &[u8]) -> String {
     s
 }
 
+pub(crate) fn content_hash(bytes: &[u8]) -> String {
+    hex(&Sha256::digest(bytes))
+}
+
 /// Display name only: last path component, no control characters, bounded.
 fn clean_name(raw: &str) -> String {
     let base = raw.rsplit(['/', '\\']).next().unwrap_or("");
@@ -251,6 +252,47 @@ pub(super) fn transform(
     })
 }
 
+fn media_io(e: std::io::Error) -> ApiError {
+    tracing::error!(error = %e, "media write failed");
+    ApiError::internal()
+}
+
+/// Write the variants, then the original. The original's presence implies the rest.
+async fn write_files(
+    media: &super::Media,
+    hash: &str,
+    stored: &Stored,
+    kind: Kind,
+) -> Result<Vec<Variant>, ApiError> {
+    for (w, _, bytes) in &stored.variants {
+        let name = FileName {
+            hash: hash.to_owned(),
+            width: Some(*w),
+            kind,
+        };
+        store::write_atomic(&media.dir, &name, bytes)
+            .await
+            .map_err(media_io)?;
+    }
+    let name = FileName {
+        hash: hash.to_owned(),
+        width: None,
+        kind,
+    };
+    store::write_atomic(&media.dir, &name, &stored.original)
+        .await
+        .map_err(media_io)?;
+    Ok(stored
+        .variants
+        .iter()
+        .map(|(w, h, b)| Variant {
+            width: i64::from(*w),
+            height: i64::from(*h),
+            bytes: i64::try_from(b.len()).unwrap_or(i64::MAX),
+        })
+        .collect())
+}
+
 /// Write the variants, then the original, then the row. The original's
 /// presence implies the rest, and the row comes last.
 async fn persist(
@@ -260,38 +302,7 @@ async fn persist(
     user_id: &str,
     kind: Kind,
 ) -> Result<(Row, bool), ApiError> {
-    let media = &state.media;
-    let io = |e: std::io::Error| {
-        tracing::error!(error = %e, "media write failed");
-        ApiError::internal()
-    };
-    for (w, _, bytes) in &stored.variants {
-        let name = FileName {
-            hash: up.hash.clone(),
-            width: Some(*w),
-            kind,
-        };
-        store::write_atomic(&media.dir, &name, bytes)
-            .await
-            .map_err(io)?;
-    }
-    let name = FileName {
-        hash: up.hash.clone(),
-        width: None,
-        kind,
-    };
-    store::write_atomic(&media.dir, &name, &stored.original)
-        .await
-        .map_err(io)?;
-    let variants: Vec<Variant> = stored
-        .variants
-        .iter()
-        .map(|(w, h, b)| Variant {
-            width: i64::from(*w),
-            height: i64::from(*h),
-            bytes: i64::try_from(b.len()).unwrap_or(i64::MAX),
-        })
-        .collect();
+    let variants = write_files(&state.media, &up.hash, stored, kind).await?;
     Ok(gesso_db::media::insert(
         &state.pool,
         &NewMedia {
@@ -324,7 +335,11 @@ pub(super) async fn commit_upload(
     detail: String,
 ) -> Result<(Row, bool), ApiError> {
     let media = &state.media;
-    let _lock = media.locks.lock(&up.hash).await;
+    let _lock = media
+        .locks
+        .lock_timeout(&up.hash, super::HASH_LOCK_WAIT)
+        .await
+        .map_err(|_| ApiError::busy())?;
     match persist(&state, &up, &stored, &user_id, kind).await {
         Ok((row, created)) => {
             // Row and audit entry go together, even if the client is gone.
@@ -467,24 +482,186 @@ async fn upload(
     Ok((status, Json(Item::from(&row))).into_response())
 }
 
-/// The caller's address as the rate limiter sees it (for the audit log).
-struct ClientIp(IpAddr);
+/// Image files written for an import, with the per-hash lock still held when
+/// this call created them. The row is inserted in the import transaction so a
+/// concurrent same-hash upload cannot observe a row that import later rolls back.
+pub(crate) struct Ingested<'a> {
+    pub row: Row,
+    commit: Option<IngestCommit<'a>>,
+}
 
-impl FromRequestParts<AppState> for ClientIp {
-    type Rejection = Infallible;
+struct IngestCommit<'a> {
+    _lock: super::HashGuard<'a>,
+    kind: Kind,
+    widths: Vec<u32>,
+    mime: &'static str,
+    ext: &'static str,
+    bytes: i64,
+    width: i64,
+    height: i64,
+    original_name: String,
+    alt: String,
+    uploaded_by: String,
+    variants: Vec<Variant>,
+}
 
-    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Infallible> {
-        let peer = parts
-            .extensions
-            .get::<ConnectInfo<SocketAddr>>()
-            .map_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED), |c| {
-                c.0.ip().to_canonical()
-            });
-        Ok(ClientIp(bucket_key(client_ip(
-            peer,
-            &parts.headers,
-            state.trusted_proxy,
-        ))))
+impl Ingested<'_> {
+    pub(crate) fn new_row(&self) -> Option<NewMedia<'_>> {
+        self.commit.as_ref().map(|c| NewMedia {
+            id: &self.row.id,
+            mime: c.mime,
+            ext: c.ext,
+            bytes: c.bytes,
+            width: c.width,
+            height: c.height,
+            original_name: &c.original_name,
+            alt: &c.alt,
+            uploaded_by: Some(&c.uploaded_by),
+            variants: &c.variants,
+        })
+    }
+}
+
+/// Validate, re-encode and store image bytes using the same pipeline as
+/// an HTTP upload. Used by the site importer for local assets in a zip.
+/// Files are written under the hash lock; the database row is left to the
+/// import transaction.
+pub(crate) async fn ingest_bytes<'a>(
+    state: &'a AppState,
+    bytes: &[u8],
+    name: &str,
+    alt: &str,
+    user_id: &str,
+) -> Result<Ingested<'a>, ApiError> {
+    let media = &state.media;
+    if bytes.is_empty() {
+        return Err(MediaError::Invalid("the file is empty").into());
+    }
+    if bytes.len() > media.limits.max_bytes {
+        return Err(MediaError::TooLarge.into());
+    }
+    let kind = sniff(bytes).ok_or(MediaError::Unsupported)?;
+    let hash = content_hash(bytes);
+    let lock = media
+        .locks
+        .lock_timeout(&hash, super::HASH_LOCK_WAIT)
+        .await
+        .map_err(|_| ApiError::busy())?;
+    if let Some(existing) = gesso_db::media::get(&state.pool, &hash).await? {
+        return Ok(Ingested {
+            row: existing,
+            commit: None,
+        });
+    }
+    let slot = tokio::time::timeout(super::UPLOAD_WAIT, media.uploads.clone().acquire_owned())
+        .await
+        .map_err(|_| ApiError::busy())?
+        .map_err(|_| ApiError::internal())?;
+    let permit = media
+        .cpu
+        .clone()
+        .acquire_owned()
+        .await
+        .map_err(|_| ApiError::internal())?;
+    let limits = media.limits;
+    let data = bytes.to_vec();
+    let held = (permit, slot);
+    let probe_kind = kind;
+    let probe_limits = limits;
+    let probe = tokio::task::spawn_blocking(move || {
+        let cost = if probe_kind == Kind::Svg {
+            0
+        } else {
+            super::pixel_cost(raster::pixels(probe_kind, &data, &probe_limits)?)
+        };
+        Ok::<_, MediaError>((data, cost, held))
+    })
+    .await
+    .map_err(|_| ApiError::internal())??;
+    let (data, cost, held) = probe;
+    if cost > media.memory_total {
+        return Err(MediaError::TooManyPixels.into());
+    }
+    let mem = if cost == 0 {
+        None
+    } else {
+        Some(
+            media
+                .memory
+                .clone()
+                .acquire_many_owned(cost)
+                .await
+                .map_err(|_| ApiError::internal())?,
+        )
+    };
+    let stored = tokio::task::spawn_blocking(move || {
+        let _held = (held, mem);
+        transform(kind, &data, &limits)
+    })
+    .await
+    .map_err(|_| ApiError::internal())??;
+    let original_name = clean_name(name);
+    let alt = clean_alt(alt)?;
+    let variants = write_files(media, &hash, &stored, kind).await?;
+    let widths: Vec<u32> = stored.variants.iter().map(|(w, _, _)| *w).collect();
+    let bytes = i64::try_from(stored.original.len()).unwrap_or(i64::MAX);
+    let width = i64::from(stored.width);
+    let height = i64::from(stored.height);
+    let row = Row {
+        id: hash,
+        mime: stored.mime.to_owned(),
+        ext: stored.ext.to_owned(),
+        bytes,
+        width,
+        height,
+        original_name: original_name.clone(),
+        alt: alt.clone(),
+        uploaded_by: Some(user_id.to_owned()),
+        created_at: 0,
+        variants: variants.clone(),
+    };
+    Ok(Ingested {
+        commit: Some(IngestCommit {
+            _lock: lock,
+            kind,
+            widths,
+            mime: stored.mime,
+            ext: stored.ext,
+            bytes,
+            width,
+            height,
+            original_name,
+            alt,
+            uploaded_by: user_id.to_owned(),
+            variants,
+        }),
+        row,
+    })
+}
+
+/// Remove files written for a rolled-back import. Skips a hash if a live row
+/// exists (another upload of the same bytes committed while we held the lock
+/// is impossible; a row after we drop the lock is left alone).
+pub(crate) async fn rollback_ingested(state: &AppState, pending: Vec<Ingested<'_>>) {
+    for item in pending {
+        let Some(commit) = item.commit else {
+            continue;
+        };
+        let id = item.row.id;
+        let IngestCommit {
+            _lock,
+            kind,
+            widths,
+            ..
+        } = commit;
+        match gesso_db::media::get(&state.pool, &id).await {
+            Ok(Some(_)) => {}
+            Ok(None) => {
+                store::remove_all(&state.media.dir, &id, kind, &widths).await;
+            }
+            Err(e) => tracing::error!(error = %e, id, "import media cleanup lookup failed"),
+        }
+        drop(_lock);
     }
 }
 
@@ -634,7 +811,12 @@ async fn remove(
         let state = state.clone();
         let user_id = user.user_id.clone();
         tokio::spawn(async move {
-            let _lock = state.media.locks.lock(&id).await;
+            let _lock = state
+                .media
+                .locks
+                .lock_timeout(&id, super::HASH_LOCK_WAIT)
+                .await
+                .map_err(|_| ApiError::busy())?;
             let row = gesso_db::media::delete(&state.pool, &id)
                 .await?
                 .ok_or(ApiError::not_found())?;

@@ -127,6 +127,41 @@ pub async fn list_summaries(
     Ok(rows)
 }
 
+/// All pages across sites in one query. Keyset is `(slug, id)` so the same
+/// slug on different sites is not skipped.
+pub async fn list_all_summaries(
+    pool: &SqlitePool,
+    site_id: Option<&str>,
+    after_slug: Option<&str>,
+    after_id: Option<&str>,
+    limit: i64,
+) -> Result<Vec<PageSummary>, DbError> {
+    // Allow 201 so callers can fetch `limit + 1` (max 200) to detect a next page.
+    let limit = if limit <= 0 { 50 } else { limit.min(201) };
+    let rows = sqlx::query_as!(
+        PageSummary,
+        r#"
+        SELECT id AS "id!", site_id AS "site_id!", slug AS "slug!", title AS "title!",
+               updated_at AS "updated_at!"
+        FROM pages
+        WHERE (? IS NULL OR site_id = ?)
+          AND (? IS NULL OR slug > ? OR (slug = ? AND id > ?))
+        ORDER BY slug ASC, id ASC
+        LIMIT ?
+        "#,
+        site_id,
+        site_id,
+        after_id,
+        after_slug,
+        after_slug,
+        after_id,
+        limit
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows)
+}
+
 pub async fn update(pool: &SqlitePool, page: &Page) -> Result<Page, DbError> {
     page.validate()?;
     let updated_at = now_ms();
@@ -258,6 +293,13 @@ mod tests {
                 .len(),
             1
         );
+        assert_eq!(
+            list_all_summaries(&pool, None, None, None, 50)
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
         delete(&pool, &created.id).await.unwrap();
         assert!(get(&pool, &created.id).await.unwrap().is_none());
     }
@@ -300,6 +342,36 @@ mod tests {
             .await
             .unwrap_err();
         assert!(matches!(err, DbError::Conflict));
+    }
+
+    #[tokio::test]
+    async fn list_all_summaries_keyset_keeps_duplicate_slugs() {
+        let pool = test_pool().await;
+        let mut ids = Vec::new();
+        for _ in 0..3 {
+            let site = seed_site(&pool).await;
+            let page = create(&pool, sample_page(site.id.clone(), "about", sample_tree()))
+                .await
+                .unwrap();
+            ids.push(page.id);
+        }
+        ids.sort();
+        let first = list_all_summaries(&pool, None, None, None, 2)
+            .await
+            .unwrap();
+        assert_eq!(first.len(), 2);
+        let last = &first[1];
+        let rest = list_all_summaries(&pool, None, Some(&last.slug), Some(&last.id), 2)
+            .await
+            .unwrap();
+        assert_eq!(
+            rest.len(),
+            1,
+            "same slug on another site must not be skipped"
+        );
+        let mut got: Vec<_> = first.into_iter().chain(rest).map(|p| p.id).collect();
+        got.sort();
+        assert_eq!(got, ids);
     }
 
     #[tokio::test]

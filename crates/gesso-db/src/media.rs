@@ -4,7 +4,7 @@
 //! live on disk and are managed by the server.
 
 use crate::{map_db_err, now_ms, DbError};
-use sqlx::SqlitePool;
+use sqlx::{SqliteConnection, SqlitePool};
 use std::collections::HashMap;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,12 +51,10 @@ pub struct Cursor {
     pub id: String,
 }
 
-/// Insert a row and its variants in one transaction. Returns the stored row
-/// and whether it was new: an existing id is left untouched (same bytes, same
-/// files), which makes uploads idempotent even when two race.
-pub async fn insert(pool: &SqlitePool, new: &NewMedia<'_>) -> Result<(Media, bool), DbError> {
+/// Insert a row and its variants. Returns whether it was new: an existing id
+/// is left untouched (same bytes, same files).
+pub async fn insert_in(conn: &mut SqliteConnection, new: &NewMedia<'_>) -> Result<bool, DbError> {
     let now = now_ms();
-    let mut tx = crate::begin_immediate(pool).await?;
     let done = sqlx::query!(
         "INSERT INTO media (id, mime, ext, bytes, width, height, original_name, alt, uploaded_by, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -72,7 +70,7 @@ pub async fn insert(pool: &SqlitePool, new: &NewMedia<'_>) -> Result<(Media, boo
         new.uploaded_by,
         now
     )
-    .execute(&mut *tx)
+    .execute(&mut *conn)
     .await
     .map_err(map_db_err)?;
     let created = done.rows_affected() == 1;
@@ -85,11 +83,20 @@ pub async fn insert(pool: &SqlitePool, new: &NewMedia<'_>) -> Result<(Media, boo
                 v.height,
                 v.bytes
             )
-            .execute(&mut *tx)
+            .execute(&mut *conn)
             .await
             .map_err(map_db_err)?;
         }
     }
+    Ok(created)
+}
+
+/// Insert a row and its variants in one transaction. Returns the stored row
+/// and whether it was new: an existing id is left untouched (same bytes, same
+/// files), which makes uploads idempotent even when two race.
+pub async fn insert(pool: &SqlitePool, new: &NewMedia<'_>) -> Result<(Media, bool), DbError> {
+    let mut tx = crate::begin_immediate(pool).await?;
+    let created = insert_in(&mut tx, new).await?;
     tx.commit().await?;
     let media = get(pool, new.id).await?.ok_or(DbError::NotFound)?;
     Ok((media, created))

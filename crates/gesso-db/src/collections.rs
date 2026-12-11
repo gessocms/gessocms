@@ -60,6 +60,16 @@ pub async fn create_in(
     Ok(collection)
 }
 
+pub async fn count_in(conn: &mut SqliteConnection, site_id: &str) -> Result<i64, DbError> {
+    let row = sqlx::query!(
+        r#"SELECT COUNT(*) AS "count!" FROM collections WHERE site_id = ?"#,
+        site_id
+    )
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(row.count)
+}
+
 pub async fn slugs_in(conn: &mut SqliteConnection, site_id: &str) -> Result<Vec<String>, DbError> {
     let rows = sqlx::query_scalar!(
         r#"SELECT slug AS "slug!" FROM collections WHERE site_id = ?"#,

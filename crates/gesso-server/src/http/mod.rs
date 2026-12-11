@@ -11,6 +11,7 @@ mod trace;
 pub(crate) mod wire;
 
 pub use error::{ApiError, ErrorBody};
+pub(crate) use rate_limit::ClientIp;
 pub use rate_limit::RateLimiter;
 
 use crate::config::Config;
@@ -22,6 +23,7 @@ use axum::routing::get;
 use axum::Router;
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::sync::Semaphore;
 use tower_http::timeout::TimeoutLayer;
 
 /// Process-wide state. Feature modules add fields here as they land.
@@ -32,6 +34,8 @@ pub struct AppState {
     pub trusted_proxy: Option<std::net::IpAddr>,
     pub auth: Arc<crate::auth::Auth>,
     pub media: Arc<crate::media::Media>,
+    /// At most one zip import at a time so unzip/parse cannot pile up.
+    pub import_slots: Arc<Semaphore>,
 }
 
 impl AppState {
@@ -45,6 +49,7 @@ impl AppState {
             trusted_proxy: config.trusted_proxy,
             auth: Arc::new(crate::auth::Auth::new(config)),
             media: Arc::new(crate::media::Media::new(config)),
+            import_slots: Arc::new(Semaphore::new(1)),
         }
     }
 }
@@ -98,6 +103,7 @@ pub fn editor_api_router(state: &AppState) -> Router<AppState> {
         .merge(crate::media::editor_router(state))
         .merge(crate::content::router())
         .merge(crate::templates::router())
+        .merge(crate::import::router(state))
 }
 
 async fn healthz() -> &'static str {
@@ -245,7 +251,7 @@ mod tests {
                 .unwrap(),
         )
         .await;
-        assert_eq!(res.status(), StatusCode::NOT_FOUND);
+        assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
         assert_eq!(
             res.headers().get(header::CACHE_CONTROL).unwrap(),
             "no-store"
@@ -371,8 +377,9 @@ mod tests {
                 .unwrap(),
         )
         .await;
-        // CSRF passed; `/pages` is not a content-tab route.
-        assert_eq!(res.status(), StatusCode::NOT_FOUND);
+        // CSRF passed; POST `/pages` is not a write route, so the session guard
+        // answers 401 when no one is signed in.
+        assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
     }
 
     #[tokio::test]
