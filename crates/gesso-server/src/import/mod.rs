@@ -1,0 +1,20 @@
+//! HTML/CSS zip importer: map a static-site export onto pages, media and collections.
+//!
+//! Remote assets are not fetched (fail closed against SSRF). Local images go
+//! through the media pipeline. CSS is filtered through `normalize_prop` and
+//! `CSS_PROPS`. Writes are one `BEGIN IMMEDIATE` transaction after a slug check.
+
+mod apply;
+mod collections;
+mod css;
+mod editor_pages;
+mod egress;
+mod handlers;
+mod html;
+mod report;
+mod zip;
+
+#[cfg(test)]
+mod tests;
+
+pub use handlers::router;

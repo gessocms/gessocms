@@ -39,6 +39,7 @@ mod svg;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use handlers::ingest_bytes;
 pub use handlers::{editor_router, public_router};
 
 use crate::config::Config;

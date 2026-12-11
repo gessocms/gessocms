@@ -42,7 +42,7 @@ pub async fn create(pool: &SqlitePool, item: Item) -> Result<Item, DbError> {
     Ok(out)
 }
 
-async fn create_in(conn: &mut SqliteConnection, item: Item) -> Result<Item, DbError> {
+pub async fn create_in(conn: &mut SqliteConnection, item: Item) -> Result<Item, DbError> {
     let item = persist_on(conn, item).await?;
     let data_json = serde_json::to_string(&item.data)?;
     let status = item.status.as_str();

@@ -35,6 +35,7 @@ hyper-util.workspace = true
 image.workspace = true
 quick-xml.workspace = true
 tokio-util.workspace = true
+zip.workspace = true
 
 [build-dependencies]
 flate2.workspace = true

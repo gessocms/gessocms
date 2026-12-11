@@ -467,6 +467,92 @@ async fn upload(
     Ok((status, Json(Item::from(&row))).into_response())
 }
 
+/// Validate, re-encode and store image bytes using the same pipeline as
+/// an HTTP upload. Used by the site importer for local assets in a zip.
+pub(crate) async fn ingest_bytes(
+    state: &AppState,
+    bytes: &[u8],
+    name: &str,
+    alt: &str,
+    user_id: &str,
+) -> Result<Row, ApiError> {
+    let media = &state.media;
+    if bytes.is_empty() {
+        return Err(MediaError::Invalid("the file is empty").into());
+    }
+    if bytes.len() > media.limits.max_bytes {
+        return Err(MediaError::TooLarge.into());
+    }
+    let kind = sniff(bytes).ok_or(MediaError::Unsupported)?;
+    let hash = hex(&Sha256::digest(bytes));
+    if let Some(existing) = gesso_db::media::get(&state.pool, &hash).await? {
+        return Ok(existing);
+    }
+    let slot = tokio::time::timeout(super::UPLOAD_WAIT, media.uploads.clone().acquire_owned())
+        .await
+        .map_err(|_| ApiError::busy())?
+        .map_err(|_| ApiError::internal())?;
+    let permit = media
+        .cpu
+        .clone()
+        .acquire_owned()
+        .await
+        .map_err(|_| ApiError::internal())?;
+    let limits = media.limits;
+    let data = bytes.to_vec();
+    let held = (permit, slot);
+    let probe_kind = kind;
+    let probe_limits = limits;
+    let probe = tokio::task::spawn_blocking(move || {
+        let cost = if probe_kind == Kind::Svg {
+            0
+        } else {
+            super::pixel_cost(raster::pixels(probe_kind, &data, &probe_limits)?)
+        };
+        Ok::<_, MediaError>((data, cost, held))
+    })
+    .await
+    .map_err(|_| ApiError::internal())??;
+    let (data, cost, held) = probe;
+    if cost > media.memory_total {
+        return Err(MediaError::TooManyPixels.into());
+    }
+    let mem = if cost == 0 {
+        None
+    } else {
+        Some(
+            media
+                .memory
+                .clone()
+                .acquire_many_owned(cost)
+                .await
+                .map_err(|_| ApiError::internal())?,
+        )
+    };
+    let stored = tokio::task::spawn_blocking(move || {
+        let _held = (held, mem);
+        transform(kind, &data, &limits)
+    })
+    .await
+    .map_err(|_| ApiError::internal())??;
+    let up = UploadMeta {
+        hash,
+        name: clean_name(name),
+        alt: clean_alt(alt)?,
+    };
+    let (row, _) = commit_upload(
+        state.clone(),
+        up,
+        stored,
+        user_id.to_owned(),
+        kind,
+        IpAddr::V4(Ipv4Addr::UNSPECIFIED),
+        "import".into(),
+    )
+    .await?;
+    Ok(row)
+}
+
 /// The caller's address as the rate limiter sees it (for the audit log).
 struct ClientIp(IpAddr);
 

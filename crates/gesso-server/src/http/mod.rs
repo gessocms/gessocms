@@ -98,6 +98,7 @@ pub fn editor_api_router(state: &AppState) -> Router<AppState> {
         .merge(crate::media::editor_router(state))
         .merge(crate::content::router())
         .merge(crate::templates::router())
+        .merge(crate::import::router(state))
 }
 
 async fn healthz() -> &'static str {
@@ -245,7 +246,7 @@ mod tests {
                 .unwrap(),
         )
         .await;
-        assert_eq!(res.status(), StatusCode::NOT_FOUND);
+        assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
         assert_eq!(
             res.headers().get(header::CACHE_CONTROL).unwrap(),
             "no-store"
@@ -371,8 +372,9 @@ mod tests {
                 .unwrap(),
         )
         .await;
-        // CSRF passed; `/pages` is not a content-tab route.
-        assert_eq!(res.status(), StatusCode::NOT_FOUND);
+        // CSRF passed; POST `/pages` is not a write route, so the session guard
+        // answers 401 when no one is signed in.
+        assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
     }
 
     #[tokio::test]
