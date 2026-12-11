@@ -20,9 +20,11 @@ gessocms/
   crates/
     gesso-core/     domain model and rules. No I/O.
     gesso-db/       storage. SQLite, migrations, repositories.
+    gesso-render/   page tree → static HTML/CSS, sitemap, folder writer.
     gesso-server/   the 'gesso' binary. HTTP, auth, API, publishing, media.
   editor/           editor UI (Preact + TypeScript + Vite)
   e2e/              browser tests
+  templates/        starter page trees (JSON)
   assets/brand/     logo files
   docs/
   docs-site/        this documentation site
@@ -34,6 +36,7 @@ Dependencies point one way:
 ```
 gesso-server ──▶ gesso-db ──▶ gesso-core
       │                           ▲
+      ├──────────▶ gesso-render ──┘
       └───────────────────────────┘
 ```
 
@@ -50,7 +53,7 @@ gesso-server ──▶ gesso-db ──▶ gesso-core
 ### `gesso-db`
 
 - Connection and migrations (`migrations/NNNN_name.sql`).
-- One repository module per aggregate: `sites`, `pages`, `collections`, `users`, `media`, `versions`. <span class="planned">planned</span>
+- One repository module per aggregate: `sites`, `pages`, `collections`, `users`, `media`, `versions`.
 - Queries use sqlx macros (`query!`, `query_as!`) so SQL is checked at compile time. Checked-in `.sqlx/` offline data keeps CI from needing a database.
 - Rule for parallel work: **one migration file per issue**, numbered with the issue number (for example `0107_media.sql`), so migrations never collide.
 
@@ -60,15 +63,16 @@ Planned modules, each in its own file or folder:
 
 - `http`: router assembly, shared middleware (CSP, CSRF, rate limits), error type.
 - `auth`: passkeys (WebAuthn), sessions, lockout, role checks.
-- `content`: REST endpoints for pages, collections and items.
-- `graphql`: schema generated from collections.
+- `content`: editor REST for pages, collections and items.
+- `graphql`: schema generated from collections. <span class="planned">planned</span>
 - `media`: uploads, validation, resizing, serving.
-- `publish`: render pages to static HTML, write to a folder.
-- `ai`: bring-your-own-key calls, returns proposed changes, never applies them directly.
+- `templates`: starter page trees from `templates/*.json`.
+- `publish`: render pages to static HTML, write to a folder. <span class="planned">planned</span>
+- `ai`: bring-your-own-key calls, returns proposed changes, never applies them directly. <span class="planned">planned</span>
 - `editor_assets`: serves the embedded editor build under `/editor`.
 - Later: `plugins` (wasmtime).
 
-Today the binary serves `/` (placeholder) and `/healthz`, and opens SQLite.
+Today `/` redirects to `/editor/`. `/healthz` returns `ok`. Passkeys, the editor API, and media are in the binary.
 
 ### `editor/`
 

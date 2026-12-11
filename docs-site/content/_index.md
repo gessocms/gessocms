@@ -1,13 +1,11 @@
 +++
 title = "Introduction"
-description = "GessoCMS is a fast, open-source visual CMS. Pre-alpha."
+description = "GessoCMS is a visual CMS you host yourself. Pre-alpha."
 +++
 
-GessoCMS is a visual CMS you host yourself. You edit the page on a canvas, not a form. Publish writes static HTML. One Rust binary, SQLite by default.
+GessoCMS is a visual CMS you host yourself. You edit the page on a canvas, not a form. Publish will write static HTML. One Rust binary, SQLite by default.
 
-**Status: pre-alpha.** The repo is a skeleton. The editor shell exists; login, media, publish, AI, import, and the content API do not. Star or watch the repository if you want to see it land.
-
-Items that are not in the tree yet are marked <span class="planned">planned</span> on these pages.
+**Status: pre-alpha.** You can run the binary, sign in with a passkey, use the editor, and upload media. Publish, the public content API, AI, and import are not shipped. Items that are not in the tree yet are marked <span class="planned">planned</span>.
 
 ## What it is for
 
@@ -20,8 +18,8 @@ Visual builders are pleasant to design in, but you rent them. Self-hosted CMSs l
 - **Publish static HTML.** <span class="planned">planned</span> Visitors hit files, not the app server.
 - **Headless API.** <span class="planned">planned</span> REST and GraphQL for pages and collections.
 - **One binary.** Download, run `gesso`, open a browser. SQLite is the default. Postgres comes later.
-- **Passkey sign-in** with owner, editor, and viewer roles. <span class="planned">planned</span>
-- **Media** uploads with resizing. <span class="planned">planned</span>
+- **Passkey sign-in** with owner, editor, and viewer roles.
+- **Media** uploads with resizing.
 - **Import** from other visual site builders. <span class="planned">planned</span>
 
 Later: WASM plugins in a sandbox, Postgres, and multi-site.
@@ -32,16 +30,20 @@ Later: WASM plugins in a sandbox, Postgres, and multi-site.
 | --- | --- |
 | Server | Rust, axum, tokio |
 | Database | SQLite via sqlx. Postgres later. |
-| Editor | Preact + TypeScript + Vite, to be embedded in the binary |
+| Editor | Preact + TypeScript + Vite, embedded in the binary |
 | Plugins <span class="planned">planned</span> | WASM via wasmtime |
 | Browser tests | e2e |
 
 ## These docs
 
-- [Install](@/install.md) — from source, or Docker.
-- [Quick start](@/quick-start.md) — run the skeleton.
+- [Install](@/install.md) — binary and Docker.
+- [First site](@/first-site.md) — run it and sign in.
+- [Editor](@/editor.md) — Design, Content, media.
+- [AI](@/ai.md) — coming soon.
+- [Publish](@/publish.md) — coming soon.
+- [API](@/api.md) — coming soon until #12 lands.
 - [Architecture](@/architecture.md) — crate layout and data model.
-- [Security](@/security.md) — what is true today, what is planned, how to report.
+- [Security](@/security.md) — what is true today, how to report.
 - [Contributing](@/contributing.md) — setup and PR habits.
 
 The implementer's map in the repo is `docs/ARCHITECTURE.md`. If this site and that file disagree, the file in `docs/` wins.

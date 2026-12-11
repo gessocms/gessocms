@@ -71,6 +71,11 @@ pub struct Config {
     #[arg(long, env = "GESSO_MEDIA_MEMORY_MIB", default_value_t = 512)]
     pub media_memory_mib: u32,
 
+    /// Probe `/healthz` on loopback and exit. Used as the image HEALTHCHECK.
+    /// Not an env var: that would make the main process exit instead of serve.
+    #[arg(long)]
+    pub healthcheck: bool,
+
     #[command(flatten)]
     pub public_api: crate::api_rest::PublicApiConfig,
 
@@ -78,7 +83,7 @@ pub struct Config {
     pub command: Option<Command>,
 }
 
-/// Subcommands. Without one, `gesso` runs the server.
+/// Subcommands. Without one, gesso runs the server.
 #[derive(Debug, Clone, clap::Subcommand)]
 pub enum Command {
     /// Render published pages to a static folder.
@@ -177,6 +182,7 @@ pub(crate) fn test_config() -> Config {
         media_memory_mib: 512,
         public_api: Default::default(),
         command: None,
+        healthcheck: false,
     }
 }
 
@@ -199,6 +205,13 @@ mod tests {
         assert_eq!(cfg.log_level, "info");
         assert_eq!(cfg.rate_limit_burst, 120);
         assert_eq!(cfg.rate_limit_refill_per_sec, 30);
+        assert!(!cfg.healthcheck);
+    }
+
+    #[test]
+    fn healthcheck_is_a_flag() {
+        let cfg = Config::try_parse_from(["gesso", "--healthcheck"]).unwrap();
+        assert!(cfg.healthcheck);
     }
 
     #[test]

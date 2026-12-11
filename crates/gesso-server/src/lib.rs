@@ -15,6 +15,7 @@ pub mod http;
 pub mod media;
 pub mod publish;
 pub mod render;
+pub mod templates;
 
 pub use config::Config;
 pub use http::{app, AppState};

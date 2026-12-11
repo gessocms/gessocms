@@ -1,0 +1,46 @@
+{
+  "id": "blog",
+  "name": "Blog",
+  "description": "A home page and a posts collection.",
+  "collections": [
+    {
+      "name": "Posts",
+      "slug": "posts",
+      "fields": [
+        { "name": "Title", "key": "title", "type": "text", "required": true },
+        { "name": "Body", "key": "body", "type": "richtext", "required": true }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "slug": "",
+      "title": "Home",
+      "tree": {
+        "id": "root",
+        "kind": "section",
+        "style": { "padding": "48px 24px", "max-width": "40rem" },
+        "children": [
+          {
+            "id": "heading",
+            "kind": "heading",
+            "text": "Blog",
+            "style": { "font-size": "2rem" }
+          },
+          {
+            "id": "list",
+            "kind": "collection-list",
+            "binding": { "collection": "posts", "field": "title" },
+            "children": [
+              {
+                "id": "item-title",
+                "kind": "heading",
+                "binding": { "collection": "posts", "field": "title" }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

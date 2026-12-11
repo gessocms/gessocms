@@ -1,0 +1,24 @@
+{
+  "id": "blank",
+  "name": "Blank",
+  "description": "One empty page.",
+  "pages": [
+    {
+      "slug": "",
+      "title": "Home",
+      "tree": {
+        "id": "root",
+        "kind": "section",
+        "style": { "padding": "48px 24px" },
+        "children": [
+          {
+            "id": "heading",
+            "kind": "heading",
+            "text": "Home",
+            "style": { "font-size": "2rem" }
+          }
+        ]
+      }
+    }
+  ]
+}

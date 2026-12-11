@@ -34,8 +34,24 @@ title = "Install"
 path = "/install/"
 
 [[extra.nav]]
-title = "Quick start"
-path = "/quick-start/"
+title = "First site"
+path = "/first-site/"
+
+[[extra.nav]]
+title = "Editor"
+path = "/editor/"
+
+[[extra.nav]]
+title = "AI"
+path = "/ai/"
+
+[[extra.nav]]
+title = "Publish"
+path = "/publish/"
+
+[[extra.nav]]
+title = "API"
+path = "/api/"
 
 [[extra.nav]]
 title = "Architecture"
