@@ -197,6 +197,13 @@ fn image_limits(limits: &Limits) -> image::Limits {
     l
 }
 
+/// Cap for what the png crate itself allocates: ancillary chunks (iCCP, text)
+/// and its row buffers. The pixel buffer is allocated by `image` and checked
+/// against `max_alloc` separately, so this can be much smaller than the 256 MiB
+/// pixel budget. An upload is at most 10 MiB, so 32 MiB still leaves room for
+/// large text chunks while bounding an iCCP bomb.
+const PNG_DECODER_MAX_ALLOC: u64 = 32 * 1024 * 1024;
+
 /// `PngDecoder::new` has no limits, and it inflates ancillary chunks (an iCCP
 /// profile) while reading the header. Cap those allocations from the start;
 /// dimensions are still checked by [`check_dims`] so its errors stay the same.
@@ -205,7 +212,8 @@ fn png_decoder<'a>(
     limits: &Limits,
 ) -> Result<image::codecs::png::PngDecoder<Cursor<&'a [u8]>>, MediaError> {
     let mut l = image::Limits::no_limits();
-    l.max_alloc = Some(limits.max_alloc);
+    // Ancillary chunks (iCCP, text) only: the pixel buffer is allocated by `image`.
+    l.max_alloc = Some(limits.max_alloc.min(PNG_DECODER_MAX_ALLOC));
     image::codecs::png::PngDecoder::with_limits(cur, l).map_err(bad)
 }
 
@@ -621,20 +629,32 @@ mod tests {
     #[test]
     fn png_icc_profile_bombs_respect_the_alloc_limit() {
         use crate::media::memtest::thread_peak_of;
-        // 64 MiB of profile from a ~64 KiB file, against an 8 MiB budget. The
-        // png crate drops an over-budget profile and keeps going, so the
-        // check is on memory: nothing near 64 MiB may be allocated.
+        // 64 MiB of profile from a ~64 KiB file, against the real limits. The
+        // png crate drops an over-budget profile and keeps going, so the check
+        // is on memory: the 32 MiB PNG decoder cap keeps the peak near 33 MiB
+        // instead of the ~264 MiB it reached with the 256 MiB pixel budget.
         let src = png_with_icc_bomb(64 << 20);
         assert!(src.len() < 200 * 1024);
-        let tight = Limits {
-            max_alloc: 8 << 20,
-            ..limits()
-        };
-        let (count, peak) = thread_peak_of(|| pixels(Kind::Png, &src, &tight));
+        let real = limits();
+        assert_eq!(real.max_alloc, 256 << 20);
+        let (count, peak) = thread_peak_of(|| pixels(Kind::Png, &src, &real));
         assert_eq!(count.unwrap(), 4);
-        assert!(peak < 16 << 20, "header probe allocated {peak} bytes");
-        let (_, peak) = thread_peak_of(|| process(Kind::Png, &src, &tight));
-        assert!(peak < 16 << 20, "decode allocated {peak} bytes");
+        assert!(peak < 40 << 20, "header probe allocated {peak} bytes");
+        let (out, peak) = thread_peak_of(|| process(Kind::Png, &src, &real));
+        assert!(out.is_ok());
+        assert!(peak < 40 << 20, "decode allocated {peak} bytes");
+
+        // A profile under the cap is still accepted (and dropped on re-encode).
+        let ok = png_with_icc_bomb(8 << 20);
+        assert_eq!(pixels(Kind::Png, &ok, &real).unwrap(), 4);
+        assert!(process(Kind::Png, &ok, &real).is_ok());
+        // A smaller caller limit still bounds memory.
+        let tight = Limits {
+            max_alloc: 4 << 20,
+            ..real
+        };
+        let (_, peak) = thread_peak_of(|| process(Kind::Png, &ok, &tight));
+        assert!(peak < 12 << 20, "decode allocated {peak} bytes");
     }
 
     #[test]
