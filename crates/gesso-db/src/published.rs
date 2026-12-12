@@ -203,24 +203,46 @@ pub async fn list_page_summaries(
     limit: i64,
 ) -> Result<Vec<PublishedPageSummary>, DbError> {
     let limit = limit.clamp(1, MAX_PAGE_SIZE + 1);
-    let rows = sqlx::query_as!(
-        PublishedPageSummary,
-        r#"
-        SELECT published_slug AS "slug!", published_title AS "title!",
-               published_at AS "published_at!"
-        FROM pages
-        WHERE site_id = ? AND published_at IS NOT NULL
-          AND (? IS NULL OR published_slug > ?)
-        ORDER BY published_slug ASC
-        LIMIT ?
-        "#,
-        site_id,
-        after_slug,
-        after_slug,
-        limit
-    )
-    .fetch_all(pool)
-    .await?;
+    // Separate queries keep `published_slug > ?` sargable, so a cursor seeks
+    // the index instead of reading every earlier page. The home page's slug is
+    // "", so the first page cannot use a "" cursor.
+    let rows = match after_slug {
+        Some(after_slug) => {
+            sqlx::query_as!(
+                PublishedPageSummary,
+                r#"
+                SELECT published_slug AS "slug!", published_title AS "title!",
+                       published_at AS "published_at!"
+                FROM pages
+                WHERE site_id = ? AND published_at IS NOT NULL AND published_slug > ?
+                ORDER BY published_slug ASC
+                LIMIT ?
+                "#,
+                site_id,
+                after_slug,
+                limit
+            )
+            .fetch_all(pool)
+            .await?
+        }
+        None => {
+            sqlx::query_as!(
+                PublishedPageSummary,
+                r#"
+                SELECT published_slug AS "slug!", published_title AS "title!",
+                       published_at AS "published_at!"
+                FROM pages
+                WHERE site_id = ? AND published_at IS NOT NULL
+                ORDER BY published_slug ASC
+                LIMIT ?
+                "#,
+                site_id,
+                limit
+            )
+            .fetch_all(pool)
+            .await?
+        }
+    };
     Ok(rows)
 }
 

@@ -86,29 +86,50 @@ pub async fn list(
     after_slug: Option<&str>,
     limit: i64,
 ) -> Result<Vec<Item>, DbError> {
-    let status = status.map(ItemStatus::as_str);
     let limit = clamp_limit(limit);
-    let rows = sqlx::query_as!(
-        ItemRow,
-        r#"
-        SELECT id AS "id!", collection_id AS "collection_id!", slug AS "slug!",
-               data_json AS "data_json!", status AS "status!", updated_at AS "updated_at!"
-        FROM items
-        WHERE collection_id = ?
-          AND (? IS NULL OR status = ?)
-          AND (? IS NULL OR slug > ?)
-        ORDER BY slug ASC
-        LIMIT ?
-        "#,
-        collection_id,
-        status,
-        status,
-        after_slug,
-        after_slug,
-        limit
-    )
-    .fetch_all(pool)
-    .await?;
+    // Item slugs are never empty, so "" means "from the start". Separate
+    // queries keep `slug > ?` sargable: the index seeks to the cursor instead of
+    // reading and discarding every earlier row.
+    let after_slug = after_slug.unwrap_or("");
+    let rows = match status.map(ItemStatus::as_str) {
+        Some(status) => {
+            sqlx::query_as!(
+                ItemRow,
+                r#"
+                SELECT id AS "id!", collection_id AS "collection_id!", slug AS "slug!",
+                       data_json AS "data_json!", status AS "status!", updated_at AS "updated_at!"
+                FROM items
+                WHERE collection_id = ? AND status = ? AND slug > ?
+                ORDER BY slug ASC
+                LIMIT ?
+                "#,
+                collection_id,
+                status,
+                after_slug,
+                limit
+            )
+            .fetch_all(pool)
+            .await?
+        }
+        None => {
+            sqlx::query_as!(
+                ItemRow,
+                r#"
+                SELECT id AS "id!", collection_id AS "collection_id!", slug AS "slug!",
+                       data_json AS "data_json!", status AS "status!", updated_at AS "updated_at!"
+                FROM items
+                WHERE collection_id = ? AND slug > ?
+                ORDER BY slug ASC
+                LIMIT ?
+                "#,
+                collection_id,
+                after_slug,
+                limit
+            )
+            .fetch_all(pool)
+            .await?
+        }
+    };
     rows.into_iter().map(to_item).collect()
 }
 
@@ -306,6 +327,30 @@ mod tests {
         );
         delete(&pool, &created.id).await.unwrap();
         assert!(get(&pool, &created.id).await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn list_pages_by_cursor_with_and_without_status() {
+        let pool = test_pool().await;
+        let collection = seed_collection(&pool).await;
+        for (i, slug) in ["a", "b", "c", "d", "e"].into_iter().enumerate() {
+            let mut item = sample_item(collection.id.clone(), slug, slug);
+            if i % 2 == 0 {
+                item.status = ItemStatus::Published;
+            }
+            create(&pool, item).await.unwrap();
+        }
+        let slugs = |items: Vec<Item>| items.into_iter().map(|i| i.slug).collect::<Vec<_>>();
+        let id = &collection.id;
+        let all = list(&pool, id, None, None, 2).await.unwrap();
+        assert_eq!(slugs(all), ["a", "b"]);
+        let next = list(&pool, id, None, Some("b"), 2).await.unwrap();
+        assert_eq!(slugs(next), ["c", "d"]);
+        let published = Some(ItemStatus::Published);
+        let first = list(&pool, id, published, None, 2).await.unwrap();
+        assert_eq!(slugs(first), ["a", "c"]);
+        let rest = list(&pool, id, published, Some("c"), 2).await.unwrap();
+        assert_eq!(slugs(rest), ["e"]);
     }
 
     #[tokio::test]

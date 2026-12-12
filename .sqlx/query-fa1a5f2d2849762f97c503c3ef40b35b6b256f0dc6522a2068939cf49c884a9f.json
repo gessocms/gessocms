@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n        SELECT published_slug AS \"slug!\", published_title AS \"title!\",\n               published_at AS \"published_at!\"\n        FROM pages\n        WHERE site_id = ? AND published_at IS NOT NULL\n          AND (? IS NULL OR published_slug > ?)\n        ORDER BY published_slug ASC\n        LIMIT ?\n        ",
+  "query": "\n                SELECT published_slug AS \"slug!\", published_title AS \"title!\",\n                       published_at AS \"published_at!\"\n                FROM pages\n                WHERE site_id = ? AND published_at IS NOT NULL AND published_slug > ?\n                ORDER BY published_slug ASC\n                LIMIT ?\n                ",
   "describe": {
     "columns": [
       {
@@ -38,7 +38,7 @@
       }
     ],
     "parameters": {
-      "Right": 4
+      "Right": 3
     },
     "nullable": [
       true,
@@ -46,5 +46,5 @@
       true
     ]
   },
-  "hash": "89d0dc97050b456b36c512d730d53eea33c6f16b4f3e643c164820ef9c3c428f"
+  "hash": "fa1a5f2d2849762f97c503c3ef40b35b6b256f0dc6522a2068939cf49c884a9f"
 }

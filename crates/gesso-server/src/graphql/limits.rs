@@ -40,6 +40,10 @@ pub const SCAN_COST: u64 = 500;
 /// Most such lists in one request, whatever their cost.
 pub const MAX_SCANS: usize = 3;
 
+/// Deepest `{`/`[` nesting (selections and values together) accepted before
+/// parsing. The parser recurses per level and, for values, has no cap of its
+/// own: a few hundred levels overflowed a worker stack and aborted the process.
+pub const MAX_NESTING: usize = 64;
 /// Page size assumed for a list without `first` (matches the resolvers).
 const DEFAULT_FIRST: u64 = crate::api_rest::DEFAULT_PAGE_SIZE as u64;
 /// Root fields count as default-size lists (over-counts single lookups, which
@@ -57,6 +61,47 @@ enum DefaultArg {
     Unknown,
 }
 
+/// Deepest `{`/`[` nesting outside strings and comments. Unbalanced input is
+/// left to the parser.
+fn nesting(query: &str) -> usize {
+    let b = query.as_bytes();
+    let (mut i, mut depth, mut max) = (0, 0usize, 0usize);
+    while i < b.len() {
+        match b[i] {
+            b'{' | b'[' => {
+                depth += 1;
+                max = max.max(depth);
+            }
+            b'}' | b']' => depth = depth.saturating_sub(1),
+            b'#' => {
+                while i < b.len() && b[i] != b'\n' && b[i] != b'\r' {
+                    i += 1;
+                }
+            }
+            b'"' if b[i..].starts_with(b"\"\"\"") => {
+                i += 3;
+                while i < b.len() && !b[i..].starts_with(b"\"\"\"") {
+                    i += if b[i..].starts_with(b"\\\"\"\"") {
+                        4
+                    } else {
+                        1
+                    };
+                }
+                i += 2;
+            }
+            b'"' => {
+                i += 1;
+                while i < b.len() && b[i] != b'"' {
+                    i += if b[i] == b'\\' { 2 } else { 1 };
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    max
+}
+
 struct Walk<'a> {
     doc: &'a ExecutableDocument,
     vars: &'a Value,
@@ -72,6 +117,9 @@ struct Walk<'a> {
 
 /// `Ok(())` or a client-facing reason.
 pub fn check(query: &str, vars: &Value, introspection: bool) -> Result<(), String> {
+    if nesting(query) > MAX_NESTING {
+        return Err(format!("query is nested deeper than {MAX_NESTING} levels"));
+    }
     let doc = parse_query(query).map_err(|e| format!("syntax error: {e}"))?;
     let op = match &doc.operations {
         DocumentOperations::Single(op) => op,
@@ -255,6 +303,43 @@ mod tests {
 
     fn ok(q: &str) -> Result<(), String> {
         check(q, &json!({}), false)
+    }
+
+    /// The parser recurses once per `[`/`{` in argument values with no cap of
+    /// its own; a few KB of brackets overflowed a 2 MiB worker stack and
+    /// aborted the whole process.
+    #[test]
+    fn deeply_nested_values_are_rejected_before_parsing() {
+        // Every depth up to the byte cap: the parser's own stack guard catches
+        // some, the value builder after it overflowed on others.
+        for n in (150..4000).step_by(25) {
+            let list = format!(
+                "{{ posts(filter: {}1{}) {{ slug }} }}",
+                "[".repeat(n),
+                "]".repeat(n)
+            );
+            let object = format!(
+                "{{ posts(filter: {}1{}) {{ slug }} }}",
+                "{a:".repeat(n / 2),
+                "}".repeat(n / 2)
+            );
+            for q in [list, object] {
+                assert!(q.len() <= crate::graphql::MAX_QUERY_BYTES);
+                let err = std::thread::Builder::new()
+                    .stack_size(2 << 20)
+                    .spawn(move || ok(&q))
+                    .unwrap()
+                    .join()
+                    .unwrap()
+                    .unwrap_err();
+                assert!(err.contains("nested"), "depth {n}: {err}");
+            }
+        }
+        // Brackets inside strings and comments do not count.
+        let s = format!("{{ posts(filter: \"{}\") {{ slug }} }}", "[".repeat(200));
+        assert!(!ok(&s).is_err_and(|e| e.contains("nested")));
+        let c = format!("# {}\n{{ posts {{ slug }} }}", "{".repeat(200));
+        assert!(!ok(&c).is_err_and(|e| e.contains("nested")));
     }
 
     #[test]

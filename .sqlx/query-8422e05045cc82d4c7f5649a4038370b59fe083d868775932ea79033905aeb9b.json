@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "\n                SELECT published_slug AS \"slug!\", published_title AS \"title!\",\n                       published_at AS \"published_at!\"\n                FROM pages\n                WHERE site_id = ? AND published_at IS NOT NULL\n                ORDER BY published_slug ASC\n                LIMIT ?\n                ",
+  "describe": {
+    "columns": [
+      {
+        "name": "slug!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "pages",
+            "name": "published_slug"
+          }
+        }
+      },
+      {
+        "name": "title!",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "pages",
+            "name": "published_title"
+          }
+        }
+      },
+      {
+        "name": "published_at!",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "pages",
+            "name": "published_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "8422e05045cc82d4c7f5649a4038370b59fe083d868775932ea79033905aeb9b"
+}
