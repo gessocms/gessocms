@@ -19,6 +19,6 @@ zola serve
 
 `zola build` writes to `public/` (gitignored). The stylesheet is `static/style.css`. Palette: ink `#0A0A0B`, paper `#FAFAFA`, line `#E8E8EC`, accent `#7C6CFF`. No third-party fonts, no analytics.
 
-`base_url` in `zola.toml` assumes GitHub Pages at `https://gessocms.github.io/gessocms` until hosting is decided. `zola serve` overrides it locally.
+`base_url` in `zola.toml` is `https://docs.gessocms.com`. The site is deployed to Cloudflare as a static-assets Worker (`gessocms-docs`, see `wrangler.jsonc`): run `zola build` then `wrangler deploy` from this folder. `zola serve` overrides the base URL locally.
 
 Architecture on the site tracks `docs/ARCHITECTURE.md`. If they disagree, the file in `docs/` is the source of truth for implementers.

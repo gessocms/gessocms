@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "gessocms-docs",
+  "compatibility_date": "2026-12-01",
+  "account_id": "c9eaa4d689e11f1d0862a69e2c52f658",
+  "assets": {
+    "directory": "./public",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  },
+  "routes": [{ "pattern": "docs.gessocms.com", "custom_domain": true }]
+}

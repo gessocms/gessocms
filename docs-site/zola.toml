@@ -1,4 +1,4 @@
-base_url = "https://gessocms.github.io/gessocms"
+base_url = "https://docs.gessocms.com"
 title = "GessoCMS"
 description = "Fast, open-source visual CMS. Pre-alpha."
 compile_sass = false
