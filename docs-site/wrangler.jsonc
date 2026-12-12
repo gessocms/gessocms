@@ -1,6 +1,8 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "gessocms-docs",
+  "workers_dev": false,
+  "preview_urls": false,
   "compatibility_date": "2026-12-01",
   "account_id": "c9eaa4d689e11f1d0862a69e2c52f658",
   "assets": {
