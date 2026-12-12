@@ -57,9 +57,26 @@ struct Counting;
 static CURRENT: AtomicUsize = AtomicUsize::new(0);
 static PEAK: AtomicUsize = AtomicUsize::new(0);
 
+thread_local! {
+    // Per-thread counters, so a test can measure its own peak while other
+    // tests run in parallel. Const-initialized: touching them never allocates.
+    static T_CURRENT: std::cell::Cell<isize> = const { std::cell::Cell::new(0) };
+    static T_PEAK: std::cell::Cell<isize> = const { std::cell::Cell::new(0) };
+}
+
 fn grow(by: usize) {
     let now = CURRENT.fetch_add(by, SeqCst) + by;
     PEAK.fetch_max(now, SeqCst);
+    let _ = T_CURRENT.try_with(|c| {
+        let now = c.get() + by as isize;
+        c.set(now);
+        let _ = T_PEAK.try_with(|p| p.set(p.get().max(now)));
+    });
+}
+
+fn shrink(by: usize) {
+    CURRENT.fetch_sub(by, SeqCst);
+    let _ = T_CURRENT.try_with(|c| c.set(c.get() - by as isize));
 }
 
 // Forwards every call to the system allocator and only keeps counters.
@@ -81,12 +98,12 @@ unsafe impl GlobalAlloc for Counting {
     }
     unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
         unsafe { System.dealloc(p, l) };
-        CURRENT.fetch_sub(l.size(), SeqCst);
+        shrink(l.size());
     }
     unsafe fn realloc(&self, p: *mut u8, l: Layout, new: usize) -> *mut u8 {
         let q = unsafe { System.realloc(p, l, new) };
         if !q.is_null() {
-            CURRENT.fetch_sub(l.size(), SeqCst);
+            shrink(l.size());
             grow(new);
         }
         q
@@ -102,6 +119,16 @@ fn peak_of<T>(f: impl FnOnce() -> T) -> (T, usize) {
     PEAK.store(base, SeqCst);
     let out = f();
     (out, PEAK.load(SeqCst).saturating_sub(base))
+}
+
+/// Like [`peak_of`], but counts only this thread's allocations, so it is
+/// reliable while other tests run.
+pub(crate) fn thread_peak_of<T>(f: impl FnOnce() -> T) -> (T, usize) {
+    let base = T_CURRENT.with(std::cell::Cell::get);
+    T_PEAK.with(|p| p.set(base));
+    let out = f();
+    let peak = T_PEAK.with(std::cell::Cell::get);
+    (out, usize::try_from(peak - base).unwrap_or(0))
 }
 
 #[cfg(test)]

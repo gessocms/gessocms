@@ -273,6 +273,21 @@ async fn owner_count(tx: &mut sqlx::Transaction<'static, sqlx::Sqlite>) -> Resul
     Ok(row.n)
 }
 
+/// Drop a user's pending invites. Called when they stop being an owner, so a
+/// demoted or removed owner cannot come back through an invite they minted.
+async fn revoke_pending_invites(
+    tx: &mut sqlx::Transaction<'static, sqlx::Sqlite>,
+    user_id: &str,
+) -> Result<(), DbError> {
+    sqlx::query!(
+        "DELETE FROM invites WHERE created_by = ? AND used_at IS NULL",
+        user_id
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
 /// Change a role. Refuses to demote the last owner ([`DbError::LastOwner`]).
 pub async fn set_role(
     pool: &SqlitePool,
@@ -288,6 +303,9 @@ pub async fn set_role(
     let current = role_from_db(&current.role)?;
     if current == Role::Owner && role != Role::Owner && owner_count(&mut tx).await? <= 1 {
         return Err(DbError::LastOwner);
+    }
+    if current == Role::Owner && role != Role::Owner {
+        revoke_pending_invites(&mut tx, id).await?;
     }
     let role_s = role_str(role);
     sqlx::query!("UPDATE users SET role = ? WHERE id = ?", role_s, id)
@@ -317,6 +335,7 @@ pub async fn remove(pool: &SqlitePool, id: &str, by: Audit<'_>) -> Result<(), Db
     if role_from_db(&current.role)? == Role::Owner && owner_count(&mut tx).await? <= 1 {
         return Err(DbError::LastOwner);
     }
+    revoke_pending_invites(&mut tx, id).await?;
     sqlx::query!("DELETE FROM users WHERE id = ?", id)
         .execute(&mut *tx)
         .await?;
@@ -484,6 +503,41 @@ mod tests {
             create_from_invite(&pool, &hash, a, None).await,
             Err(DbError::NotFound)
         ));
+    }
+
+    #[tokio::test]
+    async fn invites_die_with_their_owner() {
+        let pool = test_pool().await;
+        create_owner_if_empty(&pool, &account("u1", "Ann", "c1"), None)
+            .await
+            .unwrap();
+        let mut tx = begin_immediate(&pool).await.unwrap();
+        insert_account(&mut tx, &account("u2", "Bob", "c2"))
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        let demoted = [8u8; 32];
+        let removed = [9u8; 32];
+        create_invite(&pool, &demoted, Role::Owner, "u1", 1000, 5000, None)
+            .await
+            .unwrap();
+        create_invite(&pool, &removed, Role::Owner, "u2", 1000, 5000, None)
+            .await
+            .unwrap();
+        let by = Audit::default();
+        set_role(&pool, "u1", Role::Viewer, by).await.unwrap();
+        // Promote u1 back so u2 is not the last owner, then remove u2.
+        set_role(&pool, "u1", Role::Owner, by).await.unwrap();
+        remove(&pool, "u2", by).await.unwrap();
+        for (hash, id) in [(demoted, "u3"), (removed, "u4")] {
+            assert!(!invite_is_valid(&pool, &hash, 2000).await.unwrap());
+            let mut a = account(id, "Eve", id);
+            a.now = 2000;
+            assert!(matches!(
+                create_from_invite(&pool, &hash, a, None).await,
+                Err(DbError::NotFound)
+            ));
+        }
     }
 
     #[tokio::test]
