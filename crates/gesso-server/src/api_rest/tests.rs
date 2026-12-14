@@ -172,6 +172,217 @@ async fn pages_serve_the_published_snapshot() {
     assert!(!rest.text.contains(SECRET));
 }
 
+fn find_kind<'a>(node: &'a Value, kind: &str) -> Option<&'a Value> {
+    if node["kind"] == kind {
+        return Some(node);
+    }
+    for c in node["children"].as_array()? {
+        if let Some(found) = find_kind(c, kind) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+#[tokio::test]
+async fn public_api_keeps_image_link_button_heading_props() {
+    use gesso_db::published;
+    use serde_json::json;
+
+    let pool = crate::http::test_pool().await;
+    let site = fixture::site(&pool, "acme.test").await;
+    let tree = json!({
+        "id": "root", "kind": "section", "children": [
+            { "id": "pic", "kind": "image", "text": "/media/logo.png" },
+            { "id": "lnk", "kind": "link", "text": "About link" },
+            { "id": "btn", "kind": "button", "text": "Go" },
+            { "id": "h", "kind": "heading", "text": "Deep" }
+        ]
+    });
+    let seo = json!({
+        "import": { "nodes": {
+            "pic": { "src": "/media/logo.png", "alt": "AI logo" },
+            "lnk": { "href": "/about/" },
+            "btn": { "href": "/about/" },
+            "h": { "level": 2 }
+        }}
+    });
+    let id = fixture::page(&pool, &site, "ai-media", "AI Media", tree).await;
+    sqlx::query("UPDATE pages SET seo_json = ? WHERE id = ?")
+        .bind(seo.to_string())
+        .bind(&id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    published::publish_page(&pool, &id).await.unwrap();
+    let app = crate::http::app(&test_config(), pool);
+
+    let r = get(&app, "/api/v1/pages/ai-media").await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    let tree = &r.body["data"]["tree"];
+    assert_eq!(
+        find_kind(tree, "image").unwrap()["props"]["src"],
+        "/media/logo.png"
+    );
+    assert_eq!(find_kind(tree, "image").unwrap()["props"]["alt"], "AI logo");
+    assert_eq!(find_kind(tree, "link").unwrap()["props"]["href"], "/about/");
+    assert_eq!(
+        find_kind(tree, "button").unwrap()["props"]["href"],
+        "/about/"
+    );
+    assert_eq!(find_kind(tree, "heading").unwrap()["props"]["level"], 2);
+    assert_eq!(find_kind(tree, "heading").unwrap()["text"], "Deep");
+
+    let gql = send(
+        &app,
+        Request::post("/graphql")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::HOST, "localhost:4848")
+            .body(Body::from(
+                json!({ "query": r#"{ page(slug: "ai-media") { tree } }"# }).to_string(),
+            ))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(gql.status, StatusCode::OK, "{}", gql.text);
+    let gql_tree = &gql.body["data"]["page"]["tree"];
+    assert_eq!(
+        find_kind(gql_tree, "image").unwrap()["props"]["alt"],
+        "AI logo"
+    );
+    assert_eq!(
+        find_kind(gql_tree, "link").unwrap()["props"]["href"],
+        "/about/"
+    );
+    assert_eq!(
+        find_kind(gql_tree, "button").unwrap()["props"]["href"],
+        "/about/"
+    );
+    assert_eq!(find_kind(gql_tree, "heading").unwrap()["props"]["level"], 2);
+}
+
+#[tokio::test]
+async fn public_api_filters_unsafe_stored_extras() {
+    use gesso_db::published;
+    use serde_json::json;
+
+    let pool = crate::http::test_pool().await;
+    let site = fixture::site(&pool, "acme.test").await;
+    let tree = json!({
+        "id": "root", "kind": "section", "children": [
+            { "id": "lnk", "kind": "link", "text": "Go" },
+            { "id": "slash", "kind": "link", "text": "Slash" },
+            { "id": "box", "kind": "container" },
+            { "id": "ok", "kind": "container" },
+            { "id": "h", "kind": "heading", "text": "Deep" }
+        ]
+    });
+    let seo = json!({
+        "import": { "nodes": {
+            "lnk": {
+                "href": "javascript:alert(1)",
+                "onclick": "alert(1)",
+                "style": "x",
+                "srcdoc": "<script>"
+            },
+            "slash": { "href": "/\\evil.example/" },
+            "box": { "gap": {"a": 1}, "padding": "url(javascript:1)" },
+            "ok": { "gap": 8, "padding": 16 },
+            "h": { "level": 99 }
+        }}
+    });
+    let id = fixture::page(&pool, &site, "ai-media", "AI Media", tree).await;
+    sqlx::query("UPDATE pages SET seo_json = ? WHERE id = ?")
+        .bind(seo.to_string())
+        .bind(&id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    published::publish_page(&pool, &id).await.unwrap();
+    let app = crate::http::app(&test_config(), pool);
+
+    let r = get(&app, "/api/v1/pages/ai-media").await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    let rest_tree = &r.body["data"]["tree"];
+    let lnk = find_kind(rest_tree, "link").unwrap();
+    assert!(lnk["props"].get("href").is_none(), "{lnk}");
+    assert!(lnk["props"].get("onclick").is_none(), "{lnk}");
+    assert!(lnk["props"].get("style").is_none(), "{lnk}");
+    assert!(lnk["props"].get("srcdoc").is_none(), "{lnk}");
+    let slash = rest_tree["children"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["id"] == "slash")
+        .unwrap();
+    assert!(slash["props"].get("href").is_none(), "{slash}");
+    let boxn = rest_tree["children"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["id"] == "box")
+        .unwrap();
+    assert!(boxn["props"].get("gap").is_none(), "{boxn}");
+    assert!(boxn["props"].get("padding").is_none(), "{boxn}");
+    let ok = rest_tree["children"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["id"] == "ok")
+        .unwrap();
+    assert_eq!(ok["props"]["gap"], 8);
+    assert_eq!(ok["props"]["padding"], 16);
+    assert_eq!(
+        find_kind(rest_tree, "heading").unwrap()["props"]["level"],
+        6
+    );
+
+    let gql = send(
+        &app,
+        Request::post("/graphql")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::HOST, "localhost:4848")
+            .body(Body::from(
+                json!({ "query": r#"{ page(slug: "ai-media") { tree } }"# }).to_string(),
+            ))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(gql.status, StatusCode::OK, "{}", gql.text);
+    let gql_tree = &gql.body["data"]["page"]["tree"];
+    let gql_lnk = find_kind(gql_tree, "link").unwrap();
+    assert!(gql_lnk["props"].get("href").is_none(), "{gql_lnk}");
+    assert!(gql_lnk["props"].get("onclick").is_none(), "{gql_lnk}");
+    assert!(gql_lnk["props"].get("style").is_none(), "{gql_lnk}");
+    assert!(gql_lnk["props"].get("srcdoc").is_none(), "{gql_lnk}");
+    assert!(!gql.text.contains("javascript:"));
+    let gql_slash = gql_tree["children"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["id"] == "slash")
+        .unwrap();
+    assert!(gql_slash["props"].get("href").is_none(), "{gql_slash}");
+    assert!(!gql.text.contains("evil.example"));
+    let gql_box = gql_tree["children"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["id"] == "box")
+        .unwrap();
+    assert!(gql_box["props"].get("gap").is_none(), "{gql_box}");
+    assert!(gql_box["props"].get("padding").is_none(), "{gql_box}");
+    let gql_ok = gql_tree["children"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["id"] == "ok")
+        .unwrap();
+    assert_eq!(gql_ok["props"]["gap"], 8);
+    assert_eq!(gql_ok["props"]["padding"], 16);
+    assert_eq!(find_kind(gql_tree, "heading").unwrap()["props"]["level"], 6);
+}
+
 #[tokio::test]
 async fn read_only_with_cors_and_cache_headers() {
     let (app, _, _) = env().await;

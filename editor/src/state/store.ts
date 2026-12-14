@@ -45,7 +45,9 @@ export function createStore(guarded = false): DocStore {
   };
   const applyTree = (root: Node, selection: NodeId | null) => {
     const nextSel = selection && findNode(root, selection) ? selection : null;
-    set({ ...state, page: { ...state.page!, root }, selection: nextSel });
+    const page = { ...state.page!, root };
+    if (page.publishedAt != null) page.hasUnpublishedEdits = true;
+    set({ ...state, page, selection: nextSel });
   };
   const commit = (patch: Patch, persistIt: boolean) => {
     if (guarded && !canEdit()) return;
@@ -130,7 +132,7 @@ export function createStore(guarded = false): DocStore {
     canRedo: () => redo.length > 0 && !(guarded && !canEdit()),
     setPublished(id, at) {
       if (!state.page || state.page.id !== id) return;
-      set({ ...state, page: { ...state.page, publishedAt: at } });
+      set({ ...state, page: { ...state.page, publishedAt: at, hasUnpublishedEdits: false } });
     },
   };
 }

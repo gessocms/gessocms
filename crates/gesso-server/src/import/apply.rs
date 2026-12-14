@@ -138,6 +138,11 @@ fn map_pages(
     media_urls: BTreeMap<String, String>,
     site_id: String,
 ) -> MappedImport {
+    let slug_by_path: BTreeMap<String, String> = parsed
+        .html
+        .iter()
+        .map(|(path, _)| (path.clone(), page_slug(path)))
+        .collect();
     let mut pages = Vec::new();
     let mut slugs = HashSet::new();
     for (path, root) in &parsed.html {
@@ -160,7 +165,14 @@ fn map_pages(
             let idx = css::parse_sheet(&sheet, path, &mut parsed.warnings, &mut page_budget);
             sheets.extend_from(&idx, &mut page_budget);
         }
-        let mapped = html::map_parsed(path, root, &sheets, &media_urls, &mut parsed.warnings);
+        let mapped = html::map_parsed(
+            path,
+            root,
+            &sheets,
+            &media_urls,
+            &slug_by_path,
+            &mut parsed.warnings,
+        );
         let MappedPage {
             title,
             tree,

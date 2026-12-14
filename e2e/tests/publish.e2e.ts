@@ -6,7 +6,8 @@
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, normalize, resolve, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -66,7 +67,7 @@ const tree = {
   ],
 };
 
-function seed(db: string): void {
+function seed(db: string): { hash: string; png: Buffer } {
   const conn = new DatabaseSync(db);
   const site = ulid(1);
   const posts = ulid(2);
@@ -92,7 +93,59 @@ function seed(db: string): void {
   page.run(ulid(21), site, 'about', 'SECRET title', JSON.stringify(draft), 'about', 'About', JSON.stringify(about), Date.now());
   // Never published.
   page.run(ulid(22), site, 'plans', 'SECRET plans', JSON.stringify(draft), null, null, null, null);
+
+  // Stored shape: extras in seo.import.nodes (the publish snapshot used to drop these).
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  const hash = createHash('sha256').update(png).digest('hex');
+  const src = `/media/${hash}.png`;
+  const extrasTree = {
+    id: 'root',
+    kind: 'section',
+    children: [
+      { id: 'pic', kind: 'image', text: src },
+      { id: 'lnk', kind: 'link', text: 'About link' },
+      { id: 'btn', kind: 'button', text: 'Go' },
+      { id: 'h', kind: 'heading', text: 'Deep' },
+    ],
+  };
+  const extrasSeo = {
+    import: {
+      nodes: {
+        pic: { src, alt: 'AI logo' },
+        lnk: { href: '/about/' },
+        btn: { href: '/about/' },
+        h: { level: 2 },
+      },
+    },
+  };
+  const extrasPage = conn.prepare(
+    `INSERT INTO pages (id, site_id, slug, title, tree_json, seo_json, updated_at,
+       published_slug, published_title, published_tree_json, published_seo_json, published_at)
+     VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)`,
+  );
+  extrasPage.run(
+    ulid(23),
+    site,
+    'ai-media',
+    'AI Media',
+    JSON.stringify(extrasTree),
+    JSON.stringify(extrasSeo),
+    'ai-media',
+    'AI Media',
+    JSON.stringify(extrasTree),
+    JSON.stringify(extrasSeo),
+    Date.now(),
+  );
+  conn
+    .prepare(
+      "INSERT INTO media (id, mime, ext, bytes, width, height, original_name, alt, created_at) VALUES (?, 'image/png', 'png', ?, 1, 1, 'logo.png', 'library alt', 1)",
+    )
+    .run(hash, png.length);
   conn.close();
+  return { hash, png };
 }
 
 function allFiles(dir: string, base = dir): string[] {
@@ -105,16 +158,40 @@ function allFiles(dir: string, base = dir): string[] {
 test('gesso publish writes a static site with published content only', async ({ app, browser }) => {
   const work = mkdtempSync(join(tmpdir(), 'gesso-publish-e2e-'));
   try {
-    const db = await createDatabase(join(work, 'data'));
-    seed(db);
+    const dataDir = join(work, 'data');
+    const db = await createDatabase(dataDir);
+    const { hash, png } = seed(db);
+    const mediaDir = join(dataDir, 'media', hash.slice(0, 2));
+    mkdirSync(mediaDir, { recursive: true });
+    writeFileSync(join(mediaDir, `${hash}.png`), png);
     const out = join(work, 'dist');
-    execFileSync(BIN, ['publish', '--data-dir', join(work, 'data'), '--out', out, '--base-url', 'https://acme.test'], {
+    execFileSync(BIN, ['publish', '--data-dir', dataDir, '--out', out, '--base-url', 'https://acme.test'], {
       stdio: 'pipe',
     });
 
     const files = allFiles(out).sort();
-    expect(files).toEqual(['.gesso-publish.json', 'about/index.html', 'index.html', 'robots.txt', 'sitemap.xml']);
+    expect(files).toEqual([
+      '.gesso-publish.json',
+      '404.html',
+      'about/index.html',
+      'ai-media/index.html',
+      'index.html',
+      `media/${hash}.png`,
+      'robots.txt',
+      'sitemap.xml',
+    ]);
+    const notFound = readFileSync(join(out, '404.html'), 'utf8');
+    expect(notFound).toContain('Page not found');
+    expect(notFound).not.toContain('<script');
+    const extrasHtml = readFileSync(join(out, 'ai-media/index.html'), 'utf8');
+    expect(extrasHtml).toContain(`src="/media/${hash}.png"`);
+    expect(extrasHtml).toMatch(/alt="(AI logo|library alt)"/);
+    expect(extrasHtml).toContain('href="/about/"');
+    expect(extrasHtml).toContain('<h2>Deep</h2>');
+    expect(extrasHtml).not.toContain('<h1>Deep</h1>');
+    expect(extrasHtml).toContain('About link');
     for (const f of files) {
+      if (f.endsWith('.png')) continue;
       const text = readFileSync(join(out, f), 'utf8');
       expect(text).not.toContain('SECRET');
       expect(text).not.toContain('<script');
@@ -145,6 +222,53 @@ test('gesso publish writes a static site with published content only', async ({ 
     await app.open('/__published/about/');
     await expect(browser.locator('p')).toHaveText('About Acme');
     expect(await browser.title()).toBe('About');
+
+    await app.open('/__published/ai-media/');
+    await expect(browser.locator('img')).toHaveAttribute('src', `/media/${hash}.png`);
+    await expect(browser.locator('img')).toHaveAttribute('alt', /AI logo|library alt/);
+    await expect(browser.locator('a[href="/about/"]').first()).toHaveText('About link');
+    await expect(browser.locator('h2')).toHaveText('Deep');
+
+    const port = 18000 + Math.floor(Math.random() * 2000);
+    const server = spawn(BIN, ['--data-dir', dataDir, '--addr', `127.0.0.1:${port}`], { stdio: 'ignore' });
+    try {
+      let up = false;
+      for (let i = 0; i < 300; i++) {
+        try {
+          const h = await fetch(`http://127.0.0.1:${port}/healthz`);
+          if (h.ok) {
+            up = true;
+            break;
+          }
+        } catch {
+          // not listening yet
+        }
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      expect(up).toBe(true);
+      const rest = await fetch(`http://127.0.0.1:${port}/api/v1/pages/ai-media`);
+      expect(rest.ok).toBe(true);
+      const restBody = (await rest.json()) as { data: { tree: unknown } };
+      const restTree = JSON.stringify(restBody.data.tree);
+      expect(restTree).toContain('/media/');
+      expect(restTree).toContain('AI logo');
+      expect(restTree).toContain('/about/');
+      expect(restTree).toContain('"level":2');
+      const gql = await fetch(`http://127.0.0.1:${port}/graphql`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ query: '{ page(slug: "ai-media") { tree } }' }),
+      });
+      expect(gql.ok).toBe(true);
+      const gqlBody = (await gql.json()) as { data: { page: { tree: unknown } } };
+      const gqlTree = JSON.stringify(gqlBody.data.page.tree);
+      expect(gqlTree).toContain('AI logo');
+      expect(gqlTree).toContain('/about/');
+      expect(gqlTree).toContain('"level":2');
+    } finally {
+      server.kill('SIGTERM');
+      await new Promise((r) => server.once('exit', r));
+    }
   } finally {
     rmSync(work, { recursive: true, force: true });
   }

@@ -94,10 +94,17 @@ const PX_PROPS: &[&str] = &[
     "width",
 ];
 
+/// JSON tree the renderer and public API should see: stored extras (`href`,
+/// `src`, `alt`, `level`) copied onto each node's `props`.
+pub fn tree_with_props(p: &PublishedPage) -> Value {
+    gesso_core::changes::merge_extras_into_tree(&p.tree, &p.seo)
+}
+
 /// Published page → renderer page.
 pub fn page(p: &PublishedPage, media: &dyn MediaSource) -> RenderPage {
+    let tree_json = tree_with_props(p);
     let mut budget = MAX_NODES;
-    let tree = node(&p.tree, media, 0, &mut budget)
+    let tree = node(&tree_json, media, 0, &mut budget)
         .unwrap_or_else(|| RenderNode::new("root", RenderNodeKind::Unknown));
     RenderPage {
         id: p.id.clone(),

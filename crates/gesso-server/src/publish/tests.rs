@@ -70,6 +70,7 @@ async fn publishes_only_published_content() {
         files(&out),
         [
             ".gesso-publish.json",
+            "404.html",
             "about/index.html",
             "index.html",
             "robots.txt",
@@ -728,4 +729,86 @@ async fn reserved_slug_is_not_published() {
             .unwrap()
             .is_none());
     }
+}
+
+#[tokio::test]
+async fn publish_keeps_image_link_button_and_heading_from_seo_extras() {
+    let pool = pool().await;
+    let site = fixture::site(&pool, "acme.test").await;
+    let hash = "ab".repeat(32);
+    let src = format!("/media/{hash}.png");
+    let tree = json!({
+        "id": "root", "kind": "section", "children": [
+            { "id": "pic", "kind": "image", "text": src },
+            { "id": "lnk", "kind": "link", "text": "About link" },
+            { "id": "btn", "kind": "button", "text": "Go" },
+            { "id": "h", "kind": "heading", "text": "Deep" }
+        ]
+    });
+    let seo = json!({
+        "import": { "nodes": {
+            "pic": { "src": src, "alt": "AI logo" },
+            "lnk": { "href": "/about/" },
+            "btn": { "href": "/about/" },
+            "h": { "level": 2 }
+        }}
+    });
+    let id = fixture::page(&pool, &site, "ai-media", "AI Media", tree).await;
+    sqlx::query("UPDATE pages SET seo_json = ? WHERE id = ?")
+        .bind(seo.to_string())
+        .bind(&id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    published::publish_page(&pool, &id).await.unwrap();
+
+    let tmp = tempfile::tempdir().unwrap();
+    let media_dir = tmp.path().join("data/media");
+    let shard = media_dir.join(&hash[..2]);
+    fs::create_dir_all(&shard).unwrap();
+    fs::write(shard.join(format!("{hash}.png")), b"png-bytes").unwrap();
+    gesso_db::media::insert(
+        &pool,
+        &gesso_db::media::NewMedia {
+            id: &hash,
+            mime: "image/png",
+            ext: "png",
+            bytes: 9,
+            width: 32,
+            height: 32,
+            original_name: "logo.png",
+            alt: "library alt",
+            uploaded_by: None,
+            variants: &[],
+        },
+    )
+    .await
+    .unwrap();
+
+    let out = tmp.path().join("dist");
+    let mut req = request(&out, &tmp.path().join("data"));
+    req.media_dir = Some(media_dir);
+    let report = publish_site(&pool, req).await.unwrap();
+    let html = fs::read_to_string(out.join("ai-media/index.html")).unwrap();
+    assert!(html.contains(&format!("src=\"{src}\"")), "{html}");
+    assert!(
+        html.contains("alt=\"AI logo\"") || html.contains("alt=\"library alt\""),
+        "{html}"
+    );
+    assert!(html.contains("href=\"/about/\""), "{html}");
+    assert!(html.contains("<h2>Deep</h2>"), "{html}");
+    assert!(!html.contains("<h1>Deep</h1>"), "{html}");
+    assert!(
+        html.contains("About link") && html.contains(">Go</a>"),
+        "{html}"
+    );
+    assert!(out.join(format!("media/{hash}.png")).is_file());
+    assert!(
+        report
+            .files
+            .iter()
+            .any(|f| f == &format!("media/{hash}.png")),
+        "{:?}",
+        report.files
+    );
 }

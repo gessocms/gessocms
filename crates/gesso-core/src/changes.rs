@@ -744,8 +744,17 @@ fn check_value(v: &Value, caps: bool) -> Result<(), ChangeError> {
     check_value_depth(v, 0, caps)
 }
 
+/// Characters `sanitize_url` also refuses: browsers treat `\` like `/`.
+fn href_chars_ok(s: &str) -> bool {
+    !s.chars()
+        .any(|c| c.is_whitespace() || c.is_control() || matches!(c, '<' | '>' | '"' | '\'' | '\\'))
+}
+
 /// `http(s)`, `mailto`, `tel`, site-absolute `/…`, or in-page `#…`.
 pub fn looks_like_href(s: &str) -> bool {
+    if !href_chars_ok(s) {
+        return false;
+    }
     let l = s.to_ascii_lowercase();
     l.starts_with("https://")
         || l.starts_with("http://")
@@ -757,7 +766,7 @@ pub fn looks_like_href(s: &str) -> bool {
 
 /// Href schemes plus `data:image/…` for inline images.
 pub fn looks_like_img(s: &str) -> bool {
-    looks_like_href(s) || s.to_ascii_lowercase().starts_with("data:image/")
+    href_chars_ok(s) && (looks_like_href(s) || s.to_ascii_lowercase().starts_with("data:image/"))
 }
 
 fn check_prop_value(prop: &str, value: &Value) -> Result<(), ChangeError> {
@@ -854,6 +863,82 @@ pub fn extras_from_seo(seo: &Map<String, Value>) -> NodeExtras {
         }
     }
     out
+}
+
+/// Copy `seo.import.nodes` extras onto each matching node's `props` in a JSON tree.
+///
+/// Stored pages keep `href`/`src`/`alt`/`level` in seo (the content tree has no
+/// props field). Publish, the public API and the renderer read the JSON tree, so
+/// those extras have to be on the nodes. Only allowlisted, checked values are
+/// copied: `javascript:` hrefs and unknown keys are dropped; `level` is clamped to 1–6.
+pub fn merge_extras_into_tree(tree: &Value, seo: &Map<String, Value>) -> Value {
+    let extras = extras_from_seo(seo);
+    if extras.is_empty() {
+        return tree.clone();
+    }
+    let mut tree = tree.clone();
+    merge_extras_walk(&mut tree, &extras);
+    tree
+}
+
+/// Same checks as [`check_prop_value`], plus `level` clamped to 1–6 (HTML headings).
+fn merge_extra_prop(key: &str, value: &Value) -> Option<Value> {
+    match key {
+        "href" => value
+            .as_str()
+            .filter(|s| looks_like_href(s))
+            .map(|_| value.clone()),
+        "src" => value
+            .as_str()
+            .filter(|s| looks_like_img(s))
+            .map(|_| value.clone()),
+        "alt" if value.is_string() => Some(value.clone()),
+        "level" => {
+            let n = value
+                .as_u64()
+                .or_else(|| value.as_i64().map(|n| n.max(0) as u64))?;
+            Some(Value::from(n.clamp(1, 6)))
+        }
+        "padding" => merge_len(value, 256.0),
+        "gap" => merge_len(value, 128.0),
+        _ => None,
+    }
+}
+
+fn merge_len(value: &Value, max: f64) -> Option<Value> {
+    let f = value.as_f64().filter(|f| f.is_finite())?;
+    (0.0..=max).contains(&f).then(|| value.clone())
+}
+
+fn merge_extras_walk(node: &mut Value, extras: &NodeExtras) {
+    let Some(obj) = node.as_object_mut() else {
+        return;
+    };
+    if let Some(id) = obj.get("id").and_then(Value::as_str) {
+        if let Some(extra) = extras.get(id) {
+            let mut safe = Map::new();
+            for (k, v) in extra {
+                if let Some(v) = merge_extra_prop(k, v) {
+                    safe.insert(k.clone(), v);
+                }
+            }
+            if !safe.is_empty() {
+                let props = obj
+                    .entry("props")
+                    .or_insert_with(|| Value::Object(Map::new()));
+                if let Some(map) = props.as_object_mut() {
+                    for (k, v) in safe {
+                        map.entry(k).or_insert(v);
+                    }
+                }
+            }
+        }
+    }
+    if let Some(Value::Array(children)) = obj.get_mut("children") {
+        for child in children {
+            merge_extras_walk(child, extras);
+        }
+    }
 }
 
 /// Write extras back into `seo.import.nodes`, leaving other seo keys alone.
@@ -1574,6 +1659,96 @@ mod tests {
         let (back, back_seo, _) = apply_to_page(&after, &next_seo, &inverse).unwrap();
         assert_eq!(back, tree);
         assert!(extras_from_seo(&back_seo).is_empty());
+
+        let stored = serde_json::to_value(&after).unwrap();
+        let merged = merge_extras_into_tree(&stored, &next_seo);
+        let kids = merged["children"].as_array().unwrap();
+        assert_eq!(kids[0]["props"]["level"], json!(2));
+        assert_eq!(kids[1]["props"]["href"], json!("https://example.com"));
+        assert_eq!(kids[2]["props"]["src"], json!("/media/photo.jpg"));
+        assert_eq!(kids[2]["props"]["alt"], json!("A photo"));
+        // Existing props on the stored tree are not overwritten.
+        let mut with_props = stored.clone();
+        with_props["children"][0]["props"] = json!({ "level": 1, "text": "Hello" });
+        let keep = merge_extras_into_tree(&with_props, &next_seo);
+        assert_eq!(keep["children"][0]["props"]["level"], json!(1));
+        assert_eq!(keep["children"][0]["props"]["text"], json!("Hello"));
+    }
+
+    #[test]
+    fn merge_extras_skips_unsafe_and_unknown_props() {
+        let tree = json!({
+            "id": "root", "kind": "section", "children": [
+                { "id": "lnk", "kind": "link", "text": "Go" },
+                { "id": "pic", "kind": "image" },
+                { "id": "h", "kind": "heading", "text": "Deep" }
+            ]
+        });
+        let seo: Map<String, Value> = serde_json::from_value(json!({
+            "import": { "nodes": {
+                "lnk": {
+                    "href": "javascript:alert(1)",
+                    "onclick": "alert(1)",
+                    "style": "x",
+                    "srcdoc": "<script>"
+                },
+                "pic": { "src": "/media/logo.png", "alt": "AI logo" },
+                "h": { "level": 99 }
+            }}
+        }))
+        .unwrap();
+        let merged = merge_extras_into_tree(&tree, &seo);
+        let kids = merged["children"].as_array().unwrap();
+        assert!(
+            kids[0].get("props").is_none()
+                || kids[0]["props"].as_object().is_some_and(Map::is_empty)
+        );
+        assert!(kids[0].get("onclick").is_none());
+        assert_eq!(kids[1]["props"]["src"], "/media/logo.png");
+        assert_eq!(kids[1]["props"]["alt"], "AI logo");
+        assert_eq!(kids[2]["props"]["level"], 6);
+    }
+
+    #[test]
+    fn looks_like_href_rejects_backslash_quotes_and_whitespace() {
+        assert!(looks_like_href("/contact/"));
+        assert!(looks_like_href("https://example.com"));
+        assert!(!looks_like_href("/\\evil.example/"));
+        assert!(!looks_like_href("/\\evil.example/x"));
+        assert!(!looks_like_href("/a b"));
+        assert!(!looks_like_href("/a\"b"));
+        assert!(!looks_like_href("/a'b"));
+        assert!(!looks_like_href("/a<b"));
+        assert!(!looks_like_href("/a>b"));
+        assert!(!looks_like_img("/\\evil.example/x.png"));
+    }
+
+    #[test]
+    fn merge_extras_keeps_in_range_gap_padding_and_drops_the_rest() {
+        let tree = json!({
+            "id": "root", "kind": "section", "children": [
+                { "id": "box", "kind": "container" },
+                { "id": "ok", "kind": "container" },
+                { "id": "lnk", "kind": "link", "text": "Go" }
+            ]
+        });
+        let seo: Map<String, Value> = serde_json::from_value(json!({
+            "import": { "nodes": {
+                "box": { "gap": {"a": 1}, "padding": "url(javascript:1)" },
+                "ok": { "gap": 8, "padding": 16 },
+                "lnk": { "href": "/\\evil.example/" }
+            }}
+        }))
+        .unwrap();
+        let merged = merge_extras_into_tree(&tree, &seo);
+        let kids = merged["children"].as_array().unwrap();
+        assert!(
+            kids[0].get("props").is_none()
+                || kids[0]["props"].as_object().is_some_and(Map::is_empty)
+        );
+        assert_eq!(kids[1]["props"]["gap"], 8);
+        assert_eq!(kids[1]["props"]["padding"], 16);
+        assert!(kids[2].get("props").is_none() || kids[2]["props"].get("href").is_none());
     }
 
     #[test]
