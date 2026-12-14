@@ -3,10 +3,10 @@ import { flushPersist, persistPatch, resetPersist, saveError } from '../api/pers
 import { isNode } from '../state';
 import type { Node, Page } from '../state/types';
 import { postCreate, postPublish } from './api';
-import { createAndSwitch, publishAfterFlush, runPublish, showPublishButton, slugError, suggestSlug, titleError } from './flow';
+import { createAndSwitch, pageFormAlert, publishAfterFlush, runPublish, showPublishButton, slugError, suggestSlug, titleError } from './flow';
 
 const patch = [{ op: 'set' as const, id: 'h1', prop: 'text' as const, value: 'Hi' }];
-const sticky = "Your last change wasn't saved. Reload to continue.";
+const sticky = "Couldn't save. Reload.";
 
 const root: Node = {
   id: 'page',
@@ -309,6 +309,15 @@ describe('new page', () => {
     expect(titleError('Hello')).toBeNull();
     expect(titleError('é'.repeat(61))).toBe('Title is too long.');
     expect(titleError('a'.repeat(120))).toBeNull();
+  });
+
+  it('shows the slug hint once, not also as a submit error', () => {
+    expect(pageFormAlert('That slug is reserved.', 'That slug is reserved.')).toBe('That slug is reserved.');
+    expect(pageFormAlert(null, 'A page with this slug already exists.')).toBe(
+      'A page with this slug already exists.',
+    );
+    expect(pageFormAlert('Title is required.', '')).toBe('Title is required.');
+    expect(pageFormAlert(null, '')).toBeNull();
   });
 });
 

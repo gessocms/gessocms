@@ -62,6 +62,12 @@ const RESERVED_SLUGS = new Set([
   'index',
 ]);
 
+/** One alert for the new-page form: live hint wins over a matching submit error. */
+export function pageFormAlert(hint: string | null, error: string): string | null {
+  if (hint) return hint;
+  return error || null;
+}
+
 /** Empty is the home page. Anything else must match the server slug rule. */
 export function slugError(slug: string): string | null {
   if (slug.length > MAX_SLUG_LEN) return 'Slug is too long.';

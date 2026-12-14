@@ -28,4 +28,22 @@ export const fixturePage: Page = {
   },
 };
 
-export const fixturePages: Page[] = [fixturePage];
+export const fixtureAbout: Page = {
+  id: 'page_about',
+  name: 'About us',
+  root: {
+    id: 'about-root',
+    kind: 'page',
+    props: {},
+    children: [
+      {
+        id: 'about-hero',
+        kind: 'section',
+        props: {},
+        children: [{ id: 'about-title', kind: 'heading', props: { text: 'About us', level: 1 }, children: [] }],
+      },
+    ],
+  },
+};
+
+export const fixturePages: Page[] = [fixturePage, fixtureAbout];

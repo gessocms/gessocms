@@ -21,6 +21,22 @@ test('create a collection item, edit it, see it in the rows', async ({ app, scre
   await expect(screen.getByRole('row', 'Hello world')).toBeVisible();
 });
 
+test('new collection form closes on success and names a duplicate slug', async ({ app, screen }) => {
+  await app.open('/#content');
+  await expect(screen.getByRole('button', 'Posts')).toBeVisible();
+
+  await screen.getByRole('button', 'New collection').tap();
+  await screen.getByLabel('Collection name').fill('Notes');
+  await screen.getByRole('button', 'Create').tap();
+  await expect(screen.getByRole('button', 'Notes')).toBeVisible();
+  await expect(screen.getByLabel('Collection name')).not.toBeVisible();
+
+  await screen.getByRole('button', 'New collection').tap();
+  await screen.getByLabel('Collection name').fill('Posts');
+  await screen.getByRole('button', 'Create').tap();
+  await expect(screen.getByRole('alert')).toContainText('A collection with this slug already exists.');
+});
+
 test('add, edit and remove a collection field', async ({ app, screen }) => {
   await app.open('/#content');
   await expect(screen.getByRole('button', 'Posts')).toBeVisible();

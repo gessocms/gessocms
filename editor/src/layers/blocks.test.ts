@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest';
+import { fixturePage } from '../api/fixtures';
+import { applyPatch, createStore, findNode } from '../state';
+import { clipUtf8, insertOp, makeBlock, newNodeId, removeOp } from './blocks';
+
+const fresh = () => structuredClone(fixturePage.root);
+
+describe('newNodeId', () => {
+  it('returns 26 Crockford characters', () => {
+    const id = newNodeId();
+    expect(id).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/);
+    expect(newNodeId()).not.toBe(id);
+  });
+});
+
+describe('clipUtf8', () => {
+  it('keeps text within 32 KiB of UTF-8 and does not split a character', () => {
+    expect(clipUtf8('ok')).toBe('ok');
+    const exact = 'é'.repeat(16 * 1024);
+    expect(new TextEncoder().encode(exact).length).toBe(32 * 1024);
+    expect(clipUtf8(exact)).toBe(exact);
+    const over = exact + 'é';
+    const clipped = clipUtf8(over);
+    expect(clipped).toBe(exact);
+    expect(new TextEncoder().encode(clipped).length).toBe(32 * 1024);
+  });
+});
+
+describe('insertOp / removeOp', () => {
+  it('inserts a heading after the selection and remove undoes it through the store', () => {
+    const s = createStore();
+    s.load(structuredClone(fixturePage));
+    const node = makeBlock('heading', 'NEWHEADINGBLOCK00000000001');
+    const op = insertOp(s.getState().page!.root, 'hero-title', node);
+    expect(op).toEqual({
+      op: 'insert',
+      parent: 'hero',
+      index: 1,
+      node,
+    });
+    s.apply([op!]);
+    expect(findNode(s.getState().page!.root, node.id)?.kind).toBe('heading');
+    s.apply([removeOp(s.getState().page!.root, node.id)!]);
+    expect(findNode(s.getState().page!.root, node.id)).toBeUndefined();
+    s.undo();
+    expect(findNode(s.getState().page!.root, node.id)?.kind).toBe('heading');
+    s.redo();
+    expect(findNode(s.getState().page!.root, node.id)).toBeUndefined();
+  });
+
+  it('inserts inside a selected container and at the page end', () => {
+    const root = fresh();
+    const a = makeBlock('text', 'NEWTEXTBLOCK00000000000001');
+    const inside = insertOp(root, 'hero', a);
+    expect(inside).toMatchObject({ op: 'insert', parent: 'hero', index: 3 });
+    const b = makeBlock('section', 'NEWSECTIONBLOCK00000000001');
+    const end = insertOp(root, null, b);
+    expect(end).toMatchObject({ op: 'insert', parent: 'root', index: 2 });
+    expect(removeOp(root, 'root')).toBeNull();
+  });
+
+  it('applyPatch insert then remove is identity', () => {
+    const root = fresh();
+    const node = makeBlock('button', 'NEWBUTTONBLOCK000000000001');
+    const next = applyPatch(root, [insertOp(root, 'footer-text', node)!]);
+    expect(findNode(next, node.id)?.props).toMatchObject({ label: 'Button' });
+    expect(applyPatch(next, [removeOp(next, node.id)!])).toEqual(root);
+  });
+});

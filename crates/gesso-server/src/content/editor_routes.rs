@@ -52,6 +52,13 @@ fn check_id(id: &str) -> Res<()> {
     validate_id(id).map_err(|_| Fail::from(ApiError::bad_request("invalid id")))
 }
 
+fn slug_taken(err: gesso_db::DbError, message: &'static str) -> Fail {
+    match err {
+        gesso_db::DbError::Conflict => ApiError::conflict(message).into(),
+        other => other.into(),
+    }
+}
+
 fn parse_status(raw: &str) -> Res<ItemStatus> {
     ItemStatus::from_str(raw).map_err(|_| Fail::field("status", "invalid status"))
 }
@@ -537,7 +544,7 @@ async fn create_collection(
         required: true,
         position: 0,
     };
-    let (collection, title) = collections::create_with_title(
+    let (collection, title) = match collections::create_with_title(
         &state.pool,
         Collection {
             id,
@@ -547,7 +554,16 @@ async fn create_collection(
         },
         title,
     )
-    .await?;
+    .await
+    {
+        Ok(pair) => pair,
+        Err(err) => {
+            return Err(slug_taken(
+                err,
+                "A collection with this slug already exists.",
+            ))
+        }
+    };
     Ok((
         StatusCode::CREATED,
         Json(collection_out(collection, std::slice::from_ref(&title))),
@@ -667,7 +683,7 @@ async fn create_item(
         Some(s) => parse_status(s)?,
         None => ItemStatus::Draft,
     };
-    let item = items::create(
+    let item = match items::create(
         &state.pool,
         Item {
             id: new_id(),
@@ -678,7 +694,11 @@ async fn create_item(
             updated_at: 0,
         },
     )
-    .await?;
+    .await
+    {
+        Ok(item) => item,
+        Err(err) => return Err(slug_taken(err, "An item with this slug already exists.")),
+    };
     Ok((StatusCode::CREATED, Json(item)))
 }
 
@@ -718,7 +738,10 @@ async fn patch_item(
     if let Some(patch) = body.patch {
         apply_item_patch(&mut item, &patch)?;
     }
-    Ok(Json(items::update(&state.pool, item).await?))
+    match items::update(&state.pool, item).await {
+        Ok(item) => Ok(Json(item)),
+        Err(err) => Err(slug_taken(err, "An item with this slug already exists.")),
+    }
 }
 
 async fn delete_item(State(state): State<AppState>, Path(id): Path<String>) -> Res<StatusCode> {
@@ -1216,6 +1239,17 @@ mod tests {
             )
             .await;
         assert_eq!(clash2.status, StatusCode::CONFLICT);
+        assert_eq!(
+            clash2.body["message"],
+            "An item with this slug already exists."
+        );
+
+        let dup_col = ed.post(&url, json!({ "name": "News" })).await;
+        assert_eq!(dup_col.status, StatusCode::CONFLICT);
+        assert_eq!(
+            dup_col.body["message"],
+            "A collection with this slug already exists."
+        );
     }
 
     #[tokio::test]

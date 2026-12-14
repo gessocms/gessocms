@@ -65,7 +65,9 @@ export function createMockContent(seed?: {
       if (collections.filter((c) => c.site_id === siteId).length >= MAX_COLLECTIONS) {
         throw fieldError(422, 'too many', 'name');
       }
-      if (collections.some((c) => c.site_id === siteId && c.slug === s)) throw fieldError(409, 'conflict', 'slug');
+      if (collections.some((c) => c.site_id === siteId && c.slug === s)) {
+        throw fieldError(409, 'A collection with this slug already exists.', 'slug');
+      }
       const collection: Collection = {
         id: mockId('col', seq),
         site_id: siteId,
@@ -153,7 +155,9 @@ export function createMockContent(seed?: {
       const collection = collections.find((c) => c.id === collectionId);
       if (!collection) throw fieldError(404, 'not found', null);
       checkSlug(slug);
-      if (items.some((i) => i.collection_id === collectionId && i.slug === slug)) throw fieldError(409, 'conflict', 'slug');
+      if (items.some((i) => i.collection_id === collectionId && i.slug === slug)) {
+        throw fieldError(409, 'An item with this slug already exists.', 'slug');
+      }
       validateData(collection.fields, data);
       const item: Item = {
         id: mockId('itm', seq),
@@ -174,7 +178,7 @@ export function createMockContent(seed?: {
       if (body.slug) {
         checkSlug(body.slug);
         if (items.some((i) => i.collection_id === item.collection_id && i.slug === body.slug && i.id !== id)) {
-          throw fieldError(409, 'conflict', 'slug');
+          throw fieldError(409, 'An item with this slug already exists.', 'slug');
         }
         item.slug = body.slug;
       }

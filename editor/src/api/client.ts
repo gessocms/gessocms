@@ -1,6 +1,6 @@
 import { isNode, isRecord, subtreeIds } from '../state';
 import type { Page } from '../state/types';
-import { fixturePages } from './fixtures';
+import { createMockClient } from './client.mock';
 
 export interface PageSummary {
   id: string;
@@ -11,8 +11,6 @@ export interface ApiClient {
   listPages(): Promise<PageSummary[]>;
   getPage(id: string): Promise<Page>;
 }
-
-const clone = <T,>(v: T): T => structuredClone(v);
 
 function isPage(v: unknown): v is Page {
   if (!(isRecord(v) && typeof v.id === 'string' && typeof v.name === 'string' && isNode(v.root))) return false;
@@ -26,19 +24,6 @@ function isPageSummaryList(v: unknown): v is PageSummary[] {
 
 function isPageListBody(v: unknown): v is { pages: PageSummary[]; next?: string } {
   return isRecord(v) && isPageSummaryList(v.pages) && (v.next === undefined || typeof v.next === 'string');
-}
-
-export function createMockClient(): ApiClient {
-  return {
-    async listPages() {
-      return fixturePages.map(({ id, name }) => ({ id, name }));
-    },
-    async getPage(id) {
-      const p = fixturePages.find((x) => x.id === id);
-      if (!p) throw new Error(`page ${id} not found`);
-      return clone(p);
-    },
-  };
 }
 
 export function createHttpClient(base = '/api/editor'): ApiClient {
@@ -84,5 +69,6 @@ export function useMockApi(): boolean {
 }
 
 export function createClient(): ApiClient {
-  return useMockApi() ? createMockClient() : createHttpClient();
+  if (import.meta.env.DEV && useMockApi()) return createMockClient();
+  return createHttpClient();
 }

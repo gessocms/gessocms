@@ -124,6 +124,8 @@ button, textarea, select, input { font: inherit; color: inherit; }
 .content-muted { color: var(--muted); }
 .content-list { list-style: none; margin: 0; padding: 0; }
 .content-list li { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; }
+.content-list .content-link { text-align: left; color: var(--ink); }
+.content-list .content-link[aria-current='page'] { font-weight: 600; }
 .content-pills { display: flex; flex-wrap: wrap; gap: 4px; }
 .content-pills button {
   border: 1px solid var(--line); border-radius: 6px; background: var(--surface);

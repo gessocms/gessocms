@@ -19,4 +19,5 @@ test('tabs switch and the selection survives a reload via the URL hash', async (
 
   await browser.reload();
   await expect(screen.getByRole('tab', 'AI')).toHaveAttribute('aria-selected', 'true');
+  await expect(screen.getByRole('button', 'Sign out')).toBeVisible();
 });

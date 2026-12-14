@@ -9,8 +9,8 @@
 # first click; assets/pages.js, loaded for Publish and New page;
 # assets/versions.js, loaded by the Versions button on first click;
 # assets/ai.js, loaded by the AI tab; assets/content.js, loaded by the Content
-# tab; assets/design.js, loaded by the Design tab; assets/frame.js, loaded by
-# the canvas iframe) each
+# tab; assets/design.js, loaded by the Design tab; assets/edit.js, loaded by
+# the layers add/remove tools; assets/frame.js, loaded by the canvas iframe) each
 # have their own budget, counting the entry plus any chunk it imports statically
 # that the initial load does not already have.
 # They are the ONLY assets an initial file may load at runtime. To add one,
@@ -42,6 +42,7 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/ai.js"]="${AI_BUDGET_BYTES:-8192}"
   ["${DIST}/assets/content.js"]="${CONTENT_BUDGET_BYTES:-12288}"
   ["${DIST}/assets/design.js"]="${DESIGN_BUDGET_BYTES:-6144}"
+  ["${DIST}/assets/edit.js"]="${EDIT_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/frame.js"]="${FRAME_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/media.js"]="${MEDIA_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-6144}"

@@ -262,7 +262,7 @@ export function DesignPanel() {
           options={ALIGNS}
           onChange={(v) => set('text-align', v)}
         />
-        <ColorField label="Color" value={readProp(p, 'color')} onChange={(v) => color('color', v)} />
+        <ColorField label="Text color" value={readProp(p, 'color')} onChange={(v) => color('color', v)} />
       </details>
 
       <details class="d-sec">
@@ -276,14 +276,14 @@ export function DesignPanel() {
 
       <details class="d-sec">
         <summary>Border</summary>
-        <LengthField label="Width" value={readProp(p, 'border-width')} onChange={(v) => set('border-width', v)} />
+        <LengthField label="Border width" value={readProp(p, 'border-width')} onChange={(v) => set('border-width', v)} />
         <SelectField
           label="Style"
           value={readProp(p, 'border-style')}
           options={BORDERS}
           onChange={(v) => set('border-style', v)}
         />
-        <ColorField label="Color" value={readProp(p, 'border-color')} onChange={(v) => color('border-color', v)} />
+        <ColorField label="Border color" value={readProp(p, 'border-color')} onChange={(v) => color('border-color', v)} />
         <LengthField label="Radius" value={readProp(p, 'border-radius')} onChange={(v) => set('border-radius', v)} />
       </details>
 

@@ -1,5 +1,7 @@
 import { Component } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+import '../../nav';
+import type { GessoHost } from '../../state';
 import {
   appendById,
   createHttpContent,
@@ -22,6 +24,12 @@ import {
   type PageRow,
   type PatchOp,
 } from './api';
+
+function host(): GessoHost {
+  const h = globalThis.__gesso;
+  if (!h) throw new Error('gesso not booted');
+  return h;
+}
 
 type FieldForm = { mode: 'create' } | { mode: 'edit'; field: Field };
 type FieldDraft = { name: string; key: string; type: FieldType; required: boolean; autoKey: boolean };
@@ -276,6 +284,7 @@ class ItemRow extends Component<ItemRowProps> {
 }
 
 export function ContentPanel() {
+  const currentPageId = host().useDoc((s) => s.page?.id ?? null);
   const [api, setApi] = useState<ContentApi | null>(() => (import.meta.env.DEV ? null : createHttpContent()));
   const [canEdit, setCanEdit] = useState(true);
   const [pages, setPages] = useState<PageRow[]>([]);
@@ -386,7 +395,7 @@ export function ContentPanel() {
   const showErr = (e: unknown) => {
     const fe = errField(e);
     if (!fe) {
-      setErrors({ _: "Couldn't save." });
+      setErrors({ _: e instanceof Error && e.message ? e.message : "Couldn't save." });
       return;
     }
     if (fe.status === 403) setErrors({ _: "You can't edit this." });
@@ -449,6 +458,12 @@ export function ContentPanel() {
         showErr,
       )
       .finally(() => setBusy(false));
+  };
+
+  const openListedPage = (id: string) => {
+    if (id === currentPageId) return;
+    const open = host().openPage;
+    if (open) open(id, 'push').catch((e: unknown) => showErr(e));
   };
 
   const setCollectionFields = (id: string, fields: Field[]) => {
@@ -664,7 +679,14 @@ export function ContentPanel() {
           <ul class="content-list">
             {pages.map((p) => (
               <li key={p.id}>
-                <span>{p.title}</span>
+                <button
+                  type="button"
+                  class="content-link"
+                  aria-current={p.id === currentPageId ? 'page' : undefined}
+                  onClick={() => openListedPage(p.id)}
+                >
+                  {p.title}
+                </button>
                 <span class="content-muted">{p.slug ? `/${p.slug}` : '/'}</span>
               </li>
             ))}
@@ -701,16 +723,22 @@ export function ContentPanel() {
           )}
         </div>
         {addingCollection && (
-          <div class="content-actions">
+          <form
+            class="content-actions"
+            onSubmit={(e) => {
+              e.preventDefault();
+              addCollection();
+            }}
+          >
             <label class="field">
               Name
-              <input value={newName} onInput={(e) => setNewName(e.currentTarget.value)} />
-              {errors.name && <span role="alert">{errors.name}</span>}
+              <input aria-label="Collection name" value={newName} onInput={(e) => setNewName(e.currentTarget.value)} />
+              {(errors.name || errors.slug) && <span role="alert">{errors.name || errors.slug}</span>}
             </label>
-            <button type="button" class="btn-ai" disabled={busy} onClick={addCollection}>
+            <button type="submit" class="btn-ai" disabled={busy}>
               Create
             </button>
-          </div>
+          </form>
         )}
         {collections.length === 0 ? (
           <p class="slot-label">No collections</p>

@@ -28,10 +28,36 @@ test('selecting a layer highlights the node on the canvas', async ({ app, screen
 test('dragging a layer reorders the tree', async ({ app, screen, browser }) => {
   await app.open('/');
   await expect(browser.frameLocator('iframe[title="Page canvas"]').getByRole('heading', 'Make something quiet.')).toBeVisible();
+  await expect(screen.getByRole('combobox', 'Add block')).toBeVisible();
 
-  await screen.getByRole('treeitem', 'button · Get started').dragTo(
-    screen.getByRole('treeitem', 'heading · Make something quiet.'),
-  );
+  await browser.evaluate(() => {
+    const src = document.querySelector('[data-layer-id="hero-cta"]');
+    const dst = document.querySelector('[data-layer-id="hero-title"]');
+    if (!(src instanceof HTMLElement) || !(dst instanceof HTMLElement)) throw new Error('missing layers');
+    const a = src.getBoundingClientRect();
+    const b = dst.getBoundingClientRect();
+    const fire = (type, x, y) => {
+      src.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          clientX: x,
+          clientY: y,
+          pointerId: 1,
+          pointerType: 'mouse',
+          buttons: type === 'pointerup' ? 0 : 1,
+        }),
+      );
+    };
+    const fx = a.left + 24;
+    const fy = a.top + a.height / 2;
+    const tx = b.left + 24;
+    const ty = b.top + b.height * 0.8;
+    fire('pointerdown', fx, fy);
+    fire('pointermove', fx, fy + 6);
+    fire('pointermove', tx, ty);
+    fire('pointerup', tx, ty);
+  });
 
   await expect
     .poll(() =>

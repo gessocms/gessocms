@@ -131,6 +131,32 @@ describe('mock content api', () => {
     await expect(api.createItem('col_posts', 'hello', {})).rejects.toMatchObject({ field: 'title', status: 422 });
   });
 
+  it('names the slug when a collection or item already exists', async () => {
+    const api = createMockContent({
+      sites: [{ id: 'site_acme', name: 'Acme', domain: 'acme.test', created_at: 1 }],
+      pages: [],
+      collections: [collection],
+      items: [
+        {
+          id: 'itm1',
+          collection_id: 'col_posts',
+          slug: 'hello',
+          data: { title: 'Hello' },
+          status: 'draft',
+          updated_at: 1,
+        },
+      ],
+    });
+    await expect(api.createCollection('site_acme', 'Posts')).rejects.toMatchObject({
+      status: 409,
+      message: 'A collection with this slug already exists.',
+    });
+    await expect(api.createItem('col_posts', 'hello', { title: 'Hi' })).rejects.toMatchObject({
+      status: 409,
+      message: 'An item with this slug already exists.',
+    });
+  });
+
   it('pages items with a cursor and returns the boundary row', async () => {
     const seeded: Item[] = ['a', 'b', 'c'].map((slug, i) => ({
       id: `itm${i}`,

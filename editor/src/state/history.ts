@@ -20,8 +20,7 @@ export function isDocUndoTarget(el: EventTarget | null): boolean {
   if (!(el instanceof HTMLElement)) return false;
   if (el.closest('[data-doc-input]')) return true;
   if (el.isContentEditable || el.closest('[contenteditable="true"]')) return false;
-  const tag = el.tagName;
-  return tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT';
+  return !/INPUT|TEXTAREA|SELECT/.test(el.tagName);
 }
 
 function indexOf(parent: Node, id: NodeId): number {

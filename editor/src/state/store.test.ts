@@ -222,4 +222,19 @@ describe('viewer gate', () => {
       host.role = prev;
     }
   });
+
+  it('replacePage keeps publish metadata from the API object', () => {
+    const host = globalThis.__gesso;
+    expect(host).toBeTruthy();
+    if (!host) return;
+    const raw = { ...fresh(), siteId: 'site_1', publishedAt: 9, hasUnpublishedEdits: true };
+    expect(host.replacePage(raw)).toBe(true);
+    expect(store.getState().page).toMatchObject({
+      id: 'page_home',
+      siteId: 'site_1',
+      publishedAt: 9,
+      hasUnpublishedEdits: true,
+    });
+    expect(host.replacePage({ id: 'x' })).toBe(false);
+  });
 });

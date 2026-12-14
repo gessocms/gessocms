@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'preact/hooks';
+import { csrfFromCookie } from '../api/csrf';
 import type { GessoHost } from '../state';
-import { createAndSwitch, runPublish, showPublishButton, slugError, suggestSlug, titleError, type PublishAction } from './flow';
+import { createAndSwitch, pageFormAlert, runPublish, showPublishButton, slugError, suggestSlug, titleError, type PublishAction } from './flow';
+
+export { openPage, showPage } from '../nav';
 
 function host(): GessoHost {
   const h = globalThis.__gesso;
@@ -66,6 +69,22 @@ export function PageActions() {
           {unpublishing ? 'Unpublishing…' : 'Unpublish'}
         </button>
       )}
+      <button
+        type="button"
+        class="text-btn"
+        aria-label="Sign out"
+        onClick={() => {
+          void fetch('/api/auth/logout', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', 'x-csrf-token': csrfFromCookie(document.cookie) },
+            body: '{}',
+          }).finally(() => {
+            location.assign(location.pathname);
+          });
+        }}
+      >
+        Sign out
+      </button>
       {open && <NewPageDialog onClose={() => setOpen(false)} />}
     </>
   );
@@ -117,7 +136,11 @@ export function NewPageDialog({ onClose }: { onClose: () => void }) {
           cookie: document.cookie,
           post: fetch,
           nodeOk: h.isNode,
-          load: (next) => h.store.load(next),
+          load: (next) => {
+            const show = host().showPage;
+            if (show) show(next, 'push');
+            else host().store.load(next);
+          },
         },
       );
       onClose();
@@ -130,6 +153,7 @@ export function NewPageDialog({ onClose }: { onClose: () => void }) {
 
   const slugHint = slugError(shown.trim());
   const titleHint = title.trim() ? titleError(title) : null;
+  const alert = pageFormAlert(titleHint || (edited ? slugHint : null), error);
 
   return (
     <div class="media-backdrop" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
@@ -161,8 +185,7 @@ export function NewPageDialog({ onClose }: { onClose: () => void }) {
             />
           </label>
           <p class="content-muted">Leave the slug empty for the home page.</p>
-          {(titleHint || (edited && slugHint)) && <p role="alert">{titleHint || slugHint}</p>}
-          {error && <p role="alert">{error}</p>}
+          {alert && <p role="alert">{alert}</p>}
           <button type="submit" class="publish" disabled={busy}>
             {busy ? 'Creating…' : 'Create'}
           </button>
