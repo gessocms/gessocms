@@ -131,10 +131,10 @@ fn aead(
     encrypt: bool,
 ) -> Result<Vec<u8>, CryptoError> {
     use chacha20poly1305::aead::{Aead, KeyInit, Payload};
-    use chacha20poly1305::{ChaCha20Poly1305, Key, Nonce};
+    use chacha20poly1305::ChaCha20Poly1305;
 
-    let cipher = ChaCha20Poly1305::new(Key::from_slice(key));
-    let nonce = Nonce::from_slice(nonce);
+    let cipher = ChaCha20Poly1305::new(&(*key).into());
+    let nonce = &(*nonce).into();
     let payload = Payload { msg: input, aad };
     if encrypt {
         cipher.encrypt(nonce, payload).map_err(|_| CryptoError)
