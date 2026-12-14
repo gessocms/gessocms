@@ -271,6 +271,9 @@ async fn public_api_filters_unsafe_stored_extras() {
     let tree = json!({
         "id": "root", "kind": "section", "children": [
             { "id": "lnk", "kind": "link", "text": "Go" },
+            { "id": "slash", "kind": "link", "text": "Slash" },
+            { "id": "box", "kind": "container" },
+            { "id": "ok", "kind": "container" },
             { "id": "h", "kind": "heading", "text": "Deep" }
         ]
     });
@@ -282,6 +285,9 @@ async fn public_api_filters_unsafe_stored_extras() {
                 "style": "x",
                 "srcdoc": "<script>"
             },
+            "slash": { "href": "/\\evil.example/" },
+            "box": { "gap": {"a": 1}, "padding": "url(javascript:1)" },
+            "ok": { "gap": 8, "padding": 16 },
             "h": { "level": 99 }
         }}
     });
@@ -303,6 +309,29 @@ async fn public_api_filters_unsafe_stored_extras() {
     assert!(lnk["props"].get("onclick").is_none(), "{lnk}");
     assert!(lnk["props"].get("style").is_none(), "{lnk}");
     assert!(lnk["props"].get("srcdoc").is_none(), "{lnk}");
+    let slash = rest_tree["children"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["id"] == "slash")
+        .unwrap();
+    assert!(slash["props"].get("href").is_none(), "{slash}");
+    let boxn = rest_tree["children"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["id"] == "box")
+        .unwrap();
+    assert!(boxn["props"].get("gap").is_none(), "{boxn}");
+    assert!(boxn["props"].get("padding").is_none(), "{boxn}");
+    let ok = rest_tree["children"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["id"] == "ok")
+        .unwrap();
+    assert_eq!(ok["props"]["gap"], 8);
+    assert_eq!(ok["props"]["padding"], 16);
     assert_eq!(
         find_kind(rest_tree, "heading").unwrap()["props"]["level"],
         6
@@ -327,6 +356,30 @@ async fn public_api_filters_unsafe_stored_extras() {
     assert!(gql_lnk["props"].get("style").is_none(), "{gql_lnk}");
     assert!(gql_lnk["props"].get("srcdoc").is_none(), "{gql_lnk}");
     assert!(!gql.text.contains("javascript:"));
+    let gql_slash = gql_tree["children"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["id"] == "slash")
+        .unwrap();
+    assert!(gql_slash["props"].get("href").is_none(), "{gql_slash}");
+    assert!(!gql.text.contains("evil.example"));
+    let gql_box = gql_tree["children"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["id"] == "box")
+        .unwrap();
+    assert!(gql_box["props"].get("gap").is_none(), "{gql_box}");
+    assert!(gql_box["props"].get("padding").is_none(), "{gql_box}");
+    let gql_ok = gql_tree["children"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["id"] == "ok")
+        .unwrap();
+    assert_eq!(gql_ok["props"]["gap"], 8);
+    assert_eq!(gql_ok["props"]["padding"], 16);
     assert_eq!(find_kind(gql_tree, "heading").unwrap()["props"]["level"], 6);
 }
 

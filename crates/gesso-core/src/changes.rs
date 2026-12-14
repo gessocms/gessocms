@@ -744,8 +744,17 @@ fn check_value(v: &Value, caps: bool) -> Result<(), ChangeError> {
     check_value_depth(v, 0, caps)
 }
 
+/// Characters `sanitize_url` also refuses: browsers treat `\` like `/`.
+fn href_chars_ok(s: &str) -> bool {
+    !s.chars()
+        .any(|c| c.is_whitespace() || c.is_control() || matches!(c, '<' | '>' | '"' | '\'' | '\\'))
+}
+
 /// `http(s)`, `mailto`, `tel`, site-absolute `/…`, or in-page `#…`.
 pub fn looks_like_href(s: &str) -> bool {
+    if !href_chars_ok(s) {
+        return false;
+    }
     let l = s.to_ascii_lowercase();
     l.starts_with("https://")
         || l.starts_with("http://")
@@ -757,7 +766,7 @@ pub fn looks_like_href(s: &str) -> bool {
 
 /// Href schemes plus `data:image/…` for inline images.
 pub fn looks_like_img(s: &str) -> bool {
-    looks_like_href(s) || s.to_ascii_lowercase().starts_with("data:image/")
+    href_chars_ok(s) && (looks_like_href(s) || s.to_ascii_lowercase().starts_with("data:image/"))
 }
 
 fn check_prop_value(prop: &str, value: &Value) -> Result<(), ChangeError> {
@@ -890,9 +899,15 @@ fn merge_extra_prop(key: &str, value: &Value) -> Option<Value> {
                 .or_else(|| value.as_i64().map(|n| n.max(0) as u64))?;
             Some(Value::from(n.clamp(1, 6)))
         }
-        "gap" | "padding" => Some(value.clone()),
+        "padding" => merge_len(value, 256.0),
+        "gap" => merge_len(value, 128.0),
         _ => None,
     }
+}
+
+fn merge_len(value: &Value, max: f64) -> Option<Value> {
+    let f = value.as_f64().filter(|f| f.is_finite())?;
+    (0.0..=max).contains(&f).then(|| value.clone())
 }
 
 fn merge_extras_walk(node: &mut Value, extras: &NodeExtras) {
@@ -1692,6 +1707,48 @@ mod tests {
         assert_eq!(kids[1]["props"]["src"], "/media/logo.png");
         assert_eq!(kids[1]["props"]["alt"], "AI logo");
         assert_eq!(kids[2]["props"]["level"], 6);
+    }
+
+    #[test]
+    fn looks_like_href_rejects_backslash_quotes_and_whitespace() {
+        assert!(looks_like_href("/contact/"));
+        assert!(looks_like_href("https://example.com"));
+        assert!(!looks_like_href("/\\evil.example/"));
+        assert!(!looks_like_href("/\\evil.example/x"));
+        assert!(!looks_like_href("/a b"));
+        assert!(!looks_like_href("/a\"b"));
+        assert!(!looks_like_href("/a'b"));
+        assert!(!looks_like_href("/a<b"));
+        assert!(!looks_like_href("/a>b"));
+        assert!(!looks_like_img("/\\evil.example/x.png"));
+    }
+
+    #[test]
+    fn merge_extras_keeps_in_range_gap_padding_and_drops_the_rest() {
+        let tree = json!({
+            "id": "root", "kind": "section", "children": [
+                { "id": "box", "kind": "container" },
+                { "id": "ok", "kind": "container" },
+                { "id": "lnk", "kind": "link", "text": "Go" }
+            ]
+        });
+        let seo: Map<String, Value> = serde_json::from_value(json!({
+            "import": { "nodes": {
+                "box": { "gap": {"a": 1}, "padding": "url(javascript:1)" },
+                "ok": { "gap": 8, "padding": 16 },
+                "lnk": { "href": "/\\evil.example/" }
+            }}
+        }))
+        .unwrap();
+        let merged = merge_extras_into_tree(&tree, &seo);
+        let kids = merged["children"].as_array().unwrap();
+        assert!(
+            kids[0].get("props").is_none()
+                || kids[0]["props"].as_object().is_some_and(Map::is_empty)
+        );
+        assert_eq!(kids[1]["props"]["gap"], 8);
+        assert_eq!(kids[1]["props"]["padding"], 16);
+        assert!(kids[2].get("props").is_none() || kids[2]["props"].get("href").is_none());
     }
 
     #[test]

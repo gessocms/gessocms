@@ -2,6 +2,7 @@
 
 use super::css::{self, RuleIndex};
 use super::report::{Warning, Warnings};
+use gesso_core::changes::looks_like_href;
 use gesso_core::content::{new_id, Node, MAX_TREE_DEPTH, MAX_TREE_NODES};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
@@ -538,20 +539,10 @@ pub fn is_remote(src: &str) -> bool {
 
 pub fn safe_href(raw: &str) -> Option<String> {
     let t = raw.trim();
-    if t.is_empty() || dangerous_href(t) {
+    if t.is_empty() || dangerous_href(t) || !looks_like_href(t) {
         return None;
     }
-    let lower = t.to_ascii_lowercase();
-    if t.starts_with('/') && !t.starts_with("//") {
-        return Some(t.into());
-    }
-    if t.starts_with('#') || lower.starts_with("mailto:") || lower.starts_with("tel:") {
-        return Some(t.into());
-    }
-    if lower.starts_with("https://") || lower.starts_with("http://") {
-        return Some(t.into());
-    }
-    None
+    Some(t.into())
 }
 
 fn dangerous_href(raw: &str) -> bool {
@@ -977,6 +968,13 @@ mod tests {
             let took = start.elapsed();
             assert!(took < std::time::Duration::from_secs(2), "{unit}: {took:?}");
         }
+    }
+
+    #[test]
+    fn safe_href_rejects_backslash_protocol_relative() {
+        assert_eq!(safe_href("/about/").as_deref(), Some("/about/"));
+        assert!(safe_href("/\\evil.example/").is_none());
+        assert!(safe_href("/\\evil.example/x").is_none());
     }
 
     #[test]
