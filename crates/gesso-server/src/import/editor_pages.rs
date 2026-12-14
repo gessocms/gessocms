@@ -8,6 +8,7 @@ use crate::http::wire::Res;
 use crate::http::{ApiError, AppState};
 use axum::extract::{Path, Query, State};
 use axum::Json;
+use gesso_core::changes::{looks_like_href, looks_like_img};
 use gesso_core::content::{validate_id, validate_slug, Node, Page};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -292,20 +293,6 @@ fn filter_style(style: &Map<String, Value>) -> Map<String, Value> {
         })
         .map(|(k, v)| (k.clone(), v.clone()))
         .collect()
-}
-
-fn looks_like_href(s: &str) -> bool {
-    let l = s.to_ascii_lowercase();
-    l.starts_with("https://")
-        || l.starts_with("http://")
-        || l.starts_with("mailto:")
-        || l.starts_with("tel:")
-        || s.starts_with('/') && !s.starts_with("//")
-        || s.starts_with('#')
-}
-
-fn looks_like_img(s: &str) -> bool {
-    looks_like_href(s) || s.to_ascii_lowercase().starts_with("data:image/")
 }
 
 #[cfg(test)]

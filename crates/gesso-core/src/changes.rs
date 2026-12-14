@@ -860,7 +860,8 @@ pub fn extras_from_seo(seo: &Map<String, Value>) -> NodeExtras {
 ///
 /// Stored pages keep `href`/`src`/`alt`/`level` in seo (the content tree has no
 /// props field). Publish, the public API and the renderer read the JSON tree, so
-/// those extras have to be on the nodes.
+/// those extras have to be on the nodes. Only allowlisted, checked values are
+/// copied: `javascript:` hrefs and unknown keys are dropped; `level` is clamped to 1–6.
 pub fn merge_extras_into_tree(tree: &Value, seo: &Map<String, Value>) -> Value {
     let extras = extras_from_seo(seo);
     if extras.is_empty() {
@@ -871,18 +872,49 @@ pub fn merge_extras_into_tree(tree: &Value, seo: &Map<String, Value>) -> Value {
     tree
 }
 
+/// Same checks as [`check_prop_value`], plus `level` clamped to 1–6 (HTML headings).
+fn merge_extra_prop(key: &str, value: &Value) -> Option<Value> {
+    match key {
+        "href" => value
+            .as_str()
+            .filter(|s| looks_like_href(s))
+            .map(|_| value.clone()),
+        "src" => value
+            .as_str()
+            .filter(|s| looks_like_img(s))
+            .map(|_| value.clone()),
+        "alt" if value.is_string() => Some(value.clone()),
+        "level" => {
+            let n = value
+                .as_u64()
+                .or_else(|| value.as_i64().map(|n| n.max(0) as u64))?;
+            Some(Value::from(n.clamp(1, 6)))
+        }
+        "gap" | "padding" => Some(value.clone()),
+        _ => None,
+    }
+}
+
 fn merge_extras_walk(node: &mut Value, extras: &NodeExtras) {
     let Some(obj) = node.as_object_mut() else {
         return;
     };
     if let Some(id) = obj.get("id").and_then(Value::as_str) {
         if let Some(extra) = extras.get(id) {
-            let props = obj
-                .entry("props")
-                .or_insert_with(|| Value::Object(Map::new()));
-            if let Some(map) = props.as_object_mut() {
-                for (k, v) in extra {
-                    map.entry(k.clone()).or_insert_with(|| v.clone());
+            let mut safe = Map::new();
+            for (k, v) in extra {
+                if let Some(v) = merge_extra_prop(k, v) {
+                    safe.insert(k.clone(), v);
+                }
+            }
+            if !safe.is_empty() {
+                let props = obj
+                    .entry("props")
+                    .or_insert_with(|| Value::Object(Map::new()));
+                if let Some(map) = props.as_object_mut() {
+                    for (k, v) in safe {
+                        map.entry(k).or_insert(v);
+                    }
                 }
             }
         }
@@ -1626,6 +1658,40 @@ mod tests {
         let keep = merge_extras_into_tree(&with_props, &next_seo);
         assert_eq!(keep["children"][0]["props"]["level"], json!(1));
         assert_eq!(keep["children"][0]["props"]["text"], json!("Hello"));
+    }
+
+    #[test]
+    fn merge_extras_skips_unsafe_and_unknown_props() {
+        let tree = json!({
+            "id": "root", "kind": "section", "children": [
+                { "id": "lnk", "kind": "link", "text": "Go" },
+                { "id": "pic", "kind": "image" },
+                { "id": "h", "kind": "heading", "text": "Deep" }
+            ]
+        });
+        let seo: Map<String, Value> = serde_json::from_value(json!({
+            "import": { "nodes": {
+                "lnk": {
+                    "href": "javascript:alert(1)",
+                    "onclick": "alert(1)",
+                    "style": "x",
+                    "srcdoc": "<script>"
+                },
+                "pic": { "src": "/media/logo.png", "alt": "AI logo" },
+                "h": { "level": 99 }
+            }}
+        }))
+        .unwrap();
+        let merged = merge_extras_into_tree(&tree, &seo);
+        let kids = merged["children"].as_array().unwrap();
+        assert!(
+            kids[0].get("props").is_none()
+                || kids[0]["props"].as_object().is_some_and(Map::is_empty)
+        );
+        assert!(kids[0].get("onclick").is_none());
+        assert_eq!(kids[1]["props"]["src"], "/media/logo.png");
+        assert_eq!(kids[1]["props"]["alt"], "AI logo");
+        assert_eq!(kids[2]["props"]["level"], 6);
     }
 
     #[test]
