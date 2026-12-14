@@ -79,16 +79,12 @@ export function EditTools() {
   const h = globalThis.__gesso;
   if (h) h.applyTextEdit = applyTextEdit;
   addEventListener('keydown', (e) => {
-    if (!(e.metaKey || e.ctrlKey)) return;
-    const k = e.key.toLowerCase();
-    if (k !== 'z' && (k !== 'y' || e.shiftKey)) return;
+    if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.key.toLowerCase() !== 'y') return;
     const el = e.target;
     if (!(el instanceof HTMLElement)) return;
     const tag = el.tagName;
     if (el.isContentEditable || ((tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') && !el.closest('[data-doc-input]'))) return;
     e.preventDefault();
-    const s = host().store;
-    if (k === 'y' || e.shiftKey) s.redo();
-    else s.undo();
+    host().store.redo();
   });
 }

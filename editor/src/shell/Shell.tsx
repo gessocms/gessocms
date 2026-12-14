@@ -5,7 +5,7 @@ import { Canvas } from '../canvas/Canvas';
 import { LayersPanel } from '../layers/LayersPanel';
 import { AiSlot } from '../panels/ai/AiSlot';
 import { DesignSlot } from '../panels/design/DesignSlot';
-import { isRecord, useDoc } from '../state';
+import { isRecord, store, useDoc } from '../state';
 import { Tabs } from './Tabs';
 import { TopBar } from './TopBar';
 
@@ -68,3 +68,9 @@ export function Shell({ error }: { error: string | null }) {
     </div>
   );
 }
+
+addEventListener('keydown', (e) => {
+  if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z') return;
+  e.preventDefault();
+  e.shiftKey ? store.redo() : store.undo();
+});

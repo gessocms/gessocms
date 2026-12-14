@@ -12,8 +12,7 @@ function host() {
 export type HistoryMode = 'push' | 'replace' | 'none';
 
 export function pageIdFromSearch(search = location.search): string | null {
-  const id = new URLSearchParams(search).get('page');
-  return id && id.length > 0 ? id : null;
+  return new URLSearchParams(search).get('page') || null;
 }
 
 export function syncPageUrl(id: string, mode: HistoryMode): void {

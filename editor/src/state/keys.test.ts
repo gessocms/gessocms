@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { handleDocKey } from './keys';
+import { handleDocKey, handleDocZ } from './keys';
 
 class FakeEl {
   tagName = 'DIV';
@@ -42,6 +42,14 @@ describe('handleDocKey', () => {
     expect(actions.redo).toHaveBeenCalledTimes(2);
     expect(handleDocKey(event({ key: 'z' }), actions)).toBe(true);
     expect(actions.undo).toHaveBeenCalledTimes(1);
+  });
+
+  it('Ctrl+Z undoes and Ctrl+Shift+Z redos without the lazy edit module', () => {
+    const actions = { undo: vi.fn(), redo: vi.fn() };
+    expect(handleDocZ(event({ key: 'z' }), actions)).toBe(true);
+    expect(actions.undo).toHaveBeenCalledTimes(1);
+    expect(handleDocZ(event({ key: 'z', shiftKey: true }), actions)).toBe(true);
+    expect(actions.redo).toHaveBeenCalledTimes(1);
   });
 
   it('leaves inputs and contenteditable to the browser', () => {

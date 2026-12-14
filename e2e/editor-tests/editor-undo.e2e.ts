@@ -7,7 +7,6 @@ import { expect } from 'e2e';
 
 test('edit, undo and redo restore the heading font size', async ({ app, screen, browser }) => {
   await app.open('/');
-  await expect(screen.getByRole('combobox', 'Add block')).toBeVisible();
   const frame = browser.frameLocator('iframe[title="Page canvas"]');
   await frame.getByRole('heading', 'Make something quiet.').tap();
 
@@ -29,6 +28,7 @@ test('edit, undo and redo restore the heading font size', async ({ app, screen, 
   await expect(size).toHaveValue('32');
   await size.press('Control+z');
   await expect(size).toHaveValue('');
+  await expect(screen.getByRole('combobox', 'Add block')).toBeVisible();
   await size.press('Control+y');
   await expect(size).toHaveValue('32');
 });
