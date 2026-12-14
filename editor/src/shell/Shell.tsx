@@ -5,7 +5,7 @@ import { Canvas } from '../canvas/Canvas';
 import { LayersPanel } from '../layers/LayersPanel';
 import { AiSlot } from '../panels/ai/AiSlot';
 import { DesignSlot } from '../panels/design/DesignSlot';
-import { isDocUndoTarget, isRecord, store, useDoc } from '../state';
+import { isRecord, useDoc } from '../state';
 import { Tabs } from './Tabs';
 import { TopBar } from './TopBar';
 
@@ -46,17 +46,6 @@ export function Shell({ error }: { error: string | null }) {
   const pageName = useDoc((s) => s.page?.name ?? '');
   const [saveErr, setSaveErr] = useState(saveError);
   useEffect(() => subscribeSaveError(() => setSaveErr(saveError())), []);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z') return;
-      if (!isDocUndoTarget(e.target)) return;
-      e.preventDefault();
-      if (e.shiftKey) store.redo();
-      else store.undo();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
   return (
     <div class="shell">
       <TopBar pageName={pageName} />
