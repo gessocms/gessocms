@@ -1148,24 +1148,35 @@ pub fn editor_page_tree(
     node: &crate::content::Node,
     seo: &Map<String, Value>,
 ) -> Node {
-    wrap_editor_root(page_id, from_content_tree_ex(node, &extras_from_seo(seo))).0
+    wrap_editor_root(page_id, from_content_tree_ex(node, &extras_from_seo(seo)))
 }
 
-fn wrap_editor_root(page_id: &str, inner: Node) -> (Node, bool) {
+fn wrap_editor_root(page_id: &str, inner: Node) -> Node {
     if inner.kind == "page" && inner.id == page_id {
-        (inner, false)
+        inner
     } else {
-        (
-            Node {
-                id: page_id.to_owned(),
-                kind: "page".into(),
-                props: BTreeMap::new(),
-                style: BTreeMap::new(),
-                content: None,
-                children: vec![inner],
-            },
-            true,
-        )
+        Node {
+            id: page_id.to_owned(),
+            kind: "page".into(),
+            props: BTreeMap::new(),
+            style: BTreeMap::new(),
+            content: None,
+            children: vec![inner],
+        }
+    }
+}
+
+fn stored_editor_tree<'a>(page_id: Option<&str>, apply_tree: &'a Node) -> &'a Node {
+    match page_id {
+        Some(id)
+            if apply_tree.kind == "page"
+                && apply_tree.id == id
+                && apply_tree.children.len() == 1
+                && apply_tree.children[0].kind != "page" =>
+        {
+            &apply_tree.children[0]
+        }
+        _ => apply_tree,
     }
 }
 
@@ -1178,20 +1189,16 @@ fn apply_editor_page_with(
 ) -> Result<PageResult, ChangeError> {
     let extras = extras_from_seo(seo);
     let inner = from_content_tree_ex(tree, &extras);
-    let (mut apply_tree, wrapped) = match page_id {
+    let mut apply_tree = match page_id {
         Some(id) => wrap_editor_root(id, inner),
-        None => (inner, false),
+        None => inner,
     };
     let inverse = apply_mut_with(&mut apply_tree, patch, caps)?;
     let mut next_extras = BTreeMap::new();
     collect_extras(&apply_tree, &mut next_extras)?;
     let mut next_seo = seo.clone();
     extras_into_seo(&mut next_seo, &next_extras);
-    let next_tree = if wrapped && apply_tree.children.len() == 1 {
-        to_content_tree(&apply_tree.children[0], tree)
-    } else {
-        to_content_tree(&apply_tree, tree)
-    };
+    let next_tree = to_content_tree(stored_editor_tree(page_id, &apply_tree), tree);
     Ok((next_tree, next_seo, inverse))
 }
 
@@ -2011,7 +2018,7 @@ mod tests {
             content: None,
             children: vec![],
         };
-        let (after, _, _) = apply_to_editor_page(
+        let (after, _, inverse) = apply_to_editor_page(
             page_id,
             &tree,
             &Map::new(),
@@ -2026,6 +2033,9 @@ mod tests {
         assert_eq!(after.children.len(), 2);
         assert_eq!(after.children[1].kind, "text");
         assert_eq!(after.children[1].text.as_deref(), Some("Paragraph"));
+        let (restored, _, _) =
+            apply_to_editor_page(page_id, &after, &Map::new(), &inverse).unwrap();
+        assert_eq!(restored, tree);
     }
 
     #[test]

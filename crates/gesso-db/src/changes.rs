@@ -650,7 +650,8 @@ mod tests {
             content: None,
             children: vec![],
         };
-        record(
+        let original = page.tree.clone();
+        let change = record(
             &pool,
             NewChange {
                 site_id: &site_id,
@@ -674,6 +675,9 @@ mod tests {
         assert_eq!(after.tree.children.len(), 2);
         assert_eq!(after.tree.children[1].kind, "text");
         assert_eq!(after.tree.children[1].text.as_deref(), Some("Paragraph"));
+        undo(&pool, &site_id, &page.id, &change.id).await;
+        let undone = pages::get(&pool, &page.id).await.unwrap().unwrap();
+        assert_eq!(undone.tree, original);
     }
 
     #[tokio::test]
