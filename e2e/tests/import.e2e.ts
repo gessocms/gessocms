@@ -153,7 +153,7 @@ test('an imported image loads on the editor canvas', async ({ app, screen, brows
 <body>
   <section>
     <h1>Photo page</h1>
-    <img src="dot.png" alt="A red door">
+    <img src="dot.png" alt="Imported photo">
   </section>
 </body>
 </html>`;
@@ -183,7 +183,7 @@ test('an imported image loads on the editor canvas', async ({ app, screen, brows
   await screen.getByRole('tab', 'Content').tap();
   await screen.getByRole('button', 'Photo page').tap();
   await expect(screen.getByRole('treeitem', 'heading · Photo page')).toBeVisible();
-  await expect(browser.frameLocator('iframe[title="Page canvas"]').getByRole('img', 'A red door')).toBeVisible();
+  await expect(browser.frameLocator('iframe[title="Page canvas"]').getByRole('img', 'Imported photo')).toBeVisible();
   await expect
     .poll(async () =>
       live.page().frameLocator('iframe[title="Page canvas"]').locator('img').evaluate((el) => (el as HTMLImageElement).naturalWidth),

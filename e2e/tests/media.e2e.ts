@@ -59,7 +59,7 @@ test('upload an image in the media picker and see it listed', async ({ app, scre
 
   // Listed, shown through its 480px variant, with the right name.
   await expect(picker).toContainText('red-door.png');
-  const thumb = browser.locator('.media-grid img');
+  const thumb = browser.locator('.media-grid img[alt="A red door"]');
   await expect(thumb).toHaveAttribute('src', /^\/media\/[0-9a-f]{64}-480\.png$/);
   await expect(thumb).toHaveAttribute('alt', 'A red door');
 });
