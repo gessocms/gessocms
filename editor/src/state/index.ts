@@ -52,11 +52,8 @@ declare global {
 
 function asPage(v: unknown): Page | null {
   if (!(isRecord(v) && typeof v.id === 'string' && typeof v.name === 'string' && isNode(v.root))) return null;
-  const siteId = v.siteId;
-  if (siteId !== undefined && typeof siteId !== 'string') return null;
-  const page: Page = { id: v.id, name: v.name, root: v.root };
-  if (typeof siteId === 'string') page.siteId = siteId;
-  return page;
+  if (v.siteId !== undefined && typeof v.siteId !== 'string') return null;
+  return v as unknown as Page;
 }
 
 globalThis.__gesso = {

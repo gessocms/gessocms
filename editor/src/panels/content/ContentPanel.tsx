@@ -1,5 +1,6 @@
 import { Component } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+import '../../nav';
 import type { GessoHost } from '../../state';
 import {
   appendById,

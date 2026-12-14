@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { pageIdFromSearch, syncPageUrl } from './nav';
+import { fixturePage } from './api/fixtures';
+import { resetPersist } from './api/persist';
+import { openPage, pageIdFromSearch, showPage, syncPageUrl } from './nav';
+import { store } from './state';
 
 describe('pageIdFromSearch', () => {
   it('reads a page id and ignores empty', () => {
@@ -43,5 +46,56 @@ describe('syncPageUrl', () => {
     vi.stubGlobal('history', { pushState: vi.fn(), replaceState: replace });
     syncPageUrl('page_about', 'replace');
     expect(replace).not.toHaveBeenCalled();
+  });
+});
+
+describe('openPage', () => {
+  afterEach(() => {
+    resetPersist();
+    vi.unstubAllGlobals();
+  });
+
+  function stubUrl(search = '') {
+    const pushed: string[] = [];
+    vi.stubGlobal('location', {
+      href: `http://localhost/editor/${search}`,
+      pathname: '/editor/',
+      search,
+      hash: '',
+    });
+    vi.stubGlobal('history', {
+      pushState: (_s: unknown, _t: string, url: string) => {
+        pushed.push(url);
+      },
+      replaceState: vi.fn(),
+    });
+    return pushed;
+  }
+
+  it('loads a page through the host and updates the URL', async () => {
+    const pushed = stubUrl();
+    const page = await openPage('page_about', 'push');
+    expect(page?.id).toBe('page_about');
+    expect(store.getState().page?.id).toBe('page_about');
+    expect(globalThis.__gesso?.openPage).toBe(openPage);
+    expect(pushed).toEqual(['/editor/?page=page_about']);
+  });
+
+  it('skips a fetch when that page is already loaded', async () => {
+    stubUrl('?page=page_home');
+    store.load(structuredClone(fixturePage));
+    const loaded = store.getState().page;
+    const get = vi.fn();
+    vi.stubGlobal('fetch', get);
+    const page = await openPage('page_home', 'push');
+    expect(page).toBe(loaded);
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it('showPage loads through the host', () => {
+    stubUrl();
+    showPage(structuredClone(fixturePage), 'replace');
+    expect(store.getState().page?.id).toBe('page_home');
+    expect(globalThis.__gesso?.showPage).toBe(showPage);
   });
 });

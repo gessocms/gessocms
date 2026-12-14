@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'preact/hooks';
-import type { GessoHost } from '../state';
 import { csrfFromCookie } from '../api/csrf';
+import type { GessoHost } from '../state';
 import { createAndSwitch, pageFormAlert, runPublish, showPublishButton, slugError, suggestSlug, titleError, type PublishAction } from './flow';
+
+export { openPage, showPage } from '../nav';
 
 function host(): GessoHost {
   const h = globalThis.__gesso;

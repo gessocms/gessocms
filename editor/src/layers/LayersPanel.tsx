@@ -2,6 +2,7 @@ import type { ComponentType } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { kindLabel } from '../canvas/kinds';
 import { store, useDoc, type Node } from '../state';
+import { finishEditQueue, startEditQueue } from './editQueue';
 import { extraText, nodeLabel } from './label';
 import { dropWhere, moveOp, siblingMoveOp, type DropWhere } from './move';
 
@@ -10,19 +11,30 @@ const EMPTY = new Set<string>();
 export function LayersPanel() {
   const page = useDoc((s) => s.page);
   const selection = useDoc((s) => s.selection);
-  const [Tools, setTools] = useState<ComponentType | false | null>(null);
+  const [Tools, setTools] = useState<ComponentType | null>(null);
+  const [editErr, setEditErr] = useState(false);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(EMPTY);
   useEffect(() => {
+    let live = true;
+    const h = globalThis.__gesso;
+    const pending = startEditQueue(h);
     const url = './edit.js';
     const load = () => (import.meta.env.DEV ? import('./EditTools') : import(/* @vite-ignore */ url));
     load().then(
-      (m) => setTools(() => m.EditTools),
+      (m) => {
+        if (!live) return;
+        setTools(() => m.EditTools);
+        finishEditQueue(h, pending, m.applyTextEdit);
+      },
       () => {
-        setTools(false);
-        const h = globalThis.__gesso;
-        if (h) h.applyTextEdit = () => setTools(false);
+        if (!live) return;
+        setEditErr(true);
+        if (h) h.applyTextEdit = () => setEditErr(true);
       },
     );
+    return () => {
+      live = false;
+    };
   }, []);
   const treeRef = useRef<HTMLDivElement>(null);
   const dragId = useRef<string | null>(null);
@@ -177,7 +189,7 @@ export function LayersPanel() {
 
   return (
     <div class="layers-panel">
-      {Tools === false ? <p class="load-error" role="alert">Couldn't load tools.</p> : Tools ? <Tools /> : null}
+      {editErr ? <p class="load-error" role="alert">Couldn't load editing tools.</p> : Tools ? <Tools /> : null}
       <div ref={treeRef} role="tree" aria-label="Page layers" class="layers-tree" onKeyDown={onKeyDown}>
         {rows.map(({ node, level }, i) => {
           const kids = node.children.length > 0;
