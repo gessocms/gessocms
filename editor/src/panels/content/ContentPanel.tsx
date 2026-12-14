@@ -4,6 +4,9 @@ import {
   appendById,
   createHttpContent,
   dataValue,
+  FIELD_TYPES,
+  fieldKey,
+  isFieldType,
   isSimpleField,
   itemTitle,
   slugify,
@@ -12,12 +15,16 @@ import {
   type DataValue,
   type Field,
   type FieldError,
+  type FieldType,
   type Item,
   type ItemData,
   type ItemStatus,
   type PageRow,
   type PatchOp,
 } from './api';
+
+type FieldForm = { mode: 'create' } | { mode: 'edit'; field: Field };
+type FieldDraft = { name: string; key: string; type: FieldType; required: boolean; autoKey: boolean };
 
 type Sheet =
   | { mode: 'create'; collection: Collection; slug: string; data: ItemData; status: ItemStatus }
@@ -284,6 +291,15 @@ export function ContentPanel() {
   const [busy, setBusy] = useState(false);
   const [newName, setNewName] = useState('');
   const [addingCollection, setAddingCollection] = useState(false);
+  const [fieldForm, setFieldForm] = useState<FieldForm | null>(null);
+  const [fieldDraft, setFieldDraft] = useState<FieldDraft>({
+    name: '',
+    key: '',
+    type: 'text',
+    required: false,
+    autoKey: true,
+  });
+  const [removing, setRemoving] = useState<string | null>(null);
   const [siteId, setSiteId] = useState<string | null>(null);
 
   const collection = collections.find((c) => c.id === collectionId) ?? null;
@@ -434,6 +450,88 @@ export function ContentPanel() {
       )
       .finally(() => setBusy(false));
   };
+
+  const setCollectionFields = (id: string, fields: Field[]) => {
+    setCollections((rows) => rows.map((c) => (c.id === id ? { ...c, fields } : c)));
+  };
+
+  const openNewField = () => {
+    setAddingCollection(false);
+    setRemoving(null);
+    setErrors({});
+    setFieldDraft({ name: '', key: '', type: 'text', required: false, autoKey: true });
+    setFieldForm({ mode: 'create' });
+  };
+
+  const openEditField = (field: Field) => {
+    setAddingCollection(false);
+    setRemoving(null);
+    setErrors({});
+    setFieldDraft({ name: field.name, key: field.key, type: field.type, required: field.required, autoKey: false });
+    setFieldForm({ mode: 'edit', field });
+  };
+
+  const submitField = () => {
+    if (!api || !collection || !fieldForm || busy) return;
+    setBusy(true);
+    setErrors({});
+    const done = (field: Field) => {
+      const fields =
+        fieldForm.mode === 'create'
+          ? [...collection.fields, field]
+          : collection.fields.map((f) => (f.id === field.id ? field : f));
+      setCollectionFields(collection.id, fields);
+      setFieldForm(null);
+    };
+    if (fieldForm.mode === 'create') {
+      api
+        .createField(collection.id, {
+          name: fieldDraft.name.trim(),
+          key: fieldDraft.key.trim() || undefined,
+          type: fieldDraft.type,
+          required: fieldDraft.required,
+        })
+        .then(done, showErr)
+        .finally(() => setBusy(false));
+    } else {
+      api
+        .patchField(fieldForm.field.id, {
+          name: fieldDraft.name.trim(),
+          key: fieldDraft.key.trim(),
+          type: fieldDraft.type,
+          required: fieldDraft.required,
+        })
+        .then(done, showErr)
+        .finally(() => setBusy(false));
+    }
+  };
+
+  const removeField = (field: Field) => {
+    if (!api || !collection || busy) return;
+    setBusy(true);
+    setErrors({});
+    api
+      .deleteField(field.id)
+      .then(() => {
+        setCollectionFields(
+          collection.id,
+          collection.fields.filter((f) => f.id !== field.id),
+        );
+        setItems((rows) =>
+          rows.map((item) => {
+            if (!Object.hasOwn(item.data, field.key)) return item;
+            const data = { ...item.data };
+            delete data[field.key];
+            return { ...item, data };
+          }),
+        );
+        setRemoving(null);
+        if (fieldForm && fieldForm.mode === 'edit' && fieldForm.field.id === field.id) setFieldForm(null);
+      }, showErr)
+      .finally(() => setBusy(false));
+  };
+
+  const schemaLocked = items.length > 0 || itemsAfter !== null;
 
   if (!api) return <p class="slot-label">Content</p>;
 
@@ -631,6 +729,125 @@ export function ContentPanel() {
           </div>
         )}
       </section>
+
+      {collection && (
+        <section>
+          <div class="content-head">
+            <h2>Fields</h2>
+            {canEdit && (
+              <button type="button" class="content-link" onClick={openNewField}>
+                New field
+              </button>
+            )}
+          </div>
+          {fieldForm && canEdit && (
+            <div class="content-actions">
+              <label class="field">
+                Name
+                <input
+                  value={fieldDraft.name}
+                  aria-invalid={errors.name ? true : undefined}
+                  onInput={(e) => {
+                    const name = e.currentTarget.value;
+                    setFieldDraft((d) => ({
+                      ...d,
+                      name,
+                      key: d.autoKey ? fieldKey(name) : d.key,
+                    }));
+                  }}
+                />
+                {errors.name && <span role="alert">{errors.name}</span>}
+              </label>
+              <label class="field">
+                Key
+                <input
+                  value={fieldDraft.key}
+                  disabled={fieldForm.mode === 'edit' && schemaLocked}
+                  aria-invalid={errors.key ? true : undefined}
+                  onInput={(e) => {
+                    const key = e.currentTarget.value;
+                    setFieldDraft((d) => ({ ...d, key, autoKey: false }));
+                  }}
+                />
+                {errors.key && <span role="alert">{errors.key}</span>}
+              </label>
+              <label class="field">
+                Type
+                <select
+                  value={fieldDraft.type}
+                  disabled={fieldForm.mode === 'edit' && schemaLocked}
+                  aria-invalid={errors.type ? true : undefined}
+                  onChange={(e) => {
+                    const type = e.currentTarget.value;
+                    if (isFieldType(type)) setFieldDraft((d) => ({ ...d, type }));
+                  }}
+                >
+                  {FIELD_TYPES.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+                {errors.type && <span role="alert">{errors.type}</span>}
+              </label>
+              <label class="field">
+                <span>
+                  <input
+                    type="checkbox"
+                    checked={fieldDraft.required}
+                    onInput={(e) => setFieldDraft((d) => ({ ...d, required: e.currentTarget.checked }))}
+                  />{' '}
+                  Required
+                </span>
+              </label>
+              <button type="button" class="btn-ai" disabled={busy} onClick={submitField}>
+                {fieldForm.mode === 'create' ? 'Add field' : 'Save field'}
+              </button>
+              {fieldForm.mode === 'edit' && schemaLocked && (
+                <p class="content-muted">Type and key can't change while this collection has items.</p>
+              )}
+            </div>
+          )}
+          {collection.fields.length === 0 ? (
+            <p class="slot-label">No fields</p>
+          ) : (
+            <ul class="content-list">
+              {collection.fields.map((f) => (
+                <li key={f.id}>
+                  <span>{f.name}</span>
+                  <span class="content-muted">
+                    {f.key} · {f.type}
+                    {f.required ? ' · required' : ''}
+                    {canEdit && (
+                      <>
+                        {' '}
+                        <button type="button" class="content-link" aria-label={`Edit ${f.name}`} onClick={() => openEditField(f)}>
+                          Edit
+                        </button>{' '}
+                        {removing === f.id ? (
+                          <button
+                            type="button"
+                            class="content-link"
+                            aria-label={`Confirm remove ${f.name}`}
+                            onClick={() => removeField(f)}
+                          >
+                            Confirm remove
+                          </button>
+                        ) : (
+                          <button type="button" class="content-link" aria-label={`Remove ${f.name}`} onClick={() => setRemoving(f.id)}>
+                            Remove
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {removing && <p class="content-muted">Removes this field and deletes its value from every item.</p>}
+        </section>
+      )}
 
       {collection && (
         <section>

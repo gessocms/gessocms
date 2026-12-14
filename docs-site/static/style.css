@@ -160,7 +160,7 @@ code {
   font: 0.86em/1.45 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   background: var(--code-bg);
   padding: 0.1em 0.35em;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 pre {
@@ -185,10 +185,25 @@ blockquote {
   color: var(--muted);
 }
 
+.table-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+  -webkit-overflow-scrolling: touch;
+  margin: 0 0 1rem;
+}
+
 table {
   width: 100%;
   border-collapse: collapse;
   font-size: 0.92rem;
+}
+
+.table-scroll table {
+  margin: 0;
+}
+
+.table-scroll code {
+  white-space: nowrap;
 }
 
 th, td {
@@ -217,10 +232,9 @@ footer a { color: var(--muted); }
 footer a:hover { color: var(--ink); }
 
 @media (max-width: 720px) {
-  main { overflow-x: auto; }
   .footer-note { grid-column: 1; }
   .wrap {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 1.4rem;
     padding-top: 1.5rem;
   }

@@ -153,7 +153,9 @@ impl From<gesso_db::DbError> for ApiError {
                 Self::conflict("conflict")
             }
             gesso_db::DbError::Conflict => Self::conflict("conflict"),
-            gesso_db::DbError::SchemaInUse => Self::conflict("schema in use"),
+            gesso_db::DbError::SchemaInUse => {
+                Self::conflict("cannot change type or key while items exist")
+            }
             gesso_db::DbError::LastOwner => Self::conflict("cannot remove the last owner"),
             gesso_db::DbError::ForeignKey => Self::unprocessable("invalid reference"),
             gesso_db::DbError::Validation(_) => Self::unprocessable("validation"),

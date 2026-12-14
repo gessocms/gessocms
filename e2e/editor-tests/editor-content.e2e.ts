@@ -20,3 +20,24 @@ test('create a collection item, edit it, see it in the rows', async ({ app, scre
   await screen.getByRole('button', 'Save').tap();
   await expect(screen.getByRole('row', 'Hello world')).toBeVisible();
 });
+
+test('add, edit and remove a collection field', async ({ app, screen }) => {
+  await app.open('/#content');
+  await expect(screen.getByRole('button', 'Posts')).toBeVisible();
+
+  await screen.getByRole('button', 'New field').tap();
+  await screen.getByRole('textbox', 'Name').fill('Summary');
+  await screen.getByRole('textbox', 'Key').fill('summary');
+  await screen.getByRole('button', 'Add field').tap();
+  await expect(screen.getByRole('button', 'Edit Summary')).toBeVisible();
+
+  await screen.getByRole('button', 'Edit Summary').tap();
+  await screen.getByRole('textbox', 'Name').fill('Excerpt');
+  await screen.getByRole('button', 'Save field').tap();
+  await expect(screen.getByRole('button', 'Edit Excerpt')).toBeVisible();
+
+  await screen.getByRole('button', 'Remove Excerpt').tap();
+  await expect(screen.getByText('Removes this field and deletes its value from every item.')).toBeVisible();
+  await screen.getByRole('button', 'Confirm remove Excerpt').tap();
+  await expect(screen.getByRole('button', 'Edit Excerpt')).not.toBeVisible();
+});

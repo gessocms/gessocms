@@ -29,4 +29,14 @@ Unknown `/api/v1/…` paths are `404`. Writes are refused.
 
 For a collection whose slug is `blog-posts`, the query root includes `blogPosts`, `blogPostsItem`, `pages`, and `page(slug:)`. Collection types follow the fields you defined. Every resolver reads the published snapshot.
 
-The **editor** API under `/api/editor/…` is separate. It needs a session cookie and, for writes, a CSRF token (`x-csrf-token` matching the `gesso_csrf` cookie). `/api/auth/…` is passkey register, login, and session. `/healthz` is unauthenticated and returns `ok`.
+The **editor** API under `/api/editor/…` is separate. It needs a session cookie and, for writes, a CSRF token (`x-csrf-token` matching the `gesso_csrf` cookie). Viewers may read; only owners and editors may write. `/api/auth/…` is passkey register, login, and session. `/healthz` is unauthenticated and returns `ok`.
+
+Collection fields in the editor:
+
+| Method | Path | |
+| --- | --- | --- |
+| `POST` | `/api/editor/collections/{id}/fields` | Add a field. Body: `name`, optional `key`, `type`, `required`, `position`. Omit `key` to derive it from `name`. Default type is `text`. |
+| `PATCH` | `/api/editor/fields/{id}` | Edit `name`, `key`, `type`, `required`, and/or `position`. |
+| `DELETE` | `/api/editor/fields/{id}` | Remove the field and delete that key from every item. |
+
+Changing `type` or `key` while the collection has items returns `409` (`cannot change type or key while items exist`). Duplicate keys return `409`. Invalid bodies return `422`. Writes without a CSRF token return `403`.
