@@ -3,8 +3,8 @@
 use crate::pages;
 use crate::{audit, begin_immediate, clamp_limit, now_ms, DbError};
 use gesso_core::changes::{
-    apply_inverse_to_page, apply_to_page, ChangeError, ChangeSource, ChangeStatus, Op, Patch,
-    MAX_OPS,
+    apply_inverse_to_editor_page, apply_to_editor_page, ChangeError, ChangeSource, ChangeStatus,
+    Op, Patch, MAX_OPS,
 };
 use gesso_core::content::{new_id, Node, Page, ValidationError};
 use serde_json::{Map, Value};
@@ -117,8 +117,9 @@ fn patch_err(_: ChangeError) -> DbError {
 /// fails structure checks could never be undone (and would block undo of every
 /// earlier kept change), so refuse it. Size caps do not apply to the inverse.
 fn apply_undoable(page: &Page, ops: &[Op]) -> Result<(Node, Map<String, Value>, Patch), DbError> {
-    let (tree, seo, inverse) = apply_to_page(&page.tree, &page.seo, ops).map_err(patch_err)?;
-    apply_inverse_to_page(&tree, &seo, &inverse).map_err(patch_err)?;
+    let (tree, seo, inverse) =
+        apply_to_editor_page(&page.id, &page.tree, &page.seo, ops).map_err(patch_err)?;
+    apply_inverse_to_editor_page(&page.id, &tree, &seo, &inverse).map_err(patch_err)?;
     Ok((tree, seo, inverse))
 }
 
@@ -542,7 +543,7 @@ async fn transition_in(
         let (tree, seo, next_inverse) = if to == ChangeStatus::Kept {
             apply_undoable(&page, ops)?
         } else {
-            apply_inverse_to_page(&page.tree, &page.seo, ops).map_err(patch_err)?
+            apply_inverse_to_editor_page(&page.id, &page.tree, &page.seo, ops).map_err(patch_err)?
         };
         page.tree = tree;
         page.seo = seo;
@@ -595,6 +596,7 @@ mod tests {
     use gesso_core::changes::Op;
     use gesso_core::content::{new_id, Node, Page, Site};
     use serde_json::{json, Map};
+    use std::collections::BTreeMap;
 
     async fn seed(pool: &SqlitePool) -> (String, Page) {
         let site = sites::create(
@@ -632,6 +634,50 @@ mod tests {
             prop: "text".into(),
             value: json!(text),
         }]
+    }
+
+    #[tokio::test]
+    async fn insert_under_editor_page_root_is_kept() {
+        let pool = test_pool().await;
+        let (site_id, page) = seed(&pool).await;
+        let mut props = BTreeMap::new();
+        props.insert("text".into(), json!("Paragraph"));
+        let node = gesso_core::changes::Node {
+            id: new_id(),
+            kind: "text".into(),
+            props,
+            style: BTreeMap::new(),
+            content: None,
+            children: vec![],
+        };
+        let original = page.tree.clone();
+        let change = record(
+            &pool,
+            NewChange {
+                site_id: &site_id,
+                page_id: &page.id,
+                source: ChangeSource::User,
+                patch: vec![Op::Insert {
+                    parent: page.id.clone(),
+                    index: 1,
+                    node,
+                }],
+                created_by: None,
+                ip: None,
+                keep: true,
+            },
+        )
+        .await
+        .unwrap();
+        let after = pages::get(&pool, &page.id).await.unwrap().unwrap();
+        assert_eq!(after.tree.kind, "page");
+        assert_eq!(after.tree.id, page.id);
+        assert_eq!(after.tree.children.len(), 2);
+        assert_eq!(after.tree.children[1].kind, "text");
+        assert_eq!(after.tree.children[1].text.as_deref(), Some("Paragraph"));
+        undo(&pool, &site_id, &page.id, &change.id).await;
+        let undone = pages::get(&pool, &page.id).await.unwrap().unwrap();
+        assert_eq!(undone.tree, original);
     }
 
     #[tokio::test]

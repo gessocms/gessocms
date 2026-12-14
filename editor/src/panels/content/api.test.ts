@@ -117,6 +117,32 @@ describe('mock content api', () => {
     expect(item.slug).toBe('hello');
   });
 
+  it('blocks deleting or renaming title and adding a required field when items exist', async () => {
+    const api = createMockContent({
+      sites: [{ id: 'site_acme', name: 'Acme', domain: 'acme.test', created_at: 1 }],
+      pages: [],
+      collections: [collection],
+      items: [],
+    });
+    await expect(api.deleteField('fld_title')).rejects.toMatchObject({
+      status: 422,
+      field: 'key',
+      message: 'cannot delete or rename the title field',
+    });
+    await expect(api.patchField('fld_title', { key: 'headline' })).rejects.toMatchObject({
+      status: 422,
+      field: 'key',
+    });
+    await api.createItem('col_posts', 'hello', { title: 'Hi' });
+    await expect(api.createField('col_posts', { name: 'Subtitle', required: true })).rejects.toMatchObject({
+      status: 422,
+      field: 'required',
+      message: 'cannot add a required field while items exist',
+    });
+    const extra = await api.createField('col_posts', { name: 'Subtitle', required: false });
+    expect(extra.key).toBe('subtitle');
+  });
+
   it('surfaces field errors', async () => {
     const api = createMockContent({
       sites: [],

@@ -1578,6 +1578,42 @@ mod tests {
         assert_eq!(required.status, StatusCode::OK);
         assert_eq!(required.body["required"], true);
 
+        let title_id = collections::list_fields(&env.pool, &env.collection_id)
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|f| f.key == "title")
+            .unwrap()
+            .id;
+        let title_del = ed.delete(&format!("/api/editor/fields/{title_id}")).await;
+        assert_eq!(title_del.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(title_del.body["field"], "key");
+        assert_eq!(
+            title_del.body["message"],
+            "cannot delete or rename the title field"
+        );
+        let title_key = ed
+            .patch(
+                &format!("/api/editor/fields/{title_id}"),
+                json!({ "key": "headline" }),
+            )
+            .await;
+        assert_eq!(title_key.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(title_key.body["field"], "key");
+
+        let required_new = ed
+            .post(
+                &url,
+                json!({ "name": "Subtitle", "type": "text", "required": true }),
+            )
+            .await;
+        assert_eq!(required_new.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(required_new.body["field"], "required");
+        assert_eq!(
+            required_new.body["message"],
+            "cannot add a required field while items exist"
+        );
+
         let gone = ed.delete(&format!("/api/editor/fields/{field_id}")).await;
         assert_eq!(gone.status, StatusCode::NO_CONTENT);
         let got = ed.get(&format!("/api/editor/items/{item_id}")).await;

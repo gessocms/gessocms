@@ -45,6 +45,10 @@ pub enum DbError {
     LastOwner,
     #[error("schema change not allowed while items exist")]
     SchemaInUse,
+    #[error("cannot delete or rename the title field")]
+    ProtectedField,
+    #[error("cannot add a required field while items exist")]
+    RequiredField,
 }
 
 impl From<sqlx::Error> for DbError {

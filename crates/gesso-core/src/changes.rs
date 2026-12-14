@@ -1118,14 +1118,88 @@ fn apply_to_page_with(
     patch: &[Op],
     caps: bool,
 ) -> Result<PageResult, ChangeError> {
+    apply_editor_page_with(None, tree, seo, patch, caps)
+}
+
+/// Like [`apply_to_page`], but the editor's synthetic page root (`page.id`) is
+/// a valid insert parent.
+pub fn apply_to_editor_page(
+    page_id: &str,
+    tree: &crate::content::Node,
+    seo: &Map<String, Value>,
+    patch: &[Op],
+) -> Result<PageResult, ChangeError> {
+    apply_editor_page_with(Some(page_id), tree, seo, patch, true)
+}
+
+/// [`apply_to_editor_page`] for a stored inverse.
+pub fn apply_inverse_to_editor_page(
+    page_id: &str,
+    tree: &crate::content::Node,
+    seo: &Map<String, Value>,
+    patch: &[Op],
+) -> Result<PageResult, ChangeError> {
+    apply_editor_page_with(Some(page_id), tree, seo, patch, false)
+}
+
+/// Apply-tree the editor shows: a `page` root whose id is the page id.
+pub fn editor_page_tree(
+    page_id: &str,
+    node: &crate::content::Node,
+    seo: &Map<String, Value>,
+) -> Node {
+    wrap_editor_root(page_id, from_content_tree_ex(node, &extras_from_seo(seo)))
+}
+
+fn wrap_editor_root(page_id: &str, inner: Node) -> Node {
+    if inner.kind == "page" && inner.id == page_id {
+        inner
+    } else {
+        Node {
+            id: page_id.to_owned(),
+            kind: "page".into(),
+            props: BTreeMap::new(),
+            style: BTreeMap::new(),
+            content: None,
+            children: vec![inner],
+        }
+    }
+}
+
+fn stored_editor_tree<'a>(page_id: Option<&str>, apply_tree: &'a Node) -> &'a Node {
+    match page_id {
+        Some(id)
+            if apply_tree.kind == "page"
+                && apply_tree.id == id
+                && apply_tree.children.len() == 1
+                && apply_tree.children[0].kind != "page" =>
+        {
+            &apply_tree.children[0]
+        }
+        _ => apply_tree,
+    }
+}
+
+fn apply_editor_page_with(
+    page_id: Option<&str>,
+    tree: &crate::content::Node,
+    seo: &Map<String, Value>,
+    patch: &[Op],
+    caps: bool,
+) -> Result<PageResult, ChangeError> {
     let extras = extras_from_seo(seo);
-    let mut apply_tree = from_content_tree_ex(tree, &extras);
+    let inner = from_content_tree_ex(tree, &extras);
+    let mut apply_tree = match page_id {
+        Some(id) => wrap_editor_root(id, inner),
+        None => inner,
+    };
     let inverse = apply_mut_with(&mut apply_tree, patch, caps)?;
     let mut next_extras = BTreeMap::new();
     collect_extras(&apply_tree, &mut next_extras)?;
     let mut next_seo = seo.clone();
     extras_into_seo(&mut next_seo, &next_extras);
-    Ok((to_content_tree(&apply_tree, tree), next_seo, inverse))
+    let next_tree = to_content_tree(stored_editor_tree(page_id, &apply_tree), tree);
+    Ok((next_tree, next_seo, inverse))
 }
 
 /// Apply `patch` to a stored page tree. Returns the new tree and the inverse.
@@ -1921,6 +1995,47 @@ mod tests {
         );
         assert_eq!(err, Err(ChangeError::NodeNotFound));
         assert_eq!(cur, tree);
+    }
+
+    #[test]
+    fn editor_page_root_is_a_valid_insert_parent() {
+        let page_id = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+        let tree = crate::content::Node {
+            id: "01ARZ3NDEKTSV4RRFFQ69G5FAW".into(),
+            kind: "section".into(),
+            style: Default::default(),
+            text: None,
+            binding: None,
+            children: vec![],
+        };
+        let mut props = BTreeMap::new();
+        props.insert("text".into(), json!("Paragraph"));
+        let node = Node {
+            id: "01ARZ3NDEKTSV4RRFFQ69G5FAX".into(),
+            kind: "text".into(),
+            props,
+            style: BTreeMap::new(),
+            content: None,
+            children: vec![],
+        };
+        let (after, _, inverse) = apply_to_editor_page(
+            page_id,
+            &tree,
+            &Map::new(),
+            &[Op::Insert {
+                parent: page_id.into(),
+                index: 1,
+                node,
+            }],
+        )
+        .unwrap();
+        assert_eq!(after.kind, "page");
+        assert_eq!(after.children.len(), 2);
+        assert_eq!(after.children[1].kind, "text");
+        assert_eq!(after.children[1].text.as_deref(), Some("Paragraph"));
+        let (restored, _, _) =
+            apply_to_editor_page(page_id, &after, &Map::new(), &inverse).unwrap();
+        assert_eq!(restored, tree);
     }
 
     #[test]

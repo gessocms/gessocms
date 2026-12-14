@@ -44,6 +44,12 @@ impl From<gesso_db::DbError> for Fail {
     fn from(err: gesso_db::DbError) -> Self {
         match err {
             gesso_db::DbError::Validation(v) => validation(v),
+            gesso_db::DbError::ProtectedField => {
+                Fail::field("key", "cannot delete or rename the title field")
+            }
+            gesso_db::DbError::RequiredField => {
+                Fail::field("required", "cannot add a required field while items exist")
+            }
             other => Self::Api(other.into()),
         }
     }

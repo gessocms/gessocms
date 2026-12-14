@@ -5,7 +5,7 @@
 //! the patch is stored. `apply_to_page` then checks ids, ranges, and size caps.
 //! A failure here writes nothing.
 
-use gesso_core::changes::{apply_mut, apply_to_page, Node, Op, Patch, MAX_OPS};
+use gesso_core::changes::{apply_mut, apply_to_editor_page, Node, Op, Patch, MAX_OPS};
 use gesso_core::content::{new_id, validate_id, Page};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -150,9 +150,10 @@ pub fn parse_and_check(page: &Page, model_text: &str) -> Result<Patch, ProposalE
     }
     scan_strings(&value)?;
     remap_inserted_ids(&mut patch);
-    let mut sim = gesso_core::changes::editor_tree(&page.tree, &page.seo);
+    let mut sim = gesso_core::changes::editor_page_tree(&page.id, &page.tree, &page.seo);
     check_ops(&mut sim, &patch)?;
-    apply_to_page(&page.tree, &page.seo, &patch).map_err(|_| ProposalError::Rejected)?;
+    apply_to_editor_page(&page.id, &page.tree, &page.seo, &patch)
+        .map_err(|_| ProposalError::Rejected)?;
     Ok(patch)
 }
 
@@ -532,7 +533,7 @@ mod tests {
             }
             other => panic!("unexpected patch: {other:?}"),
         }
-        let (tree, seo, _) = apply_to_page(&page.tree, &page.seo, &patch).unwrap();
+        let (tree, seo, _) = apply_to_editor_page(&page.id, &page.tree, &page.seo, &patch).unwrap();
         let mut preview = page;
         preview.tree = tree;
         preview.seo = seo;

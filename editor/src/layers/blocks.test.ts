@@ -56,7 +56,19 @@ describe('insertOp / removeOp', () => {
     const b = makeBlock('section', 'NEWSECTIONBLOCK00000000001');
     const end = insertOp(root, null, b);
     expect(end).toMatchObject({ op: 'insert', parent: 'root', index: 2 });
+    const p = makeBlock('text', 'NEWTEXTBLOCK00000000000002');
+    expect(insertOp(root, null, p)).toMatchObject({ op: 'insert', parent: 'footer', index: 1 });
+    expect(insertOp(root, 'root', p)).toMatchObject({ op: 'insert', parent: 'footer', index: 1 });
     expect(removeOp(root, 'root')).toBeNull();
+  });
+
+  it('wraps a block in a section when the page has no section', () => {
+    const root = { id: 'root', kind: 'page' as const, props: {}, children: [] };
+    const node = makeBlock('text', 'NEWTEXTBLOCK00000000000003');
+    const op = insertOp(root, null, node);
+    expect(op).toMatchObject({ op: 'insert', parent: 'root', index: 0 });
+    expect(op?.op === 'insert' && op.node.kind).toBe('section');
+    expect(op?.op === 'insert' && op.node.children).toEqual([node]);
   });
 
   it('applyPatch insert then remove is identity', () => {

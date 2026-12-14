@@ -790,7 +790,7 @@ export function ContentPanel() {
                 Key
                 <input
                   value={fieldDraft.key}
-                  disabled={fieldForm.mode === 'edit' && schemaLocked}
+                  disabled={fieldForm.mode === 'edit' && (schemaLocked || fieldForm.field.key === 'title')}
                   aria-invalid={errors.key ? true : undefined}
                   onInput={(e) => {
                     const key = e.currentTarget.value;
@@ -827,6 +827,7 @@ export function ContentPanel() {
                   />{' '}
                   Required
                 </span>
+                {errors.required && <span role="alert">{errors.required}</span>}
               </label>
               <button type="button" class="btn-ai" disabled={busy} onClick={submitField}>
                 {fieldForm.mode === 'create' ? 'Add field' : 'Save field'}
@@ -851,20 +852,25 @@ export function ContentPanel() {
                         {' '}
                         <button type="button" class="content-link" aria-label={`Edit ${f.name}`} onClick={() => openEditField(f)}>
                           Edit
-                        </button>{' '}
-                        {removing === f.id ? (
-                          <button
-                            type="button"
-                            class="content-link"
-                            aria-label={`Confirm remove ${f.name}`}
-                            onClick={() => removeField(f)}
-                          >
-                            Confirm remove
-                          </button>
-                        ) : (
-                          <button type="button" class="content-link" aria-label={`Remove ${f.name}`} onClick={() => setRemoving(f.id)}>
-                            Remove
-                          </button>
+                        </button>
+                        {f.key !== 'title' && (
+                          <>
+                            {' '}
+                            {removing === f.id ? (
+                              <button
+                                type="button"
+                                class="content-link"
+                                aria-label={`Confirm remove ${f.name}`}
+                                onClick={() => removeField(f)}
+                              >
+                                Confirm remove
+                              </button>
+                            ) : (
+                              <button type="button" class="content-link" aria-label={`Remove ${f.name}`} onClick={() => setRemoving(f.id)}>
+                                Remove
+                              </button>
+                            )}
+                          </>
                         )}
                       </>
                     )}

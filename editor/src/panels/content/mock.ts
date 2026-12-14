@@ -88,6 +88,9 @@ export function createMockContent(seed?: {
       if (collection.fields.some((f) => f.key === key)) throw fieldError(409, 'conflict', 'key');
       const type = body.type ?? 'text';
       if (!isFieldType(type)) throw fieldError(422, 'invalid type', 'type');
+      if (body.required && items.some((i) => i.collection_id === collectionId)) {
+        throw fieldError(422, 'cannot add a required field while items exist', 'required');
+      }
       if (body.position !== undefined && body.position < 0) throw fieldError(422, 'invalid position', 'position');
       const last = collection.fields[collection.fields.length - 1];
       const field = {
@@ -106,6 +109,9 @@ export function createMockContent(seed?: {
       const field = collection?.fields.find((f) => f.id === id);
       if (!collection || !field) throw fieldError(404, 'not found', null);
       const hasItems = items.some((i) => i.collection_id === collection.id);
+      if (field.key === 'title' && body.key !== undefined && body.key !== 'title') {
+        throw fieldError(422, 'cannot delete or rename the title field', 'key');
+      }
       if (hasItems && ((body.type && body.type !== field.type) || (body.key && body.key !== field.key))) {
         throw fieldError(409, 'cannot change type or key while items exist', null);
       }
@@ -139,6 +145,7 @@ export function createMockContent(seed?: {
       const i = collection?.fields.findIndex((f) => f.id === id) ?? -1;
       if (!collection || i < 0) throw fieldError(404, 'not found', null);
       const key = collection.fields[i].key;
+      if (key === 'title') throw fieldError(422, 'cannot delete or rename the title field', 'key');
       collection.fields.splice(i, 1);
       for (const item of items) {
         if (item.collection_id === collection.id) delete item.data[key];
