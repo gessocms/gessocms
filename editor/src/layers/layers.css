@@ -1,5 +1,8 @@
-.layers-panel { height: 100%; overflow: auto; }
-.layers-tree { padding: 8px; }
+.layers-panel { height: 100%; overflow: auto; display: flex; flex-direction: column; }
+.layers-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.layers-add { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.layers-add select { max-width: 9.5em; }
+.layers-tree { padding: 8px; flex: 1; }
 .layer {
   display: flex;
   align-items: center;

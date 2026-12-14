@@ -26,4 +26,8 @@ test('edit, undo and redo restore the heading font size', async ({ app, screen, 
   await expect(size).toHaveValue('');
   await size.press('Control+Shift+z');
   await expect(size).toHaveValue('32');
+  await size.press('Control+z');
+  await expect(size).toHaveValue('');
+  await size.press('Control+y');
+  await expect(size).toHaveValue('32');
 });

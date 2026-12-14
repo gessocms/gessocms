@@ -41,6 +41,9 @@ export interface GessoHost {
   clearPreview: () => void;
   replacePage: (raw: unknown) => boolean;
   role: Role;
+  openPage?: (id: string | null, mode?: 'push' | 'replace' | 'none') => Promise<Page | null>;
+  showPage?: (page: Page, mode?: 'push' | 'replace' | 'none') => void;
+  applyTextEdit?: (id: string, text: string) => void;
 }
 
 declare global {

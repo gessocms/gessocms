@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState } from 'preact/hooks';
+import type { ComponentType } from 'preact';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { kindLabel } from '../canvas/kinds';
 import { store, useDoc, type Node } from '../state';
 import { extraText, nodeLabel } from './label';
@@ -9,7 +10,22 @@ const EMPTY = new Set<string>();
 export function LayersPanel() {
   const page = useDoc((s) => s.page);
   const selection = useDoc((s) => s.selection);
+  const [Tools, setTools] = useState<ComponentType | null>(null);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(EMPTY);
+  useEffect(() => {
+    let live = true;
+    const url = './edit.js';
+    const load = () => (import.meta.env.DEV ? import('./EditTools') : import(/* @vite-ignore */ url));
+    load().then(
+      (m) => {
+        if (live) setTools(() => m.EditTools);
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
   const treeRef = useRef<HTMLDivElement>(null);
   const dragId = useRef<string | null>(null);
   const dragging = useRef(false);
@@ -163,6 +179,7 @@ export function LayersPanel() {
 
   return (
     <div class="layers-panel">
+      {Tools ? <Tools /> : null}
       <div ref={treeRef} role="tree" aria-label="Page layers" class="layers-tree" onKeyDown={onKeyDown}>
         {rows.map(({ node, level }, i) => {
           const kids = node.children.length > 0;

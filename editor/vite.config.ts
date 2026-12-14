@@ -14,6 +14,7 @@ const ENTRIES = {
   ai: 'src/panels/ai/AiPanel.tsx',
   content: 'src/panels/content/ContentPanel.tsx',
   design: 'src/panels/design/DesignPanel.tsx',
+  edit: 'src/layers/EditTools.tsx',
   frame: 'src/canvas/frame.ts',
   media: 'src/media/MediaPicker.tsx',
   pages: 'src/pages/entry.tsx',

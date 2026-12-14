@@ -21,6 +21,8 @@ export function bootCanvas(
   let selId: string | null = null;
   let hoverId: string | null = null;
   let marks: string[] = [];
+  let editable = false;
+  let editing: { el: HTMLElement; id: string; start: string } | null = null;
 
   type CanvasNode = {
     id: string;
@@ -98,6 +100,7 @@ export function bootCanvas(
     el.setAttribute('data-node-id', node.id);
     if (node.kind === 'button') el.setAttribute('data-kind', 'button');
     applyStyle(el, node);
+    if (editing && editing.id === node.id) return;
     switch (node.kind) {
       case 'heading':
       case 'text':
@@ -217,11 +220,33 @@ export function bootCanvas(
     });
   }
 
-  function setTree(raw: unknown, nextSel: unknown, nextMarks: unknown): void {
+  function stopEdit(commit: boolean): void {
+    const cur = editing;
+    if (!cur) return;
+    editing = null;
+    cur.el.removeAttribute('contenteditable');
+    const text = cur.el.textContent ?? '';
+    if (!commit) cur.el.textContent = cur.start;
+    else if (text !== cur.start) parent.postMessage({ type: 'gesso:edit', id: cur.id, text }, '*');
+    paint();
+  }
+
+  function startEdit(el: HTMLElement, id: string): void {
+    if (!editable || editing) return;
+    const tag = el.tagName;
+    if (tag === 'IMG' || tag === 'SECTION' || tag === 'DIV') return;
+    editing = { el, id, start: el.textContent ?? '' };
+    el.setAttribute('contenteditable', 'plaintext-only');
+    if (el.contentEditable !== 'plaintext-only') el.contentEditable = 'true';
+    el.focus();
+  }
+
+  function setTree(raw: unknown, nextSel: unknown, nextMarks: unknown, nextEdit: unknown): void {
     tree = readNode(raw);
     selId = typeof nextSel === 'string' ? nextSel : null;
     hoverId = null;
     marks = [];
+    editable = nextEdit === true;
     if (Array.isArray(nextMarks)) {
       for (const id of nextMarks) if (typeof id === 'string') marks.push(id);
     }
@@ -237,8 +262,8 @@ export function bootCanvas(
     if (!d || typeof d !== 'object') return;
     const type = (d as { type?: unknown }).type;
     if (type === 'gesso:tree') {
-      const msg = d as { tree?: unknown; selection?: unknown; marks?: unknown };
-      setTree(msg.tree, msg.selection, msg.marks);
+      const msg = d as { tree?: unknown; selection?: unknown; marks?: unknown; editable?: unknown };
+      setTree(msg.tree, msg.selection, msg.marks, msg.editable);
     }
     else if (type === 'gesso:sel') {
       selId = typeof (d as { id?: unknown }).id === 'string' ? (d as { id: string }).id : null;
@@ -259,6 +284,7 @@ export function bootCanvas(
   page.addEventListener(
     'click',
     (e) => {
+      if (editing) return;
       e.preventDefault();
       e.stopPropagation();
       const id = nodeAt(e.target);
@@ -266,6 +292,54 @@ export function bootCanvas(
       selId = id;
       paint();
       parent.postMessage({ type: 'gesso:select', id }, '*');
+    },
+    true,
+  );
+  page.addEventListener(
+    'dblclick',
+    (e) => {
+      if (!editable) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const el = e.target instanceof Element ? e.target.closest('[data-node-id]') : null;
+      if (!(el instanceof HTMLElement)) return;
+      const id = el.getAttribute('data-node-id');
+      if (!id) return;
+      selId = id;
+      paint();
+      parent.postMessage({ type: 'gesso:select', id }, '*');
+      startEdit(el, id);
+    },
+    true,
+  );
+  page.addEventListener(
+    'paste',
+    (e) => {
+      if (!editing) return;
+      e.preventDefault();
+      const t = e.clipboardData ? e.clipboardData.getData('text/plain') : '';
+      document.execCommand('insertText', false, t);
+    },
+    true,
+  );
+  page.addEventListener(
+    'keydown',
+    (e) => {
+      if (!editing) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        stopEdit(false);
+      } else if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        stopEdit(true);
+      }
+    },
+    true,
+  );
+  page.addEventListener(
+    'focusout',
+    (e) => {
+      if (editing && e.target === editing.el) stopEdit(true);
     },
     true,
   );

@@ -1,0 +1,84 @@
+import type { Node, NodeId, Op } from '../state/types';
+
+const ALPHA = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+
+export type BlockKind = 'heading' | 'text' | 'button' | 'link' | 'image' | 'section';
+
+export const BLOCK_KINDS: readonly { kind: BlockKind; label: string }[] = [
+  { kind: 'heading', label: 'Heading' },
+  { kind: 'text', label: 'Paragraph' },
+  { kind: 'button', label: 'Button' },
+  { kind: 'link', label: 'Link' },
+  { kind: 'image', label: 'Image' },
+  { kind: 'section', label: 'Section' },
+];
+
+/** 26-character Crockford id, same alphabet as server ULIDs. */
+export function newNodeId(): string {
+  const bytes = new Uint8Array(26);
+  crypto.getRandomValues(bytes);
+  let s = '';
+  for (const b of bytes) s += ALPHA[b & 31];
+  return s;
+}
+
+export function makeBlock(kind: BlockKind, id = newNodeId()): Node {
+  switch (kind) {
+    case 'heading':
+      return { id, kind: 'heading', props: { text: 'Heading', level: 2 }, children: [] };
+    case 'text':
+      return { id, kind: 'text', props: { text: 'Paragraph' }, children: [] };
+    case 'button':
+      return { id, kind: 'button', props: { label: 'Button', href: '/' }, children: [] };
+    case 'link':
+      return { id, kind: 'link', props: { text: 'Link', href: '/' }, children: [] };
+    case 'image':
+      return { id, kind: 'image', props: { alt: '' }, children: [] };
+    case 'section':
+      return { id, kind: 'section', props: {}, children: [] };
+  }
+}
+
+export function isBlockKind(v: string): v is BlockKind {
+  return BLOCK_KINDS.some((k) => k.kind === v);
+}
+
+/** Insert as the next sibling, or inside a selected container, or at the end of the page. */
+export function insertOp(root: Node, selection: NodeId | null, node: Node): Op | null {
+  if (!selection || selection === root.id) {
+    return { op: 'insert', parent: root.id, index: root.children.length, node };
+  }
+  const selected = findIn(root, selection);
+  if (!selected) return null;
+  if (selected.kind === 'page' || selected.kind === 'section' || selected.kind === 'container' || selected.kind === 'collection-list') {
+    return { op: 'insert', parent: selection, index: selected.children.length, node };
+  }
+  const parent = parentOf(root, selection);
+  if (!parent) return null;
+  const i = parent.children.findIndex((c) => c.id === selection);
+  return { op: 'insert', parent: parent.id, index: i + 1, node };
+}
+
+export function removeOp(root: Node, id: NodeId): Op | null {
+  if (id === root.id) return null;
+  if (!findIn(root, id)) return null;
+  return { op: 'remove', id };
+}
+
+function findIn(root: Node, id: NodeId): Node | undefined {
+  if (root.id === id) return root;
+  for (const c of root.children) {
+    const f = findIn(c, id);
+    if (f) return f;
+  }
+  return undefined;
+}
+
+function parentOf(root: Node, id: NodeId): Node | undefined {
+  for (const c of root.children) {
+    if (c.id === id) return root;
+    const p = parentOf(c, id);
+    if (p) return p;
+  }
+  return undefined;
+}

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'preact/hooks';
-import { store } from '../state';
+import { canEdit, store } from '../state';
 import { getPreview, previewGeneration, subscribePreview } from './preview';
 import './canvas.css';
 
@@ -28,7 +28,7 @@ export function Canvas() {
         lastTree = tree;
         lastSel = selection;
         lastGen = gen;
-        win.postMessage({ type: 'gesso:tree', tree, selection, marks }, '*');
+        win.postMessage({ type: 'gesso:tree', tree, selection, marks, editable: canEdit() }, '*');
         return;
       }
       if (selection !== lastSel) {
@@ -50,6 +50,12 @@ export function Canvas() {
       if (type === 'gesso:select') {
         const id = (data as { id?: unknown }).id;
         if (typeof id === 'string') store.select(id);
+        return;
+      }
+      if (type === 'gesso:edit') {
+        const id = (data as { id?: unknown }).id;
+        const text = (data as { text?: unknown }).text;
+        if (typeof id === 'string' && typeof text === 'string') globalThis.__gesso?.applyTextEdit?.(id, text);
       }
     };
 

@@ -312,10 +312,27 @@ fn map_image(
     let id = new_id();
     let mut extra = Map::new();
     extra.insert("alt".into(), json!(alt));
-    let text = if is_remote(&src) {
-        warnings.push(Warning::remote(html_path, format!("{src} (not fetched)")));
-        None
-    } else if let Some(local) = resolve_local(html_path, &src) {
+    if src.trim().is_empty() {
+        warnings.push(Warning::asset(html_path, "missing src"));
+        return None;
+    }
+    if is_remote(&src) {
+        if let Some(safe) = safe_remote_img(&src) {
+            extra.insert("src".into(), json!(safe));
+            extras.insert(id.clone(), extra);
+            return Some(Node {
+                id,
+                kind: "image".into(),
+                style,
+                text: None,
+                binding: None,
+                children: vec![],
+            });
+        }
+        warnings.push(Warning::remote(html_path, format!("{src} (skipped)")));
+        return None;
+    }
+    let text = if let Some(local) = resolve_local(html_path, &src) {
         match media.get(&local) {
             Some(url) => {
                 extra.insert("src".into(), json!(url));
@@ -323,12 +340,12 @@ fn map_image(
             }
             None => {
                 warnings.push(Warning::asset(html_path, local));
-                None
+                return None;
             }
         }
     } else {
         warnings.push(Warning::asset(html_path, src));
-        None
+        return None;
     };
     extras.insert(id.clone(), extra);
     Some(Node {
@@ -519,6 +536,20 @@ pub fn is_remote(src: &str) -> bool {
         || lower.starts_with("http://")
         || lower.starts_with("//")
         || lower.starts_with("data:")
+}
+
+/// http(s) image URLs the editor and renderer already allow. Protocol-relative,
+/// `data:`, and other schemes are skipped (never fetched).
+pub fn safe_remote_img(raw: &str) -> Option<String> {
+    let t = raw.trim();
+    if t.len() > 2048 {
+        return None;
+    }
+    let lower = t.to_ascii_lowercase();
+    if lower.starts_with("https://") || lower.starts_with("http://") {
+        return Some(t.into());
+    }
+    None
 }
 
 pub fn safe_href(raw: &str) -> Option<String> {
@@ -888,5 +919,54 @@ mod tests {
             Some("images/a.png")
         );
         assert!(resolve_local("index.html", "https://x/a.png").is_none());
+    }
+
+    fn find_node<'a>(n: &'a Node, kind: &str) -> Option<&'a Node> {
+        if n.kind == kind {
+            return Some(n);
+        }
+        n.children.iter().find_map(|c| find_node(c, kind))
+    }
+
+    #[test]
+    fn keeps_http_remote_image_src() {
+        let html =
+            r#"<html><body><img src="https://cdn.example/logo.png" alt="Logo"></body></html>"#;
+        let mut w = Warnings::default();
+        let page = map_page(
+            "index.html",
+            html,
+            &RuleIndex::default(),
+            &BTreeMap::new(),
+            &mut w,
+        );
+        let img = find_node(&page.tree, "image").expect("image node");
+        let extra = page.extras.get(&img.id).expect("image extras");
+        assert_eq!(
+            extra.get("src").and_then(Value::as_str),
+            Some("https://cdn.example/logo.png")
+        );
+        assert!(w.iter().all(|x| !x.detail.contains("skipped")));
+    }
+
+    #[test]
+    fn skips_disallowed_remote_images() {
+        let html = r#"<html><body>
+            <img src="//evil.example/x.png" alt="x">
+            <img src="javascript:alert(1)" alt="x">
+            <img src="" alt="x">
+            </body></html>"#;
+        let mut w = Warnings::default();
+        let page = map_page(
+            "index.html",
+            html,
+            &RuleIndex::default(),
+            &BTreeMap::new(),
+            &mut w,
+        );
+        assert!(find_node(&page.tree, "image").is_none());
+        assert!(w
+            .iter()
+            .any(|x| x.detail.contains("skipped") || x.detail == "missing src"));
     }
 }

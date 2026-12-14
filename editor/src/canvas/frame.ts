@@ -7,6 +7,7 @@ const FRAME_CSS = [
   'html,body{margin:0;background:#fff;color:#0a0a0b;font:16px/1.5 system-ui,-apple-system,sans-serif;overflow-x:hidden}',
   'body{position:relative}',
   '#page{min-height:100vh;user-select:none;cursor:default}',
+  '[contenteditable]{user-select:text;cursor:text;outline:none}',
   'section,div[data-node-id]{display:flex;flex-direction:column;gap:10px}',
   'h1,h2,h3,h4,h5,h6,p,a,button,img{margin:0;width:fit-content;max-width:100%}',
   'h1,h2,h3,h4,h5,h6{letter-spacing:-.03em}',

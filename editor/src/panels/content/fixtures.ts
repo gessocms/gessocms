@@ -6,6 +6,7 @@ export const fixtureSites: Site[] = [
 
 export const fixturePages: PageRow[] = [
   { id: 'page_home', site_id: 'site_acme', slug: '', title: 'Home', updated_at: 1 },
+  { id: 'page_about', site_id: 'site_acme', slug: 'about', title: 'About us', updated_at: 2 },
 ];
 
 export const fixtureCollections: Collection[] = [

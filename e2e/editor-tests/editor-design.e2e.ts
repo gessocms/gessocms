@@ -24,4 +24,6 @@ test('select a heading, change font size and padding, canvas updates', async ({ 
   await expect
     .poll(() => heading.getAttribute('style'))
     .toMatch(/padding:\s*24px/);
+
+  await expect(screen.getByRole('textbox', 'Text color')).toBeVisible();
 });
