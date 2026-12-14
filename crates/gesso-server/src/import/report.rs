@@ -52,6 +52,7 @@ pub enum WarningKind {
     Asset,
     Remote,
     Collection,
+    Link,
 }
 
 impl Warning {
@@ -91,6 +92,14 @@ impl Warning {
         Self {
             path: path.into(),
             kind: WarningKind::Collection,
+            detail: detail.into(),
+        }
+    }
+
+    pub fn link(path: impl Into<String>, detail: impl Into<String>) -> Self {
+        Self {
+            path: path.into(),
+            kind: WarningKind::Link,
             detail: detail.into(),
         }
     }

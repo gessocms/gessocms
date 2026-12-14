@@ -1,9 +1,10 @@
 //! Render throughput for a ~550-node page with repeated styles.
 
-use criterion::{black_box, criterion_group, criterion_main, Criterion};
+use criterion::{criterion_group, criterion_main, Criterion};
 use gesso_render::{
     render_page, RenderNode, RenderNodeKind, RenderOptions, RenderPage, RenderSite,
 };
+use std::hint::black_box;
 
 fn big_page() -> RenderSite {
     let mut children = Vec::with_capacity(50);

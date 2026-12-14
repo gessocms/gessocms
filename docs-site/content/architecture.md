@@ -63,7 +63,7 @@ Modules, each in its own file or folder:
 
 - `http`: router assembly, shared middleware (CSP, CSRF, rate limits), error type.
 - `auth`: passkeys (WebAuthn), sessions, lockout, role checks.
-- `content`: editor REST for pages, collections and items. `POST /api/editor/pages` creates a page.
+- `content`: editor REST for pages, collections, fields and items. `POST /api/editor/pages` creates a page.
 - `graphql`: schema generated from collections, served at `/graphql`. Queries only.
 - `media`: uploads, validation, resizing, serving.
 - `templates`: starter page trees from `templates/*.json`.

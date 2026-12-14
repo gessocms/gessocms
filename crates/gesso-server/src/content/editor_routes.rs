@@ -8,8 +8,8 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use gesso_core::changes::{apply_mut, Op, MAX_OPS, MAX_STRING_LEN};
 use gesso_core::content::{
-    new_id, validate_id, validate_slug, Collection, Field, FieldType, Item, ItemStatus,
-    MAX_NAME_LEN, MAX_SLUG_LEN,
+    new_id, validate_field_key, validate_id, validate_slug, Collection, Field, FieldType, Item,
+    ItemStatus, MAX_NAME_LEN, MAX_SLUG_LEN,
 };
 use gesso_db::{collections, items, pages, sites};
 use serde::{Deserialize, Serialize};
@@ -34,6 +34,11 @@ pub fn router() -> Router<AppState> {
             get(list_collections).post(create_collection),
         )
         .route("/collections/{id}", get(get_collection))
+        .route("/collections/{id}/fields", post(create_field))
+        .route(
+            "/fields/{id}",
+            axum::routing::patch(patch_field).delete(delete_field),
+        )
         .route("/collections/{id}/items", get(list_items).post(create_item))
         .route(
             "/items/{id}",
@@ -98,6 +103,29 @@ fn slugify(name: &str) -> String {
     out
 }
 
+fn field_keyify(name: &str) -> String {
+    let mut out = String::new();
+    for c in name.chars() {
+        let c = c.to_ascii_lowercase();
+        if c.is_ascii_lowercase() {
+            out.push(c);
+        } else if c.is_ascii_digit() {
+            if !out.is_empty() {
+                out.push(c);
+            }
+        } else if matches!(c, ' ' | '-' | '_') && !out.is_empty() && !out.ends_with('_') {
+            out.push('_');
+        }
+        if out.len() >= MAX_FIELD_KEY_LEN {
+            break;
+        }
+    }
+    while out.ends_with('_') {
+        out.pop();
+    }
+    out
+}
+
 fn copy_slug(base: &str, n: u32) -> String {
     let suffix = if n <= 1 {
         "-copy".to_string()
@@ -156,6 +184,13 @@ async fn require_site(pool: &sqlx::SqlitePool, site_id: &str) -> Res<()> {
 async fn require_collection(pool: &sqlx::SqlitePool, id: &str) -> Res<Collection> {
     check_id(id)?;
     collections::get(pool, id)
+        .await?
+        .ok_or_else(|| ApiError::not_found().into())
+}
+
+async fn require_field(pool: &sqlx::SqlitePool, id: &str) -> Res<Field> {
+    check_id(id)?;
+    collections::get_field(pool, id)
         .await?
         .ok_or_else(|| ApiError::not_found().into())
 }
@@ -256,6 +291,82 @@ impl WireBody for CreateCollection {
         }
         if let Some(slug) = &self.slug {
             validate_slug(slug, false).map_err(|_| Fail::field("slug", "invalid slug"))?;
+        }
+        Ok(())
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CreateField {
+    name: String,
+    key: Option<String>,
+    #[serde(rename = "type")]
+    ty: Option<String>,
+    required: Option<bool>,
+    position: Option<i64>,
+}
+
+impl WireBody for CreateField {
+    const MAX_BYTES: usize = 4 * 1024;
+    fn validate(&self) -> Res<()> {
+        if self.name.trim().is_empty() {
+            return Err(Fail::field("name", "required"));
+        }
+        if self.name.len() > MAX_NAME_LEN {
+            return Err(Fail::field("name", "too long"));
+        }
+        if let Some(key) = &self.key {
+            validate_field_key(key).map_err(|_| Fail::field("key", "invalid key"))?;
+        }
+        if let Some(ty) = &self.ty {
+            FieldType::from_str(ty).map_err(|_| Fail::field("type", "invalid type"))?;
+        }
+        if self.position.is_some_and(|p| p < 0) {
+            return Err(Fail::field("position", "invalid position"));
+        }
+        Ok(())
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PatchField {
+    name: Option<String>,
+    key: Option<String>,
+    #[serde(rename = "type")]
+    ty: Option<String>,
+    required: Option<bool>,
+    position: Option<i64>,
+}
+
+impl WireBody for PatchField {
+    const MAX_BYTES: usize = 4 * 1024;
+    fn validate(&self) -> Res<()> {
+        if self.name.is_none()
+            && self.key.is_none()
+            && self.ty.is_none()
+            && self.required.is_none()
+            && self.position.is_none()
+        {
+            return Err(parse_fail());
+        }
+        if let Some(name) = &self.name {
+            if name.trim().is_empty() {
+                return Err(Fail::field("name", "required"));
+            }
+            if name.len() > MAX_NAME_LEN {
+                return Err(Fail::field("name", "too long"));
+            }
+        }
+        if let Some(key) = &self.key {
+            validate_field_key(key).map_err(|_| Fail::field("key", "invalid key"))?;
+        }
+        if let Some(ty) = &self.ty {
+            FieldType::from_str(ty).map_err(|_| Fail::field("type", "invalid type"))?;
+        }
+        if self.position.is_some_and(|p| p < 0) {
+            return Err(Fail::field("position", "invalid position"));
         }
         Ok(())
     }
@@ -466,6 +577,81 @@ async fn get_collection(
     let collection = require_collection(&state.pool, &id).await?;
     let fields = collections::list_fields(&state.pool, &id).await?;
     Ok(Json(collection_out(collection, &fields)))
+}
+
+async fn create_field(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Wire(body): Wire<CreateField>,
+) -> Res<(StatusCode, Json<FieldOut>)> {
+    require_collection(&state.pool, &id).await?;
+    let listed = collections::list_fields(&state.pool, &id).await?;
+    let key = match body.key {
+        Some(k) => k,
+        None => {
+            let k = field_keyify(&body.name);
+            if k.is_empty() {
+                return Err(Fail::field("key", "invalid key"));
+            }
+            k
+        }
+    };
+    let field_type = match body.ty.as_deref() {
+        None => FieldType::Text,
+        Some(s) => FieldType::from_str(s).map_err(|_| Fail::field("type", "invalid type"))?,
+    };
+    let position = body.position.unwrap_or_else(|| {
+        listed
+            .last()
+            .map(|f| f.position.saturating_add(1))
+            .unwrap_or(0)
+    });
+    let field = collections::create_field(
+        &state.pool,
+        Field {
+            id: new_id(),
+            collection_id: id,
+            name: body.name,
+            key,
+            field_type,
+            required: body.required.unwrap_or(false),
+            position,
+        },
+    )
+    .await?;
+    Ok((StatusCode::CREATED, Json(field_out(&field))))
+}
+
+async fn patch_field(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Wire(body): Wire<PatchField>,
+) -> Res<Json<FieldOut>> {
+    let mut field = require_field(&state.pool, &id).await?;
+    if let Some(name) = body.name {
+        field.name = name;
+    }
+    if let Some(key) = body.key {
+        field.key = key;
+    }
+    if let Some(ty) = body.ty {
+        field.field_type =
+            FieldType::from_str(&ty).map_err(|_| Fail::field("type", "invalid type"))?;
+    }
+    if let Some(required) = body.required {
+        field.required = required;
+    }
+    if let Some(position) = body.position {
+        field.position = position;
+    }
+    let saved = collections::update_field(&state.pool, &field).await?;
+    Ok(Json(field_out(&saved)))
+}
+
+async fn delete_field(State(state): State<AppState>, Path(id): Path<String>) -> Res<StatusCode> {
+    check_id(&id)?;
+    collections::delete_field(&state.pool, &id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn list_items(
@@ -1301,5 +1487,122 @@ mod tests {
         assert_eq!(denied.status, StatusCode::UNPROCESSABLE_ENTITY);
         assert_eq!(denied.body["field"], "name");
         assert_eq!(denied.body["message"], "too many");
+    }
+
+    #[test]
+    fn field_keyify_from_name() {
+        assert_eq!(field_keyify("Published on"), "published_on");
+        assert_eq!(field_keyify("  1Title  "), "title");
+        assert_eq!(field_keyify("!!!"), "");
+    }
+
+    #[tokio::test]
+    async fn editor_field_crud_schema_rules_and_auth() {
+        let env = env().await;
+        let viewer = env.authed(Role::Viewer).await;
+        let url = format!("/api/editor/collections/{}/fields", env.collection_id);
+        let denied = viewer
+            .post(&url, json!({ "name": "Summary", "type": "text" }))
+            .await;
+        assert_eq!(denied.status, StatusCode::FORBIDDEN);
+
+        let ed = env.authed(Role::Editor).await;
+        let created = ed
+            .post(
+                &url,
+                json!({ "name": "Summary", "type": "richtext", "required": false }),
+            )
+            .await;
+        assert_eq!(created.status, StatusCode::CREATED);
+        assert_eq!(created.body["key"], "summary");
+        assert_eq!(created.body["type"], "richtext");
+        assert_eq!(created.body["required"], false);
+        let field_id = created.body["id"].as_str().unwrap().to_owned();
+
+        let renamed = ed
+            .patch(
+                &format!("/api/editor/fields/{field_id}"),
+                json!({ "name": "Excerpt" }),
+            )
+            .await;
+        assert_eq!(renamed.status, StatusCode::OK);
+        assert_eq!(renamed.body["name"], "Excerpt");
+        assert_eq!(renamed.body["key"], "summary");
+
+        let bad_type = ed
+            .post(&url, json!({ "name": "Nope", "type": "widget" }))
+            .await;
+        assert_eq!(bad_type.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(bad_type.body["field"], "type");
+
+        let clash = ed
+            .post(&url, json!({ "name": "Other", "key": "summary" }))
+            .await;
+        assert_eq!(clash.status, StatusCode::CONFLICT);
+
+        let item = ed
+            .post(
+                &format!("/api/editor/collections/{}/items", env.collection_id),
+                json!({ "slug": "hello", "data": { "title": "Hi", "summary": "x" } }),
+            )
+            .await;
+        assert_eq!(item.status, StatusCode::CREATED);
+        let item_id = item.body["id"].as_str().unwrap().to_owned();
+
+        let type_change = ed
+            .patch(
+                &format!("/api/editor/fields/{field_id}"),
+                json!({ "type": "number" }),
+            )
+            .await;
+        assert_eq!(type_change.status, StatusCode::CONFLICT);
+        assert_eq!(
+            type_change.body["message"],
+            "cannot change type or key while items exist"
+        );
+
+        let key_change = ed
+            .patch(
+                &format!("/api/editor/fields/{field_id}"),
+                json!({ "key": "excerpt" }),
+            )
+            .await;
+        assert_eq!(key_change.status, StatusCode::CONFLICT);
+
+        let required = ed
+            .patch(
+                &format!("/api/editor/fields/{field_id}"),
+                json!({ "required": true }),
+            )
+            .await;
+        assert_eq!(required.status, StatusCode::OK);
+        assert_eq!(required.body["required"], true);
+
+        let gone = ed.delete(&format!("/api/editor/fields/{field_id}")).await;
+        assert_eq!(gone.status, StatusCode::NO_CONTENT);
+        let got = ed.get(&format!("/api/editor/items/{item_id}")).await;
+        assert_eq!(got.status, StatusCode::OK);
+        assert!(got.body["data"].get("summary").is_none());
+        assert_eq!(got.body["data"]["title"], "Hi");
+
+        let user = insert_user(&env.pool, Role::Editor).await;
+        let session = session_cookie(&env.pool, &user).await;
+        let csrf = env
+            .app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(&url)
+                    .header(header::HOST, "localhost:4848")
+                    .header(header::ORIGIN, "http://localhost:4848")
+                    .header(header::COOKIE, session)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(json!({ "name": "Body" }).to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(csrf.status(), StatusCode::FORBIDDEN);
     }
 }

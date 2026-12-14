@@ -27,6 +27,10 @@ The Design tab edits the selected node: spacing, type, color, and layout (displa
 
 The Content tab is pages and collections as rows, not the visual tree. You can add a collection, add fields, and add items (draft or published). Item data is the field values. Viewers can read this tab; only owners and editors can write.
 
+A new collection starts with one required Title field (`title`, text). **New field** adds another. You can edit a field's name, key, type, required flag, and position, or remove it. Keys are `[a-z][a-z0-9_]*`, at most 64 bytes. Types are `text`, `richtext`, `number`, `date`, `image`, `ref`, and `bool`.
+
+Removing a field deletes that key from every item in the collection. Changing a field's type or key is refused while any items exist (`409`). You can still rename it or change whether it is required; turning required on is refused if any item is missing a valid value.
+
 ## Media
 
 The Media button in the top bar opens the library. Upload JPEG, PNG, GIF, WebP, or SVG. The server sniffs the bytes (it does not trust the filename or `Content-Type`), re-encodes rasters so metadata is stripped, and stores 480 / 960 / 1600 px variants when the image is large enough.

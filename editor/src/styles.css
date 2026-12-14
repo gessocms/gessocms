@@ -50,6 +50,7 @@ button, textarea, select, input { font: inherit; color: inherit; }
 .publish:disabled { color: var(--muted); cursor: not-allowed; }
 .publish[aria-pressed='true'] { border-color: var(--ink); }
 .publish[data-err='1'] { border-color: #b42318; color: #b42318; }
+.publish-err { margin: 0; color: #b42318; }
 .page-dialog { width: min(420px, 92vw); }
 .page-form { display: flex; flex-direction: column; gap: 12px; align-items: stretch; }
 .page-form .publish { align-self: flex-end; }

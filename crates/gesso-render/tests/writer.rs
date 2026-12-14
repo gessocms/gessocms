@@ -32,6 +32,15 @@ fn writes_pretty_urls_sitemap_and_robots() {
     assert!(report.files.iter().any(|f| f == "about/index.html"));
     assert!(report.files.iter().any(|f| f == "sitemap.xml"));
     assert!(report.files.iter().any(|f| f == "robots.txt"));
+    assert!(report.files.iter().any(|f| f == "404.html"));
+    let not_found = std::fs::read_to_string(dir.path().join("404.html")).unwrap();
+    assert!(not_found.contains("<h1>Page not found</h1>"));
+    assert!(not_found.contains("href=\"/\""));
+    assert!(not_found.contains("noindex"));
+    assert!(!not_found.contains("<script"));
+    assert!(!std::fs::read_to_string(dir.path().join("sitemap.xml"))
+        .unwrap()
+        .contains("404.html"));
 
     let home_html = std::fs::read_to_string(dir.path().join("index.html")).unwrap();
     assert!(home_html.contains("<h1>Home</h1>"));

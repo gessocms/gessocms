@@ -3,7 +3,7 @@ import { flushPersist, persistPatch, resetPersist, saveError } from '../api/pers
 import { isNode } from '../state';
 import type { Node, Page } from '../state/types';
 import { postCreate, postPublish } from './api';
-import { createAndSwitch, pageFormAlert, publishAfterFlush, runPublish, slugError, suggestSlug, titleError } from './flow';
+import { createAndSwitch, pageFormAlert, publishAfterFlush, runPublish, showPublishButton, slugError, suggestSlug, titleError } from './flow';
 
 const patch = [{ op: 'set' as const, id: 'h1', prop: 'text' as const, value: 'Hi' }];
 const sticky = "Your last change wasn't saved. Reload to continue.";
@@ -29,6 +29,13 @@ function json(body: unknown, status = 200): Response {
 }
 
 describe('publish button', () => {
+  it('hides republish when a live page has no unpublished edits', () => {
+    expect(showPublishButton({ publishedAt: null })).toBe(true);
+    expect(showPublishButton({ publishedAt: 1, hasUnpublishedEdits: false })).toBe(false);
+    expect(showPublishButton({ publishedAt: 1, hasUnpublishedEdits: true })).toBe(true);
+    expect(showPublishButton(null)).toBe(false);
+  });
+
   it('flushes persist before publishing and records the published time', async () => {
     const order: string[] = [];
     let at: number | null = null;

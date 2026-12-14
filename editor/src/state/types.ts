@@ -90,4 +90,6 @@ export interface Page {
   siteId?: string;
   /** Set when this draft has a published snapshot. */
   publishedAt?: number | null;
+  /** True when the live snapshot is older than this draft. */
+  hasUnpublishedEdits?: boolean;
 }

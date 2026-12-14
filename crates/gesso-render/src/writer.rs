@@ -1,7 +1,7 @@
 //! Write rendered pages, sitemap and robots.txt into a folder.
 
 use crate::error::RenderError;
-use crate::html::{render_page, RenderOptions};
+use crate::html::{render_not_found, render_page, RenderOptions};
 use crate::model::RenderSite;
 use crate::paths::{normalize_slug, rel_file, safe_join, validate_base_url, validate_slug};
 use crate::sitemap::render_sitemap;
@@ -16,7 +16,7 @@ pub struct WriteReport {
     pub files: Vec<String>,
 }
 
-/// Render every page and write `index.html` files, `sitemap.xml` and `robots.txt`.
+/// Render every page and write `index.html` files, `404.html`, `sitemap.xml` and `robots.txt`.
 ///
 /// Does not delete existing files in `out_dir` (safer if `--out` is pointed at
 /// the wrong folder). Does not emit JavaScript. Pages are rendered first so a
@@ -58,6 +58,12 @@ pub fn write_site(
         write_atomic(&dest, rendered.html.as_bytes())?;
         files.push(rel);
     }
+
+    write_atomic(
+        &root.join("404.html"),
+        render_not_found(site, opts)?.as_bytes(),
+    )?;
+    files.push("404.html".into());
 
     write_atomic(&root.join("sitemap.xml"), render_sitemap(site).as_bytes())?;
     files.push("sitemap.xml".into());

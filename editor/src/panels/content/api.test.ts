@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   appendById,
   dataValue,
+  fieldKey,
   isCollection,
   isItem,
   isSimpleField,
@@ -25,6 +26,11 @@ describe('content guards', () => {
   it('slugify lowers and hyphens', () => {
     expect(slugify('Hello World')).toBe('hello-world');
     expect(slugify('  --Hi--  ')).toBe('hi');
+  });
+
+  it('fieldKey lowers and underscores', () => {
+    expect(fieldKey('Published on')).toBe('published_on');
+    expect(fieldKey('  1Title  ')).toBe('title');
   });
 
   it('accepts a collection and item payload', () => {
@@ -85,6 +91,30 @@ describe('mock content api', () => {
     expect(copy.status).toBe('draft');
     await api.deleteItem(created.id);
     expect((await api.listItems('col_posts')).items).toEqual([expect.objectContaining({ slug: 'hello-copy' })]);
+  });
+
+  it('creates, edits and removes a field, and strips item data', async () => {
+    const api = createMockContent({
+      sites: [{ id: 'site_acme', name: 'Acme', domain: 'acme.test', created_at: 1 }],
+      pages: [],
+      collections: [collection],
+      items: [],
+    });
+    const added = await api.createField('col_posts', { name: 'Summary', type: 'richtext' });
+    expect(added.key).toBe('summary');
+    expect(added.type).toBe('richtext');
+    const renamed = await api.patchField(added.id, { name: 'Excerpt' });
+    expect(renamed.name).toBe('Excerpt');
+    expect(renamed.key).toBe('summary');
+    const item = await api.createItem('col_posts', 'hello', { title: 'Hi', summary: 'x' });
+    await expect(api.patchField(added.id, { type: 'number' })).rejects.toMatchObject({
+      status: 409,
+      message: 'cannot change type or key while items exist',
+    });
+    await api.deleteField(added.id);
+    expect((await api.listItems('col_posts')).items[0].data).toEqual({ title: 'Hi' });
+    expect((await api.listCollections('site_acme'))[0].fields.map((f) => f.key)).toEqual(['title']);
+    expect(item.slug).toBe('hello');
   });
 
   it('surfaces field errors', async () => {

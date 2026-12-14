@@ -1,5 +1,5 @@
 //! `gesso publish --out dist`: render every published page of a site to static
-//! HTML with inline, per-page CSS, plus `sitemap.xml`, `robots.txt` and the
+//! HTML with inline, per-page CSS, plus `404.html`, `sitemap.xml`, `robots.txt` and the
 //! media files the pages use.
 //!
 //! - Reads only published content (`gesso_db::published`).
@@ -163,8 +163,9 @@ pub async fn publish_site(
     let mut srcs = Vec::new();
     let mut wanted = Vec::new();
     for p in &pages {
-        render::image_srcs(&p.tree, &mut srcs);
-        render::listed_collections(&p.tree, &mut wanted);
+        let tree = render::tree_with_props(p);
+        render::image_srcs(&tree, &mut srcs);
+        render::listed_collections(&tree, &mut wanted);
     }
     // Published items of listed collections, and the media ids in their
     // image fields.

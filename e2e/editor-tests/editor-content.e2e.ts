@@ -36,3 +36,24 @@ test('new collection form closes on success and names a duplicate slug', async (
   await screen.getByRole('button', 'Create').tap();
   await expect(screen.getByRole('alert')).toContainText('A collection with this slug already exists.');
 });
+
+test('add, edit and remove a collection field', async ({ app, screen }) => {
+  await app.open('/#content');
+  await expect(screen.getByRole('button', 'Posts')).toBeVisible();
+
+  await screen.getByRole('button', 'New field').tap();
+  await screen.getByRole('textbox', 'Name').fill('Summary');
+  await screen.getByRole('textbox', 'Key').fill('summary');
+  await screen.getByRole('button', 'Add field').tap();
+  await expect(screen.getByRole('button', 'Edit Summary')).toBeVisible();
+
+  await screen.getByRole('button', 'Edit Summary').tap();
+  await screen.getByRole('textbox', 'Name').fill('Excerpt');
+  await screen.getByRole('button', 'Save field').tap();
+  await expect(screen.getByRole('button', 'Edit Excerpt')).toBeVisible();
+
+  await screen.getByRole('button', 'Remove Excerpt').tap();
+  await expect(screen.getByText('Removes this field and deletes its value from every item.')).toBeVisible();
+  await screen.getByRole('button', 'Confirm remove Excerpt').tap();
+  await expect(screen.getByRole('button', 'Edit Excerpt')).not.toBeVisible();
+});

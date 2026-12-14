@@ -7,6 +7,8 @@ use std::str::FromStr;
 
 /// Hard cap so a site cannot grow an unbounded collection list.
 pub const MAX_PER_SITE: i64 = 100;
+/// Hard cap so a collection cannot grow an unbounded field list.
+pub const MAX_PER_COLLECTION: i64 = 64;
 
 struct CollectionRow {
     id: String,
@@ -191,12 +193,19 @@ pub async fn delete_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbEr
 }
 
 pub async fn create_field(pool: &SqlitePool, field: Field) -> Result<Field, DbError> {
-    let mut conn = pool.acquire().await?;
-    create_field_in(&mut conn, field).await
+    field.validate()?;
+    let mut tx = begin_immediate(pool).await?;
+    let out = create_field_in(&mut tx, field).await?;
+    tx.commit().await?;
+    Ok(out)
 }
 
 pub async fn create_field_in(conn: &mut SqliteConnection, field: Field) -> Result<Field, DbError> {
     field.validate()?;
+    let n = list_fields_on(conn, &field.collection_id).await?.len() as i64;
+    if n >= MAX_PER_COLLECTION {
+        return Err(DbError::Validation(ValidationError::TooLong("fields")));
+    }
     insert_field(conn, &field).await?;
     Ok(field)
 }
@@ -586,6 +595,29 @@ mod tests {
         assert!(matches!(
             create_with_title(&pool, extra, title).await,
             Err(DbError::Validation(ValidationError::TooLong("collections")))
+        ));
+    }
+
+    #[tokio::test]
+    async fn create_field_refuses_past_collection_cap() {
+        let pool = test_pool().await;
+        let site = seed_site(&pool).await;
+        let collection = create(&pool, sample_collection(site.id)).await.unwrap();
+        for i in 0..MAX_PER_COLLECTION {
+            create_field(
+                &pool,
+                sample_field(collection.id.clone(), &format!("f{i}"), i),
+            )
+            .await
+            .unwrap();
+        }
+        assert!(matches!(
+            create_field(
+                &pool,
+                sample_field(collection.id, "overflow", MAX_PER_COLLECTION)
+            )
+            .await,
+            Err(DbError::Validation(ValidationError::TooLong("fields")))
         ));
     }
 }

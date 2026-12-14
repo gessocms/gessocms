@@ -1,6 +1,9 @@
 import {
+  checkFieldKey,
   checkSlug,
   fieldError,
+  fieldKey,
+  isFieldType,
   slugify,
   validateData,
   type Collection,
@@ -12,6 +15,7 @@ import {
 
 const PAGE = 50;
 const MAX_COLLECTIONS = 100;
+const MAX_FIELDS = 64;
 
 function mockId(prefix: string, n: { n: number }): string {
   n.n += 1;
@@ -73,6 +77,72 @@ export function createMockContent(seed?: {
       };
       collections.push(collection);
       return { ...collection, fields: collection.fields.map((f) => ({ ...f })) };
+    },
+    async createField(collectionId, body) {
+      const collection = collections.find((c) => c.id === collectionId);
+      if (!collection) throw fieldError(404, 'not found', null);
+      if (collection.fields.length >= MAX_FIELDS) throw fieldError(422, 'too many', 'name');
+      if (!body.name.trim()) throw fieldError(422, 'required', 'name');
+      const key = body.key ?? fieldKey(body.name);
+      checkFieldKey(key);
+      if (collection.fields.some((f) => f.key === key)) throw fieldError(409, 'conflict', 'key');
+      const type = body.type ?? 'text';
+      if (!isFieldType(type)) throw fieldError(422, 'invalid type', 'type');
+      if (body.position !== undefined && body.position < 0) throw fieldError(422, 'invalid position', 'position');
+      const last = collection.fields[collection.fields.length - 1];
+      const field = {
+        id: mockId('fld', seq),
+        name: body.name,
+        key,
+        type,
+        required: body.required ?? false,
+        position: body.position ?? (last ? last.position + 1 : 0),
+      };
+      collection.fields.push(field);
+      return { ...field };
+    },
+    async patchField(id, body) {
+      const collection = collections.find((c) => c.fields.some((f) => f.id === id));
+      const field = collection?.fields.find((f) => f.id === id);
+      if (!collection || !field) throw fieldError(404, 'not found', null);
+      const hasItems = items.some((i) => i.collection_id === collection.id);
+      if (hasItems && ((body.type && body.type !== field.type) || (body.key && body.key !== field.key))) {
+        throw fieldError(409, 'cannot change type or key while items exist', null);
+      }
+      if (body.name !== undefined) {
+        if (!body.name.trim()) throw fieldError(422, 'required', 'name');
+        field.name = body.name;
+      }
+      if (body.key !== undefined) {
+        checkFieldKey(body.key);
+        if (collection.fields.some((f) => f.key === body.key && f.id !== id)) throw fieldError(409, 'conflict', 'key');
+        field.key = body.key;
+      }
+      if (body.type !== undefined) {
+        if (!isFieldType(body.type)) throw fieldError(422, 'invalid type', 'type');
+        field.type = body.type;
+      }
+      if (body.required !== undefined) field.required = body.required;
+      if (body.position !== undefined) {
+        if (body.position < 0) throw fieldError(422, 'invalid position', 'position');
+        field.position = body.position;
+      }
+      if (body.required && hasItems) {
+        for (const item of items) {
+          if (item.collection_id === collection.id) validateData(collection.fields, item.data);
+        }
+      }
+      return { ...field };
+    },
+    async deleteField(id) {
+      const collection = collections.find((c) => c.fields.some((f) => f.id === id));
+      const i = collection?.fields.findIndex((f) => f.id === id) ?? -1;
+      if (!collection || i < 0) throw fieldError(404, 'not found', null);
+      const key = collection.fields[i].key;
+      collection.fields.splice(i, 1);
+      for (const item of items) {
+        if (item.collection_id === collection.id) delete item.data[key];
+      }
     },
     async listItems(collectionId, after, limit) {
       const listed = items

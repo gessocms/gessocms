@@ -2,6 +2,7 @@
 
 use super::css::{self, RuleIndex};
 use super::report::{Warning, Warnings};
+use gesso_core::changes::looks_like_href;
 use gesso_core::content::{new_id, Node, MAX_TREE_DEPTH, MAX_TREE_NODES};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
@@ -62,9 +63,17 @@ pub fn map_page(
     html: &str,
     sheets: &RuleIndex,
     media: &BTreeMap<String, String>,
+    pages: &BTreeMap<String, String>,
     warnings: &mut Warnings,
 ) -> MappedPage {
-    map_parsed(html_path, &parse_document(html), sheets, media, warnings)
+    map_parsed(
+        html_path,
+        &parse_document(html),
+        sheets,
+        media,
+        pages,
+        warnings,
+    )
 }
 
 pub fn map_parsed(
@@ -72,16 +81,24 @@ pub fn map_parsed(
     root: &Element,
     sheets: &RuleIndex,
     media: &BTreeMap<String, String>,
+    pages: &BTreeMap<String, String>,
     warnings: &mut Warnings,
 ) -> MappedPage {
     let title = find_title(root).unwrap_or_else(|| title_from_path(html_path));
     let body = find_tag(root, "body").unwrap_or(root);
     let mut extras = BTreeMap::new();
     let mut mapped = Vec::new();
+    let mut ctx = MapCtx {
+        html_path,
+        sheets,
+        media,
+        pages,
+        warnings,
+        extras: &mut extras,
+    };
     for child in &body.children {
         if let Child::Element(el) = child {
-            if let Some(node) = map_element(el, html_path, sheets, media, warnings, &mut extras, 0)
-            {
+            if let Some(node) = map_element(el, &mut ctx, 0) {
                 mapped.push(node);
             }
         }
@@ -165,22 +182,24 @@ fn walk_style_tags(el: &Element, out: &mut Vec<String>) {
     }
 }
 
-fn map_element(
-    el: &Element,
-    html_path: &str,
-    sheets: &RuleIndex,
-    media: &BTreeMap<String, String>,
-    warnings: &mut Warnings,
-    extras: &mut BTreeMap<String, Map<String, Value>>,
-    depth: usize,
-) -> Option<Node> {
+struct MapCtx<'a> {
+    html_path: &'a str,
+    sheets: &'a RuleIndex,
+    media: &'a BTreeMap<String, String>,
+    pages: &'a BTreeMap<String, String>,
+    warnings: &'a mut Warnings,
+    extras: &'a mut BTreeMap<String, Map<String, Value>>,
+}
+
+fn map_element(el: &Element, ctx: &mut MapCtx<'_>, depth: usize) -> Option<Node> {
     if depth > MAX_TREE_DEPTH {
-        warnings.push(Warning::element(html_path, "tree too deep"));
+        ctx.warnings
+            .push(Warning::element(ctx.html_path, "tree too deep"));
         return None;
     }
     let tag = el.tag.as_str();
     if SKIP.contains(&tag) {
-        warnings.push(Warning::element(html_path, tag));
+        ctx.warnings.push(Warning::element(ctx.html_path, tag));
         return None;
     }
     if tag == "head" || tag == "title" || tag == "html" {
@@ -191,18 +210,25 @@ fn map_element(
     let inline = el
         .attrs
         .get("style")
-        .map(|s| css::parse_decls(s, html_path, warnings))
+        .map(|s| css::parse_decls(s, ctx.html_path, ctx.warnings))
         .unwrap_or_default();
-    let style_map = css::computed(tag, &class, &id_attr, &inline, sheets);
+    let style_map = css::computed(tag, &class, &id_attr, &inline, ctx.sheets);
     let style = style_to_json(&style_map);
 
     if tag == "img" {
-        return map_image(el, html_path, style, media, warnings, extras);
+        return map_image(
+            el,
+            ctx.html_path,
+            style,
+            ctx.media,
+            ctx.warnings,
+            ctx.extras,
+        );
     }
 
     let kind = kind_for(el);
     if kind.is_none() && !is_wrapper(tag) {
-        warnings.push(Warning::element(html_path, tag));
+        ctx.warnings.push(Warning::element(ctx.html_path, tag));
     }
     let kind = kind.unwrap_or_else(|| {
         if has_block_children(el) {
@@ -226,17 +252,10 @@ fn map_element(
                         append_text(&mut text_buf, &text_of(child_el));
                     }
                     if !["br", "span", "strong", "em", "b", "i"].contains(&child_el.tag.as_str()) {
-                        warnings.push(Warning::element(html_path, &child_el.tag));
+                        ctx.warnings
+                            .push(Warning::element(ctx.html_path, &child_el.tag));
                     }
-                } else if let Some(n) = map_element(
-                    child_el,
-                    html_path,
-                    sheets,
-                    media,
-                    warnings,
-                    extras,
-                    depth + 1,
-                ) {
+                } else if let Some(n) = map_element(child_el, ctx, depth + 1) {
                     flush_text(&mut text_buf, &mut children);
                     children.push(n);
                 }
@@ -259,18 +278,15 @@ fn map_element(
             Some(visible)
         }
         "button" | "link" => {
-            if let Some(href) = el.attrs.get("href") {
-                if let Some(safe) = safe_href(href) {
-                    extra.insert("href".into(), json!(safe));
-                } else if is_remote(href) {
-                    warnings.push(Warning::remote(html_path, format!("{href} (not fetched)")));
-                    extra.insert("href".into(), json!("#"));
-                } else {
-                    extra.insert("href".into(), json!("#"));
-                }
-            } else {
-                extra.insert("href".into(), json!("#"));
-            }
+            extra.insert(
+                "href".into(),
+                json!(imported_href(
+                    ctx.html_path,
+                    el.attrs.get("href"),
+                    ctx.pages,
+                    ctx.warnings
+                )),
+            );
             Some(if visible.is_empty() {
                 "Link".into()
             } else {
@@ -287,7 +303,7 @@ fn map_element(
     };
 
     if !extra.is_empty() {
-        extras.insert(id.clone(), extra);
+        ctx.extras.insert(id.clone(), extra);
     }
     Some(Node {
         id,
@@ -554,27 +570,99 @@ pub fn safe_remote_img(raw: &str) -> Option<String> {
 
 pub fn safe_href(raw: &str) -> Option<String> {
     let t = raw.trim();
-    if t.is_empty() {
+    if t.is_empty() || dangerous_href(t) || !looks_like_href(t) {
         return None;
     }
-    let lower = t.to_ascii_lowercase();
-    if lower.starts_with("javascript:")
+    Some(t.into())
+}
+
+fn dangerous_href(raw: &str) -> bool {
+    let lower = raw.trim().to_ascii_lowercase();
+    lower.starts_with("javascript:")
         || lower.starts_with("data:")
         || lower.starts_with("file:")
         || lower.starts_with("vbscript:")
-    {
+}
+
+/// Map an imported `href` onto a GessoCMS page slug, or a still-safe URL.
+/// Relative links that do not match a page in the zip become `#` and a warning.
+fn imported_href(
+    html_path: &str,
+    raw: Option<&String>,
+    pages: &BTreeMap<String, String>,
+    warnings: &mut Warnings,
+) -> String {
+    let Some(raw) = raw.map(|s| s.trim()).filter(|s| !s.is_empty()) else {
+        return "#".into();
+    };
+    if dangerous_href(raw) {
+        warnings.push(Warning::link(html_path, raw));
+        return "#".into();
+    }
+    if let Some(mapped) = map_imported_page_href(html_path, raw, pages) {
+        return mapped;
+    }
+    if let Some(safe) = safe_href(raw) {
+        return safe;
+    }
+    if is_remote(raw) {
+        warnings.push(Warning::remote(html_path, format!("{raw} (not fetched)")));
+    } else {
+        warnings.push(Warning::link(html_path, raw));
+    }
+    "#".into()
+}
+
+fn map_imported_page_href(
+    html_path: &str,
+    href: &str,
+    pages: &BTreeMap<String, String>,
+) -> Option<String> {
+    let (path, suffix) = split_href_suffix(href);
+    if path.is_empty() {
         return None;
     }
-    if t.starts_with('/') && !t.starts_with("//") {
-        return Some(t.into());
+    let local = resolve_local(html_path, path)?;
+    let slug = lookup_imported_slug(&local, pages)?;
+    Some(format!("{}{suffix}", slug_href(slug)))
+}
+
+fn split_href_suffix(href: &str) -> (&str, &str) {
+    match href.find(['?', '#']) {
+        Some(i) => (&href[..i], &href[i..]),
+        None => (href, ""),
     }
-    if t.starts_with('#') || lower.starts_with("mailto:") || lower.starts_with("tel:") {
-        return Some(t.into());
+}
+
+fn lookup_imported_slug<'a>(local: &str, pages: &'a BTreeMap<String, String>) -> Option<&'a str> {
+    if let Some(slug) = pages.get(local) {
+        return Some(slug.as_str());
     }
-    if lower.starts_with("https://") || lower.starts_with("http://") {
-        return Some(t.into());
+    if local.ends_with(".html") || local.ends_with(".htm") {
+        return None;
     }
-    None
+    let html = format!("{local}.html");
+    if let Some(slug) = pages.get(&html) {
+        return Some(slug.as_str());
+    }
+    let htm = format!("{local}.htm");
+    if let Some(slug) = pages.get(&htm) {
+        return Some(slug.as_str());
+    }
+    let index = if local.ends_with('/') {
+        format!("{local}index.html")
+    } else {
+        format!("{local}/index.html")
+    };
+    pages.get(&index).map(String::as_str)
+}
+
+fn slug_href(slug: &str) -> String {
+    if slug.is_empty() {
+        "/".into()
+    } else {
+        format!("/{slug}/")
+    }
 }
 
 fn parse_fragment(
@@ -848,6 +936,7 @@ mod tests {
             html,
             &RuleIndex::default(),
             &BTreeMap::new(),
+            &BTreeMap::new(),
             &mut w,
         );
         assert_eq!(page.title, "Home");
@@ -913,6 +1002,13 @@ mod tests {
     }
 
     #[test]
+    fn safe_href_rejects_backslash_protocol_relative() {
+        assert_eq!(safe_href("/about/").as_deref(), Some("/about/"));
+        assert!(safe_href("/\\evil.example/").is_none());
+        assert!(safe_href("/\\evil.example/x").is_none());
+    }
+
+    #[test]
     fn resolve_local_joins_relative_paths() {
         assert_eq!(
             resolve_local("about/index.html", "../images/a.png").as_deref(),
@@ -938,6 +1034,7 @@ mod tests {
             html,
             &RuleIndex::default(),
             &BTreeMap::new(),
+            &BTreeMap::new(),
             &mut w,
         );
         let img = find_node(&page.tree, "image").expect("image node");
@@ -962,11 +1059,58 @@ mod tests {
             html,
             &RuleIndex::default(),
             &BTreeMap::new(),
+            &BTreeMap::new(),
             &mut w,
         );
         assert!(find_node(&page.tree, "image").is_none());
         assert!(w
             .iter()
             .any(|x| x.detail.contains("skipped") || x.detail == "missing src"));
+    }
+
+    #[test]
+    fn relative_links_to_imported_pages_become_slugs() {
+        let html = r#"<html><body>
+            <a href="contact.html">Contact us</a>
+            <a href="contact.html#team">Team</a>
+            <a href="missing.html">Gone</a>
+            <a href="javascript:alert(1)">XSS</a>
+            </body></html>"#;
+        let mut pages = BTreeMap::new();
+        pages.insert("services.html".into(), "services".into());
+        pages.insert("contact.html".into(), "contact".into());
+        let mut w = Warnings::default();
+        let page = map_page(
+            "services.html",
+            html,
+            &RuleIndex::default(),
+            &BTreeMap::new(),
+            &pages,
+            &mut w,
+        );
+        let mut hrefs = Vec::new();
+        fn collect(n: &Node, extras: &BTreeMap<String, Map<String, Value>>, out: &mut Vec<String>) {
+            if n.kind == "link" {
+                if let Some(h) = extras
+                    .get(&n.id)
+                    .and_then(|p| p.get("href"))
+                    .and_then(Value::as_str)
+                {
+                    out.push(h.to_owned());
+                }
+            }
+            for c in &n.children {
+                collect(c, extras, out);
+            }
+        }
+        collect(&page.tree, &page.extras, &mut hrefs);
+        assert_eq!(hrefs, ["/contact/", "/contact/#team", "#", "#"]);
+        use crate::import::report::WarningKind;
+        assert!(w
+            .iter()
+            .any(|x| x.kind == WarningKind::Link && x.detail == "missing.html"));
+        assert!(w
+            .iter()
+            .any(|x| x.kind == WarningKind::Link && x.detail.contains("javascript:")));
     }
 }

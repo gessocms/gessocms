@@ -89,6 +89,15 @@ export function suggestSlug(title: string): string {
   return slug;
 }
 
+/** First publish, or republish only when the draft is ahead of the live snapshot. */
+export function showPublishButton(page: {
+  publishedAt?: number | null;
+  hasUnpublishedEdits?: boolean;
+} | null): boolean {
+  if (!page) return false;
+  return page.publishedAt == null || !!page.hasUnpublishedEdits;
+}
+
 export type PublishAction = 'publish' | 'unpublish';
 
 export interface PublishDeps {

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { GessoHost } from '../state';
 import { csrfFromCookie } from '../api/csrf';
-import { createAndSwitch, pageFormAlert, runPublish, slugError, suggestSlug, titleError, type PublishAction } from './flow';
+import { createAndSwitch, pageFormAlert, runPublish, showPublishButton, slugError, suggestSlug, titleError, type PublishAction } from './flow';
 
 function host(): GessoHost {
   const h = globalThis.__gesso;
@@ -17,6 +17,7 @@ export function PageActions() {
   const page = h.useDoc((s) => s.page);
   const writer = h.role === 'owner' || h.role === 'editor';
   const published = page?.publishedAt != null;
+  const canPublish = showPublishButton(page);
   const [note, setNote] = useState('');
   const [open, setOpen] = useState(false);
   const busy = note === 'publish' || note === 'unpublish';
@@ -36,23 +37,25 @@ export function PageActions() {
       <button type="button" class="text-btn" aria-label="New page" disabled={!writer} onClick={() => setOpen(true)}>
         New
       </button>
-      <button
-        type="button"
-        class="publish"
-        disabled={!writer || !page || busy}
-        aria-pressed={published}
-        aria-busy={publishing}
-        data-err={err ? '1' : undefined}
-        title={err || (published ? 'Publish changes' : 'Publish')}
-        onClick={() => publish('publish')}
-      >
-        {publishing ? 'Publishing…' : published ? 'Publish changes' : 'Publish'}
-        {err && (
-          <span class="sr-only" role="alert">
-            {err}
-          </span>
-        )}
-      </button>
+      {canPublish && (
+        <button
+          type="button"
+          class="publish"
+          disabled={!writer || busy}
+          aria-pressed={published}
+          aria-busy={publishing}
+          data-err={err ? '1' : undefined}
+          title={err || (published ? 'Publish changes' : 'Publish')}
+          onClick={() => publish('publish')}
+        >
+          {publishing ? 'Publishing…' : published ? 'Publish changes' : 'Publish'}
+        </button>
+      )}
+      {err && (
+        <p class="publish-err" role="alert">
+          {err}
+        </p>
+      )}
       {published && (
         <button
           type="button"

@@ -59,7 +59,7 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 Planned modules, each in its own file or folder:
 - `http`: router assembly, shared middleware (CSP, CSRF, rate limits), error type.
 - `auth`: passkeys (WebAuthn), sessions, lockout, role checks.
-- `content`: REST endpoints for pages, collections and items.
+- `content`: REST endpoints for pages, collections, fields and items.
 - `graphql`: schema generated from collections.
 - `media`: uploads, validation, resizing, serving.
 - `templates`: starter page trees from `templates/*.json`.
