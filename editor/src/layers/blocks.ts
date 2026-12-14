@@ -43,6 +43,17 @@ export function isBlockKind(v: string): v is BlockKind {
   return BLOCK_KINDS.some((k) => k.kind === v);
 }
 
+const MAX_TEXT_BYTES = 32 * 1024;
+
+/** Truncate to the server string cap without splitting a UTF-8 character. */
+export function clipUtf8(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  if (bytes.length <= MAX_TEXT_BYTES) return text;
+  let n = MAX_TEXT_BYTES;
+  while (n > 0 && (bytes[n] & 0xc0) === 0x80) n -= 1;
+  return new TextDecoder().decode(bytes.subarray(0, n));
+}
+
 /** Insert as the next sibling, or inside a selected container, or at the end of the page. */
 export function insertOp(root: Node, selection: NodeId | null, node: Node): Op | null {
   if (!selection || selection === root.id) {

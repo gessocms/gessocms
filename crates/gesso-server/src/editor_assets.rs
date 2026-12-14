@@ -188,6 +188,7 @@ const STABLE_ENTRIES: &[&str] = &[
     "assets/ai.js",
     "assets/content.js",
     "assets/design.js",
+    "assets/edit.js",
     "assets/frame.js",
     "assets/media.js",
     "assets/pages.js",
@@ -219,6 +220,7 @@ mod tests {
         // Stable names => must revalidate, or an upgrade would be shadowed.
         assert_eq!(cache_control("assets/ai.js"), "no-cache");
         assert_eq!(cache_control("assets/design.js"), "no-cache");
+        assert_eq!(cache_control("assets/edit.js"), "no-cache");
         assert_eq!(cache_control("assets/frame.js"), "no-cache");
         assert_eq!(cache_control("assets/media.js"), "no-cache");
         assert_eq!(cache_control("assets/pages.js"), "no-cache");

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fixturePage } from '../api/fixtures';
 import { applyPatch, createStore, findNode } from '../state';
-import { insertOp, makeBlock, newNodeId, removeOp } from './blocks';
+import { clipUtf8, insertOp, makeBlock, newNodeId, removeOp } from './blocks';
 
 const fresh = () => structuredClone(fixturePage.root);
 
@@ -10,6 +10,19 @@ describe('newNodeId', () => {
     const id = newNodeId();
     expect(id).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/);
     expect(newNodeId()).not.toBe(id);
+  });
+});
+
+describe('clipUtf8', () => {
+  it('keeps text within 32 KiB of UTF-8 and does not split a character', () => {
+    expect(clipUtf8('ok')).toBe('ok');
+    const exact = 'é'.repeat(16 * 1024);
+    expect(new TextEncoder().encode(exact).length).toBe(32 * 1024);
+    expect(clipUtf8(exact)).toBe(exact);
+    const over = exact + 'é';
+    const clipped = clipUtf8(over);
+    expect(clipped).toBe(exact);
+    expect(new TextEncoder().encode(clipped).length).toBe(32 * 1024);
   });
 });
 

@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import type { GessoHost } from '../state';
-import { BLOCK_KINDS, insertOp, isBlockKind, makeBlock, removeOp } from './blocks';
+import { BLOCK_KINDS, clipUtf8, insertOp, isBlockKind, makeBlock, removeOp } from './blocks';
 
 function host(): GessoHost {
   const h = globalThis.__gesso;
@@ -14,7 +14,7 @@ export function applyTextEdit(id: string, text: string): void {
   if (!page) return;
   const node = h.findNode(page.root, id);
   if (!node) return;
-  const value = text.slice(0, 32 * 1024);
+  const value = clipUtf8(text);
   if (node.kind === 'heading' || node.kind === 'text' || node.kind === 'link') {
     if (node.props.text === value) return;
     h.store.apply([{ op: 'set', id, prop: 'text', value }]);
