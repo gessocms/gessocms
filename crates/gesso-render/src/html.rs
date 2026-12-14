@@ -3,7 +3,9 @@
 use crate::css::CssIntern;
 use crate::error::RenderError;
 use crate::escape::{escape_attr_into, escape_text_into};
-use crate::model::{FieldValue, ImageAsset, RenderNode, RenderNodeKind, RenderPage, RenderSite};
+use crate::model::{
+    FieldValue, ImageAsset, RenderNode, RenderNodeKind, RenderPage, RenderSite, Seo,
+};
 use crate::paths::{url_path, validate_base_url};
 use crate::sanitize::{sanitize_rich_text, sanitize_url, UrlKind};
 use std::fmt::Write as _;
@@ -64,6 +66,31 @@ pub fn render_page(
     let mut html = String::with_capacity(estimate(page, &css));
     write_document(&mut html, site, page, opts, &intern, &css)?;
     Ok(RenderedPage { html, css })
+}
+
+/// Site-wide 404 page: no JavaScript, escaped text, noindex.
+pub fn render_not_found(site: &RenderSite, opts: &RenderOptions) -> Result<String, RenderError> {
+    let tree = RenderNode::new("root", RenderNodeKind::Section).with_children(vec![
+        RenderNode::new("h", RenderNodeKind::Heading)
+            .with_text("Page not found")
+            .with_level(1),
+        RenderNode::new("p", RenderNodeKind::Text).with_text("That page is not on this site."),
+        RenderNode::new("home", RenderNodeKind::Link)
+            .with_text("Home")
+            .with_href("/"),
+    ]);
+    let page = RenderPage {
+        id: "404".into(),
+        slug: String::new(),
+        title: "Page not found".into(),
+        updated_at: None,
+        seo: Seo {
+            noindex: true,
+            ..Seo::default()
+        },
+        tree,
+    };
+    Ok(render_page(site, &page, opts)?.html)
 }
 
 fn intern_tree(node: &RenderNode, intern: &mut CssIntern, level: usize) -> Result<(), RenderError> {

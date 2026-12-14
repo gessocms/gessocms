@@ -641,6 +641,70 @@ async fn import_records_client_ip_in_audit() {
     assert_eq!(ip.as_deref(), Some("203.0.113.9"));
 }
 
+#[tokio::test]
+async fn relative_links_between_imported_pages_map_to_slugs() {
+    let env = env().await;
+    let zip = pack(&[
+        (
+            "services.html",
+            br#"<!DOCTYPE html><html><head><title>Services</title></head>
+<body>
+  <a href="contact.html">Contact us</a>
+  <a href="missing.html">Broken</a>
+</body></html>"#,
+        ),
+        (
+            "contact.html",
+            br#"<!DOCTYPE html><html><head><title>Contact</title></head>
+<body>
+  <a href="services.html">Back</a>
+</body></html>"#,
+        ),
+    ]);
+    let res = send(&env.app, import_req(Some(&env.owner), &zip, None)).await;
+    assert_eq!(res.status, StatusCode::OK, "{:?}", res.body);
+    let warnings = res.body["warnings"].as_array().unwrap();
+    assert!(
+        warnings
+            .iter()
+            .any(|w| w["kind"] == "link" && w["detail"] == "missing.html"),
+        "{warnings:?}"
+    );
+    let mut hrefs = Vec::new();
+    for page in res.body["pages"].as_array().unwrap() {
+        let id = page["id"].as_str().unwrap();
+        let got = send(
+            &env.app,
+            Request::get(format!("/api/editor/pages/{id}"))
+                .header(header::COOKIE, env.owner.as_str())
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(got.status, StatusCode::OK, "{:?}", got.body);
+        if let Some(link) = find_kind(&got.body["root"], "link") {
+            hrefs.push((
+                page["slug"].as_str().unwrap().to_owned(),
+                link["props"]["href"].as_str().unwrap_or("").to_owned(),
+                link["props"]["text"].as_str().unwrap_or("").to_owned(),
+            ));
+        }
+    }
+    hrefs.sort();
+    assert!(
+        hrefs.iter().any(|(slug, href, text)| {
+            slug == "services" && href == "/contact/" && text == "Contact us"
+        }),
+        "{hrefs:?}"
+    );
+    assert!(
+        hrefs
+            .iter()
+            .any(|(slug, href, text)| slug == "contact" && href == "/services/" && text == "Back"),
+        "{hrefs:?}"
+    );
+}
+
 #[test]
 fn sample_report_json_shape() {
     let v = json!({

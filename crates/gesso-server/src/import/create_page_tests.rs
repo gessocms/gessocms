@@ -157,6 +157,7 @@ async fn fresh_database_creates_a_default_site_and_page() {
     )
     .await;
     assert_eq!(again.body["publishedAt"], published.body["publishedAt"]);
+    assert_eq!(again.body["hasUnpublishedEdits"], false);
 }
 
 #[tokio::test]

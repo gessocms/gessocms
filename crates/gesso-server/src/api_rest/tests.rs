@@ -172,6 +172,95 @@ async fn pages_serve_the_published_snapshot() {
     assert!(!rest.text.contains(SECRET));
 }
 
+fn find_kind<'a>(node: &'a Value, kind: &str) -> Option<&'a Value> {
+    if node["kind"] == kind {
+        return Some(node);
+    }
+    for c in node["children"].as_array()? {
+        if let Some(found) = find_kind(c, kind) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+#[tokio::test]
+async fn public_api_keeps_image_link_button_heading_props() {
+    use gesso_db::published;
+    use serde_json::json;
+
+    let pool = crate::http::test_pool().await;
+    let site = fixture::site(&pool, "acme.test").await;
+    let tree = json!({
+        "id": "root", "kind": "section", "children": [
+            { "id": "pic", "kind": "image", "text": "/media/logo.png" },
+            { "id": "lnk", "kind": "link", "text": "About link" },
+            { "id": "btn", "kind": "button", "text": "Go" },
+            { "id": "h", "kind": "heading", "text": "Deep" }
+        ]
+    });
+    let seo = json!({
+        "import": { "nodes": {
+            "pic": { "src": "/media/logo.png", "alt": "AI logo" },
+            "lnk": { "href": "/about/" },
+            "btn": { "href": "/about/" },
+            "h": { "level": 2 }
+        }}
+    });
+    let id = fixture::page(&pool, &site, "ai-media", "AI Media", tree).await;
+    sqlx::query("UPDATE pages SET seo_json = ? WHERE id = ?")
+        .bind(seo.to_string())
+        .bind(&id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    published::publish_page(&pool, &id).await.unwrap();
+    let app = crate::http::app(&test_config(), pool);
+
+    let r = get(&app, "/api/v1/pages/ai-media").await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    let tree = &r.body["data"]["tree"];
+    assert_eq!(
+        find_kind(tree, "image").unwrap()["props"]["src"],
+        "/media/logo.png"
+    );
+    assert_eq!(find_kind(tree, "image").unwrap()["props"]["alt"], "AI logo");
+    assert_eq!(find_kind(tree, "link").unwrap()["props"]["href"], "/about/");
+    assert_eq!(
+        find_kind(tree, "button").unwrap()["props"]["href"],
+        "/about/"
+    );
+    assert_eq!(find_kind(tree, "heading").unwrap()["props"]["level"], 2);
+    assert_eq!(find_kind(tree, "heading").unwrap()["text"], "Deep");
+
+    let gql = send(
+        &app,
+        Request::post("/graphql")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::HOST, "localhost:4848")
+            .body(Body::from(
+                json!({ "query": r#"{ page(slug: "ai-media") { tree } }"# }).to_string(),
+            ))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(gql.status, StatusCode::OK, "{}", gql.text);
+    let gql_tree = &gql.body["data"]["page"]["tree"];
+    assert_eq!(
+        find_kind(gql_tree, "image").unwrap()["props"]["alt"],
+        "AI logo"
+    );
+    assert_eq!(
+        find_kind(gql_tree, "link").unwrap()["props"]["href"],
+        "/about/"
+    );
+    assert_eq!(
+        find_kind(gql_tree, "button").unwrap()["props"]["href"],
+        "/about/"
+    );
+    assert_eq!(find_kind(gql_tree, "heading").unwrap()["props"]["level"], 2);
+}
+
 #[tokio::test]
 async fn read_only_with_cors_and_cache_headers() {
     let (app, _, _) = env().await;

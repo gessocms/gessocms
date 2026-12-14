@@ -856,6 +856,44 @@ pub fn extras_from_seo(seo: &Map<String, Value>) -> NodeExtras {
     out
 }
 
+/// Copy `seo.import.nodes` extras onto each matching node's `props` in a JSON tree.
+///
+/// Stored pages keep `href`/`src`/`alt`/`level` in seo (the content tree has no
+/// props field). Publish, the public API and the renderer read the JSON tree, so
+/// those extras have to be on the nodes.
+pub fn merge_extras_into_tree(tree: &Value, seo: &Map<String, Value>) -> Value {
+    let extras = extras_from_seo(seo);
+    if extras.is_empty() {
+        return tree.clone();
+    }
+    let mut tree = tree.clone();
+    merge_extras_walk(&mut tree, &extras);
+    tree
+}
+
+fn merge_extras_walk(node: &mut Value, extras: &NodeExtras) {
+    let Some(obj) = node.as_object_mut() else {
+        return;
+    };
+    if let Some(id) = obj.get("id").and_then(Value::as_str) {
+        if let Some(extra) = extras.get(id) {
+            let props = obj
+                .entry("props")
+                .or_insert_with(|| Value::Object(Map::new()));
+            if let Some(map) = props.as_object_mut() {
+                for (k, v) in extra {
+                    map.entry(k.clone()).or_insert_with(|| v.clone());
+                }
+            }
+        }
+    }
+    if let Some(Value::Array(children)) = obj.get_mut("children") {
+        for child in children {
+            merge_extras_walk(child, extras);
+        }
+    }
+}
+
 /// Write extras back into `seo.import.nodes`, leaving other seo keys alone.
 pub fn extras_into_seo(seo: &mut Map<String, Value>, extras: &NodeExtras) {
     if extras.is_empty() {
@@ -1574,6 +1612,20 @@ mod tests {
         let (back, back_seo, _) = apply_to_page(&after, &next_seo, &inverse).unwrap();
         assert_eq!(back, tree);
         assert!(extras_from_seo(&back_seo).is_empty());
+
+        let stored = serde_json::to_value(&after).unwrap();
+        let merged = merge_extras_into_tree(&stored, &next_seo);
+        let kids = merged["children"].as_array().unwrap();
+        assert_eq!(kids[0]["props"]["level"], json!(2));
+        assert_eq!(kids[1]["props"]["href"], json!("https://example.com"));
+        assert_eq!(kids[2]["props"]["src"], json!("/media/photo.jpg"));
+        assert_eq!(kids[2]["props"]["alt"], json!("A photo"));
+        // Existing props on the stored tree are not overwritten.
+        let mut with_props = stored.clone();
+        with_props["children"][0]["props"] = json!({ "level": 1, "text": "Hello" });
+        let keep = merge_extras_into_tree(&with_props, &next_seo);
+        assert_eq!(keep["children"][0]["props"]["level"], json!(1));
+        assert_eq!(keep["children"][0]["props"]["text"], json!("Hello"));
     }
 
     #[test]

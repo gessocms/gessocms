@@ -87,6 +87,9 @@ pub struct EditorPage {
     /// Unix milliseconds, or `null` while the page is a draft.
     #[serde(rename = "publishedAt")]
     pub published_at: Option<i64>,
+    /// True when a live snapshot exists and the draft is newer.
+    #[serde(rename = "hasUnpublishedEdits")]
+    pub has_unpublished_edits: bool,
 }
 
 #[derive(Serialize)]
@@ -149,6 +152,7 @@ pub async fn get_page(
         .ok_or_else(ApiError::not_found)?;
     let mut editor = to_editor(&page);
     editor.published_at = gesso_db::published::page_published_at(&state.pool, &id).await?;
+    editor.has_unpublished_edits = editor.published_at.is_some_and(|at| page.updated_at > at);
     Ok(Json(editor))
 }
 
@@ -167,6 +171,7 @@ pub fn to_editor(page: &Page) -> EditorPage {
             children: vec![child],
         },
         published_at: None,
+        has_unpublished_edits: false,
     }
 }
 

@@ -42,7 +42,7 @@ mod sitemap;
 mod writer;
 
 pub use error::RenderError;
-pub use html::{render_page, RenderOptions, RenderedPage, MAX_TREE_DEPTH};
+pub use html::{render_not_found, render_page, RenderOptions, RenderedPage, MAX_TREE_DEPTH};
 pub use model::{
     Collection, CollectionItem, FieldValue, ImageAsset, ImageVariant, RenderNode, RenderNodeKind,
     RenderPage, RenderSite, Seo, Style,

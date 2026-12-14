@@ -16,11 +16,16 @@ describe('store', () => {
     s.apply([{ op: 'set', id: 'hero-title', prop: 'text', value: 'Hi' }]);
     s.setPublished(s.getState().page!.id, 5);
     expect(s.getState().page?.publishedAt).toBe(5);
+    expect(s.getState().page?.hasUnpublishedEdits).toBe(false);
     expect(s.canUndo()).toBe(true);
+    s.apply([{ op: 'set', id: 'hero-title', prop: 'text', value: 'Again' }]);
+    expect(s.getState().page?.hasUnpublishedEdits).toBe(true);
+    s.setPublished(s.getState().page!.id, 6);
+    expect(s.getState().page?.hasUnpublishedEdits).toBe(false);
     s.setPublished('other', null);
-    expect(s.getState().page?.publishedAt).toBe(5);
+    expect(s.getState().page?.publishedAt).toBe(6);
     s.undo();
-    expect(s.getState().page?.publishedAt).toBe(5);
+    expect(s.getState().page?.publishedAt).toBe(6);
   });
 
   it('loads a fixture page', () => {

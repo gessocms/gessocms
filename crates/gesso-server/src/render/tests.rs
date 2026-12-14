@@ -197,6 +197,44 @@ fn core_shaped_nodes_render_too() {
 }
 
 #[test]
+fn seo_import_extras_keep_image_link_button_and_heading_level() {
+    let tree = json!({
+        "id": "root", "kind": "section", "children": [
+            { "id": "pic", "kind": "image", "text": "/media/logo.png" },
+            { "id": "lnk", "kind": "link", "text": "About link" },
+            { "id": "btn", "kind": "button", "text": "Go" },
+            { "id": "h", "kind": "heading", "text": "Deep" }
+        ]
+    });
+    let seo: Map<String, Value> = serde_json::from_value(json!({
+        "import": { "nodes": {
+            "pic": { "src": "/media/logo.png", "alt": "AI logo" },
+            "lnk": { "href": "/about/" },
+            "btn": { "href": "/about/" },
+            "h": { "level": 2 }
+        }}
+    }))
+    .unwrap();
+    let mut pub_page = published("", tree);
+    pub_page.seo = seo;
+    let mut site = RenderSite::single(page(&pub_page, &NoMedia));
+    site.collections.push(posts(&NoMedia));
+    let out = render_page(&site, &site.pages[0], &RenderOptions::default())
+        .unwrap()
+        .html;
+    assert!(out.contains("src=\"/media/logo.png\""), "{out}");
+    assert!(out.contains("alt=\"AI logo\""), "{out}");
+    assert!(out.contains("<img"), "{out}");
+    assert!(out.contains("<a href=\"/about/\">About link</a>"), "{out}");
+    assert!(out.contains("<a href=\"/about/\">Go</a>"), "{out}");
+    assert!(out.contains("<h2>Deep</h2>"), "{out}");
+    assert!(!out.contains("<h1>Deep</h1>"), "{out}");
+    let mut srcs = Vec::new();
+    image_srcs(&tree_with_props(&pub_page), &mut srcs);
+    assert_eq!(srcs, ["/media/logo.png"]);
+}
+
+#[test]
 fn deep_trees_are_cut_not_crashing() {
     let mut tree = json!({ "id": "leaf", "kind": "text", "props": { "text": "deep" } });
     for i in 0..200 {
