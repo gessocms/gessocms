@@ -38,7 +38,7 @@ describe('persistPatch', () => {
     await expect(persistPatch('s', 'p', patch, 'gesso_csrf=tok')).rejects.toThrow();
     await expect(flushPersist()).rejects.toThrow();
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(saveError()).toBe("Your last change wasn't saved. Reload to continue.");
+    expect(saveError()).toBe("Couldn't save. Reload.");
     expect(noticed).toHaveBeenCalled();
     unsub();
     vi.unstubAllGlobals();

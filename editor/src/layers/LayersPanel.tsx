@@ -10,34 +10,19 @@ const EMPTY = new Set<string>();
 export function LayersPanel() {
   const page = useDoc((s) => s.page);
   const selection = useDoc((s) => s.selection);
-  const [Tools, setTools] = useState<ComponentType | null>(null);
-  const [editErr, setEditErr] = useState(false);
+  const [Tools, setTools] = useState<ComponentType | false | null>(null);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(EMPTY);
   useEffect(() => {
-    let live = true;
-    const h = globalThis.__gesso;
-    const pending: [string, string][] = [];
-    if (h) h.applyTextEdit = (id, text) => pending.push([id, text]);
     const url = './edit.js';
     const load = () => (import.meta.env.DEV ? import('./EditTools') : import(/* @vite-ignore */ url));
     load().then(
-      (m) => {
-        if (!live) return;
-        setTools(() => m.EditTools);
-        const apply = m.applyTextEdit;
-        if (typeof apply !== 'function') return;
-        if (h) h.applyTextEdit = apply;
-        for (const [id, text] of pending) apply(id, text);
-      },
+      (m) => setTools(() => m.EditTools),
       () => {
-        if (!live) return;
-        setEditErr(true);
-        if (h) h.applyTextEdit = () => setEditErr(true);
+        setTools(false);
+        const h = globalThis.__gesso;
+        if (h) h.applyTextEdit = () => setTools(false);
       },
     );
-    return () => {
-      live = false;
-    };
   }, []);
   const treeRef = useRef<HTMLDivElement>(null);
   const dragId = useRef<string | null>(null);
@@ -192,7 +177,7 @@ export function LayersPanel() {
 
   return (
     <div class="layers-panel">
-      {editErr ? <p class="load-error" role="alert">Couldn't load editing tools.</p> : Tools ? <Tools /> : null}
+      {Tools === false ? <p class="load-error" role="alert">Couldn't load tools.</p> : Tools ? <Tools /> : null}
       <div ref={treeRef} role="tree" aria-label="Page layers" class="layers-tree" onKeyDown={onKeyDown}>
         {rows.map(({ node, level }, i) => {
           const kids = node.children.length > 0;

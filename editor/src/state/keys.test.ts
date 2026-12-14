@@ -59,4 +59,11 @@ describe('handleDocKey', () => {
     expect(actions.undo).not.toHaveBeenCalled();
     expect(actions.redo).not.toHaveBeenCalled();
   });
+
+  it('Ctrl+Z inside a text input does not undo the page', () => {
+    const actions = { undo: vi.fn(), redo: vi.fn() };
+    expect(handleDocZ(event({ key: 'z', tag: 'INPUT' }), actions)).toBe(false);
+    expect(actions.undo).not.toHaveBeenCalled();
+    expect(actions.redo).not.toHaveBeenCalled();
+  });
 });

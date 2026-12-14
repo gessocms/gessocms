@@ -6,7 +6,7 @@ import { postCreate, postPublish } from './api';
 import { createAndSwitch, pageFormAlert, publishAfterFlush, runPublish, showPublishButton, slugError, suggestSlug, titleError } from './flow';
 
 const patch = [{ op: 'set' as const, id: 'h1', prop: 'text' as const, value: 'Hi' }];
-const sticky = "Your last change wasn't saved. Reload to continue.";
+const sticky = "Couldn't save. Reload.";
 
 const root: Node = {
   id: 'page',

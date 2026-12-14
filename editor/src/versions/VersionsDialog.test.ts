@@ -21,8 +21,8 @@ describe('restoreAfterFlush', () => {
   it('does not restore when flushPersist rejects', async () => {
     const restore = vi.fn(async () => ({ id: 'page' }));
     await expect(
-      restoreAfterFlush(() => Promise.reject(new Error("Your last change wasn't saved. Reload to continue.")), restore),
-    ).rejects.toThrow("Your last change wasn't saved. Reload to continue.");
+      restoreAfterFlush(() => Promise.reject(new Error("Couldn't save. Reload.")), restore),
+    ).rejects.toThrow("Couldn't save. Reload.");
     expect(restore).not.toHaveBeenCalled();
   });
 });

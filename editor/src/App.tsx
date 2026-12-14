@@ -8,7 +8,7 @@ export function App() {
     let cancelled = false;
     const load = (mode: 'push' | 'replace' | 'none') =>
       openPage(pageIdFromSearch(), mode).catch(() => {
-        if (!cancelled) setError("Couldn't load the page.");
+        if (!cancelled) setError("Couldn't load page.");
       });
     void load('replace');
     const onPop = () => {

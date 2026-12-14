@@ -6,6 +6,7 @@ import { LayersPanel } from '../layers/LayersPanel';
 import { AiSlot } from '../panels/ai/AiSlot';
 import { DesignSlot } from '../panels/design/DesignSlot';
 import { isRecord, store, useDoc } from '../state';
+import { handleDocZ } from '../state/keys';
 import { Tabs } from './Tabs';
 import { TopBar } from './TopBar';
 
@@ -70,7 +71,5 @@ export function Shell({ error }: { error: string | null }) {
 }
 
 addEventListener('keydown', (e) => {
-  if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z') return;
-  e.preventDefault();
-  e.shiftKey ? store.redo() : store.undo();
+  handleDocZ(e, store);
 });

@@ -1,7 +1,7 @@
 import type { Patch } from '../state/types';
 import { csrfFromCookie } from './csrf';
 
-const SAVE_ERR = "Your last change wasn't saved. Reload to continue.";
+const SAVE_ERR = "Couldn't save. Reload.";
 
 let tail: Promise<void> = Promise.resolve();
 let lastError: Error | null = null;
@@ -37,7 +37,7 @@ async function send(siteId: string, pageId: string, patch: Patch, cookie: string
       body: JSON.stringify({ patch, keep: true }),
     },
   );
-  if (!rec.ok) throw new Error(`The server answered ${rec.status}.`);
+  if (!rec.ok) throw new Error(SAVE_ERR);
 }
 
 function follow(work: () => Promise<unknown>, sticky: boolean): Promise<void> {
@@ -48,7 +48,7 @@ function follow(work: () => Promise<unknown>, sticky: boolean): Promise<void> {
   tail = job.then(
     () => {},
     (e: unknown) => {
-      if (sticky && !lastError) setError(e instanceof Error ? e : new Error('Could not save the edit.'));
+      if (sticky && !lastError) setError(e instanceof Error ? e : new Error(SAVE_ERR));
     },
   );
   return job;
