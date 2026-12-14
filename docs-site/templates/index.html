@@ -3,5 +3,5 @@
 {% block description %}{{ section.description | default(value=config.description) }}{% endblock %}
 {% block content %}
   <h1>{{ section.title }}</h1>
-  {{ section.content | safe }}
+  {{ section.content | replace(from="<table>", to="<div class=\"table-scroll\"><table>") | replace(from="</table>", to="</table></div>") | safe }}
 {% endblock %}

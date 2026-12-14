@@ -61,12 +61,31 @@ export interface ItemList {
   next_after: string | null;
 }
 
+export interface FieldInput {
+  name: string;
+  key?: string;
+  type?: FieldType;
+  required?: boolean;
+  position?: number;
+}
+
+export interface FieldPatch {
+  name?: string;
+  key?: string;
+  type?: FieldType;
+  required?: boolean;
+  position?: number;
+}
+
 export interface ContentApi {
   canEdit(): Promise<boolean>;
   listSites(): Promise<Site[]>;
   listPages(siteId: string, after?: string): Promise<PageList>;
   listCollections(siteId: string): Promise<Collection[]>;
   createCollection(siteId: string, name: string, slug?: string): Promise<Collection>;
+  createField(collectionId: string, body: FieldInput): Promise<Field>;
+  patchField(id: string, body: FieldPatch): Promise<Field>;
+  deleteField(id: string): Promise<void>;
   listItems(collectionId: string, after?: string, limit?: number): Promise<ItemList>;
   createItem(collectionId: string, slug: string, data: ItemData, status?: ItemStatus): Promise<Item>;
   patchItem(
@@ -84,10 +103,11 @@ export interface PatchOp {
   value?: DataValue;
 }
 
-const FIELD_TYPES: readonly FieldType[] = ['text', 'richtext', 'number', 'date', 'image', 'ref', 'bool'];
+export const FIELD_TYPES: readonly FieldType[] = ['text', 'richtext', 'number', 'date', 'image', 'ref', 'bool'];
 const STATUSES: readonly ItemStatus[] = ['draft', 'published'];
 const ROLES: readonly Role[] = ['owner', 'editor', 'viewer'];
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const FIELD_KEY = /^[a-z][a-z0-9_]*$/;
 const MAX_STRING = 32 * 1024;
 
 export function slugify(name: string): string {
@@ -99,6 +119,19 @@ export function slugify(name: string): string {
     if (out.length >= 64) break;
   }
   return out.replace(/-+$/g, '');
+}
+
+export function fieldKey(name: string): string {
+  let out = '';
+  for (const ch of name) {
+    const c = ch.toLowerCase();
+    if (c >= 'a' && c <= 'z') out += c;
+    else if (c >= '0' && c <= '9') {
+      if (out) out += c;
+    } else if ((c === ' ' || c === '-' || c === '_') && out && !out.endsWith('_')) out += '_';
+    if (out.length >= 64) break;
+  }
+  return out.replace(/_+$/g, '');
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -225,6 +258,10 @@ export function checkSlug(slug: string): void {
   if (!SLUG.test(slug) || slug.length > 64) throw fieldError(422, 'invalid slug', 'slug');
 }
 
+export function checkFieldKey(key: string): void {
+  if (!FIELD_KEY.test(key) || key.length > 64) throw fieldError(422, 'invalid key', 'key');
+}
+
 export function validateData(fields: Field[], data: ItemData): void {
   for (const key of Object.keys(data)) {
     if (!fields.some((f) => f.key === key)) throw fieldError(422, 'unknown field', key);
@@ -313,6 +350,21 @@ export function createHttpContent(): ContentApi {
         method: 'POST',
         body: JSON.stringify(slug ? { name, slug } : { name }),
       });
+    },
+    async createField(collectionId, body) {
+      return req(`/collections/${encodeURIComponent(collectionId)}/fields`, isField, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      });
+    },
+    async patchField(id, body) {
+      return req(`/fields/${encodeURIComponent(id)}`, isField, {
+        method: 'PATCH',
+        body: JSON.stringify(body),
+      });
+    },
+    async deleteField(id) {
+      await send(`/fields/${encodeURIComponent(id)}`, { method: 'DELETE' });
     },
     async listItems(collectionId, after, limit) {
       return req(`/collections/${encodeURIComponent(collectionId)}/items${query(after, limit)}`, isItemList);
