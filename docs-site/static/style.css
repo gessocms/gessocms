@@ -206,6 +206,24 @@ table {
   white-space: nowrap;
 }
 
+@media (max-width: 720px) {
+  .table-scroll table {
+    table-layout: fixed;
+  }
+  .table-scroll th:first-child,
+  .table-scroll td:first-child {
+    width: 32%;
+    overflow-wrap: anywhere;
+  }
+  .table-scroll th,
+  .table-scroll td {
+    overflow-wrap: anywhere;
+  }
+  .table-scroll code {
+    white-space: normal;
+  }
+}
+
 th, td {
   text-align: left;
   padding: 0.4rem 0.6rem 0.4rem 0;

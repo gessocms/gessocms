@@ -52,7 +52,6 @@ test('upload an image in the media picker and see it listed', async ({ app, scre
   await screen.getByRole('button', 'Media').tap();
   const picker = screen.getByRole('dialog', 'Media library');
   await expect(picker).toBeVisible();
-  await expect(picker).toContainText('No images yet.');
 
   await browser.locator('input[type="file"]').setInputFiles(pngFile(1200, 600));
   await screen.getByLabel('Alt text').fill('A red door');

@@ -206,6 +206,9 @@ pub async fn create_field_in(conn: &mut SqliteConnection, field: Field) -> Resul
     if n >= MAX_PER_COLLECTION {
         return Err(DbError::Validation(ValidationError::TooLong("fields")));
     }
+    if field.required && item_count_on(conn, &field.collection_id).await? > 0 {
+        return Err(DbError::RequiredField);
+    }
     insert_field(conn, &field).await?;
     Ok(field)
 }
@@ -312,6 +315,9 @@ async fn update_field_in(conn: &mut SqliteConnection, field: &Field) -> Result<F
     let stored = get_field_on(conn, &field.id)
         .await?
         .ok_or(DbError::NotFound)?;
+    if stored.key == "title" && field.key != "title" {
+        return Err(DbError::ProtectedField);
+    }
     let count = item_count_on(conn, &stored.collection_id).await?;
     if (stored.field_type != field.field_type || stored.key != field.key) && count > 0 {
         return Err(DbError::SchemaInUse);
@@ -382,6 +388,9 @@ pub async fn delete_field(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
 
 async fn delete_field_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbError> {
     let stored = get_field_on(conn, id).await?.ok_or(DbError::NotFound)?;
+    if stored.key == "title" {
+        return Err(DbError::ProtectedField);
+    }
     let path = format!("$.{}", stored.key);
     sqlx::query!(
         r#"UPDATE items SET data_json = json_remove(data_json, ?) WHERE collection_id = ?"#,
@@ -478,8 +487,12 @@ mod tests {
         assert!(!saved.required);
         assert_eq!(saved.field_type, FieldType::RichText);
 
-        delete_field(&pool, &title.id).await.unwrap();
+        delete_field(&pool, &body.id).await.unwrap();
         assert_eq!(list_fields(&pool, &created.id).await.unwrap().len(), 1);
+        assert_eq!(
+            list_fields(&pool, &created.id).await.unwrap()[0].id,
+            title.id
+        );
 
         assert_eq!(list(&pool, &site.id).await.unwrap().len(), 1);
         delete(&pool, &created.id).await.unwrap();
@@ -619,5 +632,63 @@ mod tests {
             .await,
             Err(DbError::Validation(ValidationError::TooLong("fields")))
         ));
+    }
+
+    #[tokio::test]
+    async fn title_field_cannot_be_deleted_or_renamed() {
+        let pool = test_pool().await;
+        let site = seed_site(&pool).await;
+        let collection = sample_collection(site.id);
+        let title = sample_field(collection.id.clone(), "title", 0);
+        let (created, title) = create_with_title(&pool, collection, title).await.unwrap();
+        assert!(matches!(
+            delete_field(&pool, &title.id).await,
+            Err(DbError::ProtectedField)
+        ));
+        let mut renamed = title.clone();
+        renamed.key = "headline".into();
+        assert!(matches!(
+            update_field(&pool, &renamed).await,
+            Err(DbError::ProtectedField)
+        ));
+        let mut named = title.clone();
+        named.name = "Headline".into();
+        assert_eq!(update_field(&pool, &named).await.unwrap().name, "Headline");
+        assert_eq!(
+            list_fields(&pool, &created.id).await.unwrap()[0].key,
+            "title"
+        );
+    }
+
+    #[tokio::test]
+    async fn required_field_refused_when_items_exist() {
+        let pool = test_pool().await;
+        let site = seed_site(&pool).await;
+        let collection = create(&pool, sample_collection(site.id)).await.unwrap();
+        create_field(&pool, sample_field(collection.id.clone(), "title", 0))
+            .await
+            .unwrap();
+        let mut data = Map::new();
+        data.insert("title".into(), serde_json::json!("Hi"));
+        crate::items::create(
+            &pool,
+            gesso_core::content::Item {
+                id: new_id(),
+                collection_id: collection.id.clone(),
+                slug: "hello".into(),
+                data,
+                status: gesso_core::content::ItemStatus::Draft,
+                updated_at: 0,
+            },
+        )
+        .await
+        .unwrap();
+        assert!(matches!(
+            create_field(&pool, sample_field(collection.id.clone(), "subtitle", 1)).await,
+            Err(DbError::RequiredField)
+        ));
+        let mut extra = sample_field(collection.id, "subtitle", 1);
+        extra.required = false;
+        create_field(&pool, extra).await.unwrap();
     }
 }

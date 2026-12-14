@@ -274,7 +274,7 @@ async fn create_prompt(
     let mut key = crypto::open(secret, &user.user_id, provider.as_str(), &sealed)
         .map_err(|_| ApiError::unprocessable("Re-enter your API key."))?;
     let selection = body.selection.as_deref().filter(|s| !s.is_empty());
-    let tree = gesso_core::changes::editor_tree(&page.tree, &page.seo);
+    let tree = gesso_core::changes::editor_page_tree(&page.id, &page.tree, &page.seo);
     let built = match prompt::build(&tree, selection, &body.prompt) {
         Ok(built) => built,
         Err(err) => {

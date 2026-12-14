@@ -40,6 +40,7 @@ test('new collection form closes on success and names a duplicate slug', async (
 test('add, edit and remove a collection field', async ({ app, screen }) => {
   await app.open('/#content');
   await expect(screen.getByRole('button', 'Posts')).toBeVisible();
+  await expect(screen.getByRole('button', 'Remove Title')).not.toBeVisible();
 
   await screen.getByRole('button', 'New field').tap();
   await screen.getByRole('textbox', 'Name').fill('Summary');
@@ -56,4 +57,21 @@ test('add, edit and remove a collection field', async ({ app, screen }) => {
   await expect(screen.getByText('Removes this field and deletes its value from every item.')).toBeVisible();
   await screen.getByRole('button', 'Confirm remove Excerpt').tap();
   await expect(screen.getByRole('button', 'Edit Excerpt')).not.toBeVisible();
+});
+
+test('refuses a required field when the collection has items', async ({ app, screen }) => {
+  await app.open('/#content');
+  await expect(screen.getByRole('button', 'Posts')).toBeVisible();
+
+  await screen.getByRole('button', 'New item').tap();
+  await screen.getByRole('textbox', 'Title').fill('Required probe');
+  await screen.getByRole('textbox', 'Slug').fill('required-probe');
+  await screen.getByRole('button', 'Create').tap();
+  await expect(screen.getByRole('row', 'Required probe')).toBeVisible();
+
+  await screen.getByRole('button', 'New field').tap();
+  await screen.getByRole('textbox', 'Name').fill('Subtitle');
+  await screen.getByLabel('Required').tap();
+  await screen.getByRole('button', 'Add field').tap();
+  await expect(screen.getByRole('alert')).toContainText('cannot add a required field while items exist');
 });

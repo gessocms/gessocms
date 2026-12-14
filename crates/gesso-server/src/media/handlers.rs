@@ -904,7 +904,8 @@ async fn serve(
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static("nosniff"),
     );
-    h.insert(CORP, HeaderValue::from_static("same-origin"));
+    // Opaque canvas origin (sandbox without allow-same-origin) can embed these.
+    h.insert(CORP, HeaderValue::from_static("cross-origin"));
     if file.kind == Kind::Svg {
         h.insert(header::CONTENT_SECURITY_POLICY, SVG_CSP);
         // Images embed fine as attachments; opening one directly downloads it.

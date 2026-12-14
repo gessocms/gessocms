@@ -54,14 +54,17 @@ export function clipUtf8(text: string): string {
   return new TextDecoder().decode(bytes.subarray(0, n));
 }
 
-/** Insert as the next sibling, or inside a selected container, or at the end of the page. */
+/** Insert as the next sibling, or inside a selected container. Page / no selection uses the last section. */
 export function insertOp(root: Node, selection: NodeId | null, node: Node): Op | null {
   if (!selection || selection === root.id) {
-    return { op: 'insert', parent: root.id, index: root.children.length, node };
+    return insertAtPage(root, node);
   }
   const selected = findIn(root, selection);
   if (!selected) return null;
-  if (selected.kind === 'page' || selected.kind === 'section' || selected.kind === 'container' || selected.kind === 'collection-list') {
+  if (selected.kind === 'page') {
+    return insertAtPage(root, node);
+  }
+  if (selected.kind === 'section' || selected.kind === 'container' || selected.kind === 'collection-list') {
     return { op: 'insert', parent: selection, index: selected.children.length, node };
   }
   const parent = parentOf(root, selection);
@@ -74,6 +77,21 @@ export function removeOp(root: Node, id: NodeId): Op | null {
   if (id === root.id) return null;
   if (!findIn(root, id)) return null;
   return { op: 'remove', id };
+}
+
+function insertAtPage(root: Node, node: Node): Op {
+  if (node.kind !== 'section') {
+    for (let i = root.children.length - 1; i >= 0; i--) {
+      const c = root.children[i];
+      if (c.kind === 'section' || c.kind === 'container' || c.kind === 'collection-list') {
+        return { op: 'insert', parent: c.id, index: c.children.length, node };
+      }
+    }
+    const wrap = makeBlock('section');
+    wrap.children = [node];
+    return { op: 'insert', parent: root.id, index: root.children.length, node: wrap };
+  }
+  return { op: 'insert', parent: root.id, index: root.children.length, node };
 }
 
 function findIn(root: Node, id: NodeId): Node | undefined {

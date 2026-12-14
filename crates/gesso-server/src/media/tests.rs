@@ -241,7 +241,7 @@ async fn upload_stores_variants_and_serves_them_with_long_cache_headers() {
             "public, max-age=31536000, immutable"
         );
         assert_eq!(f.header("x-content-type-options"), "nosniff");
-        assert_eq!(f.header("cross-origin-resource-policy"), "same-origin");
+        assert_eq!(f.header("cross-origin-resource-policy"), "cross-origin");
         assert_eq!(f.header("content-length"), f.body.len().to_string());
         assert!(f.headers.get("set-cookie").is_none());
         let img = image::load_from_memory(&f.body).unwrap();

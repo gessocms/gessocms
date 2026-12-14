@@ -159,18 +159,25 @@ pub async fn get_page(
 
 pub fn to_editor(page: &Page) -> EditorPage {
     let extras = extras_of(&page.seo);
-    let child = convert(&page.tree, &extras);
-    EditorPage {
-        id: page.id.clone(),
-        name: page.title.clone(),
-        site_id: page.site_id.clone(),
-        root: EditorNode {
+    let root = if page.tree.kind == "page" {
+        let mut n = convert(&page.tree, &extras);
+        n.id = page.id.clone();
+        n.kind = "page".into();
+        n
+    } else {
+        EditorNode {
             id: page.id.clone(),
             kind: "page".into(),
             props: Map::new(),
             style: Map::new(),
-            children: vec![child],
-        },
+            children: vec![convert(&page.tree, &extras)],
+        }
+    };
+    EditorPage {
+        id: page.id.clone(),
+        name: page.title.clone(),
+        site_id: page.site_id.clone(),
+        root,
         published_at: None,
         has_unpublished_edits: false,
     }
