@@ -35,7 +35,9 @@ Honesty first. Passkeys, CSRF, CSP, rate limits, lockout, media re-encoding, zip
 
 Registration requires a passkey. Enabling, changing or disabling a password requires a fresh passkey assertion bound to the current session. Passwords use salted Argon2id hashes. Gesso limits concurrent hashing work to four jobs per server process and applies login backoff in memory.
 
-A recovery key contains 256 random bits. The database stores its SHA-256 digest. Resetting the password replaces the key and revokes all sessions in one transaction. Recovery does not remove registered passkeys. Treat a compromised passkey as an unresolved account compromise even after a password reset.
+A recovery key contains 256 random bits. The database stores its SHA-256 digest. Resetting the password replaces the key and revokes all sessions in one transaction. Recovery does not remove registered passkeys. Use another registered passkey to remove a compromised key under **Account → Passkeys**. Removing a key revokes other sessions. Adding a key also requires fresh verification using an existing passkey. If the compromised key is your only passkey, the account remains at risk after a password reset.
+
+**Account → Devices** lists sessions by a separate random identifier. Browser and platform labels come from the user agent at sign-in and can be inaccurate. They are never used for authentication.
 
 ## Threat model
 

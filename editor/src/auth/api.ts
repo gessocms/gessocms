@@ -18,9 +18,9 @@ export function isStatus(v: unknown): v is Status {
 }
 
 /** Calls the auth API; the JSON reply is `unknown` unless a guard vouches for its shape. */
-async function call(path: string, body?: unknown): Promise<unknown>;
-async function call<T>(path: string, body: unknown, guard: (v: unknown) => v is T): Promise<T>;
-async function call<T>(path: string, body?: unknown, guard?: (v: unknown) => v is T): Promise<unknown> {
+export async function call(path: string, body?: unknown): Promise<unknown>;
+export async function call<T>(path: string, body: unknown, guard: (v: unknown) => v is T): Promise<T>;
+export async function call<T>(path: string, body?: unknown, guard?: (v: unknown) => v is T): Promise<unknown> {
   const res = await fetch('/api/auth' + path, {
     method: body === undefined ? 'GET' : 'POST',
     headers: { 'content-type': 'application/json', 'x-csrf-token': csrfFromCookie(document.cookie) },
@@ -36,7 +36,11 @@ export const fetchStatus = (): Promise<Status> => call('/status', undefined, isS
 
 /** `begin` is the name (and invite token). */
 export async function register(kind: 'setup' | 'invite', begin: object): Promise<void> {
-  const publicKey = creationOptions(await call(`/${kind}/begin`, begin));
+  await completeRegistration(await call(`/${kind}/begin`, begin), kind);
+}
+
+export async function completeRegistration(options: unknown, kind: 'setup' | 'invite' | 'keys') {
+  const publicKey = creationOptions(options);
   const c = await navigator.credentials.create({ publicKey });
   if (!(c instanceof PublicKeyCredential) || !(c.response instanceof AuthenticatorAttestationResponse)) {
     throw new Error('no credential');
@@ -45,8 +49,8 @@ export async function register(kind: 'setup' | 'invite', begin: object): Promise
   await call(`/${kind}/finish`, responseBody(c.id, { clientDataJSON: r.clientDataJSON, attestationObject: r.attestationObject }));
 }
 
-async function assertion(path: '/login/begin' | '/password/begin') {
-  const publicKey = requestOptions(await call(path, {}));
+export async function assertion(path: '/login/begin' | '/password/begin' | '/keys/verify', body = {}) {
+  const publicKey = requestOptions(await call(path, body), path === '/keys/verify');
   const c = await navigator.credentials.get({ publicKey });
   if (!(c instanceof PublicKeyCredential) || !(c.response instanceof AuthenticatorAssertionResponse)) {
     throw new Error('no credential');

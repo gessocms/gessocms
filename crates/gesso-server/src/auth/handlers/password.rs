@@ -58,6 +58,7 @@ impl WireBody for Credentials {
 pub(super) async fn login(
     State(state): State<AppState>,
     ClientIp(ip): ClientIp,
+    headers: axum::http::HeaderMap,
     Wire(body): Wire<Credentials>,
 ) -> Res<Response> {
     check_ip(&state, ip)?;
@@ -90,6 +91,7 @@ pub(super) async fn login(
         &id,
         &hash,
         &session::hash_token(&token),
+        &devices::label(&headers),
         t,
         t + session::TTL_MS,
     )

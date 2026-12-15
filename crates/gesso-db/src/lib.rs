@@ -5,6 +5,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod account;
 pub mod ai;
 pub mod audit;
 pub mod changes;

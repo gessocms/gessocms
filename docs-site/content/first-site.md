@@ -26,6 +26,16 @@ Use `localhost`, not `127.0.0.1`. The default passkey origin is `http://localhos
 
 Use **Sign out** in the toolbar to end your session. To return, choose **Sign in with passkey** and use the device or password manager that holds your passkey.
 
+## Manage your profile, passkeys and devices
+
+Open **Account → Edit profile** to change your display name. Your original account name stays the same for password sign-in.
+
+To add a backup, choose **Account → Passkeys → Add passkey**. Give it a recognizable name, verify with an existing passkey, then choose a different device or password manager for the new one. You can register up to ten passkeys.
+
+To remove a lost passkey, choose **Remove** beside it and confirm with a different registered passkey. This signs out your other sessions. Removing a passkey from Gesso leaves its local copy in your password manager.
+
+Open **Account → Devices** to see active browser sessions, when they started and when they expire. Browser labels are estimates. Earlier sessions may just say “Browser”. Select **Sign out session** for one session or **Sign out other sessions** for all except the current one.
+
 ## Password access and recovery
 
 Your passkey works immediately. Password access is optional for every role.
@@ -39,7 +49,7 @@ If you forget your password and still have your passkey, sign in with it and set
 
 Resetting with a key signs out every session. Changing or disabling your password from Account signs out other sessions. **Sign out other sessions** also works without changing your password.
 
-Recovery leaves the original passkey active. Gesso does not yet replace or revoke a lost passkey, send email resets, or recover an account if you lose every sign-in method and the key. Passkey-only accounts have no recovery key.
+Recovery leaves the original passkey active. If you lose your only passkey, password recovery alone cannot enroll a new one. Gesso has no email reset flow. Passkey-only accounts have no recovery key.
 
 ## Invite a teammate
 

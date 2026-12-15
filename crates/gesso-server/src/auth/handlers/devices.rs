@@ -1,0 +1,245 @@
+//! Account-scoped profile, browser sessions and passkey management.
+use super::*;
+use axum::http::HeaderMap;
+use gesso_db::account as db;
+
+/// Store a coarse hint, never the raw User-Agent. This is not proof of identity.
+pub(super) fn label(headers: &HeaderMap) -> String {
+    let ua = headers
+        .get(header::USER_AGENT)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    let browser = [
+        ("Edg/", "Edge"),
+        ("Firefox/", "Firefox"),
+        ("FxiOS/", "Firefox"),
+        ("Chrome/", "Chrome"),
+        ("CriOS/", "Chrome"),
+        ("Safari/", "Safari"),
+    ]
+    .into_iter()
+    .find(|(s, _)| ua.contains(s))
+    .map_or("Browser", |(_, n)| n);
+    let os = [
+        ("iPhone", "iPhone"),
+        ("iPad", "iPad"),
+        ("Android", "Android"),
+        ("Windows", "Windows"),
+        ("Macintosh", "Mac"),
+        ("Linux", "Linux"),
+    ]
+    .into_iter()
+    .find(|(s, _)| ua.contains(s));
+    match os {
+        Some((_, name)) => format!("{browser} on {name}"),
+        None => browser.into(),
+    }
+}
+
+fn current(headers: &HeaderMap) -> Res<[u8; 32]> {
+    session::token_from_headers(headers)
+        .map(session::hash_token)
+        .ok_or_else(|| ApiError::unauthorized().into())
+}
+
+pub(super) async fn list(
+    State(state): State<AppState>,
+    Extension(AuthUser(user)): Extension<AuthUser>,
+    headers: HeaderMap,
+) -> Res<Json<Value>> {
+    let id = &user.user_id;
+    let name = db::display_name(&state.pool, id).await?;
+    let keys = db::keys(&state.pool, id).await?;
+    let devices = db::devices(&state.pool, id, &current(&headers)?).await?;
+    Ok(Json(json!({
+        "name":user.name,"displayName":name,"role":user.role,
+        "keys":keys.iter().map(|k|json!({"id":k.id,"label":k.label,"created":k.created,"used":k.used})).collect::<Vec<_>>(),
+        "devices":devices.iter().map(|d|json!({"id":d.id,"label":d.device,"created":d.created,"expires":d.expires,"current":d.current==1})).collect::<Vec<_>>()
+    })))
+}
+
+pub(super) async fn profile(
+    State(state): State<AppState>,
+    Extension(AuthUser(user)): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    Wire(body): Wire<NameBody>,
+) -> Res<Json<Value>> {
+    let name = valid_name(&body.name)?;
+    db::update_profile(&state.pool, &user.user_id, &name).await?;
+    audit_event(&state, "profile_updated", Some(&user.user_id), ip, None).await;
+    Ok(Json(json!({"ok":true})))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Target {
+    id: String,
+}
+impl WireBody for Target {
+    const MAX_BYTES: usize = 2048;
+    fn validate(&self) -> Res<()> {
+        check_len(&self.id, CRED_ID_MAX)
+    }
+}
+
+pub(super) async fn revoke(
+    State(state): State<AppState>,
+    Extension(AuthUser(user)): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
+    Wire(body): Wire<Target>,
+) -> Res<Json<Value>> {
+    if !db::revoke(&state.pool, &user.user_id, &body.id, &current(&headers)?).await? {
+        return Err(ApiError::not_found().into());
+    }
+    audit_event(&state, "session_revoked", Some(&user.user_id), ip, None).await;
+    Ok(Json(json!({"ok":true})))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Rename {
+    id: String,
+    name: String,
+}
+impl WireBody for Rename {
+    const MAX_BYTES: usize = 3072;
+    fn validate(&self) -> Res<()> {
+        check_b64(&self.id, CRED_ID_MAX)?;
+        check_len(&self.name, NAME_FIELD_MAX)
+    }
+}
+pub(super) async fn rename(
+    State(state): State<AppState>,
+    Extension(AuthUser(user)): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    Wire(body): Wire<Rename>,
+) -> Res<Json<Value>> {
+    let name = valid_name(&body.name)?;
+    if !db::rename(&state.pool, &user.user_id, &body.id, &name).await? {
+        return Err(ApiError::not_found().into());
+    }
+    audit_event(&state, "passkey_renamed", Some(&user.user_id), ip, None).await;
+    Ok(Json(json!({"ok":true})))
+}
+
+// A blank target requests enrollment. Otherwise verify a key other than the one being removed.
+fn scope(headers: &HeaderMap, target: &str) -> Res<Value> {
+    Ok(json!({"manage":b64url(&current(headers)?),"target":target}))
+}
+
+pub(super) async fn begin(
+    State(state): State<AppState>,
+    Extension(AuthUser(user)): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
+    Wire(body): Wire<Target>,
+) -> Res<Json<Value>> {
+    check_ip(&state, ip)?;
+    let keys = db::keys(&state.pool, &user.user_id).await?;
+    if !body.id.is_empty() && (!keys.iter().any(|k| k.id == body.id) || keys.len() < 2) {
+        return Err(bad_request());
+    }
+    let mut opts = assertion_options(&state, ip, scope(&headers, &body.id)?).await?;
+    opts.0["allowCredentials"] = json!(keys
+        .iter()
+        .filter(|k| k.id != body.id)
+        .map(|k| json!({"type":"public-key","id":k.id}))
+        .collect::<Vec<_>>());
+    Ok(opts)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Change {
+    id: String,
+    name: String,
+    assertion: LoginBody,
+}
+impl WireBody for Change {
+    const MAX_BYTES: usize = BODY_LIMIT;
+    fn validate(&self) -> Res<()> {
+        check_len(&self.id, CRED_ID_MAX)?;
+        check_len(&self.name, NAME_FIELD_MAX)?;
+        self.assertion.validate()
+    }
+}
+
+pub(super) async fn change(
+    State(state): State<AppState>,
+    Extension(AuthUser(user)): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
+    Wire(body): Wire<Change>,
+) -> Res<Json<Value>> {
+    let proof = body.assertion.id.clone();
+    let verified = verify_login(&state, ip, body.assertion, scope(&headers, &body.id)?).await?;
+    if verified.id != user.user_id {
+        return Err(ApiError::unauthorized().into());
+    }
+    if !body.id.is_empty() {
+        if !db::remove(
+            &state.pool,
+            &user.user_id,
+            &current(&headers)?,
+            &proof,
+            &body.id,
+        )
+        .await?
+        {
+            return Err(bad_request());
+        }
+        audit_event(&state, "passkey_removed", Some(&user.user_id), ip, None).await;
+        return Ok(Json(json!({"ok":true})));
+    }
+    let label = valid_name(&body.name)?;
+    let keys = db::keys(&state.pool, &user.user_id).await?;
+    if keys.len() >= 10 {
+        return Err(ApiError::conflict("passkey limit reached").into());
+    }
+    // Reuse the login challenge store with a distinct payload. An assertion
+    // cannot consume enrollment as a login (and vice versa).
+    let payload = json!({"enroll":b64url(&current(&headers)?),"proof":proof,"label":label});
+    let challenge = issue_challenge(&state, ip, "login", &payload).await?;
+    let mut opts = creation_options(&state, &challenge, &user.user_id, &user.name);
+    opts["user"]["displayName"] = json!(db::display_name(&state.pool, &user.user_id).await?);
+    opts["excludeCredentials"] = json!(keys
+        .iter()
+        .map(|k| json!({"type":"public-key","id":k.id}))
+        .collect::<Vec<_>>());
+    Ok(Json(opts))
+}
+
+pub(super) async fn finish(
+    State(state): State<AppState>,
+    Extension(AuthUser(user)): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
+    Wire(body): Wire<RegisterBody>,
+) -> Res<Json<Value>> {
+    check_ip(&state, ip)?;
+    let (reg, payload) = finish_registration(&state, ip, "login", &body).await?;
+    let token = current(&headers)?;
+    if payload["enroll"] != b64url(&token) {
+        return Err(ApiError::unauthorized().into());
+    }
+    let key = db::NewKey {
+        id: &b64url(&reg.credential_id),
+        label: payload_str(&payload, "label")?,
+        public_key: &reg.public_key,
+        count: reg.sign_count,
+    };
+    if !db::add(
+        &state.pool,
+        &user.user_id,
+        &token,
+        payload_str(&payload, "proof")?,
+        key,
+    )
+    .await?
+    {
+        return Err(ApiError::conflict("cannot add passkey").into());
+    }
+    audit_event(&state, "passkey_added", Some(&user.user_id), ip, None).await;
+    Ok(Json(json!({"ok":true})))
+}

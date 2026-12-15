@@ -273,3 +273,20 @@ dialog.account { width: min(92vw, 400px); padding: 26px; }
 .account .identity p { margin: 0; color: var(--ink); font-size: 16px; min-width: 0; }
 .account .identity small { display: block; text-transform: capitalize; color: var(--muted); }
 .account .security-link + .security-link { margin-top: 6px; font-weight: 400; }
+
+.account .identity button { margin-left: auto; white-space: nowrap; }
+.account .security-link { display: flex; align-items: center; justify-content: space-between; }
+.account .security-link span { color: #6352bd; font-weight: 600; }
+.account .access-panel { border-bottom: 0; padding-bottom: 0; }
+.access-panel h3 { font-size: 18px; }
+.access-row { padding: 16px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.access-row strong { font-size: 14px; }
+.access-row small { display: block; margin-top: 4px; color: #626271; font-size: 12px; line-height: 1.65; }
+.access-row em { display: inline-block; margin-left: 9px; border-radius: 5px; color: #087755; background: #e5f7ee; padding: 3px 7px; font: 600 11px system-ui; }
+.account .access-row button, .account .access-panel .secondary {
+  border: none; background: transparent; color: #4836ba; font-size: 13px; padding: 6px 8px; margin: 6px 12px 0 -8px; width: auto;
+}
+.account .access-row button.danger { color: #a42730; }
+.account .access-panel .secondary { width: 100%; margin: 12px 0 0; }
+.account .access-row button:hover, .account .access-panel .secondary:hover { background: #f2f0ff; }
+.account .access-panel [role=status] { color: #087755; }

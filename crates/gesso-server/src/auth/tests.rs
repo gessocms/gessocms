@@ -904,3 +904,115 @@ async fn sign_out_others_preserves_current_session() {
         StatusCode::UNAUTHORIZED
     );
 }
+
+impl Client {
+    async fn change_key(&mut self, a: &Authenticator, count: u32, id: &str) -> Reply {
+        let opts = self.post("/api/auth/keys/verify", json!({"id":id})).await;
+        assert_eq!(opts.status, StatusCode::OK);
+        let (cd, ad, sig) = a.assert(&Self::challenge(&opts), count);
+        self.post(
+            "/api/auth/keys/change",
+            json!({"id":id,"name":"Backup","assertion":login_json(a,&cd,&ad,&sig)}),
+        )
+        .await
+    }
+}
+
+#[tokio::test]
+async fn manage_passkeys_and_preserve_a_working_credential() {
+    let env = env().await;
+    let mut c = Client::new(&env);
+    let first = Authenticator::new(1);
+    let second = Authenticator::new(2);
+    c.setup(&first).await;
+    let id = first.credential_id_b64();
+    assert!(c
+        .post("/api/auth/keys/verify", json!({"id":id}))
+        .await
+        .status
+        .is_client_error());
+    let opts = c.change_key(&first, 1, "").await;
+    assert_eq!(opts.body["excludeCredentials"][0]["id"], id);
+    let (cd, att) = second.register(&Client::challenge(&opts));
+    let body = json!({"id":second.credential_id_b64(),"clientDataJSON":b64url(&cd),"attestationObject":b64url(&att)});
+    assert_eq!(
+        c.post("/api/auth/keys/finish", body.clone()).await.status,
+        StatusCode::OK
+    );
+    assert!(c
+        .post("/api/auth/keys/finish", body)
+        .await
+        .status
+        .is_client_error());
+    let mut other = Client::new(&env);
+    assert_eq!(other.login(&second, 1).await.status, StatusCode::OK);
+    let rename = json!({"id":second.credential_id_b64(),"name":"Travel key"});
+    assert_eq!(
+        c.post("/api/auth/keys/rename", rename).await.status,
+        StatusCode::OK
+    );
+    let keys = c.get("/api/auth/account").await.body;
+    assert_eq!(keys["keys"].as_array().unwrap().len(), 2);
+    assert!(keys["keys"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|k| k["label"] == "Travel key"));
+    assert!(c.change_key(&first, 2, &id).await.status.is_client_error());
+    assert_eq!(c.change_key(&second, 2, &id).await.status, StatusCode::OK);
+    assert_eq!(
+        other.get("/api/auth/me").await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        other.login(&first, 3).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(other.login(&second, 3).await.status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn profile_and_session_controls_are_account_scoped() {
+    let env = env().await;
+    let mut c = Client::new(&env);
+    let a = Authenticator::new(1);
+    c.setup(&a).await;
+    let mut second = Client::new(&env);
+    second.login(&a, 1).await;
+    let mut stranger = Client::new(&env);
+    stranger.cookie = Some(super::test_session(&env.state.pool, "Else", "viewer").await);
+    let path = "/api/auth/account";
+    assert_eq!(
+        c.post(path, json!({"name":"  Olive  "})).await.status,
+        StatusCode::OK
+    );
+    assert!(c
+        .post(path, json!({"name":"   "}))
+        .await
+        .status
+        .is_client_error());
+    let info = c.get(path).await.body;
+    assert_eq!(info["displayName"], "Olive");
+    assert_eq!(info["name"], "Owner");
+    assert_eq!(info["devices"].as_array().unwrap().len(), 2);
+    assert_eq!(info["devices"][0]["current"], true);
+    assert_eq!(info["devices"][1]["current"], false);
+    let target = json!({"id":info["devices"][1]["id"]});
+    let revoke = "/api/auth/devices/revoke";
+    assert_eq!(
+        stranger.post(revoke, target.clone()).await.status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        c.post(revoke, json!({"id":info["devices"][0]["id"]}))
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(c.post(revoke, target).await.status, StatusCode::OK);
+    assert_eq!(
+        second.get("/api/auth/me").await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(c.get("/api/auth/me").await.status, StatusCode::OK);
+}

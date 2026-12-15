@@ -1,0 +1,122 @@
+import { useState } from 'preact/hooks';
+import { assertion, call, completeRegistration, logoutOthers } from './api';
+
+interface Item { id: string; label: string; created: number }
+export interface AccountInfo {
+  displayName: string;
+  name: string;
+  role: string;
+  keys: (Item & { used: number | null })[];
+  devices: (Item & { expires: number; current: boolean })[];
+}
+
+interface Props {
+  view: 'profile' | 'keys' | 'devices';
+  user: AccountInfo;
+  refresh: () => Promise<void>;
+  back: () => void;
+}
+
+const date = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
+export function Devices({ view, user, refresh, back }: Props) {
+  const [name, setName] = useState(view === 'profile' ? user.displayName : '');
+  const [editing, setEditing] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  const run = async (action: () => Promise<unknown>, message: string) => {
+    if (busy) return;
+    setBusy(true);
+    setNotice('');
+    setError('');
+    try {
+      await action();
+      setEditing(null);
+      setNotice(message);
+      try { await refresh(); } catch { setError('Reopen your account to refresh this list.'); }
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'InvalidStateError') setError('This provider already has a passkey. Choose a different device or provider.');
+      else if (e instanceof DOMException && e.name === 'NotAllowedError') setError('Passkey request canceled or timed out. Please try again.');
+      else if (e instanceof Error && e.message === '429') setError('Too many attempts. Wait a moment before trying again.');
+      else setError('Couldn’t save the change. Check your connection and try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const changeKey = async (id: string) => {
+    const proof = await assertion('/keys/verify', { id });
+    const result = await call('/keys/change', { assertion: proof, id, name: id ? '' : name.trim() });
+    if (!id) await completeRegistration(result, 'keys');
+  };
+
+  const profile = view === 'profile';
+  const save = () => {
+    if (!name.trim()) return;
+    if (profile) void run(() => call('/account', { name: name.trim() }), 'Profile saved.');
+    else if (editing) void run(() => call('/keys/rename', { id: editing, name: name.trim() }), 'Passkey renamed.');
+    else void run(() => changeKey(''), 'Passkey added.');
+  };
+
+  return (
+    <section class="access-panel">
+      <h3>{{ profile: 'Edit profile', keys: 'Passkeys', devices: 'Devices' }[view]}</h3>
+      {profile && <p>You sign in as <strong>{user.name}</strong>. Your display name can change without affecting sign-in.</p>}
+      {view === 'keys' && editing === null && <>
+        <p>Keep a second passkey on another device or in a different password manager.</p>
+        {user.keys.map(k => (
+          <div class="access-row" key={k.id}>
+            <strong>{k.label}</strong>
+            <small>{k.used ? 'Last used ' + date(k.used) : 'Added ' + date(k.created)}</small>
+            <div>
+              <button disabled={busy} onClick={() => { setName(k.label); setEditing(k.id); setNotice(''); }}>Rename</button>
+              {user.keys.length > 1 && <button class="danger" disabled={busy} onClick={() => {
+                if (confirm('Remove “' + k.label + '” and sign out other sessions? Confirm with a different passkey.')) {
+                  void run(() => changeKey(k.id), 'Passkey removed. Other sessions signed out.');
+                }
+              }}>Remove</button>}
+            </div>
+          </div>
+        ))}
+        {user.keys.length < 10 && <button disabled={busy} onClick={() => {
+          setName(''); setEditing(''); setNotice(''); setError('');
+        }}>Add passkey</button>}
+      </>}
+      {(profile || editing !== null) && (
+        <form onSubmit={e => { e.preventDefault(); save(); }}>
+          <label>{profile ? 'Display name' : 'Passkey name'}
+            <input required maxLength={64} value={name} disabled={busy} placeholder={profile ? '' : 'e.g. Travel key'}
+              onInput={e => { setName(e.currentTarget.value); setNotice(''); }} />
+          </label>
+          {editing === '' && <p>First verify with an existing passkey. Then choose where to save the new one.</p>}
+          <button disabled={busy || !name.trim()} type="submit">{busy ? 'Please wait…' : editing === '' ? 'Verify and add passkey' : 'Save changes'}</button>
+        </form>
+      )}
+      {view === 'devices' && <>
+        <p>Each sign-in creates a session. Browser and device names are approximate.</p>
+        {user.devices.map(d => (
+          <div class="access-row" key={d.id}>
+            <strong>{d.label}</strong>
+            {d.current && <em>This session</em>}
+            <small>Signed in {date(d.created)}<br />Expires {date(d.expires)}</small>
+            {!d.current && <div><button class="danger" disabled={busy} onClick={() => {
+              if (confirm('Sign out this session on ' + d.label + '?')) {
+                void run(() => call('/devices/revoke', { id: d.id }), 'Session signed out.');
+              }
+            }}>Sign out session</button></div>}
+          </div>
+        ))}
+        {user.devices.length > 1 && <button disabled={busy} onClick={() => {
+          if (confirm('Sign out every other session for this account?')) void run(logoutOthers, 'Other sessions signed out.');
+        }}>Sign out other sessions</button>}
+      </>}
+      {notice && <p role="status">{notice}</p>}
+      {error && <p role="alert">{error}</p>}
+      <button class="secondary" disabled={busy} onClick={() => {
+        if (editing === null) back();
+        else { setEditing(null); setError(''); }
+      }}>{editing === null ? 'Back to account' : 'Cancel'}</button>
+    </section>
+  );
+}

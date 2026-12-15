@@ -1,25 +1,46 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { PasswordAccess } from './PasswordAccess';
-import { createInvite, fetchStatus, logoutOthers, type Status } from './api';
+import { call, createInvite } from './api';
+import type { AccountInfo } from './Devices';
+import { isRecord } from './webauthn';
+
+function isAccount(data: unknown): data is AccountInfo {
+  const item = (v: unknown) => isRecord(v) && typeof v.id === 'string' && typeof v.label === 'string' && typeof v.created === 'number';
+  return isRecord(data) && typeof data.name === 'string' && typeof data.displayName === 'string' &&
+    typeof data.role === 'string' && Array.isArray(data.keys) && Array.isArray(data.devices) &&
+    data.keys.every(k => item(k) && (k.used === null || typeof k.used === 'number')) &&
+    data.devices.every(d => item(d) && typeof d.current === 'boolean' && typeof d.expires === 'number');
+}
 
 export function Account({ close }: { close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [revoked, setRevoked] = useState(false);
+  const [Panel, setPanel] = useState<typeof import('./Devices').Devices | null>(null);
+  const [view, setView] = useState<'profile' | 'keys' | 'devices'>('profile');
   const [settings, setSettings] = useState(false);
-  const [user, setUser] = useState<Status['user']>(null);
+  const [user, setUser] = useState<AccountInfo | null>(null);
   const [role, setRole] = useState<'viewer' | 'editor'>('viewer');
   const [link, setLink] = useState('');
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
+  const refresh = async () => {
+    setUser(await call('/account', undefined, isAccount));
+  };
   useEffect(() => {
     dialog.current?.showModal();
-    void fetchStatus().then(({ user }) => {
-      if (user) setUser(user);
-      else setError('Your session expired. Reload to sign in again.');
-    }, () => setError('Couldn’t load your account. Close and try again.'));
+    void refresh().catch(() => setError('Couldn’t load your account. Reload to sign in again.'));
   }, []);
+
+  const open = (tab: typeof view) => run(async () => {
+    const url = './devices.js';
+    const [mod] = await Promise.all([
+      import.meta.env.DEV ? import('./Devices') : import(/* @vite-ignore */ url),
+      refresh(),
+    ]);
+    setView(tab);
+    setPanel(() => mod.Devices);
+  }, 'Couldn’t open settings. Try again.');
 
   async function run(action: () => Promise<void>, message: string) {
     setBusy(true);
@@ -41,19 +62,23 @@ export function Account({ close }: { close: () => void }) {
       </header>
       {user ? <>
         <div class="identity">
-          <span aria-hidden="true">{Array.from(user.name)[0]}</span>
-          <p><strong>{user.name}</strong><small>{user.role}</small></p>
+          <span aria-hidden="true">{Array.from(user.displayName)[0]}</span>
+          <p><strong>{user.displayName}</strong><small>{user.role}</small></p>
+          {!Panel && !settings && <button disabled={busy} onClick={() => open('profile')}>Edit profile</button>}
         </div>
-        {settings ? <PasswordAccess mode="settings" back={() => setSettings(false)} /> :
-          <button class="security-link" onClick={() => setSettings(true)}>Password and recovery →</button>}
-        {!settings && <button class="security-link" disabled={busy} onClick={() => {
-          if (confirm('Sign out every other session for this account?')) void run(async () => {
-            await logoutOthers();
-            setRevoked(true);
-          }, 'Couldn’t sign out other sessions. Try again.');
-        }}>Sign out other sessions</button>}
-        {!settings && revoked && <p role="status">Other sessions signed out.</p>}
-        {!settings && user.role === 'owner' && <section>
+        {Panel ? <Panel view={view} user={user} refresh={refresh} back={() => setPanel(null)} /> :
+          settings ? <>
+            <p>Account name · <strong>{user.name}</strong></p>
+            <PasswordAccess mode="settings" back={() => {
+              setSettings(false);
+              void run(refresh, 'Reopen your account to refresh settings.');
+            }} />
+          </> : <>
+            <button class="security-link" disabled={busy} onClick={() => open('keys')}>Passkeys <span>{user.keys.length} ›</span></button>
+            <button class="security-link" disabled={busy} onClick={() => open('devices')}>Devices <span>{user.devices.length} ›</span></button>
+            <button class="security-link" onClick={() => setSettings(true)}>Password and recovery →</button>
+          </>}
+        {!Panel && !settings && user.role === 'owner' && <section>
           <h3>Invite a teammate</h3>
           {link ? <>
             <p>Share this {role} link privately. It works once and expires in 72 hours.</p>

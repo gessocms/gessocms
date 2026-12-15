@@ -3,6 +3,7 @@
 //! Passkey sign-in uses discoverable credentials, so no username is sent and none can
 //! be enumerated. Every sign-in failure returns the same 401.
 
+mod devices;
 mod password;
 
 use super::guard::{self, AuthUser};
@@ -44,6 +45,12 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/invite/begin", post(invite_begin))
         .route("/invite/finish", post(invite_finish));
     let signed_in = Router::new()
+        .route("/account", get(devices::list).post(devices::profile))
+        .route("/devices/revoke", post(devices::revoke))
+        .route("/keys/rename", post(devices::rename))
+        .route("/keys/verify", post(devices::begin))
+        .route("/keys/change", post(devices::change))
+        .route("/keys/finish", post(devices::finish))
         .route("/password/begin", post(password::begin))
         .route("/password", get(password::status).post(password::configure))
         .route("/me", get(me))
@@ -285,18 +292,28 @@ fn creation_options(state: &AppState, challenge: &[u8], user_id: &str, name: &st
     })
 }
 
-async fn start_session(state: &AppState, user_id: &str) -> Res<String> {
+async fn start_session(
+    state: &AppState,
+    user_id: &str,
+    credential_id: &str,
+    headers: &axum::http::HeaderMap,
+) -> Res<String> {
     let token = session::new_token().map_err(internal)?;
     let t = now();
     sessions::purge_expired(&state.pool, t).await?;
-    sessions::create(
+    if !gesso_db::account::issue(
         &state.pool,
-        &session::hash_token(&token),
         user_id,
+        credential_id,
+        &session::hash_token(&token),
+        &devices::label(headers),
         t,
         t + session::TTL_MS,
     )
-    .await?;
+    .await?
+    {
+        return Err(ApiError::unauthorized().into());
+    }
     Ok(session::set_cookie(&token))
 }
 
@@ -532,6 +549,7 @@ async fn setup_begin(
 async fn setup_finish(
     State(state): State<AppState>,
     ClientIp(ip): ClientIp,
+    headers: axum::http::HeaderMap,
     Wire(body): Wire<RegisterBody>,
 ) -> Res<Response> {
     check_ip(&state, ip)?;
@@ -546,7 +564,7 @@ async fn setup_finish(
         Some(&ip_s),
     )
     .await?;
-    let cookie = start_session(&state, user_id).await?;
+    let cookie = start_session(&state, user_id, &cred_id, &headers).await?;
     let user = json!({ "id": user_id, "name": name, "role": Role::Owner });
     Ok(with_cookie(
         Json(json!({ "user": user })).into_response(),
@@ -575,10 +593,12 @@ async fn assertion_options(state: &AppState, ip: IpAddr, scope: Value) -> Res<Js
 async fn login_finish(
     State(state): State<AppState>,
     ClientIp(ip): ClientIp,
+    headers: axum::http::HeaderMap,
     Wire(body): Wire<LoginBody>,
 ) -> Res<Response> {
+    let cred_id = body.id.clone();
     let user = verify_login(&state, ip, body, json!({})).await?;
-    let cookie = start_session(&state, &user.id).await?;
+    let cookie = start_session(&state, &user.id, &cred_id, &headers).await?;
     audit_event(&state, "login", Some(&user.id), ip, None).await;
     Ok(with_cookie(
         Json(json!({ "user": user_json(&user) })).into_response(),
@@ -724,6 +744,7 @@ async fn invite_begin(
 async fn invite_finish(
     State(state): State<AppState>,
     ClientIp(ip): ClientIp,
+    headers: axum::http::HeaderMap,
     Wire(body): Wire<RegisterBody>,
 ) -> Res<Response> {
     check_ip(&state, ip)?;
@@ -742,7 +763,7 @@ async fn invite_finish(
         Some(&ip_s),
     )
     .await?;
-    let cookie = start_session(&state, &user.id).await?;
+    let cookie = start_session(&state, &user.id, &cred_id, &headers).await?;
     Ok(with_cookie(
         Json(json!({ "user": user_json(&user) })).into_response(),
         &cookie,

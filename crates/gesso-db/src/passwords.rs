@@ -20,15 +20,17 @@ pub async fn issue(
     id: &str,
     hash: &str,
     token: &[u8],
+    device: &str,
     now: i64,
     expires: i64,
 ) -> Result<bool, DbError> {
     let result = sqlx::query!(
-        "INSERT INTO sessions (token_hash,user_id,created_at,expires_at)
-        SELECT ?,user_id,?,? FROM passwords WHERE user_id=? AND password_hash=?",
+        "INSERT INTO sessions (token_hash,user_id,created_at,expires_at,device)
+        SELECT ?,user_id,?,?,? FROM passwords WHERE user_id=? AND password_hash=?",
         token,
         now,
         expires,
+        device,
         id,
         hash
     )
