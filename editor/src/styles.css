@@ -102,9 +102,6 @@ button, textarea, select, input { font: inherit; color: inherit; }
 .ai-history button { width: 100%; padding: 0; border: 0; background: none; text-align: left; color: var(--ink); cursor: pointer; }
 .ai-history button:hover { color: var(--violet); }
 
-.signin { display: grid; place-items: center; min-height: 100vh; }
-.signin form { display: flex; flex-direction: column; gap: 12px; width: 300px; padding: 24px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
-.signin h1 { margin: 0; font-size: 16px; }
 
 .media-backdrop { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, 0.4); z-index: 10; }
 .media-picker { width: min(720px, 92vw); max-height: 86vh; overflow: auto; padding: 16px; border-radius: 8px; background: var(--surface); display: flex; flex-direction: column; gap: 12px; }
@@ -148,3 +145,39 @@ button, textarea, select, input { font: inherit; color: inherit; }
 .content-actions button { padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); cursor: pointer; }
 .content-actions button:disabled { opacity: 0.45; cursor: not-allowed; }
 .content-panel .field span[role='alert'] { color: #b42318; font-size: 12px; }
+
+.signin {
+  display: grid; place-items: center; min-height: 100dvh; padding: 20px;
+  background: radial-gradient(ellipse at top, #efedff, transparent 68%), var(--bg);
+}
+.signin form, .signin section, dialog.account {
+  width: min(100%, 424px); padding: clamp(24px, 5vw, 40px);
+  border: 1px solid var(--line); border-radius: 20px; background: white;
+  box-shadow: 0 24px 64px #2516540d, 0 2px 6px #25165406; color: var(--ink);
+}
+.signin .wordmark { display: block; font-size: 25px; margin-bottom: 32px; }
+.signin .wordmark i { width: 8px; height: 8px; }
+.signin h1, .account h2, .account h3 { margin: 0; letter-spacing: -.035em; }
+.signin h1 { font-size: 25px; line-height: 1.2; }
+.signin p, .account p { color: #595961; margin: 10px 0 0; font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
+.signin label, .account label { display: block; font-weight: 600; margin-top: 22px; }
+.signin input, .account input, .account select {
+  display: block; width: 100%; padding: 11px; margin-top: 7px; font-weight: 400;
+  font-size: 16px; background: white; border: 1px solid #c7c7cf; border-radius: 8px;
+}
+.signin button, .account section button {
+  margin-top: 18px; width: 100%; background: var(--ink); color: white; border: none;
+  padding: 13px; border-radius: 9px; font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.signin button:disabled, .account button:disabled { opacity: .55; cursor: default; }
+.signin .auth-note, .account section p { font-size: 13px; margin-top: 16px; }
+.signin [role=alert], .account [role=alert] { color: #a42730; }
+.account-trigger, .account button { background: white; border: 1px solid var(--line); border-radius: 7px; padding: 6px 10px; cursor: pointer; }
+.account-trigger:hover, .account button:hover { background: #f3f2fa; }
+dialog.account { width: min(92vw, 400px); padding: 26px; }
+.account::backdrop { background: #16132255; }
+.account header { display: flex; align-items: center; justify-content: space-between; }
+.account header button { font-size: 20px; line-height: 1; border: none; }
+.account section, .account > button { margin-top: 22px; }
+.account section { border-block: 1px solid var(--line); padding: 20px 0; }
+.account select { font-size: 14px; }

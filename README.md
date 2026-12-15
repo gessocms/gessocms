@@ -46,12 +46,17 @@ Later: WASM plugins in a sandbox, Postgres, and multi-site for franchises and ag
 | Plugins (later) | WASM via [wasmtime](https://wasmtime.dev) |
 | Browser tests | [e2e](https://github.com/e2e-inc/e2e) |
 
-## Try the skeleton
+## Run locally
+
+Use Node 24 and the Rust toolchain pinned in this repository. Build the editor first so the server embeds it.
 
 ```sh
+(cd editor && npm ci && npm run build)
 cargo run -p gesso-server
 # open http://localhost:4848
 ```
+
+Open [Gesso](http://localhost:4848), enter your name, and choose **Create passkey**. The first account owns the site. Choose **New** to create your first page or **Account** to invite a teammate. On later visits, choose **Sign in with passkey**.
 
 Passkeys are bound to `localhost`, not `127.0.0.1`. For the AI tab, pass `--secret` with at least 16 characters (or set `GESSO_SECRET`). Publish the static site with `gesso publish --out dist`.
 

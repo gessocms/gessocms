@@ -16,7 +16,21 @@ Or the [Docker image](@/install.md#docker). Open `http://localhost:4848`. You sh
 
 Use `localhost`, not `127.0.0.1`. The default passkey origin is `http://localhost:4848` and the relying party id is `localhost`. Browsers treat those as a different site from `127.0.0.1`, so a passkey created on one will not sign you in on the other.
 
-The first visit asks you to create the owner account with a passkey. After that, sign in with the same device.
+## Create your owner account
+
+1. Open the editor before sharing the server with anyone. The first person to finish setup becomes the owner.
+2. Enter your display name and choose **Create passkey**. Follow the browser prompt and remember where you save the passkey.
+3. Choose **New** in the toolbar to create your first page.
+
+Use **Sign out** in the toolbar to end your session. To return, choose **Sign in with passkey** and use the device or password manager that holds your passkey.
+
+## Invite a teammate
+
+As the owner, open **Account**. Choose **Viewer** for read-only access or **Editor** to allow editing and publishing. Select **Create invite link**, then **Copy link**. Share it privately. Each link works once and expires after 72 hours.
+
+Open the link in a signed-out browser profile, enter a name and create a separate passkey. A localhost link only works on the computer running Gesso. To invite someone on another computer, host the editor at a shared HTTPS address and configure its origin and relying party ID.
+
+## Stop the server
 
 Stop the process with Ctrl-C. Data stays in `./data` (`gesso.db`, `uploads/`, `media/`). Docker stores the same files in the `/data` volume.
 

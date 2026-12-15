@@ -56,3 +56,13 @@ export async function login(): Promise<void> {
 }
 
 export const logout = () => call('/logout', {});
+
+export async function createInvite(role: 'viewer' | 'editor'): Promise<string> {
+  const data = await call('/invites', { role });
+  if (!isRecord(data) || typeof data.token !== 'string' || !data.token || data.role !== role) {
+    throw new Error('unexpected invite');
+  }
+  const url = new URL('/editor/', location.origin);
+  url.searchParams.set('invite', data.token);
+  return url.href;
+}

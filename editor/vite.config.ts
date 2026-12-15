@@ -11,6 +11,7 @@ function load<T>(spec: string): Promise<T> {
 }
 
 const ENTRIES = {
+  account: 'src/auth/Account.tsx',
   ai: 'src/panels/ai/AiPanel.tsx',
   content: 'src/panels/content/ContentPanel.tsx',
   design: 'src/panels/design/DesignPanel.tsx',

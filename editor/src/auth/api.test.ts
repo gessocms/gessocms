@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fetchStatus, isStatus } from './api';
+import { createInvite, fetchStatus, isStatus } from './api';
 
 const user = { id: 'u1', name: 'Ann', role: 'editor' };
 
@@ -48,5 +48,32 @@ describe('fetchStatus', () => {
   it('rejects HTTP errors', async () => {
     reply({ setupRequired: true, user: null }, false);
     await expect(fetchStatus()).rejects.toThrow();
+  });
+});
+
+describe('createInvite', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function mockInvite(role: string) {
+    vi.stubGlobal('document', { cookie: 'gesso_csrf=test' });
+    vi.stubGlobal('location', { origin: 'https://cms.example' });
+    const post = vi.fn(async () => Response.json({ role, token: 'abc-123' }));
+    vi.stubGlobal('fetch', post);
+    return post;
+  }
+
+  it('creates a link for the current site with the requested role', async () => {
+    const post = mockInvite('editor');
+    expect(await createInvite('editor')).toBe('https://cms.example/editor/?invite=abc-123');
+    expect(post).toHaveBeenCalledWith('/api/auth/invites', expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({ role: 'editor' }),
+      headers: expect.objectContaining({ 'x-csrf-token': 'test' }),
+    }));
+  });
+
+  it('rejects a link granting a different role', async () => {
+    mockInvite('editor');
+    await expect(createInvite('viewer')).rejects.toThrow('unexpected invite');
   });
 });

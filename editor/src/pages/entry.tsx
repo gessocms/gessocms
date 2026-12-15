@@ -20,6 +20,40 @@ export function PageActions() {
   const writer = h.role === 'owner' || h.role === 'editor';
   const published = page?.publishedAt != null;
   const canPublish = showPublishButton(page);
+  const [Account, setAccount] = useState<typeof import('../auth/Account').Account | null>(null);
+  const [failed, setFailed] = useState(false);
+  const openAccount = async () => {
+    const url = './account.js';
+    try {
+      const mod = import.meta.env.DEV ? await import('../auth/Account') : await import(/* @vite-ignore */ url);
+      setAccount(() => mod.Account);
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+  };
+  const [signingOut, setSigningOut] = useState(false);
+  const signOut = async () => {
+    setSigningOut(true);
+    try {
+      try {
+        await h.flushPersist();
+      } catch {
+        if (!confirm('Some edits have not been saved. Sign out and lose those changes?')) return;
+      }
+      const response = await fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-csrf-token': csrfFromCookie(document.cookie) },
+        body: '{}',
+      });
+      if (!response.ok && response.status !== 401) throw new Error();
+      location.replace(location.pathname);
+    } catch {
+      setNote('Couldn’t sign out. Check your connection and try again.');
+    } finally {
+      setSigningOut(false);
+    }
+  };
   const [note, setNote] = useState('');
   const [open, setOpen] = useState(false);
   const busy = note === 'publish' || note === 'unpublish';
@@ -69,20 +103,11 @@ export function PageActions() {
           {unpublishing ? 'Unpublishing…' : 'Unpublish'}
         </button>
       )}
-      <button
-        type="button"
-        class="text-btn"
-        aria-label="Sign out"
-        onClick={() => {
-          void fetch('/api/auth/logout', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json', 'x-csrf-token': csrfFromCookie(document.cookie) },
-            body: '{}',
-          }).finally(() => {
-            location.assign(location.pathname);
-          });
-        }}
-      >
+      <button type="button" class="account-trigger" onClick={openAccount} aria-haspopup="dialog">
+        {failed ? 'Retry account' : 'Account'}
+      </button>
+      {Account && <Account close={() => setAccount(null)} />}
+      <button type="button" class="text-btn" disabled={signingOut || busy} onClick={signOut}>
         Sign out
       </button>
       {open && <NewPageDialog onClose={() => setOpen(false)} />}
