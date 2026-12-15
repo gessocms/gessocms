@@ -31,6 +31,12 @@ Honesty first. Passkeys, CSRF, CSP, rate limits, lockout, media re-encoding, zip
 
 `/healthz` returning `ok` is intentional and unauthenticated. It does not include version, config, or database paths. Keep it that way.
 
+## Optional password access
+
+Registration requires a passkey. Enabling, changing or disabling a password requires a fresh passkey assertion bound to the current session. Passwords use salted Argon2id hashes. Gesso limits concurrent hashing work to four jobs per server process and applies login backoff in memory.
+
+A recovery key contains 256 random bits. The database stores its SHA-256 digest. Resetting the password replaces the key and revokes all sessions in one transaction. Recovery does not remove registered passkeys. Treat a compromised passkey as an unresolved account compromise even after a password reset.
+
 ## Threat model
 
 The editor, the static publish output, and the public content API are real today.

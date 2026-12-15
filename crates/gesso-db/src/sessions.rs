@@ -58,6 +58,17 @@ pub async fn lookup(
     }))
 }
 
+pub async fn revoke_others(pool: &SqlitePool, id: &str, current: &[u8]) -> Result<(), DbError> {
+    sqlx::query!(
+        "DELETE FROM sessions WHERE user_id=? AND token_hash<>?",
+        id,
+        current
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
 pub async fn revoke(pool: &SqlitePool, token_hash: &[u8]) -> Result<(), DbError> {
     sqlx::query!("DELETE FROM sessions WHERE token_hash = ?", token_hash)
         .execute(pool)

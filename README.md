@@ -58,6 +58,8 @@ cargo run -p gesso-server
 
 Open [Gesso](http://localhost:4848), enter your name, and choose **Create passkey**. The first account owns the site. Name your site on the dashboard, pick a starter, and choose **Create site**. Edit your homepage and choose **Publish** when ready. Use **Account** to invite a teammate. On later visits, choose **Sign in with passkey**.
 
+For optional password access, open **Account → Password and recovery**. Confirm with your passkey and save the single-use recovery key somewhere safe. Your account name is the name you chose at registration. See the [account recovery guide](docs-site/content/first-site.md#password-access-and-recovery).
+
 Passkeys are bound to `localhost`, not `127.0.0.1`. For the AI tab, pass `--secret` with at least 16 characters (or set `GESSO_SECRET`). Publish the static site with `gesso publish --out dist`.
 
 Docs for install (binary and Docker), first site, editor, AI, publish, and API live in [`docs-site/`](docs-site/).

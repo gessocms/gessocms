@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE passwords SET password_hash=?, recovery_hash=?\n        WHERE recovery_hash=? RETURNING user_id AS \"user_id!\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "user_id!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "passwords",
+            "name": "user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "8dae44a96ee269a7c401c875d675a8d7360957ba978ec1dca8efb8dc2fb22e66"
+}

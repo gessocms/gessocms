@@ -8,6 +8,7 @@
 # only when nobody is signed in; assets/media.js, loaded by the Media button on
 # first click; assets/pages.js, loaded for Publish and New page;
 # assets/dashboard.js, loaded for the signed-in home route;
+# assets/password.js, loaded on demand for password access;
 # assets/account.js, loaded by the Account button on first click;
 # assets/versions.js, loaded by the Versions button on first click;
 # assets/ai.js, loaded by the AI tab; assets/content.js, loaded by the Content
@@ -49,6 +50,7 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/edit.js"]="${EDIT_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/frame.js"]="${FRAME_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/media.js"]="${MEDIA_BUDGET_BYTES:-6144}"
+  ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/versions.js"]="${VERSIONS_BUDGET_BYTES:-6144}"

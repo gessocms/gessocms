@@ -258,3 +258,18 @@ dialog.account { width: min(92vw, 400px); padding: 26px; }
   .page-row time { display: none; }
 }
 .dash-bar.onboarding > [aria-label="New page"] { background: transparent; color: #494953; }
+
+.account .security-link { width: 100%; text-align: left; padding: 13px 14px; margin-top: 18px; font-weight: 600; }
+.credentials h2 { font-size: 21px; letter-spacing: -.035em; margin: 0; }
+.account .credentials { border-top: 1px solid var(--line); padding-top: 20px; margin-top: 20px; }
+.credentials small { display: block; margin-top: 6px; color: #60606b; }
+.credentials button, .signin .credentials button { width: 100%; padding: 12px; margin-top: 16px; font-weight: 600; border-radius: 9px; }
+.credentials button:not(.secondary) { color: white; background: var(--ink); }
+.credentials button.secondary, .signin button.secondary { color: #4836ba; background: transparent; border: 0; padding: 8px; margin-top: 8px; }
+.credentials button.secondary:hover, .signin button.secondary:hover { background: #f2f0ff; }
+.signin .credentials label, .account .credentials label { margin-top: 14px; }
+.account .identity { display: flex; gap: 14px; align-items: center; margin: 20px 0 6px; }
+.account .identity span { display: grid; place-items: center; flex: 0 0 44px; height: 44px; background: #ece9ff; color: #4836ba; border-radius: 50%; font-size: 18px; font-weight: 650; text-transform: uppercase; }
+.account .identity p { margin: 0; color: var(--ink); font-size: 16px; min-width: 0; }
+.account .identity small { display: block; text-transform: capitalize; color: var(--muted); }
+.account .security-link + .security-link { margin-top: 6px; font-weight: 400; }

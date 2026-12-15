@@ -1,0 +1,245 @@
+//! Optional password login. A session alone cannot enable or replace a password.
+use super::*;
+use argon2::{password_hash::SaltString, Argon2, PasswordHash, PasswordHasher, PasswordVerifier};
+use gesso_db::passwords;
+use tokio::sync::Semaphore;
+use zeroize::Zeroizing;
+
+// Argon2id uses 19 MiB per operation. Bound both memory and blocking workers.
+static SLOTS: Semaphore = Semaphore::const_new(4);
+
+async fn derive(password: String, verify: Option<String>) -> Res<Option<String>> {
+    let secret = Zeroizing::new(password);
+    let permit = SLOTS.try_acquire().map_err(|_| Reply::Locked(1000))?;
+    tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        let argon = Argon2::default();
+        if let Some(hash) = verify {
+            let parsed = PasswordHash::new(&hash).map_err(internal)?;
+            return Ok(argon
+                .verify_password(secret.as_bytes(), &parsed)
+                .ok()
+                .map(|_| hash));
+        }
+        let mut bytes = [0u8; 16];
+        getrandom::fill(&mut bytes).map_err(internal)?;
+        let salt = SaltString::encode_b64(&bytes).map_err(internal)?;
+        let hash = argon
+            .hash_password(secret.as_bytes(), &salt)
+            .map_err(internal)?;
+        Ok(Some(hash.to_string()))
+    })
+    .await
+    .map_err(internal)?
+}
+
+fn validate_password(password: &str) -> Res<()> {
+    if password.chars().count() < 15 || password.len() > 512 || password.trim().is_empty() {
+        return Err(bad_request());
+    }
+    Ok(())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Credentials {
+    name: String,
+    password: String,
+}
+
+impl WireBody for Credentials {
+    const MAX_BYTES: usize = 4096;
+    fn validate(&self) -> Res<()> {
+        check_len(&self.name, NAME_FIELD_MAX)?;
+        check_len(&self.password, 512)
+    }
+}
+
+pub(super) async fn login(
+    State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
+    Wire(body): Wire<Credentials>,
+) -> Res<Response> {
+    check_ip(&state, ip)?;
+    let name = body.name.trim();
+    // Apply identical throttling and password work even when the name is unknown.
+    let bucket = (
+        format!(
+            "password:{}",
+            b64url(&sha256(name.to_ascii_lowercase().as_bytes()))
+        ),
+        ip,
+    );
+    state
+        .auth
+        .account_lock
+        .check(&bucket, now_u64())
+        .map_err(Reply::Locked)?;
+    let record = passwords::lookup(&state.pool, name).await?;
+    let (id, hash) = record.unzip();
+    let verified = derive(body.password, hash).await?;
+    let (Some(id), Some(hash)) = (id, verified) else {
+        state.auth.account_lock.record_failure(&bucket, now_u64());
+        return Err(fail_sign_in(&state, ip, None, "login_failed", "password").await);
+    };
+    let token = session::new_token().map_err(internal)?;
+    let t = now();
+    sessions::purge_expired(&state.pool, t).await?;
+    if !passwords::issue(
+        &state.pool,
+        &id,
+        &hash,
+        &session::hash_token(&token),
+        t,
+        t + session::TTL_MS,
+    )
+    .await?
+    {
+        return Err(ApiError::unauthorized().into());
+    }
+    state.auth.account_lock.record_success(&bucket);
+    audit_event(&state, "password_login", Some(&id), ip, None).await;
+    Ok(with_cookie(
+        Json(json!({"ok":true})).into_response(),
+        &session::set_cookie(&token),
+    ))
+}
+
+pub(super) async fn status(
+    State(state): State<AppState>,
+    Extension(AuthUser(user)): Extension<AuthUser>,
+) -> Res<Json<Value>> {
+    let enabled = passwords::lookup(&state.pool, &user.name).await?.is_some();
+    Ok(Json(json!({"enabled":enabled})))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Settings {
+    assertion: LoginBody,
+    password: String,
+    disable: bool,
+}
+
+impl WireBody for Settings {
+    const MAX_BYTES: usize = BODY_LIMIT;
+    fn validate(&self) -> Res<()> {
+        self.assertion.validate()?;
+        if self.disable && self.password.is_empty() {
+            return Ok(());
+        }
+        if self.disable {
+            return Err(bad_request());
+        }
+        validate_password(&self.password)
+    }
+}
+
+fn secret_response(key: Option<String>) -> Response {
+    (
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(json!({"recoveryKey":key})),
+    )
+        .into_response()
+}
+
+fn scope(headers: &axum::http::HeaderMap) -> Res<Value> {
+    let token = session::token_from_headers(headers).ok_or_else(ApiError::unauthorized)?;
+    Ok(json!({"password":b64url(&session::hash_token(token))}))
+}
+
+pub(super) async fn begin(
+    State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
+    headers: axum::http::HeaderMap,
+) -> Res<Json<Value>> {
+    assertion_options(&state, ip, scope(&headers)?).await
+}
+
+pub(super) async fn configure(
+    State(state): State<AppState>,
+    Extension(AuthUser(user)): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    headers: axum::http::HeaderMap,
+    Wire(body): Wire<Settings>,
+) -> Res<Response> {
+    let verified = verify_login(&state, ip, body.assertion, scope(&headers)?).await?;
+    if verified.id != user.user_id {
+        return Err(ApiError::unauthorized().into());
+    }
+    let current = session::token_from_headers(&headers).ok_or_else(ApiError::unauthorized)?;
+    let key = session::new_token().map_err(internal)?;
+    let digest = session::hash_token(&key);
+    let hash = if body.disable {
+        None
+    } else {
+        Some(
+            derive(body.password, None)
+                .await?
+                .ok_or_else(ApiError::internal)?,
+        )
+    };
+    let credentials = hash.as_deref().map(|h| (h, digest.as_slice()));
+    if !passwords::configure(
+        &state.pool,
+        &verified.id,
+        &session::hash_token(current),
+        credentials,
+    )
+    .await?
+    {
+        return Err(ApiError::unauthorized().into());
+    }
+    audit_event(
+        &state,
+        if body.disable {
+            "password_disabled"
+        } else {
+            "password_set"
+        },
+        Some(&verified.id),
+        ip,
+        None,
+    )
+    .await;
+    Ok(secret_response(hash.map(|_| key)))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Reset {
+    key: String,
+    password: String,
+}
+
+impl WireBody for Reset {
+    const MAX_BYTES: usize = 4096;
+    fn validate(&self) -> Res<()> {
+        check_b64(&self.key, TOKEN_FIELD_MAX)?;
+        validate_password(&self.password)
+    }
+}
+
+pub(super) async fn recover(
+    State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
+    Wire(body): Wire<Reset>,
+) -> Res<Response> {
+    check_ip(&state, ip)?;
+    let password = derive(body.password, None)
+        .await?
+        .ok_or_else(ApiError::internal)?;
+    let key = session::new_token().map_err(internal)?;
+    let id = passwords::recover(
+        &state.pool,
+        &session::hash_token(&body.key),
+        &password,
+        &session::hash_token(&key),
+    )
+    .await?;
+    let Some(id) = id else {
+        return Err(fail_sign_in(&state, ip, None, "recovery_failed", "invalid_key").await);
+    };
+    audit_event(&state, "password_recovered", Some(&id), ip, None).await;
+    Ok(secret_response(Some(key)))
+}

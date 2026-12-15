@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+import { PasswordAccess } from './PasswordAccess';
 import { fetchStatus, login, register, type Status } from './api';
 
 /** Invite tokens arrive as `?invite=...`; drop them from the URL once read. */
@@ -16,6 +17,7 @@ function takeInvite(): string | null {
 /** Renders `children` only for a signed-in user; otherwise the sign-in page. */
 export function AuthGate({ children }: { children: ComponentChildren }) {
   const [status, setStatus] = useState<Status | null>(null);
+  const [password, setPassword] = useState(false);
   const [invite] = useState(takeInvite);
   const [name, setName] = useState('');
   const [error, setError] = useState('');
@@ -42,6 +44,14 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
 
   const setup = status.setupRequired;
   const create = setup || !!invite;
+  if (password && !create) return (
+    <main class="signin">
+      <section>
+        <span class="wordmark" aria-label="Gesso">gesso<i /></span>
+        <PasswordAccess mode="login" back={() => setPassword(false)} signedIn={refresh} />
+      </section>
+    </main>
+  );
   const unsupported = !window.isSecureContext || !window.PublicKeyCredential;
   const run = async (e: Event) => {
     e.preventDefault();
@@ -72,8 +82,8 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
       <form onSubmit={run}>
         <span class="wordmark" aria-label="Gesso">gesso<i /></span>
         <h1>{setup ? 'Create the owner account' : invite ? 'Join this site' : 'Welcome back'}</h1>
-        <p>{setup ? 'You’ll manage this site and invite your team. Start by choosing your display name.'
-          : invite ? 'Choose a display name and create a passkey to accept your invitation.'
+        <p>{setup ? 'You’ll manage this site and invite your team. Your name also serves as your account name.'
+          : invite ? 'Choose a unique account name and create a passkey to accept your invitation.'
           : 'Sign in with the passkey you saved for this site.'}</p>
         {create && (
           <label>
@@ -87,6 +97,8 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
             {busy ? 'Waiting for your passkey…' : create ? 'Create passkey' : 'Sign in with passkey'}
           </button>
         )}
+        {!create && window.isSecureContext && <button type="button" class="secondary" disabled={busy}
+          onClick={() => { setError(''); setPassword(true); }}>Use a password</button>}
         {error && <p role="alert">{error}</p>}
         <p class="auth-note">{create
           ? 'Your browser will help you save a passkey. Next time, use your fingerprint, face, or device PIN to sign in.'

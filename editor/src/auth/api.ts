@@ -45,17 +45,21 @@ export async function register(kind: 'setup' | 'invite', begin: object): Promise
   await call(`/${kind}/finish`, responseBody(c.id, { clientDataJSON: r.clientDataJSON, attestationObject: r.attestationObject }));
 }
 
-export async function login(): Promise<void> {
-  const publicKey = requestOptions(await call('/login/begin', {}));
+async function assertion(path: '/login/begin' | '/password/begin') {
+  const publicKey = requestOptions(await call(path, {}));
   const c = await navigator.credentials.get({ publicKey });
   if (!(c instanceof PublicKeyCredential) || !(c.response instanceof AuthenticatorAssertionResponse)) {
     throw new Error('no credential');
   }
   const r = c.response;
-  await call('/login/finish', responseBody(c.id, { clientDataJSON: r.clientDataJSON, authenticatorData: r.authenticatorData, signature: r.signature }));
+  return responseBody(c.id, { clientDataJSON: r.clientDataJSON, authenticatorData: r.authenticatorData, signature: r.signature });
 }
 
-export const logout = () => call('/logout', {});
+export async function login(): Promise<void> {
+  await call('/login/finish', await assertion('/login/begin'));
+}
+
+export const logoutOthers = () => call('/logout/others', {});
 
 export async function createInvite(role: 'viewer' | 'editor'): Promise<string> {
   const data = await call('/invites', { role });
@@ -65,4 +69,24 @@ export async function createInvite(role: 'viewer' | 'editor'): Promise<string> {
   const url = new URL('/editor/', location.origin);
   url.searchParams.set('invite', data.token);
   return url.href;
+}
+
+export async function passwordEnabled(): Promise<boolean> {
+  const data = await call('/password');
+  if (!isRecord(data) || typeof data.enabled !== 'boolean') throw new Error('unexpected status');
+  return data.enabled;
+}
+
+export const passwordLogin = (name: string, password: string) => call('/password/login', { name, password });
+
+export async function setPassword(password: string, key?: string): Promise<string> {
+  const data = key === undefined
+    ? await call('/password', { assertion: await assertion('/password/begin'), password, disable: false })
+    : await call('/password/recover', { key, password });
+  if (!isRecord(data) || typeof data.recoveryKey !== 'string' || !data.recoveryKey) throw new Error('missing key');
+  return data.recoveryKey;
+}
+
+export async function disablePassword() {
+  await call('/password', { assertion: await assertion('/password/begin'), password: '', disable: true });
 }

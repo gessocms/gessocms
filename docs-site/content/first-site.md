@@ -26,6 +26,21 @@ Use `localhost`, not `127.0.0.1`. The default passkey origin is `http://localhos
 
 Use **Sign out** in the toolbar to end your session. To return, choose **Sign in with passkey** and use the device or password manager that holds your passkey.
 
+## Password access and recovery
+
+Your passkey works immediately. Password access is optional for every role.
+
+1. Open **Account → Password and recovery**. Note the account name shown above the form.
+2. Enter a unique password of at least 15 characters twice and confirm with your passkey.
+3. Save the single-use recovery key in a password manager or another secure place. Anyone with this key can reset your password. Gesso shows it once.
+4. Next time, select **Use a password** and enter your account name and password.
+
+If you forget your password and still have your passkey, sign in with it and set a new password. If you lose access to your passkey, choose **Use a password → Use a recovery key**. Enter the key and a new password, save the replacement key, then sign in with your account name and new password.
+
+Resetting with a key signs out every session. Changing or disabling your password from Account signs out other sessions. **Sign out other sessions** also works without changing your password.
+
+Recovery leaves the original passkey active. Gesso does not yet replace or revoke a lost passkey, send email resets, or recover an account if you lose every sign-in method and the key. Passkey-only accounts have no recovery key.
+
 ## Invite a teammate
 
 As the owner, open **Account**. Choose **Viewer** for read-only access or **Editor** to allow editing and publishing. Select **Create invite link**, then **Copy link**. Share it privately. Each link works once and expires after 72 hours.

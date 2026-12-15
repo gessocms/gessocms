@@ -19,6 +19,7 @@ const ENTRIES = {
   edit: 'src/layers/EditTools.tsx',
   frame: 'src/canvas/frame.ts',
   media: 'src/media/MediaPicker.tsx',
+  password: 'src/auth/Password.tsx',
   pages: 'src/pages/entry.tsx',
   signin: 'src/auth/AuthGate.tsx',
   versions: 'src/versions/VersionsDialog.tsx',
