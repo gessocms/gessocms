@@ -352,3 +352,33 @@ async fn create_is_rate_limited() {
     assert_eq!(c.status, StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(c.body["error"], "rate_limited");
 }
+
+#[tokio::test]
+async fn starter_is_atomic_and_only_for_the_first_site() {
+    let env = env().await;
+    let create = |template: &str| {
+        post(
+            Some(&env.owner),
+            true,
+            json!({
+                "title": "North Studio", "slug": "", "starter": template
+            }),
+        )
+    };
+    let invalid = send(&env.app, create("unknown")).await;
+    assert!(invalid.status.is_client_error());
+    assert_eq!(counts(&env.pool).await, (0, 0));
+    let res = send(&env.app, create("blog")).await;
+    assert_eq!(res.status, StatusCode::CREATED, "{:?}", res.body);
+    let sites = gesso_db::sites::list(&env.pool).await.unwrap();
+    assert_eq!(sites[0].name, "North Studio");
+    let collections = gesso_db::collections::list(&env.pool, &sites[0].id)
+        .await
+        .unwrap();
+    assert_eq!(collections[0].slug, "posts");
+    assert_eq!(
+        send(&env.app, create("landing")).await.status,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(counts(&env.pool).await, (1, 1));
+}

@@ -56,7 +56,7 @@ cargo run -p gesso-server
 # open http://localhost:4848
 ```
 
-Open [Gesso](http://localhost:4848), enter your name, and choose **Create passkey**. The first account owns the site. Choose **New** to create your first page or **Account** to invite a teammate. On later visits, choose **Sign in with passkey**.
+Open [Gesso](http://localhost:4848), enter your name, and choose **Create passkey**. The first account owns the site. Name your site on the dashboard, pick a starter, and choose **Create site**. Edit your homepage and choose **Publish** when ready. Use **Account** to invite a teammate. On later visits, choose **Sign in with passkey**.
 
 Passkeys are bound to `localhost`, not `127.0.0.1`. For the AI tab, pass `--secret` with at least 16 characters (or set `GESSO_SECRET`). Publish the static site with `gesso publish --out dist`.
 

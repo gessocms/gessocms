@@ -10,26 +10,36 @@
         "id": "root",
         "kind": "section",
         "style": {
-          "padding": "80px 24px",
-          "max-width": "40rem"
+          "padding": "96px 8%",
+          "background-color": "#201848",
+          "color": "#ffffff",
+          "font-family": "system-ui",
+          "min-height": "70vh"
         },
         "children": [
           {
             "id": "hero",
             "kind": "heading",
             "text": "Hello",
-            "style": { "font-size": "2.5rem" }
+            "style": { "font-size": "3rem", "letter-spacing": "-0.04em", "line-height": "1.1", "margin": "0" }
           },
           {
             "id": "intro",
             "kind": "text",
             "text": "A short page you can change.",
-            "style": { "font-size": "1.125rem" }
+            "style": { "font-size": "1.125rem", "color": "#ded9ff", "margin": "24px 0" }
           },
           {
             "id": "cta",
             "kind": "button",
-            "text": "Get started"
+            "text": "Get started",
+            "style": {
+              "background-color": "#b9acff",
+              "color": "#201848",
+              "border-radius": "8px",
+              "padding": "14px 24px",
+              "font-weight": "600"
+            }
           }
         ]
       }

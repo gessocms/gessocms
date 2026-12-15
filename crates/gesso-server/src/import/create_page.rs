@@ -41,12 +41,16 @@ pub(crate) struct NewPage {
     slug: String,
     #[serde(default)]
     site_id: Option<String>,
+    starter: Option<String>,
 }
 
 impl WireBody for NewPage {
     const MAX_BYTES: usize = 4 * 1024;
 
     fn validate(&self) -> Res<()> {
+        if self.starter.is_some() && (self.site_id.is_some() || !self.slug.trim().is_empty()) {
+            return Err(Fail::field("starter", "only available for a new site"));
+        }
         let title = self.title.trim();
         if title.is_empty() {
             return Err(Fail::field("title", "required"));
@@ -110,6 +114,7 @@ async fn insert(
     title: String,
     slug: String,
     site_id: Option<String>,
+    starter: Option<String>,
 ) -> Res<Page> {
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
     let site_id = match site_id {
@@ -120,13 +125,20 @@ async fn insert(
             id
         }
         None => match gesso_db::sites::first_id_in(&mut tx).await? {
+            Some(_) if starter.is_some() => {
+                return Err(ApiError::conflict("a site already exists").into())
+            }
             Some(id) => id,
             None => {
                 let site = gesso_db::sites::create_in(
                     &mut tx,
                     Site {
                         id: new_id(),
-                        name: DEFAULT_SITE_NAME.into(),
+                        name: if starter.is_some() {
+                            title.clone()
+                        } else {
+                            DEFAULT_SITE_NAME.into()
+                        },
                         domain: DEFAULT_SITE_DOMAIN.into(),
                         settings: Map::new(),
                         created_at: 0,
@@ -141,7 +153,21 @@ async fn insert(
     if taken.iter().any(|existing| existing == &slug) {
         return Err(slug_taken());
     }
-    let tree = starter_tree(&title);
+    let tree = if let Some(starter) = starter {
+        let mut instance = crate::templates::instantiate(&starter, &site_id)
+            .map_err(|_| Fail::field("starter", "invalid template"))?;
+        if instance.pages.len() != 1 || !instance.pages[0].slug.is_empty() {
+            return Err(Fail::field("starter", "expected one home page"));
+        }
+        crate::templates::insert_collections(&mut tx, &instance).await?;
+        let mut tree = instance.pages.remove(0).tree;
+        if let Some(heading) = tree.children.iter_mut().find(|n| n.kind == "heading") {
+            heading.text = Some(title.clone());
+        }
+        tree
+    } else {
+        starter_tree(&title)
+    };
     let page = Page {
         id: new_id(),
         site_id,
@@ -175,7 +201,7 @@ pub async fn create_page(
         .map(str::trim)
         .filter(|id| !id.is_empty())
         .map(str::to_owned);
-    let page = insert(&state, title, slug, site_id).await?;
+    let page = insert(&state, title, slug, site_id, body.starter).await?;
     if let Err(err) = gesso_db::audit::record(
         &state.pool,
         "page.create",

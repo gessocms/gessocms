@@ -44,8 +44,10 @@ export async function postCreate(
   cookie: string,
   post: typeof fetch,
   nodeOk: (v: unknown) => v is Node,
+  starter?: string,
 ): Promise<Page> {
   const body: Record<string, string> = { title, slug };
+  if (starter) body.starter = starter;
   if (siteId) body.site_id = siteId;
   const res = await post('/api/editor/pages', {
     method: 'POST',

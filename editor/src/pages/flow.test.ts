@@ -322,6 +322,14 @@ describe('new page', () => {
 });
 
 describe('page api', () => {
+  it('sends the chosen starter with a root slug and no existing site', async () => {
+    const post = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => json(created, 201));
+    await postCreate('North Studio', '', undefined, 'gesso_csrf=tok', post, isNode, 'blog');
+    expect(JSON.parse(String(post.mock.calls[0]?.[1]?.body))).toEqual({
+      title: 'North Studio', slug: '', starter: 'blog',
+    });
+  });
+
   it('sends the csrf header and reads a created page', async () => {
     const post = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => json(created, 201));
     const page = await postCreate('About', 'about', undefined, 'gesso_csrf=tok', post, isNode);

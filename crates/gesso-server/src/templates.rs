@@ -177,16 +177,9 @@ pub async fn apply(
         return Err(LoadError::Conflict);
     }
 
-    for (collection, fields) in &instance.collections {
-        gesso_db::collections::create_in(&mut tx, collection.clone())
-            .await
-            .map_err(map_db)?;
-        for field in fields {
-            gesso_db::collections::create_field_in(&mut tx, field.clone())
-                .await
-                .map_err(map_db)?;
-        }
-    }
+    insert_collections(&mut tx, &instance)
+        .await
+        .map_err(map_db)?;
     for page in &instance.pages {
         gesso_db::pages::create_in(&mut tx, page.clone())
             .await
@@ -194,6 +187,19 @@ pub async fn apply(
     }
     tx.commit().await.map_err(|e| map_db(e.into()))?;
     Ok(instance)
+}
+
+pub(crate) async fn insert_collections(
+    conn: &mut sqlx::SqliteConnection,
+    instance: &Instance,
+) -> Result<(), gesso_db::DbError> {
+    for (collection, fields) in &instance.collections {
+        gesso_db::collections::create_in(conn, collection.clone()).await?;
+        for field in fields {
+            gesso_db::collections::create_field_in(conn, field.clone()).await?;
+        }
+    }
+    Ok(())
 }
 
 fn map_db(err: gesso_db::DbError) -> LoadError {

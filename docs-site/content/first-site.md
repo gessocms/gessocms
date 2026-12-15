@@ -20,7 +20,9 @@ Use `localhost`, not `127.0.0.1`. The default passkey origin is `http://localhos
 
 1. Open the editor before sharing the server with anyone. The first person to finish setup becomes the owner.
 2. Enter your display name and choose **Create passkey**. Follow the browser prompt and remember where you save the passkey.
-3. Choose **New** in the toolbar to create your first page.
+3. On the dashboard, enter your site name. Gesso uses it as your homepage heading.
+4. Choose **Landing page**, **Blog**, or **Blank page** and select **Create site**. Blog includes a Posts collection.
+5. Edit your draft and choose **Publish** when ready. Select the Gesso wordmark to return to the dashboard, search your pages, or create another page.
 
 Use **Sign out** in the toolbar to end your session. To return, choose **Sign in with passkey** and use the device or password manager that holds your passkey.
 
@@ -38,7 +40,7 @@ Stop the process with Ctrl-C. Data stays in `./data` (`gesso.db`, `uploads/`, `m
 
 The editor shell: canvas, layers, and the Design / Content / AI tabs. [Media](@/editor.md#media) is the button in the top bar. **New** creates a page (on an empty database it also creates a default site, so you do not need an import to start). **Publish** marks the open page published. **Versions** saves and restores a named snapshot.
 
-The binary also ships three small starter templates (`blank`, `landing`, `blog`) in gesso's page/node JSON. `GET /api/editor/templates` lists them once you are signed in. Applying one from the UI is not wired up yet.
+The binary also ships three small starter templates (`blank`, `landing`, `blog`) in gesso's page/node JSON. `GET /api/editor/templates` lists them once you are signed in. The dashboard offers these starters before the first site is created.
 
 ## Also in the binary
 

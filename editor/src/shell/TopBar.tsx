@@ -34,7 +34,14 @@ export function TopBar({ pageName }: { pageName: string }) {
   const canRedo = store.canRedo();
   return (
     <header class="topbar">
-      <span class="wordmark" aria-label="gesso">gesso<i /></span>
+      <button class="wordmark home-link" aria-label="Dashboard" title="Dashboard" onClick={async () => {
+        try {
+          await globalThis.__gesso?.flushPersist();
+          location.assign(location.pathname);
+        } catch {
+          alert('Couldn’t save your edits. Check your connection before leaving.');
+        }
+      }}>gesso<i /></button>
       <span class="page-name">{pageName}</span>
       <div class="history" role="group" aria-label="History">
         <button

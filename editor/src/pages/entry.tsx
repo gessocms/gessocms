@@ -14,7 +14,7 @@ function host(): GessoHost {
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
 
 /** Top-bar New and Publish. Loaded from assets/pages.js so the initial bundle stays small. */
-export function PageActions() {
+export function PageActions({ dashboard = false }: { dashboard?: boolean } = {}) {
   const h = host();
   const page = h.useDoc((s) => s.page);
   const writer = h.role === 'owner' || h.role === 'editor';
@@ -71,7 +71,7 @@ export function PageActions() {
   return (
     <>
       <button type="button" class="text-btn" aria-label="New page" disabled={!writer} onClick={() => setOpen(true)}>
-        New
+        {dashboard ? 'New page' : 'New'}
       </button>
       {canPublish && (
         <button
@@ -110,7 +110,7 @@ export function PageActions() {
       <button type="button" class="text-btn" disabled={signingOut || busy} onClick={signOut}>
         Sign out
       </button>
-      {open && <NewPageDialog onClose={() => setOpen(false)} />}
+      {open && <NewPageDialog dashboard={dashboard} onClose={() => setOpen(false)} />}
     </>
   );
 }
@@ -131,7 +131,7 @@ export function publishCurrent(action: PublishAction): Promise<void> {
   });
 }
 
-export function NewPageDialog({ onClose }: { onClose: () => void }) {
+export function NewPageDialog({ onClose, dashboard }: { onClose: () => void; dashboard?: boolean }) {
   const [title, setTitle] = useState('');
   const [slug, setSlug] = useState('');
   const [edited, setEdited] = useState(false);
@@ -162,6 +162,10 @@ export function NewPageDialog({ onClose }: { onClose: () => void }) {
           post: fetch,
           nodeOk: h.isNode,
           load: (next) => {
+            if (dashboard) {
+              location.assign('?page=' + encodeURIComponent(next.id));
+              return;
+            }
             const show = host().showPage;
             if (show) show(next, 'push');
             else host().store.load(next);
