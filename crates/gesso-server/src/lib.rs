@@ -18,6 +18,7 @@ pub mod graphql;
 pub mod http;
 pub mod import;
 pub mod media;
+mod metrics;
 pub mod publish;
 pub mod render;
 pub mod templates;

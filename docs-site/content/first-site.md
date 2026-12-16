@@ -56,7 +56,21 @@ Open **Forms → New form** and add up to 12 fields. Share the public link from 
 
 ## Check activity and connect apps
 
-**Analytics** counts page creation, edits and publishes for existing pages over 7, 30 or 90 days in UTC. It omits days with no activity. These numbers measure editorial work. Gesso does not collect visitor traffic or Core Web Vitals here.
+**Analytics → Publishing** counts page creation, edits and publishes for existing pages over 7, 30 or 90 days in UTC. It omits days with no activity. These numbers measure editorial work.
+
+**Analytics → SEO** checks page titles and URL slugs, including drafts. Choose a page to review its main heading and image descriptions. The check reads the editor’s current block tree. It cannot see the final deployed markup, shared header and footer, or changes made outside Gesso.
+
+### Measure visits and performance
+
+Collection starts off. As owner, open **Analytics → Traffic & vitals → Measurement settings** and choose **Enable measurements**. Copy the site-specific module tag into the HTML template of your public pages. If you use the static exporter, add the tag as a post-export step each time. Use HTTPS or localhost. Serve the script at `/editor/assets/metrics.js` and forward `POST /metrics/{site_id}` to Gesso on the same origin, preserving the host. Your content security policy must permit same-origin scripts and requests. Leave the tag out of the editor. Configure any required consent before loading the tag.
+
+The script sends one page view per document load and measures loading (LCP), interaction latency (INP) and layout shifts (CLS). The random ID joins readings from the same load. A reload counts again. The script ignores browsers signaling Do Not Track or Global Privacy Control. It sends no cookies, page paths or persistent visitor IDs. The reporting database stores the day, site, view ID and readings. Server access logs are separate.
+
+Open a tracked page, interact with it and switch tabs, then reopen **Traffic & vitals**. Results show the 75th percentile and sample count for each metric. Missing readings display a dash. Browsers may omit metrics, particularly INP on pages without interactions. The report includes up to 90 UTC days. Older data is pruned when a new view arrives. **Disable and delete data** clears the site’s measurements. Remove the script from your pages as well.
+
+The collector accepts public input. Apply request limits at the public proxy and treat results as estimates. Counts can include automated visits and exclude visitors blocking scripts.
+
+### Connect apps
 
 In **Marketplace → Plugins**, enable **Reading time** or **Back to home**. The home link requires a published homepage. Use **Integrations** to test the public [REST and GraphQL endpoints](@/api.md) for the current host.
 

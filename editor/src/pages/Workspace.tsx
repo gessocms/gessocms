@@ -83,7 +83,12 @@ function Marketplace(props: Props) {
 async function loadPanel(tab: string, props: Props): Promise<ComponentType> {
   const { select, site, writer } = props;
   const siteId = site.id;
-  if (['Analytics','Plugins','Integrations'].includes(tab)) {
+  if (tab === 'Analytics') {
+    const url = './analytics.js';
+    const { Analytics } = import.meta.env.DEV ? await import('./Analytics') : await import(/* @vite-ignore */ url);
+    return () => <Analytics siteId={siteId} />;
+  }
+  if (['Plugins','Integrations'].includes(tab)) {
     const url = './extensions.js';
     const { Extensions } = import.meta.env.DEV ? await import('./Extensions') : await import(/* @vite-ignore */ url);
     return () => <Extensions tab={tab} siteId={siteId} writer={writer} />;

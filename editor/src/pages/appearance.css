@@ -86,3 +86,9 @@
   font-weight: var(--medium);
   margin-top: 0;
 }
+.analysis-tabs {display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:24px}
+.analysis-tabs select {width:auto;margin-left:auto}
+.extension-view summary {cursor:pointer;margin-block:14px}
+.view-count {display:block;font-size:var(--text-title);margin:12px 0}
+.seo-page li {padding:12px 0;border-bottom:1px solid var(--line)}
+.seo-page ul {list-style:none;padding:0}

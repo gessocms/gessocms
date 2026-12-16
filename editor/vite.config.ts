@@ -15,6 +15,8 @@ const ENTRIES = {
   ai: 'src/panels/ai/AiPanel.tsx',
   content: 'src/panels/content/ContentPanel.tsx',
   overview: 'src/pages/Overview.tsx',
+  analytics: 'src/pages/Analytics.tsx',
+  metrics: 'src/metrics.ts',
   extensions: 'src/pages/Extensions.tsx',
   appearance: 'src/pages/Appearance.tsx',
   forms: 'src/pages/Forms.tsx',

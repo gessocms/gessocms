@@ -92,11 +92,12 @@ pub async fn csrf(req: Request, next: Next) -> Response {
         if !origin_allowed(req.headers()) {
             return ApiError::forbidden("cross-site request blocked").into_response();
         }
-        // Hosted forms accept anonymous submissions without any session authority.
+        // Hosted forms and metrics accept anonymous submissions without any session authority.
         // Keep the origin check above and require tokens on all editor endpoints.
         let public_submission = req.method() == Method::POST
             && path
                 .strip_prefix("/forms/")
+                .or_else(|| path.strip_prefix("/metrics/"))
                 .is_some_and(|id| !id.is_empty() && !id.contains('/'));
         if !public_submission && !csrf_ok(req.headers()) {
             return ApiError::forbidden("csrf token missing or invalid").into_response();

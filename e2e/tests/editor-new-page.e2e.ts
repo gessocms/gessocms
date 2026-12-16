@@ -86,4 +86,13 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await expect(screen.getByRole('button', 'Disable Reading time')).toBeVisible();
   await screen.getByRole('button', 'Navigation').tap();
   await browser.locator('input[aria-label="Link label"]').waitFor();
+
+  await screen.getByRole('button', 'Analytics').tap();
+  await screen.getByRole('button', 'SEO').tap();
+  await browser.locator('.seo-page option:has-text("About")').first().waitFor({ state: 'attached' });
+  await screen.getByRole('button', 'Traffic & vitals').tap();
+  await screen.getByRole('button', 'Enable measurements').tap();
+  await browser.locator('.view-count:text-is("0")').waitFor();
+  await browser.locator('summary:has-text("Measurement settings")').click();
+  await browser.locator('pre:has-text("metrics.js")').waitFor();
 });
