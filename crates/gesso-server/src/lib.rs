@@ -7,11 +7,13 @@
 
 pub mod ai;
 pub mod api_rest;
+mod appearance;
 pub mod auth;
 pub mod config;
 pub mod content;
 mod dashboard;
 pub mod editor_assets;
+mod forms;
 pub mod graphql;
 pub mod http;
 pub mod import;

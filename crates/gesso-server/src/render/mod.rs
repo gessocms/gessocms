@@ -266,7 +266,7 @@ fn walk(n: &Value, depth: usize, f: &mut dyn FnMut(&Value)) {
     }
 }
 
-fn node(
+pub(crate) fn node(
     n: &Value,
     media: &dyn MediaSource,
     depth: usize,

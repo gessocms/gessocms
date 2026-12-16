@@ -107,6 +107,16 @@
 .nav-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .studio .library-tools { margin-top: 0; }
 @media(min-width:901px) {
+  .studio .site-nav { padding-block: 8px; }
+  .studio .site-nav :is(details, .nav-media, .nav-bottom) > button,
+  .studio .site-nav > button {
+    height: clamp(28px, 5vh - 11px, 36px);
+    margin-block: 1px;
+  }
+  .studio .site-nav summary { padding-block: clamp(6px, 5vh - 32px, 18px) 3px; }
+  .studio .site-id { margin-bottom: clamp(6px, 1.2vh, 18px); }
+  .studio .site-nav details, .studio .nav-bottom { flex: none; }
+  .studio .nav-bottom { position: sticky; bottom: 0; background: var(--bg); }
   .studio.folded { --rail: 66px; }
   .studio.folded :is(.wordmark, .nav-label, .site-id strong) { display: none; }
   .studio.folded .fold { transform: rotate(180deg); }

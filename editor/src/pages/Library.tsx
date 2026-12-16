@@ -103,6 +103,13 @@ function History({ page, close }: { page?: Card; close: () => void }) {
 }
 
 const icons: Record<string, string> = {
+  Analytics: 'M4 12h3v9H4z M11 3h3v18h-3z M18 8h3v13h-3z',
+  Plugins: 'M3 4h7a3 3 0 1 1 5 0h6v6a3 3 0 1 0 0 5v6h-7a3 3 0 1 0-5 0H3z',
+  Integrations: 'M8 2v6 M16 2v6 M5 8h14v4a7 7 0 0 1-14 0z M12 19v3',
+  Components: 'M3 7l9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5 M12 12v10',
+  Themes: 'M12 3a9 9 0 1 0 0 18c4 0-2-6 4-6h1c7 0 4-12-5-12z M7 11h1 M10 7h1 M15 8h1',
+  Navigation: 'M9 3h6v5H9z M2 16h6v5H2z M16 16h6v5h-6z M12 8v4 M5 16v-4h14v4',
+  Forms: 'M5 4h14v17H5z M8 8h8 M8 12h8 M8 16h4',
   Overview: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   Pages: 'M5 3h9l5 5v13H5z M14 3v6h5 M8 13h8 M8 17h6',
   Collections: 'M3 7l9-5 9 5-9 5z M3 12l9 5 9-5 M3 17l9 5 9-5',
@@ -131,8 +138,9 @@ export function Library({ media, tab, select, name, ...tools }: SiteTools & {
   const owner = globalThis.__gesso?.role === 'owner';
   const writer = owner || globalThis.__gesso?.role === 'editor';
   const groups = {
-    Content: ['Pages', ...(site.id ? ['Collections'] : []), 'Media'],
-    Extensions: ['Marketplace', ...(writer ? ['AI settings'] : [])],
+    Content: ['Pages', ...(site.id ? ['Collections'] : []), 'Media', ...(site.id ? ['Forms'] : [])],
+    ...(site.id ? { Appearance: ['Themes', 'Components', 'Navigation'] } : {}),
+    Extensions: ['Marketplace', ...(site.id ? ['Plugins','Integrations'] : []), ...(writer ? ['AI settings'] : [])],
     Workspace: [...(owner ? ['Team'] : []), 'Activity'],
   };
   const [Overview, setOverview] = useState<typeof import('./Overview').Overview | null>(null);
@@ -199,6 +207,7 @@ export function Library({ media, tab, select, name, ...tools }: SiteTools & {
         <strong>{site.name || 'Gesso'}</strong>
       </div>
       {destination('Overview')}
+      {site.id && destination('Analytics')}
       {Object.entries(groups).map(([group, labels]) => <details open key={group}>
         <summary>{group}</summary>
         {labels.map(label => label === 'Media' ? <div class="nav-media" key={label}>{media}</div> : destination(label))}

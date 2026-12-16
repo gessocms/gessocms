@@ -1,3 +1,4 @@
+import { Table } from '../../ui/controls';
 import { Component } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import '../../nav';
@@ -898,14 +899,13 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
           {items.length === 0 ? (
             <p class="slot-label">No items</p>
           ) : (
-            <table class="content-table">
-              <caption class="sr-only">Items</caption>
+            <Table class="content-table" caption="Items">
               <thead>
                 <tr>
-                  <th>Title</th>
-                  <th>Slug</th>
-                  <th>Status</th>
-                  <th>Updated</th>
+                  <th scope="col">Title</th>
+                  <th scope="col">Slug</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Updated</th>
                 </tr>
               </thead>
               <tbody>
@@ -934,7 +934,7 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
                   />
                 ))}
               </tbody>
-            </table>
+            </Table>
           )}
           {itemsAfter && (
             <button

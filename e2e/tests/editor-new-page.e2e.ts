@@ -35,6 +35,11 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await screen.getByRole('button', 'Dashboard').tap();
   await browser.locator('.overview-event:has-text("About")').first().waitFor();
   await browser.locator('.site-overview .status-total:has-text("Unpublished changes")').waitFor();
+  await screen.getByLabel('Ask Gesso').fill('Review this page');
+  await screen.getByRole('button', 'Continue').tap();
+  await expect(screen.getByRole('dialog', 'Choose a page')).toBeVisible();
+  await browser.locator('dialog[open] button').first().press('Escape');
+  await expect(screen.getByRole('dialog', 'Choose a page')).toBeHidden();
   await screen.getByRole('button', 'Drafts').tap();
   await screen.getByRole('button', 'Recent').tap();
   await screen.getByRole('button', 'Pages').tap();
@@ -58,4 +63,27 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await screen.getByRole('button', 'Install kit').tap();
   await browser.locator('.name-form [role=status] button').click();
   await browser.locator('.content-panel:has-text("Editorial archive")').waitFor();
+  await screen.getByRole('button', 'New item').tap();
+  await browser.locator('.content-panel[role=dialog] .field input').first().fill('Review notes');
+  await screen.getByRole('button', 'Create').tap();
+  await expect(screen.getByRole('table', 'Items')).toBeVisible();
+
+  await screen.getByRole('button', 'Navigation').tap();
+  await screen.getByRole('button', 'Add link').tap();
+  await screen.getByLabel('Link label').fill('Home');
+  await screen.getByRole('button', 'Save changes').tap();
+  await browser.locator('.ap-save:has-text("All changes saved")').waitFor();
+
+  await screen.getByRole('button', 'Forms').tap();
+  await screen.getByRole('button', 'New form').tap();
+  await screen.getByLabel('Form name').fill('Enquiry');
+  await screen.getByLabel('Label').fill('Message');
+  await screen.getByRole('button', 'Create form').tap();
+  await browser.locator('main :text("Enquiry")').first().waitFor();
+
+  await screen.getByRole('button', 'Plugins').tap();
+  await screen.getByRole('button', 'Enable Reading time').tap();
+  await expect(screen.getByRole('button', 'Disable Reading time')).toBeVisible();
+  await screen.getByRole('button', 'Navigation').tap();
+  await browser.locator('input[aria-label="Link label"]').waitFor();
 });

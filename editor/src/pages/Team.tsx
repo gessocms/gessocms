@@ -1,3 +1,4 @@
+import { Button, Dialog, Input, Select } from '../ui/controls';
 import { useEffect, useState } from 'preact/hooks';
 import { csrfFromCookie } from '../auth/webauthn';
 import { createInvite, fetchStatus } from '../auth/api';
@@ -16,6 +17,9 @@ async function request(path: string, method = 'GET', role?: string) {
 }
 
 export function Team() {
+  const [pending, setPending] = useState<{
+    title: string; message: string; action: () => void; destructive?: boolean;
+  }>();
   const [members, setMembers] = useState<Member[]>([]);
   const [invites, setInvites] = useState<Invite[]>([]);
   const [more, setMore] = useState(false);
@@ -51,49 +55,64 @@ export function Team() {
   useEffect(() => { void run(refresh, '', false); }, []);
 
   return <section class="team-view">
+    {pending && <Dialog title={pending.title} onDismiss={() => setPending(undefined)}>
+      <p>{pending.message}</p>
+      <div class="confirm-actions">
+        <Button onClick={() => setPending(undefined)}>Cancel</Button>
+        <Button variant={pending.destructive ? 'danger' : 'primary'} onClick={() => {
+          setPending(undefined);
+          pending.action();
+        }}>{pending.title}</Button>
+      </div>
+    </Dialog>}
     <aside class="invite-box">
       <h2>Invite a teammate</h2>
       {link ? <>
         <p>Share this {role} link privately. It works once and expires in 72 hours.</p>
-        <input readOnly aria-label="Invitation link" value={link} onFocus={e => e.currentTarget.select()} />
-        <button class="primary" onClick={async () => {
+        <Input readOnly aria-label="Invitation link" value={link} onFocus={e => e.currentTarget.select()} />
+        <Button variant="primary" onClick={async () => {
           try { await navigator.clipboard.writeText(link); setNotice('Link copied.'); }
           catch { setNotice('Select the link and copy it manually.'); }
-        }}>Copy link</button>
-        <button class="quiet" onClick={() => { setLink(''); setNotice(''); }}>Done</button>
+        }}>Copy link</Button>
+        <Button onClick={() => { setLink(''); setNotice(''); }}>Done</Button>
       </> : <>
         <p>Choose what they can do on this site.</p>
-        <select aria-label="Invite role" disabled={busy} value={role}
+        <Select aria-label="Invite role" disabled={busy} value={role}
           onChange={e => setRole(e.currentTarget.value === 'editor' ? 'editor' : 'viewer')}>
           <option value="viewer">Viewer · Read only</option>
           <option value="editor">Editor · Edit and publish</option>
-        </select>
-        <button class="primary" disabled={busy} onClick={() => run(async () => setLink(await createInvite(role)))}>Create invite link</button>
+        </Select>
+        <Button variant="primary" disabled={busy} onClick={() => run(async () => setLink(await createInvite(role)))}>Create invite link</Button>
       </>}
       {location.hostname === 'localhost' && <small>Local links work on this computer in a signed-out browser profile.</small>}
       {notice && <p role="status">{notice}</p>}
     </aside>
     <div>
-      {error && <p role="alert">{error} <button class="quiet" onClick={() => run(refresh, '', false)}>Refresh</button></p>}
+      {error && <p role="alert">{error} <Button onClick={() => run(refresh, '', false)}>Refresh</Button></p>}
       <h2>Members · {members.length}</h2>
       {members.map(m => <div class="member" key={m.id}>
         <span class="initial" aria-hidden="true">{Array.from(m.name)[0]}</span>
         <span><strong>{m.name}{m.id === me && ' (you)'}</strong><small>Joined {new Date(m.createdAt).toLocaleDateString()}</small></span>
         {m.id === me ? <span class="state">Owner</span> : <>
-          <select aria-label={'Role for ' + m.name} value={m.role} disabled={busy} onChange={e => {
+          <Select aria-label={'Role for ' + m.name} value={m.role} disabled={busy} onChange={e => {
             const next = e.currentTarget.value;
             e.currentTarget.value = m.role;
-            if (confirm('Change ' + m.name + ' to ' + next + '?' + (next === 'owner' ? ' Owners have full administrative access.' : ''))) {
-              void run(() => request('users/' + encodeURIComponent(m.id), 'PATCH', next), 'Role updated.');
-            }
+            if (next !== m.role) setPending({
+              title: 'Change role',
+              message: 'Change ' + m.name + ' to ' + next + '?' + (next === 'owner' ? ' Owners have full administrative access.' : ''),
+              action: () => void run(() => request('users/' + encodeURIComponent(m.id), 'PATCH', next), 'Role updated.'),
+            });
           }}>
             <option value="viewer">Viewer</option><option value="editor">Editor</option><option value="owner">Owner</option>
-          </select>
-          <button class="quiet danger" disabled={busy} onClick={() => {
-            if (confirm('Permanently remove ' + m.name + ' and their sign-in credentials?')) {
-              void run(() => request('users/' + encodeURIComponent(m.id), 'DELETE'), 'Member removed.');
-            }
-          }}>Remove</button>
+          </Select>
+          <Button variant="danger" disabled={busy} onClick={() => {
+            setPending({
+              title: 'Remove member',
+              message: 'Permanently remove ' + m.name + ' and their sign-in credentials?',
+              destructive: true,
+              action: () => void run(() => request('users/' + encodeURIComponent(m.id), 'DELETE'), 'Member removed.'),
+            });
+          }}>Remove</Button>
         </>}
       </div>)}
       <h2>Invitations</h2>
@@ -106,19 +125,24 @@ export function Team() {
             <small>{i.usedAt ? 'Accepted ' + date(i.usedAt) : (state === 'Expired' ? 'Expired ' : 'Expires ') + date(i.expiresAt)}</small>
           </span>
           <span class={'state ' + state.toLowerCase()}>{state}</span>
-          {state === 'Pending' && <button class="quiet danger" disabled={busy} onClick={() => {
-            if (confirm('Revoke this invitation? The link will stop working.')) void run(async () => {
-              await request('invites/' + encodeURIComponent(i.id), 'DELETE');
-              setLink('');
-            }, 'Invitation revoked.');
-          }}>Revoke</button>}
+          {state === 'Pending' && <Button variant="danger" disabled={busy} onClick={() => {
+            setPending({
+              title: 'Revoke invitation',
+              message: 'The invitation link will stop working immediately.',
+              destructive: true,
+              action: () => void run(async () => {
+                await request('invites/' + encodeURIComponent(i.id), 'DELETE');
+                setLink('');
+              }, 'Invitation revoked.'),
+            });
+          }}>Revoke</Button>}
         </div>;
       })}
-      {more && <button class="quiet" disabled={busy} onClick={() => run(async () => {
+      {more && <Button disabled={busy} onClick={() => run(async () => {
         const batch = await request('invites?offset=' + invites.length);
         setInvites(invites.concat(batch.invites));
         setMore(batch.more);
-      }, '', false)}>Older invitations</button>}
+      }, '', false)}>Older invitations</Button>}
     </div>
   </section>;
 }

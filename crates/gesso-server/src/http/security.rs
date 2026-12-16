@@ -57,13 +57,23 @@ const HSTS: HeaderValue = HeaderValue::from_static("max-age=31536000");
 const NO_STORE: HeaderValue = HeaderValue::from_static("no-store");
 
 pub async fn headers(req: Request, next: Next) -> Response {
+    // Browsers redact Origin on form POSTs under no-referrer. Keep the origin
+    // for the hosted form's same-origin action, never for external sites.
+    let hosted_form = req.uri().path().starts_with("/forms/");
     let is_api = req.uri().path().starts_with("/api/");
     let mut res = next.run(req).await;
     let h = res.headers_mut();
     h.entry(header::CONTENT_SECURITY_POLICY)
         .or_insert_with(content_security_policy);
     h.insert(header::X_CONTENT_TYPE_OPTIONS, NOSNIFF);
-    h.insert(header::REFERRER_POLICY, REFERRER);
+    h.insert(
+        header::REFERRER_POLICY,
+        if hosted_form {
+            HeaderValue::from_static("same-origin")
+        } else {
+            REFERRER
+        },
+    );
     h.insert(header::X_FRAME_OPTIONS, FRAME);
     h.insert(COOP_NAME, COOP);
     h.insert(PERMISSIONS_NAME, PERMISSIONS);
@@ -82,7 +92,13 @@ pub async fn csrf(req: Request, next: Next) -> Response {
         if !origin_allowed(req.headers()) {
             return ApiError::forbidden("cross-site request blocked").into_response();
         }
-        if !csrf_ok(req.headers()) {
+        // Hosted forms accept anonymous submissions without any session authority.
+        // Keep the origin check above and require tokens on all editor endpoints.
+        let public_submission = req.method() == Method::POST
+            && path
+                .strip_prefix("/forms/")
+                .is_some_and(|id| !id.is_empty() && !id.contains('/'));
+        if !public_submission && !csrf_ok(req.headers()) {
             return ApiError::forbidden("csrf token missing or invalid").into_response();
         }
     }

@@ -1,3 +1,4 @@
+import { Button, Dialog } from '../ui/controls';
 import { useEffect, useRef, useState } from 'preact/hooks';
 
 type Page = { id: string; name: string; status: string; updatedAt: number };
@@ -26,11 +27,9 @@ async function read<T>(path: string, signal: AbortSignal): Promise<T> {
 }
 
 function ChoosePage({ prompt, close }: { prompt: string; close: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null);
   const [offset, move] = useState(0);
   const [batch, setBatch] = useState<Batch>();
   const [error, fail] = useState('');
-  useEffect(() => { ref.current?.showModal(); }, []);
   useEffect(() => {
     const controller = new AbortController();
     setBatch(undefined);
@@ -46,15 +45,16 @@ function ChoosePage({ prompt, close }: { prompt: string; close: () => void }) {
       location.assign(href(id) + '&assist=1#ai');
     } catch { fail('Allow browser storage to carry your prompt into the editor.'); }
   }
-  return <dialog class="overview-chooser" ref={ref} onClose={close} aria-label="Choose a page">
-    <header><h2>Choose a page</h2><button class="quiet" onClick={close}>Close</button></header>
-    <p>Review your prompt in the editor before sending it.</p>
-    {error && <p role="alert">{error}</p>}
-    {batch?.pages.map(p => <button key={p.id} onClick={() => open(p.id)}>{p.name}<span>{p.status}</span></button>)}
-    {batch && !batch.pages.length && <p>Create a page first to continue.</p>}
-    {offset > 0 && <button onClick={() => move(offset - 12)}>Previous</button>}
-    {batch?.more && <button onClick={() => move(offset + 12)}>Next</button>}
-  </dialog>;
+  return <Dialog title="Choose a page" onDismiss={close}>
+    <div class="overview-chooser">
+      <p>Review your prompt in the editor before sending it.</p>
+      {error && <p role="alert">{error}</p>}
+      {batch?.pages.map(p => <Button variant="ghost" key={p.id} onClick={() => open(p.id)}>{p.name}<span>{p.status}</span></Button>)}
+      {batch && !batch.pages.length && <p>Create a page first to continue.</p>}
+      {offset > 0 && <Button variant="ghost" onClick={() => move(offset - 12)}>Previous</Button>}
+      {batch?.more && <Button variant="ghost" onClick={() => move(offset + 12)}>Next</Button>}
+    </div>
+  </Dialog>;
 }
 
 function Composer() {

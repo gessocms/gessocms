@@ -1107,6 +1107,43 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn appearance_guards_and_revisions() {
+        let env = env().await;
+        let path = format!("/api/editor/sites/{}/appearance", env.site_id);
+        let viewer = env.authed(Role::Viewer).await;
+        let editor = env.authed(Role::Editor).await;
+        let mut doc = editor.get(&path).await.body;
+        assert_eq!(doc["revision"], 0);
+        assert_eq!(
+            viewer
+                .call(Method::PUT, &path, Some(doc.clone()))
+                .await
+                .status,
+            StatusCode::FORBIDDEN
+        );
+        doc["links"] = json!([{"label":"Home","href":"//example.com","depth":0}]);
+        assert_eq!(
+            editor
+                .call(Method::PUT, &path, Some(doc.clone()))
+                .await
+                .status,
+            StatusCode::BAD_REQUEST
+        );
+        doc["links"][0]["href"] = json!("/");
+        assert_eq!(
+            editor
+                .call(Method::PUT, &path, Some(doc.clone()))
+                .await
+                .body["revision"],
+            1
+        );
+        assert_eq!(
+            editor.call(Method::PUT, &path, Some(doc)).await.status,
+            StatusCode::CONFLICT
+        );
+    }
+
+    #[tokio::test]
     async fn unsigned_get_is_401() {
         let env = env().await;
         let res = env

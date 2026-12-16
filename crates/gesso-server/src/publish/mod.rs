@@ -162,6 +162,12 @@ pub async fn publish_site(
 
     let mut srcs = Vec::new();
     let mut wanted = Vec::new();
+    let appearance = crate::appearance::load(pool, &site.id).await?;
+    let globals = appearance.globals();
+    for tree in globals.0.iter().chain(&globals.1) {
+        render::image_srcs(tree, &mut srcs);
+        render::listed_collections(tree, &mut wanted);
+    }
     for p in &pages {
         let tree = render::tree_with_props(p);
         render::image_srcs(&tree, &mut srcs);
@@ -199,7 +205,14 @@ pub async fn publish_site(
             .filter(|l| l.len() <= 35 && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
             .unwrap_or("en")
             .to_owned(),
-        pages: pages.iter().map(|p| render::page(p, &media)).collect(),
+        pages: pages
+            .iter()
+            .map(|p| {
+                let mut page = render::page(p, &media);
+                appearance.decorate(&mut page, &globals, &media);
+                page
+            })
+            .collect(),
         collections,
     };
     let opts = if req.pretty {

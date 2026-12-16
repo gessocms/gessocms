@@ -1,3 +1,4 @@
+import { Button, Input } from '../ui/controls';
 import type { ComponentType } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { headers } from './api';
@@ -42,14 +43,14 @@ function NameForm({ site, rename, select, kit }: Props & { kit?: typeof catalog[
   return <form class="name-form" onSubmit={submit}>
     {!(saved && kit) && <>
       <label>{kit ? 'Collection name' : 'Site name'}
-        <input required disabled={busy} value={name} onInput={e => { save(''); fail(''); setName(e.currentTarget.value); }} />
+        <Input required disabled={busy} value={name} onInput={e => { save(''); fail(''); setName(e.currentTarget.value); }} />
       </label>
-      <button disabled={busy || !name.trim() || (!kit && name.trim() === site.name)}>
+      <Button variant="primary" type="submit" disabled={busy || !name.trim() || (!kit && name.trim() === site.name)}>
         {busy ? 'Saving…' : kit ? 'Install kit' : 'Save changes'}
-      </button>
+      </Button>
     </>}
     {error && <p role="alert">{error}</p>}
-    {saved && <p role="status">{saved} {kit && <button type="button" onClick={() => select('Collections')}>View collections →</button>}</p>}
+    {saved && <p role="status">{saved} {kit && <Button variant="ghost" onClick={() => select('Collections')}>View collections →</Button>}</p>}
   </form>;
 }
 
@@ -59,27 +60,44 @@ function Marketplace(props: Props) {
   return <>
     <p>Bundled by Gesso. Start a draft or add a collection with predefined fields.</p>
     <div class="catalog-filter">
-      {['All', 'Page layouts', 'Collection kits'].map(label =>
+      {['All', 'Page layouts', 'Collection kits', 'Plugins'].map(label =>
         <button key={label} aria-pressed={filter === label} onClick={() => choose(label)}>{label}</button>)}
     </div>
-    <div class="catalog">
+    {filter === 'Plugins' ? <Workspace {...props} tab="Plugins" /> : <div class="catalog">
       {catalog.filter(item => filter === 'All' || Boolean(item.layout) === (filter === 'Page layouts')).map(item =>
         <article key={item.id}>
           <div aria-hidden="true" class={'cover cover-' + item.id}>{item.layout ? item.id === 'article' ? 'Aa' : '↗' : <i />}</div>
           <small>{item.layout ? 'Page layout' : 'Collection kit'}</small>
           <h2>{item.name}</h2><p>{item.detail}</p>
           {props.writer && (item.layout ?
-            <button onClick={() => props.useLayout(item.id)}>Use layout</button> :
-            <button aria-expanded={active === item.id} onClick={() => open(active === item.id ? '' : item.id)}>
+            <Button variant="primary" onClick={() => props.useLayout(item.id)}>Use layout</Button> :
+            <Button variant="primary" aria-expanded={active === item.id} onClick={() => open(active === item.id ? '' : item.id)}>
               {active === item.id ? 'Close' : 'Set up kit'}
-            </button>)}
+            </Button>)}
           {active === item.id && <NameForm {...props} kit={item} />}
         </article>)}
-    </div>
+    </div>}
   </>;
 }
 
-async function loadPanel(tab: string, select: Props['select']): Promise<ComponentType> {
+async function loadPanel(tab: string, props: Props): Promise<ComponentType> {
+  const { select, site, writer } = props;
+  const siteId = site.id;
+  if (['Analytics','Plugins','Integrations'].includes(tab)) {
+    const url = './extensions.js';
+    const { Extensions } = import.meta.env.DEV ? await import('./Extensions') : await import(/* @vite-ignore */ url);
+    return () => <Extensions tab={tab} siteId={siteId} writer={writer} />;
+  }
+  if (['Themes', 'Components', 'Navigation'].includes(tab)) {
+    const url = './appearance.js';
+    const { Appearance } = import.meta.env.DEV ? await import('./Appearance') : await import(/* @vite-ignore */ url);
+    return () => <Appearance tab={tab} siteId={siteId} writer={writer} />;
+  }
+  if (tab === 'Forms') {
+    const url = './forms.js';
+    const { Forms } = import.meta.env.DEV ? await import('./Forms') : await import(/* @vite-ignore */ url);
+    return () => <Forms siteId={siteId} writer={writer} />;
+  }
   if (tab === 'Collections') {
     const url = './content.js';
     const { ContentPanel } = import.meta.env.DEV ? await import('../panels/content/ContentPanel') : await import(/* @vite-ignore */ url);
@@ -101,7 +119,7 @@ export function Workspace(props: Props) {
   const [failed, fail] = useState(false);
   useEffect(() => {
     if (tab === 'Marketplace' || tab === 'Site settings') return;
-    void loadPanel(tab, select).then(panel => setPanel(() => panel), () => fail(true));
+    void loadPanel(tab, props).then(panel => setPanel(() => panel), () => fail(true));
   }, [tab, select]);
   if (tab === 'Marketplace') return <Marketplace {...props} />;
   if (tab === 'Site settings') return <section class="site-settings">

@@ -812,3 +812,37 @@ async fn publish_keeps_image_link_button_and_heading_from_seo_extras() {
         report.files
     );
 }
+
+#[tokio::test]
+async fn published_appearance_excludes_library_and_applies_global_content() {
+    let pool = pool().await;
+    let f = fixture::seed(&pool).await;
+    let doc = json!({"revision":1,"plugins":["home-link","reading-time"],
+        "components":[{"name":"Private","placement":"library","node":{"id":"abc","kind":"text","props":{"text":"Hidden copy"}}},
+        {"name":"Banner","placement":"header","node":{"id":"xyz","kind":"text","props":{"text":"Global banner"}}}],
+        "links":[{"label":"Studio & news","href":"/about/","depth":0},{"label":"More info","href":"/","depth":1}],
+        "theme":{"ink":"#123456","paper":"#ffffff","spacing":18,"font":"serif"}});
+    sqlx::query("INSERT INTO site_appearance(site_id,revision,document) VALUES(?,1,?)")
+        .bind(f.site_id)
+        .bind(doc.to_string())
+        .execute(&pool)
+        .await
+        .unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let out = tmp.path().join("dist");
+    publish_site(&pool, request(&out, &tmp.path().join("data")))
+        .await
+        .unwrap();
+    let html = fs::read_to_string(out.join("about/index.html")).unwrap();
+    for marker in [
+        "Global banner",
+        "Studio &amp; news",
+        "More info",
+        "#123456",
+        "Back to home",
+        "min read",
+    ] {
+        assert!(html.contains(marker), "missing {marker}: {html}");
+    }
+    assert!(!html.contains("Hidden copy"));
+}

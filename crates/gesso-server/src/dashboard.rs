@@ -11,6 +11,7 @@ use serde_json::{json, Value};
 
 pub fn router() -> Router<AppState> {
     Router::new()
+        .route("/sites/{site_id}/analytics", get(analytics))
         .route("/dashboard/summary", get(summary))
         .route("/dashboard/pages", get(pages))
         .route("/dashboard/activity", get(activity))
@@ -73,4 +74,30 @@ async fn activity(State(state): State<AppState>, Query(f): Query<History>) -> Re
         })
         .collect::<Vec<_>>();
     Ok(Json(json!({"events":events,"more":more})))
+}
+
+#[derive(Deserialize)]
+struct Period {
+    days: u32,
+}
+
+async fn analytics(
+    State(state): State<AppState>,
+    axum::extract::Path(site): axum::extract::Path<String>,
+    Query(period): Query<Period>,
+) -> Res<Json<Value>> {
+    if !matches!(period.days, 7 | 30 | 90) {
+        return Err(ApiError::bad_request("Invalid reporting period").into());
+    }
+    let day = 86_400_000;
+    let today = gesso_db::now_ms() / day;
+    let first = today + 1 - i64::from(period.days);
+    let rows:Vec<(i64,i64,i64,i64)>=sqlx::query_as(
+        "SELECT a.at / 86400000, count(*) FILTER (WHERE a.event='page.create'),
+        count(*) FILTER (WHERE a.event='change_keep'), count(*) FILTER (WHERE a.event='page.publish')
+        FROM audit_log a JOIN pages p ON a.subject=p.id
+        WHERE p.site_id=? AND a.at>=? AND a.at<? AND a.event IN ('page.create','change_keep','page.publish')
+        GROUP BY 1 ORDER BY 1 DESC")
+        .bind(&site).bind(first*day).bind((today+1)*day).fetch_all(&state.pool).await.map_err(gesso_db::DbError::from)?;
+    Ok(Json(json!({"rows":rows})))
 }

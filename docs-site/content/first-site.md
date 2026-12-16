@@ -42,6 +42,24 @@ Under **Pages**, search by title or path and filter by publication status. **Unp
 
 Choose **History** on a page to see who edited or published it. **Activity** shows changes across pages. Owners can use **Team** to manage roles, invite collaborators, and revoke unused invitations.
 
+## Reuse content and style your site
+
+Use **Collections** for structured records such as articles or products. Use **Components** for reusable blocks such as a call to action. Select a source page and block, give the component a name, and save your changes. In the page editor, **Build → Add block** inserts an independent copy. Replacing a saved component leaves those copies unchanged.
+
+To share a component across pages, assign it to the global header or footer. Check the contents before saving, since a block taken from a draft can appear on every exported page. Under **Navigation**, add labels and links, drag or use the arrows to reorder them, and choose **Nest** for a child link. **Themes** controls default typography, colors and spacing. Individual block styles can override these defaults.
+
+Choose **Save changes** before leaving each screen. Global components, navigation, themes and plugins take effect on the next [static export](@/publish.md). Run `gesso publish --out dist` and check the exported pages before deploying them.
+
+## Collect responses
+
+Open **Forms → New form** and add up to 12 fields. Share the public link from your running Gesso server. Anyone with the link can submit while the form is open. Only the owner can read individual responses. Closing a form stops submissions and preserves existing responses in the database. A static export alone cannot receive responses.
+
+## Check activity and connect apps
+
+**Analytics** counts page creation, edits and publishes for existing pages over 7, 30 or 90 days in UTC. It omits days with no activity. These numbers measure editorial work. Gesso does not collect visitor traffic or Core Web Vitals here.
+
+In **Marketplace → Plugins**, enable **Reading time** or **Back to home**. The home link requires a published homepage. Use **Integrations** to test the public [REST and GraphQL endpoints](@/api.md) for the current host.
+
 ## Manage your profile, passkeys and devices
 
 Open **Menu → Account → Edit profile** to change your display name. Your original account name stays the same for password sign-in.

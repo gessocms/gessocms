@@ -5,6 +5,9 @@
 @import './pages/navigation.css';
 @import './shell/workbench.css';
 @import './layers/layers.css';
+@import './pages/appearance.css';
+@import './pages/forms.css';
+@import './ui/controls.css';
 
 :root { --canvas-width: 1280px; }
 * { box-sizing: border-box; }
@@ -124,9 +127,9 @@ button, textarea, select, input { font: inherit; color: inherit; }
   padding: 4px 8px; color: var(--muted); cursor: pointer;
 }
 .content-pills button[aria-pressed='true'] { color: var(--ink); background: var(--bg); }
-.content-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: var(--text-caption); }
-.content-table th { text-align: left; color: var(--muted); font-weight: var(--medium); padding: 4px 6px 4px 0; }
-.content-table td { padding: 4px 6px 4px 0; border-top: 1px solid var(--line); vertical-align: middle; }
+.content-table { min-width: 32rem; table-layout: fixed; font-size: var(--text-caption); }
+.content-table th { text-align: left; color: var(--muted); font-weight: var(--medium); padding: var(--space-2); }
+.content-table td { padding: var(--space-2); border-top: 1px solid var(--line); vertical-align: middle; }
 .content-table th:last-child, .content-table td:last-child { width: 7.5em; white-space: nowrap; }
 .content-table th:nth-child(3), .content-table td:nth-child(3) { width: 6.5em; }
 .content-table input, .content-table select {

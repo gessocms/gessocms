@@ -110,6 +110,7 @@ fn app_with_state(state: AppState) -> Router {
         .route("/healthz", get(healthz))
         .merge(crate::editor_assets::router())
         .merge(crate::media::public_router())
+        .merge(crate::forms::public_router())
         .merge(crate::api_rest::router(state.public.clone()))
         .nest("/api/auth", crate::auth::router(state.clone()))
         // Every route merged into the editor API needs a session; writes need
@@ -145,6 +146,8 @@ pub fn editor_api_router(state: &AppState) -> Router<AppState> {
         .merge(crate::media::editor_router(state))
         .merge(crate::content::router())
         .merge(crate::dashboard::router())
+        .merge(crate::appearance::router())
+        .merge(crate::forms::router())
         .merge(crate::publish::editor_routes())
         .merge(crate::templates::router())
         .merge(crate::import::router(state))

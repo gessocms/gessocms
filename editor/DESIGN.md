@@ -24,3 +24,14 @@ Use relative font sizes, tabular numbers for changing metrics, and normal senten
 - Use surface for panels, bg for the surrounding area, wash for selection, line for boundaries and ink for primary text. Keep muted text readable. Pair status colors with words.
 - Use small radii for compact rows, control radii for buttons and inputs, and panel radii for grouped content. Keep keyboard focus visible.
 - Check changes at desktop and mobile widths with the sidebar both expanded and collapsed. Verify that the font loads locally, long labels wrap and the page canvas retains its own styles.
+
+## Shared controls
+
+Import from `src/ui/controls.tsx`. The editor loads `controls.css` once. Add layout rules to the feature stylesheet and keep visual states in the shared stylesheet.
+
+- `Button` defaults to a secondary button with `type="button"`. Use `type="submit"` explicitly in forms. Reserve primary for the main action, ghost for low-emphasis actions and danger for destructive actions.
+- `Input` and `Select` accept native attributes and events. Associate each with a label. Use a native select for a single choice and provide clear option text.
+- Mount `Dialog` only while open. Supply a title and an onDismiss handler that unmounts it. Escape and the close button dismiss it. Put the safe choice first in confirmations.
+- `Table` takes a required accessible caption and native table children. Supply column headings with scope. The focusable container scrolls horizontally on narrow screens.
+
+See Team for role changes, Overview for the page picker, Workspace for form submission and ContentPanel for editable table rows.

@@ -14,7 +14,7 @@
 .workspace button:disabled { cursor: default; opacity: .5; }
 .library-tools, .view-toggle, .card-actions, .pagination, .member, .event-row { display: flex; gap: 12px; align-items: center; }
 .library-tools { margin-bottom: 20px; flex-wrap: wrap; }
-.workspace input, .workspace select, .view-toggle, .workspace .quiet {
+.workspace input:not(:where(.g-input)), .workspace select:not(:where(.g-select)), .view-toggle, .workspace .quiet {
   border-radius: 4px; border: 1px solid var(--line); background: white; padding: 10px 13px; min-height: 40px;
 }
 .library-tools input { margin-right: auto; width: min(100%,340px); }
@@ -60,10 +60,8 @@
 .team-view > div { grid-column: 1; grid-row: 1; }
 .member + h2 { margin-top: 32px; }
 .member small, .invite-box small { display: block; margin-top: 4px; }
-.team-view .danger { color: #ae3030; }
 .dashboard .invite-box p { font-size: var(--text-body); margin: 6px 0 14px; }
 .invite-box select, .invite-box input, .invite-box button { width: 100%; margin-bottom: 12px; }
-.invite-box .primary { background: var(--ink); color: white; border: 0; border-radius: 4px; padding: 12px; font-weight: var(--medium); }
 @media (max-width: 980px) {
   .page-cards:not(.as-list) { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .team-view { display: flex; flex-direction: column; align-items: stretch; }
@@ -165,8 +163,7 @@
 .cover-directory i { width: 100px; height: 100px; background: radial-gradient(circle,currentColor 50%,transparent 52%) 0 0/25px 25px; }
 .catalog h2 { margin: 8px 0 0; }
 .dashboard main .catalog p { font-size: var(--text-body); margin: 6px 0 16px; }
-.catalog article > button, .name-form button { background: var(--ink); color: white; padding: 9px 15px; border: none; border-radius: 5px; margin-top: auto; }
-.catalog button:hover, .name-form button:hover { opacity: .8; }
+.catalog article > button { margin-top: auto; }
 .name-form { display: grid; width: 100%; gap: 12px; justify-items: start; padding: 18px 0; }
 .name-form label, .name-form input { width: 100%; display: block; }
 .name-form input { margin-top: 8px; }
@@ -195,3 +192,4 @@
   .workspace .site-nav h2 { margin-top: 14px; }
   .catalog-filter { gap: 16px; }
 }
+.confirm-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: flex-end; }
