@@ -17,12 +17,16 @@ test('inline heading edit persists through undo', async ({ app, screen, browser 
   const frame = browser.frameLocator('iframe[title="Page canvas"]');
   const heading = frame.getByRole('heading', 'Inline');
   await expect(heading).toBeVisible();
-  await heading.dblclick();
+  await screen.getByRole('button', 'Focus').tap();
+  await expect(browser.locator('.layers')).toBeHidden();
+  await heading.tap();
   await heading.fill('Edited inline');
   await frame.locator('[contenteditable]').press('Enter');
-  await expect(screen.getByRole('treeitem', 'heading · Edited inline')).toBeVisible();
+  await expect(frame.getByRole('heading', 'Edited inline')).toBeVisible();
 
+  await screen.getByRole('button', 'Exit focus').tap();
+  await expect(browser.locator('.layers')).toBeVisible();
   await screen.getByRole('button', 'Undo').tap();
-  await expect(screen.getByRole('treeitem', 'heading · Inline')).toBeVisible();
+  await expect(screen.getByRole('button', 'Build')).toBeVisible();
   await expect(frame.getByRole('heading', 'Inline')).toBeVisible();
 });

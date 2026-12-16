@@ -382,3 +382,70 @@ async fn starter_is_atomic_and_only_for_the_first_site() {
     );
     assert_eq!(counts(&env.pool).await, (1, 1));
 }
+
+#[tokio::test]
+async fn dashboard_filters_states_and_shows_only_page_activity() {
+    let env = env().await;
+    let create = send(
+        &env.app,
+        post(
+            Some(&env.owner),
+            true,
+            json!({"title":"Our Story","slug":"about","layout":"article"}),
+        ),
+    )
+    .await;
+    assert_eq!(create.status, StatusCode::CREATED);
+    let id = create.body["id"].as_str().unwrap();
+    assert_eq!(
+        create.body["root"]["children"][0]["children"][1]["kind"],
+        "text"
+    );
+    let query = |url: &str| {
+        Request::get(url)
+            .header(header::COOKIE, env.viewer.as_str())
+            .body(Body::empty())
+            .unwrap()
+    };
+    let base = "/api/editor/dashboard/pages";
+    let draft = send(&env.app, query(&format!("{base}?status=draft&q=STORY"))).await;
+    assert_eq!(draft.body["pages"][0]["id"], id);
+    assert!(draft.body["pages"][0].get("root").is_none());
+    assert_eq!(
+        send(&env.app, query(&format!("{base}?status=other")))
+            .await
+            .status,
+        StatusCode::BAD_REQUEST
+    );
+    gesso_db::published::publish_page(&env.pool, id)
+        .await
+        .unwrap();
+    let published = send(&env.app, query(&format!("{base}?status=published&q=about"))).await;
+    assert_eq!(published.body["pages"][0]["status"], "published");
+    let mut page = gesso_db::pages::get(&env.pool, id).await.unwrap().unwrap();
+    page.title = "Revised".into();
+    tokio::time::sleep(std::time::Duration::from_millis(3)).await;
+    gesso_db::pages::update(&env.pool, &page).await.unwrap();
+    let changed = send(&env.app, query(&format!("{base}?status=changed"))).await;
+    assert_eq!(changed.body["pages"][0]["name"], "Revised");
+    gesso_db::audit::record(
+        &env.pool,
+        "login_failed",
+        None,
+        Some(id),
+        Some("127.0.0.1"),
+        Some("private"),
+    )
+    .await
+    .unwrap();
+    let history = send(
+        &env.app,
+        query(&format!("/api/editor/dashboard/activity?page={id}")),
+    )
+    .await;
+    assert_eq!(history.body["events"].as_array().unwrap().len(), 1);
+    assert_eq!(history.body["events"][0]["action"], "page.create");
+    assert!(history.body["events"][0].get("ip").is_none());
+    let guest = send(&env.app, Request::get(base).body(Body::empty()).unwrap()).await;
+    assert_eq!(guest.status, StatusCode::UNAUTHORIZED);
+}

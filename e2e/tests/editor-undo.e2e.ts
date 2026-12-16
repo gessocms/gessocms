@@ -2,7 +2,7 @@
 // (CI does), then `npx e2e run --config e2e.config.ts` from here.
 //
 // Seeds a page through the import API (the established way to get a stored
-// page on an empty in-memory database), then exercises undo/redo and named
+// page on an empty test database), then exercises undo/redo and named
 // version save/restore against the real editor.
 import { crc32 } from 'node:zlib';
 import { surfaceOf, test } from '@e2e-dev/web';
@@ -103,7 +103,7 @@ test('edit, undo, redo, save a named version and restore it', async ({ app, scre
   const pageId = imported.json.pages?.[0]?.id as string;
   expect(pageId).toBeTruthy();
 
-  await app.open(`/editor/?page=${encodeURIComponent(pageId)}`);
+  await app.open(`/editor/?page=${encodeURIComponent(pageId)}#design`);
   const heading = screen.getByRole('treeitem', 'heading · Make something quiet.');
   await expect(heading).toBeVisible();
   await expect(browser.locator('iframe[title="Page canvas"]')).toBeVisible();
@@ -119,6 +119,7 @@ test('edit, undo, redo, save a named version and restore it', async ({ app, scre
   await screen.getByRole('button', 'Redo').tap();
   await expect(size).toHaveValue('32');
 
+  await screen.getByRole('button', 'Menu').tap();
   await screen.getByRole('button', 'Versions').tap();
   const dialog = screen.getByRole('dialog', 'Versions');
   await expect(dialog).toBeVisible();
@@ -128,7 +129,7 @@ test('edit, undo, redo, save a named version and restore it', async ({ app, scre
   await expect(dialog).toContainText('Before the type change');
 
   await screen.getByRole('button', 'Close versions').tap();
-  await app.open(`/editor/?page=${encodeURIComponent(pageId)}`);
+  await app.open(`/editor/?page=${encodeURIComponent(pageId)}#design`);
   const headingAfterReload = screen.getByRole('treeitem', 'heading · Make something quiet.');
   await expect(headingAfterReload).toBeVisible();
   await headingAfterReload.tap();
@@ -138,6 +139,7 @@ test('edit, undo, redo, save a named version and restore it', async ({ app, scre
   await sizeAfterReload.fill('48');
   await expect(sizeAfterReload).toHaveValue('48');
 
+  await screen.getByRole('button', 'Menu').tap();
   await screen.getByRole('button', 'Versions').tap();
   await screen.getByRole('button', 'Restore').tap();
   await expect(dialog).not.toBeVisible();

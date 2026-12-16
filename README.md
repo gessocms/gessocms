@@ -56,7 +56,7 @@ cargo run -p gesso-server
 # open http://localhost:4848
 ```
 
-Open [Gesso](http://localhost:4848), enter your name, and choose **Create passkey**. The first account owns the site. Name your site on the dashboard, pick a starter, and choose **Create site**. Edit your homepage and choose **Publish** when ready. Use **Account** to invite a teammate. On later visits, choose **Sign in with passkey**.
+Open [Gesso](http://localhost:4848), enter your name, and choose **Create passkey**. The first account owns the site. Name your site on the dashboard, pick a starter, and choose **Create site**. Click text to edit your homepage, use **+ Add** for new content, or choose **Build** for layout and styling. Choose **Publish** when ready. Select the Gesso wordmark to browse pages, preview drafts, and review recent activity. Owners can invite teammates from **Team**. On later visits, choose **Sign in with passkey**.
 
 For optional password access, open **Account → Password and recovery**. Confirm with your passkey and save the single-use recovery key somewhere safe. Your account name is the name you chose at registration. See the [account recovery guide](docs-site/content/first-site.md#password-access-and-recovery).
 

@@ -144,7 +144,7 @@ export interface CreateDeps {
 
 /** Create a page and open it. Pending edits are flushed first when a page is open. */
 export async function createAndSwitch(
-  input: { title: string; slug: string; siteId?: string },
+  input: { title: string; slug: string; siteId?: string; layout?: string },
   deps: CreateDeps,
 ): Promise<Page> {
   const title = input.title.trim();
@@ -154,7 +154,7 @@ export async function createAndSwitch(
   const badSlug = slugError(slug);
   if (badSlug) throw new Error(badSlug);
   if (deps.hasPage) await publishAfterFlush(deps.flush, deps.sticky, async () => {});
-  const page = await postCreate(title, slug, input.siteId, deps.cookie, deps.post, deps.nodeOk);
+  const page = await postCreate(title, slug, input.siteId, deps.cookie, deps.post, deps.nodeOk, undefined, input.layout);
   // `load` resets the save queue. An edit that started during the request
   // has to finish, or show its error, before that reset.
   if (deps.hasPage) await publishAfterFlush(deps.flush, deps.sticky, async () => {});

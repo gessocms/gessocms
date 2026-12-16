@@ -1,4 +1,7 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useBuildMode, switchMode } from './mode';
+import { MediaButton } from '../media/Trigger';
+import { VersionsButton } from '../versions/Trigger';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { csrfFromCookie } from '../api/csrf';
 import type { GessoHost } from '../state';
 import { createAndSwitch, pageFormAlert, runPublish, showPublishButton, slugError, suggestSlug, titleError, type PublishAction } from './flow';
@@ -23,7 +26,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
   const [Account, setAccount] = useState<typeof import('../auth/Account').Account | null>(null);
   const [failed, setFailed] = useState(false);
   const openAccount = async () => {
-    const url = './account.js';
+    const url = './account.js?v=2';
     try {
       const mod = import.meta.env.DEV ? await import('../auth/Account') : await import(/* @vite-ignore */ url);
       setAccount(() => mod.Account);
@@ -32,6 +35,32 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
       setFailed(true);
     }
   };
+  const build = useBuildMode();
+  const [focus, setFocus] = useState(false);
+  const [section, setSection] = useState('Canvas');
+  const [tools, setTools] = useState(false);
+  const menu = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!tools) return;
+    const dismiss = (e: Event) => {
+      const target = e.target as Element;
+      if (!menu.current?.contains(target) && !target.closest('.topbar > .devices')) setTools(false);
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setTools(false);
+        menu.current?.querySelector('button')?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('focusin', dismiss);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('focusin', dismiss);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [tools]);
   const [signingOut, setSigningOut] = useState(false);
   const signOut = async () => {
     setSigningOut(true);
@@ -56,6 +85,22 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
   };
   const [note, setNote] = useState('');
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!focus || tools || open || Account) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !document.querySelector('dialog[open], [role=dialog]')) setFocus(false);
+    };
+    const canvasEscape = (event: MessageEvent) => {
+      const canvas = document.querySelector<HTMLIFrameElement>('.canvas-frame');
+      if (canvas && event.source === canvas.contentWindow && event.data?.type === 'gesso:exit-focus') setFocus(false);
+    };
+    addEventListener('keydown', escape);
+    addEventListener('message', canvasEscape);
+    return () => {
+      removeEventListener('keydown', escape);
+      removeEventListener('message', canvasEscape);
+    };
+  }, [focus, tools, open, Account]);
   const busy = note === 'publish' || note === 'unpublish';
   const err = busy ? '' : note;
   const publish = (action: PublishAction) => {
@@ -70,9 +115,30 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
   const unpublishing = busy && note === 'unpublish';
   return (
     <>
-      <button type="button" class="text-btn" aria-label="New page" disabled={!writer} onClick={() => setOpen(true)}>
-        {dashboard ? 'New page' : 'New'}
-      </button>
+      {!dashboard && <>
+        <button class="focus-toggle" aria-pressed={focus} title={focus ? 'Show panels (Esc)' : 'Hide panels'}
+          onClick={() => setFocus(!focus)}>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <path d={focus ? 'M1 5h4V1M11 1v4h4M15 11h-4v4M5 15v-4H1' : 'M1 5V1h4M11 1h4v4M15 11v4h-4M5 15H1v-4'} />
+          </svg>
+          {focus ? 'Exit focus' : 'Focus'}
+        </button>
+        <div class="editor-mode" role="group" aria-label="Editing mode">
+          {['Edit','Build'].map(label => (
+            <button key={label} aria-pressed={build === (label === 'Build')}
+              title={label === 'Edit' ? 'Edit text, links and images' : 'Design layouts, manage collections and use AI'}
+              onClick={() => { setSection('Canvas'); setFocus(false); switchMode(label === 'Build'); }}>{label}</button>
+          ))}
+        </div>
+        <nav class="editor-switch" aria-label="Editor panels">
+          {(build ? ['Layers', 'Canvas', 'Inspector'] : ['Canvas', 'Page content']).map(label => (
+            <button type="button" key={label} data-panel={label} aria-pressed={section === label}
+              onClick={() => { setSection(label); setTools(false); }}>{label}</button>
+          ))}
+        </nav>
+        {page && <span class="edit-status" data-live={published && !canPublish ? "yes" : "no"}>{published ? canPublish ? 'Unpublished changes' : 'Published' : 'Draft'}</span>}
+      </>}
+      {dashboard && <button type="button" class="text-btn" aria-label="New page" disabled={!writer} onClick={() => setOpen(true)}>New page</button>}
       {canPublish && (
         <button
           type="button"
@@ -92,24 +158,41 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
           {err}
         </p>
       )}
-      {published && (
-        <button
-          type="button"
-          class="text-btn"
-          disabled={!writer || busy}
-          aria-busy={unpublishing}
-          onClick={() => publish('unpublish')}
-        >
-          {unpublishing ? 'Unpublishing…' : 'Unpublish'}
+      <div class="action-menu" ref={menu}>
+        <button class="menu-toggle" aria-label="Menu" title="Menu" aria-expanded={tools}
+          aria-controls="workspace-actions" onClick={() => setTools(!tools)}>
+          <svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+            <path d={tools ? 'M4 4l12 12M4 16L16 4' : 'M2 5h16M2 10h16M2 15h16'} />
+          </svg>
         </button>
-      )}
-      <button type="button" class="account-trigger" onClick={openAccount} aria-haspopup="dialog">
-        {failed ? 'Retry account' : 'Account'}
-      </button>
+        <div id="workspace-actions" class="action-list" onClick={e => {
+          if ((e.target as Element).closest('.action-list > button')) setTools(false);
+        }}>
+          {!dashboard && <>
+            <button disabled={!writer} onClick={() => setOpen(true)}>New page</button>
+            <MediaButton />
+            <VersionsButton />
+          </>}
+          {published && (
+            <button
+              type="button"
+              class="text-btn"
+              disabled={!writer || busy}
+              aria-busy={unpublishing}
+              onClick={() => { if (confirm('Unpublish this page? Its draft will stay in the editor.')) publish('unpublish'); }}
+            >
+              {unpublishing ? 'Unpublishing…' : 'Unpublish'}
+            </button>
+          )}
+          <button type="button" class="account-trigger" onClick={openAccount} aria-haspopup="dialog">
+            {failed ? 'Retry account' : 'Account'}
+          </button>
+          <button type="button" class="text-btn sign-out" disabled={signingOut || busy} onClick={signOut}>
+            Sign out
+          </button>
+        </div>
+      </div>
       {Account && <Account close={() => setAccount(null)} />}
-      <button type="button" class="text-btn" disabled={signingOut || busy} onClick={signOut}>
-        Sign out
-      </button>
       {open && <NewPageDialog dashboard={dashboard} onClose={() => setOpen(false)} />}
     </>
   );
@@ -131,7 +214,9 @@ export function publishCurrent(action: PublishAction): Promise<void> {
   });
 }
 
-export function NewPageDialog({ onClose, dashboard }: { onClose: () => void; dashboard?: boolean }) {
+export function NewPageDialog({ onClose, dashboard, initialLayout = 'blank' }: { initialLayout?: string; onClose: () => void; dashboard?: boolean }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [layout, setLayout] = useState(initialLayout);
   const [title, setTitle] = useState('');
   const [slug, setSlug] = useState('');
   const [edited, setEdited] = useState(false);
@@ -140,8 +225,8 @@ export function NewPageDialog({ onClose, dashboard }: { onClose: () => void; das
   const shown = edited ? slug : suggestSlug(title);
 
   useEffect(() => {
-    const input = document.querySelector<HTMLInputElement>('[aria-label="Page title"]');
-    input?.focus();
+    dialog.current?.showModal();
+    dialog.current?.querySelector('input')?.focus();
   }, []);
 
   const submit = async (e: Event) => {
@@ -153,7 +238,7 @@ export function NewPageDialog({ onClose, dashboard }: { onClose: () => void; das
     try {
       const page = h.store.getState().page;
       await createAndSwitch(
-        { title, slug: shown, siteId: page?.siteId },
+        { title, slug: shown, siteId: page?.siteId, layout },
         {
           hasPage: !!page,
           flush: () => h.flushPersist(),
@@ -185,11 +270,11 @@ export function NewPageDialog({ onClose, dashboard }: { onClose: () => void; das
   const alert = pageFormAlert(titleHint || (edited ? slugHint : null), error);
 
   return (
-    <div class="media-backdrop" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-      <div class="media-picker page-dialog" role="dialog" aria-modal="true" aria-label="New page">
+    <dialog ref={dialog} class="media-picker page-dialog" aria-label="New page" onClose={onClose}
+      onCancel={e => { if (busy) e.preventDefault(); }}>
         <header>
           <h2>New page</h2>
-          <button type="button" class="icon-btn" aria-label="Close new page" onClick={onClose}>
+          <button type="button" class="icon-btn" aria-label="Close new page" disabled={busy} onClick={onClose}>
             ×
           </button>
         </header>
@@ -203,7 +288,7 @@ export function NewPageDialog({ onClose, dashboard }: { onClose: () => void; das
             />
           </label>
           <label class="field">
-            Slug
+            Page path
             <input
               aria-label="Page slug"
               value={shown}
@@ -213,13 +298,19 @@ export function NewPageDialog({ onClose, dashboard }: { onClose: () => void; das
               }}
             />
           </label>
-          <p class="content-muted">Leave the slug empty for the home page.</p>
+          <small class="content-muted">/{shown} {shown ? '' : ' · Homepage'}</small>
+          <fieldset class="layout-options" disabled={busy}>
+            <legend>Starting layout</legend>
+            {['blank', 'article', 'landing'].map(value => <label key={value} class={value}>
+              <input type="radio" name="layout" checked={layout === value} onChange={() => setLayout(value)} />
+              <span>{value}</span>
+            </label>)}
+          </fieldset>
           {alert && <p role="alert">{alert}</p>}
           <button type="submit" class="publish" disabled={busy}>
             {busy ? 'Creating…' : 'Create'}
           </button>
         </form>
-      </div>
-    </div>
+    </dialog>
   );
 }

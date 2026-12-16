@@ -12,6 +12,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource-variable/geist": "^5.3.1",
     "preact": "^11.2.0"
   },
   "devDependencies": {

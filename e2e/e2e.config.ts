@@ -7,25 +7,31 @@ import { engine } from './support/engine.ts';
 // Agent steps (agent.act) come later, with recordings committed in .e2e/cache/
 // so CI can replay them with --strict-cache and no model call.
 export default {
+  // All local browsers share one server, owner and IP budget.
+  workers: 2,
   targets: [
     {
       name: 'web',
       engine,
       app: {
-        // `localhost`, not 127.0.0.1: passkeys are bound to the server's default
-        // origin and RP ID (http://localhost:4848), which browsers insist match.
-        url: process.env.APP_URL ?? 'http://localhost:4848',
-        readyUrl: 'http://127.0.0.1:4848/healthz',
+        // Keep tests isolated from any developer instance with a real database.
+        url: process.env.APP_URL ?? 'http://localhost:4898',
+        readyUrl: 'http://127.0.0.1:4898/healthz',
         command: {
-          executable: 'cargo',
+          // Allocate once at server startup. Cancelled requests can drop the
+          // only SQLite connection and wipe an in-memory test database.
+          executable: 'sh',
           args: [
+            '-ec',
+            'data=$(mktemp -d "${TMPDIR:-/tmp}/gesso-browser.XXXXXXXX"); exec cargo "$@" --data-dir "$data"',
+            'gesso-test',
             'run',
             '-p',
             'gesso-server',
             '--locked',
             '--',
-            '--database-url',
-            'sqlite::memory:',
+            '--addr', '127.0.0.1:4898',
+            '--origin', 'http://localhost:4898',
             '--secret',
             'e2e-ai-secret-01',
             '--ai-test-base-url',
@@ -33,7 +39,7 @@ export default {
           ],
           cwd: '..',
           inheritEnv: ['CARGO_*', 'RUSTUP_*'],
-          reuseExisting: true,
+          reuseExisting: false,
           log: '.e2e/logs/app.log',
           startupTimeout: 180_000,
         },

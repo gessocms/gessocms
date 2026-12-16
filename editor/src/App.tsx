@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'preact/hooks';
-import { MediaButton } from './media/Trigger';
 import { Shell } from './shell';
 import { loadPages } from './shell/lazyPages';
 
@@ -16,7 +15,7 @@ export function App() {
       setError(null);
       const id = pageId();
       if (!id && !(import.meta.env.DEV && (await import('./api/client')).useMockApi())) {
-        const url = './dashboard.js';
+        const url = './dashboard.js?v=2';
         const mod = import.meta.env.DEV ? await import('./pages/Dashboard') : await import(/* @vite-ignore */ url);
         setDashboard(() => mod.Dashboard);
         return;
@@ -30,7 +29,7 @@ export function App() {
     addEventListener('popstate', onPop);
     return () => removeEventListener('popstate', onPop);
   }, []);
-  if (Dashboard) return <Dashboard media={<MediaButton />} />;
+  if (Dashboard) return <Dashboard />;
   if (!import.meta.env.DEV && !pageId()) return <p class="load-error">{error || 'Opening dashboard…'}</p>;
   return <Shell error={error} />;
 }

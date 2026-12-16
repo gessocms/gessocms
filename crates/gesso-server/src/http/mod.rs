@@ -36,6 +36,7 @@ pub(crate) const AI_PROMPT_TIMEOUT: Duration = Duration::from_secs(75);
 pub struct AppState {
     pub pool: sqlx::SqlitePool,
     pub limiter: Arc<RateLimiter>,
+    asset_limiter: Arc<RateLimiter>,
     pub trusted_proxy: Option<std::net::IpAddr>,
     pub auth: Arc<crate::auth::Auth>,
     pub media: Arc<crate::media::Media>,
@@ -52,6 +53,10 @@ pub struct AppState {
 impl AppState {
     pub fn new(config: &Config, pool: sqlx::SqlitePool) -> Self {
         Self {
+            asset_limiter: Arc::new(RateLimiter::new(
+                config.rate_limit_burst,
+                config.rate_limit_refill_per_sec,
+            )),
             limiter: Arc::new(RateLimiter::new(
                 config.rate_limit_burst,
                 config.rate_limit_refill_per_sec,
@@ -139,6 +144,7 @@ pub fn editor_api_router(state: &AppState) -> Router<AppState> {
     Router::new()
         .merge(crate::media::editor_router(state))
         .merge(crate::content::router())
+        .merge(crate::dashboard::router())
         .merge(crate::publish::editor_routes())
         .merge(crate::templates::router())
         .merge(crate::import::router(state))
@@ -473,6 +479,18 @@ mod tests {
             .to_str()
             .unwrap();
         assert!(csp.contains("script-src 'self'"));
+    }
+
+    #[tokio::test]
+    async fn static_assets_and_editor_requests_have_independent_limits() {
+        let app = app_with_burst(1).await;
+        for path in ["/editor/assets/test.js", "/api/auth/status"] {
+            let request = || Request::get(path).body(Body::empty()).unwrap();
+            let first = send(app.clone(), request()).await;
+            assert_ne!(first.status(), StatusCode::TOO_MANY_REQUESTS);
+            let second = send(app.clone(), request()).await;
+            assert_eq!(second.status(), StatusCode::TOO_MANY_REQUESTS);
+        }
     }
 
     #[tokio::test]

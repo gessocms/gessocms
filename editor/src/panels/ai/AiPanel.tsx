@@ -90,7 +90,7 @@ function providerLabel(id: string | undefined): string {
   return PROVIDERS.find((p) => p.id === id)?.label ?? 'Provider';
 }
 
-export function AiPanel() {
+export function AiPanel({ settingsOnly = false } = {}) {
   const page = host().useDoc((s) => s.page);
   const selection = host().useDoc((s) => s.selection);
   const editable = host().role === 'owner' || host().role === 'editor';
@@ -108,6 +108,20 @@ export function AiPanel() {
   const siteId = page?.siteId;
   const pageId = page?.id;
   const pageRoot = page?.root ?? null;
+
+  useEffect(() => {
+    if (!pageId || settingsOnly || !editable || !new URLSearchParams(location.search).has('assist')) return;
+    const key = 'gesso:prompt:' + pageId;
+    try {
+      const pending = sessionStorage.getItem(key);
+      if (pending) {
+        setPrompt(pending);
+        sessionStorage.removeItem(key);
+      }
+    } catch {
+      setError('Browser storage is unavailable. Enter your prompt here.');
+    }
+  }, [pageId, settingsOnly, editable]);
 
   useEffect(() => {
     let live = true;
@@ -301,7 +315,7 @@ export function AiPanel() {
         </p>
       )}
 
-      <form class="ai-form" onSubmit={ask}>
+      {!settingsOnly && <form class="ai-form" onSubmit={ask}>
         <label class="sr-only" for="ai-prompt">Ask AI</label>
         <textarea
           id="ai-prompt"
@@ -312,7 +326,7 @@ export function AiPanel() {
           onInput={(e) => setPrompt(e.currentTarget.value)}
         />
         <button class="btn-ai" type="submit" disabled={!editable || busy || !key.configured || !prompt.trim()}>Send</button>
-      </form>
+      </form>}
 
       {proposal && (
         <div class="ai-proposal">

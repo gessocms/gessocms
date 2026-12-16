@@ -24,23 +24,39 @@ Use `localhost`, not `127.0.0.1`. The default passkey origin is `http://localhos
 4. Choose **Landing page**, **Blog**, or **Blank page** and select **Create site**. Blog includes a Posts collection.
 5. Edit your draft and choose **Publish** when ready. Select the Gesso wordmark to return to the dashboard, search your pages, or create another page.
 
-Use **Sign out** in the toolbar to end your session. To return, choose **Sign in with passkey** and use the device or password manager that holds your passkey.
+Use **Menu → Sign out** in the top right to end your session. To return, choose **Sign in with passkey** and use the device or password manager that holds your passkey.
+
+## Work with pages
+
+Choose **New page**, give it a title and path, then pick **Blank**, **Article**, or **Landing**. In **Edit**, click text on the page or open **Page content** on a phone. Use **+ Add** to insert text, links or images. Switch to **Build** for layout controls. Tap outside a text field to apply the change.
+
+**Overview** shows recent page activity, the latest drafts across the workspace and page counts by publishing status. Select an activity or draft to open its page. Use **Search pages** or press Command+K or Control+K to search the page library.
+
+Owners and editors can enter a prompt in **Ask Gesso** and select a page. Review the prompt in the AI panel, configure a provider if needed, then choose **Send**. Selecting a page alone never sends the prompt to a provider.
+
+Use the left sidebar to switch tools. On smaller screens, open **Workspace**. Choose **Site settings** to see the domain and site ID. Owners can rename the site here without changing page titles or URLs.
+
+**Marketplace** includes layouts and collection kits bundled with Gesso. Choose **Use layout** to start a draft. For a collection, choose **Set up kit**, review the fields, name the collection, then select **Install kit**. Open **Collections** to add records. Installation creates an empty collection and does not publish anything. The catalog does not download third-party code or support purchases.
+
+Under **Pages**, search by title or path and filter by publication status. **Unpublished changes** means the draft has changed since the last publish. **Preview** shows the latest draft, including those changes. On larger screens, switch to **Phone** to check narrow layouts.
+
+Choose **History** on a page to see who edited or published it. **Activity** shows changes across pages. Owners can use **Team** to manage roles, invite collaborators, and revoke unused invitations.
 
 ## Manage your profile, passkeys and devices
 
-Open **Account → Edit profile** to change your display name. Your original account name stays the same for password sign-in.
+Open **Menu → Account → Edit profile** to change your display name. Your original account name stays the same for password sign-in.
 
-To add a backup, choose **Account → Passkeys → Add passkey**. Give it a recognizable name, verify with an existing passkey, then choose a different device or password manager for the new one. You can register up to ten passkeys.
+To add a backup, choose **Menu → Account → Passkeys → Add passkey**. Give it a recognizable name, verify with an existing passkey, then choose a different device or password manager for the new one. You can register up to ten passkeys.
 
 To remove a lost passkey, choose **Remove** beside it and confirm with a different registered passkey. This signs out your other sessions. Removing a passkey from Gesso leaves its local copy in your password manager.
 
-Open **Account → Devices** to see active browser sessions, when they started and when they expire. Browser labels are estimates. Earlier sessions may just say “Browser”. Select **Sign out session** for one session or **Sign out other sessions** for all except the current one.
+Open **Menu → Account → Devices** to see active browser sessions, when they started and when they expire. Browser labels are estimates. Earlier sessions may just say “Browser”. Select **Sign out session** for one session or **Sign out other sessions** for all except the current one.
 
 ## Password access and recovery
 
 Your passkey works immediately. Password access is optional for every role.
 
-1. Open **Account → Password and recovery**. Note the account name shown above the form.
+1. Open **Menu → Account → Password and recovery**. Note the account name shown above the form.
 2. Enter a unique password of at least 15 characters twice and confirm with your passkey.
 3. Save the single-use recovery key in a password manager or another secure place. Anyone with this key can reset your password. Gesso shows it once.
 4. Next time, select **Use a password** and enter your account name and password.
@@ -53,7 +69,7 @@ Recovery leaves the original passkey active. If you lose your only passkey, pass
 
 ## Invite a teammate
 
-As the owner, open **Account**. Choose **Viewer** for read-only access or **Editor** to allow editing and publishing. Select **Create invite link**, then **Copy link**. Share it privately. Each link works once and expires after 72 hours.
+As the owner, open **Team** on the dashboard. Choose **Viewer** for read-only access or **Editor** to allow editing and publishing. Select **Create invite link**, then **Copy link**. Share it privately. Each link works once and expires after 72 hours.
 
 Open the link in a signed-out browser profile, enter a name and create a separate passkey. A localhost link only works on the computer running Gesso. To invite someone on another computer, host the editor at a shared HTTPS address and configure its origin and relying party ID.
 
@@ -63,7 +79,7 @@ Stop the process with Ctrl-C. Data stays in `./data` (`gesso.db`, `uploads/`, `m
 
 ## What you get
 
-The editor shell: canvas, layers, and the Design / Content / AI tabs. [Media](@/editor.md#media) is the button in the top bar. **New** creates a page (on an empty database it also creates a default site, so you do not need an import to start). **Publish** marks the open page published. **Versions** saves and restores a named snapshot.
+The editor shell: canvas, layers, and the Design / Content / AI tabs. Choose **Menu → [Media](@/editor.md#media)** to open your library. **Menu → New page** creates a page (on an empty database it also creates a default site, so you do not need an import to start). **Publish** marks the open page published. **Menu → Versions** saves and restores a named snapshot.
 
 The binary also ships three small starter templates (`blank`, `landing`, `blog`) in gesso's page/node JSON. `GET /api/editor/templates` lists them once you are signed in. The dashboard offers these starters before the first site is created.
 

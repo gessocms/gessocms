@@ -1,0 +1,112 @@
+import type { ComponentType } from 'preact';
+import { useEffect, useState } from 'preact/hooks';
+import { headers } from './api';
+import type { SiteTools } from './Library';
+
+type Props = SiteTools & { writer: boolean; tab: string; select: (tab: string) => void };
+const catalog = [
+  { id: 'landing', name: 'Landing page', detail: 'Headline, introduction and call to action', layout: true },
+  { id: 'article', name: 'Article', detail: 'A starting point for long-form writing', layout: true },
+  { id: 'journal', name: 'Journal', detail: 'Title, author, excerpt and body' },
+  { id: 'portfolio', name: 'Projects', detail: 'Title, client, year, description and website' },
+  { id: 'directory', name: 'People', detail: 'Title, role, location and biography' },
+];
+
+function NameForm({ site, rename, select, kit }: Props & { kit?: typeof catalog[number] }) {
+  const [name, setName] = useState(kit?.name ?? site.name);
+  const [busy, wait] = useState(false);
+  const [error, fail] = useState('');
+  const [saved, save] = useState('');
+  const submit = async (event: Event) => {
+    event.preventDefault();
+    if (busy || !name.trim()) return;
+    wait(true);
+    fail('');
+    save('');
+    try {
+      const res = await fetch('/api/editor/sites/' + encodeURIComponent(site.id) + (kit ? '/collections' : ''), {
+        method: kit ? 'POST' : 'PATCH',
+        headers: headers(document.cookie),
+        body: JSON.stringify({ name: name.trim(), kit: kit?.id }),
+      });
+      if (res.status === 409) return fail('That collection already exists. Choose a different name.');
+      if (res.status === 403) return fail('You don’t have permission to make this change.');
+      if (!res.ok) return fail('Couldn’t save. Check the name and try again.');
+      const result = await res.json();
+      if (!kit) rename(result.name);
+      save(kit ? name.trim() + ' installed.' : 'Site name saved.');
+    } catch {
+      fail('Connection interrupted. Check your changes before retrying.');
+    } finally { wait(false); }
+  };
+  return <form class="name-form" onSubmit={submit}>
+    {!(saved && kit) && <>
+      <label>{kit ? 'Collection name' : 'Site name'}
+        <input required disabled={busy} value={name} onInput={e => { save(''); fail(''); setName(e.currentTarget.value); }} />
+      </label>
+      <button disabled={busy || !name.trim() || (!kit && name.trim() === site.name)}>
+        {busy ? 'Saving…' : kit ? 'Install kit' : 'Save changes'}
+      </button>
+    </>}
+    {error && <p role="alert">{error}</p>}
+    {saved && <p role="status">{saved} {kit && <button type="button" onClick={() => select('Collections')}>View collections →</button>}</p>}
+  </form>;
+}
+
+function Marketplace(props: Props) {
+  const [filter, choose] = useState('All');
+  const [active, open] = useState('');
+  return <>
+    <p>Bundled by Gesso. Start a draft or add a collection with predefined fields.</p>
+    <div class="catalog-filter">
+      {['All', 'Page layouts', 'Collection kits'].map(label =>
+        <button key={label} aria-pressed={filter === label} onClick={() => choose(label)}>{label}</button>)}
+    </div>
+    <div class="catalog">
+      {catalog.filter(item => filter === 'All' || Boolean(item.layout) === (filter === 'Page layouts')).map(item =>
+        <article key={item.id}>
+          <div aria-hidden="true" class={'cover cover-' + item.id}>{item.layout ? item.id === 'article' ? 'Aa' : '↗' : <i />}</div>
+          <small>{item.layout ? 'Page layout' : 'Collection kit'}</small>
+          <h2>{item.name}</h2><p>{item.detail}</p>
+          {props.writer && (item.layout ?
+            <button onClick={() => props.useLayout(item.id)}>Use layout</button> :
+            <button aria-expanded={active === item.id} onClick={() => open(active === item.id ? '' : item.id)}>
+              {active === item.id ? 'Close' : 'Set up kit'}
+            </button>)}
+          {active === item.id && <NameForm {...props} kit={item} />}
+        </article>)}
+    </div>
+  </>;
+}
+
+async function loadPanel(tab: string, select: Props['select']): Promise<ComponentType> {
+  if (tab === 'Collections') {
+    const url = './content.js';
+    const { ContentPanel } = import.meta.env.DEV ? await import('../panels/content/ContentPanel') : await import(/* @vite-ignore */ url);
+    return () => <ContentPanel collectionsOnly />;
+  }
+  if (tab === 'AI settings') {
+    const url = './ai.js';
+    const { AiPanel } = import.meta.env.DEV ? await import('../panels/ai/AiPanel') : await import(/* @vite-ignore */ url);
+    return () => <AiPanel settingsOnly />;
+  }
+  const url = './account.js?v=2';
+  const { Account } = import.meta.env.DEV ? await import('../auth/Account') : await import(/* @vite-ignore */ url);
+  return () => <Account close={() => select('Pages')} />;
+}
+
+export function Workspace(props: Props) {
+  const { tab, site, select } = props;
+  const [Panel, setPanel] = useState<ComponentType | null>(null);
+  const [failed, fail] = useState(false);
+  useEffect(() => {
+    if (tab === 'Marketplace' || tab === 'Site settings') return;
+    void loadPanel(tab, select).then(panel => setPanel(() => panel), () => fail(true));
+  }, [tab, select]);
+  if (tab === 'Marketplace') return <Marketplace {...props} />;
+  if (tab === 'Site settings') return <section class="site-settings">
+    {globalThis.__gesso?.role === 'owner' ? <NameForm {...props} /> : <p>{site.name} · Only owners can rename this site.</p>}
+    <dl><dt>Domain</dt><dd>{site.domain || 'No custom domain'}</dd><dt>Site ID</dt><dd>{site.id}</dd></dl>
+  </section>;
+  return Panel ? <Panel /> : <p>{failed ? 'Couldn’t load settings. Reload to try again.' : 'Loading…'}</p>;
+}

@@ -1,7 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { MediaButton } from '../media/Trigger';
 import { DEVICES, store, useDoc } from '../state';
-import { VersionsButton } from '../versions/Trigger';
 import { loadPages } from './lazyPages';
 
 type Actions = typeof import('../pages/entry');
@@ -88,8 +86,6 @@ export function TopBar({ pageName }: { pageName: string }) {
           </button>
         ))}
       </div>
-      <MediaButton />
-      <VersionsButton />
       <PageActions />
     </header>
   );

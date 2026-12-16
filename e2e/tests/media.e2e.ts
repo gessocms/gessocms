@@ -1,7 +1,7 @@
 // Needs the editor embedded in the server: run `npm run build` in editor/ first
 // (CI does), then `npx e2e run --config e2e.config.ts` from here.
 //
-// The server starts on an empty in-memory database, so this test creates the
+// The server starts on an empty test database, so this test creates the
 // owner through the real first-run passkey flow. Chromium's virtual
 // authenticator (CDP `WebAuthn.*`) stands in for the user's device.
 import { mkdtempSync, writeFileSync } from 'node:fs';
@@ -62,4 +62,21 @@ test('upload an image in the media picker and see it listed', async ({ app, scre
   const thumb = browser.locator('.media-grid img[alt="A red door"]');
   await expect(thumb).toHaveAttribute('src', /^\/media\/[0-9a-f]{64}-480\.png$/);
   await expect(thumb).toHaveAttribute('alt', 'A red door');
+  await thumb.click();
+  await expect(browser.locator('.asset-details')).toContainText('1200 × 600');
+  await screen.getByRole('button', 'Close media library').tap();
+
+  await browser.locator('button[aria-label="New page"]').click();
+  await screen.getByLabel('Page title').fill('Gallery');
+  await screen.getByLabel('Page slug').fill('gallery-qa');
+  await screen.getByRole('button', 'Create').tap();
+  await browser.locator('.quick-add').click();
+  await browser.locator('.insert-sheet button:has-text("Image")').click();
+  await thumb.click();
+  const image = browser.frameLocator('iframe[title="Page canvas"]').getByRole('img', 'A red door');
+  await expect(image).toBeVisible();
+  await screen.getByRole('button', 'Dashboard').tap();
+  await screen.getByRole('button', 'Pages').tap();
+  await browser.locator('.page-card:has-text("gallery-qa") a').click();
+  await expect(image).toBeVisible();
 });

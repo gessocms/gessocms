@@ -10,6 +10,7 @@ pub mod api_rest;
 pub mod auth;
 pub mod config;
 pub mod content;
+mod dashboard;
 pub mod editor_assets;
 pub mod graphql;
 pub mod http;

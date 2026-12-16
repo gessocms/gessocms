@@ -26,7 +26,10 @@ async function start() {
   // resolves against this module's URL at runtime and Rollup leaves it alone.
   const url = './signin.js';
   const load = (): Promise<Signin> => (import.meta.env.DEV ? import('./auth/AuthGate') : import(/* @vite-ignore */ url));
-  void boot(app, (v) => render(v, root), load);
+  await boot(app, (v) => render(v, root), load);
 }
 
-void start();
+void start().catch(() => {
+  root.textContent = '';
+  document.querySelector('.startup')!.firstChild!.textContent = 'Gesso failed to load.';
+});

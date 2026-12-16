@@ -28,6 +28,7 @@ const PAGE_MAX: i64 = 200;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/sites", get(list_sites))
+        .route("/sites/{site_id}", axum::routing::patch(rename_site))
         .route("/sites/{site_id}/pages", get(list_pages))
         .route(
             "/sites/{site_id}/collections",
@@ -276,6 +277,7 @@ struct ListQuery {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CreateCollection {
+    kit: Option<String>,
     name: String,
     slug: Option<String>,
 }
@@ -465,6 +467,48 @@ fn apply_item_patch(item: &mut Item, patch: &[Op]) -> Res<()> {
     Ok(())
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RenameSite {
+    name: String,
+}
+
+impl WireBody for RenameSite {
+    const MAX_BYTES: usize = 1024;
+    fn validate(&self) -> Res<()> {
+        if self.name.trim().is_empty()
+            || self.name.len() > MAX_NAME_LEN
+            || self.name.chars().any(char::is_control)
+        {
+            return Err(Fail::field("name", "invalid site name"));
+        }
+        Ok(())
+    }
+}
+
+async fn rename_site(
+    State(state): State<AppState>,
+    axum::Extension(crate::auth::AuthUser(user)): axum::Extension<crate::auth::AuthUser>,
+    Path(id): Path<String>,
+    Wire(body): Wire<RenameSite>,
+) -> Res<Json<SiteOut>> {
+    if user.role != gesso_core::roles::Role::Owner {
+        return Err(ApiError::forbidden("owner required").into());
+    }
+    check_id(&id)?;
+    let mut site = sites::get(&state.pool, &id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    site.name = body.name.trim().to_owned();
+    let site = sites::update(&state.pool, &site).await?;
+    Ok(Json(SiteOut {
+        id: site.id,
+        name: site.name,
+        domain: site.domain,
+        created_at: site.created_at,
+    }))
+}
+
 async fn list_sites(State(state): State<AppState>) -> Res<Json<SitesBody>> {
     let sites = sites::list(&state.pool)
         .await?
@@ -544,29 +588,50 @@ async fn create_collection(
         required: true,
         position: 0,
     };
-    let (collection, title) = match collections::create_with_title(
-        &state.pool,
-        Collection {
-            id,
-            site_id,
-            name: body.name,
-            slug,
-        },
-        title,
-    )
-    .await
-    {
-        Ok(pair) => pair,
-        Err(err) => {
-            return Err(slug_taken(
-                err,
-                "A collection with this slug already exists.",
-            ))
-        }
+    let extras: &[(&str, FieldType)] = match body.kit.as_deref() {
+        None => &[],
+        Some("journal") => &[
+            ("Author", FieldType::Text),
+            ("Excerpt", FieldType::Text),
+            ("Body", FieldType::Text),
+        ],
+        Some("portfolio") => &[
+            ("Client", FieldType::Text),
+            ("Year", FieldType::Number),
+            ("Description", FieldType::Text),
+            ("Website", FieldType::Text),
+        ],
+        Some("directory") => &[
+            ("Role", FieldType::Text),
+            ("Location", FieldType::Text),
+            ("Biography", FieldType::Text),
+        ],
+        _ => return Err(Fail::field("kit", "unknown collection kit")),
     };
+    let mut fields = vec![title];
+    for (name, ty) in extras {
+        fields.push(Field {
+            id: new_id(),
+            collection_id: id.clone(),
+            name: (*name).into(),
+            key: name.to_ascii_lowercase(),
+            field_type: *ty,
+            required: false,
+            position: fields.len() as i64,
+        });
+    }
+    let collection = Collection {
+        id,
+        site_id,
+        name: body.name,
+        slug,
+    };
+    collections::create_with_fields(&state.pool, &collection, &fields)
+        .await
+        .map_err(|err| slug_taken(err, "A collection with this slug already exists."))?;
     Ok((
         StatusCode::CREATED,
-        Json(collection_out(collection, std::slice::from_ref(&title))),
+        Json(collection_out(collection, &fields)),
     ))
 }
 
@@ -1213,6 +1278,37 @@ mod tests {
             .post(&url, json!({ "slug": "hello", "data": { "title": huge } }))
             .await;
         assert_eq!(too_big.status, StatusCode::PAYLOAD_TOO_LARGE);
+    }
+
+    #[tokio::test]
+    async fn workspace_settings_and_kits_respect_roles() {
+        let env = env().await;
+        let site = format!("/api/editor/sites/{}", env.site_id);
+        let url = format!("{site}/collections");
+        let ed = env.authed(Role::Editor).await;
+        let owner = env.authed(Role::Owner).await;
+        let viewer = env.authed(Role::Viewer).await;
+        let name = json!({"name":"Studio"});
+        assert_eq!(
+            ed.patch(&site, name.clone()).await.status,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(owner.patch(&site, name).await.body["name"], "Studio");
+        let kit = json!({"name":"Projects","kit":"portfolio"});
+        assert_eq!(
+            viewer.post(&url, kit.clone()).await.status,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            ed.post(&url, json!({"name":"Projects","kit":"missing"}))
+                .await
+                .status,
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+        let installed = ed.post(&url, kit.clone()).await;
+        assert_eq!(installed.status, StatusCode::CREATED);
+        assert_eq!(installed.body["fields"][2]["key"], "year");
+        assert_eq!(ed.post(&url, kit).await.status, StatusCode::CONFLICT);
     }
 
     #[tokio::test]

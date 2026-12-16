@@ -4,7 +4,7 @@ import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
 test('Content pages are selectable and survive reload and back', async ({ app, screen, browser }) => {
-  await app.open('/');
+  await app.open('/#design');
   await expect(browser.frameLocator('iframe[title="Page canvas"]').getByRole('heading', 'Make something quiet.')).toBeVisible();
 
   await screen.getByRole('tab', 'Content').tap();

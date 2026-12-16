@@ -1016,3 +1016,40 @@ async fn profile_and_session_controls_are_account_scoped() {
     );
     assert_eq!(c.get("/api/auth/me").await.status, StatusCode::OK);
 }
+
+#[tokio::test]
+async fn invite_tracking_is_owner_only_and_revocation_prevents_redemption() {
+    let env = env().await;
+    let mut owner = Client::new(&env);
+    owner.setup(&Authenticator::new(1)).await;
+    let mut editor = Client::new(&env);
+    editor.cookie = Some(super::test_session(&env.state.pool, "Other", "editor").await);
+    let path = "/api/auth/invites";
+    let invite = owner.post(path, json!({"role":"viewer"})).await;
+    let token = invite.body["token"].as_str().unwrap();
+    assert_eq!(editor.get(path).await.status, StatusCode::FORBIDDEN);
+    let list = owner.get(path).await;
+    assert!(!list.body.to_string().contains(token));
+    let item = &list.body["invites"][0];
+    assert_eq!(item["sender"], "Owner");
+    assert_eq!(item["role"], "viewer");
+    assert!(item["usedAt"].is_null());
+    let url = format!("{path}/{}", item["id"].as_str().unwrap());
+    assert_eq!(
+        editor.call(Method::DELETE, &url, None).await.status,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        owner.call(Method::DELETE, &url, None).await.status,
+        StatusCode::OK
+    );
+    let mut guest = Client::new(&env);
+    let rejected = guest
+        .post(
+            "/api/auth/invite/begin",
+            json!({"token":token,"name":"Guest"}),
+        )
+        .await;
+    assert!(rejected.status.is_client_error());
+    assert_eq!(owner.get(path).await.body["invites"], json!([]));
+}

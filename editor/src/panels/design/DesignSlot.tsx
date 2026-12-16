@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'preact/hooks';
-import './design.css';
 
 type DesignFn = typeof import('./DesignPanel').DesignPanel;
 

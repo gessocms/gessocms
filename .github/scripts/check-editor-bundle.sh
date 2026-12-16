@@ -7,6 +7,7 @@
 # The on-demand entries (ON_DEMAND below: assets/signin.js, loaded by main.tsx
 # only when nobody is signed in; assets/media.js, loaded by the Media button on
 # first click; assets/pages.js, loaded for Publish and New page;
+# assets/library.js and assets/team.js, loaded by the dashboard;
 # assets/dashboard.js, loaded for the signed-in home route;
 # assets/devices.js, loaded for profile, passkey and device settings;
 # assets/password.js, loaded on demand for password access;
@@ -46,9 +47,15 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/account.js"]="${ACCOUNT_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/ai.js"]="${AI_BUDGET_BYTES:-8192}"
   ["${DIST}/assets/content.js"]="${CONTENT_BUDGET_BYTES:-12288}"
+  ["${DIST}/assets/overview.js"]="${OVERVIEW_BUDGET_BYTES:-5120}"
+  ["${DIST}/assets/workspace.js"]="${WORKSPACE_BUDGET_BYTES:-4096}"
+  ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-5120}"
+  ["${DIST}/assets/team.js"]="${TEAM_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-8192}"
   ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/design.js"]="${DESIGN_BUDGET_BYTES:-6144}"
+  ["${DIST}/assets/inspector.js"]="${INSPECTOR_BUDGET_BYTES:-3072}"
+  ["${DIST}/assets/quick.js"]="${QUICK_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/edit.js"]="${EDIT_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/frame.js"]="${FRAME_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/media.js"]="${MEDIA_BUDGET_BYTES:-6144}"

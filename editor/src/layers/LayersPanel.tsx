@@ -234,7 +234,7 @@ export function LayersPanel() {
               ) : (
                 <span class="layer-twist is-leaf" />
               )}
-              <span class="layer-kind">{kindLabel(node.kind)}</span>
+              <span class="layer-kind" title={kindLabel(node.kind)}>{kindLabel(node.kind)}</span>
               {extra ? <span class="layer-extra">{extra}</span> : null}
             </div>
           );

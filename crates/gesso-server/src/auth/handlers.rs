@@ -61,7 +61,8 @@ pub fn router(state: AppState) -> Router<AppState> {
             guard::any_user,
         ));
     let owner = Router::new()
-        .route("/invites", post(create_invite))
+        .route("/invites", get(list_invites).post(create_invite))
+        .route("/invites/{id}", axum::routing::delete(cancel_invite))
         .route("/users", get(list_users))
         .route("/users/{id}", patch(set_role).delete(remove_user))
         .route_layer(middleware::from_fn_with_state(state, guard::owner));
@@ -686,6 +687,37 @@ impl WireBody for CreateInviteBody {
     fn validate(&self) -> Res<()> {
         Ok(())
     }
+}
+
+#[derive(Deserialize)]
+struct InviteQuery {
+    #[serde(default)]
+    offset: u32,
+}
+
+async fn list_invites(
+    State(state): State<AppState>,
+    axum::extract::Query(q): axum::extract::Query<InviteQuery>,
+) -> Res<Json<Value>> {
+    let rows = gesso_db::dashboard::invitations(&state.pool, i64::from(q.offset)).await?;
+    let more = rows.len() > 20;
+    let invites = rows.into_iter().take(20).map(|i|json!({
+        "id":i.id,"role":i.role,"createdAt":i.created,"expiresAt":i.expires,"usedAt":i.used,"sender":i.sender
+    })).collect::<Vec<_>>();
+    Ok(Json(json!({"invites":invites,"more":more})))
+}
+
+async fn cancel_invite(
+    State(state): State<AppState>,
+    Extension(AuthUser(user)): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    Path(id): Path<String>,
+) -> Res<Json<Value>> {
+    if !gesso_db::dashboard::cancel_invite(&state.pool, &id).await? {
+        return Err(ApiError::not_found().into());
+    }
+    audit_event(&state, "invite_revoked", Some(&user.user_id), ip, Some(&id)).await;
+    Ok(Json(json!({"ok":true})))
 }
 
 async fn create_invite(

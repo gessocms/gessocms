@@ -1,0 +1,131 @@
+.dashboard.studio {
+  --rail: 224px;
+  --gutter: clamp(20px, 2.3vw, 42px);
+  font-size: var(--text-body);
+}
+.studio button { font-family: inherit; }
+.dashboard.studio .dash-bar {
+  padding: 0 var(--gutter) 0 26px;
+  height: 58px;
+  min-height: 58px;
+  gap: 16px;
+  background: white;
+}
+.studio .dash-bar .wordmark { margin: 0; }
+.studio .dash-bar .fold {
+  border: 1px solid #bbb;
+  border-radius: 5px;
+  background: white;
+  padding: 0;
+  width: 23px;
+  height: 23px;
+  font: 18px/1 sans-serif;
+  position: absolute;
+  left: calc(var(--rail) - 46px);
+}
+.studio .current-section {
+  position: absolute;
+  left: var(--rail);
+  border-left: 1px solid var(--line);
+  padding-left: var(--gutter);
+  line-height: 58px;
+  font-size: var(--text-lead);
+  letter-spacing: -.02em;
+}
+.studio .dash-bar .page-search {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #53545c;
+  font-weight: var(--regular);
+  background: #fff;
+  padding: 6px 10px;
+  width: min(28vw,380px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+}
+.page-search kbd { margin-left: auto; border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; }
+.dashboard.studio main.workspace { padding-top: 24px; }
+.studio .site-nav {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  top: 58px;
+  padding: 12px 13px;
+}
+.studio .site-id {
+  padding: 6px;
+  margin: 0 4px 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+}
+.studio .site-id b, .studio .avatar {
+  display: grid;
+  place-items: center;
+  background: #eee;
+  border-radius: 5px;
+  width: 25px;
+  flex-shrink: 0;
+  height: 25px;
+  font-size: 11px;
+}
+.studio .avatar { border-radius: 50%; }
+.studio .site-id strong { font-size: var(--text-body); }
+.studio .site-nav summary {
+  cursor: pointer;
+  list-style: none;
+  color: #666970;
+  font-size: var(--text-caption);
+  padding: 22px 12px 7px;
+}
+.site-nav summary::-webkit-details-marker { display: none; }
+.site-nav summary::after { content: '›'; float: right; }
+.site-nav details[open] summary::after { transform: rotate(90deg); }
+.studio .site-nav :is(details, .nav-media, .nav-bottom) > button,
+.studio .site-nav > button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex: none;
+  width: 100%;
+  height: 36px;
+  margin-block: 3px;
+  padding: 0 16px;
+  color: #3f3f46;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-ui);
+  font-weight: var(--regular);
+}
+.studio .site-nav :is(details, .nav-media, .nav-bottom) > button:hover,
+.studio .site-nav > button:hover { background: #f0f0f1; }
+.studio .site-nav button[aria-current]:is(button) { background: var(--wash); color: black; font-weight: var(--medium); }
+.studio .site-nav button[aria-current] svg { color: inherit; }
+.nav-bottom { margin-top: auto; border-top: 1px solid var(--line); padding-top: 6px; }
+.nav-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.studio .library-tools { margin-top: 0; }
+@media(min-width:901px) {
+  .studio.folded { --rail: 66px; }
+  .studio.folded :is(.wordmark, .nav-label, .site-id strong) { display: none; }
+  .studio.folded .fold { transform: rotate(180deg); }
+  .studio.folded .site-nav button { justify-content: center; padding: 0; }
+  .studio.folded .site-nav summary { font-size: 0; padding: 0; height: 18px; }
+  .studio.folded .site-nav summary::after { font-size: var(--text-ui); float: none; display: block; text-align: center; }
+  .studio.folded .nav-media > button { font-size: 0; gap: 0; }
+  .studio.folded .site-id { border: 0; padding: 0; }
+}
+@media(max-width:900px) {
+  .dashboard.studio { --rail: 0px; }
+  .studio .dash-bar :is(.fold, .current-section) { display: none; }
+  .dashboard.studio .dash-bar { padding-inline: var(--gutter); gap: 10px; }
+  .studio .site-nav { position: static; width: auto; }
+  .studio .rail-toggle[aria-expanded=false] + .site-nav { display: none; }
+  .studio .site-id { margin-bottom: 4px; }
+  .studio .site-nav summary { padding-top: 8px; }
+}
+@media(max-width:700px) {
+  .studio .dash-bar .page-search { font-size: 0; width: auto; gap: 0; padding: 8px; }
+  .page-search kbd { display: none; }
+}

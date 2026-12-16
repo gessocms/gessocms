@@ -1,4 +1,5 @@
-import { useState } from 'preact/hooks';
+import { useBuildMode } from '../pages/mode';
+import { useEffect, useState } from 'preact/hooks';
 import type { GessoHost } from '../state';
 import { BLOCK_KINDS, clipUtf8, insertOp, isBlockKind, makeBlock, removeOp } from './blocks';
 
@@ -32,7 +33,18 @@ export function EditTools() {
   const selection = h.useDoc((s) => s.selection);
   const writer = h.role === 'owner' || h.role === 'editor';
   const [kind, setKind] = useState('');
+  const build = useBuildMode();
+  const [Quick, setQuick] = useState<typeof import('./QuickEdit').QuickEdit>();
+  const [failed, fail] = useState(false);
+  useEffect(() => {
+    if (build || Quick) return;
+    const url = './quick.js';
+    void (import.meta.env.DEV ? import('./QuickEdit') : import(/* @vite-ignore */ url))
+      .then(m => setQuick(() => m.QuickEdit), () => fail(true));
+  }, [build, Quick]);
   if (!page) return null;
+  if (!build) return Quick ? <Quick root={page.root} selection={selection} writer={writer} /> :
+    <p role="status">{failed ? 'Couldn’t load page content. Try Build or reload.' : 'Loading content…'}</p>;
   const canRemove = writer && selection !== null && selection !== page.root.id;
   return (
     <div class="layers-tools">

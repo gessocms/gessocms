@@ -6,7 +6,7 @@ import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
 test('edit, undo and redo restore the heading font size', async ({ app, screen, browser }) => {
-  await app.open('/');
+  await app.open('/#design');
   const frame = browser.frameLocator('iframe[title="Page canvas"]');
   await frame.getByRole('heading', 'Make something quiet.').tap();
 

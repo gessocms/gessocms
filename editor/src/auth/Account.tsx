@@ -33,7 +33,7 @@ export function Account({ close }: { close: () => void }) {
   }, []);
 
   const open = (tab: typeof view) => run(async () => {
-    const url = './devices.js';
+    const url = './devices.js?v=2';
     const [mod] = await Promise.all([
       import.meta.env.DEV ? import('./Devices') : import(/* @vite-ignore */ url),
       refresh(),

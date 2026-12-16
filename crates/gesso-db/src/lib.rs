@@ -10,6 +10,7 @@ pub mod ai;
 pub mod audit;
 pub mod changes;
 pub mod collections;
+pub mod dashboard;
 pub mod items;
 pub mod media;
 pub mod pages;

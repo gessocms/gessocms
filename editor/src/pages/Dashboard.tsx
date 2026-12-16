@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
-import type { ComponentChildren } from 'preact';
+import { MediaButton } from '../media/Trigger';
 import { canEdit } from '../state/role';
 import { postCreate } from './api';
-import { PageActions } from './entry';
+import { NewPageDialog, PageActions } from './entry';
 import { titleError } from './flow';
 
 const starters = [
@@ -62,75 +62,67 @@ function FirstSite() {
   );
 }
 
-interface Summary { id: string; name: string; slug: string; updatedAt: number }
-interface Listing { pages: Summary[]; next?: string }
-
-async function list(after = ''): Promise<Listing> {
-  const res = await fetch('/api/editor/pages' + (after ? '?after=' + encodeURIComponent(after) : ''));
-  if (!res.ok) throw new Error();
-  const data = await res.json();
-  if (!Array.isArray(data.pages)) throw new Error();
-  return data;
-}
-
-export function Dashboard({ media }: { media: ComponentChildren }) {
-  const [data, setData] = useState<Listing>();
-  const [site, setSite] = useState('');
+export function Dashboard() {
+  const [Library, setLibrary] = useState<typeof import('./Library').Library | null>(null);
+  const [site, setSite] = useState<{ id: string; name: string; domain?: string }>();
+  const [tab, select] = useState('Overview');
+  const [name, setName] = useState('');
+  const [collapsed, collapse] = useState(false);
+  const [layout, setLayout] = useState('');
   const [failed, setFailed] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [filter, setFilter] = useState('');
   useEffect(() => {
-    void Promise.all([list(), fetch('/api/editor/sites').then(r => r.json())])
-      .then(([result, body]) => {
-        if (!Array.isArray(body.sites)) throw new Error();
-        setSite(body.sites[0]?.name || '');
-        setData(result);
-      }).catch(() => setFailed(true));
+    const url = './library.js?v=4';
+    void fetch('/api/auth/account').then(res => res.json()).then(user => {
+      if (typeof user.displayName === 'string') setName(user.displayName.trim().split(/\s+/)[0]);
+    }).catch(() => {});
+    void fetch('/api/editor/sites').then(async res => {
+      if (!res.ok) throw new Error();
+      const body = await res.json();
+      if (!Array.isArray(body.sites)) throw new Error();
+      const name = body.sites[0]?.name ?? '';
+      if (name || !canEdit()) {
+        const mod = import.meta.env.DEV ? await import('./Library') : await import(/* @vite-ignore */ url);
+        setLibrary(() => mod.Library);
+      }
+      setSite(body.sites[0] ?? { id: '', name: '' });
+    }).catch(() => setFailed(true));
   }, []);
-  const more = async () => {
-    if (!data?.next || busy) return;
-    setBusy(true);
-    setFailed(false);
-    try {
-      const batch = await list(data.next);
-      setData({ pages: data.pages.concat(batch.pages), next: batch.next });
-    } catch {
-      setFailed(true);
-    } finally {
-      setBusy(false);
+  function findPages() {
+    select('Pages');
+    requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.library-tools input')?.focus());
+  }
+  useEffect(() => {
+    if (!Library) return;
+    function keydown(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && !document.querySelector('dialog[open]')) {
+        e.preventDefault();
+        findPages();
+      }
     }
-  };
-  const firstSite = data && !site && !data.pages.length && canEdit();
-  const query = filter.toLowerCase().trim();
-  const pages = data?.pages.filter(p => (p.name + ' /' + p.slug).toLowerCase().includes(query));
+    window.addEventListener('keydown', keydown);
+    return () => window.removeEventListener('keydown', keydown);
+  }, [Library]);
+  const firstSite = site?.name === '' && canEdit();
   return (
-    <div class="dashboard">
+    <div class={Library ? 'dashboard studio' + (collapsed ? ' folded' : '') : 'dashboard'}>
       <header class={firstSite ? "dash-bar onboarding" : "dash-bar"}>
         <span class="wordmark">gesso<i /></span>
-        {media}
+        {Library && <>
+          <button class="fold" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => collapse(!collapsed)}>{collapsed ? '›' : '‹'}</button>
+          <strong class="current-section">{tab}</strong>
+          <button class="page-search" onClick={findPages}>
+            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="6"/><path d="m13 13 5 5"/></svg>
+            Search pages <kbd>⌘ K</kbd>
+          </button>
+        </>}
+        {firstSite && <MediaButton />}
         <PageActions dashboard />
       </header>
-      <main>
-        {failed && <p role="alert">Couldn’t load pages. <a href="">Reload</a></p>}
-        {!data ? !failed && <p role="status">Loading pages…</p> :
-          firstSite ? <FirstSite /> : <>
-            <h1>{site || 'Dashboard'}</h1>
-            <div class="page-tools">
-              <h2>Pages</h2>
-              <input type="search" aria-label="Search pages" placeholder="Search pages" value={filter}
-                onInput={e => setFilter(e.currentTarget.value)} />
-            </div>
-            {pages?.map(p => (
-              <a key={p.id} class="page-row" href={'?page=' + encodeURIComponent(p.id)}>
-                <span><strong>{p.name}</strong><small>/{p.slug}</small></span>
-                <time>Edited {new Date(p.updatedAt).toLocaleDateString()}</time>
-                <span aria-hidden="true">→</span>
-              </a>
-            ))}
-            {!pages?.length && <p>{query ? 'No matching pages.' : canEdit() ? 'Choose New page to get started.' : 'No pages yet.'}</p>}
-            {data.next && <button class="account-trigger" disabled={busy} onClick={more}>Load more pages</button>}
-          </>}
+      <main class={Library ? 'workspace' : ''}>
+        {failed ? <p role="alert">Couldn’t open the dashboard. <a href="">Reload</a></p>
+          : firstSite ? <FirstSite /> : Library && site ? <Library tab={tab} select={select} name={name} media={<MediaButton />} site={site} rename={name => setSite({ ...site, name })} useLayout={setLayout} /> : <p role="status">Opening dashboard…</p>}
       </main>
+      {layout && <NewPageDialog dashboard initialLayout={layout} onClose={() => setLayout('')} />}
     </div>
   );
 }

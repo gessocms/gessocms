@@ -1,7 +1,7 @@
 // Needs the editor embedded in the server: run `npm run build` in editor/ first
 // (CI does), then `npx e2e run --config e2e.config.ts` from here.
 //
-// The server starts on an empty in-memory database, so this test creates the
+// The server starts on an empty test database, so this test creates the
 // owner through the real first-run passkey flow, imports a fixture zip, and
 // opens the imported page in the editor.
 import { crc32, deflateSync } from 'node:zlib';
@@ -109,6 +109,9 @@ test('import a fixture export and open the imported page in the editor', async (
   expect(result.json.pages?.[0]?.title).toBe('Home');
 
   await app.open('/editor/');
+  await screen.getByRole('button', 'Pages').tap();
+  await browser.locator(`a[href="?page=${result.json.pages[0].id}"]`).click();
+  await screen.getByRole('button', 'Build').tap();
   await expect(screen.getByRole('treeitem', 'heading · Imported welcome')).toBeVisible();
   await expect(browser.locator('iframe[title="Page canvas"]')).toBeVisible();
 });
@@ -180,6 +183,9 @@ test('an imported image loads on the editor canvas', async ({ app, screen, brows
   expect(result.status).toBe(200);
 
   await app.open('/editor/');
+  await screen.getByRole('button', 'Pages').tap();
+  await browser.locator(`a[href="?page=${result.json.pages[0].id}"]`).click();
+  await screen.getByRole('button', 'Build').tap();
   await screen.getByRole('tab', 'Content').tap();
   await screen.getByRole('button', 'Photo page').tap();
   await expect(screen.getByRole('treeitem', 'heading · Photo page')).toBeVisible();
