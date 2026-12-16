@@ -3,8 +3,8 @@ import type { ComponentType } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { Button, Select, Table } from '../ui/controls';
 
-function SeoPanel({ siteId }: { siteId: string }) {
-  const [Panel, set] = useState<ComponentType<{ siteId: string }>>();
+function SeoPanel({ siteId, writer }: { siteId: string; writer: boolean }) {
+  const [Panel, set] = useState<ComponentType<{ siteId: string; writer: boolean }>>();
   const [failed, fail] = useState(false);
   useEffect(() => {
     const url = './seo.js';
@@ -12,11 +12,11 @@ function SeoPanel({ siteId }: { siteId: string }) {
     module.then((m) => set(() => m.Seo)).catch(() => fail(true));
   }, []);
   if (failed) return <p role="alert">Could not load SEO checks. Reload the editor to try again.</p>;
-  return Panel ? <Panel siteId={siteId} /> : <p>Loading SEO checks…</p>;
+  return Panel ? <Panel writer={writer} siteId={siteId} /> : <p>Loading SEO checks…</p>;
 }
 
 type Day = [number, number, number, number];
-export function Analytics({ siteId }: { siteId: string }) {
+export function Analytics({ siteId, writer }: { siteId: string; writer: boolean }) {
   const base = '/api/editor/sites/' + encodeURIComponent(siteId);
   const [section, select] = useState('Publishing');
   const [days, change] = useState('7');
@@ -60,7 +60,7 @@ export function Analytics({ siteId }: { siteId: string }) {
         )}
       </div>
       {section === 'SEO' ? (
-        <SeoPanel siteId={siteId} />
+        <SeoPanel writer={writer} siteId={siteId} />
       ) : section === 'Traffic & vitals' ? (
         <Traffic siteId={siteId} days={days} />
       ) : (

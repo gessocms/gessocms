@@ -86,7 +86,7 @@ async function loadPanel(tab: string, props: Props): Promise<ComponentType> {
   if (tab === 'Analytics') {
     const url = './analytics.js';
     const { Analytics } = import.meta.env.DEV ? await import('./Analytics') : await import(/* @vite-ignore */ url);
-    return () => <Analytics siteId={siteId} />;
+    return () => <Analytics siteId={siteId} writer={writer} />;
   }
   if (['Plugins','Integrations'].includes(tab)) {
     const url = './extensions.js';

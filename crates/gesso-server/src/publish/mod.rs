@@ -68,6 +68,8 @@ pub enum PublishError {
     SiteNotFound(String),
     #[error("the database holds several sites; pass --site <id or domain>")]
     AmbiguousSite,
+    #[error("invalid or conflicting redirect source {0:?}")]
+    Redirect(String),
     #[error("page slug {0:?} is not safe to publish")]
     Slug(String),
     #[error(transparent)]
@@ -160,6 +162,7 @@ pub async fn publish_site(
         }
     }
 
+    let redirects = redirects_for(&pages)?;
     let mut srcs = Vec::new();
     let mut wanted = Vec::new();
     let appearance = crate::appearance::load(pool, &site.id).await?;
@@ -231,6 +234,20 @@ pub async fn publish_site(
             if let Some(dir) = &media_dir {
                 files.extend(media.copy_into(dir, &staging)?);
             }
+            if !redirects.is_empty(){
+                let mut rules=String::new();
+                for (source,target) in redirects{
+                    // Both values use the strict, one-segment publish slug grammar.
+                    rules.push_str(&format!("/{source} {target} 301!\n/{source}/ {target} 301!\n"));
+                    std::fs::create_dir(staging.join(&source))?;
+                    let file=format!("{source}/index.html");
+                    let html=format!(r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Page moved</title><meta name="robots" content="noindex"><meta http-equiv="refresh" content="0;url={target}"><link rel="canonical" href="{target}"></head><body><a href="{target}">Continue to the new page</a></body></html>"#);
+                    std::fs::write(staging.join(&file),html)?;
+                    files.push(file);
+                }
+                std::fs::write(staging.join("_redirects"),rules)?;
+                files.push("_redirects".into());
+            }
             files.sort();
             out_dir::write_manifest(&staging, &files)?;
             out_dir::commit(&root, &staging)?;
@@ -271,7 +288,7 @@ async fn resolve_site(pool: &sqlx::SqlitePool, wanted: Option<&str>) -> Result<S
     }
 }
 
-fn base_url(site: &Site, flag: Option<&str>) -> String {
+pub(crate) fn base_url(site: &Site, flag: Option<&str>) -> String {
     flag.map(str::to_owned)
         .or_else(|| {
             site.settings
@@ -340,7 +357,7 @@ async fn publish_page(
         .await
         .map_err(|e| match e {
             gesso_db::DbError::Conflict => {
-                ApiError::conflict("another published page uses this slug")
+                ApiError::conflict("a published page or redirect already uses this path")
             }
             e => e.into(),
         })?;
@@ -378,4 +395,36 @@ async fn audit(state: &AppState, event: &str, user: &AuthUser, page_id: &str) {
     {
         tracing::error!(error = %e, "audit write failed");
     }
+}
+
+fn redirects_for(
+    pages: &[published::PublishedPage],
+) -> Result<std::collections::BTreeMap<String, String>, PublishError> {
+    let mut aliases = std::collections::BTreeMap::new();
+    let paths: std::collections::BTreeSet<_> = pages.iter().map(|p| p.slug.as_str()).collect();
+    for page in pages {
+        let Some(raw) = page.seo.get("gesso_redirects") else {
+            continue;
+        };
+        let sources = raw
+            .as_array()
+            .filter(|list| list.len() <= 25)
+            .ok_or_else(|| PublishError::Redirect(page.slug.clone()))?;
+        let target = if page.slug.is_empty() {
+            "/".into()
+        } else {
+            format!("/{}/", page.slug)
+        };
+        for value in sources {
+            let source = value.as_str().unwrap_or_default();
+            if source.is_empty()
+                || !is_publishable_slug(source)
+                || paths.contains(source)
+                || aliases.insert(source.to_owned(), target.clone()).is_some()
+            {
+                return Err(PublishError::Redirect(source.to_owned()));
+            }
+        }
+    }
+    Ok(aliases)
 }

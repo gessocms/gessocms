@@ -846,3 +846,53 @@ async fn published_appearance_excludes_library_and_applies_global_content() {
     }
     assert!(!html.contains("Hidden copy"));
 }
+
+#[tokio::test]
+async fn redirect_exports_follow_published_snapshots_and_cannot_shadow_pages() {
+    let pool = pool().await;
+    fixture::seed(&pool).await;
+    let tmp = tempfile::tempdir().unwrap();
+    let out = tmp.path().join("dist");
+    let data = tmp.path().join("data");
+    let id: String = sqlx::query_scalar("SELECT id FROM pages WHERE published_slug='about'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE pages SET seo_json=json_set(seo_json,'$.gesso_redirects',json_array('old-about'),'$.title','New title','$.canonical','https://elsewhere.test/page','$.social_title','Share me') WHERE id=?")
+      .bind(&id).execute(&pool).await.unwrap();
+    publish_site(&pool, request(&out, &data)).await.unwrap();
+    assert!(!out.join("_redirects").exists());
+    published::publish_page(&pool, &id).await.unwrap();
+    publish_site(&pool, request(&out, &data)).await.unwrap();
+    assert!(fs::read_to_string(out.join("_redirects"))
+        .unwrap()
+        .contains("/old-about/ /about/ 301!"));
+    assert!(fs::read_to_string(out.join("old-about/index.html"))
+        .unwrap()
+        .contains("0;url=/about/"));
+    let html = fs::read_to_string(out.join("about/index.html")).unwrap();
+    assert!(html.contains("<title>New title</title>") && html.contains("Share me"));
+    assert!(!fs::read_to_string(out.join("sitemap.xml"))
+        .unwrap()
+        .contains("about"));
+    sqlx::query("UPDATE pages SET slug='old-about' WHERE published_slug=''")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let home: String = sqlx::query_scalar("SELECT id FROM pages WHERE published_slug=''")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(matches!(
+        published::publish_page(&pool, &home).await,
+        Err(gesso_db::DbError::Conflict)
+    ));
+    sqlx::query("UPDATE pages SET seo_json='{}' WHERE id=?")
+        .bind(&id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    published::publish_page(&pool, &id).await.unwrap();
+    publish_site(&pool, request(&out, &data)).await.unwrap();
+    assert!(!out.join("old-about").exists());
+}

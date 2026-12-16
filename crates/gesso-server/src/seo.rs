@@ -1,0 +1,221 @@
+//! Edit only the SEO keys owned by this panel. Imported node properties share seo_json.
+use crate::http::{
+    wire::{Res, Wire, WireBody},
+    ApiError, AppState,
+};
+use axum::{
+    extract::{Path, Query, State},
+    routing::get,
+    Json, Router,
+};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+use gesso_core::content::{Page, Site};
+use gesso_db::{pages, sites, DbError};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::collections::BTreeSet;
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/pages/{id}/seo", get(read).put(save))
+        .route("/sites/{site}/seo", get(summaries))
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Metadata {
+    title: String,
+    description: String,
+    canonical: String,
+    noindex: bool,
+    social_title: String,
+    social_description: String,
+    social_image: String,
+    redirects: Vec<String>,
+}
+
+fn metadata(p: &Page) -> Metadata {
+    let text = |key: &str| {
+        p.seo
+            .get(key)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    };
+    Metadata {
+        title: text("title"),
+        description: text("description"),
+        canonical: text("canonical"),
+        noindex: p.seo.get("noindex") == Some(&Value::Bool(true)),
+        social_title: text("social_title"),
+        social_description: text("social_description"),
+        social_image: text("social_image"),
+        redirects: p
+            .seo
+            .get("gesso_redirects")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect(),
+    }
+}
+
+fn revision(p: &Page) -> String {
+    URL_SAFE_NO_PAD.encode(Sha256::digest(
+        json!([p.title, p.slug, metadata(p)]).to_string(),
+    ))
+}
+
+fn response(p: &Page, site: &Site) -> Json<Value> {
+    let base = crate::publish::base_url(site, None);
+    let path = if p.slug.is_empty() {
+        "/".to_owned()
+    } else {
+        format!("/{}/", p.slug)
+    };
+    Json(
+        json!({"revision":revision(p),"title":p.title,"url":format!("{base}{path}"),"metadata":metadata(p)}),
+    )
+}
+
+async fn read(State(state): State<AppState>, Path(id): Path<String>) -> Res<Json<Value>> {
+    let page = pages::get(&state.pool, &id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    let site = sites::get(&state.pool, &page.site_id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    Ok(response(&page, &site))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Edit {
+    revision: String,
+    metadata: Metadata,
+}
+
+fn valid_url(raw: &str) -> bool {
+    raw.is_empty()
+        || (raw.len() <= 2048
+            && !raw
+                .chars()
+                .any(|c| c.is_whitespace() || c.is_control() || c == '\\')
+            && (raw.starts_with("https://") || raw.starts_with("http://"))
+            && url::Url::parse(raw)
+                .is_ok_and(|u| u.has_host() && u.username().is_empty() && u.password().is_none()))
+}
+
+impl WireBody for Edit {
+    const MAX_BYTES: usize = 32 * 1024;
+    fn validate(&self) -> Res<()> {
+        let m = &self.metadata;
+        for (v, max) in [
+            (&m.title, 160),
+            (&m.social_title, 160),
+            (&m.description, 500),
+            (&m.social_description, 500),
+        ] {
+            if v.chars().count() > max || v.contains('\0') {
+                return Err(ApiError::bad_request("Invalid metadata text.").into());
+            }
+        }
+        if !valid_url(&m.canonical) || !valid_url(&m.social_image) || m.canonical.contains('#') {
+            return Err(ApiError::bad_request("Use absolute HTTP or HTTPS URLs without credentials. Canonicals cannot contain fragments.").into());
+        }
+        let mut seen = BTreeSet::new();
+        if m.redirects.len() > 25
+            || m.redirects
+                .iter()
+                .any(|s| s.is_empty() || !crate::publish::is_publishable_slug(s) || !seen.insert(s))
+        {
+            return Err(
+                ApiError::bad_request("Use up to 25 distinct, valid old page slugs.").into(),
+            );
+        }
+        Ok(())
+    }
+}
+
+async fn save(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Wire(edit): Wire<Edit>,
+) -> Res<Json<Value>> {
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut page = pages::get_in(&mut tx, &id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    if revision(&page) != edit.revision {
+        return Err(ApiError::conflict("Metadata changed. Reload before saving.").into());
+    }
+    let site = sites::get_in(&mut tx, &page.site_id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    let m = edit.metadata;
+    for slug in &m.redirects {
+        let used:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM pages WHERE site_id=? AND id<>? AND
+        (slug=? OR published_slug=? OR EXISTS(SELECT 1 FROM json_each(seo_json,'$.gesso_redirects') WHERE value=?)
+        OR EXISTS(SELECT 1 FROM json_each(published_seo_json,'$.gesso_redirects') WHERE value=?)))")
+        .bind(&page.site_id).bind(&id).bind(slug).bind(slug).bind(slug).bind(slug)
+        .fetch_one(&mut *tx).await.map_err(DbError::from)?;
+        if used || slug == &page.slug {
+            return Err(ApiError::bad_request(
+                "An old path already belongs to a page or redirect.",
+            )
+            .into());
+        }
+    }
+    for (key, value) in [
+        ("title", m.title),
+        ("description", m.description),
+        ("canonical", m.canonical),
+        ("social_title", m.social_title),
+        ("social_description", m.social_description),
+        ("social_image", m.social_image),
+    ] {
+        if value.trim().is_empty() {
+            page.seo.remove(key);
+        } else {
+            page.seo.insert(key.into(), json!(value.trim()));
+        }
+    }
+    page.seo.insert("metadata_enabled".into(), json!(true));
+    page.seo.insert("noindex".into(), json!(m.noindex));
+    page.seo
+        .insert("gesso_redirects".into(), json!(m.redirects));
+    let saved = pages::update_in(&mut tx, &page).await?;
+    tx.commit().await.map_err(DbError::from)?;
+    Ok(response(&saved, &site))
+}
+
+#[derive(Deserialize)]
+struct Cursor {
+    after: Option<String>,
+}
+
+// Duplicate-title checks need the effective search title, not the internal name.
+async fn summaries(
+    State(state): State<AppState>,
+    Path(site): Path<String>,
+    Query(q): Query<Cursor>,
+) -> Res<Json<Value>> {
+    let rows:Vec<(String,String,String)>=sqlx::query_as("SELECT id,slug,
+        CASE WHEN json_type(seo_json,'$.title')='text' THEN coalesce(nullif(json_extract(seo_json,'$.title'),''),title) ELSE title END
+        FROM pages WHERE site_id=? AND (? IS NULL OR slug>?) ORDER BY slug LIMIT 101")
+        .bind(site).bind(&q.after).bind(&q.after).fetch_all(&state.pool).await.map_err(DbError::from)?;
+    let next = if rows.len() > 100 {
+        Some(&rows[99].1)
+    } else {
+        None
+    };
+    let pages: Vec<_> = rows
+        .iter()
+        .take(100)
+        .map(|(id, slug, title)| json!({"id":id,"slug":slug,"title":title}))
+        .collect();
+    Ok(Json(json!({"pages":pages,"next_after":next})))
+}

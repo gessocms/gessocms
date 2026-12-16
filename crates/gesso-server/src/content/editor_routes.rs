@@ -1107,6 +1107,67 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn seo_preserves_import_data_and_rejects_stale_or_unsafe_edits() {
+        let env = env().await;
+        let editor = env.authed(Role::Editor).await;
+        let viewer = env.authed(Role::Viewer).await;
+        let id: String = sqlx::query_scalar("SELECT id FROM pages WHERE site_id=? AND slug=''")
+            .bind(&env.site_id)
+            .fetch_one(&env.pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "UPDATE pages SET seo_json=json_object('import',json_object('preserve',1)) WHERE id=?",
+        )
+        .bind(&id)
+        .execute(&env.pool)
+        .await
+        .unwrap();
+        let path = format!("/api/editor/pages/{id}/seo");
+        let doc = editor.get(&path).await.body;
+        assert_eq!(doc["url"], "https://acme.test/");
+        let mut edit = json!({"revision":doc["revision"],"metadata":doc["metadata"]});
+        edit["metadata"]["title"] = json!("Search title");
+        assert_eq!(
+            viewer
+                .call(Method::PUT, &path, Some(edit.clone()))
+                .await
+                .status,
+            StatusCode::FORBIDDEN
+        );
+        for (field, value) in [
+            ("canonical", json!("javascript:bad")),
+            ("social_image", json!("https://user@host.test/image")),
+            ("redirects", json!(["../escape"])),
+            ("redirects", json!(["media"])),
+            ("redirects", json!(["old", "old"])),
+        ] {
+            let mut bad = edit.clone();
+            bad["metadata"][field] = value;
+            assert_eq!(
+                editor.call(Method::PUT, &path, Some(bad)).await.status,
+                StatusCode::BAD_REQUEST
+            );
+        }
+        edit["metadata"]["redirects"] = json!(["old"]);
+        let saved = editor.call(Method::PUT, &path, Some(edit.clone())).await;
+        assert_eq!(saved.status, StatusCode::OK);
+        assert_eq!(saved.body["metadata"]["title"], "Search title");
+        assert_eq!(
+            editor.call(Method::PUT, &path, Some(edit)).await.status,
+            StatusCode::CONFLICT
+        );
+        let page = pages::get(&env.pool, &id).await.unwrap().unwrap();
+        assert_eq!(page.seo["import"]["preserve"], 1);
+        assert_eq!(page.title, "Home");
+        let titles = editor
+            .get(&format!("/api/editor/sites/{}/seo", env.site_id))
+            .await
+            .body;
+        assert_eq!(titles["pages"][0]["title"], "Search title");
+    }
+
+    #[tokio::test]
     async fn appearance_guards_and_revisions() {
         let env = env().await;
         let path = format!("/api/editor/sites/{}/appearance", env.site_id);

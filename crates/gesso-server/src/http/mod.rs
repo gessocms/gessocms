@@ -150,6 +150,7 @@ pub fn editor_api_router(state: &AppState) -> Router<AppState> {
         .merge(crate::appearance::router())
         .merge(crate::forms::router())
         .merge(crate::metrics::router())
+        .merge(crate::seo::router())
         .merge(crate::publish::editor_routes())
         .merge(crate::templates::router())
         .merge(crate::import::router(state))

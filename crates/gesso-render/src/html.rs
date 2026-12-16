@@ -6,7 +6,7 @@ use crate::escape::{escape_attr_into, escape_text_into};
 use crate::model::{
     FieldValue, ImageAsset, RenderNode, RenderNodeKind, RenderPage, RenderSite, Seo,
 };
-use crate::paths::{url_path, validate_base_url};
+use crate::paths::{metadata_url, page_url, validate_base_url};
 use crate::sanitize::{sanitize_rich_text, sanitize_url, UrlKind};
 use std::fmt::Write as _;
 
@@ -188,7 +188,8 @@ fn write_head(
     out.push_str("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">");
     out.push_str(indent);
     out.push_str("<title>");
-    escape_text_into(&page.title, out);
+    let title = page.seo.title.as_deref().unwrap_or(&page.title);
+    escape_text_into(title, out);
     out.push_str("</title>");
     if let Some(desc) = page.seo.description.as_deref().filter(|s| !s.is_empty()) {
         out.push_str(indent);
@@ -204,24 +205,62 @@ fn write_head(
         .seo
         .canonical
         .as_deref()
-        .and_then(|c| sanitize_url(c, UrlKind::Link))
-        .unwrap_or_else(|| {
-            format!(
-                "{}{}",
-                site.base_url.trim_end_matches('/'),
-                url_path(&page.slug)
-            )
-        });
+        .and_then(|url| metadata_url(url, &site.base_url))
+        .unwrap_or_else(|| page_url(&site.base_url, &page.slug));
     out.push_str(indent);
     out.push_str("<link rel=\"canonical\" href=\"");
     escape_attr_into(&canonical, out);
     out.push_str("\">");
+    if page.seo.metadata_enabled
+        || page.seo.title.is_some()
+        || page.seo.social_title.is_some()
+        || page.seo.social_description.is_some()
+        || page.seo.social_image.is_some()
+    {
+        let social_title = page.seo.social_title.as_deref().unwrap_or(title);
+        let social_description = page
+            .seo
+            .social_description
+            .as_deref()
+            .or(page.seo.description.as_deref())
+            .filter(|description| !description.is_empty());
+        let social_image = page
+            .seo
+            .social_image
+            .as_deref()
+            .and_then(|url| metadata_url(url, &site.base_url));
+
+        write_meta(out, indent, "property", "og:type", "website");
+        write_meta(out, indent, "property", "og:url", &canonical);
+        write_meta(out, indent, "property", "og:title", social_title);
+        let card = if social_image.is_some() {
+            "summary_large_image"
+        } else {
+            "summary"
+        };
+        write_meta(out, indent, "name", "twitter:card", card);
+        write_meta(out, indent, "name", "twitter:title", social_title);
+        if let Some(description) = social_description {
+            write_meta(out, indent, "property", "og:description", description);
+            write_meta(out, indent, "name", "twitter:description", description);
+        }
+        if let Some(image) = social_image {
+            write_meta(out, indent, "property", "og:image", &image);
+            write_meta(out, indent, "name", "twitter:image", &image);
+        }
+    }
     if !css.is_empty() && (opts.include_reset || !intern.is_empty()) {
         out.push_str(indent);
         out.push_str("<style>");
         out.push_str(css);
         out.push_str("</style>");
     }
+}
+
+fn write_meta(out: &mut String, indent: &str, attribute: &str, key: &str, value: &str) {
+    let _ = write!(out, "{indent}<meta {attribute}=\"{key}\" content=\"");
+    escape_attr_into(value, out);
+    out.push_str("\">");
 }
 
 #[allow(clippy::too_many_arguments)]

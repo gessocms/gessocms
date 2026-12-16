@@ -74,7 +74,19 @@ export function buildChecks(page: Page, pages: Page[], { headings, missingAlt }:
   ];
 }
 
-export function Seo({ siteId }: { siteId: string }) {
+function Settings({ id, writer, onSaved }: { id: string; writer: boolean; onSaved: () => void }) {
+  const [Panel, mount] = useState<typeof import('./Metadata').Metadata>();
+  const [failed, fail] = useState(false);
+  useEffect(() => {
+    const url = './metadata.js';
+    const module = import.meta.env.DEV ? import('./Metadata') : import(/* @vite-ignore */ url);
+    module.then((m) => mount(() => m.Metadata)).catch(() => fail(true));
+  }, []);
+  if (failed) return <p role="alert">Reload the editor to open metadata settings.</p>;
+  return Panel ? <Panel key={id} id={id} writer={writer} onSaved={onSaved} /> : <p>Loading metadata…</p>;
+}
+
+export function Seo({ siteId, writer }: { siteId: string; writer: boolean }) {
   const [pages, setPages] = useState<Page[] | null>(null);
   const [id, choose] = useState('');
   const [content, setContent] = useState<Content>();
@@ -92,7 +104,7 @@ export function Seo({ siteId }: { siteId: string }) {
         const all: Page[] = [];
         do {
           const query = after ? '?after=' + encodeURIComponent(after) : '';
-          const response = await fetch(`/api/editor/sites/${encodeURIComponent(siteId)}/pages${query}`, {
+          const response = await fetch(`/api/editor/sites/${encodeURIComponent(siteId)}/seo${query}`, {
             signal: controller.signal,
           });
           if (!response.ok) throw Error();
@@ -195,6 +207,7 @@ export function Seo({ siteId }: { siteId: string }) {
               </Button>
             )}
           </div>
+          {id && <Settings id={id} writer={writer} onSaved={recheck} />}
           {!id ? (
             <div class="seo-empty">
               <p>Choose a page to check its headings and images.</p>

@@ -86,6 +86,31 @@ pub(crate) fn validate_base_url(raw: &str) -> Result<(), RenderError> {
     Ok(())
 }
 
+pub(crate) fn page_url(base: &str, slug: &str) -> String {
+    format!("{}{}", base.trim_end_matches('/'), url_path(slug))
+}
+
+/// Metadata URLs are web URLs. Resolve root-relative paths against the site origin.
+pub(crate) fn metadata_url(raw: &str, base: &str) -> Option<String> {
+    let sanitized = crate::sanitize::sanitize_url(raw, crate::sanitize::UrlKind::Resource)?;
+    let absolute = if sanitized.starts_with('/') && !sanitized.starts_with("//") {
+        url::Url::parse(base).ok()?.join(&sanitized).ok()?
+    } else {
+        let (scheme, _) = sanitized.split_once("://")?;
+        if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
+            return None;
+        }
+        url::Url::parse(&sanitized).ok()?
+    };
+    if absolute.host_str().is_none()
+        || !absolute.username().is_empty()
+        || absolute.password().is_some()
+    {
+        return None;
+    }
+    Some(absolute.into())
+}
+
 pub(crate) fn safe_join(root: &Path, rel: &str) -> Result<PathBuf, RenderError> {
     let mut dest = root.to_path_buf();
     for c in Path::new(rel).components() {

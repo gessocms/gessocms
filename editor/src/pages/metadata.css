@@ -1,0 +1,73 @@
+.seo-metadata {
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: var(--space-6);
+  min-width: 0;
+  padding-top: var(--space-6);
+}
+.seo-metadata header h2 { font-size: var(--text-lead); }
+.seo-metadata header p, .seo-preview > p, .seo-metadata small { color: var(--muted); }
+.seo-page .seo-metadata header p, .seo-page .seo-preview > p { margin: .35rem 0 0; }
+
+.seo-metadata-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-6);
+}
+.seo-metadata fieldset {
+  border: 0;
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+}
+.seo-metadata legend, .seo-preview h3 {
+  font-size: .85rem;
+  font-weight: var(--heading);
+  margin: 0 0 .65rem;
+  padding: 0;
+}
+.seo-preview { min-width: 0; }
+.seo-field { display: grid; gap: .35rem; font-size: .85rem; }
+.seo-field .g-input { width: 100%; min-width: 0; box-sizing: border-box; }
+.seo-field textarea { resize: vertical; }
+.seo-noindex {
+  align-items: start;
+  display: flex;
+  gap: .45rem;
+  font-size: .85rem;
+}
+.seo-noindex input { margin: .2rem 0 0; }
+
+.seo-search-result, .seo-social-card {
+  background: #fff;
+  border: 1px solid #e2e5ea;
+  border-radius: .65rem;
+  color: #222630;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.seo-search-result, .seo-social-copy { padding: .9rem; }
+.seo-preview-url { color: #5b606c; font-size: .75rem; }
+.seo-search-title, .seo-social-copy strong, .seo-preview-description {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.seo-search-title { color: #1a0dab; font-size: 1.05rem; margin: .2rem 0; }
+.seo-preview-description { color: #484d57; font-size: .82rem; margin-top: .25rem; }
+.seo-social-copy strong { margin-top: .25rem; }
+.seo-social-card img, .seo-social-image {
+  aspect-ratio: 1.91;
+  background: #f3f5f8;
+  width: 100%;
+}
+.seo-social-card img { display: block; object-fit: cover; }
+.seo-social-image { display: grid; place-items: center; }
+.seo-metadata-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
+
+@media (max-width: 620px) {
+  .seo-metadata-layout { grid-template-columns: minmax(0, 1fr); }
+}

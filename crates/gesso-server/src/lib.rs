@@ -21,6 +21,7 @@ pub mod media;
 mod metrics;
 pub mod publish;
 pub mod render;
+mod seo;
 pub mod templates;
 pub mod versions;
 

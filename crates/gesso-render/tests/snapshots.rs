@@ -256,3 +256,56 @@ fn compact_output_has_no_scripts_and_is_smaller_than_pretty() {
     assert!(!compact_html.contains("<script"));
     assert!(compact_html.contains("<h1>Hi</h1>"));
 }
+
+#[test]
+fn metadata_uses_overrides_and_escapes_content() {
+    let mut page = RenderPage::new(
+        "metadata",
+        "about",
+        "Page title",
+        RenderNode::new("root", RenderNodeKind::Section),
+    );
+    page.seo = Seo {
+        title: Some("Search <title>".into()),
+        description: Some("A \"description\"".into()),
+        canonical: Some("/canonical/".into()),
+        social_title: Some("Social & title".into()),
+        social_image: Some("https://example.com/social.png?a=1&b=2".into()),
+        ..Seo::default()
+    };
+    let site = RenderSite::single(page);
+    let html = render_page(&site, &site.pages[0], &pretty()).unwrap().html;
+    assert!(html.contains("<title>Search &lt;title&gt;</title>"));
+    assert!(html.contains("rel=\"canonical\" href=\"https://example.com/canonical/\""));
+    assert!(html.contains("property=\"og:url\" content=\"https://example.com/canonical/\""));
+    assert!(html.contains("property=\"og:title\" content=\"Social &amp; title\""));
+    assert!(html.contains("name=\"twitter:description\" content=\"A &quot;description&quot;\""));
+    assert!(html.contains("name=\"twitter:card\" content=\"summary_large_image\""));
+    assert!(html
+        .contains("name=\"twitter:image\" content=\"https://example.com/social.png?a=1&amp;b=2\""));
+}
+
+#[test]
+fn metadata_uses_page_title_and_rejects_non_web_urls() {
+    let mut page = RenderPage::new(
+        "metadata",
+        "about",
+        "Page title",
+        RenderNode::new("root", RenderNodeKind::Section),
+    );
+    page.seo = Seo {
+        metadata_enabled: true,
+        canonical: Some("mailto:info@example.com".into()),
+        social_image: Some("javascript:alert(1)".into()),
+        ..Seo::default()
+    };
+    let site = RenderSite::single(page);
+    let html = render_page(&site, &site.pages[0], &pretty()).unwrap().html;
+    assert!(html.contains("<title>Page title</title>"));
+    assert!(html.contains("name=\"twitter:title\" content=\"Page title\""));
+    assert!(html.contains("rel=\"canonical\" href=\"https://example.com/about/\""));
+    assert!(!html.contains("og:image"));
+    assert!(!html.contains("twitter:image"));
+    assert!(!html.contains("mailto:"));
+    assert!(!html.contains("javascript:"));
+}

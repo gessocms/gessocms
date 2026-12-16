@@ -103,6 +103,27 @@ fn to_published(row: PublishedRow) -> Result<PublishedPage, DbError> {
 /// produce a half-published page. Fails with [`DbError::Conflict`] if another
 /// published page of the same site already uses the slug.
 pub async fn publish_page(pool: &SqlitePool, page_id: &str) -> Result<PublishedPage, DbError> {
+    let mut tx = crate::begin_immediate(pool).await?;
+    // Reserve both published paths and redirect sources in the same transaction
+    // as the snapshot, including pages created after an alias was saved.
+    let collision:bool=sqlx::query_scalar(
+        "WITH incoming AS (
+          SELECT id,site_id,slug,seo_json FROM pages WHERE id=?
+        ), paths AS (
+          SELECT slug AS path FROM incoming UNION ALL
+          SELECT value FROM incoming,json_each(incoming.seo_json,'$.gesso_redirects')
+        ), others AS (
+          SELECT p.published_slug,p.published_seo_json FROM pages p JOIN incoming i
+          ON p.site_id=i.site_id WHERE p.id<>i.id AND p.published_at IS NOT NULL
+        )
+        SELECT EXISTS(SELECT path FROM paths GROUP BY path HAVING count(*)>1)
+          OR EXISTS(SELECT published_slug FROM others WHERE published_slug IN (SELECT path FROM paths))
+          OR EXISTS(SELECT 1 FROM others,json_each(others.published_seo_json,'$.gesso_redirects')
+                    WHERE value IN (SELECT path FROM paths))")
+        .bind(page_id).fetch_one(&mut *tx).await?;
+    if collision {
+        return Err(DbError::Conflict);
+    }
     let now = now_ms();
     let row = sqlx::query_as!(
         PublishedRow,
@@ -119,9 +140,11 @@ pub async fn publish_page(pool: &SqlitePool, page_id: &str) -> Result<PublishedP
         now,
         page_id
     )
-    .fetch_optional(pool)
+    .fetch_optional(&mut *tx)
     .await?;
-    to_published(row.ok_or(DbError::NotFound)?)
+    let page = to_published(row.ok_or(DbError::NotFound)?)?;
+    tx.commit().await?;
+    Ok(page)
 }
 
 /// Remove the published snapshot. The draft is untouched.

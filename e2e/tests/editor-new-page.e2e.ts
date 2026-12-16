@@ -90,6 +90,15 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await screen.getByRole('button', 'Analytics').tap();
   await screen.getByRole('button', 'SEO').tap();
   await browser.locator('.seo-page option:has-text("About")').first().waitFor({ state: 'attached' });
+  await browser.locator('.seo-toolbar select').selectOption({ index: 1 });
+  await screen.getByLabel('SEO title').fill('Studio search title');
+  await screen.getByLabel('Social title').fill('Studio social title');
+  await screen.getByLabel('Old page slugs').fill('studio-archive');
+  await browser.locator('.seo-search-title:text-is("Studio search title")').waitFor();
+  await browser.locator('.seo-social-copy strong:text-is("Studio social title")').waitFor();
+  await screen.getByRole('button', 'Save SEO draft').tap();
+  await browser.locator('.seo-metadata :text("SEO draft saved.")').first().waitFor();
+  await browser.locator('.seo-page option:has-text("Studio search title")').waitFor({ state: 'attached' });
   await screen.getByRole('button', 'Traffic & vitals').tap();
   await screen.getByRole('button', 'Enable measurements').tap();
   await browser.locator('.view-count:text-is("0")').waitFor();
