@@ -19,11 +19,16 @@ if (
 ) {
   const endpoint = `/metrics/${encodeURIComponent(site)}`;
   const view = crypto.randomUUID();
+  // Only the updated opt-in tag passes a single Gesso slug. Never send a query or fragment.
+  const match =
+    script?.hasAttribute('data-pages') &&
+    /^\/([a-z0-9-]+)?\/?$/.exec(location.pathname.replace(/\/index\.html$/, '/'));
+  const slug = match ? (match[1] ?? '') : undefined;
   const send = (metric: MetricName, value: number) => {
     void fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ view, metric, value }),
+      body: JSON.stringify({ view, metric, value, slug: metric === 'view' ? slug : undefined }),
       keepalive: true,
       credentials: 'omit',
       referrerPolicy: 'origin',

@@ -92,3 +92,61 @@
 .view-count {display:block;font-size:var(--text-title);margin:12px 0}
 .seo-page li {padding:12px 0;border-bottom:1px solid var(--line)}
 .seo-page ul {list-style:none;padding:0}
+
+.traffic-chart {
+  margin: var(--space-4) 0;
+  color: var(--muted);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+}
+.traffic-chart figcaption {
+  margin-bottom: var(--space-3);
+  color: var(--ink);
+  font-weight: var(--medium);
+}
+.traffic-chart-plot {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-2);
+}
+.traffic-chart-axis, .traffic-chart-dates {
+  display: flex;
+  justify-content: space-between;
+}
+.traffic-chart-axis {
+  flex-direction: column;
+  text-align: right;
+}
+.traffic-chart-dates { grid-column: 2; }
+.traffic-chart-bars {
+  display: flex;
+  gap: clamp(1px, .25vw, 4px);
+  height: clamp(90px, 22vw, 155px);
+  border-block: 1px solid var(--line);
+  background: linear-gradient(var(--line), var(--line)) center / 100% 1px no-repeat;
+}
+.traffic-chart-bars span {
+  display: flex;
+  align-items: end;
+  flex: 1;
+  min-width: 0;
+}
+.traffic-chart-bars i {
+  width: 100%;
+  border-radius: 3px 3px 0 0;
+  background: var(--accent);
+}
+.traffic-chart-bars span:hover i { background: var(--ink); }
+.traffic-rating {
+  display: table;
+  margin: var(--space-2) 0 var(--space-1);
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--wash);
+  color: var(--muted);
+  font-weight: var(--medium);
+}
+.traffic-rating--good { background: #e7f5ed; color: #206341; }
+.traffic-rating--needs { background: #fff2d6; color: #80500e; }
+.traffic-rating--poor { background: #fceae7; color: #a13425; }
+.traffic-head { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; overflow-wrap:anywhere }

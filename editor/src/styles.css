@@ -6,6 +6,7 @@
 @import './shell/workbench.css';
 @import './layers/layers.css';
 @import './pages/appearance.css';
+@import './pages/seo.css';
 @import './pages/forms.css';
 @import './ui/controls.css';
 

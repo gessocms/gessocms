@@ -48,6 +48,7 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/ai.js"]="${AI_BUDGET_BYTES:-8192}"
   ["${DIST}/assets/content.js"]="${CONTENT_BUDGET_BYTES:-12288}"
   ["${DIST}/assets/overview.js"]="${OVERVIEW_BUDGET_BYTES:-5120}"
+  ["${DIST}/assets/seo.js"]="${SEO_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/analytics.js"]="${ANALYTICS_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/metrics.js"]="${METRICS_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/extensions.js"]="${EXTENSIONS_BUDGET_BYTES:-5120}"

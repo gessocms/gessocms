@@ -1,7 +1,19 @@
 import { Traffic } from './Traffic';
-import { Seo } from './Seo';
+import type { ComponentType } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { Button, Select, Table } from '../ui/controls';
+
+function SeoPanel({ siteId }: { siteId: string }) {
+  const [Panel, set] = useState<ComponentType<{ siteId: string }>>();
+  const [failed, fail] = useState(false);
+  useEffect(() => {
+    const url = './seo.js';
+    const module = import.meta.env.DEV ? import('./Seo') : import(/* @vite-ignore */ url);
+    module.then((m) => set(() => m.Seo)).catch(() => fail(true));
+  }, []);
+  if (failed) return <p role="alert">Could not load SEO checks. Reload the editor to try again.</p>;
+  return Panel ? <Panel siteId={siteId} /> : <p>Loading SEO checks…</p>;
+}
 
 type Day = [number, number, number, number];
 export function Analytics({ siteId }: { siteId: string }) {
@@ -31,7 +43,11 @@ export function Analytics({ siteId }: { siteId: string }) {
     <section class="extension-view">
       <div class="analysis-tabs">
         {['Publishing', 'Traffic & vitals', 'SEO'].map((name) => (
-          <Button variant={section === name ? 'primary' : undefined} aria-pressed={section === name} onClick={() => select(name)}>
+          <Button
+            variant={section === name ? 'primary' : undefined}
+            aria-pressed={section === name}
+            onClick={() => select(name)}
+          >
             {name}
           </Button>
         ))}
@@ -44,7 +60,7 @@ export function Analytics({ siteId }: { siteId: string }) {
         )}
       </div>
       {section === 'SEO' ? (
-        <Seo siteId={siteId} />
+        <SeoPanel siteId={siteId} />
       ) : section === 'Traffic & vitals' ? (
         <Traffic siteId={siteId} days={days} />
       ) : (
