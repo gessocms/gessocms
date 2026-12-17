@@ -31,6 +31,7 @@ pub fn editor_router(state: &AppState) -> Router<AppState> {
             get(list).post(upload).layer(DefaultBodyLimit::max(cap)),
         )
         .route("/media/{id}", delete(remove))
+        .route("/media/{id}/usage", get(usage))
 }
 
 /// Public, cacheable file route.
@@ -805,6 +806,66 @@ async fn list(
         items: rows.iter().map(Item::from).collect(),
         next,
     }))
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+struct PageUsage {
+    id: String,
+    title: String,
+    draft: bool,
+    published: bool,
+}
+
+#[derive(Serialize)]
+struct Usage {
+    pages: Vec<PageUsage>,
+    more: bool,
+}
+
+async fn usage(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Usage>, ApiError> {
+    const LIMIT: usize = 50;
+    if !store::is_hash(&id) {
+        return Err(ApiError::not_found());
+    }
+    let row = gesso_db::media::get(&state.pool, &id)
+        .await?
+        .ok_or(ApiError::not_found())?;
+    let item = Item::from(&row);
+    let paths: Vec<_> = std::iter::once(item.src)
+        .chain(item.variants.into_iter().map(|variant| variant.src))
+        .filter(|path| !path.is_empty())
+        .collect();
+    let paths = serde_json::to_string(&paths).map_err(gesso_db::DbError::from)?;
+    // Search decoded JSON string values so nested import props and escaped
+    // values are handled without confusing a hash or path prefix for a file.
+    let mut pages = sqlx::query_as::<_, PageUsage>(
+        r#"
+        WITH paths AS (SELECT value FROM json_each(?)),
+        usage AS (
+            SELECT id, title, slug,
+                (EXISTS(SELECT 1 FROM json_tree(tree_json) WHERE atom IN paths)
+                 OR EXISTS(SELECT 1 FROM json_tree(seo_json) WHERE atom IN paths)) AS draft,
+                (published_at IS NOT NULL AND
+                 (EXISTS(SELECT 1 FROM json_tree(published_tree_json) WHERE atom IN paths)
+                  OR EXISTS(SELECT 1 FROM json_tree(published_seo_json) WHERE atom IN paths))) AS published
+            FROM pages
+        )
+        SELECT id, title, draft, published FROM usage
+        WHERE draft OR published
+        ORDER BY slug, id LIMIT ?
+        "#,
+    )
+    .bind(paths)
+    .bind(LIMIT as i64 + 1)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(gesso_db::DbError::from)?;
+    let more = pages.len() > LIMIT;
+    pages.truncate(LIMIT);
+    Ok(Json(Usage { pages, more }))
 }
 
 // ---------------------------------------------------------------- delete

@@ -83,4 +83,9 @@ test('upload an image in the media picker and see it listed', async ({ app, scre
   await screen.getByRole('button', 'Pages').tap();
   await browser.locator('.page-card:has-text("gallery-qa") a').click();
   await expect(image).toBeVisible();
+  await screen.getByRole('button', 'Menu').tap();
+  await screen.getByRole('button', 'Media').tap();
+  await thumb.click();
+  await browser.locator('.asset-usage a:has-text("Gallery")').waitFor();
+  await browser.locator('.asset-usage small:text-is("Draft only")').waitFor();
 });

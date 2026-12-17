@@ -13,6 +13,66 @@ const format = (mime: string) => formats[mime] ?? mime;
 const size = (bytes: number) =>
   bytes < 1024 ? bytes + ' B' : Math.round(bytes / 1024).toLocaleString() + ' KB';
 
+type Usage = {
+  pages: { id: string; title: string; draft: boolean; published: boolean }[];
+  more: boolean;
+};
+
+function PageUsage({ id }: { id: string }) {
+  const [result, setResult] = useState<Usage>();
+  const [failed, fail] = useState(false);
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    const request = new AbortController();
+    fail(false);
+    fetch('/api/editor/media/' + encodeURIComponent(id) + '/usage', { signal: request.signal })
+      .then((response) => {
+        if (!response.ok) throw Error();
+        return response.json();
+      })
+      .then((data) => {
+        if (!Array.isArray(data.pages)) throw Error();
+        if (!request.signal.aborted) setResult(data);
+      })
+      .catch(() => {
+        if (!request.signal.aborted) fail(true);
+      });
+    return () => request.abort();
+  }, [id, attempt]);
+
+  return (
+    <section class="asset-usage" aria-label="Page references">
+      <h4>Used on pages</h4>
+      {failed ? (
+        <p role="alert">
+          Couldn’t load references.{' '}
+          <button type="button" onClick={() => retry(attempt + 1)}>
+            Retry
+          </button>
+        </p>
+      ) : !result ? (
+        <p role="status">Checking pages…</p>
+      ) : result.pages.length === 0 ? (
+        <p>No direct page references found.</p>
+      ) : (
+        <ul>
+          {result.pages.map((page) => (
+            <li key={page.id}>
+              <a href={'?page=' + encodeURIComponent(page.id)} target="_blank" rel="noopener noreferrer">
+                {page.title || 'Untitled page'} <span aria-hidden="true">↗</span>
+              </a>
+              <small>
+                {page.published ? (page.draft ? 'Draft and published' : 'Published only') : 'Draft only'}
+              </small>
+            </li>
+          ))}
+        </ul>
+      )}
+      {result?.more && <p>Showing the first 50 pages.</p>}
+    </section>
+  );
+}
+
 function AssetDetails({ item, close }: { item: MediaItem; close: () => void }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -46,6 +106,7 @@ function AssetDetails({ item, close }: { item: MediaItem; close: () => void }) {
       <a href={item.src} download={item.name}>
         Download full-size image
       </a>
+      <PageUsage key={item.id} id={item.id} />
     </section>
   );
 }

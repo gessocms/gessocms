@@ -1107,6 +1107,57 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn link_targets_use_current_draft_but_other_live_snapshots() {
+        let env = env().await;
+        let editor = env.authed(Role::Editor).await;
+        let home: String = sqlx::query_scalar("SELECT id FROM pages WHERE site_id=? AND slug=''")
+            .bind(&env.site_id)
+            .fetch_one(&env.pool)
+            .await
+            .unwrap();
+        let other = pages::create(
+            &env.pool,
+            Page {
+                id: new_id(),
+                site_id: env.site_id.clone(),
+                slug: "live".into(),
+                title: "Other".into(),
+                tree: tree(),
+                seo: Map::new(),
+                updated_at: 0,
+            },
+        )
+        .await
+        .unwrap();
+        sqlx::query("UPDATE pages SET seo_json=json_object('gesso_redirects',json_array('former')) WHERE id=?")
+            .bind(&other.id).execute(&env.pool).await.unwrap();
+        gesso_db::published::publish_page(&env.pool, &other.id)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE pages SET slug='new',seo_json='{}' WHERE id=?")
+            .bind(&other.id)
+            .execute(&env.pool)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE pages SET seo_json=json_object('gesso_redirects',json_array('welcome')) WHERE id=?")
+            .bind(&home).execute(&env.pool).await.unwrap();
+        let result = editor
+            .get(&format!("/api/editor/pages/{home}/link-targets"))
+            .await;
+        assert_eq!(
+            result.body,
+            json!({"current":"","published":["live"],"drafts":["new"],"redirects":["former","welcome"]})
+        );
+        let result = editor
+            .get(&format!("/api/editor/pages/{}/link-targets", other.id))
+            .await;
+        assert_eq!(
+            result.body,
+            json!({"current":"new","published":[],"drafts":[""],"redirects":[]})
+        );
+    }
+
+    #[tokio::test]
     async fn seo_preserves_import_data_and_rejects_stale_or_unsafe_edits() {
         let env = env().await;
         let editor = env.authed(Role::Editor).await;

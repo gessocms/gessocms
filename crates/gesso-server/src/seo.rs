@@ -20,6 +20,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/pages/{id}/seo", get(read).put(save))
         .route("/sites/{site}/seo", get(summaries))
+        .route("/pages/{id}/link-targets", get(link_targets))
 }
 
 #[derive(Serialize, Deserialize)]
@@ -218,4 +219,55 @@ async fn summaries(
         .map(|(id, slug, title)| json!({"id":id,"slug":slug,"title":title}))
         .collect();
     Ok(Json(json!({"pages":pages,"next_after":next})))
+}
+
+// Model the site immediately after this page is published. Its old snapshot
+// disappears, while all other pages retain their published paths and redirects.
+async fn link_targets(State(state): State<AppState>, Path(id): Path<String>) -> Res<Json<Value>> {
+    #[derive(sqlx::FromRow)]
+    struct Target {
+        current: bool,
+        slug: String,
+        live: Option<String>,
+        aliases: Option<String>,
+    }
+    let rows = sqlx::query_as::<_, Target>(
+        "SELECT p.id = source.id AS current, p.slug,
+         CASE WHEN p.published_at IS NOT NULL THEN p.published_slug END AS live,
+         json_extract(CASE WHEN p.id=source.id THEN p.seo_json
+                           WHEN p.published_at IS NOT NULL THEN p.published_seo_json END,
+                      '$.gesso_redirects') AS aliases
+         FROM pages source JOIN pages p ON source.site_id=p.site_id WHERE source.id=?",
+    )
+    .bind(id)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(DbError::from)?;
+    let mut current = None;
+    let mut published = BTreeSet::new();
+    let mut drafts = BTreeSet::new();
+    let mut redirects = BTreeSet::new();
+    for row in rows {
+        if row.current {
+            current = Some(row.slug);
+        } else {
+            if row.live.as_ref() != Some(&row.slug) {
+                drafts.insert(row.slug);
+            }
+            if let Some(slug) = row.live {
+                published.insert(slug);
+            }
+        }
+        if let Some(raw) = row.aliases {
+            if let Ok(slugs) = serde_json::from_str::<Vec<String>>(&raw) {
+                redirects.extend(slugs);
+            }
+        }
+    }
+    let current = current.ok_or_else(ApiError::not_found)?;
+    drafts
+        .retain(|slug| !published.contains(slug) && !redirects.contains(slug) && slug != &current);
+    Ok(Json(
+        json!({"current":current,"published":published,"drafts":drafts,"redirects":redirects}),
+    ))
 }

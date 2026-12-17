@@ -49,3 +49,46 @@ it('finds indexing, content, image and link issues in nested sections', () => {
   expect(checks.filter(([, warning]) => warning)).toHaveLength(6);
   expect(checks.flat().join(' ')).toContain('alt text');
 });
+
+it('checks page destinations while ignoring other URLs', () => {
+  const hrefs = [
+    '/?ref=home',
+    '/current/#heading',
+    '/live?ref=link',
+    '/old',
+    '/draft/#heading',
+    '/lost?ref=link',
+    '/lost/',
+    '/assets/logo.svg',
+    '/robots.txt',
+    '//example.org/external',
+    'https://example.org/external',
+    'mailto:name@example.org',
+    '#heading',
+    'relative',
+  ];
+  const root: Node = {
+    ...page,
+    children: [
+      heading,
+      ...hrefs.map(
+        (href): Node => ({ kind: 'button', props: { href, label: href }, id: href, children: [] }),
+      ),
+    ],
+  };
+  const targets = { current: 'current', published: ['', 'live'], drafts: ['draft'], redirects: ['old'] };
+  expect(inspectPage(root, doc, targets).filter(([, warning]) => warning)).toEqual([
+    [
+      'Links and buttons',
+      'Fix links to missing pages (/lost). Publish these draft destinations or update their links (/draft).',
+    ],
+  ]);
+  expect(inspectPage(root, doc).filter(([, warning]) => warning)).toEqual([]);
+});
+
+it('warns when the destination lookup fails', () => {
+  expect(inspectPage(page, doc, null)).toContainEqual([
+    'Links and buttons',
+    'Could not verify internal link destinations.',
+  ]);
+});

@@ -3,7 +3,13 @@ import type { Page, Node } from '../state/types';
 import { Button, Dialog } from '../ui/controls';
 import type { Metadata, Snapshot } from './Metadata';
 
-export function inspectPage(root: Node, { title, metadata }: Snapshot) {
+type LinkTargets = { current: string; published: string[]; drafts: string[]; redirects: string[] };
+
+export function inspectPage(root: Node, { title, metadata }: Snapshot, targets?: LinkTargets | null) {
+  const live = new Set(targets && [targets.current, ...targets.published, ...targets.redirects]);
+  const drafts = new Set(targets?.drafts);
+  const missingPages = new Set<string>();
+  const draftPages = new Set<string>();
   let headings = 0,
     missing = 0,
     alt = 0,
@@ -17,6 +23,13 @@ export function inspectPage(root: Node, { title, metadata }: Snapshot) {
     if (n.kind === 'link' || n.kind === 'button') {
       const href = n.props.href?.trim();
       if (!href || href === '#') links++;
+      else if (targets) {
+        const path = href.split(/[?#]/, 1)[0];
+        const slug = path === '/' ? '' : /^\/([a-z0-9](?:[a-z0-9-]*[a-z0-9])?)\/?$/.exec(path)?.[1];
+        if (slug !== undefined && !live.has(slug)) {
+          (drafts.has(slug) ? draftPages : missingPages).add('/' + slug);
+        }
+      }
     }
     n.children.forEach(visit);
   }
@@ -40,7 +53,16 @@ export function inspectPage(root: Node, { title, metadata }: Snapshot) {
     ],
     [
       'Links and buttons',
-      links ? `${links} ${links === 1 ? 'destination is' : 'destinations are'} missing or set to #.` : '',
+      [
+        targets === null ? 'Could not verify internal link destinations.' : '',
+        links ? `${links} ${links === 1 ? 'destination is' : 'destinations are'} missing or set to #.` : '',
+        missingPages.size ? `Fix links to missing pages (${[...missingPages].join(', ')}).` : '',
+        draftPages.size
+          ? `Publish these draft destinations or update their links (${[...draftPages].join(', ')}).`
+          : '',
+      ]
+        .filter(Boolean)
+        .join(' '),
     ],
   ];
 }
@@ -63,6 +85,7 @@ export function Review({ page, writer, review, close, publish, saved }: Props) {
   const [Panel, mount] = useState<typeof Metadata>();
   const [error, fail] = useState('');
   const [data, setData] = useState<Snapshot>();
+  const [targets, setTargets] = useState<LinkTargets | null>();
   const [retry, refresh] = useState(0);
   const [dirty, mark] = useState(false);
   const [saving, wait] = useState(false);
@@ -71,6 +94,7 @@ export function Review({ page, writer, review, close, publish, saved }: Props) {
     document.querySelector('.page-review')?.scrollTo(0, 0);
     fail('');
     setData(undefined);
+    setTargets(undefined);
     async function load() {
       if (settings) {
         const url = './metadata.js';
@@ -81,12 +105,19 @@ export function Review({ page, writer, review, close, publish, saved }: Props) {
       const h = globalThis.__gesso!;
       await h.flushPersist();
       if (h.saveError()) throw Error(h.saveError()!);
-      const r = await fetch('/api/editor/pages/' + encodeURIComponent(page.id) + '/seo', {
-        signal: c.signal,
-      });
+      const path = '/api/editor/pages/' + encodeURIComponent(page.id);
+      const options = { signal: c.signal };
+      const lookup = fetch(path + '/link-targets', options)
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null);
+      const r = await fetch(path + '/seo', options);
       if (!r.ok) throw Error('Could not check the saved draft.');
       const doc = await r.json();
-      if (!c.signal.aborted) setData(doc);
+      const result = await lookup;
+      if (!c.signal.aborted) {
+        setTargets(result);
+        setData(doc);
+      }
     }
     load().catch((e) => {
       if (!c.signal.aborted) fail(e.message || 'Unable to load page settings.');
@@ -99,7 +130,7 @@ export function Review({ page, writer, review, close, publish, saved }: Props) {
     if (review && settings) showSettings(false);
     else close();
   }
-  const checks = data ? inspectPage(page.root, data) : [];
+  const checks = data ? inspectPage(page.root, data, targets) : [];
   const warnings = checks.filter(([, message]) => message).length;
   return (
     <Dialog
@@ -143,8 +174,8 @@ export function Review({ page, writer, review, close, publish, saved }: Props) {
             ))}
           </ul>
           <p role="status">
-            {warnings ? 'These recommendations are optional.' : 'All checks passed.'} Publishing updates the
-            live snapshot. Export again to update static files.
+            {warnings ? 'These recommendations are optional.' : targets ? 'All checks passed.' : ''}{' '}
+            Publishing updates the live snapshot. Export again to update static files.
           </p>
         </>
       )}

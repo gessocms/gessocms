@@ -355,6 +355,102 @@ async fn files_on_disk_are_hash_named_in_a_shard_directory() {
 // ----------------------------------------------------------------- roles
 
 #[tokio::test]
+async fn usage_finds_draft_and_published_paths_and_caps_results() {
+    use gesso_core::content::{new_id, Node, Page, Site};
+    use serde_json::json;
+
+    let env = env().await;
+    let item = upload(&env, &env.owner, "a.png", &png(1000, 50))
+        .await
+        .json();
+    let path = format!("/api/editor/media/{}/usage", item["id"].as_str().unwrap());
+    assert_eq!(
+        send(&env.app, get(&path, None)).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        send(&env.app, get(&path, Some(&env.viewer))).await.status,
+        StatusCode::OK
+    );
+    assert_eq!(
+        send(&env.app, get(&path, Some(&env.editor))).await.json(),
+        json!({"pages": [], "more": false})
+    );
+    let missing = format!("/api/editor/media/{}/usage", "0".repeat(64));
+    assert_eq!(
+        send(&env.app, get(&missing, Some(&env.editor)))
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    let site = gesso_db::sites::create(
+        &env.pool,
+        Site {
+            id: new_id(),
+            name: "Example".into(),
+            domain: "example.test".into(),
+            settings: Default::default(),
+            created_at: 0,
+        },
+    )
+    .await
+    .unwrap();
+    let mut page = Page {
+        id: new_id(),
+        site_id: site.id,
+        slug: "a".into(),
+        title: "Example".into(),
+        tree: Node {
+            id: new_id(),
+            kind: "image".into(),
+            style: Default::default(),
+            text: Some(item["src"].as_str().unwrap().into()),
+            binding: None,
+            children: vec![],
+        },
+        seo: Default::default(),
+        updated_at: 0,
+    };
+    gesso_db::pages::create(&env.pool, page.clone())
+        .await
+        .unwrap();
+    gesso_db::published::publish_page(&env.pool, &page.id)
+        .await
+        .unwrap();
+    page.tree.text = Some(format!("{}.other", item["src"].as_str().unwrap()));
+    gesso_db::pages::update(&env.pool, &page).await.unwrap();
+    let published_id = page.id.clone();
+
+    page.id = new_id();
+    page.slug = "b".into();
+    assert!(item["variants"][0]["src"].is_string());
+    page.seo.insert(
+        "import_props".into(),
+        json!({"image": {"variants": [item["variants"][0].clone()]}}),
+    );
+    gesso_db::pages::create(&env.pool, page.clone())
+        .await
+        .unwrap();
+    assert_eq!(
+        send(&env.app, get(&path, Some(&env.editor))).await.json(),
+        json!({"pages": [
+            {"id": published_id, "title": "Example", "draft": false, "published": true},
+            {"id": page.id, "title": "Example", "draft": true, "published": false}
+        ], "more": false})
+    );
+    for index in 0..49 {
+        page.id = new_id();
+        page.slug = format!("c{index:02}");
+        gesso_db::pages::create(&env.pool, page.clone())
+            .await
+            .unwrap();
+    }
+    let result = send(&env.app, get(&path, Some(&env.editor))).await.json();
+    assert_eq!(result["pages"].as_array().unwrap().len(), 50);
+    assert_eq!(result["more"], true);
+}
+
+#[tokio::test]
 async fn only_editors_and_owners_can_upload() {
     let env = env().await;
     let data = png(50, 50);

@@ -127,3 +127,10 @@ dialog.media-picker.asset-library[open] { display: block; }
   .asset-library .asset-toolbar:has(.asset-clear) {grid-template-columns: minmax(0,1fr) auto;}
   .asset-library .asset-toolbar:has(.asset-clear) input {grid-column: 1/-1;}
 }
+
+.asset-usage { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 16px; }
+.asset-usage h4 { margin: 0; font-size: var(--text-body); }
+.asset-usage ul { list-style: none; margin: 0; padding: 0; }
+.asset-usage li { display: grid; gap: 3px; margin-top: 12px; }
+.asset-usage p, .asset-usage small { margin: 6px 0 0; color: var(--muted); font-size: var(--text-caption); }
+.asset-usage small { margin: 0; }
