@@ -15,6 +15,7 @@ pub fn router() -> Router<AppState> {
         .route("/dashboard/summary", get(summary))
         .route("/dashboard/pages", get(pages))
         .route("/dashboard/activity", get(activity))
+        .route("/dashboard/calendar", get(calendar))
 }
 
 async fn summary(State(state): State<AppState>) -> Res<Json<Value>> {
@@ -74,6 +75,67 @@ async fn activity(State(state): State<AppState>, Query(f): Query<History>) -> Re
         })
         .collect::<Vec<_>>();
     Ok(Json(json!({"events":events,"more":more})))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CalendarWindow {
+    site: String,
+    start: i64,
+    end: i64,
+}
+
+impl CalendarWindow {
+    fn valid(&self) -> bool {
+        gesso_core::content::validate_id(&self.site).is_ok()
+            && (1..=32 * 86_400_000).contains(&self.end.saturating_sub(self.start))
+    }
+}
+
+async fn calendar(
+    State(state): State<AppState>,
+    Query(window): Query<CalendarWindow>,
+) -> Res<Json<Value>> {
+    if !window.valid() {
+        return Err(ApiError::bad_request("invalid calendar window").into());
+    }
+
+    let schedules: Vec<(String, String, i64, String)> = sqlx::query_as(
+        "SELECT p.id, p.title, s.due_at, s.status
+         FROM page_schedules s JOIN pages p ON p.id = s.page_id
+         WHERE p.site_id = ? AND s.due_at >= ? AND s.due_at < ?
+         ORDER BY s.due_at, p.id",
+    )
+    .bind(&window.site)
+    .bind(window.start)
+    .bind(window.end)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(gesso_db::DbError::from)?;
+
+    let approvals: Vec<(String, String)> = sqlx::query_as(
+        "SELECT p.id, p.title FROM page_approvals a JOIN pages p ON p.id = a.page_id
+         WHERE p.site_id = ? AND a.status = 'in_review'
+         ORDER BY p.title COLLATE NOCASE, p.id",
+    )
+    .bind(&window.site)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(gesso_db::DbError::from)?;
+
+    let schedules: Vec<_> = schedules
+        .into_iter()
+        .map(
+            |(id, title, at, status)| json!({"id": id, "title": title, "at": at, "status": status}),
+        )
+        .collect();
+    let approvals: Vec<_> = approvals
+        .into_iter()
+        .map(|(id, title)| json!({"id": id, "title": title}))
+        .collect();
+    Ok(Json(
+        json!({"schedules": schedules, "approvals": approvals}),
+    ))
 }
 
 #[derive(Deserialize)]

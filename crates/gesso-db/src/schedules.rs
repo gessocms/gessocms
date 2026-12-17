@@ -22,6 +22,7 @@ pub async fn set_in(
     publish_at: &str,
     due_at: i64,
 ) -> Result<(), DbError> {
+    published::require_approval(conn, id).await?;
     sqlx::query(
         "INSERT INTO page_schedules (page_id, actor, publish_at, due_at) VALUES (?, ?, ?, ?)
          ON CONFLICT(page_id) DO UPDATE SET actor = excluded.actor, publish_at = excluded.publish_at,
@@ -88,6 +89,7 @@ async fn run_one(pool: &SqlitePool, now: i64, id: &str) -> Result<(), DbError> {
                 .await?;
                 "published"
             }
+            Err(DbError::ApprovalRequired) => "stale",
             Err(DbError::Conflict) => "failed",
             Err(err) => return Err(err),
         }

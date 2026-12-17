@@ -27,6 +27,14 @@ Choose **SEO** in the top bar or **Menu → Page SEO** on a narrow screen. Revie
 
 **Publish** and **Publish changes** open the pre-publish checklist. Gesso waits for pending edits and checks the title, description, indexing preference, main heading, images and empty or placeholder link destinations. For links such as `/` and `/about`, Gesso checks the page being published, live pages and redirects. It flags missing pages and draft-only destinations separately. It skips external URLs and nested paths. Use **Edit SEO** to fix metadata, save the draft and choose **Back to checklist**. Use **Cancel** to return to the canvas.
 
+### Editorial review
+
+Open **Request editorial review** in the checklist, add context and select **Submit for review**. This enrolls the page in review and stops any pending release. A different editor or owner can **Approve draft** or **Request changes** with a note. Approval lets an editor publish or schedule the reviewed draft. Changes to an approved or submitted draft require another submission. Only an owner can choose **Remove requirement** to return to direct publishing. If you work alone, leave review off.
+
+### Publishing calendar
+
+Open **Calendar** in the dashboard to see scheduled releases in your local time zone. Select a day to see its pages. The **Awaiting review** queue covers the site across all dates. Select a title there to open the review checklist. You can close the checklist to inspect the page and reopen it with **Publish** or **Publish changes**.
+
 For a future release, open **Schedule publishing** in the checklist, choose a date and time in the displayed time zone, and select **Schedule**. You can close the checklist. Reopen it and choose **Manage schedule** to change the time or cancel. Publishing immediately clears the schedule.
 
 The server stores the schedule and checks for due pages while running. If it was offline, eligible overdue pages publish after restart. Changes to the draft, including SEO edits and image replacements, stop the schedule. Review the new draft and schedule it again. The person who scheduled the release must still have publishing permission. Scheduled releases update the live snapshot. Static sites still require a fresh export.
@@ -34,6 +42,8 @@ The server stores the schedule and checks for due pages while running. If it was
 **Publish now** updates the live snapshot. When there are recommendations, **Publish anyway** lets you proceed. For example, an intentionally excluded page can still be published. Failed saves block publication. **Menu → Unpublish** removes the published snapshot while keeping the draft. Only editors and owners can publish. To update static files, [export the site](@/publish.md) again.
 
 ## Versions
+
+In **Menu → Versions**, select **Compare** beside a saved version. The two read-only previews show the saved page and current draft, with counts for added, removed, edited and moved elements. This comparison covers the page canvas. It does not compare SEO or recover earlier copies of shared assets. Close the comparison to return to the list.
 
 **Menu → Versions** saves a named snapshot of the open page, restores one, or deletes it. Restore and save also wait for pending edits, and they refuse to run while a save is stuck. The change log behind undo and redo is stored per page; the top-bar undo and redo buttons are the way you step through it.
 

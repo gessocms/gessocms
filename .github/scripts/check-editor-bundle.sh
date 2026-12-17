@@ -48,7 +48,9 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/ai.js"]="${AI_BUDGET_BYTES:-8192}"
   ["${DIST}/assets/content.js"]="${CONTENT_BUDGET_BYTES:-12288}"
   ["${DIST}/assets/overview.js"]="${OVERVIEW_BUDGET_BYTES:-5120}"
-  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-4096}"
+  ["${DIST}/assets/calendar.js"]="${CALENDAR_BUDGET_BYTES:-4096}"
+  # Includes editorial decisions and scheduling, loaded only when reviewing a page.
+  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/metadata.js"]="${METADATA_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/seo.js"]="${SEO_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/analytics.js"]="${ANALYTICS_BUDGET_BYTES:-5120}"

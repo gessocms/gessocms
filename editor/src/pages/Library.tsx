@@ -112,6 +112,7 @@ const icons: Record<string, string> = {
   Forms: 'M5 4h14v17H5z M8 8h8 M8 12h8 M8 16h4',
   Overview: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   Pages: 'M5 3h9l5 5v13H5z M14 3v6h5 M8 13h8 M8 17h6',
+  Calendar: 'M4 6h16v15H4z M4 10h16 M8 3v5 M16 3v5 M8 14h2 M13 14h3 M8 17h2',
   Collections: 'M3 7l9-5 9 5-9 5z M3 12l9 5 9-5 M3 17l9 5 9-5',
   Activity: 'M3 11a9 9 0 1 1 2 7 M3 5v6h6 M12 7v6l4 2',
   Marketplace: 'M3 3h7v7H3z M14 14h7v7h-7z M3 14h7v7H3z M14 6h7 M17.5 2.5v7',
@@ -138,7 +139,7 @@ export function Library({ media, tab, select, name, ...tools }: SiteTools & {
   const owner = globalThis.__gesso?.role === 'owner';
   const writer = owner || globalThis.__gesso?.role === 'editor';
   const groups = {
-    Content: ['Pages', ...(site.id ? ['Collections'] : []), 'Media', ...(site.id ? ['Forms'] : [])],
+    Content: ['Pages', ...(site.id ? ['Collections', 'Calendar'] : []), 'Media', ...(site.id ? ['Forms'] : [])],
     ...(site.id ? { Appearance: ['Themes', 'Components', 'Navigation'] } : {}),
     Extensions: ['Marketplace', ...(site.id ? ['Plugins','Integrations'] : []), ...(writer ? ['AI settings'] : [])],
     Workspace: [...(owner ? ['Team'] : []), 'Activity'],
@@ -149,7 +150,16 @@ export function Library({ media, tab, select, name, ...tools }: SiteTools & {
     void (import.meta.env.DEV ? import('./Overview') : import(/* @vite-ignore */ url))
       .then(mod => setOverview(() => mod.Overview), () => setLoadError(true));
   }, []);
-  const extra = !['Overview', 'Pages', 'Activity', 'Team'].includes(tab);
+  const [Calendar, setCalendar] = useState<typeof import('./Calendar').Calendar | null>(null);
+  const [calendarFailed, failCalendar] = useState(false);
+  useEffect(() => {
+    if (tab !== 'Calendar' || Calendar) return;
+    const url = './calendar.js';
+    failCalendar(false);
+    void (import.meta.env.DEV ? import('./Calendar') : import(/* @vite-ignore */ url))
+      .then(mod => setCalendar(() => mod.Calendar), () => failCalendar(true));
+  }, [tab, Calendar]);
+  const extra = !['Overview', 'Pages', 'Activity', 'Team', 'Calendar'].includes(tab);
   useEffect(() => {
     if (!extra || Workspace) return;
     const url = './workspace.js';
@@ -219,6 +229,8 @@ export function Library({ media, tab, select, name, ...tools }: SiteTools & {
     </nav>
     {tab === 'Overview' ? Overview ? <Overview name={name} select={select} /> :
       <p role="status">{loadError ? 'Couldn’t load overview. Reload to try again.' : 'Opening overview…'}</p> :
+    tab === 'Calendar' ? Calendar ? <Calendar siteId={site.id} /> :
+      <p role="status">{calendarFailed ? 'Couldn’t open the publishing calendar.' : 'Opening calendar…'}</p> :
     extra ? Workspace ? <Workspace writer={writer} key={tab} {...tools} tab={tab} select={select} /> :
       <p>{loadError ? 'Couldn’t load tools. Reload to try again.' : 'Loading…'}</p> :
     tab === 'Activity' ? <History key={page?.id || 'all'} page={page} close={() => setPage(undefined)} /> :

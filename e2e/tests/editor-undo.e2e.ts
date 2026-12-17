@@ -77,7 +77,7 @@ function zipStore(files: { name: string; data: Buffer }[]): Buffer {
   return Buffer.concat([locals, centrals, eocd]);
 }
 
-test('edit, undo, redo, save a named version and restore it', async ({ app, screen, browser }) => {
+test('edit, undo, redo, save, compare and restore a named version', async ({ app, screen, browser }) => {
   await ensureOwner(app, screen, 'Undo Tester');
   const live = surfaceOf(engine);
   if (!live) throw new Error('no live browser surface');
@@ -141,6 +141,17 @@ test('edit, undo, redo, save a named version and restore it', async ({ app, scre
 
   await screen.getByRole('button', 'Menu').tap();
   await screen.getByRole('button', 'Versions').tap();
+  const compare = screen.getByRole('button', 'Compare');
+  await compare.tap();
+  await expect(dialog).toContainText('1 edited');
+  for (const [title, fontSize] of [['Saved version preview', '32px'], ['Current draft preview', '48px']]) {
+    const previewHeading = live.page().frameLocator(`iframe[title="${title}"]`)
+      .getByRole('heading', { name: 'Make something quiet.' });
+    await previewHeading.waitFor({ state: 'visible' });
+    expect(await previewHeading.evaluate((element) => getComputedStyle(element).fontSize)).toBe(fontSize);
+  }
+  await compare.tap();
+  await expect(browser.locator('iframe[title="Saved version preview"]')).not.toBeVisible();
   await screen.getByRole('button', 'Restore').tap();
   await expect(dialog).not.toBeVisible();
   await headingAfterReload.tap();

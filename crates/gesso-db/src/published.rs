@@ -110,10 +110,25 @@ pub async fn publish_page(pool: &SqlitePool, page_id: &str) -> Result<PublishedP
     Ok(page)
 }
 
+/// Check eligibility under the same write lock used to publish or schedule.
+pub(crate) async fn require_approval(conn: &mut SqliteConnection, id: &str) -> Result<(), DbError> {
+    let blocked: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM page_approvals WHERE page_id = ? AND status <> 'approved')",
+    )
+    .bind(id)
+    .fetch_one(conn)
+    .await?;
+    if blocked {
+        return Err(DbError::ApprovalRequired);
+    }
+    Ok(())
+}
+
 pub(crate) async fn publish_page_in(
     conn: &mut SqliteConnection,
     page_id: &str,
 ) -> Result<PublishedPage, DbError> {
+    require_approval(conn, page_id).await?;
     // Reserve both published paths and redirect sources in the same transaction
     // as the snapshot, including pages created after an alias was saved.
     let collision:bool=sqlx::query_scalar(

@@ -1029,3 +1029,173 @@ async fn redirect_exports_follow_published_snapshots_and_cannot_shadow_pages() {
     publish_site(&pool, request(&out, &data)).await.unwrap();
     assert!(!out.join("old-about").exists());
 }
+
+#[tokio::test]
+async fn editorial_approval_guards_publish_and_schedule_until_reviewed() {
+    use serde_json::json;
+
+    let env = editor_env().await;
+    let fixture = fixture::seed(&env.pool).await;
+    let id = fixture.draft_page_id;
+    let writer = session(&env.pool, Role::Editor).await;
+    let reviewer = session(&env.pool, Role::Editor).await;
+    let owner = session(&env.pool, Role::Owner).await;
+    let publish = format!("/api/editor/pages/{id}/publish");
+    let request = |route: &str, session: &str, payload: serde_json::Value| {
+        env.app.clone().oneshot(
+            Request::post(format!("/api/editor/pages/{id}/{route}"))
+                .header(header::HOST, "localhost:4848")
+                .header(header::ORIGIN, "http://localhost:4848")
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(
+                    header::COOKIE,
+                    format!("gesso_csrf={}; {session}", env.csrf),
+                )
+                .header("x-csrf-token", &env.csrf)
+                .body(Body::from(payload.to_string()))
+                .unwrap(),
+        )
+    };
+    let page = gesso_db::pages::get(&env.pool, &id).await.unwrap().unwrap();
+    let revision = crate::seo::revision(&page);
+    let action =
+        |name: &str, note: &str| json!({"action": name, "revision": revision, "note": note});
+    let schedule = || json!({"publish_at":"2099-01-01T12:30:00.000Z","revision":revision});
+    assert_eq!(
+        request("schedule", &writer, schedule())
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::OK
+    );
+    assert_eq!(
+        request("approval", &writer, action("submit", ""))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::OK
+    );
+    assert_eq!(
+        gesso_db::schedules::status(&env.pool, &id)
+            .await
+            .unwrap()
+            .unwrap()
+            .1,
+        "stale"
+    );
+    assert_eq!(
+        request("schedule", &writer, schedule())
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        env.post(&publish, Some(&owner), true).await,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        request("approval", &writer, action("approve", ""))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        request("approval", &writer, action("withdraw", ""))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        request(
+            "approval",
+            &reviewer,
+            action("request_changes", "Clarify the title.")
+        )
+        .await
+        .unwrap()
+        .status(),
+        StatusCode::OK
+    );
+    assert_eq!(
+        env.post(&publish, Some(&writer), true).await,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        request("approval", &writer, action("submit", "Ready for review."))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::OK
+    );
+    assert_eq!(
+        request("approval", &reviewer, action("approve", ""))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::OK
+    );
+    assert_eq!(
+        env.post(&publish, Some(&writer), true).await,
+        StatusCode::OK
+    );
+    assert_eq!(
+        request("schedule", &writer, schedule())
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::OK
+    );
+
+    sqlx::query("UPDATE pages SET title = 'Changed draft' WHERE id = ?")
+        .bind(&id)
+        .execute(&env.pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        request("approval", &reviewer, action("approve", ""))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        env.post(&publish, Some(&writer), true).await,
+        StatusCode::CONFLICT
+    );
+    gesso_db::schedules::run_due(&env.pool, i64::MAX)
+        .await
+        .unwrap();
+    assert_eq!(
+        gesso_db::schedules::status(&env.pool, &id)
+            .await
+            .unwrap()
+            .unwrap()
+            .1,
+        "stale"
+    );
+    assert_eq!(
+        published::page_by_slug(&env.pool, &fixture.site_id, "unreleased")
+            .await
+            .unwrap()
+            .unwrap()
+            .title,
+        page.title
+    );
+
+    let revised_page = gesso_db::pages::get(&env.pool, &id).await.unwrap().unwrap();
+    let withdraw = json!({"action":"withdraw", "revision":crate::seo::revision(&revised_page)});
+    assert_eq!(
+        request("approval", &owner, withdraw)
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::OK
+    );
+    assert_eq!(
+        env.post(&publish, Some(&writer), true).await,
+        StatusCode::OK
+    );
+}

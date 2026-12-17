@@ -23,3 +23,12 @@
 .publish-time input { min-width: 0; width: 100%; }
 .publish-time button + button { margin-left: 8px; }
 .publish-time [role=alert] { color: #a43024; }
+
+.editorial-review { border-block: 1px solid var(--line); padding: 14px 0; margin-bottom: 14px; }
+.editorial-review summary { cursor: pointer; font-weight: 500; }
+.editorial-review p { margin-top: 10px; }
+.editorial-review blockquote { margin: 12px 0; padding: 10px 14px; border-left: 2px solid var(--line); white-space: pre-wrap; }
+.editorial-review label { display: grid; gap: 6px; margin: 12px 0; }
+.editorial-review textarea { color: inherit; font: inherit; padding: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-control); resize: vertical; }
+.editorial-review > div { display: flex; gap: 8px; flex-wrap: wrap; }
+.editorial-review [role=alert] { color: #a43024; }

@@ -1,3 +1,4 @@
+import { Approval, type ApprovalState } from './Approval';
 import { Schedule } from './Schedule';
 import { useEffect, useState } from 'preact/hooks';
 import type { Page, Node } from '../state/types';
@@ -86,6 +87,7 @@ export function Review({ page, writer, review, close, publish, saved }: Props) {
   const [Panel, mount] = useState<typeof Metadata>();
   const [error, fail] = useState('');
   const [data, setData] = useState<Snapshot>();
+  const [approval, setApproval] = useState<ApprovalState>();
   const [targets, setTargets] = useState<LinkTargets | null>();
   const [retry, refresh] = useState(0);
   const [dirty, mark] = useState(false);
@@ -111,11 +113,18 @@ export function Review({ page, writer, review, close, publish, saved }: Props) {
       const lookup = fetch(path + '/link-targets', options)
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null);
-      const r = await fetch(path + '/seo', options);
+      const [r, decision] = await Promise.all([
+        fetch(path + '/seo', options),
+        fetch(path + '/approval', options),
+      ]);
+      if (!decision.ok) throw Error('Could not check review requirements.');
+      const state: ApprovalState = await decision.json();
       if (!r.ok) throw Error('Could not check the saved draft.');
       const doc = await r.json();
+      if (doc.revision !== state.revision) throw Error('The page changed. Check the draft again.');
       const result = await lookup;
       if (!c.signal.aborted) {
+        setApproval(state);
         setTargets(result);
         setData(doc);
       }
@@ -131,6 +140,7 @@ export function Review({ page, writer, review, close, publish, saved }: Props) {
     if (review && settings) showSettings(false);
     else close();
   }
+  const ready = writer && (approval?.status === 'unenrolled' || approval?.status === 'approved');
   const checks = data ? inspectPage(page.root, data, targets) : [];
   const warnings = checks.filter(([, message]) => message).length;
   return (
@@ -163,6 +173,9 @@ export function Review({ page, writer, review, close, publish, saved }: Props) {
         <>
           <h3>{page.name}</h3>
           <p>{data.url}</p>
+          {writer && approval && (
+            <Approval id={page.id} value={approval} update={setApproval} busy={saving} wait={wait} />
+          )}
           <ul>
             {checks.map(([label, message]) => (
               <li key={label}>
@@ -178,7 +191,7 @@ export function Review({ page, writer, review, close, publish, saved }: Props) {
             {warnings ? 'These recommendations are optional.' : targets ? 'All checks passed.' : ''}{' '}
             Publishing updates the live snapshot. Export again to update static files.
           </p>
-          {writer && <Schedule id={page.id} revision={data.revision} busy={saving} wait={wait} />}
+          {ready && <Schedule id={page.id} revision={data.revision} busy={saving} wait={wait} />}
         </>
       )}
       <footer>
@@ -190,9 +203,11 @@ export function Review({ page, writer, review, close, publish, saved }: Props) {
             <Button disabled={saving} onClick={() => showSettings(true)}>
               Edit SEO
             </Button>
-            <Button variant="primary" disabled={!writer || saving} onClick={publish}>
-              {warnings ? 'Publish anyway' : 'Publish now'}
-            </Button>
+            {ready && (
+              <Button variant="primary" disabled={saving} onClick={publish}>
+                {warnings ? 'Publish anyway' : 'Publish now'}
+              </Button>
+            )}
           </>
         )}
       </footer>

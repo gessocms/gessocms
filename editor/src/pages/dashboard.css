@@ -193,3 +193,30 @@
   .catalog-filter { gap: 16px; }
 }
 .confirm-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: flex-end; }
+
+.publishing-calendar-heading { margin-bottom: 26px; }
+.publishing-calendar-heading h1 { margin: 0 0 8px; }
+.dashboard .publishing-calendar p { font-size: var(--text-body); color: #565951; margin: 0; }
+.publishing-calendar-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, .38fr); gap: 20px; align-items: start; }
+.publishing-month, .publishing-review { background: white; border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
+.publishing-month-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 16px; }
+.publishing-month-controls > div { display: flex; gap: 4px; }
+.publishing-calendar .publishing-month-controls h2 { margin: 0; }
+.publishing-month-controls .quiet { min-width: 40px; padding: 6px 9px; }
+.publishing-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); background: var(--line); gap: 1px; padding-block: 1px; }
+.publishing-grid > * { background: white; }
+.publishing-grid .publishing-weekday { padding: 9px 0; text-align: center; background: var(--wash); font-size: var(--text-caption); }
+.publishing-grid button { position: relative; border: 0; min-width: 0; min-height: clamp(40px, 5.5vw, 76px); padding: 8px 2px; display: grid; justify-items: center; align-content: start; gap: 4px; color: var(--ink); }
+.publishing-grid button:hover { background: var(--wash); }
+.publishing-grid button[aria-pressed=true] { background: var(--ink); color: white; }
+.publishing-grid button[aria-current=date] > span { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.publishing-grid button:focus-visible { z-index: 1; outline-offset: -3px; }
+.publishing-grid small { min-width: 20px; padding: 1px 4px; border-radius: 12px; color: #70400c; background: #fff1d9; font-size: 11px; }
+.publishing-day, .publishing-review { padding: 16px; }
+.publishing-calendar ul { padding: 0; margin: 0; list-style: none; }
+.publishing-calendar li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; align-items: baseline; padding: 10px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.publishing-calendar li span { color: #565951; font-size: var(--text-caption); }
+.publishing-calendar a { color: var(--ink); font-weight: var(--medium); text-underline-offset: 3px; }
+@media (max-width: 750px) {
+  .publishing-calendar-layout { grid-template-columns: minmax(0, 1fr); }
+}

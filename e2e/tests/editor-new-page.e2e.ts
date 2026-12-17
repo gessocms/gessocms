@@ -24,6 +24,22 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
 
   await screen.getByRole('button', 'Publish').tap();
   await expect(screen.getByRole('dialog', 'Pre-publish checklist')).toBeVisible();
+  await browser.locator('.editorial-review summary').click();
+  await browser.locator('.editorial-review textarea').fill('Check the introduction.');
+  await screen.getByRole('button', 'Submit for review').tap();
+  await browser.locator('.editorial-review summary:text-is("Awaiting review")').waitFor();
+  await expect(screen.getByRole('button', 'Approve draft')).toBeHidden();
+  await expect(browser.locator('.publish-time summary')).toBeHidden();
+  await screen.getByRole('button', 'Cancel').tap();
+  await screen.getByRole('button', 'Dashboard').tap();
+  await screen.getByRole('button', 'Calendar').tap();
+  await browser.locator('.publishing-calendar h1:text-is("Publishing calendar")').waitFor();
+  await screen.getByRole('button', 'Next month').tap();
+  await screen.getByRole('button', 'Today').tap();
+  await browser.locator('.publishing-calendar a[href*="review=1"]:text-is("About")').click();
+  await browser.locator('.editorial-review blockquote:text-is("Check the introduction.")').waitFor();
+  await screen.getByRole('button', 'Remove requirement').tap();
+  await screen.getByRole('button', 'Confirm removal').tap();
   await browser.locator('.publish-time summary').click();
   await browser.locator('.publish-time input').fill('2099-06-15T14:30');
   await browser.locator('.publish-time button:text-is("Schedule")').click();
@@ -44,6 +60,7 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await expect(screen.getByRole('button', 'Unpublish')).toBeVisible();
   await screen.getByRole('button', 'Menu').tap();
   await expect(screen.getByRole('button', 'Publish changes')).toBeHidden();
+  await screen.getByRole('button', 'Build').tap();
   await screen.getByRole('treeitem', 'heading · About').tap();
   const text = browser.locator('.copy-field textarea');
   await text.fill('Updated heading');

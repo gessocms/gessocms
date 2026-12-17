@@ -11,6 +11,7 @@
 //!
 //! Also the editor routes that publish and unpublish a page.
 
+mod approval;
 mod media;
 mod out_dir;
 pub(crate) mod schedule;
@@ -326,6 +327,7 @@ pub fn editor_routes() -> Router<AppState> {
         .route("/pages/{id}/publish", post(publish_page))
         .route("/pages/{id}/unpublish", post(unpublish_page))
         .merge(schedule::routes())
+        .merge(approval::routes())
 }
 
 /// The guard already requires a write role for POST; check again here so the
@@ -358,6 +360,9 @@ async fn publish_page(
     let page = published::publish_page(&state.pool, &id)
         .await
         .map_err(|e| match e {
+            gesso_db::DbError::ApprovalRequired => {
+                ApiError::conflict("This draft must be approved before publishing.")
+            }
             gesso_db::DbError::Conflict => {
                 ApiError::conflict("a published page or redirect already uses this path")
             }

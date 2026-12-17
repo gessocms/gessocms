@@ -317,3 +317,20 @@ dialog.account { width: min(92vw, 400px); padding: 26px; }
 .dashboard .dash-bar button[aria-label="New page"]:hover, .dashboard footer button:hover { background: #393a36; }
 :where(.shell,.dashboard,.signin) button { transition: background-color .13s, color .13s; }
 @media (prefers-reduced-motion: reduce) { button { transition: none; } }
+
+.media-picker.version-dialog-expanded { width: min(1160px, 94vw); }
+.version-dialog-expanded .content-list { max-height: 9rem; overflow: auto; }
+.version-dialog .content-list li { align-items: center; }
+.version-dialog .content-list li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.version-dialog .content-link[aria-pressed="true"] { background: var(--bg); font-weight: var(--medium); }
+.version-feedback { margin: 0; padding: 12px 0; }
+.version-comparison { display: grid; gap: 12px; }
+.version-results { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 0.85rem; }
+.version-previews { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.version-previews figure { margin: 0; display: flex; flex-direction: column; border: 1px solid var(--line, #dedde3); border-radius: var(--radius-control); overflow: hidden; }
+.version-previews figcaption { flex: 1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 9px 12px; font-size: 0.85rem; overflow-wrap: anywhere; }
+.version-previews iframe { display: block; width: 100%; height: clamp(230px, 49vh, 520px); border: 0; border-top: 1px solid var(--line, #dedde3); background: #fff; }
+@media (max-width: 580px) {
+  .version-previews { grid-template-columns: 1fr; }
+  .version-previews iframe { height: 300px; }
+}

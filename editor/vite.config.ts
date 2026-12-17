@@ -13,6 +13,7 @@ function load<T>(spec: string): Promise<T> {
 const ENTRIES = {
   account: 'src/auth/Account.tsx',
   ai: 'src/panels/ai/AiPanel.tsx',
+  calendar: 'src/pages/Calendar.tsx',
   content: 'src/panels/content/ContentPanel.tsx',
   overview: 'src/pages/Overview.tsx',
   review: 'src/pages/Review.tsx',

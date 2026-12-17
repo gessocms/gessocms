@@ -43,6 +43,8 @@ pub enum DbError {
     NotFound,
     #[error("unique constraint violated")]
     Conflict,
+    #[error("page approval required")]
+    ApprovalRequired,
     #[error("foreign key constraint violated")]
     ForeignKey,
     #[error("cannot demote or remove the last owner")]

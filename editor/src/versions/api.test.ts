@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { csrfFromCookie } from '../api/csrf';
 import {
   deleteVersion,
+  getVersionRoot,
   listVersions,
   restoreVersion,
   saveVersion,
@@ -50,6 +51,14 @@ describe('versions api', () => {
       method: 'DELETE',
       headers: { 'content-type': 'application/json', 'x-csrf-token': 'tok' },
     });
+  });
+
+  it('loads a saved snapshot with a read-only request', async () => {
+    const root = { id: 'page', kind: 'page', props: {}, children: [] };
+    const get = vi.fn(async () => Response.json({ root }));
+    const { signal } = new AbortController();
+    await expect(getVersionRoot('site', 'page', 'snapshot/1', signal, get)).resolves.toEqual(root);
+    expect(get).toHaveBeenCalledWith(`${versionsUrl('site', 'page')}/snapshot%2F1`, { signal });
   });
 
   it('counts version name length in UTF-8 bytes', () => {

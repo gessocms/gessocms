@@ -342,6 +342,25 @@ async fn version_save_list_restore_round_trip() {
         Some("Changed")
     );
 
+    let viewer = env.authed(Role::Viewer).await;
+    let preview = viewer.get(&format!("{}/{vid}", env.versions())).await;
+    assert_eq!(preview.status, StatusCode::OK);
+    assert_eq!(
+        preview.body["root"]["children"][0]["children"][0]["props"]["text"],
+        "Hello"
+    );
+    assert_eq!(
+        pages::get(&env.pool, &env.page_id)
+            .await
+            .unwrap()
+            .unwrap()
+            .tree
+            .children[0]
+            .text
+            .as_deref(),
+        Some("Changed")
+    );
+
     let restored = ed
         .post(&format!("{}/{vid}/restore", env.versions()), json!({}))
         .await;
@@ -392,6 +411,13 @@ async fn restore_from_another_page_is_404() {
     )
     .await
     .unwrap();
+    let preview = ed
+        .get(&format!(
+            "/api/editor/sites/{}/pages/{}/versions/{vid}",
+            env.site_id, other.id
+        ))
+        .await;
+    assert_eq!(preview.status, StatusCode::NOT_FOUND);
     let res = ed
         .post(
             &format!(

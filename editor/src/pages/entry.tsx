@@ -35,6 +35,14 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
       setNote('Unable to open the page review. Try again.');
     }
   }
+  useEffect(() => {
+    if (dashboard || !page || !writer) return;
+    const url = new URL(location.href);
+    if (url.searchParams.get('review') !== '1' || url.searchParams.get('page') !== page.id) return;
+    url.searchParams.delete('review');
+    history.replaceState(history.state, '', url);
+    void inspect(true);
+  }, [page?.id, dashboard, writer]);
   const [Account, setAccount] = useState<typeof import('../auth/Account').Account | null>(null);
   const [failed, setFailed] = useState(false);
   const openAccount = async () => {

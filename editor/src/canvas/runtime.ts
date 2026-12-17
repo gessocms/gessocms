@@ -113,7 +113,8 @@ export function bootCanvas(
         {
           const href = safeUrl(props.href, false);
           if (el.tagName === 'A' && href) {
-            el.setAttribute('href', href);
+            if (preview) el.removeAttribute('href');
+            else el.setAttribute('href', href);
             el.setAttribute('rel', 'noopener noreferrer');
           }
         }
@@ -121,7 +122,8 @@ export function bootCanvas(
       case 'link': {
         const href = safeUrl(props.href, false);
         if (href) {
-          el.setAttribute('href', href);
+          if (preview) el.removeAttribute('href');
+          else el.setAttribute('href', href);
           el.setAttribute('rel', 'noopener noreferrer');
         } else {
           el.removeAttribute('href');
