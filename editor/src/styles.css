@@ -10,6 +10,8 @@
 @import './pages/metadata.css';
 @import './pages/forms.css';
 @import './ui/controls.css';
+@import './pages/review.css';
+@import './media/media.css';
 
 :root { --canvas-width: 1280px; }
 * { box-sizing: border-box; }

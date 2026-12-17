@@ -23,6 +23,13 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await expect(screen.getByRole('treeitem', 'heading · About')).toBeVisible();
 
   await screen.getByRole('button', 'Publish').tap();
+  await expect(screen.getByRole('dialog', 'Pre-publish checklist')).toBeVisible();
+  await screen.getByRole('button', 'Edit SEO').tap();
+  await screen.getByLabel('Meta description').fill('Our design studio and its work.');
+  await screen.getByRole('button', 'Save SEO draft').tap();
+  await browser.locator('.page-review :text("SEO draft saved.")').first().waitFor();
+  await screen.getByRole('button', 'Back to checklist').tap();
+  await browser.locator('.page-review footer .g-button--primary').click();
   await screen.getByRole('button', 'Menu').tap();
   await expect(screen.getByRole('button', 'Unpublish')).toBeVisible();
   await screen.getByRole('button', 'Menu').tap();

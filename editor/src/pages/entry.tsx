@@ -22,7 +22,19 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
   const page = h.useDoc((s) => s.page);
   const writer = h.role === 'owner' || h.role === 'editor';
   const published = page?.publishedAt != null;
-  const canPublish = showPublishButton(page);
+  const [changed, mark] = useState('');
+  const canPublish = showPublishButton(page) || page?.id === changed;
+  const [panel, show] = useState<{ id: string; review: boolean; View: typeof import('./Review').Review }>();
+  async function inspect(review: boolean) {
+    if (!page) return;
+    try {
+      const url = './review.js';
+      const m = import.meta.env.DEV ? await import('./Review') : await import(/* @vite-ignore */ url);
+      if (h.store.getState().page?.id === page.id) show({ id: page.id, review, View: m.Review });
+    } catch {
+      setNote('Unable to open the page review. Try again.');
+    }
+  }
   const [Account, setAccount] = useState<typeof import('../auth/Account').Account | null>(null);
   const [failed, setFailed] = useState(false);
   const openAccount = async () => {
@@ -107,7 +119,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
     if (!writer || !page || busy) return;
     setNote(action);
     publishCurrent(action).then(
-      () => setNote(''),
+      () => { mark(''); setNote(''); },
       (e: unknown) => setNote(message(e)),
     );
   };
@@ -139,6 +151,13 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
         {page && <span class="edit-status" data-live={published && !canPublish ? "yes" : "no"}>{published ? canPublish ? 'Unpublished changes' : 'Published' : 'Draft'}</span>}
       </>}
       {dashboard && <button type="button" class="text-btn" aria-label="New page" disabled={!writer} onClick={() => setOpen(true)}>New page</button>}
+      {!dashboard && page && (
+        <button class="text-btn seo-trigger" disabled={busy} onClick={() => inspect(false)}>SEO</button>
+      )}
+      {panel && page && page.id === panel.id && (
+        <panel.View page={page} review={panel.review} writer={writer} saved={() => mark(page.id)}
+          close={() => show(undefined)} publish={() => { show(undefined); publish('publish'); }} />
+      )}
       {canPublish && (
         <button
           type="button"
@@ -148,7 +167,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
           aria-busy={publishing}
           data-err={err ? '1' : undefined}
           title={err || (published ? 'Publish changes' : 'Publish')}
-          onClick={() => publish('publish')}
+          onClick={() => inspect(true)}
         >
           {publishing ? 'Publishing…' : published ? 'Publish changes' : 'Publish'}
         </button>
@@ -170,6 +189,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
         }}>
           {!dashboard && <>
             <button disabled={!writer} onClick={() => setOpen(true)}>New page</button>
+            {page && <button class="seo-menu" onClick={()=>inspect(false)}>Page SEO</button>}
             <MediaButton />
             <VersionsButton />
           </>}

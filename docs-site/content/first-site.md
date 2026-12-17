@@ -113,7 +113,7 @@ Stop the process with Ctrl-C. Data stays in `./data` (`gesso.db`, `uploads/`, `m
 
 ## What you get
 
-The editor shell: canvas, layers, and the Design / Content / AI tabs. Choose **Menu → [Media](@/editor.md#media)** to open your library. **Menu → New page** creates a page (on an empty database it also creates a default site, so you do not need an import to start). **Publish** marks the open page published. **Menu → Versions** saves and restores a named snapshot.
+The editor shell: canvas, layers, and the Design / Content / AI tabs. Choose **Menu → [Media](@/editor.md#media)** to open your library. **Menu → New page** creates a page (on an empty database it also creates a default site, so you do not need an import to start). **Publish** opens a checklist. Confirm publication to update the live snapshot. **Menu → Versions** saves and restores a named snapshot.
 
 The binary also ships three small starter templates (`blank`, `landing`, `blog`) in gesso's page/node JSON. `GET /api/editor/templates` lists them once you are signed in. The dashboard offers these starters before the first site is created.
 

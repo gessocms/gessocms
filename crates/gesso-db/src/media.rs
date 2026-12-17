@@ -150,9 +150,34 @@ pub async fn list(
     limit: i64,
     after: Option<&Cursor>,
 ) -> Result<Vec<Media>, DbError> {
+    search(pool, limit, after, "", "").await
+}
+
+/// Filter before applying the cursor and page size. Search text is literal.
+pub async fn search(
+    pool: &SqlitePool,
+    limit: i64,
+    after: Option<&Cursor>,
+    query: &str,
+    mime: &str,
+) -> Result<Vec<Media>, DbError> {
+    #[derive(sqlx::FromRow)]
+    struct Row {
+        id: String,
+        mime: String,
+        ext: String,
+        bytes: i64,
+        width: i64,
+        height: i64,
+        original_name: String,
+        alt: String,
+        uploaded_by: Option<String>,
+        created_at: i64,
+    }
     let limit = crate::clamp_limit(limit);
     let (at, id) = after.map_or((i64::MAX, ""), |c| (c.created_at, c.id.as_str()));
-    let rows = sqlx::query!(
+    let rows = if query.is_empty() && mime.is_empty() {
+        sqlx::query_as!(Row,
         r#"SELECT id AS "id!", mime, ext, bytes, width, height, original_name, alt, uploaded_by, created_at
            FROM media
            WHERE created_at < ?1 OR (created_at = ?1 AND id < ?2)
@@ -163,7 +188,25 @@ pub async fn list(
         limit
     )
     .fetch_all(pool)
-    .await?;
+    .await?
+    } else {
+        sqlx::query_as::<_, Row>(
+            "SELECT id,mime,ext,bytes,width,height,original_name,alt,uploaded_by,created_at
+        FROM media WHERE (created_at,id)<(?,?) AND (?='' OR mime=?)
+        AND (?='' OR instr(lower(original_name),lower(?))>0 OR instr(lower(alt),lower(?))>0)
+        ORDER BY created_at DESC,id DESC LIMIT ?",
+        )
+        .bind(at)
+        .bind(id)
+        .bind(mime)
+        .bind(mime)
+        .bind(query)
+        .bind(query)
+        .bind(query)
+        .bind(limit)
+        .fetch_all(pool)
+        .await?
+    };
     // One query for the whole page, grouped by media id.
     let ids = serde_json::to_string(&rows.iter().map(|r| r.id.as_str()).collect::<Vec<_>>())?;
     let found = sqlx::query!(

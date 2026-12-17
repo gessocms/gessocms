@@ -748,6 +748,8 @@ impl From<&Row> for Item {
 
 #[derive(Deserialize)]
 struct ListQuery {
+    q: Option<String>,
+    mime: Option<String>,
     limit: Option<i64>,
     before: Option<String>,
 }
@@ -781,7 +783,18 @@ async fn list(
     // page is never cut off.
     let page_size = if limit <= 0 { 50 } else { limit.min(199) };
     // One extra row tells us whether another page exists.
-    let mut rows = gesso_db::media::list(&state.pool, page_size + 1, after.as_ref()).await?;
+    let text = q.q.as_deref().unwrap_or_default().trim();
+    let mime = q.mime.as_deref().unwrap_or_default();
+    if text.chars().count() > 300
+        || !matches!(
+            mime,
+            "" | "image/png" | "image/jpeg" | "image/webp" | "image/gif" | "image/svg+xml"
+        )
+    {
+        return Err(ApiError::bad_request("invalid media filter"));
+    }
+    let mut rows =
+        gesso_db::media::search(&state.pool, page_size + 1, after.as_ref(), text, mime).await?;
     let more = i64::try_from(rows.len()).unwrap_or(i64::MAX) > page_size;
     rows.truncate(usize::try_from(page_size).unwrap_or(50));
     let next = match (more, rows.last()) {

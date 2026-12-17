@@ -497,7 +497,13 @@ async fn empty_file_and_missing_file_part_are_rejected() {
 #[tokio::test]
 async fn oversized_uploads_get_413_while_streaming() {
     let env = env_with(|c| c.media_max_bytes = 4096).await;
-    let big = png(300, 300);
+    // Build the incoming file independently of our lossless upload optimizer.
+    // The optimized gradient is small enough to fit under this limit.
+    let mut file = std::io::Cursor::new(Vec::new());
+    gradient(300, 300)
+        .write_to(&mut file, image::ImageFormat::Png)
+        .unwrap();
+    let big = file.into_inner();
     assert!(big.len() > 4096);
     let r = upload(&env, &env.owner, "big.png", &big).await;
     assert_eq!(r.status, StatusCode::PAYLOAD_TOO_LARGE);
@@ -1515,4 +1521,44 @@ async fn an_unreadable_database_keeps_the_files_of_a_failed_commit() {
     .await;
     assert!(r.is_err());
     assert_eq!(files_under(&env.dir.path().join("media")).len(), before);
+}
+
+#[tokio::test]
+async fn filters_apply_to_the_entire_media_library_before_pagination() {
+    let env = env().await;
+    let first = send(
+        &env.app,
+        upload_req(
+            Some(&env.owner),
+            true,
+            "arch.png",
+            &png(51, 10),
+            Some("North entrance"),
+        ),
+    )
+    .await
+    .json();
+    upload(&env, &env.owner, "newer.png", &png(52, 10)).await;
+    for query in ["q=ARCH", "q=entrance&mime=image%2Fpng"] {
+        let results = send(
+            &env.app,
+            get(
+                &format!("/api/editor/media?limit=1&{query}"),
+                Some(&env.viewer),
+            ),
+        )
+        .await
+        .json();
+        assert_eq!(results["items"][0]["id"], first["id"]);
+        assert!(results["next"].is_null());
+    }
+    for query in ["q=%25", "q=entrance&mime=image%2Fjpeg"] {
+        let results = send(
+            &env.app,
+            get(&format!("/api/editor/media?{query}"), Some(&env.viewer)),
+        )
+        .await
+        .json();
+        assert_eq!(results["items"], serde_json::json!([]));
+    }
 }

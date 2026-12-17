@@ -62,6 +62,10 @@ test('upload an image in the media picker and see it listed', async ({ app, scre
   const thumb = browser.locator('.media-grid img[alt="A red door"]');
   await expect(thumb).toHaveAttribute('src', /^\/media\/[0-9a-f]{64}-480\.png$/);
   await expect(thumb).toHaveAttribute('alt', 'A red door');
+  await screen.getByLabel('Search images').fill('door');
+  await browser.locator('select[aria-label="Image format"]').selectOption({ label: 'JPEG' });
+  await browser.locator('.asset-empty:has-text("No images match")').waitFor();
+  await screen.getByRole('button', 'Clear image filters').tap();
   await thumb.click();
   await expect(browser.locator('.asset-details')).toContainText('1200 × 600');
   await screen.getByRole('button', 'Close media library').tap();

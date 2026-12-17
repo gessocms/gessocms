@@ -13,7 +13,7 @@ type MetadataValues = {
   redirects: string[];
 };
 
-type Snapshot = { revision: string; title: string; url: string; metadata: MetadataValues };
+export type Snapshot = { revision: string; title: string; url: string; metadata: MetadataValues };
 type TextKey = Exclude<keyof MetadataValues, 'noindex' | 'redirects'>;
 
 function webUrl(value: string) {
@@ -64,7 +64,17 @@ function Field({
   );
 }
 
-export function Metadata({ id, writer, onSaved }: { id: string; writer: boolean; onSaved: () => void }) {
+export function Metadata({
+  id,
+  writer,
+  onSaved,
+  onStatus,
+}: {
+  id: string;
+  writer: boolean;
+  onSaved: () => void;
+  onStatus?: (dirty: boolean, saving: boolean) => void;
+}) {
   const endpoint = '/api/editor/pages/' + encodeURIComponent(id) + '/seo';
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [draft, setDraft] = useState<MetadataValues>();
@@ -108,6 +118,18 @@ export function Metadata({ id, writer, onSaved }: { id: string; writer: boolean;
     setRetry((current) => current + 1);
   }
 
+  const oldSlugs = redirects
+    .split('\n')
+    .map((slug) => slug.trim())
+    .filter(Boolean);
+  const dirty =
+    !!snapshot &&
+    !!draft &&
+    JSON.stringify({ ...draft, redirects: oldSlugs }) !== JSON.stringify(snapshot.metadata);
+
+  useEffect(() => {
+    onStatus?.(dirty, saving);
+  }, [dirty, saving]);
   if (!draft || !snapshot) {
     return issue ? (
       <p role="alert">
@@ -123,12 +145,6 @@ export function Metadata({ id, writer, onSaved }: { id: string; writer: boolean;
   const socialImage = draft.social_image.trim();
   const previewUrl = (webUrl(canonical) && canonical) || snapshot.url;
   const host = webUrl(previewUrl)?.hostname;
-  const oldSlugs = redirects
-    .split('\n')
-    .map((slug) => slug.trim())
-    .filter(Boolean);
-  const dirty = JSON.stringify({ ...draft, redirects: oldSlugs }) !== JSON.stringify(snapshot.metadata);
-
   function edited() {
     if (!conflict) setIssue('');
     setSaved(false);

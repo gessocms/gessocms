@@ -106,9 +106,15 @@ async function failure(res: Response): Promise<Error> {
   return new Error(byStatus[res.status] ?? `The server answered ${res.status}.`);
 }
 
-export async function listMedia(before?: string, get: Fetch = fetch): Promise<MediaPage> {
-  const q = before ? `?before=${encodeURIComponent(before)}` : '';
-  const res = await get(`/api/editor/media${q}`);
+export async function listMedia(
+  { before, q, mime, signal }: { before?: string; q?: string; mime?: string; signal?: AbortSignal } = {},
+  get: Fetch = fetch,
+): Promise<MediaPage> {
+  const params = new URLSearchParams();
+  if (before) params.set('before', before);
+  if (q) params.set('q', q);
+  if (mime) params.set('mime', mime);
+  const res = await get('/api/editor/media' + (params.size ? '?' + params : ''), { signal });
   if (!res.ok) throw await failure(res);
   const data: unknown = await res.json();
   if (!isMediaPage(data)) throw new Error('Unexpected response from the server.');

@@ -1,0 +1,19 @@
+.page-review { white-space: normal; text-align: left; overflow-wrap: anywhere; }
+.page-review.page-seo { width: min(880px, calc(100% - 24px)); }
+.page-review .g-dialog__header { position: sticky; top: 0; z-index: 1; background: var(--surface); }
+.page-review .g-dialog__body { overflow: visible; padding: var(--space-6); }
+.page-review .seo-metadata { border: 0; padding: 0; }
+.page-review .seo-metadata > header h2 { display: none; }
+.page-review h3 { margin: 0; font-size: var(--text-lead); }
+.page-review p { margin: 4px 0; color: var(--muted); line-height: 1.5; }
+.page-review ul { list-style: none; padding: 0; margin: var(--space-4) 0; }
+.page-review li { display: flex; align-items: baseline; gap: var(--space-4); padding: 12px 0; border-top: 1px solid var(--line); }
+.page-review li span { color: #206341; background: #eff8f1; font-size: var(--text-caption); padding: 2px 8px; border-radius: 6px; }
+.page-review li .attention { background: #fff4df; color: #80500e; }
+.page-review footer { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: var(--space-6); }
+.page-review footer button:first-child { margin-right: auto; }
+@media (min-width: 901px) { .shell .action-menu .action-list > .seo-menu { display: none; } }
+@media (max-width: 900px) {
+  .shell .topbar > .seo-trigger { display: none; }
+  .page-review .g-dialog__body { padding: var(--space-4); }
+}

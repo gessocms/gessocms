@@ -52,28 +52,7 @@
   .quick, .shell .tabpanel, .shell .layers-tree { padding-bottom: 60px; }
 }
 
-dialog.media-picker.asset-library { display: none; padding: 24px; width: min(840px,94vw); border: 0; border-radius: 18px; color: #252639; white-space: normal; }
-dialog.asset-library[open] { display: block; }
-.asset-library::backdrop { background: #17152d60; }
-.asset-library header { margin-bottom: 18px; }
-.asset-library header h2 { font-size: 21px; letter-spacing: -.04em; }
-.asset-library .icon-btn { font-size: 20px; }
-.asset-library .media-upload { padding: 16px; align-items: center; background: var(--paper); border-radius: var(--radius-panel); margin-bottom: 16px; }
-.asset-library .media-upload input { min-width: 0; max-width: 100%; font-size: var(--text-body); }
-.asset-library .media-upload input[type=text], .asset-library input[type=search] { padding: 11px; border: 1px solid var(--line); border-radius: var(--radius-control); min-width: 140px; }
-.asset-library input[type=search] { width: 100%; margin-bottom: 16px; }
-.asset-library .media-upload button, .asset-library input::file-selector-button { padding: 10px 14px; border-radius: var(--radius-control); border: 0; background: var(--ink); color: white; font-weight: var(--medium); cursor: pointer; }
-.asset-library input::file-selector-button { background: white; color: var(--ink); border: 1px solid #dbd9ef; margin-right: 10px; }
-.asset-library .media-grid { grid-template-columns: repeat(auto-fill,minmax(min(146px, 100%),1fr)); gap: 12px; }
-.asset-library .media-grid button { border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
-.asset-library .media-grid button:hover { border-color: var(--ink); }
-.asset-library .media-grid img { height: 120px; border-radius: var(--radius-sm); }
-.asset-library .media-grid span { color: #262535; font-size: var(--text-ui); font-weight: var(--medium); margin-top: 5px; }
-.asset-library .media-grid small { color: #686876; }
-.asset-details { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; overflow-wrap: anywhere; }
-.asset-details img { width: 40%; max-height: 220px; object-fit: contain; }
-.asset-details .icon-btn { margin-left: auto; }
-.asset-empty { padding: 34px 4px; text-align: center; color: #696a79; }
+
 @media(max-width: 620px) {
   .shell .editor-mode { position: static; box-shadow: none; border: none; }
   .shell .editor-mode button { padding-inline: 7px; font-size: var(--text-caption); }

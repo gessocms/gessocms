@@ -5,7 +5,7 @@ description = "Publish a page in the editor, then write a static folder with ges
 
 Publishing a page copies its current draft (slug, title, tree, SEO) into a snapshot. Later edits stay on the draft until you publish again. Visitors and the public API only see the snapshot. Unpublishing clears it. The draft is kept.
 
-In the editor, the top-bar **Publish** button does this for the open page. Owners and editors can use it. Viewers see it disabled. The button waits until pending saves have finished, and it refuses to publish while the last save failed. A published page keeps **Publish changes** (publish the draft again) and **Unpublish**.
+In the editor, select **Publish**, review the checklist and confirm publication for the open page. Owners and editors can use it. Viewers see it disabled. The button waits until pending saves have finished, and it refuses to publish while the last save failed. A published page keeps **Publish changes** (publish the draft again) and **Unpublish**.
 
 The static site is a folder, not the editor process:
 
@@ -19,7 +19,7 @@ The folder contains one `index.html` per published page, inline CSS, `sitemap.xm
 
 ## Search and social previews
 
-Open **Analytics → SEO** and choose a page. Set an SEO title to change the browser title without renaming the page. Leave it blank to use the page title. The social title and description fall back to the search fields. Provide an absolute public image URL for the social card. Gesso exports Open Graph and Twitter card metadata from these settings. The editor previews approximate how a link might appear. External images are represented by their hostname to keep the editor from contacting third parties.
+Choose **SEO** in the page editor, or open **Analytics → SEO** and choose a page. Set an SEO title to change the browser title without renaming the page. Leave it blank to use the page title. The social title and description fall back to the search fields. Provide an absolute public image URL for the social card. Gesso exports Open Graph and Twitter card metadata from these settings. The editor previews approximate how a link might appear. External images are represented by their hostname to keep the editor from contacting third parties.
 
 Choose **Save SEO draft** before leaving the panel. **Edit page** opens the page for publishing. Publish the draft and run the static export again, then deploy the resulting folder. Saving these settings alone leaves the last published version intact.
 
