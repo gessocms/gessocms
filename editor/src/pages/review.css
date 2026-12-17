@@ -17,3 +17,9 @@
   .shell .topbar > .seo-trigger { display: none; }
   .page-review .g-dialog__body { padding: var(--space-4); }
 }
+.publish-time { margin-top: var(--space-4); border-top: 1px solid var(--line); padding-top: 12px; }
+.publish-time summary { cursor: pointer; font-weight: 500; }
+.publish-time label { display: grid; gap: 6px; margin: 12px 0; }
+.publish-time input { min-width: 0; width: 100%; }
+.publish-time button + button { margin-left: 8px; }
+.publish-time [role=alert] { color: #a43024; }

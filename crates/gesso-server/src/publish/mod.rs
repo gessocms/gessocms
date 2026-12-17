@@ -13,6 +13,7 @@
 
 mod media;
 mod out_dir;
+pub(crate) mod schedule;
 #[cfg(test)]
 mod tests;
 
@@ -324,6 +325,7 @@ pub fn editor_routes() -> Router<AppState> {
     Router::new()
         .route("/pages/{id}/publish", post(publish_page))
         .route("/pages/{id}/unpublish", post(unpublish_page))
+        .merge(schedule::routes())
 }
 
 /// The guard already requires a write role for POST; check again here so the

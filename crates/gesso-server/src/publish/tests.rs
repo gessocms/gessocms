@@ -256,6 +256,7 @@ async fn srcset_uses_existing_media_variants_and_copies_files() {
     );
     assert!(html.contains("alt=\"A cat\""));
     assert!(html.contains("width=\"2000\" height=\"1000\""));
+    assert!(html.contains("width=\"480\" height=\"240\""));
     assert!(!html.contains("-960") && !html.contains("-1600"));
     assert_eq!(
         fs::read(out.join(format!("media/{hash}.jpg"))).unwrap(),
@@ -677,6 +678,138 @@ async fn publish_routes_need_csrf_session_and_write_role() {
     assert_eq!(
         env.post(&missing, Some(&editor), true).await,
         StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
+async fn scheduled_publish_requires_revision_and_skips_changed_drafts() {
+    use gesso_db::schedules;
+    use serde_json::json;
+
+    let env = editor_env().await;
+    let f = fixture::seed(&env.pool).await;
+    let id = f.draft_page_id;
+    let uri = format!("/api/editor/pages/{id}/schedule");
+    let editor = session(&env.pool, Role::Editor).await;
+    let viewer = session(&env.pool, Role::Viewer).await;
+    let publish_at = "2099-01-01T12:30:00.000Z";
+    let request = |method: Method, session: &str, body: String| {
+        env.app.clone().oneshot(
+            Request::builder()
+                .method(method)
+                .uri(&uri)
+                .header(header::HOST, "localhost:4848")
+                .header(header::ORIGIN, "http://localhost:4848")
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(
+                    header::COOKIE,
+                    format!("gesso_csrf={}; {session}", env.csrf),
+                )
+                .header("x-csrf-token", &env.csrf)
+                .body(Body::from(body))
+                .unwrap(),
+        )
+    };
+    let page = gesso_db::pages::get(&env.pool, &id).await.unwrap().unwrap();
+    let payload = json!({"publish_at": publish_at, "revision": crate::seo::revision(&page)});
+    assert_eq!(
+        request(Method::POST, &viewer, payload.to_string())
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        request(
+            Method::POST,
+            &editor,
+            json!({"publish_at": publish_at, "revision": "stale"}).to_string()
+        )
+        .await
+        .unwrap()
+        .status(),
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        request(Method::POST, &editor, payload.to_string())
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::OK
+    );
+    schedules::run_due(&env.pool, gesso_db::now_ms())
+        .await
+        .unwrap();
+    assert!(published::page_published_at(&env.pool, &id)
+        .await
+        .unwrap()
+        .is_none());
+
+    sqlx::query("UPDATE pages SET title = 'Changed draft' WHERE id = ?")
+        .bind(&id)
+        .execute(&env.pool)
+        .await
+        .unwrap();
+    let response = request(Method::GET, &viewer, String::new()).await.unwrap();
+    let body = axum::body::to_bytes(response.into_body(), 512)
+        .await
+        .unwrap();
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
+        json!({"publish_at": publish_at, "status": "stale"})
+    );
+    schedules::run_due(&env.pool, i64::MAX).await.unwrap();
+    assert!(published::page_published_at(&env.pool, &id)
+        .await
+        .unwrap()
+        .is_none());
+
+    let page = gesso_db::pages::get(&env.pool, &id).await.unwrap().unwrap();
+    let payload = json!({"publish_at": publish_at, "revision": crate::seo::revision(&page)});
+    assert_eq!(
+        request(Method::POST, &editor, payload.to_string())
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::OK
+    );
+    assert_eq!(
+        request(Method::DELETE, &editor, String::new())
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(schedules::status(&env.pool, &id).await.unwrap(), None);
+
+    assert_eq!(
+        request(Method::POST, &editor, payload.to_string())
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::OK
+    );
+    let manual = format!("/api/editor/pages/{id}/publish");
+    assert_eq!(env.post(&manual, Some(&editor), true).await, StatusCode::OK);
+    assert_eq!(schedules::status(&env.pool, &id).await.unwrap(), None);
+    published::unpublish_page(&env.pool, &id).await.unwrap();
+
+    assert_eq!(
+        request(Method::POST, &editor, payload.to_string())
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::OK
+    );
+    schedules::run_due(&env.pool, i64::MAX).await.unwrap();
+    let live = published::page_by_slug(&env.pool, &f.site_id, "unreleased")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(live.title, "Changed draft");
+    assert_eq!(
+        schedules::status(&env.pool, &id).await.unwrap().unwrap().1,
+        "published"
     );
 }
 

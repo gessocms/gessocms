@@ -55,5 +55,8 @@ pub async fn serve(config: Config) -> Result<(), Box<dyn std::error::Error>> {
     let db_url = config.database_url();
     let addr = config.addr;
     let pool = gesso_db::connect(&db_url).await?;
-    http::bind(addr, app(&config, pool)).await
+    tokio::select! {
+        result = http::bind(addr, app(&config, pool.clone())) => result,
+        () = publish::schedule::run(pool) => unreachable!("schedule worker must run until shutdown"),
+    }
 }

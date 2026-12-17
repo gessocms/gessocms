@@ -1658,3 +1658,137 @@ async fn filters_apply_to_the_entire_media_library_before_pagination() {
         assert_eq!(results["items"], serde_json::json!([]));
     }
 }
+
+#[tokio::test]
+async fn bulk_replacement_keeps_live_usage_and_matches_the_variant() {
+    use gesso_core::changes::{extras_from_seo, extras_into_seo, NodeExtras};
+    use gesso_core::content::{new_id, Node, Page, Site};
+    use serde_json::json;
+
+    let env = env().await;
+    let source = upload(&env, &env.owner, "source.png", &png(1000, 50))
+        .await
+        .json();
+    let target = upload(&env, &env.owner, "target.png", &png(700, 100))
+        .await
+        .json();
+    let site = gesso_db::sites::create(
+        &env.pool,
+        Site {
+            id: new_id(),
+            name: "Example".into(),
+            domain: "example.test".into(),
+            settings: Default::default(),
+            created_at: 0,
+        },
+    )
+    .await
+    .unwrap();
+    let image = Node {
+        id: new_id(),
+        kind: "image".into(),
+        text: None,
+        style: Default::default(),
+        binding: None,
+        children: vec![],
+    };
+    let props = json!({"src": source["variants"][0]["src"], "alt": "Editorial alt"});
+    let mut seo = Default::default();
+    extras_into_seo(
+        &mut seo,
+        &NodeExtras::from([(image.id.clone(), props.as_object().unwrap().clone())]),
+    );
+    let page = gesso_db::pages::create(
+        &env.pool,
+        Page {
+            id: new_id(),
+            site_id: site.id,
+            slug: "example".into(),
+            title: "Example".into(),
+            tree: image,
+            seo,
+            updated_at: 0,
+        },
+    )
+    .await
+    .unwrap();
+    gesso_db::published::publish_page(&env.pool, &page.id)
+        .await
+        .unwrap();
+
+    let second = gesso_db::pages::create(
+        &env.pool,
+        Page {
+            id: new_id(),
+            slug: "another".into(),
+            ..page.clone()
+        },
+    )
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO page_schedules(page_id, publish_at, due_at) VALUES (?, '2099-01-01T00:00:00Z', 4070908800000)")
+        .bind(&second.id)
+        .execute(&env.pool)
+        .await
+        .unwrap();
+
+    let path = format!(
+        "/api/editor/media/{}/replace",
+        source["id"].as_str().unwrap()
+    );
+    let request = |cookie: &str| {
+        Request::post(path.as_str())
+            .header(header::COOKIE, format!("{cookie}; gesso_csrf={CSRF}"))
+            .header("x-csrf-token", CSRF)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(
+                json!({"replacementId": target["id"]}).to_string(),
+            ))
+            .unwrap()
+    };
+    let unused = "/api/editor/media?unused=true&mime=image%2Fpng";
+    let result = send(&env.app, get(unused, Some(&env.viewer))).await.json();
+    assert_eq!(result["items"], json!([target]));
+    assert_eq!(
+        send(&env.app, request(&env.viewer)).await.status,
+        StatusCode::FORBIDDEN
+    );
+    let result = send(&env.app, request(&env.editor)).await;
+    assert_eq!(result.status, StatusCode::OK);
+    let mut ids = [page.id.clone(), second.id.clone()];
+    ids.sort();
+    assert_eq!(
+        result.json(),
+        json!({"pagesUpdated": 2, "referencesUpdated": 2, "pageIds": ids})
+    );
+    assert_eq!(
+        gesso_db::schedules::status(&env.pool, &second.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .1,
+        "stale"
+    );
+    let draft = gesso_db::pages::get(&env.pool, &page.id)
+        .await
+        .unwrap()
+        .unwrap();
+    let props = &extras_from_seo(&draft.seo)[&page.tree.id];
+    assert_eq!(props["src"], target["variants"][0]["src"]);
+    assert_eq!(props["alt"], "Editorial alt");
+    let live_seo: String = sqlx::query_scalar("SELECT published_seo_json FROM pages WHERE id = ?")
+        .bind(&page.id)
+        .fetch_one(&env.pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&live_seo).unwrap(),
+        json!(page.seo)
+    );
+    let result = send(&env.app, get(unused, Some(&env.viewer))).await.json();
+    assert_eq!(result["items"], json!([]));
+    assert_eq!(
+        send(&env.app, request(&env.editor)).await.json(),
+        json!({"pagesUpdated": 0, "referencesUpdated": 0, "pageIds": []})
+    );
+}

@@ -64,9 +64,9 @@ fn metadata(p: &Page) -> Metadata {
     }
 }
 
-fn revision(p: &Page) -> String {
+pub(crate) fn revision(p: &Page) -> String {
     URL_SAFE_NO_PAD.encode(Sha256::digest(
-        json!([p.title, p.slug, metadata(p)]).to_string(),
+        json!([p.site_id, p.title, p.slug, p.seo, p.tree, p.updated_at]).to_string(),
     ))
 }
 

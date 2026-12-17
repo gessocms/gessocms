@@ -1,3 +1,4 @@
+import { Schedule } from './Schedule';
 import { useEffect, useState } from 'preact/hooks';
 import type { Page, Node } from '../state/types';
 import { Button, Dialog } from '../ui/controls';
@@ -177,6 +178,7 @@ export function Review({ page, writer, review, close, publish, saved }: Props) {
             {warnings ? 'These recommendations are optional.' : targets ? 'All checks passed.' : ''}{' '}
             Publishing updates the live snapshot. Export again to update static files.
           </p>
+          {writer && <Schedule id={page.id} revision={data.revision} busy={saving} wait={wait} />}
         </>
       )}
       <footer>
@@ -185,8 +187,10 @@ export function Review({ page, writer, review, close, publish, saved }: Props) {
         </Button>
         {!settings && data && (
           <>
-            <Button onClick={() => showSettings(true)}>Edit SEO</Button>
-            <Button variant="primary" disabled={!writer} onClick={publish}>
+            <Button disabled={saving} onClick={() => showSettings(true)}>
+              Edit SEO
+            </Button>
+            <Button variant="primary" disabled={!writer || saving} onClick={publish}>
               {warnings ? 'Publish anyway' : 'Publish now'}
             </Button>
           </>

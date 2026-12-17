@@ -45,10 +45,13 @@ dialog.media-picker.asset-library[open] { display: block; }
 .asset-library button:disabled { opacity: .55; }
 .asset-library input::file-selector-button { margin-inline-end: 8px; font: inherit; }
 .asset-library .asset-toolbar {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
-  margin-bottom: 16px;
+  padding: 0;
+  margin: 0 0 16px;
+  border: 0;
+  min-width: 0;
 }
 .asset-body > div { min-width: 0; }
 .asset-body.has-details { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 16px; align-items: start; }
@@ -120,17 +123,33 @@ dialog.media-picker.asset-library[open] { display: block; }
   }
 }
 
-.asset-library .asset-toolbar:has(.asset-clear) { grid-template-columns: minmax(0,1fr) auto auto; }
-.asset-library .asset-toolbar input { min-width: 0; }
+.asset-library .asset-toolbar input { min-width: 0; flex: 1 1 200px; }
 .asset-library .asset-clear { background: var(--wash); border:0; padding: 8px 12px; border-radius:var(--radius-control); }
-@media(max-width:480px) {
-  .asset-library .asset-toolbar:has(.asset-clear) {grid-template-columns: minmax(0,1fr) auto;}
-  .asset-library .asset-toolbar:has(.asset-clear) input {grid-column: 1/-1;}
-}
-
 .asset-usage { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 16px; }
 .asset-usage h4 { margin: 0; font-size: var(--text-body); }
 .asset-usage ul { list-style: none; margin: 0; padding: 0; }
 .asset-usage li { display: grid; gap: 3px; margin-top: 12px; }
 .asset-usage p, .asset-usage small { margin: 6px 0 0; color: var(--muted); font-size: var(--text-caption); }
 .asset-usage small { margin: 0; }
+
+.asset-action {
+  min-height: 36px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+}
+.asset-action[aria-pressed='true'],
+.asset-confirm { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.asset-usage .asset-action { margin-top: 12px; }
+.asset-replace, .asset-notice {
+  margin: 0 0 16px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+}
+.asset-replace h3 { margin: 0; font-size: var(--text-body); overflow-wrap: anywhere; }
+.asset-replace p { margin: 6px 0 12px; overflow-wrap: anywhere; }
+.asset-actions { display: flex; flex-wrap: wrap; gap: 8px; }

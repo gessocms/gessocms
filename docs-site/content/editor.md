@@ -27,6 +27,10 @@ Choose **SEO** in the top bar or **Menu → Page SEO** on a narrow screen. Revie
 
 **Publish** and **Publish changes** open the pre-publish checklist. Gesso waits for pending edits and checks the title, description, indexing preference, main heading, images and empty or placeholder link destinations. For links such as `/` and `/about`, Gesso checks the page being published, live pages and redirects. It flags missing pages and draft-only destinations separately. It skips external URLs and nested paths. Use **Edit SEO** to fix metadata, save the draft and choose **Back to checklist**. Use **Cancel** to return to the canvas.
 
+For a future release, open **Schedule publishing** in the checklist, choose a date and time in the displayed time zone, and select **Schedule**. You can close the checklist. Reopen it and choose **Manage schedule** to change the time or cancel. Publishing immediately clears the schedule.
+
+The server stores the schedule and checks for due pages while running. If it was offline, eligible overdue pages publish after restart. Changes to the draft, including SEO edits and image replacements, stop the schedule. Review the new draft and schedule it again. The person who scheduled the release must still have publishing permission. Scheduled releases update the live snapshot. Static sites still require a fresh export.
+
 **Publish now** updates the live snapshot. When there are recommendations, **Publish anyway** lets you proceed. For example, an intentionally excluded page can still be published. Failed saves block publication. **Menu → Unpublish** removes the published snapshot while keeping the draft. Only editors and owners can publish. To update static files, [export the site](@/publish.md) again.
 
 ## Versions
@@ -50,6 +54,10 @@ Removing a field deletes that key from every item in the collection. Changing a 
 **Menu → Media** opens the library. Upload JPEG, PNG, GIF, WebP, or SVG. The server sniffs the bytes (it does not trust the filename or `Content-Type`), re-encodes rasters so metadata is stripped, and stores 480 / 960 / 1600 px variants when the image is large enough.
 
 Search the whole library by filename or alt text, and combine the search with a format filter. Select an asset to see its dimensions, file size, description, generated widths and full-size download. The usage list links to up to 50 pages that reference the original or a generated size directly in page content or SEO metadata. Each result shows whether the reference appears in the draft, the published version, or both. References through collections, shared components, embedded markup or CSS may be absent. When choosing an image for a block, selecting a thumbnail inserts it directly.
+
+Select an image and choose **Replace in drafts**. Select another library image and confirm to update matching image blocks across saved page drafts. Gesso keeps the original file, per-block alt text and published snapshots. It uses the same responsive width when available and otherwise uses the new original. Review affected pages and schedule or publish them again. Collection fields, social preview images and custom markup are unchanged.
+
+**Unused only** finds files without a direct media ID or local image URL in current drafts, published pages, collection items, site settings or appearance. Older versions, custom HTML, CSS and external sites can still depend on these files. The filter never removes anything.
 
 For new PNG uploads and imports, Gesso tries a second lossless compression pass on each full-size image and responsive size up to 4 megapixels with a baseline encoding up to 4 MiB. It keeps the smaller encoding. This does not rewrite existing assets.
 

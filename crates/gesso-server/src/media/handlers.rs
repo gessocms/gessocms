@@ -14,7 +14,7 @@ use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::header::{self, HeaderMap, HeaderName, HeaderValue};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get};
+use axum::routing::{delete, get, post};
 use axum::{Extension, Json, Router};
 use gesso_db::media::{Cursor, Media as Row, NewMedia, Variant};
 use serde::{Deserialize, Serialize};
@@ -32,6 +32,7 @@ pub fn editor_router(state: &AppState) -> Router<AppState> {
         )
         .route("/media/{id}", delete(remove))
         .route("/media/{id}/usage", get(usage))
+        .route("/media/{id}/replace", post(super::replace::replace))
 }
 
 /// Public, cacheable file route.
@@ -753,6 +754,7 @@ struct ListQuery {
     mime: Option<String>,
     limit: Option<i64>,
     before: Option<String>,
+    unused: Option<bool>,
 }
 
 #[derive(Serialize)]
@@ -794,8 +796,15 @@ async fn list(
     {
         return Err(ApiError::bad_request("invalid media filter"));
     }
-    let mut rows =
-        gesso_db::media::search(&state.pool, page_size + 1, after.as_ref(), text, mime).await?;
+    let mut rows = gesso_db::media::search_filtered(
+        &state.pool,
+        page_size + 1,
+        after.as_ref(),
+        text,
+        mime,
+        q.unused.unwrap_or_default(),
+    )
+    .await?;
     let more = i64::try_from(rows.len()).unwrap_or(i64::MAX) > page_size;
     rows.truncate(usize::try_from(page_size).unwrap_or(50));
     let next = match (more, rows.last()) {

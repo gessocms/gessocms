@@ -161,6 +161,17 @@ pub async fn search(
     query: &str,
     mime: &str,
 ) -> Result<Vec<Media>, DbError> {
+    search_filtered(pool, limit, after, query, mime, false).await
+}
+
+pub async fn search_filtered(
+    pool: &SqlitePool,
+    limit: i64,
+    after: Option<&Cursor>,
+    query: &str,
+    mime: &str,
+    unused: bool,
+) -> Result<Vec<Media>, DbError> {
     #[derive(sqlx::FromRow)]
     struct Row {
         id: String,
@@ -176,7 +187,45 @@ pub async fn search(
     }
     let limit = crate::clamp_limit(limit);
     let (at, id) = after.map_or((i64::MAX, ""), |c| (c.created_at, c.id.as_str()));
-    let rows = if query.is_empty() && mime.is_empty() {
+    let rows = if unused {
+        sqlx::query_as::<_, Row>(
+            r#"
+            WITH documents(body) AS (
+                SELECT tree_json FROM pages
+                UNION ALL SELECT seo_json FROM pages
+                UNION ALL SELECT published_tree_json FROM pages WHERE published_at IS NOT NULL
+                UNION ALL SELECT published_seo_json FROM pages WHERE published_at IS NOT NULL
+                UNION ALL SELECT data_json FROM items
+                UNION ALL SELECT settings_json FROM sites
+                UNION ALL SELECT document FROM site_appearance
+            ),
+            refs(atom) AS MATERIALIZED (
+                SELECT DISTINCT j.atom FROM documents, json_tree(body) j
+                WHERE j.type = 'text' AND (j.atom LIKE '/media/%' OR length(j.atom) = 64)
+            )
+            SELECT id,mime,ext,bytes,width,height,original_name,alt,uploaded_by,created_at
+            FROM media m WHERE (created_at,id)<(?,?) AND (?='' OR mime=?)
+            AND (?='' OR instr(lower(original_name),lower(?))>0 OR instr(lower(alt),lower(?))>0)
+            AND m.id NOT IN refs
+            AND '/media/' || m.id || '.' || m.ext NOT IN refs
+            AND NOT EXISTS (
+                SELECT 1 FROM media_variants v WHERE v.media_id = m.id
+                AND '/media/' || m.id || '-' || v.width || '.' || m.ext IN refs
+            )
+            ORDER BY created_at DESC,id DESC LIMIT ?
+            "#,
+        )
+        .bind(at)
+        .bind(id)
+        .bind(mime)
+        .bind(mime)
+        .bind(query)
+        .bind(query)
+        .bind(query)
+        .bind(limit)
+        .fetch_all(pool)
+        .await?
+    } else if query.is_empty() && mime.is_empty() {
         sqlx::query_as!(Row,
         r#"SELECT id AS "id!", mime, ext, bytes, width, height, original_name, alt, uploaded_by, created_at
            FROM media

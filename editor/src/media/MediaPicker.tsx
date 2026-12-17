@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { listMedia, thumbnail, toPicked, uploadMedia, type MediaItem, type PickedImage } from './api';
+import { listMedia, replaceDraftMedia, thumbnail, toPicked, uploadMedia, type MediaItem, type PickedImage } from './api';
 
 const message = (error: unknown) => (error instanceof Error ? error.message : 'Something went wrong.');
 const formats: Record<string, string> = {
@@ -18,7 +18,7 @@ type Usage = {
   more: boolean;
 };
 
-function PageUsage({ id }: { id: string }) {
+function PageUsage({ id, replace }: { id: string; replace?: () => void }) {
   const [result, setResult] = useState<Usage>();
   const [failed, fail] = useState(false);
   const [attempt, retry] = useState(0);
@@ -69,11 +69,16 @@ function PageUsage({ id }: { id: string }) {
         </ul>
       )}
       {result?.more && <p>Showing the first 50 pages.</p>}
+      {replace && result && (result.more || result.pages.some((page) => page.draft)) && (
+        <button class="asset-action" type="button" onClick={replace}>Replace in drafts</button>
+      )}
     </section>
   );
 }
 
-function AssetDetails({ item, close }: { item: MediaItem; close: () => void }) {
+function AssetDetails({ item, close, replace, revision }: {
+  item: MediaItem; close: () => void; replace?: () => void; revision: number;
+}) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     heading.current?.focus();
@@ -106,7 +111,7 @@ function AssetDetails({ item, close }: { item: MediaItem; close: () => void }) {
       <a href={item.src} download={item.name}>
         Download full-size image
       </a>
-      <PageUsage key={item.id} id={item.id} />
+      <PageUsage key={item.id + '-' + revision} id={item.id} replace={replace} />
     </section>
   );
 }
@@ -127,6 +132,12 @@ export function MediaPicker({
   const [selected, select] = useState<MediaItem>();
   const [query, search] = useState('');
   const [type, filter] = useState('');
+  const [unused, setUnused] = useState(false);
+  const [source, setSource] = useState<MediaItem>();
+  const [replacement, setReplacement] = useState<MediaItem>();
+  const [replacing, setReplacing] = useState(false);
+  const [replaceError, setReplaceError] = useState('');
+  const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(true);
   const [listFailed, setListFailed] = useState(false);
   const [revision, refresh] = useState(0);
@@ -138,7 +149,8 @@ export function MediaPicker({
   const timer = useRef<number | undefined>(undefined);
   const uploaded = useRef<MediaItem | undefined>(undefined);
   const needle = query.trim();
-  const canUpload = globalThis.__gesso?.role !== 'viewer';
+  const role = globalThis.__gesso?.role;
+  const canUpload = role === 'owner' || role === 'editor';
 
   const cancelLoad = () => {
     window.clearTimeout(timer.current);
@@ -161,9 +173,9 @@ export function MediaPicker({
     setLoading(true);
     setListFailed(false);
     try {
-      const page = await listMedia({ before, q: needle, mime: type, signal: controller.signal });
+      const page = await listMedia({ before, q: needle, mime: type, unused, signal: controller.signal });
       if (controller.signal.aborted) return;
-      const recent = !before && !needle && !type ? uploaded.current : undefined;
+      const recent = !before && !needle && !type && !unused ? uploaded.current : undefined;
       setItems((old) => {
         const existing = before ? old : recent ? [recent] : [];
         const ids = new Set(existing.map((item) => item.id));
@@ -191,7 +203,7 @@ export function MediaPicker({
     if (needle) timer.current = window.setTimeout(() => void load(), 180);
     else void load();
     return cancelLoad;
-  }, [needle, type, revision]);
+  }, [needle, type, unused, revision]);
 
   const upload = async (e: Event) => {
     e.preventDefault();
@@ -204,6 +216,7 @@ export function MediaPicker({
       resetList();
       search('');
       filter('');
+      setUnused(false);
       refresh((value) => value + 1);
       setAlt('');
       if (file.current) file.current.value = '';
@@ -214,12 +227,70 @@ export function MediaPicker({
     }
   };
 
+  const startReplacement = (item: MediaItem) => {
+    setSource(item);
+    setNotice('');
+    changeFilters('', '');
+    if (unused) {
+      resetList();
+      setUnused(false);
+    }
+    searchInput.current?.focus();
+  };
+
+  const cancelReplacement = () => {
+    select(source);
+    setSource(undefined);
+    setReplacement(undefined);
+    setReplaceError('');
+  };
+
+  const applyReplacement = async () => {
+    if (!source || !replacement || replacing) return;
+    setReplacing(true);
+    setReplaceError('');
+    const host = globalThis.__gesso;
+    let reloading = false;
+    try {
+      if (!host) throw new Error('The editor is unavailable. Reload and try again.');
+      await host.flushPersist();
+      const saveError = host.saveError();
+      if (saveError) throw new Error(saveError);
+      const result = await replaceDraftMedia(source.id, replacement.id);
+      const active = host.store.getState().page;
+      if (active && result.pageIds.includes(active.id)) {
+        try {
+          const response = await fetch('/api/editor/pages/' + encodeURIComponent(active.id));
+          if (!response.ok) throw new Error();
+          const page: unknown = await response.json();
+          if (!host.isRecord(page) || page.id !== active.id || !host.replacePage(page)) throw new Error();
+        } catch {
+          // Keep a stale canvas from saving over the committed replacement.
+          reloading = true;
+          window.location.reload();
+          return;
+        }
+      }
+      cancelReplacement();
+      refresh((value) => value + 1);
+      setNotice(result.pagesUpdated
+        ? `Updated ${result.referencesUpdated} image references across ${result.pagesUpdated} ${result.pagesUpdated === 1 ? 'draft' : 'drafts'}.`
+        : 'No saved drafts still reference this image.');
+    } catch (err) {
+      setReplaceError(message(err));
+    } finally {
+      if (!reloading) setReplacing(false);
+    }
+  };
+
   return (
     <dialog
       class="media-picker asset-library"
       aria-label={onPick ? 'Choose an image' : 'Media library'}
       ref={dialog}
       onClose={onClose}
+      onKeyDown={(event) => event.stopPropagation()}
+      onCancel={(e) => { if (replacing) e.preventDefault(); }}
     >
       <header class="asset-header">
         <h2>{onPick ? 'Choose an image' : 'Media library'}</h2>
@@ -227,12 +298,13 @@ export function MediaPicker({
           type="button"
           class="icon-btn"
           aria-label="Close media library"
+          disabled={replacing}
           onClick={() => dialog.current?.close()}
         >
           ×
         </button>
       </header>
-      {canUpload && (
+      {canUpload && !source && (
         <form class="media-upload" onSubmit={upload}>
           <input
             ref={file}
@@ -260,7 +332,22 @@ export function MediaPicker({
           )}
         </form>
       )}
-      <div class="asset-toolbar">
+      {notice && <p class="asset-notice" role="status">{notice}</p>}
+      {source && (
+        <section class="asset-replace" aria-label="Replace image in drafts">
+          <h3>Replace {source.name} in drafts</h3>
+          <p>{replacement ? <>Use <strong>{replacement.name}</strong> in all saved drafts. This cancels any scheduled publishes for affected drafts. Published pages keep their current images.</>
+            : 'Choose another image from the library.'}</p>
+          {replaceError && <p role="alert">{replaceError}</p>}
+          <div class="asset-actions">
+            <button class="asset-action" type="button" disabled={replacing} onClick={cancelReplacement}>Cancel replacement</button>
+            {replacement && <button class="asset-action asset-confirm" type="button" disabled={replacing} onClick={() => void applyReplacement()}>
+              {replacing ? 'Replacing…' : 'Confirm replacement'}
+            </button>}
+          </div>
+        </section>
+      )}
+      <fieldset class="asset-toolbar" disabled={replacing}>
         <input
           ref={searchInput}
           type="search"
@@ -282,7 +369,13 @@ export function MediaPicker({
             </option>
           ))}
         </select>
-        {(query || type) && (
+        {!onPick && !source && (
+          <button class="asset-action" type="button" aria-pressed={unused} onClick={() => {
+            resetList();
+            setUnused(!unused);
+          }}>Unused only</button>
+        )}
+        {(query || type || unused) && (
           <button
             type="button"
             class="asset-clear"
@@ -290,24 +383,32 @@ export function MediaPicker({
             onClick={() => {
               searchInput.current?.focus();
               changeFilters('', '');
+              if (unused) resetList();
+              setUnused(false);
             }}
           >
             Clear
           </button>
         )}
-      </div>
-      <div class={selected ? 'asset-body has-details' : 'asset-body'}>
+      </fieldset>
+      <div class={selected && !source ? 'asset-body has-details' : 'asset-body'}>
         <div>
           <ul class="media-grid" aria-label="Uploaded images">
-            {items.map((item) => (
+            {items.filter((item) => item.id !== source?.id).map((item) => (
               <li key={item.id}>
                 <button
                   type="button"
                   title={item.name}
                   aria-label={item.name}
-                  aria-pressed={onPick ? undefined : selected?.id === item.id}
+                  disabled={replacing}
+                  aria-pressed={onPick ? undefined : (source ? replacement : selected)?.id === item.id}
                   onClick={(e) => {
                     if (onPick) return onPick(toPicked(item));
+                    if (source) {
+                      setReplacement(item);
+                      setReplaceError('');
+                      return;
+                    }
                     selectedButton.current = e.currentTarget;
                     select(item);
                   }}
@@ -332,10 +433,10 @@ export function MediaPicker({
               Loading images…
             </p>
           ) : (
-            !items.length &&
+            !items.some((item) => item.id !== source?.id) &&
             !listFailed && (
               <p class="asset-empty">
-                {needle || type
+                {source ? 'No other images found.' : needle || type || unused
                   ? 'No images match these filters.'
                   : canUpload
                     ? 'Upload an image to start your library.'
@@ -352,14 +453,16 @@ export function MediaPicker({
             </p>
           )}
           {next && !listFailed && (
-            <button class="asset-more" type="button" disabled={loading} onClick={() => void load(next)}>
+            <button class="asset-more" type="button" disabled={loading || replacing} onClick={() => void load(next)}>
               Load more
             </button>
           )}
         </div>
-        {selected && (
+        {selected && !source && (
           <AssetDetails
             item={selected}
+            revision={revision}
+            replace={canUpload ? () => startReplacement(selected) : undefined}
             close={() => {
               select(undefined);
               selectedButton.current?.focus();

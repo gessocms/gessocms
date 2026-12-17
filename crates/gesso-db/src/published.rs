@@ -12,7 +12,7 @@
 use crate::{map_db_err, now_ms, parse_object, DbError};
 use gesso_core::content::{validate_field_key, validate_slug, FieldType};
 use serde_json::{Map, Value};
-use sqlx::{QueryBuilder, Row, Sqlite, SqlitePool};
+use sqlx::{QueryBuilder, Row, Sqlite, SqliteConnection, SqlitePool};
 use std::str::FromStr;
 
 /// Hard cap on one page of public results.
@@ -104,6 +104,16 @@ fn to_published(row: PublishedRow) -> Result<PublishedPage, DbError> {
 /// published page of the same site already uses the slug.
 pub async fn publish_page(pool: &SqlitePool, page_id: &str) -> Result<PublishedPage, DbError> {
     let mut tx = crate::begin_immediate(pool).await?;
+    let page = publish_page_in(&mut tx, page_id).await?;
+    crate::schedules::cancel_in(&mut tx, page_id).await?;
+    tx.commit().await?;
+    Ok(page)
+}
+
+pub(crate) async fn publish_page_in(
+    conn: &mut SqliteConnection,
+    page_id: &str,
+) -> Result<PublishedPage, DbError> {
     // Reserve both published paths and redirect sources in the same transaction
     // as the snapshot, including pages created after an alias was saved.
     let collision:bool=sqlx::query_scalar(
@@ -120,7 +130,7 @@ pub async fn publish_page(pool: &SqlitePool, page_id: &str) -> Result<PublishedP
           OR EXISTS(SELECT published_slug FROM others WHERE published_slug IN (SELECT path FROM paths))
           OR EXISTS(SELECT 1 FROM others,json_each(others.published_seo_json,'$.gesso_redirects')
                     WHERE value IN (SELECT path FROM paths))")
-        .bind(page_id).fetch_one(&mut *tx).await?;
+        .bind(page_id).fetch_one(&mut *conn).await?;
     if collision {
         return Err(DbError::Conflict);
     }
@@ -140,15 +150,14 @@ pub async fn publish_page(pool: &SqlitePool, page_id: &str) -> Result<PublishedP
         now,
         page_id
     )
-    .fetch_optional(&mut *tx)
+    .fetch_optional(&mut *conn)
     .await?;
-    let page = to_published(row.ok_or(DbError::NotFound)?)?;
-    tx.commit().await?;
-    Ok(page)
+    to_published(row.ok_or(DbError::NotFound)?)
 }
 
 /// Remove the published snapshot. The draft is untouched.
 pub async fn unpublish_page(pool: &SqlitePool, page_id: &str) -> Result<(), DbError> {
+    let mut tx = crate::begin_immediate(pool).await?;
     let res = sqlx::query!(
         r#"
         UPDATE pages
@@ -158,13 +167,14 @@ pub async fn unpublish_page(pool: &SqlitePool, page_id: &str) -> Result<(), DbEr
         "#,
         page_id
     )
-    .execute(pool)
+    .execute(&mut *tx)
     .await?;
     if res.rows_affected() == 0 {
-        Err(DbError::NotFound)
-    } else {
-        Ok(())
+        return Err(DbError::NotFound);
     }
+    crate::schedules::cancel_in(&mut tx, page_id).await?;
+    tx.commit().await?;
+    Ok(())
 }
 
 /// When this page was published, or `None` if it is missing or still a draft.

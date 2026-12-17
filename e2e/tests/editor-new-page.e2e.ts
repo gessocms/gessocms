@@ -24,6 +24,16 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
 
   await screen.getByRole('button', 'Publish').tap();
   await expect(screen.getByRole('dialog', 'Pre-publish checklist')).toBeVisible();
+  await browser.locator('.publish-time summary').click();
+  await browser.locator('.publish-time input').fill('2099-06-15T14:30');
+  await browser.locator('.publish-time button:text-is("Schedule")').click();
+  await browser.locator('.publish-time p:has-text("Scheduled for")').waitFor();
+  await screen.getByRole('button', 'Cancel').tap();
+  await screen.getByRole('button', 'Publish').tap();
+  await browser.locator('.publish-time p:has-text("Scheduled for")').waitFor();
+  await browser.locator('.publish-time summary').click();
+  await screen.getByRole('button', 'Cancel schedule').tap();
+  await browser.locator('.publish-time summary:text-is("Schedule publishing")').waitFor();
   await screen.getByRole('button', 'Edit SEO').tap();
   await screen.getByLabel('Meta description').fill('Our design studio and its work.');
   await screen.getByRole('button', 'Save SEO draft').tap();
