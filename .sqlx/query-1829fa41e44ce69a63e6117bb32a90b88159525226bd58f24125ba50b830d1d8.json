@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        INSERT INTO site_extensions (site_id, extension_id, enabled, config_json, updated_at)\n        VALUES (?, ?, 1, ?, ?)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "1829fa41e44ce69a63e6117bb32a90b88159525226bd58f24125ba50b830d1d8"
+}

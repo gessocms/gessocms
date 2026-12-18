@@ -164,6 +164,7 @@ pub fn editor_api_router(state: &AppState) -> Router<AppState> {
         .merge(crate::import::router(state))
         .merge(crate::versions::router())
         .merge(crate::ai::router())
+        .merge(crate::extensions::router())
 }
 
 async fn healthz() -> &'static str {

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        DELETE FROM site_extensions\n        WHERE site_id = ? AND extension_id = ?\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "5fd86ed8266c1d4e7db571ac9b8de4c6974332b610bc6def79c4df26d09d8102"
+}

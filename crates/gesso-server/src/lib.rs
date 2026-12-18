@@ -14,6 +14,7 @@ pub mod config;
 pub mod content;
 mod dashboard;
 pub mod editor_assets;
+pub mod extensions;
 mod forms;
 pub mod graphql;
 pub mod http;

@@ -1,7 +1,8 @@
 //! Write rendered pages, sitemap and robots.txt into a folder.
 
 use crate::error::RenderError;
-use crate::html::{render_not_found, render_page, RenderOptions};
+use crate::ext::ExtensionRuntime;
+use crate::html::{render_not_found, render_page_with, RenderOptions};
 use crate::model::RenderSite;
 use crate::paths::{normalize_slug, rel_file, safe_join, validate_base_url, validate_slug};
 use crate::sitemap::render_sitemap;
@@ -26,6 +27,16 @@ pub fn write_site(
     out_dir: impl AsRef<Path>,
     opts: &RenderOptions,
 ) -> Result<WriteReport, RenderError> {
+    write_site_with(site, out_dir, opts, &ExtensionRuntime::empty())
+}
+
+/// Same as [`write_site`], applying enabled first-party extensions.
+pub fn write_site_with(
+    site: &RenderSite,
+    out_dir: impl AsRef<Path>,
+    opts: &RenderOptions,
+    ext: &ExtensionRuntime,
+) -> Result<WriteReport, RenderError> {
     validate_base_url(&site.base_url)?;
 
     let mut slugs = BTreeSet::new();
@@ -39,7 +50,10 @@ pub fn write_site(
 
     let mut rendered_pages = Vec::with_capacity(site.pages.len());
     for page in &site.pages {
-        rendered_pages.push((rel_file(&page.slug), render_page(site, page, opts)?));
+        rendered_pages.push((
+            rel_file(&page.slug),
+            render_page_with(site, page, opts, ext)?,
+        ));
     }
 
     let out_dir = out_dir.as_ref();
@@ -74,6 +88,12 @@ pub fn write_site(
     );
     write_atomic(&root.join("robots.txt"), robots.as_bytes())?;
     files.push("robots.txt".into());
+
+    for (rel, body) in crate::ext::extra_files(site, ext) {
+        let dest = safe_join(&root, &rel)?;
+        write_atomic(&dest, body.as_bytes())?;
+        files.push(rel);
+    }
 
     files.sort();
     Ok(WriteReport { files })

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        UPDATE site_extensions\n        SET enabled = ?, updated_at = ?\n        WHERE site_id = ? AND extension_id = ?\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "c4ed60a890a1e20151bdbe5893d3e2c7abb914e8bcc0016418a54965f8fa17a0"
+}
