@@ -77,6 +77,8 @@ describe('FRAME_SRCDOC', () => {
     expect(FRAME_SRCDOC).toContain('function cssOk');
     expect(FRAME_SRCDOC).toContain('mailto:');
     expect(FRAME_SRCDOC).toContain('execCommand');
+    expect(FRAME_SRCDOC).toContain('gesso:link');
+    expect(FRAME_SRCDOC).not.toContain('prompt(');
     expect(FRAME_SRCDOC).toContain('<style>' + FRAME_STYLE + '</style>');
     expect(FRAME_SRCDOC).toContain('<script>' + FRAME_SCRIPT + '</script>');
   });

@@ -25,6 +25,7 @@ export function bootCanvas(
   let preview = false;
   let editable = false;
   let editing: { el: HTMLElement; id: string; start: string; rich: boolean } | null = null;
+  let linkR: Range | 1 | null = null;
 
   type CanvasNode = {
     id: string;
@@ -195,10 +196,13 @@ export function bootCanvas(
     return null;
   }
 
+  function hit(target: EventTarget | null): HTMLElement | null {
+    const el = target instanceof Element ? target.closest('[data-node-id]') : null;
+    return el instanceof HTMLElement ? el : null;
+  }
+
   function nodeAt(target: EventTarget | null): string | null {
-    const el = target instanceof Element ? target : null;
-    const hit = el && el.closest('[data-node-id]');
-    return hit ? hit.getAttribute('data-node-id') : null;
+    return hit(target)?.getAttribute('data-node-id') ?? null;
   }
 
   function place(box: HTMLElement, el: Element | null): void {
@@ -238,15 +242,22 @@ export function bootCanvas(
     el.replaceChildren(t.content);
   }
 
-  function applyLink(): void {
+  function applyLink(v?: unknown): void {
     if (!editing?.rich) return;
-    const node = getSelection()?.anchorNode;
-    const a = node instanceof Element ? node.closest('a') : node?.parentElement?.closest('a');
-    const cur = a instanceof HTMLAnchorElement ? a.getAttribute('href') || '' : '';
-    const v = prompt('Link', cur);
-    if (v == null) return;
-    const href = safeHref(v);
+    if (v === undefined) {
+      const s = getSelection();
+      const n = s?.anchorNode;
+      linkR = (s && s.rangeCount && s.getRangeAt(0).cloneRange()) || 1;
+      parent.postMessage({ type: 'gesso:link', href: (n instanceof Element ? n : n?.parentElement)?.closest('a')?.getAttribute('href') || '' }, '*');
+      return;
+    }
+    const r = linkR;
+    linkR = null;
     editing.el.focus();
+    const s = getSelection();
+    if (r && r !== 1 && s) s.removeAllRanges(), s.addRange(r);
+    if (typeof v !== 'string') return;
+    const href = safeHref(v);
     if (!v.trim()) document.execCommand('unlink');
     else if (href) document.execCommand('createLink', false, href);
   }
@@ -273,8 +284,10 @@ export function bootCanvas(
     paint();
   }
 
-  function startEdit(el: HTMLElement, id: string): void {
+  function startEdit(target: EventTarget | null, id: string): void {
     if (!editable || editing) return;
+    const el = hit(target);
+    if (!el) return;
     const tag = el.tagName;
     if (tag === 'IMG' || tag === 'SECTION' || tag === 'DIV') return;
     const rich = tag === 'P' || /^H[1-6]$/.test(tag);
@@ -322,7 +335,7 @@ export function bootCanvas(
         page.querySelector('[data-node-id="' + CSS.escape(selId) + '"]')?.scrollIntoView({ block: 'nearest' });
       }
       paint();
-    }
+    } else if (type === 'gesso:link') applyLink((d as { href?: unknown }).href);
   });
 
   page.addEventListener('mousemove', (e) => {
@@ -351,11 +364,8 @@ export function bootCanvas(
       if (direct && editable && e.target instanceof HTMLElement) {
         startEdit(e.target, id);
         const range = document.caretRangeFromPoint?.(e.clientX, e.clientY);
-        if (range && e.target.contains(range.startContainer)) {
-          const selection = getSelection();
-          selection?.removeAllRanges();
-          selection?.addRange(range);
-        }
+        const s = getSelection();
+        if (range && s && e.target.contains(range.startContainer)) s.removeAllRanges(), s.addRange(range);
       }
     },
     true,
@@ -366,14 +376,12 @@ export function bootCanvas(
       if (!editable) return;
       e.preventDefault();
       e.stopPropagation();
-      const el = e.target instanceof Element ? e.target.closest('[data-node-id]') : null;
-      if (!(el instanceof HTMLElement)) return;
-      const id = el.getAttribute('data-node-id');
+      const id = nodeAt(e.target);
       if (!id) return;
       selId = id;
       paint();
       parent.postMessage({ type: 'gesso:select', id }, '*');
-      startEdit(el, id);
+      startEdit(e.target, id);
     },
     true,
   );
@@ -418,6 +426,7 @@ export function bootCanvas(
   page.addEventListener(
     'focusout',
     (e) => {
+      if (linkR) return;
       if (editing && e.target === editing.el) stopEdit(true);
     },
     true,

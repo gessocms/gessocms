@@ -172,7 +172,10 @@ export function LayersPanel() {
               data-layer-id={node.id}
               data-kind={node.kind}
               style={{ paddingLeft: 8 + (level - 1) * 12 + 'px' }}
-              onPointerDown={(e) => dragRef.current?.down(e)}
+              onPointerDown={(e) => {
+                if (!(e.target as HTMLElement).closest('[data-twist]')) store.select(node.id);
+                dragRef.current?.down(e);
+              }}
               onPointerMove={(e) => dragRef.current?.move(e)}
               onPointerUp={() => dragRef.current?.up()}
               onPointerCancel={() => dragRef.current?.cancel()}
