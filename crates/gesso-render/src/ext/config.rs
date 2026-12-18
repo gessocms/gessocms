@@ -39,12 +39,11 @@ pub fn merge_config(schema: &Value, default: &Value, input: &Value) -> Result<Va
         let Some(prop) = props.get(key) else {
             return Err(ConfigError::field(key.clone(), "unknown field"));
         };
-        check_prop(key, prop, value)?;
-        out.insert(key.clone(), value.clone());
+        out.insert(key.clone(), check_prop(key, prop, value)?);
     }
     for (key, prop) in props {
-        if let Some(value) = out.get(key) {
-            check_prop(key, prop, value)?;
+        if let Some(value) = out.get(key).cloned() {
+            out.insert(key.clone(), check_prop(key, prop, &value)?);
         }
     }
     Ok(Value::Object(out))
@@ -58,26 +57,29 @@ fn properties(schema: &Value) -> Result<&Map<String, Value>, ConfigError> {
         .ok_or_else(|| ConfigError::field("config", "invalid schema"))
 }
 
-fn check_prop(key: &str, spec: &Value, value: &Value) -> Result<(), ConfigError> {
+fn check_prop(key: &str, spec: &Value, value: &Value) -> Result<Value, ConfigError> {
     let spec = spec
         .as_object()
         .ok_or_else(|| ConfigError::field(key, "invalid schema"))?;
     let kind = spec.get("type").and_then(Value::as_str).unwrap_or("string");
     match kind {
-        "integer" => check_int(key, spec, value),
+        "integer" => Ok(Value::from(check_int(key, spec, value)?)),
         "boolean" => {
             if value.is_boolean() {
-                Ok(())
+                Ok(value.clone())
             } else {
                 Err(ConfigError::field(key, "must be a boolean"))
             }
         }
-        "string" => check_string(key, spec, value),
+        "string" => {
+            check_string(key, spec, value)?;
+            Ok(value.clone())
+        }
         _ => Err(ConfigError::field(key, "invalid schema")),
     }
 }
 
-fn check_int(key: &str, spec: &Map<String, Value>, value: &Value) -> Result<(), ConfigError> {
+fn check_int(key: &str, spec: &Map<String, Value>, value: &Value) -> Result<i64, ConfigError> {
     let n = match value {
         Value::Number(n) if n.is_i64() => n.as_i64().unwrap(),
         Value::Number(n) => {
@@ -100,7 +102,7 @@ fn check_int(key: &str, spec: &Map<String, Value>, value: &Value) -> Result<(), 
             return Err(ConfigError::field(key, "too large"));
         }
     }
-    Ok(())
+    Ok(n)
 }
 
 fn check_string(key: &str, spec: &Map<String, Value>, value: &Value) -> Result<(), ConfigError> {
@@ -127,15 +129,16 @@ fn check_string(key: &str, spec: &Map<String, Value>, value: &Value) -> Result<(
     }
 }
 
+fn unsafe_url_char(c: char) -> bool {
+    c.is_control() || matches!(c, ' ' | '\t' | '<' | '>' | '"' | '\'' | '\\')
+}
+
 fn check_https(key: &str, s: &str) -> Result<(), ConfigError> {
     if s.is_empty() {
         return Ok(());
     }
-    let ok = s.starts_with("https://")
-        && !s
-            .chars()
-            .any(|c| c.is_control() || matches!(c, ' ' | '<' | '>' | '"' | '\''))
-        && s.len() > "https://".len();
+    let ok =
+        s.starts_with("https://") && !s.chars().any(unsafe_url_char) && s.len() > "https://".len();
     if ok {
         Ok(())
     } else {
@@ -148,6 +151,9 @@ fn check_href(key: &str, s: &str) -> Result<(), ConfigError> {
         return Err(ConfigError::field(key, "required"));
     }
     if s.starts_with('/') && !s.starts_with("//") {
+        if s.chars().any(unsafe_url_char) {
+            return Err(ConfigError::field(key, "invalid value"));
+        }
         return Ok(());
     }
     check_https(key, s)
@@ -206,7 +212,27 @@ mod tests {
         assert!(
             merge_config(&schema(), &default, &json!({"href": "javascript:alert(1)"})).is_err()
         );
+        assert!(merge_config(&schema(), &default, &json!({"href": "/\\evil.com"})).is_err());
+        assert!(merge_config(&schema(), &default, &json!({"href": "//evil.com"})).is_err());
+        assert!(merge_config(&schema(), &default, &json!({"href": "/a b"})).is_err());
+        assert!(merge_config(&schema(), &default, &json!({"href": "/a<b>"})).is_err());
+        assert!(merge_config(
+            &schema(),
+            &default,
+            &json!({"action": "https://x.com/a\\b"})
+        )
+        .is_err());
         assert!(merge_config(&schema(), &default, &json!({"method": "post"})).is_ok());
         assert!(merge_config(&schema(), &default, &json!({"method": "put"})).is_err());
+    }
+
+    #[test]
+    fn whole_number_floats_are_stored_as_integers() {
+        let default = json!({"wordsPerMinute": 228});
+        let input: Value = serde_json::from_str(r#"{"wordsPerMinute": 180.0}"#).unwrap();
+        let got = merge_config(&schema(), &default, &input).unwrap();
+        assert_eq!(got["wordsPerMinute"].as_i64(), Some(180));
+        let rt = crate::ext::ExtensionRuntime::load([("reading-time", &got)]);
+        assert_eq!(rt.int("reading-time", "wordsPerMinute", 0), 180);
     }
 }

@@ -76,7 +76,11 @@ pub fn render_page_with(
     intern_tree(&page.tree, &mut intern, 0)?;
     let css = intern.emit(opts.include_reset);
     let headings = ext::collect_headings(&page.tree, ext);
-    let words = ext::count_words(&page.tree);
+    let words = if ext.is_enabled("reading-time") {
+        ext::count_words(&page.tree)
+    } else {
+        0
+    };
     let mut html = String::with_capacity(estimate(page, &css));
     write_document(
         &mut html, site, page, opts, &intern, &css, ext, &headings, words,
@@ -340,10 +344,12 @@ fn write_node(
     out.push('<');
     out.push_str(tag);
     write_class(out, intern, node);
-    if let Some(id) = ext::heading_id(headings, &node.id) {
-        out.push_str(" id=\"");
-        escape_attr_into(id, out);
-        out.push('"');
+    if node.kind == RenderNodeKind::Heading {
+        if let Some(id) = ext::heading_id(headings, &node.id) {
+            out.push_str(" id=\"");
+            escape_attr_into(id, out);
+            out.push('"');
+        }
     }
     if let Some(href) = href.as_deref() {
         out.push_str(" href=\"");

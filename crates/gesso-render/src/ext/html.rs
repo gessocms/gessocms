@@ -255,22 +255,22 @@ pub(crate) fn external_rel<'a>(
     Some(("noopener noreferrer", new_tab))
 }
 
+fn strip_http_scheme(url: &str) -> Option<&str> {
+    for scheme in ["https://", "http://"] {
+        if url.len() >= scheme.len() && url[..scheme.len()].eq_ignore_ascii_case(scheme) {
+            return Some(&url[scheme.len()..]);
+        }
+    }
+    url.strip_prefix("//")
+}
+
 fn is_offsite(base_url: &str, href: &str) -> bool {
     let href = href.trim();
-    let rest = if let Some(r) = href.strip_prefix("https://") {
-        r
-    } else if let Some(r) = href.strip_prefix("http://") {
-        r
-    } else if let Some(r) = href.strip_prefix("//") {
-        r
-    } else {
+    let Some(rest) = strip_http_scheme(href) else {
         return false;
     };
     let host = rest.split(['/', '?', '#']).next().unwrap_or("");
-    let base = base_url
-        .strip_prefix("https://")
-        .or_else(|| base_url.strip_prefix("http://"))
-        .unwrap_or(base_url);
+    let base = strip_http_scheme(base_url).unwrap_or(base_url);
     let base_host = base.split(['/', '?', '#']).next().unwrap_or("");
     !host.is_empty() && !host.eq_ignore_ascii_case(base_host)
 }
@@ -301,6 +301,9 @@ mod tests {
         assert!(!is_offsite("https://example.com", "https://example.com/x"));
         assert!(!is_offsite("https://example.com", "/about/"));
         assert!(!is_offsite("https://example.com", "mailto:a@b.c"));
+        assert!(is_offsite("https://example.com", "HTTPS://evil.test/x"));
+        assert!(!is_offsite("https://example.com", "HTTPS://example.com/x"));
+        assert!(is_offsite("HTTPS://example.com", "HTTP://evil.test/x"));
     }
 
     #[test]
