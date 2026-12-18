@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Extensions } from './Extensions';
+import { APPEARANCE_PLUGINS, Extensions } from './Extensions';
 import { markUninstalled, replaceItem, type ExtensionsApi } from './extensionsApi';
 import { CATEGORIES, TABS, type Catalog } from './marketplace';
 
@@ -40,6 +40,13 @@ function mockApi(over: Partial<Catalog> = {}): ExtensionsApi {
 describe('Extensions page', () => {
   it('exports a marketplace component', () => {
     expect(typeof Extensions).toBe('function');
+  });
+
+  it('keeps appearance plugin enable labels the workspace e2e expects', () => {
+    expect(APPEARANCE_PLUGINS.map(([, title]) => `Enable ${title}`)).toEqual([
+      'Enable Reading time',
+      'Enable Back to home',
+    ]);
   });
 
   it('marketplace tabs and categories match the UI', () => {

@@ -3,6 +3,7 @@ import { Button } from '../ui/controls';
 import {
   createHttpExtensions,
   markUninstalled,
+  mutateHeaders,
   replaceItem,
   type ExtensionsApi,
   type FieldError,
@@ -191,6 +192,71 @@ function ConfigPanel({
   );
 }
 
+export const APPEARANCE_PLUGINS = [
+  ['reading-time', 'Reading time', 'Show estimated reading time above each page using 200 words per minute.'],
+  [
+    'home-link',
+    'Back to home',
+    'Add a home link below each inner page. Your site needs a published homepage.',
+  ],
+] as const;
+
+function AppearancePlugins({ base, writer }: { base: string; writer: boolean }) {
+  const url = base + '/appearance';
+  const [doc, setDoc] = useState<{ revision: number; plugins: string[] }>();
+  const [busy, wait] = useState(false);
+  const [error, fail] = useState('');
+  useEffect(() => {
+    fetch(url)
+      .then((r) => {
+        if (!r.ok) throw Error();
+        return r.json();
+      })
+      .then(setDoc)
+      .catch(() => fail('Couldn’t load plugins.'));
+  }, [url]);
+  async function toggle(id: string) {
+    if (!doc || busy) return;
+    wait(true);
+    try {
+      const active = doc.plugins;
+      const plugins = active.includes(id) ? active.filter((p) => p !== id) : [...active, id];
+      const res = await fetch(url, {
+        method: 'PUT',
+        headers: mutateHeaders(),
+        body: JSON.stringify({ ...doc, plugins }),
+      });
+      if (!res.ok) throw Error();
+      setDoc(await res.json());
+      fail('');
+    } catch {
+      fail('Couldn’t save. Reload to check for newer settings.');
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <>
+      <h2>Export plugins</h2>
+      <p>Bundled with Gesso. Changes apply to every page on your next static export.</p>
+      {error && <p role="alert">{error}</p>}
+      {doc &&
+        APPEARANCE_PLUGINS.map(([id, title, description]) => {
+          const active = doc.plugins.includes(id);
+          return (
+            <article key={id}>
+              <h3>{title}</h3>
+              <p>{description}</p>
+              <Button disabled={!writer || busy} aria-pressed={active} onClick={() => toggle(id)}>
+                {active ? 'Disable' : 'Enable'} {title}
+              </Button>
+            </article>
+          );
+        })}
+    </>
+  );
+}
+
 export function Extensions({
   tab,
   siteId,
@@ -261,6 +327,9 @@ export function Extensions({
 
   return (
     <section class="extension-view">
+      {tab === 'Plugins' && (
+        <AppearancePlugins base={'/api/editor/sites/' + encodeURIComponent(siteId)} writer={writer} />
+      )}
       <h1>Extensions</h1>
       <p>First-party add-ons for published HTML. CSP-safe, no inline scripts.</p>
       <div class="analysis-tabs" role="tablist" aria-label="Marketplace">

@@ -36,6 +36,10 @@ function csrf(): string {
   return /(?:^|;\s*)gesso_csrf=([^;]*)/.exec(document.cookie)?.[1] ?? '';
 }
 
+export function mutateHeaders(): HeadersInit {
+  return { 'content-type': 'application/json', 'x-csrf-token': csrf() };
+}
+
 async function send(path: string, init?: RequestInit): Promise<unknown> {
   const res = await fetch('/api/editor' + path, {
     ...init,
