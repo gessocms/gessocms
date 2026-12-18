@@ -257,7 +257,10 @@ pub(crate) fn external_rel<'a>(
 
 fn strip_http_scheme(url: &str) -> Option<&str> {
     for scheme in ["https://", "http://"] {
-        if url.len() >= scheme.len() && url[..scheme.len()].eq_ignore_ascii_case(scheme) {
+        if url
+            .get(..scheme.len())
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case(scheme))
+        {
             return Some(&url[scheme.len()..]);
         }
     }
@@ -304,6 +307,28 @@ mod tests {
         assert!(is_offsite("https://example.com", "HTTPS://evil.test/x"));
         assert!(!is_offsite("https://example.com", "HTTPS://example.com/x"));
         assert!(is_offsite("HTTPS://example.com", "HTTP://evil.test/x"));
+    }
+
+    #[test]
+    fn non_ascii_relative_link_is_not_offsite_with_noopener() {
+        let href = "日本語テスト";
+        let site = RenderSite::single(RenderPage::new(
+            "p",
+            "",
+            "t",
+            RenderNode::new("root", RenderNodeKind::Section).with_child(
+                RenderNode::new("a", RenderNodeKind::Link)
+                    .with_text("日本語")
+                    .with_href(href),
+            ),
+        ));
+        let rt = ExtensionRuntime::load([("external-links-noopener", &json!({ "newTab": true }))]);
+        assert!(external_rel(&rt, &site, href).is_none());
+        let html = crate::render_page_with(&site, &site.pages[0], &RenderOptions::default(), &rt)
+            .unwrap()
+            .html;
+        assert!(html.contains("href=\"日本語テスト\""));
+        assert!(!html.contains("noopener"));
     }
 
     #[test]
