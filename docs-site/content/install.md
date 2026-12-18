@@ -31,6 +31,7 @@ Useful flags (also env vars):
 | `--origin` | `GESSO_ORIGIN` | `http://localhost:4848` |
 | `--rp-id` | `GESSO_RP_ID` | `localhost` |
 | `--secret` | `GESSO_SECRET` | unset. Required for the AI tab. At least 16 characters. Never logged. |
+| `--setup-token` | `GESSO_SETUP_TOKEN` | unset. Required to create the first owner when set. At least 16 characters. Never logged. Generated automatically when the process binds a non-loopback address. |
 
 `--origin` is the URL you type in the browser. It must be `https://…` except on localhost. Passkeys are bound to `--rp-id`.
 
@@ -69,7 +70,7 @@ Then open `http://localhost:4848` (see the passkey note above). `/healthz` retur
 
 Notes:
 
-- The binary inside the image binds `0.0.0.0:4848` so the published port works. Pin the host mapping to `127.0.0.1` as above until you put a reverse proxy in front.
+- The binary inside the image binds `0.0.0.0:4848` so the published port works. Pin the host mapping to `127.0.0.1` as above until you put a reverse proxy in front. Because that bind is not loopback, first-run setup requires a setup token: set `GESSO_SETUP_TOKEN` (at least 16 characters) or copy the one-time token the process prints to stderr.
 - `GESSO_DATA_DIR` is `/data`. The volume keeps `gesso.db`, `uploads/`, and `media/` across restarts.
 - `TMPDIR` and `SQLITE_TMPDIR` point at `/data`, so SQLite temp files still work with `--read-only`.
 - Distroless has no `sh`, `curl`, or `wget`. Use `--healthcheck` or probe `/healthz` from the host.

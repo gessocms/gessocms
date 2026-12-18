@@ -45,7 +45,7 @@ pub(crate) async fn test_session(pool: &sqlx::SqlitePool, name: &str, role: &str
     format!("{}={token}", session::COOKIE)
 }
 
-use crate::config::Config;
+use crate::config::{Config, Secret};
 use lockout::{Lockout, Policy};
 use std::net::IpAddr;
 
@@ -59,6 +59,9 @@ pub struct Auth {
     /// Global ceiling on pending challenges; the oldest are evicted past it.
     pub(crate) max_pending_challenges: i64,
     pub(crate) ip_lock: Lockout<IpAddr>,
+    /// SHA-256 of the first-run setup token. `None` on loopback when
+    /// `GESSO_SETUP_TOKEN` is unset, so local `cargo run` stays unblocked.
+    pub(crate) setup_token_hash: Option<[u8; 32]>,
 }
 
 impl Auth {
@@ -69,6 +72,23 @@ impl Auth {
             account_lock: Lockout::new(Policy::ACCOUNT),
             max_pending_challenges: handlers::MAX_PENDING_CHALLENGES,
             ip_lock: Lockout::new(Policy::IP),
+            setup_token_hash: setup_token_hash(config),
         }
     }
+}
+
+fn setup_token_hash(config: &Config) -> Option<[u8; 32]> {
+    if let Some(raw) = config.setup_token.as_ref().and_then(Secret::expose) {
+        return Some(session::hash_token(raw));
+    }
+    if config.addr.ip().is_loopback() {
+        return None;
+    }
+    let token = session::new_token().expect("setup token");
+    tracing::warn!(
+        addr = %config.addr,
+        "non-loopback bind without GESSO_SETUP_TOKEN; a one-time setup token was written to stderr"
+    );
+    eprintln!("Gesso first-run setup token (required until an owner exists): {token}");
+    Some(session::hash_token(&token))
 }

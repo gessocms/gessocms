@@ -3,7 +3,7 @@ use crate::auth::AuthUser;
 use crate::http::wire::{Res, Wire, WireBody};
 use crate::http::{ApiError, AppState};
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
-use axum::http::{header, StatusCode};
+use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
 use axum::{Extension, Form, Json, Router};
@@ -16,6 +16,7 @@ use std::collections::BTreeMap;
 const BODY_LIMIT: usize = 160 * 1024;
 const MAX_FIELDS: usize = 12;
 const MAX_FORMS: i64 = 100;
+const MAX_SUBMISSIONS: i64 = 10_000;
 const SUBMISSION_BATCH: usize = 25;
 
 pub fn router() -> Router<AppState> {
@@ -367,8 +368,12 @@ fn validate_answers(
 async fn submit(
     State(state): State<AppState>,
     Path(id): Path<String>,
+    headers: HeaderMap,
     Form(values): Form<BTreeMap<String, String>>,
 ) -> Res<Response> {
+    if !headers.contains_key(header::ORIGIN) {
+        return Err(ApiError::forbidden("origin required").into());
+    }
     let (title, fields) = active_form(&state, &id).await?;
     let answers = match validate_answers(&fields, &values) {
         Ok(answers) => answers,
@@ -376,15 +381,27 @@ async fn submit(
     };
     let result = sqlx::query(
         "INSERT INTO form_submissions (form_id, answers, created_at)
-         SELECT id, ?, ? FROM forms WHERE id = ? AND active = 1",
+         SELECT id, ?, ? FROM forms WHERE id = ? AND active = 1
+         AND (SELECT count(*) FROM form_submissions WHERE form_id = ?) < ?",
     )
     .bind(json!(answers).to_string())
     .bind(gesso_db::now_ms())
-    .bind(id)
+    .bind(&id)
+    .bind(&id)
+    .bind(MAX_SUBMISSIONS)
     .execute(&state.pool)
     .await
     .map_err(gesso_db::DbError::from)?;
     if result.rows_affected() == 0 {
+        let active: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM forms WHERE id = ? AND active = 1)")
+                .bind(&id)
+                .fetch_one(&state.pool)
+                .await
+                .map_err(gesso_db::DbError::from)?;
+        if active {
+            return Err(ApiError::too_many("This form is not accepting more responses.").into());
+        }
         return Err(ApiError::not_found().into());
     }
     Ok(public_page(
@@ -439,6 +456,8 @@ mod tests {
         let post = |body| {
             Request::post(&path)
                 .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .header(header::ORIGIN, "http://localhost:4848")
+                .header(header::HOST, "localhost:4848")
                 .body(Body::from(body))
                 .unwrap()
         };
@@ -465,6 +484,36 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(stored, [r#"["person@example.org"]"#]);
+    }
+
+    #[tokio::test]
+    async fn hosted_form_post_requires_origin() {
+        use axum::{body::Body, http::Request};
+        use tower::ServiceExt;
+
+        let pool = crate::http::test_pool().await;
+        sqlx::query("INSERT INTO sites (id, name, domain, created_at) VALUES ('s', 'Site', '', 0)")
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO forms (id, site_id, title, fields, created_at) VALUES ('f', 's', 'T', ?, 0)",
+        )
+        .bind(r#"[{"label":"Name","kind":"text","required":false}]"#)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let app = crate::http::app(&crate::config::test_config(), pool);
+        let res = app
+            .oneshot(
+                Request::post("/forms/f")
+                    .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                    .body(Body::from("field0=ok"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::FORBIDDEN);
     }
 
     #[test]

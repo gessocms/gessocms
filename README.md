@@ -28,7 +28,7 @@ Visual site builders are great to design in, but you rent them. Self-hosted CMSs
 - **Publish static HTML.** Publish a page from the editor, then `gesso publish --out dist` writes the folder (HTML, CSS, sitemap, media). Visitors hit files, not the app server.
 - **Headless too.** Published pages and collections are on `GET /api/v1/…` and `GET`/`POST /graphql`. Drafts stay out.
 - **One binary.** Download it, run `gesso`, open the browser. SQLite is the default, so there's no database to set up. Postgres comes later.
-- **Passkey sign-in** with owner, editor and viewer roles. Open `http://localhost:4848` (the default passkey origin). `127.0.0.1` is a different site to a passkey.
+- **Passkey sign-in** with owner, editor and viewer roles. Open `http://localhost:4848` (the default passkey origin). `127.0.0.1` is a different site to a passkey. Binding a non-loopback address (or setting `GESSO_SETUP_TOKEN`) requires a setup token before the first owner can be created.
 - **Media** uploads with automatic resizing.
 - **Named versions** and a change log for undo, keep, and restore.
 - **Import** a zip of HTML and CSS (`POST /api/editor/import`). Remote URLs in the zip are not fetched.

@@ -18,7 +18,7 @@ Use `localhost`, not `127.0.0.1`. The default passkey origin is `http://localhos
 
 ## Create your owner account
 
-1. Open the editor before sharing the server with anyone. The first person to finish setup becomes the owner.
+1. Open the editor before sharing the server with anyone. On localhost, the first person to finish setup becomes the owner. If the process listens on a non-loopback address (including the Docker image) or you set `GESSO_SETUP_TOKEN`, the setup form also asks for that token. The process prints a generated one-time token to stderr when `GESSO_SETUP_TOKEN` is unset and the bind address is not loopback.
 2. Enter your display name and choose **Create passkey**. Follow the browser prompt and remember where you save the passkey.
 3. On the dashboard, enter your site name. Gesso uses it as your homepage heading.
 4. Choose **Landing page**, **Blog**, or **Blank page** and select **Create site**. Blog includes a Posts collection.
