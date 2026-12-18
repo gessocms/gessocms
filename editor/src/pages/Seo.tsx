@@ -78,11 +78,9 @@ function Settings({ id, writer, onSaved }: { id: string; writer: boolean; onSave
   const [Panel, mount] = useState<typeof import('./Metadata').Metadata>();
   const [failed, fail] = useState(false);
   useEffect(() => {
-    const url = './metadata.js';
-    void (import.meta.env.DEV ? import('./Metadata') : import(/* @vite-ignore */ url)).then(
-      (m) => mount(() => m.Metadata),
-      () => fail(true),
-    );
+    const url = new URL('./metadata.js', import.meta.url).href;
+    const module = import.meta.env.DEV ? import('./Metadata') : import(/* @vite-ignore */ url);
+    module.then((m) => mount(() => m.Metadata)).catch(() => fail(true));
   }, []);
   if (failed) return <p role="alert">Reload the editor to open metadata settings.</p>;
   return Panel ? <Panel key={id} id={id} writer={writer} onSaved={onSaved} /> : <p>Loading metadata…</p>;

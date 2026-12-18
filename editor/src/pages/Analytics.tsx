@@ -7,11 +7,9 @@ function SeoPanel({ siteId, writer }: { siteId: string; writer: boolean }) {
   const [Panel, set] = useState<ComponentType<{ siteId: string; writer: boolean }>>();
   const [failed, fail] = useState(false);
   useEffect(() => {
-    const url = './seo.js';
-    void (import.meta.env.DEV ? import('./Seo') : import(/* @vite-ignore */ url)).then(
-      (m) => set(() => m.Seo),
-      () => fail(true),
-    );
+    const url = new URL('./seo.js', import.meta.url).href;
+    const module = import.meta.env.DEV ? import('./Seo') : import(/* @vite-ignore */ url);
+    module.then((m) => set(() => m.Seo)).catch(() => fail(true));
   }, []);
   if (failed) return <p role="alert">Could not load SEO checks. Reload the editor to try again.</p>;
   return Panel ? <Panel writer={writer} siteId={siteId} /> : <p>Loading SEO checks…</p>;
