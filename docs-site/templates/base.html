@@ -21,8 +21,11 @@
   </header>
   <div class="wrap">
     <nav aria-label="Docs">
-      {% for item in config.extra.nav %}
-        <a href="{{ get_url(path=item.path) }}"{% if path == item.path %} aria-current="page"{% endif %}>{{ item.title }}</a>
+      {% for group in config.extra.nav_groups %}
+        <p class="nav-group">{{ group.title }}</p>
+        {% for item in group.links %}
+          <a href="{{ get_url(path=item.path) }}"{% if path == item.path %} aria-current="page"{% endif %}>{{ item.title }}</a>
+        {% endfor %}
       {% endfor %}
     </nav>
     <main>

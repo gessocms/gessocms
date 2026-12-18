@@ -21,19 +21,7 @@ That listens on `127.0.0.1:4848`. Data (SQLite, uploads, media) goes in `./data`
 
 The process binds `127.0.0.1`, which is the same machine as `localhost`, but passkeys are not. The default `--origin` is `http://localhost:4848` and `--rp-id` is `localhost`. Sign in at `http://localhost:4848`. Opening `http://127.0.0.1:4848` is a different site to the browser, and the passkey ceremony will fail.
 
-Useful flags (also env vars):
-
-| Flag | Env | Default |
-| --- | --- | --- |
-| `--addr` | `GESSO_ADDR` | `127.0.0.1:4848` |
-| `--data-dir` | `GESSO_DATA_DIR` | `./data` |
-| `--database-url` | `GESSO_DATABASE_URL` | `{data_dir}/gesso.db` |
-| `--origin` | `GESSO_ORIGIN` | `http://localhost:4848` |
-| `--rp-id` | `GESSO_RP_ID` | `localhost` |
-| `--secret` | `GESSO_SECRET` | unset. Required for the AI tab. At least 16 characters. Never logged. |
-| `--setup-token` | `GESSO_SETUP_TOKEN` | unset. Required to create the first owner when set. At least 16 characters. Never logged. Generated automatically unless the process binds loopback **and** `--origin` is localhost. |
-
-`--origin` is the URL you type in the browser. It must be `https://…` except on localhost. Passkeys are bound to `--rp-id`.
+`--origin` is the URL you type in the browser. It must be `https://…` except on localhost. Passkeys are bound to `--rp-id`. The full flag table, including `GESSO_SETUP_TOKEN`, is on [Deploy](@/deploy.md#environment-variables).
 
 The editor is embedded in the binary. To work on the UI itself:
 
@@ -77,4 +65,12 @@ Notes:
 
 Rebuild after pulling `main`. A published image tag is <span class="planned">planned</span>.
 
-Next: [First site](@/first-site.md).
+Production Compose, reverse proxies, and the full environment-variable table are in [Deploy](@/deploy.md).
+
+## CLI
+
+Without a subcommand, `gesso` serves the editor and APIs. `gesso --version` prints `0.0.1`. `gesso --healthcheck` GETs `/healthz` on loopback and exits 0 only if the body is `ok`. That flag is **not** an environment variable: setting one would make the main process exit instead of serve.
+
+`gesso publish` writes a static site. See [Publish](@/publish.md).
+
+Every long flag except `--healthcheck` and `publish --out` / `--site` / `--pretty` also has a `GESSO_*` environment variable. The complete table is on [Deploy](@/deploy.md#environment-variables).
