@@ -10,6 +10,10 @@ mod tests;
 
 use crate::http::AppState;
 use serde_json::{json, Value};
+use tokio::sync::mpsc;
+
+/// Events waiting to dispatch. Further `emit` calls are dropped.
+pub(crate) const QUEUE_CAP: usize = 32;
 
 pub const EVENTS: &[&str] = &[
     "page.published",
@@ -93,10 +97,26 @@ impl Event {
 
 /// Fire-and-forget delivery to every enabled webhook subscribed to `event`.
 pub fn emit(state: &AppState, event: Event) {
-    let state = state.clone();
+    if !try_enqueue(&state.webhook_tx, event) {
+        tracing::warn!("webhook queue is full; dropping event");
+    }
+}
+
+pub(crate) fn try_enqueue(tx: &mpsc::Sender<Event>, event: Event) -> bool {
+    tx.try_send(event).is_ok()
+}
+
+/// Drain `rx` sequentially. `state` must not hold the live sender, or the
+/// worker would keep the channel open after callers drop.
+pub(crate) fn spawn_worker(mut state: AppState, mut rx: mpsc::Receiver<Event>) {
+    let (orphan_tx, orphan_rx) = mpsc::channel(1);
+    drop(orphan_rx);
+    state.webhook_tx = orphan_tx;
     tokio::spawn(async move {
-        if let Err(err) = deliver::dispatch(&state, event).await {
-            tracing::warn!(error = %err, "webhook dispatch failed");
+        while let Some(event) = rx.recv().await {
+            if let Err(err) = deliver::dispatch(&state, event).await {
+                tracing::warn!(error = %err, "webhook dispatch failed");
+            }
         }
     });
 }

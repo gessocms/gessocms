@@ -3,14 +3,17 @@
 //! Backup uses SQLite `VACUUM INTO` so a live WAL database can be snapshotted
 //! without stopping the server, then packs that file with `media/` and a
 //! SHA-256 manifest into a `.tar.gz`. Restore verifies checksums, refuses
-//! path traversal and symlinks, and swaps the data directory in one rename
-//! so a failure never replaces existing files.
+//! path traversal and symlinks, and stages inside `--data-dir` so a read-only
+//! parent (Docker `/` with a writable `/data` volume) still works. Failure
+//! never replaces existing files. The restored directory is mode `0700` on
+//! Unix; backup archives are `0600`.
 
 #[cfg(test)]
 mod tests;
 
 use crate::config::Config;
 use sha2::{Digest, Sha256};
+use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
@@ -148,10 +151,7 @@ async fn backup_into(
         .map_err(|e| BackupError::Message(format!("manifest: {e}")))?;
 
     {
-        let file = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(archive_tmp)?;
+        let file = create_private_file(archive_tmp)?;
         let enc = flate2::write::GzEncoder::new(file, flate2::Compression::default());
         let mut tar = tar::Builder::new(enc);
         append_file(&mut tar, staging_db, DB_NAME)?;
@@ -170,6 +170,7 @@ async fn backup_into(
     }
     fs::rename(archive_tmp, out)
         .map_err(|e| BackupError::Message(format!("could not write {}: {e}", out.display())))?;
+    restrict_file(out)?;
     let _ = db_file;
     Ok(())
 }
@@ -214,9 +215,19 @@ pub fn restore(archive: &Path, data_dir: &Path) -> Result<(), BackupError> {
         ));
     }
     check_dest(&dest)?;
-    let staging = sibling_temp(&dest, "restore")?;
+    // Stage inside dest so a read-only parent (Docker `/` + writable `/data`)
+    // can still restore. dest itself may be a mount point, so we never rename it.
+    if fs::symlink_metadata(&dest).is_err() {
+        fs::create_dir_all(&dest)?;
+        restrict_dir(&dest)?;
+    }
+    let staging = child_temp(&dest, "restore")?;
     fs::create_dir(&staging)?;
-    let result = restore_into(archive, &staging).and_then(|()| commit(&dest, &staging));
+    restrict_dir(&staging)?;
+    let result = restore_into(archive, &staging).and_then(|()| {
+        fs::remove_file(staging.join(MANIFEST_NAME))?;
+        commit(&dest, &staging)
+    });
     if result.is_err() {
         let _ = fs::remove_dir_all(&staging);
     }
@@ -313,60 +324,104 @@ fn verify_staging(staging: &Path) -> Result<(), BackupError> {
 }
 
 fn commit(dest: &Path, staging: &Path) -> Result<(), BackupError> {
-    match fs::symlink_metadata(dest) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {
-            fs::rename(staging, dest)?;
-            return Ok(());
-        }
-        Err(e) => return Err(e.into()),
-        Ok(meta) => {
-            if meta.file_type().is_symlink() {
-                return Err(BackupError::Message(
-                    "refusing to restore over a symlink".into(),
-                ));
+    let old = child_temp(dest, "old")?;
+    fs::create_dir(&old)?;
+    restrict_dir(&old)?;
+    let staging_name = staging
+        .file_name()
+        .ok_or_else(|| BackupError::Message("invalid restore staging path".into()))?;
+    let old_name = old
+        .file_name()
+        .ok_or_else(|| BackupError::Message("invalid restore backup path".into()))?;
+
+    let mut aside = Vec::new();
+    let stash = (|| -> Result<(), BackupError> {
+        for entry in fs::read_dir(dest)? {
+            let entry = entry?;
+            let name = entry.file_name();
+            if name == staging_name || name == old_name {
+                continue;
             }
-            if !meta.is_dir() {
-                return Err(BackupError::Message(format!(
-                    "{} exists and is not a directory",
-                    dest.display()
-                )));
-            }
+            fs::rename(entry.path(), old.join(&name))?;
+            aside.push(name);
         }
+        Ok(())
+    })();
+    if let Err(e) = stash {
+        put_back(dest, &old, &aside);
+        let _ = fs::remove_dir_all(&old);
+        return Err(e);
     }
-    if exchange(staging, dest)? {
-        let _ = fs::remove_dir_all(staging);
-        return Ok(());
-    }
-    let old = sibling_temp(dest, "old")?;
-    fs::rename(dest, &old)?;
-    if let Err(e) = fs::rename(staging, dest) {
-        if let Err(back) = fs::rename(&old, dest) {
-            return Err(BackupError::Message(format!(
-                "restore failed ({e}); could not put original data back ({back})"
-            )));
+
+    let mut installed = Vec::new();
+    let install = (|| -> Result<(), BackupError> {
+        for entry in fs::read_dir(staging)? {
+            let entry = entry?;
+            let name = entry.file_name();
+            fs::rename(entry.path(), dest.join(&name))?;
+            installed.push(name);
         }
-        return Err(e.into());
+        Ok(())
+    })();
+    if let Err(e) = install {
+        for name in &installed {
+            let path = dest.join(name);
+            let _ = fs::remove_dir_all(&path);
+            let _ = fs::remove_file(&path);
+        }
+        put_back(dest, &old, &aside);
+        let _ = fs::remove_dir_all(&old);
+        return Err(e);
     }
+
+    let _ = fs::remove_dir_all(staging);
     let _ = fs::remove_dir_all(&old);
+    restrict_dir(dest)?;
     Ok(())
 }
 
-#[cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple"))]
-fn exchange(a: &Path, b: &Path) -> Result<bool, BackupError> {
-    use rustix::fs::{renameat_with, RenameFlags, CWD};
-    use rustix::io::Errno;
-    match renameat_with(CWD, a, CWD, b, RenameFlags::EXCHANGE) {
-        Ok(()) => Ok(true),
-        Err(e) if [Errno::INVAL, Errno::NOSYS, Errno::NOTSUP, Errno::OPNOTSUPP].contains(&e) => {
-            Ok(false)
-        }
-        Err(e) => Err(io::Error::from(e).into()),
+fn put_back(dest: &Path, old: &Path, names: &[OsString]) {
+    for name in names {
+        let _ = fs::rename(old.join(name), dest.join(name));
     }
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "android", target_vendor = "apple")))]
-fn exchange(_a: &Path, _b: &Path) -> Result<bool, BackupError> {
-    Ok(false)
+fn child_temp(dir: &Path, tag: &str) -> Result<PathBuf, BackupError> {
+    let mut raw = [0u8; 8];
+    getrandom::fill(&mut raw).map_err(|_| BackupError::Message("no entropy".into()))?;
+    let suffix: String = raw.iter().map(|b| format!("{b:02x}")).collect();
+    Ok(dir.join(format!(".gesso-{tag}-{suffix}")))
+}
+
+fn create_private_file(path: &Path) -> io::Result<File> {
+    let mut opts = fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    opts.open(path)
+}
+
+fn restrict_dir(path: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
+    }
+    let _ = path;
+    Ok(())
+}
+
+fn restrict_file(path: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
+    }
+    let _ = path;
+    Ok(())
 }
 
 fn check_dest(dest: &Path) -> Result<(), BackupError> {

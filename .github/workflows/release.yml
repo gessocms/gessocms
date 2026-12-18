@@ -135,13 +135,26 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Docker tags
+        id: docker_tags
+        run: |
+          set -euo pipefail
+          tags="ghcr.io/gessocms/gessocms:${GITHUB_REF_NAME}"
+          # Semver prereleases contain a hyphen (v1.2.0-rc.1). Only stable
+          # tags also publish :latest.
+          if [[ "${GITHUB_REF_NAME}" != *-* ]]; then
+            tags="${tags}"$'\n'"ghcr.io/gessocms/gessocms:latest"
+          fi
+          {
+            echo "tags<<EOF"
+            echo "${tags}"
+            echo "EOF"
+          } >> "${GITHUB_OUTPUT}"
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           push: true
           platforms: linux/amd64,linux/arm64
-          tags: |
-            ghcr.io/gessocms/gessocms:${{ github.ref_name }}
-            ghcr.io/gessocms/gessocms:latest
+          tags: ${{ steps.docker_tags.outputs.tags }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

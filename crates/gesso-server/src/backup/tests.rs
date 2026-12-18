@@ -99,6 +99,8 @@ async fn round_trip_preserves_sqlite_and_media() {
 
     restore(&archive, &data).unwrap();
 
+    assert!(!data.join("manifest.json").exists());
+    assert!(leftover_gesso(&data).is_empty());
     assert_eq!(marker(&data).await.as_deref(), Some("keep-me"));
     assert_eq!(
         site_name(&data, &site_id).await.as_deref(),
@@ -132,6 +134,7 @@ async fn restore_failure_leaves_existing_data() {
     assert!(err.to_string().contains("checksum") || err.to_string().contains("manifest"));
     assert_eq!(fs::read(data.join("keep.txt")).unwrap(), b"still here");
     assert_eq!(marker(&data).await.as_deref(), Some("keep-me"));
+    assert!(leftover_gesso(&data).is_empty());
 }
 
 #[test]
@@ -155,6 +158,7 @@ fn restore_rejects_path_traversal() {
     assert!(restore(&archive, &dest).is_err());
     assert_eq!(fs::read(dest.join("keep.txt")).unwrap(), b"ok");
     assert!(!tmp.path().join("evil.txt").exists());
+    assert!(leftover_gesso(&dest).is_empty());
 }
 
 #[test]
@@ -203,4 +207,77 @@ fn write_symlink_tar(path: &Path) {
     header.set_cksum();
     tar.append(&header, io::empty()).unwrap();
     tar.finish().unwrap();
+}
+
+fn leftover_gesso(dir: &Path) -> Vec<String> {
+    fs::read_dir(dir)
+        .unwrap()
+        .filter_map(|e| {
+            let n = e.unwrap().file_name().to_string_lossy().into_owned();
+            n.starts_with(".gesso-").then_some(n)
+        })
+        .collect()
+}
+
+#[cfg(unix)]
+fn mode(path: &Path) -> u32 {
+    use std::os::unix::fs::PermissionsExt;
+    fs::metadata(path).unwrap().permissions().mode() & 0o777
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn backup_archive_is_owner_readable_only() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("data");
+    seed(&data).await;
+    let archive = tmp.path().join("snap.tar.gz");
+    backup(&cfg_for(&data), &archive).await.unwrap();
+    assert_eq!(mode(&archive), 0o600);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn restore_data_dir_is_private_and_drops_manifest() {
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("data");
+    seed(&data).await;
+    let archive = tmp.path().join("snap.tar.gz");
+    backup(&cfg_for(&data), &archive).await.unwrap();
+    let mut open = fs::metadata(&data).unwrap().permissions();
+    open.set_mode(0o755);
+    fs::set_permissions(&data, open).unwrap();
+    restore(&archive, &data).unwrap();
+    assert_eq!(mode(&data), 0o700);
+    assert!(!data.join("manifest.json").exists());
+    assert!(leftover_gesso(&data).is_empty());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn restore_stages_inside_data_dir_when_parent_is_read_only() {
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = tempfile::tempdir().unwrap();
+    let parent = tmp.path().join("ro");
+    let data = parent.join("data");
+    seed(&data).await;
+    let archive = tmp.path().join("snap.tar.gz");
+    backup(&cfg_for(&data), &archive).await.unwrap();
+    fs::write(data.join("extra.bin"), b"x").unwrap();
+
+    let mut ro = fs::metadata(&parent).unwrap().permissions();
+    ro.set_mode(0o555);
+    fs::set_permissions(&parent, ro).unwrap();
+    let result = restore(&archive, &data);
+    let mut rw = fs::metadata(&parent).unwrap().permissions();
+    rw.set_mode(0o755);
+    fs::set_permissions(&parent, rw).unwrap();
+    result.unwrap();
+
+    assert!(!data.join("manifest.json").exists());
+    assert!(!data.join("extra.bin").exists());
+    assert_eq!(mode(&data), 0o700);
+    assert_eq!(marker(&data).await.as_deref(), Some("keep-me"));
+    assert!(leftover_gesso(&data).is_empty());
 }

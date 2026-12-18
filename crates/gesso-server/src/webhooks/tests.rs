@@ -3,10 +3,11 @@ use crate::config::test_config;
 use crate::http::{app_for_test, AppState};
 use axum::body::Body;
 use axum::http::{header, Method, Request, StatusCode};
-use gesso_core::content::new_id;
+use gesso_core::content::{new_id, Node, Page, Site};
 use gesso_core::roles::Role;
 use gesso_db::users::role_str;
-use serde_json::{json, Value};
+use gesso_db::{pages, sites};
+use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
 use std::time::Duration;
@@ -302,10 +303,9 @@ async fn hmac_signing_and_delivery_log() {
     let listed = ed.get("/api/editor/webhooks").await;
     assert!(listed.body["webhooks"][0]["secret"].is_null());
 
-    let mut cfg = test_config();
-    cfg.webhook_test_allow_loopback = true;
+    let state = emit_state(&env.pool);
     emit(
-        &AppState::new(&cfg, env.pool.clone()),
+        &state,
         Event::PagePublished {
             page_id: "page1".into(),
             site_id: "site1".into(),
@@ -366,12 +366,9 @@ async fn form_submitted_is_delivered() {
         .await;
     assert_eq!(created.status, StatusCode::CREATED, "{:?}", created.body);
     let hook_id = created.body["id"].as_str().unwrap().to_owned();
+    let state = emit_state(&env.pool);
     emit(
-        &{
-            let mut cfg = test_config();
-            cfg.webhook_test_allow_loopback = true;
-            AppState::new(&cfg, env.pool.clone())
-        },
+        &state,
         Event::FormSubmitted {
             form_id: "contact".into(),
             data: json!({"email": "a@b.test"}),
@@ -383,4 +380,185 @@ async fn form_submitted_is_delivered() {
     let captured = rec.lock().unwrap();
     let payload: Value = serde_json::from_slice(&captured[0].body).unwrap();
     assert_eq!(payload["data"]["formId"], "contact");
+}
+
+fn tree(heading_id: &str) -> Node {
+    Node {
+        id: new_id(),
+        kind: "section".into(),
+        style: Map::new(),
+        text: None,
+        binding: None,
+        children: vec![Node {
+            id: heading_id.into(),
+            kind: "heading".into(),
+            style: Map::new(),
+            text: Some("Hello".into()),
+            binding: None,
+            children: vec![],
+        }],
+    }
+}
+
+async fn seed_page(pool: &SqlitePool) -> (String, String, String) {
+    let site = sites::create(
+        pool,
+        Site {
+            id: new_id(),
+            name: "Hooks".into(),
+            domain: "hooks.test".into(),
+            settings: Map::new(),
+            created_at: 0,
+        },
+    )
+    .await
+    .unwrap();
+    let heading_id = new_id();
+    let page = pages::create(
+        pool,
+        Page {
+            id: new_id(),
+            site_id: site.id.clone(),
+            slug: "hello".into(),
+            title: "Hello".into(),
+            tree: tree(&heading_id),
+            seo: Map::new(),
+            updated_at: 0,
+        },
+    )
+    .await
+    .unwrap();
+    (site.id, page.id, heading_id)
+}
+
+async fn wait_deliveries(client: &Client, hook_id: &str, n: usize) -> Vec<Value> {
+    let uri = format!("/api/editor/webhooks/{hook_id}/deliveries");
+    for _ in 0..80 {
+        let got = client.get(&uri).await;
+        assert_eq!(got.status, StatusCode::OK, "{:?}", got.body);
+        if let Some(d) = got.body["deliveries"].as_array() {
+            let done: Vec<_> = d
+                .iter()
+                .filter(|row| row["status"] != "pending")
+                .cloned()
+                .collect();
+            if done.len() >= n {
+                return done;
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("webhook deliveries did not finish");
+}
+
+fn emit_state(pool: &SqlitePool) -> AppState {
+    let mut cfg = test_config();
+    cfg.webhook_test_allow_loopback = true;
+    AppState::new(&cfg, pool.clone())
+}
+
+#[tokio::test]
+async fn enqueue_fails_when_the_channel_is_full() {
+    let (tx, _rx) = tokio::sync::mpsc::channel(1);
+    let event = || Event::ContentUpdated {
+        kind: "page".into(),
+        id: "p".into(),
+        collection_id: None,
+        site_id: None,
+    };
+    assert!(try_enqueue(&tx, event()));
+    assert!(!try_enqueue(&tx, event()));
+}
+
+#[tokio::test]
+async fn scheduled_publish_emits_page_published() {
+    let (port, rec) = spawn_receiver().await;
+    let env = env(true).await;
+    let ed = env.authed(Role::Editor).await;
+    let (site_id, page_id, _) = seed_page(&env.pool).await;
+    let actor = insert_user(&env.pool, Role::Editor).await;
+    let mut tx = gesso_db::begin_immediate(&env.pool).await.unwrap();
+    gesso_db::schedules::set_in(&mut tx, &page_id, &actor, "2020-01-01T00:00:00.000Z", 1)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let created = ed
+        .post(
+            "/api/editor/webhooks",
+            json!({
+                "url": format!("http://127.0.0.1:{port}/sched"),
+                "events": ["page.published"],
+            }),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{:?}", created.body);
+    let hook_id = created.body["id"].as_str().unwrap().to_owned();
+
+    let state = emit_state(&env.pool);
+    crate::publish::schedule::fire_due(&state, i64::MAX)
+        .await
+        .unwrap();
+    let log = wait_delivery(&ed, &hook_id).await;
+    assert_eq!(log["status"], "success");
+    assert_eq!(log["event"], "page.published");
+    let captured = rec.lock().unwrap();
+    let payload: Value = serde_json::from_slice(&captured[0].body).unwrap();
+    assert_eq!(payload["data"]["pageId"], page_id);
+    assert_eq!(payload["data"]["siteId"], site_id);
+    assert_eq!(payload["data"]["slug"], "hello");
+}
+
+#[tokio::test]
+async fn undo_and_restore_emit_content_updated() {
+    let (port, _rec) = spawn_receiver().await;
+    let env = env(true).await;
+    let ed = env.authed(Role::Editor).await;
+    let (site_id, page_id, heading_id) = seed_page(&env.pool).await;
+    let created = ed
+        .post(
+            "/api/editor/webhooks",
+            json!({
+                "url": format!("http://127.0.0.1:{port}/content"),
+                "events": ["content.updated"],
+            }),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{:?}", created.body);
+    let hook_id = created.body["id"].as_str().unwrap().to_owned();
+
+    let versions = format!("/api/editor/sites/{site_id}/pages/{page_id}/versions");
+    let changes = format!("/api/editor/sites/{site_id}/pages/{page_id}/changes");
+    let saved = ed.post(&versions, json!({ "name": "v1" })).await;
+    assert_eq!(saved.status, StatusCode::CREATED, "{:?}", saved.body);
+    let vid = saved.body["id"].as_str().unwrap().to_owned();
+    let restored = ed
+        .post(&format!("{versions}/{vid}/restore"), json!({}))
+        .await;
+    assert_eq!(restored.status, StatusCode::OK, "{:?}", restored.body);
+    let after_restore = wait_deliveries(&ed, &hook_id, 1).await;
+    assert_eq!(after_restore[0]["event"], "content.updated");
+    assert_eq!(after_restore[0]["status"], "success");
+
+    let rec = ed
+        .post(
+            &changes,
+            json!({ "patch": [{ "op": "set", "id": heading_id, "prop": "text", "value": "Hi" }] }),
+        )
+        .await;
+    assert_eq!(rec.status, StatusCode::CREATED, "{:?}", rec.body);
+    let cid = rec.body["id"].as_str().unwrap().to_owned();
+    let kept = ed.post(&format!("{changes}/{cid}/keep"), json!({})).await;
+    assert_eq!(kept.status, StatusCode::OK, "{:?}", kept.body);
+    let undone = ed.post(&format!("{changes}/{cid}/undo"), json!({})).await;
+    assert_eq!(undone.status, StatusCode::OK, "{:?}", undone.body);
+    let logs = wait_deliveries(&ed, &hook_id, 3).await;
+    let events: Vec<_> = logs
+        .iter()
+        .map(|row| row["event"].as_str().unwrap_or_default())
+        .collect();
+    assert!(
+        events.iter().filter(|e| **e == "content.updated").count() >= 3,
+        "{logs:?}"
+    );
 }

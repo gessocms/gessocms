@@ -198,6 +198,6 @@ mod tests {
             open("test-secret-value", "hook-1", &restored).unwrap(),
             "webhook-secret-xx"
         );
-        assert!(Sealed::from_stored(&[1u8; 11], vec![1, 2, 3]).is_err());
+        assert!(Sealed::from_stored(&sealed.nonce[..11], sealed.ciphertext.clone()).is_err());
     }
 }
