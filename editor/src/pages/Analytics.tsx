@@ -7,7 +7,7 @@ function SeoPanel({ siteId, writer }: { siteId: string; writer: boolean }) {
   const [Panel, set] = useState<ComponentType<{ siteId: string; writer: boolean }>>();
   const [failed, fail] = useState(false);
   useEffect(() => {
-    const url = './seo.js';
+    const url = new URL('./seo.js', import.meta.url).href;
     const module = import.meta.env.DEV ? import('./Seo') : import(/* @vite-ignore */ url);
     module.then((m) => set(() => m.Seo)).catch(() => fail(true));
   }, []);
