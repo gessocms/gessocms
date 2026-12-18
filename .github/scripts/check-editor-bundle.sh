@@ -41,6 +41,10 @@ DIST="${ROOT}/editor/dist"
 # Raise this on purpose when a feature needs more JS, and say why in the PR;
 # do not let the bundle grow by accident.
 MAX_BYTES="${EDITOR_JS_BUDGET_BYTES:-15360}"
+# Initial CSS is every stylesheet linked from index.html plus any .css the
+# initial JS graph imports statically. Raise on purpose when the shell needs
+# more CSS; do not let it grow by accident.
+MAX_CSS_BYTES="${EDITOR_CSS_BUDGET_BYTES:-20480}"
 INDEX="${DIST}/index.html"
 # On-demand entries and their gzipped budgets (entry + its own static chunks).
 declare -A ON_DEMAND=(
@@ -182,6 +186,41 @@ printf '  %8d  total initial gzipped JS (budget %d)\n' "$total" "$MAX_BYTES"
 
 if ((total > MAX_BYTES)); then
   echo "editor initial JS is ${total} bytes gzipped; budget is ${MAX_BYTES}" >&2
+  status=1
+fi
+
+declare -A css_seen=()
+mapfile -t css_refs < <(
+  grep -oE '<link[^>]*>' "$INDEX" | grep -i 'rel="stylesheet"' | grep -oE 'href="[^"]+"' \
+    | sed -E 's/^href="//; s/"$//' || true
+)
+for ref in "${css_refs[@]}"; do
+  p="$(to_path "$ref" "$DIST")" || continue
+  [[ "$p" == *.css ]] || continue
+  css_seen["$p"]=1
+done
+for f in "${!seen[@]}"; do
+  while IFS= read -r spec; do
+    [[ -n "$spec" ]] || continue
+    p="$(realpath "$(dirname "$f")/$spec")"
+    [[ "$p" == *.css && -f "$p" ]] || continue
+    css_seen["$p"]=1
+  done < <(grep -oE '(from|import) ?"\.{1,2}/[^"]+\.css"' "$f" | sed -E 's/^(from|import) ?"//; s/"$//' || true)
+done
+
+css_total=0
+echo "gzip -9 sizes (initial CSS):"
+if ((${#css_seen[@]})); then
+  while IFS= read -r f; do
+    [[ -f "$f" ]] || { echo "${f#"$ROOT"/} is missing" >&2; exit 1; }
+    size="$(gzip -c -9 "$f" | wc -c)"
+    printf '  %8d  %s\n' "$size" "${f#"$ROOT"/}"
+    css_total=$((css_total + size))
+  done < <(printf '%s\n' "${!css_seen[@]}" | sort)
+fi
+printf '  %8d  total initial gzipped CSS (budget %d)\n' "$css_total" "$MAX_CSS_BYTES"
+if ((css_total > MAX_CSS_BYTES)); then
+  echo "editor initial CSS is ${css_total} bytes gzipped; budget is ${MAX_CSS_BYTES}" >&2
   status=1
 fi
 

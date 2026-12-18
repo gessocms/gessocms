@@ -24,3 +24,7 @@ tempfile.workspace = true
 [[bench]]
 name = "render"
 harness = false
+
+[[bench]]
+name = "suite"
+harness = false

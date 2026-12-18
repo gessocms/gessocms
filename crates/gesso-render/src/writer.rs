@@ -4,6 +4,7 @@ use crate::error::RenderError;
 use crate::html::{render_not_found, render_page, RenderOptions};
 use crate::model::RenderSite;
 use crate::paths::{normalize_slug, rel_file, safe_join, validate_base_url, validate_slug};
+use crate::redirects::render_robots;
 use crate::sitemap::render_sitemap;
 use std::collections::BTreeSet;
 use std::fs;
@@ -68,11 +69,7 @@ pub fn write_site(
     write_atomic(&root.join("sitemap.xml"), render_sitemap(site).as_bytes())?;
     files.push("sitemap.xml".into());
 
-    let robots = format!(
-        "User-agent: *\nAllow: /\nSitemap: {}/sitemap.xml\n",
-        site.base_url.trim_end_matches('/')
-    );
-    write_atomic(&root.join("robots.txt"), robots.as_bytes())?;
+    write_atomic(&root.join("robots.txt"), render_robots(site).as_bytes())?;
     files.push("robots.txt".into());
 
     files.sort();

@@ -52,14 +52,17 @@ function canvasCsp(): Plugin {
   return {
     name: 'canvas-csp',
     apply: 'build',
-    async closeBundle() {
+    // writeBundle runs after assets are on disk. closeBundle is too early on
+    // Vite 8 / Rolldown, so the CSP hashes would miss frame.js.
+    async writeBundle(options) {
       const [{ createHash }, { writeFile }, { resolve }, { pathToFileURL }] = await Promise.all([
         load<{ createHash(algorithm: string): Hash }>('node:crypto'),
         load<{ writeFile(path: string, data: string): Promise<void> }>('node:fs/promises'),
         load<{ resolve(...paths: string[]): string }>('node:path'),
         load<{ pathToFileURL(path: string): { href: string } }>('node:url'),
       ]);
-      const href = pathToFileURL(resolve('dist/assets/frame.js')).href;
+      const dir = options.dir ?? resolve('dist');
+      const href = pathToFileURL(resolve(dir, 'assets/frame.js')).href;
       const mod = await load<{ FRAME_STYLE?: string; FRAME_SCRIPT?: string }>(href);
       const { FRAME_STYLE: style, FRAME_SCRIPT: script } = mod;
       if (typeof style !== 'string' || typeof script !== 'string' || style.length === 0 || script.length === 0) {
@@ -67,15 +70,32 @@ function canvasCsp(): Plugin {
       }
       const hash = (body: string) => 'sha256-' + createHash('sha256').update(body).digest('base64');
       await writeFile(
-        'dist/canvas-csp.json',
+        resolve(dir, 'canvas-csp.json'),
         JSON.stringify({ style: hash(style), script: hash(script) }) + '\n',
       );
     },
   };
 }
 
+// On-demand entries are fetched by URL (`import(/* @vite-ignore */ './seo.js')`).
+// Rolldown still tries to resolve those specifiers; mark them external so the
+// runtime URL is left as-is and each ENTRIES chunk stays a separate file.
+function runtimeEntryUrls(): Plugin {
+  const files = new Set(Object.keys(ENTRIES).map((name) => `${name}.js`));
+  return {
+    name: 'runtime-entry-urls',
+    enforce: 'pre',
+    resolveId(id) {
+      const file = id.split('?')[0].split('/').pop() ?? '';
+      if (files.has(file)) {
+        return { id, external: true };
+      }
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [preact(), canvasCsp()],
+  plugins: [preact(), canvasCsp(), runtimeEntryUrls()],
   // Embedded under /editor/ in the gesso binary (see crates/gesso-server/build.rs).
   base: '/editor/',
   build: {
