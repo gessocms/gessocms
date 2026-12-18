@@ -5,7 +5,7 @@
 //! `source = ai`, `status = proposed`. The page is unchanged until keep.
 
 mod crypto;
-mod egress;
+pub(crate) mod egress;
 mod limit;
 mod prompt;
 mod provider;

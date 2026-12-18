@@ -9,6 +9,7 @@ pub mod ai;
 pub mod api_rest;
 mod appearance;
 pub mod auth;
+pub mod backup;
 mod collaboration;
 pub mod config;
 pub mod content;
@@ -26,6 +27,7 @@ pub mod render;
 mod seo;
 pub mod templates;
 pub mod versions;
+pub mod webhooks;
 
 pub use config::Config;
 pub use http::{app, AppState};
@@ -34,6 +36,8 @@ pub use http::{app, AppState};
 pub async fn run(mut config: Config) -> Result<(), Box<dyn std::error::Error>> {
     match config.command.take() {
         Some(config::Command::Publish(args)) => publish::run_cli(&config, args).await,
+        Some(config::Command::Backup(args)) => backup::run_cli(&config, args).await,
+        Some(config::Command::Restore(args)) => backup::run_restore(&config, args),
         None => serve(config).await,
     }
 }
@@ -57,8 +61,9 @@ pub async fn serve(config: Config) -> Result<(), Box<dyn std::error::Error>> {
     let db_url = config.database_url();
     let addr = config.addr;
     let pool = gesso_db::connect(&db_url).await?;
+    let state = AppState::new(&config, pool);
     tokio::select! {
-        result = http::bind(addr, app(&config, pool.clone())) => result,
-        () = publish::schedule::run(pool) => unreachable!("schedule worker must run until shutdown"),
+        result = http::bind(addr, http::app_with_state(state.clone())) => result,
+        () = publish::schedule::run(state) => unreachable!("schedule worker must run until shutdown"),
     }
 }
