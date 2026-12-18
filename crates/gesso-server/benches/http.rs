@@ -222,6 +222,7 @@ fn bench_config(data_dir: &std::path::Path, db_url: String) -> Config {
         command: None,
         healthcheck: false,
         secret: Some(Secret::new("test-secret-value")),
+        setup_token: None,
         ai_test_base_url: None,
     }
 }

@@ -24,8 +24,12 @@ struct Env {
 }
 
 async fn env() -> Env {
+    env_with(test_config()).await
+}
+
+async fn env_with(cfg: crate::config::Config) -> Env {
     let pool = crate::http::test_pool().await;
-    let state = AppState::new(&test_config(), pool);
+    let state = AppState::new(&cfg, pool);
     // Stand-in editor routes behind the real guard.
     let editor =
         Router::new()
@@ -268,6 +272,102 @@ async fn setup_closes_after_first_owner() {
         .post("/api/auth/setup/begin", json!({ "name": "Mallory" }))
         .await;
     assert_eq!(r.status, StatusCode::CONFLICT);
+}
+
+#[tokio::test]
+async fn setup_token_blocks_unauthenticated_owner_bootstrap() {
+    let mut cfg = test_config();
+    cfg.setup_token = Some(crate::config::Secret::new("correct-setup-token"));
+    let env = env_with(cfg).await;
+    let mut c = Client::new(&env);
+    let status = c.get("/api/auth/status").await;
+    assert_eq!(status.body["setupRequired"], true);
+    assert_eq!(status.body["setupTokenRequired"], true);
+    assert_eq!(
+        c.post("/api/auth/setup/begin", json!({ "name": "Owner" }))
+            .await
+            .status,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        c.post(
+            "/api/auth/setup/begin",
+            json!({ "name": "Owner", "setupToken": "wrong-setup-token" })
+        )
+        .await
+        .status,
+        StatusCode::UNAUTHORIZED
+    );
+    let owner = Authenticator::new(1);
+    let opts = c
+        .post(
+            "/api/auth/setup/begin",
+            json!({ "name": "Owner", "setupToken": "correct-setup-token" }),
+        )
+        .await;
+    assert_eq!(opts.status, StatusCode::OK, "{:?}", opts.body);
+    let (cd, att) = owner.register(&Client::challenge(&opts));
+    let done = c
+        .post(
+            "/api/auth/setup/finish",
+            json!({
+                "id": owner.credential_id_b64(),
+                "clientDataJSON": b64url(&cd),
+                "attestationObject": b64url(&att),
+                "setupToken": "correct-setup-token",
+            }),
+        )
+        .await;
+    assert_eq!(done.status, StatusCode::OK, "{:?}", done.body);
+    assert_eq!(c.get("/api/auth/me").await.body["role"], "owner");
+}
+
+#[tokio::test]
+async fn non_loopback_bind_requires_a_setup_token() {
+    let mut cfg = test_config();
+    cfg.addr = "0.0.0.0:4848".parse().unwrap();
+    let env = env_with(cfg).await;
+    let mut c = Client::new(&env);
+    assert_eq!(
+        c.get("/api/auth/status").await.body["setupTokenRequired"],
+        true
+    );
+    assert_eq!(
+        c.post("/api/auth/setup/begin", json!({ "name": "Owner" }))
+            .await
+            .status,
+        StatusCode::FORBIDDEN
+    );
+}
+
+#[tokio::test]
+async fn loopback_bind_with_public_origin_requires_a_setup_token() {
+    let mut cfg = test_config();
+    cfg.addr = "127.0.0.1:4848".parse().unwrap();
+    cfg.origin = "https://cms.example.com".into();
+    cfg.rp_id = "example.com".into();
+    let env = env_with(cfg).await;
+    let mut c = Client::new(&env);
+    assert_eq!(
+        c.get("/api/auth/status").await.body["setupTokenRequired"],
+        true
+    );
+    assert_eq!(
+        c.post("/api/auth/setup/begin", json!({ "name": "Owner" }))
+            .await
+            .status,
+        StatusCode::FORBIDDEN
+    );
+}
+
+#[test]
+fn origin_is_localhost_accepts_loopback_hosts() {
+    assert!(super::origin_is_localhost("http://localhost"));
+    assert!(super::origin_is_localhost("http://localhost:4848"));
+    assert!(super::origin_is_localhost("https://127.0.0.1"));
+    assert!(super::origin_is_localhost("https://[::1]:443"));
+    assert!(!super::origin_is_localhost("https://cms.example.com"));
+    assert!(!super::origin_is_localhost("https://example.com:443"));
 }
 
 #[tokio::test]

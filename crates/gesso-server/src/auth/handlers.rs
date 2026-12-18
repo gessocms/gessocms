@@ -363,6 +363,7 @@ async fn status(State(state): State<AppState>, headers: axum::http::HeaderMap) -
     let user = guard::current_user(&state, &headers).await;
     Ok(Json(json!({
         "setupRequired": setup_required,
+        "setupTokenRequired": setup_required && state.auth.setup_token_hash.is_some(),
         "user": user.map(|u| json!({ "id": u.user_id, "name": u.name, "role": u.role })),
     })))
 }
@@ -397,6 +398,9 @@ async fn logout(State(state): State<AppState>, headers: axum::http::HeaderMap) -
 
 /// Raw display-name cap (bytes) before `valid_name` applies the char rules.
 const NAME_FIELD_MAX: usize = 256;
+/// First-run setup tokens; long enough for a generated 256-bit secret.
+const SETUP_TOKEN_FIELD_MAX: usize = 256;
+const SETUP_TOKEN_HEADER: &str = "x-gesso-setup-token";
 /// Invite tokens are 43 chars of base64url; allow a little slack.
 const TOKEN_FIELD_MAX: usize = 64;
 /// WebAuthn credential ids are at most 1023 bytes (1364 chars base64url).
@@ -410,12 +414,18 @@ const SIGNATURE_MAX: usize = 1024;
 #[serde(deny_unknown_fields)]
 struct NameBody {
     name: String,
+    #[serde(default, rename = "setupToken")]
+    setup_token: Option<String>,
 }
 
 impl WireBody for NameBody {
     const MAX_BYTES: usize = 1024;
     fn validate(&self) -> Res<()> {
-        check_len(&self.name, NAME_FIELD_MAX)
+        check_len(&self.name, NAME_FIELD_MAX)?;
+        if let Some(token) = &self.setup_token {
+            check_len(token, SETUP_TOKEN_FIELD_MAX)?;
+        }
+        Ok(())
     }
 }
 
@@ -441,6 +451,8 @@ struct RegisterBody {
     #[serde(rename = "clientDataJSON")]
     client_data_json: String,
     attestation_object: String,
+    #[serde(default)]
+    setup_token: Option<String>,
 }
 
 impl WireBody for RegisterBody {
@@ -448,7 +460,11 @@ impl WireBody for RegisterBody {
     fn validate(&self) -> Res<()> {
         check_b64(&self.id, CRED_ID_MAX)?;
         check_b64(&self.client_data_json, CLIENT_DATA_MAX)?;
-        check_b64(&self.attestation_object, ATTESTATION_MAX)
+        check_b64(&self.attestation_object, ATTESTATION_MAX)?;
+        if let Some(token) = &self.setup_token {
+            check_len(token, SETUP_TOKEN_FIELD_MAX)?;
+        }
+        Ok(())
     }
 }
 
@@ -526,12 +542,46 @@ fn account<'a>(
 
 // ------------------------------------------------------------------- setup
 
+fn presented_setup_token<'a>(
+    headers: &'a axum::http::HeaderMap,
+    body: Option<&'a str>,
+) -> Option<&'a str> {
+    headers
+        .get(SETUP_TOKEN_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .filter(|s| !s.is_empty() && s.len() <= SETUP_TOKEN_FIELD_MAX)
+        .or_else(|| {
+            body.map(str::trim)
+                .filter(|s| !s.is_empty() && s.len() <= SETUP_TOKEN_FIELD_MAX)
+        })
+}
+
+async fn require_setup_token(state: &AppState, ip: IpAddr, presented: Option<&str>) -> Res<()> {
+    let Some(expected) = state.auth.setup_token_hash.as_ref() else {
+        return Ok(());
+    };
+    let Some(raw) = presented else {
+        return Err(ApiError::forbidden("setup token required").into());
+    };
+    if !webauthn::ct_eq(&sha256(raw.as_bytes()), expected) {
+        return Err(fail_sign_in(state, ip, None, "setup_failed", "setup_token").await);
+    }
+    Ok(())
+}
+
 async fn setup_begin(
     State(state): State<AppState>,
     ClientIp(ip): ClientIp,
+    headers: axum::http::HeaderMap,
     Wire(body): Wire<NameBody>,
 ) -> Res<Json<Value>> {
     check_ip(&state, ip)?;
+    require_setup_token(
+        &state,
+        ip,
+        presented_setup_token(&headers, body.setup_token.as_deref()),
+    )
+    .await?;
     let name = valid_name(&body.name)?;
     if users::count(&state.pool).await? > 0 {
         return Err(ApiError::conflict("already set up").into());
@@ -554,6 +604,12 @@ async fn setup_finish(
     Wire(body): Wire<RegisterBody>,
 ) -> Res<Response> {
     check_ip(&state, ip)?;
+    require_setup_token(
+        &state,
+        ip,
+        presented_setup_token(&headers, body.setup_token.as_deref()),
+    )
+    .await?;
     let (reg, payload) = finish_registration(&state, ip, "setup", &body).await?;
     let user_id = payload_str(&payload, "user_id")?;
     let name = payload_str(&payload, "name")?;

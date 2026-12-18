@@ -20,6 +20,7 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
   const [password, setPassword] = useState(false);
   const [invite] = useState(takeInvite);
   const [name, setName] = useState('');
+  const [setupToken, setSetupToken] = useState('');
   const [error, setError] = useState('');
 
   const [busy, setBusy] = useState(false);
@@ -43,6 +44,7 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
   );
 
   const setup = status.setupRequired;
+  const needsSetupToken = setup && !!status.setupTokenRequired;
   const create = setup || !!invite;
   if (password && !create) return (
     <main class="signin">
@@ -59,7 +61,9 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
     setError('');
     setBusy(true);
     try {
-      if (setup) await register('setup', { name: name.trim() });
+      if (setup) await register('setup', needsSetupToken
+        ? { name: name.trim(), setupToken: setupToken.trim() }
+        : { name: name.trim() });
       else if (invite) await register('invite', { token: invite, name: name.trim() });
       else await login();
       await refresh();
@@ -92,8 +96,15 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
               disabled={busy} onInput={(e) => setName(e.currentTarget.value)} />
           </label>
         )}
+        {needsSetupToken && (
+          <label>
+            Setup token
+            <input autoComplete="off" value={setupToken} maxLength={256} required
+              disabled={busy} onInput={(e) => setSetupToken(e.currentTarget.value)} />
+          </label>
+        )}
         {unsupported ? <p role="alert">Open Gesso in a passkey-compatible browser over HTTPS or on localhost.</p> : (
-          <button type="submit" disabled={busy || (create && !name.trim())}>
+          <button type="submit" disabled={busy || (create && !name.trim()) || (needsSetupToken && !setupToken.trim())}>
             {busy ? 'Waiting for your passkey…' : create ? 'Create passkey' : 'Sign in with passkey'}
           </button>
         )}
