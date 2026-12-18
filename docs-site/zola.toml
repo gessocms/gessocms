@@ -25,42 +25,38 @@ external_level = "warn"
 [extra]
 repo = "https://github.com/gessocms/gessocms"
 
-[[extra.nav]]
-title = "Introduction"
-path = "/"
+[[extra.nav_groups]]
+title = "Get started"
+links = [
+  { title = "Introduction", path = "/" },
+  { title = "Quick start", path = "/quick-start/" },
+  { title = "Install", path = "/install/" },
+  { title = "Deploy", path = "/deploy/" },
+  { title = "First site", path = "/first-site/" },
+]
 
-[[extra.nav]]
-title = "Install"
-path = "/install/"
+[[extra.nav_groups]]
+title = "Workspace"
+links = [
+  { title = "Editor", path = "/editor/" },
+  { title = "SEO, media & forms", path = "/seo/" },
+  { title = "AI", path = "/ai/" },
+  { title = "Integrations", path = "/integrations/" },
+  { title = "Publish", path = "/publish/" },
+]
 
-[[extra.nav]]
-title = "First site"
-path = "/first-site/"
-
-[[extra.nav]]
-title = "Editor"
-path = "/editor/"
-
-[[extra.nav]]
-title = "AI"
-path = "/ai/"
-
-[[extra.nav]]
-title = "Publish"
-path = "/publish/"
-
-[[extra.nav]]
-title = "API"
-path = "/api/"
-
-[[extra.nav]]
-title = "Architecture"
-path = "/architecture/"
-
-[[extra.nav]]
+[[extra.nav_groups]]
 title = "Security"
-path = "/security/"
+links = [
+  { title = "Auth & team", path = "/auth/" },
+  { title = "Security", path = "/security/" },
+]
 
-[[extra.nav]]
-title = "Contributing"
-path = "/contributing/"
+[[extra.nav_groups]]
+title = "Reference"
+links = [
+  { title = "API", path = "/api/" },
+  { title = "Operations", path = "/operations/" },
+  { title = "Architecture", path = "/architecture/" },
+  { title = "Contributing", path = "/contributing/" },
+]
