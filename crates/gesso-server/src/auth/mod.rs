@@ -59,8 +59,9 @@ pub struct Auth {
     /// Global ceiling on pending challenges; the oldest are evicted past it.
     pub(crate) max_pending_challenges: i64,
     pub(crate) ip_lock: Lockout<IpAddr>,
-    /// SHA-256 of the first-run setup token. `None` on loopback when
-    /// `GESSO_SETUP_TOKEN` is unset, so local `cargo run` stays unblocked.
+    /// SHA-256 of the first-run setup token. `None` only for a loopback bind
+    /// whose origin is also localhost, when `GESSO_SETUP_TOKEN` is unset, so
+    /// local `cargo run` stays unblocked.
     pub(crate) setup_token_hash: Option<[u8; 32]>,
 }
 
@@ -81,14 +82,33 @@ fn setup_token_hash(config: &Config) -> Option<[u8; 32]> {
     if let Some(raw) = config.setup_token.as_ref().and_then(Secret::expose) {
         return Some(session::hash_token(raw));
     }
-    if config.addr.ip().is_loopback() {
+    if config.addr.ip().is_loopback() && origin_is_localhost(&config.origin) {
         return None;
     }
     let token = session::new_token().expect("setup token");
     tracing::warn!(
         addr = %config.addr,
-        "non-loopback bind without GESSO_SETUP_TOKEN; a one-time setup token was written to stderr"
+        origin = %config.origin,
+        "public origin or non-loopback bind without GESSO_SETUP_TOKEN; a one-time setup token was written to stderr"
     );
     eprintln!("Gesso first-run setup token (required until an owner exists): {token}");
     Some(session::hash_token(&token))
+}
+
+fn origin_is_localhost(origin: &str) -> bool {
+    let Some(rest) = origin
+        .strip_prefix("https://")
+        .or_else(|| origin.strip_prefix("http://"))
+    else {
+        return false;
+    };
+    let host = match rest.rsplit_once(':') {
+        Some((host, port)) if !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()) => host,
+        _ => rest,
+    };
+    let host = host
+        .strip_prefix('[')
+        .and_then(|h| h.strip_suffix(']'))
+        .unwrap_or(host);
+    host.eq_ignore_ascii_case("localhost") || host == "127.0.0.1" || host == "::1"
 }

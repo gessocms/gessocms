@@ -320,6 +320,30 @@ async fn non_loopback_bind_generates_a_setup_gate() {
 }
 
 #[tokio::test]
+async fn loopback_bind_with_public_origin_requires_a_setup_token() {
+    let h = harness_from(parse_config(&[
+        "--addr",
+        "127.0.0.1:4848",
+        "--origin",
+        "https://cms.example.com",
+        "--rp-id",
+        "example.com",
+    ]))
+    .await;
+    let anon = h.anon();
+    assert_eq!(
+        anon.get("/api/auth/status").await.body["setupTokenRequired"],
+        true
+    );
+    assert_eq!(
+        anon.post("/api/auth/setup/begin", json!({ "name": "Owner" }))
+            .await
+            .status,
+        StatusCode::FORBIDDEN
+    );
+}
+
+#[tokio::test]
 async fn csrf_and_cross_origin_are_blocked() {
     let h = harness().await;
     let anon = h.anon();
@@ -660,18 +684,40 @@ async fn hosted_forms_escape_html_require_origin_and_cap_submissions() {
         .unwrap();
     }
     tx.commit().await.unwrap();
-    let capped = h
+    let kept = h
         .anon()
         .call_raw(
             Method::POST,
             &format!("/forms/{form}"),
-            Some("field0=person%40example.org".into()),
+            Some("field0=kept%40example.org".into()),
             Some("application/x-www-form-urlencoded"),
             false,
             Some("http://localhost:4848"),
         )
         .await;
-    assert_eq!(capped.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(kept.status, StatusCode::OK, "{:?}", kept.body);
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM form_submissions WHERE form_id = ?")
+        .bind(&form)
+        .fetch_one(&h.pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 10_000);
+    let newest: String = sqlx::query_scalar(
+        "SELECT answers FROM form_submissions WHERE form_id = ? ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&form)
+    .fetch_one(&h.pool)
+    .await
+    .unwrap();
+    assert_eq!(newest, r#"["kept@example.org"]"#);
+    let oldest_left: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM form_submissions WHERE form_id = ? AND answers = '[]'",
+    )
+    .bind(&form)
+    .fetch_one(&h.pool)
+    .await
+    .unwrap();
+    assert_eq!(oldest_left, 9_998);
 }
 
 #[tokio::test]

@@ -23,7 +23,7 @@ Honesty first. Passkeys, CSRF, CSP, rate limits, lockout, media re-encoding, zip
 | --- | --- |
 | Default listen address is `127.0.0.1:4848`. | A local `cargo run` is not reachable from other hosts unless you pass `--addr`. |
 | Docker sets `GESSO_ADDR=0.0.0.0:4848`. | Needed so `-p` works. Keep the published port on `127.0.0.1` (see [Install](@/install.md)) unless a proxy you control sits in front. First-run owner setup then requires `GESSO_SETUP_TOKEN` or the one-time token printed at startup. |
-| First-run setup is not first-come, first-served on public binds. | Loopback setup stays open. Any other bind, or an explicit `GESSO_SETUP_TOKEN`, requires that token on `/api/auth/setup/*`. |
+| First-run setup is not first-come, first-served on public sites. | Setup stays open only when the bind is loopback **and** `--origin` is localhost. A loopback bind with a public origin (typical reverse-proxy setup), any other bind, or `GESSO_SETUP_TOKEN`, requires that token on `/api/auth/setup/*`. |
 | Passkeys, sessions, owner/editor/viewer roles. | Editor APIs return 401 until you sign in. Viewers cannot write. |
 | CSRF token on editor mutations; CSP with no `unsafe-inline`. | Cross-site POST and injected inline script are the cheap browser paths. |
 | SQLite is created on first start, foreign keys on. | No network database to expose. The file is the data. |
@@ -78,7 +78,7 @@ Each row is a control, the failure it addresses, and a sketch of the rule. Rows 
 
 **Content-Security-Policy with no inline scripts.** In the binary. The editor is a static bundle. `unsafe-inline` is not used. The canvas frame's one style and one script are allowed by hashes written when the editor is built, so a new inline script still does not run.
 
-**Rate limits per IP and per account, login lockout.** In the binary. Lockout is for repeated failures on one account, not a global ban on an office NAT without care. Anonymous form posts and Web Vitals ingest use a tighter dedicated bucket. Hosted forms also cap stored submissions per form.
+**Rate limits per IP and per account, login lockout.** In the binary. Lockout is for repeated failures on one account, not a global ban on an office NAT without care. Anonymous form posts and Web Vitals ingest use a tighter dedicated bucket. Hosted forms keep at most 10,000 submissions each; a new response drops the oldest.
 
 **Audit log.** Who published, who changed a role, who kept an AI proposal. Useful after an incident; not a preventative control.
 

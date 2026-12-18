@@ -116,8 +116,8 @@ pub struct Config {
     pub secret: Option<Secret>,
 
     /// Shared secret required to create the first owner. When unset, localhost
-    /// setup stays open and a one-time token is generated if the process binds
-    /// a non-loopback address. At least 16 characters when set. Never logged.
+    /// setup stays open only if the process also binds loopback; otherwise a
+    /// one-time token is generated. At least 16 characters when set. Never logged.
     #[arg(long, env = "GESSO_SETUP_TOKEN")]
     pub setup_token: Option<Secret>,
 

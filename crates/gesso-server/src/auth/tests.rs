@@ -341,6 +341,36 @@ async fn non_loopback_bind_requires_a_setup_token() {
 }
 
 #[tokio::test]
+async fn loopback_bind_with_public_origin_requires_a_setup_token() {
+    let mut cfg = test_config();
+    cfg.addr = "127.0.0.1:4848".parse().unwrap();
+    cfg.origin = "https://cms.example.com".into();
+    cfg.rp_id = "example.com".into();
+    let env = env_with(cfg).await;
+    let mut c = Client::new(&env);
+    assert_eq!(
+        c.get("/api/auth/status").await.body["setupTokenRequired"],
+        true
+    );
+    assert_eq!(
+        c.post("/api/auth/setup/begin", json!({ "name": "Owner" }))
+            .await
+            .status,
+        StatusCode::FORBIDDEN
+    );
+}
+
+#[test]
+fn origin_is_localhost_accepts_loopback_hosts() {
+    assert!(super::origin_is_localhost("http://localhost"));
+    assert!(super::origin_is_localhost("http://localhost:4848"));
+    assert!(super::origin_is_localhost("https://127.0.0.1"));
+    assert!(super::origin_is_localhost("https://[::1]:443"));
+    assert!(!super::origin_is_localhost("https://cms.example.com"));
+    assert!(!super::origin_is_localhost("https://example.com:443"));
+}
+
+#[tokio::test]
 async fn concurrent_setups_make_one_owner() {
     let env = env().await;
     let mut a = Client::new(&env);
