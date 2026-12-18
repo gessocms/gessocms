@@ -1,6 +1,43 @@
 +++
 title = "Quick start"
-description = "Run gesso. Same as First site."
+description = "Build GessoCMS, sign in with a passkey, and publish a first page."
 +++
 
-This page moved to [First site](@/first-site.md).
+You need Rust (see `rust-toolchain.toml`, currently 1.100.1) and Node 24. There is no tagged release; this builds `main`.
+
+```sh
+git clone https://github.com/gessocms/gessocms
+cd gessocms
+(cd editor && npm ci && npm run build)
+cargo run -p gesso-server
+```
+
+Open **http://localhost:4848**, not `127.0.0.1`. Passkeys are bound to `localhost`.
+
+1. Enter your name and choose **Create passkey**. The first account is the owner.
+2. On the dashboard, name the site, pick **Landing page**, **Blog**, or **Blank page**, and choose **Create site**.
+3. Click text on the homepage to edit it. Choose **Publish**, review the checklist, and confirm.
+4. Export static files when you want a public site:
+
+```sh
+gesso publish --out dist --base-url https://example.com
+```
+
+Stop the process with Ctrl-C. Data stays in `./data`.
+
+## Docker instead
+
+```sh
+docker build -t gesso .
+docker run --read-only --cap-drop ALL --security-opt no-new-privileges \
+  --mount type=volume,src=gesso-data,dst=/data \
+  -p 127.0.0.1:4848:4848 gesso
+```
+
+Then the same `localhost` URL. See [Install](@/install.md) and [Deploy](@/deploy.md).
+
+## After the first page
+
+- [First site](@/first-site.md) — dashboard, teammates, optional password login.
+- [Editor](@/editor.md) — canvas, SEO checklist, review, comments.
+- [AI](@/ai.md) — start the server with `--secret` (at least 16 characters) to store a provider key.

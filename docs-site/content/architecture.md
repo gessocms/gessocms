@@ -1,16 +1,16 @@
 +++
 title = "Architecture"
-description = "Crate layout, module boundaries, and the draft data model for GessoCMS."
+description = "Crate layout, module boundaries, and the data model for GessoCMS."
 +++
 
-This is the map for people building GessoCMS. It follows `docs/ARCHITECTURE.md` in the repository. That file is the source of truth for implementers; change it in a PR when reality disagrees. Plugins and Postgres are still <span class="planned">planned</span>.
+This is the map for people building GessoCMS. It follows `docs/ARCHITECTURE.md` in the repository. That file is the source of truth for implementers; change it in a PR when reality disagrees. WASM plugins and Postgres are still <span class="planned">planned</span>.
 
 ## Goals that shape the design
 
 - **One binary.** Server, editor UI, migrations and publish engine ship as one `gesso` executable.
 - **Zero setup.** SQLite file by default. Postgres later, same code paths.
-- **Fast for visitors.** Published sites are static HTML. The server is not in the request path for visitors unless they use the content API.
-- **Safe by default.** Plugins in a WASM sandbox. Strict headers. Small attack surface.
+- **Fast for visitors.** Published sites are static HTML. The server is not in the request path for visitors unless they use the content API, hosted forms, or opt-in metrics.
+- **Safe by default.** Strict headers. Small attack surface. WASM plugins, when they exist, run in a sandbox.
 - **Parallel work.** Modules have clear owners so several people can build at once without merge conflicts.
 
 ## Layout
@@ -48,89 +48,74 @@ gesso-server ──▶ gesso-db ──▶ gesso-core
 
 - `content`: sites, pages, the layout tree (nodes), collections, fields, collection items.
 - `roles`: owner, editor, viewer and what each can do.
-- `changes`: the patch format used by undo, named versions, and AI proposals. Validation sits next to the types.
+- `changes`: the patch format used by undo, named versions, and AI proposals.
 
 ### `gesso-db`
 
-- Connection and migrations (`migrations/NNNN_name.sql`).
-- One repository module per aggregate: `sites`, `pages`, `collections`, `users`, `media`, `versions`.
-- Queries use sqlx macros (`query!`, `query_as!`) so SQL is checked at compile time. Checked-in `.sqlx/` offline data keeps CI from needing a database.
-- Rule for parallel work: **one migration file per issue**, numbered with the issue number (for example `0107_media.sql`), so migrations never collide.
+- Connection and migrations (`migrations/NNNN_name.sql`). WAL, foreign keys on, pool of 5 (1 for in-memory).
+- Repositories: `sites`, `pages`, `collections`, `users`, `media`, `versions`, plus passwords, account devices, dashboard, appearance, forms, metrics, schedules, approvals, comments.
+- sqlx macros with checked-in `.sqlx/` offline data.
+- Rule: **one migration file per issue**, numbered so files never collide.
+
+### `gesso-render`
+
+Turns a page node tree into static HTML and CSS. No JavaScript by default. CSS is atomic and inlined. Images get `width`/`height`, `srcset`, and `loading="lazy"` except the first image. Collection lists expand at render time. Writes `sitemap.xml`, `robots.txt`, `404.html`, optional `_redirects`, and copies used media.
+
+Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do not collide with `gesso-core`.
 
 ### `gesso-server`
 
-Modules, each in its own file or folder:
-
-- `http`: router assembly, shared middleware (CSP, CSRF, rate limits), error type.
-- `auth`: passkeys (WebAuthn), sessions, lockout, role checks.
-- `content`: editor REST for pages, collections, fields and items. `POST /api/editor/pages` creates a page.
-- `graphql`: schema generated from collections, served at `/graphql`. Queries only.
-- `media`: uploads, validation, resizing, serving.
-- `templates`: starter page trees from `templates/*.json`.
-- `publish`: `POST /api/editor/pages/{id}/publish` and `gesso publish --out`.
-- `ai`: bring-your-own-key calls. Needs `--secret`. Returns proposed changes and does not apply them directly.
-- `versions`: the page change log and named versions.
-- `import`: zip of HTML and CSS onto pages, media, and collections.
-- `editor_assets`: serves the embedded editor build under `/editor`.
+- `http`: router, CSP, CSRF, rate limits, errors, graceful shutdown.
+- `auth`: passkeys, optional passwords, recovery keys, sessions, invites, lockout.
+- `content`: editor REST for sites, collections, fields, items.
+- `dashboard`: page library, activity, calendar, publishing analytics.
+- `collaboration`: comments, inbox, notifications.
+- `seo`: draft metadata, redirects, link targets.
+- `appearance`: theme, nav, header/footer components, bundled export plugins.
+- `forms`: editor CRUD and public hosted forms.
+- `metrics`: opt-in page views and Core Web Vitals.
+- `graphql` / `api_rest`: published content API.
+- `media`: sniff, re-encode, SVG sanitize, usage, replace-in-drafts.
+- `templates`: `templates/*.json`.
+- `publish`: snapshot publish/unpublish, schedule worker, approvals, `gesso publish --out`.
+- `ai`: bring-your-own-key proposals. Needs `--secret`.
+- `versions`: change log and named versions (including GET preview).
+- `import`: zip of HTML and CSS. No remote fetches.
+- `editor_assets`: `/editor`.
 - Later: `plugins` (wasmtime). <span class="planned">planned</span>
 
-`/` redirects to `/editor/`. `/healthz` returns `ok`. Passkeys, the editor, publish, the public API, AI, versions, and zip import are in the binary.
+`/` redirects to `/editor/`. `/healthz` returns `ok`. A schedule worker runs beside the HTTP server and publishes due pages.
 
 ### `editor/`
 
-- `src/shell`: top bar, panels layout.
-- `src/canvas`: renders the page in an iframe, selection, hover outlines.
-- `src/layers`: tree of nodes.
-- `src/panels/design`, `src/panels/content`, `src/panels/ai`: the three right-panel tabs.
-- `src/state`: document store, command log for undo/redo.
-- `src/api`: typed client for the server.
+- `src/shell`, `src/canvas`, `src/layers`, `src/panels/{design,content,ai}`.
+- `src/pages`: dashboard, calendar, comments, inbox, forms, analytics, SEO, team, extensions, review.
+- `src/state`: document store and undo log.
+- `src/auth`: passkey gate, account, password.
 
-## Frontend stack: Preact + TypeScript + Vite
+## Frontend stack
 
-Why Preact:
+Preact (~4 KB gzipped) plus Vite. The editor is an app, not a content site, so there is no SSR. The production build is embedded with `rust-embed`. Canvas inline style/script hashes are baked into CSP at compile time.
 
-- It is about 4 KB gzipped and has the same component model and hooks as React, so most people already know it.
-- The editor is an app, not a content site, so we do not need SSR or a meta-framework.
-- Vite gives fast dev and a small static build that is easy to embed in the binary with `rust-embed`.
-- Plain TypeScript without a framework would mean writing our own state and rendering glue for a canvas editor. That is more code to maintain than Preact costs.
+## Data model
 
-Considered: Svelte (great output size, but a compiler and its own syntax), Solid (fast, smaller community), vanilla TS (no dependencies, more glue code). If Preact ever becomes a bottleneck for canvas rendering, the canvas can render imperatively without changing the panels.
+IDs are ULIDs stored as text. A page layout is a JSON tree of nodes (`section`, `container`, `heading`, `text`, `image`, `button`, `link`, `collection-list`). Collection items store field values in JSON, validated against `fields`. Every canvas edit is a **change** (a patch). A **version** is a named snapshot. AI writes `source = ai`, `status = proposed` until keep/undo.
 
-## Data model (draft)
-
-| Entity | Columns |
-| --- | --- |
-| `sites` | id, name, domain, settings_json, created_at |
-| `users` | id, email, display_name, role (owner / editor / viewer), created_at |
-| `passkeys` | id, user_id, credential_id, public_key, sign_count, created_at |
-| `sessions` | id, user_id, token_hash, expires_at |
-| `pages` | id, site_id, slug, title, tree_json, seo_json, updated_at |
-| `collections` | id, site_id, name, slug |
-| `fields` | id, collection_id, name, key, type, required, position. Types: text, richtext, number, date, image, ref, bool |
-| `items` | id, collection_id, slug, data_json, status (draft / published), updated_at |
-| `media` | id, site_id, filename, mime, width, height, size, sha256, created_at |
-| `versions` | id, site_id, target_kind (page / item), target_id, snapshot_json, author_id, created_at |
-| `changes` | id, site_id, target_kind, target_id, patch_json, source (user / ai), status (proposed / kept / undone), created_at |
-| `audit_log` | id, actor_id, action, target, meta_json, created_at |
-
-Notes:
-
-- A page's layout is a JSON tree of nodes. Each node has an `id`, `kind`, style props, and either literal content or a binding to a collection field.
-- Collection items store field values in `data_json`, validated against `fields`.
-- Every edit is a **change** (a patch). Undo applies the inverse. A version is a snapshot. AI writes a change with `source = ai` and `status = proposed`; the user keeps or undoes it.
-- IDs are ULIDs stored as text.
+Users have a unique `name` (login) and a display name. Secrets (session tokens, invite tokens, recovery keys, WebAuthn challenges) are stored as SHA-256 only. Media rows are keyed by content hash.
 
 ## Requests
 
 | Who | Path | Role |
 | --- | --- | --- |
-| visitor | static files (published HTML/CSS/images) | no server logic |
-| visitor | `/api/v1/…`, `/graphql` | content API, read-only, public |
+| visitor | static files from `gesso publish` | no server logic |
+| visitor | `/api/v1/…`, `/graphql` | read-only published content |
+| visitor | `/forms/{id}`, `POST /metrics/{site}` | public, origin-checked |
+| visitor | `/media/{name}` | cacheable files |
 | editor | `/editor` | embedded UI |
-| editor | `/api/editor/…` | authenticated, CSRF-protected |
+| editor | `/api/editor/…`, `/api/auth/…` | session; writes CSRF-protected |
 
-The editor API is in the binary and requires a session. The public paths serve published content only. Static files are what `gesso publish` writes; the process does not serve that folder itself.
+Do not reverse-proxy the editor port as the public site. Serve the export folder.
 
 ## Security baseline
 
-In the binary: CSP with no inline scripts, CSRF tokens on editor mutations, rate limits per IP, login lockout, an egress allowlist for AI calls, upload validation by sniffed type and size with re-encoding of images, and an audit log. Import does not fetch remote URLs. Signed releases are <span class="planned">planned</span>. See [Security](@/security.md).
+CSP with no `unsafe-inline` (canvas hashes only), CSRF on editor mutations, origin checks, per-IP rate limits, login lockout, AI egress allowlist, upload sniffing and re-encoding, SVG sanitization, encrypted AI keys, audit log. Import does not fetch remote URLs. Signed releases are <span class="planned">planned</span>. See [Security](@/security.md).
