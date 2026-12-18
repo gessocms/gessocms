@@ -21,7 +21,7 @@ That listens on `127.0.0.1:4848`. Data (SQLite, uploads, media) goes in `./data`
 
 The process binds `127.0.0.1`, which is the same machine as `localhost`, but passkeys are not. The default `--origin` is `http://localhost:4848` and `--rp-id` is `localhost`. Sign in at `http://localhost:4848`. Opening `http://127.0.0.1:4848` is a different site to the browser, and the passkey ceremony will fail.
 
-`--origin` is the URL you type in the browser. It must be `https://…` except on localhost. Passkeys are bound to `--rp-id`.
+`--origin` is the URL you type in the browser. It must be `https://…` except on localhost. Passkeys are bound to `--rp-id`. The full flag table, including `GESSO_SETUP_TOKEN`, is on [Deploy](@/deploy.md#environment-variables).
 
 The editor is embedded in the binary. To work on the UI itself:
 
@@ -58,7 +58,7 @@ Then open `http://localhost:4848` (see the passkey note above). `/healthz` retur
 
 Notes:
 
-- The binary inside the image binds `0.0.0.0:4848` so the published port works. Pin the host mapping to `127.0.0.1` as above until you put a reverse proxy in front.
+- The binary inside the image binds `0.0.0.0:4848` so the published port works. Pin the host mapping to `127.0.0.1` as above until you put a reverse proxy in front. First-run setup requires a setup token whenever the bind is not loopback or `--origin` is not localhost: set `GESSO_SETUP_TOKEN` (at least 16 characters) or copy the one-time token the process prints to stderr.
 - `GESSO_DATA_DIR` is `/data`. The volume keeps `gesso.db`, `uploads/`, and `media/` across restarts.
 - `TMPDIR` and `SQLITE_TMPDIR` point at `/data`, so SQLite temp files still work with `--read-only`.
 - Distroless has no `sh`, `curl`, or `wget`. Use `--healthcheck` or probe `/healthz` from the host.

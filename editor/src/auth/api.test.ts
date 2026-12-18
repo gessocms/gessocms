@@ -6,6 +6,7 @@ const user = { id: 'u1', name: 'Ann', role: 'editor' };
 describe('isStatus', () => {
   it('accepts valid shapes', () => {
     expect(isStatus({ setupRequired: true, user: null })).toBe(true);
+    expect(isStatus({ setupRequired: true, setupTokenRequired: true, user: null })).toBe(true);
     expect(isStatus({ setupRequired: false, user })).toBe(true);
     for (const role of ['owner', 'editor', 'viewer']) expect(isStatus({ setupRequired: false, user: { ...user, role } })).toBe(true);
   });
@@ -20,6 +21,7 @@ describe('isStatus', () => {
     expect(isStatus({ setupRequired: false, user: { ...user, role: 'admin' } })).toBe(false);
     expect(isStatus({ setupRequired: false, user: { id: 'u1', name: 'Ann' } })).toBe(false);
     expect(isStatus({ setupRequired: false, user: { ...user, id: 1 } })).toBe(false);
+    expect(isStatus({ setupRequired: true, setupTokenRequired: 'yes', user: null })).toBe(false);
   });
 });
 
