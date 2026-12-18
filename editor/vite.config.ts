@@ -77,25 +77,8 @@ function canvasCsp(): Plugin {
   };
 }
 
-// On-demand entries are fetched by URL (`import(/* @vite-ignore */ './seo.js')`).
-// Rolldown still tries to resolve those specifiers; mark them external so the
-// runtime URL is left as-is and each ENTRIES chunk stays a separate file.
-function runtimeEntryUrls(): Plugin {
-  const files = new Set(Object.keys(ENTRIES).map((name) => `${name}.js`));
-  return {
-    name: 'runtime-entry-urls',
-    enforce: 'pre',
-    resolveId(id) {
-      const file = id.split('?')[0].split('/').pop() ?? '';
-      if (files.has(file)) {
-        return { id, external: true };
-      }
-    },
-  };
-}
-
 export default defineConfig({
-  plugins: [preact(), canvasCsp(), runtimeEntryUrls()],
+  plugins: [preact(), canvasCsp()],
   // Embedded under /editor/ in the gesso binary (see crates/gesso-server/build.rs).
   base: '/editor/',
   build: {

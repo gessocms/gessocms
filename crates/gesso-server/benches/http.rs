@@ -54,7 +54,7 @@ struct Env {
     page_id: String,
     heading_id: String,
     save_n: AtomicU64,
-    png: Vec<u8>,
+    upload_n: AtomicU64,
 }
 
 impl Env {
@@ -132,7 +132,9 @@ impl Env {
     }
 
     async fn upload_png(&self) -> Reply {
-        let (ct, body) = png_multipart("bench.png", &self.png);
+        let n = self.upload_n.fetch_add(1, Ordering::Relaxed);
+        let png = png_64(n);
+        let (ct, body) = png_multipart(&format!("bench-{n}.png"), &png);
         self.call(
             self.authed(Method::POST, "/api/editor/media")
                 .header(header::CONTENT_TYPE, ct)
@@ -150,9 +152,26 @@ fn expect_status(reply: &Reply, want: StatusCode, what: &str) {
     }
 }
 
-fn png_64() -> Vec<u8> {
+fn expect_graphql_page(reply: &Reply, title: &str) {
+    expect_status(reply, StatusCode::OK, "graphql");
+    let body: Value = serde_json::from_slice(&reply.body).unwrap_or(Value::Null);
+    let errors = body.get("errors");
+    if errors.is_some_and(|e| !(e.is_null() || e.as_array().is_some_and(|a| a.is_empty()))) {
+        panic!("graphql errors: {body}");
+    }
+    let got = body["data"]["page"]["title"].as_str();
+    if got != Some(title) {
+        panic!("graphql data.page.title: expected {title:?}, got {got:?} ({body})");
+    }
+}
+
+fn png_64(n: u64) -> Vec<u8> {
     let img = image::RgbImage::from_fn(64, 64, |x, y| {
-        image::Rgb([(x as u8).wrapping_mul(3), (y as u8).wrapping_mul(5), 80])
+        if x == 0 && y == 0 {
+            image::Rgb([(n >> 16) as u8, (n >> 8) as u8, n as u8])
+        } else {
+            image::Rgb([(x as u8).wrapping_mul(3), (y as u8).wrapping_mul(5), 80])
+        }
     });
     let mut buf = std::io::Cursor::new(Vec::new());
     image::DynamicImage::ImageRgb8(img)
@@ -377,7 +396,7 @@ async fn boot() -> (Env, u64, u64) {
         page_id,
         heading_id,
         save_n: AtomicU64::new(0),
-        png: png_64(),
+        upload_n: AtomicU64::new(0),
     };
     let t1 = Instant::now();
     let health = env.get("/healthz").await;
@@ -483,7 +502,7 @@ async fn main() {
                     let r = env
                         .post_graphql(r#"{ page(slug: "about") { title } }"#)
                         .await;
-                    expect_status(&r, StatusCode::OK, "graphql");
+                    expect_graphql_page(&r, "About");
                 }
             })
             .await,
@@ -625,9 +644,7 @@ async fn main() {
                     let env = env.clone();
                     async move {
                         let r = env.upload_png().await;
-                        if r.status != StatusCode::CREATED && r.status != StatusCode::OK {
-                            expect_status(&r, StatusCode::CREATED, "media upload");
-                        }
+                        expect_status(&r, StatusCode::CREATED, "media upload");
                     }
                 },
             )
