@@ -22,7 +22,8 @@ Honesty first. Passkeys, CSRF, CSP, rate limits, lockout, media re-encoding, zip
 | Fact | Why it matters |
 | --- | --- |
 | Default listen address is `127.0.0.1:4848`. | A local `cargo run` is not reachable from other hosts unless you pass `--addr`. |
-| Docker sets `GESSO_ADDR=0.0.0.0:4848`. | Needed so `-p` works. Keep the published port on `127.0.0.1` (see [Install](@/install.md)) unless a proxy you control sits in front. |
+| Docker sets `GESSO_ADDR=0.0.0.0:4848`. | Needed so `-p` works. Keep the published port on `127.0.0.1` (see [Install](@/install.md)) unless a proxy you control sits in front. First-run owner setup then requires `GESSO_SETUP_TOKEN` or the one-time token printed at startup. |
+| First-run setup is not first-come, first-served on public sites. | Setup stays open only when the bind is loopback **and** `--origin` is localhost. A loopback bind with a public origin (typical reverse-proxy setup), any other bind, or `GESSO_SETUP_TOKEN`, requires that token on `/api/auth/setup/*`. |
 | Passkeys, sessions, owner/editor/viewer roles. | Editor APIs return 401 until you sign in. Viewers cannot write. |
 | CSRF token on editor mutations; CSP with no `unsafe-inline`. | Cross-site POST and injected inline script are the cheap browser paths. |
 | SQLite is created on first start, foreign keys on. | No network database to expose. The file is the data. |
@@ -77,7 +78,7 @@ Each row is a control, the failure it addresses, and a sketch of the rule. Rows 
 
 **Content-Security-Policy with no inline scripts.** In the binary. The editor is a static bundle. `unsafe-inline` is not used. The canvas frame's one style and one script are allowed by hashes written when the editor is built, so a new inline script still does not run.
 
-**Rate limits per IP and per account, login lockout.** In the binary. Lockout is for repeated failures on one account, not a global ban on an office NAT without care.
+**Rate limits per IP and per account, login lockout.** In the binary. Lockout is for repeated failures on one account, not a global ban on an office NAT without care. Anonymous form posts and Web Vitals ingest use a tighter dedicated bucket. Hosted forms keep at most 10,000 submissions each; a new response drops the oldest.
 
 **Audit log.** Who published, who changed a role, who kept an AI proposal. Useful after an incident; not a preventative control.
 
@@ -125,5 +126,24 @@ The image `HEALTHCHECK` runs `/gesso --healthcheck` (exec form, no shell). That 
 - `Cargo.lock` and `editor/package-lock.json` are committed. CI builds `--locked`.
 - The Docker image is built in CI and not pushed. A digest-pinned publish to a registry is <span class="planned">planned</span>.
 - The docs site is static HTML and CSS. No search JS, no analytics, no third-party widgets.
+
+## Production hardening checklist
+
+Use this before anyone except you can reach the editor.
+
+1. Serve the public site from `gesso publish --out`, not from the editor port.
+2. Keep `--addr` on loopback, or put a reverse proxy you control in front and set `GESSO_TRUSTED_PROXY` to the TCP peer Gesso sees.
+3. HTTPS in production. Session cookie is `__Host-gesso_session` (`Secure`, `HttpOnly`, `SameSite=Lax`, no `Domain`).
+4. Set `GESSO_ORIGIN` and `GESSO_RP_ID` **before** anyone registers a passkey. Changing them later invalidates credentials.
+5. Leave `--graphql-introspection` off.
+6. Generate a unique `GESSO_SECRET` (≥16 characters) if you store AI keys. Back it up with `/data`; a different secret cannot decrypt stored keys.
+7. Run the image read-only, `--cap-drop ALL`, `no-new-privileges`, uid 65532, `/data` on a volume. Map the host port to `127.0.0.1` until the proxy is in place.
+8. Rate-limit `POST /forms/{id}` and `POST /metrics/{site}` at the proxy. They are public.
+9. Do not load the analytics tag in the editor. Honor consent before loading it on public pages.
+10. Backup `gesso.db` (and WAL) plus `media/` together. Test a restore.
+11. Register a second passkey. If you enable a password, store the recovery key offline. There is no email reset.
+12. Invite teammates only over the production HTTPS origin, never a localhost token.
+
+Proxy examples: [Deploy](@/deploy.md). Operations: [Operations](@/operations.md).
 
 If you find a hole in this story, use the private advisory form, not a public issue.

@@ -2,11 +2,13 @@ import { creationOptions, csrfFromCookie, isRecord, requestOptions, responseBody
 
 export interface Status {
   setupRequired: boolean;
+  setupTokenRequired?: boolean;
   user: { id: string; name: string; role: 'owner' | 'editor' | 'viewer' } | null;
 }
 
 export function isStatus(v: unknown): v is Status {
   if (!isRecord(v) || typeof v.setupRequired !== 'boolean') return false;
+  if ('setupTokenRequired' in v && typeof v.setupTokenRequired !== 'boolean') return false;
   const u = v.user;
   return (
     u === null ||
@@ -36,17 +38,19 @@ export const fetchStatus = (): Promise<Status> => call('/status', undefined, isS
 
 /** `begin` is the name (and invite token). */
 export async function register(kind: 'setup' | 'invite', begin: object): Promise<void> {
-  await completeRegistration(await call(`/${kind}/begin`, begin), kind);
+  await completeRegistration(await call(`/${kind}/begin`, begin), kind, begin);
 }
 
-export async function completeRegistration(options: unknown, kind: 'setup' | 'invite' | 'keys') {
+export async function completeRegistration(options: unknown, kind: 'setup' | 'invite' | 'keys', begin?: object) {
   const publicKey = creationOptions(options);
   const c = await navigator.credentials.create({ publicKey });
   if (!(c instanceof PublicKeyCredential) || !(c.response instanceof AuthenticatorAttestationResponse)) {
     throw new Error('no credential');
   }
   const r = c.response;
-  await call(`/${kind}/finish`, responseBody(c.id, { clientDataJSON: r.clientDataJSON, attestationObject: r.attestationObject }));
+  const body = responseBody(c.id, { clientDataJSON: r.clientDataJSON, attestationObject: r.attestationObject });
+  const setupToken = isRecord(begin) && typeof begin.setupToken === 'string' ? begin.setupToken : undefined;
+  await call(`/${kind}/finish`, setupToken === undefined ? body : { ...body, setupToken });
 }
 
 export async function assertion(path: '/login/begin' | '/password/begin' | '/keys/verify', body = {}) {

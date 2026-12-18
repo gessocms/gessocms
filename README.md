@@ -6,7 +6,7 @@
 
 ---
 
-> **Status: pre-alpha.** You can run the binary, sign in with a passkey, edit pages, publish static HTML, and read the public API. There is no tagged release yet. The plan is in [docs/ROADMAP.md](docs/ROADMAP.md).
+> **Status: pre-alpha.** You can run the binary, sign in with a passkey, edit pages, publish static HTML, and read the public API. There is no tagged release yet. Product docs: [docs.gessocms.com](https://docs.gessocms.com). The plan is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Goal
 
@@ -20,19 +20,15 @@ Visual site builders are great to design in, but you rent them. Self-hosted CMSs
 
 ## What it does
 
-- **Edit the page itself.** Click any element on the canvas. The right panel has three tabs:
-  - **Design:** spacing, type, color and layout.
-  - **Content:** your pages and collections as rows.
-  - **AI:** one prompt box. Describe a change and the AI proposes it, then you keep it or undo it. Start the server with `--secret` (or `GESSO_SECRET`, at least 16 characters) and save your provider key in the tab.
-- **Bring your own AI key.** Nothing goes to us.
-- **Publish static HTML.** Publish a page from the editor, then `gesso publish --out dist` writes the folder (HTML, CSS, sitemap, media). Visitors hit files, not the app server.
-- **Headless too.** Published pages and collections are on `GET /api/v1/…` and `GET`/`POST /graphql`. Drafts stay out.
-- **One binary.** Download it, run `gesso`, open the browser. SQLite is the default, so there's no database to set up. Postgres comes later.
-- **Passkey sign-in** with owner, editor and viewer roles. Open `http://localhost:4848` (the default passkey origin). `127.0.0.1` is a different site to a passkey.
-- **Media** uploads with automatic resizing.
-- **Named versions** and a change log for undo, keep, and restore.
-- **Import** a zip of HTML and CSS (`POST /api/editor/import`). Remote URLs in the zip are not fetched.
-- **New page** from the editor, including the first page on a fresh database.
+- **Visual editor.** Click the canvas. **Edit** for writing; **Build** for layers, Design, Content, and AI. Named versions include a visual comparison of the saved snapshot against the draft.
+- **Dashboard.** Page library, activity, publishing calendar, starter templates (`blank`, `landing`, `blog`), collections, appearance, forms, analytics, team, and a unified inbox.
+- **Passkeys first.** Owner, editor, and viewer roles. Optional Argon2id password, a single-use recovery key, and multi-device session management. Owners invite teammates. First-run setup is open only on a loopback bind with a localhost origin; any other bind or origin (including `127.0.0.1` behind a reverse proxy), or `GESSO_SETUP_TOKEN`, requires a setup token.
+- **Publish static HTML.** Publish a snapshot in the editor (checklist, SEO, link check, optional review and schedule), then `gesso publish --out dist` writes the folder. Visitors hit files, not the app server.
+- **Headless too.** Published pages and collections on `GET /api/v1/…` and `GET`/`POST /graphql`. Drafts stay out.
+- **Media.** Searchable library, sniffed uploads, re-encoded rasters, sanitized SVGs, lossless PNG recompression, usage tracking, and replace-in-drafts.
+- **Forms and analytics.** Hosted forms on the running process. Opt-in page views and Core Web Vitals. Nothing is collected until an owner enables it.
+- **Bring your own AI key.** Prompts go to the provider you configure. Start the server with `--secret` (or `GESSO_SECRET`, at least 16 characters) and save the key in the AI tab.
+- **One binary.** Run `gesso`, open a browser. SQLite by default. Postgres comes later.
 
 Later: WASM plugins in a sandbox, Postgres, and multi-site for franchises and agencies.
 
@@ -43,7 +39,7 @@ Later: WASM plugins in a sandbox, Postgres, and multi-site for franchises and ag
 | Server | Rust, [axum](https://github.com/tokio-rs/axum), tokio |
 | Database | SQLite via [sqlx](https://github.com/launchbadge/sqlx) with compile-checked queries. Postgres later. |
 | Editor | [Preact](https://preactjs.com) + TypeScript + Vite, embedded in the binary |
-| Plugins (later) | WASM via [wasmtime](https://wasmtime.dev) |
+| Plugins (later) | WASM via [wasmtime](https://wasmtime.dev). Two bundled export plugins (`reading-time`, `home-link`) ship in the binary today. |
 | Browser tests | [e2e](https://github.com/e2e-inc/e2e) |
 
 ## Run locally
@@ -62,7 +58,15 @@ For optional password access, open **Account → Password and recovery**. Confir
 
 Passkeys are bound to `localhost`, not `127.0.0.1`. For the AI tab, pass `--secret` with at least 16 characters (or set `GESSO_SECRET`). Publish the static site with `gesso publish --out dist`.
 
-Docs for install (binary and Docker), first site, editor, AI, publish, and API live in [`docs-site/`](docs-site/).
+## Docs
+
+| | |
+| --- | --- |
+| Product docs | [docs.gessocms.com](https://docs.gessocms.com) (source: [`docs-site/`](docs-site/)) |
+| Quick start | [docs-site/content/quick-start.md](docs-site/content/quick-start.md) |
+| API | [docs-site/content/api.md](docs-site/content/api.md) |
+| Architecture | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| Security | [SECURITY.md](SECURITY.md) |
 
 ## Contributing
 

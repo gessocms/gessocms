@@ -2,11 +2,24 @@
 use super::*;
 use argon2::{password_hash::SaltString, Argon2, PasswordHash, PasswordHasher, PasswordVerifier};
 use gesso_db::passwords;
+use std::sync::OnceLock;
 use tokio::sync::Semaphore;
 use zeroize::Zeroizing;
 
 // Argon2id uses 19 MiB per operation. Bound both memory and blocking workers.
 static SLOTS: Semaphore = Semaphore::const_new(4);
+
+fn dummy_hash() -> &'static str {
+    static HASH: OnceLock<String> = OnceLock::new();
+    HASH.get_or_init(|| {
+        let argon = Argon2::default();
+        let salt = SaltString::encode_b64(b"gesso-dummy-salt!").expect("dummy salt");
+        argon
+            .hash_password(b"gesso-dummy-never-used", &salt)
+            .expect("dummy password hash")
+            .to_string()
+    })
+}
 
 async fn derive(password: String, verify: Option<String>) -> Res<Option<String>> {
     let secret = Zeroizing::new(password);
@@ -28,6 +41,25 @@ async fn derive(password: String, verify: Option<String>) -> Res<Option<String>>
             .hash_password(secret.as_bytes(), &salt)
             .map_err(internal)?;
         Ok(Some(hash.to_string()))
+    })
+    .await
+    .map_err(internal)?
+}
+
+/// Always verify against Argon2id so unknown usernames take the same work as known ones.
+async fn verify_secret(password: String, stored: Option<String>) -> Res<bool> {
+    let present = stored.is_some();
+    let secret = Zeroizing::new(password);
+    let permit = SLOTS.try_acquire().map_err(|_| Reply::Locked(1000))?;
+    tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        let argon = Argon2::default();
+        let hash = match stored.as_deref() {
+            Some(hash) => hash,
+            None => dummy_hash(),
+        };
+        let parsed = PasswordHash::new(hash).map_err(internal)?;
+        Ok(present && argon.verify_password(secret.as_bytes(), &parsed).is_ok())
     })
     .await
     .map_err(internal)?
@@ -77,9 +109,9 @@ pub(super) async fn login(
         .check(&bucket, now_u64())
         .map_err(Reply::Locked)?;
     let record = passwords::lookup(&state.pool, name).await?;
-    let (id, hash) = record.unzip();
-    let verified = derive(body.password, hash).await?;
-    let (Some(id), Some(hash)) = (id, verified) else {
+    let verified =
+        verify_secret(body.password, record.as_ref().map(|(_, hash)| hash.clone())).await?;
+    let Some((id, hash)) = record.filter(|_| verified) else {
         state.auth.account_lock.record_failure(&bucket, now_u64());
         return Err(fail_sign_in(&state, ip, None, "login_failed", "password").await);
     };
@@ -228,6 +260,12 @@ pub(super) async fn recover(
     Wire(body): Wire<Reset>,
 ) -> Res<Response> {
     check_ip(&state, ip)?;
+    let bucket = ("recovery".to_owned(), ip);
+    state
+        .auth
+        .account_lock
+        .check(&bucket, now_u64())
+        .map_err(Reply::Locked)?;
     let password = derive(body.password, None)
         .await?
         .ok_or_else(ApiError::internal)?;
@@ -240,8 +278,10 @@ pub(super) async fn recover(
     )
     .await?;
     let Some(id) = id else {
+        state.auth.account_lock.record_failure(&bucket, now_u64());
         return Err(fail_sign_in(&state, ip, None, "recovery_failed", "invalid_key").await);
     };
+    state.auth.account_lock.record_success(&bucket);
     audit_event(&state, "password_recovered", Some(&id), ip, None).await;
     Ok(secret_response(Some(key)))
 }

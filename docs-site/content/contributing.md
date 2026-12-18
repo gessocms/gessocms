@@ -18,11 +18,12 @@ npm ci
 npm run dev
 ```
 
-To build these docs (optional, needs [Zola](https://www.getzola.org/) 0.23.6):
+To build these docs (needs [Zola](https://www.getzola.org/) 0.23.6). CI's `docs` job runs `zola build` and fails on broken internal links:
 
 ```sh
 cd docs-site
-zola serve
+zola serve   # preview
+zola build   # writes gitignored public/
 ```
 
 ## Working on a change
@@ -35,8 +36,8 @@ zola serve
 
 ```sh
 cargo fmt --all --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
 ```
 
 Editor changes also need `npm run lint` and `npm run build` in `editor/`. Docs-only changes need `zola build` in `docs-site/`.

@@ -1,0 +1,71 @@
++++
+title = "SEO, media & forms"
+description = "Draft SEO, social cards, sitemaps, redirects, media, hosted forms, and opt-in analytics."
++++
+
+This page covers search metadata, the media library, hosted forms, and privacy-first analytics. Canvas editing is in [Editor](@/editor.md). Static export details are in [Publish](@/publish.md).
+
+## Draft SEO metadata
+
+Choose **SEO** in the page editor (or **Menu → Page SEO**). Set:
+
+| Field | Stored as | Limits |
+| --- | --- | --- |
+| SEO title | `title` | Optional. Empty uses the page title. Max 160 characters. |
+| Description | `description` | Max 500 characters. Emitted as `<meta name="description">`. |
+| Canonical URL | `canonical` | Absolute `http://` or `https://`, no credentials, no fragment. Empty uses the public page URL. |
+| Exclude from search | `noindex` | Emits `noindex,nofollow`. The page stays reachable. |
+| Social title / description | `social_title`, `social_description` | Fall back to the search fields. |
+| Social image | `social_image` | Absolute HTTP(S) URL. Export writes Open Graph and Twitter card tags. |
+
+Choose **Save SEO draft** before leaving. Saving metadata does not publish. On a live page, a metadata change makes **Publish changes** available even if the canvas is untouched.
+
+The editor previews approximate search and social cards. External image URLs are shown by hostname so the editor does not fetch third-party bytes.
+
+**Analytics → SEO** checks titles and slugs, including drafts. Open a page for a five-point checklist (title length, uniqueness, URL, main heading, image descriptions). **Recheck page** after you save. Decorative images can intentionally have empty alt text.
+
+## Canonicals, sitemaps, redirects
+
+Leave **Canonical URL** blank to use `{base}{path}`. `--base-url` / `GESSO_SITE_URL` (else the site `base_url` setting, else `https://{domain}`) is the origin used at export.
+
+Each `gesso publish` rebuilds `sitemap.xml` from **published** snapshots. Pages with `noindex` and pages whose canonical points at another URL are omitted. `robots.txt` points at that sitemap.
+
+On the destination page, enter up to 25 former slugs under **Old page slugs** (one lowercase `[a-z0-9-]` segment per line, not reserved names such as `index` or `media`). Export writes `_redirects` (forced 301s for compatible hosts) and a script-free HTML refresh in each old folder. Hosts that ignore `_redirects` need a 301 at the CDN. Removing a redirect means publishing again and deleting leftover files from the previous export.
+
+## Pre-publish link checks
+
+**Publish** and **Publish changes** open a checklist. Gesso waits for pending saves, then checks the title, description, indexing preference, main heading, images, and empty or placeholder links. For paths such as `/` and `/about` it compares the page being published, live pages, and redirects. Missing pages and draft-only destinations are flagged separately. External URLs and nested paths are skipped. **Edit SEO** returns to metadata; **Cancel** returns to the canvas. **Publish anyway** is available when you intend to ship with warnings (for example a deliberately excluded page).
+
+## Media library
+
+**Menu → Media**. JPEG, PNG, GIF, WebP, and SVG. The server sniffs magic bytes (it ignores filename and `Content-Type`), re-encodes rasters so EXIF / XMP / ICC do not survive, and writes 480 / 960 / 1600 px variants when the original is wider. SVGs go through an allow-list sanitizer.
+
+Search by filename or alt text; combine with a format filter. **Unused only** finds files with no direct media id or local image URL in current drafts, published pages, collection items, site settings, or appearance. Older versions, custom HTML, CSS, and external sites can still depend on those files. The filter never deletes.
+
+Select an asset for dimensions, size, alt text, generated widths, and a full-size download. **Usage** lists up to 50 pages that reference the original or a variant in page content or SEO metadata, and whether the hit is in the draft, the published snapshot, or both. Collection fields, shared components, embedded markup, and CSS may not appear.
+
+**Replace in drafts** swaps matching image blocks across saved drafts. Original files, per-block alt text, and published snapshots stay. Collection fields, social preview images, and custom markup are unchanged. Review and publish those pages again.
+
+New PNG uploads and imports get a second lossless compression pass on each full-size image and responsive size (up to 4 megapixels, baseline encoding up to 4 MiB). The smaller encoding is kept. Existing assets are not rewritten. WebP is re-encoded losslessly. JPEG uses quality 85.
+
+Default upload cap is 10 MiB (`--media-max-bytes`). Viewers can list; they cannot upload, replace, or delete. Public URLs: `/media/<hash>.png`.
+
+## Hosted forms
+
+**Forms → New form**. Up to 12 fields (`text`, `email`, `textarea`), 100 forms per site. Share the public link from the **running** Gesso process (`GET /forms/{id}`). Anyone with the link can POST while the form is active. Closing a form stops submissions and keeps existing rows.
+
+Only the **owner** can read submissions. A static export cannot receive responses; keep Gesso reachable (behind your proxy) if you need the inbox.
+
+Field limits: text 500 characters, email 254, textarea 1000. Public POST is `application/x-www-form-urlencoded` with `field0`…`fieldN`. CSRF tokens are not required; the `Origin` header must match `Host` when present.
+
+## Analytics and Core Web Vitals
+
+**Analytics → Publishing** counts page creation, kept edits, and publishes for 7 / 30 / 90 UTC days. It measures editorial work, not visitors.
+
+Collection of page views and vitals starts **off**. As owner, open **Analytics → Traffic & vitals → Measurement settings** and choose **Enable measurements**. Copy the site-specific module tag into the **public** HTML (not the editor). If you use `gesso publish`, add the tag as a post-export step each time. Serve `/editor/assets/metrics.js` and forward `POST /metrics/{site_id}` to Gesso on the same origin. The page's CSP must allow same-origin scripts and `connect-src`. Honor consent before loading the tag.
+
+The script sends one view per document load plus LCP, INP, and CLS. A random view id joins readings from that load only. Reloads count again. Browsers with Do Not Track or Global Privacy Control are ignored. No cookies, query strings, fragments, or persistent visitor ids. `data-pages` includes a homepage or simple slug so views can attach to a published page; omit it for site totals only.
+
+Reports show the 75th percentile and sample count, up to 90 UTC days. Older rows are pruned when a new view arrives. **Disable and delete data** clears the site's measurements — also remove the script from public pages.
+
+Treat the numbers as estimates. The collector is a public POST endpoint; rate-limit it at the proxy. Automated traffic can inflate counts; blocked scripts deflate them.

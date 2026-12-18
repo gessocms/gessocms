@@ -18,7 +18,7 @@ Use `localhost`, not `127.0.0.1`. The default passkey origin is `http://localhos
 
 ## Create your owner account
 
-1. Open the editor before sharing the server with anyone. The first person to finish setup becomes the owner.
+1. Open the editor before sharing the server with anyone. On a loopback bind with a localhost origin, the first person to finish setup becomes the owner. If the process listens on a non-loopback address (including the Docker image), uses a public `--origin` (for example behind a reverse proxy), or you set `GESSO_SETUP_TOKEN`, the setup form also asks for that token. The process prints a generated one-time token to stderr when `GESSO_SETUP_TOKEN` is unset and that gate applies.
 2. Enter your display name and choose **Create passkey**. Follow the browser prompt and remember where you save the passkey.
 3. On the dashboard, enter your site name. Gesso uses it as your homepage heading.
 4. Choose **Landing page**, **Blog**, or **Blank page** and select **Create site**. Blog includes a Posts collection.
@@ -52,7 +52,7 @@ Choose **Save changes** before leaving each screen. Global components, navigatio
 
 ## Collect responses
 
-Open **Forms → New form** and add up to 12 fields. Share the public link from your running Gesso server. Anyone with the link can submit while the form is open. Only the owner can read individual responses. Closing a form stops submissions and preserves existing responses in the database. A static export alone cannot receive responses.
+Open **Forms → New form** and add up to 12 fields. Share the public link from your running Gesso server. Anyone with the link can submit while the form is open. Only the owner can read individual responses. Closing a form stops submissions and preserves existing responses in the database. Each form stores at most 10,000 responses; further submissions replace the oldest. A static export alone cannot receive responses.
 
 ## Check activity and connect apps
 

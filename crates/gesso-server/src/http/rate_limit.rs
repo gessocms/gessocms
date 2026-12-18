@@ -7,7 +7,7 @@ use super::error::ApiError;
 use super::AppState;
 use axum::extract::{ConnectInfo, FromRequestParts, Request, State};
 use axum::http::request::Parts;
-use axum::http::HeaderMap;
+use axum::http::{HeaderMap, Method};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use std::collections::HashMap;
@@ -123,6 +123,8 @@ pub async fn check(State(state): State<AppState>, req: Request, next: Next) -> R
     // the request budget for saving edits or checking the session.
     let limiter = if req.uri().path().starts_with("/editor/assets/") {
         &state.asset_limiter
+    } else if public_ingest(req.method(), req.uri().path()) {
+        &state.ingest_limiter
     } else {
         &state.limiter
     };
@@ -130,6 +132,14 @@ pub async fn check(State(state): State<AppState>, req: Request, next: Next) -> R
         return ApiError::rate_limited().into_response();
     }
     next.run(req).await
+}
+
+fn public_ingest(method: &Method, path: &str) -> bool {
+    *method == Method::POST
+        && path
+            .strip_prefix("/forms/")
+            .or_else(|| path.strip_prefix("/metrics/"))
+            .is_some_and(|id| !id.is_empty() && !id.contains('/'))
 }
 
 pub(crate) fn bucket_key(ip: IpAddr) -> IpAddr {

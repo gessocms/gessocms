@@ -115,6 +115,12 @@ pub struct Config {
     #[arg(long, env = "GESSO_SECRET")]
     pub secret: Option<Secret>,
 
+    /// Shared secret required to create the first owner. When unset, localhost
+    /// setup stays open only if the process also binds loopback; otherwise a
+    /// one-time token is generated. At least 16 characters when set. Never logged.
+    #[arg(long, env = "GESSO_SETUP_TOKEN")]
+    pub setup_token: Option<Secret>,
+
     /// Test-only AI provider origin. Loopback `http(s)://host:port` with no
     /// path. Read from process config; HTTP requests cannot set it. When set,
     /// provider calls go to this origin instead of the official hosts.
@@ -167,6 +173,16 @@ impl Config {
             return Some(
                 "GESSO_RP_ID must equal the origin host or be a parent domain of it".into(),
             );
+        }
+        if let Some(token) = self.setup_token.as_ref().and_then(Secret::expose) {
+            if token.len() < 16 {
+                return Some("GESSO_SETUP_TOKEN must be at least 16 characters".into());
+            }
+            if token.chars().any(|c| c.is_whitespace() || c.is_control()) {
+                return Some(
+                    "GESSO_SETUP_TOKEN must not contain whitespace or control characters".into(),
+                );
+            }
         }
         None
     }
@@ -229,6 +245,7 @@ pub(crate) fn test_config() -> Config {
         command: None,
         healthcheck: false,
         secret: Some(Secret::new("test-secret-value")),
+        setup_token: None,
         ai_test_base_url: None,
     }
 }
@@ -307,6 +324,11 @@ mod tests {
         cfg.origin = "https://cms.example.com/path".into();
         cfg.rp_id = "example.com".into();
         assert!(cfg.auth_problem().is_some());
+        cfg.origin = "https://cms.example.com".into();
+        cfg.setup_token = Some(Secret::new("short"));
+        assert!(cfg.auth_problem().is_some(), "short setup token");
+        cfg.setup_token = Some(Secret::new("long-enough-setup"));
+        assert_eq!(cfg.auth_problem(), None);
     }
 
     #[test]
