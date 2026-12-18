@@ -26,6 +26,16 @@ pub struct Sealed {
     pub ciphertext: Vec<u8>,
 }
 
+impl Sealed {
+    /// Rebuild a sealed blob from the nonce and ciphertext stored in the database.
+    pub fn from_stored(nonce: &[u8], ciphertext: Vec<u8>) -> Result<Self, CryptoError> {
+        Ok(Self {
+            nonce: nonce.try_into().map_err(|_| CryptoError)?,
+            ciphertext,
+        })
+    }
+}
+
 impl Drop for Sealed {
     fn drop(&mut self) {
         self.nonce.zeroize();
@@ -178,5 +188,16 @@ mod tests {
             "webhook-secret-xx"
         );
         assert!(open("test-secret-value", "hook-2", &sealed).is_err());
+    }
+
+    #[test]
+    fn stored_nonce_must_be_twelve_bytes() {
+        let sealed = seal("test-secret-value", "hook-1", "webhook-secret-xx").unwrap();
+        let restored = Sealed::from_stored(&sealed.nonce, sealed.ciphertext.clone()).unwrap();
+        assert_eq!(
+            open("test-secret-value", "hook-1", &restored).unwrap(),
+            "webhook-secret-xx"
+        );
+        assert!(Sealed::from_stored(&[1u8; 11], vec![1, 2, 3]).is_err());
     }
 }

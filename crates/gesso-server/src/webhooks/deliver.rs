@@ -172,15 +172,8 @@ fn open_secret(state: &AppState, hook: &Webhook) -> Result<String, DeliverError>
         .and_then(|s| s.expose())
         .filter(|s| s.len() >= 16)
         .ok_or(DeliverError::Crypto)?;
-    let mut nonce = [0u8; 12];
-    if hook.nonce.len() != 12 {
-        return Err(DeliverError::Crypto);
-    }
-    nonce.copy_from_slice(&hook.nonce);
-    let sealed = Sealed {
-        nonce,
-        ciphertext: hook.ciphertext.clone(),
-    };
+    let sealed = Sealed::from_stored(&hook.nonce, hook.ciphertext.clone())
+        .map_err(|_| DeliverError::Crypto)?;
     crypto::open(server, &hook.id, &sealed).map_err(|_| DeliverError::Crypto)
 }
 
