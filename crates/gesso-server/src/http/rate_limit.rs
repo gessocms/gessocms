@@ -119,7 +119,14 @@ pub async fn check(State(state): State<AppState>, req: Request, next: Next) -> R
         .map(|c| c.0.ip().to_canonical())
         .unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED));
     let ip = client_ip(peer, req.headers(), state.trusted_proxy);
-    if !state.limiter.allow(ip) {
+    // A cold editor load fetches many chunks. Those reads must not exhaust
+    // the request budget for saving edits or checking the session.
+    let limiter = if req.uri().path().starts_with("/editor/assets/") {
+        &state.asset_limiter
+    } else {
+        &state.limiter
+    };
+    if !limiter.allow(ip) {
         return ApiError::rate_limited().into_response();
     }
     next.run(req).await

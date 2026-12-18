@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM passwords WHERE user_id=?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "d77083781e55fa34f0004a72af097d2e1fe7d142b749e8da56f7b05f65ed0daa"
+}

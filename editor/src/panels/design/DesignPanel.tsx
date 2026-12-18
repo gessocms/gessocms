@@ -1,3 +1,4 @@
+import { ContentFields } from './ContentFields';
 import { useEffect, useState } from 'preact/hooks';
 import type { Node, StyleName } from '../../state';
 import { applyStyle, applyStyles } from './apply';
@@ -112,7 +113,11 @@ export function DesignPanel() {
     setMarLink(linkedDefault(node, 'margin'));
   }, [node?.id]);
 
-  if (!node) return <p class="d-empty">Select a layer</p>;
+  if (!node) return <div class="d-empty">
+    <strong>Select a layer</strong>
+    <p>Choose an element on the canvas or in Layers to adjust its layout, color and typography.</p>
+    <p>Double-click text on the canvas to edit it.</p>
+  </div>;
 
   const id = node.id;
   const p = node.style ?? {};
@@ -161,11 +166,46 @@ export function DesignPanel() {
     set('box-shadow', has ? serializeShadow(next) : '');
   };
 
+  const textLayer = ['text', 'heading', 'link', 'button'].includes(node.kind);
+  const typography = (
+      <details class="d-sec" open={textLayer}>
+        <summary>Typography</summary>
+        <SelectField
+          label="Font"
+          value={readProp(p, 'font-family')}
+          options={FONTS}
+          onChange={(v) => set('font-family', v)}
+        />
+        <LengthField label="Font size" value={readProp(p, 'font-size')} onChange={(v) => set('font-size', v)} />
+        <SelectField
+          label="Weight"
+          value={readProp(p, 'font-weight')}
+          options={WEIGHTS}
+          onChange={(v) => set('font-weight', v)}
+        />
+        <LengthField label="Line height" units={['', 'px', '%', 'rem']} fallback="" value={readProp(p, 'line-height')} onChange={(v) => set('line-height', v)} />
+        <LengthField
+          label="Tracking"
+          value={readProp(p, 'letter-spacing')}
+          onChange={(v) => set('letter-spacing', v)}
+        />
+        <SelectField
+          label="Alignment"
+          value={readProp(p, 'text-align')}
+          options={ALIGNS}
+          onChange={(v) => set('text-align', v)}
+        />
+        <ColorField label="Text color" value={readProp(p, 'color')} onChange={(v) => color('color', v)} />
+      </details>
+  );
+
   return (
-    <fieldset class="d" disabled={!canEdit}>
+    <fieldset key={id} class="d" disabled={!canEdit}>
       <p class="d-kind">{node.kind === 'collection-list' ? 'collection list' : node.kind}</p>
 
-      <details class="d-sec" open>
+      <ContentFields node={node} key={id} />
+      {textLayer && typography}
+      <details class="d-sec" open={!textLayer && node.kind !== 'image'}>
         <summary>Layout</summary>
         <SelectField label="Display" value={readProp(p, 'display')} options={DISPLAY} onChange={(v) => set('display', v)} />
         <SelectField
@@ -225,7 +265,7 @@ export function DesignPanel() {
         />
       </details>
 
-      <details class="d-sec">
+      <details class="d-sec" open={node.kind === 'image'}>
         <summary>Size</summary>
         <LengthField label="Width" value={readProp(p, 'width')} onChange={(v) => set('width', v)} />
         <LengthField label="Height" value={readProp(p, 'height')} onChange={(v) => set('height', v)} />
@@ -235,35 +275,7 @@ export function DesignPanel() {
         <LengthField label="Max H" value={readProp(p, 'max-height')} onChange={(v) => set('max-height', v)} />
       </details>
 
-      <details class="d-sec" open>
-        <summary>Typography</summary>
-        <SelectField
-          label="Font"
-          value={readProp(p, 'font-family')}
-          options={FONTS}
-          onChange={(v) => set('font-family', v)}
-        />
-        <LengthField label="Font size" value={readProp(p, 'font-size')} onChange={(v) => set('font-size', v)} />
-        <SelectField
-          label="Weight"
-          value={readProp(p, 'font-weight')}
-          options={WEIGHTS}
-          onChange={(v) => set('font-weight', v)}
-        />
-        <LengthField label="Line" value={readProp(p, 'line-height')} onChange={(v) => set('line-height', v)} />
-        <LengthField
-          label="Letter"
-          value={readProp(p, 'letter-spacing')}
-          onChange={(v) => set('letter-spacing', v)}
-        />
-        <SelectField
-          label="Text"
-          value={readProp(p, 'text-align')}
-          options={ALIGNS}
-          onChange={(v) => set('text-align', v)}
-        />
-        <ColorField label="Text color" value={readProp(p, 'color')} onChange={(v) => color('color', v)} />
-      </details>
+      {!textLayer && typography}
 
       <details class="d-sec">
         <summary>Background</summary>

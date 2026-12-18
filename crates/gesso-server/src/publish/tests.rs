@@ -256,6 +256,7 @@ async fn srcset_uses_existing_media_variants_and_copies_files() {
     );
     assert!(html.contains("alt=\"A cat\""));
     assert!(html.contains("width=\"2000\" height=\"1000\""));
+    assert!(html.contains("width=\"480\" height=\"240\""));
     assert!(!html.contains("-960") && !html.contains("-1600"));
     assert_eq!(
         fs::read(out.join(format!("media/{hash}.jpg"))).unwrap(),
@@ -681,6 +682,138 @@ async fn publish_routes_need_csrf_session_and_write_role() {
 }
 
 #[tokio::test]
+async fn scheduled_publish_requires_revision_and_skips_changed_drafts() {
+    use gesso_db::schedules;
+    use serde_json::json;
+
+    let env = editor_env().await;
+    let f = fixture::seed(&env.pool).await;
+    let id = f.draft_page_id;
+    let uri = format!("/api/editor/pages/{id}/schedule");
+    let editor = session(&env.pool, Role::Editor).await;
+    let viewer = session(&env.pool, Role::Viewer).await;
+    let publish_at = "2099-01-01T12:30:00.000Z";
+    let request = |method: Method, session: &str, body: String| {
+        env.app.clone().oneshot(
+            Request::builder()
+                .method(method)
+                .uri(&uri)
+                .header(header::HOST, "localhost:4848")
+                .header(header::ORIGIN, "http://localhost:4848")
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(
+                    header::COOKIE,
+                    format!("gesso_csrf={}; {session}", env.csrf),
+                )
+                .header("x-csrf-token", &env.csrf)
+                .body(Body::from(body))
+                .unwrap(),
+        )
+    };
+    let page = gesso_db::pages::get(&env.pool, &id).await.unwrap().unwrap();
+    let payload = json!({"publish_at": publish_at, "revision": crate::seo::revision(&page)});
+    assert_eq!(
+        request(Method::POST, &viewer, payload.to_string())
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        request(
+            Method::POST,
+            &editor,
+            json!({"publish_at": publish_at, "revision": "stale"}).to_string()
+        )
+        .await
+        .unwrap()
+        .status(),
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        request(Method::POST, &editor, payload.to_string())
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::OK
+    );
+    schedules::run_due(&env.pool, gesso_db::now_ms())
+        .await
+        .unwrap();
+    assert!(published::page_published_at(&env.pool, &id)
+        .await
+        .unwrap()
+        .is_none());
+
+    sqlx::query("UPDATE pages SET title = 'Changed draft' WHERE id = ?")
+        .bind(&id)
+        .execute(&env.pool)
+        .await
+        .unwrap();
+    let response = request(Method::GET, &viewer, String::new()).await.unwrap();
+    let body = axum::body::to_bytes(response.into_body(), 512)
+        .await
+        .unwrap();
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
+        json!({"publish_at": publish_at, "status": "stale"})
+    );
+    schedules::run_due(&env.pool, i64::MAX).await.unwrap();
+    assert!(published::page_published_at(&env.pool, &id)
+        .await
+        .unwrap()
+        .is_none());
+
+    let page = gesso_db::pages::get(&env.pool, &id).await.unwrap().unwrap();
+    let payload = json!({"publish_at": publish_at, "revision": crate::seo::revision(&page)});
+    assert_eq!(
+        request(Method::POST, &editor, payload.to_string())
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::OK
+    );
+    assert_eq!(
+        request(Method::DELETE, &editor, String::new())
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(schedules::status(&env.pool, &id).await.unwrap(), None);
+
+    assert_eq!(
+        request(Method::POST, &editor, payload.to_string())
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::OK
+    );
+    let manual = format!("/api/editor/pages/{id}/publish");
+    assert_eq!(env.post(&manual, Some(&editor), true).await, StatusCode::OK);
+    assert_eq!(schedules::status(&env.pool, &id).await.unwrap(), None);
+    published::unpublish_page(&env.pool, &id).await.unwrap();
+
+    assert_eq!(
+        request(Method::POST, &editor, payload.to_string())
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::OK
+    );
+    schedules::run_due(&env.pool, i64::MAX).await.unwrap();
+    let live = published::page_by_slug(&env.pool, &f.site_id, "unreleased")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(live.title, "Changed draft");
+    assert_eq!(
+        schedules::status(&env.pool, &id).await.unwrap().unwrap().1,
+        "published"
+    );
+}
+
+#[tokio::test]
 async fn reserved_slug_is_not_published() {
     let env = editor_env().await;
     let editor = session(&env.pool, Role::Editor).await;
@@ -810,5 +943,433 @@ async fn publish_keeps_image_link_button_and_heading_from_seo_extras() {
             .any(|f| f == &format!("media/{hash}.png")),
         "{:?}",
         report.files
+    );
+}
+
+#[tokio::test]
+async fn published_appearance_excludes_library_and_applies_global_content() {
+    let pool = pool().await;
+    let f = fixture::seed(&pool).await;
+    let doc = json!({"revision":1,"plugins":["home-link","reading-time"],
+        "components":[{"name":"Private","placement":"library","node":{"id":"abc","kind":"text","props":{"text":"Hidden copy"}}},
+        {"name":"Banner","placement":"header","node":{"id":"xyz","kind":"text","props":{"text":"Global banner"}}}],
+        "links":[{"label":"Studio & news","href":"/about/","depth":0},{"label":"More info","href":"/","depth":1}],
+        "theme":{"ink":"#123456","paper":"#ffffff","spacing":18,"font":"serif"}});
+    sqlx::query("INSERT INTO site_appearance(site_id,revision,document) VALUES(?,1,?)")
+        .bind(f.site_id)
+        .bind(doc.to_string())
+        .execute(&pool)
+        .await
+        .unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let out = tmp.path().join("dist");
+    publish_site(&pool, request(&out, &tmp.path().join("data")))
+        .await
+        .unwrap();
+    let html = fs::read_to_string(out.join("about/index.html")).unwrap();
+    for marker in [
+        "Global banner",
+        "Studio &amp; news",
+        "More info",
+        "#123456",
+        "Back to home",
+        "min read",
+    ] {
+        assert!(html.contains(marker), "missing {marker}: {html}");
+    }
+    assert!(!html.contains("Hidden copy"));
+}
+
+#[tokio::test]
+async fn redirect_exports_follow_published_snapshots_and_cannot_shadow_pages() {
+    let pool = pool().await;
+    fixture::seed(&pool).await;
+    let tmp = tempfile::tempdir().unwrap();
+    let out = tmp.path().join("dist");
+    let data = tmp.path().join("data");
+    let id: String = sqlx::query_scalar("SELECT id FROM pages WHERE published_slug='about'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE pages SET seo_json=json_set(seo_json,'$.gesso_redirects',json_array('old-about'),'$.title','New title','$.canonical','https://elsewhere.test/page','$.social_title','Share me') WHERE id=?")
+      .bind(&id).execute(&pool).await.unwrap();
+    publish_site(&pool, request(&out, &data)).await.unwrap();
+    assert!(!out.join("_redirects").exists());
+    published::publish_page(&pool, &id).await.unwrap();
+    publish_site(&pool, request(&out, &data)).await.unwrap();
+    assert!(fs::read_to_string(out.join("_redirects"))
+        .unwrap()
+        .contains("/old-about/ /about/ 301!"));
+    assert!(fs::read_to_string(out.join("old-about/index.html"))
+        .unwrap()
+        .contains("0;url=/about/"));
+    let html = fs::read_to_string(out.join("about/index.html")).unwrap();
+    assert!(html.contains("<title>New title</title>") && html.contains("Share me"));
+    assert!(!fs::read_to_string(out.join("sitemap.xml"))
+        .unwrap()
+        .contains("about"));
+    sqlx::query("UPDATE pages SET slug='old-about' WHERE published_slug=''")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let home: String = sqlx::query_scalar("SELECT id FROM pages WHERE published_slug=''")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(matches!(
+        published::publish_page(&pool, &home).await,
+        Err(gesso_db::DbError::Conflict)
+    ));
+    sqlx::query("UPDATE pages SET seo_json='{}' WHERE id=?")
+        .bind(&id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    published::publish_page(&pool, &id).await.unwrap();
+    publish_site(&pool, request(&out, &data)).await.unwrap();
+    assert!(!out.join("old-about").exists());
+}
+
+#[tokio::test]
+async fn editorial_approval_guards_publish_and_schedule_until_reviewed() {
+    use serde_json::json;
+
+    let env = editor_env().await;
+    let fixture = fixture::seed(&env.pool).await;
+    let id = fixture.draft_page_id;
+    let writer = session(&env.pool, Role::Editor).await;
+    let reviewer = session(&env.pool, Role::Editor).await;
+    let owner = session(&env.pool, Role::Owner).await;
+    let publish = format!("/api/editor/pages/{id}/publish");
+    let request = |route: &str, session: &str, payload: serde_json::Value| {
+        env.app.clone().oneshot(
+            Request::post(format!("/api/editor/pages/{id}/{route}"))
+                .header(header::HOST, "localhost:4848")
+                .header(header::ORIGIN, "http://localhost:4848")
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(
+                    header::COOKIE,
+                    format!("gesso_csrf={}; {session}", env.csrf),
+                )
+                .header("x-csrf-token", &env.csrf)
+                .body(Body::from(payload.to_string()))
+                .unwrap(),
+        )
+    };
+    let page = gesso_db::pages::get(&env.pool, &id).await.unwrap().unwrap();
+    let revision = crate::seo::revision(&page);
+    let action =
+        |name: &str, note: &str| json!({"action": name, "revision": revision, "note": note});
+    let schedule = || json!({"publish_at":"2099-01-01T12:30:00.000Z","revision":revision});
+    assert_eq!(
+        request("schedule", &writer, schedule())
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::OK
+    );
+    assert_eq!(
+        request("approval", &writer, action("submit", ""))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::OK
+    );
+    assert_eq!(
+        gesso_db::schedules::status(&env.pool, &id)
+            .await
+            .unwrap()
+            .unwrap()
+            .1,
+        "stale"
+    );
+    assert_eq!(
+        request("schedule", &writer, schedule())
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        env.post(&publish, Some(&owner), true).await,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        request("approval", &writer, action("approve", ""))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        request("approval", &writer, action("withdraw", ""))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        request(
+            "approval",
+            &reviewer,
+            action("request_changes", "Clarify the title.")
+        )
+        .await
+        .unwrap()
+        .status(),
+        StatusCode::OK
+    );
+    assert_eq!(
+        env.post(&publish, Some(&writer), true).await,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        request("approval", &writer, action("submit", "Ready for review."))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::OK
+    );
+    assert_eq!(
+        request("approval", &reviewer, action("approve", ""))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::OK
+    );
+    assert_eq!(
+        env.post(&publish, Some(&writer), true).await,
+        StatusCode::OK
+    );
+    assert_eq!(
+        request("schedule", &writer, schedule())
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::OK
+    );
+
+    sqlx::query("UPDATE pages SET title = 'Changed draft' WHERE id = ?")
+        .bind(&id)
+        .execute(&env.pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        request("approval", &reviewer, action("approve", ""))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        env.post(&publish, Some(&writer), true).await,
+        StatusCode::CONFLICT
+    );
+    gesso_db::schedules::run_due(&env.pool, i64::MAX)
+        .await
+        .unwrap();
+    assert_eq!(
+        gesso_db::schedules::status(&env.pool, &id)
+            .await
+            .unwrap()
+            .unwrap()
+            .1,
+        "stale"
+    );
+    assert_eq!(
+        published::page_by_slug(&env.pool, &fixture.site_id, "unreleased")
+            .await
+            .unwrap()
+            .unwrap()
+            .title,
+        page.title
+    );
+
+    let revised_page = gesso_db::pages::get(&env.pool, &id).await.unwrap().unwrap();
+    let withdraw = json!({"action":"withdraw", "revision":crate::seo::revision(&revised_page)});
+    assert_eq!(
+        request("approval", &owner, withdraw)
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::OK
+    );
+    assert_eq!(
+        env.post(&publish, Some(&writer), true).await,
+        StatusCode::OK
+    );
+}
+
+#[tokio::test]
+async fn editorial_collaboration_persists_threads_inbox_and_personal_notifications() {
+    let env = editor_env().await;
+    let fixture = fixture::seed(&env.pool).await;
+    let writer = session(&env.pool, Role::Editor).await;
+    let reviewer = session(&env.pool, Role::Owner).await;
+    let viewer = session(&env.pool, Role::Viewer).await;
+    let page = gesso_db::pages::get(&env.pool, &fixture.draft_page_id)
+        .await
+        .unwrap()
+        .unwrap();
+    let comments = format!("/pages/{}/comments", page.id);
+    let inbox = format!("/sites/{}/inbox", fixture.site_id);
+    let approvals = format!("/pages/{}/approval", page.id);
+    let send = |path: &str, auth: &str, payload: Option<serde_json::Value>| {
+        let request = Request::builder()
+            .method(if payload.is_some() {
+                Method::POST
+            } else {
+                Method::GET
+            })
+            .uri(format!("/api/editor{path}"))
+            .header(header::HOST, "localhost:4848")
+            .header(header::ORIGIN, "http://localhost:4848")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::COOKIE, format!("gesso_csrf={}; {auth}", env.csrf))
+            .header("x-csrf-token", &env.csrf)
+            .body(payload.map_or_else(Body::empty, |value| Body::from(value.to_string())))
+            .unwrap();
+        let app = env.app.clone();
+        async move {
+            let response = app.oneshot(request).await.unwrap();
+            let status = response.status();
+            let bytes = axum::body::to_bytes(response.into_body(), 100_000)
+                .await
+                .unwrap();
+            let body = serde_json::from_slice::<serde_json::Value>(&bytes).unwrap_or_default();
+            (status, body)
+        }
+    };
+
+    assert_eq!(send(&comments, "", None).await.0, StatusCode::UNAUTHORIZED);
+    let create = json!({"nodeId":page.tree.id,"body":"  Please clarify this.  "});
+    assert_eq!(
+        send(&comments, &viewer, Some(create.clone())).await.0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        send(
+            &comments,
+            &writer,
+            Some(json!({"nodeId":new_id(),"body":"Invalid node"}))
+        )
+        .await
+        .0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let (status, thread) = send(&comments, &writer, Some(create)).await;
+    assert_eq!(status, StatusCode::OK, "{thread}");
+    assert_eq!(thread["nodeId"], page.tree.id);
+    assert_eq!(thread["messages"][0]["body"], "Please clarify this.");
+    let id = thread["id"].as_str().unwrap();
+    let thread_path = format!("{comments}/{id}");
+    let reply_path = format!("{thread_path}/replies");
+    assert_eq!(
+        send(&comments, &viewer, None).await.1["threads"][0]["id"],
+        id
+    );
+    assert_eq!(send(&inbox, &viewer, None).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(
+        send(&inbox, &reviewer, None).await.1["comments"][0]["id"],
+        id
+    );
+
+    let (status, feed) = send("/notifications", &reviewer, None).await;
+    assert_eq!(status, StatusCode::OK, "{feed}");
+    assert_eq!(feed["unreadCount"], 1);
+    assert_eq!(feed["notifications"][0]["kind"], "comment");
+    assert_eq!(feed["notifications"][0]["threadId"], id);
+    let read_path = format!(
+        "/notifications/{}/read",
+        feed["notifications"][0]["id"].as_str().unwrap()
+    );
+    assert_eq!(
+        send(&read_path, &writer, Some(json!({}))).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        send(&read_path, &reviewer, Some(json!({}))).await.0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        send("/notifications", &reviewer, None).await.1["unreadCount"],
+        0
+    );
+
+    let other = format!("/pages/{}/comments/{id}/replies", fixture.about_id);
+    assert_eq!(
+        send(&other, &reviewer, Some(json!({"body":"Wrong page"})))
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    let (_, replied) = send(&reply_path, &reviewer, Some(json!({"body":"Updated."}))).await;
+    assert_eq!(replied["messages"][1]["body"], "Updated.");
+    assert_eq!(
+        send("/notifications", &writer, None).await.1["notifications"][0]["kind"],
+        "reply"
+    );
+
+    let (_, resolved) = send(&thread_path, &writer, Some(json!({"action":"resolve"}))).await;
+    assert_eq!(resolved["status"], "resolved");
+    assert!(resolved["resolvedAt"].is_string());
+    assert_eq!(send(&inbox, &reviewer, None).await.1["comments"], json!([]));
+    assert_eq!(
+        send(&reply_path, &reviewer, Some(json!({"body":"Too late"})))
+            .await
+            .0,
+        StatusCode::CONFLICT
+    );
+    let (_, reopened) = send(&thread_path, &writer, Some(json!({"action":"reopen"}))).await;
+    assert_eq!(reopened["status"], "open");
+
+    let revision = crate::seo::revision(&page);
+    let submit = || json!({"action":"submit","revision":revision,"note":"Ready"});
+    assert_eq!(
+        send(&approvals, &writer, Some(submit())).await.0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        send("/notifications", &reviewer, None).await.1["notifications"][0]["kind"],
+        "review_submitted"
+    );
+    assert_eq!(
+        send(&inbox, &reviewer, None).await.1["reviews"][0]["status"],
+        "in_review"
+    );
+    assert_eq!(
+        send(
+            &approvals,
+            &reviewer,
+            Some(json!({"action":"request_changes","revision":revision,"note":"Add context"}))
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    let (_, inbox) = send(&inbox, &writer, None).await;
+    assert_eq!(inbox["reviews"][0]["status"], "changes_requested");
+    assert_eq!(inbox["reviews"][0]["note"], "Add context");
+    assert_eq!(send(&approvals, &viewer, None).await.1["note"], "");
+    let (_, feed) = send("/notifications", &writer, None).await;
+    assert_eq!(feed["unreadCount"], 2);
+    assert_eq!(feed["notifications"][0]["kind"], "changes_requested");
+    assert_eq!(
+        send("/notifications/read-all", &writer, Some(json!({})))
+            .await
+            .0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        send("/notifications", &writer, None).await.1["unreadCount"],
+        0
+    );
+    assert_eq!(
+        send("/notifications", &reviewer, None).await.1["unreadCount"],
+        3
+    );
+    assert_eq!(
+        send("/notifications", &viewer, None).await.1["unreadCount"],
+        0
     );
 }

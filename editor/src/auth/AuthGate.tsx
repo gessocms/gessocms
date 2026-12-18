@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+import { PasswordAccess } from './PasswordAccess';
 import { fetchStatus, login, register, type Status } from './api';
 
 /** Invite tokens arrive as `?invite=...`; drop them from the URL once read. */
@@ -16,42 +17,92 @@ function takeInvite(): string | null {
 /** Renders `children` only for a signed-in user; otherwise the sign-in page. */
 export function AuthGate({ children }: { children: ComponentChildren }) {
   const [status, setStatus] = useState<Status | null>(null);
+  const [password, setPassword] = useState(false);
   const [invite] = useState(takeInvite);
   const [name, setName] = useState('');
   const [error, setError] = useState('');
 
-  const refresh = () => fetchStatus().then(setStatus, () => setError("Couldn't reach the server."));
+  const [busy, setBusy] = useState(false);
+  const refresh = async () => {
+    setError('');
+    try {
+      setStatus(await fetchStatus());
+    } catch {
+      setStatus(null);
+      setError("Couldn’t reach Gesso. Check your connection and try again.");
+    }
+  };
   useEffect(() => void refresh(), []);
 
   if (status?.user) return <>{children}</>;
-  if (!status) return <p class="load-error">{error || 'Loading…'}</p>;
+  if (!status) return (
+    <main class="signin">
+      {error ? <section><p role="alert">{error}</p><button onClick={refresh}>Try again</button></section>
+        : <p role="status">Opening Gesso…</p>}
+    </main>
+  );
 
-  const create = status.setupRequired || invite !== null;
-  const run = (e: Event) => {
+  const setup = status.setupRequired;
+  const create = setup || !!invite;
+  if (password && !create) return (
+    <main class="signin">
+      <section>
+        <span class="wordmark" aria-label="Gesso">gesso<i /></span>
+        <PasswordAccess mode="login" back={() => setPassword(false)} signedIn={refresh} />
+      </section>
+    </main>
+  );
+  const unsupported = !window.isSecureContext || !window.PublicKeyCredential;
+  const run = async (e: Event) => {
     e.preventDefault();
+    if (busy || unsupported) return;
     setError('');
-    (status.setupRequired
-      ? register('setup', { name })
-      : invite
-        ? register('invite', { token: invite, name })
-        : login()
-    ).then(refresh, () => setError('Sign-in failed.')); // deliberately generic
+    setBusy(true);
+    try {
+      if (setup) await register('setup', { name: name.trim() });
+      else if (invite) await register('invite', { token: invite, name: name.trim() });
+      else await login();
+      await refresh();
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'NotAllowedError') {
+        setError('Passkey request canceled or timed out. Try again when you’re ready.');
+      } else if (invite) {
+        setError('Couldn’t join. Try again or ask the owner for a new invitation.');
+      } else {
+        setError(setup ? 'Couldn’t create your account. Check the site address and try again.'
+          : 'Couldn’t sign in. Try the device or password manager where you saved your passkey.');
+      }
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
     <main class="signin">
       <form onSubmit={run}>
-        <h1>{status.setupRequired ? 'Create the owner account' : invite ? 'Accept invite' : 'Sign in'}</h1>
+        <span class="wordmark" aria-label="Gesso">gesso<i /></span>
+        <h1>{setup ? 'Create the owner account' : invite ? 'Join this site' : 'Welcome back'}</h1>
+        <p>{setup ? 'You’ll manage this site and invite your team. Your name also serves as your account name.'
+          : invite ? 'Choose a unique account name and create a passkey to accept your invitation.'
+          : 'Sign in with the passkey you saved for this site.'}</p>
         {create && (
-          <label class="field">
+          <label>
             Your name
-            <input value={name} maxLength={64} required onInput={(e) => setName(e.currentTarget.value)} />
+            <input autoComplete="name" value={name} maxLength={64} required
+              disabled={busy} onInput={(e) => setName(e.currentTarget.value)} />
           </label>
         )}
-        <button class="btn-ai" type="submit">
-          {create ? 'Create passkey' : 'Sign in with passkey'}
-        </button>
-        {error && <p role="alert" class="load-error">{error}</p>}
+        {unsupported ? <p role="alert">Open Gesso in a passkey-compatible browser over HTTPS or on localhost.</p> : (
+          <button type="submit" disabled={busy || (create && !name.trim())}>
+            {busy ? 'Waiting for your passkey…' : create ? 'Create passkey' : 'Sign in with passkey'}
+          </button>
+        )}
+        {!create && window.isSecureContext && <button type="button" class="secondary" disabled={busy}
+          onClick={() => { setError(''); setPassword(true); }}>Use a password</button>}
+        {error && <p role="alert">{error}</p>}
+        <p class="auth-note">{create
+          ? 'Your browser will help you save a passkey. Next time, use your fingerprint, face, or device PIN to sign in.'
+          : 'New here? Ask the site owner for an invitation link.'}</p>
       </form>
     </main>
   );

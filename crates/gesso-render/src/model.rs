@@ -76,6 +76,17 @@ impl RenderPage {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Seo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub social_title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub social_description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub social_image: Option<String>,
+    /// Enable social tags with fallback values for pages edited in the SEO panel.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub metadata_enabled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     /// Override the canonical URL. Still sanitized before emit.
     #[serde(default, skip_serializing_if = "Option::is_none")]

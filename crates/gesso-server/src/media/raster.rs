@@ -10,7 +10,7 @@ use super::sniff::Kind;
 use super::{Limits, MediaError, VARIANT_WIDTHS};
 use image::codecs::gif::{GifDecoder, GifEncoder, Repeat};
 use image::codecs::jpeg::{JpegDecoder, JpegEncoder};
-use image::codecs::png::PngEncoder;
+use image::codecs::png::{CompressionType, FilterType as PngFilterType, PngEncoder};
 use image::codecs::webp::{WebPDecoder, WebPEncoder};
 use image::imageops::FilterType;
 use image::metadata::Orientation;
@@ -18,7 +18,7 @@ use image::{
     AnimationDecoder, DynamicImage, ExtendedColorType, Frame, ImageDecoder, ImageEncoder,
     ImageError,
 };
-use std::io::Cursor;
+use std::io::{self, Cursor, Write};
 
 const JPEG_QUALITY: u8 = 85;
 /// Fast and good enough for downscaling photos.
@@ -273,17 +273,13 @@ fn encode(kind: Kind, img: &DynamicImage) -> Result<Encoded, MediaError> {
                 .map_err(fail)?;
         }
         Kind::Png => {
-            if img.color().has_alpha() {
+            out = if img.color().has_alpha() {
                 let px = img.to_rgba8();
-                PngEncoder::new(&mut out)
-                    .write_image(px.as_raw(), width, height, ExtendedColorType::Rgba8)
-                    .map_err(fail)?;
+                encode_png(px.as_raw(), width, height, ExtendedColorType::Rgba8)?
             } else {
                 let px = img.to_rgb8();
-                PngEncoder::new(&mut out)
-                    .write_image(px.as_raw(), width, height, ExtendedColorType::Rgb8)
-                    .map_err(fail)?;
-            }
+                encode_png(px.as_raw(), width, height, ExtendedColorType::Rgb8)?
+            };
         }
         Kind::Webp => {
             if img.color().has_alpha() {
@@ -309,6 +305,69 @@ fn encode(kind: Kind, img: &DynamicImage) -> Result<Encoded, MediaError> {
         width,
         height,
     })
+}
+
+/// Try a stronger lossless compressor and keep the fast encoding as a size
+/// ceiling. Both encoders use the same sanitized pixels.
+fn encode_png(
+    pixels: &[u8],
+    width: u32,
+    height: u32,
+    color: ExtendedColorType,
+) -> Result<Vec<u8>, MediaError> {
+    let mut fast = Vec::new();
+    PngEncoder::new(&mut fast)
+        .write_image(pixels, width, height, color)
+        .map_err(|_| MediaError::Internal)?;
+
+    // Large encodes already use the full-size compressor and pixel buffers.
+    // Bound the additional CPU and output allocation of the optional pass.
+    if u64::from(width) * u64::from(height) > 4_000_000 || fast.len() > 4 * 1024 * 1024 {
+        return Ok(fast);
+    }
+
+    let mut compressed = SmallerPng {
+        bytes: Vec::new(),
+        max_len: fast.len() - 1,
+        exceeded: false,
+    };
+    if PngEncoder::new_with_quality(
+        &mut compressed,
+        CompressionType::Default,
+        PngFilterType::Adaptive,
+    )
+    .write_image(pixels, width, height, color)
+    .is_ok()
+        // The PNG writer can emit its final IEND chunk during drop.
+        && !compressed.exceeded
+    {
+        Ok(compressed.bytes)
+    } else {
+        Ok(fast)
+    }
+}
+
+struct SmallerPng {
+    bytes: Vec<u8>,
+    max_len: usize,
+    exceeded: bool,
+}
+
+impl Write for SmallerPng {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        if buf.len() > self.max_len - self.bytes.len() {
+            self.exceeded = true;
+            return Err(io::Error::other(
+                "PNG encoding exceeded the size of the fallback",
+            ));
+        }
+        self.bytes.extend_from_slice(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
 }
 
 fn encode_gif_frames(frames: Vec<Frame>, width: u32, height: u32) -> Result<Encoded, MediaError> {
@@ -415,6 +474,52 @@ pub(crate) mod testkit {
 mod tests {
     use super::testkit::*;
     use super::*;
+
+    #[test]
+    fn optimized_png_is_smaller_and_preserves_pixels_at_every_size() {
+        let source = gradient(900, 450).to_rgba8();
+        let baseline = |pixels: &image::RgbaImage| {
+            let mut bytes = Vec::new();
+            PngEncoder::new(&mut bytes)
+                .write_image(
+                    pixels.as_raw(),
+                    pixels.width(),
+                    pixels.height(),
+                    ExtendedColorType::Rgba8,
+                )
+                .unwrap();
+            bytes
+        };
+        let src = baseline(&source);
+        let result = process(Kind::Png, &src, &limits()).unwrap();
+        let resized = DynamicImage::ImageRgba8(source.clone()).resize_exact(480, 240, FILTER);
+        for (encoded, expected) in [
+            (&result.original, source),
+            (&result.variants[0], resized.into_rgba8()),
+        ] {
+            assert!(encoded.bytes.len() < baseline(&expected).len());
+            let decoded = image::load_from_memory(&encoded.bytes)
+                .unwrap()
+                .into_rgba8();
+            assert_eq!(decoded, expected);
+        }
+    }
+
+    #[test]
+    fn tiny_png_can_keep_its_fast_encoding_without_variants() {
+        let source = gradient(1, 1).to_rgb8();
+        let mut fast = Vec::new();
+        PngEncoder::new(&mut fast)
+            .write_image(source.as_raw(), 1, 1, ExtendedColorType::Rgb8)
+            .unwrap();
+        let result = process(Kind::Png, &fast, &limits()).unwrap();
+        assert!(result.variants.is_empty());
+        assert!(result.original.bytes.len() <= fast.len());
+        let decoded = image::load_from_memory(&result.original.bytes)
+            .unwrap()
+            .into_rgb8();
+        assert_eq!(decoded, source);
+    }
 
     #[test]
     fn variants_never_upscale_and_keep_the_aspect_ratio() {

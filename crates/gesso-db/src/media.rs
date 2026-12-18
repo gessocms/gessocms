@@ -150,9 +150,83 @@ pub async fn list(
     limit: i64,
     after: Option<&Cursor>,
 ) -> Result<Vec<Media>, DbError> {
+    search(pool, limit, after, "", "").await
+}
+
+/// Filter before applying the cursor and page size. Search text is literal.
+pub async fn search(
+    pool: &SqlitePool,
+    limit: i64,
+    after: Option<&Cursor>,
+    query: &str,
+    mime: &str,
+) -> Result<Vec<Media>, DbError> {
+    search_filtered(pool, limit, after, query, mime, false).await
+}
+
+pub async fn search_filtered(
+    pool: &SqlitePool,
+    limit: i64,
+    after: Option<&Cursor>,
+    query: &str,
+    mime: &str,
+    unused: bool,
+) -> Result<Vec<Media>, DbError> {
+    #[derive(sqlx::FromRow)]
+    struct Row {
+        id: String,
+        mime: String,
+        ext: String,
+        bytes: i64,
+        width: i64,
+        height: i64,
+        original_name: String,
+        alt: String,
+        uploaded_by: Option<String>,
+        created_at: i64,
+    }
     let limit = crate::clamp_limit(limit);
     let (at, id) = after.map_or((i64::MAX, ""), |c| (c.created_at, c.id.as_str()));
-    let rows = sqlx::query!(
+    let rows = if unused {
+        sqlx::query_as::<_, Row>(
+            r#"
+            WITH documents(body) AS (
+                SELECT tree_json FROM pages
+                UNION ALL SELECT seo_json FROM pages
+                UNION ALL SELECT published_tree_json FROM pages WHERE published_at IS NOT NULL
+                UNION ALL SELECT published_seo_json FROM pages WHERE published_at IS NOT NULL
+                UNION ALL SELECT data_json FROM items
+                UNION ALL SELECT settings_json FROM sites
+                UNION ALL SELECT document FROM site_appearance
+            ),
+            refs(atom) AS MATERIALIZED (
+                SELECT DISTINCT j.atom FROM documents, json_tree(body) j
+                WHERE j.type = 'text' AND (j.atom LIKE '/media/%' OR length(j.atom) = 64)
+            )
+            SELECT id,mime,ext,bytes,width,height,original_name,alt,uploaded_by,created_at
+            FROM media m WHERE (created_at,id)<(?,?) AND (?='' OR mime=?)
+            AND (?='' OR instr(lower(original_name),lower(?))>0 OR instr(lower(alt),lower(?))>0)
+            AND m.id NOT IN refs
+            AND '/media/' || m.id || '.' || m.ext NOT IN refs
+            AND NOT EXISTS (
+                SELECT 1 FROM media_variants v WHERE v.media_id = m.id
+                AND '/media/' || m.id || '-' || v.width || '.' || m.ext IN refs
+            )
+            ORDER BY created_at DESC,id DESC LIMIT ?
+            "#,
+        )
+        .bind(at)
+        .bind(id)
+        .bind(mime)
+        .bind(mime)
+        .bind(query)
+        .bind(query)
+        .bind(query)
+        .bind(limit)
+        .fetch_all(pool)
+        .await?
+    } else if query.is_empty() && mime.is_empty() {
+        sqlx::query_as!(Row,
         r#"SELECT id AS "id!", mime, ext, bytes, width, height, original_name, alt, uploaded_by, created_at
            FROM media
            WHERE created_at < ?1 OR (created_at = ?1 AND id < ?2)
@@ -163,7 +237,25 @@ pub async fn list(
         limit
     )
     .fetch_all(pool)
-    .await?;
+    .await?
+    } else {
+        sqlx::query_as::<_, Row>(
+            "SELECT id,mime,ext,bytes,width,height,original_name,alt,uploaded_by,created_at
+        FROM media WHERE (created_at,id)<(?,?) AND (?='' OR mime=?)
+        AND (?='' OR instr(lower(original_name),lower(?))>0 OR instr(lower(alt),lower(?))>0)
+        ORDER BY created_at DESC,id DESC LIMIT ?",
+        )
+        .bind(at)
+        .bind(id)
+        .bind(mime)
+        .bind(mime)
+        .bind(query)
+        .bind(query)
+        .bind(query)
+        .bind(limit)
+        .fetch_all(pool)
+        .await?
+    };
     // One query for the whole page, grouped by media id.
     let ids = serde_json::to_string(&rows.iter().map(|r| r.id.as_str()).collect::<Vec<_>>())?;
     let found = sqlx::query!(

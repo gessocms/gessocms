@@ -7,6 +7,11 @@
 # The on-demand entries (ON_DEMAND below: assets/signin.js, loaded by main.tsx
 # only when nobody is signed in; assets/media.js, loaded by the Media button on
 # first click; assets/pages.js, loaded for Publish and New page;
+# assets/library.js and assets/team.js, loaded by the dashboard;
+# assets/dashboard.js, loaded for the signed-in home route;
+# assets/devices.js, loaded for profile, passkey and device settings;
+# assets/password.js, loaded on demand for password access;
+# assets/account.js, loaded by the Account button on first click;
 # assets/versions.js, loaded by the Versions button on first click;
 # assets/ai.js, loaded by the AI tab; assets/content.js, loaded by the Content
 # tab; assets/design.js, loaded by the Design tab; assets/edit.js, loaded by
@@ -39,12 +44,34 @@ MAX_BYTES="${EDITOR_JS_BUDGET_BYTES:-15360}"
 INDEX="${DIST}/index.html"
 # On-demand entries and their gzipped budgets (entry + its own static chunks).
 declare -A ON_DEMAND=(
+  ["${DIST}/assets/account.js"]="${ACCOUNT_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/ai.js"]="${AI_BUDGET_BYTES:-8192}"
   ["${DIST}/assets/content.js"]="${CONTENT_BUDGET_BYTES:-12288}"
+  ["${DIST}/assets/overview.js"]="${OVERVIEW_BUDGET_BYTES:-5120}"
+  ["${DIST}/assets/comments.js"]="${COMMENTS_BUDGET_BYTES:-4096}"
+  ["${DIST}/assets/inbox.js"]="${INBOX_BUDGET_BYTES:-4096}"
+  ["${DIST}/assets/calendar.js"]="${CALENDAR_BUDGET_BYTES:-4096}"
+  # Includes editorial decisions and scheduling, loaded only when reviewing a page.
+  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-6144}"
+  ["${DIST}/assets/metadata.js"]="${METADATA_BUDGET_BYTES:-4096}"
+  ["${DIST}/assets/seo.js"]="${SEO_BUDGET_BYTES:-4096}"
+  ["${DIST}/assets/analytics.js"]="${ANALYTICS_BUDGET_BYTES:-5120}"
+  ["${DIST}/assets/metrics.js"]="${METRICS_BUDGET_BYTES:-4096}"
+  ["${DIST}/assets/extensions.js"]="${EXTENSIONS_BUDGET_BYTES:-5120}"
+  ["${DIST}/assets/appearance.js"]="${APPEARANCE_BUDGET_BYTES:-6144}"
+  ["${DIST}/assets/forms.js"]="${FORMS_BUDGET_BYTES:-6144}"
+  ["${DIST}/assets/workspace.js"]="${WORKSPACE_BUDGET_BYTES:-4096}"
+  ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-5120}"
+  ["${DIST}/assets/team.js"]="${TEAM_BUDGET_BYTES:-5120}"
+  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-8192}"
+  ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/design.js"]="${DESIGN_BUDGET_BYTES:-6144}"
+  ["${DIST}/assets/inspector.js"]="${INSPECTOR_BUDGET_BYTES:-3072}"
+  ["${DIST}/assets/quick.js"]="${QUICK_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/edit.js"]="${EDIT_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/frame.js"]="${FRAME_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/media.js"]="${MEDIA_BUDGET_BYTES:-6144}"
+  ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/versions.js"]="${VERSIONS_BUDGET_BYTES:-6144}"
@@ -62,7 +89,7 @@ to_path() { # <url> <dir of the referencing file>
     /editor/*) echo "${DIST}/${url#/editor/}" ;;
     /*) echo "${DIST}${url}" ;;
     http:* | https:* | //*) return 1 ;;
-    *) realpath -m "$2/$url" ;;
+    *) realpath "$2/$url" ;;
   esac
 }
 
@@ -93,7 +120,7 @@ while ((${#queue[@]})); do
   seen[$f]=1
   while IFS= read -r spec; do
     [[ -n "$spec" ]] || continue
-    queue+=("$(realpath -m "$(dirname "$f")/$spec")")
+    queue+=("$(realpath "$(dirname "$f")/$spec")")
   done < <(grep -oE '(from|import) ?"\.{1,2}/[^"]+\.js"' "$f" | sed -E 's/^(from|import) ?"//; s/"$//' || true)
 done
 
@@ -112,7 +139,8 @@ status=0
 
 # Fail on any runtime load of a dist asset that is not an ON_DEMAND entry (see header).
 call_re='(^|[^A-Za-z0-9_$.])import[[:space:]]*\('
-lit_re="^([\"'\`])([^\"'\`\$]+)\1\$"
+# BSD regex does not support backreferences in extended expressions.
+lit_re="^([\"'\`])([^\"'\`\$]+)([\"'\`])\$"
 for f in "${!seen[@]}"; do
   rel="${f#"$ROOT"/}"
   n_all="$(grep -oE "$call_re" "$f" | wc -l || true)"
@@ -123,7 +151,7 @@ for f in "${!seen[@]}"; do
     arg="${call#*(}"
     arg="${arg%)}"
     arg="${arg//[[:space:]]/}"
-    if [[ "$arg" =~ $lit_re ]]; then
+    if [[ "$arg" =~ $lit_re ]] && [[ "${BASH_REMATCH[1]}" == "${BASH_REMATCH[3]}" ]]; then
       spec="${BASH_REMATCH[2]}"
       target="$(to_path "$spec" "$(dirname "$f")" || true)"
       [[ -n "$target" && -n "${ON_DEMAND[$target]:-}" ]] && continue
@@ -178,7 +206,7 @@ for entry in $(printf '%s\n' "${!ON_DEMAND[@]}" | sort); do
     own[$f]=1
     while IFS= read -r spec; do
       [[ -n "$spec" ]] || continue
-      oqueue+=("$(realpath -m "$(dirname "$f")/$spec")")
+      oqueue+=("$(realpath "$(dirname "$f")/$spec")")
     done < <(grep -oE '(from|import) ?"\.{1,2}/[^"]+\.js"' "$f" | sed -E 's/^(from|import) ?"//; s/"$//' || true)
   done
   size=0

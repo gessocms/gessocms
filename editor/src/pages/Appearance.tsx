@@ -1,0 +1,317 @@
+import { useEffect, useState } from 'preact/hooks';
+import { Button, Input, Select } from '../ui/controls';
+import { headers } from './api';
+
+import type { Node } from '../state/types';
+
+function blocks(node: Node): Node[] {
+  return [node, ...node.children.flatMap(blocks)];
+}
+function describe(node: Node) {
+  const props = node.props;
+  const text = 'text' in props ? props.text : 'label' in props ? props.label : 'alt' in props ? props.alt : '';
+  return node.kind + (text ? ' · ' + text.slice(0, 54) : '');
+}
+type Component = { name: string; node: Node; placement: 'library' | 'header' | 'footer' };
+type Link = { label: string; href: string; depth: number };
+type Theme = { font: 'system' | 'serif' | 'mono'; ink: string; paper: string; spacing: number };
+type Data = { revision: number; components: Component[]; links: Link[]; theme: Theme | null };
+const blank: Data = { revision: 0, components: [], links: [], theme: null };
+export function Appearance({ tab, siteId, writer }: { tab: string; siteId: string; writer: boolean }) {
+  const [ready, setReady] = useState(false),
+    [nodes, setNodes] = useState<Node[]>([]),
+    [more, setMore] = useState(false),
+    [draft, setDraft] = useState<Data>(blank),
+    [error, setError] = useState(''),
+    [busy, setBusy] = useState(false),
+    [dirty, setDirty] = useState(false),
+    [page, setPage] = useState(1),
+    [pages, setPages] = useState<{id:string;name:string}[]>([]),
+    [source, setSource] = useState(''),
+    [block, setBlock] = useState(''),
+    [name, setName] = useState('');
+  const api = `/api/editor/sites/${encodeURIComponent(siteId)}/appearance`;
+  useEffect(() => {
+    fetch(api)
+      .then((r) => {
+        if (!r.ok) throw Error();
+        return r.json();
+      })
+      .then((d: Data) => {
+        setReady(true);
+        setDraft(d);
+      })
+      .catch(() => setError('Could not load appearance settings.'));
+  }, [api]);
+  useEffect(() => {
+    if (tab !== 'Components') return;
+    const c = new AbortController();
+    fetch('/api/editor/dashboard/pages?offset=' + (page - 1) * 12, { signal: c.signal })
+      .then(r => { if (!r.ok) throw Error(); return r.json(); })
+      .then(d => { setPages(d.pages); setMore(d.more); })
+      .catch(() => { if (!c.signal.aborted) setError('Unable to load source pages.'); });
+    return () => c.abort();
+  }, [tab, page]);
+  useEffect(() => {
+    if (!source) return;
+    const c = new AbortController();
+    fetch('/api/editor/pages/' + encodeURIComponent(source), {signal:c.signal})
+      .then(r => { if (!r.ok) throw Error(); return r.json(); })
+      .then(d => { if (!c.signal.aborted) setNodes(blocks(d.root).slice(1)); })
+      .catch(() => { if (!c.signal.aborted) setError('Unable to load blocks.'); });
+    return () => c.abort();
+  }, [source]);
+  const selected = nodes.find(n => n.id === block);
+  function pick(id:string) { setNodes([]); setBlock(''); setSource(id); }
+  const change = (d: Data) => {
+    if (d.links[0]?.depth) d.links[0] = {...d.links[0], depth:0};
+    setDraft(d);
+    setDirty(true);
+  };
+  async function save() {
+    setBusy(true);
+    setError('');
+    try {
+      const r = await fetch(api, {
+        method: 'PUT',
+        headers: headers(document.cookie),
+        body: JSON.stringify(draft),
+      });
+      if (r.status === 409)
+        throw Error('Someone changed these settings. Reload the page to get the latest version.');
+      if (!r.ok) throw Error('Check component names, colors and links. Use /paths or https:// addresses.');
+      const d = await r.json();
+      setReady(true);
+      setDraft(d);
+      setDirty(false);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const theme = draft.theme || { font: 'system', ink: '#18181b', paper: '#ffffff', spacing: 24 };
+  return (
+    <div class="appearance">
+      {error && <p role="alert">{error}</p>}
+      <fieldset disabled={!writer || busy || !ready}>
+      {tab === 'Components' ? (
+        <section>
+          <h2>Components</h2>
+          <p>Insert a copy with Build → Add block, or use it as a shared header or footer on the next static export.</p>
+          <div class="ap-add">
+            <Select
+              aria-label="Source page"
+              value={source}
+              onChange={(e) => pick(e.currentTarget.value)}
+            >
+              <option value="">Choose source page</option>
+              {pages.map((p) => (
+                <option value={p.id}>{p.name}</option>
+              ))}
+            </Select>
+            <Select aria-label="Block from source page" value={block} onChange={e => setBlock(e.currentTarget.value)}>
+              <option value="">Choose a block</option>
+              {nodes.map((n,i) => <option value={n.id}>{i+1}. {describe(n)}</option>)}
+            </Select>
+          </div>
+          <div class="ap-add">
+            <Input aria-label="New component name" maxLength={60} placeholder="Component name" value={name} onInput={e=>setName(e.currentTarget.value)} />
+            <Button disabled={!selected || !name.trim() || draft.components.length >= 20}
+              onClick={() => { if (selected) {
+                change({...draft, components:[...draft.components,{name:name.trim(),node:selected,placement:'library'}]});
+                setName('');
+              }}}>Add block</Button>
+          </div>
+          <p>Insert a copy in Build → Add block. To update a global component, select its replacement above.</p>
+          {draft.components.map((c, i) => (
+            <div class="ap-row">
+              <Input
+                aria-label="Component name"
+                maxlength={60}
+                value={c.name}
+                onInput={(e) => {
+                  const a = [...draft.components];
+                  a[i] = { ...c, name: e.currentTarget.value };
+                  change({ ...draft, components: a });
+                }}
+              />
+              <Select
+                aria-label="Global placement"
+                value={c.placement}
+                onChange={(e) => {
+                  const a = [...draft.components];
+                  a[i] = { ...c, placement: e.currentTarget.value as Component['placement'] };
+                  change({ ...draft, components: a });
+                }}
+              >
+                <option value="library">Library only</option>
+                <option value="header">Global header</option>
+                <option value="footer">Global footer</option>
+              </Select>
+              <Button disabled={!selected} onClick={() => selected && change({...draft, components:draft.components.map(entry => entry === c ? {...entry,node:selected}:entry)})}>Replace</Button>
+              <Button
+                variant="danger"
+                onClick={() =>
+                  confirm(`Delete ${c.name}?`) &&
+                  change({ ...draft, components: draft.components.filter((_, j) => j !== i) })
+                }
+              >
+                Delete
+              </Button>
+            </div>
+          ))}
+          <div class="ap-pages">
+            <Button disabled={page===1} onClick={() => {pick(''); setPage(page-1)}}>Previous</Button>
+            <span>Page {page}</span>
+            <Button disabled={!more} onClick={() => {pick(''); setPage(page+1)}}>Next</Button>
+          </div>
+        </section>
+      ) : tab === 'Navigation' ? (
+        <section>
+          <h2>Navigation</h2>
+          <p>Menu changes apply on the next static export.</p>
+          {draft.links.map((l, i) => (
+            <div class={'ap-row' + (l.depth ? ' nested' : '')} draggable={writer}
+              onDragStart={e => e.dataTransfer?.setData('application/x-gesso-link',String(i))}
+              onDragOver={e => e.preventDefault()}
+              onDrop={e => {
+                e.preventDefault();
+                const from = Number.parseInt(e.dataTransfer?.getData('application/x-gesso-link') || '',10);
+                if (!writer || busy || !draft.links[from]) return;
+                const links = [...draft.links];
+                links.splice(i,0,...links.splice(from,1));
+                change({...draft,links});
+              }}>
+              <Input placeholder="Label" maxLength={60}
+                aria-label="Link label"
+                value={l.label}
+                onInput={(e) => {
+                  const a = [...draft.links];
+                  a[i] = { ...l, label: e.currentTarget.value };
+                  change({ ...draft, links: a });
+                }}
+              />
+              <Input
+                aria-label="Link destination"
+                value={l.href}
+                onInput={(e) => {
+                  const a = [...draft.links];
+                  a[i] = { ...l, href: e.currentTarget.value };
+                  change({ ...draft, links: a });
+                }}
+              />
+              <Button
+                aria-label="Move up"
+                disabled={!i}
+                onClick={() => {
+                  const a = [...draft.links];
+                  [a[i - 1], a[i]] = [a[i], a[i - 1]];
+                  change({ ...draft, links: a });
+                }}
+              >
+                ↑
+              </Button>
+              <Button
+                aria-label="Move down"
+                disabled={i === draft.links.length - 1}
+                onClick={() => {
+                  const a = [...draft.links];
+                  [a[i + 1], a[i]] = [a[i], a[i + 1]];
+                  change({ ...draft, links: a });
+                }}
+              >
+                ↓
+              </Button>
+              <Button
+                disabled={!i} aria-pressed={!!l.depth} aria-label="Nest link"
+                onClick={() => {
+                  const a = [...draft.links];
+                  a[i] = { ...l, depth: l.depth ? 0 : 1 };
+                  change({ ...draft, links: a });
+                }}
+              >
+                {l.depth ? 'Unnest' : 'Nest'}
+              </Button>
+              <Button
+                variant="danger"
+                onClick={() => change({ ...draft, links: draft.links.filter((_, j) => j !== i) })}
+              >
+                Remove
+              </Button>
+            </div>
+          ))}
+          <Button
+            disabled={draft.links.length >= 40}
+            onClick={() => change({ ...draft, links: [...draft.links, { label: '', href: '/', depth: 0 }] })}
+          >
+            Add link
+          </Button>
+        </section>
+      ) : (
+        <section>
+          <h2>Theme</h2>
+          <p>Theme changes apply on the next static export.</p>
+          <label>
+            Font{' '}
+            <Select
+              value={theme.font}
+              onChange={(e) => change({ ...draft, theme: { ...theme, font: e.currentTarget.value as Theme['font'] } })}
+            >
+              <option value="system">System</option>
+              <option value="serif">Serif</option>
+              <option value="mono">Mono</option>
+            </Select>
+          </label>
+          {(['ink', 'paper'] as const).map((k) => (
+            <label>
+              {k === 'ink' ? 'Text color' : 'Paper color'}{' '}
+              <Input
+                type="color"
+                value={theme[k]}
+                onInput={(e) => change({ ...draft, theme: { ...theme, [k]: e.currentTarget.value } })}
+              />
+              <Input
+                value={theme[k]}
+                maxlength={7}
+                onInput={(e) => change({ ...draft, theme: { ...theme, [k]: e.currentTarget.value } })}
+              />
+            </label>
+          ))}
+          <label>
+            Spacing{' '}
+            <Input
+              type="range"
+              min="0"
+              max="96"
+              value={theme.spacing}
+              onInput={(e) =>
+                change({ ...draft, theme: { ...theme, spacing: Number(e.currentTarget.value) } })
+              }
+            />
+            {theme.spacing}px
+          </label>
+          <article
+            class="ap-sample"
+            style={{
+              color: theme.ink,
+              background: theme.paper,
+              fontFamily: theme.font === 'serif' ? 'serif' : theme.font === 'mono' ? 'monospace' : 'inherit',
+              padding: `${theme.spacing}px`,
+            }}
+          >
+            <strong>Sample heading</strong>
+            <p>Your site typography, color, and spacing.</p>
+          </article>
+          <Button onClick={() => change({ ...draft, theme: null })}>Reset theme</Button>
+        </section>
+      )}
+      </fieldset><div class="ap-save">
+        <span>{dirty ? 'Unsaved changes' : ready ? 'All changes saved' : 'Loading…'}</span>
+        <Button variant="primary" disabled={!writer || !dirty || busy} onClick={save}>
+          {busy ? 'Saving…' : 'Save changes'}
+        </Button>
+      </div>
+    </div>
+  );
+}

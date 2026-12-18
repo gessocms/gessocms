@@ -15,6 +15,7 @@ mod webauthn;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use guard::any_user as signed_in_guard;
 pub use guard::{editor_api as editor_guard, AuthUser, Need};
 pub use handlers::router;
 

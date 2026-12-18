@@ -1,0 +1,81 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        SELECT i.public_id AS \"id!\", i.role AS \"role!\", i.created_at AS \"created!\",\n               i.expires_at AS \"expires!\", i.used_at AS \"used?\",\n               coalesce(u.display_name,u.name) AS \"sender?: String\"\n        FROM invites i LEFT JOIN users u ON u.id=i.created_by\n        ORDER BY i.created_at DESC, i.public_id DESC LIMIT 21 OFFSET ?\n    ",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "invites",
+            "name": "public_id"
+          }
+        }
+      },
+      {
+        "name": "role!",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "invites",
+            "name": "role"
+          }
+        }
+      },
+      {
+        "name": "created!",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "invites",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "name": "expires!",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "invites",
+            "name": "expires_at"
+          }
+        }
+      },
+      {
+        "name": "used?",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "invites",
+            "name": "used_at"
+          }
+        }
+      },
+      {
+        "name": "sender?: String",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "5233cc6089ad2a1fc6e02902f408eb29dc1ef066bba25ce0845f5d540e9ce9b9"
+}

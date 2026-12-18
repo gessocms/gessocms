@@ -266,7 +266,7 @@ fn walk(n: &Value, depth: usize, f: &mut dyn FnMut(&Value)) {
     }
 }
 
-fn node(
+pub(crate) fn node(
     n: &Value,
     media: &dyn MediaSource,
     depth: usize,
@@ -414,6 +414,11 @@ fn kebab(prop: &str) -> String {
 fn seo(map: &Map<String, Value>) -> Seo {
     let s = |k: &str| map.get(k).and_then(Value::as_str).map(str::to_owned);
     Seo {
+        title: s("title"),
+        social_title: s("social_title"),
+        social_description: s("social_description"),
+        social_image: s("social_image"),
+        metadata_enabled: matches!(map.get("metadata_enabled"), Some(Value::Bool(true))),
         description: s("description"),
         canonical: s("canonical"),
         noindex: matches!(map.get("noindex"), Some(Value::Bool(true))),

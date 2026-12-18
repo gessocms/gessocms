@@ -152,6 +152,9 @@ impl From<gesso_db::DbError> for ApiError {
             gesso_db::DbError::Sqlx(sqlx::Error::Database(ref db)) if db.is_unique_violation() => {
                 Self::conflict("conflict")
             }
+            gesso_db::DbError::ApprovalRequired => {
+                Self::conflict("This draft must be approved before publishing.")
+            }
             gesso_db::DbError::Conflict => Self::conflict("conflict"),
             gesso_db::DbError::SchemaInUse => {
                 Self::conflict("cannot change type or key while items exist")

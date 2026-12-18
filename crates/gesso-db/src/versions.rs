@@ -302,6 +302,28 @@ pub async fn save_named(pool: &SqlitePool, new: NewNamed<'_>) -> Result<Version,
     Ok(version)
 }
 
+/// Read a saved page snapshot with the same validation used for restoration.
+pub async fn preview_page(
+    pool: &SqlitePool,
+    mut page: Page,
+    version_id: &str,
+) -> Result<Page, DbError> {
+    let mut conn = pool.acquire().await?;
+    let version = get_for_page(&mut conn, &page.site_id, &page.id, version_id)
+        .await?
+        .ok_or(DbError::NotFound)?;
+    apply_snapshot(&mut page, version.snapshot)?;
+    Ok(page)
+}
+
+fn apply_snapshot(page: &mut Page, snapshot: Value) -> Result<(), DbError> {
+    let (tree, seo) = parse_page_snapshot(snapshot)?;
+    page.tree = tree;
+    page.seo = seo;
+    page.validate()?;
+    Ok(())
+}
+
 /// Write a stored snapshot back onto the page after re-validating the tree.
 pub async fn restore_page(
     pool: &SqlitePool,
@@ -318,10 +340,7 @@ pub async fn restore_page(
     let mut page = pages::get_in_site(&mut tx, site_id, page_id)
         .await?
         .ok_or(DbError::NotFound)?;
-    let (tree, seo) = parse_page_snapshot(version.snapshot)?;
-    page.tree = tree;
-    page.seo = seo;
-    page.validate()?;
+    apply_snapshot(&mut page, version.snapshot)?;
     let saved = pages::update_in(&mut tx, &page).await?;
     crate::changes::supersede_open(&mut tx, site_id, page_id).await?;
     audit::record(

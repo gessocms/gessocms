@@ -1,6 +1,6 @@
 //! `srcset` from media variants (#35) and copying media into the output.
 //!
-//! Resolved: page-tree `src` values of the exact form `/media/<sha256>.<ext>`,
+//! Resolved: page-tree `src` values of the exact form `/media/<sha256>[-<width>].<ext>`,
 //! and image-field values of published, listed items (a media id: the bare
 //! SHA-256). Names go through the media store's strict parser, the row must
 //! exist, and every file (original and variants) must be a regular file on
@@ -22,6 +22,7 @@ const PREFIX: &str = "/media/";
 pub(crate) struct MediaFiles {
     assets: HashMap<String, ImageAsset>,
     files: Vec<FileName>,
+    variant_dimensions: HashMap<String, (u32, u32)>,
 }
 
 impl MediaSource for MediaFiles {
@@ -45,15 +46,19 @@ impl MediaFiles {
             let Some(name) = src.strip_prefix(PREFIX).and_then(parse_name) else {
                 continue;
             };
-            if name.width.is_some() {
-                continue;
-            }
             let asset = out
                 .resolve_hash(pool, media_dir, &name.hash, &mut by_hash)
                 .await?;
-            // The src must name the stored original exactly (same extension).
-            if let Some(asset) = asset.filter(|a| a.src == *src) {
-                out.assets.insert(src.clone(), asset);
+            if let Some(mut asset) = asset {
+                if let Some(&(width, height)) = out.variant_dimensions.get(src) {
+                    asset.src.clone_from(src);
+                    asset.width = Some(width);
+                    asset.height = Some(height);
+                    asset.variants.clear();
+                }
+                if asset.src == *src {
+                    out.assets.insert(src.clone(), asset);
+                }
             }
         }
         for id in ids {
@@ -119,10 +124,11 @@ impl MediaFiles {
             if parse_name(&file).is_none() || !is_file(&variant.path(media_dir)) {
                 continue;
             }
-            asset.variants.push(ImageVariant {
-                src: format!("{PREFIX}{file}"),
-                width: w,
-            });
+            let src = format!("{PREFIX}{file}");
+            if let Ok(h) = u32::try_from(v.height) {
+                self.variant_dimensions.insert(src.clone(), (w, h));
+            }
+            asset.variants.push(ImageVariant { src, width: w });
             self.files.push(variant);
         }
         self.files.push(name);

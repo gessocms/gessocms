@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM sessions WHERE user_id=? AND token_hash<>?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "7f1e93266e8f6eebccad6ae2db7439ecb1b7f9ce6de1d5d20814e6fbfd76994a"
+}

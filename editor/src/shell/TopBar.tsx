@@ -1,7 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { MediaButton } from '../media/Trigger';
 import { DEVICES, store, useDoc } from '../state';
-import { VersionsButton } from '../versions/Trigger';
 import { loadPages } from './lazyPages';
 
 type Actions = typeof import('../pages/entry');
@@ -34,7 +32,14 @@ export function TopBar({ pageName }: { pageName: string }) {
   const canRedo = store.canRedo();
   return (
     <header class="topbar">
-      <span class="wordmark" aria-label="gesso">gesso<i /></span>
+      <button class="wordmark home-link" aria-label="Dashboard" title="Dashboard" onClick={async () => {
+        try {
+          await globalThis.__gesso?.flushPersist();
+          location.assign(location.pathname);
+        } catch {
+          alert('Couldn’t save your edits. Check your connection before leaving.');
+        }
+      }}>gesso<i /></button>
       <span class="page-name">{pageName}</span>
       <div class="history" role="group" aria-label="History">
         <button
@@ -81,8 +86,6 @@ export function TopBar({ pageName }: { pageName: string }) {
           </button>
         ))}
       </div>
-      <MediaButton />
-      <VersionsButton />
       <PageActions />
     </header>
   );

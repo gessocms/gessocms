@@ -816,3 +816,240 @@ async fn full_app_requires_csrf_on_auth_posts() {
         .unwrap();
     assert_eq!(res.status(), StatusCode::FORBIDDEN);
 }
+
+#[tokio::test]
+async fn password_requires_scoped_passkey_and_recovery_rotates_all_secrets() {
+    let env = env().await;
+    let mut c = Client::new(&env);
+    let owner = Authenticator::new(1);
+    c.setup(&owner).await;
+    let password = "example password for testing";
+    let next = "another test password only";
+    let config =
+        |assertion: Value| json!({"assertion":assertion,"password":password,"disable":false});
+    let login = |pw: &str| json!({"name":"owner","password":pw});
+    let path = "/api/auth/password";
+    let wrong = c.login_body(&owner, 1).await;
+    assert_eq!(
+        c.post(path, config(wrong)).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    let opts = c.post("/api/auth/password/begin", json!({})).await;
+    let (cd, ad, sig) = owner.assert(&Client::challenge(&opts), 2);
+    let set = c
+        .post(path, config(login_json(&owner, &cd, &ad, &sig)))
+        .await;
+    assert_eq!(set.status, StatusCode::OK);
+    assert_eq!(set.headers[header::CACHE_CONTROL], "no-store");
+    let key = set.body["recoveryKey"].as_str().unwrap();
+    let mut other = Client::new(&env);
+    let signin = "/api/auth/password/login";
+    assert_eq!(
+        other.post(signin, login(password)).await.status,
+        StatusCode::OK
+    );
+    let reset = json!({"key":key,"password":next});
+    let mut recovery = Client::new(&env);
+    let endpoint = "/api/auth/password/recover";
+    let fresh = recovery.post(endpoint, reset.clone()).await;
+    assert_eq!(fresh.status, StatusCode::OK);
+    assert_ne!(fresh.body["recoveryKey"], key);
+    assert!(recovery.cookie.is_none());
+    for client in [&mut c, &mut other] {
+        assert_eq!(
+            client.get("/api/auth/me").await.status,
+            StatusCode::UNAUTHORIZED
+        );
+    }
+    assert_eq!(
+        recovery.post(endpoint, reset).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        other.post(signin, login(password)).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(other.post(signin, login(next)).await.status, StatusCode::OK);
+    assert_eq!(other.get("/api/auth/me").await.body["role"], "owner");
+    let opts = other.post("/api/auth/password/begin", json!({})).await;
+    let (cd, ad, sig) = owner.assert(&Client::challenge(&opts), 3);
+    let disable = json!({"assertion":login_json(&owner,&cd,&ad,&sig),"password":"","disable":true});
+    assert_eq!(other.post(path, disable).await.status, StatusCode::OK);
+    assert_eq!(other.get(path).await.body["enabled"], false);
+    assert_eq!(
+        c.post(signin, login(next)).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(c.login(&owner, 4).await.status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn sign_out_others_preserves_current_session() {
+    let env = env().await;
+    let mut owner = Client::new(&env);
+    let a = Authenticator::new(1);
+    owner.setup(&a).await;
+    let mut other = Client::new(&env);
+    assert_eq!(other.login(&a, 1).await.status, StatusCode::OK);
+    assert_eq!(
+        owner
+            .post("/api/auth/logout/others", json!({}))
+            .await
+            .status,
+        StatusCode::OK
+    );
+    assert_eq!(owner.get("/api/auth/me").await.status, StatusCode::OK);
+    assert_eq!(
+        other.get("/api/auth/me").await.status,
+        StatusCode::UNAUTHORIZED
+    );
+}
+
+impl Client {
+    async fn change_key(&mut self, a: &Authenticator, count: u32, id: &str) -> Reply {
+        let opts = self.post("/api/auth/keys/verify", json!({"id":id})).await;
+        assert_eq!(opts.status, StatusCode::OK);
+        let (cd, ad, sig) = a.assert(&Self::challenge(&opts), count);
+        self.post(
+            "/api/auth/keys/change",
+            json!({"id":id,"name":"Backup","assertion":login_json(a,&cd,&ad,&sig)}),
+        )
+        .await
+    }
+}
+
+#[tokio::test]
+async fn manage_passkeys_and_preserve_a_working_credential() {
+    let env = env().await;
+    let mut c = Client::new(&env);
+    let first = Authenticator::new(1);
+    let second = Authenticator::new(2);
+    c.setup(&first).await;
+    let id = first.credential_id_b64();
+    assert!(c
+        .post("/api/auth/keys/verify", json!({"id":id}))
+        .await
+        .status
+        .is_client_error());
+    let opts = c.change_key(&first, 1, "").await;
+    assert_eq!(opts.body["excludeCredentials"][0]["id"], id);
+    let (cd, att) = second.register(&Client::challenge(&opts));
+    let body = json!({"id":second.credential_id_b64(),"clientDataJSON":b64url(&cd),"attestationObject":b64url(&att)});
+    assert_eq!(
+        c.post("/api/auth/keys/finish", body.clone()).await.status,
+        StatusCode::OK
+    );
+    assert!(c
+        .post("/api/auth/keys/finish", body)
+        .await
+        .status
+        .is_client_error());
+    let mut other = Client::new(&env);
+    assert_eq!(other.login(&second, 1).await.status, StatusCode::OK);
+    let rename = json!({"id":second.credential_id_b64(),"name":"Travel key"});
+    assert_eq!(
+        c.post("/api/auth/keys/rename", rename).await.status,
+        StatusCode::OK
+    );
+    let keys = c.get("/api/auth/account").await.body;
+    assert_eq!(keys["keys"].as_array().unwrap().len(), 2);
+    assert!(keys["keys"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|k| k["label"] == "Travel key"));
+    assert!(c.change_key(&first, 2, &id).await.status.is_client_error());
+    assert_eq!(c.change_key(&second, 2, &id).await.status, StatusCode::OK);
+    assert_eq!(
+        other.get("/api/auth/me").await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        other.login(&first, 3).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(other.login(&second, 3).await.status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn profile_and_session_controls_are_account_scoped() {
+    let env = env().await;
+    let mut c = Client::new(&env);
+    let a = Authenticator::new(1);
+    c.setup(&a).await;
+    let mut second = Client::new(&env);
+    second.login(&a, 1).await;
+    let mut stranger = Client::new(&env);
+    stranger.cookie = Some(super::test_session(&env.state.pool, "Else", "viewer").await);
+    let path = "/api/auth/account";
+    assert_eq!(
+        c.post(path, json!({"name":"  Olive  "})).await.status,
+        StatusCode::OK
+    );
+    assert!(c
+        .post(path, json!({"name":"   "}))
+        .await
+        .status
+        .is_client_error());
+    let info = c.get(path).await.body;
+    assert_eq!(info["displayName"], "Olive");
+    assert_eq!(info["name"], "Owner");
+    assert_eq!(info["devices"].as_array().unwrap().len(), 2);
+    assert_eq!(info["devices"][0]["current"], true);
+    assert_eq!(info["devices"][1]["current"], false);
+    let target = json!({"id":info["devices"][1]["id"]});
+    let revoke = "/api/auth/devices/revoke";
+    assert_eq!(
+        stranger.post(revoke, target.clone()).await.status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        c.post(revoke, json!({"id":info["devices"][0]["id"]}))
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(c.post(revoke, target).await.status, StatusCode::OK);
+    assert_eq!(
+        second.get("/api/auth/me").await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(c.get("/api/auth/me").await.status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn invite_tracking_is_owner_only_and_revocation_prevents_redemption() {
+    let env = env().await;
+    let mut owner = Client::new(&env);
+    owner.setup(&Authenticator::new(1)).await;
+    let mut editor = Client::new(&env);
+    editor.cookie = Some(super::test_session(&env.state.pool, "Other", "editor").await);
+    let path = "/api/auth/invites";
+    let invite = owner.post(path, json!({"role":"viewer"})).await;
+    let token = invite.body["token"].as_str().unwrap();
+    assert_eq!(editor.get(path).await.status, StatusCode::FORBIDDEN);
+    let list = owner.get(path).await;
+    assert!(!list.body.to_string().contains(token));
+    let item = &list.body["invites"][0];
+    assert_eq!(item["sender"], "Owner");
+    assert_eq!(item["role"], "viewer");
+    assert!(item["usedAt"].is_null());
+    let url = format!("{path}/{}", item["id"].as_str().unwrap());
+    assert_eq!(
+        editor.call(Method::DELETE, &url, None).await.status,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        owner.call(Method::DELETE, &url, None).await.status,
+        StatusCode::OK
+    );
+    let mut guest = Client::new(&env);
+    let rejected = guest
+        .post(
+            "/api/auth/invite/begin",
+            json!({"token":token,"name":"Guest"}),
+        )
+        .await;
+    assert!(rejected.status.is_client_error());
+    assert_eq!(owner.get(path).await.body["invites"], json!([]));
+}

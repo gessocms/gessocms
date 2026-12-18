@@ -68,9 +68,16 @@ export function creationOptions(o: unknown): PublicKeyCredentialCreationOptions 
 }
 
 /** Server login options -> `navigator.credentials.get({ publicKey })`. */
-export function requestOptions(o: unknown): PublicKeyCredentialRequestOptions {
+export function requestOptions(o: unknown, restrict = false): PublicKeyCredentialRequestOptions {
   if (!isRecord(o) || typeof o.challenge !== 'string' || typeof o.rpId !== 'string') throw invalid();
-  return { challenge: b64urlToBytes(o.challenge), rpId: o.rpId, userVerification: 'required', timeout: 60000 };
+  const options: PublicKeyCredentialRequestOptions = {
+    challenge: b64urlToBytes(o.challenge), rpId: o.rpId, userVerification: 'required', timeout: 60000,
+  };
+  if (restrict) {
+    if (!Array.isArray(o.allowCredentials) || !o.allowCredentials.length) throw invalid();
+    options.allowCredentials = o.allowCredentials.map(c => ({ type: 'public-key', id: b64urlToBytes(str(rec(c).id)) }));
+  }
+  return options;
 }
 
 /** Encode every ArrayBuffer field of a credential response as base64url. */

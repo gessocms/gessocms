@@ -2,7 +2,7 @@
 // (CI does), then `npx e2e run --config e2e.config.ts` from here.
 //
 // Seeds a page through the import API (the established way to get a stored
-// page on an empty in-memory database), then exercises undo/redo and named
+// page on an empty test database), then exercises undo/redo and named
 // version save/restore against the real editor.
 import { crc32 } from 'node:zlib';
 import { surfaceOf, test } from '@e2e-dev/web';
@@ -77,7 +77,7 @@ function zipStore(files: { name: string; data: Buffer }[]): Buffer {
   return Buffer.concat([locals, centrals, eocd]);
 }
 
-test('edit, undo, redo, save a named version and restore it', async ({ app, screen, browser }) => {
+test('edit, undo, redo, save, compare and restore a named version', async ({ app, screen, browser }) => {
   await ensureOwner(app, screen, 'Undo Tester');
   const live = surfaceOf(engine);
   if (!live) throw new Error('no live browser surface');
@@ -103,7 +103,7 @@ test('edit, undo, redo, save a named version and restore it', async ({ app, scre
   const pageId = imported.json.pages?.[0]?.id as string;
   expect(pageId).toBeTruthy();
 
-  await app.open(`/editor/?page=${encodeURIComponent(pageId)}`);
+  await app.open(`/editor/?page=${encodeURIComponent(pageId)}#design`);
   const heading = screen.getByRole('treeitem', 'heading · Make something quiet.');
   await expect(heading).toBeVisible();
   await expect(browser.locator('iframe[title="Page canvas"]')).toBeVisible();
@@ -119,6 +119,7 @@ test('edit, undo, redo, save a named version and restore it', async ({ app, scre
   await screen.getByRole('button', 'Redo').tap();
   await expect(size).toHaveValue('32');
 
+  await screen.getByRole('button', 'Menu').tap();
   await screen.getByRole('button', 'Versions').tap();
   const dialog = screen.getByRole('dialog', 'Versions');
   await expect(dialog).toBeVisible();
@@ -128,7 +129,7 @@ test('edit, undo, redo, save a named version and restore it', async ({ app, scre
   await expect(dialog).toContainText('Before the type change');
 
   await screen.getByRole('button', 'Close versions').tap();
-  await app.open(`/editor/?page=${encodeURIComponent(pageId)}`);
+  await app.open(`/editor/?page=${encodeURIComponent(pageId)}#design`);
   const headingAfterReload = screen.getByRole('treeitem', 'heading · Make something quiet.');
   await expect(headingAfterReload).toBeVisible();
   await headingAfterReload.tap();
@@ -138,7 +139,19 @@ test('edit, undo, redo, save a named version and restore it', async ({ app, scre
   await sizeAfterReload.fill('48');
   await expect(sizeAfterReload).toHaveValue('48');
 
+  await screen.getByRole('button', 'Menu').tap();
   await screen.getByRole('button', 'Versions').tap();
+  const compare = screen.getByRole('button', 'Compare');
+  await compare.tap();
+  await expect(dialog).toContainText('1 edited');
+  for (const [title, fontSize] of [['Saved version preview', '32px'], ['Current draft preview', '48px']]) {
+    const previewHeading = live.page().frameLocator(`iframe[title="${title}"]`)
+      .getByRole('heading', { name: 'Make something quiet.' });
+    await previewHeading.waitFor({ state: 'visible' });
+    expect(await previewHeading.evaluate((element) => getComputedStyle(element).fontSize)).toBe(fontSize);
+  }
+  await compare.tap();
+  await expect(browser.locator('iframe[title="Saved version preview"]')).not.toBeVisible();
   await screen.getByRole('button', 'Restore').tap();
   await expect(dialog).not.toBeVisible();
   await headingAfterReload.tap();

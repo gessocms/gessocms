@@ -32,6 +32,7 @@ mod handlers;
 #[allow(unsafe_code)]
 mod memtest;
 mod raster;
+mod replace;
 pub(crate) mod sniff;
 pub(crate) mod store;
 mod svg;

@@ -352,3 +352,183 @@ async fn create_is_rate_limited() {
     assert_eq!(c.status, StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(c.body["error"], "rate_limited");
 }
+
+#[tokio::test]
+async fn starter_is_atomic_and_only_for_the_first_site() {
+    let env = env().await;
+    let create = |template: &str| {
+        post(
+            Some(&env.owner),
+            true,
+            json!({
+                "title": "North Studio", "slug": "", "starter": template
+            }),
+        )
+    };
+    let invalid = send(&env.app, create("unknown")).await;
+    assert!(invalid.status.is_client_error());
+    assert_eq!(counts(&env.pool).await, (0, 0));
+    let res = send(&env.app, create("blog")).await;
+    assert_eq!(res.status, StatusCode::CREATED, "{:?}", res.body);
+    let sites = gesso_db::sites::list(&env.pool).await.unwrap();
+    assert_eq!(sites[0].name, "North Studio");
+    let collections = gesso_db::collections::list(&env.pool, &sites[0].id)
+        .await
+        .unwrap();
+    assert_eq!(collections[0].slug, "posts");
+    assert_eq!(
+        send(&env.app, create("landing")).await.status,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(counts(&env.pool).await, (1, 1));
+}
+
+#[tokio::test]
+async fn dashboard_filters_states_and_shows_only_page_activity() {
+    let env = env().await;
+    let create = send(
+        &env.app,
+        post(
+            Some(&env.owner),
+            true,
+            json!({"title":"Our Story","slug":"about","layout":"article"}),
+        ),
+    )
+    .await;
+    assert_eq!(create.status, StatusCode::CREATED);
+    let id = create.body["id"].as_str().unwrap();
+    assert_eq!(
+        create.body["root"]["children"][0]["children"][1]["kind"],
+        "text"
+    );
+    let query = |url: &str| {
+        Request::get(url)
+            .header(header::COOKIE, env.viewer.as_str())
+            .body(Body::empty())
+            .unwrap()
+    };
+    let base = "/api/editor/dashboard/pages";
+    let draft = send(&env.app, query(&format!("{base}?status=draft&q=STORY"))).await;
+    assert_eq!(draft.body["pages"][0]["id"], id);
+    assert!(draft.body["pages"][0].get("root").is_none());
+    assert_eq!(
+        send(&env.app, query(&format!("{base}?status=other")))
+            .await
+            .status,
+        StatusCode::BAD_REQUEST
+    );
+    gesso_db::published::publish_page(&env.pool, id)
+        .await
+        .unwrap();
+    let published = send(&env.app, query(&format!("{base}?status=published&q=about"))).await;
+    assert_eq!(published.body["pages"][0]["status"], "published");
+    let mut page = gesso_db::pages::get(&env.pool, id).await.unwrap().unwrap();
+    page.title = "Revised".into();
+    tokio::time::sleep(std::time::Duration::from_millis(3)).await;
+    gesso_db::pages::update(&env.pool, &page).await.unwrap();
+    let changed = send(&env.app, query(&format!("{base}?status=changed"))).await;
+    assert_eq!(changed.body["pages"][0]["name"], "Revised");
+    gesso_db::audit::record(
+        &env.pool,
+        "login_failed",
+        None,
+        Some(id),
+        Some("127.0.0.1"),
+        Some("private"),
+    )
+    .await
+    .unwrap();
+    let history = send(
+        &env.app,
+        query(&format!("/api/editor/dashboard/activity?page={id}")),
+    )
+    .await;
+    assert_eq!(history.body["events"].as_array().unwrap().len(), 1);
+    assert_eq!(history.body["events"][0]["action"], "page.create");
+    assert!(history.body["events"][0].get("ip").is_none());
+    let guest = send(&env.app, Request::get(base).body(Body::empty()).unwrap()).await;
+    assert_eq!(guest.status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn publishing_calendar_limits_schedules_to_a_site_and_window() {
+    let env = env().await;
+    let create_site = |name: &'static str| {
+        gesso_db::sites::create(
+            &env.pool,
+            Site {
+                id: new_id(),
+                name: name.into(),
+                domain: format!("{name}.test"),
+                settings: Map::new(),
+                created_at: 0,
+            },
+        )
+    };
+    let local = create_site("local").await.unwrap();
+    let other = create_site("other").await.unwrap();
+    let mut ids = Vec::new();
+    for (title, site, at) in [
+        ("Opening", &local, 100),
+        ("Later", &local, 200),
+        ("Other", &other, 150),
+    ] {
+        let created = send(
+            &env.app,
+            post(
+                Some(&env.owner),
+                true,
+                json!({"title": title, "slug": title.to_lowercase(), "site_id": site.id}),
+            ),
+        )
+        .await;
+        assert_eq!(created.status, StatusCode::CREATED);
+        let id = created.body["id"].as_str().unwrap().to_owned();
+        sqlx::query("INSERT INTO page_schedules (page_id, publish_at, due_at) VALUES (?, '', ?)")
+            .bind(&id)
+            .bind(at)
+            .execute(&env.pool)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO page_approvals (page_id, status, revision, note) VALUES (?, 'in_review', 'r', 'private note')")
+            .bind(&id).execute(&env.pool).await.unwrap();
+        ids.push(id);
+    }
+    let uri = format!(
+        "/api/editor/dashboard/calendar?site={}&start=100&end=200",
+        local.id
+    );
+    let query = |url: &str| {
+        Request::get(url)
+            .header(header::COOKIE, env.viewer.as_str())
+            .body(Body::empty())
+            .unwrap()
+    };
+    let response = send(&env.app, query(&uri)).await;
+    assert_eq!(response.status, StatusCode::OK);
+    assert_eq!(
+        response.body,
+        json!({
+            "schedules": [{"id": ids[0], "title": "Opening", "at": 100, "status": "pending"}],
+            "approvals": [{"id": ids[1], "title": "Later"}, {"id": ids[0], "title": "Opening"}]
+        })
+    );
+    assert_eq!(
+        send(
+            &env.app,
+            query(&format!(
+                "/api/editor/dashboard/calendar?site={}&start=200&end=100",
+                local.id
+            ))
+        )
+        .await
+        .status,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        send(&env.app, Request::get(uri).body(Body::empty()).unwrap())
+            .await
+            .status,
+        StatusCode::UNAUTHORIZED
+    );
+}

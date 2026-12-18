@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { surfaceOf } from '@e2e-dev/web';
 import { engine } from './engine.ts';
 
-const AUTHENTICATOR = {
+export const AUTHENTICATOR = {
   protocol: 'ctap2' as const,
   transport: 'internal' as const,
   hasResidentKey: true,

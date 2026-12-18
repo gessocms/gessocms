@@ -21,6 +21,8 @@ export function bootCanvas(
   let selId: string | null = null;
   let hoverId: string | null = null;
   let marks: string[] = [];
+  let direct = false;
+  let preview = false;
   let editable = false;
   let editing: { el: HTMLElement; id: string; start: string } | null = null;
 
@@ -111,7 +113,8 @@ export function bootCanvas(
         {
           const href = safeUrl(props.href, false);
           if (el.tagName === 'A' && href) {
-            el.setAttribute('href', href);
+            if (preview) el.removeAttribute('href');
+            else el.setAttribute('href', href);
             el.setAttribute('rel', 'noopener noreferrer');
           }
         }
@@ -119,7 +122,8 @@ export function bootCanvas(
       case 'link': {
         const href = safeUrl(props.href, false);
         if (href) {
-          el.setAttribute('href', href);
+          if (preview) el.removeAttribute('href');
+          else el.setAttribute('href', href);
           el.setAttribute('rel', 'noopener noreferrer');
         } else {
           el.removeAttribute('href');
@@ -261,17 +265,29 @@ export function bootCanvas(
     const d = e.data;
     if (!d || typeof d !== 'object') return;
     const type = (d as { type?: unknown }).type;
+    if (type === 'gesso:mode') {
+      direct = d.direct === true;
+      page.classList.toggle('direct', direct);
+    }
     if (type === 'gesso:tree') {
-      const msg = d as { tree?: unknown; selection?: unknown; marks?: unknown; editable?: unknown };
+      const msg = d as { tree?: unknown; selection?: unknown; marks?: unknown; editable?: unknown; preview?: boolean };
+      preview = msg.preview === true;
       setTree(msg.tree, msg.selection, msg.marks, msg.editable);
+    }
+    else if (type === 'gesso:reveal' && typeof d.id === 'string') {
+      page.querySelector('[data-node-id="' + CSS.escape(d.id) + '"]')?.scrollIntoView({ block: 'nearest' });
     }
     else if (type === 'gesso:sel') {
       selId = typeof (d as { id?: unknown }).id === 'string' ? (d as { id: string }).id : null;
+      if (direct && selId && !editing) {
+        page.querySelector('[data-node-id="' + CSS.escape(selId) + '"]')?.scrollIntoView({ block: 'nearest' });
+      }
       paint();
     }
   });
 
   page.addEventListener('mousemove', (e) => {
+    if (preview) return;
     const id = nodeAt(e.target);
     if (id === hoverId) return;
     hoverId = id;
@@ -287,11 +303,21 @@ export function bootCanvas(
       if (editing) return;
       e.preventDefault();
       e.stopPropagation();
+      if (preview) return;
       const id = nodeAt(e.target);
       if (!id) return;
       selId = id;
       paint();
       parent.postMessage({ type: 'gesso:select', id }, '*');
+      if (direct && editable && e.target instanceof HTMLElement) {
+        startEdit(e.target, id);
+        const range = document.caretRangeFromPoint?.(e.clientX, e.clientY);
+        if (range && e.target.contains(range.startContainer)) {
+          const selection = getSelection();
+          selection?.removeAllRanges();
+          selection?.addRange(range);
+        }
+      }
     },
     true,
   );
@@ -322,6 +348,11 @@ export function bootCanvas(
     },
     true,
   );
+  addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !event.defaultPrevented && !preview) {
+      parent.postMessage({ type: 'gesso:exit-focus' }, '*');
+    }
+  });
   page.addEventListener(
     'keydown',
     (e) => {

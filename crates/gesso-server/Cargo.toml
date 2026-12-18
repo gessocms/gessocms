@@ -12,6 +12,7 @@ name = "gesso"
 path = "src/main.rs"
 
 [dependencies]
+argon2.workspace = true
 gesso-core.workspace = true
 gesso-db.workspace = true
 axum.workspace = true

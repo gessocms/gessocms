@@ -182,22 +182,20 @@ fn content_type(path: &str) -> &'static str {
     }
 }
 
-/// On-demand entries have stable, unhashed names (the main bundle loads them
-/// by URL), so they must be revalidated rather than cached as immutable.
-const STABLE_ENTRIES: &[&str] = &[
-    "assets/ai.js",
-    "assets/content.js",
-    "assets/design.js",
-    "assets/edit.js",
-    "assets/frame.js",
-    "assets/media.js",
-    "assets/pages.js",
-    "assets/signin.js",
-    "assets/versions.js",
-];
-
+// Vite emits simple names for lazy entries and name-hash for shared chunks.
+// New entries must revalidate by default, including after an editor upgrade.
 fn cache_control(path: &str) -> &'static str {
-    if path.starts_with("assets/") && !STABLE_ENTRIES.contains(&path) {
+    let fingerprinted = path
+        .strip_prefix("assets/")
+        .and_then(|file| {
+            file.strip_suffix(".js")
+                .or_else(|| file.strip_suffix(".css"))
+        })
+        .and_then(|stem| stem.rsplit_once('-'))
+        .is_some_and(|(_, hash)| {
+            hash.len() == 8 && hash.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        });
+    if fingerprinted {
         "public, max-age=31536000, immutable"
     } else {
         "no-cache"
@@ -214,9 +212,20 @@ mod tests {
     #[test]
     fn only_hashed_assets_are_immutable() {
         assert_eq!(
-            cache_control("assets/index-AbC123.js"),
+            cache_control("assets/index-AbC12345.js"),
             "public, max-age=31536000, immutable"
         );
+        for name in [
+            "dashboard",
+            "library",
+            "team",
+            "account",
+            "devices",
+            "password",
+            "future",
+        ] {
+            assert_eq!(cache_control(&format!("assets/{name}.js")), "no-cache");
+        }
         // Stable names => must revalidate, or an upgrade would be shadowed.
         assert_eq!(cache_control("assets/ai.js"), "no-cache");
         assert_eq!(cache_control("assets/design.js"), "no-cache");

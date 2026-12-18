@@ -1,0 +1,318 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { headers } from './api';
+
+type CommentTask = {
+  id: string;
+  pageId: string;
+  pageTitle: string;
+  body: string;
+  authorName: string | null;
+  createdAt: string;
+};
+
+type ReviewTask = {
+  pageId: string;
+  pageTitle: string;
+  status: 'in_review' | 'changes_requested';
+  note: string | null;
+};
+
+type Tasks = { comments: CommentTask[]; reviews: ReviewTask[] };
+const filters = ['All', 'Comments', 'Approvals'] as const;
+
+function pageLink(pageId: string, threadId?: string | null) {
+  return (
+    '?page=' +
+    encodeURIComponent(pageId) +
+    (threadId ? '&comment=' + encodeURIComponent(threadId) : '&review=1')
+  );
+}
+
+function Time({ value }: { value: string }) {
+  const date = new Date(value);
+  return (
+    <time dateTime={date.toISOString()}>
+      {date.toLocaleString(undefined, {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      })}
+    </time>
+  );
+}
+
+async function get<T>(path: string, signal: AbortSignal): Promise<T> {
+  const res = await fetch(path, { signal });
+  if (!res.ok) throw new Error();
+  return res.json();
+}
+
+function useRefresh(reload: (update: (n: number) => number) => void) {
+  useEffect(() => {
+    function check() {
+      if (!document.hidden) reload((n) => n + 1);
+    }
+    window.addEventListener('focus', check);
+    document.addEventListener('visibilitychange', check);
+    const timer = window.setInterval(check, 60_000);
+    return () => {
+      window.removeEventListener('focus', check);
+      document.removeEventListener('visibilitychange', check);
+      window.clearInterval(timer);
+    };
+  }, [reload]);
+}
+
+export function Inbox({ siteId }: { siteId: string }) {
+  const [filter, setFilter] = useState<(typeof filters)[number]>('All');
+  const [tasks, setTasks] = useState<Tasks>();
+  const [failed, setFailed] = useState(false);
+  const [attempt, retry] = useState(0);
+  useRefresh(retry);
+  useEffect(() => {
+    const controller = new AbortController();
+    setFailed(false);
+    void get<Tasks>('/api/editor/sites/' + encodeURIComponent(siteId) + '/inbox', controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) setTasks(data);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setFailed(true);
+      });
+    return () => controller.abort();
+  }, [siteId, attempt]);
+
+  const comments = filter === 'Approvals' ? [] : (tasks?.comments ?? []);
+  const reviews = filter === 'Comments' ? [] : (tasks?.reviews ?? []);
+  return (
+    <section class="inbox" aria-labelledby="inbox-title">
+      <h1 id="inbox-title">Editorial inbox</h1>
+      <p class="inbox-intro">Open discussions and pages waiting for a decision or changes.</p>
+      <div class="view-toggle inbox-filters" role="group" aria-label="Filter inbox">
+        {filters.map((label) => (
+          <button type="button" key={label} aria-pressed={filter === label} onClick={() => setFilter(label)}>
+            {label}
+            {tasks && (
+              <span aria-hidden="true">
+                {label === 'Comments'
+                  ? tasks.comments.length
+                  : label === 'Approvals'
+                    ? tasks.reviews.length
+                    : tasks.comments.length + tasks.reviews.length}
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+      {failed ? (
+        <p role="alert">
+          Couldn’t load the inbox.{' '}
+          <button class="quiet" onClick={() => retry(attempt + 1)}>
+            Try again
+          </button>
+        </p>
+      ) : !tasks ? (
+        <p role="status">Loading inbox…</p>
+      ) : !reviews.length && !comments.length ? (
+        <p>
+          {filter === 'All'
+            ? 'You’re all caught up.'
+            : filter === 'Comments'
+              ? 'No open comments.'
+              : 'No pending approvals.'}
+        </p>
+      ) : (
+        <ul class="inbox-list">
+          {reviews.map((review) => (
+            <li key={review.pageId}>
+              <div>
+                <small>{review.status === 'in_review' ? 'In review' : 'Changes requested'}</small>
+                <a href={pageLink(review.pageId)}>{review.pageTitle}</a>
+                {review.note && <p>{review.note}</p>}
+              </div>
+            </li>
+          ))}
+          {comments.map((comment) => (
+            <li key={comment.id}>
+              <div>
+                <small>Comment · {comment.authorName || 'Former member'}</small>
+                <a href={pageLink(comment.pageId, comment.id)}>{comment.pageTitle}</a>
+                <p>{comment.body}</p>
+              </div>
+              <Time value={comment.createdAt} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+const notificationLabels = {
+  comment: 'left a comment',
+  reply: 'replied to a comment',
+  resolved: 'resolved a comment',
+  reopened: 'reopened a comment',
+  review_submitted: 'requested approval',
+  review_approved: 'approved the review',
+  changes_requested: 'requested changes',
+  review_withdrawn: 'withdrew the review',
+};
+
+type Notice = {
+  id: string;
+  kind: keyof typeof notificationLabels;
+  pageId: string;
+  pageTitle: string;
+  threadId: string | null;
+  actorName: string | null;
+  createdAt: string;
+  readAt: string | null;
+};
+type Notices = { unreadCount: number; notifications: Notice[] };
+
+export function NotificationCenter() {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [data, setData] = useState<Notices>();
+  const [attempt, reload] = useState(0);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (saving) return;
+    const controller = new AbortController();
+    setLoading(true);
+    void get<Notices>('/api/editor/notifications', controller.signal)
+      .then((result) => {
+        if (!controller.signal.aborted) {
+          setData(result);
+          setError((current) => (current === 'Couldn’t load notifications.' ? '' : current));
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setError('Couldn’t load notifications.');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [attempt, saving]);
+
+  useRefresh(reload);
+
+  function refresh() {
+    setError('');
+    setLoading(true);
+    reload((n) => n + 1);
+  }
+
+  async function markRead(id?: string) {
+    setSaving(true);
+    setError('');
+    try {
+      const path = id ? encodeURIComponent(id) + '/read' : 'read-all';
+      const res = await fetch('/api/editor/notifications/' + path, {
+        method: 'POST',
+        headers: headers(document.cookie),
+      });
+      if (!res.ok) throw new Error();
+      setData(
+        (current) =>
+          current && {
+            unreadCount: id ? Math.max(0, current.unreadCount - 1) : 0,
+            notifications: current.notifications.map((notice) =>
+              (!id || notice.id === id) && !notice.readAt
+                ? { ...notice, readAt: new Date().toISOString() }
+                : notice,
+            ),
+          },
+      );
+      refresh();
+    } catch {
+      setError('Couldn’t mark notifications as read.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const unread = data?.unreadCount ?? 0;
+  return (
+    <>
+      <button
+        type="button"
+        class="notification-bell"
+        aria-label={unread ? 'Notifications, ' + unread + ' unread' : 'Notifications'}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => {
+          dialog.current?.showModal();
+          setOpen(true);
+          refresh();
+        }}
+      >
+        <svg
+          aria-hidden="true"
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+          stroke-linejoin="round"
+          stroke-linecap="round"
+        >
+          <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" />
+        </svg>
+        {unread > 0 && <span aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
+      </button>
+      <dialog
+        class="notifications"
+        ref={dialog}
+        aria-labelledby="notifications-title"
+        onClose={() => setOpen(false)}
+      >
+        <header>
+          <h2 id="notifications-title">Notifications</h2>
+          <button type="button" onClick={() => dialog.current?.close()}>
+            Close
+          </button>
+        </header>
+        {unread > 0 && (
+          <button type="button" disabled={saving || loading} onClick={() => void markRead()}>
+            Mark all as read
+          </button>
+        )}
+        {error && (
+          <p role="alert">
+            {error}{' '}
+            <button type="button" onClick={refresh}>
+              Try again
+            </button>
+          </p>
+        )}
+        {!error && !data && <p role="status">Loading notifications…</p>}
+        {data && !data.notifications.length && <p>No notifications yet.</p>}
+        {!!data?.notifications.length && (
+          <ul class="inbox-list">
+            {data.notifications.map((notice) => (
+              <li key={notice.id} class={notice.readAt ? undefined : 'unread-notice'}>
+                <div>
+                  <small>
+                    {notice.actorName || 'A team member'} {notificationLabels[notice.kind]}
+                  </small>
+                  <a href={pageLink(notice.pageId, notice.threadId)}>{notice.pageTitle}</a>
+                  <Time value={notice.createdAt} />
+                </div>
+                {!notice.readAt && (
+                  <button type="button" disabled={saving || loading} onClick={() => void markRead(notice.id)}>
+                    Mark as read
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </dialog>
+    </>
+  );
+}

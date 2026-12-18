@@ -14,7 +14,7 @@ use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::header::{self, HeaderMap, HeaderName, HeaderValue};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get};
+use axum::routing::{delete, get, post};
 use axum::{Extension, Json, Router};
 use gesso_db::media::{Cursor, Media as Row, NewMedia, Variant};
 use serde::{Deserialize, Serialize};
@@ -31,6 +31,8 @@ pub fn editor_router(state: &AppState) -> Router<AppState> {
             get(list).post(upload).layer(DefaultBodyLimit::max(cap)),
         )
         .route("/media/{id}", delete(remove))
+        .route("/media/{id}/usage", get(usage))
+        .route("/media/{id}/replace", post(super::replace::replace))
 }
 
 /// Public, cacheable file route.
@@ -748,8 +750,11 @@ impl From<&Row> for Item {
 
 #[derive(Deserialize)]
 struct ListQuery {
+    q: Option<String>,
+    mime: Option<String>,
     limit: Option<i64>,
     before: Option<String>,
+    unused: Option<bool>,
 }
 
 #[derive(Serialize)]
@@ -781,7 +786,25 @@ async fn list(
     // page is never cut off.
     let page_size = if limit <= 0 { 50 } else { limit.min(199) };
     // One extra row tells us whether another page exists.
-    let mut rows = gesso_db::media::list(&state.pool, page_size + 1, after.as_ref()).await?;
+    let text = q.q.as_deref().unwrap_or_default().trim();
+    let mime = q.mime.as_deref().unwrap_or_default();
+    if text.chars().count() > 300
+        || !matches!(
+            mime,
+            "" | "image/png" | "image/jpeg" | "image/webp" | "image/gif" | "image/svg+xml"
+        )
+    {
+        return Err(ApiError::bad_request("invalid media filter"));
+    }
+    let mut rows = gesso_db::media::search_filtered(
+        &state.pool,
+        page_size + 1,
+        after.as_ref(),
+        text,
+        mime,
+        q.unused.unwrap_or_default(),
+    )
+    .await?;
     let more = i64::try_from(rows.len()).unwrap_or(i64::MAX) > page_size;
     rows.truncate(usize::try_from(page_size).unwrap_or(50));
     let next = match (more, rows.last()) {
@@ -792,6 +815,66 @@ async fn list(
         items: rows.iter().map(Item::from).collect(),
         next,
     }))
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+struct PageUsage {
+    id: String,
+    title: String,
+    draft: bool,
+    published: bool,
+}
+
+#[derive(Serialize)]
+struct Usage {
+    pages: Vec<PageUsage>,
+    more: bool,
+}
+
+async fn usage(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Usage>, ApiError> {
+    const LIMIT: usize = 50;
+    if !store::is_hash(&id) {
+        return Err(ApiError::not_found());
+    }
+    let row = gesso_db::media::get(&state.pool, &id)
+        .await?
+        .ok_or(ApiError::not_found())?;
+    let item = Item::from(&row);
+    let paths: Vec<_> = std::iter::once(item.src)
+        .chain(item.variants.into_iter().map(|variant| variant.src))
+        .filter(|path| !path.is_empty())
+        .collect();
+    let paths = serde_json::to_string(&paths).map_err(gesso_db::DbError::from)?;
+    // Search decoded JSON string values so nested import props and escaped
+    // values are handled without confusing a hash or path prefix for a file.
+    let mut pages = sqlx::query_as::<_, PageUsage>(
+        r#"
+        WITH paths AS (SELECT value FROM json_each(?)),
+        usage AS (
+            SELECT id, title, slug,
+                (EXISTS(SELECT 1 FROM json_tree(tree_json) WHERE atom IN paths)
+                 OR EXISTS(SELECT 1 FROM json_tree(seo_json) WHERE atom IN paths)) AS draft,
+                (published_at IS NOT NULL AND
+                 (EXISTS(SELECT 1 FROM json_tree(published_tree_json) WHERE atom IN paths)
+                  OR EXISTS(SELECT 1 FROM json_tree(published_seo_json) WHERE atom IN paths))) AS published
+            FROM pages
+        )
+        SELECT id, title, draft, published FROM usage
+        WHERE draft OR published
+        ORDER BY slug, id LIMIT ?
+        "#,
+    )
+    .bind(paths)
+    .bind(LIMIT as i64 + 1)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(gesso_db::DbError::from)?;
+    let more = pages.len() > LIMIT;
+    pages.truncate(LIMIT);
+    Ok(Json(Usage { pages, more }))
 }
 
 // ---------------------------------------------------------------- delete

@@ -16,15 +16,106 @@ Or the [Docker image](@/install.md#docker). Open `http://localhost:4848`. You sh
 
 Use `localhost`, not `127.0.0.1`. The default passkey origin is `http://localhost:4848` and the relying party id is `localhost`. Browsers treat those as a different site from `127.0.0.1`, so a passkey created on one will not sign you in on the other.
 
-The first visit asks you to create the owner account with a passkey. After that, sign in with the same device.
+## Create your owner account
+
+1. Open the editor before sharing the server with anyone. The first person to finish setup becomes the owner.
+2. Enter your display name and choose **Create passkey**. Follow the browser prompt and remember where you save the passkey.
+3. On the dashboard, enter your site name. Gesso uses it as your homepage heading.
+4. Choose **Landing page**, **Blog**, or **Blank page** and select **Create site**. Blog includes a Posts collection.
+5. Edit your draft and choose **Publish** when ready. Select the Gesso wordmark to return to the dashboard, search your pages, or create another page.
+
+Use **Menu → Sign out** in the top right to end your session. To return, choose **Sign in with passkey** and use the device or password manager that holds your passkey.
+
+## Work with pages
+
+Choose **New page**, give it a title and path, then pick **Blank**, **Article**, or **Landing**. In **Edit**, click text on the page or open **Page content** on a phone. Use **+ Add** to insert text, links or images. Switch to **Build** for layout controls. Tap outside a text field to apply the change.
+
+**Overview** shows recent page activity, the latest drafts across the workspace and page counts by publishing status. Select an activity or draft to open its page. Use **Search pages** or press Command+K or Control+K to search the page library.
+
+Owners and editors can enter a prompt in **Ask Gesso** and select a page. Review the prompt in the AI panel, configure a provider if needed, then choose **Send**. Selecting a page alone never sends the prompt to a provider.
+
+Use the left sidebar to switch tools. On smaller screens, open **Workspace**. Choose **Site settings** to see the domain and site ID. Owners can rename the site here without changing page titles or URLs.
+
+**Marketplace** includes layouts and collection kits bundled with Gesso. Choose **Use layout** to start a draft. For a collection, choose **Set up kit**, review the fields, name the collection, then select **Install kit**. Open **Collections** to add records. Installation creates an empty collection and does not publish anything. The catalog does not download third-party code or support purchases.
+
+Under **Pages**, search by title or path and filter by publication status. **Unpublished changes** means the draft has changed since the last publish. **Preview** shows the latest draft, including those changes. On larger screens, switch to **Phone** to check narrow layouts.
+
+Choose **History** on a page to see who edited or published it. **Activity** shows changes across pages. Owners can use **Team** to manage roles, invite collaborators, and revoke unused invitations.
+
+## Reuse content and style your site
+
+Use **Collections** for structured records such as articles or products. Use **Components** for reusable blocks such as a call to action. Select a source page and block, give the component a name, and save your changes. In the page editor, **Build → Add block** inserts an independent copy. Replacing a saved component leaves those copies unchanged.
+
+To share a component across pages, assign it to the global header or footer. Check the contents before saving, since a block taken from a draft can appear on every exported page. Under **Navigation**, add labels and links, drag or use the arrows to reorder them, and choose **Nest** for a child link. **Themes** controls default typography, colors and spacing. Individual block styles can override these defaults.
+
+Choose **Save changes** before leaving each screen. Global components, navigation, themes and plugins take effect on the next [static export](@/publish.md). Run `gesso publish --out dist` and check the exported pages before deploying them.
+
+## Collect responses
+
+Open **Forms → New form** and add up to 12 fields. Share the public link from your running Gesso server. Anyone with the link can submit while the form is open. Only the owner can read individual responses. Closing a form stops submissions and preserves existing responses in the database. A static export alone cannot receive responses.
+
+## Check activity and connect apps
+
+**Analytics → Publishing** counts page creation, edits and publishes for existing pages over 7, 30 or 90 days in UTC. It omits days with no activity. These numbers measure editorial work.
+
+**Analytics → SEO** checks page titles and URL slugs, including drafts. Choose a page for a five-point checklist covering title length, uniqueness, URL, main heading and image descriptions. **Edit page** opens the draft. Return to **SEO** after saving and choose **Recheck page** to refresh the results. Review blank image descriptions individually because decorative images can intentionally have empty alt text. The check reads the editor’s current block tree. It cannot see the final deployed markup, shared header and footer, or changes made outside Gesso.
+
+### Measure visits and performance
+
+Collection starts off. As owner, open **Analytics → Traffic & vitals → Measurement settings** and choose **Enable measurements**. Copy the site-specific module tag into the HTML template of your public pages. If you use the static exporter, add the tag as a post-export step each time. Use HTTPS or localhost. Serve the script at `/editor/assets/metrics.js` and forward `POST /metrics/{site_id}` to Gesso on the same origin, preserving the host. Your content security policy must permit same-origin scripts and requests. Leave the tag out of the editor. Configure any required consent before loading the tag.
+
+The script sends one page view per document load and measures loading (LCP), interaction latency (INP) and layout shifts (CLS). The random ID joins readings from the same load. A reload counts again. The script ignores browsers signaling Do Not Track or Global Privacy Control. It sends no cookies, query parameters, fragments or persistent visitor IDs. The updated tag includes `data-pages` to send the homepage or one simple URL slug. Only use it on public Gesso pages. Remove that attribute to keep site totals only. The reporting database stores the day, site, view ID, readings and matching published page ID. Older tags continue to work. Replace them with the updated tag to start page reporting. Server access logs are separate.
+
+Open a tracked page, interact with it and switch tabs, then reopen **Traffic & vitals**. Results show the 75th percentile and sample count for each metric. Missing readings display a dash. Browsers may omit metrics, particularly INP on pages without interactions. The report includes up to 90 UTC days. Older data is pruned when a new view arrives. **Disable and delete data** clears the site’s measurements. Remove the script from your pages as well.
+
+The UTC chart includes zero-view days. **View daily counts** opens an accessible table. Under **Views by page**, select a page to filter the chart and ratings, then **All pages** to reset. Unassigned traffic includes older tags and unknown or removed pages. Ratings use the [Core Web Vitals thresholds](https://web.dev/articles/defining-core-web-vitals-thresholds) on unrounded readings. Check sample sizes before drawing conclusions.
+
+The collector accepts public input. Apply request limits at the public proxy and treat results as estimates. Counts can include automated visits and exclude visitors blocking scripts.
+
+### Connect apps
+
+In **Marketplace → Plugins**, enable **Reading time** or **Back to home**. The home link requires a published homepage. Use **Integrations** to test the public [REST and GraphQL endpoints](@/api.md) for the current host.
+
+## Manage your profile, passkeys and devices
+
+Open **Menu → Account → Edit profile** to change your display name. Your original account name stays the same for password sign-in.
+
+To add a backup, choose **Menu → Account → Passkeys → Add passkey**. Give it a recognizable name, verify with an existing passkey, then choose a different device or password manager for the new one. You can register up to ten passkeys.
+
+To remove a lost passkey, choose **Remove** beside it and confirm with a different registered passkey. This signs out your other sessions. Removing a passkey from Gesso leaves its local copy in your password manager.
+
+Open **Menu → Account → Devices** to see active browser sessions, when they started and when they expire. Browser labels are estimates. Earlier sessions may just say “Browser”. Select **Sign out session** for one session or **Sign out other sessions** for all except the current one.
+
+## Password access and recovery
+
+Your passkey works immediately. Password access is optional for every role.
+
+1. Open **Menu → Account → Password and recovery**. Note the account name shown above the form.
+2. Enter a unique password of at least 15 characters twice and confirm with your passkey.
+3. Save the single-use recovery key in a password manager or another secure place. Anyone with this key can reset your password. Gesso shows it once.
+4. Next time, select **Use a password** and enter your account name and password.
+
+If you forget your password and still have your passkey, sign in with it and set a new password. If you lose access to your passkey, choose **Use a password → Use a recovery key**. Enter the key and a new password, save the replacement key, then sign in with your account name and new password.
+
+Resetting with a key signs out every session. Changing or disabling your password from Account signs out other sessions. **Sign out other sessions** also works without changing your password.
+
+Recovery leaves the original passkey active. If you lose your only passkey, password recovery alone cannot enroll a new one. Gesso has no email reset flow. Passkey-only accounts have no recovery key.
+
+## Invite a teammate
+
+As the owner, open **Team** on the dashboard. Choose **Viewer** for read-only access or **Editor** to allow editing and publishing. Select **Create invite link**, then **Copy link**. Share it privately. Each link works once and expires after 72 hours.
+
+Open the link in a signed-out browser profile, enter a name and create a separate passkey. A localhost link only works on the computer running Gesso. To invite someone on another computer, host the editor at a shared HTTPS address and configure its origin and relying party ID.
+
+## Stop the server
 
 Stop the process with Ctrl-C. Data stays in `./data` (`gesso.db`, `uploads/`, `media/`). Docker stores the same files in the `/data` volume.
 
 ## What you get
 
-The editor shell: canvas, layers, and the Design / Content / AI tabs. [Media](@/editor.md#media) is the button in the top bar. **New** creates a page (on an empty database it also creates a default site, so you do not need an import to start). **Publish** marks the open page published. **Versions** saves and restores a named snapshot.
+The editor shell: canvas, layers, and the Design / Content / AI tabs. Choose **Menu → [Media](@/editor.md#media)** to open your library. **Menu → New page** creates a page (on an empty database it also creates a default site, so you do not need an import to start). **Publish** opens a checklist. Confirm publication to update the live snapshot. **Menu → Versions** saves and restores a named snapshot.
 
-The binary also ships three small starter templates (`blank`, `landing`, `blog`) in gesso's page/node JSON. `GET /api/editor/templates` lists them once you are signed in. Applying one from the UI is not wired up yet.
+The binary also ships three small starter templates (`blank`, `landing`, `blog`) in gesso's page/node JSON. `GET /api/editor/templates` lists them once you are signed in. The dashboard offers these starters before the first site is created.
 
 ## Also in the binary
 

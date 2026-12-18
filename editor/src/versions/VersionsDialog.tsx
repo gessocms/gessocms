@@ -9,6 +9,8 @@ import {
   type VersionSummary,
 } from './api';
 
+import { Comparison } from './Comparison';
+
 declare global {
   var __gesso: GessoHost | undefined;
 }
@@ -28,23 +30,29 @@ export async function restoreAfterFlush<T>(flush: () => Promise<void>, run: () =
 }
 
 export function VersionsDialog({ onClose }: { onClose: () => void }) {
-  const page = host().store.getState().page;
+  const page = host().useDoc((state) => state.page);
   const siteId = page?.siteId;
   const pageId = page?.id;
   const [items, setItems] = useState<VersionSummary[]>([]);
+  const [selected, setSelected] = useState<string>();
+  const comparison = items.find((item) => item.id === selected);
   const [name, setName] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
   const ready = !!(siteId && pageId);
-  const load = () => {
+  useEffect(() => {
+    setSelected(undefined);
+    setItems([]);
+    setError('');
     if (!siteId || !pageId) return;
-    listVersions(siteId, pageId).then(
-      setItems,
-      (e) => setError(message(e)),
+    let active = true;
+    void listVersions(siteId, pageId).then(
+      (rows) => { if (active) setItems(rows); },
+      (err: unknown) => { if (active) setError(message(err)); },
     );
-  };
-  useEffect(() => void load(), [siteId, pageId]);
+    return () => { active = false; };
+  }, [siteId, pageId]);
 
   const save = async (e: Event) => {
     e.preventDefault();
@@ -104,7 +112,8 @@ export function VersionsDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <div class="media-backdrop" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-      <div class="media-picker" role="dialog" aria-modal="true" aria-label="Versions">
+      <div class={comparison ? 'media-picker version-dialog version-dialog-expanded' : 'media-picker version-dialog'}
+        role="dialog" aria-modal="true" aria-label="Versions">
         <header>
           <h2>Versions</h2>
           <button type="button" class="icon-btn" aria-label="Close versions" onClick={onClose}>
@@ -138,7 +147,16 @@ export function VersionsDialog({ onClose }: { onClose: () => void }) {
           ) : (
             items.map((item) => (
               <li key={item.id}>
-                <span>{item.name}</span>
+                <span>{item.name || 'Unnamed version'}</span>
+                <button
+                  type="button"
+                  class="content-link"
+                  disabled={busy}
+                  aria-pressed={selected === item.id}
+                  onClick={() => setSelected(selected === item.id ? undefined : item.id)}
+                >
+                  Compare
+                </button>
                 <button type="button" class="content-link" disabled={busy} onClick={() => void restore(item.id)}>
                   Restore
                 </button>
@@ -149,6 +167,16 @@ export function VersionsDialog({ onClose }: { onClose: () => void }) {
             ))
           )}
         </ul>
+        {comparison && page && siteId && (
+          <Comparison
+            key={comparison.id}
+            siteId={siteId}
+            pageId={page.id}
+            version={comparison}
+            draft={page.root}
+            isNode={host().isNode}
+          />
+        )}
       </div>
     </div>
   );

@@ -1,41 +1,223 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { listMedia, thumbnail, toPicked, uploadMedia, type MediaItem, type PickedImage } from './api';
+import { listMedia, replaceDraftMedia, thumbnail, toPicked, uploadMedia, type MediaItem, type PickedImage } from './api';
 
-const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
+const message = (error: unknown) => (error instanceof Error ? error.message : 'Something went wrong.');
+const formats: Record<string, string> = {
+  'image/jpeg': 'JPEG',
+  'image/png': 'PNG',
+  'image/webp': 'WebP',
+  'image/gif': 'GIF',
+  'image/svg+xml': 'SVG',
+};
+const format = (mime: string) => formats[mime] ?? mime;
+const size = (bytes: number) =>
+  bytes < 1024 ? bytes + ' B' : Math.round(bytes / 1024).toLocaleString() + ' KB';
 
-/**
- * Modal media library: a grid of thumbnails (the 480px variant), an upload
- * button with optional alt text, and an error line. Loaded on demand as
- * `assets/media.js`; nothing here ships in the initial bundle.
- */
-export function MediaPicker({ onPick, onClose }: { onPick?: (image: PickedImage) => void; onClose: () => void }) {
+type Usage = {
+  pages: { id: string; title: string; draft: boolean; published: boolean }[];
+  more: boolean;
+};
+
+function PageUsage({ id, replace }: { id: string; replace?: () => void }) {
+  const [result, setResult] = useState<Usage>();
+  const [failed, fail] = useState(false);
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    const request = new AbortController();
+    fail(false);
+    fetch('/api/editor/media/' + encodeURIComponent(id) + '/usage', { signal: request.signal })
+      .then((response) => {
+        if (!response.ok) throw Error();
+        return response.json();
+      })
+      .then((data) => {
+        if (!Array.isArray(data.pages)) throw Error();
+        if (!request.signal.aborted) setResult(data);
+      })
+      .catch(() => {
+        if (!request.signal.aborted) fail(true);
+      });
+    return () => request.abort();
+  }, [id, attempt]);
+
+  return (
+    <section class="asset-usage" aria-label="Page references">
+      <h4>Used on pages</h4>
+      {failed ? (
+        <p role="alert">
+          Couldn’t load references.{' '}
+          <button type="button" onClick={() => retry(attempt + 1)}>
+            Retry
+          </button>
+        </p>
+      ) : !result ? (
+        <p role="status">Checking pages…</p>
+      ) : result.pages.length === 0 ? (
+        <p>No direct page references found.</p>
+      ) : (
+        <ul>
+          {result.pages.map((page) => (
+            <li key={page.id}>
+              <a href={'?page=' + encodeURIComponent(page.id)} target="_blank" rel="noopener noreferrer">
+                {page.title || 'Untitled page'} <span aria-hidden="true">↗</span>
+              </a>
+              <small>
+                {page.published ? (page.draft ? 'Draft and published' : 'Published only') : 'Draft only'}
+              </small>
+            </li>
+          ))}
+        </ul>
+      )}
+      {result?.more && <p>Showing the first 50 pages.</p>}
+      {replace && result && (result.more || result.pages.some((page) => page.draft)) && (
+        <button class="asset-action" type="button" onClick={replace}>Replace in drafts</button>
+      )}
+    </section>
+  );
+}
+
+function AssetDetails({ item, close, replace, revision }: {
+  item: MediaItem; close: () => void; replace?: () => void; revision: number;
+}) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    heading.current?.focus();
+  }, [item.id]);
+  return (
+    <section class="asset-details" aria-label="Image details">
+      <header>
+        <h3 ref={heading} tabIndex={-1}>
+          {item.name}
+        </h3>
+        <button type="button" class="icon-btn" aria-label="Close details" onClick={close}>
+          ×
+        </button>
+      </header>
+      <img class="asset-preview" src={thumbnail(item)} alt={item.alt} />
+      <dl>
+        <dt>File</dt>
+        <dd>
+          {format(item.mime)} · {item.width} × {item.height} px · {size(item.bytes)}
+        </dd>
+        <dt>Alt text</dt>
+        <dd>{item.alt || 'No alt text'}</dd>
+        <dt>Responsive sizes</dt>
+        <dd>
+          {item.variants.length
+            ? item.variants.map((variant) => variant.width).join(', ') + ' px'
+            : 'Full size only'}
+        </dd>
+      </dl>
+      <a href={item.src} download={item.name}>
+        Download full-size image
+      </a>
+      <PageUsage key={item.id + '-' + revision} id={item.id} replace={replace} />
+    </section>
+  );
+}
+
+/** Loaded on demand as `assets/media.js`. */
+export function MediaPicker({
+  onPick,
+  onClose,
+}: {
+  onPick?: (image: PickedImage) => void;
+  onClose: () => void;
+}) {
   const [items, setItems] = useState<MediaItem[]>([]);
   const [next, setNext] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [selected, select] = useState<MediaItem>();
+  const [query, search] = useState('');
+  const [type, filter] = useState('');
+  const [unused, setUnused] = useState(false);
+  const [source, setSource] = useState<MediaItem>();
+  const [replacement, setReplacement] = useState<MediaItem>();
+  const [replacing, setReplacing] = useState(false);
+  const [replaceError, setReplaceError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [listFailed, setListFailed] = useState(false);
+  const [revision, refresh] = useState(0);
   const [alt, setAlt] = useState('');
   const file = useRef<HTMLInputElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const selectedButton = useRef<HTMLButtonElement | null>(null);
+  const request = useRef<AbortController | undefined>(undefined);
+  const timer = useRef<number | undefined>(undefined);
+  const uploaded = useRef<MediaItem | undefined>(undefined);
+  const needle = query.trim();
+  const role = globalThis.__gesso?.role;
+  const canUpload = role === 'owner' || role === 'editor';
 
-  const load = (before?: string) =>
-    listMedia(before).then(
-      (page) => {
-        setItems((old) => (before ? [...old, ...page.items] : page.items));
-        setNext(page.next);
-      },
-      (e) => setError(message(e)),
-    );
-  useEffect(() => void load(), []);
+  const cancelLoad = () => {
+    window.clearTimeout(timer.current);
+    request.current?.abort();
+  };
+
+  const resetList = () => {
+    cancelLoad();
+    setItems([]);
+    setNext(null);
+    setListFailed(false);
+    setLoading(true);
+    select(undefined);
+  };
+
+  const load = async (before?: string) => {
+    cancelLoad();
+    const controller = new AbortController();
+    request.current = controller;
+    setLoading(true);
+    setListFailed(false);
+    try {
+      const page = await listMedia({ before, q: needle, mime: type, unused, signal: controller.signal });
+      if (controller.signal.aborted) return;
+      const recent = !before && !needle && !type && !unused ? uploaded.current : undefined;
+      setItems((old) => {
+        const existing = before ? old : recent ? [recent] : [];
+        const ids = new Set(existing.map((item) => item.id));
+        return [...existing, ...page.items.filter((item) => !ids.has(item.id))];
+      });
+      setNext(page.next);
+    } catch {
+      if (!controller.signal.aborted) setListFailed(true);
+    } finally {
+      if (!controller.signal.aborted) setLoading(false);
+    }
+  };
+
+  const changeFilters = (value: string, mime: string) => {
+    if (value.trim() !== needle || mime !== type) resetList();
+    search(value);
+    filter(mime);
+  };
+
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+
+  useEffect(() => {
+    if (needle) timer.current = window.setTimeout(() => void load(), 180);
+    else void load();
+    return cancelLoad;
+  }, [needle, type, unused, revision]);
 
   const upload = async (e: Event) => {
     e.preventDefault();
-    const f = file.current?.files?.[0];
-    if (!f) return setError('Choose an image first.');
+    const uploadedFile = file.current?.files?.[0];
+    if (!uploadedFile) return setError('Choose an image first.');
     setBusy(true);
     setError('');
     try {
-      const item = await uploadMedia(f, alt.trim());
-      // A repeated upload returns the existing item: show it once, first.
-      setItems((old) => [item, ...old.filter((x) => x.id !== item.id)]);
+      uploaded.current = await uploadMedia(uploadedFile, alt.trim());
+      resetList();
+      search('');
+      filter('');
+      setUnused(false);
+      refresh((value) => value + 1);
       setAlt('');
       if (file.current) file.current.value = '';
     } catch (err) {
@@ -45,17 +227,92 @@ export function MediaPicker({ onPick, onClose }: { onPick?: (image: PickedImage)
     }
   };
 
+  const startReplacement = (item: MediaItem) => {
+    setSource(item);
+    setNotice('');
+    changeFilters('', '');
+    if (unused) {
+      resetList();
+      setUnused(false);
+    }
+    searchInput.current?.focus();
+  };
+
+  const cancelReplacement = () => {
+    select(source);
+    setSource(undefined);
+    setReplacement(undefined);
+    setReplaceError('');
+  };
+
+  const applyReplacement = async () => {
+    if (!source || !replacement || replacing) return;
+    setReplacing(true);
+    setReplaceError('');
+    const host = globalThis.__gesso;
+    let reloading = false;
+    try {
+      if (!host) throw new Error('The editor is unavailable. Reload and try again.');
+      await host.flushPersist();
+      const saveError = host.saveError();
+      if (saveError) throw new Error(saveError);
+      const result = await replaceDraftMedia(source.id, replacement.id);
+      const active = host.store.getState().page;
+      if (active && result.pageIds.includes(active.id)) {
+        try {
+          const response = await fetch('/api/editor/pages/' + encodeURIComponent(active.id));
+          if (!response.ok) throw new Error();
+          const page: unknown = await response.json();
+          if (!host.isRecord(page) || page.id !== active.id || !host.replacePage(page)) throw new Error();
+        } catch {
+          // Keep a stale canvas from saving over the committed replacement.
+          reloading = true;
+          window.location.reload();
+          return;
+        }
+      }
+      cancelReplacement();
+      refresh((value) => value + 1);
+      setNotice(result.pagesUpdated
+        ? `Updated ${result.referencesUpdated} image references across ${result.pagesUpdated} ${result.pagesUpdated === 1 ? 'draft' : 'drafts'}.`
+        : 'No saved drafts still reference this image.');
+    } catch (err) {
+      setReplaceError(message(err));
+    } finally {
+      if (!reloading) setReplacing(false);
+    }
+  };
+
   return (
-    <div class="media-backdrop" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-      <div class="media-picker" role="dialog" aria-modal="true" aria-label="Media library">
-        <header>
-          <h2>Media</h2>
-          <button type="button" class="icon-btn" aria-label="Close media library" onClick={onClose}>
-            ×
-          </button>
-        </header>
+    <dialog
+      class="media-picker asset-library"
+      aria-label={onPick ? 'Choose an image' : 'Media library'}
+      ref={dialog}
+      onClose={onClose}
+      onKeyDown={(event) => event.stopPropagation()}
+      onCancel={(e) => { if (replacing) e.preventDefault(); }}
+    >
+      <header class="asset-header">
+        <h2>{onPick ? 'Choose an image' : 'Media library'}</h2>
+        <button
+          type="button"
+          class="icon-btn"
+          aria-label="Close media library"
+          disabled={replacing}
+          onClick={() => dialog.current?.close()}
+        >
+          ×
+        </button>
+      </header>
+      {canUpload && !source && (
         <form class="media-upload" onSubmit={upload}>
-          <input ref={file} type="file" aria-label="Image file" accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml" />
+          <input
+            ref={file}
+            type="file"
+            aria-label="Image file"
+            accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml"
+            disabled={busy}
+          />
           <input
             type="text"
             aria-label="Alt text"
@@ -63,33 +320,156 @@ export function MediaPicker({ onPick, onClose }: { onPick?: (image: PickedImage)
             maxLength={300}
             value={alt}
             onInput={(e) => setAlt(e.currentTarget.value)}
+            disabled={busy}
           />
           <button type="submit" disabled={busy}>
             {busy ? 'Uploading…' : 'Upload'}
           </button>
+          {error && (
+            <p role="alert" class="load-error">
+              {error}
+            </p>
+          )}
         </form>
-        {error && (
-          <p role="alert" class="load-error">
-            {error}
-          </p>
-        )}
-        <ul class="media-grid" aria-label="Uploaded images">
-          {items.map((item) => (
-            <li key={item.id}>
-              <button type="button" title={item.name} onClick={() => onPick?.(toPicked(item))}>
-                <img src={thumbnail(item)} alt={item.alt || item.name} loading="lazy" width={120} height={120} />
-                <span>{item.name}</span>
-              </button>
-            </li>
+      )}
+      {notice && <p class="asset-notice" role="status">{notice}</p>}
+      {source && (
+        <section class="asset-replace" aria-label="Replace image in drafts">
+          <h3>Replace {source.name} in drafts</h3>
+          <p>{replacement ? <>Use <strong>{replacement.name}</strong> in all saved drafts. This cancels any scheduled publishes for affected drafts. Published pages keep their current images.</>
+            : 'Choose another image from the library.'}</p>
+          {replaceError && <p role="alert">{replaceError}</p>}
+          <div class="asset-actions">
+            <button class="asset-action" type="button" disabled={replacing} onClick={cancelReplacement}>Cancel replacement</button>
+            {replacement && <button class="asset-action asset-confirm" type="button" disabled={replacing} onClick={() => void applyReplacement()}>
+              {replacing ? 'Replacing…' : 'Confirm replacement'}
+            </button>}
+          </div>
+        </section>
+      )}
+      <fieldset class="asset-toolbar" disabled={replacing}>
+        <input
+          ref={searchInput}
+          type="search"
+          maxLength={300}
+          aria-label="Search images"
+          placeholder="Search images"
+          value={query}
+          onInput={(e) => changeFilters(e.currentTarget.value, type)}
+        />
+        <select
+          aria-label="Image format"
+          value={type}
+          onChange={(e) => changeFilters(query, e.currentTarget.value)}
+        >
+          <option value="">All formats</option>
+          {Object.entries(formats).map(([mime, label]) => (
+            <option key={mime} value={mime}>
+              {label}
+            </option>
           ))}
-        </ul>
-        {items.length === 0 && !error && <p class="load-error">No images yet.</p>}
-        {next && (
-          <button type="button" onClick={() => void load(next)}>
-            Load more
+        </select>
+        {!onPick && !source && (
+          <button class="asset-action" type="button" aria-pressed={unused} onClick={() => {
+            resetList();
+            setUnused(!unused);
+          }}>Unused only</button>
+        )}
+        {(query || type || unused) && (
+          <button
+            type="button"
+            class="asset-clear"
+            aria-label="Clear image filters"
+            onClick={() => {
+              searchInput.current?.focus();
+              changeFilters('', '');
+              if (unused) resetList();
+              setUnused(false);
+            }}
+          >
+            Clear
           </button>
         )}
+      </fieldset>
+      <div class={selected && !source ? 'asset-body has-details' : 'asset-body'}>
+        <div>
+          <ul class="media-grid" aria-label="Uploaded images">
+            {items.filter((item) => item.id !== source?.id).map((item) => (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  title={item.name}
+                  aria-label={item.name}
+                  disabled={replacing}
+                  aria-pressed={onPick ? undefined : (source ? replacement : selected)?.id === item.id}
+                  onClick={(e) => {
+                    if (onPick) return onPick(toPicked(item));
+                    if (source) {
+                      setReplacement(item);
+                      setReplaceError('');
+                      return;
+                    }
+                    selectedButton.current = e.currentTarget;
+                    select(item);
+                  }}
+                >
+                  <img
+                    src={thumbnail(item)}
+                    alt={item.alt || item.name}
+                    loading="lazy"
+                    width={item.width}
+                    height={item.height}
+                  />
+                  <span>{item.name}</span>
+                  <small>
+                    {format(item.mime)} · {item.width} × {item.height}
+                  </small>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {loading ? (
+            <p role="status" class="asset-empty">
+              Loading images…
+            </p>
+          ) : (
+            !items.some((item) => item.id !== source?.id) &&
+            !listFailed && (
+              <p class="asset-empty">
+                {source ? 'No other images found.' : needle || type || unused
+                  ? 'No images match these filters.'
+                  : canUpload
+                    ? 'Upload an image to start your library.'
+                    : 'No images in the library yet.'}
+              </p>
+            )
+          )}
+          {listFailed && (
+            <p role="alert" class="asset-empty">
+              Couldn’t load images.{' '}
+              <button type="button" onClick={() => void load(next ?? undefined)}>
+                Try again
+              </button>
+            </p>
+          )}
+          {next && !listFailed && (
+            <button class="asset-more" type="button" disabled={loading || replacing} onClick={() => void load(next)}>
+              Load more
+            </button>
+          )}
+        </div>
+        {selected && !source && (
+          <AssetDetails
+            item={selected}
+            revision={revision}
+            replace={canUpload ? () => startReplacement(selected) : undefined}
+            close={() => {
+              select(undefined);
+              selectedButton.current?.focus();
+            }}
+          />
+        )}
       </div>
-    </div>
+    </dialog>
   );
 }

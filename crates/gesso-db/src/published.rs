@@ -12,7 +12,7 @@
 use crate::{map_db_err, now_ms, parse_object, DbError};
 use gesso_core::content::{validate_field_key, validate_slug, FieldType};
 use serde_json::{Map, Value};
-use sqlx::{QueryBuilder, Row, Sqlite, SqlitePool};
+use sqlx::{QueryBuilder, Row, Sqlite, SqliteConnection, SqlitePool};
 use std::str::FromStr;
 
 /// Hard cap on one page of public results.
@@ -103,6 +103,52 @@ fn to_published(row: PublishedRow) -> Result<PublishedPage, DbError> {
 /// produce a half-published page. Fails with [`DbError::Conflict`] if another
 /// published page of the same site already uses the slug.
 pub async fn publish_page(pool: &SqlitePool, page_id: &str) -> Result<PublishedPage, DbError> {
+    let mut tx = crate::begin_immediate(pool).await?;
+    let page = publish_page_in(&mut tx, page_id).await?;
+    crate::schedules::cancel_in(&mut tx, page_id).await?;
+    tx.commit().await?;
+    Ok(page)
+}
+
+/// Check eligibility under the same write lock used to publish or schedule.
+pub(crate) async fn require_approval(conn: &mut SqliteConnection, id: &str) -> Result<(), DbError> {
+    let blocked: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM page_approvals WHERE page_id = ? AND status <> 'approved')",
+    )
+    .bind(id)
+    .fetch_one(conn)
+    .await?;
+    if blocked {
+        return Err(DbError::ApprovalRequired);
+    }
+    Ok(())
+}
+
+pub(crate) async fn publish_page_in(
+    conn: &mut SqliteConnection,
+    page_id: &str,
+) -> Result<PublishedPage, DbError> {
+    require_approval(conn, page_id).await?;
+    // Reserve both published paths and redirect sources in the same transaction
+    // as the snapshot, including pages created after an alias was saved.
+    let collision:bool=sqlx::query_scalar(
+        "WITH incoming AS (
+          SELECT id,site_id,slug,seo_json FROM pages WHERE id=?
+        ), paths AS (
+          SELECT slug AS path FROM incoming UNION ALL
+          SELECT value FROM incoming,json_each(incoming.seo_json,'$.gesso_redirects')
+        ), others AS (
+          SELECT p.published_slug,p.published_seo_json FROM pages p JOIN incoming i
+          ON p.site_id=i.site_id WHERE p.id<>i.id AND p.published_at IS NOT NULL
+        )
+        SELECT EXISTS(SELECT path FROM paths GROUP BY path HAVING count(*)>1)
+          OR EXISTS(SELECT published_slug FROM others WHERE published_slug IN (SELECT path FROM paths))
+          OR EXISTS(SELECT 1 FROM others,json_each(others.published_seo_json,'$.gesso_redirects')
+                    WHERE value IN (SELECT path FROM paths))")
+        .bind(page_id).fetch_one(&mut *conn).await?;
+    if collision {
+        return Err(DbError::Conflict);
+    }
     let now = now_ms();
     let row = sqlx::query_as!(
         PublishedRow,
@@ -119,13 +165,14 @@ pub async fn publish_page(pool: &SqlitePool, page_id: &str) -> Result<PublishedP
         now,
         page_id
     )
-    .fetch_optional(pool)
+    .fetch_optional(&mut *conn)
     .await?;
     to_published(row.ok_or(DbError::NotFound)?)
 }
 
 /// Remove the published snapshot. The draft is untouched.
 pub async fn unpublish_page(pool: &SqlitePool, page_id: &str) -> Result<(), DbError> {
+    let mut tx = crate::begin_immediate(pool).await?;
     let res = sqlx::query!(
         r#"
         UPDATE pages
@@ -135,13 +182,14 @@ pub async fn unpublish_page(pool: &SqlitePool, page_id: &str) -> Result<(), DbEr
         "#,
         page_id
     )
-    .execute(pool)
+    .execute(&mut *tx)
     .await?;
     if res.rows_affected() == 0 {
-        Err(DbError::NotFound)
-    } else {
-        Ok(())
+        return Err(DbError::NotFound);
     }
+    crate::schedules::cancel_in(&mut tx, page_id).await?;
+    tx.commit().await?;
+    Ok(())
 }
 
 /// When this page was published, or `None` if it is missing or still a draft.

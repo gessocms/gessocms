@@ -4,7 +4,7 @@ import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
 test('clicking a heading selects it on the canvas and in layers', async ({ app, screen, browser }) => {
-  await app.open('/');
+  await app.open('/#design');
   const frame = browser.frameLocator('iframe[title="Page canvas"]');
   const heading = frame.getByRole('heading', 'Make something quiet.');
   await expect(heading).toBeVisible();
@@ -17,7 +17,7 @@ test('clicking a heading selects it on the canvas and in layers', async ({ app, 
 });
 
 test('selecting a layer highlights the node on the canvas', async ({ app, screen, browser }) => {
-  await app.open('/');
+  await app.open('/#design');
   await expect(browser.frameLocator('iframe[title="Page canvas"]').getByRole('heading', 'Make something quiet.')).toBeVisible();
 
   await screen.getByRole('treeitem', 'text · Made with gesso.').tap();
@@ -26,7 +26,7 @@ test('selecting a layer highlights the node on the canvas', async ({ app, screen
 });
 
 test('dragging a layer reorders the tree', async ({ app, screen, browser }) => {
-  await app.open('/');
+  await app.open('/#design');
   await expect(browser.frameLocator('iframe[title="Page canvas"]').getByRole('heading', 'Make something quiet.')).toBeVisible();
   await expect(screen.getByRole('combobox', 'Add block')).toBeVisible();
 
@@ -67,7 +67,7 @@ test('dragging a layer reorders the tree', async ({ app, screen, browser }) => {
 });
 
 test('alt+arrow reorders a layer and keeps keyboard focus', async ({ app, screen, browser }) => {
-  await app.open('/');
+  await app.open('/#design');
   await expect(browser.frameLocator('iframe[title="Page canvas"]').getByRole('heading', 'Make something quiet.')).toBeVisible();
 
   const title = screen.getByRole('treeitem', 'heading · Make something quiet.');
@@ -88,7 +88,7 @@ test('alt+arrow reorders a layer and keeps keyboard focus', async ({ app, screen
 });
 
 test('arrow keys move layer selection', async ({ app, screen, browser }) => {
-  await app.open('/');
+  await app.open('/#design');
   await expect(browser.frameLocator('iframe[title="Page canvas"]').getByRole('heading', 'Make something quiet.')).toBeVisible();
 
   await screen.getByRole('treeitem', 'page').tap();
@@ -101,7 +101,7 @@ test('arrow keys move layer selection', async ({ app, screen, browser }) => {
 });
 
 test('device switch changes canvas width', async ({ app, screen, browser }) => {
-  await app.open('/');
+  await app.open('/#design');
   await expect(browser.frameLocator('iframe[title="Page canvas"]').getByRole('heading', 'Make something quiet.')).toBeVisible();
 
   await screen.getByRole('button', 'Mobile (375px)').tap();
