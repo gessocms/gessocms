@@ -1,0 +1,90 @@
++++
+title = "Operations"
+description = "Upgrades, health checks, backups, performance, and troubleshooting."
++++
+
+Gesso is pre-alpha. Backup before every upgrade. There is no tagged release; you run a commit of `main`.
+
+## Upgrades and migrations
+
+sqlx runs the files in `crates/gesso-db/migrations/` on process start (`CREATE IF NOT EXISTS` / `ALTER` as each file specifies). Stop the process, replace the binary (or rebuild the image), start it again. Do not skip versions if you maintain a fork that deletes migration files.
+
+Migrations on `main` today: `0001` init through `0018` editorial collaboration (passwords, account devices, dashboard, appearance, forms, metrics, schedules, approvals, comments).
+
+Rebuild the editor before the Rust binary if you compile from source: the server embeds `editor/dist` at compile time.
+
+```sh
+(cd editor && npm ci && npm run build)
+cargo build --release --locked -p gesso-server
+```
+
+Docker: `docker compose build && docker compose up -d` with the same `/data` volume.
+
+`gesso publish` is not a migration. After content changes, export again and deploy the folder.
+
+## Health checks
+
+`GET /healthz` returns `ok` with status 200. It is unauthenticated, not rate-limited, and includes no version or paths. Keep it that way.
+
+The image HEALTHCHECK runs `gesso --healthcheck`, which GETs `http://127.0.0.1:<port>/healthz` over loopback (distroless has no curl). Exit 0 only if the status is 200 and the body is `ok`.
+
+Orchestrators can probe the published port the same way. Do not put secrets in the probe path.
+
+The process shuts down on SIGINT or SIGTERM and drains in-flight connections for about 10 seconds. A background worker publishes due scheduled pages for as long as the server runs; overdue pages publish after restart.
+
+## Backups
+
+Everything durable is under the data directory (`./data` or `/data`):
+
+| Path | Contents |
+| --- | --- |
+| `gesso.db` | SQLite (WAL mode, `synchronous=NORMAL`). Also copy `gesso.db-wal` and `gesso.db-shm` if present, or checkpoint first. |
+| `media/` | Content-addressed originals and variants. |
+| `uploads/` | In-flight spool files. Usually empty at rest. |
+
+Stop the process or use a filesystem snapshot so WAL and the main file agree. Restore the directory, then start Gesso; migrations run if the binary is newer.
+
+The database is not a substitute for the media folder. Rows without files are broken images.
+
+AI provider keys are ciphertext in SQLite, sealed with `GESSO_SECRET`. Restoring a database onto a process with a different secret makes stored keys unreadable. Users re-enter keys in the AI tab. Losing the secret is equivalent to wiping those keys.
+
+## Performance
+
+| Lever | Default | Effect |
+| --- | --- | --- |
+| `--rate-limit-burst` / `--rate-limit-refill` | 120 / 30 | Editor and asset buckets per IP. `/healthz` and the public API skip this limiter. |
+| `--public-rate-limit-*` | 60 / 10 | REST + GraphQL. |
+| `--public-concurrency` | 2 | Public DB slots. Editor keeps the rest of the pool (max 5 connections). |
+| `--media-max-uploads` | 4 | Concurrent uploads. |
+| `--media-memory-mib` | 512 | Decode budget. A 24 MP image reserves on the order of 366 MiB. |
+| Public `Cache-Control` | `public, max-age=60` | REST and successful GraphQL GET. `ETag` / `If-None-Match` → 304. |
+| SQLite | WAL, 5 connections | Fine for a single editor team. Postgres is <span class="planned">planned</span>. |
+
+Put a cache in front of `/api/v1` and `/media` if you expose them. The public site from `gesso publish` should be files on a CDN; that path does not use these knobs.
+
+Rate-limit `POST /metrics/{site}` and `POST /forms/{id}` at the proxy. They are public.
+
+## Troubleshooting
+
+| Symptom | Likely cause |
+| --- | --- |
+| Passkey ceremony fails | Origin is `127.0.0.1` or does not match `--origin` / `--rp-id`. Use `localhost` locally. |
+| Signed in, then immediately signed out | Cookie is `__Host-` and `Secure`. Serve HTTPS, or localhost. |
+| 403 `csrf token missing or invalid` | Writes need `x-csrf-token` equal to the `gesso_csrf` cookie (64 hex chars) and `Origin` matching `Host`. |
+| 403 `cross-site request blocked` | `Origin` does not match `Host`. |
+| 401 on `/api/editor` | No valid session cookie, or it expired (7 days). |
+| 403 `not allowed` | Viewer called a write route. |
+| 429 with `Retry-After` | Token bucket empty, or login lockout. `/healthz` should still work. |
+| AI tab cannot save a key | Missing `--secret` (16+ characters). |
+| AI prompt 422 about pending proposals | Keep or undo existing AI proposals on that page. |
+| Publish slug refused | Reserved names (`index`, `media`, `con`, …) or invalid slug. |
+| Scheduled page did not go live | Process was stopped (it publishes on restart if still due); draft changed (schedule becomes `stale`); submitter lost publish permission. |
+| Static export missing pages | Only **published** snapshots are written. Publish in the editor first. |
+| Public API 404 | No site matches `GESSO_PUBLIC_SITE` / `Host`, or several sites exist and none match. |
+| GraphQL `__schema` empty errors | Introspection is off unless `--graphql-introspection`. |
+| Image 422 | Over `--media-max-bytes`, `--media-max-pixels`, or the memory budget. |
+| Forms collect nothing on the CDN | Hosted forms POST to the Gesso process, not the static folder. |
+
+Logs use `tracing`. Set `RUST_LOG=gesso_server=debug` or `--log-level debug`. Secrets are redacted from `Debug`.
+
+More failure modes: [Security](@/security.md), [Deploy](@/deploy.md).

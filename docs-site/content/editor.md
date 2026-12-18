@@ -3,7 +3,9 @@ title = "Editor"
 description = "The canvas, Design and Content tabs, new pages, publish, versions, and media."
 +++
 
-Open `/editor/` after you [sign in](@/first-site.md). Open a page to start in **Edit**. Click a heading, paragraph, link or button on the page and type. Press Enter to keep the change or Escape to cancel. On a phone, choose **Page content** to use the same fields in a list.
+Open `/editor/` after you [sign in](@/first-site.md). The workspace is the dashboard plus the visual editor. This page is the editor itself: canvas, layers, Design, Content, versions, calendar, review, comments, and media. Dashboard, starters, collections, appearance, forms, and analytics are in [First site](@/first-site.md). Auth, roles, and devices are in [Auth & team](@/auth.md).
+
+Open a page to start in **Edit**. Click a heading, paragraph, link or button on the page and type. Press Enter to keep the change or Escape to cancel. On a phone, choose **Page content** to use the same fields in a list.
 
 ## Add or change content
 
@@ -14,6 +16,10 @@ Choose **+ Add** to insert a block after the selected item. For an image, upload
 On desktop, choose **Focus** to hide the side panels. Choose **Exit focus** or press Escape to bring them back. When typing on the canvas, Escape cancels the edit first.
 
 Switch to **Build** for the full layer tree, design controls, collections and AI tools. Select **Edit** to return to writing.
+
+## Layers
+
+In **Build**, the Layers panel is the page tree: sections, containers, and blocks. Select a row to highlight it on the canvas and load it in Design. Reorder with **Move up** / **Move down**. Nested structure matches the published HTML. Removing a block does not delete comments that were attached to it; those threads stay under **All on page**.
 
 ## New page
 
