@@ -10,7 +10,6 @@ use gesso_core::content::validate_id;
 use gesso_db::{pages, schedules, DbError};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use sqlx::SqlitePool;
 use std::time::Duration;
 
 pub(super) fn routes() -> Router<AppState> {
@@ -108,13 +107,30 @@ async fn cancel(
     Ok(StatusCode::NO_CONTENT)
 }
 
-pub(crate) async fn run(pool: SqlitePool) {
+pub(crate) async fn run(state: AppState) {
     let mut ticks = tokio::time::interval(Duration::from_secs(1));
     ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
         ticks.tick().await;
-        if let Err(error) = schedules::run_due(&pool, gesso_db::now_ms()).await {
+        if let Err(error) = fire_due(&state, gesso_db::now_ms()).await {
             tracing::error!(%error, "scheduled publishing failed");
         }
     }
+}
+
+/// Publish due schedules and emit `page.published` for each success.
+pub(crate) async fn fire_due(state: &AppState, now: i64) -> Result<(), DbError> {
+    let pages = schedules::run_due(&state.pool, now).await?;
+    for page in pages {
+        crate::webhooks::emit(
+            state,
+            crate::webhooks::Event::PagePublished {
+                page_id: page.id,
+                site_id: page.site_id,
+                slug: page.slug,
+                title: page.title,
+            },
+        );
+    }
+    Ok(())
 }

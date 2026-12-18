@@ -22,6 +22,7 @@ pub mod sessions;
 pub mod sites;
 pub mod users;
 pub mod versions;
+pub mod webhooks;
 
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
 use sqlx::SqlitePool;

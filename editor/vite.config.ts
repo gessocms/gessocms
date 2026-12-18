@@ -44,6 +44,20 @@ const ENTRIES = {
   versions: 'src/versions/VersionsDialog.tsx',
 } satisfies Record<string, string>;
 
+// On-demand entries are fetched by URL from the already-built assets folder.
+// Rolldown still traces `const url = './seo.js'; import(url)` and fails unless
+// those specifiers are left external. @vite-ignore is not enough on a variable.
+function leaveRuntimeChunks(): Plugin {
+  const runtime = new Set(Object.keys(ENTRIES).map((name) => `./${name}.js`));
+  return {
+    name: 'leave-runtime-chunks',
+    resolveId(source) {
+      const bare = source.replace(/[?#].*$/, '');
+      if (runtime.has(bare)) return { id: source, external: true };
+    },
+  };
+}
+
 // The built editor is embedded into the gesso binary (see docs/ARCHITECTURE.md),
 // so keep output in one predictable folder.
 // The canvas frame is an srcdoc, so its one style and one script inherit the
@@ -53,14 +67,17 @@ function canvasCsp(): Plugin {
   return {
     name: 'canvas-csp',
     apply: 'build',
-    async closeBundle() {
-      const [{ createHash }, { writeFile }, { resolve }, { pathToFileURL }] = await Promise.all([
+    async writeBundle() {
+      const [{ createHash }, { writeFile }, { existsSync }, { resolve }, { pathToFileURL }] = await Promise.all([
         load<{ createHash(algorithm: string): Hash }>('node:crypto'),
         load<{ writeFile(path: string, data: string): Promise<void> }>('node:fs/promises'),
+        load<{ existsSync(path: string): boolean }>('node:fs'),
         load<{ resolve(...paths: string[]): string }>('node:path'),
         load<{ pathToFileURL(path: string): { href: string } }>('node:url'),
       ]);
-      const href = pathToFileURL(resolve('dist/assets/frame.js')).href;
+      const file = resolve('dist/assets/frame.js');
+      if (!existsSync(file)) return;
+      const href = pathToFileURL(file).href;
       const mod = await load<{ FRAME_STYLE?: string; FRAME_SCRIPT?: string }>(href);
       const { FRAME_STYLE: style, FRAME_SCRIPT: script } = mod;
       if (typeof style !== 'string' || typeof script !== 'string' || style.length === 0 || script.length === 0) {
@@ -76,7 +93,7 @@ function canvasCsp(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [preact(), canvasCsp()],
+  plugins: [preact(), leaveRuntimeChunks(), canvasCsp()],
   // Embedded under /editor/ in the gesso binary (see crates/gesso-server/build.rs).
   base: '/editor/',
   build: {
