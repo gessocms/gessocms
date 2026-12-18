@@ -1,0 +1,161 @@
++++
+title = "Deploy"
+description = "Production Docker Compose, reverse proxies, trusted headers, and environment variables."
++++
+
+Gesso is pre-alpha. Treat a public editor as an experiment. Serve the **static export** (`gesso publish --out`) as the public site. Keep the editor process off the public internet unless a reverse proxy you control sits in front of it, with HTTPS and a matching `--origin` / `--rp-id`.
+
+The Docker image binds `0.0.0.0:4848`. Map the host port to `127.0.0.1` until a proxy you trust is in front.
+
+## Docker Compose
+
+Build the image locally (nothing is pushed to a registry yet). Persist `/data`. Keep the root filesystem read-only.
+
+```yaml
+# compose.yaml
+services:
+  gesso:
+    build: .
+    image: gesso:local
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    user: "65532:65532"
+    ports:
+      - "127.0.0.1:4848:4848"
+    environment:
+      GESSO_ADDR: "0.0.0.0:4848"
+      GESSO_DATA_DIR: /data
+      GESSO_DATABASE_URL: sqlite:///data/gesso.db
+      GESSO_ORIGIN: "https://cms.example.com"
+      GESSO_RP_ID: example.com
+      GESSO_TRUSTED_PROXY: "127.0.0.1"
+      GESSO_SECRET: "${GESSO_SECRET}"
+    volumes:
+      - gesso-data:/data
+    restart: unless-stopped
+
+volumes:
+  gesso-data:
+```
+
+`GESSO_SECRET` must be at least 16 characters if you want stored AI keys. Generate one and keep it out of git:
+
+```sh
+export GESSO_SECRET="$(openssl rand -base64 24)"
+docker compose up --build -d
+```
+
+The image already sets `HOME`, `TMPDIR`, and `SQLITE_TMPDIR` to `/data` so SQLite temp files work with a read-only root.
+
+## Trusted proxy headers
+
+Gesso keys rate limits and lockout by client IP. It reads `X-Forwarded-For` **only** when the TCP peer equals `--trusted-proxy` / `GESSO_TRUSTED_PROXY`. It uses the **last** hop in that header (the address the proxy itself appended). If the flag is unset, every visitor behind a proxy shares one bucket.
+
+Set the trusted proxy to the address Gesso sees on the socket:
+
+- Proxy on the same host, connecting to `127.0.0.1:4848` → `GESSO_TRUSTED_PROXY=127.0.0.1`
+- IPv6 clients are rate-limited by `/64`
+
+Do not point this at an untrusted hop. Spoofed `X-Forwarded-For` is ignored unless the peer matches.
+
+## Caddy
+
+Caddy terminates TLS and reverse-proxies the editor. Put the `gesso` process on loopback.
+
+```caddy
+cms.example.com {
+  encode gzip
+  reverse_proxy 127.0.0.1:4848
+}
+```
+
+Caddy sets `X-Forwarded-For` and `X-Forwarded-Proto`. Run Gesso with:
+
+```
+--addr 127.0.0.1:4848
+--origin https://cms.example.com
+--rp-id example.com
+--trusted-proxy 127.0.0.1
+```
+
+`--rp-id` must be the origin host or a parent domain of it (`example.com` is valid for `cms.example.com`). `--origin` must be `https://…` with no path.
+
+Serve the **published** site from the export folder, not from this proxy:
+
+```caddy
+example.com {
+  root * /var/www/gesso
+  file_server
+  try_files {path} {path}/ /index.html
+}
+```
+
+If you use Cloudflare-style `_redirects` from `gesso publish`, configure 301s on the public host separately unless that host honors `_redirects`.
+
+## Nginx
+
+```nginx
+server {
+    listen 443 ssl http2;
+    server_name cms.example.com;
+
+    ssl_certificate     /etc/ssl/certs/cms.example.com.pem;
+    ssl_certificate_key /etc/ssl/private/cms.example.com.key;
+
+    client_max_body_size 12m;
+
+    location / {
+        proxy_pass http://127.0.0.1:4848;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 75s;
+    }
+}
+```
+
+`client_max_body_size` must exceed the media cap (`GESSO_MEDIA_MAX_BYTES`, default 10 MiB) plus multipart overhead. The AI prompt route can take up to 75 seconds; keep `proxy_read_timeout` at least that high if you use the AI tab.
+
+## Cloudflare Tunnel
+
+Run `cloudflared` on the same host as Gesso, pointing a public hostname at `http://127.0.0.1:4848`. Set `GESSO_ORIGIN` to the public `https://` hostname and `GESSO_RP_ID` to its registrable domain. Set `GESSO_TRUSTED_PROXY=127.0.0.1` so Gesso reads the last `X-Forwarded-For` hop that cloudflared sends.
+
+The session cookie is `__Host-gesso_session`: `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`, no `Domain`. Browsers require HTTPS (or localhost). A tunnel that serves HTTP will not keep people signed in.
+
+Do not put the editor hostname on the same public origin as the static site unless you intend every visitor to reach the CMS process.
+
+## Environment variables
+
+Flags and env vars are equivalent unless noted. The Docker image sets the first three plus `HOME`, `TMPDIR`, and `SQLITE_TMPDIR`.
+
+| Flag | Env | Default | Notes |
+| --- | --- | --- | --- |
+| `--addr` | `GESSO_ADDR` | `127.0.0.1:4848` | Docker image: `0.0.0.0:4848`. |
+| `--data-dir` | `GESSO_DATA_DIR` | `./data` | Docker image: `/data`. Holds `gesso.db`, `uploads/`, `media/`. |
+| `--database-url` | `GESSO_DATABASE_URL` | `{data_dir}/gesso.db` | Docker image: `sqlite:///data/gesso.db`. |
+| `--log-level` | `GESSO_LOG_LEVEL` | `info` | Used when `RUST_LOG` is unset. Example: `gesso_server=debug`. |
+| `--rate-limit-burst` | `GESSO_RATE_LIMIT_BURST` | `120` | Editor/token-bucket burst per IP. Embedded assets use a separate bucket with the same numbers. |
+| `--rate-limit-refill` | `GESSO_RATE_LIMIT_REFILL` | `30` | Tokens added per IP per second. |
+| `--trusted-proxy` | `GESSO_TRUSTED_PROXY` | unset | Peer IP allowed to set `X-Forwarded-For`. |
+| `--rp-id` | `GESSO_RP_ID` | `localhost` | WebAuthn relying-party ID. Never taken from request headers. |
+| `--origin` | `GESSO_ORIGIN` | `http://localhost:4848` | Exact browser origin. `https` except localhost. No path. |
+| `--media-max-bytes` | `GESSO_MEDIA_MAX_BYTES` | `10485760` | Upload cap in bytes, enforced while streaming. |
+| `--media-max-pixels` | `GESSO_MEDIA_MAX_PIXELS` | `24000000` | Width × height (GIF frames summed). |
+| `--media-max-uploads` | `GESSO_MEDIA_MAX_UPLOADS` | `4` | Concurrent uploads. Others get 503 + `Retry-After`. |
+| `--media-memory-mib` | `GESSO_MEDIA_MEMORY_MIB` | `512` | Shared decode memory budget. |
+| `--secret` | `GESSO_SECRET` | unset | Encrypts stored AI keys. At least 16 characters. Never logged. |
+| `--ai-test-base-url` | `GESSO_AI_TEST_BASE_URL` | unset | Test-only loopback provider origin. HTTP cannot set it. |
+| `--public-rate-limit-burst` | `GESSO_PUBLIC_RATE_LIMIT_BURST` | `60` | Public REST + GraphQL bucket, separate from the editor. |
+| `--public-rate-limit-refill` | `GESSO_PUBLIC_RATE_LIMIT_REFILL` | `10` | Public tokens per second. |
+| `--graphql-introspection` | `GESSO_GRAPHQL_INTROSPECTION` | off | Serves `__schema` / `__type`. Off in production. |
+| `--public-site` | `GESSO_PUBLIC_SITE` | unset | Site id or domain for `/api/v1` and `/graphql`. Else `Host`, else the only site. |
+| `--public-concurrency` | `GESSO_PUBLIC_CONCURRENCY` | `2` | Public requests in flight. Others wait ~500 ms, then 503. |
+| *(publish)* `--base-url` | `GESSO_SITE_URL` | site `base_url`, else `https://{domain}` | Canonical URLs, sitemap, robots. |
+| `--healthcheck` | — | off | Probe `/healthz` and exit. Not an env var. |
+| — | `RUST_LOG` | unset | Overrides `--log-level` when set. |
+
+`gesso publish` also takes `--out` (required), `--site` (id or domain when several sites exist), and `--pretty`.
+
+Next: [First site](@/first-site.md) after the process is reachable at `--origin`.

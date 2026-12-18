@@ -1,42 +1,273 @@
 +++
 title = "API"
-description = "Public read-only REST and GraphQL for published pages and collections."
+description = "REST, GraphQL, editor, auth, forms, and analytics endpoints as implemented in gesso-server."
 +++
 
-The public content API is read-only and unauthenticated. It serves **published** pages and items only. Drafts never appear. REST is under `/api/v1`. GraphQL is `GET` or `POST` `/graphql` (queries only; no mutations or subscriptions).
+Every path below exists in `crates/gesso-server`. There is no OpenAPI file; this page is the contract.
 
-Both are rate-limited per IP, separate from the editor limiter. Responses send `ETag` and `Cache-Control: public, max-age=60`. `If-None-Match` can return `304`. CORS is `*` without credentials.
+## Conventions
 
-## Which site
+**Errors** (JSON): `{ "error": "<code>", "message": "<text>" }`. Field problems add `"field"`. Common `error` values: `unauthorized`, `forbidden`, `not_found`, `bad_request`, `validation`, `conflict`, `rate_limited`, `payload_too_large`, `unsupported_media_type`, `busy`, `unavailable`, `internal`, `provider`, `method_not_allowed`.
 
-`--public-site` (or `GESSO_PUBLIC_SITE`) picks a site by id or domain. Otherwise the `Host` header is matched to a site domain, and if the database has exactly one site, that site is used. Anything else is `404`.
+**IDs** are ULID text. **Slugs** are `[a-z0-9-]`, max 64 bytes, no leading/trailing hyphen. The home page slug is `""`; public REST uses `index` for that page.
 
-## REST
+**CSRF.** Unsafe methods need `Origin` matching `Host` (when `Origin` is sent) and header `x-csrf-token` equal to cookie `gesso_csrf` (64 hex chars), except:
 
-| Method | Path | |
+- `POST /graphql` — CSRF exempt (no cookies read).
+- `POST /forms/{id}` and `POST /metrics/{site}` — origin check only (anonymous).
+
+The editor sets `gesso_csrf` on `GET /editor/`. Session cookie: `__Host-gesso_session`.
+
+**Roles.** `/api/editor/*` requires a session. GET/HEAD: any role. Mutations: owner or editor, unless a handler says owner-only. `/api/editor/notifications/*` allows viewers to POST mark-read.
+
+**Rate limits.** Editor/auth: `--rate-limit-burst` / `--rate-limit-refill` (default 120 / 30 per IP). Public `/api/v1` and `/graphql`: `--public-rate-limit-*` (60 / 10). `/healthz` is unlimited. 429 includes `Retry-After`.
+
+**Timeouts.** 30 s except AI prompts (75 s). Default body cap 1 MiB; media and import raise it on those routes.
+
+## Which public site
+
+`--public-site` / `GESSO_PUBLIC_SITE` (id or domain). Else `Host` matched to a site domain. Else the only site in the database. Otherwise 404.
+
+---
+
+## Public Content API
+
+Read-only, unauthenticated, published data only. Drafts never appear. CORS `*`, no cookies. `Cache-Control: public, max-age=60`, strong `ETag`, `If-None-Match` → 304. `X-Robots-Tag: noindex`. OPTIONS allowed.
+
+### REST
+
+| Method | Path | Query | Body |
+| --- | --- | --- | --- |
+| `GET`/`HEAD` | `/api/v1/pages` | `limit` (1–100, default 20), `cursor` | `{ "data": [{ "slug", "title", "publishedAt" }], "page": { "limit", "nextCursor" } }` |
+| `GET`/`HEAD` | `/api/v1/pages/{slug}` | none | `{ "data": { "slug", "title", "publishedAt", "seo", "tree" } }`. `{slug}` `index` is the home page. |
+| `GET`/`HEAD` | `/api/v1/collections` | none | `{ "data": [{ "slug", "name", "fields": [{ "key", "name", "type", "required", "filters" }] }] }` |
+| `GET`/`HEAD` | `/api/v1/collections/{slug}/items` | `limit`, `cursor`, `sort`, `filter[…]` | `{ "data": [{ "id", "slug", "updatedAt", "data" }], "page": { "limit", "nextCursor" } }` |
+| `GET`/`HEAD` | `/api/v1/collections/{slug}/items/{item}` | none | `{ "data": { "id", "slug", "updatedAt", "data" } }` |
+
+`sort` (items only): `slug`, `-slug`, `updatedAt`, `-updatedAt`. Filters: `filter[field]` (eq) or `filter[field][op]`. Operators by type: text/richtext `eq|ne|contains`; number/date `eq|ne|lt|lte|gt|gte`; bool/ref `eq|ne`. Image fields are not filterable. Unknown query keys → 400. Writes → 405.
+
+```sh
+curl -sS 'http://localhost:4848/api/v1/pages'
+curl -sS 'http://localhost:4848/api/v1/pages/index'
+curl -sS 'http://localhost:4848/api/v1/collections/posts/items?limit=20&sort=-updatedAt&filter[title][contains]=hello'
+curl -sS -H 'If-None-Match: "etag-from-previous-response"' \
+  http://localhost:4848/api/v1/pages
+```
+
+### GraphQL
+
+`GET /graphql?query=&variables=&operationName=` or `POST /graphql` with `Content-Type: application/json` and `{ "query", "variables", "operationName" }`. Arrays (batches) are refused. Queries only. Introspection off unless `--graphql-introspection`. No playground.
+
+Limits: query ≤ 8 KiB, POST body ≤ 32 KiB, depth 12 (16 with introspection), 300 selections, 30 aliases, 20 directives, cost 5000, at most 3 collection-scanning lists.
+
+For collection slug `blog-posts` (fields `title`, `rank`):
+
+```graphql
+type Query {
+  blogPosts(first: Int = 20, after: String, sort: ItemSort = SLUG_ASC,
+            filter: BlogPostsFilter): BlogPostsConnection!
+  blogPostsItem(slug: String!): BlogPostsItem
+  pages(first: Int = 20, after: String): PageConnection!
+  page(slug: String!): Page
+}
+enum ItemSort { SLUG_ASC SLUG_DESC UPDATED_ASC UPDATED_DESC }
+```
+
+`page(slug: "index")` and `page(slug: "")` are the home page. `Page` has `slug`, `title`, `publishedAt`, `seo`, `tree`. Connections have `items`, `nextCursor`, `hasNextPage`.
+
+```sh
+curl -sS -H 'Content-Type: application/json' \
+  -d '{"query":"{ pages { items { slug title } hasNextPage } page(slug:\"index\") { title } }"}' \
+  http://localhost:4848/graphql
+```
+
+GET GraphQL that succeeds is cached like REST. POST is `Cache-Control: no-store`.
+
+---
+
+## Authentication
+
+Prefix: `/api/auth`. Unsafe methods need CSRF except as noted above. JSON bodies use `deny_unknown_fields`.
+
+| Method | Path | Who | Body | Response |
+| --- | --- | --- | --- | --- |
+| `GET` | `/api/auth/status` | public | — | `{ "setupRequired", "user": { "id", "name", "role" } \| null }` |
+| `POST` | `/api/auth/setup/begin` | public, empty DB | `{ "name" }` | WebAuthn creation options |
+| `POST` | `/api/auth/setup/finish` | public | `{ "id", "clientDataJSON", "attestationObject" }` | `{ "user" }` + session cookie |
+| `POST` | `/api/auth/login/begin` | public | empty JSON object not required | `{ "challenge", "rpId", "userVerification", "allowCredentials", "timeout" }` |
+| `POST` | `/api/auth/login/finish` | public | `{ "id", "clientDataJSON", "authenticatorData", "signature" }` | `{ "user" }` + cookie |
+| `POST` | `/api/auth/password/login` | public | `{ "name", "password" }` | `{ "ok": true }` + cookie. Password ≥ 15 characters. |
+| `POST` | `/api/auth/password/recover` | public | `{ "key", "password" }` | `{ "recoveryKey" }` |
+| `POST` | `/api/auth/invite/begin` | public | `{ "token", "name" }` | creation options |
+| `POST` | `/api/auth/invite/finish` | public | same as setup finish | `{ "user" }` + cookie |
+| `GET` | `/api/auth/me` | session | — | `{ "id", "name", "role" }` |
+| `POST` | `/api/auth/logout` | session | — | `{ "ok": true }`, cookie cleared |
+| `POST` | `/api/auth/logout/others` | session | — | `{ "ok": true }` |
+| `GET` | `/api/auth/account` | session | — | `{ "name", "displayName", "role", "keys", "devices" }` |
+| `POST` | `/api/auth/account` | session | `{ "name" }` | `{ "ok": true }` (display name) |
+| `POST` | `/api/auth/devices/revoke` | session | `{ "id" }` | `{ "ok": true }` |
+| `POST` | `/api/auth/keys/rename` | session | `{ "id", "name" }` | `{ "ok": true }` |
+| `POST` | `/api/auth/keys/verify` | session | `{ "id" }` (empty id = enroll begin) | WebAuthn options |
+| `POST` | `/api/auth/keys/change` | session | `{ "id", "name", "assertion" }` | remove or enrollment challenge |
+| `POST` | `/api/auth/keys/finish` | session | setup-finish body | `{ "ok": true }` |
+| `GET` | `/api/auth/password` | session | — | `{ "enabled" }` |
+| `POST` | `/api/auth/password/begin` | session | — | WebAuthn assertion options |
+| `POST` | `/api/auth/password` | session | `{ "assertion", "password", "disable" }` | `{ "recoveryKey" }` when enabling |
+| `GET` | `/api/auth/users` | owner | — | `{ "users": [{ "id", "name", "role", "createdAt" }] }` |
+| `PATCH` | `/api/auth/users/{id}` | owner | `{ "role" }` | `{ "ok": true }` |
+| `DELETE` | `/api/auth/users/{id}` | owner | — | `{ "ok": true }` |
+| `GET` | `/api/auth/invites` | owner | `offset` | `{ "invites", "more" }` |
+| `POST` | `/api/auth/invites` | owner | `{ "role", "ttl_hours"? }` | `{ "token", "role", "expiresAt" }`. Token shown once. `role` is `owner`, `editor`, or `viewer`. `ttl_hours` 1–336, default 72. |
+| `DELETE` | `/api/auth/invites/{id}` | owner | — | `{ "ok": true }` |
+
+Invitees open `/editor/?invite=<token>`. Roles: `owner`, `editor`, `viewer`.
+
+```sh
+# CSRF cookie from the editor, then create an invite as owner
+curl -sS -c cj -b cj http://localhost:4848/editor/ >/dev/null
+# TOKEN=$(awk '$6=="gesso_csrf"{print $7}' cj)
+curl -sS -b cj -H "x-csrf-token: $TOKEN" -H 'content-type: application/json' \
+  -H 'origin: http://localhost:4848' -H 'host: localhost:4848' \
+  -d '{"role":"editor"}' http://localhost:4848/api/auth/invites
+```
+
+---
+
+## Editor API
+
+Prefix: `/api/editor`. Session required. Writes need CSRF and an editor or owner, except where noted.
+
+### Dashboard and workspace
+
+| Method | Path | Query | Response |
+| --- | --- | --- | --- |
+| `GET` | `/dashboard/summary` | — | `{ "draft", "published", "changed", "total" }` |
+| `GET` | `/dashboard/pages` | `q`, `status` (`draft`\|`published`\|`changed`), `offset` | `{ "pages": [{ "id", "name", "slug", "updatedAt", "status" }], "more" }` 12/page |
+| `GET` | `/dashboard/activity` | `page`, `before` | `{ "events": [{ "id", "at", "action", "page", "title", "actor" }], "more" }` |
+| `GET` | `/dashboard/calendar` | `site`, `start`, `end` (ms, window 1–32 days) | `{ "schedules": [{ "id", "title", "at", "status" }], "approvals": [{ "id", "title" }] }` |
+| `GET` | `/sites/{site}/analytics` | `days` = 7 \| 30 \| 90 | `{ "rows": [[day, creates, keeps, publishes], …] }` |
+| `GET` | `/sites` | — | `{ "sites": [{ "id", "name", "domain", "created_at" }] }` |
+| `PATCH` | `/sites/{id}` | `{ "name" }` | site (owner only) |
+| `GET` | `/templates` | — | `{ "templates": [{ "id", "name", "description" }] }` (`blank`, `landing`, `blog`) |
+| `GET` | `/templates/{id}` | — | full template JSON |
+| `GET` | `/sites/{id}/appearance` | — | appearance document |
+| `PUT` | `/sites/{id}/appearance` | full document | saved document (`revision` must match or 409) |
+
+Appearance `plugins` may contain `reading-time` and `home-link` only (max 2).
+
+### Pages
+
+| Method | Path | Notes |
 | --- | --- | --- |
-| `GET` | `/api/v1/pages` | Published pages. `limit` and `cursor` paginate. |
-| `GET` | `/api/v1/pages/{slug}` | One page. `{slug}` of `index` is the home page (published slug `""`). |
-| `GET` | `/api/v1/collections` | Collection names, slugs, and field types. |
-| `GET` | `/api/v1/collections/{slug}/items` | Published items. `limit`, `cursor`, `sort`, and field filters. |
-| `GET` | `/api/v1/collections/{slug}/items/{item}` | One published item. |
+| `GET` | `/pages` | `{ "pages": [{ "id", "name", "slug", "updatedAt" }], "next"? }`. Query `site_id`, `after`, `limit` (default/max 200). |
+| `POST` | `/pages` | `{ "title", "slug", "site_id"?, "starter"?, "layout"? }`. Empty slug = home. First page creates site `Site` / `localhost`. `starter` (`blank`\|`landing`\|`blog`) is only for a new site (no `site_id`, empty slug). `layout` (`blank`\|`article`\|`landing`) is for later pages. Do not send both. **201** editor page JSON. |
+| `GET` | `/pages/{id}` | `{ "id", "name", "siteId", "root", "publishedAt", "hasUnpublishedEdits" }` |
+| `GET` | `/sites/{site}/pages` | summaries `{ "pages", "next_after" }`, query `after`, `limit` |
+| `POST` | `/pages/{id}/publish` | `{ "id", "slug", "title", "publishedAt" }` |
+| `POST` | `/pages/{id}/unpublish` | `{ "id", "publishedAt": null }` |
+| `GET`/`POST`/`DELETE` | `/pages/{id}/schedule` | GET: `{ "publish_at", "status" }` or `null`. POST `{ "revision", "publish_at" }` (`…Z` UTC). DELETE 204. Statuses: `pending`, `published`, `stale`, `failed`. |
+| `GET`/`POST` | `/pages/{id}/approval` | GET `{ "status", "revision", "note", "submitted_by", "reviewed_by", "can_submit", "can_approve", "can_request_changes", "can_withdraw" }`. POST `{ "action", "revision", "note" }` with `action` `submit` \| `approve` \| `request_changes` \| `withdraw`. Statuses: `unenrolled`, `draft`, `in_review`, `changes_requested`, `approved`. Cannot approve your own submission. Withdraw is owner-only. |
+| `GET`/`PUT` | `/pages/{id}/seo` | GET `{ "revision", "title", "url", "metadata" }`. PUT `{ "revision", "metadata" }`. Metadata: `title`, `description`, `canonical`, `noindex`, `social_title`, `social_description`, `social_image`, `redirects` (≤25 slugs). Stale revision → 409. |
+| `GET` | `/pages/{id}/link-targets` | `{ "current", "published", "drafts", "redirects" }` |
+| `GET` | `/sites/{site}/seo` | `{ "pages": [{ "id", "slug", "title" }], "next_after" }` |
 
-Unknown `/api/v1/…` paths are `404`. Writes are refused.
+### Collections and items
 
-## GraphQL
-
-`GET /graphql?query=` or `POST /graphql` with a JSON body `{ "query", "variables", "operationName" }`. Batched arrays are refused. Introspection is off unless you pass `--graphql-introspection`.
-
-For a collection whose slug is `blog-posts`, the query root includes `blogPosts`, `blogPostsItem`, `pages`, and `page(slug:)`. Collection types follow the fields you defined. Every resolver reads the published snapshot.
-
-The **editor** API under `/api/editor/…` is separate. It needs a session cookie and, for writes, a CSRF token (`x-csrf-token` matching the `gesso_csrf` cookie). Viewers may read; only owners and editors may write. `/api/auth/…` is passkey register, login, and session. `/healthz` is unauthenticated and returns `ok`.
-
-Collection fields in the editor:
-
-| Method | Path | |
+| Method | Path | Body / query |
 | --- | --- | --- |
-| `POST` | `/api/editor/collections/{id}/fields` | Add a field. Body: `name`, optional `key`, `type`, `required`, `position`. Omit `key` to derive it from `name`. Default type is `text`. |
-| `PATCH` | `/api/editor/fields/{id}` | Edit `name`, `key`, `type`, `required`, and/or `position`. |
-| `DELETE` | `/api/editor/fields/{id}` | Remove the field and delete that key from every item. |
+| `GET`/`POST` | `/sites/{site}/collections` | POST `{ "name", "slug"? }` → **201** with a required `title` text field |
+| `GET` | `/collections/{id}` | collection + fields |
+| `POST` | `/collections/{id}/fields` | `{ "name", "key"?, "type"?, "required"?, "position"? }`. Types: `text`, `richtext`, `number`, `date`, `image`, `ref`, `bool`. |
+| `PATCH`/`DELETE` | `/fields/{id}` | PATCH any of those keys. Type/key change with items → 409. Cannot delete `title`. |
+| `GET`/`POST` | `/collections/{id}/items` | GET `status`, `after`, `limit` (default 50, max 200). POST `{ "slug", "status"?, "data" }` default status `draft`. |
+| `GET`/`PATCH`/`DELETE` | `/items/{id}` | PATCH `{ "slug"?, "status"?, "data"? }` **or** `{ "patch": [ops] }`, not both. |
+| `POST` | `/items/{id}/duplicate` | `{}` → **201** draft with slug `…-copy` |
 
-Changing `type` or `key` while the collection has items returns `409` (`cannot change type or key while items exist`). Duplicate keys return `409`. Invalid bodies return `422`. Writes without a CSRF token return `403`.
+Max 100 collections per site.
+
+### Media
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `GET` | `/media` | Query `q` (≤300 chars), `mime`, `limit` (default 50, max 199), `before` (`{createdAt}.{id}`), `unused`. `{ "items", "next" }`. Items: `id`, `mime`, `bytes`, `name`, `alt`, `width`, `height`, `src`, `variants`, `createdAt`. |
+| `POST` | `/media` | `multipart/form-data`: `file` required, `alt` optional. **201** or **200** if the hash already exists. |
+| `DELETE` | `/media/{id}` | **204** |
+| `GET` | `/media/{id}/usage` | `{ "pages": [{ "id", "title", "draft", "published" }], "more" }` |
+| `POST` | `/media/{id}/replace` | `{ "replacementId" }` → `{ "pagesUpdated", "referencesUpdated", "pageIds" }` |
+| `GET` | `/media/{name}` | **Public** file. Cacheable, ETag. SVG served with a tight CSP. |
+
+### Versions and changes
+
+Prefix: `/sites/{site}/pages/{page}/`
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `GET`/`POST` | `changes` | GET `{ "changes", "next_after" }`. POST `{ "source"?: "user"\|"ai", "patch", "keep"? }` → **201** |
+| `POST` | `changes/{id}/keep` | `{}` |
+| `POST` | `changes/{id}/undo` | `{}` |
+| `GET`/`POST` | `versions` | POST `{ "name" }` → **201**. GET `{ "versions": [{ "id", "page_id", "site_id", "name", "created_by", "created_at" }] }` |
+| `GET`/`DELETE` | `versions/{id}` | GET returns an editor page (preview). DELETE **200**. |
+| `POST` | `versions/{id}/restore` | `{}` → editor page |
+
+The visual diff in the editor uses GET preview plus the live draft; there is no separate diff endpoint.
+
+### Comments, inbox, notifications
+
+| Method | Path | Body / notes |
+| --- | --- | --- |
+| `GET`/`POST` | `/pages/{page}/comments` | GET `{ "threads": [Thread] }`. POST `{ "body", "nodeId"? }` (1–2000 chars) **201** Thread. |
+| `POST` | `/pages/{page}/comments/{thread}/replies` | `{ "body" }` |
+| `POST` | `/pages/{page}/comments/{thread}` | `{ "action": "resolve" \| "reopen" }` |
+| `GET` | `/sites/{site}/inbox` | Editors/owners. `{ "comments", "reviews" }` |
+| `GET` | `/notifications` | Any signed-in user. `{ "unreadCount", "notifications" }` max 100 |
+| `POST` | `/notifications/{id}/read` | **204** (viewers allowed) |
+| `POST` | `/notifications/read-all` | **204** |
+
+Thread JSON uses camelCase: `id`, `pageId`, `nodeId`, `status` (`open`\|`resolved`), `createdAt`, `resolvedAt`, `messages`.
+
+### AI
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `GET`/`PUT`/`DELETE` | `/ai/key` | PUT `{ "provider", "key" }`. Providers: `openai`, `anthropic`, `google`, `mistral`, `groq`, `xai`. GET `{ "configured", "provider"?, "hint"? }`. Needs `GESSO_SECRET`. |
+| `GET`/`POST` | `/sites/{site}/pages/{page}/ai/prompts` | POST `{ "prompt", "selection"? }` → **201** `{ "prompt", "change" }` with `source: "ai"`, `status: "proposed"`. 75 s timeout. |
+
+Keep or undo via the change-log routes above.
+
+### Import
+
+`POST /import` multipart: `file` (zip, PK header, ≤ 20 MiB), optional `site_id`. **200** report or **409** duplicate. One import at a time; otherwise 503 `busy`.
+
+---
+
+## Forms
+
+| Method | Path | Who | Notes |
+| --- | --- | --- | --- |
+| `GET`/`POST` | `/api/editor/sites/{site}/forms` | session; POST editor | POST `{ "title", "fields": [{ "label", "kind": "text"\|"email"\|"textarea", "required" }] }` → **201**. Max 12 fields, 100 forms. |
+| `PATCH` | `/api/editor/sites/{site}/forms/{id}` | editor | `{ "active": bool }` → **204** |
+| `GET` | `/api/editor/sites/{site}/forms/{id}/submissions` | **owner** | `{ "submissions": [{ "id", "createdAt", "answers" }], "nextBefore" }` query `before`, batch 25 |
+| `GET` | `/forms/{id}` | public | HTML. 404 if inactive. |
+| `POST` | `/forms/{id}` | public | `application/x-www-form-urlencoded` `field0`… 160 KiB. Origin required when sent. HTML thank-you or 422. |
+
+---
+
+## Analytics
+
+| Method | Path | Who | Notes |
+| --- | --- | --- | --- |
+| `PUT` | `/api/editor/sites/{site}/metrics` | **owner** | `{ "enabled": bool }` → **204**. Disabling deletes the opt-in row (and thus public recording). |
+| `GET` | `/api/editor/sites/{site}/metrics` | session | `{ "owner", "enabled", "today", "pages", "days", "vitals" }`. Query `days` 7\|30\|90, optional `page`. `vitals.lcp\|inp\|cls`: `{ "n", "p75" }`. |
+| `POST` | `/metrics/{site}` | public | `{ "view": "<uuid>", "slug"?, "metric", "value" }`. `metric`: `view` (value `1.0`), `LCP`, `INP` (0–3_600_000), `CLS` (0–100). **204**. 404 if measurement is off. Origin required. Body ≤ 512 bytes. |
+
+---
+
+## Health and UI
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `GET` | `/healthz` | `ok`. No auth, no rate limit, no cookies. |
+| `GET` | `/` | 307 to `/editor/` |
+| `GET` | `/editor/` | Embedded UI. Sets `gesso_csrf` if missing. |
+
+Unknown paths return `{ "error": "not_found" }`.

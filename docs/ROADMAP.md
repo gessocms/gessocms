@@ -1,41 +1,60 @@
-# Roadmap: the 4-week alpha
+# Roadmap
 
-Target: a usable alpha in about 4 weeks. Cloud coding agents build in parallel, one issue per PR into `main`. Code review and QA are separate from building.
+Target was a usable alpha in about four weeks. That core is on `main`. There is no tagged release yet. WASM plugins, Postgres, and a published image registry are not.
 
-The editor, passkeys, media, the change log and named versions, the AI tab (`--secret`), static publish (`gesso publish --out`), the public REST and GraphQL API, and the HTML/CSS zip importer are on `main`. WASM plugins, Postgres, and a tagged release are not.
+## On `main` today
+
+- `gesso` binary: config, SQLite, one-command start, `--healthcheck`, Docker image (distroless, non-root).
+- Passkeys (WebAuthn), optional Argon2id passwords, single-use recovery keys, multi-device sessions, owner / editor / viewer, invites, lockout.
+- Visual editor: canvas, layers, Design / Content / AI tabs, undo, named versions with visual diff.
+- Dashboard: page library, activity, publishing calendar, starter templates (`blank`, `landing`, `blog`).
+- Collections, fields, items; appearance (theme, nav, header/footer); bundled export plugins `reading-time` and `home-link`.
+- Media: sniff, re-encode, SVG sanitize, variants, search, usage, replace-in-drafts, lossless PNG pass.
+- SEO drafts, social cards, canonicals, redirects, pre-publish link check.
+- Editorial review, scheduled publish, contextual comments, unified inbox, notifications.
+- Hosted forms; opt-in page views and Core Web Vitals.
+- AI tab (bring-your-own-key, `--secret`), static publish (`gesso publish --out`), public REST (`/api/v1`) and GraphQL (`/graphql`), HTML/CSS zip import.
+- Docs site at docs.gessocms.com (`docs-site/`, Zola).
 
 ## Week 0: setup (done)
+
 - Repo, README, AGPL-3.0 license, security policy, contributing guide.
 - Cargo workspace: `gesso-core`, `gesso-db`, `gesso-server`. Editor skeleton in `editor/`.
 - CI: fmt, clippy, tests, editor lint and build.
 - Brand files in `assets/brand/`.
 
-## Week 1: core
+## Week 1: core (done)
+
 - The `gesso` binary with config and one-command start.
 - SQLite schema and migrations for the content model.
 - Passkey login, sessions, owner/editor/viewer roles.
 - Pages, collections, fields, items.
 - Media uploads with resizing.
 
-## Week 2: editor
+## Week 2: editor (done)
+
 - Canvas that shows the real page; click to select.
 - Design tab: spacing, type, color, layout.
 - Content tab: collections as rows.
 - Layers panel.
 - Undo/redo and saved versions.
 
-## Week 3: AI and publishing
+## Week 3: AI and publishing (done)
+
 - AI tab: one prompt box, bring your own key. The AI proposes a change; keep or undo.
 - Static publish to a folder.
 - Automatic REST and GraphQL content API.
 
-## Week 4: import and launch prep
+## Week 4: import and launch prep (done)
+
 - Import a zip of HTML and CSS.
-- Docs site, Docker image, 2–3 starter templates, demo video.
-- Launch.
+- Docs site, Docker image, starter templates.
+- Launch prep. A tagged release is still pending.
 
 ## After the alpha
+
 WASM plugins (wasmtime), Postgres, more importers, hosted cloud, multi-site for franchises.
 
 ## Parallel work
+
 Issues are split so each owns its own files. Shared files (router assembly, migrations list) get small, additive edits. See the issue list for waves and dependencies.
