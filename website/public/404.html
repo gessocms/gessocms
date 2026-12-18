@@ -11,15 +11,24 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<main>
-  <a href="/"><img class="logo" src="/wordmark.svg" alt="gesso." width="220" height="72"></a>
-
+<a class="skip" href="#content">Skip to content</a>
+<header class="nav">
+  <a class="nav-brand" href="/">
+    <img src="/wordmark.svg" alt="gesso." width="118" height="32">
+  </a>
+  <nav class="nav-links" aria-label="Site">
+    <a href="/#workspace">Product</a>
+    <a href="/#security">Security</a>
+    <a href="https://docs.gessocms.com">Docs</a>
+    <a href="https://github.com/gessocms/gessocms" target="_blank" rel="noopener">GitHub</a>
+  </nav>
+  <a class="nav-cta" href="/">Home</a>
+</header>
+<main id="content" class="not-found">
   <h1>Page not found.</h1>
-
-  <p class="lead">There's nothing at this address.</p>
-
-  <p class="links">
-    <a href="/">Back to the home page</a>
+  <p>There's nothing at this address.</p>
+  <p class="hero-actions">
+    <a class="btn btn-dark" href="/">Back to the home page</a>
   </p>
 </main>
 </body>

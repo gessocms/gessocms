@@ -1,0 +1,83 @@
+import { surfaceOf } from '@e2e-dev/web';
+import { engine } from './engine.ts';
+import { ensureOwner } from './owner.ts';
+
+type Screen = {
+  getByLabel: (name: string) => { fill: (value: string) => Promise<unknown> };
+  getByRole: (role: string, name: string) => { tap: () => Promise<unknown> };
+};
+
+function page() {
+  const live = surfaceOf(engine);
+  if (!live) throw new Error('no live browser surface');
+  return live.page();
+}
+
+export function uniqueSlug(prefix: string): string {
+  return `${prefix}-${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
+}
+
+async function visible(locator: { waitFor: (opts: { state: 'visible'; timeout: number }) => Promise<unknown> }, timeout = 1_500) {
+  try {
+    await locator.waitFor({ state: 'visible', timeout });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Sign in, create the first site when the form is still up, then open the dashboard. */
+export async function ensureWorkspace(
+  app: { open: (path: string) => Promise<unknown> },
+  screen: Screen,
+  name: string,
+): Promise<void> {
+  await ensureOwner(app, screen, name);
+  const ui = page();
+  const firstSite = ui.getByRole('heading', { name: 'Create your first site' });
+  if (await visible(firstSite)) {
+    await screen.getByLabel('Site name').fill('North Studio');
+    await ui.locator('label.starter.landing').click();
+    await screen.getByRole('button', 'Create site').tap();
+    if (await visible(firstSite, 2_000)) {
+      await app.open('/editor/');
+    } else {
+      await ui.getByRole('button', { name: 'Dashboard', exact: true }).waitFor();
+    }
+  }
+  if (await visible(ui.locator('.shell'), 1_000)) {
+    await screen.getByRole('button', 'Dashboard').tap();
+  }
+  await ui.locator('.dashboard').waitFor();
+  if (!(await visible(ui.locator('.site-nav'), 2_000))) {
+    await ui.locator('button[aria-label="New page"]').click();
+    await screen.getByLabel('Page title').fill('Workspace Home');
+    await screen.getByLabel('Page slug').fill(uniqueSlug('workspace-home'));
+    await screen.getByRole('button', 'Create').tap();
+    await ui.getByRole('button', { name: 'Dashboard', exact: true }).waitFor();
+    await screen.getByRole('button', 'Dashboard').tap();
+    await ui.locator('.site-nav').waitFor();
+  }
+}
+
+export async function createPage(
+  screen: Screen,
+  title: string,
+  slug: string,
+): Promise<void> {
+  const ui = page();
+  const fromDashboard = ui.locator('button[aria-label="New page"]');
+  if (await fromDashboard.isEnabled().catch(() => false)) {
+    await fromDashboard.click();
+  } else {
+    await screen.getByRole('button', 'Menu').tap();
+    await ui.getByRole('button', { name: 'New page', exact: true }).click();
+  }
+  await ui.getByRole('dialog', { name: 'New page' }).waitFor();
+  await screen.getByLabel('Page title').fill(title);
+  await screen.getByLabel('Page slug').fill(slug);
+  await screen.getByRole('button', 'Create').tap();
+  await ui.locator('.shell').waitFor();
+}
+
+export { page as workspacePage };
