@@ -3,7 +3,7 @@ use crate::auth::AuthUser;
 use crate::http::wire::{Res, Wire, WireBody};
 use crate::http::{ApiError, AppState};
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
-use axum::http::{header, StatusCode};
+use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
 use axum::{Extension, Form, Json, Router};
@@ -16,6 +16,7 @@ use std::collections::BTreeMap;
 const BODY_LIMIT: usize = 160 * 1024;
 const MAX_FIELDS: usize = 12;
 const MAX_FORMS: i64 = 100;
+const MAX_SUBMISSIONS: i64 = 10_000;
 const SUBMISSION_BATCH: usize = 25;
 
 pub fn router() -> Router<AppState> {
@@ -367,13 +368,28 @@ fn validate_answers(
 async fn submit(
     State(state): State<AppState>,
     Path(id): Path<String>,
+    headers: HeaderMap,
     Form(values): Form<BTreeMap<String, String>>,
 ) -> Res<Response> {
+    if !headers.contains_key(header::ORIGIN) {
+        return Err(ApiError::forbidden("origin required").into());
+    }
     let (title, fields) = active_form(&state, &id).await?;
     let answers = match validate_answers(&fields, &values) {
         Ok(answers) => answers,
         Err(error) => return Ok(render_form(&title, &fields, &values, Some(&error))),
     };
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let active: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM forms WHERE id = ? AND active = 1)")
+            .bind(&id)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(gesso_db::DbError::from)?;
+    if !active {
+        return Err(ApiError::not_found().into());
+    }
+    evict_oldest(&mut tx, &id, MAX_SUBMISSIONS).await?;
     let result = sqlx::query(
         "INSERT INTO form_submissions (form_id, answers, created_at)
          SELECT id, ?, ? FROM forms WHERE id = ? AND active = 1",
@@ -381,12 +397,13 @@ async fn submit(
     .bind(json!(answers).to_string())
     .bind(gesso_db::now_ms())
     .bind(&id)
-    .execute(&state.pool)
+    .execute(&mut *tx)
     .await
     .map_err(gesso_db::DbError::from)?;
     if result.rows_affected() == 0 {
         return Err(ApiError::not_found().into());
     }
+    tx.commit().await.map_err(gesso_db::DbError::from)?;
     crate::webhooks::emit(
         &state,
         crate::webhooks::Event::FormSubmitted {
@@ -399,6 +416,34 @@ async fn submit(
         "Thank you",
         "<p>Your response was submitted.</p>".into(),
     ))
+}
+
+/// Drop the oldest rows so a new insert stays at `cap`. Callers hold a
+/// `BEGIN IMMEDIATE` transaction so concurrent posts cannot overrun it.
+async fn evict_oldest(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    form_id: &str,
+    cap: i64,
+) -> Result<(), gesso_db::DbError> {
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM form_submissions WHERE form_id = ?")
+        .bind(form_id)
+        .fetch_one(&mut **tx)
+        .await?;
+    let extra = count.saturating_sub(cap.saturating_sub(1));
+    if extra == 0 {
+        return Ok(());
+    }
+    sqlx::query(
+        "DELETE FROM form_submissions WHERE id IN (
+            SELECT id FROM form_submissions WHERE form_id = ?
+            ORDER BY created_at ASC, id ASC LIMIT ?
+         )",
+    )
+    .bind(form_id)
+    .bind(extra)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -446,6 +491,8 @@ mod tests {
         let post = |body| {
             Request::post(&path)
                 .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .header(header::ORIGIN, "http://localhost:4848")
+                .header(header::HOST, "localhost:4848")
                 .body(Body::from(body))
                 .unwrap()
         };
@@ -474,9 +521,79 @@ mod tests {
         assert_eq!(stored, [r#"["person@example.org"]"#]);
     }
 
+    #[tokio::test]
+    async fn hosted_form_post_requires_origin() {
+        use axum::{body::Body, http::Request};
+        use tower::ServiceExt;
+
+        let pool = crate::http::test_pool().await;
+        sqlx::query("INSERT INTO sites (id, name, domain, created_at) VALUES ('s', 'Site', '', 0)")
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO forms (id, site_id, title, fields, created_at) VALUES ('f', 's', 'T', ?, 0)",
+        )
+        .bind(r#"[{"label":"Name","kind":"text","required":false}]"#)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let app = crate::http::app(&crate::config::test_config(), pool);
+        let res = app
+            .oneshot(
+                Request::post("/forms/f")
+                    .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                    .body(Body::from("field0=ok"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::FORBIDDEN);
+    }
+
     #[test]
     fn escapes_hosted_text_and_attributes() {
         assert_eq!(escape("\"<script> & '"), "&quot;&lt;script&gt; &amp; &#39;");
+    }
+
+    #[tokio::test]
+    async fn evict_oldest_keeps_the_newest_rows() {
+        let pool = crate::http::test_pool().await;
+        sqlx::query("INSERT INTO sites (id, name, domain, created_at) VALUES ('s', 'Site', '', 0)")
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO forms (id, site_id, title, fields, created_at) VALUES ('f', 's', 'T', '[]', 0)",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        for created_at in 1..=3 {
+            sqlx::query(
+                "INSERT INTO form_submissions (form_id, answers, created_at) VALUES ('f', ?, ?)",
+            )
+            .bind(format!("[\"{created_at}\"]"))
+            .bind(created_at)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+        let mut tx = gesso_db::begin_immediate(&pool).await.unwrap();
+        evict_oldest(&mut tx, "f", 3).await.unwrap();
+        sqlx::query(
+            "INSERT INTO form_submissions (form_id, answers, created_at) VALUES ('f', '[\"4\"]', 4)",
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        let stored: Vec<String> =
+            sqlx::query_scalar("SELECT answers FROM form_submissions ORDER BY created_at, id")
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        assert_eq!(stored, [r#"["2"]"#, r#"["3"]"#, r#"["4"]"#]);
     }
 
     #[test]

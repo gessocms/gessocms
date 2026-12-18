@@ -37,6 +37,8 @@ pub struct AppState {
     pub pool: sqlx::SqlitePool,
     pub limiter: Arc<RateLimiter>,
     asset_limiter: Arc<RateLimiter>,
+    /// Tighter bucket for anonymous form posts and Web Vitals ingest.
+    ingest_limiter: Arc<RateLimiter>,
     pub trusted_proxy: Option<std::net::IpAddr>,
     pub auth: Arc<crate::auth::Auth>,
     pub media: Arc<crate::media::Media>,
@@ -67,6 +69,7 @@ impl AppState {
                 config.rate_limit_burst,
                 config.rate_limit_refill_per_sec,
             )),
+            ingest_limiter: Arc::new(RateLimiter::new(40, 8)),
             trusted_proxy: config.trusted_proxy,
             auth: Arc::new(crate::auth::Auth::new(config)),
             media: Arc::new(crate::media::Media::new(config)),
