@@ -33,6 +33,8 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
+Performance: [docs/BENCHMARKS.md](docs/BENCHMARKS.md). Pull requests run `scripts/bench.sh --mode ci`.
+
 ## AI agents
 
 If a PR is written by an AI agent, end its description with one line in the format `Built by <agent name>`, for example:

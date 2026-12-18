@@ -1,0 +1,156 @@
+# Benchmarks
+
+GessoCMS's product goal is to be the fastest open-source CMS. This file is the
+reproducible speed gate: how we measure, the budgets CI enforces, and the
+numbers from a real run of `scripts/bench.sh`. Those numbers are not estimates.
+
+## How to run
+
+```bash
+# Fast gate (what PRs run). Custom suites + editor JS/CSS gzip budgets.
+scripts/bench.sh --mode ci --out target/perf
+
+# More samples, plus Criterion on gesso-render.
+scripts/bench.sh --mode full --out target/perf
+
+# Pieces on their own
+cargo bench -p gesso-render --bench suite -- --mode ci --json-out /tmp/render.json
+cargo bench -p gesso-server --bench http -- --mode ci --json-out /tmp/http.json
+cargo bench -p gesso-render --bench render          # Criterion (full)
+(cd editor && npm ci && npm run build)
+bash scripts/check-editor-bundle.sh
+```
+
+`--mode ci` uses 8 warmup + 40 timed samples (write_site: 2/8, media upload:
+2/10). `--mode full` uses 20/200 (write_site: 4/20, media upload: 4/30). The
+runner writes `target/perf/summary.md` and `summary.json`.
+
+CI: `.github/workflows/perf.yml` runs `scripts/bench.sh --mode ci` on every
+pull request, and `--mode full` on a weekly schedule and `workflow_dispatch`.
+
+## What is measured
+
+### Render (`crates/gesso-render/benches/`)
+
+Custom harness (`suite`) plus Criterion (`render`). Fixtures:
+
+| bench | fixture |
+| --- | --- |
+| `render_page_small` | ~11 nodes |
+| `render_page_medium` | ~81 nodes |
+| `render_page_500_nodes` | ~551 nodes (50 sections × 10 headings) |
+| `render_seo_metadata` | title, description, canonical, social tags |
+| `render_sitemap_100_pages` | 100-page `sitemap.xml` |
+| `render_robots` | `robots.txt` |
+| `render_redirect_rules_100` | 100 Netlify `_redirects` pairs |
+| `render_redirect_html` | script-free HTML refresh page |
+| `write_site_100_pages` | `write_site` of 100 pages to a temp dir |
+
+### HTTP / Axum / SQLite (`crates/gesso-server/benches/http.rs`)
+
+In-process `tower::ServiceExt::oneshot` against a real Axum router and a
+tempfile SQLite database (migrations applied). This includes handler time,
+JSON, ETag hashing, and SQLite. It excludes TCP, TLS, and kernel socket
+overhead — so it is a lower bound on wall-clock latency a remote client would
+see, not a substitute for an external load test.
+
+| bench | request |
+| --- | --- |
+| `http_public_page_get` | `GET /api/v1/pages/about` |
+| `http_public_page_304` | same, `If-None-Match` |
+| `http_public_json_items` | `GET /api/v1/collections/posts/items` |
+| `http_graphql_page` | `POST /graphql` `{ page(slug: "about") { title } }` |
+| `http_editor_shell` | `GET /editor/` |
+| `http_editor_shell_304` | same, `If-None-Match` |
+| `http_editor_page_load` | authenticated `GET /api/editor/pages/{id}` |
+| `http_draft_save` | `POST .../changes` with `keep: true` |
+| `http_publish` | `POST /api/editor/pages/{id}/publish` |
+| `http_media_upload` | `POST /api/editor/media` (64×64 PNG) |
+| `http_cold_start` | connect + migrate + seed + `app()` + first `/healthz` |
+| `http_app_init` | connect + migrate + seed + `app()` |
+| `http_first_healthz` | first `GET /healthz` after boot |
+
+RSS is `VmRSS` from `/proc/self/status` after warmup.
+
+### Editor bundle
+
+`scripts/check-editor-bundle.sh` (wrapper around
+`.github/scripts/check-editor-bundle.sh`) builds the production graph from
+`editor/dist/index.html`, follows static imports, gzip -9s those bytes, and
+fails if initial JS, initial CSS, or any on-demand entry exceeds its budget.
+
+## Percentiles
+
+Each timed body is `Instant::now()` around one call. Samples are sorted.
+Percentile *p* is linear interpolation at rank `(p/100)*(n-1)`. Throughput is
+`1e9 / mean_ns` (single-flight, not concurrent).
+
+## Budgets (CI speed gate)
+
+Budgets are p99 ceilings for GitHub-hosted runners, not promises to visitors.
+They are several times the numbers below so a noisy shared runner still fails
+on a real regression.
+
+| name | p99 budget |
+| --- | ---: |
+| `render_page_small` | 2 ms |
+| `render_page_medium` | 5 ms |
+| `render_page_500_nodes` | 15 ms |
+| `render_seo_metadata` | 5 ms |
+| `render_sitemap_100_pages` | 2 ms |
+| `render_robots` | 0.5 ms |
+| `render_redirect_rules_100` | 1 ms |
+| `render_redirect_html` | 0.5 ms |
+| `write_site_100_pages` | 250 ms |
+| `http_public_page_get` / `_304` / JSON / editor GET | 25 ms |
+| `http_graphql_page` | 40 ms |
+| `http_draft_save` / `http_publish` | 80 ms |
+| `http_media_upload` | 800 ms |
+| `http_cold_start` / `http_app_init` | 3 s |
+| process RSS | 192 MiB |
+| initial JS gzip -9 | 15360 bytes |
+| initial CSS gzip -9 | 20480 bytes |
+
+On-demand JS budgets live in `.github/scripts/check-editor-bundle.sh`. Raise a
+budget in the same PR that needs the bytes, and say why.
+
+## Measured numbers
+
+Run of `scripts/bench.sh --mode ci` on 18 Dec 2026.
+
+- host: `Linux 6.12.120+ x86_64`
+- rustc: `rustc 1.100.1 (20ddd0171 2026-11-25)`
+- generated: `2026-12-18T13:57:49Z`
+- gate: **pass**
+
+| name | n | p50 | p95 | p99 | mean | rps |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `render_page_small` | 40 | 0.011 ms | 0.011 ms | 0.011 ms | 0.011 ms | 93738 |
+| `render_page_medium` | 40 | 0.071 ms | 0.072 ms | 0.097 ms | 0.072 ms | 13891 |
+| `render_page_500_nodes` | 40 | 0.473 ms | 0.487 ms | 0.489 ms | 0.475 ms | 2105 |
+| `render_seo_metadata` | 40 | 0.018 ms | 0.018 ms | 0.023 ms | 0.018 ms | 55982 |
+| `render_sitemap_100_pages` | 40 | 0.027 ms | 0.030 ms | 0.030 ms | 0.028 ms | 36329 |
+| `render_robots` | 40 | 59 ns | 82 ns | 136 ns | 63 ns | — |
+| `render_redirect_rules_100` | 40 | 0.001 ms | 0.001 ms | 0.008 ms | 0.002 ms | 598802 |
+| `render_redirect_html` | 40 | 125 ns | 135 ns | 156 ns | 123 ns | — |
+| `write_site_100_pages` | 8 | 19.440 ms | 22.554 ms | 23.125 ms | 20.095 ms | 50 |
+| `http_public_page_get` | 40 | 0.087 ms | 0.098 ms | 0.102 ms | 0.089 ms | 11243 |
+| `http_public_page_304` | 40 | 0.093 ms | 0.142 ms | 0.152 ms | 0.098 ms | 10199 |
+| `http_public_json_items` | 40 | 0.237 ms | 0.314 ms | 0.337 ms | 0.241 ms | 4142 |
+| `http_graphql_page` | 40 | 0.323 ms | 0.416 ms | 1.247 ms | 0.359 ms | 2784 |
+| `http_editor_shell` | 40 | 0.013 ms | 0.016 ms | 0.116 ms | 0.016 ms | 60812 |
+| `http_editor_shell_304` | 40 | 0.010 ms | 0.014 ms | 0.042 ms | 0.012 ms | 84998 |
+| `http_editor_page_load` | 40 | 0.193 ms | 0.270 ms | 0.332 ms | 0.207 ms | 4838 |
+| `http_draft_save` | 40 | 0.721 ms | 0.878 ms | 0.909 ms | 0.722 ms | 1384 |
+| `http_publish` | 40 | 0.822 ms | 1.019 ms | 4.797 ms | 0.971 ms | 1029 |
+| `http_media_upload` | 10 | 0.316 ms | 0.421 ms | 0.467 ms | 0.324 ms | 3091 |
+| `http_cold_start` | 1 | 18.393 ms | — | — | 18.393 ms | — |
+| `http_app_init` | 1 | 18.362 ms | — | — | 18.362 ms | — |
+| `http_first_healthz` | 1 | 0.031 ms | — | — | 0.031 ms | — |
+
+Process after warmup: RSS **15116 KiB** (budget 192 MiB).
+
+Editor initial gzip -9: JS **15355** / 15360 bytes; CSS **18112** / 20480 bytes.
+
+Re-run with `scripts/bench.sh --mode ci` and replace this table when the
+hardware or the code changes. Do not invent numbers.

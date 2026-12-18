@@ -70,3 +70,7 @@ tokio.workspace = true
 base64.workspace = true
 getrandom.workspace = true
 clap.workspace = true
+
+[[bench]]
+name = "http"
+harness = false

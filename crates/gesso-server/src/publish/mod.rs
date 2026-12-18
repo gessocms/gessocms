@@ -27,7 +27,7 @@ use axum::routing::post;
 use axum::{Extension, Json, Router};
 use gesso_core::content::{validate_id, validate_slug, Site};
 use gesso_db::published;
-use gesso_render::{RenderOptions, RenderSite};
+use gesso_render::{render_redirect_html, render_redirect_rules, RenderOptions, RenderSite};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
@@ -243,17 +243,16 @@ pub async fn publish_site(
             }
             let mut rules = String::new();
             if !redirects.is_empty() {
-                for (source, target) in redirects {
+                rules.push_str(&render_redirect_rules(
+                    redirects
+                        .iter()
+                        .map(|(source, target)| (source.as_str(), target.as_str())),
+                ));
+                for (source, target) in &redirects {
                     // Both values use the strict, one-segment publish slug grammar.
-                    rules.push_str(&format!(
-                        "/{source} {target} 301!\n/{source}/ {target} 301!\n"
-                    ));
-                    std::fs::create_dir(staging.join(&source))?;
+                    std::fs::create_dir(staging.join(source))?;
                     let file = format!("{source}/index.html");
-                    let html = format!(
-                        r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Page moved</title><meta name="robots" content="noindex"><meta http-equiv="refresh" content="0;url={target}"><link rel="canonical" href="{target}"></head><body><a href="{target}">Continue to the new page</a></body></html>"#
-                    );
-                    std::fs::write(staging.join(&file), html)?;
+                    std::fs::write(staging.join(&file), render_redirect_html(target))?;
                     files.push(file);
                 }
             }
