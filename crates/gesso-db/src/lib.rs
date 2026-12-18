@@ -11,6 +11,7 @@ pub mod audit;
 pub mod changes;
 pub mod collections;
 pub mod dashboard;
+pub mod extensions;
 pub mod items;
 pub mod media;
 pub mod pages;

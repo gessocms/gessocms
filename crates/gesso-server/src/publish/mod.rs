@@ -225,6 +225,7 @@ pub async fn publish_site(
     } else {
         RenderOptions::default()
     };
+    let extensions = crate::extensions::runtime_for_site(pool, &site.id).await?;
     let page_count = pages.len();
     let site_id = site.id.clone();
     let media_dir = req.media_dir.clone();
@@ -232,7 +233,8 @@ pub async fn publish_site(
         let _lock = lock;
         let staging = out_dir::stage(&root)?;
         let built = (|| {
-            let mut files = gesso_render::write_site(&render_site, &staging, &opts)?.files;
+            let mut files =
+                gesso_render::write_site_with(&render_site, &staging, &opts, &extensions)?.files;
             if let Some(dir) = &media_dir {
                 files.extend(media.copy_into(dir, &staging)?);
             }

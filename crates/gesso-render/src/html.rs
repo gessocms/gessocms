@@ -1,8 +1,9 @@
-//! Page tree → HTML document. Zero JavaScript. Inline critical CSS.
+//! Page tree → HTML document. No executable JavaScript. Inline critical CSS.
 
 use crate::css::CssIntern;
 use crate::error::RenderError;
 use crate::escape::{escape_attr_into, escape_text_into};
+use crate::ext::{self, ExtensionRuntime, Heading};
 use crate::model::{
     FieldValue, ImageAsset, RenderNode, RenderNodeKind, RenderPage, RenderSite, Seo,
 };
@@ -53,18 +54,37 @@ pub struct RenderedPage {
 /// Render one page of `site` to a complete HTML document.
 ///
 /// Bindings and collection lists are resolved from `site.collections`.
-/// Output contains no `<script>` tags.
+/// Output contains no executable `<script>` tags. JSON-LD data blocks are
+/// emitted only when the `json-ld-article` extension is enabled.
 pub fn render_page(
     site: &RenderSite,
     page: &RenderPage,
     opts: &RenderOptions,
 ) -> Result<RenderedPage, RenderError> {
+    render_page_with(site, page, opts, &ExtensionRuntime::empty())
+}
+
+/// Same as [`render_page`], applying enabled first-party extensions.
+pub fn render_page_with(
+    site: &RenderSite,
+    page: &RenderPage,
+    opts: &RenderOptions,
+    ext: &ExtensionRuntime,
+) -> Result<RenderedPage, RenderError> {
     validate_base_url(&site.base_url)?;
     let mut intern = CssIntern::default();
     intern_tree(&page.tree, &mut intern, 0)?;
     let css = intern.emit(opts.include_reset);
+    let headings = ext::collect_headings(&page.tree, ext);
+    let words = if ext.is_enabled("reading-time") {
+        ext::count_words(&page.tree)
+    } else {
+        0
+    };
     let mut html = String::with_capacity(estimate(page, &css));
-    write_document(&mut html, site, page, opts, &intern, &css)?;
+    write_document(
+        &mut html, site, page, opts, &intern, &css, ext, &headings, words,
+    )?;
     Ok(RenderedPage { html, css })
 }
 
@@ -90,7 +110,7 @@ pub fn render_not_found(site: &RenderSite, opts: &RenderOptions) -> Result<Strin
         },
         tree,
     };
-    Ok(render_page(site, &page, opts)?.html)
+    Ok(render_page_with(site, &page, opts, &ExtensionRuntime::empty())?.html)
 }
 
 fn intern_tree(node: &RenderNode, intern: &mut CssIntern, level: usize) -> Result<(), RenderError> {
@@ -108,6 +128,7 @@ fn estimate(page: &RenderPage, css: &str) -> usize {
     256 + page.title.len() + css.len() + 128
 }
 
+#[allow(clippy::too_many_arguments)]
 fn write_document(
     out: &mut String,
     site: &RenderSite,
@@ -115,6 +136,9 @@ fn write_document(
     opts: &RenderOptions,
     intern: &CssIntern,
     css: &str,
+    ext: &ExtensionRuntime,
+    headings: &[Heading],
+    words: u32,
 ) -> Result<(), RenderError> {
     let lang = if site.lang.is_empty() {
         "en"
@@ -128,39 +152,35 @@ fn write_document(
     out.push_str("\">");
     nl(out, opts);
     out.push_str("<head>");
-    write_head(out, site, page, opts, intern, css);
+    write_head(out, site, page, opts, intern, css, ext);
     nl(out, opts);
     out.push_str("</head>");
     nl(out, opts);
     out.push_str("<body>");
     let mut first_image = true;
+    let mut reading_time_done = false;
     let mut stack: Vec<(usize, usize)> = Vec::new();
+    let depth = usize::from(opts.pretty);
     if opts.pretty {
         out.push('\n');
-        write_node(
-            out,
-            site,
-            &page.tree,
-            intern,
-            opts,
-            1,
-            0,
-            &mut first_image,
-            &mut stack,
-        )?;
-    } else {
-        write_node(
-            out,
-            site,
-            &page.tree,
-            intern,
-            opts,
-            0,
-            0,
-            &mut first_image,
-            &mut stack,
-        )?;
     }
+    ext::write_body_start(out, ext, opts, headings);
+    write_node(
+        out,
+        site,
+        &page.tree,
+        intern,
+        opts,
+        depth,
+        0,
+        &mut first_image,
+        &mut stack,
+        ext,
+        headings,
+        words,
+        &mut reading_time_done,
+    )?;
+    ext::write_body_end(out, ext, opts);
     if opts.pretty {
         out.push('\n');
     }
@@ -180,6 +200,7 @@ fn write_head(
     opts: &RenderOptions,
     intern: &CssIntern,
     css: &str,
+    ext: &ExtensionRuntime,
 ) {
     let indent = if opts.pretty { "\n" } else { "" };
     out.push_str(indent);
@@ -249,10 +270,13 @@ fn write_head(
             write_meta(out, indent, "name", "twitter:image", &image);
         }
     }
-    if !css.is_empty() && (opts.include_reset || !intern.is_empty()) {
+    ext::write_head_extras(out, site, page, ext, opts);
+    let ext_css = ext::stylesheet(ext);
+    if (!css.is_empty() && (opts.include_reset || !intern.is_empty())) || !ext_css.is_empty() {
         out.push_str(indent);
         out.push_str("<style>");
         out.push_str(css);
+        out.push_str(&ext_css);
         out.push_str("</style>");
     }
 }
@@ -274,6 +298,10 @@ fn write_node(
     level: usize,
     first_image: &mut bool,
     stack: &mut Vec<(usize, usize)>,
+    ext: &ExtensionRuntime,
+    headings: &[Heading],
+    words: u32,
+    reading_time_done: &mut bool,
 ) -> Result<(), RenderError> {
     if level >= MAX_TREE_DEPTH {
         return Err(RenderError::MaxDepth);
@@ -295,6 +323,10 @@ fn write_node(
                 level,
                 first_image,
                 stack,
+                ext,
+                headings,
+                words,
+                reading_time_done,
             )?;
             return Ok(());
         }
@@ -312,10 +344,25 @@ fn write_node(
     out.push('<');
     out.push_str(tag);
     write_class(out, intern, node);
-    if let Some(href) = href {
+    if node.kind == RenderNodeKind::Heading {
+        if let Some(id) = ext::heading_id(headings, &node.id) {
+            out.push_str(" id=\"");
+            escape_attr_into(id, out);
+            out.push('"');
+        }
+    }
+    if let Some(href) = href.as_deref() {
         out.push_str(" href=\"");
-        escape_attr_into(&href, out);
+        escape_attr_into(href, out);
         out.push('"');
+        if let Some((rel, new_tab)) = ext::external_rel(ext, site, href) {
+            out.push_str(" rel=\"");
+            out.push_str(rel);
+            out.push('"');
+            if new_tab {
+                out.push_str(" target=\"_blank\"");
+            }
+        }
     }
     if tag == "button" {
         out.push_str(" type=\"button\"");
@@ -339,6 +386,10 @@ fn write_node(
             level + 1,
             first_image,
             stack,
+            ext,
+            headings,
+            words,
+            reading_time_done,
         )?;
         if opts.pretty {
             out.push('\n');
@@ -350,6 +401,9 @@ fn write_node(
     out.push_str("</");
     out.push_str(tag);
     out.push('>');
+    if node.kind == RenderNodeKind::Heading {
+        ext::write_reading_time(out, ext, opts, words, reading_time_done);
+    }
     Ok(())
 }
 
@@ -364,6 +418,10 @@ fn write_collection_list(
     level: usize,
     first_image: &mut bool,
     stack: &mut Vec<(usize, usize)>,
+    ext: &ExtensionRuntime,
+    headings: &[Heading],
+    words: u32,
+    reading_time_done: &mut bool,
 ) -> Result<(), RenderError> {
     if !stack.is_empty() {
         return Ok(());
@@ -392,6 +450,10 @@ fn write_collection_list(
                     level + 1,
                     first_image,
                     stack,
+                    ext,
+                    headings,
+                    words,
+                    reading_time_done,
                 )?;
                 if opts.pretty {
                     out.push('\n');
