@@ -123,12 +123,16 @@ Prefix: `/api/auth`. Unsafe methods need CSRF except as noted above. JSON bodies
 Invitees open `/editor/?invite=<token>`. Roles: `owner`, `editor`, `viewer`.
 
 ```sh
-# CSRF cookie from the editor, then create an invite as owner
-curl -sS -c cj -b cj http://localhost:4848/editor/ >/dev/null
-# TOKEN=$(awk '$6=="gesso_csrf"{print $7}' cj)
-curl -sS -b cj -H "x-csrf-token: $TOKEN" -H 'content-type: application/json' \
-  -H 'origin: http://localhost:4848' -H 'host: localhost:4848' \
-  -d '{"role":"editor"}' http://localhost:4848/api/auth/invites
+# Sign in as owner in the browser, then set SESSION to the
+# __Host-gesso_session cookie value. GET /editor/ issues gesso_csrf.
+curl -sS -c cj http://localhost:4848/editor/ >/dev/null
+TOKEN=$(awk '$6 == "gesso_csrf" { print $7 }' cj)
+curl -sS -b "gesso_csrf=$TOKEN; __Host-gesso_session=$SESSION" \
+  -H "x-csrf-token: $TOKEN" \
+  -H 'content-type: application/json' \
+  -H 'origin: http://localhost:4848' \
+  -d '{"role":"editor"}' \
+  http://localhost:4848/api/auth/invites
 ```
 
 ---
@@ -215,7 +219,7 @@ The visual diff in the editor uses GET preview plus the live draft; there is no 
 
 | Method | Path | Body / notes |
 | --- | --- | --- |
-| `GET`/`POST` | `/pages/{page}/comments` | GET `{ "threads": [Thread] }`. POST `{ "body", "nodeId"? }` (1–2000 chars) **201** Thread. |
+| `GET`/`POST` | `/pages/{page}/comments` | GET `{ "threads": [Thread] }`. POST `{ "body", "nodeId"? }` (1–2000 chars) **200** Thread. |
 | `POST` | `/pages/{page}/comments/{thread}/replies` | `{ "body" }` |
 | `POST` | `/pages/{page}/comments/{thread}` | `{ "action": "resolve" \| "reopen" }` |
 | `GET` | `/sites/{site}/inbox` | Editors/owners. `{ "comments", "reviews" }` |

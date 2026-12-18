@@ -86,8 +86,12 @@ Serve the **published** site from the export folder, not from this proxy:
 ```caddy
 example.com {
   root * /var/www/gesso
+  try_files {path} {path}/index.html
   file_server
-  try_files {path} {path}/ /index.html
+  handle_errors {
+    rewrite * /404.html
+    file_server
+  }
 }
 ```
 
