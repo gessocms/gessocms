@@ -1,48 +1,193 @@
-import { useLayoutEffect, useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
+import type { PickedImage } from '../../media/api';
 import type { Node } from '../../state';
+import { SelectField } from './fields';
+import {
+  applyAlt,
+  applyHref,
+  applyImage,
+  applyLevel,
+  applyText,
+  HEADING_LEVELS,
+  hrefError,
+  isHeadingLevel,
+  loadAllPages,
+  pageHref,
+  selectedKind,
+  type HeadingLevel,
+  type PageChoice,
+} from './content';
 import { host } from './host';
 
-function EditField({ id, prop, label, value = '' }: {
-  id: string; prop: 'text' | 'label' | 'href' | 'alt'; label: string; value?: string;
-}) {
-  const [draft, setDraft] = useState(value);
-  const [error, setError] = useState('');
-  useLayoutEffect(() => { setDraft(value); setError(''); }, [value, id]);
-  const save = (input: string) => {
-    const next = prop === 'href' ? input.trim() : input;
-    if (next === value) return;
-    if (prop === 'href' && (!/^(https?:\/\/|mailto:|tel:|\/(?!\/)|#)/i.test(next) || /[\s<>"'\\\x00-\x1f\x7f]/.test(next))) {
-      setError('Enter a URL, /path, #anchor, mailto: or tel: link.');
-      return;
-    }
-    if (new TextEncoder().encode(next).length > 32768) {
-      setError('Shorten this value to 32 KiB or less.');
-      return;
-    }
-    host().store.apply([{ op: 'set', id, prop, value: next }]);
-    setError('');
-  };
-  return <label class="field copy-field">
-    {label}
-    <textarea rows={prop === 'text' ? 3 : 1} value={draft} onInput={e => setDraft(e.currentTarget.value)}
-      onBlur={e => save(e.currentTarget.value)} onKeyDown={e => {
-        if (e.key === 'Escape') { setDraft(value); setError(''); }
-        if (e.key === 'Enter' && !e.isComposing && (prop !== 'text' || e.metaKey || e.ctrlKey)) {
-          e.preventDefault();
-          e.currentTarget.blur();
-        }
-      }} />
-    {error && <small role="alert">{error}</small>}
-  </label>;
+type Picker = typeof import('../../media/MediaPicker').MediaPicker;
+
+const LEVELS = HEADING_LEVELS.map((n) => ({ value: String(n), label: `h${n}` }));
+
+function loadPicker(): Promise<{ MediaPicker: Picker }> {
+  const url = './media.js';
+  return import.meta.env.DEV ? import('../../media/MediaPicker') : import(/* @vite-ignore */ url);
 }
 
-export function ContentFields({ node }: { node: Node }) {
-  return <>
-    {(node.kind === 'text' || node.kind === 'heading' || node.kind === 'link') &&
-      <EditField id={node.id} label="Text" prop="text" value={node.props.text} />}
-    {node.kind === 'button' && <EditField id={node.id} label="Button label" prop="label" value={node.props.label} />}
-    {(node.kind === 'link' || node.kind === 'button') &&
-      <EditField id={node.id} label="Destination" prop="href" value={node.props.href} />}
-    {node.kind === 'image' && <EditField id={node.id} label="Alt text" prop="alt" value={node.props.alt} />}
-  </>;
+export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: boolean }) {
+  const kind = selectedKind(node);
+  const siteId = host().useDoc((s) => s.page?.siteId);
+  const storedHref = node.kind === 'button' || node.kind === 'link' ? (node.props.href ?? '') : '';
+  const [href, setHref] = useState(storedHref);
+  const [hint, setHint] = useState<string | null>(null);
+  const [pages, setPages] = useState<PageChoice[]>([]);
+  const [Picker, setPicker] = useState<Picker | null>(null);
+
+  useEffect(() => {
+    setHref(storedHref);
+    setHint(null);
+  }, [node.id, storedHref]);
+
+  useEffect(() => {
+    if (!siteId || (kind !== 'link' && kind !== 'button')) {
+      setPages([]);
+      return;
+    }
+    let live = true;
+    loadAllPages(siteId)
+      .then((list) => {
+        if (live) setPages(list);
+      })
+      .catch(() => {
+        if (live) setPages([]);
+      });
+    return () => {
+      live = false;
+    };
+  }, [siteId, kind]);
+
+  const id = node.id;
+  const commitHref = (value: string) => {
+    const err = applyHref(id, value);
+    setHint(err);
+  };
+  const showText = node.kind === 'text' || node.kind === 'heading' || node.kind === 'link';
+  const showLabel = node.kind === 'button';
+  if (!kind && !showText && !showLabel) return null;
+
+  return (
+    <details class="d-sec" open>
+      <summary>Content</summary>
+      {showText && (
+        <label class="d-row">
+          <span>Text</span>
+          <textarea
+            data-doc-input
+            aria-label="Text"
+            rows={3}
+            value={node.props.text ?? ''}
+            disabled={!canEdit}
+            onInput={(e) => applyText(id, 'text', e.currentTarget.value)}
+          />
+        </label>
+      )}
+      {showLabel && (
+        <label class="d-row">
+          <span>Label</span>
+          <input
+            data-doc-input
+            aria-label="Button label"
+            value={node.props.label ?? ''}
+            disabled={!canEdit}
+            onInput={(e) => applyText(id, 'label', e.currentTarget.value)}
+          />
+        </label>
+      )}
+      {node.kind === 'heading' && isHeadingLevel(node.props.level) && (
+        <SelectField
+          label="Level"
+          value={String(node.props.level)}
+          options={LEVELS}
+          disabled={!canEdit}
+          onChange={(v) => {
+            const n = Number(v);
+            if (isHeadingLevel(n)) applyLevel(id, n as HeadingLevel);
+          }}
+        />
+      )}
+      {node.kind === 'image' && (
+        <>
+          <label class="d-row">
+            <span>Image</span>
+            <button
+              type="button"
+              class="d-link"
+              disabled={!canEdit}
+              aria-label={node.props.src ? 'Replace image' : 'Choose image'}
+              onClick={() => {
+                void loadPicker().then((m) => setPicker(() => m.MediaPicker));
+              }}
+            >
+              {node.props.src ? 'Replace' : 'Choose'}
+            </button>
+          </label>
+          <label class="d-row">
+            <span>Alt</span>
+            <input
+              data-doc-input
+              aria-label="Alt text"
+              value={node.props.alt ?? ''}
+              maxLength={300}
+              disabled={!canEdit}
+              onInput={(e) => applyAlt(id, e.currentTarget.value)}
+            />
+          </label>
+        </>
+      )}
+      {(node.kind === 'link' || node.kind === 'button') && (
+        <>
+          <label class="d-row">
+            <span>URL</span>
+            <input
+              data-doc-input
+              aria-label={node.kind === 'button' ? 'Button URL' : 'Link URL'}
+              value={href}
+              maxLength={2048}
+              disabled={!canEdit}
+              onInput={(e) => {
+                const v = e.currentTarget.value;
+                setHref(v);
+                setHint(v.trim() ? hrefError(v) : null);
+              }}
+              onChange={(e) => commitHref(e.currentTarget.value)}
+              onBlur={(e) => commitHref(e.currentTarget.value)}
+            />
+          </label>
+          {pages.length > 0 && (
+            <SelectField
+              label="Page"
+              value={pages.find((p) => pageHref(p.slug) === href)?.id ?? ''}
+              options={pages.map((p) => ({ value: p.id, label: p.title }))}
+              disabled={!canEdit}
+              onChange={(v) => {
+                const page = pages.find((p) => p.id === v);
+                if (!page) return;
+                const next = pageHref(page.slug);
+                setHref(next);
+                commitHref(next);
+              }}
+            />
+          )}
+          {hint && (
+            <p class="d-hint" role="alert">
+              {hint}
+            </p>
+          )}
+        </>
+      )}
+      {Picker && (
+        <Picker
+          onPick={(image: PickedImage) => {
+            applyImage(id, image.src, image.alt);
+            setPicker(null);
+          }}
+          onClose={() => setPicker(null)}
+        />
+      )}
+    </details>
+  );
 }

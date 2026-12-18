@@ -37,6 +37,57 @@ export async function postUnpublish(id: string, cookie: string, post: typeof fet
   return null;
 }
 
+export async function patchPage(
+  id: string,
+  body: { title?: string; slug?: string },
+  cookie: string,
+  post: typeof fetch,
+): Promise<{ id: string; name: string; slug: string }> {
+  const res = await post(`/api/editor/pages/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: headers(cookie),
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw await failure(res);
+  const data: unknown = await res.json();
+  if (
+    !(
+      isRecord(data) &&
+      typeof data.id === 'string' &&
+      typeof data.name === 'string' &&
+      typeof data.slug === 'string'
+    )
+  ) {
+    throw new Error('Unexpected response from the server.');
+  }
+  return { id: data.id, name: data.name, slug: data.slug };
+}
+
+export async function trashPage(id: string, cookie: string, post: typeof fetch): Promise<void> {
+  const res = await post(`/api/editor/pages/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    headers: headers(cookie),
+  });
+  if (!res.ok) throw await failure(res);
+}
+
+export async function restorePage(id: string, cookie: string, post: typeof fetch): Promise<void> {
+  const res = await post(`/api/editor/pages/${encodeURIComponent(id)}/restore`, {
+    method: 'POST',
+    headers: headers(cookie),
+    body: '{}',
+  });
+  if (!res.ok) throw await failure(res);
+}
+
+export async function purgePage(id: string, cookie: string, post: typeof fetch): Promise<void> {
+  const res = await post(`/api/editor/pages/${encodeURIComponent(id)}/permanent`, {
+    method: 'DELETE',
+    headers: headers(cookie),
+  });
+  if (!res.ok) throw await failure(res);
+}
+
 export async function postCreate(
   title: string,
   slug: string,

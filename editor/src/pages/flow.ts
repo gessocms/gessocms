@@ -1,5 +1,5 @@
 import type { Node, Page } from '../state/types';
-import { postCreate, postPublish, postUnpublish } from './api';
+import { patchPage, postCreate, postPublish, postUnpublish, purgePage, restorePage, trashPage } from './api';
 
 export const MAX_TITLE_BYTES = 120;
 export const MAX_SLUG_LEN = 64;
@@ -160,4 +160,54 @@ export async function createAndSwitch(
   if (deps.hasPage) await publishAfterFlush(deps.flush, deps.sticky, async () => {});
   deps.load(page);
   return page;
+}
+
+export interface PageMetaDeps {
+  role: string;
+  cookie: string;
+  post: typeof fetch;
+}
+
+function requireWriter(role: string): void {
+  if (role !== 'owner' && role !== 'editor') {
+    throw new Error("You don't have permission to do that.");
+  }
+}
+
+/** Rename and/or re-slug a live page. A published slug change 301s on the next publish. */
+export async function runPatchPage(
+  id: string,
+  input: { title?: string; slug?: string },
+  deps: PageMetaDeps,
+): Promise<{ id: string; name: string; slug: string }> {
+  requireWriter(deps.role);
+  const body: { title?: string; slug?: string } = {};
+  if (input.title !== undefined) {
+    const title = input.title.trim();
+    const bad = titleError(title);
+    if (bad) throw new Error(bad);
+    body.title = title;
+  }
+  if (input.slug !== undefined) {
+    const slug = input.slug.trim();
+    const bad = slugError(slug);
+    if (bad) throw new Error(bad);
+    body.slug = slug;
+  }
+  return patchPage(id, body, deps.cookie, deps.post);
+}
+
+export async function runTrashPage(id: string, deps: PageMetaDeps): Promise<void> {
+  requireWriter(deps.role);
+  await trashPage(id, deps.cookie, deps.post);
+}
+
+export async function runRestorePage(id: string, deps: PageMetaDeps): Promise<void> {
+  requireWriter(deps.role);
+  await restorePage(id, deps.cookie, deps.post);
+}
+
+export async function runPurgePage(id: string, deps: PageMetaDeps): Promise<void> {
+  requireWriter(deps.role);
+  await purgePage(id, deps.cookie, deps.post);
 }

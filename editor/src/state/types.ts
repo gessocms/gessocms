@@ -56,7 +56,7 @@ export type Node =
   | NodeBase<'page', {}>
   | NodeBase<'section', { padding?: Len }>
   | NodeBase<'container', { padding?: Len; gap?: Len }>
-  | NodeBase<'heading', { text: string; level: 1 | 2 | 3; rich?: boolean }>
+  | NodeBase<'heading', { text: string; level: 1 | 2 | 3 | 4 | 5 | 6; rich?: boolean }>
   | NodeBase<'text', { text: string; rich?: boolean }>
   | NodeBase<'image', { src?: string; alt?: string }>
   | NodeBase<'button', { label: string; href: string }>
@@ -86,6 +86,7 @@ export type Op =
 export interface Page {
   id: string;
   name: string;
+  slug?: string;
   root: Node;
   siteId?: string;
   /** Set when this draft has a published snapshot. */

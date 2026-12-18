@@ -311,6 +311,10 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
   });
   const [removing, setRemoving] = useState<string | null>(null);
   const [siteId, setSiteId] = useState<string | null>(null);
+  const [pageEdit, setPageEdit] = useState<{ id: string; title: string; slug: string } | null>(null);
+  const [trashed, setTrashed] = useState<PageRow[]>([]);
+  const [collectionEdit, setCollectionEdit] = useState<string>('');
+  const [confirmCollection, setConfirmCollection] = useState(false);
 
   const collection = collections.find((c) => c.id === collectionId) ?? null;
 
@@ -354,12 +358,17 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
           return;
         }
         setSiteId(site.id);
-        return Promise.all([collectionsOnly ? null : api.listPages(site.id), api.listCollections(site.id)]).then(([p, c]) => {
+        return Promise.all([
+          collectionsOnly ? null : api.listPages(site.id),
+          api.listCollections(site.id),
+          collectionsOnly ? null : api.listTrashed(site.id),
+        ]).then(([p, c, t]) => {
           if (cancelled) return;
           if (p) {
             setPages(p.pages);
             setPagesAfter(p.next_after);
           }
+          if (t) setTrashed(t.pages);
           setCollections(c);
           setCollectionId((id) => (id && c.some((x) => x.id === id) ? id : (c[0]?.id ?? null)));
         });
@@ -394,6 +403,11 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
       cancelled = true;
     };
   }, [api, collectionId]);
+
+  useEffect(() => {
+    setCollectionEdit(collection?.name ?? '');
+    setConfirmCollection(false);
+  }, [collectionId, collection?.name]);
 
   const showErr = (e: unknown) => {
     const fe = errField(e);
@@ -469,6 +483,97 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
     if (open) open(id, 'push').catch((e: unknown) => showErr(e));
   };
 
+  const savePageEdit = () => {
+    if (!api || !pageEdit || busy) return;
+    setBusy(true);
+    setErrors({});
+    api
+      .patchPage(pageEdit.id, { title: pageEdit.title, slug: pageEdit.slug })
+      .then((row) => {
+        setPages((rows) => rows.map((p) => (p.id === row.id ? row : p)));
+        const doc = host().store;
+        const open = doc.getState();
+        if (open.page?.id === row.id) {
+          open.page.name = row.title;
+          doc.select(open.selection); // notify; load() would drop undo
+        }
+        setPageEdit(null);
+      }, showErr)
+      .finally(() => setBusy(false));
+  };
+
+  const moveToTrash = (page: PageRow) => {
+    if (!api || busy) return;
+    setBusy(true);
+    setErrors({});
+    api
+      .trashPage(page.id)
+      .then(() => {
+        setPages((rows) => rows.filter((p) => p.id !== page.id));
+        setTrashed((rows) => [page, ...rows]);
+        setPageEdit(null);
+        if (page.id === currentPageId) {
+          const next = pages.find((p) => p.id !== page.id);
+          const open = host().openPage;
+          if (open) open(next?.id ?? null, 'replace').catch((e: unknown) => showErr(e));
+        }
+      }, showErr)
+      .finally(() => setBusy(false));
+  };
+
+  const restoreTrashed = (page: PageRow) => {
+    if (!api || busy) return;
+    setBusy(true);
+    setErrors({});
+    api
+      .restorePage(page.id)
+      .then((row) => {
+        setTrashed((rows) => rows.filter((p) => p.id !== page.id));
+        setPages((rows) => [...rows, row].sort((a, b) => (a.slug < b.slug ? -1 : 1)));
+      }, showErr)
+      .finally(() => setBusy(false));
+  };
+
+  const purgeTrashed = (page: PageRow) => {
+    if (!api || busy) return;
+    setBusy(true);
+    setErrors({});
+    api
+      .purgePage(page.id)
+      .then(() => setTrashed((rows) => rows.filter((p) => p.id !== page.id)), showErr)
+      .finally(() => setBusy(false));
+  };
+
+  const renameCollection = () => {
+    if (!api || !collection || !collectionEdit.trim() || busy) return;
+    setBusy(true);
+    setErrors({});
+    api
+      .patchCollection(collection.id, { name: collectionEdit.trim() })
+      .then((saved) => {
+        setCollections((rows) => rows.map((c) => (c.id === saved.id ? saved : c)));
+        setCollectionEdit('');
+      }, showErr)
+      .finally(() => setBusy(false));
+  };
+
+  const removeCollection = () => {
+    if (!api || !collection || busy) return;
+    setBusy(true);
+    setErrors({});
+    const id = collection.id;
+    api
+      .deleteCollection(id)
+      .then(() => {
+        setCollections((rows) => rows.filter((c) => c.id !== id));
+        setCollectionId((cur) => (cur === id ? null : cur));
+        setItems([]);
+        setConfirmCollection(false);
+        setCollectionEdit('');
+      }, showErr)
+      .finally(() => setBusy(false));
+  };
+
   const setCollectionFields = (id: string, fields: Field[]) => {
     setCollections((rows) => rows.map((c) => (c.id === id ? { ...c, fields } : c)));
   };
@@ -517,7 +622,7 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
           name: fieldDraft.name.trim(),
           key: fieldDraft.key.trim(),
           type: fieldDraft.type,
-          required: fieldDraft.required,
+          required: fieldForm.field.key === 'title' ? true : fieldDraft.required,
         })
         .then(done, showErr)
         .finally(() => setBusy(false));
@@ -682,15 +787,65 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
           <ul class="content-list">
             {pages.map((p) => (
               <li key={p.id}>
-                <button
-                  type="button"
-                  class="content-link"
-                  aria-current={p.id === currentPageId ? 'page' : undefined}
-                  onClick={() => openListedPage(p.id)}
-                >
-                  {p.title}
-                </button>
-                <span class="content-muted">{p.slug ? `/${p.slug}` : '/'}</span>
+                {pageEdit?.id === p.id ? (
+                  <form
+                    class="content-actions"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      savePageEdit();
+                    }}
+                  >
+                    <label class="field">
+                      Title
+                      <input
+                        aria-label={`Rename ${p.title}`}
+                        value={pageEdit.title}
+                        onInput={(e) => setPageEdit({ ...pageEdit, title: e.currentTarget.value })}
+                      />
+                    </label>
+                    <label class="field">
+                      Slug
+                      <input
+                        aria-label={`Slug for ${p.title}`}
+                        value={pageEdit.slug}
+                        onInput={(e) => setPageEdit({ ...pageEdit, slug: e.currentTarget.value })}
+                      />
+                    </label>
+                    <button type="submit" class="content-link" disabled={busy}>
+                      Save
+                    </button>
+                    <button type="button" class="content-link" onClick={() => setPageEdit(null)}>
+                      Cancel
+                    </button>
+                  </form>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      class="content-link"
+                      aria-current={p.id === currentPageId ? 'page' : undefined}
+                      onClick={() => openListedPage(p.id)}
+                    >
+                      {p.title}
+                    </button>
+                    <span class="content-muted">{p.slug ? `/${p.slug}` : '/'}</span>
+                    {canEdit && (
+                      <span class="content-tools">
+                        <button
+                          type="button"
+                          class="content-link"
+                          aria-label={`Rename ${p.title}`}
+                          onClick={() => setPageEdit({ id: p.id, title: p.title, slug: p.slug })}
+                        >
+                          Edit
+                        </button>
+                        <button type="button" class="content-link" aria-label={`Move ${p.title} to trash`} onClick={() => moveToTrash(p)}>
+                          Trash
+                        </button>
+                      </span>
+                    )}
+                  </>
+                )}
               </li>
             ))}
           </ul>
@@ -715,6 +870,35 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
           </button>
         )}
       </section>}
+
+      {!collectionsOnly && trashed.length > 0 && (
+        <section>
+          <h2>Trash</h2>
+          <ul class="content-list">
+            {trashed.map((p) => (
+              <li key={p.id}>
+                <span>{p.title}</span>
+                <span class="content-muted">{p.slug ? `/${p.slug}` : '/'}</span>
+                {canEdit && (
+                  <span class="content-tools">
+                    <button type="button" class="content-link" aria-label={`Restore ${p.title}`} onClick={() => restoreTrashed(p)}>
+                      Restore
+                    </button>
+                    <button
+                      type="button"
+                      class="content-link"
+                      aria-label={`Permanently delete ${p.title}`}
+                      onClick={() => purgeTrashed(p)}
+                    >
+                      Delete forever
+                    </button>
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section>
         <div class="content-head">
@@ -757,6 +941,30 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
                 {c.name}
               </button>
             ))}
+          </div>
+        )}
+        {collection && canEdit && (
+          <div class="content-actions">
+            <label class="field">
+              Rename
+              <input
+                aria-label="Rename collection"
+                value={collectionEdit}
+                onInput={(e) => setCollectionEdit(e.currentTarget.value)}
+              />
+            </label>
+            <button type="button" class="content-link" disabled={busy} onClick={renameCollection}>
+              Save name
+            </button>
+            {confirmCollection ? (
+              <button type="button" class="content-link" aria-label={`Confirm delete ${collection.name}`} onClick={removeCollection}>
+                Confirm delete
+              </button>
+            ) : (
+              <button type="button" class="content-link" aria-label={`Delete ${collection.name}`} onClick={() => setConfirmCollection(true)}>
+                Delete collection
+              </button>
+            )}
           </div>
         )}
       </section>
@@ -825,7 +1033,8 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
                 <span>
                   <input
                     type="checkbox"
-                    checked={fieldDraft.required}
+                    checked={fieldForm.mode === 'edit' && fieldForm.field.key === 'title' ? true : fieldDraft.required}
+                    disabled={fieldForm.mode === 'edit' && fieldForm.field.key === 'title'}
                     onInput={(e) => setFieldDraft((d) => ({ ...d, required: e.currentTarget.checked }))}
                   />{' '}
                   Required

@@ -784,7 +784,7 @@ fn check_prop_value(prop: &str, value: &Value) -> Result<(), ChangeError> {
             _ => Err(ChangeError::InvalidProp),
         },
         "level" => match value.as_u64() {
-            Some(1..=3) => Ok(()),
+            Some(1..=6) => Ok(()),
             _ => Err(ChangeError::InvalidProp),
         },
         "rich" => match value {
@@ -1755,9 +1755,8 @@ mod tests {
         assert_eq!(keep["children"][0]["props"]["text"], json!("Hello"));
     }
 
-    #[test]
-    fn set_rich_on_heading_succeeds() {
-        let tree = crate::content::Node {
+    fn heading_tree() -> crate::content::Node {
+        crate::content::Node {
             id: "root".into(),
             kind: "section".into(),
             style: Default::default(),
@@ -1771,7 +1770,49 @@ mod tests {
                 binding: None,
                 children: vec![],
             }],
-        };
+        }
+    }
+
+    #[test]
+    fn heading_level_accepts_h1_through_h6() {
+        let tree = heading_tree();
+        let seo = Map::new();
+        let (after, next_seo, _) = apply_to_page(
+            &tree,
+            &seo,
+            &[Op::Set {
+                id: "h1".into(),
+                prop: "level".into(),
+                value: json!(6),
+            }],
+        )
+        .unwrap();
+        assert_eq!(*extra(&next_seo, "h1", "level"), json!(6));
+        assert!(apply_to_page(
+            &after,
+            &next_seo,
+            &[Op::Set {
+                id: "h1".into(),
+                prop: "level".into(),
+                value: json!(7),
+            }]
+        )
+        .is_err());
+        assert!(apply_to_page(
+            &tree,
+            &seo,
+            &[Op::Set {
+                id: "h1".into(),
+                prop: "level".into(),
+                value: json!(0),
+            }]
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn set_rich_on_heading_succeeds() {
+        let tree = heading_tree();
         let (after, next_seo, inverse) = apply_to_page(
             &tree,
             &Map::new(),

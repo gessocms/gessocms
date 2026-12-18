@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM page_redirects WHERE site_id = ? AND from_slug = to_slug",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "8a27594bfdf882b772753a91be8da9ad064ea747ff7c41f8cfd014792f67f499"
+}

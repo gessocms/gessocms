@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   csrfFromCookie,
+  deleteMedia,
   isMediaItem,
   isMediaPage,
   listMedia,
+  MediaInUseError,
   thumbnail,
   toPicked,
   uploadMedia,
@@ -160,5 +162,31 @@ describe('uploadMedia', () => {
     expect(await msg(403, null)).toMatch(/permission/);
     expect(await msg(502, null)).toBe('The server answered 502.');
     expect(await msg(201, { id: 'x' })).toBe('Unexpected response from the server.');
+  });
+});
+
+describe('deleteMedia', () => {
+  it('sends csrf and treats 204 as success', async () => {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    const fn: typeof fetch = (url, init) => {
+      calls.push({ url: String(url), init });
+      return Promise.resolve(new Response(null, { status: 204 }));
+    };
+    await deleteMedia(H, 'gesso_csrf=tok', fn);
+    expect(calls[0]?.url).toBe(`/api/editor/media/${H}`);
+    expect(calls[0]?.init).toEqual({ method: 'DELETE', headers: { 'x-csrf-token': 'tok' } });
+  });
+
+  it('surfaces in-use pages and force-deletes', async () => {
+    const used = { id: 'page', title: 'About', slug: 'about' };
+    const first = fake(409, { error: 'in_use', message: 'this file is still used on a page', pages: [used] });
+    await expect(deleteMedia(H, 'gesso_csrf=t', first.fn)).rejects.toBeInstanceOf(MediaInUseError);
+    const calls: { url: string }[] = [];
+    const fn: typeof fetch = (url) => {
+      calls.push({ url: String(url) });
+      return Promise.resolve(new Response(null, { status: 204 }));
+    };
+    await deleteMedia(H, 'gesso_csrf=t', fn, true);
+    expect(calls[0]?.url).toBe(`/api/editor/media/${H}?force=1`);
   });
 });

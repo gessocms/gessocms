@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n        SELECT id AS \"id!\", site_id AS \"site_id!\", slug AS \"slug!\", title AS \"title!\",\n               tree_json AS \"tree_json!\", seo_json AS \"seo_json!\", updated_at AS \"updated_at!\"\n        FROM pages\n        WHERE id = ? AND site_id = ?\n        ",
+  "query": "\n        SELECT id AS \"id!\", site_id AS \"site_id!\", slug AS \"slug!\", title AS \"title!\",\n               updated_at AS \"updated_at!\"\n        FROM pages\n        WHERE site_id = ? AND deleted_at IS NOT NULL\n        ORDER BY deleted_at DESC, id ASC\n        ",
   "describe": {
     "columns": [
       {
@@ -48,30 +48,8 @@
         }
       },
       {
-        "name": "tree_json!",
-        "ordinal": 4,
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "pages",
-            "name": "tree_json"
-          }
-        }
-      },
-      {
-        "name": "seo_json!",
-        "ordinal": 5,
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "pages",
-            "name": "seo_json"
-          }
-        }
-      },
-      {
         "name": "updated_at!",
-        "ordinal": 6,
+        "ordinal": 4,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -82,17 +60,15 @@
       }
     ],
     "parameters": {
-      "Right": 2
+      "Right": 1
     },
     "nullable": [
       true,
       false,
       false,
       false,
-      false,
-      false,
       false
     ]
   },
-  "hash": "727898492981287c058afc216c48ea2d243814a5e272f727b3cbd28e5e527813"
+  "hash": "34a4ee17e4f4652ccb6a0c2ca89c21d56d33ce5e43ce032e6607adb9ea031f98"
 }

@@ -1,0 +1,98 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        UPDATE pages\n        SET slug = ?, title = ?, tree_json = ?, seo_json = ?, updated_at = ?\n        WHERE id = ? AND site_id = ? AND deleted_at IS NULL\n        RETURNING id AS \"id!\", site_id AS \"site_id!\", slug AS \"slug!\", title AS \"title!\",\n                  tree_json AS \"tree_json!\", seo_json AS \"seo_json!\", updated_at AS \"updated_at!\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "pages",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "site_id!",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "pages",
+            "name": "site_id"
+          }
+        }
+      },
+      {
+        "name": "slug!",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "pages",
+            "name": "slug"
+          }
+        }
+      },
+      {
+        "name": "title!",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "pages",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "tree_json!",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "pages",
+            "name": "tree_json"
+          }
+        }
+      },
+      {
+        "name": "seo_json!",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "pages",
+            "name": "seo_json"
+          }
+        }
+      },
+      {
+        "name": "updated_at!",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "pages",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "0d0247f0dddd2e9be2f1d905381d69fdcd2abc6aeb0a58627131fe0c2a28bca3"
+}

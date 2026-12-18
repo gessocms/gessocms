@@ -17,6 +17,7 @@ pub mod media;
 pub mod pages;
 pub mod passwords;
 pub mod published;
+pub mod redirects;
 pub mod schedules;
 pub mod sessions;
 pub mod sites;

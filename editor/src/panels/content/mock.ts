@@ -38,6 +38,7 @@ export function createMockContent(seed?: {
   const seq = { n: 0 };
   const sites = seed ? seed.sites.map((s) => ({ ...s })) : [];
   const pages = seed ? seed.pages.map((p) => ({ ...p })) : [];
+  const trashed: PageRow[] = [];
   const collections = seed ? seed.collections.map((c) => ({ ...c, fields: c.fields.map((f) => ({ ...f })) })) : [];
   const items = seed ? seed.items.map((i) => ({ ...i, data: { ...i.data } })) : [];
 
@@ -52,6 +53,47 @@ export function createMockContent(seed?: {
       const listed = pages.filter((p) => p.site_id === siteId).sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));
       const page = pageSlice(listed, after);
       return { pages: page.rows.map((p) => ({ ...p })), next_after: page.next_after };
+    },
+    async listTrashed(siteId) {
+      return {
+        pages: trashed.filter((p) => p.site_id === siteId).map((p) => ({ ...p })),
+        next_after: null,
+      };
+    },
+    async patchPage(id, body) {
+      const page = pages.find((p) => p.id === id);
+      if (!page) throw fieldError(404, 'not found', null);
+      if (body.title !== undefined) {
+        if (!body.title.trim()) throw fieldError(422, 'required', 'title');
+        page.title = body.title.trim();
+      }
+      if (body.slug !== undefined) {
+        if (pages.some((p) => p.slug === body.slug && p.id !== id)) {
+          throw fieldError(409, 'A page with this slug already exists.', 'slug');
+        }
+        page.slug = body.slug;
+      }
+      page.updated_at = Date.now();
+      return { ...page };
+    },
+    async trashPage(id) {
+      const i = pages.findIndex((p) => p.id === id);
+      if (i < 0) throw fieldError(404, 'not found', null);
+      trashed.push(pages[i]!);
+      pages.splice(i, 1);
+    },
+    async restorePage(id) {
+      const i = trashed.findIndex((p) => p.id === id);
+      if (i < 0) throw fieldError(404, 'not found', null);
+      const page = trashed[i]!;
+      trashed.splice(i, 1);
+      pages.push(page);
+      return { ...page };
+    },
+    async purgePage(id) {
+      const i = trashed.findIndex((p) => p.id === id);
+      if (i < 0) throw fieldError(404, 'not found', null);
+      trashed.splice(i, 1);
     },
     async listCollections(siteId) {
       return collections
@@ -77,6 +119,26 @@ export function createMockContent(seed?: {
       };
       collections.push(collection);
       return { ...collection, fields: collection.fields.map((f) => ({ ...f })) };
+    },
+    async patchCollection(id, body) {
+      const collection = collections.find((c) => c.id === id);
+      if (!collection) throw fieldError(404, 'not found', null);
+      if (body.name !== undefined) {
+        if (!body.name.trim()) throw fieldError(422, 'required', 'name');
+        collection.name = body.name.trim();
+      }
+      if (body.slug !== undefined) {
+        throw fieldError(422, 'cannot be changed', 'slug');
+      }
+      return { ...collection, fields: collection.fields.map((f) => ({ ...f })) };
+    },
+    async deleteCollection(id) {
+      const i = collections.findIndex((c) => c.id === id);
+      if (i < 0) throw fieldError(404, 'not found', null);
+      collections.splice(i, 1);
+      for (let n = items.length - 1; n >= 0; n--) {
+        if (items[n]?.collection_id === id) items.splice(n, 1);
+      }
     },
     async createField(collectionId, body) {
       const collection = collections.find((c) => c.id === collectionId);
@@ -111,6 +173,9 @@ export function createMockContent(seed?: {
       const hasItems = items.some((i) => i.collection_id === collection.id);
       if (field.key === 'title' && body.key !== undefined && body.key !== 'title') {
         throw fieldError(422, 'cannot delete or rename the title field', 'key');
+      }
+      if (field.key === 'title' && body.required === false) {
+        throw fieldError(400, 'the title field must stay required', 'required');
       }
       if (hasItems && ((body.type && body.type !== field.type) || (body.key && body.key !== field.key))) {
         throw fieldError(409, 'cannot change type or key while items exist', null);

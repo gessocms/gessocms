@@ -26,7 +26,20 @@ pub fn router(_state: &AppState) -> Router<AppState> {
             "/pages",
             get(editor_pages::list_pages).post(super::create_page::create_page),
         )
-        .route("/pages/{id}", get(editor_pages::get_page))
+        .route(
+            "/pages/{id}",
+            get(editor_pages::get_page)
+                .patch(crate::content::pages::patch_page)
+                .delete(crate::content::pages::trash_page),
+        )
+        .route(
+            "/pages/{id}/restore",
+            post(crate::content::pages::restore_page),
+        )
+        .route(
+            "/pages/{id}/permanent",
+            axum::routing::delete(crate::content::pages::purge_page),
+        )
 }
 
 async fn import(

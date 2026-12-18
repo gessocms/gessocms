@@ -1,0 +1,86 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        SELECT id AS \"id!\", site_id AS \"site_id!\", from_slug AS \"from_slug!\",\n               to_slug AS \"to_slug!\", page_id AS \"page_id!\", created_at AS \"created_at!\"\n        FROM page_redirects\n        WHERE site_id = ? AND from_slug = ?\n        ",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "page_redirects",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "site_id!",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "page_redirects",
+            "name": "site_id"
+          }
+        }
+      },
+      {
+        "name": "from_slug!",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "page_redirects",
+            "name": "from_slug"
+          }
+        }
+      },
+      {
+        "name": "to_slug!",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "page_redirects",
+            "name": "to_slug"
+          }
+        }
+      },
+      {
+        "name": "page_id!",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "page_redirects",
+            "name": "page_id"
+          }
+        }
+      },
+      {
+        "name": "created_at!",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "page_redirects",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "7d9deb60f6b7042e28225baf07e0c3442967d87d674240e46ca48e448bcbc7c8"
+}

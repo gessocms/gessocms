@@ -1,5 +1,15 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { listMedia, replaceDraftMedia, thumbnail, toPicked, uploadMedia, type MediaItem, type PickedImage } from './api';
+import {
+  deleteMedia,
+  listMedia,
+  MediaInUseError,
+  replaceDraftMedia,
+  thumbnail,
+  toPicked,
+  uploadMedia,
+  type MediaItem,
+  type PickedImage,
+} from './api';
 
 const message = (error: unknown) => (error instanceof Error ? error.message : 'Something went wrong.');
 const formats: Record<string, string> = {
@@ -76,8 +86,22 @@ function PageUsage({ id, replace }: { id: string; replace?: () => void }) {
   );
 }
 
-function AssetDetails({ item, close, replace, revision }: {
-  item: MediaItem; close: () => void; replace?: () => void; revision: number;
+function AssetDetails({
+  item,
+  close,
+  replace,
+  revision,
+  onDelete,
+  deleting,
+  warning,
+}: {
+  item: MediaItem;
+  close: () => void;
+  replace?: () => void;
+  revision: number;
+  onDelete?: (force: boolean) => void;
+  deleting?: boolean;
+  warning?: string;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -111,6 +135,32 @@ function AssetDetails({ item, close, replace, revision }: {
       <a href={item.src} download={item.name}>
         Download full-size image
       </a>
+      {onDelete && (
+        <div class="asset-actions">
+          {warning && (
+            <p role="alert">
+              {warning}{' '}
+              <button
+                class="asset-action"
+                type="button"
+                disabled={deleting}
+                onClick={() => onDelete(true)}
+              >
+                Delete anyway
+              </button>
+            </p>
+          )}
+          <button
+            class="asset-action"
+            type="button"
+            disabled={deleting}
+            aria-label={`Delete ${item.name}`}
+            onClick={() => onDelete(false)}
+          >
+            {deleting ? 'Deleting…' : 'Delete'}
+          </button>
+        </div>
+      )}
       <PageUsage key={item.id + '-' + revision} id={item.id} replace={replace} />
     </section>
   );
@@ -138,6 +188,7 @@ export function MediaPicker({
   const [replacing, setReplacing] = useState(false);
   const [replaceError, setReplaceError] = useState('');
   const [notice, setNotice] = useState('');
+  const [warning, setWarning] = useState('');
   const [loading, setLoading] = useState(true);
   const [listFailed, setListFailed] = useState(false);
   const [revision, refresh] = useState(0);
@@ -201,6 +252,10 @@ export function MediaPicker({
   }, []);
 
   useEffect(() => {
+    setWarning('');
+  }, [selected?.id]);
+
+  useEffect(() => {
     if (needle) timer.current = window.setTimeout(() => void load(), 180);
     else void load();
     return cancelLoad;
@@ -245,6 +300,26 @@ export function MediaPicker({
     setSource(undefined);
     setReplacement(undefined);
     setReplaceError('');
+  };
+
+  const remove = async (item: MediaItem, force: boolean) => {
+    setBusy(true);
+    setError('');
+    setWarning('');
+    try {
+      await deleteMedia(item.id, document.cookie, fetch, force);
+      setItems((old) => old.filter((x) => x.id !== item.id));
+      if (selected?.id === item.id) select(undefined);
+      setNotice(`Deleted ${item.name}.`);
+    } catch (err) {
+      if (err instanceof MediaInUseError && !force) {
+        setWarning(err.message);
+      } else {
+        setError(message(err));
+      }
+    } finally {
+      setBusy(false);
+    }
   };
 
   const applyReplacement = async () => {
@@ -470,8 +545,12 @@ export function MediaPicker({
             item={selected}
             revision={revision}
             replace={canUpload ? () => startReplacement(selected) : undefined}
+            onDelete={canUpload ? (force) => void remove(selected, force) : undefined}
+            deleting={busy}
+            warning={warning}
             close={() => {
               select(undefined);
+              setWarning('');
               selectedButton.current?.focus();
             }}
           />

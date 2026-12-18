@@ -229,6 +229,9 @@ pub async fn publish_site(
     let page_count = pages.len();
     let site_id = site.id.clone();
     let media_dir = req.media_dir.clone();
+    let hops = gesso_db::redirects::list_for_site(pool, &site.id).await?;
+    let live: std::collections::HashSet<String> = pages.iter().map(|p| p.slug.clone()).collect();
+    let redirects_file = redirects_body(&hops, &live);
     tokio::task::spawn_blocking(move || {
         let _lock = lock;
         let staging = out_dir::stage(&root)?;
@@ -238,12 +241,13 @@ pub async fn publish_site(
             if let Some(dir) = &media_dir {
                 files.extend(media.copy_into(dir, &staging)?);
             }
+            let mut rules = String::new();
             if !redirects.is_empty() {
-                let rules = render_redirect_rules(
+                rules.push_str(&render_redirect_rules(
                     redirects
                         .iter()
                         .map(|(source, target)| (source.as_str(), target.as_str())),
-                );
+                ));
                 for (source, target) in &redirects {
                     // Both values use the strict, one-segment publish slug grammar.
                     std::fs::create_dir(staging.join(source))?;
@@ -251,6 +255,11 @@ pub async fn publish_site(
                     std::fs::write(staging.join(&file), render_redirect_html(target))?;
                     files.push(file);
                 }
+            }
+            if !redirects_file.is_empty() {
+                rules.push_str(&redirects_file);
+            }
+            if !rules.is_empty() {
                 std::fs::write(staging.join("_redirects"), rules)?;
                 files.push("_redirects".into());
             }
@@ -322,6 +331,32 @@ const RESERVED: &[&str] = &[
 /// The editor slug check keeps the same reserved list.
 pub fn is_publishable_slug(slug: &str) -> bool {
     validate_slug(slug, true).is_ok() && !RESERVED.contains(&slug)
+}
+
+fn path_of(slug: &str) -> String {
+    if slug.is_empty() {
+        "/".into()
+    } else {
+        format!("/{slug}")
+    }
+}
+
+/// Netlify / Cloudflare Pages `_redirects` lines for hops whose target is live.
+fn redirects_body(
+    hops: &[gesso_db::redirects::Redirect],
+    live: &std::collections::HashSet<String>,
+) -> String {
+    let mut lines: Vec<String> = hops
+        .iter()
+        .filter(|h| live.contains(&h.to_slug) && !live.contains(&h.from_slug))
+        .map(|h| format!("{} {} 301", path_of(&h.from_slug), path_of(&h.to_slug)))
+        .collect();
+    lines.sort();
+    if lines.is_empty() {
+        String::new()
+    } else {
+        lines.join("\n") + "\n"
+    }
 }
 
 /// Editor routes: `POST /pages/{id}/publish` and `/unpublish`, merged under

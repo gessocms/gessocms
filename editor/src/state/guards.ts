@@ -95,7 +95,9 @@ export function hasValidProps(v: unknown): v is Node {
     case 'heading':
       return (
         typeof props.text === 'string' &&
-        (props.level === 1 || props.level === 2 || props.level === 3) &&
+        typeof props.level === 'number' &&
+        props.level > 0 &&
+        props.level < 7 &&
         isOptBool(props.rich)
       );
     case 'text':

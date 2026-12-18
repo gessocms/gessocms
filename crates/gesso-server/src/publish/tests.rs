@@ -947,6 +947,100 @@ async fn publish_keeps_image_link_button_and_heading_from_seo_extras() {
 }
 
 #[tokio::test]
+async fn republish_after_slug_change_writes_redirects() {
+    let env = editor_env().await;
+    let f = fixture::seed(&env.pool).await;
+    sqlx::query("UPDATE pages SET slug = 'team' WHERE id = ?")
+        .bind(&f.about_id)
+        .execute(&env.pool)
+        .await
+        .unwrap();
+    let editor = session(&env.pool, Role::Editor).await;
+    let uri = format!("/api/editor/pages/{}/publish", f.about_id);
+    assert_eq!(env.post(&uri, Some(&editor), true).await, StatusCode::OK);
+    let hop = gesso_db::redirects::get(&env.pool, &f.site_id, "about")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(hop.to_slug, "team");
+    assert!(gesso_db::redirects::get(&env.pool, &f.site_id, "team")
+        .await
+        .unwrap()
+        .is_none());
+
+    let tmp = tempfile::tempdir().unwrap();
+    let out = tmp.path().join("dist");
+    let report = publish_site(&env.pool, request(&out, &tmp.path().join("data")))
+        .await
+        .unwrap();
+    assert!(
+        report.files.iter().any(|f| f == "_redirects"),
+        "{:?}",
+        report.files
+    );
+    let body = fs::read_to_string(out.join("_redirects")).unwrap();
+    assert_eq!(body, "/about /team 301\n");
+}
+
+#[tokio::test]
+async fn scheduled_publish_records_slug_redirect() {
+    use gesso_db::schedules;
+
+    let env = editor_env().await;
+    let f = fixture::seed(&env.pool).await;
+    sqlx::query("UPDATE pages SET slug = 'team' WHERE id = ?")
+        .bind(&f.about_id)
+        .execute(&env.pool)
+        .await
+        .unwrap();
+
+    let actor = new_id();
+    sqlx::query("INSERT INTO users (id, name, role, created_at) VALUES (?, ?, 'editor', 1)")
+        .bind(&actor)
+        .bind(format!("u-{actor}"))
+        .execute(&env.pool)
+        .await
+        .unwrap();
+    let mut tx = gesso_db::begin_immediate(&env.pool).await.unwrap();
+    schedules::set_in(&mut tx, &f.about_id, &actor, "2099-01-01T00:00:00.000Z", 1)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    assert!(gesso_db::redirects::get(&env.pool, &f.site_id, "about")
+        .await
+        .unwrap()
+        .is_none());
+    schedules::run_due(&env.pool, i64::MAX).await.unwrap();
+    let hop = gesso_db::redirects::get(&env.pool, &f.site_id, "about")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(hop.to_slug, "team");
+    assert_eq!(hop.page_id, f.about_id);
+    assert_eq!(
+        published::page_by_slug(&env.pool, &f.site_id, "team")
+            .await
+            .unwrap()
+            .unwrap()
+            .id,
+        f.about_id
+    );
+    assert!(gesso_db::redirects::get(&env.pool, &f.site_id, "team")
+        .await
+        .unwrap()
+        .is_none());
+
+    let tmp = tempfile::tempdir().unwrap();
+    let out = tmp.path().join("dist");
+    publish_site(&env.pool, request(&out, &tmp.path().join("data")))
+        .await
+        .unwrap();
+    let body = fs::read_to_string(out.join("_redirects")).unwrap();
+    assert_eq!(body, "/about /team 301\n");
+}
+
+#[tokio::test]
 async fn published_appearance_excludes_library_and_applies_global_content() {
     let pool = pool().await;
     let f = fixture::seed(&pool).await;

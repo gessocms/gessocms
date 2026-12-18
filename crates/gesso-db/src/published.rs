@@ -149,6 +149,13 @@ pub(crate) async fn publish_page_in(
     if collision {
         return Err(DbError::Conflict);
     }
+    let prior = sqlx::query!(
+        r#"SELECT published_slug FROM pages WHERE id = ? AND deleted_at IS NULL"#,
+        page_id
+    )
+    .fetch_optional(&mut *conn)
+    .await?
+    .ok_or(DbError::NotFound)?;
     let now = now_ms();
     let row = sqlx::query_as!(
         PublishedRow,
@@ -157,7 +164,7 @@ pub(crate) async fn publish_page_in(
         SET published_slug = slug, published_title = title,
             published_tree_json = tree_json, published_seo_json = seo_json,
             published_at = ?
-        WHERE id = ?
+        WHERE id = ? AND deleted_at IS NULL
         RETURNING id AS "id!", site_id AS "site_id!", published_slug AS "slug!",
                   published_title AS "title!", published_tree_json AS "tree_json!",
                   published_seo_json AS "seo_json!", published_at AS "published_at!"
@@ -167,7 +174,14 @@ pub(crate) async fn publish_page_in(
     )
     .fetch_optional(&mut *conn)
     .await?;
-    to_published(row.ok_or(DbError::NotFound)?)
+    let page = to_published(row.ok_or(DbError::NotFound)?)?;
+    if let Some(from) = prior.published_slug {
+        if from != page.slug {
+            crate::redirects::upsert_in(conn, &page.site_id, &from, &page.slug, page_id).await?;
+        }
+    }
+    crate::redirects::claim_slug_in(conn, &page.site_id, &page.slug).await?;
+    Ok(page)
 }
 
 /// Remove the published snapshot. The draft is untouched.
@@ -194,10 +208,27 @@ pub async fn unpublish_page(pool: &SqlitePool, page_id: &str) -> Result<(), DbEr
 
 /// When this page was published, or `None` if it is missing or still a draft.
 pub async fn page_published_at(pool: &SqlitePool, page_id: &str) -> Result<Option<i64>, DbError> {
-    let row = sqlx::query!(r#"SELECT published_at FROM pages WHERE id = ?"#, page_id)
-        .fetch_optional(pool)
-        .await?;
+    let row = sqlx::query!(
+        r#"SELECT published_at FROM pages WHERE id = ? AND deleted_at IS NULL"#,
+        page_id
+    )
+    .fetch_optional(pool)
+    .await?;
     Ok(row.and_then(|r| r.published_at))
+}
+
+/// Live published slug for this page, if it has a snapshot.
+pub async fn page_published_slug(
+    pool: &SqlitePool,
+    page_id: &str,
+) -> Result<Option<String>, DbError> {
+    let row = sqlx::query!(
+        r#"SELECT published_slug FROM pages WHERE id = ? AND deleted_at IS NULL"#,
+        page_id
+    )
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.and_then(|r| r.published_slug))
 }
 
 /// Every published page of a site, for `gesso publish`.
@@ -209,7 +240,7 @@ pub async fn list_pages(pool: &SqlitePool, site_id: &str) -> Result<Vec<Publishe
                published_title AS "title!", published_tree_json AS "tree_json!",
                published_seo_json AS "seo_json!", published_at AS "published_at!"
         FROM pages
-        WHERE site_id = ? AND published_at IS NOT NULL
+        WHERE site_id = ? AND published_at IS NOT NULL AND deleted_at IS NULL
         ORDER BY published_slug ASC, id ASC
         "#,
         site_id
@@ -232,7 +263,7 @@ pub async fn page_by_slug(
                published_title AS "title!", published_tree_json AS "tree_json!",
                published_seo_json AS "seo_json!", published_at AS "published_at!"
         FROM pages
-        WHERE site_id = ? AND published_slug = ? AND published_at IS NOT NULL
+        WHERE site_id = ? AND published_slug = ? AND published_at IS NOT NULL AND deleted_at IS NULL
         "#,
         site_id,
         slug
@@ -262,7 +293,7 @@ pub async fn list_page_summaries(
                 SELECT published_slug AS "slug!", published_title AS "title!",
                        published_at AS "published_at!"
                 FROM pages
-                WHERE site_id = ? AND published_at IS NOT NULL AND published_slug > ?
+                WHERE site_id = ? AND published_at IS NOT NULL AND deleted_at IS NULL AND published_slug > ?
                 ORDER BY published_slug ASC
                 LIMIT ?
                 "#,
@@ -280,7 +311,7 @@ pub async fn list_page_summaries(
                 SELECT published_slug AS "slug!", published_title AS "title!",
                        published_at AS "published_at!"
                 FROM pages
-                WHERE site_id = ? AND published_at IS NOT NULL
+                WHERE site_id = ? AND published_at IS NOT NULL AND deleted_at IS NULL
                 ORDER BY published_slug ASC
                 LIMIT ?
                 "#,

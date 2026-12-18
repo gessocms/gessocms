@@ -4,6 +4,7 @@ use crate::http::wire::{parse_fail, Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState};
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use gesso_core::changes::{apply_mut, Op, MAX_OPS, MAX_STRING_LEN};
@@ -13,7 +14,7 @@ use gesso_core::content::{
 };
 use gesso_db::{collections, items, pages, sites};
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet};
 use std::str::FromStr;
 
@@ -30,11 +31,17 @@ pub fn router() -> Router<AppState> {
         .route("/sites", get(list_sites))
         .route("/sites/{site_id}", axum::routing::patch(rename_site))
         .route("/sites/{site_id}/pages", get(list_pages))
+        .route("/sites/{site_id}/pages/trashed", get(list_trashed_pages))
         .route(
             "/sites/{site_id}/collections",
             get(list_collections).post(create_collection),
         )
-        .route("/collections/{id}", get(get_collection))
+        .route(
+            "/collections/{id}",
+            get(get_collection)
+                .patch(patch_collection)
+                .delete(delete_collection),
+        )
         .route("/collections/{id}/fields", post(create_field))
         .route(
             "/fields/{id}",
@@ -285,17 +292,45 @@ struct CreateCollection {
 impl WireBody for CreateCollection {
     const MAX_BYTES: usize = 4 * 1024;
     fn validate(&self) -> Res<()> {
-        if self.name.trim().is_empty() {
-            return Err(Fail::field("name", "required"));
-        }
-        if self.name.len() > MAX_NAME_LEN {
-            return Err(Fail::field("name", "too long"));
-        }
+        check_collection_name(&self.name)?;
         if let Some(slug) = &self.slug {
             validate_slug(slug, false).map_err(|_| Fail::field("slug", "invalid slug"))?;
         }
         Ok(())
     }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PatchCollection {
+    name: Option<String>,
+    slug: Option<String>,
+}
+
+impl WireBody for PatchCollection {
+    const MAX_BYTES: usize = 4 * 1024;
+    fn validate(&self) -> Res<()> {
+        if self.slug.is_some() {
+            return Err(Fail::field("slug", "cannot be changed"));
+        }
+        if self.name.is_none() {
+            return Err(parse_fail());
+        }
+        if let Some(name) = &self.name {
+            check_collection_name(name)?;
+        }
+        Ok(())
+    }
+}
+
+fn check_collection_name(name: &str) -> Res<()> {
+    if name.trim().is_empty() {
+        return Err(Fail::field("name", "required"));
+    }
+    if name.len() > MAX_NAME_LEN {
+        return Err(Fail::field("name", "too long"));
+    }
+    Ok(())
 }
 
 #[derive(Deserialize)]
@@ -538,6 +573,18 @@ async fn list_pages(
     Ok(Json(PagesBody { pages, next_after }))
 }
 
+async fn list_trashed_pages(
+    State(state): State<AppState>,
+    Path(site_id): Path<String>,
+) -> Res<Json<PagesBody>> {
+    require_site(&state.pool, &site_id).await?;
+    let pages = pages::list_trashed(&state.pool, &site_id).await?;
+    Ok(Json(PagesBody {
+        pages,
+        next_after: None,
+    }))
+}
+
 async fn list_collections(
     State(state): State<AppState>,
     Path(site_id): Path<String>,
@@ -644,6 +691,57 @@ async fn get_collection(
     Ok(Json(collection_out(collection, &fields)))
 }
 
+async fn patch_collection(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Wire(body): Wire<PatchCollection>,
+) -> Res<Json<CollectionOut>> {
+    let mut collection = require_collection(&state.pool, &id).await?;
+    if let Some(name) = body.name {
+        collection.name = name.trim().to_owned();
+    }
+    let saved = match collections::update(&state.pool, &collection).await {
+        Ok(c) => c,
+        Err(err) => {
+            return Err(slug_taken(
+                err,
+                "A collection with this slug already exists.",
+            ))
+        }
+    };
+    let fields = collections::list_fields(&state.pool, &saved.id).await?;
+    Ok(Json(collection_out(saved, &fields)))
+}
+
+async fn delete_collection(State(state): State<AppState>, Path(id): Path<String>) -> Res<Response> {
+    let collection = require_collection(&state.pool, &id).await?;
+    let used_on =
+        pages::referencing_collection(&state.pool, &collection.site_id, &collection.slug).await?;
+    if !used_on.is_empty() {
+        let pages: Vec<Value> = used_on
+            .iter()
+            .map(|p| {
+                json!({
+                    "id": p.id,
+                    "title": p.title,
+                    "slug": p.slug,
+                })
+            })
+            .collect();
+        return Ok((
+            StatusCode::CONFLICT,
+            Json(json!({
+                "error": "in_use",
+                "message": "this collection is still used on a page",
+                "pages": pages,
+            })),
+        )
+            .into_response());
+    }
+    collections::delete(&state.pool, &id).await?;
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
 async fn create_field(
     State(state): State<AppState>,
     Path(id): Path<String>,
@@ -693,6 +791,9 @@ async fn patch_field(
     Wire(body): Wire<PatchField>,
 ) -> Res<Json<FieldOut>> {
     let mut field = require_field(&state.pool, &id).await?;
+    if field.key == "title" && body.required == Some(false) {
+        return Err(ApiError::bad_request("the title field must stay required").into());
+    }
     if let Some(name) = body.name {
         field.name = name;
     }
@@ -1914,5 +2015,224 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(csrf.status(), StatusCode::FORBIDDEN);
+    }
+
+    #[tokio::test]
+    async fn title_required_cannot_be_turned_off() {
+        let env = env().await;
+        let ed = env.authed(Role::Editor).await;
+        let title_id = collections::list_fields(&env.pool, &env.collection_id)
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|f| f.key == "title")
+            .unwrap()
+            .id;
+        let off = ed
+            .patch(
+                &format!("/api/editor/fields/{title_id}"),
+                json!({ "required": false }),
+            )
+            .await;
+        assert_eq!(off.status, StatusCode::BAD_REQUEST);
+        assert_eq!(off.body["error"], "bad_request");
+        assert_eq!(off.body["message"], "the title field must stay required");
+        let still = collections::get_field(&env.pool, &title_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(still.required);
+    }
+
+    #[tokio::test]
+    async fn collection_can_be_renamed_and_deleted() {
+        let env = env().await;
+        let ed = env.authed(Role::Editor).await;
+        let renamed = ed
+            .patch(
+                &format!("/api/editor/collections/{}", env.collection_id),
+                json!({ "name": "Articles" }),
+            )
+            .await;
+        assert_eq!(renamed.status, StatusCode::OK);
+        assert_eq!(renamed.body["name"], "Articles");
+        assert_eq!(renamed.body["slug"], "posts");
+        let slug = ed
+            .patch(
+                &format!("/api/editor/collections/{}", env.collection_id),
+                json!({ "slug": "articles" }),
+            )
+            .await;
+        assert_eq!(slug.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(slug.body["field"], "slug");
+        assert_eq!(slug.body["message"], "cannot be changed");
+        let still = ed
+            .get(&format!("/api/editor/collections/{}", env.collection_id))
+            .await;
+        assert_eq!(still.status, StatusCode::OK);
+        assert_eq!(still.body["slug"], "posts");
+        assert_eq!(still.body["name"], "Articles");
+        let gone = ed
+            .delete(&format!("/api/editor/collections/{}", env.collection_id))
+            .await;
+        assert_eq!(gone.status, StatusCode::NO_CONTENT);
+        let missing = ed
+            .get(&format!("/api/editor/collections/{}", env.collection_id))
+            .await;
+        assert_eq!(missing.status, StatusCode::NOT_FOUND);
+        let viewer = env.authed(Role::Viewer).await;
+        let denied = viewer
+            .post(
+                &format!("/api/editor/sites/{}/collections", env.site_id),
+                json!({ "name": "News" }),
+            )
+            .await;
+        assert_eq!(denied.status, StatusCode::FORBIDDEN);
+    }
+
+    #[tokio::test]
+    async fn delete_collection_refuses_while_pages_bind_slug() {
+        let env = env().await;
+        let ed = env.authed(Role::Editor).await;
+        let page = pages::create(
+            &env.pool,
+            Page {
+                id: new_id(),
+                site_id: env.site_id.clone(),
+                slug: "blog".into(),
+                title: "Blog".into(),
+                tree: Node {
+                    id: new_id(),
+                    kind: "collection-list".into(),
+                    style: Map::new(),
+                    text: None,
+                    binding: Some(gesso_core::content::Binding {
+                        collection: "posts".into(),
+                        field: "title".into(),
+                    }),
+                    children: vec![],
+                },
+                seo: Map::new(),
+                updated_at: 0,
+            },
+        )
+        .await
+        .unwrap();
+        let blocked = ed
+            .delete(&format!("/api/editor/collections/{}", env.collection_id))
+            .await;
+        assert_eq!(blocked.status, StatusCode::CONFLICT, "{:?}", blocked.body);
+        assert_eq!(blocked.body["error"], "in_use");
+        assert_eq!(blocked.body["pages"][0]["id"], page.id);
+        assert_eq!(blocked.body["pages"][0]["slug"], "blog");
+
+        let trashed = ed.delete(&format!("/api/editor/pages/{}", page.id)).await;
+        assert_eq!(trashed.status, StatusCode::NO_CONTENT);
+        let still = ed
+            .delete(&format!("/api/editor/collections/{}", env.collection_id))
+            .await;
+        assert_eq!(still.status, StatusCode::CONFLICT);
+        assert_eq!(still.body["pages"][0]["id"], page.id);
+
+        let purge = ed
+            .delete(&format!("/api/editor/pages/{}/permanent", page.id))
+            .await;
+        assert_eq!(purge.status, StatusCode::NO_CONTENT);
+        let gone = ed
+            .delete(&format!("/api/editor/collections/{}", env.collection_id))
+            .await;
+        assert_eq!(gone.status, StatusCode::NO_CONTENT);
+    }
+
+    #[tokio::test]
+    async fn page_rename_reslug_trash_restore_and_purge() {
+        let env = env().await;
+        let ed = env.authed(Role::Editor).await;
+        let listed = ed
+            .get(&format!("/api/editor/sites/{}/pages", env.site_id))
+            .await;
+        let home_id = listed.body["pages"][0]["id"].as_str().unwrap().to_owned();
+        let created = ed
+            .post(
+                "/api/editor/pages",
+                json!({ "title": "About", "slug": "about", "site_id": env.site_id }),
+            )
+            .await;
+        assert_eq!(created.status, StatusCode::CREATED, "{:?}", created.body);
+        let id = created.body["id"].as_str().unwrap().to_owned();
+        assert_eq!(created.body["slug"], "about");
+
+        let renamed = ed
+            .patch(
+                &format!("/api/editor/pages/{id}"),
+                json!({ "title": "Our team" }),
+            )
+            .await;
+        assert_eq!(renamed.status, StatusCode::OK);
+        assert_eq!(renamed.body["name"], "Our team");
+        assert_eq!(renamed.body["slug"], "about");
+
+        let reslug = ed
+            .patch(
+                &format!("/api/editor/pages/{id}"),
+                json!({ "slug": "team" }),
+            )
+            .await;
+        assert_eq!(reslug.status, StatusCode::OK);
+        assert_eq!(reslug.body["slug"], "team");
+
+        let clash = ed
+            .patch(&format!("/api/editor/pages/{id}"), json!({ "slug": "" }))
+            .await;
+        assert_eq!(clash.status, StatusCode::CONFLICT);
+
+        let viewer = env.authed(Role::Viewer).await;
+        let forbidden = viewer
+            .patch(
+                &format!("/api/editor/pages/{id}"),
+                json!({ "title": "Nope" }),
+            )
+            .await;
+        assert_eq!(forbidden.status, StatusCode::FORBIDDEN);
+
+        let trashed = ed.delete(&format!("/api/editor/pages/{id}")).await;
+        assert_eq!(trashed.status, StatusCode::NO_CONTENT);
+        let live = ed.get(&format!("/api/editor/pages/{id}")).await;
+        assert_eq!(live.status, StatusCode::NOT_FOUND);
+        let bin = ed
+            .get(&format!("/api/editor/sites/{}/pages/trashed", env.site_id))
+            .await;
+        assert_eq!(bin.status, StatusCode::OK);
+        assert_eq!(bin.body["pages"].as_array().unwrap().len(), 1);
+        assert_eq!(bin.body["pages"][0]["id"], id);
+
+        let restored = ed
+            .post(&format!("/api/editor/pages/{id}/restore"), json!({}))
+            .await;
+        assert_eq!(restored.status, StatusCode::OK);
+        assert_eq!(restored.body["slug"], "team");
+        assert!(ed
+            .get(&format!("/api/editor/sites/{}/pages/trashed", env.site_id))
+            .await
+            .body["pages"]
+            .as_array()
+            .unwrap()
+            .is_empty());
+
+        ed.delete(&format!("/api/editor/pages/{id}")).await;
+        let purge = ed
+            .delete(&format!("/api/editor/pages/{id}/permanent"))
+            .await;
+        assert_eq!(purge.status, StatusCode::NO_CONTENT);
+        let gone = ed
+            .get(&format!("/api/editor/sites/{}/pages/trashed", env.site_id))
+            .await;
+        assert!(gone.body["pages"].as_array().unwrap().is_empty());
+        let live_home = ed.get(&format!("/api/editor/pages/{home_id}")).await;
+        assert_eq!(live_home.status, StatusCode::OK);
+        let purge_live = ed
+            .delete(&format!("/api/editor/pages/{home_id}/permanent"))
+            .await;
+        assert_eq!(purge_live.status, StatusCode::NOT_FOUND);
     }
 }

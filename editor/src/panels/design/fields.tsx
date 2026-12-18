@@ -20,16 +20,24 @@ export function SelectField({
   value,
   options,
   onChange,
+  disabled,
 }: {
   label: string;
   value: string;
   options: readonly { value: string; label: string }[];
   onChange: (v: string) => void;
+  disabled?: boolean;
 }) {
   return (
     <label class="d-row">
       <span>{label}</span>
-      <select aria-label={label} data-doc-input value={value} onChange={(e) => onChange(e.currentTarget.value)}>
+      <select
+        aria-label={label}
+        data-doc-input
+        value={value}
+        disabled={disabled}
+        onChange={(e) => onChange(e.currentTarget.value)}
+      >
         <option value="">—</option>
         {options.map((o) => (
           <option key={o.value} value={o.value}>

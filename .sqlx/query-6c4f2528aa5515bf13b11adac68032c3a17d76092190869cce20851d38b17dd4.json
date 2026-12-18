@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n        UPDATE pages\n        SET slug = ?, title = ?, tree_json = ?, seo_json = ?, updated_at = ?\n        WHERE id = ? AND site_id = ?\n        RETURNING id AS \"id!\", site_id AS \"site_id!\", slug AS \"slug!\", title AS \"title!\",\n                  tree_json AS \"tree_json!\", seo_json AS \"seo_json!\", updated_at AS \"updated_at!\"\n        ",
+  "query": "\n        SELECT id AS \"id!\", site_id AS \"site_id!\", slug AS \"slug!\", title AS \"title!\",\n               updated_at AS \"updated_at!\"\n        FROM pages\n        WHERE instr(tree_json, ?) > 0\n          OR instr(seo_json, ?) > 0\n          OR instr(ifnull(published_tree_json, ''), ?) > 0\n          OR instr(ifnull(published_seo_json, ''), ?) > 0\n        ORDER BY slug ASC, id ASC\n        ",
   "describe": {
     "columns": [
       {
@@ -48,30 +48,8 @@
         }
       },
       {
-        "name": "tree_json!",
-        "ordinal": 4,
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "pages",
-            "name": "tree_json"
-          }
-        }
-      },
-      {
-        "name": "seo_json!",
-        "ordinal": 5,
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "pages",
-            "name": "seo_json"
-          }
-        }
-      },
-      {
         "name": "updated_at!",
-        "ordinal": 6,
+        "ordinal": 4,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -82,17 +60,15 @@
       }
     ],
     "parameters": {
-      "Right": 7
+      "Right": 4
     },
     "nullable": [
       true,
       false,
       false,
       false,
-      false,
-      false,
       false
     ]
   },
-  "hash": "b03e37be7e3c31c7e8ec49206adf87829f29b9b4bf237890de6add5b0e5d8b01"
+  "hash": "6c4f2528aa5515bf13b11adac68032c3a17d76092190869cce20851d38b17dd4"
 }

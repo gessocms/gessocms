@@ -610,6 +610,36 @@ async fn schema_endpoint_lists_fields_not_content() {
     assert!(!r.text.contains(SECRET) && !r.text.contains("count"));
 }
 
+#[tokio::test]
+async fn old_published_slug_redirects_to_the_new_one() {
+    let (app, pool, f) = env().await;
+    sqlx::query("UPDATE pages SET slug = 'team' WHERE id = ?")
+        .bind(&f.about_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    gesso_db::published::publish_page(&pool, &f.about_id)
+        .await
+        .unwrap();
+    gesso_db::redirects::upsert(&pool, &f.site_id, "about", "team", &f.about_id)
+        .await
+        .unwrap();
+    gesso_db::redirects::claim_slug(&pool, &f.site_id, "team")
+        .await
+        .unwrap();
+    let r = get(&app, "/api/v1/pages/about").await;
+    assert_eq!(r.status, StatusCode::MOVED_PERMANENTLY);
+    assert_eq!(
+        r.headers
+            .get(header::LOCATION)
+            .and_then(|v| v.to_str().ok()),
+        Some("/api/v1/pages/team")
+    );
+    let live = get(&app, "/api/v1/pages/team").await;
+    assert_eq!(live.status, StatusCode::OK);
+    assert_eq!(live.body["data"]["slug"], "team");
+}
+
 /// Measurement: JSON body for a large published page (public GET hot path).
 #[test]
 #[ignore = "measurement: run with --release --ignored --nocapture"]

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        INSERT INTO page_redirects (id, site_id, from_slug, to_slug, page_id, created_at)\n        VALUES (?, ?, ?, ?, ?, ?)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "006aa3424a8c04b2df59320756cec9b2af39e68349f6ed2ce42c1ff43d77222c"
+}

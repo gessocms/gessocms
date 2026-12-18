@@ -78,7 +78,7 @@ pub async fn get_in(conn: &mut SqliteConnection, id: &str) -> Result<Option<Page
         SELECT id AS "id!", site_id AS "site_id!", slug AS "slug!", title AS "title!",
                tree_json AS "tree_json!", seo_json AS "seo_json!", updated_at AS "updated_at!"
         FROM pages
-        WHERE id = ?
+        WHERE id = ? AND deleted_at IS NULL
         "#,
         id
     )
@@ -99,7 +99,7 @@ pub async fn get_in_site(
         SELECT id AS "id!", site_id AS "site_id!", slug AS "slug!", title AS "title!",
                tree_json AS "tree_json!", seo_json AS "seo_json!", updated_at AS "updated_at!"
         FROM pages
-        WHERE id = ? AND site_id = ?
+        WHERE id = ? AND site_id = ? AND deleted_at IS NULL
         "#,
         id,
         site_id
@@ -116,7 +116,7 @@ pub async fn list(pool: &SqlitePool, site_id: &str) -> Result<Vec<Page>, DbError
         SELECT id AS "id!", site_id AS "site_id!", slug AS "slug!", title AS "title!",
                tree_json AS "tree_json!", seo_json AS "seo_json!", updated_at AS "updated_at!"
         FROM pages
-        WHERE site_id = ?
+        WHERE site_id = ? AND deleted_at IS NULL
         ORDER BY slug ASC, id ASC
         "#,
         site_id
@@ -140,6 +140,7 @@ pub async fn list_summaries(
                updated_at AS "updated_at!"
         FROM pages
         WHERE site_id = ?
+          AND deleted_at IS NULL
           AND (? IS NULL OR slug > ?)
         ORDER BY slug ASC, id ASC
         LIMIT ?
@@ -177,7 +178,7 @@ pub async fn list_all_summaries(
                 SELECT id AS "id!", site_id AS "site_id!", slug AS "slug!", title AS "title!",
                        updated_at AS "updated_at!"
                 FROM pages
-                WHERE site_id = ? AND (slug, id) > (?, ?)
+                WHERE site_id = ? AND deleted_at IS NULL AND (slug, id) > (?, ?)
                 ORDER BY slug ASC, id ASC
                 LIMIT ?
                 "#,
@@ -196,7 +197,7 @@ pub async fn list_all_summaries(
                 SELECT id AS "id!", site_id AS "site_id!", slug AS "slug!", title AS "title!",
                        updated_at AS "updated_at!"
                 FROM pages
-                WHERE (slug, id) > (?, ?)
+                WHERE deleted_at IS NULL AND (slug, id) > (?, ?)
                 ORDER BY slug ASC, id ASC
                 LIMIT ?
                 "#,
@@ -226,7 +227,7 @@ pub async fn update_in(conn: &mut SqliteConnection, page: &Page) -> Result<Page,
         r#"
         UPDATE pages
         SET slug = ?, title = ?, tree_json = ?, seo_json = ?, updated_at = ?
-        WHERE id = ? AND site_id = ?
+        WHERE id = ? AND site_id = ? AND deleted_at IS NULL
         RETURNING id AS "id!", site_id AS "site_id!", slug AS "slug!", title AS "title!",
                   tree_json AS "tree_json!", seo_json AS "seo_json!", updated_at AS "updated_at!"
         "#,
@@ -243,6 +244,21 @@ pub async fn update_in(conn: &mut SqliteConnection, page: &Page) -> Result<Page,
     to_page(row.ok_or(DbError::NotFound)?)
 }
 
+/// Permanently remove a trashed page. Live pages 404 so trash is the only door.
+pub async fn purge(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
+    let res = sqlx::query!(
+        "DELETE FROM pages WHERE id = ? AND deleted_at IS NOT NULL",
+        id
+    )
+    .execute(pool)
+    .await?;
+    if res.rows_affected() == 0 {
+        Err(DbError::NotFound)
+    } else {
+        Ok(())
+    }
+}
+
 pub async fn delete(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
     let mut conn = pool.acquire().await?;
     delete_in(&mut conn, id).await
@@ -257,6 +273,126 @@ pub async fn delete_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbEr
     } else {
         Ok(())
     }
+}
+
+/// Move a live page to trash and clear its published snapshot.
+pub async fn trash(pool: &SqlitePool, id: &str) -> Result<Page, DbError> {
+    let mut tx = crate::begin_immediate(pool).await?;
+    let now = now_ms();
+    let row = sqlx::query_as!(
+        PageRow,
+        r#"
+        UPDATE pages
+        SET deleted_at = ?,
+            published_slug = NULL, published_title = NULL, published_tree_json = NULL,
+            published_seo_json = NULL, published_at = NULL
+        WHERE id = ? AND deleted_at IS NULL
+        RETURNING id AS "id!", site_id AS "site_id!", slug AS "slug!", title AS "title!",
+                  tree_json AS "tree_json!", seo_json AS "seo_json!", updated_at AS "updated_at!"
+        "#,
+        now,
+        id
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
+    let page = to_page(row.ok_or(DbError::NotFound)?)?;
+    crate::schedules::cancel_in(&mut tx, id).await?;
+    tx.commit().await?;
+    Ok(page)
+}
+
+pub async fn restore(pool: &SqlitePool, id: &str) -> Result<Page, DbError> {
+    let row = sqlx::query_as!(
+        PageRow,
+        r#"
+        UPDATE pages
+        SET deleted_at = NULL
+        WHERE id = ? AND deleted_at IS NOT NULL
+        RETURNING id AS "id!", site_id AS "site_id!", slug AS "slug!", title AS "title!",
+                  tree_json AS "tree_json!", seo_json AS "seo_json!", updated_at AS "updated_at!"
+        "#,
+        id
+    )
+    .fetch_optional(pool)
+    .await?;
+    to_page(row.ok_or(DbError::NotFound)?)
+}
+
+pub async fn list_trashed(pool: &SqlitePool, site_id: &str) -> Result<Vec<PageSummary>, DbError> {
+    let rows = sqlx::query_as!(
+        PageSummary,
+        r#"
+        SELECT id AS "id!", site_id AS "site_id!", slug AS "slug!", title AS "title!",
+               updated_at AS "updated_at!"
+        FROM pages
+        WHERE site_id = ? AND deleted_at IS NOT NULL
+        ORDER BY deleted_at DESC, id ASC
+        "#,
+        site_id
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows)
+}
+
+/// Pages whose draft or published tree/seo mention `needle` (a media id).
+/// Includes trashed pages so restoring one cannot point at a deleted file.
+pub async fn referencing(pool: &SqlitePool, needle: &str) -> Result<Vec<PageSummary>, DbError> {
+    let rows = sqlx::query_as!(
+        PageSummary,
+        r#"
+        SELECT id AS "id!", site_id AS "site_id!", slug AS "slug!", title AS "title!",
+               updated_at AS "updated_at!"
+        FROM pages
+        WHERE instr(tree_json, ?) > 0
+          OR instr(seo_json, ?) > 0
+          OR instr(ifnull(published_tree_json, ''), ?) > 0
+          OR instr(ifnull(published_seo_json, ''), ?) > 0
+        ORDER BY slug ASC, id ASC
+        "#,
+        needle,
+        needle,
+        needle,
+        needle
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows)
+}
+
+/// Pages whose draft or published tree binds `collection` (a collection slug).
+/// Includes trashed pages so restoring one cannot point at a deleted collection.
+pub async fn referencing_collection(
+    pool: &SqlitePool,
+    site_id: &str,
+    slug: &str,
+) -> Result<Vec<PageSummary>, DbError> {
+    let rows = sqlx::query_as!(
+        PageSummary,
+        r#"
+        SELECT id AS "id!", site_id AS "site_id!", slug AS "slug!", title AS "title!",
+               updated_at AS "updated_at!"
+        FROM pages
+        WHERE site_id = ?
+          AND (
+            EXISTS (
+              SELECT 1 FROM json_tree(tree_json)
+              WHERE key = 'collection' AND atom = ?
+            )
+            OR EXISTS (
+              SELECT 1 FROM json_tree(ifnull(published_tree_json, '{}'))
+              WHERE key = 'collection' AND atom = ?
+            )
+          )
+        ORDER BY slug ASC, id ASC
+        "#,
+        site_id,
+        slug,
+        slug
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows)
 }
 
 /// Shared by tests in other repository modules.
@@ -427,6 +563,98 @@ mod tests {
         let mut got: Vec<_> = first.into_iter().chain(rest).map(|p| p.id).collect();
         got.sort();
         assert_eq!(got, ids);
+    }
+
+    #[tokio::test]
+    async fn trash_hides_from_live_lists_and_restore_returns_it() {
+        let pool = test_pool().await;
+        let site = seed_site(&pool).await;
+        let page = create(&pool, sample_page(site.id.clone(), "about", sample_tree()))
+            .await
+            .unwrap();
+        trash(&pool, &page.id).await.unwrap();
+        assert!(get(&pool, &page.id).await.unwrap().is_none());
+        assert!(list(&pool, &site.id).await.unwrap().is_empty());
+        assert_eq!(list_trashed(&pool, &site.id).await.unwrap().len(), 1);
+        let needle = page.tree.children[0].text.clone().unwrap();
+        assert_eq!(referencing(&pool, &needle).await.unwrap().len(), 1);
+        restore(&pool, &page.id).await.unwrap();
+        assert!(get(&pool, &page.id).await.unwrap().is_some());
+        assert!(list_trashed(&pool, &site.id).await.unwrap().is_empty());
+        purge(&pool, &page.id).await.unwrap_err();
+        trash(&pool, &page.id).await.unwrap();
+        purge(&pool, &page.id).await.unwrap();
+        assert!(get(&pool, &page.id).await.unwrap().is_none());
+        assert!(list_trashed(&pool, &site.id).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn referencing_finds_a_media_id_in_the_tree() {
+        let pool = test_pool().await;
+        let site = seed_site(&pool).await;
+        let hash = "a".repeat(64);
+        let mut tree = sample_tree();
+        tree.children[0].text = Some(format!("/media/{hash}.png"));
+        let page = create(&pool, sample_page(site.id, "photo", tree))
+            .await
+            .unwrap();
+        let hits = referencing(&pool, &hash).await.unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].id, page.id);
+    }
+
+    #[tokio::test]
+    async fn referencing_includes_trashed_pages() {
+        let pool = test_pool().await;
+        let site = seed_site(&pool).await;
+        let hash = "b".repeat(64);
+        let mut tree = sample_tree();
+        tree.children[0].text = Some(format!("/media/{hash}.png"));
+        let page = create(&pool, sample_page(site.id, "photo", tree))
+            .await
+            .unwrap();
+        trash(&pool, &page.id).await.unwrap();
+        let hits = referencing(&pool, &hash).await.unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].id, page.id);
+        purge(&pool, &page.id).await.unwrap();
+        assert!(referencing(&pool, &hash).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn referencing_collection_includes_trashed_pages() {
+        let pool = test_pool().await;
+        let site = seed_site(&pool).await;
+        let mut tree = sample_tree();
+        tree.children[0].binding = Some(gesso_core::content::Binding {
+            collection: "posts".into(),
+            field: "title".into(),
+        });
+        let page = create(&pool, sample_page(site.id.clone(), "blog", tree))
+            .await
+            .unwrap();
+        assert_eq!(
+            referencing_collection(&pool, &site.id, "posts")
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
+        trash(&pool, &page.id).await.unwrap();
+        let hits = referencing_collection(&pool, &site.id, "posts")
+            .await
+            .unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].id, page.id);
+        assert!(referencing_collection(&pool, &site.id, "other")
+            .await
+            .unwrap()
+            .is_empty());
+        purge(&pool, &page.id).await.unwrap();
+        assert!(referencing_collection(&pool, &site.id, "posts")
+            .await
+            .unwrap()
+            .is_empty());
     }
 
     #[tokio::test]

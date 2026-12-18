@@ -332,7 +332,7 @@ fn prop_names(kind: &str) -> Option<&'static [&'static str]> {
 fn value_ok(prop: &str, value: &Value) -> bool {
     match prop {
         "text" | "label" | "alt" | "href" | "src" => value.is_string(),
-        "level" => matches!(value.as_u64(), Some(1..=3)),
+        "level" => matches!(value.as_u64(), Some(1..=6)),
         "padding" | "gap" => {
             value.is_string() || value.as_u64().is_some() || value.as_i64().is_some()
         }

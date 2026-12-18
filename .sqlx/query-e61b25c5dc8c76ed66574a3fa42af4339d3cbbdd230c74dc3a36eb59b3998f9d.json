@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n        SELECT id AS \"id!\", site_id AS \"site_id!\", slug AS \"slug!\", title AS \"title!\",\n               tree_json AS \"tree_json!\", seo_json AS \"seo_json!\", updated_at AS \"updated_at!\"\n        FROM pages\n        WHERE id = ?\n        ",
+  "query": "\n        SELECT id AS \"id!\", site_id AS \"site_id!\", from_slug AS \"from_slug!\",\n               to_slug AS \"to_slug!\", page_id AS \"page_id!\", created_at AS \"created_at!\"\n        FROM page_redirects\n        WHERE site_id = ?\n        ORDER BY from_slug ASC\n        ",
   "describe": {
     "columns": [
       {
@@ -9,7 +9,7 @@
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "pages",
+            "table": "page_redirects",
             "name": "id"
           }
         }
@@ -20,63 +20,52 @@
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "pages",
+            "table": "page_redirects",
             "name": "site_id"
           }
         }
       },
       {
-        "name": "slug!",
+        "name": "from_slug!",
         "ordinal": 2,
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "pages",
-            "name": "slug"
+            "table": "page_redirects",
+            "name": "from_slug"
           }
         }
       },
       {
-        "name": "title!",
+        "name": "to_slug!",
         "ordinal": 3,
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "pages",
-            "name": "title"
+            "table": "page_redirects",
+            "name": "to_slug"
           }
         }
       },
       {
-        "name": "tree_json!",
+        "name": "page_id!",
         "ordinal": 4,
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "pages",
-            "name": "tree_json"
+            "table": "page_redirects",
+            "name": "page_id"
           }
         }
       },
       {
-        "name": "seo_json!",
+        "name": "created_at!",
         "ordinal": 5,
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "pages",
-            "name": "seo_json"
-          }
-        }
-      },
-      {
-        "name": "updated_at!",
-        "ordinal": 6,
         "type_info": "Integer",
         "origin": {
           "Table": {
-            "table": "pages",
-            "name": "updated_at"
+            "table": "page_redirects",
+            "name": "created_at"
           }
         }
       }
@@ -90,9 +79,8 @@
       false,
       false,
       false,
-      false,
       false
     ]
   },
-  "hash": "1dccb580ca5316139452760c0b98729c3fd553fa4eb07c6c6204d5f087700ccb"
+  "hash": "e61b25c5dc8c76ed66574a3fa42af4339d3cbbdd230c74dc3a36eb59b3998f9d"
 }

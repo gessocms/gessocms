@@ -14,7 +14,8 @@
 # assets/account.js, loaded by the Account button on first click;
 # assets/versions.js, loaded by the Versions button on first click;
 # assets/ai.js, loaded by the AI tab; assets/content.js, loaded by the Content
-# tab; assets/design.js, loaded by the Design tab; assets/edit.js, loaded by
+# tab; assets/design.js, loaded by the Design tab; assets/contentFields.js,
+# loaded by Design and Quick Edit for inspector content controls; assets/edit.js, loaded by
 # the layers add/remove tools; assets/move.js, loaded with the layers tree for
 # drag-and-drop; assets/frame.js, loaded by the canvas iframe) each
 # have their own budget, counting the entry plus any chunk it imports statically
@@ -71,6 +72,7 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-8192}"
   ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/design.js"]="${DESIGN_BUDGET_BYTES:-6144}"
+  ["${DIST}/assets/contentFields.js"]="${CONTENT_FIELDS_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/inspector.js"]="${INSPECTOR_BUDGET_BYTES:-3072}"
   ["${DIST}/assets/quick.js"]="${QUICK_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/edit.js"]="${EDIT_BUDGET_BYTES:-4096}"
