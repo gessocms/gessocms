@@ -279,6 +279,15 @@ async fn keep_change(
         Some(&ip),
     )
     .await?;
+    crate::webhooks::emit(
+        &state,
+        crate::webhooks::Event::ContentUpdated {
+            kind: "page".into(),
+            id: page_id,
+            collection_id: None,
+            site_id: Some(site_id),
+        },
+    );
     Ok(Json(change_out(change)))
 }
 

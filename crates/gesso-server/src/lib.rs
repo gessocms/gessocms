@@ -8,6 +8,7 @@
 pub mod ai;
 pub mod api_rest;
 pub mod auth;
+pub mod backup;
 pub mod config;
 pub mod content;
 pub mod editor_assets;
@@ -19,6 +20,7 @@ pub mod publish;
 pub mod render;
 pub mod templates;
 pub mod versions;
+pub mod webhooks;
 
 pub use config::Config;
 pub use http::{app, AppState};
@@ -27,6 +29,8 @@ pub use http::{app, AppState};
 pub async fn run(mut config: Config) -> Result<(), Box<dyn std::error::Error>> {
     match config.command.take() {
         Some(config::Command::Publish(args)) => publish::run_cli(&config, args).await,
+        Some(config::Command::Backup(args)) => backup::run_cli(&config, args).await,
+        Some(config::Command::Restore(args)) => backup::run_restore(&config, args),
         None => serve(config).await,
     }
 }

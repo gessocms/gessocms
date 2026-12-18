@@ -43,6 +43,7 @@ hyper-util = { version = "0.1", default-features = false, features = [
   "http1",
 ] }
 flate2 = "1"
+tar = { version = "0.4", default-features = false }
 brotli = "9"
 rust-embed = { version = "8", features = ["interpolate-folder-path"] }
 getrandom = "0.4"

@@ -699,6 +699,15 @@ async fn create_item(
         Ok(item) => item,
         Err(err) => return Err(slug_taken(err, "An item with this slug already exists.")),
     };
+    crate::webhooks::emit(
+        &state,
+        crate::webhooks::Event::ContentUpdated {
+            kind: "item".into(),
+            id: item.id.clone(),
+            collection_id: Some(item.collection_id.clone()),
+            site_id: None,
+        },
+    );
     Ok((StatusCode::CREATED, Json(item)))
 }
 
@@ -739,7 +748,18 @@ async fn patch_item(
         apply_item_patch(&mut item, &patch)?;
     }
     match items::update(&state.pool, item).await {
-        Ok(item) => Ok(Json(item)),
+        Ok(item) => {
+            crate::webhooks::emit(
+                &state,
+                crate::webhooks::Event::ContentUpdated {
+                    kind: "item".into(),
+                    id: item.id.clone(),
+                    collection_id: Some(item.collection_id.clone()),
+                    site_id: None,
+                },
+            );
+            Ok(Json(item))
+        }
         Err(err) => Err(slug_taken(err, "An item with this slug already exists.")),
     }
 }
@@ -747,6 +767,15 @@ async fn patch_item(
 async fn delete_item(State(state): State<AppState>, Path(id): Path<String>) -> Res<StatusCode> {
     check_id(&id)?;
     items::delete(&state.pool, &id).await?;
+    crate::webhooks::emit(
+        &state,
+        crate::webhooks::Event::ContentUpdated {
+            kind: "item".into(),
+            id,
+            collection_id: None,
+            site_id: None,
+        },
+    );
     Ok(StatusCode::NO_CONTENT)
 }
 

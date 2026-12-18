@@ -47,6 +47,8 @@ pub struct AppState {
     /// Loopback provider origin. Set only from process config.
     pub ai_test: Option<crate::ai::TestBase>,
     pub ai_limit: Arc<crate::ai::AiLimiter>,
+    /// Allow webhook deliveries to loopback. Set only from process config.
+    pub webhook_test_allow_loopback: bool,
 }
 
 impl AppState {
@@ -70,6 +72,7 @@ impl AppState {
                 .transpose()
                 .unwrap_or_else(|err| panic!("invalid AI test base URL: {err}")),
             ai_limit: Arc::new(crate::ai::AiLimiter::new()),
+            webhook_test_allow_loopback: config.webhook_test_allow_loopback,
         }
     }
 }
@@ -144,6 +147,7 @@ pub fn editor_api_router(state: &AppState) -> Router<AppState> {
         .merge(crate::import::router(state))
         .merge(crate::versions::router())
         .merge(crate::ai::router())
+        .merge(crate::webhooks::router())
 }
 
 async fn healthz() -> &'static str {
