@@ -149,6 +149,13 @@ pub(crate) async fn publish_page_in(
     if collision {
         return Err(DbError::Conflict);
     }
+    let prior = sqlx::query!(
+        r#"SELECT published_slug FROM pages WHERE id = ? AND deleted_at IS NULL"#,
+        page_id
+    )
+    .fetch_optional(&mut *conn)
+    .await?
+    .ok_or(DbError::NotFound)?;
     let now = now_ms();
     let row = sqlx::query_as!(
         PublishedRow,
@@ -167,7 +174,14 @@ pub(crate) async fn publish_page_in(
     )
     .fetch_optional(&mut *conn)
     .await?;
-    to_published(row.ok_or(DbError::NotFound)?)
+    let page = to_published(row.ok_or(DbError::NotFound)?)?;
+    if let Some(from) = prior.published_slug {
+        if from != page.slug {
+            crate::redirects::upsert_in(conn, &page.site_id, &from, &page.slug, page_id).await?;
+        }
+    }
+    crate::redirects::claim_slug_in(conn, &page.site_id, &page.slug).await?;
+    Ok(page)
 }
 
 /// Remove the published snapshot. The draft is untouched.

@@ -397,7 +397,6 @@ async fn publish_page(
     if !is_publishable_slug(&draft.slug) {
         return Err(ApiError::unprocessable("this slug cannot be published"));
     }
-    let old_slug = published::page_published_slug(&state.pool, &id).await?;
     let page = published::publish_page(&state.pool, &id)
         .await
         .map_err(|e| match e {
@@ -409,13 +408,6 @@ async fn publish_page(
             }
             e => e.into(),
         })?;
-    if let Some(from) = old_slug {
-        if from != page.slug {
-            gesso_db::redirects::upsert(&state.pool, &draft.site_id, &from, &page.slug, &id)
-                .await?;
-        }
-    }
-    gesso_db::redirects::claim_slug(&state.pool, &draft.site_id, &page.slug).await?;
     audit(&state, "page.publish", &user, &id).await;
     crate::webhooks::emit(
         &state,

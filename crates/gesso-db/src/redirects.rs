@@ -2,7 +2,7 @@
 
 use crate::{map_db_err, now_ms, DbError};
 use gesso_core::content::{new_id, validate_id, validate_slug};
-use sqlx::SqlitePool;
+use sqlx::{SqliteConnection, SqlitePool};
 
 const MAX_HOPS: usize = 8;
 
@@ -51,6 +51,20 @@ pub async fn upsert(
     to_slug: &str,
     page_id: &str,
 ) -> Result<Option<Redirect>, DbError> {
+    let mut tx = crate::begin_immediate(pool).await?;
+    let hop = upsert_in(&mut tx, site_id, from_slug, to_slug, page_id).await?;
+    tx.commit().await?;
+    Ok(hop)
+}
+
+/// Same as [`upsert`], on an open write transaction (publish, scheduled publish).
+pub(crate) async fn upsert_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    from_slug: &str,
+    to_slug: &str,
+    page_id: &str,
+) -> Result<Option<Redirect>, DbError> {
     validate_id(site_id)?;
     validate_id(page_id)?;
     check_slugs(from_slug, to_slug)?;
@@ -60,19 +74,18 @@ pub async fn upsert(
             site_id,
             from_slug
         )
-        .execute(pool)
+        .execute(&mut *conn)
         .await
         .map_err(map_db_err)?;
         return Ok(None);
     }
-    let mut tx = crate::begin_immediate(pool).await?;
     sqlx::query!(
         "UPDATE page_redirects SET to_slug = ? WHERE site_id = ? AND to_slug = ?",
         to_slug,
         site_id,
         from_slug
     )
-    .execute(&mut *tx)
+    .execute(&mut *conn)
     .await
     .map_err(map_db_err)?;
     sqlx::query!(
@@ -80,7 +93,7 @@ pub async fn upsert(
         site_id,
         from_slug
     )
-    .execute(&mut *tx)
+    .execute(&mut *conn)
     .await
     .map_err(map_db_err)?;
     // A hop that now points at itself after retargeting is a no-op.
@@ -88,7 +101,7 @@ pub async fn upsert(
         "DELETE FROM page_redirects WHERE site_id = ? AND from_slug = to_slug",
         site_id
     )
-    .execute(&mut *tx)
+    .execute(&mut *conn)
     .await
     .map_err(map_db_err)?;
     let id = new_id();
@@ -105,10 +118,9 @@ pub async fn upsert(
         page_id,
         now
     )
-    .execute(&mut *tx)
+    .execute(&mut *conn)
     .await
     .map_err(map_db_err)?;
-    tx.commit().await?;
     Ok(Some(Redirect {
         id,
         site_id: site_id.to_owned(),
@@ -131,12 +143,21 @@ pub async fn delete_for_page(pool: &SqlitePool, page_id: &str) -> Result<(), DbE
 
 /// The page now lives at `slug`, so a redirect from that slug is stale.
 pub async fn claim_slug(pool: &SqlitePool, site_id: &str, slug: &str) -> Result<(), DbError> {
+    let mut conn = pool.acquire().await?;
+    claim_slug_in(&mut conn, site_id, slug).await
+}
+
+pub(crate) async fn claim_slug_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    slug: &str,
+) -> Result<(), DbError> {
     sqlx::query!(
         "DELETE FROM page_redirects WHERE site_id = ? AND from_slug = ?",
         site_id,
         slug
     )
-    .execute(pool)
+    .execute(&mut *conn)
     .await
     .map_err(map_db_err)?;
     Ok(())

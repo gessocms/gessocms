@@ -4,6 +4,7 @@ use crate::http::wire::{parse_fail, Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState};
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use gesso_core::changes::{apply_mut, Op, MAX_OPS, MAX_STRING_LEN};
@@ -13,7 +14,7 @@ use gesso_core::content::{
 };
 use gesso_db::{collections, items, pages, sites};
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet};
 use std::str::FromStr;
 
@@ -712,13 +713,33 @@ async fn patch_collection(
     Ok(Json(collection_out(saved, &fields)))
 }
 
-async fn delete_collection(
-    State(state): State<AppState>,
-    Path(id): Path<String>,
-) -> Res<StatusCode> {
-    require_collection(&state.pool, &id).await?;
+async fn delete_collection(State(state): State<AppState>, Path(id): Path<String>) -> Res<Response> {
+    let collection = require_collection(&state.pool, &id).await?;
+    let used_on =
+        pages::referencing_collection(&state.pool, &collection.site_id, &collection.slug).await?;
+    if !used_on.is_empty() {
+        let pages: Vec<Value> = used_on
+            .iter()
+            .map(|p| {
+                json!({
+                    "id": p.id,
+                    "title": p.title,
+                    "slug": p.slug,
+                })
+            })
+            .collect();
+        return Ok((
+            StatusCode::CONFLICT,
+            Json(json!({
+                "error": "in_use",
+                "message": "this collection is still used on a page",
+                "pages": pages,
+            })),
+        )
+            .into_response());
+    }
     collections::delete(&state.pool, &id).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(StatusCode::NO_CONTENT.into_response())
 }
 
 async fn create_field(
@@ -2067,6 +2088,60 @@ mod tests {
             )
             .await;
         assert_eq!(denied.status, StatusCode::FORBIDDEN);
+    }
+
+    #[tokio::test]
+    async fn delete_collection_refuses_while_pages_bind_slug() {
+        let env = env().await;
+        let ed = env.authed(Role::Editor).await;
+        let page = pages::create(
+            &env.pool,
+            Page {
+                id: new_id(),
+                site_id: env.site_id.clone(),
+                slug: "blog".into(),
+                title: "Blog".into(),
+                tree: Node {
+                    id: new_id(),
+                    kind: "collection-list".into(),
+                    style: Map::new(),
+                    text: None,
+                    binding: Some(gesso_core::content::Binding {
+                        collection: "posts".into(),
+                        field: "title".into(),
+                    }),
+                    children: vec![],
+                },
+                seo: Map::new(),
+                updated_at: 0,
+            },
+        )
+        .await
+        .unwrap();
+        let blocked = ed
+            .delete(&format!("/api/editor/collections/{}", env.collection_id))
+            .await;
+        assert_eq!(blocked.status, StatusCode::CONFLICT, "{:?}", blocked.body);
+        assert_eq!(blocked.body["error"], "in_use");
+        assert_eq!(blocked.body["pages"][0]["id"], page.id);
+        assert_eq!(blocked.body["pages"][0]["slug"], "blog");
+
+        let trashed = ed.delete(&format!("/api/editor/pages/{}", page.id)).await;
+        assert_eq!(trashed.status, StatusCode::NO_CONTENT);
+        let still = ed
+            .delete(&format!("/api/editor/collections/{}", env.collection_id))
+            .await;
+        assert_eq!(still.status, StatusCode::CONFLICT);
+        assert_eq!(still.body["pages"][0]["id"], page.id);
+
+        let purge = ed
+            .delete(&format!("/api/editor/pages/{}/permanent", page.id))
+            .await;
+        assert_eq!(purge.status, StatusCode::NO_CONTENT);
+        let gone = ed
+            .delete(&format!("/api/editor/collections/{}", env.collection_id))
+            .await;
+        assert_eq!(gone.status, StatusCode::NO_CONTENT);
     }
 
     #[tokio::test]
