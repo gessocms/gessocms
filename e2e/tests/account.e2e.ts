@@ -3,7 +3,7 @@ import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { AUTHENTICATOR } from '../support/owner.ts';
 import { engine } from '../support/engine.ts';
-import { ensureWorkspace } from '../support/workspace.ts';
+import { createPage, ensureWorkspace, uniqueSlug } from '../support/workspace.ts';
 
 test('edit the owner profile and list the current session', async ({ app, screen, browser }) => {
   await ensureWorkspace(app, screen, 'Account Tester');
@@ -20,6 +20,8 @@ test('edit the owner profile and list the current session', async ({ app, screen
 
 test('a viewer cannot publish, invite, or create forms', async ({ app, screen }) => {
   await ensureWorkspace(app, screen, 'Owner For Viewer');
+  await createPage(screen, 'Viewer boundary', uniqueSlug('viewer-page'));
+  await screen.getByRole('button', 'Dashboard').tap();
   const live = surfaceOf(engine);
   if (!live) throw new Error('no live browser surface');
   const owner = live.page();
@@ -44,15 +46,14 @@ test('a viewer cannot publish, invite, or create forms', async ({ app, screen })
     await viewer.getByRole('button', { name: 'Forms', exact: true }).click();
     expect(await viewer.getByRole('button', { name: 'New form', exact: true }).count()).toBe(0);
     await viewer.getByRole('button', { name: 'Pages', exact: true }).click();
-    const card = viewer.locator('.page-card a').first();
-    if (await card.isVisible().catch(() => false)) {
-      await card.click();
-      await viewer.locator('.shell').waitFor();
-      const publish = viewer.getByRole('button', { name: /^Publish/, exact: false });
-      if (await publish.isVisible().catch(() => false)) {
-        expect(await publish.isDisabled()).toBe(true);
-      }
-    }
+    await viewer.getByLabel('Search pages').fill('Viewer boundary');
+    const card = viewer.locator('.page-card:has-text("Viewer boundary") a').first();
+    await card.waitFor();
+    await card.click();
+    await viewer.locator('.shell').waitFor();
+    const publish = viewer.getByRole('button', { name: /^Publish/ });
+    await publish.waitFor({ state: 'visible' });
+    expect(await publish.isDisabled()).toBe(true);
   } finally {
     await context.close();
   }
