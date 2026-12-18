@@ -1,10 +1,18 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixturePage } from '../api/fixtures';
 import { applyPatch, findNode, subtreeIds } from './patch';
 import { createStore, store } from './store';
 import { canEdit } from './role';
 import './index';
 import type { Node } from './types';
+
+beforeEach(() => {
+  try {
+    sessionStorage.clear();
+  } catch {
+    /* node */
+  }
+});
 
 const fresh = () => structuredClone(fixturePage);
 const ids = (n: { children: { id: string }[] }) => n.children.map((c) => c.id);

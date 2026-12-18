@@ -3,7 +3,9 @@ div.shell {
   grid-template: 58px minmax(0,1fr) / clamp(212px,18vw,264px) minmax(0,1fr) clamp(292px,23vw,340px);
   grid-template-areas: 'top top top' 'layers canvas panel'; height: 100dvh;
 }
-.shell .topbar { min-width: 0; gap: 8px; padding: 0 16px; white-space: nowrap; }
+.shell .topbar { min-width: 0; gap: 8px; padding: 0 16px; white-space: nowrap; overflow: hidden; }
+.shell .history .icon-btn { color: var(--ink); }
+.shell .history .icon-btn:disabled { color: var(--muted); opacity: 0.55; }
 .shell .topbar > .wordmark { font-size: 20px; margin-right: 6px; line-height: 1; }
 .shell .page-name { min-width: 0; font-weight: var(--medium); color: #353645; overflow: hidden; text-overflow: ellipsis; max-width: 15vw; }
 .shell .history { border-left: 1px solid var(--line); padding-left: 8px; }
@@ -20,12 +22,12 @@ div.shell {
 .shell .topbar > .publish:not(:disabled):hover { background: #363733; }
 .shell .topbar > .publish-err { position: fixed; top: 68px; right: 14px; z-index: 9; background: #fff1f2; padding: 10px; border-radius: var(--radius-control); white-space: normal; }
 .shell .canvas { min-height: 0; position: relative; overflow: hidden; }
-.shell .slot.slot-canvas { background: #e6e6df; padding: 28px; }
+.shell .slot.slot-canvas { background: #e6e6df; padding: 32px; }
 .shell .canvas-frame { box-shadow: 0 1px 4px #30245112, 0 0 0 1px #d0d0c9; border-radius: 2px; }
-.shell .layers-tools { padding: 12px; min-height: 58px; }
+.shell .layers-tools { padding: 12px 14px; min-height: 58px; }
 .shell .layers-add select { padding: 6px 8px; background: var(--paper); border-radius: var(--radius-control); border: 1px solid #dddfea; color: #37364b; }
 .shell .layers-tree::before { content: 'Layers'; display: block; padding: 12px 8px; font-weight: var(--heading); color: #39394a; }
-.shell .layer { min-height: 33px; padding-right: 6px; cursor: pointer; }
+.shell .layer { min-height: 36px; padding-right: 8px; cursor: pointer; }
 .shell .layer:hover { background: var(--paper); }
 .shell .layer[aria-selected=true] { color: var(--ink); background: var(--wash); }
 .shell .layer-kind { text-transform: capitalize; font-size: var(--text-caption); }
@@ -46,17 +48,27 @@ div.shell {
 }
 @media (max-width: 1120px) {
   div.shell { grid-template: auto minmax(0,1fr) 54px / minmax(0,1fr); grid-template-areas: 'top' 'canvas' 'switch'; }
-  .shell .topbar { flex-wrap: wrap; min-height: 54px; padding-block: 8px; }
+  .shell .topbar { flex-wrap: wrap; min-height: 54px; padding-block: 8px; white-space: normal; overflow: visible; row-gap: 6px; }
   .shell .page-name { max-width: 24vw; flex: 1; margin-right: auto; }
   .shell .topbar > .icon-btn, .shell .topbar > .text-btn, .shell .topbar > .devices { display: none; }
   .shell .topbar > .devices { flex-basis: 100%; justify-content: center; }
-  .shell .editor-switch { position: fixed; inset: auto 0 0; height: 54px; background: white; display: flex; align-items: stretch; padding: 6px; border-top: 1px solid #e2e3ed; z-index: 3; }
+  .shell .editor-switch { position: fixed; inset: auto 0 0; height: 54px; background: white; display: flex; align-items: stretch; padding: 6px; border-top: 1px solid #e2e3ed; z-index: 5; }
   .editor-switch button { flex: 1; font-size: var(--text-body); border: none; background: white; border-radius: var(--radius-control); color: #545468; font-weight: var(--medium); }
   .editor-switch button[aria-pressed=true] { background: var(--wash); color: var(--ink); }
-  .shell .layers, .shell .panel { display: none; grid-area: canvas; }
-  .shell:has([data-panel=Layers][aria-pressed=true]) .layers, .shell:has([data-panel=Inspector][aria-pressed=true]) .panel { display: block; }
-  .shell:has(.editor-switch [aria-pressed=true]:not([data-panel=Canvas])) .canvas { visibility: hidden; }
-  .shell .slot.slot-canvas { padding: 12px; }
+  .shell .topbar { position: relative; z-index: 6; }
+  .shell .layers, .shell .panel {
+    display: none; grid-area: canvas; position: absolute; top: 0; bottom: 0; width: min(340px, 88vw); z-index: 4;
+    overflow: auto; box-shadow: 0 0 0 1px var(--line), 0 16px 48px #19163424;
+  }
+  .shell .layers { left: 0; }
+  .shell .panel { right: 0; }
+  .shell .comments-trigger { display: none; }
+  .shell:has([data-panel=Layers][aria-pressed=true]) .layers,
+  .shell:has([data-panel=Inspector][aria-pressed=true]) .panel { display: block; }
+  .shell:has(.editor-switch [aria-pressed=true]:not([data-panel=Canvas])) .canvas::after {
+    content: ''; position: absolute; inset: 0; background: #19142e3d; z-index: 2; pointer-events: none;
+  }
+  .shell .slot.slot-canvas { padding: 12px; padding-bottom: 20px; }
   .shell .layer { min-height: 42px; }
   .shell .tab { min-height: 38px; }
 }

@@ -5,7 +5,6 @@ import type { Node } from '../state';
 import type { PickedImage } from '../media/api';
 import { insertOp, makeBlock, type BlockKind } from './blocks';
 import { extraText } from './label';
-import { siblingMoveOp } from './move';
 
 const choices = [
   ['heading', 'Heading', 'H', 'Introduce a new topic'],
@@ -27,6 +26,7 @@ export function QuickEdit({ root, selection, writer }: Props) {
   const { store } = host();
   const [picker, setPicker] = useState<{ View: Picker; replace?: string }>();
   const [error, setError] = useState('');
+  const [move, setMove] = useState<typeof import('./move') | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const active = useRef<HTMLDivElement>(null);
   const items = fields(root);
@@ -35,6 +35,14 @@ export function QuickEdit({ root, selection, writer }: Props) {
   useEffect(() => {
     active.current?.scrollIntoView({ block: 'nearest' });
   }, [selection]);
+
+  useEffect(() => {
+    const url = './move.js';
+    void (import.meta.env.DEV ? import('./move') : import(/* @vite-ignore */ url)).then(
+      (m) => setMove(() => m),
+      () => {},
+    );
+  }, []);
 
   const choose = async (replace?: string) => {
     setError('');
@@ -82,7 +90,7 @@ export function QuickEdit({ root, selection, writer }: Props) {
           <ContentFields node={node} />
           <div class="quick-order">
             {(['up', 'down'] as const).map(dir => {
-              const op = siblingMoveOp(root, node.id, dir);
+              const op = move?.siblingMoveOp(root, node.id, dir) ?? null;
               return <button key={dir} disabled={!op} onClick={() => op && store.apply([op])}>Move {dir}</button>;
             })}
             <button onClick={() => {

@@ -130,7 +130,7 @@ export function pushHistory(
 }
 
 /** Drop oldest first. Never drop the newest entry, even if it alone exceeds the byte budget. */
-function trimHistory(next: ChangePair[]): ChangePair[] {
+export function trimHistory(next: ChangePair[]): ChangePair[] {
   while (
     next.length > 1 &&
     (next.length > MAX_HISTORY || next.reduce((n, p) => n + pairWeight(p), 0) > MAX_HISTORY_BYTES)
@@ -138,4 +138,49 @@ function trimHistory(next: ChangePair[]): ChangePair[] {
     next.shift();
   }
   return next;
+}
+
+export const HISTORY_PREFIX = 'gesso:h:';
+
+export type HistoryStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+/** Fingerprint so restored undo stacks only apply to the same tree. */
+export function treeStamp(n: Node): string {
+  return JSON.stringify(n);
+}
+
+export function readHistory(
+  store: HistoryStore | null | undefined,
+  pageId: string,
+  stamp: string,
+): { undo: ChangePair[]; redo: ChangePair[] } | null {
+  if (!store || !pageId) return null;
+  try {
+    const rec = JSON.parse(store.getItem(HISTORY_PREFIX + pageId) ?? '') as {
+      s?: unknown;
+      u?: ChangePair[];
+      r?: ChangePair[];
+    };
+    if (rec.s !== stamp || !Array.isArray(rec.u) || !Array.isArray(rec.r)) return null;
+    return { undo: trimHistory(rec.u), redo: trimHistory(rec.r) };
+  } catch {
+    return null;
+  }
+}
+
+export function writeHistory(
+  store: HistoryStore | null | undefined,
+  pageId: string,
+  stamp: string,
+  undo: ChangePair[],
+  redo: ChangePair[],
+): void {
+  if (!store || !pageId) return;
+  try {
+    const key = HISTORY_PREFIX + pageId;
+    if (!undo.length && !redo.length) store.removeItem(key);
+    else store.setItem(key, JSON.stringify({ s: stamp, u: undo, r: redo }));
+  } catch {
+    /* quota / private mode */
+  }
 }

@@ -1,9 +1,25 @@
 import { persistPatch, resetPersist } from '../api/persist';
 import { canvasWidth, type DeviceId } from './device';
 import { applyPatch, findNode } from './patch';
-import { invertPatch, pushHistory, type ChangePair } from './history';
+import {
+  invertPatch,
+  pushHistory,
+  readHistory,
+  treeStamp,
+  writeHistory,
+  type ChangePair,
+  type HistoryStore,
+} from './history';
 import { canEdit } from './role';
 import type { Node, NodeId, Page, Patch } from './types';
+
+function sessionStore(): HistoryStore | null {
+  try {
+    return globalThis.sessionStorage ?? null;
+  } catch {
+    return null;
+  }
+}
 
 function persist(page: Page, patch: Patch): void {
   if (!page.siteId) return;
@@ -34,7 +50,7 @@ export interface DocStore {
   setPublished(id: string, at: number | null): void;
 }
 
-export function createStore(guarded = false): DocStore {
+export function createStore(guarded = false, historyStore: HistoryStore | null = sessionStore()): DocStore {
   let state: DocState = { page: null, selection: null, device: 'desktop' };
   let undo: ChangePair[] = [];
   let redo: ChangePair[] = [];
@@ -43,11 +59,16 @@ export function createStore(guarded = false): DocStore {
     state = next;
     listeners.forEach((l) => l());
   };
+  const remember = (page: Page | null, nextUndo = undo, nextRedo = redo) => {
+    if (!page) return;
+    writeHistory(historyStore, page.id, treeStamp(page.root), nextUndo, nextRedo);
+  };
   const applyTree = (root: Node, selection: NodeId | null) => {
     const nextSel = selection && findNode(root, selection) ? selection : null;
     const page = { ...state.page!, root };
     if (page.publishedAt != null) page.hasUnpublishedEdits = true;
     set({ ...state, page, selection: nextSel });
+    remember(page);
   };
   const commit = (patch: Patch, persistIt: boolean) => {
     if (guarded && !canEdit()) return;
@@ -77,9 +98,11 @@ export function createStore(guarded = false): DocStore {
       return () => listeners.delete(fn);
     },
     load: (page) => {
-      undo = [];
-      redo = [];
+      if (state.page && state.page.id !== page.id) remember(state.page);
       resetPersist();
+      const saved = readHistory(historyStore, page.id, treeStamp(page.root));
+      undo = saved?.undo ?? [];
+      redo = saved?.redo ?? [];
       set({ ...state, page, selection: null });
     },
     select(id) {
@@ -110,6 +133,8 @@ export function createStore(guarded = false): DocStore {
         persist(page, pair.inverse);
       } catch {
         undo = [];
+        redo = [];
+        remember(state.page, undo, redo);
         listeners.forEach((l) => l());
       }
     },
@@ -124,7 +149,9 @@ export function createStore(guarded = false): DocStore {
         applyTree(root, pair.selection);
         persist(page, pair.patch);
       } catch {
+        undo = [];
         redo = [];
+        remember(state.page, undo, redo);
         listeners.forEach((l) => l());
       }
     },

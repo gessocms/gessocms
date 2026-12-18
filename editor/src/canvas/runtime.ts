@@ -1,7 +1,7 @@
 /**
  * Page renderer that runs inside the sandboxed iframe.
  * Must stay self-contained: the parent injects this via Function.prototype.toString, so it cannot close over imports.
- * `safeUrl` is passed in from sanitize.ts so the tested function is the one that ships.
+ * `safeUrl` is passed in from url.ts so the tested function is the one that ships.
  */
 export function bootCanvas(
   safeUrl: (value: unknown, img?: boolean) => string,
@@ -24,7 +24,8 @@ export function bootCanvas(
   let direct = false;
   let preview = false;
   let editable = false;
-  let editing: { el: HTMLElement; id: string; start: string } | null = null;
+  let editing: { el: HTMLElement; id: string; start: string; rich: boolean } | null = null;
+  let linkR: Range | 1 | null = null;
 
   type CanvasNode = {
     id: string;
@@ -36,6 +37,12 @@ export function bootCanvas(
 
   const str = (v: unknown): string => (typeof v === 'string' ? v : '');
   const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  const safeHref = (v: unknown): string => {
+    const u = safeUrl(v);
+    if (u) return u;
+    const s = typeof v === 'string' ? v.trim() : '';
+    return s.length < 2049 && /^#|^mailto:[^:\s]+$/i.test(s) && !/[\s<>"'\\]/.test(s) ? s : '';
+  };
 
   function readNode(raw: unknown): CanvasNode | null {
     if (!raw || typeof raw !== 'object') return null;
@@ -106,7 +113,8 @@ export function bootCanvas(
     switch (node.kind) {
       case 'heading':
       case 'text':
-        el.textContent = str(props.text);
+        if (props.rich === true) fillInline(el, str(props.text));
+        else el.textContent = str(props.text);
         break;
       case 'button':
         el.textContent = str(props.label) || str(props.text) || 'Button';
@@ -188,10 +196,13 @@ export function bootCanvas(
     return null;
   }
 
+  function hit(target: EventTarget | null): HTMLElement | null {
+    const el = target instanceof Element ? target.closest('[data-node-id]') : null;
+    return el instanceof HTMLElement ? el : null;
+  }
+
   function nodeAt(target: EventTarget | null): string | null {
-    const el = target instanceof Element ? target : null;
-    const hit = el && el.closest('[data-node-id]');
-    return hit ? hit.getAttribute('data-node-id') : null;
+    return hit(target)?.getAttribute('data-node-id') ?? null;
   }
 
   function place(box: HTMLElement, el: Element | null): void {
@@ -215,6 +226,42 @@ export function bootCanvas(
     place(hover, hoverEl);
   }
 
+  function fillInline(el: HTMLElement, html: string): void {
+    const t = document.createElement('template');
+    t.innerHTML = String(html).slice(0, 32768);
+    for (const node of [...t.content.querySelectorAll('*')]) {
+      const n = node.tagName.toLowerCase();
+      if (/^(script|style|svg|iframe|object|embed)$/.test(n)) node.remove();
+      else if (!/^(a|b|br|em|i|strong)$/.test(n)) node.replaceWith(...node.childNodes);
+      else {
+        const href = n === 'a' ? safeHref(node.getAttribute('href')) : '';
+        while (node.attributes.length) node.removeAttribute(node.attributes[0].name);
+        if (href) node.setAttribute('href', href);
+      }
+    }
+    el.replaceChildren(t.content);
+  }
+
+  function applyLink(v?: unknown): void {
+    if (!editing?.rich) return;
+    if (v === undefined) {
+      const s = getSelection();
+      const n = s?.anchorNode;
+      linkR = (s && s.rangeCount && s.getRangeAt(0).cloneRange()) || 1;
+      parent.postMessage({ type: 'gesso:link', href: (n instanceof Element ? n : n?.parentElement)?.closest('a')?.getAttribute('href') || '' }, '*');
+      return;
+    }
+    const r = linkR;
+    linkR = null;
+    editing.el.focus();
+    const s = getSelection();
+    if (r && r !== 1 && s) s.removeAllRanges(), s.addRange(r);
+    if (typeof v !== 'string') return;
+    const href = safeHref(v);
+    if (!v.trim()) document.execCommand('unlink');
+    else if (href) document.execCommand('createLink', false, href);
+  }
+
   function paintMarks(): void {
     const want = new Set(marks);
     page.querySelectorAll('[data-node-id]').forEach((el) => {
@@ -229,19 +276,24 @@ export function bootCanvas(
     if (!cur) return;
     editing = null;
     cur.el.removeAttribute('contenteditable');
-    const text = cur.el.textContent ?? '';
-    if (!commit) cur.el.textContent = cur.start;
-    else if (text !== cur.start) parent.postMessage({ type: 'gesso:edit', id: cur.id, text }, '*');
+    const text = cur.rich ? cur.el.innerHTML : (cur.el.textContent ?? '');
+    if (!commit) {
+      if (cur.rich) fillInline(cur.el, cur.start);
+      else cur.el.textContent = cur.start;
+    } else if (text !== cur.start) parent.postMessage({ type: 'gesso:edit', id: cur.id, text }, '*');
     paint();
   }
 
-  function startEdit(el: HTMLElement, id: string): void {
+  function startEdit(target: EventTarget | null, id: string): void {
     if (!editable || editing) return;
+    const el = hit(target);
+    if (!el) return;
     const tag = el.tagName;
     if (tag === 'IMG' || tag === 'SECTION' || tag === 'DIV') return;
-    editing = { el, id, start: el.textContent ?? '' };
-    el.setAttribute('contenteditable', 'plaintext-only');
-    if (el.contentEditable !== 'plaintext-only') el.contentEditable = 'true';
+    const rich = tag === 'P' || /^H[1-6]$/.test(tag);
+    editing = { el, id, start: rich ? el.innerHTML : (el.textContent ?? ''), rich };
+    el.setAttribute('contenteditable', rich ? 'true' : 'plaintext-only');
+    if (el.contentEditable !== 'plaintext-only' && !rich) el.contentEditable = 'true';
     el.focus();
   }
 
@@ -283,7 +335,7 @@ export function bootCanvas(
         page.querySelector('[data-node-id="' + CSS.escape(selId) + '"]')?.scrollIntoView({ block: 'nearest' });
       }
       paint();
-    }
+    } else if (type === 'gesso:link') applyLink((d as { href?: unknown }).href);
   });
 
   page.addEventListener('mousemove', (e) => {
@@ -312,11 +364,8 @@ export function bootCanvas(
       if (direct && editable && e.target instanceof HTMLElement) {
         startEdit(e.target, id);
         const range = document.caretRangeFromPoint?.(e.clientX, e.clientY);
-        if (range && e.target.contains(range.startContainer)) {
-          const selection = getSelection();
-          selection?.removeAllRanges();
-          selection?.addRange(range);
-        }
+        const s = getSelection();
+        if (range && s && e.target.contains(range.startContainer)) s.removeAllRanges(), s.addRange(range);
       }
     },
     true,
@@ -327,14 +376,12 @@ export function bootCanvas(
       if (!editable) return;
       e.preventDefault();
       e.stopPropagation();
-      const el = e.target instanceof Element ? e.target.closest('[data-node-id]') : null;
-      if (!(el instanceof HTMLElement)) return;
-      const id = el.getAttribute('data-node-id');
+      const id = nodeAt(e.target);
       if (!id) return;
       selId = id;
       paint();
       parent.postMessage({ type: 'gesso:select', id }, '*');
-      startEdit(el, id);
+      startEdit(e.target, id);
     },
     true,
   );
@@ -363,6 +410,15 @@ export function bootCanvas(
       } else if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
         stopEdit(true);
+      } else if (editing.rich && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) {
+        const k = e.key.toLowerCase();
+        if (k === 'b' || k === 'i') {
+          e.preventDefault();
+          document.execCommand(k === 'b' ? 'bold' : 'italic');
+        } else if (k === 'k') {
+          e.preventDefault();
+          applyLink();
+        }
       }
     },
     true,
@@ -370,6 +426,7 @@ export function bootCanvas(
   page.addEventListener(
     'focusout',
     (e) => {
+      if (linkR) return;
       if (editing && e.target === editing.el) stopEdit(true);
     },
     true,

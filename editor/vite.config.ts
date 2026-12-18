@@ -33,6 +33,7 @@ const ENTRIES = {
   devices: 'src/auth/Devices.tsx',
   design: 'src/panels/design/DesignPanel.tsx',
   edit: 'src/layers/EditTools.tsx',
+  move: 'src/layers/move.ts',
   inspector: 'src/shell/BuildInspector.tsx',
   quick: 'src/layers/QuickEdit.tsx',
   frame: 'src/canvas/frame.ts',

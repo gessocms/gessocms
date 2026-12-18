@@ -7,7 +7,7 @@ function ownString(props: object, key: string): string | undefined {
 }
 
 function clip(v: string | undefined): string {
-  const t = v?.trim();
+  const t = v?.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
   return t ? t.slice(0, 80) : '';
 }
 

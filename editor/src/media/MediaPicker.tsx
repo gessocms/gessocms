@@ -142,6 +142,7 @@ export function MediaPicker({
   const [listFailed, setListFailed] = useState(false);
   const [revision, refresh] = useState(0);
   const [alt, setAlt] = useState('');
+  const [fileName, setFileName] = useState('');
   const file = useRef<HTMLInputElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const selectedButton = useRef<HTMLButtonElement | null>(null);
@@ -220,6 +221,7 @@ export function MediaPicker({
       refresh((value) => value + 1);
       setAlt('');
       if (file.current) file.current.value = '';
+      setFileName('');
     } catch (err) {
       setError(message(err));
     } finally {
@@ -308,11 +310,16 @@ export function MediaPicker({
         <form class="media-upload" onSubmit={upload}>
           <input
             ref={file}
+            class="sr-only"
             type="file"
             aria-label="Image file"
             accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml"
             disabled={busy}
+            onChange={() => setFileName(file.current?.files?.[0]?.name ?? '')}
           />
+          <button type="button" class="file-pick" disabled={busy} onClick={() => file.current?.click()}>
+            {fileName || 'Choose image'}
+          </button>
           <input
             type="text"
             aria-label="Alt text"
