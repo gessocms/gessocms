@@ -730,9 +730,10 @@ button:focus-visible {
   text-decoration: line-through;
 }
 .ai-mark {
-  display: inline-block;
-  padding: 4px 6px 6px 0;
-  box-shadow: inset 0 -2px 0 #f47716;
+  text-decoration: underline;
+  text-decoration-color: #f47716;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
 }
 
 .auth-split,
