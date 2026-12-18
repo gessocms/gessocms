@@ -233,6 +233,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
           {!dashboard && <>
             <button disabled={!writer} onClick={() => setOpen(true)}>New page</button>
             {page && <button class="seo-menu" onClick={()=>inspect(false)}>Page SEO</button>}
+            {page && <button type="button" onClick={() => comments?.id === page.id ? setComments(undefined) : void openComments()}>Comments</button>}
             <MediaButton />
             <VersionsButton />
           </>}

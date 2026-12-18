@@ -60,6 +60,14 @@ export function Canvas() {
         const id = (data as { id?: unknown }).id;
         const text = (data as { text?: unknown }).text;
         if (typeof id === 'string' && typeof text === 'string') globalThis.__gesso?.applyTextEdit?.(id, text);
+        return;
+      }
+      if (type === 'gesso:link') {
+        const cur = (data as { href?: unknown }).href;
+        iframe.contentWindow?.postMessage(
+          { type: 'gesso:link', href: prompt('Link', typeof cur === 'string' ? cur : '') },
+          '*',
+        );
       }
     };
 

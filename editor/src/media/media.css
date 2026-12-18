@@ -29,7 +29,7 @@ dialog.media-picker.asset-library[open] { display: block; }
 .asset-library .media-upload input { min-width: 0; max-width: 100%; }
 .asset-library .media-upload .load-error { grid-column: 1 / -1; margin: 0; }
 .asset-library .media-upload button,
-.asset-library input::file-selector-button,
+.asset-library .file-pick,
 .asset-library .asset-more,
 .asset-library .asset-toolbar :is(input, select),
 .asset-library input[type='text'] {
@@ -39,11 +39,21 @@ dialog.media-picker.asset-library[open] { display: block; }
   border-radius: var(--radius-control);
   background: var(--surface);
 }
-.asset-library .media-upload button { border-color: var(--ink); background: var(--ink); color: var(--surface); }
-.asset-library button:not(:disabled),
-.asset-library input::file-selector-button { cursor: pointer; }
+.asset-library .file-pick {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  color: var(--ink);
+}
+.asset-library .media-upload button[type='submit'] { border-color: var(--ink); background: var(--ink); color: var(--surface); }
+.asset-library button:not(:disabled) { cursor: pointer; }
 .asset-library button:disabled { opacity: .55; }
-.asset-library input::file-selector-button { margin-inline-end: 8px; font: inherit; }
+@media (max-width: 640px) {
+  .asset-library .media-upload { grid-template-columns: minmax(0, 1fr) auto; }
+  .asset-library .media-upload .file-pick { grid-column: 1 / -1; }
+}
 .asset-library .asset-toolbar {
   display: flex;
   flex-wrap: wrap;

@@ -37,11 +37,11 @@ button, textarea, select, input { font: inherit; color: inherit; }
 .devices { display: flex; gap: 2px; margin: 0 auto; }
 .icon-btn {
   display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: var(--radius-sm);
-  background: none; color: var(--muted); cursor: pointer;
+  background: none; color: var(--ink); cursor: pointer;
 }
-.icon-btn:hover { color: var(--ink); }
+.icon-btn:hover { background: var(--wash); }
 .icon-btn[aria-pressed='true'] { color: var(--ink); background: var(--bg); }
-.icon-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+.icon-btn:disabled { color: var(--muted); opacity: 0.55; cursor: not-allowed; }
 .page-slot { display: flex; align-items: center; gap: 8px; }
 .text-btn { border: 0; background: none; padding: 4px 2px; color: var(--muted); cursor: pointer; }
 .text-btn:hover:not(:disabled) { color: var(--ink); }

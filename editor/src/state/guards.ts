@@ -12,8 +12,8 @@ const PROP_KEYS = {
   page: [],
   section: ['padding'],
   container: ['padding', 'gap'],
-  heading: ['text', 'level'],
-  text: ['text'],
+  heading: ['text', 'level', 'rich'],
+  text: ['text', 'rich'],
   image: ['src', 'alt'],
   button: ['label', 'href'],
   link: ['href', 'text'],
@@ -33,6 +33,10 @@ function isImgSrc(v: unknown): v is string {
 
 function isOptStr(v: unknown): boolean {
   return v === undefined || typeof v === 'string';
+}
+
+function isOptBool(v: unknown): boolean {
+  return v === undefined || v === true || v === false;
 }
 
 /** Same token rules as `cssOk`; any allowlisted property name is used as the key. */
@@ -89,9 +93,15 @@ export function hasValidProps(v: unknown): v is Node {
     case 'container':
       return isOptLen(props.padding) && isOptLen(props.gap);
     case 'heading':
-      return typeof props.text === 'string' && typeof props.level === 'number' && props.level > 0 && props.level < 7;
+      return (
+        typeof props.text === 'string' &&
+        typeof props.level === 'number' &&
+        props.level > 0 &&
+        props.level < 7 &&
+        isOptBool(props.rich)
+      );
     case 'text':
-      return typeof props.text === 'string';
+      return typeof props.text === 'string' && isOptBool(props.rich);
     case 'image':
       return (props.src === undefined || isImgSrc(props.src)) && isOptStr(props.alt);
     case 'button':

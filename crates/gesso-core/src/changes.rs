@@ -701,7 +701,7 @@ fn check_kind(kind: &str) -> Result<(), ChangeError> {
 
 /// Page-tree field keys. Collection items use [`crate::content::validate_field_key`].
 const PAGE_FIELDS: &[&str] = &[
-    "alt", "gap", "href", "label", "level", "padding", "src", "text",
+    "alt", "gap", "href", "label", "level", "padding", "rich", "src", "text",
 ];
 
 fn check_field_key(kind: &str, prop: &str) -> Result<(), ChangeError> {
@@ -787,6 +787,10 @@ fn check_prop_value(prop: &str, value: &Value) -> Result<(), ChangeError> {
             Some(1..=6) => Ok(()),
             _ => Err(ChangeError::InvalidProp),
         },
+        "rich" => match value {
+            Value::Bool(_) => Ok(()),
+            _ => Err(ChangeError::InvalidProp),
+        },
         _ => Ok(()),
     }
 }
@@ -867,10 +871,11 @@ pub fn extras_from_seo(seo: &Map<String, Value>) -> NodeExtras {
 
 /// Copy `seo.import.nodes` extras onto each matching node's `props` in a JSON tree.
 ///
-/// Stored pages keep `href`/`src`/`alt`/`level` in seo (the content tree has no
-/// props field). Publish, the public API and the renderer read the JSON tree, so
-/// those extras have to be on the nodes. Only allowlisted, checked values are
-/// copied: `javascript:` hrefs and unknown keys are dropped; `level` is clamped to 1–6.
+/// Stored pages keep `href`/`src`/`alt`/`level`/`rich` in seo (the content tree
+/// has no props field). Publish, the public API and the renderer read the JSON
+/// tree, so those extras have to be on the nodes. Only allowlisted, checked
+/// values are copied: `javascript:` hrefs and unknown keys are dropped; `level`
+/// is clamped to 1–6.
 pub fn merge_extras_into_tree(tree: &Value, seo: &Map<String, Value>) -> Value {
     let extras = extras_from_seo(seo);
     if extras.is_empty() {
@@ -901,6 +906,7 @@ fn merge_extra_prop(key: &str, value: &Value) -> Option<Value> {
         }
         "padding" => merge_len(value, 256.0),
         "gap" => merge_len(value, 128.0),
+        "rich" if value.is_boolean() => Some(value.clone()),
         _ => None,
     }
 }
@@ -1067,7 +1073,7 @@ fn extra_props(node: &Node) -> Result<Map<String, Value>, ChangeError> {
     for (k, v) in &node.props {
         match k.as_str() {
             "text" | "label" => {}
-            "href" | "src" | "alt" | "level" | "gap" | "padding" => {
+            "href" | "src" | "alt" | "level" | "gap" | "padding" | "rich" => {
                 check_prop_value(k, v)?;
                 props.insert(k.clone(), v.clone());
             }
@@ -1749,9 +1755,8 @@ mod tests {
         assert_eq!(keep["children"][0]["props"]["text"], json!("Hello"));
     }
 
-    #[test]
-    fn heading_level_accepts_h1_through_h6() {
-        let tree = crate::content::Node {
+    fn heading_tree() -> crate::content::Node {
+        crate::content::Node {
             id: "root".into(),
             kind: "section".into(),
             style: Default::default(),
@@ -1765,7 +1770,12 @@ mod tests {
                 binding: None,
                 children: vec![],
             }],
-        };
+        }
+    }
+
+    #[test]
+    fn heading_level_accepts_h1_through_h6() {
+        let tree = heading_tree();
         let seo = Map::new();
         let (after, next_seo, _) = apply_to_page(
             &tree,
@@ -1798,6 +1808,53 @@ mod tests {
             }]
         )
         .is_err());
+    }
+
+    #[test]
+    fn set_rich_on_heading_succeeds() {
+        let tree = heading_tree();
+        let (after, next_seo, inverse) = apply_to_page(
+            &tree,
+            &Map::new(),
+            &[Op::Set {
+                id: "h1".into(),
+                prop: "rich".into(),
+                value: json!(true),
+            }],
+        )
+        .unwrap();
+        assert_eq!(*extra(&next_seo, "h1", "rich"), json!(true));
+        let merged = merge_extras_into_tree(&serde_json::to_value(&after).unwrap(), &next_seo);
+        assert_eq!(merged["children"][0]["props"]["rich"], json!(true));
+        let (back, back_seo, _) = apply_to_page(&after, &next_seo, &inverse).unwrap();
+        assert_eq!(back, tree);
+        assert!(extras_from_seo(&back_seo).is_empty());
+        assert_eq!(
+            apply_to_page(
+                &tree,
+                &Map::new(),
+                &[Op::Set {
+                    id: "h1".into(),
+                    prop: "rich".into(),
+                    value: json!("yes"),
+                }],
+            )
+            .unwrap_err(),
+            ChangeError::InvalidProp
+        );
+        let skipped = merge_extras_into_tree(
+            &json!({ "id": "root", "kind": "section", "children": [
+                { "id": "h1", "kind": "heading", "text": "Hello" }
+            ]}),
+            &serde_json::from_value(json!({
+                "import": { "nodes": { "h1": { "rich": "yes" } } }
+            }))
+            .unwrap(),
+        );
+        assert!(skipped["children"][0]
+            .get("props")
+            .and_then(|p| p.get("rich"))
+            .is_none());
     }
 
     #[test]

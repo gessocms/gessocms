@@ -1,12 +1,18 @@
 import type { ComponentType } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { kindLabel } from '../canvas/kinds';
-import { store, useDoc, type Node } from '../state';
+import { store, useDoc, type Node, type Op } from '../state';
 import { finishEditQueue, startEditQueue } from './editQueue';
 import { extraText, nodeLabel } from './label';
-import { dropWhere, moveOp, siblingMoveOp, type DropWhere } from './move';
 
 const EMPTY = new Set<string>();
+type LayerDrag = {
+  down: (e: PointerEvent) => void;
+  move: (e: PointerEvent) => void;
+  up: () => void;
+  cancel: () => void;
+  altMove: (id: string, dir: 'up' | 'down') => void;
+};
 
 export function LayersPanel() {
   const page = useDoc((s) => s.page);
@@ -14,11 +20,28 @@ export function LayersPanel() {
   const [Tools, setTools] = useState<ComponentType | null>(null);
   const [editErr, setEditErr] = useState(false);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(EMPTY);
+  const dragRef = useRef<LayerDrag | null>(null);
+  const liveRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let live = true;
     const h = globalThis.__gesso;
     const pending = startEditQueue(h);
     const url = './edit.js';
+    const moveUrl = './move.js';
+    void (import.meta.env.DEV ? import('./move') : import(/* @vite-ignore */ moveUrl)).then(
+      (m) => {
+        if (!live) return;
+        dragRef.current = m.createLayerDrag({
+          apply: (op: Op) => store.apply([op]),
+          select: (id: string) => store.select(id),
+          root: () => store.getState().page?.root,
+          say: (msg: string) => {
+            if (liveRef.current) liveRef.current.textContent = msg;
+          },
+        });
+      },
+      () => {},
+    );
     const load = () => (import.meta.env.DEV ? import('./EditTools') : import(/* @vite-ignore */ url));
     load().then(
       (m) => {
@@ -37,11 +60,6 @@ export function LayersPanel() {
     };
   }, []);
   const treeRef = useRef<HTMLDivElement>(null);
-  const dragId = useRef<string | null>(null);
-  const dragging = useRef(false);
-  const startX = useRef(0);
-  const startY = useRef(0);
-  const drop = useRef<{ el: HTMLElement; where: DropWhere } | null>(null);
 
   const rows = useMemo(() => {
     if (!page) return [] as { node: Node; level: number }[];
@@ -61,70 +79,6 @@ export function LayersPanel() {
 
   const focusRow = (id: string) => {
     treeRef.current?.querySelector<HTMLElement>('[data-layer-id="' + CSS.escape(id) + '"]')?.focus();
-  };
-
-  const clearDrop = () => {
-    if (!drop.current) return;
-    drop.current.el.classList.remove('is-drop-before', 'is-drop-after', 'is-drop-inside');
-    drop.current = null;
-  };
-
-  const cancelDrag = () => {
-    dragId.current = null;
-    dragging.current = false;
-    clearDrop();
-  };
-
-  const onPointerDown = (e: PointerEvent) => {
-    const row = e.currentTarget as HTMLElement;
-    if ((e.target as HTMLElement).closest('[data-twist]')) return;
-    const id = row.getAttribute('data-layer-id');
-    if (!id) return;
-    store.select(id);
-    if (!page || id === page.root.id) return;
-    dragId.current = id;
-    dragging.current = false;
-    startX.current = e.clientX;
-    startY.current = e.clientY;
-    row.setPointerCapture(e.pointerId);
-  };
-
-  const onPointerMove = (e: PointerEvent) => {
-    const id = dragId.current;
-    if (!id) return;
-    const dx = e.clientX - startX.current;
-    const dy = e.clientY - startY.current;
-    if (!dragging.current) {
-      if (dx * dx + dy * dy < 16) return;
-      dragging.current = true;
-    }
-    const hit = document.elementFromPoint(e.clientX, e.clientY);
-    const row = hit instanceof Element ? hit.closest('[data-layer-id]') : null;
-    if (!(row instanceof HTMLElement) || row.getAttribute('data-layer-id') === id) {
-      clearDrop();
-      return;
-    }
-    const r = row.getBoundingClientRect();
-    const where = dropWhere(row.getAttribute('data-kind') || '', e.clientY - r.top, r.height);
-    if (drop.current?.el === row && drop.current.where === where) return;
-    clearDrop();
-    row.classList.add('is-drop-' + where);
-    drop.current = { el: row, where };
-  };
-
-  const onPointerUp = () => {
-    const id = dragId.current;
-    const wasDrag = dragging.current;
-    const target = drop.current;
-    dragId.current = null;
-    dragging.current = false;
-    clearDrop();
-    const root = store.getState().page?.root;
-    if (!wasDrag || !id || !target || !root) return;
-    const targetId = target.el.getAttribute('data-layer-id');
-    if (!targetId) return;
-    const op = moveOp(root, id, targetId, target.where);
-    if (op) store.apply([op]);
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
@@ -171,10 +125,7 @@ export function LayersPanel() {
       }
     } else if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
       e.preventDefault();
-      const root = store.getState().page?.root;
-      if (!root) return;
-      const op = siblingMoveOp(root, id, e.key === 'ArrowUp' ? 'up' : 'down');
-      if (op) store.apply([op]);
+      dragRef.current?.altMove(id, e.key === 'ArrowUp' ? 'up' : 'down');
       requestAnimationFrame(() => focusRow(id));
     }
   };
@@ -190,7 +141,18 @@ export function LayersPanel() {
   return (
     <div class="layers-panel">
       {editErr ? <p class="load-error" role="alert">Couldn't load editing tools.</p> : Tools ? <Tools /> : null}
-      <div ref={treeRef} role="tree" aria-label="Page layers" class="layers-tree" onKeyDown={onKeyDown}>
+      <p id="layers-hint" class="sr-only">
+        Drag to reorder. Alt+Arrow moves among siblings.
+      </p>
+      <div ref={liveRef} class="sr-only" aria-live="polite" />
+      <div
+        ref={treeRef}
+        role="tree"
+        aria-label="Page layers"
+        aria-describedby="layers-hint"
+        class="layers-tree"
+        onKeyDown={onKeyDown}
+      >
         {rows.map(({ node, level }, i) => {
           const kids = node.children.length > 0;
           const open = kids && !collapsed.has(node.id);
@@ -210,10 +172,14 @@ export function LayersPanel() {
               data-layer-id={node.id}
               data-kind={node.kind}
               style={{ paddingLeft: 8 + (level - 1) * 12 + 'px' }}
-              onPointerDown={onPointerDown}
-              onPointerMove={onPointerMove}
-              onPointerUp={onPointerUp}
-              onPointerCancel={cancelDrag}
+              onPointerDown={(e) => {
+                if (!(e.target as HTMLElement).closest('[data-twist]')) store.select(node.id);
+                dragRef.current?.down(e);
+              }}
+              onPointerMove={(e) => dragRef.current?.move(e)}
+              onPointerUp={() => dragRef.current?.up()}
+              onPointerCancel={() => dragRef.current?.cancel()}
+              onLostPointerCapture={() => dragRef.current?.cancel()}
             >
               {kids ? (
                 <button

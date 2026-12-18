@@ -16,7 +16,8 @@
 # assets/ai.js, loaded by the AI tab; assets/content.js, loaded by the Content
 # tab; assets/design.js, loaded by the Design tab; assets/contentFields.js,
 # loaded by Design and Quick Edit for inspector content controls; assets/edit.js, loaded by
-# the layers add/remove tools; assets/frame.js, loaded by the canvas iframe) each
+# the layers add/remove tools; assets/move.js, loaded with the layers tree for
+# drag-and-drop; assets/frame.js, loaded by the canvas iframe) each
 # have their own budget, counting the entry plus any chunk it imports statically
 # that the initial load does not already have.
 # They are the ONLY assets an initial file may load at runtime. To add one,
@@ -71,6 +72,7 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/inspector.js"]="${INSPECTOR_BUDGET_BYTES:-3072}"
   ["${DIST}/assets/quick.js"]="${QUICK_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/edit.js"]="${EDIT_BUDGET_BYTES:-4096}"
+  ["${DIST}/assets/move.js"]="${MOVE_BUDGET_BYTES:-2048}"
   ["${DIST}/assets/frame.js"]="${FRAME_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/media.js"]="${MEDIA_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-5120}"

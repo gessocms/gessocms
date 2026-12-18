@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fixturePage } from '../api/fixtures';
 import { applyPatch, createStore, findNode, type Node } from '../state';
-import { dropWhere, moveOp, siblingMoveOp } from './move';
+import { createLayerDrag, dropAnnounce, dropWhere, moveOp, siblingMoveOp } from './move';
 
 const fresh = (): Node => structuredClone(fixturePage.root);
 const ids = (n: { children: { id: string }[] }) => n.children.map((c) => c.id);
@@ -77,5 +77,37 @@ describe('dropWhere', () => {
     expect(dropWhere('section', 20, 40)).toBe('inside');
     expect(dropWhere('section', 35, 40)).toBe('after');
     expect(dropWhere('collection-list', 20, 40)).toBe('inside');
+  });
+});
+
+describe('dropAnnounce', () => {
+  it('names sibling and container drop targets', () => {
+    expect(dropAnnounce('before', 'heading')).toBe('Drop before heading');
+    expect(dropAnnounce('after', 'text')).toBe('Drop after text');
+    expect(dropAnnounce('inside', 'section')).toBe('Drop inside section');
+    expect(dropAnnounce('inside', 'collection-list')).toBe('Drop inside collection list');
+  });
+});
+
+describe('createLayerDrag', () => {
+  it('applies sibling moves and announces', () => {
+    const root = fresh();
+    let current = root;
+    const said: string[] = [];
+    const applied: unknown[] = [];
+    const drag = createLayerDrag({
+      apply: (op) => {
+        applied.push(op);
+        current = applyPatch(current, [op]);
+      },
+      select: () => {},
+      root: () => current,
+      say: (msg) => said.push(msg),
+    });
+    drag.altMove('hero-sub', 'up');
+    expect(applied).toEqual([{ op: 'move', id: 'hero-sub', parent: 'hero', index: 0 }]);
+    expect(ids(findNode(current, 'hero')!)).toEqual(['hero-sub', 'hero-title', 'hero-cta']);
+    drag.altMove('hero-title', 'down');
+    expect(said).toEqual([]);
   });
 });

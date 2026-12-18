@@ -47,6 +47,7 @@ export function TopBar({ pageName }: { pageName: string }) {
           class="icon-btn"
           aria-label="Undo"
           title="Undo"
+          aria-keyshortcuts="Control+Z Meta+Z"
           disabled={!canUndo}
           onClick={() => store.undo()}
         >
@@ -60,6 +61,7 @@ export function TopBar({ pageName }: { pageName: string }) {
           class="icon-btn"
           aria-label="Redo"
           title="Redo"
+          aria-keyshortcuts="Control+Shift+Z Control+Y Meta+Shift+Z"
           disabled={!canRedo}
           onClick={() => store.redo()}
         >

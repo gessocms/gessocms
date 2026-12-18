@@ -2,7 +2,8 @@ import type { Node } from '../state/types';
 import { useBuildMode } from '../pages/mode';
 import { useEffect, useState } from 'preact/hooks';
 import type { GessoHost } from '../state';
-import { BLOCK_KINDS, newNodeId, clipUtf8, insertOp, isBlockKind, makeBlock, removeOp } from './blocks';
+import { BLOCK_KINDS, newNodeId, insertOp, isBlockKind, makeBlock, removeOp } from './blocks';
+import { textEditPatch } from './inlineEdit';
 
 function copyBlock(n:Node):Node {
   return {...n,id:newNodeId(),children:n.children.map(copyBlock)};
@@ -20,16 +21,8 @@ export function applyTextEdit(id: string, text: string): void {
   if (!page) return;
   const node = h.findNode(page.root, id);
   if (!node) return;
-  const value = clipUtf8(text);
-  if (node.kind === 'heading' || node.kind === 'text' || node.kind === 'link') {
-    if (node.props.text === value) return;
-    h.store.apply([{ op: 'set', id, prop: 'text', value }]);
-    return;
-  }
-  if (node.kind === 'button') {
-    if (node.props.label === value) return;
-    h.store.apply([{ op: 'set', id, prop: 'label', value }]);
-  }
+  const patch = textEditPatch(node, text);
+  if (patch) h.store.apply(patch);
 }
 
 export function EditTools() {
