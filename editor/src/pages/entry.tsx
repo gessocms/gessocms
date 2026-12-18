@@ -25,6 +25,30 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
   const [changed, mark] = useState('');
   const canPublish = showPublishButton(page) || page?.id === changed;
   const [panel, show] = useState<{ id: string; review: boolean; View: typeof import('./Review').Review }>();
+  const [comments, setComments] = useState<{ id: string; thread?: string; View: typeof import('./Comments').Comments }>();
+  const commentsButton = useRef<HTMLButtonElement>(null);
+  async function openComments(thread?: string) {
+    if (!page) return;
+    try {
+      const url = './comments.js';
+      const { Comments } = import.meta.env.DEV ? await import('./Comments') : await import(/* @vite-ignore */ url);
+      if (h.store.getState().page?.id !== page.id) return;
+      setComments({ id: page.id, thread, View: Comments });
+      if (thread) {
+        const link = new URL(location.href);
+        link.searchParams.delete('comment');
+        history.replaceState(history.state, '', link);
+      }
+    } catch {
+      setNote('Unable to open comments. Try again.');
+    }
+  }
+  useEffect(() => {
+    if (dashboard || !page) return;
+    const url = new URLSearchParams(location.search);
+    const thread = url.get('comment');
+    if (thread && url.get('page') === page.id) void openComments(thread);
+  }, [page?.id, dashboard]);
   async function inspect(review: boolean) {
     if (!page) return;
     try {
@@ -162,6 +186,17 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
       {!dashboard && page && (
         <button class="text-btn seo-trigger" disabled={busy} onClick={() => inspect(false)}>SEO</button>
       )}
+      {!dashboard && page && <button type="button" class="comments-trigger" ref={commentsButton}
+        aria-label="Comments" title="Comments" aria-expanded={comments?.id === page.id}
+        onClick={() => comments?.id === page.id ? setComments(undefined) : void openComments()}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+          <path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-4 3v-3a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" />
+          <path d="M7 9h10M7 12h7" />
+        </svg>
+      </button>}
+      {comments && page?.id === comments.id && <comments.View key={page.id} pageId={page.id}
+        initialThread={comments.thread} onClose={() => { setComments(undefined); commentsButton.current?.focus(); }}
+        onReveal={() => setSection('Canvas')} />}
       {panel && page && page.id === panel.id && (
         <panel.View page={page} review={panel.review} writer={writer} saved={() => mark(page.id)}
           close={() => show(undefined)} publish={() => { show(undefined); publish('publish'); }} />

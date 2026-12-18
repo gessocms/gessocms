@@ -220,3 +220,84 @@
 @media (max-width: 750px) {
   .publishing-calendar-layout { grid-template-columns: minmax(0, 1fr); }
 }
+
+.inbox { max-width: 760px; }
+.inbox h1 { margin: 0 0 8px; }
+.dashboard .inbox .inbox-intro { font-size: var(--text-body); margin: 0 0 24px; }
+.inbox-filters { display: inline-flex; flex-wrap: wrap; }
+.inbox-filters span { font-size: var(--text-caption); font-variant-numeric: tabular-nums; margin-left: 6px; color: #646575; }
+.inbox .inbox-list li { padding: 18px 0; }
+.dashboard .inbox-list li p { margin: 4px 0 0; font-size: var(--text-body); white-space: pre-wrap; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.inbox-filters button { padding: 7px 12px; }
+.inbox-list { list-style: none; margin: 12px 0 0; padding: 0; }
+.inbox-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+  padding: 14px 0;
+  overflow-wrap: anywhere;
+}
+.inbox-list li > div { display: grid; gap: 4px; min-width: 0; }
+.inbox-list li > time { flex-shrink: 0; }
+.inbox-list small, .inbox-list time { font-size: var(--text-caption); color: #646575; }
+.inbox-list a { color: var(--ink); font-weight: var(--medium); text-underline-offset: 3px; }
+.inbox-list p { margin: 0; white-space: pre-wrap; }
+.dashboard .notification-bell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.notification-bell span {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 16px;
+  padding: 1px 3px;
+  border-radius: 12px;
+  background: var(--ink);
+  color: white;
+  font-size: 10px;
+  line-height: 14px;
+}
+.dashboard .notifications {
+  inset: min(74px, 10dvh) var(--gutter) auto auto;
+  margin: 0;
+  width: min(430px, calc(100vw - 2 * var(--gutter)));
+  max-height: 80dvh;
+  padding: 18px;
+  overflow-y: auto;
+  white-space: normal;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-sizing: border-box;
+}
+.notifications::backdrop { background: rgb(0 0 0 / .16); }
+.notifications header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
+.notifications h2 { margin: 0; font-size: 19px; }
+.dashboard .notifications button {
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 6px 8px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.notifications .unread-notice { background: var(--wash); }
+.notifications .inbox-list li { padding-inline: 8px; }
+@media (max-width: 560px) {
+  .inbox-list li { flex-wrap: wrap; gap: 8px; }
+}

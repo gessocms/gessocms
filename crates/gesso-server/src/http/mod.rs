@@ -120,6 +120,13 @@ fn app_with_state(state: AppState) -> Router {
             "/api/editor",
             with_editor_guard(&state, editor_api_router(&state)),
         )
+        .nest(
+            "/api/editor",
+            crate::collaboration::notification_routes().layer(middleware::from_fn_with_state(
+                state.clone(),
+                crate::auth::signed_in_guard,
+            )),
+        )
         .fallback(|| async { ApiError::not_found() })
         .layer(request_timeout(DEFAULT_REQUEST_TIMEOUT));
     let prompts = Router::new()
@@ -147,6 +154,7 @@ pub fn editor_api_router(state: &AppState) -> Router<AppState> {
         .merge(crate::media::editor_router(state))
         .merge(crate::content::router())
         .merge(crate::dashboard::router())
+        .merge(crate::collaboration::routes())
         .merge(crate::appearance::router())
         .merge(crate::forms::router())
         .merge(crate::metrics::router())

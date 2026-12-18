@@ -9,6 +9,7 @@ pub mod ai;
 pub mod api_rest;
 mod appearance;
 pub mod auth;
+mod collaboration;
 pub mod config;
 pub mod content;
 mod dashboard;

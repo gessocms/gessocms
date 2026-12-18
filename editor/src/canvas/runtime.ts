@@ -274,6 +274,9 @@ export function bootCanvas(
       preview = msg.preview === true;
       setTree(msg.tree, msg.selection, msg.marks, msg.editable);
     }
+    else if (type === 'gesso:reveal' && typeof d.id === 'string') {
+      page.querySelector('[data-node-id="' + CSS.escape(d.id) + '"]')?.scrollIntoView({ block: 'nearest' });
+    }
     else if (type === 'gesso:sel') {
       selId = typeof (d as { id?: unknown }).id === 'string' ? (d as { id: string }).id : null;
       if (direct && selId && !editing) {

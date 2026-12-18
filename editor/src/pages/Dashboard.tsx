@@ -64,6 +64,8 @@ function FirstSite() {
 
 export function Dashboard() {
   const [Library, setLibrary] = useState<typeof import('./Library').Library | null>(null);
+  const [collaborationFailed, failCollaboration] = useState(false);
+  const [collaboration, setCollaboration] = useState<typeof import('./Inbox')>();
   const [site, setSite] = useState<{ id: string; name: string; domain?: string }>();
   const [tab, select] = useState('Overview');
   const [name, setName] = useState('');
@@ -87,6 +89,12 @@ export function Dashboard() {
       setSite(body.sites[0] ?? { id: '', name: '' });
     }).catch(() => setFailed(true));
   }, []);
+  useEffect(() => {
+    if (!site?.id) return;
+    const url = './inbox.js';
+    void (import.meta.env.DEV ? import('./Inbox') : import(/* @vite-ignore */ url))
+      .then(setCollaboration, () => failCollaboration(true));
+  }, [site?.id]);
   function findPages() {
     select('Pages');
     requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.library-tools input')?.focus());
@@ -103,6 +111,9 @@ export function Dashboard() {
     return () => window.removeEventListener('keydown', keydown);
   }, [Library]);
   const firstSite = site?.name === '' && canEdit();
+  const inbox = collaboration && site
+    ? <collaboration.Inbox key={site.id} siteId={site.id} />
+    : <p role="status">{collaborationFailed ? 'Couldn’t open the inbox. Reload to try again.' : 'Opening inbox…'}</p>;
   return (
     <div class={Library ? 'dashboard studio' + (collapsed ? ' folded' : '') : 'dashboard'}>
       <header class={firstSite ? "dash-bar onboarding" : "dash-bar"}>
@@ -115,12 +126,15 @@ export function Dashboard() {
             Search pages <kbd>⌘ K</kbd>
           </button>
         </>}
+        {collaboration && <collaboration.NotificationCenter />}
         {firstSite && <MediaButton />}
         <PageActions dashboard />
       </header>
       <main class={Library ? 'workspace' : ''}>
         {failed ? <p role="alert">Couldn’t open the dashboard. <a href="">Reload</a></p>
-          : firstSite ? <FirstSite /> : Library && site ? <Library tab={tab} select={select} name={name} media={<MediaButton />} site={site} rename={name => setSite({ ...site, name })} useLayout={setLayout} /> : <p role="status">Opening dashboard…</p>}
+          : firstSite ? <FirstSite /> : Library && site
+            ? <Library tab={tab} select={select} name={name} media={<MediaButton />} inbox={inbox} site={site}
+                rename={name => setSite({ ...site, name })} useLayout={setLayout} /> : <p role="status">Opening dashboard…</p>}
       </main>
       {layout && <NewPageDialog dashboard initialLayout={layout} onClose={() => setLayout('')} />}
     </div>

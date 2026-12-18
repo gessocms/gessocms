@@ -1199,3 +1199,177 @@ async fn editorial_approval_guards_publish_and_schedule_until_reviewed() {
         StatusCode::OK
     );
 }
+
+#[tokio::test]
+async fn editorial_collaboration_persists_threads_inbox_and_personal_notifications() {
+    let env = editor_env().await;
+    let fixture = fixture::seed(&env.pool).await;
+    let writer = session(&env.pool, Role::Editor).await;
+    let reviewer = session(&env.pool, Role::Owner).await;
+    let viewer = session(&env.pool, Role::Viewer).await;
+    let page = gesso_db::pages::get(&env.pool, &fixture.draft_page_id)
+        .await
+        .unwrap()
+        .unwrap();
+    let comments = format!("/pages/{}/comments", page.id);
+    let inbox = format!("/sites/{}/inbox", fixture.site_id);
+    let approvals = format!("/pages/{}/approval", page.id);
+    let send = |path: &str, auth: &str, payload: Option<serde_json::Value>| {
+        let request = Request::builder()
+            .method(if payload.is_some() {
+                Method::POST
+            } else {
+                Method::GET
+            })
+            .uri(format!("/api/editor{path}"))
+            .header(header::HOST, "localhost:4848")
+            .header(header::ORIGIN, "http://localhost:4848")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::COOKIE, format!("gesso_csrf={}; {auth}", env.csrf))
+            .header("x-csrf-token", &env.csrf)
+            .body(payload.map_or_else(Body::empty, |value| Body::from(value.to_string())))
+            .unwrap();
+        let app = env.app.clone();
+        async move {
+            let response = app.oneshot(request).await.unwrap();
+            let status = response.status();
+            let bytes = axum::body::to_bytes(response.into_body(), 100_000)
+                .await
+                .unwrap();
+            let body = serde_json::from_slice::<serde_json::Value>(&bytes).unwrap_or_default();
+            (status, body)
+        }
+    };
+
+    assert_eq!(send(&comments, "", None).await.0, StatusCode::UNAUTHORIZED);
+    let create = json!({"nodeId":page.tree.id,"body":"  Please clarify this.  "});
+    assert_eq!(
+        send(&comments, &viewer, Some(create.clone())).await.0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        send(
+            &comments,
+            &writer,
+            Some(json!({"nodeId":new_id(),"body":"Invalid node"}))
+        )
+        .await
+        .0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let (status, thread) = send(&comments, &writer, Some(create)).await;
+    assert_eq!(status, StatusCode::OK, "{thread}");
+    assert_eq!(thread["nodeId"], page.tree.id);
+    assert_eq!(thread["messages"][0]["body"], "Please clarify this.");
+    let id = thread["id"].as_str().unwrap();
+    let thread_path = format!("{comments}/{id}");
+    let reply_path = format!("{thread_path}/replies");
+    assert_eq!(
+        send(&comments, &viewer, None).await.1["threads"][0]["id"],
+        id
+    );
+    assert_eq!(send(&inbox, &viewer, None).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(
+        send(&inbox, &reviewer, None).await.1["comments"][0]["id"],
+        id
+    );
+
+    let (status, feed) = send("/notifications", &reviewer, None).await;
+    assert_eq!(status, StatusCode::OK, "{feed}");
+    assert_eq!(feed["unreadCount"], 1);
+    assert_eq!(feed["notifications"][0]["kind"], "comment");
+    assert_eq!(feed["notifications"][0]["threadId"], id);
+    let read_path = format!(
+        "/notifications/{}/read",
+        feed["notifications"][0]["id"].as_str().unwrap()
+    );
+    assert_eq!(
+        send(&read_path, &writer, Some(json!({}))).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        send(&read_path, &reviewer, Some(json!({}))).await.0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        send("/notifications", &reviewer, None).await.1["unreadCount"],
+        0
+    );
+
+    let other = format!("/pages/{}/comments/{id}/replies", fixture.about_id);
+    assert_eq!(
+        send(&other, &reviewer, Some(json!({"body":"Wrong page"})))
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    let (_, replied) = send(&reply_path, &reviewer, Some(json!({"body":"Updated."}))).await;
+    assert_eq!(replied["messages"][1]["body"], "Updated.");
+    assert_eq!(
+        send("/notifications", &writer, None).await.1["notifications"][0]["kind"],
+        "reply"
+    );
+
+    let (_, resolved) = send(&thread_path, &writer, Some(json!({"action":"resolve"}))).await;
+    assert_eq!(resolved["status"], "resolved");
+    assert!(resolved["resolvedAt"].is_string());
+    assert_eq!(send(&inbox, &reviewer, None).await.1["comments"], json!([]));
+    assert_eq!(
+        send(&reply_path, &reviewer, Some(json!({"body":"Too late"})))
+            .await
+            .0,
+        StatusCode::CONFLICT
+    );
+    let (_, reopened) = send(&thread_path, &writer, Some(json!({"action":"reopen"}))).await;
+    assert_eq!(reopened["status"], "open");
+
+    let revision = crate::seo::revision(&page);
+    let submit = || json!({"action":"submit","revision":revision,"note":"Ready"});
+    assert_eq!(
+        send(&approvals, &writer, Some(submit())).await.0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        send("/notifications", &reviewer, None).await.1["notifications"][0]["kind"],
+        "review_submitted"
+    );
+    assert_eq!(
+        send(&inbox, &reviewer, None).await.1["reviews"][0]["status"],
+        "in_review"
+    );
+    assert_eq!(
+        send(
+            &approvals,
+            &reviewer,
+            Some(json!({"action":"request_changes","revision":revision,"note":"Add context"}))
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    let (_, inbox) = send(&inbox, &writer, None).await;
+    assert_eq!(inbox["reviews"][0]["status"], "changes_requested");
+    assert_eq!(inbox["reviews"][0]["note"], "Add context");
+    assert_eq!(send(&approvals, &viewer, None).await.1["note"], "");
+    let (_, feed) = send("/notifications", &writer, None).await;
+    assert_eq!(feed["unreadCount"], 2);
+    assert_eq!(feed["notifications"][0]["kind"], "changes_requested");
+    assert_eq!(
+        send("/notifications/read-all", &writer, Some(json!({})))
+            .await
+            .0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        send("/notifications", &writer, None).await.1["unreadCount"],
+        0
+    );
+    assert_eq!(
+        send("/notifications", &reviewer, None).await.1["unreadCount"],
+        3
+    );
+    assert_eq!(
+        send("/notifications", &viewer, None).await.1["unreadCount"],
+        0
+    );
+}

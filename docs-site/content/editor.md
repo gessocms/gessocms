@@ -27,6 +27,14 @@ Choose **SEO** in the top bar or **Menu → Page SEO** on a narrow screen. Revie
 
 **Publish** and **Publish changes** open the pre-publish checklist. Gesso waits for pending edits and checks the title, description, indexing preference, main heading, images and empty or placeholder link destinations. For links such as `/` and `/about`, Gesso checks the page being published, live pages and redirects. It flags missing pages and draft-only destinations separately. It skips external URLs and nested paths. Use **Edit SEO** to fix metadata, save the draft and choose **Back to checklist**. Use **Cancel** to return to the canvas.
 
+### Comments and inbox
+
+Open **Comments** in the editor toolbar to start a page discussion. To discuss a particular block, select it on the canvas or in the layer tree, then choose **Comment on block**. Use the block link in the thread to find it again. A removed block leaves its conversation available under **All on page**. Owners and editors can reply, resolve and reopen discussions. Viewers can read them. Comments stay in the editor and do not change the draft or its approval status.
+
+On the dashboard, **Inbox** brings open discussions, review requests and requested changes together for owners and editors. Filter by **Comments** or **Approvals**, then follow a page title to the conversation or checklist. Resolving a discussion takes it out of the inbox. Reopening it brings it back.
+
+The dashboard bell shows your latest 100 notifications. Other editors and owners receive notices for comment activity and new review submissions. Review decisions go to the submitter. Your own actions do not notify you. Mark individual notifications or all of them as read without affecting anyone else’s inbox. The bell refreshes when you open it, return to the tab or spend a minute on the dashboard.
+
 ### Editorial review
 
 Open **Request editorial review** in the checklist, add context and select **Submit for review**. This enrolls the page in review and stops any pending release. A different editor or owner can **Approve draft** or **Request changes** with a note. Approval lets an editor publish or schedule the reviewed draft. Changes to an approved or submitted draft require another submission. Only an owner can choose **Remove requirement** to return to direct publishing. If you work alone, leave review off.

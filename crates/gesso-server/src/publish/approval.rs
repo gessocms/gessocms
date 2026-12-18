@@ -30,6 +30,8 @@ struct ApprovalView {
     note: String,
     submitted_by: Option<String>,
     reviewed_by: Option<String>,
+    #[serde(skip)]
+    submitter_id: Option<String>,
     can_submit: bool,
     can_approve: bool,
     can_request_changes: bool,
@@ -80,7 +82,8 @@ async fn view(conn: &mut SqliteConnection, id: &str, user: &AuthUser) -> Res<App
         revision: crate::seo::revision(&page),
         submitted_by: row.submitted_by,
         reviewed_by: row.reviewed_by,
-        note: row.note,
+        note: if writer { row.note } else { String::new() },
+        submitter_id: row.submitter_id,
     })
 }
 
@@ -151,7 +154,7 @@ async fn change(
     }
     let actor = &user.0.user_id;
     let note = input.note.trim();
-    let event = match input.action {
+    let (event, notification_kind) = match input.action {
         Action::Submit if current.can_submit => {
             sqlx::query(
                 "INSERT INTO page_approvals (page_id, status, revision, submitted_by, note)
@@ -171,12 +174,16 @@ async fn change(
                 .execute(&mut *tx)
                 .await
                 .map_err(DbError::from)?;
-            "page.approval.submit"
+            ("page.approval.submit", "review_submitted")
         }
         Action::Approve | Action::RequestChanges if current.can_approve => {
-            let (status, event) = match input.action {
-                Action::Approve => ("approved", "page.approval.approve"),
-                _ => ("changes_requested", "page.approval.request_changes"),
+            let (status, event, notification_kind) = match input.action {
+                Action::Approve => ("approved", "page.approval.approve", "review_approved"),
+                _ => (
+                    "changes_requested",
+                    "page.approval.request_changes",
+                    "changes_requested",
+                ),
             };
             let updated = sqlx::query(
                 "UPDATE page_approvals SET status = ?, reviewed_by = ?, note = ?
@@ -195,7 +202,7 @@ async fn change(
                     ApiError::conflict("Draft changed. Submit it for review again.").into(),
                 );
             }
-            event
+            (event, notification_kind)
         }
         Action::Withdraw if current.can_withdraw => {
             sqlx::query("DELETE FROM page_approvals WHERE page_id = ?")
@@ -203,7 +210,7 @@ async fn change(
                 .execute(&mut *tx)
                 .await
                 .map_err(DbError::from)?;
-            "page.approval.withdraw"
+            ("page.approval.withdraw", "review_withdrawn")
         }
         Action::Approve | Action::RequestChanges if current.status == "in_review" => {
             return Err(
@@ -223,6 +230,19 @@ async fn change(
         }
     };
     gesso_db::audit::record(&mut *tx, event, Some(actor), Some(&id), None, None).await?;
+    if matches!(input.action, Action::Submit) {
+        crate::collaboration::notify(&mut tx, &id, actor, notification_kind, None, None).await?;
+    } else if let Some(recipient) = current.submitter_id.as_deref() {
+        crate::collaboration::notify(
+            &mut tx,
+            &id,
+            actor,
+            notification_kind,
+            None,
+            Some(recipient),
+        )
+        .await?;
+    }
     let result = view(&mut tx, &id, &user).await?;
     tx.commit().await.map_err(DbError::from)?;
     Ok(Json(result))

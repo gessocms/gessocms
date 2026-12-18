@@ -103,6 +103,7 @@ function History({ page, close }: { page?: Card; close: () => void }) {
 }
 
 const icons: Record<string, string> = {
+  Inbox: 'M3 5h18v14H3z M3 13h5l2 3h4l2-3h5',
   Analytics: 'M4 12h3v9H4z M11 3h3v18h-3z M18 8h3v13h-3z',
   Plugins: 'M3 4h7a3 3 0 1 1 5 0h6v6a3 3 0 1 0 0 5v6h-7a3 3 0 1 0-5 0H3z',
   Integrations: 'M8 2v6 M16 2v6 M5 8h14v4a7 7 0 0 1-14 0z M12 19v3',
@@ -128,8 +129,8 @@ export type SiteTools = {
   useLayout: (layout: string) => void;
 };
 
-export function Library({ media, tab, select, name, ...tools }: SiteTools & {
-  media: ComponentChildren; tab: string; select: (tab: string) => void; name: string;
+export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools & {
+  media: ComponentChildren; inbox: ComponentChildren; tab: string; select: (tab: string) => void; name: string;
 }) {
   const { site } = tools;
   const [expanded, expand] = useState(false);
@@ -159,7 +160,7 @@ export function Library({ media, tab, select, name, ...tools }: SiteTools & {
     void (import.meta.env.DEV ? import('./Calendar') : import(/* @vite-ignore */ url))
       .then(mod => setCalendar(() => mod.Calendar), () => failCalendar(true));
   }, [tab, Calendar]);
-  const extra = !['Overview', 'Pages', 'Activity', 'Team', 'Calendar'].includes(tab);
+  const extra = !['Overview', 'Pages', 'Activity', 'Team', 'Calendar', 'Inbox'].includes(tab);
   useEffect(() => {
     if (!extra || Workspace) return;
     const url = './workspace.js';
@@ -217,6 +218,7 @@ export function Library({ media, tab, select, name, ...tools }: SiteTools & {
         <strong>{site.name || 'Gesso'}</strong>
       </div>
       {destination('Overview')}
+      {site.id && writer && destination('Inbox')}
       {site.id && destination('Analytics')}
       {Object.entries(groups).map(([group, labels]) => <details open key={group}>
         <summary>{group}</summary>
@@ -229,6 +231,7 @@ export function Library({ media, tab, select, name, ...tools }: SiteTools & {
     </nav>
     {tab === 'Overview' ? Overview ? <Overview name={name} select={select} /> :
       <p role="status">{loadError ? 'Couldn’t load overview. Reload to try again.' : 'Opening overview…'}</p> :
+    tab === 'Inbox' ? inbox :
     tab === 'Calendar' ? Calendar ? <Calendar siteId={site.id} /> :
       <p role="status">{calendarFailed ? 'Couldn’t open the publishing calendar.' : 'Opening calendar…'}</p> :
     extra ? Workspace ? <Workspace writer={writer} key={tab} {...tools} tab={tab} select={select} /> :
