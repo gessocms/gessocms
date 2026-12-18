@@ -335,7 +335,8 @@ pub async fn list_trashed(pool: &SqlitePool, site_id: &str) -> Result<Vec<PageSu
     Ok(rows)
 }
 
-/// Live pages whose draft or published tree/seo mention `needle` (a media id).
+/// Pages whose draft or published tree/seo mention `needle` (a media id).
+/// Includes trashed pages so restoring one cannot point at a deleted file.
 pub async fn referencing(pool: &SqlitePool, needle: &str) -> Result<Vec<PageSummary>, DbError> {
     let rows = sqlx::query_as!(
         PageSummary,
@@ -343,13 +344,10 @@ pub async fn referencing(pool: &SqlitePool, needle: &str) -> Result<Vec<PageSumm
         SELECT id AS "id!", site_id AS "site_id!", slug AS "slug!", title AS "title!",
                updated_at AS "updated_at!"
         FROM pages
-        WHERE deleted_at IS NULL
-          AND (
-            instr(tree_json, ?) > 0
-            OR instr(seo_json, ?) > 0
-            OR instr(ifnull(published_tree_json, ''), ?) > 0
-            OR instr(ifnull(published_seo_json, ''), ?) > 0
-          )
+        WHERE instr(tree_json, ?) > 0
+          OR instr(seo_json, ?) > 0
+          OR instr(ifnull(published_tree_json, ''), ?) > 0
+          OR instr(ifnull(published_seo_json, ''), ?) > 0
         ORDER BY slug ASC, id ASC
         "#,
         needle,
@@ -544,7 +542,7 @@ mod tests {
         assert!(list(&pool, &site.id).await.unwrap().is_empty());
         assert_eq!(list_trashed(&pool, &site.id).await.unwrap().len(), 1);
         let needle = page.tree.children[0].text.clone().unwrap();
-        assert!(referencing(&pool, &needle).await.unwrap().is_empty());
+        assert_eq!(referencing(&pool, &needle).await.unwrap().len(), 1);
         restore(&pool, &page.id).await.unwrap();
         assert!(get(&pool, &page.id).await.unwrap().is_some());
         assert!(list_trashed(&pool, &site.id).await.unwrap().is_empty());
@@ -568,6 +566,24 @@ mod tests {
         let hits = referencing(&pool, &hash).await.unwrap();
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].id, page.id);
+    }
+
+    #[tokio::test]
+    async fn referencing_includes_trashed_pages() {
+        let pool = test_pool().await;
+        let site = seed_site(&pool).await;
+        let hash = "b".repeat(64);
+        let mut tree = sample_tree();
+        tree.children[0].text = Some(format!("/media/{hash}.png"));
+        let page = create(&pool, sample_page(site.id, "photo", tree))
+            .await
+            .unwrap();
+        trash(&pool, &page.id).await.unwrap();
+        let hits = referencing(&pool, &hash).await.unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].id, page.id);
+        purge(&pool, &page.id).await.unwrap();
+        assert!(referencing(&pool, &hash).await.unwrap().is_empty());
     }
 
     #[tokio::test]

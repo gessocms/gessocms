@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n        SELECT id AS \"id!\", site_id AS \"site_id!\", slug AS \"slug!\", title AS \"title!\",\n               updated_at AS \"updated_at!\"\n        FROM pages\n        WHERE deleted_at IS NULL\n          AND (\n            instr(tree_json, ?) > 0\n            OR instr(seo_json, ?) > 0\n            OR instr(ifnull(published_tree_json, ''), ?) > 0\n            OR instr(ifnull(published_seo_json, ''), ?) > 0\n          )\n        ORDER BY slug ASC, id ASC\n        ",
+  "query": "\n        SELECT id AS \"id!\", site_id AS \"site_id!\", slug AS \"slug!\", title AS \"title!\",\n               updated_at AS \"updated_at!\"\n        FROM pages\n        WHERE instr(tree_json, ?) > 0\n          OR instr(seo_json, ?) > 0\n          OR instr(ifnull(published_tree_json, ''), ?) > 0\n          OR instr(ifnull(published_seo_json, ''), ?) > 0\n        ORDER BY slug ASC, id ASC\n        ",
   "describe": {
     "columns": [
       {
@@ -70,5 +70,5 @@
       false
     ]
   },
-  "hash": "c9ca04fe32793e3a270532ebdf725a187d83f40fe4d338f4be1cad6c9891691c"
+  "hash": "6c4f2528aa5515bf13b11adac68032c3a17d76092190869cce20851d38b17dd4"
 }

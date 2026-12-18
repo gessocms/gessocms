@@ -32,8 +32,6 @@ export interface DocStore {
   canRedo(): boolean;
   /** Records publish state for `id` without touching undo or the draft tree. */
   setPublished(id: string, at: number | null): void;
-  /** Updates the open page's title after a rename. */
-  rename(id: string, name: string): void;
 }
 
 export function createStore(guarded = false): DocStore {
@@ -135,10 +133,6 @@ export function createStore(guarded = false): DocStore {
     setPublished(id, at) {
       if (!state.page || state.page.id !== id) return;
       set({ ...state, page: { ...state.page, publishedAt: at, hasUnpublishedEdits: false } });
-    },
-    rename(id, name) {
-      if (!state.page || state.page.id !== id) return;
-      set({ ...state, page: { ...state.page, name } });
     },
   };
 }

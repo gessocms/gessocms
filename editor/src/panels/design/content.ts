@@ -1,8 +1,11 @@
 import type { Node, NodeId, Op } from '../../state';
-import { HEADING_LEVELS, isHeadingLevel, type HeadingLevel } from '../../state/guards';
 import { host } from './host';
 
-export { HEADING_LEVELS, isHeadingLevel, type HeadingLevel };
+export const HEADING_LEVELS = [1, 2, 3, 4, 5, 6] as const;
+export type HeadingLevel = (typeof HEADING_LEVELS)[number];
+export function isHeadingLevel(v: unknown): v is HeadingLevel {
+  return HEADING_LEVELS.some((n) => n === v);
+}
 
 const HREF_CHARS = /[\s\u0000-\u001f\u007f<>"'\\]/;
 
@@ -52,6 +55,29 @@ export function pagesFromList(data: unknown): PageChoice[] {
     out.push({ id: row.id, title: row.title, slug: row.slug });
   }
   return out;
+}
+
+function nextAfter(data: unknown): string | undefined {
+  const { isRecord } = host();
+  return isRecord(data) && typeof data.next_after === 'string' && data.next_after
+    ? data.next_after
+    : undefined;
+}
+
+/** Walk `/pages` until `next_after` is null so the inspector can pick any page. */
+export async function loadAllPages(
+  siteId: string,
+  get: (url: string) => Promise<unknown> = (url) => fetch(url).then((r) => r.json()),
+): Promise<PageChoice[]> {
+  const all: PageChoice[] = [];
+  let after: string | undefined;
+  do {
+    const q = after ? `?after=${encodeURIComponent(after)}` : '';
+    const data = await get(`/api/editor/sites/${encodeURIComponent(siteId)}/pages${q}`);
+    all.push(...pagesFromList(data));
+    after = nextAfter(data);
+  } while (after);
+  return all;
 }
 
 function currentProp(id: NodeId, prop: string): unknown {

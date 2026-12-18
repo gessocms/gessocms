@@ -491,7 +491,12 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
       .patchPage(pageEdit.id, { title: pageEdit.title, slug: pageEdit.slug })
       .then((row) => {
         setPages((rows) => rows.map((p) => (p.id === row.id ? row : p)));
-        host().store.rename(row.id, row.title);
+        const doc = host().store;
+        const open = doc.getState();
+        if (open.page?.id === row.id) {
+          open.page.name = row.title;
+          doc.select(open.selection); // notify; load() would drop undo
+        }
         setPageEdit(null);
       }, showErr)
       .finally(() => setBusy(false));

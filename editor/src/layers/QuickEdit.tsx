@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { ContentFields } from '../panels/design/ContentFields';
 import { host } from '../panels/design/host';
 import type { Node } from '../state';
 import type { PickedImage } from '../media/api';
@@ -21,16 +20,25 @@ function fields(node: Node): Node[] {
 }
 
 type Picker = typeof import('../media/MediaPicker').MediaPicker;
+type Fields = typeof import('../panels/design/ContentFields').ContentFields;
 type Props = { root: Node; selection: string | null; writer: boolean };
 
 export function QuickEdit({ root, selection, writer }: Props) {
   const { store } = host();
   const [picker, setPicker] = useState<{ View: Picker; replace?: string }>();
+  const [Fields, setFields] = useState<Fields | null>(null);
   const [error, setError] = useState('');
   const dialog = useRef<HTMLDialogElement>(null);
   const active = useRef<HTMLDivElement>(null);
   const items = fields(root);
   const selected = items.find(item => item.id === selection);
+
+  useEffect(() => {
+    const url = './contentFields.js';
+    void (import.meta.env.DEV ? import('../panels/design/ContentFields') : import(/* @vite-ignore */ url)).then((m) =>
+      setFields(() => m.ContentFields),
+    );
+  }, []);
 
   useEffect(() => {
     active.current?.scrollIntoView({ block: 'nearest' });
@@ -79,7 +87,7 @@ export function QuickEdit({ root, selection, writer }: Props) {
         </button>
         {open && <fieldset disabled={!writer}>
           {node.kind === 'image' && <button onClick={() => void choose(node.id)}>Choose image</button>}
-          <ContentFields node={node} canEdit={writer} />
+          {Fields && <Fields node={node} canEdit={writer} />}
           <div class="quick-order">
             {(['up', 'down'] as const).map(dir => {
               const op = siblingMoveOp(root, node.id, dir);

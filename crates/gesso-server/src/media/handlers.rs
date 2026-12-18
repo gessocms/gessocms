@@ -863,7 +863,6 @@ async fn usage(
                  (EXISTS(SELECT 1 FROM json_tree(published_tree_json) WHERE atom IN paths)
                   OR EXISTS(SELECT 1 FROM json_tree(published_seo_json) WHERE atom IN paths))) AS published
             FROM pages
-            WHERE deleted_at IS NULL
         )
         SELECT id, title, draft, published FROM usage
         WHERE draft OR published

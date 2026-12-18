@@ -11,8 +11,8 @@ import {
   HEADING_LEVELS,
   hrefError,
   isHeadingLevel,
+  loadAllPages,
   pageHref,
-  pagesFromList,
   selectedKind,
   type HeadingLevel,
   type PageChoice,
@@ -48,10 +48,9 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
       return;
     }
     let live = true;
-    fetch(`/api/editor/sites/${encodeURIComponent(siteId)}/pages`)
-      .then((r) => r.json())
-      .then((data: unknown) => {
-        if (live) setPages(pagesFromList(data));
+    loadAllPages(siteId)
+      .then((list) => {
+        if (live) setPages(list);
       })
       .catch(() => {
         if (live) setPages([]);

@@ -309,14 +309,14 @@ struct PatchCollection {
 impl WireBody for PatchCollection {
     const MAX_BYTES: usize = 4 * 1024;
     fn validate(&self) -> Res<()> {
-        if self.name.is_none() && self.slug.is_none() {
+        if self.slug.is_some() {
+            return Err(Fail::field("slug", "cannot be changed"));
+        }
+        if self.name.is_none() {
             return Err(parse_fail());
         }
         if let Some(name) = &self.name {
             check_collection_name(name)?;
-        }
-        if let Some(slug) = &self.slug {
-            validate_slug(slug, false).map_err(|_| Fail::field("slug", "invalid slug"))?;
         }
         Ok(())
     }
@@ -698,9 +698,6 @@ async fn patch_collection(
     let mut collection = require_collection(&state.pool, &id).await?;
     if let Some(name) = body.name {
         collection.name = name.trim().to_owned();
-    }
-    if let Some(slug) = body.slug {
-        collection.slug = slug;
     }
     let saved = match collections::update(&state.pool, &collection).await {
         Ok(c) => c,
@@ -2016,8 +2013,15 @@ mod tests {
                 json!({ "slug": "articles" }),
             )
             .await;
-        assert_eq!(slug.status, StatusCode::OK);
-        assert_eq!(slug.body["slug"], "articles");
+        assert_eq!(slug.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(slug.body["field"], "slug");
+        assert_eq!(slug.body["message"], "cannot be changed");
+        let still = ed
+            .get(&format!("/api/editor/collections/{}", env.collection_id))
+            .await;
+        assert_eq!(still.status, StatusCode::OK);
+        assert_eq!(still.body["slug"], "posts");
+        assert_eq!(still.body["name"], "Articles");
         let gone = ed
             .delete(&format!("/api/editor/collections/{}", env.collection_id))
             .await;

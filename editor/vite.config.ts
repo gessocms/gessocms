@@ -32,6 +32,7 @@ const ENTRIES = {
   dashboard: 'src/pages/Dashboard.tsx',
   devices: 'src/auth/Devices.tsx',
   design: 'src/panels/design/DesignPanel.tsx',
+  contentFields: 'src/panels/design/ContentFields.tsx',
   edit: 'src/layers/EditTools.tsx',
   inspector: 'src/shell/BuildInspector.tsx',
   quick: 'src/layers/QuickEdit.tsx',

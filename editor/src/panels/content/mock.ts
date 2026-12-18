@@ -128,11 +128,7 @@ export function createMockContent(seed?: {
         collection.name = body.name.trim();
       }
       if (body.slug !== undefined) {
-        checkSlug(body.slug);
-        if (collections.some((c) => c.site_id === collection.site_id && c.slug === body.slug && c.id !== id)) {
-          throw fieldError(409, 'A collection with this slug already exists.', 'slug');
-        }
-        collection.slug = body.slug;
+        throw fieldError(422, 'cannot be changed', 'slug');
       }
       return { ...collection, fields: collection.fields.map((f) => ({ ...f })) };
     },

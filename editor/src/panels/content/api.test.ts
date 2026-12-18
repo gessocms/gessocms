@@ -158,7 +158,12 @@ describe('mock content api', () => {
       items: [],
     });
     const renamed = await api.patchCollection('col_posts', { name: 'Articles' });
-    expect(renamed.name).toBe('Articles');
+    expect(renamed).toMatchObject({ name: 'Articles', slug: 'posts' });
+    await expect(api.patchCollection('col_posts', { slug: 'articles' })).rejects.toMatchObject({
+      field: 'slug',
+      message: 'cannot be changed',
+      status: 422,
+    });
     const page = await api.patchPage('page_about', { title: 'Team', slug: 'team' });
     expect(page).toMatchObject({ title: 'Team', slug: 'team' });
     await api.trashPage('page_about');

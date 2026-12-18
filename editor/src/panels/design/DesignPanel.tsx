@@ -2,7 +2,6 @@ import { useEffect, useState } from 'preact/hooks';
 import type { Node, StyleName } from '../../state';
 import { applyStyle, applyStyles } from './apply';
 import { host } from './host';
-import { ContentFields } from './ContentFields';
 import { ColorField, LengthField, SelectField, SpacingField } from './fields';
 import {
   parseColor,
@@ -67,6 +66,13 @@ const BORDERS = [
   { value: 'dotted', label: 'dotted' },
 ];
 
+type Fields = typeof import('./ContentFields').ContentFields;
+
+function loadFields(): Promise<{ ContentFields: Fields }> {
+  const url = './contentFields.js';
+  return import.meta.env.DEV ? import('./ContentFields') : import(/* @vite-ignore */ url);
+}
+
 function padProp(side: Side): StyleName {
   switch (side) {
     case 'top':
@@ -106,6 +112,11 @@ export function DesignPanel() {
   const canEdit = host().role === 'owner' || host().role === 'editor';
   const [padLink, setPadLink] = useState(true);
   const [marLink, setMarLink] = useState(true);
+  const [Fields, setFields] = useState<Fields | null>(null);
+
+  useEffect(() => {
+    void loadFields().then((m) => setFields(() => m.ContentFields));
+  }, []);
 
   useEffect(() => {
     if (!node) return;
@@ -202,7 +213,7 @@ export function DesignPanel() {
   return (
     <fieldset key={id} class="d" disabled={!canEdit}>
       <p class="d-kind">{node.kind === 'collection-list' ? 'collection list' : node.kind}</p>
-      <ContentFields node={node} canEdit={canEdit} />
+      {Fields && <Fields node={node} canEdit={canEdit} />}
       {textLayer && typography}
       <details class="d-sec" open={!textLayer && node.kind !== 'image'}>
         <summary>Layout</summary>

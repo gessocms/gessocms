@@ -11,6 +11,7 @@ import {
   hrefError,
   isSafeHref,
   pageHref,
+  loadAllPages,
   pagesFromList,
   selectedKind,
 } from './content';
@@ -54,6 +55,34 @@ describe('pagesFromList', () => {
       }),
     ).toEqual([{ id: '1', title: 'About', slug: 'about' }]);
     expect(pagesFromList(null)).toEqual([]);
+  });
+});
+
+describe('loadAllPages', () => {
+  it('follows next_after until the last page', async () => {
+    const batches: Record<string, unknown> = {
+      '/api/editor/sites/site/pages': {
+        pages: [
+          { id: '1', title: 'A', slug: 'a' },
+          { id: '2', title: 'B', slug: 'b' },
+        ],
+        next_after: 'b',
+      },
+      '/api/editor/sites/site/pages?after=b': {
+        pages: [{ id: '3', title: 'C', slug: 'c' }],
+        next_after: null,
+      },
+    };
+    const urls: string[] = [];
+    const got = await loadAllPages('site', async (url) => {
+      urls.push(url);
+      return batches[url];
+    });
+    expect(urls).toEqual([
+      '/api/editor/sites/site/pages',
+      '/api/editor/sites/site/pages?after=b',
+    ]);
+    expect(got.map((p) => p.id)).toEqual(['1', '2', '3']);
   });
 });
 
