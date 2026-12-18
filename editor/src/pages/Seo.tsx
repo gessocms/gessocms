@@ -78,7 +78,7 @@ function Settings({ id, writer, onSaved }: { id: string; writer: boolean; onSave
   const [Panel, mount] = useState<typeof import('./Metadata').Metadata>();
   const [failed, fail] = useState(false);
   useEffect(() => {
-    const url = './metadata.js';
+    const url = new URL('./metadata.js', import.meta.url).href;
     const module = import.meta.env.DEV ? import('./Metadata') : import(/* @vite-ignore */ url);
     module.then((m) => mount(() => m.Metadata)).catch(() => fail(true));
   }, []);
