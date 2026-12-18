@@ -48,6 +48,13 @@ function isOptLen(v: unknown): boolean {
   return v === undefined || isLen(v);
 }
 
+export const HEADING_LEVELS = [1, 2, 3, 4, 5, 6] as const;
+export type HeadingLevel = (typeof HEADING_LEVELS)[number];
+
+export function isHeadingLevel(v: unknown): v is HeadingLevel {
+  return HEADING_LEVELS.some((n) => n === v);
+}
+
 function extraOk(allowed: readonly string[], props: Record<string, unknown>): boolean {
   return Object.keys(props).every((k) => allowed.includes(k));
 }
@@ -89,7 +96,7 @@ export function hasValidProps(v: unknown): v is Node {
     case 'container':
       return isOptLen(props.padding) && isOptLen(props.gap);
     case 'heading':
-      return typeof props.text === 'string' && (props.level === 1 || props.level === 2 || props.level === 3);
+      return typeof props.text === 'string' && isHeadingLevel(props.level);
     case 'text':
       return typeof props.text === 'string';
     case 'image':

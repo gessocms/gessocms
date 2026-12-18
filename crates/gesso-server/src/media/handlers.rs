@@ -17,7 +17,9 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get};
 use axum::{Extension, Json, Router};
 use gesso_db::media::{Cursor, Media as Row, NewMedia, Variant};
+use gesso_db::{items, pages};
 use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::net::IpAddr;
 use tokio_util::io::ReaderStream;
@@ -796,14 +798,44 @@ async fn list(
 
 // ---------------------------------------------------------------- delete
 
+#[derive(Deserialize)]
+struct RemoveQuery {
+    force: Option<u8>,
+}
+
 async fn remove(
     State(state): State<AppState>,
     Extension(AuthUser(user)): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
     Path(id): Path<String>,
-) -> Result<StatusCode, ApiError> {
+    Query(q): Query<RemoveQuery>,
+) -> Result<Response, ApiError> {
     if !store::is_hash(&id) {
         return Err(ApiError::not_found());
+    }
+    let used_on = pages::referencing(&state.pool, &id).await?;
+    let used_in_items = items::referencing_media(&state.pool, &id).await?;
+    if (!used_on.is_empty() || !used_in_items.is_empty()) && q.force != Some(1) {
+        let pages: Vec<Value> = used_on
+            .iter()
+            .map(|p| {
+                json!({
+                    "id": p.id,
+                    "title": p.title,
+                    "slug": p.slug,
+                })
+            })
+            .collect();
+        return Ok((
+            StatusCode::CONFLICT,
+            Json(json!({
+                "error": "in_use",
+                "message": "this file is still used on a page",
+                "pages": pages,
+                "items": used_in_items,
+            })),
+        )
+            .into_response());
     }
     // Row and files go together, under the hash lock, in a task a dropped
     // request cannot cancel half way.
@@ -841,7 +873,7 @@ async fn remove(
         })
     };
     task.await.map_err(|_| ApiError::internal())??;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(StatusCode::NO_CONTENT.into_response())
 }
 
 // ----------------------------------------------------------------- serve

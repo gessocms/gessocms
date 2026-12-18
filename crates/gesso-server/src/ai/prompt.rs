@@ -21,7 +21,7 @@ Operations use an \"op\" field:
 - {\"op\":\"move\",\"id\":\"...\",\"parent\":\"...\",\"index\":0}
 
 Kinds: section, container, heading, text, image, button, link, collection-list.
-Props by kind: heading text and level (1, 2, or 3); text text; image src and alt; \
+Props by kind: heading text and level (1 through 6); text text; image src and alt; \
 button label and href; link href and text; section padding; container padding and gap.
 Style props: align-items, background-color, border-color, border-radius, border-style, \
 border-width, box-shadow, color, column-gap, display, flex-direction, flex-wrap, \

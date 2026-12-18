@@ -1,0 +1,98 @@
+import { describe, expect, it } from 'vitest';
+import { fixturePage } from '../../api/fixtures';
+import { createStore, findNode } from '../../state';
+import '../../state';
+import {
+  applyAlt,
+  applyHref,
+  applyImage,
+  applyLevel,
+  hrefError,
+  isSafeHref,
+  pageHref,
+  pagesFromList,
+  selectedKind,
+} from './content';
+
+describe('href validation', () => {
+  it('accepts the same schemes the server does', () => {
+    expect(isSafeHref('/about')).toBe(true);
+    expect(isSafeHref('/')).toBe(true);
+    expect(isSafeHref('#section')).toBe(true);
+    expect(isSafeHref('https://example.com')).toBe(true);
+    expect(isSafeHref('http://example.com')).toBe(true);
+    expect(isSafeHref('mailto:hi@example.com')).toBe(true);
+    expect(isSafeHref('tel:+15551212')).toBe(true);
+  });
+
+  it('rejects javascript, protocol-relative, and quoted values', () => {
+    expect(isSafeHref('javascript:alert(1)')).toBe(false);
+    expect(isSafeHref('//evil.test')).toBe(false);
+    expect(isSafeHref('/a b')).toBe(false);
+    expect(isSafeHref('/a"b')).toBe(false);
+    expect(isSafeHref('/\\evil')).toBe(false);
+    expect(hrefError('')).toMatch(/URL/);
+    expect(hrefError('javascript:alert(1)')).toMatch(/http/);
+    expect(hrefError('/about')).toBeNull();
+  });
+
+  it('maps a page slug to a site path', () => {
+    expect(pageHref('')).toBe('/');
+    expect(pageHref('about')).toBe('/about');
+  });
+});
+
+describe('pagesFromList', () => {
+  it('keeps only well-shaped rows', () => {
+    expect(
+      pagesFromList({
+        pages: [
+          { id: '1', site_id: 's', slug: 'about', title: 'About', updated_at: 1 },
+          { id: 2 },
+        ],
+      }),
+    ).toEqual([{ id: '1', title: 'About', slug: 'about' }]);
+    expect(pagesFromList(null)).toEqual([]);
+  });
+});
+
+describe('apply content through the undo stack', () => {
+  it('sets heading level, href, alt and image as undoable patches', () => {
+    const s = createStore();
+    s.load(structuredClone(fixturePage));
+    globalThis.__gesso!.store = s;
+    const heading = 'hero-title';
+    applyLevel(heading, 6);
+    expect(findNode(s.getState().page!.root, heading)?.props).toMatchObject({ level: 6 });
+    s.undo();
+    expect(findNode(s.getState().page!.root, heading)?.props).toMatchObject({ level: 1 });
+
+    s.apply([
+      {
+        op: 'insert',
+        parent: 'hero',
+        index: 3,
+        node: { id: 'hero-img', kind: 'image', props: { alt: '' }, children: [] },
+      },
+    ]);
+    const src = `/media/${'a'.repeat(64)}.png`;
+    applyImage('hero-img', src, 'Door');
+    expect(findNode(s.getState().page!.root, 'hero-img')?.props).toMatchObject({ src, alt: 'Door' });
+    applyAlt('hero-img', 'A red door');
+    expect(findNode(s.getState().page!.root, 'hero-img')?.props).toMatchObject({ alt: 'A red door' });
+    s.undo();
+    expect(findNode(s.getState().page!.root, 'hero-img')?.props).toMatchObject({ alt: 'Door' });
+
+    expect(applyHref('hero-cta', 'javascript:alert(1)')).not.toBeNull();
+    expect(applyHref('hero-cta', '/about')).toBeNull();
+    expect(findNode(s.getState().page!.root, 'hero-cta')?.props).toMatchObject({ href: '/about' });
+  });
+
+  it('names the inspector kind for image, link, button and heading only', () => {
+    expect(selectedKind({ id: 'h', kind: 'heading', props: { text: 'Hi', level: 2 }, children: [] })).toBe(
+      'heading',
+    );
+    expect(selectedKind({ id: 's', kind: 'section', props: {}, children: [] })).toBeNull();
+    expect(selectedKind(undefined)).toBeNull();
+  });
+});

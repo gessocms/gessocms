@@ -876,6 +876,63 @@ async fn delete_needs_csrf() {
     assert_eq!(media_rows(&env).await, 1);
 }
 
+#[tokio::test]
+async fn delete_refuses_media_still_on_a_page_unless_forced() {
+    let env = env().await;
+    let r = upload(&env, &env.editor, "a.png", &png(40, 40)).await;
+    let id = r.json()["id"].as_str().unwrap().to_owned();
+    let site = gesso_db::sites::create(
+        &env.pool,
+        gesso_core::content::Site {
+            id: gesso_core::content::new_id(),
+            name: "Acme".into(),
+            domain: "acme.test".into(),
+            settings: serde_json::Map::new(),
+            created_at: 0,
+        },
+    )
+    .await
+    .unwrap();
+    let tree = gesso_core::content::Node {
+        id: gesso_core::content::new_id(),
+        kind: "root".into(),
+        style: serde_json::Map::new(),
+        text: Some(format!("/media/{id}.png")),
+        binding: None,
+        children: vec![],
+    };
+    gesso_db::pages::create(
+        &env.pool,
+        gesso_core::content::Page {
+            id: gesso_core::content::new_id(),
+            site_id: site.id,
+            slug: "photo".into(),
+            title: "Photo".into(),
+            tree,
+            seo: serde_json::Map::new(),
+            updated_at: 0,
+        },
+    )
+    .await
+    .unwrap();
+    let blocked = send(
+        &env.app,
+        delete(&format!("/api/editor/media/{id}"), &env.editor),
+    )
+    .await;
+    assert_eq!(blocked.status, StatusCode::CONFLICT);
+    assert_eq!(blocked.json()["error"], "in_use");
+    assert_eq!(blocked.json()["pages"][0]["slug"], "photo");
+    assert_eq!(media_rows(&env).await, 1);
+    let forced = send(
+        &env.app,
+        delete(&format!("/api/editor/media/{id}?force=1"), &env.editor),
+    )
+    .await;
+    assert_eq!(forced.status, StatusCode::NO_CONTENT);
+    assert_eq!(media_rows(&env).await, 0);
+}
+
 /// A request body that records whether anyone polled it, then either ends
 /// at once or never produces data.
 struct Probe {

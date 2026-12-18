@@ -315,7 +315,7 @@ async fn update_field_in(conn: &mut SqliteConnection, field: &Field) -> Result<F
     let stored = get_field_on(conn, &field.id)
         .await?
         .ok_or(DbError::NotFound)?;
-    if stored.key == "title" && field.key != "title" {
+    if stored.key == "title" && (field.key != "title" || !field.required) {
         return Err(DbError::ProtectedField);
     }
     let count = item_count_on(conn, &stored.collection_id).await?;
@@ -654,6 +654,12 @@ mod tests {
         let mut named = title.clone();
         named.name = "Headline".into();
         assert_eq!(update_field(&pool, &named).await.unwrap().name, "Headline");
+        let mut optional = title.clone();
+        optional.required = false;
+        assert!(matches!(
+            update_field(&pool, &optional).await,
+            Err(DbError::ProtectedField)
+        ));
         assert_eq!(
             list_fields(&pool, &created.id).await.unwrap()[0].key,
             "title"

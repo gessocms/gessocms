@@ -3,7 +3,7 @@ import { flushPersist, persistPatch, resetPersist, saveError } from '../api/pers
 import { isNode } from '../state';
 import type { Node, Page } from '../state/types';
 import { postCreate, postPublish } from './api';
-import { createAndSwitch, pageFormAlert, publishAfterFlush, runPublish, showPublishButton, slugError, suggestSlug, titleError } from './flow';
+import { createAndSwitch, pageFormAlert, publishAfterFlush, runPatchPage, runPublish, runTrashPage, showPublishButton, slugError, suggestSlug, titleError } from './flow';
 
 const patch = [{ op: 'set' as const, id: 'h1', prop: 'text' as const, value: 'Hi' }];
 const sticky = "Couldn't save. Reload.";
@@ -327,5 +327,30 @@ describe('page api', () => {
     const page = await postCreate('About', 'about', undefined, 'gesso_csrf=tok', post, isNode);
     expect(page.id).toBe('page');
     expect(post.mock.calls[0]?.[1]?.headers).toMatchObject({ 'x-csrf-token': 'tok' });
+  });
+});
+
+describe('page lifecycle', () => {
+  it('patches title and slug with csrf and rejects a viewer', async () => {
+    const post = vi.fn(async () => json({ id: 'p', name: 'Team', slug: 'team' }));
+    const got = await runPatchPage('p', { title: ' Team ', slug: 'team' }, { role: 'editor', cookie: 'gesso_csrf=tok', post });
+    expect(got).toEqual({ id: 'p', name: 'Team', slug: 'team' });
+    expect(post).toHaveBeenCalledWith('/api/editor/pages/p', {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json', 'x-csrf-token': 'tok' },
+      body: JSON.stringify({ title: 'Team', slug: 'team' }),
+    });
+    await expect(
+      runPatchPage('p', { title: 'X' }, { role: 'viewer', cookie: 'gesso_csrf=tok', post }),
+    ).rejects.toThrow(/permission/);
+  });
+
+  it('trashes a page', async () => {
+    const post = vi.fn(async () => new Response(null, { status: 204 }));
+    await runTrashPage('p', { role: 'owner', cookie: 'gesso_csrf=tok', post });
+    expect(post).toHaveBeenCalledWith('/api/editor/pages/p', {
+      method: 'DELETE',
+      headers: { 'content-type': 'application/json', 'x-csrf-token': 'tok' },
+    });
   });
 });

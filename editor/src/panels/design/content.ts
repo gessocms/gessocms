@@ -1,0 +1,109 @@
+import type { Node, NodeId, Op } from '../../state';
+import { HEADING_LEVELS, isHeadingLevel, type HeadingLevel } from '../../state/guards';
+import { host } from './host';
+
+export { HEADING_LEVELS, isHeadingLevel, type HeadingLevel };
+
+const HREF_CHARS = /[\s\u0000-\u001f\u007f<>"'\\]/;
+
+/** Same schemes as `gesso_core::changes::looks_like_href`. */
+export function isSafeHref(s: string): boolean {
+  if (!s || HREF_CHARS.test(s) || s.length > 2048) return false;
+  const l = s.toLowerCase();
+  return (
+    l.startsWith('https://') ||
+    l.startsWith('http://') ||
+    l.startsWith('mailto:') ||
+    l.startsWith('tel:') ||
+    (s.startsWith('/') && !s.startsWith('//')) ||
+    s.startsWith('#')
+  );
+}
+
+export function hrefError(s: string): string | null {
+  if (!s.trim()) return 'Enter a URL.';
+  if (!isSafeHref(s.trim())) return 'Use http(s), mailto, tel, a site path, or #.';
+  return null;
+}
+
+/** Public path for an internal page. Empty slug is the home page. */
+export function pageHref(slug: string): string {
+  return slug ? `/${slug}` : '/';
+}
+
+export type PageChoice = { id: string; title: string; slug: string };
+
+function isPageChoice(v: unknown): v is PageChoice {
+  const { isRecord } = host();
+  return (
+    isRecord(v) &&
+    typeof v.id === 'string' &&
+    typeof v.title === 'string' &&
+    typeof v.slug === 'string'
+  );
+}
+
+export function pagesFromList(data: unknown): PageChoice[] {
+  const { isRecord } = host();
+  if (!isRecord(data) || !Array.isArray(data.pages)) return [];
+  const out: PageChoice[] = [];
+  for (const row of data.pages) {
+    if (!isPageChoice(row)) continue;
+    out.push({ id: row.id, title: row.title, slug: row.slug });
+  }
+  return out;
+}
+
+function currentProp(id: NodeId, prop: string): unknown {
+  const { store, findNode } = host();
+  const page = store.getState().page;
+  if (!page) return undefined;
+  const node = findNode(page.root, id);
+  if (!node) return undefined;
+  return Object.hasOwn(node.props, prop) ? Reflect.get(node.props, prop) : undefined;
+}
+
+/** One undoable content write. Empty string unsets optional props. */
+export function applyContent(ops: Op[]): void {
+  if (!ops.length) return;
+  host().store.apply(ops);
+}
+
+export function applyHref(id: NodeId, href: string): string | null {
+  const next = href.trim();
+  const err = hrefError(next);
+  if (err) return err;
+  if (currentProp(id, 'href') === next) return null;
+  applyContent([{ op: 'set', id, prop: 'href', value: next }]);
+  return null;
+}
+
+export function applyAlt(id: NodeId, alt: string): void {
+  if (currentProp(id, 'alt') === alt) return;
+  applyContent([{ op: 'set', id, prop: 'alt', value: alt }]);
+}
+
+export function applyLevel(id: NodeId, level: HeadingLevel): void {
+  if (currentProp(id, 'level') === level) return;
+  applyContent([{ op: 'set', id, prop: 'level', value: level }]);
+}
+
+export function applyImage(id: NodeId, src: string, alt: string): void {
+  const ops: Op[] = [];
+  if (currentProp(id, 'src') !== src) ops.push({ op: 'set', id, prop: 'src', value: src });
+  if (currentProp(id, 'alt') !== alt) ops.push({ op: 'set', id, prop: 'alt', value: alt });
+  applyContent(ops);
+}
+
+export function selectedKind(node: Node | undefined): 'image' | 'link' | 'button' | 'heading' | null {
+  if (!node) return null;
+  switch (node.kind) {
+    case 'image':
+    case 'link':
+    case 'button':
+    case 'heading':
+      return node.kind;
+    default:
+      return null;
+  }
+}

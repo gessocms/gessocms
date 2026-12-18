@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT published_at FROM pages WHERE id = ?",
+  "query": "SELECT published_at FROM pages WHERE id = ? AND deleted_at IS NULL",
   "describe": {
     "columns": [
       {
@@ -22,5 +22,5 @@
       true
     ]
   },
-  "hash": "cbe92812e867e1acbaa004b4cdd1cfba5d58085bfa317ab621a6a3e62d051eb6"
+  "hash": "0c2685b792f0c496cdf09f6e19dbb0f2b952c2fbb5e02344e8b144ae1d3d3142"
 }

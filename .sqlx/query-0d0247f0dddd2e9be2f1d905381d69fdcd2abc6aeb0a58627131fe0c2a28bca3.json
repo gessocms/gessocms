@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n        SELECT id AS \"id!\", site_id AS \"site_id!\", slug AS \"slug!\", title AS \"title!\",\n               tree_json AS \"tree_json!\", seo_json AS \"seo_json!\", updated_at AS \"updated_at!\"\n        FROM pages\n        WHERE id = ? AND site_id = ?\n        ",
+  "query": "\n        UPDATE pages\n        SET slug = ?, title = ?, tree_json = ?, seo_json = ?, updated_at = ?\n        WHERE id = ? AND site_id = ? AND deleted_at IS NULL\n        RETURNING id AS \"id!\", site_id AS \"site_id!\", slug AS \"slug!\", title AS \"title!\",\n                  tree_json AS \"tree_json!\", seo_json AS \"seo_json!\", updated_at AS \"updated_at!\"\n        ",
   "describe": {
     "columns": [
       {
@@ -82,7 +82,7 @@
       }
     ],
     "parameters": {
-      "Right": 2
+      "Right": 7
     },
     "nullable": [
       true,
@@ -94,5 +94,5 @@
       false
     ]
   },
-  "hash": "727898492981287c058afc216c48ea2d243814a5e272f727b3cbd28e5e527813"
+  "hash": "0d0247f0dddd2e9be2f1d905381d69fdcd2abc6aeb0a58627131fe0c2a28bca3"
 }

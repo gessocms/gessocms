@@ -784,7 +784,7 @@ fn check_prop_value(prop: &str, value: &Value) -> Result<(), ChangeError> {
             _ => Err(ChangeError::InvalidProp),
         },
         "level" => match value.as_u64() {
-            Some(1..=3) => Ok(()),
+            Some(1..=6) => Ok(()),
             _ => Err(ChangeError::InvalidProp),
         },
         _ => Ok(()),
@@ -1747,6 +1747,57 @@ mod tests {
         let keep = merge_extras_into_tree(&with_props, &next_seo);
         assert_eq!(keep["children"][0]["props"]["level"], json!(1));
         assert_eq!(keep["children"][0]["props"]["text"], json!("Hello"));
+    }
+
+    #[test]
+    fn heading_level_accepts_h1_through_h6() {
+        let tree = crate::content::Node {
+            id: "root".into(),
+            kind: "section".into(),
+            style: Default::default(),
+            text: None,
+            binding: None,
+            children: vec![crate::content::Node {
+                id: "h1".into(),
+                kind: "heading".into(),
+                style: Default::default(),
+                text: Some("Hello".into()),
+                binding: None,
+                children: vec![],
+            }],
+        };
+        let seo = Map::new();
+        let (after, next_seo, _) = apply_to_page(
+            &tree,
+            &seo,
+            &[Op::Set {
+                id: "h1".into(),
+                prop: "level".into(),
+                value: json!(6),
+            }],
+        )
+        .unwrap();
+        assert_eq!(*extra(&next_seo, "h1", "level"), json!(6));
+        assert!(apply_to_page(
+            &after,
+            &next_seo,
+            &[Op::Set {
+                id: "h1".into(),
+                prop: "level".into(),
+                value: json!(7),
+            }]
+        )
+        .is_err());
+        assert!(apply_to_page(
+            &tree,
+            &seo,
+            &[Op::Set {
+                id: "h1".into(),
+                prop: "level".into(),
+                value: json!(0),
+            }]
+        )
+        .is_err());
     }
 
     #[test]

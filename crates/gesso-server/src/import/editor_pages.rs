@@ -82,6 +82,7 @@ pub struct ListQuery {
 pub struct EditorPage {
     pub id: String,
     pub name: String,
+    pub slug: String,
     #[serde(rename = "siteId")]
     pub site_id: String,
     pub root: EditorNode,
@@ -151,10 +152,14 @@ pub async fn get_page(
     let page = gesso_db::pages::get(&state.pool, &id)
         .await?
         .ok_or_else(ApiError::not_found)?;
-    let mut editor = to_editor(&page);
-    editor.published_at = gesso_db::published::page_published_at(&state.pool, &id).await?;
+    Ok(Json(load_editor(&state.pool, &page).await?))
+}
+
+pub async fn load_editor(pool: &sqlx::SqlitePool, page: &Page) -> Result<EditorPage, ApiError> {
+    let mut editor = to_editor(page);
+    editor.published_at = gesso_db::published::page_published_at(pool, &page.id).await?;
     editor.has_unpublished_edits = editor.published_at.is_some_and(|at| page.updated_at > at);
-    Ok(Json(editor))
+    Ok(editor)
 }
 
 pub fn to_editor(page: &Page) -> EditorPage {
@@ -176,6 +181,7 @@ pub fn to_editor(page: &Page) -> EditorPage {
     EditorPage {
         id: page.id.clone(),
         name: page.title.clone(),
+        slug: page.slug.clone(),
         site_id: page.site_id.clone(),
         root,
         published_at: None,
@@ -246,7 +252,7 @@ fn props_for(
                 .and_then(|e| e.get("level"))
                 .and_then(Value::as_u64)
                 .unwrap_or(1)
-                .clamp(1, 3);
+                .clamp(1, 6);
             props.insert("level".into(), Value::from(level));
         }
         "text" => {

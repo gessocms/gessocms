@@ -100,10 +100,54 @@ async function failure(res: Response): Promise<Error> {
   const byStatus: Record<number, string> = {
     401: 'Sign in again to continue.',
     403: "You don't have permission to do that.",
+    409: 'This file is still used on a page.',
     413: 'That file is too large.',
     415: 'Only JPEG, PNG, WebP, GIF and SVG images are accepted.',
   };
   return new Error(byStatus[res.status] ?? `The server answered ${res.status}.`);
+}
+
+export interface MediaUsage {
+  id: string;
+  title: string;
+  slug: string;
+}
+
+function isMediaUsage(v: unknown): v is MediaUsage {
+  return isRecord(v) && typeof v.id === 'string' && typeof v.title === 'string' && typeof v.slug === 'string';
+}
+
+export class MediaInUseError extends Error {
+  pages: MediaUsage[];
+  constructor(pages: MediaUsage[]) {
+    super(
+      pages.length
+        ? `This file is still used on ${pages.map((p) => p.title).join(', ')}. Delete it anyway?`
+        : 'This file is still used on a page. Delete it anyway?',
+    );
+    this.pages = pages;
+  }
+}
+
+export async function deleteMedia(
+  id: string,
+  cookie: string = document.cookie,
+  del: Fetch = fetch,
+  force = false,
+): Promise<void> {
+  const q = force ? '?force=1' : '';
+  const res = await del(`/api/editor/media/${encodeURIComponent(id)}${q}`, {
+    method: 'DELETE',
+    headers: { 'x-csrf-token': csrfFromCookie(cookie) },
+  });
+  if (res.status === 204) return;
+  if (res.status === 409) {
+    const body: unknown = await res.json().catch(() => null);
+    const pages =
+      isRecord(body) && Array.isArray(body.pages) ? body.pages.filter(isMediaUsage) : [];
+    throw new MediaInUseError(pages);
+  }
+  throw await failure(res);
 }
 
 export async function listMedia(before?: string, get: Fetch = fetch): Promise<MediaPage> {

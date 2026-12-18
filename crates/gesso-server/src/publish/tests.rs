@@ -812,3 +812,39 @@ async fn publish_keeps_image_link_button_and_heading_from_seo_extras() {
         report.files
     );
 }
+
+#[tokio::test]
+async fn republish_after_slug_change_writes_redirects() {
+    let env = editor_env().await;
+    let f = fixture::seed(&env.pool).await;
+    sqlx::query("UPDATE pages SET slug = 'team' WHERE id = ?")
+        .bind(&f.about_id)
+        .execute(&env.pool)
+        .await
+        .unwrap();
+    let editor = session(&env.pool, Role::Editor).await;
+    let uri = format!("/api/editor/pages/{}/publish", f.about_id);
+    assert_eq!(env.post(&uri, Some(&editor), true).await, StatusCode::OK);
+    let hop = gesso_db::redirects::get(&env.pool, &f.site_id, "about")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(hop.to_slug, "team");
+    assert!(gesso_db::redirects::get(&env.pool, &f.site_id, "team")
+        .await
+        .unwrap()
+        .is_none());
+
+    let tmp = tempfile::tempdir().unwrap();
+    let out = tmp.path().join("dist");
+    let report = publish_site(&env.pool, request(&out, &tmp.path().join("data")))
+        .await
+        .unwrap();
+    assert!(
+        report.files.iter().any(|f| f == "_redirects"),
+        "{:?}",
+        report.files
+    );
+    let body = fs::read_to_string(out.join("_redirects")).unwrap();
+    assert_eq!(body, "/about /team 301\n");
+}

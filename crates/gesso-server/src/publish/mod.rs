@@ -210,6 +210,9 @@ pub async fn publish_site(
     let page_count = pages.len();
     let site_id = site.id.clone();
     let media_dir = req.media_dir.clone();
+    let hops = gesso_db::redirects::list_for_site(pool, &site.id).await?;
+    let live: std::collections::HashSet<String> = pages.iter().map(|p| p.slug.clone()).collect();
+    let redirects_file = redirects_body(&hops, &live);
     tokio::task::spawn_blocking(move || {
         let _lock = lock;
         let staging = out_dir::stage(&root)?;
@@ -217,6 +220,10 @@ pub async fn publish_site(
             let mut files = gesso_render::write_site(&render_site, &staging, &opts)?.files;
             if let Some(dir) = &media_dir {
                 files.extend(media.copy_into(dir, &staging)?);
+            }
+            if !redirects_file.is_empty() {
+                std::fs::write(staging.join("_redirects"), redirects_file.as_bytes())?;
+                files.push("_redirects".into());
             }
             files.sort();
             out_dir::write_manifest(&staging, &files)?;
@@ -288,6 +295,32 @@ pub fn is_publishable_slug(slug: &str) -> bool {
     validate_slug(slug, true).is_ok() && !RESERVED.contains(&slug)
 }
 
+fn path_of(slug: &str) -> String {
+    if slug.is_empty() {
+        "/".into()
+    } else {
+        format!("/{slug}")
+    }
+}
+
+/// Netlify / Cloudflare Pages `_redirects` lines for hops whose target is live.
+fn redirects_body(
+    hops: &[gesso_db::redirects::Redirect],
+    live: &std::collections::HashSet<String>,
+) -> String {
+    let mut lines: Vec<String> = hops
+        .iter()
+        .filter(|h| live.contains(&h.to_slug) && !live.contains(&h.from_slug))
+        .map(|h| format!("{} {} 301", path_of(&h.from_slug), path_of(&h.to_slug)))
+        .collect();
+    lines.sort();
+    if lines.is_empty() {
+        String::new()
+    } else {
+        lines.join("\n") + "\n"
+    }
+}
+
 /// Editor routes: `POST /pages/{id}/publish` and `/unpublish`, merged under
 /// the editor session guard and CSRF check.
 pub fn editor_routes() -> Router<AppState> {
@@ -323,6 +356,7 @@ async fn publish_page(
     if !is_publishable_slug(&draft.slug) {
         return Err(ApiError::unprocessable("this slug cannot be published"));
     }
+    let old_slug = published::page_published_slug(&state.pool, &id).await?;
     let page = published::publish_page(&state.pool, &id)
         .await
         .map_err(|e| match e {
@@ -331,6 +365,13 @@ async fn publish_page(
             }
             e => e.into(),
         })?;
+    if let Some(from) = old_slug {
+        if from != page.slug {
+            gesso_db::redirects::upsert(&state.pool, &draft.site_id, &from, &page.slug, &id)
+                .await?;
+        }
+    }
+    gesso_db::redirects::claim_slug(&state.pool, &draft.site_id, &page.slug).await?;
     audit(&state, "page.publish", &user, &id).await;
     Ok(Json(json!({
         "id": page.id,

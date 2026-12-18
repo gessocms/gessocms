@@ -467,6 +467,24 @@ async fn get_page(
     if page.is_none() {
         page = published::page_by_slug(&state.pool, &site, &slug).await?;
     }
+    if page.is_none() {
+        let from = if slug == "index" { "" } else { slug.as_str() };
+        if let Some(to) = gesso_db::redirects::resolve(&state.pool, &site, from).await? {
+            if published::page_by_slug(&state.pool, &site, &to)
+                .await?
+                .is_some()
+            {
+                let loc = if to.is_empty() {
+                    "/api/v1/pages/index".to_owned()
+                } else {
+                    format!("/api/v1/pages/{to}")
+                };
+                return Ok(
+                    (StatusCode::MOVED_PERMANENTLY, [(header::LOCATION, loc)]).into_response()
+                );
+            }
+        }
+    }
     let page = page.ok_or(ApiError::not_found())?;
     let mut body = Map::new();
     body.insert("data".into(), page_json(page));

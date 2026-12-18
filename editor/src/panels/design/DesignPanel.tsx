@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { Node, StyleName } from '../../state';
 import { applyStyle, applyStyles } from './apply';
 import { host } from './host';
+import { ContentFields } from './ContentFields';
 import { ColorField, LengthField, SelectField, SpacingField } from './fields';
 import {
   parseColor,
@@ -164,6 +165,7 @@ export function DesignPanel() {
   return (
     <fieldset class="d" disabled={!canEdit}>
       <p class="d-kind">{node.kind === 'collection-list' ? 'collection list' : node.kind}</p>
+      <ContentFields node={node} canEdit={canEdit} />
 
       <details class="d-sec" open>
         <summary>Layout</summary>

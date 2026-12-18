@@ -84,3 +84,4 @@
 .d-link.is-on { color: var(--ink); }
 .d-sides { display: flex; flex-direction: column; }
 .d input[type='checkbox'] { width: 14px; justify-self: start; accent-color: var(--ink); }
+.d-hint { margin: 0 0 8px; color: #b42318; font-size: 12px; }

@@ -35,6 +35,15 @@ describe('store', () => {
     expect(s.getState().selection).toBeNull();
   });
 
+  it('renames the open page only', () => {
+    const s = createStore();
+    s.load(fresh());
+    s.rename(s.getState().page!.id, 'Welcome');
+    expect(s.getState().page?.name).toBe('Welcome');
+    s.rename('other', 'Nope');
+    expect(s.getState().page?.name).toBe('Welcome');
+  });
+
   it('applies set and notifies subscribers', () => {
     const s = createStore();
     s.load(fresh());

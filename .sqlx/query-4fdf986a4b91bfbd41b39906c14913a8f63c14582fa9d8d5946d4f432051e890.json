@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE page_redirects SET to_slug = ? WHERE site_id = ? AND to_slug = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "4fdf986a4b91bfbd41b39906c14913a8f63c14582fa9d8d5946d4f432051e890"
+}

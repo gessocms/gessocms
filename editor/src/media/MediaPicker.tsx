@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { listMedia, thumbnail, toPicked, uploadMedia, type MediaItem, type PickedImage } from './api';
+import {
+  deleteMedia,
+  listMedia,
+  MediaInUseError,
+  thumbnail,
+  toPicked,
+  uploadMedia,
+  type MediaItem,
+  type PickedImage,
+} from './api';
 
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
 
@@ -14,6 +23,8 @@ export function MediaPicker({ onPick, onClose }: { onPick?: (image: PickedImage)
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [alt, setAlt] = useState('');
+  const [pending, setPending] = useState<MediaItem | null>(null);
+  const [warning, setWarning] = useState('');
   const file = useRef<HTMLInputElement>(null);
 
   const load = (before?: string) =>
@@ -40,6 +51,27 @@ export function MediaPicker({ onPick, onClose }: { onPick?: (image: PickedImage)
       if (file.current) file.current.value = '';
     } catch (err) {
       setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async (item: MediaItem, force: boolean) => {
+    setBusy(true);
+    setError('');
+    setWarning('');
+    try {
+      await deleteMedia(item.id, document.cookie, fetch, force);
+      setItems((old) => old.filter((x) => x.id !== item.id));
+      setPending(null);
+    } catch (err) {
+      if (err instanceof MediaInUseError && !force) {
+        setPending(item);
+        setWarning(err.message);
+      } else {
+        setError(message(err));
+        setPending(null);
+      }
     } finally {
       setBusy(false);
     }
@@ -73,12 +105,31 @@ export function MediaPicker({ onPick, onClose }: { onPick?: (image: PickedImage)
             {error}
           </p>
         )}
+        {warning && (
+          <p role="alert" class="load-error">
+            {warning}{' '}
+            {pending && (
+              <button type="button" class="content-link" disabled={busy} onClick={() => void remove(pending, true)}>
+                Delete anyway
+              </button>
+            )}
+          </p>
+        )}
         <ul class="media-grid" aria-label="Uploaded images">
           {items.map((item) => (
             <li key={item.id}>
               <button type="button" title={item.name} onClick={() => onPick?.(toPicked(item))}>
                 <img src={thumbnail(item)} alt={item.alt || item.name} loading="lazy" width={120} height={120} />
                 <span>{item.name}</span>
+              </button>
+              <button
+                type="button"
+                class="content-link"
+                aria-label={`Delete ${item.name}`}
+                disabled={busy}
+                onClick={() => void remove(item, false)}
+              >
+                Delete
               </button>
             </li>
           ))}

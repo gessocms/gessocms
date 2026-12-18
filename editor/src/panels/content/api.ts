@@ -77,12 +77,29 @@ export interface FieldPatch {
   position?: number;
 }
 
+export interface PagePatch {
+  title?: string;
+  slug?: string;
+}
+
+export interface CollectionPatch {
+  name?: string;
+  slug?: string;
+}
+
 export interface ContentApi {
   canEdit(): Promise<boolean>;
   listSites(): Promise<Site[]>;
   listPages(siteId: string, after?: string): Promise<PageList>;
+  listTrashed(siteId: string): Promise<PageList>;
+  patchPage(id: string, body: PagePatch): Promise<PageRow>;
+  trashPage(id: string): Promise<void>;
+  restorePage(id: string): Promise<PageRow>;
+  purgePage(id: string): Promise<void>;
   listCollections(siteId: string): Promise<Collection[]>;
   createCollection(siteId: string, name: string, slug?: string): Promise<Collection>;
+  patchCollection(id: string, body: CollectionPatch): Promise<Collection>;
+  deleteCollection(id: string): Promise<void>;
   createField(collectionId: string, body: FieldInput): Promise<Field>;
   patchField(id: string, body: FieldPatch): Promise<Field>;
   deleteField(id: string): Promise<void>;
@@ -217,6 +234,19 @@ function isPageRow(v: unknown): v is PageRow {
   );
 }
 
+function pageRowFromEditor(v: unknown): PageRow {
+  if (
+    isRecord(v) &&
+    typeof v.id === 'string' &&
+    typeof v.name === 'string' &&
+    typeof v.slug === 'string' &&
+    typeof v.siteId === 'string'
+  ) {
+    return { id: v.id, site_id: v.siteId, slug: v.slug, title: v.name, updated_at: Date.now() };
+  }
+  throw fieldError(500, 'invalid response', null);
+}
+
 function isCursor(v: unknown): v is string | null {
   return v === null || typeof v === 'string';
 }
@@ -342,6 +372,21 @@ export function createHttpContent(): ContentApi {
     async listPages(siteId, after) {
       return req(`/sites/${encodeURIComponent(siteId)}/pages${query(after)}`, isPageList);
     },
+    async listTrashed(siteId) {
+      return req(`/sites/${encodeURIComponent(siteId)}/pages/trashed`, isPageList);
+    },
+    async patchPage(id, body) {
+      return pageRowFromEditor(await send(`/pages/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(body) }));
+    },
+    async trashPage(id) {
+      await send(`/pages/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    },
+    async restorePage(id) {
+      return pageRowFromEditor(await send(`/pages/${encodeURIComponent(id)}/restore`, { method: 'POST', body: '{}' }));
+    },
+    async purgePage(id) {
+      await send(`/pages/${encodeURIComponent(id)}/permanent`, { method: 'DELETE' });
+    },
     async listCollections(siteId) {
       return (await req(`/sites/${encodeURIComponent(siteId)}/collections`, isCollectionList)).collections;
     },
@@ -350,6 +395,15 @@ export function createHttpContent(): ContentApi {
         method: 'POST',
         body: JSON.stringify(slug ? { name, slug } : { name }),
       });
+    },
+    async patchCollection(id, body) {
+      return req(`/collections/${encodeURIComponent(id)}`, isCollection, {
+        method: 'PATCH',
+        body: JSON.stringify(body),
+      });
+    },
+    async deleteCollection(id) {
+      await send(`/collections/${encodeURIComponent(id)}`, { method: 'DELETE' });
     },
     async createField(collectionId, body) {
       return req(`/collections/${encodeURIComponent(collectionId)}/fields`, isField, {

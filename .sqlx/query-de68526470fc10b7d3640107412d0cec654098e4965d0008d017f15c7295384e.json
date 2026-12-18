@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT published_slug FROM pages WHERE id = ? AND deleted_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "name": "published_slug",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "pages",
+            "name": "published_slug"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "de68526470fc10b7d3640107412d0cec654098e4965d0008d017f15c7295384e"
+}
