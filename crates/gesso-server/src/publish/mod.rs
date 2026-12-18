@@ -369,6 +369,15 @@ async fn publish_page(
             e => e.into(),
         })?;
     audit(&state, "page.publish", &user, &id).await;
+    crate::webhooks::emit(
+        &state,
+        crate::webhooks::Event::PagePublished {
+            page_id: page.id.clone(),
+            site_id: page.site_id.clone(),
+            slug: page.slug.clone(),
+            title: page.title.clone(),
+        },
+    );
     Ok(Json(json!({
         "id": page.id,
         "slug": page.slug,
@@ -384,8 +393,18 @@ async fn unpublish_page(
 ) -> Result<Json<Value>, ApiError> {
     let user = require_writer(user)?;
     validate_id(&id).map_err(|_| ApiError::not_found())?;
+    let draft = gesso_db::pages::get(&state.pool, &id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
     published::unpublish_page(&state.pool, &id).await?;
     audit(&state, "page.unpublish", &user, &id).await;
+    crate::webhooks::emit(
+        &state,
+        crate::webhooks::Event::PageUnpublished {
+            page_id: id.clone(),
+            site_id: draft.site_id,
+        },
+    );
     Ok(Json(json!({ "id": id, "publishedAt": null })))
 }
 

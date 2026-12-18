@@ -140,7 +140,7 @@ impl Policy {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Dest {
     pub host: String,
     pub ip: IpAddr,

@@ -45,16 +45,22 @@ pub struct AppState {
     pub public: crate::api_rest::PublicState,
     /// At most one zip import at a time so unzip/parse cannot pile up.
     pub import_slots: Arc<Semaphore>,
+    /// Bounded webhook dispatch queue. The worker holds a dummy sender so the
+    /// real channel closes when the last live `AppState` is dropped.
+    pub(crate) webhook_tx: tokio::sync::mpsc::Sender<crate::webhooks::Event>,
     /// Encrypts stored AI API keys. Absent until `GESSO_SECRET` is set.
     pub secret: Option<crate::config::Secret>,
     /// Loopback provider origin. Set only from process config.
     pub ai_test: Option<crate::ai::TestBase>,
     pub ai_limit: Arc<crate::ai::AiLimiter>,
+    /// Allow webhook deliveries to loopback. Set only from process config.
+    pub webhook_test_allow_loopback: bool,
 }
 
 impl AppState {
     pub fn new(config: &Config, pool: sqlx::SqlitePool) -> Self {
-        Self {
+        let (webhook_tx, webhook_rx) = tokio::sync::mpsc::channel(crate::webhooks::QUEUE_CAP);
+        let this = Self {
             asset_limiter: Arc::new(RateLimiter::new(
                 config.rate_limit_burst,
                 config.rate_limit_refill_per_sec,
@@ -70,6 +76,7 @@ impl AppState {
             public: crate::api_rest::PublicState::new(config, pool.clone()),
             pool,
             import_slots: Arc::new(Semaphore::new(1)),
+            webhook_tx,
             secret: config.secret.clone(),
             ai_test: config
                 .ai_test_base_url
@@ -78,7 +85,10 @@ impl AppState {
                 .transpose()
                 .unwrap_or_else(|err| panic!("invalid AI test base URL: {err}")),
             ai_limit: Arc::new(crate::ai::AiLimiter::new()),
-        }
+            webhook_test_allow_loopback: config.webhook_test_allow_loopback,
+        };
+        crate::webhooks::spawn_worker(this.clone(), webhook_rx);
+        this
     }
 }
 
@@ -104,7 +114,7 @@ fn with_editor_guard(state: &AppState, router: Router<AppState>) -> Router<AppSt
     ))
 }
 
-fn app_with_state(state: AppState) -> Router {
+pub(crate) fn app_with_state(state: AppState) -> Router {
     // The prompt route is merged beside this router so the 30s layer does not
     // wrap it. An outer timeout would cancel the handler before a longer
     // inner timeout could matter.
@@ -167,6 +177,7 @@ pub fn editor_api_router(state: &AppState) -> Router<AppState> {
         .merge(crate::import::router(state))
         .merge(crate::versions::router())
         .merge(crate::ai::router())
+        .merge(crate::webhooks::router())
 }
 
 async fn healthz() -> &'static str {
