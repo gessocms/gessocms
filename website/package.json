@@ -5,6 +5,7 @@
   "scripts": {
     "copy-brand": "node scripts/copy-brand.mjs",
     "dev": "wrangler dev",
+    "build": "wrangler deploy --dry-run",
     "check": "wrangler deploy --dry-run"
   },
   "devDependencies": {
