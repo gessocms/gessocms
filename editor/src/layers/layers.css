@@ -2,23 +2,42 @@
 .layers-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
 .layers-add { display: flex; align-items: center; gap: 6px; color: var(--muted); }
 .layers-add select { max-width: 9.5em; }
-.layers-tree { padding: 8px; flex: 1; }
+.layers-tree { padding: 10px 8px 16px; flex: 1; }
 .layer {
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-height: 28px;
-  margin: 1px 0;
-  padding: 0 8px 0 0;
+  gap: 8px;
+  min-height: 36px;
+  margin: 2px 0;
+  padding: 0 10px 0 0;
   border-radius: var(--radius-sm);
   cursor: default;
   user-select: none;
+  position: relative;
+  touch-action: none;
 }
 .layer:hover { background: var(--bg); }
 .layer[aria-selected='true'] { background: var(--bg); color: var(--ink); }
-.layer.is-drop-before { box-shadow: inset 0 2px 0 var(--ink); }
-.layer.is-drop-after { box-shadow: inset 0 -2px 0 var(--ink); }
-.layer.is-drop-inside { outline: 1px dashed var(--ink); outline-offset: -2px; }
+.layer.is-dragging { opacity: 0.4; }
+.layer.is-drop-before::before,
+.layer.is-drop-after::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  height: 2px;
+  background: var(--signal);
+  border-radius: 1px;
+  pointer-events: none;
+  z-index: 1;
+}
+.layer.is-drop-before::before { top: -1px; }
+.layer.is-drop-after::after { bottom: -1px; }
+.layer.is-drop-inside {
+  outline: 2px dashed var(--signal);
+  outline-offset: -3px;
+  background: color-mix(in srgb, var(--signal) 10%, transparent);
+}
 .layer-twist {
   flex: 0 0 16px;
   width: 16px;

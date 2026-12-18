@@ -8,8 +8,10 @@ function SeoPanel({ siteId, writer }: { siteId: string; writer: boolean }) {
   const [failed, fail] = useState(false);
   useEffect(() => {
     const url = './seo.js';
-    const module = import.meta.env.DEV ? import('./Seo') : import(/* @vite-ignore */ url);
-    module.then((m) => set(() => m.Seo)).catch(() => fail(true));
+    void (import.meta.env.DEV ? import('./Seo') : import(/* @vite-ignore */ url)).then(
+      (m) => set(() => m.Seo),
+      () => fail(true),
+    );
   }, []);
   if (failed) return <p role="alert">Could not load SEO checks. Reload the editor to try again.</p>;
   return Panel ? <Panel writer={writer} siteId={siteId} /> : <p>Loading SEO checks…</p>;

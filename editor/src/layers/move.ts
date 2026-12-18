@@ -48,6 +48,13 @@ export function siblingMoveOp(root: Node, id: NodeId, dir: 'up' | 'down'): Op | 
   return moveOp(root, id, sibs[i + 1].id, 'after');
 }
 
+export function dropAnnounce(where: DropWhere, kind: string): string {
+  const label = kind === 'collection-list' ? 'collection list' : kind || 'block';
+  if (where === 'inside') return 'Drop inside ' + label;
+  if (where === 'before') return 'Drop before ' + label;
+  return 'Drop after ' + label;
+}
+
 export function dropWhere(kind: string, yInRow: number, height: number): DropWhere {
   const h = height > 0 ? height : 1;
   const t = yInRow / h;
@@ -76,4 +83,107 @@ function locate(root: Node, id: NodeId): { node: Node; parent: Node | null } | u
     }
   };
   return walk(root);
+}
+
+const DROP_CLS = ['is-drop-before', 'is-drop-after', 'is-drop-inside'] as const;
+
+/** Pointer drag for the layers tree. Kept out of the initial editor bundle. */
+export function createLayerDrag(opts: {
+  apply: (op: Op) => void;
+  select: (id: string) => void;
+  root: () => Node | undefined;
+  say: (msg: string) => void;
+}): {
+  down: (e: PointerEvent) => void;
+  move: (e: PointerEvent) => void;
+  up: () => void;
+  cancel: () => void;
+  altMove: (id: string, dir: 'up' | 'down') => void;
+} {
+  let dragId: string | null = null;
+  let dragEl: HTMLElement | null = null;
+  let dragging = false;
+  let x0 = 0;
+  let y0 = 0;
+  let drop: { el: HTMLElement; where: DropWhere } | null = null;
+
+  const clearDrop = () => {
+    drop?.el.classList.remove(...DROP_CLS);
+    drop = null;
+  };
+
+  const end = () => {
+    dragEl?.classList.remove('is-dragging');
+    dragEl?.removeAttribute('aria-grabbed');
+    dragEl = null;
+    dragId = null;
+    dragging = false;
+    clearDrop();
+  };
+
+  return {
+    down(e) {
+      const row = e.currentTarget as HTMLElement;
+      if ((e.target as HTMLElement).closest('[data-twist]')) return;
+      const id = row.getAttribute('data-layer-id');
+      if (!id) return;
+      opts.select(id);
+      const root = opts.root();
+      if (!root || id === root.id) return;
+      dragId = id;
+      dragEl = row;
+      dragging = false;
+      x0 = e.clientX;
+      y0 = e.clientY;
+      row.setPointerCapture(e.pointerId);
+    },
+    move(e) {
+      const id = dragId;
+      if (!id) return;
+      const dx = e.clientX - x0;
+      const dy = e.clientY - y0;
+      if (!dragging) {
+        if (dx * dx + dy * dy < 16) return;
+        dragging = true;
+        dragEl?.classList.add('is-dragging');
+        dragEl?.setAttribute('aria-grabbed', 'true');
+        opts.say('Dragging. Drop on a layer to reorder.');
+      }
+      const hit = document.elementFromPoint(e.clientX, e.clientY);
+      const row = hit instanceof Element ? hit.closest('[data-layer-id]') : null;
+      if (!(row instanceof HTMLElement) || row.getAttribute('data-layer-id') === id) {
+        clearDrop();
+        return;
+      }
+      const r = row.getBoundingClientRect();
+      const kind = row.getAttribute('data-kind') || '';
+      const where = dropWhere(kind, e.clientY - r.top, r.height);
+      if (drop?.el === row && drop.where === where) return;
+      clearDrop();
+      row.classList.add('is-drop-' + where);
+      drop = { el: row, where };
+      opts.say(dropAnnounce(where, kind));
+    },
+    up() {
+      const id = dragId;
+      const was = dragging;
+      const targetId = drop?.el.getAttribute('data-layer-id');
+      const where = drop?.where;
+      end();
+      const root = opts.root();
+      if (!was || !id || !targetId || !where || !root) return;
+      const op = moveOp(root, id, targetId, where);
+      if (op) {
+        opts.apply(op);
+        opts.say('Moved');
+      }
+    },
+    cancel: end,
+    altMove(id, dir) {
+      const root = opts.root();
+      if (!root) return;
+      const op = siblingMoveOp(root, id, dir);
+      if (op) opts.apply(op);
+    },
+  };
 }

@@ -22,6 +22,11 @@ describe('extraText', () => {
     expect(extraText({ id: 'n', kind: 'text', props: { text }, children: [] })).toBe('a'.repeat(80));
   });
 
+  it('strips markup tags from rich copy', () => {
+    expect(extraText(heading('<b>Hello</b> world'))).toBe('Hello world');
+    expect(extraText({ id: 'n', kind: 'text', props: { text: '<a href="/x">Go</a>' }, children: [] })).toBe('Go');
+  });
+
   it('ignores inherited props', () => {
     const props = Object.assign(Object.create({ text: 'inherited' }), { level: 1 as const });
     expect(extraText({ id: 'n', kind: 'heading', props, children: [] })).toBe('');

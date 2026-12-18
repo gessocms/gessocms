@@ -1,10 +1,28 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixturePage } from '../api/fixtures';
 import { isNode } from './guards';
-import { invertPatch, pushHistory, MAX_HISTORY, MAX_HISTORY_BYTES, type ChangePair } from './history';
+import {
+  invertPatch,
+  pushHistory,
+  readHistory,
+  treeStamp,
+  writeHistory,
+  MAX_HISTORY,
+  MAX_HISTORY_BYTES,
+  type ChangePair,
+  type HistoryStore,
+} from './history';
 import { applyPatch, findNode, validateNode, MAX_OPS, MAX_NODES, MAX_STRING_LEN } from './patch';
 import { createStore } from './store';
 import type { Node, Op, Patch } from './types';
+
+beforeEach(() => {
+  try {
+    sessionStorage.clear();
+  } catch {
+    /* node */
+  }
+});
 
 const fresh = () => structuredClone(fixturePage);
 const textNode = (id: string, text = ''): Node => ({
@@ -325,5 +343,102 @@ describe('history stack', () => {
     s.undo();
     expect(s.canUndo()).toBe(false);
     expect(s.canRedo()).toBe(false);
+  });
+});
+
+function memoryStore(): HistoryStore & { data: Map<string, string> } {
+  const data = new Map<string, string>();
+  return {
+    data,
+    getItem: (k) => data.get(k) ?? null,
+    setItem: (k, v) => {
+      data.set(k, v);
+    },
+    removeItem: (k) => {
+      data.delete(k);
+    },
+  };
+}
+
+describe('session history', () => {
+  it('restores bounded undo/redo for the same page tree after reload', () => {
+    const mem = memoryStore();
+    const a = createStore(false, mem);
+    const page = fresh();
+    a.load(page);
+    a.apply([{ op: 'set', id: 'hero-title', prop: 'text', value: 'Hi' }]);
+    a.apply([{ op: 'set', id: 'hero-sub', prop: 'text', value: 'There' }]);
+    a.undo();
+    expect(a.canUndo()).toBe(true);
+    expect(a.canRedo()).toBe(true);
+
+    const b = createStore(false, mem);
+    b.load(structuredClone(a.getState().page!));
+    expect(b.canUndo()).toBe(true);
+    expect(b.canRedo()).toBe(true);
+    b.redo();
+    expect(findNode(b.getState().page!.root, 'hero-sub')?.props).toMatchObject({ text: 'There' });
+    b.undo();
+    b.undo();
+    expect(findNode(b.getState().page!.root, 'hero-title')?.props).toMatchObject({
+      text: 'Make something quiet.',
+    });
+    expect(b.canUndo()).toBe(false);
+  });
+
+  it('does not restore history when the tree fingerprint no longer matches', () => {
+    const mem = memoryStore();
+    const a = createStore(false, mem);
+    a.load(fresh());
+    a.apply([{ op: 'set', id: 'hero-title', prop: 'text', value: 'Hi' }]);
+    const b = createStore(false, mem);
+    b.load(fresh());
+    expect(b.canUndo()).toBe(false);
+    expect(b.canRedo()).toBe(false);
+  });
+
+  it('keys history by page id and flushes the previous page on switch', () => {
+    const mem = memoryStore();
+    const a = createStore(false, mem);
+    const home = fresh();
+    a.load(home);
+    a.apply([{ op: 'set', id: 'hero-title', prop: 'text', value: 'Hi' }]);
+    const other = { ...fresh(), id: 'page_other' };
+    a.load(other);
+    expect(a.canUndo()).toBe(false);
+    a.apply([{ op: 'set', id: 'hero-title', prop: 'text', value: 'Other' }]);
+
+    const b = createStore(false, mem);
+    b.load(structuredClone({ ...home, root: applyPatch(home.root, [{ op: 'set', id: 'hero-title', prop: 'text', value: 'Hi' }]) }));
+    expect(b.canUndo()).toBe(true);
+    b.undo();
+    expect(findNode(b.getState().page!.root, 'hero-title')?.props).toMatchObject({
+      text: 'Make something quiet.',
+    });
+  });
+
+  it('readHistory rejects a mismatched stamp and writeHistory removes empty stacks', () => {
+    const mem = memoryStore();
+    const root = fresh().root;
+    const stamp = treeStamp(root);
+    writeHistory(mem, 'page_home', stamp, [], []);
+    expect(mem.data.size).toBe(0);
+    writeHistory(
+      mem,
+      'page_home',
+      stamp,
+      [
+        {
+          patch: [{ op: 'set', id: 'hero-title', prop: 'text', value: 'Hi' }],
+          inverse: [{ op: 'set', id: 'hero-title', prop: 'text', value: 'Make something quiet.' }],
+          at: 1,
+          since: 1,
+          selection: null,
+        },
+      ],
+      [],
+    );
+    expect(readHistory(mem, 'page_home', 'other')).toBeNull();
+    expect(readHistory(mem, 'page_home', stamp)?.undo).toHaveLength(1);
   });
 });

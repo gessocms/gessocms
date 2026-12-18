@@ -33,6 +33,7 @@ const ENTRIES = {
   devices: 'src/auth/Devices.tsx',
   design: 'src/panels/design/DesignPanel.tsx',
   edit: 'src/layers/EditTools.tsx',
+  move: 'src/layers/move.ts',
   inspector: 'src/shell/BuildInspector.tsx',
   quick: 'src/layers/QuickEdit.tsx',
   frame: 'src/canvas/frame.ts',
@@ -52,7 +53,7 @@ function canvasCsp(): Plugin {
   return {
     name: 'canvas-csp',
     apply: 'build',
-    async closeBundle() {
+    async writeBundle() {
       const [{ createHash }, { writeFile }, { resolve }, { pathToFileURL }] = await Promise.all([
         load<{ createHash(algorithm: string): Hash }>('node:crypto'),
         load<{ writeFile(path: string, data: string): Promise<void> }>('node:fs/promises'),

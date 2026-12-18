@@ -1,6 +1,6 @@
 import { cssOk } from './css';
 import { bootCanvas } from './runtime';
-import { safeUrl } from './sanitize';
+import { safeUrl } from './url';
 
 const FRAME_CSS = [
   '*,*::before,*::after{box-sizing:border-box}',
