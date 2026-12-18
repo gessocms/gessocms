@@ -1,0 +1,67 @@
+.extension-view .ext-meta,
+.extension-view .ext-pills,
+.extension-view .ext-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2, 6px);
+  align-items: center;
+}
+.extension-view .ext-badge {
+  font-size: var(--text-caption, 11px);
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.extension-view .ext-badge-on {
+  color: var(--ink);
+  border-color: var(--ink);
+}
+.extension-view .ext-pills span {
+  font-size: var(--text-caption, 11px);
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--muted);
+}
+.extension-view .ext-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: var(--space-4, 12px);
+}
+.extension-view .ext-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
+  gap: var(--space-4, 16px);
+  align-items: start;
+}
+@media (max-width: 720px) {
+  .extension-view .ext-split {
+    grid-template-columns: 1fr;
+  }
+}
+.extension-view .ext-config {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 12px);
+  padding: var(--space-6, 14px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel, 8px);
+}
+.extension-view .ext-config h2 {
+  margin: 0;
+  font-size: var(--text-lead, 13px);
+}
+.extension-view .ext-scopes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+}
+.extension-view .analysis-tabs .g-input {
+  margin-left: auto;
+  width: min(240px, 100%);
+}

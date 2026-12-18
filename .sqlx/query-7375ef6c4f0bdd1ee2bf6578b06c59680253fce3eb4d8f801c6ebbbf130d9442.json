@@ -1,0 +1,74 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        SELECT site_id AS \"site_id!\", extension_id AS \"extension_id!\",\n               enabled AS \"enabled!\", config_json AS \"config_json!\",\n               updated_at AS \"updated_at!\"\n        FROM site_extensions\n        WHERE site_id = ? AND extension_id = ?\n        ",
+  "describe": {
+    "columns": [
+      {
+        "name": "site_id!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "site_extensions",
+            "name": "site_id"
+          }
+        }
+      },
+      {
+        "name": "extension_id!",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "site_extensions",
+            "name": "extension_id"
+          }
+        }
+      },
+      {
+        "name": "enabled!",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "site_extensions",
+            "name": "enabled"
+          }
+        }
+      },
+      {
+        "name": "config_json!",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "site_extensions",
+            "name": "config_json"
+          }
+        }
+      },
+      {
+        "name": "updated_at!",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "site_extensions",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "7375ef6c4f0bdd1ee2bf6578b06c59680253fce3eb4d8f801c6ebbbf130d9442"
+}
