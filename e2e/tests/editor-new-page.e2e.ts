@@ -62,7 +62,7 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await expect(screen.getByRole('button', 'Publish changes')).toBeHidden();
   await screen.getByRole('button', 'Build').tap();
   await screen.getByRole('treeitem', 'heading · About').tap();
-  const text = browser.locator('.copy-field textarea');
+  const text = browser.locator('textarea[aria-label="Text"]');
   await text.fill('Updated heading');
   await text.press('Tab');
   await expect(screen.getByRole('button', 'Publish changes')).toBeVisible();
