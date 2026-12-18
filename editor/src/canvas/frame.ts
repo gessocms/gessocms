@@ -7,6 +7,8 @@ const FRAME_CSS = [
   'html,body{margin:0;background:#fff;color:#0a0a0b;font:16px/1.5 system-ui,-apple-system,sans-serif;overflow-x:hidden}',
   'body{position:relative}',
   '#page{min-height:100vh;user-select:none;cursor:default}',
+  '.direct :is(h1,h2,h3,p,a,button){cursor:text}',
+  '.direct [contenteditable]{outline:2px solid #e44a25;outline-offset:4px}',
   '[contenteditable]{user-select:text;cursor:text;outline:none}',
   'section,div[data-node-id]{display:flex;flex-direction:column;gap:10px}',
   'h1,h2,h3,h4,h5,h6,p,a,button,img{margin:0;width:fit-content;max-width:100%}',
@@ -17,10 +19,10 @@ const FRAME_CSS = [
   'a[data-kind=button],button{border:1px solid #e8e8ec;border-radius:6px;padding:8px 14px;background:#fff}',
   'img{height:auto;display:block}',
   '#hover,#sel{position:absolute;pointer-events:none;box-sizing:border-box;z-index:1}',
-  '#hover{outline:1px solid #c8c8d0}',
-  '#sel{outline:2px solid #7C6CFF}',
+  '#hover{outline:1px solid #918f86}',
+  '#sel{outline:2px solid #d63614}',
   '[data-proposed]{outline:1px dashed #c4b8ff;outline-offset:3px}',
-  '#sel-label{position:absolute;left:-2px;top:0;transform:translateY(-100%);background:#7C6CFF;color:#fff;font:11px/16px system-ui,sans-serif;padding:0 6px;white-space:nowrap}',
+  '#sel-label{position:absolute;left:-2px;top:0;transform:translateY(-100%);background:#d63614;color:#fff;font:11px/16px system-ui,sans-serif;padding:0 6px;white-space:nowrap}',
 ].join('');
 
 /** Exact bytes of the canvas `<style>` element. The editor build hashes this for CSP. */

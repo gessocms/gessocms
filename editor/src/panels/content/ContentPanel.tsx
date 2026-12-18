@@ -1,3 +1,4 @@
+import { Table } from '../../ui/controls';
 import { Component } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import '../../nav';
@@ -283,7 +284,7 @@ class ItemRow extends Component<ItemRowProps> {
   }
 }
 
-export function ContentPanel() {
+export function ContentPanel({ collectionsOnly = false } = {}) {
   const currentPageId = host().useDoc((s) => s.page?.id ?? null);
   const [api, setApi] = useState<ContentApi | null>(() => (import.meta.env.DEV ? null : createHttpContent()));
   const [canEdit, setCanEdit] = useState(true);
@@ -357,16 +358,20 @@ export function ContentPanel() {
           return;
         }
         setSiteId(site.id);
-        return Promise.all([api.listPages(site.id), api.listCollections(site.id), api.listTrashed(site.id)]).then(
-          ([p, c, t]) => {
-            if (cancelled) return;
+        return Promise.all([
+          collectionsOnly ? null : api.listPages(site.id),
+          api.listCollections(site.id),
+          collectionsOnly ? null : api.listTrashed(site.id),
+        ]).then(([p, c, t]) => {
+          if (cancelled) return;
+          if (p) {
             setPages(p.pages);
             setPagesAfter(p.next_after);
-            setTrashed(t.pages);
-            setCollections(c);
-            setCollectionId((id) => (id && c.some((x) => x.id === id) ? id : (c[0]?.id ?? null)));
-          },
-        );
+          }
+          if (t) setTrashed(t.pages);
+          setCollections(c);
+          setCollectionId((id) => (id && c.some((x) => x.id === id) ? id : (c[0]?.id ?? null)));
+        });
       })
       .catch(() => {
         if (!cancelled) setLoadError("Couldn't load content.");
@@ -374,7 +379,7 @@ export function ContentPanel() {
     return () => {
       cancelled = true;
     };
-  }, [api]);
+  }, [api, collectionsOnly]);
 
   useEffect(() => {
     if (!api || !collectionId) {
@@ -769,7 +774,7 @@ export function ContentPanel() {
       {loadError && <p class="load-error" role="alert">{loadError}</p>}
       {errors._ && <p role="alert">{errors._}</p>}
 
-      <section>
+      {!collectionsOnly && <section>
         <h2>Pages</h2>
         {pages.length === 0 ? (
           <p class="slot-label">No pages</p>
@@ -859,9 +864,9 @@ export function ContentPanel() {
             Load more
           </button>
         )}
-      </section>
+      </section>}
 
-      {trashed.length > 0 && (
+      {!collectionsOnly && trashed.length > 0 && (
         <section>
           <h2>Trash</h2>
           <ul class="content-list">
@@ -892,7 +897,7 @@ export function ContentPanel() {
 
       <section>
         <div class="content-head">
-          <h2>Collections</h2>
+          <h2>{collectionsOnly ? 'Your collections' : 'Collections'}</h2>
           {canEdit && (
             <button type="button" class="content-link" onClick={() => setAddingCollection(true)}>
               New collection
@@ -1098,14 +1103,13 @@ export function ContentPanel() {
           {items.length === 0 ? (
             <p class="slot-label">No items</p>
           ) : (
-            <table class="content-table">
-              <caption class="sr-only">Items</caption>
+            <Table class="content-table" caption="Items">
               <thead>
                 <tr>
-                  <th>Title</th>
-                  <th>Slug</th>
-                  <th>Status</th>
-                  <th>Updated</th>
+                  <th scope="col">Title</th>
+                  <th scope="col">Slug</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Updated</th>
                 </tr>
               </thead>
               <tbody>
@@ -1134,7 +1138,7 @@ export function ContentPanel() {
                   />
                 ))}
               </tbody>
-            </table>
+            </Table>
           )}
           {itemsAfter && (
             <button

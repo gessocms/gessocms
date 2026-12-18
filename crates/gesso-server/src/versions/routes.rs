@@ -5,7 +5,7 @@ use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use axum::routing::{delete, get, post};
+use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use gesso_core::changes::{ChangeSource, ChangeStatus, Patch, MAX_OPS};
 use gesso_core::content::{validate_id, MAX_NAME_LEN};
@@ -37,7 +37,7 @@ pub fn router() -> Router<AppState> {
         )
         .route(
             "/sites/{site_id}/pages/{page_id}/versions/{version_id}",
-            delete(delete_version),
+            get(preview_version).delete(delete_version),
         )
         .route(
             "/sites/{site_id}/pages/{page_id}/versions/{version_id}/restore",
@@ -358,6 +358,16 @@ async fn save_version(
             created_at: saved.created_at,
         }),
     ))
+}
+
+async fn preview_version(
+    State(state): State<AppState>,
+    Path((site_id, page_id, version_id)): Path<(String, String, String)>,
+) -> Res<Json<crate::import::EditorPage>> {
+    check_id(&version_id)?;
+    let page = require_page(&state.pool, &site_id, &page_id).await?;
+    let preview = versions::preview_page(&state.pool, page, &version_id).await?;
+    Ok(Json(crate::import::to_editor(&preview)))
 }
 
 async fn restore_version(

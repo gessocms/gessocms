@@ -9,11 +9,10 @@ async function createPage(
     getByLabel: (name: string) => { fill: (value: string) => Promise<unknown> };
     getByRole: (role: string, name: string) => { tap: () => Promise<unknown> };
   },
-  browser: { locator: (sel: string) => { click: () => Promise<unknown> } },
   title: string,
   slug: string,
 ) {
-  await browser.locator('button[aria-label="New page"]').click();
+  await screen.getByRole('button', 'New page').tap();
   const dialog = screen.getByRole('dialog', 'New page');
   await expect(dialog).toBeVisible();
   await screen.getByLabel('Page title').fill(title);
@@ -25,9 +24,11 @@ async function createPage(
 test('switch pages from Content, keep the page across reload and back', async ({ app, screen, browser }) => {
   await ensureOwner(app, screen, 'Pages Tester');
 
-  await createPage(screen, browser, 'Switch One', 'switch-one');
+  await createPage(screen, 'Switch One', 'switch-one');
+  await screen.getByRole('button', 'Build').tap();
   await expect(screen.getByRole('treeitem', 'heading · Switch One')).toBeVisible();
-  await createPage(screen, browser, 'Switch Two', 'switch-two');
+  await screen.getByRole('button', 'Menu').tap();
+  await createPage(screen, 'Switch Two', 'switch-two');
   await expect(screen.getByRole('treeitem', 'heading · Switch Two')).toBeVisible();
   await expect
     .poll(() => browser.evaluate(() => location.search.includes('page=')))

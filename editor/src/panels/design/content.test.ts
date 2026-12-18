@@ -7,6 +7,7 @@ import {
   applyHref,
   applyImage,
   applyLevel,
+  applyText,
   hrefError,
   isSafeHref,
   pageHref,
@@ -86,6 +87,8 @@ describe('apply content through the undo stack', () => {
     expect(applyHref('hero-cta', 'javascript:alert(1)')).not.toBeNull();
     expect(applyHref('hero-cta', '/about')).toBeNull();
     expect(findNode(s.getState().page!.root, 'hero-cta')?.props).toMatchObject({ href: '/about' });
+    applyText('hero-cta', 'label', 'Go now');
+    expect(findNode(s.getState().page!.root, 'hero-cta')?.props).toMatchObject({ label: 'Go now' });
   });
 
   it('names the inspector kind for image, link, button and heading only', () => {

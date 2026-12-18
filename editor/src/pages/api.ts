@@ -11,7 +11,7 @@ async function failure(res: Response): Promise<Error> {
   return new Error(`The server answered ${res.status}.`);
 }
 
-function headers(cookie: string): HeadersInit {
+export function headers(cookie: string): HeadersInit {
   return { 'content-type': 'application/json', 'x-csrf-token': csrfFromCookie(cookie) };
 }
 
@@ -95,8 +95,12 @@ export async function postCreate(
   cookie: string,
   post: typeof fetch,
   nodeOk: (v: unknown) => v is Node,
+  starter?: string,
+  layout?: string,
 ): Promise<Page> {
   const body: Record<string, string> = { title, slug };
+  if (layout) body.layout = layout;
+  if (starter) body.starter = starter;
   if (siteId) body.site_id = siteId;
   const res = await post('/api/editor/pages', {
     method: 'POST',

@@ -3,54 +3,32 @@ import { useEffect, useState } from 'preact/hooks';
 import { saveError, subscribeSaveError } from '../api/persist';
 import { Canvas } from '../canvas/Canvas';
 import { LayersPanel } from '../layers/LayersPanel';
-import { AiSlot } from '../panels/ai/AiSlot';
-import { DesignSlot } from '../panels/design/DesignSlot';
-import { isRecord, store, useDoc } from '../state';
+import { useBuildMode } from '../pages/mode';
+import '../panels/design/design.css';
+import { store, useDoc } from '../state';
 import { handleDocZ } from '../state/keys';
-import { Tabs } from './Tabs';
 import { TopBar } from './TopBar';
 
-function isPanel(v: unknown): v is ComponentType {
-  return typeof v === 'function';
-}
-
-/** On-demand Content tab. Production loads assets/content.js by URL, like sign-in. */
-function ContentSlot() {
-  const [Panel, setPanel] = useState<ComponentType | null>(null);
-  const [failed, setFailed] = useState(false);
+function Inspector() {
+  const [View, setView] = useState<ComponentType | null>(null);
+  const [failed, fail] = useState(false);
   useEffect(() => {
-    let live = true;
-    const url = './content.js';
-    const load = (): Promise<unknown> =>
-      import.meta.env.DEV ? import('../panels/content/ContentPanel') : import(/* @vite-ignore */ url);
-    load().then(
-      (mod) => {
-        if (!live) return;
-        const panel = isRecord(mod) ? mod.ContentPanel : undefined;
-        if (isPanel(panel)) setPanel(() => panel);
-        else setFailed(true);
-      },
-      () => {
-        if (live) setFailed(true);
-      },
-    );
-    return () => {
-      live = false;
-    };
+    const url = './inspector.js';
+    void (import.meta.env.DEV ? import('./BuildInspector') : import(/* @vite-ignore */ url))
+      .then(m => setView(() => m.BuildInspector), () => fail(true));
   }, []);
-  if (failed) return <p class="load-error" role="alert">Couldn't load Content.</p>;
-  if (!Panel) return <p class="slot-label">Content</p>;
-  return <Panel />;
+  return View ? <View /> : <p>{failed ? 'Couldn’t load the inspector.' : 'Opening inspector…'}</p>;
 }
 
 export function Shell({ error }: { error: string | null }) {
+  const build = useBuildMode();
   const pageName = useDoc((s) => s.page?.name ?? '');
   const [saveErr, setSaveErr] = useState(saveError);
   useEffect(() => subscribeSaveError(() => setSaveErr(saveError())), []);
   return (
-    <div class="shell">
+    <div class={build ? 'shell' : 'shell writing'}>
       <TopBar pageName={pageName} />
-      <aside class="layers" aria-label="Layers">
+      <aside class="layers" aria-label={build ? 'Layers' : 'Page content'}>
         <LayersPanel />
       </aside>
       <main class="canvas" aria-label="Canvas">
@@ -64,7 +42,7 @@ export function Shell({ error }: { error: string | null }) {
         )}
       </main>
       <aside class="panel" aria-label="Inspector">
-        <Tabs panels={{ design: <DesignSlot />, content: <ContentSlot />, ai: <AiSlot /> }} />
+        {build && <Inspector />}
       </aside>
     </div>
   );

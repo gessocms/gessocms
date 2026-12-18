@@ -109,10 +109,12 @@ describe('csrfFromCookie', () => {
 describe('listMedia', () => {
   it('requests a page and validates it', async () => {
     const { fn, calls } = fake(200, { items: [item], next: '5.' + H });
-    const page = await listMedia('1.x y', fn);
+    const signal = new AbortController().signal;
+    const page = await listMedia({ before: '1.x y', q: 'red & blue', mime: 'image/svg+xml', signal }, fn);
     expect(page.items).toHaveLength(1);
     expect(page.next).toBe('5.' + H);
-    expect(calls[0]?.url).toBe('/api/editor/media?before=1.x%20y');
+    expect(calls[0]?.url).toBe('/api/editor/media?before=1.x+y&q=red+%26+blue&mime=image%2Fsvg%2Bxml');
+    expect(calls[0]?.init?.signal).toBe(signal);
     expect((await listMedia(undefined, fake(200, { items: [], next: null }).fn)).items).toEqual([]);
   });
 

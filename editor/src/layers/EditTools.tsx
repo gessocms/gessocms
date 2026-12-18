@@ -1,6 +1,12 @@
-import { useState } from 'preact/hooks';
+import type { Node } from '../state/types';
+import { useBuildMode } from '../pages/mode';
+import { useEffect, useState } from 'preact/hooks';
 import type { GessoHost } from '../state';
-import { BLOCK_KINDS, clipUtf8, insertOp, isBlockKind, makeBlock, removeOp } from './blocks';
+import { BLOCK_KINDS, newNodeId, clipUtf8, insertOp, isBlockKind, makeBlock, removeOp } from './blocks';
+
+function copyBlock(n:Node):Node {
+  return {...n,id:newNodeId(),children:n.children.map(copyBlock)};
+}
 
 function host(): GessoHost {
   const h = globalThis.__gesso;
@@ -32,7 +38,28 @@ export function EditTools() {
   const selection = h.useDoc((s) => s.selection);
   const writer = h.role === 'owner' || h.role === 'editor';
   const [kind, setKind] = useState('');
+  const build = useBuildMode();
+  const [blocks,setBlocks] = useState<{name:string;node:Node}[]>([]);
+  const site = page?.siteId;
+  useEffect(() => {
+    if (!writer || !site || !build) return;
+    const c = new AbortController();
+    setBlocks([]);
+    void fetch('/api/editor/sites/'+encodeURIComponent(site)+'/appearance',{signal:c.signal})
+      .then(r=>r.json()).then(data=>{if (!c.signal.aborted) setBlocks(data.components ?? [])}).catch(()=>{});
+    return () => c.abort();
+  },[writer,site,build]);
+  const [Quick, setQuick] = useState<typeof import('./QuickEdit').QuickEdit>();
+  const [failed, fail] = useState(false);
+  useEffect(() => {
+    if (build || Quick) return;
+    const url = './quick.js';
+    void (import.meta.env.DEV ? import('./QuickEdit') : import(/* @vite-ignore */ url))
+      .then(m => setQuick(() => m.QuickEdit), () => fail(true));
+  }, [build, Quick]);
   if (!page) return null;
+  if (!build) return Quick ? <Quick root={page.root} selection={selection} writer={writer} /> :
+    <p role="status">{failed ? 'Couldn’t load page content. Try Build or reload.' : 'Loading content…'}</p>;
   const canRemove = writer && selection !== null && selection !== page.root.id;
   return (
     <div class="layers-tools">
@@ -45,8 +72,9 @@ export function EditTools() {
           onChange={(e) => {
             const v = e.currentTarget.value;
             setKind('');
-            if (!isBlockKind(v)) return;
-            const node = makeBlock(v);
+            const source = v.startsWith('saved-') ? blocks[Number(v.slice(6))] : null;
+            const node = source ? copyBlock(source.node) : isBlockKind(v) ? makeBlock(v) : null;
+            if (!node) return;
             const op = insertOp(h.store.getState().page?.root ?? page.root, h.store.getState().selection, node);
             if (op) {
               h.store.apply([op]);
@@ -60,6 +88,7 @@ export function EditTools() {
               {k.label}
             </option>
           ))}
+          {blocks.length>0 && <optgroup label="Components">{blocks.map((c,i)=><option value={'saved-'+i}>{c.name}</option>)}</optgroup>}
         </select>
       </label>
       <button type="button" class="text-btn" aria-label="Remove block" disabled={!canRemove} onClick={() => {

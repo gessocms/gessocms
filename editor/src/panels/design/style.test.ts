@@ -13,6 +13,8 @@ import {
   serializeShorthand,
   toColorInput,
   withUnit,
+  unitOf,
+  stepFor,
 } from './style';
 
 describe('parseLength / serializeLength', () => {
@@ -26,6 +28,13 @@ describe('parseLength / serializeLength', () => {
     expect(serializeLength({ n: null, unit: 'auto' })).toBe('auto');
     expect(parseLength('')).toBeNull();
     expect(parseLength('url(x)')).toBeNull();
+  });
+
+  it('preserves the line-height multiplier when typing and stepping', () => {
+    expect(unitOf('1.1', '')).toBe('');
+    expect(withUnit('1.4', '', '1.1')).toBe('1.4');
+    expect(bumpLength('1.1', stepFor('', false), '')).toBe('1.2');
+    expect(bumpLength('16px', 1, '')).toBe('17px');
   });
 
   it('bumps by unit step and keeps auto', () => {

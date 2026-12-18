@@ -1,0 +1,81 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        SELECT a.id AS \"id!\", a.at AS \"at!\", a.event AS \"action!\",\n               p.id AS \"page!\", p.title AS \"title!\",\n               coalesce(u.display_name, u.name) AS \"actor?: String\"\n        FROM audit_log a JOIN pages p ON p.id=a.subject LEFT JOIN users u ON u.id=a.actor\n        WHERE a.id < ? AND (? IS NULL OR p.id = ?)\n          AND a.event IN ('page.create','page.publish','page.unpublish',\n              'change_keep','change_undo','version_save','version_restore','version_delete')\n        ORDER BY a.id DESC LIMIT 31\n    ",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "audit_log",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "at!",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "audit_log",
+            "name": "at"
+          }
+        }
+      },
+      {
+        "name": "action!",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "audit_log",
+            "name": "event"
+          }
+        }
+      },
+      {
+        "name": "page!",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "pages",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "title!",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "pages",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "actor?: String",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "557fe3212557988313860a3dda7950368a2940af306ea5a7f82ae7aafeef9089"
+}

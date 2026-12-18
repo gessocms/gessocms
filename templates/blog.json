@@ -19,13 +19,19 @@
       "tree": {
         "id": "root",
         "kind": "section",
-        "style": { "padding": "48px 24px", "max-width": "40rem" },
+        "style": {
+          "padding": "72px 8%",
+          "background-color": "#fff8ee",
+          "color": "#482811",
+          "font-family": "Georgia",
+          "min-height": "70vh"
+        },
         "children": [
           {
             "id": "heading",
             "kind": "heading",
             "text": "Blog",
-            "style": { "font-size": "2rem" }
+            "style": { "font-size": "3rem", "letter-spacing": "-0.04em", "margin": "0 0 32px" }
           },
           {
             "id": "list",

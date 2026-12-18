@@ -58,6 +58,14 @@ describe('option validation', () => {
     }
   });
 
+  it('restricts passkey changes to the credentials offered by the server', () => {
+    const base = { challenge: 'AQID', rpId: 'localhost' };
+    expect(() => requestOptions(base, true)).toThrow();
+    expect(() => requestOptions({ ...base, allowCredentials: [] }, true)).toThrow();
+    const result = requestOptions({ ...base, allowCredentials: [{ id: 'AQID' }] }, true);
+    expect(result.allowCredentials).toEqual([{ type: 'public-key', id: new Uint8Array([1, 2, 3]) }]);
+  });
+
   it('requestOptions ignores extra keys', () => {
     const o = requestOptions({ challenge: 'AQID', rpId: 'localhost', userVerification: 'discouraged', allowCredentials: [{ id: 'x' }], extensions: {} });
     expect(Object.keys(o).sort()).toEqual(['challenge', 'rpId', 'timeout', 'userVerification']);

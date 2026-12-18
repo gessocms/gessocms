@@ -58,7 +58,7 @@ pub struct Config {
     #[arg(long, env = "GESSO_DATABASE_URL", global = true)]
     pub database_url: Option<String>,
 
-    /// Token-bucket burst (requests an IP can spend at once).
+    /// Per-IP burst per bucket. Embedded editor assets have a separate bucket.
     #[arg(long, env = "GESSO_RATE_LIMIT_BURST", default_value_t = 120)]
     pub rate_limit_burst: u32,
 

@@ -83,6 +83,11 @@ export function applyAlt(id: NodeId, alt: string): void {
   applyContent([{ op: 'set', id, prop: 'alt', value: alt }]);
 }
 
+export function applyText(id: NodeId, prop: 'text' | 'label', value: string): void {
+  if (currentProp(id, prop) === value) return;
+  applyContent([{ op: 'set', id, prop, value }]);
+}
+
 export function applyLevel(id: NodeId, level: HeadingLevel): void {
   if (currentProp(id, 'level') === level) return;
   applyContent([{ op: 'set', id, prop: 'level', value: level }]);

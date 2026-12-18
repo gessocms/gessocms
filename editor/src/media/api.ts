@@ -150,9 +150,16 @@ export async function deleteMedia(
   throw await failure(res);
 }
 
-export async function listMedia(before?: string, get: Fetch = fetch): Promise<MediaPage> {
-  const q = before ? `?before=${encodeURIComponent(before)}` : '';
-  const res = await get(`/api/editor/media${q}`);
+export async function listMedia(
+  { before, q, mime, unused, signal }: { before?: string; q?: string; mime?: string; unused?: boolean; signal?: AbortSignal } = {},
+  get: Fetch = fetch,
+): Promise<MediaPage> {
+  const params = new URLSearchParams();
+  if (before) params.set('before', before);
+  if (q) params.set('q', q);
+  if (mime) params.set('mime', mime);
+  if (unused) params.set('unused', 'true');
+  const res = await get('/api/editor/media' + (params.size ? '?' + params : ''), { signal });
   if (!res.ok) throw await failure(res);
   const data: unknown = await res.json();
   if (!isMediaPage(data)) throw new Error('Unexpected response from the server.');
@@ -177,4 +184,26 @@ export async function uploadMedia(
   const data: unknown = await res.json();
   if (!isMediaItem(data)) throw new Error('Unexpected response from the server.');
   return data;
+}
+
+export async function replaceDraftMedia(id: string, replacementId: string) {
+  const res = await fetch('/api/editor/media/' + encodeURIComponent(id) + '/replace', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-csrf-token': csrfFromCookie(document.cookie),
+    },
+    body: JSON.stringify({ replacementId }),
+  });
+  if (!res.ok) throw await failure(res);
+  const data: unknown = await res.json();
+  if (!isRecord(data) || !isNum(data.pagesUpdated) || !isNum(data.referencesUpdated) ||
+    !Array.isArray(data.pageIds) || !data.pageIds.every((id) => typeof id === 'string')) {
+    throw new Error('Unexpected response from the server.');
+  }
+  return {
+    pagesUpdated: data.pagesUpdated,
+    referencesUpdated: data.referencesUpdated,
+    pageIds: data.pageIds,
+  };
 }

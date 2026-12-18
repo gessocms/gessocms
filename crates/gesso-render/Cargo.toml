@@ -11,6 +11,7 @@ rust-version.workspace = true
 gesso-core.workspace = true
 serde.workspace = true
 thiserror.workspace = true
+url.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

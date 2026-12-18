@@ -60,6 +60,9 @@ const LIST_MAX: i64 = 200;
 
 #[derive(Serialize)]
 pub struct Summary {
+    pub slug: String,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: i64,
     pub id: String,
     pub name: String,
 }
@@ -139,6 +142,8 @@ pub async fn list_pages(
         .map(|p| Summary {
             id: p.id,
             name: p.title,
+            slug: p.slug,
+            updated_at: p.updated_at,
         })
         .collect();
     Ok(Json(PageList { pages, next }))

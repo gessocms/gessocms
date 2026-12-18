@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO passkeys (credential_id,user_id,public_key,sign_count,created_at,label)\n        SELECT ?,user_id,?,?,?,? FROM sessions WHERE user_id=? AND token_hash=? AND expires_at>?\n        AND EXISTS (SELECT 1 FROM passkeys WHERE user_id=? AND credential_id=?)\n        AND (SELECT COUNT(*) FROM passkeys WHERE user_id=?)<10",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 11
+    },
+    "nullable": []
+  },
+  "hash": "d3df3867f51fe2bb76c93f8dd2ee6df168342eececa6f9d0c82c144424d66eb6"
+}

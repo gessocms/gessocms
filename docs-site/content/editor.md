@@ -3,25 +3,61 @@ title = "Editor"
 description = "The canvas, Design and Content tabs, new pages, publish, versions, and media."
 +++
 
-Open `/editor/` after you [sign in](@/first-site.md). Click an element on the canvas to select it. The layers panel on the left is the same tree.
+Open `/editor/` after you [sign in](@/first-site.md). Open a page to start in **Edit**. Click a heading, paragraph, link or button on the page and type. Press Enter to keep the change or Escape to cancel. On a phone, choose **Page content** to use the same fields in a list.
+
+## Add or change content
+
+Select an item in **Page content** to change its wording, link destination or image description. Click outside a field to keep the edit. Use **Move up** or **Move down** to change the order within its section.
+
+Choose **+ Add** to insert a block after the selected item. For an image, upload a file or select a thumbnail from your library. Choose **Choose image** on an existing image to replace it.
+
+On desktop, choose **Focus** to hide the side panels. Choose **Exit focus** or press Escape to bring them back. When typing on the canvas, Escape cancels the edit first.
+
+Switch to **Build** for the full layer tree, design controls, collections and AI tools. Select **Edit** to return to writing.
 
 ## New page
 
-**New** in the top bar asks for a title and a slug. The slug is lowercase letters, numbers, and hyphens, at most 64 bytes. Leave it empty for the home page. A duplicate slug is rejected. Viewers cannot create pages.
+**Menu → New page** asks for a title and a slug. The slug is lowercase letters, numbers, and hyphens, at most 64 bytes. Leave it empty for the home page. A duplicate slug is rejected. Viewers cannot create pages.
 
 The first page on an empty database also creates a site named Site with domain `localhost`. After that, new pages join the site you already have.
 
 ## Publish
 
-**Publish** in the top bar publishes the open page. Later edits use **Publish changes**, which updates the live snapshot without taking the page offline. **Unpublish** clears it. Both wait for unsaved edits to finish, and they stop if the last save failed. Viewers see them disabled. Writing the static folder is [Publish](@/publish.md) (`gesso publish --out`).
+Choose **SEO** in the top bar or **Menu → Page SEO** on a narrow screen. Review the search and social previews, set the canonical URL and indexing preference, and manage redirects. Choose **Save SEO draft** before leaving. On a published page, a metadata change makes **Publish changes** available even if you leave the page content untouched.
+
+**Publish** and **Publish changes** open the pre-publish checklist. Gesso waits for pending edits and checks the title, description, indexing preference, main heading, images and empty or placeholder link destinations. For links such as `/` and `/about`, Gesso checks the page being published, live pages and redirects. It flags missing pages and draft-only destinations separately. It skips external URLs and nested paths. Use **Edit SEO** to fix metadata, save the draft and choose **Back to checklist**. Use **Cancel** to return to the canvas.
+
+### Comments and inbox
+
+Open **Comments** in the editor toolbar to start a page discussion. To discuss a particular block, select it on the canvas or in the layer tree, then choose **Comment on block**. Use the block link in the thread to find it again. A removed block leaves its conversation available under **All on page**. Owners and editors can reply, resolve and reopen discussions. Viewers can read them. Comments stay in the editor and do not change the draft or its approval status.
+
+On the dashboard, **Inbox** brings open discussions, review requests and requested changes together for owners and editors. Filter by **Comments** or **Approvals**, then follow a page title to the conversation or checklist. Resolving a discussion takes it out of the inbox. Reopening it brings it back.
+
+The dashboard bell shows your latest 100 notifications. Other editors and owners receive notices for comment activity and new review submissions. Review decisions go to the submitter. Your own actions do not notify you. Mark individual notifications or all of them as read without affecting anyone else’s inbox. The bell refreshes when you open it, return to the tab or spend a minute on the dashboard.
+
+### Editorial review
+
+Open **Request editorial review** in the checklist, add context and select **Submit for review**. This enrolls the page in review and stops any pending release. A different editor or owner can **Approve draft** or **Request changes** with a note. Approval lets an editor publish or schedule the reviewed draft. Changes to an approved or submitted draft require another submission. Only an owner can choose **Remove requirement** to return to direct publishing. If you work alone, leave review off.
+
+### Publishing calendar
+
+Open **Calendar** in the dashboard to see scheduled releases in your local time zone. Select a day to see its pages. The **Awaiting review** queue covers the site across all dates. Select a title there to open the review checklist. You can close the checklist to inspect the page and reopen it with **Publish** or **Publish changes**.
+
+For a future release, open **Schedule publishing** in the checklist, choose a date and time in the displayed time zone, and select **Schedule**. You can close the checklist. Reopen it and choose **Manage schedule** to change the time or cancel. Publishing immediately clears the schedule.
+
+The server stores the schedule and checks for due pages while running. If it was offline, eligible overdue pages publish after restart. Changes to the draft, including SEO edits and image replacements, stop the schedule. Review the new draft and schedule it again. The person who scheduled the release must still have publishing permission. Scheduled releases update the live snapshot. Static sites still require a fresh export.
+
+**Publish now** updates the live snapshot. When there are recommendations, **Publish anyway** lets you proceed. For example, an intentionally excluded page can still be published. Failed saves block publication. **Menu → Unpublish** removes the published snapshot while keeping the draft. Only editors and owners can publish. To update static files, [export the site](@/publish.md) again.
 
 ## Versions
 
-**Versions** saves a named snapshot of the open page, restores one, or deletes it. Restore and save also wait for pending edits, and they refuse to run while a save is stuck. The change log behind undo and redo is stored per page; the top-bar undo and redo buttons are the way you step through it.
+In **Menu → Versions**, select **Compare** beside a saved version. The two read-only previews show the saved page and current draft, with counts for added, removed, edited and moved elements. This comparison covers the page canvas. It does not compare SEO or recover earlier copies of shared assets. Close the comparison to return to the list.
+
+**Menu → Versions** saves a named snapshot of the open page, restores one, or deletes it. Restore and save also wait for pending edits, and they refuse to run while a save is stuck. The change log behind undo and redo is stored per page; the top-bar undo and redo buttons are the way you step through it.
 
 ## Design
 
-The Design tab edits the selected node: spacing, type, color, and layout (display, flex, grid). Changes apply to the canvas as you type. Undo and redo are in the top bar.
+In **Build**, choose **Design** to adjust spacing, typography, color and layout. Changes apply to the canvas as you type. Undo and redo are in the top bar.
 
 ## Content
 
@@ -33,7 +69,15 @@ Removing a field deletes that key from every item in the collection. Changing a 
 
 ## Media
 
-The Media button in the top bar opens the library. Upload JPEG, PNG, GIF, WebP, or SVG. The server sniffs the bytes (it does not trust the filename or `Content-Type`), re-encodes rasters so metadata is stripped, and stores 480 / 960 / 1600 px variants when the image is large enough.
+**Menu → Media** opens the library. Upload JPEG, PNG, GIF, WebP, or SVG. The server sniffs the bytes (it does not trust the filename or `Content-Type`), re-encodes rasters so metadata is stripped, and stores 480 / 960 / 1600 px variants when the image is large enough.
+
+Search the whole library by filename or alt text, and combine the search with a format filter. Select an asset to see its dimensions, file size, description, generated widths and full-size download. The usage list links to up to 50 pages that reference the original or a generated size directly in page content or SEO metadata. Each result shows whether the reference appears in the draft, the published version, or both. References through collections, shared components, embedded markup or CSS may be absent. When choosing an image for a block, selecting a thumbnail inserts it directly.
+
+Select an image and choose **Replace in drafts**. Select another library image and confirm to update matching image blocks across saved page drafts. Gesso keeps the original file, per-block alt text and published snapshots. It uses the same responsive width when available and otherwise uses the new original. Review affected pages and schedule or publish them again. Collection fields, social preview images and custom markup are unchanged.
+
+**Unused only** finds files without a direct media ID or local image URL in current drafts, published pages, collection items, site settings or appearance. Older versions, custom HTML, CSS and external sites can still depend on these files. The filter never removes anything.
+
+For new PNG uploads and imports, Gesso tries a second lossless compression pass on each full-size image and responsive size up to 4 megapixels with a baseline encoding up to 4 MiB. It keeps the smaller encoding. This does not rewrite existing assets.
 
 Files live under `{data_dir}/media/`. Public URLs look like `/media/<hash>.png`. The picker is loaded the first time you click Media, so it is not in the initial editor script.
 

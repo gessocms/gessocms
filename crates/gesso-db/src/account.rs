@@ -1,0 +1,185 @@
+//! Per-user settings. Session identifiers are unrelated to bearer tokens.
+use crate::{begin_immediate, now_ms, DbError};
+use sqlx::SqlitePool;
+
+pub struct Key {
+    pub id: String,
+    pub label: String,
+    pub created: i64,
+    pub used: Option<i64>,
+}
+
+pub struct Device {
+    pub id: String,
+    pub device: String,
+    pub created: i64,
+    pub expires: i64,
+    pub current: i64,
+}
+
+pub async fn display_name(pool: &SqlitePool, user: &str) -> Result<String, DbError> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT COALESCE(display_name,name) AS "name!: String" FROM users WHERE id=?"#,
+        user
+    )
+    .fetch_one(pool)
+    .await?)
+}
+
+pub async fn update_profile(pool: &SqlitePool, user: &str, name: &str) -> Result<(), DbError> {
+    sqlx::query!("UPDATE users SET display_name=? WHERE id=?", name, user)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+pub async fn keys(pool: &SqlitePool, user: &str) -> Result<Vec<Key>, DbError> {
+    Ok(sqlx::query_as!(Key,r#"SELECT credential_id AS "id!", label AS "label!", created_at AS "created!", last_used_at AS "used?" FROM passkeys WHERE user_id=? ORDER BY created_at"#,user).fetch_all(pool).await?)
+}
+
+pub async fn devices(
+    pool: &SqlitePool,
+    user: &str,
+    current: &[u8],
+) -> Result<Vec<Device>, DbError> {
+    let now = now_ms();
+    Ok(sqlx::query_as!(Device,r#"SELECT session_id AS "id!", device AS "device!", created_at AS "created!", expires_at AS "expires!", (token_hash=?) AS "current!: i64" FROM sessions WHERE user_id=? AND expires_at>? ORDER BY (token_hash=?) DESC, created_at DESC"#,current,user,now,current).fetch_all(pool).await?)
+}
+
+pub async fn revoke(
+    pool: &SqlitePool,
+    user: &str,
+    id: &str,
+    current: &[u8],
+) -> Result<bool, DbError> {
+    Ok(sqlx::query!(
+        "DELETE FROM sessions WHERE user_id=? AND session_id=? AND token_hash<>?",
+        user,
+        id,
+        current
+    )
+    .execute(pool)
+    .await?
+    .rows_affected()
+        == 1)
+}
+
+pub async fn rename(pool: &SqlitePool, user: &str, id: &str, label: &str) -> Result<bool, DbError> {
+    Ok(sqlx::query!(
+        "UPDATE passkeys SET label=? WHERE user_id=? AND credential_id=?",
+        label,
+        user,
+        id
+    )
+    .execute(pool)
+    .await?
+    .rows_affected()
+        == 1)
+}
+
+/// Recheck the verified credential when issuing a session, so a concurrent
+/// removal cannot race verification and mint a new session for a removed key.
+pub async fn issue(
+    pool: &SqlitePool,
+    user: &str,
+    key: &str,
+    token: &[u8],
+    device: &str,
+    now: i64,
+    expires: i64,
+) -> Result<bool, DbError> {
+    Ok(sqlx::query!(
+        "INSERT INTO sessions (token_hash,user_id,created_at,expires_at,device)
+        SELECT ?,user_id,?,?,? FROM passkeys WHERE user_id=? AND credential_id=?",
+        token,
+        now,
+        expires,
+        device,
+        user,
+        key
+    )
+    .execute(pool)
+    .await?
+    .rows_affected()
+        == 1)
+}
+
+pub struct NewKey<'a> {
+    pub id: &'a str,
+    pub label: &'a str,
+    pub public_key: &'a [u8],
+    pub count: u32,
+}
+
+pub async fn add(
+    pool: &SqlitePool,
+    user: &str,
+    current: &[u8],
+    proof: &str,
+    key: NewKey<'_>,
+) -> Result<bool, DbError> {
+    let now = now_ms();
+    let count = i64::from(key.count);
+    Ok(sqlx::query!(
+        "INSERT INTO passkeys (credential_id,user_id,public_key,sign_count,created_at,label)
+        SELECT ?,user_id,?,?,?,? FROM sessions WHERE user_id=? AND token_hash=? AND expires_at>?
+        AND EXISTS (SELECT 1 FROM passkeys WHERE user_id=? AND credential_id=?)
+        AND (SELECT COUNT(*) FROM passkeys WHERE user_id=?)<10",
+        key.id,
+        key.public_key,
+        count,
+        now,
+        key.label,
+        user,
+        current,
+        now,
+        user,
+        proof,
+        user
+    )
+    .execute(pool)
+    .await?
+    .rows_affected()
+        == 1)
+}
+
+/// Removal requires a different, still registered passkey and a live session.
+pub async fn remove(
+    pool: &SqlitePool,
+    user: &str,
+    current: &[u8],
+    proof: &str,
+    id: &str,
+) -> Result<bool, DbError> {
+    if id == proof {
+        return Ok(false);
+    }
+    let mut tx = begin_immediate(pool).await?;
+    let now = now_ms();
+    let deleted = sqlx::query!(
+        "DELETE FROM passkeys WHERE user_id=? AND credential_id=?
+        AND EXISTS (SELECT 1 FROM passkeys WHERE user_id=? AND credential_id=?)
+        AND EXISTS (SELECT 1 FROM sessions WHERE user_id=? AND token_hash=? AND expires_at>?)",
+        user,
+        id,
+        user,
+        proof,
+        user,
+        current,
+        now
+    )
+    .execute(&mut *tx)
+    .await?;
+    if deleted.rows_affected() != 1 {
+        return Ok(false);
+    }
+    sqlx::query!(
+        "DELETE FROM sessions WHERE user_id=? AND token_hash<>?",
+        user,
+        current
+    )
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(true)
+}

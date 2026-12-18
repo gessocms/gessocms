@@ -1,4 +1,4 @@
-import { TABS, type TabId } from './tabs';
+import { TABS, type TabId } from './tabDefinitions';
 
 export function tabFromHash(hash: string): TabId {
   const h = hash.replace(/^#/, '');

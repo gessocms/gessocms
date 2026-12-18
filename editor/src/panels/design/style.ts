@@ -1,5 +1,5 @@
 /** Length units the Design tab can emit. */
-export type Unit = 'px' | '%' | 'rem' | 'auto';
+export type Unit = '' | 'px' | '%' | 'rem' | 'auto';
 
 export interface Length {
   n: number | null;
@@ -11,13 +11,13 @@ export const UNITS: readonly Unit[] = ['px', '%', 'rem', 'auto'];
 const UNIT_RE = /^(px|%|rem)$/;
 const NUM_RE = /^-?\d*\.?\d+$/;
 
-export function parseLength(raw: string): Length | null {
+export function parseLength(raw: string, bare: Unit = 'px'): Length | null {
   const s = raw.trim().toLowerCase();
   if (!s) return null;
   if (s === 'auto') return { n: null, unit: 'auto' };
   if (NUM_RE.test(s)) {
     const n = Number(s);
-    return Number.isFinite(n) ? { n, unit: 'px' } : null;
+    return Number.isFinite(n) ? { n, unit: bare === '' ? '' : 'px' } : null;
   }
   const m = /^(-?\d*\.?\d+)(px|%|rem)$/.exec(s);
   if (!m) return null;
@@ -43,12 +43,12 @@ export function formatNum(n: number): string {
 }
 
 export function stepFor(unit: Unit, shift: boolean): number {
-  const base = unit === 'rem' ? 0.1 : 1;
+  const base = unit === 'rem' || unit === '' ? 0.1 : 1;
   return shift ? base * 10 : base;
 }
 
 export function bumpLength(raw: string, delta: number, fallback: Unit): string {
-  const len = parseLength(raw) ?? { n: 0, unit: fallback === 'auto' ? 'px' : fallback };
+  const len = parseLength(raw, fallback) ?? { n: 0, unit: fallback === 'auto' ? 'px' : fallback };
   if (len.unit === 'auto') return 'auto';
   const n = (len.n ?? 0) + delta;
   return serializeLength({ n, unit: len.unit });
@@ -184,7 +184,7 @@ export function readSides(props: object, kind: 'padding' | 'margin'): Sides {
 }
 
 export function unitOf(raw: string, fallback: Unit = 'px'): Unit {
-  const len = parseLength(raw);
+  const len = parseLength(raw, fallback);
   if (!len) return fallback;
   return len.unit;
 }
@@ -198,7 +198,7 @@ export function numOf(raw: string): string {
 export function withUnit(n: string, unit: Unit, prev: string): string {
   if (unit === 'auto') return 'auto';
   if (!n.trim()) return '';
-  const parsed = parseLength(n + (UNIT_RE.test(n.trim()) ? '' : unit));
+  const parsed = parseLength(n + (UNIT_RE.test(n.trim()) ? '' : unit), unit);
   if (parsed) return serializeLength(parsed);
   const fromPrev = parseLength(prev);
   const num = Number(n);

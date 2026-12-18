@@ -110,7 +110,7 @@ export function LengthField({
     const u = start.current.unit;
     if (u === 'auto') return;
     const delta = Math.round(e.clientX - start.current.x);
-    onChange(withUnit(String(start.current.n + delta * (u === 'rem' ? 0.1 : 1)), u, value));
+    onChange(withUnit(String(start.current.n + delta * stepFor(u, false)), u, value));
   };
 
   const onKey = (e: KeyboardEvent) => {
@@ -152,12 +152,12 @@ export function LengthField({
           value={unit}
           onChange={(e) => {
             const u = e.currentTarget.value;
-            if (u === 'px' || u === '%' || u === 'rem' || u === 'auto') applyNum(n, u);
+            if (u === '' || u === 'px' || u === '%' || u === 'rem' || u === 'auto') applyNum(n, u);
           }}
         >
           {units.map((u) => (
             <option key={u} value={u}>
-              {u}
+              {u || '×'}
             </option>
           ))}
         </select>
@@ -185,7 +185,7 @@ export function SpacingField({
   return (
     <div class="d-space">
       <div class="d-space-head">
-        <span>{label}</span>
+        <span>{linked ? '' : label}</span>
         <button
           type="button"
           class={linked ? 'd-link is-on' : 'd-link'}
@@ -193,7 +193,7 @@ export function SpacingField({
           aria-label={linked ? 'Unlink ' + label : 'Link ' + label}
           onClick={() => onLinked(!linked)}
         >
-          {linked ? 'linked' : 'sides'}
+          {linked ? 'Edit sides' : 'Link sides'}
         </button>
       </div>
       {linked ? (

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM invites WHERE public_id=? AND used_at IS NULL AND expires_at>?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "798774989e4eb366b2dc0528ebf03f83342c86b9f012b705685a894dd10ed127"
+}

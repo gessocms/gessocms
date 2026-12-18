@@ -89,22 +89,30 @@ pub async fn create_with_title(
     collection: Collection,
     title: Field,
 ) -> Result<(Collection, Field), DbError> {
-    collection.validate()?;
-    title.validate()?;
+    create_with_fields(pool, &collection, std::slice::from_ref(&title)).await?;
+    Ok((collection, title))
+}
+
+/// Store all fields atomically, including the mandatory title in starter kits.
+pub async fn create_with_fields(
+    pool: &SqlitePool,
+    collection: &Collection,
+    fields: &[Field],
+) -> Result<(), DbError> {
     let mut tx = begin_immediate(pool).await?;
-    let row = sqlx::query!(
-        r#"SELECT COUNT(*) AS "count!" FROM collections WHERE site_id = ?"#,
-        collection.site_id
-    )
-    .fetch_one(&mut *tx)
-    .await?;
-    if row.count >= MAX_PER_SITE {
+    if count_in(&mut tx, &collection.site_id).await? >= MAX_PER_SITE {
         return Err(DbError::Validation(ValidationError::TooLong("collections")));
     }
-    insert_collection(&mut tx, &collection).await?;
-    insert_field(&mut tx, &title).await?;
+    collection.validate()?;
+    insert_collection(&mut tx, collection).await?;
+    for field in fields {
+        if field.collection_id != collection.id {
+            return Err(DbError::NotFound);
+        }
+        create_field_in(&mut tx, field.clone()).await?;
+    }
     tx.commit().await?;
-    Ok((collection, title))
+    Ok(())
 }
 
 async fn insert_collection(

@@ -15,6 +15,7 @@ repository = "https://github.com/gessocms/gessocms"
 rust-version = "1.88"
 
 [workspace.dependencies]
+argon2 = { version = "0.5.3", features = ["zeroize"] }
 gesso-core = { path = "crates/gesso-core" }
 gesso-db = { path = "crates/gesso-db" }
 gesso-render = { path = "crates/gesso-render" }

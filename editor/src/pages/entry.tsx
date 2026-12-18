@@ -1,4 +1,7 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useBuildMode, switchMode } from './mode';
+import { MediaButton } from '../media/Trigger';
+import { VersionsButton } from '../versions/Trigger';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { csrfFromCookie } from '../api/csrf';
 import type { GessoHost } from '../state';
 import { createAndSwitch, pageFormAlert, runPublish, showPublishButton, slugError, suggestSlug, titleError, type PublishAction } from './flow';
@@ -14,21 +17,141 @@ function host(): GessoHost {
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
 
 /** Top-bar New and Publish. Loaded from assets/pages.js so the initial bundle stays small. */
-export function PageActions() {
+export function PageActions({ dashboard = false }: { dashboard?: boolean } = {}) {
   const h = host();
   const page = h.useDoc((s) => s.page);
   const writer = h.role === 'owner' || h.role === 'editor';
   const published = page?.publishedAt != null;
-  const canPublish = showPublishButton(page);
+  const [changed, mark] = useState('');
+  const canPublish = showPublishButton(page) || page?.id === changed;
+  const [panel, show] = useState<{ id: string; review: boolean; View: typeof import('./Review').Review }>();
+  const [comments, setComments] = useState<{ id: string; thread?: string; View: typeof import('./Comments').Comments }>();
+  const commentsButton = useRef<HTMLButtonElement>(null);
+  async function openComments(thread?: string) {
+    if (!page) return;
+    try {
+      const url = './comments.js';
+      const { Comments } = import.meta.env.DEV ? await import('./Comments') : await import(/* @vite-ignore */ url);
+      if (h.store.getState().page?.id !== page.id) return;
+      setComments({ id: page.id, thread, View: Comments });
+      if (thread) {
+        const link = new URL(location.href);
+        link.searchParams.delete('comment');
+        history.replaceState(history.state, '', link);
+      }
+    } catch {
+      setNote('Unable to open comments. Try again.');
+    }
+  }
+  useEffect(() => {
+    if (dashboard || !page) return;
+    const url = new URLSearchParams(location.search);
+    const thread = url.get('comment');
+    if (thread && url.get('page') === page.id) void openComments(thread);
+  }, [page?.id, dashboard]);
+  async function inspect(review: boolean) {
+    if (!page) return;
+    try {
+      const url = './review.js';
+      const m = import.meta.env.DEV ? await import('./Review') : await import(/* @vite-ignore */ url);
+      if (h.store.getState().page?.id === page.id) show({ id: page.id, review, View: m.Review });
+    } catch {
+      setNote('Unable to open the page review. Try again.');
+    }
+  }
+  useEffect(() => {
+    if (dashboard || !page || !writer) return;
+    const url = new URL(location.href);
+    if (url.searchParams.get('review') !== '1' || url.searchParams.get('page') !== page.id) return;
+    url.searchParams.delete('review');
+    history.replaceState(history.state, '', url);
+    void inspect(true);
+  }, [page?.id, dashboard, writer]);
+  const [Account, setAccount] = useState<typeof import('../auth/Account').Account | null>(null);
+  const [failed, setFailed] = useState(false);
+  const openAccount = async () => {
+    const url = './account.js?v=2';
+    try {
+      const mod = import.meta.env.DEV ? await import('../auth/Account') : await import(/* @vite-ignore */ url);
+      setAccount(() => mod.Account);
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+  };
+  const build = useBuildMode();
+  const [focus, setFocus] = useState(false);
+  const [section, setSection] = useState('Canvas');
+  const [tools, setTools] = useState(false);
+  const menu = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!tools) return;
+    const dismiss = (e: Event) => {
+      const target = e.target as Element;
+      if (!menu.current?.contains(target) && !target.closest('.topbar > .devices')) setTools(false);
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setTools(false);
+        menu.current?.querySelector('button')?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('focusin', dismiss);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('focusin', dismiss);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [tools]);
+  const [signingOut, setSigningOut] = useState(false);
+  const signOut = async () => {
+    setSigningOut(true);
+    try {
+      try {
+        await h.flushPersist();
+      } catch {
+        if (!confirm('Some edits have not been saved. Sign out and lose those changes?')) return;
+      }
+      const response = await fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-csrf-token': csrfFromCookie(document.cookie) },
+        body: '{}',
+      });
+      if (!response.ok && response.status !== 401) throw new Error();
+      location.replace(location.pathname);
+    } catch {
+      setNote('Couldn’t sign out. Check your connection and try again.');
+    } finally {
+      setSigningOut(false);
+    }
+  };
   const [note, setNote] = useState('');
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!focus || tools || open || Account) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !document.querySelector('dialog[open], [role=dialog]')) setFocus(false);
+    };
+    const canvasEscape = (event: MessageEvent) => {
+      const canvas = document.querySelector<HTMLIFrameElement>('.canvas-frame');
+      if (canvas && event.source === canvas.contentWindow && event.data?.type === 'gesso:exit-focus') setFocus(false);
+    };
+    addEventListener('keydown', escape);
+    addEventListener('message', canvasEscape);
+    return () => {
+      removeEventListener('keydown', escape);
+      removeEventListener('message', canvasEscape);
+    };
+  }, [focus, tools, open, Account]);
   const busy = note === 'publish' || note === 'unpublish';
   const err = busy ? '' : note;
   const publish = (action: PublishAction) => {
     if (!writer || !page || busy) return;
     setNote(action);
     publishCurrent(action).then(
-      () => setNote(''),
+      () => { mark(''); setNote(''); },
       (e: unknown) => setNote(message(e)),
     );
   };
@@ -36,9 +159,48 @@ export function PageActions() {
   const unpublishing = busy && note === 'unpublish';
   return (
     <>
-      <button type="button" class="text-btn" aria-label="New page" disabled={!writer} onClick={() => setOpen(true)}>
-        New
-      </button>
+      {!dashboard && <>
+        <button class="focus-toggle" aria-pressed={focus} title={focus ? 'Show panels (Esc)' : 'Hide panels'}
+          onClick={() => setFocus(!focus)}>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <path d={focus ? 'M1 5h4V1M11 1v4h4M15 11h-4v4M5 15v-4H1' : 'M1 5V1h4M11 1h4v4M15 11v4h-4M5 15H1v-4'} />
+          </svg>
+          {focus ? 'Exit focus' : 'Focus'}
+        </button>
+        <div class="editor-mode" role="group" aria-label="Editing mode">
+          {['Edit','Build'].map(label => (
+            <button key={label} aria-pressed={build === (label === 'Build')}
+              title={label === 'Edit' ? 'Edit text, links and images' : 'Design layouts, manage collections and use AI'}
+              onClick={() => { setSection('Canvas'); setFocus(false); switchMode(label === 'Build'); }}>{label}</button>
+          ))}
+        </div>
+        <nav class="editor-switch" aria-label="Editor panels">
+          {(build ? ['Layers', 'Canvas', 'Inspector'] : ['Canvas', 'Page content']).map(label => (
+            <button type="button" key={label} data-panel={label} aria-pressed={section === label}
+              onClick={() => { setSection(label); setTools(false); }}>{label}</button>
+          ))}
+        </nav>
+        {page && <span class="edit-status" data-live={published && !canPublish ? "yes" : "no"}>{published ? canPublish ? 'Unpublished changes' : 'Published' : 'Draft'}</span>}
+      </>}
+      {dashboard && <button type="button" class="text-btn" aria-label="New page" disabled={!writer} onClick={() => setOpen(true)}>New page</button>}
+      {!dashboard && page && (
+        <button class="text-btn seo-trigger" disabled={busy} onClick={() => inspect(false)}>SEO</button>
+      )}
+      {!dashboard && page && <button type="button" class="comments-trigger" ref={commentsButton}
+        aria-label="Comments" title="Comments" aria-expanded={comments?.id === page.id}
+        onClick={() => comments?.id === page.id ? setComments(undefined) : void openComments()}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+          <path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-4 3v-3a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" />
+          <path d="M7 9h10M7 12h7" />
+        </svg>
+      </button>}
+      {comments && page?.id === comments.id && <comments.View key={page.id} pageId={page.id}
+        initialThread={comments.thread} onClose={() => { setComments(undefined); commentsButton.current?.focus(); }}
+        onReveal={() => setSection('Canvas')} />}
+      {panel && page && page.id === panel.id && (
+        <panel.View page={page} review={panel.review} writer={writer} saved={() => mark(page.id)}
+          close={() => show(undefined)} publish={() => { show(undefined); publish('publish'); }} />
+      )}
       {canPublish && (
         <button
           type="button"
@@ -48,7 +210,7 @@ export function PageActions() {
           aria-busy={publishing}
           data-err={err ? '1' : undefined}
           title={err || (published ? 'Publish changes' : 'Publish')}
-          onClick={() => publish('publish')}
+          onClick={() => inspect(true)}
         >
           {publishing ? 'Publishing…' : published ? 'Publish changes' : 'Publish'}
         </button>
@@ -58,34 +220,43 @@ export function PageActions() {
           {err}
         </p>
       )}
-      {published && (
-        <button
-          type="button"
-          class="text-btn"
-          disabled={!writer || busy}
-          aria-busy={unpublishing}
-          onClick={() => publish('unpublish')}
-        >
-          {unpublishing ? 'Unpublishing…' : 'Unpublish'}
+      <div class="action-menu" ref={menu}>
+        <button class="menu-toggle" aria-label="Menu" title="Menu" aria-expanded={tools}
+          aria-controls="workspace-actions" onClick={() => setTools(!tools)}>
+          <svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+            <path d={tools ? 'M4 4l12 12M4 16L16 4' : 'M2 5h16M2 10h16M2 15h16'} />
+          </svg>
         </button>
-      )}
-      <button
-        type="button"
-        class="text-btn"
-        aria-label="Sign out"
-        onClick={() => {
-          void fetch('/api/auth/logout', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json', 'x-csrf-token': csrfFromCookie(document.cookie) },
-            body: '{}',
-          }).finally(() => {
-            location.assign(location.pathname);
-          });
-        }}
-      >
-        Sign out
-      </button>
-      {open && <NewPageDialog onClose={() => setOpen(false)} />}
+        <div id="workspace-actions" class="action-list" onClick={e => {
+          if ((e.target as Element).closest('.action-list > button')) setTools(false);
+        }}>
+          {!dashboard && <>
+            <button disabled={!writer} onClick={() => setOpen(true)}>New page</button>
+            {page && <button class="seo-menu" onClick={()=>inspect(false)}>Page SEO</button>}
+            <MediaButton />
+            <VersionsButton />
+          </>}
+          {published && (
+            <button
+              type="button"
+              class="text-btn"
+              disabled={!writer || busy}
+              aria-busy={unpublishing}
+              onClick={() => { if (confirm('Unpublish this page? Its draft will stay in the editor.')) publish('unpublish'); }}
+            >
+              {unpublishing ? 'Unpublishing…' : 'Unpublish'}
+            </button>
+          )}
+          <button type="button" class="account-trigger" onClick={openAccount} aria-haspopup="dialog">
+            {failed ? 'Retry account' : 'Account'}
+          </button>
+          <button type="button" class="text-btn sign-out" disabled={signingOut || busy} onClick={signOut}>
+            Sign out
+          </button>
+        </div>
+      </div>
+      {Account && <Account close={() => setAccount(null)} />}
+      {open && <NewPageDialog dashboard={dashboard} onClose={() => setOpen(false)} />}
     </>
   );
 }
@@ -106,7 +277,9 @@ export function publishCurrent(action: PublishAction): Promise<void> {
   });
 }
 
-export function NewPageDialog({ onClose }: { onClose: () => void }) {
+export function NewPageDialog({ onClose, dashboard, initialLayout = 'blank' }: { initialLayout?: string; onClose: () => void; dashboard?: boolean }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [layout, setLayout] = useState(initialLayout);
   const [title, setTitle] = useState('');
   const [slug, setSlug] = useState('');
   const [edited, setEdited] = useState(false);
@@ -115,8 +288,8 @@ export function NewPageDialog({ onClose }: { onClose: () => void }) {
   const shown = edited ? slug : suggestSlug(title);
 
   useEffect(() => {
-    const input = document.querySelector<HTMLInputElement>('[aria-label="Page title"]');
-    input?.focus();
+    dialog.current?.showModal();
+    dialog.current?.querySelector('input')?.focus();
   }, []);
 
   const submit = async (e: Event) => {
@@ -128,7 +301,7 @@ export function NewPageDialog({ onClose }: { onClose: () => void }) {
     try {
       const page = h.store.getState().page;
       await createAndSwitch(
-        { title, slug: shown, siteId: page?.siteId },
+        { title, slug: shown, siteId: page?.siteId, layout },
         {
           hasPage: !!page,
           flush: () => h.flushPersist(),
@@ -137,6 +310,10 @@ export function NewPageDialog({ onClose }: { onClose: () => void }) {
           post: fetch,
           nodeOk: h.isNode,
           load: (next) => {
+            if (dashboard) {
+              location.assign('?page=' + encodeURIComponent(next.id));
+              return;
+            }
             const show = host().showPage;
             if (show) show(next, 'push');
             else host().store.load(next);
@@ -156,11 +333,11 @@ export function NewPageDialog({ onClose }: { onClose: () => void }) {
   const alert = pageFormAlert(titleHint || (edited ? slugHint : null), error);
 
   return (
-    <div class="media-backdrop" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-      <div class="media-picker page-dialog" role="dialog" aria-modal="true" aria-label="New page">
+    <dialog ref={dialog} class="media-picker page-dialog" aria-label="New page" onClose={onClose}
+      onCancel={e => { if (busy) e.preventDefault(); }}>
         <header>
           <h2>New page</h2>
-          <button type="button" class="icon-btn" aria-label="Close new page" onClick={onClose}>
+          <button type="button" class="icon-btn" aria-label="Close new page" disabled={busy} onClick={onClose}>
             ×
           </button>
         </header>
@@ -174,7 +351,7 @@ export function NewPageDialog({ onClose }: { onClose: () => void }) {
             />
           </label>
           <label class="field">
-            Slug
+            Page path
             <input
               aria-label="Page slug"
               value={shown}
@@ -184,13 +361,19 @@ export function NewPageDialog({ onClose }: { onClose: () => void }) {
               }}
             />
           </label>
-          <p class="content-muted">Leave the slug empty for the home page.</p>
+          <small class="content-muted">/{shown} {shown ? '' : ' · Homepage'}</small>
+          <fieldset class="layout-options" disabled={busy}>
+            <legend>Starting layout</legend>
+            {['blank', 'article', 'landing'].map(value => <label key={value} class={value}>
+              <input type="radio" name="layout" checked={layout === value} onChange={() => setLayout(value)} />
+              <span>{value}</span>
+            </label>)}
+          </fieldset>
           {alert && <p role="alert">{alert}</p>}
           <button type="submit" class="publish" disabled={busy}>
             {busy ? 'Creating…' : 'Create'}
           </button>
         </form>
-      </div>
-    </div>
+    </dialog>
   );
 }

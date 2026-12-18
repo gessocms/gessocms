@@ -17,6 +17,7 @@ test('adding a block with the page selected saves and survives reload', async ({
   await screen.getByLabel('Page slug').fill('notes');
   await screen.getByRole('button', 'Create').tap();
   await expect(dialog).toBeHidden();
+  await screen.getByRole('button', 'Build').tap();
   await expect(screen.getByRole('treeitem', 'heading · Notes')).toBeVisible();
   await expect(screen.getByRole('combobox', 'Add block')).toBeVisible();
 

@@ -1,3 +1,4 @@
+import { building } from '../pages/mode';
 import { useEffect, useRef } from 'preact/hooks';
 import { canEdit, store } from '../state';
 import { getPreview, previewGeneration, subscribePreview } from './preview';
@@ -37,12 +38,15 @@ export function Canvas() {
       }
     };
 
+    const mode = () => iframe.contentWindow?.postMessage({ type: 'gesso:mode', direct: !building() }, '*');
+    addEventListener('hashchange', mode);
     const onMsg = (e: MessageEvent) => {
       if (e.source !== iframe.contentWindow) return;
       const data = e.data;
       if (!data || typeof data !== 'object') return;
       const type = (data as { type?: unknown }).type;
       if (type === 'gesso:ready') {
+        mode();
         ready = true;
         send();
         return;
@@ -75,6 +79,7 @@ export function Canvas() {
     const unsub = store.subscribe(send);
     const unsubPreview = subscribePreview(send);
     return () => {
+      removeEventListener('hashchange', mode);
       dead = true;
       window.removeEventListener('message', onMsg);
       iframe.removeEventListener('load', onLoad);

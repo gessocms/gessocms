@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'preact/hooks';
-import { isRecord } from '../../state';
 
 type Panel = typeof import('./AiPanel').AiPanel;
 
@@ -19,7 +18,7 @@ export function AiSlot() {
     load().then(
       (mod) => {
         if (!live) return;
-        const panel = isRecord(mod) ? mod.AiPanel : undefined;
+        const panel = mod && typeof mod === 'object' && 'AiPanel' in mod ? mod.AiPanel : undefined;
         if (isPanel(panel)) setPanel(() => panel);
         else setFailed(true);
       },

@@ -7,6 +7,7 @@ import {
   applyHref,
   applyImage,
   applyLevel,
+  applyText,
   HEADING_LEVELS,
   hrefError,
   isHeadingLevel,
@@ -27,7 +28,7 @@ function loadPicker(): Promise<{ MediaPicker: Picker }> {
   return import.meta.env.DEV ? import('../../media/MediaPicker') : import(/* @vite-ignore */ url);
 }
 
-export function ContentFields({ node, canEdit }: { node: Node; canEdit: boolean }) {
+export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: boolean }) {
   const kind = selectedKind(node);
   const siteId = host().useDoc((s) => s.page?.siteId);
   const storedHref = node.kind === 'button' || node.kind === 'link' ? (node.props.href ?? '') : '';
@@ -60,17 +61,43 @@ export function ContentFields({ node, canEdit }: { node: Node; canEdit: boolean 
     };
   }, [siteId, kind]);
 
-  if (!kind) return null;
-
   const id = node.id;
   const commitHref = (value: string) => {
     const err = applyHref(id, value);
     setHint(err);
   };
+  const showText = node.kind === 'text' || node.kind === 'heading' || node.kind === 'link';
+  const showLabel = node.kind === 'button';
+  if (!kind && !showText && !showLabel) return null;
 
   return (
     <details class="d-sec" open>
       <summary>Content</summary>
+      {showText && (
+        <label class="d-row">
+          <span>Text</span>
+          <textarea
+            data-doc-input
+            aria-label="Text"
+            rows={3}
+            value={node.props.text ?? ''}
+            disabled={!canEdit}
+            onInput={(e) => applyText(id, 'text', e.currentTarget.value)}
+          />
+        </label>
+      )}
+      {showLabel && (
+        <label class="d-row">
+          <span>Label</span>
+          <input
+            data-doc-input
+            aria-label="Button label"
+            value={node.props.label ?? ''}
+            disabled={!canEdit}
+            onInput={(e) => applyText(id, 'label', e.currentTarget.value)}
+          />
+        </label>
+      )}
       {node.kind === 'heading' && isHeadingLevel(node.props.level) && (
         <SelectField
           label="Level"

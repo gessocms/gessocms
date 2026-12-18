@@ -1,0 +1,42 @@
+import type { ComponentType } from 'preact';
+import { useEffect, useState } from 'preact/hooks';
+import { AiSlot } from '../panels/ai/AiSlot';
+import { DesignSlot } from '../panels/design/DesignSlot';
+import { Tabs } from './Tabs';
+
+function isPanel(v: unknown): v is ComponentType {
+  return typeof v === 'function';
+}
+
+/** On-demand Content tab. Production loads assets/content.js by URL, like sign-in. */
+function ContentSlot() {
+  const [Panel, setPanel] = useState<ComponentType | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let live = true;
+    const url = './content.js';
+    const load = (): Promise<unknown> =>
+      import.meta.env.DEV ? import('../panels/content/ContentPanel') : import(/* @vite-ignore */ url);
+    load().then(
+      (mod) => {
+        if (!live) return;
+        const panel = mod && typeof mod === 'object' && 'ContentPanel' in mod ? mod.ContentPanel : undefined;
+        if (isPanel(panel)) setPanel(() => panel);
+        else setFailed(true);
+      },
+      () => {
+        if (live) setFailed(true);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (failed) return <p class="load-error" role="alert">Couldn't load Content.</p>;
+  if (!Panel) return <p class="slot-label">Content</p>;
+  return <Panel />;
+}
+
+export function BuildInspector() {
+  return <Tabs panels={{ design: <DesignSlot />, content: <ContentSlot />, ai: <AiSlot /> }} />;
+}

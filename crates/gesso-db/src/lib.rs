@@ -5,15 +5,19 @@
 
 #![forbid(unsafe_code)]
 
+pub mod account;
 pub mod ai;
 pub mod audit;
 pub mod changes;
 pub mod collections;
+pub mod dashboard;
 pub mod items;
 pub mod media;
 pub mod pages;
+pub mod passwords;
 pub mod published;
 pub mod redirects;
+pub mod schedules;
 pub mod sessions;
 pub mod sites;
 pub mod users;
@@ -40,6 +44,8 @@ pub enum DbError {
     NotFound,
     #[error("unique constraint violated")]
     Conflict,
+    #[error("page approval required")]
+    ApprovalRequired,
     #[error("foreign key constraint violated")]
     ForeignKey,
     #[error("cannot demote or remove the last owner")]

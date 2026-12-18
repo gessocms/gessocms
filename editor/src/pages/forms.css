@@ -1,0 +1,18 @@
+.site-forms { max-width: 1200px; margin: 0 auto; display: grid; gap: var(--space-6); }
+.site-forms-heading, .site-forms-row, .site-forms-actions { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.site-forms-heading, .site-forms-row { justify-content: space-between; }
+.studio .site-forms-heading h1 { margin: 0; font-size: var(--text-title); letter-spacing: var(--tracking-title); }
+.site-forms-panel { border: 1px solid var(--line); border-radius: var(--radius-panel); padding: var(--space-5); display: grid; gap: var(--space-4); min-width: 0; }
+.site-forms-panel h2, .site-forms-panel p { margin: 0; overflow-wrap: anywhere; }
+.site-forms-panel h2 { font-size: var(--text-lead); }
+.site-forms-row { display: flex; }
+.site-forms-row p { margin-top: var(--space-2); color: var(--muted); }
+.site-forms-actions a { color: var(--ink); }
+.site-forms-fields, .site-forms-list { display: grid; gap: var(--space-3); }
+.site-forms-list { list-style: none; margin: 0; padding: 0; }
+.site-forms-field { display: flex; align-items: end; flex-wrap: wrap; gap: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-control); margin: 0; padding: var(--space-3); min-width: 0; }
+.site-forms-panel label { display: grid; gap: var(--space-2); }
+.site-forms-field label:first-of-type { flex: 1 1 12rem; }
+.site-forms-panel .site-forms-checkbox { display: flex; align-items: center; padding-block: var(--space-2); }
+.site-forms td { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 8rem; }
+.site-forms-panel > .g-button { justify-self: start; }

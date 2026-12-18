@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fetchStatus, isStatus } from './api';
+import { createInvite, fetchStatus, isStatus, passwordLogin, setPassword } from './api';
 
 const user = { id: 'u1', name: 'Ann', role: 'editor' };
 
@@ -48,5 +48,60 @@ describe('fetchStatus', () => {
   it('rejects HTTP errors', async () => {
     reply({ setupRequired: true, user: null }, false);
     await expect(fetchStatus()).rejects.toThrow();
+  });
+});
+
+describe('createInvite', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function mockInvite(role: string) {
+    vi.stubGlobal('document', { cookie: 'gesso_csrf=test' });
+    vi.stubGlobal('location', { origin: 'https://cms.example' });
+    const post = vi.fn(async () => Response.json({ role, token: 'abc-123' }));
+    vi.stubGlobal('fetch', post);
+    return post;
+  }
+
+  it('creates a link for the current site with the requested role', async () => {
+    const post = mockInvite('editor');
+    expect(await createInvite('editor')).toBe('https://cms.example/editor/?invite=abc-123');
+    expect(post).toHaveBeenCalledWith('/api/auth/invites', expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({ role: 'editor' }),
+      headers: expect.objectContaining({ 'x-csrf-token': 'test' }),
+    }));
+  });
+
+  it('rejects a link granting a different role', async () => {
+    mockInvite('editor');
+    await expect(createInvite('viewer')).rejects.toThrow('unexpected invite');
+  });
+});
+
+describe('password access', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('submits credentials in the POST body with CSRF protection', async () => {
+    vi.stubGlobal('document', { cookie: 'gesso_csrf=test' });
+    const post = vi.fn(async () => Response.json({ ok: true }));
+    vi.stubGlobal('fetch', post);
+    await passwordLogin('Ann', 'a test value with spaces ');
+    expect(post).toHaveBeenCalledWith('/api/auth/password/login', expect.objectContaining({
+      method: 'POST',
+      headers: expect.objectContaining({ 'x-csrf-token': 'test' }),
+      body: JSON.stringify({ name: 'Ann', password: 'a test value with spaces ' }),
+    }));
+  });
+
+  it('requires a replacement key after recovery', async () => {
+    vi.stubGlobal('document', { cookie: '' });
+    const post = vi.fn().mockResolvedValueOnce(Response.json({ recoveryKey: 'replacement' }))
+      .mockResolvedValueOnce(Response.json({}));
+    vi.stubGlobal('fetch', post);
+    expect(await setPassword('a test password', 'used')).toBe('replacement');
+    expect(post).toHaveBeenCalledWith('/api/auth/password/recover', expect.objectContaining({
+      body: JSON.stringify({ key: 'used', password: 'a test password' }),
+    }));
+    await expect(setPassword('a test password', 'another')).rejects.toThrow('missing key');
   });
 });

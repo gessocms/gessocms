@@ -69,6 +69,20 @@ export async function saveVersion(
   return toSummary(data);
 }
 
+export async function getVersionRoot(
+  siteId: string,
+  pageId: string,
+  versionId: string,
+  signal: AbortSignal,
+  get: typeof fetch = fetch,
+): Promise<unknown> {
+  const res = await get(`${versionsUrl(siteId, pageId)}/${encodeURIComponent(versionId)}`, { signal });
+  if (!res.ok) throw await failure(res);
+  const data: unknown = await res.json();
+  if (!isRecord(data) || !isRecord(data.root)) throw new Error('Unexpected response from the server.');
+  return data.root;
+}
+
 export interface RestoredPage {
   id: string;
   name: string;

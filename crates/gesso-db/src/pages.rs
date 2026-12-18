@@ -277,6 +277,7 @@ pub async fn delete_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbEr
 
 /// Move a live page to trash and clear its published snapshot.
 pub async fn trash(pool: &SqlitePool, id: &str) -> Result<Page, DbError> {
+    let mut tx = crate::begin_immediate(pool).await?;
     let now = now_ms();
     let row = sqlx::query_as!(
         PageRow,
@@ -292,9 +293,12 @@ pub async fn trash(pool: &SqlitePool, id: &str) -> Result<Page, DbError> {
         now,
         id
     )
-    .fetch_optional(pool)
+    .fetch_optional(&mut *tx)
     .await?;
-    to_page(row.ok_or(DbError::NotFound)?)
+    let page = to_page(row.ok_or(DbError::NotFound)?)?;
+    crate::schedules::cancel_in(&mut tx, id).await?;
+    tx.commit().await?;
+    Ok(page)
 }
 
 pub async fn restore(pool: &SqlitePool, id: &str) -> Result<Page, DbError> {

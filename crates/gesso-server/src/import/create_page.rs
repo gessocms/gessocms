@@ -11,7 +11,7 @@ use crate::publish::is_publishable_slug;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::{Extension, Json};
-use gesso_core::content::{new_id, validate_id, Node, Page, Site, MAX_NAME_LEN};
+use gesso_core::content::{new_id, validate_id, Page, Site, MAX_NAME_LEN};
 use serde::Deserialize;
 use serde_json::Map;
 
@@ -35,18 +35,37 @@ fn title_banned(title: &str) -> bool {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Layout {
+    Blank,
+    Article,
+    Landing,
+}
+
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct NewPage {
     title: String,
     slug: String,
     #[serde(default)]
     site_id: Option<String>,
+    starter: Option<String>,
+    layout: Option<Layout>,
 }
 
 impl WireBody for NewPage {
     const MAX_BYTES: usize = 4 * 1024;
 
     fn validate(&self) -> Res<()> {
+        if self.starter.is_some() && self.layout.is_some() {
+            return Err(Fail::field(
+                "layout",
+                "choose a site starter or a page layout",
+            ));
+        }
+        if self.starter.is_some() && (self.site_id.is_some() || !self.slug.trim().is_empty()) {
+            return Err(Fail::field("starter", "only available for a new site"));
+        }
         let title = self.title.trim();
         if title.is_empty() {
             return Err(Fail::field("title", "required"));
@@ -83,24 +102,6 @@ fn writer(user: Option<Extension<AuthUser>>) -> Res<AuthUser> {
     Ok(user)
 }
 
-fn starter_tree(title: &str) -> Node {
-    Node {
-        id: new_id(),
-        kind: "section".into(),
-        style: Map::new(),
-        text: None,
-        binding: None,
-        children: vec![Node {
-            id: new_id(),
-            kind: "heading".into(),
-            style: Map::new(),
-            text: Some(title.to_owned()),
-            binding: None,
-            children: vec![],
-        }],
-    }
-}
-
 fn slug_taken() -> Fail {
     ApiError::conflict("a page with this slug already exists").into()
 }
@@ -110,6 +111,8 @@ async fn insert(
     title: String,
     slug: String,
     site_id: Option<String>,
+    starter: Option<String>,
+    layout: Option<Layout>,
 ) -> Res<Page> {
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
     let site_id = match site_id {
@@ -120,13 +123,20 @@ async fn insert(
             id
         }
         None => match gesso_db::sites::first_id_in(&mut tx).await? {
+            Some(_) if starter.is_some() => {
+                return Err(ApiError::conflict("a site already exists").into())
+            }
             Some(id) => id,
             None => {
                 let site = gesso_db::sites::create_in(
                     &mut tx,
                     Site {
                         id: new_id(),
-                        name: DEFAULT_SITE_NAME.into(),
+                        name: if starter.is_some() {
+                            title.clone()
+                        } else {
+                            DEFAULT_SITE_NAME.into()
+                        },
                         domain: DEFAULT_SITE_DOMAIN.into(),
                         settings: Map::new(),
                         created_at: 0,
@@ -141,7 +151,46 @@ async fn insert(
     if taken.iter().any(|existing| existing == &slug) {
         return Err(slug_taken());
     }
-    let tree = starter_tree(&title);
+    let article = matches!(layout, Some(Layout::Article));
+    let template = starter.as_deref().unwrap_or(match layout {
+        Some(Layout::Landing) => "landing",
+        _ => "blank",
+    });
+    let mut instance = crate::templates::instantiate(template, &site_id)
+        .map_err(|_| Fail::field("starter", "invalid template"))?;
+    if instance.pages.len() != 1 || !instance.pages[0].slug.is_empty() {
+        return Err(Fail::field("starter", "expected one home page"));
+    }
+    if starter.is_some() {
+        crate::templates::insert_collections(&mut tx, &instance).await?;
+    }
+    let mut tree = instance.pages.remove(0).tree;
+    if let Some(heading) = tree.children.iter_mut().find(|n| n.kind == "heading") {
+        heading.text = Some(title.clone());
+    }
+    if article {
+        for (key, value) in [
+            ("padding", "72px 9%"),
+            ("background-color", "#fff8ee"),
+            ("color", "#482811"),
+            ("font-family", "Georgia"),
+            ("min-height", "70vh"),
+        ] {
+            tree.style.insert(key.into(), value.into());
+        }
+        let mut intro = gesso_core::content::Node {
+            id: new_id(),
+            kind: "text".into(),
+            text: Some("Introduce your story here.".into()),
+            style: Map::new(),
+            binding: None,
+            children: vec![],
+        };
+        intro.style.insert("font-size".into(), "1.25rem".into());
+        intro.style.insert("line-height".into(), "1.65".into());
+        intro.style.insert("color".into(), "#724833".into());
+        tree.children.push(intro);
+    }
     let page = Page {
         id: new_id(),
         site_id,
@@ -175,7 +224,7 @@ pub async fn create_page(
         .map(str::trim)
         .filter(|id| !id.is_empty())
         .map(str::to_owned);
-    let page = insert(&state, title, slug, site_id).await?;
+    let page = insert(&state, title, slug, site_id, body.starter, body.layout).await?;
     if let Err(err) = gesso_db::audit::record(
         &state.pool,
         "page.create",

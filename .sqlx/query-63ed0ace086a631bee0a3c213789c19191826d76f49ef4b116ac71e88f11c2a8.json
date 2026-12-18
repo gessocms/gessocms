@@ -1,0 +1,69 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        WITH cards AS (\n            SELECT id, title, slug, updated_at,\n              CASE WHEN published_at IS NULL THEN 'draft'\n                   WHEN updated_at > published_at THEN 'changed'\n                   ELSE 'published' END AS state\n            FROM pages\n        )\n        SELECT id AS \"id!\", title AS \"name!\", slug AS \"slug!\", updated_at AS \"updated!\",\n               state AS \"state!: String\"\n        FROM cards\n        WHERE (? = '' OR instr(lower(title || ' /' || slug), lower(?)) > 0)\n          AND (? = '' OR state = ?)\n        ORDER BY updated_at DESC, id DESC LIMIT 13 OFFSET ?\n    ",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "pages",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "name!",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "pages",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "slug!",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "pages",
+            "name": "slug"
+          }
+        }
+      },
+      {
+        "name": "updated!",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "pages",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "name": "state!: String",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "63ed0ace086a631bee0a3c213789c19191826d76f49ef4b116ac71e88f11c2a8"
+}

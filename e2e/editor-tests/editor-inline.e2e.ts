@@ -4,7 +4,7 @@ import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
 test('inline text edit, add a block, undo, and Ctrl+Y redo', async ({ app, screen, browser }) => {
-  await app.open('/');
+  await app.open('/#design');
   const frame = browser.frameLocator('iframe[title="Page canvas"]');
   const heading = frame.getByRole('heading', 'Make something quiet.');
   await expect(heading).toBeVisible();
