@@ -3,54 +3,359 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>gesso. The fast, open-source visual CMS.</title>
-<meta name="description" content="GessoCMS is a fast, open-source visual CMS. Design visually, ask AI to build, own your site. Rust core, one binary.">
+<title>gesso. The visual CMS that publishes files.</title>
+<meta name="description" content="GessoCMS is an open-source visual CMS. Edit the page on a canvas, then publish static HTML. Passkeys, editorial review, SEO, forms, and analytics in one Rust binary.">
 <link rel="canonical" href="https://gessocms.com/">
 <link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="gesso.">
-<meta property="og:title" content="gesso. The fast, open-source visual CMS.">
-<meta property="og:description" content="Design visually, ask AI to build, own your site. Rust core, one binary.">
+<meta property="og:title" content="gesso. The visual CMS that publishes files.">
+<meta property="og:description" content="Edit the page on a canvas. Publish static files you host. One Rust binary, one SQLite file.">
 <meta property="og:url" content="https://gessocms.com/">
 <meta property="og:image" content="https://gessocms.com/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="gesso. The visual CMS that publishes files.">
+<meta name="twitter:description" content="Edit the page on a canvas. Publish static files you host. One Rust binary, one SQLite file.">
 <meta name="twitter:image" content="https://gessocms.com/og.png">
 <link rel="preload" href="/geist.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<main>
-  <img class="logo" src="/wordmark.svg" alt="gesso." width="220" height="72">
+<a class="skip" href="#content">Skip to content</a>
 
-  <h1>The fast, open-source visual CMS.</h1>
-
-  <p class="lead">Design your pages on the canvas, or ask AI to build them and keep what you like. What you publish is plain static files on your own server, so pages load fast and there's almost nothing for an attacker to reach. The core is written in Rust and ships as one binary with one SQLite file. Plugins will run in a WASM sandbox and only get the permissions you give them.</p>
-
-  <p class="status"><span class="dot" aria-hidden="true"></span>Pre-alpha. We're building it in the open.</p>
-
-  <p class="links">
-    <a href="https://github.com/gessocms/gessocms" target="_blank" rel="noopener">Star on GitHub <span aria-hidden="true">↗</span></a>
-    <a href="https://github.com/gessocms/gessocms/commits/main" target="_blank" rel="noopener">Follow the build <span aria-hidden="true">↗</span></a>
+<header class="nav">
+  <a class="nav-brand" href="/">
+    <img src="/wordmark.svg" alt="gesso." width="118" height="32">
+  </a>
+  <nav class="nav-links" aria-label="Site">
+    <a href="#workspace">Product</a>
+    <a href="#security">Security</a>
     <a href="https://docs.gessocms.com">Docs</a>
-  </p>
+    <a href="https://github.com/gessocms/gessocms" target="_blank" rel="noopener">GitHub</a>
+  </nav>
+  <a class="nav-cta" href="https://github.com/gessocms/gessocms" target="_blank" rel="noopener">Star on GitHub</a>
+</header>
 
-  <section class="planned" aria-labelledby="planned-h">
-    <h2 id="planned-h">On main</h2>
-    <ul>
-      <li>A canvas editor with Design, Content and AI tabs on the right.</li>
-      <li>Static publish, plus a REST and GraphQL content API for the same pages.</li>
-      <li>Passkey sign-in, with owner, editor and viewer roles.</li>
-      <li>Import a zip of HTML and CSS.</li>
-    </ul>
+<main id="content">
+  <section class="hero">
+    <p class="status"><span class="status-dot" aria-hidden="true"></span>Pre-alpha. Built in the open on GitHub.</p>
+    <h1>The visual CMS that publishes files.</h1>
+    <p class="lead">Design the page on a canvas. What you ship is HTML, CSS, and images on your own server. The editor is one Rust binary with one SQLite file.</p>
+    <p class="hero-actions">
+      <a class="btn btn-dark" href="https://github.com/gessocms/gessocms" target="_blank" rel="noopener">Star on GitHub</a>
+      <a class="btn btn-light" href="https://docs.gessocms.com">Read the docs</a>
+    </p>
+  </section>
+
+  <section class="showcase" aria-labelledby="workspace">
+    <h2 id="workspace" class="visually-hidden">The Gesso workspace</h2>
+    <div class="device" aria-hidden="true">
+      <div class="device-chrome">
+        <span></span><span></span><span></span>
+        <p>localhost:4848/editor</p>
+      </div>
+      <div class="studio">
+        <div class="studio-bar">
+          <span class="mark">gesso<i></i></span>
+          <strong>Overview</strong>
+          <span class="studio-search">Search pages <kbd>⌘K</kbd></span>
+          <span class="studio-new">New page</span>
+        </div>
+        <div class="studio-body">
+          <nav class="studio-rail">
+            <p class="studio-site"><b>NS</b> North Studio</p>
+            <ul>
+              <li class="on">Overview</li>
+              <li>Inbox</li>
+              <li>Analytics</li>
+            </ul>
+            <p>Content</p>
+            <ul>
+              <li>Pages</li>
+              <li>Collections</li>
+              <li>Calendar</li>
+              <li>Media</li>
+              <li>Forms</li>
+            </ul>
+            <p>Workspace</p>
+            <ul>
+              <li>Team</li>
+              <li>Activity</li>
+            </ul>
+          </nav>
+          <div class="studio-main">
+            <h3>Good afternoon, Maya</h3>
+            <p>What are we working on today?</p>
+            <div class="studio-ask">Ask Gesso to refine a heading, rewrite copy, or review a draft.</div>
+            <div class="studio-grid">
+              <article>
+                <header>Recent activity</header>
+                <ul>
+                  <li><b>Maya</b> published <em>Home</em><time>2 min ago</time></li>
+                  <li><b>Leo</b> commented on <em>About</em><time>1 hr ago</time></li>
+                  <li><b>Maya</b> scheduled <em>Launch</em><time>Yesterday</time></li>
+                </ul>
+              </article>
+              <article>
+                <header>Site overview</header>
+                <p class="studio-count">12</p>
+                <p>Total pages</p>
+                <ul class="studio-stats">
+                  <li><span>Published</span><b>8</b></li>
+                  <li><span>Unpublished changes</span><b>2</b></li>
+                  <li><span>Drafts</span><b>2</b></li>
+                </ul>
+              </article>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="story" aria-labelledby="editor-h">
+    <div class="story-copy">
+      <h2 id="editor-h">Click the page. That is the editor.</h2>
+      <p>The canvas is the site. Select a heading, a button, or an image. Edit and Build sit in the top bar. Layers stay on the left. Design, Content, and AI stay on the right.</p>
+      <p>Describe a change in the AI tab with your own provider key. Gesso proposes it. You keep it or undo it. Nothing is applied behind your back.</p>
+    </div>
+    <div class="device editor-device" aria-hidden="true">
+      <div class="editor">
+        <div class="editor-bar">
+          <span class="mark">gesso<i></i></span>
+          <span class="editor-page">Home</span>
+          <span class="editor-modes"><b>Edit</b> Build</span>
+          <span class="editor-pub">Publish</span>
+        </div>
+        <div class="editor-cols">
+          <aside>
+            <p>Layers</p>
+            <ul>
+              <li>page</li>
+              <li class="on">heading · Hello</li>
+              <li>text · Our new website</li>
+              <li>button · Get started</li>
+            </ul>
+          </aside>
+          <div class="editor-canvas">
+            <div class="page-preview">
+              <h3>Hello</h3>
+              <p>Our new website is taking shape.</p>
+              <span>Get started</span>
+            </div>
+          </div>
+          <aside class="inspector">
+            <p><b>Design</b> Content AI</p>
+            <label>Size</label>
+            <span class="fake-field">48 / −0.04em</span>
+            <label>Color</label>
+            <span class="fake-field swatch">#ffffff</span>
+            <label>Spacing</label>
+            <span class="fake-field">96px 8%</span>
+          </aside>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="auth-h">
+    <div class="band-copy">
+      <h2 id="auth-h">Passkeys, a password if you want one, and a key you see once.</h2>
+      <p>The first account is the owner. Later visits use the passkey on the device. Password access is optional: confirm with the passkey, then save the single-use recovery key. Sessions list every signed-in browser. Owner, editor, and viewer are the three roles.</p>
+    </div>
+    <div class="auth-split" aria-hidden="true">
+      <div class="auth-card">
+        <span class="mark">gesso<i></i></span>
+        <h3>Create the owner account</h3>
+        <p>You’ll manage this site and invite your team.</p>
+        <span class="fake-field">Maya Chen</span>
+        <span class="auth-btn">Create passkey</span>
+      </div>
+      <div class="auth-card muted-card">
+        <h3>Account settings</h3>
+        <ul>
+          <li>Profile<span>Maya Chen</span></li>
+          <li>Passkeys<span>2</span></li>
+          <li>Devices<span>This session</span></li>
+          <li>Password and recovery</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="story reverse" aria-labelledby="editorial-h">
+    <div class="story-copy">
+      <h2 id="editorial-h">Review, comments, calendar, inbox.</h2>
+      <p>Publish opens a checklist: title, description, headings, images, and internal links. Require an approval before a page goes live. Comment on a block. Schedule the hour. The inbox collects open threads and pages waiting for a decision.</p>
+    </div>
+    <div class="device" aria-hidden="true">
+      <div class="inbox-frame">
+        <div class="studio-bar">
+          <span class="mark">gesso<i></i></span>
+          <strong>Inbox</strong>
+        </div>
+        <div class="inbox-body">
+          <h3>Editorial inbox</h3>
+          <p>Open discussions and pages waiting for a decision.</p>
+          <div class="pills"><span class="on">All</span><span>Comments</span><span>Approvals</span></div>
+          <ul>
+            <li>
+              <small>In review</small>
+              <b>Launch brief</b>
+              <p>Check the introduction before Friday.</p>
+            </li>
+            <li>
+              <small>Comment</small>
+              <b>Home · heading</b>
+              <p>Leo: Keep this headline shorter.</p>
+            </li>
+            <li>
+              <small>Scheduled</small>
+              <b>Journal</b>
+              <p>Publishes Tuesday at 9:00.</p>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="seo-h">
+    <div class="band-copy">
+      <h2 id="seo-h">Titles, sitemaps, redirects, and Web Vitals in the same product.</h2>
+      <p>Each page has a search title, a meta description, a canonical URL, and social cards. Old slugs become redirects when you export. The sitemap is written with the static site. Turn on page views and Core Web Vitals when you are ready; the script sends no cookies and honors Do Not Track.</p>
+    </div>
+    <div class="seo-frame" aria-hidden="true">
+      <div class="seo-fields">
+        <p>Search metadata</p>
+        <span class="fake-field">North Studio — independent design</span>
+        <span class="fake-field tall">A studio writing about type, materials, and making websites that stay small.</span>
+        <span class="fake-field">studio-archive</span>
+        <small>Old page slugs, one per line. They export as 301 redirects.</small>
+      </div>
+      <div class="seo-preview">
+        <p>Google search preview</p>
+        <div class="serp">
+          <span>https://north.studio/</span>
+          <b>North Studio — independent design</b>
+          <p>A studio writing about type, materials, and making websites that stay small.</p>
+        </div>
+        <ul class="vitals">
+          <li><b>Good</b> LCP</li>
+          <li><b>Good</b> INP</li>
+          <li><b>Good</b> CLS</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="story" aria-labelledby="forms-h">
+    <div class="story-copy">
+      <h2 id="forms-h">A form with a public link. Replies stay in the workspace.</h2>
+      <p>Create a form, add up to twelve fields, and share the link. Anyone with it can submit while the form is open. Only the owner reads individual responses. Closing the form stops new replies and keeps what you already have. A static export cannot collect them; the running server can.</p>
+    </div>
+    <div class="device" aria-hidden="true">
+      <div class="form-frame">
+        <div class="form-public">
+          <h3>Enquiry</h3>
+          <span class="fake-field">Maya Chen</span>
+          <span class="fake-field">maya@north.studio</span>
+          <span class="fake-field tall">We would like a quiet rebuild of the homepage.</span>
+          <span class="auth-btn">Submit</span>
+        </div>
+        <div class="form-table">
+          <p>Enquiry submissions</p>
+          <table>
+            <thead>
+              <tr><th>Submitted</th><th>Name</th><th>Email</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>18 Dec, 09:14</td><td>Maya Chen</td><td>maya@north.studio</td></tr>
+              <tr><td>17 Dec, 16:02</td><td>Leo Park</td><td>leo@north.studio</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="ext-h">
+    <div class="band-copy">
+      <h2 id="ext-h">Extensions that ship with the binary.</h2>
+      <p>Turn on Reading time or a home link. They apply on the next static export. Integrations tests the public REST and GraphQL endpoints for published content. There is no store, no download, and no third-party plugin code in the catalog.</p>
+    </div>
+    <div class="ext-row" aria-hidden="true">
+      <article>
+        <h3>Reading time</h3>
+        <p>Estimated minutes above each page, at 200 words per minute.</p>
+        <span>Enabled</span>
+      </article>
+      <article>
+        <h3>Back to home</h3>
+        <p>A home link under inner pages, once a homepage is published.</p>
+        <span class="off">Off</span>
+      </article>
+      <article>
+        <h3>Content API</h3>
+        <p><code>/api/v1/pages</code> and <code>/graphql</code> for published content only.</p>
+        <span>Live</span>
+      </article>
+    </div>
+  </section>
+
+  <section class="security" id="security" aria-labelledby="sec-h">
+    <h2 id="sec-h">Fast because it is small. Safe because visitors never reach the app.</h2>
+    <p class="security-lead">Published pages are files. The Gesso process is for editors, forms, and the content API. That split is the product.</p>
+    <dl class="facts">
+      <div>
+        <dt>One Rust binary</dt>
+        <dd>Download it, run <code>gesso</code>, open localhost. SQLite is the database. No cluster to stand up.</dd>
+      </div>
+      <div>
+        <dt>A tiny editor shell</dt>
+        <dd>The main editor chunk is about 8 KB gzipped. First paint stays under 16 KB. Workspace tools load when you open them.</dd>
+      </div>
+      <div>
+        <dt>CSP without unsafe-inline</dt>
+        <dd>The editor Content-Security-Policy does not allow inline script. Canvas styles and scripts are hashed at build time.</dd>
+      </div>
+      <div>
+        <dt>Distroless, non-root Docker</dt>
+        <dd>musl-static binary, no shell, uid 65532, read-only root, capabilities dropped. Data lives on a volume.</dd>
+      </div>
+      <div>
+        <dt>AGPL-3.0</dt>
+        <dd>You can self-host it, change it, and ship it. If you run a modified version as a service, share the changes.</dd>
+      </div>
+      <div>
+        <dt>Roles that hold</dt>
+        <dd>Viewers read. Editors write and publish. Owners invite the team. CSRF tokens sit on every mutation.</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="close">
+    <h2>Run it on your machine.</h2>
+    <p>Build the editor, start the binary, create a passkey, name the site, pick a starter. Docs cover install, Docker, publishing, and the API.</p>
+    <p class="hero-actions">
+      <a class="btn btn-dark" href="https://docs.gessocms.com">Open the docs</a>
+      <a class="btn btn-light" href="https://github.com/gessocms/gessocms" target="_blank" rel="noopener">View the source</a>
+    </p>
   </section>
 </main>
 
 <footer>
-  <span>Open source under <a href="https://github.com/gessocms/gessocms/blob/main/LICENSE" target="_blank" rel="noopener">AGPL-3.0</a></span>
-  <a href="https://github.com/gessocms/gessocms" target="_blank" rel="noopener">GitHub</a>
+  <a class="nav-brand" href="/">
+    <img src="/wordmark.svg" alt="gesso." width="96" height="26">
+  </a>
+  <p>Open source under <a href="https://github.com/gessocms/gessocms/blob/main/LICENSE" target="_blank" rel="noopener">AGPL-3.0</a></p>
+  <nav aria-label="Footer">
+    <a href="https://docs.gessocms.com">Docs</a>
+    <a href="https://github.com/gessocms/gessocms" target="_blank" rel="noopener">GitHub</a>
+  </nav>
 </footer>
 </body>
 </html>

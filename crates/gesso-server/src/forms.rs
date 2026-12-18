@@ -404,6 +404,13 @@ async fn submit(
         return Err(ApiError::not_found().into());
     }
     tx.commit().await.map_err(gesso_db::DbError::from)?;
+    crate::webhooks::emit(
+        &state,
+        crate::webhooks::Event::FormSubmitted {
+            form_id: id,
+            data: json!(answers),
+        },
+    );
     Ok(public_page(
         StatusCode::OK,
         "Thank you",

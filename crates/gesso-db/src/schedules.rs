@@ -45,7 +45,10 @@ pub async fn cancel_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbEr
     Ok(())
 }
 
-pub async fn run_due(pool: &SqlitePool, now: i64) -> Result<(), DbError> {
+pub async fn run_due(
+    pool: &SqlitePool,
+    now: i64,
+) -> Result<Vec<published::PublishedPage>, DbError> {
     let ids: Vec<String> = sqlx::query_scalar(
         "SELECT page_id FROM page_schedules WHERE status = 'pending' AND due_at <= ?
          ORDER BY due_at, page_id LIMIT 25",
@@ -53,13 +56,20 @@ pub async fn run_due(pool: &SqlitePool, now: i64) -> Result<(), DbError> {
     .bind(now)
     .fetch_all(pool)
     .await?;
+    let mut published_pages = Vec::new();
     for id in ids {
-        run_one(pool, now, &id).await?;
+        if let Some(page) = run_one(pool, now, &id).await? {
+            published_pages.push(page);
+        }
     }
-    Ok(())
+    Ok(published_pages)
 }
 
-async fn run_one(pool: &SqlitePool, now: i64, id: &str) -> Result<(), DbError> {
+async fn run_one(
+    pool: &SqlitePool,
+    now: i64,
+    id: &str,
+) -> Result<Option<published::PublishedPage>, DbError> {
     let mut tx = begin_immediate(pool).await?;
     // Recheck eligibility under the write lock. A draft edit marks the schedule
     // stale in its own transaction, and a second worker sees the terminal status.
@@ -73,11 +83,12 @@ async fn run_one(pool: &SqlitePool, now: i64, id: &str) -> Result<(), DbError> {
     .fetch_optional(&mut *tx)
     .await?;
     let Some((actor,)) = row else {
-        return Ok(());
+        return Ok(None);
     };
+    let mut published_page = None;
     let status = if let Some(actor) = actor.as_deref() {
         match published::publish_page_in(&mut tx, id).await {
-            Ok(_) => {
+            Ok(page) => {
                 audit::record(
                     &mut *tx,
                     "page.publish",
@@ -87,6 +98,7 @@ async fn run_one(pool: &SqlitePool, now: i64, id: &str) -> Result<(), DbError> {
                     Some("scheduled"),
                 )
                 .await?;
+                published_page = Some(page);
                 "published"
             }
             Err(DbError::ApprovalRequired) => "stale",
@@ -102,5 +114,5 @@ async fn run_one(pool: &SqlitePool, now: i64, id: &str) -> Result<(), DbError> {
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
-    Ok(())
+    Ok(published_page)
 }

@@ -130,6 +130,11 @@ pub struct Config {
     #[command(flatten)]
     pub public_api: crate::api_rest::PublicApiConfig,
 
+    /// Allow webhook deliveries to loopback. Test-only; never taken from a
+    /// request. Hidden so a production `--help` does not advertise it.
+    #[arg(long, env = "GESSO_WEBHOOK_TEST_ALLOW_LOOPBACK", hide = true)]
+    pub webhook_test_allow_loopback: bool,
+
     #[command(subcommand)]
     pub command: Option<Command>,
 }
@@ -139,6 +144,10 @@ pub struct Config {
 pub enum Command {
     /// Render published pages to a static folder.
     Publish(crate::publish::PublishArgs),
+    /// Write a consistent SQLite + media archive.
+    Backup(crate::backup::BackupArgs),
+    /// Restore a backup archive into `--data-dir`.
+    Restore(crate::backup::RestoreArgs),
 }
 
 impl Config {
@@ -247,6 +256,7 @@ pub(crate) fn test_config() -> Config {
         secret: Some(Secret::new("test-secret-value")),
         setup_token: None,
         ai_test_base_url: None,
+        webhook_test_allow_loopback: false,
     }
 }
 
@@ -276,6 +286,32 @@ mod tests {
     fn healthcheck_is_a_flag() {
         let cfg = Config::try_parse_from(["gesso", "--healthcheck"]).unwrap();
         assert!(cfg.healthcheck);
+    }
+
+    #[test]
+    fn backup_and_restore_subcommands() {
+        let cfg = Config::try_parse_from(["gesso", "backup", "--out", "snap.tar.gz"]).unwrap();
+        match cfg.command {
+            Some(Command::Backup(args)) => {
+                assert_eq!(args.out.as_deref(), Some(Path::new("snap.tar.gz")));
+            }
+            other => panic!("expected backup, got {other:?}"),
+        }
+        let cfg = Config::try_parse_from([
+            "gesso",
+            "restore",
+            "snap.tar.gz",
+            "--data-dir",
+            "/tmp/gesso-restored",
+        ])
+        .unwrap();
+        assert_eq!(cfg.data_dir, PathBuf::from("/tmp/gesso-restored"));
+        match cfg.command {
+            Some(Command::Restore(args)) => {
+                assert_eq!(args.archive, PathBuf::from("snap.tar.gz"));
+            }
+            other => panic!("expected restore, got {other:?}"),
+        }
     }
 
     #[test]
