@@ -38,6 +38,7 @@ mod ext;
 mod html;
 mod model;
 mod paths;
+mod redirects;
 mod sanitize;
 mod sitemap;
 mod writer;
@@ -54,5 +55,6 @@ pub use model::{
     Collection, CollectionItem, FieldValue, ImageAsset, ImageVariant, RenderNode, RenderNodeKind,
     RenderPage, RenderSite, Seo, Style,
 };
+pub use redirects::{render_redirect_html, render_redirect_rules, render_robots};
 pub use sitemap::render_sitemap;
 pub use writer::{write_site, write_site_with, WriteReport};

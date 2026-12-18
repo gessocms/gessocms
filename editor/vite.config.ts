@@ -67,7 +67,9 @@ function canvasCsp(): Plugin {
   return {
     name: 'canvas-csp',
     apply: 'build',
-    async writeBundle() {
+    // writeBundle runs after assets are on disk. closeBundle is too early on
+    // Vite 8 / Rolldown, so the CSP hashes would miss frame.js.
+    async writeBundle(options) {
       const [{ createHash }, { writeFile }, { existsSync }, { resolve }, { pathToFileURL }] = await Promise.all([
         load<{ createHash(algorithm: string): Hash }>('node:crypto'),
         load<{ writeFile(path: string, data: string): Promise<void> }>('node:fs/promises'),
@@ -75,7 +77,8 @@ function canvasCsp(): Plugin {
         load<{ resolve(...paths: string[]): string }>('node:path'),
         load<{ pathToFileURL(path: string): { href: string } }>('node:url'),
       ]);
-      const file = resolve('dist/assets/frame.js');
+      const dir = options.dir ?? resolve('dist');
+      const file = resolve(dir, 'assets/frame.js');
       if (!existsSync(file)) return;
       const href = pathToFileURL(file).href;
       const mod = await load<{ FRAME_STYLE?: string; FRAME_SCRIPT?: string }>(href);
@@ -85,7 +88,7 @@ function canvasCsp(): Plugin {
       }
       const hash = (body: string) => 'sha256-' + createHash('sha256').update(body).digest('base64');
       await writeFile(
-        'dist/canvas-csp.json',
+        resolve(dir, 'canvas-csp.json'),
         JSON.stringify({ style: hash(style), script: hash(script) }) + '\n',
       );
     },
