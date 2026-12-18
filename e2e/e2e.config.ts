@@ -23,7 +23,7 @@ export default {
           executable: 'sh',
           args: [
             '-ec',
-            'data=$(mktemp -d "${TMPDIR:-/tmp}/gesso-browser.XXXXXXXX"); exec cargo "$@" --data-dir "$data"',
+            'mkdir -p e2e/.e2e && data=$(mktemp -d "${TMPDIR:-/tmp}/gesso-browser.XXXXXXXX") && printf %s "$data" > e2e/.e2e/data-dir && exec cargo "$@" --data-dir "$data"',
             'gesso-test',
             'run',
             '-p',

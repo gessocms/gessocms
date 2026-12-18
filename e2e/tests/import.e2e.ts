@@ -88,7 +88,9 @@ test('import a fixture export and open the imported page in the editor', async (
   const live = surfaceOf(engine);
   if (!live) throw new Error('no live browser surface');
 
-  const zip = zipStore([{ name: 'index.html', data: Buffer.from(HTML, 'utf8') }]);
+  // A unique path so this page does not collide with the starter homepage
+  // other browser tests create on the shared database.
+  const zip = zipStore([{ name: 'imported.html', data: Buffer.from(HTML, 'utf8') }]);
   const b64 = zip.toString('base64');
   const result = await live.page().evaluate(async (zipB64: string) => {
     const binary = atob(zipB64);

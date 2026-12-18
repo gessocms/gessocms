@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        INSERT INTO webhook_deliveries (\n            id, webhook_id, event, status, response_code, error, attempts, created_at, completed_at\n        )\n        VALUES (?, ?, ?, ?, NULL, NULL, ?, ?, NULL)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "f9f4252c9d8fc1cfadd0333fc9ce9065ec8a8674ad840af21f2f7bd8bd066c5a"
+}
