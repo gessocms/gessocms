@@ -53,6 +53,7 @@ impl MediaSource for NoMedia {
 /// Keys read as node content or attributes, never as CSS.
 const ATTR_KEYS: &[&str] = &[
     "alt",
+    "anchor",
     "collection",
     "href",
     "label",
@@ -288,6 +289,9 @@ pub(crate) fn node(
         .or_else(|| n.get("content").and_then(Value::as_str))
         .filter(|s| !s.is_empty());
     let href = attr_str(n, "href");
+    out.anchor = attr_str(n, "anchor")
+        .filter(|s| gesso_core::changes::looks_like_anchor(s))
+        .map(str::to_owned);
     match kind {
         RenderNodeKind::Heading => {
             out.level = Some(

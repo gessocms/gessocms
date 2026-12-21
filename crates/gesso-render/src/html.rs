@@ -385,12 +385,10 @@ fn write_node(
     out.push('<');
     out.push_str(tag);
     write_class(out, intern, node);
-    if node.kind == RenderNodeKind::Heading {
-        if let Some(id) = ext::heading_id(headings, &node.id) {
-            out.push_str(" id=\"");
-            escape_attr_into(id, out);
-            out.push('"');
-        }
+    if let Some(id) = html_id(node, headings) {
+        out.push_str(" id=\"");
+        escape_attr_into(id, out);
+        out.push('"');
     }
     if let Some(href) = href.as_deref() {
         out.push_str(" href=\"");
@@ -643,6 +641,23 @@ fn sizes_attr(node: &RenderNode, img: &ImageAsset) -> String {
         return format!("(max-width:{w}px) 100vw,{w}px");
     }
     "100vw".into()
+}
+
+fn html_id<'a>(node: &'a RenderNode, headings: &'a [Heading]) -> Option<&'a str> {
+    if let Some(id) = node.anchor.as_deref().filter(|s| looks_like_html_id(s)) {
+        return Some(id);
+    }
+    if node.kind == RenderNodeKind::Heading {
+        return ext::heading_id(headings, &node.id);
+    }
+    None
+}
+
+fn looks_like_html_id(s: &str) -> bool {
+    let b = s.as_bytes();
+    (1..=64).contains(&b.len())
+        && b[0].is_ascii_alphabetic()
+        && b.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'-')
 }
 
 fn write_class(out: &mut String, intern: &CssIntern, node: &RenderNode) {
@@ -927,6 +942,38 @@ mod tests {
         site.base_url = "https://x.test\nDisallow: /".into();
         let err = render_page(&site, &site.pages[0], &RenderOptions::default()).unwrap_err();
         assert!(matches!(err, RenderError::InvalidBaseUrl(_)));
+    }
+
+    #[test]
+    fn explicit_anchor_survives_as_html_id() {
+        let page = RenderPage::new(
+            "p",
+            "",
+            "Home",
+            RenderNode::new("root", RenderNodeKind::Section)
+                .with_child(
+                    RenderNode::new("cta", RenderNodeKind::Button)
+                        .with_text("Get started")
+                        .with_href("#pricing"),
+                )
+                .with_child(
+                    RenderNode::new("pricing", RenderNodeKind::Container)
+                        .with_anchor("pricing")
+                        .with_child(
+                            RenderNode::new("ph", RenderNodeKind::Heading)
+                                .with_text("Simple pricing")
+                                .with_level(2),
+                        ),
+                )
+                .with_child(RenderNode::new("faq", RenderNodeKind::Container).with_anchor("faq")),
+        );
+        let site = RenderSite::single(page);
+        let html = render_page(&site, &site.pages[0], &RenderOptions::pretty())
+            .unwrap()
+            .html;
+        assert!(html.contains("href=\"#pricing\""), "{html}");
+        assert!(html.contains("id=\"pricing\""), "{html}");
+        assert!(html.contains("id=\"faq\""), "{html}");
     }
 
     #[test]

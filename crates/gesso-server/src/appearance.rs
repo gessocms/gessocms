@@ -31,7 +31,7 @@ pub(crate) struct Appearance {
     links: Vec<Link>,
     theme: Option<Theme>,
     /// Legacy appearance plugins. Accepted on read/write, migrated into
-    /// `site_extensions`, never written back.
+    /// `site_extensions` once, then stripped from the stored document.
     #[serde(default, skip_serializing)]
     plugins: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -291,9 +291,7 @@ async fn migrate_legacy_plugins(
         sqlx::query(
             "INSERT INTO site_extensions (site_id, extension_id, enabled, config_json, updated_at)
              VALUES (?, ?, 1, ?, ?)
-             ON CONFLICT(site_id, extension_id) DO UPDATE SET
-               enabled = 1,
-               updated_at = excluded.updated_at",
+             ON CONFLICT(site_id, extension_id) DO NOTHING",
         )
         .bind(site_id)
         .bind(extension_id)
@@ -318,6 +316,12 @@ pub async fn load(pool: &SqlitePool, id: &str) -> Result<Appearance, gesso_db::D
     if !appearance.plugins.is_empty() {
         migrate_legacy_plugins(pool, id, &appearance.plugins).await?;
         appearance.plugins.clear();
+        let body = serde_json::to_string(&appearance)?;
+        sqlx::query("UPDATE site_appearance SET document=? WHERE site_id=?")
+            .bind(body)
+            .bind(id)
+            .execute(pool)
+            .await?;
     }
     Ok(appearance)
 }
@@ -340,15 +344,7 @@ async fn save(
     let owner = user
         .as_ref()
         .is_some_and(|Extension(u)| u.0.role == Role::Owner);
-    if doc.head_html.is_none() {
-        doc.head_html = previous.head_html.clone();
-    } else if !owner {
-        if doc.head_html != previous.head_html {
-            return Err(ApiError::forbidden("only the owner can edit custom head HTML").into());
-        }
-    } else if let Some(raw) = doc.head_html.take() {
-        doc.head_html = sanitize_head_html(&raw).filter(|s| !s.is_empty());
-    }
+    apply_head_html(&mut doc, &previous, owner)?;
     doc.favicon = doc
         .favicon
         .take()
@@ -380,4 +376,120 @@ async fn save(
         return Err(ApiError::conflict("Reload to see newer site changes.").into());
     }
     Ok(Json(doc))
+}
+
+fn apply_head_html(doc: &mut Appearance, previous: &Appearance, owner: bool) -> Res<()> {
+    if doc.head_html.is_none() {
+        doc.head_html = previous.head_html.clone();
+    } else if !owner {
+        if doc.head_html != previous.head_html {
+            return Err(ApiError::forbidden("only the owner can edit custom head HTML").into());
+        }
+    } else if let Some(raw) = doc.head_html.take() {
+        doc.head_html = sanitize_head_html(&raw).filter(|s| !s.is_empty());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gesso_core::content::{new_id, Site};
+    use serde_json::json;
+
+    const HEAD: &str = r#"<meta name="google-site-verification" content="abc">"#;
+
+    async fn site(pool: &SqlitePool) -> String {
+        gesso_db::sites::create(
+            pool,
+            Site {
+                id: new_id(),
+                name: "Acme".into(),
+                domain: "acme.test".into(),
+                settings: Default::default(),
+                created_at: 0,
+            },
+        )
+        .await
+        .unwrap()
+        .id
+    }
+
+    #[test]
+    fn owner_empty_string_clears_saved_head_html() {
+        let previous = Appearance {
+            head_html: Some(HEAD.into()),
+            ..Appearance::default()
+        };
+        let mut doc = Appearance {
+            head_html: Some(String::new()),
+            ..Appearance::default()
+        };
+        assert!(apply_head_html(&mut doc, &previous, true).is_ok());
+        assert!(doc.head_html.is_none());
+    }
+
+    #[test]
+    fn missing_head_html_keeps_the_previous_value() {
+        let previous = Appearance {
+            head_html: Some(HEAD.into()),
+            ..Appearance::default()
+        };
+        let mut doc = Appearance::default();
+        assert!(apply_head_html(&mut doc, &previous, true).is_ok());
+        assert_eq!(doc.head_html.as_deref(), Some(HEAD));
+    }
+
+    #[tokio::test]
+    async fn disabling_a_migrated_extension_survives_reload() {
+        let pool = crate::http::test_pool().await;
+        let site_id = site(&pool).await;
+        let doc = json!({
+            "revision": 1,
+            "plugins": ["reading-time", "home-link"],
+            "components": [],
+            "links": []
+        });
+        sqlx::query("INSERT INTO site_appearance(site_id,revision,document) VALUES(?,1,?)")
+            .bind(&site_id)
+            .bind(doc.to_string())
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        load(&pool, &site_id).await.unwrap();
+        let reading = gesso_db::extensions::get(&pool, &site_id, "reading-time")
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(reading.enabled);
+        gesso_db::extensions::set_enabled(&pool, &site_id, "reading-time", false)
+            .await
+            .unwrap();
+
+        load(&pool, &site_id).await.unwrap();
+        let reading = gesso_db::extensions::get(&pool, &site_id, "reading-time")
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(
+            !reading.enabled,
+            "a later load must not turn a disabled migrated extension back on"
+        );
+        let home = gesso_db::extensions::get(&pool, &site_id, "home-link")
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(home.enabled);
+        let stored: String =
+            sqlx::query_scalar("SELECT document FROM site_appearance WHERE site_id=?")
+                .bind(&site_id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert!(
+            !stored.contains("plugins"),
+            "legacy plugins must be stripped from the stored document: {stored}"
+        );
+    }
 }

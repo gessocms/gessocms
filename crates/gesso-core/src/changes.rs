@@ -750,6 +750,14 @@ fn href_chars_ok(s: &str) -> bool {
         .any(|c| c.is_whitespace() || c.is_control() || matches!(c, '<' | '>' | '"' | '\'' | '\\'))
 }
 
+/// HTML fragment id: `[A-Za-z][A-Za-z0-9-]{0,63}`.
+pub fn looks_like_anchor(s: &str) -> bool {
+    let b = s.as_bytes();
+    (1..=64).contains(&b.len())
+        && b[0].is_ascii_alphabetic()
+        && b.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'-')
+}
+
 /// `http(s)`, `mailto`, `tel`, site-absolute `/…`, or in-page `#…`.
 pub fn looks_like_href(s: &str) -> bool {
     if !href_chars_ok(s) {
@@ -789,6 +797,10 @@ fn check_prop_value(prop: &str, value: &Value) -> Result<(), ChangeError> {
         },
         "rich" => match value {
             Value::Bool(_) => Ok(()),
+            _ => Err(ChangeError::InvalidProp),
+        },
+        "anchor" => match value.as_str() {
+            Some(s) if looks_like_anchor(s) => Ok(()),
             _ => Err(ChangeError::InvalidProp),
         },
         _ => Ok(()),
@@ -907,6 +919,10 @@ fn merge_extra_prop(key: &str, value: &Value) -> Option<Value> {
         "padding" => merge_len(value, 256.0),
         "gap" => merge_len(value, 128.0),
         "rich" if value.is_boolean() => Some(value.clone()),
+        "anchor" => value
+            .as_str()
+            .filter(|s| looks_like_anchor(s))
+            .map(|_| value.clone()),
         _ => None,
     }
 }
@@ -1895,6 +1911,13 @@ mod tests {
     fn looks_like_href_rejects_backslash_quotes_and_whitespace() {
         assert!(looks_like_href("/contact/"));
         assert!(looks_like_href("https://example.com"));
+        assert!(looks_like_href("#pricing"));
+        assert!(looks_like_anchor("pricing"));
+        assert!(looks_like_anchor("faq"));
+        assert!(!looks_like_anchor(""));
+        assert!(!looks_like_anchor("1start"));
+        assert!(!looks_like_anchor("has space"));
+        assert!(!looks_like_anchor("bad_id"));
         assert!(!looks_like_href("/\\evil.example/"));
         assert!(!looks_like_href("/\\evil.example/x"));
         assert!(!looks_like_href("/a b"));
@@ -1917,8 +1940,8 @@ mod tests {
         let seo: Map<String, Value> = serde_json::from_value(json!({
             "import": { "nodes": {
                 "box": { "gap": {"a": 1}, "padding": "url(javascript:1)" },
-                "ok": { "gap": 8, "padding": 16 },
-                "lnk": { "href": "/\\evil.example/" }
+                "ok": { "gap": 8, "padding": 16, "anchor": "pricing" },
+                "lnk": { "href": "/\\evil.example/", "anchor": "1bad" }
             }}
         }))
         .unwrap();
@@ -1930,7 +1953,9 @@ mod tests {
         );
         assert_eq!(kids[1]["props"]["gap"], 8);
         assert_eq!(kids[1]["props"]["padding"], 16);
+        assert_eq!(kids[1]["props"]["anchor"], "pricing");
         assert!(kids[2].get("props").is_none() || kids[2]["props"].get("href").is_none());
+        assert!(kids[2].get("props").and_then(|p| p.get("anchor")).is_none());
     }
 
     #[test]

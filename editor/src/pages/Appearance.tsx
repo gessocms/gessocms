@@ -32,6 +32,11 @@ type Data = {
   head_html?: string | null;
 };
 const blank: Data = { revision: 0, components: [], links: [], theme: null };
+
+/** Empty string clears saved custom head HTML; `null` means keep the previous value. */
+export function headHtmlFromInput(value: string): string {
+  return value;
+}
 export function Appearance({ tab, siteId, writer }: { tab: string; siteId: string; writer: boolean }) {
   const [ready, setReady] = useState(false),
     [nodes, setNodes] = useState<Node[]>([]),
@@ -375,7 +380,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
                   maxlength={8192}
                   value={draft.head_html ?? ''}
                   placeholder={'<meta name="google-site-verification" content="…">'}
-                  onInput={(e) => change({ ...draft, head_html: e.currentTarget.value || null })}
+                  onInput={(e) => change({ ...draft, head_html: headHtmlFromInput(e.currentTarget.value) })}
                 />
               </label>
             </>

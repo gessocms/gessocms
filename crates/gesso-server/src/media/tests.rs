@@ -345,9 +345,7 @@ async fn files_on_disk_are_hash_named_in_a_shard_directory() {
         names,
         [
             format!("{shard}/{id}-480.png"),
-            format!("{shard}/{id}-480.webp"),
             format!("{shard}/{id}-960.png"),
-            format!("{shard}/{id}-960.webp"),
             format!("{shard}/{id}.png"),
             format!("{shard}/{id}.webp"),
         ],
@@ -790,7 +788,11 @@ async fn stored_files_carry_no_exif_or_gps() {
     let r = upload(&env, &env.owner, "gps.jpg", &jpeg).await;
     assert_eq!(r.status, StatusCode::CREATED);
     let files = files_under(&env.dir.path().join("media"));
-    assert_eq!(files.len(), 6);
+    assert_eq!(
+        files.len(),
+        3,
+        "lossy JPEG of this source skips lossless WebP sidecars"
+    );
     for f in files {
         let bytes = std::fs::read(&f).unwrap();
         for needle in [&b"Exif"[..], b"GPSLatitude", b"51.5007"] {
@@ -856,12 +858,11 @@ async fn a_valid_name_with_the_wrong_extension_is_not_found() {
         let res = send(&env.app, get(&format!("/media/{id}.{ext}"), None)).await;
         assert_eq!(res.status, StatusCode::NOT_FOUND, "{ext}");
     }
-    assert_eq!(
-        send(&env.app, get(&format!("/media/{id}.webp"), None))
-            .await
-            .status,
-        StatusCode::OK,
-        "png originals also write a WebP sidecar"
+    let webp = send(&env.app, get(&format!("/media/{id}.webp"), None)).await;
+    assert!(
+        matches!(webp.status, StatusCode::OK | StatusCode::NOT_FOUND),
+        "WebP sidecar is omitted when it is not smaller than the PNG, got {}",
+        webp.status
     );
 }
 
@@ -913,7 +914,11 @@ async fn delete_removes_rows_and_files() {
     let keep = upload(&env, &env.editor, "b.png", &png(300, 200))
         .await
         .json();
-    assert_eq!(files_under(&env.dir.path().join("media")).len(), 8);
+    assert_eq!(
+        files_under(&env.dir.path().join("media")).len(),
+        6,
+        "webp sidecars only when smaller than the PNG fallback"
+    );
 
     let del = send(
         &env.app,

@@ -129,6 +129,9 @@ pub struct RenderNode {
     pub bind: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub href: Option<String>,
+    /// Stable HTML `id` from extras (`anchor`). Survives template instantiate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anchor: Option<String>,
     /// Heading level 1–6. Defaults to 2.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<u8>,
@@ -152,6 +155,7 @@ impl RenderNode {
             rich: false,
             bind: None,
             href: None,
+            anchor: None,
             level: None,
             image: None,
             collection: None,
@@ -181,6 +185,12 @@ impl RenderNode {
     #[must_use]
     pub fn with_href(mut self, href: impl Into<String>) -> Self {
         self.href = Some(href.into());
+        self
+    }
+
+    #[must_use]
+    pub fn with_anchor(mut self, anchor: impl Into<String>) -> Self {
+        self.anchor = Some(anchor.into());
         self
     }
 

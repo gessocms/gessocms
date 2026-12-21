@@ -40,7 +40,7 @@
                 "style": { "display": "flex", "gap": "12px" },
                 "children": [
                   { "id": "cta", "kind": "button", "text": "Start free", "props": { "label": "Start free", "href": "#pricing" }, "style": { "background-color": "#111111", "color": "#ffffff", "padding": "14px 22px", "border-radius": "8px", "font-weight": "600" } },
-                  { "id": "docs", "kind": "link", "text": "Read the docs", "props": { "href": "/docs", "text": "Read the docs" }, "style": { "color": "#111111", "padding": "14px 8px" } }
+                  { "id": "docs", "kind": "link", "text": "Read the docs", "props": { "href": "#faq", "text": "Read the docs" }, "style": { "color": "#111111", "padding": "14px 8px" } }
                 ]
               }
             ]
@@ -82,6 +82,7 @@
           {
             "id": "pricing",
             "kind": "container",
+            "props": { "anchor": "pricing" },
             "style": { "padding": "24px 0 64px" },
             "children": [
               { "id": "ph", "kind": "heading", "text": "Simple pricing", "props": { "level": 2, "text": "Simple pricing" }, "style": { "font-size": "2rem", "letter-spacing": "-0.04em", "margin": "0 0 32px", "font-weight": "600" } },
@@ -119,6 +120,7 @@
           {
             "id": "faq",
             "kind": "container",
+            "props": { "anchor": "faq" },
             "style": { "padding": "8px 0 72px", "max-width": "40rem" },
             "children": [
               { "id": "fh", "kind": "heading", "text": "Questions", "props": { "level": 2, "text": "Questions" }, "style": { "font-size": "2rem", "letter-spacing": "-0.04em", "margin": "0 0 28px", "font-weight": "600" } },

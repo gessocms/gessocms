@@ -54,8 +54,8 @@ type Len = number | string;
 
 export type Node =
   | NodeBase<'page', {}>
-  | NodeBase<'section', { padding?: Len }>
-  | NodeBase<'container', { padding?: Len; gap?: Len }>
+  | NodeBase<'section', { padding?: Len; anchor?: string }>
+  | NodeBase<'container', { padding?: Len; gap?: Len; anchor?: string }>
   | NodeBase<'heading', { text: string; level: 1 | 2 | 3 | 4 | 5 | 6; rich?: boolean }>
   | NodeBase<'text', { text: string; rich?: boolean }>
   | NodeBase<'image', { src?: string; alt?: string }>

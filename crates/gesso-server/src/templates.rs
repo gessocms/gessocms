@@ -59,7 +59,7 @@ pub struct TemplatePage {
     pub tree: TemplateNode,
 }
 
-/// Template layout node. `props` hold extras (`href`, `src`, `alt`, `level`, `label`)
+/// Template layout node. `props` hold extras (`href`, `src`, `alt`, `level`, `label`, `anchor`)
 /// that are stored in `seo.import.nodes` after instantiate.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -376,6 +376,14 @@ fn props_ok(kind: &str, props: &Map<String, Value>) -> bool {
                     return false;
                 }
             }
+            "anchor" => {
+                if !value
+                    .as_str()
+                    .is_some_and(gesso_core::changes::looks_like_anchor)
+                {
+                    return false;
+                }
+            }
             _ => return false,
         }
     }
@@ -577,6 +585,26 @@ mod tests {
                 assert!(inst.collections.is_empty(), "{}", t.id);
             }
         }
+    }
+
+    #[test]
+    fn product_launch_anchors_survive_instantiate() {
+        use gesso_core::changes::extras_from_seo;
+        let inst = instantiate("product-launch", &new_id()).unwrap();
+        let extras = extras_from_seo(&inst.pages[0].seo);
+        let anchors: Vec<_> = extras
+            .values()
+            .filter_map(|p| p.get("anchor").and_then(Value::as_str))
+            .collect();
+        assert!(anchors.contains(&"pricing"), "{anchors:?}");
+        assert!(anchors.contains(&"faq"), "{anchors:?}");
+        let hrefs: Vec<_> = extras
+            .values()
+            .filter_map(|p| p.get("href").and_then(Value::as_str))
+            .collect();
+        assert!(hrefs.contains(&"#pricing"), "{hrefs:?}");
+        assert!(hrefs.contains(&"#faq"), "{hrefs:?}");
+        assert!(!hrefs.contains(&"/docs"), "{hrefs:?}");
     }
 
     #[test]
