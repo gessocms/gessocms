@@ -129,6 +129,11 @@ pub fn parse_test_base(raw: &str) -> Result<TestBase, &'static str> {
 pub enum Policy {
     Production,
     Loopback(TestBase),
+    /// User-configured OpenAI-compatible URL. Public HTTPS only, unless
+    /// `allow_local` is set from process config (`--allow-local-ai`).
+    Custom {
+        allow_local: bool,
+    },
     /// HTTPS to these hosts only (Turnstile, Resend). Same IP rules as production.
     Allowlist(&'static [&'static str]),
 }
@@ -141,11 +146,22 @@ impl Policy {
         }
     }
 
+    pub fn for_call(base: Option<&TestBase>, custom: bool, allow_local: bool) -> Self {
+        if base.is_some() {
+            return Self::for_base(base);
+        }
+        if custom {
+            Self::Custom { allow_local }
+        } else {
+            Self::Production
+        }
+    }
+
     fn hosts(&self) -> Option<&[&str]> {
         match self {
             Self::Production => Some(HOSTS),
             Self::Allowlist(hosts) => Some(hosts),
-            Self::Loopback(_) => None,
+            Self::Loopback(_) | Self::Custom { .. } => None,
         }
     }
 }
@@ -323,6 +339,14 @@ async fn resolve_url<R: Resolve>(
                 return Err(EgressError::Blocked);
             }
         }
+        Policy::Custom { allow_local } => {
+            if ips.iter().any(|ip| !custom_ip_allowed(*ip, *allow_local)) {
+                return Err(EgressError::Blocked);
+            }
+            if url.scheme() != "https" && ips.iter().any(|ip| !is_loopback(*ip) && !is_lan(*ip)) {
+                return Err(EgressError::NotHttps);
+            }
+        }
     }
     let ip = *ips.first().ok_or(EgressError::Dns)?;
     Ok(Dest {
@@ -352,13 +376,20 @@ fn check_shape(url: &Url, policy: &Policy) -> Result<(), EgressError> {
     let host = url.host_str().ok_or(EgressError::Host)?;
     let bare = lookup_host(host);
     if let Ok(ip) = bare.parse::<IpAddr>() {
-        if policy.hosts().is_some() {
-            return Err(classify_ip_host(&bare));
-        }
-        // A loopback test origin may be an IP. Any other blocked address,
-        // including a redirect to the metadata service, is still refused.
-        if is_blocked_ip(ip) && !is_loopback(ip) {
-            return Err(EgressError::Blocked);
+        match policy {
+            Policy::Production | Policy::Allowlist(_) => return Err(classify_ip_host(&bare)),
+            Policy::Loopback(_) => {
+                // A loopback test origin may be an IP. Any other blocked address,
+                // including a redirect to the metadata service, is still refused.
+                if is_blocked_ip(ip) && !is_loopback(ip) {
+                    return Err(EgressError::Blocked);
+                }
+            }
+            Policy::Custom { allow_local } => {
+                if !custom_ip_allowed(ip, *allow_local) {
+                    return Err(EgressError::Blocked);
+                }
+            }
         }
     }
     match policy {
@@ -383,8 +414,41 @@ fn check_shape(url: &Url, policy: &Policy) -> Result<(), EgressError> {
                 return Err(EgressError::Host);
             }
         }
+        Policy::Custom { allow_local } => {
+            if url.port_or_known_default().is_none() {
+                return Err(EgressError::Port);
+            }
+            if url.scheme() == "https" {
+                // Public HTTPS custom endpoints (OpenRouter, hosted vLLM) are
+                // allowed. Local HTTP is handled below.
+            } else if url.scheme() == "http" {
+                if !*allow_local {
+                    return Err(EgressError::NotHttps);
+                }
+            } else {
+                return Err(EgressError::NotHttps);
+            }
+        }
     }
     Ok(())
+}
+
+/// AWS IMDSv2 IPv6. ULA (`fc00::/7`) but not LAN.
+const AWS_IPV6_METADATA: Ipv6Addr = Ipv6Addr::new(0xfd00, 0xec2, 0, 0, 0, 0, 0, 0x254);
+
+/// Loopback and RFC1918 / IPv6 ULA. Not link-local, metadata, or CGNAT.
+pub fn is_lan(ip: IpAddr) -> bool {
+    match ip.to_canonical() {
+        IpAddr::V4(v4) => v4.is_private(),
+        IpAddr::V6(v6) => (v6.segments()[0] & 0xfe00) == 0xfc00 && v6 != AWS_IPV6_METADATA,
+    }
+}
+
+pub fn custom_ip_allowed(ip: IpAddr, allow_local: bool) -> bool {
+    if is_loopback(ip) || is_lan(ip) {
+        return allow_local;
+    }
+    !is_blocked_ip(ip)
 }
 
 fn classify_ip_host(host: &str) -> EgressError {
@@ -840,6 +904,7 @@ mod tests {
             "::",
             "fc00::1",
             "fd00::1",
+            "fd00:ec2::254",
             "fe80::1",
             "::ffff:127.0.0.1",
             "::ffff:169.254.169.254",
@@ -888,6 +953,48 @@ mod tests {
         }
         let ok = Url::parse("https://api.openai.com/v1/chat/completions").unwrap();
         assert_eq!(check_shape(&ok, &policy), Ok(()));
+    }
+
+    #[test]
+    fn aws_ipv6_metadata_is_not_lan() {
+        assert!(!is_lan(ip("fd00:ec2::254")));
+        assert!(!custom_ip_allowed(ip("fd00:ec2::254"), true));
+        assert!(is_blocked_ip(ip("fd00:ec2::254")));
+        let open = Policy::Custom { allow_local: true };
+        let url = Url::parse("http://[fd00:ec2::254]/latest").unwrap();
+        assert_eq!(check_shape(&url, &open), Err(EgressError::Blocked));
+    }
+
+    #[test]
+    fn custom_policy_blocks_private_unless_opted_in() {
+        let locked = Policy::Custom { allow_local: false };
+        let open = Policy::Custom { allow_local: true };
+        let ollama = Url::parse("http://127.0.0.1:11434/v1/chat/completions").unwrap();
+        assert_eq!(check_shape(&ollama, &locked), Err(EgressError::Blocked));
+        assert_eq!(check_shape(&ollama, &open), Ok(()));
+        let lan = Url::parse("http://192.168.1.10:8000/v1/chat/completions").unwrap();
+        assert_eq!(check_shape(&lan, &locked), Err(EgressError::Blocked));
+        assert_eq!(check_shape(&lan, &open), Ok(()));
+        let meta = Url::parse("http://169.254.169.254/latest").unwrap();
+        assert_eq!(check_shape(&meta, &open), Err(EgressError::Blocked));
+        let aws6 = Url::parse("http://[fd00:ec2::254]/latest").unwrap();
+        assert_eq!(check_shape(&aws6, &open), Err(EgressError::Blocked));
+        assert!(!is_lan(ip("fd00:ec2::254")));
+        assert!(!custom_ip_allowed(ip("fd00:ec2::254"), true));
+        assert!(is_lan(ip("fd00::1")));
+        assert!(custom_ip_allowed(ip("fd00::1"), true));
+        let public_http = Url::parse("http://openrouter.ai/api/v1/chat/completions").unwrap();
+        assert_eq!(
+            check_shape(&public_http, &locked),
+            Err(EgressError::NotHttps)
+        );
+        let public = Url::parse("https://openrouter.ai/api/v1/chat/completions").unwrap();
+        assert_eq!(check_shape(&public, &locked), Ok(()));
+        assert!(!custom_ip_allowed(ip("169.254.169.254"), true));
+        assert!(!custom_ip_allowed(ip("127.0.0.1"), false));
+        assert!(custom_ip_allowed(ip("127.0.0.1"), true));
+        assert!(custom_ip_allowed(ip("10.0.0.9"), true));
+        assert!(custom_ip_allowed(ip("8.8.8.8"), false));
     }
 
     #[test]
