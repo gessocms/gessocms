@@ -38,11 +38,19 @@ Everything durable is under the data directory (`./data` or `/data`):
 
 | Path | Contents |
 | --- | --- |
-| `gesso.db` | SQLite (WAL mode, `synchronous=NORMAL`). Also copy `gesso.db-wal` and `gesso.db-shm` if present, or checkpoint first. |
+| `gesso.db` | SQLite (WAL mode, `synchronous=NORMAL`). |
 | `media/` | Content-addressed originals and variants. |
 | `uploads/` | In-flight spool files. Usually empty at rest. |
+| `backups/` | Archives created from **Settings → Backups**. Mode `0700` / `0600`. |
 
-Stop the process or use a filesystem snapshot so WAL and the main file agree. Restore the directory, then start Gesso; migrations run if the binary is newer.
+`gesso backup` (and **Settings → Backups → Create & Download Backup**) uses SQLite `VACUUM INTO`, so a live WAL database can be snapshotted without stopping the server. The archive is a `.tar.gz` of `gesso.db`, `media/`, and a SHA-256 manifest.
+
+```sh
+gesso backup --out gesso-snapshot.tar.gz
+gesso restore --data-dir ./data ./gesso-snapshot.tar.gz
+```
+
+Stop Gesso before `gesso restore`. Restore verifies checksums, refuses path traversal and symlinks, and never replaces existing files on failure. The editor can verify an archive without restoring it.
 
 The database is not a substitute for the media folder. Rows without files are broken images.
 
