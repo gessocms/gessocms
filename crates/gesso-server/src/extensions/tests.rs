@@ -188,7 +188,7 @@ async fn catalog_lists_first_party_extensions() {
 }
 
 #[tokio::test]
-async fn viewer_cannot_install_editor_can() {
+async fn viewer_and_editor_cannot_install_owner_can() {
     let env = env().await;
     let viewer = env.authed(Role::Viewer).await;
     let denied = viewer
@@ -197,17 +197,38 @@ async fn viewer_cannot_install_editor_can() {
     assert_eq!(denied.status, StatusCode::FORBIDDEN);
 
     let editor = env.authed(Role::Editor).await;
-    let created = editor
+    let listed = editor.get(&env.path("/extensions")).await;
+    assert_eq!(listed.status, StatusCode::OK);
+    assert_eq!(listed.body["canConfigure"], false);
+    let editor_denied = editor
+        .post(&env.path("/extensions/reading-time/install"))
+        .await;
+    assert_eq!(editor_denied.status, StatusCode::FORBIDDEN);
+
+    let owner = env.authed(Role::Owner).await;
+    let created = owner
         .post(&env.path("/extensions/reading-time/install"))
         .await;
     assert_eq!(created.status, StatusCode::CREATED, "{:?}", created.body);
     assert_eq!(created.body["installed"], true);
     assert_eq!(created.body["enabled"], true);
 
-    let again = editor
+    let again = owner
         .post(&env.path("/extensions/reading-time/install"))
         .await;
     assert_eq!(again.status, StatusCode::CONFLICT);
+
+    let enable = editor
+        .post(&env.path("/extensions/reading-time/enable"))
+        .await;
+    assert_eq!(enable.status, StatusCode::FORBIDDEN);
+    let cfg = editor
+        .put(
+            &env.path("/extensions/reading-time/config"),
+            json!({ "config": { "wordsPerMinute": 180 } }),
+        )
+        .await;
+    assert_eq!(cfg.status, StatusCode::FORBIDDEN);
 }
 
 #[tokio::test]
@@ -254,7 +275,7 @@ async fn enable_disable_config_and_uninstall() {
 #[tokio::test]
 async fn csrf_and_unknown_id() {
     let env = env().await;
-    let c = env.authed(Role::Editor).await;
+    let c = env.authed(Role::Owner).await;
     let no_csrf = c
         .call(
             Method::POST,

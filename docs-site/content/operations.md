@@ -9,7 +9,7 @@ Backup before every upgrade. Prefer a tagged GitHub release (or the matching GHC
 
 sqlx runs the files in `crates/gesso-db/migrations/` on process start (`CREATE IF NOT EXISTS` / `ALTER` as each file specifies). Stop the process, replace the binary (or rebuild the image), start it again. Do not skip versions if you maintain a fork that deletes migration files.
 
-Migrations on `main` today: `0001` init through `0018` editorial collaboration (passwords, account devices, dashboard, appearance, forms, metrics, schedules, approvals, comments).
+Migrations on `main` today: `0001` init through `0024` user email (passwords, account devices, dashboard, appearance, forms, form settings, metrics, schedules, approvals, comments, webhooks, extensions, page lifecycle, AI model and custom endpoint).
 
 Rebuild the editor before the Rust binary if you compile from source: the server embeds `editor/dist` at compile time.
 
@@ -18,13 +18,15 @@ Rebuild the editor before the Rust binary if you compile from source: the server
 cargo build --release --locked -p gesso-server
 ```
 
-Docker: `docker compose build && docker compose up -d` with the same `/data` volume.
+Docker: `docker compose -f deploy/docker-compose.yml build && docker compose -f deploy/docker-compose.yml up -d` with the same `/data` volume.
 
 `gesso publish` is not a migration. After content changes, export again and deploy the folder.
 
 ## Health checks
 
 `GET /healthz` returns `ok` with status 200. It is unauthenticated, not rate-limited, and includes no version or paths. Keep it that way.
+
+`GET /metrics` is Prometheus text exposition (`gesso_up`, `gesso_build_info`, `gesso_process_start_time_seconds`, `gesso_users`, `gesso_sessions`). It is **not** public. Access is a matching `GESSO_METRICS_TOKEN` (`Authorization: Bearer` or `X-Gesso-Metrics-Token`), a loopback TCP peer with no `X-Forwarded-For`, `Forwarded`, or `X-Real-IP` header, or an owner session. Editors receive 403. Distinct from `POST /metrics/{site}` (Web Vitals ingest). Reverse proxies on the same host make internet clients look like loopback, so those headers disable the loopback shortcut.
 
 The image HEALTHCHECK runs `gesso --healthcheck`, which GETs `http://127.0.0.1:<port>/healthz` over loopback (distroless has no curl). Exit 0 only if the status is 200 and the body is `ok`.
 
@@ -38,11 +40,19 @@ Everything durable is under the data directory (`./data` or `/data`):
 
 | Path | Contents |
 | --- | --- |
-| `gesso.db` | SQLite (WAL mode, `synchronous=NORMAL`). Also copy `gesso.db-wal` and `gesso.db-shm` if present, or checkpoint first. |
+| `gesso.db` | SQLite (WAL mode, `synchronous=NORMAL`). |
 | `media/` | Content-addressed originals and variants. |
 | `uploads/` | In-flight spool files. Usually empty at rest. |
+| `backups/` | Archives created from **Settings → Backups**. Mode `0700` / `0600`. |
 
-Stop the process or use a filesystem snapshot so WAL and the main file agree. Restore the directory, then start Gesso; migrations run if the binary is newer.
+`gesso backup` (and **Settings → Backups → Create & Download Backup**) uses SQLite `VACUUM INTO`, so a live WAL database can be snapshotted without stopping the server. The archive is a `.tar.gz` of `gesso.db`, `media/`, and a SHA-256 manifest.
+
+```sh
+gesso backup --out gesso-snapshot.tar.gz
+gesso restore --data-dir ./data ./gesso-snapshot.tar.gz
+```
+
+Stop Gesso before `gesso restore`. Restore verifies checksums, refuses path traversal and symlinks, and never replaces existing files on failure. The editor can verify an archive without restoring it.
 
 The database is not a substitute for the media folder. Rows without files are broken images.
 
@@ -52,7 +62,7 @@ AI provider keys are ciphertext in SQLite, sealed with `GESSO_SECRET`. Restoring
 
 | Lever | Default | Effect |
 | --- | --- | --- |
-| `--rate-limit-burst` / `--rate-limit-refill` | 120 / 30 | Editor and asset buckets per IP. `/healthz` and the public API skip this limiter. |
+| `--rate-limit-burst` / `--rate-limit-refill` | 120 / 30 | Editor and asset buckets per IP. `/healthz`, `GET /metrics`, and the public API skip this limiter. |
 | `--public-rate-limit-*` | 60 / 10 | REST + GraphQL. |
 | `--public-concurrency` | 2 | Public DB slots. Editor keeps the rest of the pool (max 5 connections). |
 | `--media-max-uploads` | 4 | Concurrent uploads. |

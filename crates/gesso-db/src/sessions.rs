@@ -83,6 +83,16 @@ pub async fn revoke_all_for_user(pool: &SqlitePool, user_id: &str) -> Result<(),
     Ok(())
 }
 
+/// Unexpired sessions, for operational metrics.
+pub async fn count_unexpired(pool: &SqlitePool, now: i64) -> Result<i64, DbError> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "n!: i64" FROM sessions WHERE expires_at > ?"#,
+        now
+    )
+    .fetch_one(pool)
+    .await?)
+}
+
 /// Drop expired sessions, challenges and used or expired invites.
 pub async fn purge_expired(pool: &SqlitePool, now: i64) -> Result<(), DbError> {
     sqlx::query!("DELETE FROM sessions WHERE expires_at <= ?", now)

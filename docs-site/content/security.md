@@ -15,14 +15,14 @@ Include what you found, how to reproduce it, the version or commit, and what an 
 
 ## What is true in the tree today
 
-Email and password accounts, optional WebAuthn passkeys, CSRF, CSP, rate limits, lockout, media re-encoding, zip import, AI proposals, static publish, nine first-party extensions, and the public content API are in the binary. WASM plugins are not. AI calls leave the machine only for an official provider host (or a loopback test origin set in process config), and stored API keys are encrypted. The AI tab stores a key only when the process was started with `--secret`.
+Email and password accounts, optional WebAuthn passkeys, CSRF, CSP, rate limits, lockout, media re-encoding, zip import, AI proposals, static publish, nine first-party extensions, and the public content API are in the binary. WASM plugins are not. AI calls leave the machine only for an official provider host, a public HTTPS custom endpoint, or — when `--allow-local-ai` is set — a loopback/LAN OpenAI-compatible server. A loopback test origin can also be set in process config. Stored API keys are encrypted. The AI tab stores a key only when the process was started with `--secret`, except a custom local endpoint that has no key.
 
 | Fact | Why it matters |
 | --- | --- |
 | Default listen address is `127.0.0.1:4848`. | A local `cargo run` is not reachable from other hosts unless you pass `--addr`. |
 | Docker sets `GESSO_ADDR=0.0.0.0:4848`. | Needed so `-p` works. Keep the published port on `127.0.0.1` (see [Install](@/install.md)) unless a proxy you control sits in front. First-run owner setup then requires `GESSO_SETUP_TOKEN` or the one-time token printed at startup. |
 | First-run setup is not first-come, first-served on public sites. | Setup stays open only when the bind is loopback **and** `--origin` is localhost. A loopback bind with a public origin (typical reverse-proxy setup), any other bind, or `GESSO_SETUP_TOKEN`, requires that token on `/api/auth/setup/*`. |
-| Sessions, owner/editor/viewer roles, Argon2id passwords. | Editor APIs return 401 until you sign in. Viewers cannot write. |
+| Sessions, owner/editor/viewer roles, Argon2id passwords. | Editor APIs return 401 until you sign in. Viewers cannot write. Webhook and extension mutations are owner-only. |
 | CSRF token on editor mutations; CSP with no `unsafe-inline`. | Cross-site POST and injected inline script are the cheap browser paths. |
 | SQLite is created on first start, foreign keys on. | No network database to expose. The file is the data. |
 | Crates are `#![forbid(unsafe_code)]` in release builds. | No `unsafe` in production code. Dependencies still have their own rules. |
@@ -36,7 +36,7 @@ Sign-up and sign-in use email and a password (at least 15 characters). Passwords
 
 A recovery key contains 256 random bits. The database stores its SHA-256 digest. Resetting the password replaces the key and revokes all sessions in one transaction.
 
-WebAuthn passkeys are optional under **Account → Security**. Add or remove them after you have a password session. Removing a key revokes other sessions. If you enroll passkeys, set `GESSO_ORIGIN` and `GESSO_RP_ID` before the first one; changing them later invalidates those credentials.
+WebAuthn passkeys are optional under **Account → Security**. The first passkey on a password account requires the current password (or a fresh assertion); a session cookie alone is not enough. Adding or removing extra keys requires a fresh passkey assertion bound to the current session. You cannot disable the password with zero passkeys remaining. Removing a key revokes other sessions. If you enroll passkeys, set `GESSO_ORIGIN` and `GESSO_RP_ID` before the first one; changing them later invalidates those credentials.
 
 **Account → Devices** lists sessions by a separate random identifier. Browser and platform labels come from the user agent at sign-in and can be inaccurate. They are never used for authentication.
 
@@ -50,7 +50,7 @@ The editor, the static publish output, and the public content API are real today
 | Editor HTTP | Browser users, anyone who can reach `--addr` | Hostile if reachable | Passwords, optional passkeys, CSRF, CSP, lockout |
 | Published site | The public | Hostile | Static files. No app code in the request path |
 | Content API | The public | Hostile, read-only | No mutations; no private drafts. REST `/api/v1` and GraphQL `/graphql` |
-| Outbound fetch (AI) | The server, tricked by a URL | SSRF, data exfil | Official provider hosts, HTTPS, public addresses only. Import does not fetch remote URLs. |
+| Outbound fetch (AI) | The server, tricked by a URL | SSRF, data exfil | Official hosts or a saved custom HTTPS URL; public addresses only unless `--allow-local-ai`. Import does not fetch remote URLs. |
 | Hosted forms | Anyone with the public form URL | Hostile POST | Origin check, size limits, rate limits. Extra bot controls belong on the proxy |
 
 We do not currently have a notion of "untrusted plugin code". Native plugins are out of scope. WASM plugins, when they exist, run in a sandbox with explicit permissions. First-party extensions are compiled into the binary.
@@ -73,33 +73,34 @@ Use this before anyone except you can reach the editor.
 
 1. Serve the public site from `gesso publish --out`, not from the editor port. Caddy `file_server` and Nginx `root` examples are on [Deploy](@/deploy.md).
 2. Terminate TLS at Caddy or Nginx. Session cookie is `__Host-gesso_session` (`Secure`, `HttpOnly`, `SameSite=Lax`, no `Domain`).
-3. Keep `--addr` on loopback. Put a reverse proxy you control in front and set `GESSO_TRUSTED_PROXY` to the TCP peer Gesso sees (a single IP, not a CIDR). Typical value: `127.0.0.1`.
+3. Keep `--addr` on loopback. Put a reverse proxy you control in front and set `GESSO_TRUSTED_PROXY` to the TCP peer Gesso sees (comma-separated IPs and CIDR ranges). Typical value: `127.0.0.1`.
 4. Set `GESSO_ORIGIN` to the public `https://` editor hostname. Set `GESSO_RP_ID` if anyone will register a passkey. Changing them later invalidates passkeys.
 5. Leave `--graphql-introspection` off.
 6. Generate a unique `GESSO_SECRET` (≥16 characters) if you store AI keys. Back it up with `/data`; a different secret cannot decrypt stored keys.
 7. Run the image read-only, `--cap-drop ALL`, `no-new-privileges`, uid 65532, `/data` on a volume. Map the host port to `127.0.0.1` until the proxy is in place.
 8. Rate-limit `POST /forms/{id}` and `POST /metrics/{site}` at the proxy. They are public.
-9. For hosted forms, add bot controls on the proxy: Cloudflare Turnstile, a CAPTCHA, or a honeypot field the form does not use. Gesso checks `Origin` and size; it does not embed Turnstile.
+9. For hosted forms, enable the built-in honeypot and optional Turnstile in form settings. Extra bot controls on the proxy still help.
 10. Do not load the analytics tag in the editor. Honor consent before loading it on public pages.
 11. Backup `gesso.db` (and WAL) plus `media/` together. Test a restore. See [Operations](@/operations.md).
 12. Store the recovery key offline. Add a passkey under **Account → Security** if you want a second factor. There is no email reset.
 13. Invite teammates only over the production HTTPS origin, never a localhost token.
+14. Keep `GET /metrics` off the public internet, or set `GESSO_METRICS_TOKEN` (16+ characters) and scrape with that bearer token. Direct loopback scrapes (no `X-Forwarded-For`, `Forwarded`, or `X-Real-IP`) and owner sessions also work.
 
 ### Editor and API (in the binary)
 
-**Passwords, optional passkeys, sessions, roles (owner / editor / viewer).** Passwords are Argon2id. Passkeys keep a secret on the device. Sessions are random tokens stored as hashes, with expiry. Viewers cannot mutate.
+**Passwords, optional passkeys, sessions, roles (owner / editor / viewer).** Passwords are Argon2id. Passkeys keep a secret on the device. Sessions are random tokens stored as hashes, with expiry. Viewers cannot mutate. Webhook management and extension install/config are owner-only.
 
 **CSRF tokens on editor mutations.** Cookie sessions plus cross-site POST is the classic browser CSRF path. Mutations under `/api/editor/` need a token the attacker cannot read.
 
 **Content-Security-Policy with no inline scripts.** The editor is a static bundle. `unsafe-inline` is not used. The canvas frame's one style and one script are allowed by hashes written when the editor is built, so a new inline script still does not run.
 
-**Rate limits per IP and per account, login lockout.** Lockout is for repeated failures on one account, not a global ban on an office NAT without care. Anonymous form posts and Web Vitals ingest use a tighter dedicated bucket. Hosted forms keep at most 10,000 submissions each; a new response drops the oldest.
+**Rate limits per IP and per account, login lockout.** Lockout is for repeated failures on one account, not a global ban on an office NAT without care. Anonymous form posts and Web Vitals ingest use a tighter dedicated bucket, plus a per-IP per-form bucket. Hosted forms keep existing leads: a new response is refused with 507 when the form hits its cap (default 100,000, configurable). A hidden honeypot drops bot posts without storing them. Optional Cloudflare Turnstile is verified server-side when configured.
 
 **Audit log.** Who published, who changed a role, who kept an AI proposal. Useful after an incident; not a preventative control.
 
 ### Data in and data out
 
-**Egress allowlist for AI.** A prompt is sent only to the official host for the saved provider, over HTTPS, after DNS is resolved. Private, loopback, link-local, and metadata addresses are rejected, including a redirect that would land on one. Import does not fetch remote URLs. `GESSO_AI_TEST_BASE_URL` can point tests at a loopback mock; an HTTP request cannot set it.
+**Egress allowlist for AI.** In the binary. A prompt is sent only to the official host for the saved provider, or to a configured custom OpenAI-compatible URL, after DNS is resolved. Private, loopback, link-local, and metadata addresses are rejected, including a redirect that would land on one. `--allow-local-ai` / `GESSO_ALLOW_LOCAL_AI` opts a self-hosted process into loopback and RFC1918 LAN for custom endpoints only; metadata and link-local stay blocked. Import does not fetch remote URLs. `GESSO_AI_TEST_BASE_URL` can point tests at a loopback mock; an HTTP request cannot set it.
 
 **Upload validation by sniffed content type and size; re-encode images.** Do not trust `Content-Type` or the file extension. Re-encoding images strips polyglot payloads that are both a JPEG and HTML. Store by content hash so two uploads of the same bytes collapse.
 

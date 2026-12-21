@@ -58,7 +58,7 @@ pub async fn dispatch(state: &AppState, event: Event) -> Result<(), DeliverError
         if !subscribes(&hook.events, name) {
             continue;
         }
-        if let Err(err) = deliver_one(state, &hook, &event).await {
+        if let Err(err) = deliver_one(state, &hook, &event, MAX_ATTEMPTS).await {
             tracing::warn!(
                 error = %err,
                 webhook_id = %hook.id,
@@ -76,7 +76,25 @@ fn subscribes(events_json: &str, name: &str) -> bool {
         .is_some_and(|ev| ev.iter().any(|e| e == name))
 }
 
-async fn deliver_one(state: &AppState, hook: &Webhook, event: &Event) -> Result<(), DeliverError> {
+/// Send one signed ping even if the webhook is paused. One attempt, no backoff.
+pub async fn deliver_test(
+    state: &AppState,
+    hook: &Webhook,
+) -> Result<gesso_db::webhooks::Delivery, DeliverError> {
+    deliver_one(state, hook, &Event::Test, 1).await?;
+    webhooks::list_deliveries(&state.pool, &hook.id)
+        .await?
+        .into_iter()
+        .next()
+        .ok_or(DeliverError::Db)
+}
+
+async fn deliver_one(
+    state: &AppState,
+    hook: &Webhook,
+    event: &Event,
+    attempts_cap: i64,
+) -> Result<(), DeliverError> {
     let delivery = webhooks::insert_delivery(&state.pool, &hook.id, event.name()).await?;
     let body = payload(event, &delivery.id);
     let raw = serde_json::to_vec(&body).map_err(|_| DeliverError::Io)?;
@@ -90,7 +108,8 @@ async fn deliver_one(state: &AppState, hook: &Webhook, event: &Event) -> Result<
     let mut last_code: Option<i64> = None;
     let mut last_err: Option<String> = None;
     let mut attempts = 0i64;
-    for attempt in 1..=MAX_ATTEMPTS {
+    let cap = attempts_cap.clamp(1, MAX_ATTEMPTS);
+    for attempt in 1..=cap {
         attempts = attempt;
         match post_once(&url, event.name(), &signature, &raw, allow_loopback).await {
             Ok(code) => {
@@ -129,13 +148,15 @@ async fn deliver_one(state: &AppState, hook: &Webhook, event: &Event) -> Result<
             }
             Err(err) => {
                 last_err = Some(err.to_string());
-                if attempt == MAX_ATTEMPTS {
+                if attempt == cap {
                     break;
                 }
             }
         }
-        if let Some(&ms) = BACKOFF_MS.get((attempt as usize).saturating_sub(1)) {
-            tokio::time::sleep(Duration::from_millis(ms)).await;
+        if attempt < cap {
+            if let Some(&ms) = BACKOFF_MS.get((attempt as usize).saturating_sub(1)) {
+                tokio::time::sleep(Duration::from_millis(ms)).await;
+            }
         }
     }
     finish(

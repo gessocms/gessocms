@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM passkeys WHERE user_id=? AND credential_id=?\n        AND EXISTS (SELECT 1 FROM passwords WHERE user_id=?)\n        AND EXISTS (SELECT 1 FROM sessions WHERE user_id=? AND token_hash=? AND expires_at>?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "de4f37e6a3f51bb6ca93ec1130440fa209e217bf38e279abdf676530c140a992"
+}

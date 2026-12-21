@@ -5,6 +5,7 @@
 
 mod error;
 mod listen;
+mod prom;
 pub(crate) mod rate_limit;
 mod security;
 mod trace;
@@ -12,7 +13,7 @@ pub(crate) mod wire;
 
 pub use error::{ApiError, ErrorBody};
 pub(crate) use rate_limit::ClientIp;
-pub use rate_limit::RateLimiter;
+pub use rate_limit::{FormLimiter, RateLimiter};
 
 use crate::config::Config;
 use axum::extract::DefaultBodyLimit;
@@ -30,6 +31,8 @@ use tower_http::timeout::TimeoutLayer;
 const DEFAULT_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 /// Covers the egress read budget (60s) with room for connect and the reply.
 pub(crate) const AI_PROMPT_TIMEOUT: Duration = Duration::from_secs(75);
+/// VACUUM INTO plus packing media can outlast the default editor timeout.
+pub(crate) const BACKUP_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// Process-wide state. Feature modules add fields here as they land.
 #[derive(Clone)]
@@ -39,12 +42,24 @@ pub struct AppState {
     asset_limiter: Arc<RateLimiter>,
     /// Tighter bucket for anonymous form posts and Web Vitals ingest.
     ingest_limiter: Arc<RateLimiter>,
-    pub trusted_proxy: Option<std::net::IpAddr>,
+    /// Extra per-IP, per-form budget so one form cannot exhaust the ingest bucket.
+    pub(crate) form_limiter: Arc<FormLimiter>,
+    /// Editor origin (`GESSO_ORIGIN`). Used to validate hosted form posts.
+    pub origin: String,
+    pub trusted_proxy: Option<crate::config::TrustedProxies>,
+    /// SHA-256 of `GESSO_METRICS_TOKEN` when set.
+    pub metrics_token_hash: Option<[u8; 32]>,
+    /// Unix time when this process built `AppState`.
+    pub started_at: i64,
     pub auth: Arc<crate::auth::Auth>,
     pub media: Arc<crate::media::Media>,
     pub public: crate::api_rest::PublicState,
     /// At most one zip import at a time so unzip/parse cannot pile up.
     pub import_slots: Arc<Semaphore>,
+    /// Snapshot + archive work. One at a time so VACUUM INTO cannot pile up.
+    pub backup_slots: Arc<Semaphore>,
+    /// Process config used by online backup (data dir, SQLite URL, media).
+    pub config: Arc<Config>,
     /// Bounded webhook dispatch queue. The worker holds a dummy sender so the
     /// real channel closes when the last live `AppState` is dropped.
     pub(crate) webhook_tx: tokio::sync::mpsc::Sender<crate::webhooks::Event>,
@@ -52,6 +67,8 @@ pub struct AppState {
     pub secret: Option<crate::config::Secret>,
     /// Loopback provider origin. Set only from process config.
     pub ai_test: Option<crate::ai::TestBase>,
+    /// Custom endpoints may dial loopback/LAN. Set only from process config.
+    pub allow_local_ai: bool,
     pub ai_limit: Arc<crate::ai::AiLimiter>,
     /// Allow webhook deliveries to loopback. Set only from process config.
     pub webhook_test_allow_loopback: bool,
@@ -70,12 +87,22 @@ impl AppState {
                 config.rate_limit_refill_per_sec,
             )),
             ingest_limiter: Arc::new(RateLimiter::new(40, 8)),
-            trusted_proxy: config.trusted_proxy,
+            form_limiter: Arc::new(FormLimiter::new(8, 1)),
+            origin: config.origin.clone(),
+            trusted_proxy: config.trusted_proxy.clone(),
+            metrics_token_hash: config
+                .metrics_token
+                .as_ref()
+                .and_then(|s| s.expose())
+                .map(crate::auth::hash_secret),
+            started_at: gesso_db::now_ms() / 1000,
             auth: Arc::new(crate::auth::Auth::new(config)),
             media: Arc::new(crate::media::Media::new(config)),
             public: crate::api_rest::PublicState::new(config, pool.clone()),
             pool,
             import_slots: Arc::new(Semaphore::new(1)),
+            backup_slots: Arc::new(Semaphore::new(1)),
+            config: Arc::new(config.clone()),
             webhook_tx,
             secret: config.secret.clone(),
             ai_test: config
@@ -84,6 +111,7 @@ impl AppState {
                 .map(crate::ai::parse_test_base)
                 .transpose()
                 .unwrap_or_else(|err| panic!("invalid AI test base URL: {err}")),
+            allow_local_ai: config.allow_local_ai,
             ai_limit: Arc::new(crate::ai::AiLimiter::new()),
             webhook_test_allow_loopback: config.webhook_test_allow_loopback,
         };
@@ -121,6 +149,7 @@ pub(crate) fn app_with_state(state: AppState) -> Router {
     let quick = Router::new()
         .route("/", get(|| async { Redirect::temporary("/editor/") }))
         .route("/healthz", get(healthz))
+        .route("/metrics", get(crate::http::prom::metrics))
         .merge(crate::editor_assets::router())
         .merge(crate::media::public_router())
         .merge(crate::forms::public_router())
@@ -148,8 +177,15 @@ pub(crate) fn app_with_state(state: AppState) -> Router {
             with_editor_guard(&state, crate::ai::prompt_router()),
         )
         .layer(request_timeout(AI_PROMPT_TIMEOUT));
+    let backups = Router::new()
+        .nest(
+            "/api/editor",
+            with_editor_guard(&state, crate::backup::router()),
+        )
+        .layer(request_timeout(BACKUP_TIMEOUT));
     quick
         .merge(prompts)
+        .merge(backups)
         .layer(middleware::from_fn(security::csrf))
         .layer(middleware::from_fn_with_state(
             state.clone(),
@@ -262,6 +298,7 @@ mod tests {
         assert_eq!(DEFAULT_REQUEST_TIMEOUT, Duration::from_secs(30));
         assert!(AI_PROMPT_TIMEOUT >= Duration::from_secs(70));
         assert!(AI_PROMPT_TIMEOUT > DEFAULT_REQUEST_TIMEOUT);
+        assert!(BACKUP_TIMEOUT > DEFAULT_REQUEST_TIMEOUT);
     }
 
     #[tokio::test]

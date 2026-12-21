@@ -54,7 +54,7 @@ gesso-server ──▶ gesso-db ──▶ gesso-core
 - Connection and migrations (`migrations/NNNN_name.sql`). WAL, foreign keys on, pool of 5 (1 for in-memory).
 - Repositories: `sites`, `pages`, `collections`, `items`, `users`, `sessions`, `media`, `versions`, `changes`, plus `passwords`, `account`, `dashboard`, `published`, `schedules`, `ai`, `audit`.
 - sqlx macros with checked-in `.sqlx/` offline data.
-- Rule: **one migration file per issue**, numbered so files never collide. Current tree: `0001` init through `0018` editorial collaboration.
+- Rule: **one migration file per issue**, numbered so files never collide. Current tree: `0001` init through `0024` user email.
 
 ### `gesso-render`
 
@@ -78,10 +78,12 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `media`: sniff, re-encode, SVG sanitize, usage, replace-in-drafts.
 - `templates`: `templates/*.json`.
 - `publish`: snapshot publish/unpublish, schedule worker, approvals, `gesso publish --out`.
-- `ai`: bring-your-own-key proposals. Needs `--secret`.
+- `ai`: bring-your-own-key proposals. Needs `--secret` except a custom local endpoint with no key. `--allow-local-ai` opts in loopback/LAN for custom OpenAI-compatible servers.
 - `versions`: change log and named versions (including GET preview).
 - `import`: zip of HTML and CSS. No remote fetches. Also hosts `GET`/`POST /api/editor/pages`.
 - `editor_assets`: `/editor`.
+- `webhooks`: outbound HMAC-signed deliveries and `/api/editor/webhooks`.
+- `backup`: `gesso backup` / `gesso restore`, plus Owner-only `/api/editor/backups`.
 - Later: `plugins` (wasmtime).
 
 `/` redirects to `/editor/`. `/healthz` returns `ok`. A schedule worker runs beside the HTTP server and publishes due pages.
@@ -89,7 +91,7 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 ### `editor/`
 
 - `src/shell`, `src/canvas`, `src/layers`, `src/panels/{design,content,ai}`.
-- `src/pages`: dashboard, calendar, comments, inbox, forms, analytics, SEO, team, extensions, review.
+- `src/pages`: dashboard, calendar, comments, inbox, forms, analytics, SEO, team, extensions, review, settings (webhooks, backups).
 - `src/state`: document store and undo log.
 - `src/auth`: sign-in gate, account, password, optional passkeys.
 
@@ -101,7 +103,7 @@ Preact (~4 KB gzipped) plus Vite. The editor is an app, not a content site, so t
 
 IDs are ULIDs stored as text. A page layout is a JSON tree of nodes (`section`, `container`, `heading`, `text`, `image`, `button`, `link`, `collection-list`). Collection items store field values in JSON, validated against `fields`. Every canvas edit is a **change** (a patch). A **version** is a named snapshot. AI writes `source = ai`, `status = proposed` until keep/undo.
 
-Users have a unique `name` (login) and a display name. Secrets (session tokens, invite tokens, recovery keys, WebAuthn challenges) are stored as SHA-256 only. Media rows are keyed by content hash. AI provider keys are sealed with `GESSO_SECRET`.
+Users have a unique `name`, an optional unique `email` (password sign-in), and a display name. Secrets (session tokens, invite tokens, recovery keys, WebAuthn challenges) are stored as SHA-256 only. Media rows are keyed by content hash. AI provider keys are sealed with `GESSO_SECRET`.
 
 ## Requests
 
@@ -110,6 +112,7 @@ Users have a unique `name` (login) and a display name. Secrets (session tokens, 
 | visitor | static files from `gesso publish` | no server logic |
 | visitor | `/api/v1/…`, `/graphql` | read-only published content |
 | visitor | `/forms/{id}`, `POST /metrics/{site}` | public, origin-checked |
+| operator | `GET /metrics` | owner, loopback without forwarded-client headers, or `GESSO_METRICS_TOKEN` |
 | visitor | `/media/{name}` | cacheable files |
 | editor | `/editor` | embedded UI |
 | editor | `/api/editor/…`, `/api/auth/…` | session; writes CSRF-protected |

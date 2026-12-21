@@ -1,5 +1,5 @@
 //! Editor CRUD for outbound webhooks. CSRF is applied by the HTTP layer;
-//! these handlers also require an owner or editor.
+//! management is owner-only.
 
 use super::crypto::{self, Sealed};
 use super::ssrf;
@@ -24,10 +24,11 @@ pub fn router() -> Router<AppState> {
         .route("/webhooks", get(list).post(create))
         .route("/webhooks/{id}", get(get_one).patch(patch).delete(delete))
         .route("/webhooks/{id}/deliveries", get(deliveries))
+        .route("/webhooks/{id}/test", axum::routing::post(test_delivery))
 }
 
-fn require_editor(user: &AuthUser) -> Res<()> {
-    if matches!(user.0.role, Role::Owner | Role::Editor) {
+fn require_owner(user: &AuthUser) -> Res<()> {
+    if user.0.role == Role::Owner {
         Ok(())
     } else {
         Err(ApiError::forbidden("not allowed").into())
@@ -174,7 +175,7 @@ async fn list(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
 ) -> Res<Json<ListBody>> {
-    require_editor(&user)?;
+    require_owner(&user)?;
     let hooks = webhooks::list(&state.pool).await?;
     let mut out = Vec::with_capacity(hooks.len());
     for hook in &hooks {
@@ -188,7 +189,7 @@ async fn get_one(
     Extension(user): Extension<AuthUser>,
     Path(id): Path<String>,
 ) -> Res<Json<WebhookOut>> {
-    require_editor(&user)?;
+    require_owner(&user)?;
     check_id(&id)?;
     let hook = webhooks::get(&state.pool, &id)
         .await?
@@ -202,7 +203,7 @@ async fn create(
     ClientIp(ip): ClientIp,
     Wire(body): Wire<CreateBody>,
 ) -> Res<(StatusCode, Json<WebhookOut>)> {
-    require_editor(&user)?;
+    require_owner(&user)?;
     let server = secret_of(&state)?;
     let url = parse_url(&state, &body.url)?;
     let events = serde_json::to_string(&body.events).map_err(|_| ApiError::internal())?;
@@ -241,7 +242,7 @@ async fn patch(
     Path(id): Path<String>,
     Wire(body): Wire<PatchBody>,
 ) -> Res<Json<WebhookOut>> {
-    require_editor(&user)?;
+    require_owner(&user)?;
     check_id(&id)?;
     let server = secret_of(&state)?;
     let url = match body.url.as_deref() {
@@ -283,7 +284,7 @@ async fn delete(
     ClientIp(ip): ClientIp,
     Path(id): Path<String>,
 ) -> Res<StatusCode> {
-    require_editor(&user)?;
+    require_owner(&user)?;
     check_id(&id)?;
     let ip = ip.to_string();
     webhooks::delete(&state.pool, &id, Some(&user.0.user_id), Some(&ip)).await?;
@@ -295,25 +296,64 @@ async fn deliveries(
     Extension(user): Extension<AuthUser>,
     Path(id): Path<String>,
 ) -> Res<Json<DeliveriesBody>> {
-    require_editor(&user)?;
+    require_owner(&user)?;
     check_id(&id)?;
     webhooks::get(&state.pool, &id)
         .await?
         .ok_or_else(ApiError::not_found)?;
     let rows = webhooks::list_deliveries(&state.pool, &id).await?;
     Ok(Json(DeliveriesBody {
-        deliveries: rows
-            .into_iter()
-            .map(|d| DeliveryOut {
-                id: d.id,
-                event: d.event,
-                status: d.status,
-                response_code: d.response_code,
-                error: d.error,
-                attempts: d.attempts,
-                created_at: d.created_at,
-                completed_at: d.completed_at,
-            })
-            .collect(),
+        deliveries: rows.into_iter().map(to_delivery).collect(),
     }))
+}
+
+fn to_delivery(d: gesso_db::webhooks::Delivery) -> DeliveryOut {
+    DeliveryOut {
+        id: d.id,
+        event: d.event,
+        status: d.status,
+        response_code: d.response_code,
+        error: d.error,
+        attempts: d.attempts,
+        created_at: d.created_at,
+        completed_at: d.completed_at,
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TestBody {}
+
+impl WireBody for TestBody {
+    const MAX_BYTES: usize = 256;
+    fn validate(&self) -> Res<()> {
+        Ok(())
+    }
+}
+
+async fn test_delivery(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    Path(id): Path<String>,
+    Wire(_body): Wire<TestBody>,
+) -> Res<Json<DeliveryOut>> {
+    require_owner(&user)?;
+    check_id(&id)?;
+    secret_of(&state)?;
+    let hook = webhooks::get(&state.pool, &id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    let row = super::deliver::deliver_test(&state, &hook)
+        .await
+        .map_err(|err| {
+            tracing::warn!(error = %err, webhook_id = %id, "webhook test delivery failed");
+            match err {
+                super::deliver::DeliverError::Ssrf(_) => Fail::field("url", "url is not allowed"),
+                super::deliver::DeliverError::Crypto => {
+                    ApiError::unavailable("server secret is not configured").into()
+                }
+                _ => ApiError::bad_gateway().into(),
+            }
+        })?;
+    Ok(Json(to_delivery(row)))
 }

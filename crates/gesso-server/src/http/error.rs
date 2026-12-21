@@ -141,6 +141,14 @@ impl ApiError {
             message: "internal error",
         }
     }
+
+    pub const fn insufficient_storage(message: &'static str) -> Self {
+        Self {
+            status: StatusCode::INSUFFICIENT_STORAGE,
+            error: "insufficient_storage",
+            message,
+        }
+    }
 }
 
 impl From<gesso_db::DbError> for ApiError {

@@ -206,6 +206,7 @@ fn bench_config(data_dir: &std::path::Path, db_url: String) -> Config {
         rate_limit_burst: 100_000,
         rate_limit_refill_per_sec: 100_000,
         trusted_proxy: None,
+        metrics_token: None,
         rp_id: "localhost".into(),
         origin: ORIGIN.into(),
         media_max_bytes: 10 * 1024 * 1024,
@@ -224,6 +225,7 @@ fn bench_config(data_dir: &std::path::Path, db_url: String) -> Config {
         secret: Some(Secret::new("test-secret-value")),
         setup_token: None,
         ai_test_base_url: None,
+        allow_local_ai: false,
         webhook_test_allow_loopback: false,
     }
 }

@@ -9,7 +9,12 @@
 //! Unix; backup archives are `0600`.
 
 #[cfg(test)]
+mod http_tests;
+mod routes;
+#[cfg(test)]
 mod tests;
+
+pub use routes::router;
 
 use crate::config::Config;
 use sha2::{Digest, Sha256};
@@ -22,6 +27,11 @@ const MANIFEST_NAME: &str = "manifest.json";
 const DB_NAME: &str = "gesso.db";
 const MEDIA_PREFIX: &str = "media";
 const MANIFEST_VERSION: u32 = 1;
+const BACKUPS_SUBDIR: &str = "backups";
+const ARCHIVE_SUFFIX: &str = ".tar.gz";
+const ARCHIVE_PREFIX: &str = "gesso-";
+/// Newest editor-created archives kept on disk.
+pub const MAX_STORED_BACKUPS: usize = 20;
 
 /// Flags for `gesso backup`.
 #[derive(Debug, Clone, clap::Args)]
@@ -80,6 +90,28 @@ pub fn run_restore(config: &Config, args: RestoreArgs) -> Result<(), Box<dyn std
     Ok(())
 }
 
+/// Directory where the editor stores downloadable archives.
+pub fn backups_dir(config: &Config) -> PathBuf {
+    config.data_dir.join(BACKUPS_SUBDIR)
+}
+
+/// One archive listed from `{data_dir}/backups`.
+#[derive(Debug, Clone)]
+pub struct StoredBackup {
+    pub id: String,
+    pub filename: String,
+    pub created_at: i64,
+    pub bytes: u64,
+}
+
+/// Result of verifying an archive without installing it.
+#[derive(Debug, Clone)]
+pub struct VerifyReport {
+    pub created_at: i64,
+    pub files: usize,
+    pub bytes: u64,
+}
+
 /// Snapshot `{data_dir}/gesso.db` (or `--database-url`) and `media/` into `out`.
 pub async fn backup(config: &Config, out: &Path) -> Result<(), BackupError> {
     if out.as_os_str().is_empty() {
@@ -101,12 +133,10 @@ pub async fn backup(config: &Config, out: &Path) -> Result<(), BackupError> {
     }
     let staging_db = sibling_temp(&db_file, "vac")?;
     let archive_tmp = sibling_temp(out, "tar")?;
-    let result = backup_into(config, &db_file, &staging_db, &archive_tmp, out).await;
-    let _ = fs::remove_file(&staging_db);
-    if result.is_err() {
-        let _ = fs::remove_file(&archive_tmp);
-    }
-    result
+    // Unlink staging files if the caller is cancelled mid-VACUUM or pack.
+    let _staging = RemoveOnDrop(staging_db.clone());
+    let _archive = RemoveOnDrop(archive_tmp.clone());
+    backup_into(config, &db_file, &staging_db, &archive_tmp, out).await
 }
 
 async fn backup_into(
@@ -120,6 +150,22 @@ async fn backup_into(
     vacuum_into(&pool, staging_db).await?;
     pool.close().await;
 
+    let staging_db = staging_db.to_path_buf();
+    let archive_tmp = archive_tmp.to_path_buf();
+    let out = out.to_path_buf();
+    let media_dir = config.media_dir();
+    let _ = db_file;
+    tokio::task::spawn_blocking(move || pack_snapshot(&staging_db, &media_dir, &archive_tmp, &out))
+        .await
+        .map_err(|_| BackupError::Message("backup worker failed".into()))?
+}
+
+fn pack_snapshot(
+    staging_db: &Path,
+    media_dir: &Path,
+    archive_tmp: &Path,
+    out: &Path,
+) -> Result<(), BackupError> {
     let mut files = Vec::new();
     let db_meta = hash_file(staging_db)?;
     files.push(ManifestFile {
@@ -128,10 +174,9 @@ async fn backup_into(
         size: db_meta.size,
     });
 
-    let media_dir = config.media_dir();
     let mut media = Vec::new();
     if media_dir.is_dir() {
-        collect_media(&media_dir, Path::new(""), &mut media)?;
+        collect_media(media_dir, Path::new(""), &mut media)?;
     }
     for (rel, path, hashed) in &media {
         files.push(ManifestFile {
@@ -171,7 +216,6 @@ async fn backup_into(
     fs::rename(archive_tmp, out)
         .map_err(|e| BackupError::Message(format!("could not write {}: {e}", out.display())))?;
     restrict_file(out)?;
-    let _ = db_file;
     Ok(())
 }
 
@@ -199,6 +243,96 @@ async fn vacuum_into(pool: &sqlx::SqlitePool, dest: &Path) -> Result<(), BackupE
         return Err(BackupError::Message(
             "VACUUM INTO did not create a database file".into(),
         ));
+    }
+    Ok(())
+}
+
+/// Extract `archive` into a temp directory, check the manifest, then delete it.
+pub fn verify_archive(archive: &Path) -> Result<VerifyReport, BackupError> {
+    let parent = archive
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let staging = child_temp(parent, "verify")?;
+    fs::create_dir(&staging)?;
+    restrict_dir(&staging)?;
+    let result = restore_into(archive, &staging).and_then(|()| report_staging(&staging));
+    let _ = fs::remove_dir_all(&staging);
+    result
+}
+
+fn report_staging(staging: &Path) -> Result<VerifyReport, BackupError> {
+    let raw = fs::read(staging.join(MANIFEST_NAME))
+        .map_err(|_| BackupError::Message("archive is missing manifest.json".into()))?;
+    let manifest: Manifest = serde_json::from_slice(&raw)
+        .map_err(|_| BackupError::Message("archive manifest is not valid JSON".into()))?;
+    Ok(VerifyReport {
+        created_at: manifest.created_at,
+        files: manifest.files.len(),
+        bytes: manifest.files.iter().map(|f| f.size).sum(),
+    })
+}
+
+/// Archives the editor created under `{data_dir}/backups`, newest first.
+pub fn list_stored(dir: &Path) -> Result<Vec<StoredBackup>, BackupError> {
+    if !dir.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut out = Vec::new();
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else {
+            continue;
+        };
+        let Some((id, created_at)) = parse_archive_name(name) else {
+            continue;
+        };
+        let meta = match entry.metadata() {
+            Ok(m) if m.is_file() => m,
+            _ => continue,
+        };
+        out.push(StoredBackup {
+            id,
+            filename: name.to_owned(),
+            created_at,
+            bytes: meta.len(),
+        });
+    }
+    out.sort_by(|a, b| b.created_at.cmp(&a.created_at).then(b.id.cmp(&a.id)));
+    Ok(out)
+}
+
+pub fn archive_path(dir: &Path, id: &str) -> Option<PathBuf> {
+    let (parsed, _) = parse_archive_name(&format!("{id}{ARCHIVE_SUFFIX}"))?;
+    if parsed != id {
+        return None;
+    }
+    Some(dir.join(format!("{id}{ARCHIVE_SUFFIX}")))
+}
+
+pub fn new_archive_id(now: i64) -> String {
+    format!("{ARCHIVE_PREFIX}{now}")
+}
+
+fn parse_archive_name(name: &str) -> Option<(String, i64)> {
+    let stem = name.strip_suffix(ARCHIVE_SUFFIX)?;
+    let rest = stem.strip_prefix(ARCHIVE_PREFIX)?;
+    if rest.is_empty() || !rest.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let created_at = rest.parse().ok()?;
+    if created_at < 0 {
+        return None;
+    }
+    Some((stem.to_owned(), created_at))
+}
+
+pub fn prune_stored(dir: &Path, keep: usize) -> Result<(), BackupError> {
+    let listed = list_stored(dir)?;
+    for extra in listed.into_iter().skip(keep) {
+        let path = dir.join(&extra.filename);
+        let _ = fs::remove_file(path);
     }
     Ok(())
 }
@@ -386,7 +520,17 @@ fn put_back(dest: &Path, old: &Path, names: &[OsString]) {
     }
 }
 
-fn child_temp(dir: &Path, tag: &str) -> Result<PathBuf, BackupError> {
+/// Deletes `path` when dropped. Used for VACUUM/tar staging and verify uploads
+/// so a cancelled request cannot leave those files behind.
+pub(super) struct RemoveOnDrop(pub PathBuf);
+
+impl Drop for RemoveOnDrop {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
+pub(super) fn child_temp(dir: &Path, tag: &str) -> Result<PathBuf, BackupError> {
     let mut raw = [0u8; 8];
     getrandom::fill(&mut raw).map_err(|_| BackupError::Message("no entropy".into()))?;
     let suffix: String = raw.iter().map(|b| format!("{b:02x}")).collect();
@@ -404,7 +548,7 @@ fn create_private_file(path: &Path) -> io::Result<File> {
     opts.open(path)
 }
 
-fn restrict_dir(path: &Path) -> io::Result<()> {
+pub(super) fn restrict_dir(path: &Path) -> io::Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;

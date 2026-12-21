@@ -256,9 +256,28 @@ async fn viewer_cannot_manage_webhooks() {
 }
 
 #[tokio::test]
+async fn editor_cannot_manage_webhooks() {
+    let env = env(false).await;
+    let editor = env.authed(Role::Editor).await;
+    let create = editor
+        .post(
+            "/api/editor/webhooks",
+            json!({"url":"https://hooks.example/h","events":["page.published"]}),
+        )
+        .await;
+    assert_eq!(create.status, StatusCode::FORBIDDEN);
+    let list = editor.get("/api/editor/webhooks").await;
+    assert_eq!(list.status, StatusCode::FORBIDDEN);
+    let ping = editor
+        .post("/api/editor/webhooks/wh_test/test", json!({}))
+        .await;
+    assert_eq!(ping.status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
 async fn ssrf_blocks_private_and_metadata_urls() {
     let env = env(false).await;
-    let ed = env.authed(Role::Editor).await;
+    let ed = env.authed(Role::Owner).await;
     for url in [
         "http://127.0.0.1/hook",
         "http://10.1.2.3/hook",
@@ -331,6 +350,41 @@ async fn hmac_signing_and_delivery_log() {
 }
 
 #[tokio::test]
+async fn test_delivery_records_a_ping() {
+    let (port, rec) = spawn_receiver().await;
+    let env = env(true).await;
+    let ed = env.authed(Role::Owner).await;
+    let created = ed
+        .post(
+            "/api/editor/webhooks",
+            json!({
+                "url": format!("http://127.0.0.1:{port}/test"),
+                "events": ["page.published"],
+            }),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{:?}", created.body);
+    let hook_id = created.body["id"].as_str().unwrap().to_owned();
+    let paused = ed
+        .call(
+            Method::PATCH,
+            &format!("/api/editor/webhooks/{hook_id}"),
+            Some(json!({"enabled": false})),
+        )
+        .await;
+    assert_eq!(paused.status, StatusCode::OK, "{:?}", paused.body);
+    let ping = ed
+        .post(&format!("/api/editor/webhooks/{hook_id}/test"), json!({}))
+        .await;
+    assert_eq!(ping.status, StatusCode::OK, "{:?}", ping.body);
+    assert_eq!(ping.body["event"], "webhook.test");
+    assert_eq!(ping.body["status"], "success");
+    let captured = rec.lock().unwrap();
+    assert!(!captured.is_empty());
+    assert_eq!(header(&captured[0], "X-Gesso-Event"), Some("webhook.test"));
+}
+
+#[tokio::test]
 async fn csrf_is_required_to_create() {
     let env = env(false).await;
     let user = insert_user(&env.pool, Role::Owner).await;
@@ -354,7 +408,7 @@ async fn csrf_is_required_to_create() {
 async fn form_submitted_is_delivered() {
     let (port, rec) = spawn_receiver().await;
     let env = env(true).await;
-    let ed = env.authed(Role::Editor).await;
+    let ed = env.authed(Role::Owner).await;
     let created = ed
         .post(
             "/api/editor/webhooks",
@@ -474,7 +528,7 @@ async fn enqueue_fails_when_the_channel_is_full() {
 async fn scheduled_publish_emits_page_published() {
     let (port, rec) = spawn_receiver().await;
     let env = env(true).await;
-    let ed = env.authed(Role::Editor).await;
+    let ed = env.authed(Role::Owner).await;
     let (site_id, page_id, _) = seed_page(&env.pool).await;
     let actor = insert_user(&env.pool, Role::Editor).await;
     let mut tx = gesso_db::begin_immediate(&env.pool).await.unwrap();
@@ -513,7 +567,7 @@ async fn scheduled_publish_emits_page_published() {
 async fn undo_and_restore_emit_content_updated() {
     let (port, _rec) = spawn_receiver().await;
     let env = env(true).await;
-    let ed = env.authed(Role::Editor).await;
+    let ed = env.authed(Role::Owner).await;
     let (site_id, page_id, heading_id) = seed_page(&env.pool).await;
     let created = ed
         .post(

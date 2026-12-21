@@ -1,7 +1,7 @@
 //! First-party extensions marketplace: catalog, install, enable, config.
 //!
 //! Routes sit behind the editor session guard and CSRF/Origin check.
-//! Viewers may read; owners and editors may configure.
+//! Signed-in users may list the catalog; only owners may install or configure.
 
 mod routes;
 #[cfg(test)]
