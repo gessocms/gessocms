@@ -73,7 +73,7 @@ export function Dashboard() {
   const [layout, setLayout] = useState('');
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    const url = './library.js?v=5';
+    const url = './library.js?v=6';
     void fetch('/api/auth/account').then(res => res.json()).then(user => {
       if (typeof user.displayName === 'string') setName(user.displayName.trim().split(/\s+/)[0]);
     }).catch(() => {});

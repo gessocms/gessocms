@@ -197,8 +197,10 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
     return () => { clearTimeout(timer); controller.abort(); };
   }, [query, status, offset, tab]);
   const paginate = (n: number) => { move(n); window.scrollTo(0, 0); };
+  const settingsTab = tab === 'Site settings' || tab === 'Webhooks' || tab === 'Backups';
   const destination = (label: string, title = label) =>
-    <button key={label} title={title} aria-label={label} aria-current={tab === label ? 'page' : undefined}
+    <button key={label} title={title} aria-label={label}
+      aria-current={tab === label || (label === 'Site settings' && settingsTab) ? 'page' : undefined}
       onClick={() => { expand(false); setPage(undefined); select(label); window.scrollTo(0, 0); }}>
       {label === 'Account' ? <span class="avatar">{name[0] || 'A'}</span> :
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
