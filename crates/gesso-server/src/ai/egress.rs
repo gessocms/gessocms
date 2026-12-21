@@ -129,6 +129,8 @@ pub fn parse_test_base(raw: &str) -> Result<TestBase, &'static str> {
 pub enum Policy {
     Production,
     Loopback(TestBase),
+    /// HTTPS to these hosts only (Turnstile, Resend). Same IP rules as production.
+    Allowlist(&'static [&'static str]),
 }
 
 impl Policy {
@@ -136,6 +138,14 @@ impl Policy {
         match base {
             Some(base) => Self::Loopback(base.clone()),
             None => Self::Production,
+        }
+    }
+
+    fn hosts(&self) -> Option<&[&str]> {
+        match self {
+            Self::Production => Some(HOSTS),
+            Self::Allowlist(hosts) => Some(hosts),
+            Self::Loopback(_) => None,
         }
     }
 }
@@ -228,6 +238,28 @@ pub async fn post_json<R: Resolve, D: Dial>(
     resolver: &R,
     dial: &D,
 ) -> Result<Vec<u8>, EgressError> {
+    post(
+        url,
+        "application/json",
+        headers,
+        body,
+        policy,
+        resolver,
+        dial,
+    )
+    .await
+}
+
+/// POST `body` with an explicit `Content-Type`. Header values must be CR/LF-free.
+pub async fn post<R: Resolve, D: Dial>(
+    url: &str,
+    content_type: &str,
+    headers: &[(&str, &str)],
+    body: &[u8],
+    policy: &Policy,
+    resolver: &R,
+    dial: &D,
+) -> Result<Vec<u8>, EgressError> {
     if body.len() > MAX_RESPONSE {
         return Err(EgressError::TooLarge);
     }
@@ -235,7 +267,7 @@ pub async fn post_json<R: Resolve, D: Dial>(
     let mut followed = 0u8;
     loop {
         let dest = resolve_url(&current, policy, resolver).await?;
-        let raw = build_request(&current, headers, body)?;
+        let raw = build_request(&current, content_type, headers, body)?;
         let reply = dial.exchange(&dest, &raw).await?;
         if is_redirect(reply.status) {
             if followed >= MAX_REDIRECTS {
@@ -281,7 +313,7 @@ async fn resolve_url<R: Resolve>(
     let port = url.port_or_known_default().ok_or(EgressError::Port)?;
     let ips = resolver.lookup(lookup_host(&host).as_str(), port).await?;
     match policy {
-        Policy::Production => {
+        Policy::Production | Policy::Allowlist(_) => {
             if ips.iter().any(|ip| is_blocked_ip(*ip)) {
                 return Err(EgressError::Blocked);
             }
@@ -320,7 +352,7 @@ fn check_shape(url: &Url, policy: &Policy) -> Result<(), EgressError> {
     let host = url.host_str().ok_or(EgressError::Host)?;
     let bare = lookup_host(host);
     if let Ok(ip) = bare.parse::<IpAddr>() {
-        if matches!(policy, Policy::Production) {
+        if policy.hosts().is_some() {
             return Err(classify_ip_host(&bare));
         }
         // A loopback test origin may be an IP. Any other blocked address,
@@ -330,14 +362,15 @@ fn check_shape(url: &Url, policy: &Policy) -> Result<(), EgressError> {
         }
     }
     match policy {
-        Policy::Production => {
+        Policy::Production | Policy::Allowlist(_) => {
             if url.scheme() != "https" {
                 return Err(EgressError::NotHttps);
             }
             if url.port_or_known_default() != Some(443) {
                 return Err(EgressError::Port);
             }
-            if !HOSTS.contains(&host) {
+            let hosts = policy.hosts().unwrap_or(&[]);
+            if !hosts.contains(&host) {
                 return Err(EgressError::Host);
             }
         }
@@ -445,7 +478,18 @@ fn embedded_v4(ip: Ipv6Addr) -> Option<Ipv4Addr> {
     None
 }
 
-fn build_request(url: &Url, headers: &[(&str, &str)], body: &[u8]) -> Result<Vec<u8>, EgressError> {
+fn build_request(
+    url: &Url,
+    content_type: &str,
+    headers: &[(&str, &str)],
+    body: &[u8],
+) -> Result<Vec<u8>, EgressError> {
+    if content_type
+        .bytes()
+        .any(|c| c == b'\r' || c == b'\n' || c == b':')
+    {
+        return Err(EgressError::Io);
+    }
     for (name, value) in headers {
         if name.bytes().any(|c| c == b'\r' || c == b'\n' || c == b':')
             || value.bytes().any(|c| c == b'\r' || c == b'\n')
@@ -475,7 +519,7 @@ fn build_request(url: &Url, headers: &[(&str, &str)], body: &[u8]) -> Result<Vec
         }
     };
     let mut out = format!(
-        "POST {path} HTTP/1.1\r\nHost: {host_header}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\nAccept-Encoding: identity\r\n",
+        "POST {path} HTTP/1.1\r\nHost: {host_header}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\nAccept-Encoding: identity\r\n",
         body.len()
     );
     for (name, value) in headers {
@@ -511,7 +555,7 @@ async fn https_exchange(
 }
 
 #[allow(deprecated)] // ring has no post-quantum suite; it is the TLS backend this binary uses.
-fn tls_config() -> Result<std::sync::Arc<rustls::ClientConfig>, EgressError> {
+pub(crate) fn tls_config() -> Result<std::sync::Arc<rustls::ClientConfig>, EgressError> {
     use std::sync::{Arc, OnceLock};
     static CONFIG: OnceLock<Arc<rustls::ClientConfig>> = OnceLock::new();
     if let Some(config) = CONFIG.get() {
