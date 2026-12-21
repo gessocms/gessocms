@@ -17,7 +17,7 @@ Until the first release, only `main` gets security fixes.
 
 ## What is true in the tree today
 
-Honesty first. Passkeys, CSRF, CSP, rate limits, lockout, media re-encoding, zip import, AI proposals, static publish, and the public content API are in the binary. WASM plugins are not. AI calls leave the machine only for an official provider host (or a loopback test origin set in process config), and stored API keys are encrypted. The AI tab stores a key only when the process was started with `--secret`.
+Honesty first. Passkeys, CSRF, CSP, rate limits, lockout, media re-encoding, zip import, AI proposals, static publish, and the public content API are in the binary. WASM plugins are not. AI calls leave the machine only for an official provider host, a public HTTPS custom endpoint, or — when `--allow-local-ai` is set — a loopback/LAN OpenAI-compatible server. A loopback test origin can also be set in process config. Stored API keys are encrypted. The AI tab stores a key only when the process was started with `--secret`, except a custom local endpoint that has no key.
 
 | Fact | Why it matters |
 | --- | --- |
@@ -50,7 +50,7 @@ The editor, the static publish output, and the public content API are real today
 | Editor HTTP | Browser users, anyone who can reach `--addr` | Hostile if reachable | Passkeys, CSRF, CSP, lockout |
 | Published site | The public | Hostile | Static files. No app code in the request path |
 | Content API | The public | Hostile, read-only | No mutations; no private drafts. REST `/api/v1` and GraphQL `/graphql` |
-| Outbound fetch (AI) | The server, tricked by a URL | SSRF, data exfil | Official provider hosts, HTTPS, public addresses only. Import does not fetch remote URLs. |
+| Outbound fetch (AI) | The server, tricked by a URL | SSRF, data exfil | Official hosts or a saved custom HTTPS URL; public addresses only unless `--allow-local-ai`. Import does not fetch remote URLs. |
 
 We do not currently have a notion of "untrusted plugin code". Native plugins are out of scope. WASM plugins, when they exist, run in a sandbox with explicit permissions.
 
@@ -84,7 +84,7 @@ Each row is a control, the failure it addresses, and a sketch of the rule. Rows 
 
 ### Data in and data out
 
-**Egress allowlist for AI.** In the binary. A prompt is sent only to the official host for the saved provider, over HTTPS, after DNS is resolved. Private, loopback, link-local, and metadata addresses are rejected, including a redirect that would land on one. Import does not fetch remote URLs. `GESSO_AI_TEST_BASE_URL` can point tests at a loopback mock; an HTTP request cannot set it.
+**Egress allowlist for AI.** In the binary. A prompt is sent only to the official host for the saved provider, or to a configured custom OpenAI-compatible URL, after DNS is resolved. Private, loopback, link-local, and metadata addresses are rejected, including a redirect that would land on one. `--allow-local-ai` / `GESSO_ALLOW_LOCAL_AI` opts a self-hosted process into loopback and RFC1918 LAN for custom endpoints only; metadata and link-local stay blocked. Import does not fetch remote URLs. `GESSO_AI_TEST_BASE_URL` can point tests at a loopback mock; an HTTP request cannot set it.
 
 **Upload validation by sniffed content type and size; re-encode images.** In the binary. Do not trust `Content-Type` or the file extension. Re-encoding images strips polyglot payloads that are both a JPEG and HTML. Store by content hash so two uploads of the same bytes collapse.
 

@@ -93,6 +93,8 @@ button, textarea, select, input { font: inherit; color: inherit; }
 .btn-ai:disabled { opacity: 0.45; cursor: not-allowed; }
 .ai-panel { display: flex; flex-direction: column; gap: 16px; }
 .ai-setup { display: flex; flex-direction: column; gap: 12px; }
+.ai-setup-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.ai-note { margin: 0; color: var(--muted); font-size: var(--text-caption); }
 .ai-hint { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0; color: var(--muted); }
 .ai-proposal { display: flex; flex-direction: column; gap: 8px; }
 .ai-proposal p { margin: 0; }

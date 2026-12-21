@@ -5,7 +5,7 @@
 
 use super::crypto::{self, Sealed};
 use super::prompt::{self, PromptError};
-use super::provider::{self, Provider};
+use super::provider::{self, model_ok, normalize_base_url, Call, Provider, CATALOG};
 use super::validate::{self, ProposalError};
 use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
@@ -16,14 +16,15 @@ use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use gesso_core::changes::{ChangeSource, Patch};
 use gesso_core::content::validate_id;
-use gesso_db::ai::{self, NewCredential, NewPrompt};
+use gesso_db::ai::{self, Credential, NewCredential, NewPrompt};
 use gesso_db::changes::NewChange;
 use gesso_db::pages;
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroize;
 
-const KEY_BODY: usize = 1024;
+const KEY_BODY: usize = 2048;
 const PROMPT_BODY: usize = 8 * 1024;
+const NO_KEY_HINT: &str = "none";
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -34,9 +35,10 @@ pub fn router() -> Router<AppState> {
         )
 }
 
-/// POST `/ai/prompts`. Mounted on its own so it can outlive the 30s request limit.
+/// POST `/ai/prompts` and test-connection. Mounted on their own so they can
+/// outlive the 30s request limit.
 pub fn prompt_router() -> Router<AppState> {
-    Router::new().route(
+    Router::new().route("/ai/key/test", post(test_key)).route(
         "/sites/{site_id}/pages/{page_id}/ai/prompts",
         post(create_prompt),
     )
@@ -45,19 +47,93 @@ pub fn prompt_router() -> Router<AppState> {
 pub(crate) const PROPOSAL_CAP_MESSAGE: &str = "Too many pending AI proposals on this page. Keep or undo existing proposals before prompting again.";
 
 #[derive(Serialize)]
+struct ModelOut {
+    id: &'static str,
+    label: &'static str,
+}
+
+#[derive(Serialize)]
+struct ProviderWire {
+    id: &'static str,
+    label: &'static str,
+    default_model: &'static str,
+    models: Vec<ModelOut>,
+}
+
+#[derive(Serialize)]
 struct KeyStatus {
     configured: bool,
+    has_key: bool,
+    allow_local_ai: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     provider: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    model: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    base_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     hint: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    providers: Option<Vec<ProviderWire>>,
+}
+
+fn catalog_wire() -> Vec<ProviderWire> {
+    CATALOG
+        .iter()
+        .map(|p| ProviderWire {
+            id: p.id,
+            label: p.label,
+            default_model: p.default_model,
+            models: p
+                .models
+                .iter()
+                .map(|m| ModelOut {
+                    id: m.id,
+                    label: m.label,
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+fn empty_status(state: &AppState, with_catalog: bool) -> KeyStatus {
+    KeyStatus {
+        configured: false,
+        has_key: false,
+        allow_local_ai: state.allow_local_ai,
+        provider: None,
+        model: None,
+        base_url: None,
+        hint: None,
+        providers: with_catalog.then(catalog_wire),
+    }
+}
+
+fn status_of(state: &AppState, row: &Credential, with_catalog: bool) -> KeyStatus {
+    let provider = Provider::parse(&row.provider).map(Provider::as_str);
+    let has_key = row.ciphertext.is_some();
+    KeyStatus {
+        configured: true,
+        has_key,
+        allow_local_ai: state.allow_local_ai,
+        provider,
+        model: Some(row.model.clone()),
+        base_url: row.base_url.clone(),
+        hint: Some(row.hint.clone()),
+        providers: with_catalog.then(catalog_wire),
+    }
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SaveKey {
     provider: String,
+    #[serde(default)]
     key: String,
+    #[serde(default)]
+    model: String,
+    #[serde(default)]
+    base_url: String,
 }
 
 impl WireBody for SaveKey {
@@ -66,7 +142,7 @@ impl WireBody for SaveKey {
         if Provider::parse(&self.provider).is_none() {
             return Err(Fail::field("provider", "invalid provider"));
         }
-        if !crypto::key_ok(&self.key) {
+        if !self.key.is_empty() && !crypto::key_ok(&self.key) {
             return Err(Fail::field("key", "invalid key"));
         }
         Ok(())
@@ -136,22 +212,121 @@ fn secret_of(state: &AppState) -> Res<&str> {
         .ok_or_else(|| ApiError::unavailable("server secret is not configured").into())
 }
 
+fn resolved_model(provider: Provider, raw: &str) -> Res<String> {
+    let model = raw.trim();
+    if model.is_empty() {
+        if provider == Provider::Custom {
+            return Err(Fail::field("model", "required"));
+        }
+        return Ok(provider.default_model().to_owned());
+    }
+    if !model_ok(provider, model) {
+        return Err(Fail::field("model", "invalid model"));
+    }
+    Ok(model.to_owned())
+}
+
+fn resolved_base_url(provider: Provider, raw: &str) -> Res<Option<String>> {
+    let raw = raw.trim();
+    if provider == Provider::Custom {
+        if raw.is_empty() {
+            return Err(Fail::field("base_url", "required"));
+        }
+        return Ok(Some(
+            normalize_base_url(raw).map_err(|msg| Fail::field("base_url", msg))?,
+        ));
+    }
+    if !raw.is_empty() {
+        return Err(Fail::field("base_url", "not allowed for this provider"));
+    }
+    Ok(None)
+}
+
+struct Prepared {
+    provider: Provider,
+    model: String,
+    base_url: Option<String>,
+    key: String,
+}
+
+async fn prepare_save(
+    state: &AppState,
+    user_id: &str,
+    body: &SaveKey,
+    allow_reuse: bool,
+) -> Res<Prepared> {
+    let provider = Provider::parse(&body.provider)
+        .ok_or_else(|| Fail::field("provider", "invalid provider"))?;
+    let model = resolved_model(provider, &body.model)?;
+    let base_url = resolved_base_url(provider, &body.base_url)?;
+    let presented = body.key.trim();
+    let key = if !presented.is_empty() {
+        if !crypto::key_ok(presented) {
+            return Err(Fail::field("key", "invalid key"));
+        }
+        presented.to_owned()
+    } else if allow_reuse {
+        if let Some(stored) = ai::get_credential(&state.pool, user_id).await? {
+            if stored.provider == provider.as_str() {
+                open_key(state, user_id, provider, &stored)?
+            } else if provider == Provider::Custom {
+                String::new()
+            } else {
+                return Err(Fail::field("key", "invalid key"));
+            }
+        } else if provider == Provider::Custom {
+            String::new()
+        } else {
+            return Err(Fail::field("key", "invalid key"));
+        }
+    } else if provider == Provider::Custom {
+        String::new()
+    } else {
+        return Err(Fail::field("key", "invalid key"));
+    };
+    if provider != Provider::Custom && key.is_empty() {
+        return Err(Fail::field("key", "invalid key"));
+    }
+    Ok(Prepared {
+        provider,
+        model,
+        base_url,
+        key,
+    })
+}
+
+fn open_key(
+    state: &AppState,
+    user_id: &str,
+    provider: Provider,
+    stored: &Credential,
+) -> Res<String> {
+    match (&stored.nonce, &stored.ciphertext) {
+        (Some(nonce), Some(ciphertext)) => {
+            let secret = secret_of(state)?;
+            let sealed = Sealed {
+                nonce: nonce
+                    .as_slice()
+                    .try_into()
+                    .map_err(|_| ApiError::internal())?,
+                ciphertext: ciphertext.clone(),
+            };
+            crypto::open(secret, user_id, provider.as_str(), &sealed)
+                .map_err(|_| ApiError::unprocessable("Re-enter your API key.").into())
+        }
+        (None, None) if provider == Provider::Custom => Ok(String::new()),
+        _ => Err(ApiError::unprocessable("Re-enter your API key.").into()),
+    }
+}
+
 async fn get_key(
     State(state): State<AppState>,
     Extension(AuthUser(user)): Extension<AuthUser>,
 ) -> Res<Json<KeyStatus>> {
     let row = ai::get_credential(&state.pool, &user.user_id).await?;
     Ok(Json(match row {
-        Some(row) => KeyStatus {
-            configured: true,
-            provider: Provider::parse(&row.provider).map(Provider::as_str),
-            hint: Some(row.hint),
-        },
-        None => KeyStatus {
-            configured: false,
-            provider: None,
-            hint: None,
-        },
+        Some(row) => status_of(&state, &row, true),
+        None => empty_status(&state, true),
     }))
 }
 
@@ -161,21 +336,39 @@ async fn put_key(
     ClientIp(ip): ClientIp,
     Wire(mut body): Wire<SaveKey>,
 ) -> Res<Json<KeyStatus>> {
-    let secret = secret_of(&state)?;
-    let provider = Provider::parse(&body.provider)
-        .ok_or_else(|| Fail::field("provider", "invalid provider"))?;
-    let sealed = crypto::seal(secret, &user.user_id, provider.as_str(), &body.key)
-        .map_err(|_| ApiError::internal())?;
-    let hint = crypto::hint(&body.key);
+    let prepared = prepare_save(&state, &user.user_id, &body, true).await?;
+    let mut sealed = None;
+    let hint;
+    if prepared.key.is_empty() {
+        hint = NO_KEY_HINT.to_owned();
+    } else {
+        let secret = secret_of(&state)?;
+        sealed = Some(
+            crypto::seal(
+                secret,
+                &user.user_id,
+                prepared.provider.as_str(),
+                &prepared.key,
+            )
+            .map_err(|_| ApiError::internal())?,
+        );
+        hint = crypto::hint(&prepared.key);
+    }
     body.key.zeroize();
     let ip = ip.to_string();
+    let (nonce, ciphertext) = match &sealed {
+        Some(s) => (Some(s.nonce.as_slice()), Some(s.ciphertext.as_slice())),
+        None => (None, None),
+    };
     ai::upsert_credential(
         &state.pool,
         NewCredential {
             user_id: &user.user_id,
-            provider: provider.as_str(),
-            nonce: &sealed.nonce,
-            ciphertext: &sealed.ciphertext,
+            provider: prepared.provider.as_str(),
+            model: &prepared.model,
+            base_url: prepared.base_url.as_deref(),
+            nonce,
+            ciphertext,
             hint: &hint,
             ip: Some(&ip),
         },
@@ -183,8 +376,13 @@ async fn put_key(
     .await?;
     Ok(Json(KeyStatus {
         configured: true,
-        provider: Some(provider.as_str()),
+        has_key: sealed.is_some(),
+        allow_local_ai: state.allow_local_ai,
+        provider: Some(prepared.provider.as_str()),
+        model: Some(prepared.model),
+        base_url: prepared.base_url,
         hint: Some(hint),
+        providers: None,
     }))
 }
 
@@ -195,11 +393,35 @@ async fn delete_key(
 ) -> Res<Json<KeyStatus>> {
     let ip = ip.to_string();
     ai::delete_credential(&state.pool, &user.user_id, Some(&ip)).await?;
-    Ok(Json(KeyStatus {
-        configured: false,
-        provider: None,
-        hint: None,
-    }))
+    Ok(Json(empty_status(&state, false)))
+}
+
+#[derive(Serialize)]
+struct TestResult {
+    ok: bool,
+}
+
+async fn test_key(
+    State(state): State<AppState>,
+    Extension(AuthUser(user)): Extension<AuthUser>,
+    Wire(mut body): Wire<SaveKey>,
+) -> Res<Json<TestResult>> {
+    let mut prepared = prepare_save(&state, &user.user_id, &body, true).await?;
+    body.key.zeroize();
+    let result = provider::ping(Call {
+        provider: prepared.provider,
+        key: &prepared.key,
+        model: &prepared.model,
+        base_url: prepared.base_url.as_deref(),
+        system: "Reply with the single word ok.",
+        user: "ping",
+        test_base: state.ai_test.as_ref(),
+        allow_local: state.allow_local_ai,
+    })
+    .await;
+    prepared.key.zeroize();
+    result.map_err(provider_fail)?;
+    Ok(Json(TestResult { ok: true }))
 }
 
 #[derive(Serialize)]
@@ -258,21 +480,11 @@ async fn create_prompt(
         return Err(ApiError::rate_limited().into());
     }
     let page = require_page(&state.pool, &site_id, &page_id).await?;
-    let secret = secret_of(&state)?;
     let stored = ai::get_credential(&state.pool, &user.user_id)
         .await?
         .ok_or_else(|| Fail::from(ApiError::unprocessable("add an API key first")))?;
     let provider = Provider::parse(&stored.provider).ok_or_else(ApiError::internal)?;
-    let sealed = Sealed {
-        nonce: stored
-            .nonce
-            .as_slice()
-            .try_into()
-            .map_err(|_| ApiError::internal())?,
-        ciphertext: stored.ciphertext,
-    };
-    let mut key = crypto::open(secret, &user.user_id, provider.as_str(), &sealed)
-        .map_err(|_| ApiError::unprocessable("Re-enter your API key."))?;
+    let mut key = open_key(&state, &user.user_id, provider, &stored)?;
     let selection = body.selection.as_deref().filter(|s| !s.is_empty());
     let tree = gesso_core::changes::editor_page_tree(&page.id, &page.tree, &page.seo);
     let built = match prompt::build(&tree, selection, &body.prompt) {
@@ -294,13 +506,16 @@ async fn create_prompt(
         key.zeroize();
         return Err(ApiError::unprocessable(PROPOSAL_CAP_MESSAGE).into());
     }
-    let model_text = match provider::complete(
+    let model_text = match provider::complete(Call {
         provider,
-        &key,
-        &built.system,
-        &built.user,
-        state.ai_test.as_ref(),
-    )
+        key: &key,
+        model: &stored.model,
+        base_url: stored.base_url.as_deref(),
+        system: &built.system,
+        user: &built.user,
+        test_base: state.ai_test.as_ref(),
+        allow_local: state.allow_local_ai,
+    })
     .await
     {
         Ok(text) => {
@@ -363,12 +578,14 @@ async fn create_prompt(
 
 fn provider_fail(err: provider::ProviderError) -> Fail {
     match err {
-        provider::ProviderError::RejectedKey => {
-            ApiError::unprocessable("The provider rejected your API key.").into()
-        }
-        provider::ProviderError::RateLimited => {
-            ApiError::too_many("The provider is rate limiting requests. Try again shortly.").into()
-        }
+        provider::ProviderError::RejectedKey => ApiError::unprocessable(err.message()).into(),
+        provider::ProviderError::RateLimited => ApiError::too_many(err.message()).into(),
+        provider::ProviderError::LocalBlocked
+        | provider::ProviderError::NotHttps
+        | provider::ProviderError::Host
+        | provider::ProviderError::Blocked => ApiError::unprocessable(err.message()).into(),
+        provider::ProviderError::Timeout => ApiError::unprocessable(err.message()).into(),
+        provider::ProviderError::Dns => ApiError::unprocessable(err.message()).into(),
         provider::ProviderError::Failed => ApiError::bad_gateway().into(),
     }
 }

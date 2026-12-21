@@ -355,19 +355,29 @@ async fn key_round_trip_never_returns_the_secret() {
     no_key(&missing.body);
     assert_eq!(missing.body["configured"], true);
     assert_eq!(missing.body["provider"], "openai");
+    assert_eq!(missing.body["model"], "gpt-6.1-terra");
+    assert_eq!(missing.body["has_key"], true);
     assert_eq!(missing.body["hint"], "1234");
 
     let got = editor.get("/api/editor/ai/key").await;
     assert_eq!(got.status, StatusCode::OK);
     no_key(&got.body);
     assert_eq!(got.body["hint"], "1234");
+    assert_eq!(got.body["model"], "gpt-6.1-terra");
+    assert!(got.body["providers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|p| p["id"] == "custom"));
 
     let stored = gesso_db::ai::get_credential(&env.pool, &editor.user_id)
         .await
         .unwrap()
         .unwrap();
-    assert!(!String::from_utf8_lossy(&stored.ciphertext).contains(KEY));
-    assert_ne!(stored.ciphertext, KEY.as_bytes());
+    let ciphertext = stored.ciphertext.as_ref().unwrap();
+    assert!(!String::from_utf8_lossy(ciphertext).contains(KEY));
+    assert_ne!(ciphertext.as_slice(), KEY.as_bytes());
+    assert_eq!(stored.model, "gpt-6.1-terra");
 
     let no_csrf = editor
         .call_csrf(
@@ -905,4 +915,164 @@ async fn slow_prompt_is_not_cut_off_at_thirty_seconds() {
     );
     assert_ne!(res.status, StatusCode::REQUEST_TIMEOUT, "{}", res.body);
     assert_eq!(res.status, StatusCode::CREATED, "{}", res.body);
+}
+
+#[tokio::test]
+async fn model_can_change_without_reentering_the_key() {
+    let env = env_with(None).await;
+    let editor = env.authed(Role::Editor).await;
+    let saved = editor
+        .put(
+            "/api/editor/ai/key",
+            json!({"provider": "openai", "key": KEY, "model": "gpt-6-luna"}),
+        )
+        .await;
+    assert_eq!(saved.status, StatusCode::OK, "{}", saved.body);
+    assert_eq!(saved.body["model"], "gpt-6-luna");
+    let updated = editor
+        .put(
+            "/api/editor/ai/key",
+            json!({"provider": "openai", "model": "gpt-6.2-sol"}),
+        )
+        .await;
+    assert_eq!(updated.status, StatusCode::OK, "{}", updated.body);
+    assert_eq!(updated.body["model"], "gpt-6.2-sol");
+    assert_eq!(updated.body["hint"], "1234");
+    no_key(&updated.body);
+    let stored = gesso_db::ai::get_credential(&env.pool, &editor.user_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(stored.model, "gpt-6.2-sol");
+    assert!(stored.ciphertext.is_some());
+}
+
+#[tokio::test]
+async fn custom_loopback_is_blocked_until_allow_local_ai() {
+    let (base, hits) = mock_status("200 OK", &model_body("ok")).await;
+    let env = env_with(None).await;
+    let editor = env.authed(Role::Owner).await;
+    let saved = editor
+        .put(
+            "/api/editor/ai/key",
+            json!({
+                "provider": "custom",
+                "model": "llama3.2",
+                "base_url": base,
+            }),
+        )
+        .await;
+    assert_eq!(saved.status, StatusCode::OK, "{}", saved.body);
+    assert_eq!(saved.body["has_key"], false);
+    assert_eq!(saved.body["hint"], "none");
+    let tested = editor
+        .post(
+            "/api/editor/ai/key/test",
+            json!({
+                "provider": "custom",
+                "model": "llama3.2",
+                "base_url": base,
+            }),
+        )
+        .await;
+    assert_eq!(
+        tested.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        tested.body
+    );
+    assert!(
+        tested.body["message"]
+            .as_str()
+            .unwrap_or("")
+            .contains("--allow-local-ai"),
+        "{}",
+        tested.body
+    );
+    assert_eq!(hits.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn custom_local_endpoint_can_be_tested_when_opted_in() {
+    let (base, hits) = mock_status("200 OK", &model_body("ok")).await;
+    let pool = crate::http::test_pool().await;
+    let mut cfg = test_config();
+    cfg.allow_local_ai = true;
+    let app = app(&cfg, pool.clone());
+    let (csrf, csrf_cookie) = csrf_from(&app).await;
+    let env = Env {
+        app,
+        pool,
+        site_id: String::new(),
+        page_id: String::new(),
+        csrf,
+        csrf_cookie,
+    };
+    let owner = env.authed(Role::Owner).await;
+    let tested = owner
+        .post(
+            "/api/editor/ai/key/test",
+            json!({
+                "provider": "custom",
+                "model": "llama3.2",
+                "base_url": base,
+            }),
+        )
+        .await;
+    assert_eq!(tested.status, StatusCode::OK, "{}", tested.body);
+    assert_eq!(tested.body["ok"], true);
+    assert_eq!(hits.load(Ordering::SeqCst), 1);
+    no_key(&tested.body);
+}
+
+#[tokio::test]
+async fn metadata_stays_blocked_with_allow_local_ai() {
+    let pool = crate::http::test_pool().await;
+    let mut cfg = test_config();
+    cfg.allow_local_ai = true;
+    let app = app(&cfg, pool.clone());
+    let (csrf, csrf_cookie) = csrf_from(&app).await;
+    let env = Env {
+        app,
+        pool,
+        site_id: String::new(),
+        page_id: String::new(),
+        csrf,
+        csrf_cookie,
+    };
+    let owner = env.authed(Role::Owner).await;
+    let tested = owner
+        .post(
+            "/api/editor/ai/key/test",
+            json!({
+                "provider": "custom",
+                "model": "llama3.2",
+                "base_url": "http://169.254.169.254/latest",
+            }),
+        )
+        .await;
+    assert_eq!(
+        tested.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        tested.body
+    );
+    assert_ne!(
+        tested.body["message"].as_str().unwrap_or(""),
+        "The provider rejected your API key."
+    );
+}
+
+#[tokio::test]
+async fn rejects_an_invalid_model_id() {
+    let env = env_with(None).await;
+    let editor = env.authed(Role::Editor).await;
+    let bad = editor
+        .put(
+            "/api/editor/ai/key",
+            json!({"provider": "openai", "key": KEY, "model": "../etc/passwd"}),
+        )
+        .await;
+    assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(bad.body["field"], "model");
 }

@@ -54,7 +54,7 @@ gesso-server ──▶ gesso-db ──▶ gesso-core
 - Connection and migrations (`migrations/NNNN_name.sql`). WAL, foreign keys on, pool of 5 (1 for in-memory).
 - Repositories: `sites`, `pages`, `collections`, `items`, `users`, `sessions`, `media`, `versions`, `changes`, plus `passwords`, `account`, `dashboard`, `published`, `schedules`, `ai`, `audit`.
 - sqlx macros with checked-in `.sqlx/` offline data.
-- Rule: **one migration file per issue**, numbered so files never collide. Current tree: `0001` init through `0018` editorial collaboration.
+- Rule: **one migration file per issue**, numbered so files never collide. Current tree: `0001` init through `0022` AI provider config.
 
 ### `gesso-render`
 
@@ -77,7 +77,7 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `media`: sniff, re-encode, SVG sanitize, usage, replace-in-drafts.
 - `templates`: `templates/*.json`.
 - `publish`: snapshot publish/unpublish, schedule worker, approvals, `gesso publish --out`.
-- `ai`: bring-your-own-key proposals. Needs `--secret`.
+- `ai`: bring-your-own-key proposals. Needs `--secret` except a custom local endpoint with no key. `--allow-local-ai` opts in loopback/LAN for custom OpenAI-compatible servers.
 - `versions`: change log and named versions (including GET preview).
 - `import`: zip of HTML and CSS. No remote fetches. Also hosts `GET`/`POST /api/editor/pages`.
 - `editor_assets`: `/editor`.
