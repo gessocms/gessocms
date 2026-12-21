@@ -5,7 +5,7 @@ description = "GessoCMS is a visual CMS you host yourself. Design on a canvas, p
 
 GessoCMS is a visual CMS you host yourself. You edit the page on a canvas, not a form. Publish writes static HTML. One Rust binary, SQLite by default.
 
-**Status: pre-alpha.** You can run the binary, sign in with a passkey, edit, publish, export a static folder, and read the public API. There is no tagged release yet. Items that are not in the tree yet are marked <span class="planned">planned</span>.
+You can run the binary, create an owner account, edit, publish, export a static folder, and read the public API. Items that are not in the tree yet are marked <span class="planned">planned</span>.
 
 ## What it is for
 
@@ -14,7 +14,8 @@ Visual builders are pleasant to design in, but you rent them. Self-hosted CMSs l
 ## What it does
 
 - **Visual editor.** Click an element. Design, Content, and AI tabs sit on the right. Layers, undo, named versions, and a visual version comparison sit in the chrome. A dashboard holds pages, a publishing calendar, forms, analytics, and team settings.
-- **Passkeys first.** Owner, editor, and viewer roles. Optional password login, a single-use recovery key, and multi-device session management. Owners invite teammates.
+- **Email and password accounts.** Owner, editor, and viewer roles. Sign up and sign in with email and password. Optional WebAuthn passkeys under **Account → Security**, a single-use recovery key, and multi-device session management. Owners invite teammates.
+- **Nine first-party extensions.** RSS, llms.txt, JSON-LD, table of contents, reading time, home link, safer external links, a contact form hook, and publish stats. They ship in the binary. There is no plugin store.
 - **Publish static HTML.** Visitors hit files from `gesso publish --out`, not the app server. Draft SEO, social cards, canonicals, redirects, and a pre-publish link check ship with the page.
 - **Headless API.** REST at `/api/v1/…` and GraphQL at `/graphql`, published pages and collections only.
 - **Media.** Searchable library, lossless PNG recompression, usage tracking, and draft image replacement. Uploads are sniffed and re-encoded; SVGs are sanitized.
@@ -31,18 +32,18 @@ Later: WASM plugins in a sandbox, Postgres, and multi-site.
 | Server | Rust, axum, tokio |
 | Database | SQLite via sqlx. Postgres later. |
 | Editor | Preact + TypeScript + Vite, embedded in the binary |
-| Plugins <span class="planned">planned</span> | WASM via wasmtime. Two bundled export plugins (`reading-time`, `home-link`) are in the binary today. |
+| Extensions | Nine first-party exporters in the binary. WASM via wasmtime is <span class="planned">planned</span>. |
 | Browser tests | e2e |
 
 ## These docs
 
 - [Quick start](@/quick-start.md) — build, run, create the owner account.
-- [Install](@/install.md) — binary, Docker, flags.
-- [Deploy](@/deploy.md) — Compose, reverse proxies, environment variables.
+- [Install](@/install.md) — installer, binary, Docker, flags.
+- [Deploy](@/deploy.md) — Compose, reverse proxies, static hosts, environment variables.
 - [First site](@/first-site.md) — dashboard, starters, teammates.
 - [Editor](@/editor.md) — canvas, layers, review, calendar, comments.
 - [SEO, media & forms](@/seo.md) — metadata, library, hosted forms, traffic.
-- [Auth & team](@/auth.md) — passkeys, passwords, recovery, RBAC.
+- [Auth & team](@/auth.md) — email and password, optional passkeys, recovery, RBAC.
 - [API](@/api.md) — REST, GraphQL, editor, forms, and analytics.
 - [Operations](@/operations.md) — upgrades, health, backups, troubleshooting.
 - [Security](@/security.md) — threat model and production checklist.

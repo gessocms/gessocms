@@ -1,24 +1,31 @@
 +++
 title = "Integrations"
-description = "Bundled export plugins, zip import, the public content API tester, and AI."
+description = "Nine first-party extensions, zip import, the public content API tester, and AI."
 +++
 
 Gesso talks to the outside world in four places: a static export, a public content API, optional AI providers you bring a key for, and hosted forms. There is no WASM plugin host yet. Native `.so` plugins will not be added.
 
-## Bundled export plugins
+## First-party extensions
 
-**Marketplace → Plugins** toggles two in-process exporters. They are stored on the site appearance document and applied on the next `gesso publish`. They are not a sandbox and they do not run in the visitor's browser as a CMS plugin system.
+**Marketplace → Extensions** installs exporters compiled into the binary. They are not a sandbox and they do not run in the visitor's browser as a CMS plugin system. Config is stored per site and applied on the next `gesso publish`.
 
 | Id | Label | Effect |
 | --- | --- | --- |
-| `reading-time` | Reading time | Estimated reading time above each page, 200 words per minute. |
-| `home-link` | Back to home | A home link below each inner page. Requires a published homepage. |
+| `reading-time` | Reading time | Estimated minutes after the first heading. |
+| `home-link` | Home link | A Home link at the top of every published page. |
+| `table-of-contents` | Table of contents | Heading outline with in-page links. No JavaScript. |
+| `external-links-noopener` | External links | `rel="noopener noreferrer"` on off-site http(s) links. Optional new tab. |
+| `rss-feed` | RSS feed | Writes `/feed.xml` and links it from each document head. |
+| `llms-txt` | llms.txt | Publishes `/llms.txt` with pages and optional summaries. |
+| `json-ld-article` | JSON-LD Article | schema.org Article in the page head (not executable script). |
+| `contact-form` | Contact form | Static HTML form that posts to your HTTPS endpoint. No JavaScript. |
+| `publish-stats` | Publish stats | Writes `/analytics.json` with per-page word and heading counts. |
 
-Owners and editors can enable or disable them (`PUT /api/editor/sites/{id}/appearance` with the existing document plus a `plugins` array of those ids, max two). Viewers can read the document.
+Owners and editors install, enable, disable, and configure them (`GET /api/editor/sites/{id}/extensions` and the install / enable / config routes). Viewers can read the catalog.
 
-The same appearance document holds global **header/footer** components, **navigation** links, and a **theme** (system / serif / mono font, ink and paper `#RRGGBB`, spacing). Those also take effect on the next export. See [First site](@/first-site.md#reuse-content-and-style-your-site).
+The appearance document still holds global **header/footer** components, **navigation** links, and a **theme**. Those also take effect on the next export. See [First site](@/first-site.md#reuse-content-and-style-your-site).
 
-WASM plugins via wasmtime remain <span class="planned">planned</span>.
+WASM plugins via wasmtime remain <span class="planned">planned</span>. There is no store and no third-party download.
 
 ## API testing
 

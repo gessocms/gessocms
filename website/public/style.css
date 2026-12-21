@@ -13,7 +13,8 @@
   --paper: #f5f5f7;
   --line: #d2d2d7;
   --white: #ffffff;
-  --violet: #7c6cff;
+  --signal: #ff4823;
+  --accent: #e53e1b;
   --studio: #fafafa;
   --studio-ink: #18181b;
   --max: 1120px;
@@ -133,7 +134,7 @@ button:focus-visible {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--violet);
+  background: var(--signal);
   flex: none;
 }
 .hero h1,
@@ -870,6 +871,7 @@ button:focus-visible {
 .form-table td { padding: 10px 8px 10px 0; border-top: 1px solid var(--line); }
 
 .ext-row { grid-template-columns: 1fr 1fr 1fr; }
+.ext-row article { min-width: 0; }
 .ext-row p { color: var(--muted); margin: 0 0 16px; min-height: 3.2em; }
 .ext-row span {
   font-size: 13px;

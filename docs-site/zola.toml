@@ -1,9 +1,9 @@
 base_url = "https://docs.gessocms.com"
 title = "GessoCMS"
-description = "Fast, open-source visual CMS. Pre-alpha."
+description = "Fast, open-source visual CMS. Design visually, publish static HTML."
 compile_sass = false
 minify_html = true
-build_search_index = false
+build_search_index = true
 generate_feeds = false
 generate_sitemap = true
 generate_robots_txt = true
@@ -18,11 +18,20 @@ insert_anchor_links = "heading"
 github_alerts = false
 external_links_target_blank = false
 
+[search]
+include_title = true
+include_description = true
+include_path = true
+include_content = true
+truncate_content_length = 4000
+index_format = "fuse_json"
+
 [link_checker]
 internal_level = "error"
 external_level = "warn"
 
 [extra]
+site = "https://gessocms.com"
 repo = "https://github.com/gessocms/gessocms"
 
 [[extra.nav_groups]]
