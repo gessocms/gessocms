@@ -1,6 +1,5 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { PasswordAccess } from './PasswordAccess';
 import { acceptInvite, createOwner, fetchStatus, login, passwordLogin, type Status } from './api';
 
 /** Invite tokens arrive as `?invite=...`; drop them from the URL once read. */
@@ -31,6 +30,7 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [RecoverForm, setRecoverForm] = useState<typeof import('./Password').Password | null>(null);
 
   const refresh = async () => {
     setError('');
@@ -42,6 +42,14 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
     }
   };
   useEffect(() => void refresh(), []);
+  useEffect(() => {
+    if (!recover) return;
+    const url = './password.js?v=2';
+    void (import.meta.env.DEV ? import('./Password') : import(/* @vite-ignore */ url)).then(
+      (m) => setRecoverForm(() => m.Password),
+      () => setError("Couldn’t load recovery. Reload and try again."),
+    );
+  }, [recover]);
 
   if (status?.user && !recoveryKey) return <>{children}</>;
   if (!status) return (
@@ -104,8 +112,10 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
             {error && <p role="alert">{error}</p>}
             <button type="button" class="secondary" disabled={busy} onClick={() => { setPasskey(false); setError(''); }}>Use email and password</button>
           </>
+        ) : RecoverForm ? (
+          <RecoverForm mode="login" recover back={() => { setRecover(false); setError(''); }} signedIn={refresh} />
         ) : (
-          <PasswordAccess mode="login" recover back={() => { setRecover(false); setError(''); }} signedIn={refresh} />
+          <p role="status">Loading…</p>
         )}
       </section>
     </main>
