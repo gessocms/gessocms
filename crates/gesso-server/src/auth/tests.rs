@@ -193,13 +193,19 @@ async fn events(state: &AppState) -> Vec<String> {
         .collect()
 }
 
+fn test_secret() -> String {
+    let mut raw = [0u8; 16];
+    getrandom::fill(&mut raw).unwrap();
+    format!("pw-{}", b64url(&raw))
+}
+
 #[tokio::test]
 async fn password_is_the_default_setup_and_sign_in() {
     let env = env().await;
     let mut c = Client::new(&env);
-    let password = "example password for testing";
+    let password = test_secret();
     let done = c
-        .password_setup("Owner", "owner@example.test", password)
+        .password_setup("Owner", "owner@example.test", &password)
         .await;
     assert_eq!(done.status, StatusCode::OK);
     assert!(done.body["recoveryKey"].as_str().unwrap().len() > 20);
@@ -221,7 +227,7 @@ async fn password_is_the_default_setup_and_sign_in() {
     assert_eq!(login.status, StatusCode::OK);
     assert_eq!(other.get("/api/auth/me").await.body["role"], "owner");
     let again = Client::new(&env)
-        .password_setup("Mallory", "mallory@example.test", password)
+        .password_setup("Mallory", "mallory@example.test", &password)
         .await;
     assert_eq!(again.status, StatusCode::CONFLICT);
 }
@@ -230,9 +236,9 @@ async fn password_is_the_default_setup_and_sign_in() {
 async fn password_invite_does_not_need_a_passkey() {
     let env = env().await;
     let mut owner = Client::new(&env);
-    let password = "example password for testing";
+    let password = test_secret();
     let created = owner
-        .password_setup("Owner", "owner@example.test", password)
+        .password_setup("Owner", "owner@example.test", &password)
         .await;
     assert_eq!(created.status, StatusCode::OK);
     let inv = owner
@@ -273,9 +279,9 @@ async fn password_invite_does_not_need_a_passkey() {
 async fn first_passkey_requires_current_password() {
     let env = env().await;
     let mut c = Client::new(&env);
-    let password = "example password for testing";
+    let password = test_secret();
     assert_eq!(
-        c.password_setup("Owner", "owner@example.test", password)
+        c.password_setup("Owner", "owner@example.test", &password)
             .await
             .status,
         StatusCode::OK
@@ -289,7 +295,7 @@ async fn first_passkey_requires_current_password() {
     assert_eq!(
         c.post(
             "/api/auth/keys/enroll",
-            json!({ "name": "Laptop", "currentPassword": "wrong password!!" }),
+            json!({ "name": "Laptop", "currentPassword": test_secret() }),
         )
         .await
         .status,
@@ -331,12 +337,13 @@ async fn first_passkey_requires_current_password() {
 #[tokio::test]
 async fn password_setup_respects_the_setup_token() {
     let mut cfg = test_config();
-    cfg.setup_token = Some(crate::config::Secret::new("correct-setup-token"));
+    let setup_token = test_secret();
+    cfg.setup_token = Some(crate::config::Secret::new(&setup_token));
     let env = env_with(cfg).await;
     let mut c = Client::new(&env);
-    let password = "example password for testing";
+    let password = test_secret();
     assert_eq!(
-        c.password_setup("Owner", "owner@example.test", password)
+        c.password_setup("Owner", "owner@example.test", &password)
             .await
             .status,
         StatusCode::FORBIDDEN
@@ -348,7 +355,7 @@ async fn password_setup_respects_the_setup_token() {
                 "name": "Owner",
                 "email": "owner@example.test",
                 "password": password,
-                "setupToken": "correct-setup-token",
+                "setupToken": setup_token,
             }),
         )
         .await;
