@@ -189,7 +189,7 @@ export function Review({ page, writer, review, close, publish, saved }: Props) {
           </ul>
           <p role="status">
             {warnings ? 'These recommendations are optional.' : targets ? 'All checks passed.' : ''}{' '}
-            Publishing updates the live snapshot. Export again to update static files.
+            Publishing updates the live snapshot and rebuilds the static site served at this origin.
           </p>
           {ready && <Schedule id={page.id} revision={data.revision} busy={saving} wait={wait} />}
         </>

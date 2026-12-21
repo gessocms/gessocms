@@ -222,6 +222,7 @@ mod tests {
             "account",
             "devices",
             "password",
+            "deploy",
             "future",
         ] {
             assert_eq!(cache_control(&format!("assets/{name}.js")), "no-cache");

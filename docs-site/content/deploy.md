@@ -3,7 +3,7 @@ title = "Deploy"
 description = "Production Docker Compose, reverse proxies, static hosts, trusted headers, and environment variables."
 +++
 
-Serve the **static export** (`gesso publish --out`) as the public site. Keep the editor process on loopback, or behind a reverse proxy you control, with HTTPS and a matching `--origin`.
+After you publish, Gesso serves the static site at `/` from `{data_dir}/public` (or `--public-dir`). Keep `/editor/` off the public internet unless a reverse proxy you control sits in front of it, with HTTPS and a matching `--origin` / `--rp-id`. You can also push that folder with **Site settings → Deploy**.
 
 The Docker image binds `0.0.0.0:4848`. Map the host port to `127.0.0.1` until a proxy you trust is in front.
 
@@ -51,7 +51,7 @@ volumes:
   gesso-data:
 ```
 
-`GESSO_SECRET` must be at least 16 characters if you want stored AI keys. `GESSO_METRICS_TOKEN` must be at least 16 characters if you scrape `GET /metrics` from a non-loopback peer. Generate them and keep them out of git:
+`GESSO_SECRET` must be at least 16 characters if you want stored AI keys or deploy tokens. `GESSO_METRICS_TOKEN` must be at least 16 characters if you scrape `GET /metrics` from a non-loopback peer. Generate them and keep them out of git:
 
 ```sh
 export GESSO_SECRET="$(openssl rand -base64 24)"
@@ -110,6 +110,15 @@ example.com {
 ```
 
 If you use Cloudflare-style `_redirects` from `gesso publish`, configure 301s on the public host separately unless that host honors `_redirects`.
+
+## Editor deploys
+
+Owners configure adapters under **Site settings**. Tokens are stored as AEAD ciphertext using `GESSO_SECRET`, the same construction as AI keys. **Deploy now** packs the published public directory and uploads it. **Auto-deploy on publish** runs after a successful managed export.
+
+- **Cloudflare Pages:** API token, account ID, project (or Workers script name used as the Pages project).
+- **Netlify:** personal access token and site ID (zip deploy).
+- **S3 / Cloudflare R2:** endpoint, bucket, access key, secret key, optional prefix. Stale objects are deleted only when a prefix is set; an empty prefix uploads without listing or pruning the rest of the bucket.
+- **Webhook:** HTTPS POST to a trigger URL (Vercel, GitHub Actions, custom CI). Private and metadata IPs are rejected.
 
 ## Nginx
 
@@ -171,7 +180,8 @@ Flags and env vars are equivalent unless noted. The Docker image sets the first 
 | Flag | Env | Default | Notes |
 | --- | --- | --- | --- |
 | `--addr` | `GESSO_ADDR` | `127.0.0.1:4848` | Docker image: `0.0.0.0:4848`. |
-| `--data-dir` | `GESSO_DATA_DIR` | `./data` | Docker image: `/data`. Holds `gesso.db`, `uploads/`, `media/`. |
+| `--data-dir` | `GESSO_DATA_DIR` | `./data` | Docker image: `/data`. Holds `gesso.db`, `uploads/`, `media/`, `public/`. |
+| `--public-dir` | `GESSO_PUBLIC_DIR` | `{data_dir}/public` | Built HTML served at `/`. |
 | `--database-url` | `GESSO_DATABASE_URL` | `{data_dir}/gesso.db` | Docker image: `sqlite:///data/gesso.db`. |
 | `--log-level` | `GESSO_LOG_LEVEL` | `info` | Used when `RUST_LOG` is unset. Example: `gesso_server=debug`. |
 | `--rate-limit-burst` | `GESSO_RATE_LIMIT_BURST` | `120` | Editor/token-bucket burst per IP. Embedded assets use a separate bucket with the same numbers. |
@@ -184,7 +194,7 @@ Flags and env vars are equivalent unless noted. The Docker image sets the first 
 | `--media-max-pixels` | `GESSO_MEDIA_MAX_PIXELS` | `24000000` | Width × height (GIF frames summed). |
 | `--media-max-uploads` | `GESSO_MEDIA_MAX_UPLOADS` | `4` | Concurrent uploads. Others get 503 + `Retry-After`. |
 | `--media-memory-mib` | `GESSO_MEDIA_MEMORY_MIB` | `512` | Shared decode memory budget. |
-| `--secret` | `GESSO_SECRET` | unset | Encrypts stored AI keys. At least 16 characters. Never logged. |
+| `--secret` | `GESSO_SECRET` | unset | Encrypts stored AI keys and deploy tokens. At least 16 characters. Never logged. |
 | `--setup-token` | `GESSO_SETUP_TOKEN` | unset | Required to create the first owner when set. At least 16 characters. Never logged. Generated automatically unless the process binds loopback **and** `--origin` is localhost. |
 | `--ai-test-base-url` | `GESSO_AI_TEST_BASE_URL` | unset | Test-only loopback provider origin. HTTP cannot set it. |
 | `--allow-local-ai` | `GESSO_ALLOW_LOCAL_AI` | off | Allow custom OpenAI-compatible endpoints on loopback or LAN (Ollama, vLLM). Metadata stays blocked. HTTP cannot set it. |

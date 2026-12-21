@@ -128,6 +128,31 @@ async function loadPanel(tab: string, props: Props): Promise<ComponentType> {
   return () => <Account close={() => select('Pages')} />;
 }
 
+function ExportZip() {
+  return <>
+    <h2>Static site</h2>
+    <p>Download the HTML Gesso serves at the public origin after you publish.</p>
+    <a class="g-button" href="/api/editor/export.zip">Download static site (.zip)</a>
+  </>;
+}
+
+function SitePanel(props: Props) {
+  const owner = globalThis.__gesso?.role === 'owner';
+  const [Deploy, setDeploy] = useState<typeof import('./Deploy').Deploy | null>(null);
+  useEffect(() => {
+    if (!owner) return;
+    const url = './deploy.js';
+    void (import.meta.env.DEV ? import('./Deploy') : import(/* @vite-ignore */ url))
+      .then(mod => setDeploy(() => mod.Deploy));
+  }, [owner]);
+  return <>
+    {owner ? <NameForm {...props} /> : <p>{props.site.name} · Only owners can rename this site.</p>}
+    <dl><dt>Domain</dt><dd>{props.site.domain || 'No custom domain'}</dd><dt>Site ID</dt><dd>{props.site.id}</dd></dl>
+    {props.writer && <ExportZip />}
+    {owner && (Deploy ? <Deploy /> : <p role="status">Opening deploy settings…</p>)}
+  </>;
+}
+
 const SETTINGS = ['Site settings', 'Webhooks', 'Backups'];
 
 function SettingsShell({ tab, select, owner, children }: {
@@ -149,7 +174,7 @@ function SettingsShell({ tab, select, owner, children }: {
 }
 
 export function Workspace(props: Props) {
-  const { tab, site, select } = props;
+  const { tab, select } = props;
   const [Panel, setPanel] = useState<ComponentType | null>(null);
   const [failed, fail] = useState(false);
   const settings = SETTINGS.includes(tab);
@@ -160,11 +185,7 @@ export function Workspace(props: Props) {
   if (tab === 'Marketplace') return <Marketplace {...props} />;
   if (settings) {
     const owner = globalThis.__gesso?.role === 'owner';
-    const sitePanel = <>
-      {owner ? <NameForm {...props} /> : <p>{site.name} · Only owners can rename this site.</p>}
-      <dl><dt>Domain</dt><dd>{site.domain || 'No custom domain'}</dd><dt>Site ID</dt><dd>{site.id}</dd></dl>
-    </>;
-    const inner = tab === 'Site settings' ? sitePanel
+    const inner = tab === 'Site settings' ? <SitePanel {...props} />
       : !owner ? <p>Only owners can manage {tab.toLowerCase()}.</p>
       : Panel ? <Panel />
       : <p>{failed ? 'Couldn’t load settings. Reload to try again.' : 'Loading…'}</p>;

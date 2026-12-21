@@ -121,6 +121,7 @@ pub(crate) async fn run(state: AppState) {
 /// Publish due schedules and emit `page.published` for each success.
 pub(crate) async fn fire_due(state: &AppState, now: i64) -> Result<(), DbError> {
     let pages = schedules::run_due(&state.pool, now).await?;
+    let any = !pages.is_empty();
     for page in pages {
         crate::webhooks::emit(
             state,
@@ -131,6 +132,9 @@ pub(crate) async fn fire_due(state: &AppState, now: i64) -> Result<(), DbError> 
                 title: page.title,
             },
         );
+    }
+    if any {
+        let _ = super::export_and_deploy(state).await;
     }
     Ok(())
 }

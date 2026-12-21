@@ -71,11 +71,11 @@ cargo run -p gesso-server
 # open http://localhost:4848
 ```
 
-Open [Gesso](http://localhost:4848), enter your name and email, choose a password, and create the owner account. Name your site on the dashboard, pick a starter (`north-studio`, `product-launch`, `journal`, `portfolio`, `changelog`, or `blank`), and choose **Create site**. Click text to edit your homepage, use **+ Add** for new content, or choose **Build** for layout and styling. Choose **Publish** when ready. Select the Gesso wordmark to browse pages, preview drafts, and review recent activity. Owners can invite teammates from **Team**. On later visits, sign in with email and password. Add a passkey later under **Account → Security**.
+Open [Gesso](http://localhost:4848), enter your name and email, choose a password, and create the owner account. Name your site on the dashboard, pick a starter (`north-studio`, `product-launch`, `journal`, `portfolio`, `changelog`, or `blank`), and choose **Create site**. Click text to edit your homepage, use **+ Add** for new content, or choose **Build** for layout and styling. Choose **Publish** when ready — Gesso rebuilds the static HTML it serves at `/`. Select the Gesso wordmark to browse pages, preview drafts, and review recent activity. Owners can invite teammates from **Team**, download a zip of the site, and configure deploys under **Site settings**. On later visits, sign in with email and password. Add a passkey later under **Account → Security**.
 
 Save the single-use recovery key somewhere safe when you set a password. See the [account recovery guide](docs-site/content/first-site.md#password-access-and-recovery).
 
-Passkeys, if you enroll one, are bound to `localhost`, not `127.0.0.1`. For the AI tab, pass `--secret` with at least 16 characters (or set `GESSO_SECRET`). Publish the static site with `gesso publish --out dist`.
+Passkeys, if you enroll one, are bound to `localhost`, not `127.0.0.1`. For stored AI keys and deploy tokens, pass `--secret` with at least 16 characters (or set `GESSO_SECRET`). You can still export with `gesso publish --out dist`.
 
 ## Docs
 

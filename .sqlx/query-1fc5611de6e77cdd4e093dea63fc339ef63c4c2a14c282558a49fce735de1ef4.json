@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM deploy_targets WHERE kind = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "1fc5611de6e77cdd4e093dea63fc339ef63c4c2a14c282558a49fce735de1ef4"
+}

@@ -63,9 +63,9 @@ We do not currently have a notion of "untrusted plugin code". Native plugins are
 
 ## Why static publish is the main control
 
-Visitors get HTML, CSS, and images from the folder `gesso publish --out` writes, or from a CDN in front of that folder. The `gesso` process is for editors, hosted forms, and the content API. That split is the difference between "CMS RCE is a site-wide incident" and "the public site is files".
+Visitors get HTML, CSS, and images from the managed public directory (`/` on the process, or a zip / `gesso publish --out` you deploy elsewhere). `/editor/` and `/api/` stay on the process. Deploy adapters POST only to allowlisted hosts or SSRF-checked URLs (no private, loopback, or metadata addresses). The `gesso` process is for editors, hosted forms, and the content API. That split is the difference between "CMS RCE is a site-wide incident" and "the public site is files".
 
-Do not reverse-proxy the editor port as if it were the public site. Serve the publish folder.
+Do not expose `/editor/` as the public site without a proxy you control. The published files at `/` are static.
 
 ## Production hardening checklist
 

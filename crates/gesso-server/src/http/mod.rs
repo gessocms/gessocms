@@ -19,9 +19,9 @@ use crate::config::Config;
 use axum::extract::DefaultBodyLimit;
 use axum::http::StatusCode;
 use axum::middleware;
-use axum::response::Redirect;
 use axum::routing::get;
 use axum::Router;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Semaphore;
@@ -72,6 +72,12 @@ pub struct AppState {
     pub ai_limit: Arc<crate::ai::AiLimiter>,
     /// Allow webhook deliveries to loopback. Set only from process config.
     pub webhook_test_allow_loopback: bool,
+    /// Built static HTML served at `/`.
+    pub public_dir: PathBuf,
+    /// Media library folder copied into a static export.
+    pub media_dir: PathBuf,
+    /// Coalesces concurrent managed static rebuilds.
+    pub(crate) rebuild: std::sync::Arc<crate::publish::Rebuild>,
 }
 
 impl AppState {
@@ -114,6 +120,9 @@ impl AppState {
             allow_local_ai: config.allow_local_ai,
             ai_limit: Arc::new(crate::ai::AiLimiter::new()),
             webhook_test_allow_loopback: config.webhook_test_allow_loopback,
+            public_dir: config.public_dir(),
+            media_dir: config.media_dir(),
+            rebuild: std::sync::Arc::new(crate::publish::Rebuild::default()),
         };
         crate::webhooks::spawn_worker(this.clone(), webhook_rx);
         this
@@ -147,7 +156,7 @@ pub(crate) fn app_with_state(state: AppState) -> Router {
     // wrap it. An outer timeout would cancel the handler before a longer
     // inner timeout could matter.
     let quick = Router::new()
-        .route("/", get(|| async { Redirect::temporary("/editor/") }))
+        .route("/", get(crate::site::root))
         .route("/healthz", get(healthz))
         .route("/metrics", get(crate::http::prom::metrics))
         .merge(crate::editor_assets::router())
@@ -169,7 +178,7 @@ pub(crate) fn app_with_state(state: AppState) -> Router {
                 crate::auth::signed_in_guard,
             )),
         )
-        .fallback(|| async { ApiError::not_found() })
+        .fallback(crate::site::fallback)
         .layer(request_timeout(DEFAULT_REQUEST_TIMEOUT));
     let prompts = Router::new()
         .nest(
@@ -215,6 +224,8 @@ pub fn editor_api_router(state: &AppState) -> Router<AppState> {
         .merge(crate::ai::router())
         .merge(crate::extensions::router())
         .merge(crate::webhooks::router())
+        .merge(crate::deploy::router())
+        .route("/export.zip", axum::routing::get(crate::site::download_zip))
 }
 
 async fn healthz() -> &'static str {
@@ -321,6 +332,34 @@ mod tests {
         .await;
         assert_eq!(res.status(), StatusCode::TEMPORARY_REDIRECT);
         assert_eq!(res.headers().get(header::LOCATION).unwrap(), "/editor/");
+    }
+
+    #[tokio::test]
+    async fn root_serves_published_index() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("index.html"), b"<html>hello</html>").unwrap();
+        std::fs::write(dir.path().join("404.html"), b"<html>missing</html>").unwrap();
+        let mut cfg = test_config();
+        cfg.public_dir = Some(dir.path().to_path_buf());
+        let app = app(&cfg, test_pool().await);
+        let res = send(app.clone(), Request::get("/").body(Body::empty()).unwrap()).await;
+        assert_eq!(res.status(), StatusCode::OK);
+        assert_eq!(
+            res.headers().get(header::CONTENT_TYPE).unwrap(),
+            "text/html; charset=utf-8"
+        );
+        let body = axum::body::to_bytes(res.into_body(), 1024).await.unwrap();
+        assert_eq!(&body[..], b"<html>hello</html>");
+        let missing = send(
+            app,
+            Request::get("/no-such-page").body(Body::empty()).unwrap(),
+        )
+        .await;
+        assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+        let missing_body = axum::body::to_bytes(missing.into_body(), 1024)
+            .await
+            .unwrap();
+        assert_eq!(&missing_body[..], b"<html>missing</html>");
     }
 
     #[tokio::test]

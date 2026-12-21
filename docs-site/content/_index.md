@@ -5,7 +5,7 @@ description = "GessoCMS is a visual CMS you host yourself. Design on a canvas, p
 
 GessoCMS is a visual CMS you host yourself. You edit the page on a canvas, not a form. Publish writes static HTML. One Rust binary, SQLite by default.
 
-You can run the binary, create an owner account, edit, publish, export a static folder, and read the public API. Items that are not in the tree yet are marked <span class="planned">planned</span>.
+You can run the binary, create an owner account, edit, publish, serve the static site at `/`, export a zip or folder, deploy to a host, and read the public API. Items that are not in the tree yet are marked <span class="planned">planned</span>.
 
 ## What it is for
 
@@ -16,7 +16,7 @@ Visual builders are pleasant to design in, but you rent them. Self-hosted CMSs l
 - **Visual editor.** Click an element. Design, Content, and AI tabs sit on the right. Layers, undo, named versions, and a visual version comparison sit in the chrome. A dashboard holds pages, a publishing calendar, forms, analytics, and team settings.
 - **Email and password accounts.** Owner, editor, and viewer roles. Sign up and sign in with email and password. Optional WebAuthn passkeys under **Account → Security**, a single-use recovery key, and multi-device session management. Owners invite teammates.
 - **Nine first-party extensions.** RSS, llms.txt, JSON-LD, table of contents, reading time, home link, safer external links, a contact form hook, and publish stats. They ship in the binary. There is no plugin store.
-- **Publish static HTML.** Visitors hit files from `gesso publish --out`, not the app server. Draft SEO, social cards, canonicals, redirects, and a pre-publish link check ship with the page.
+- **Publish static HTML.** Visitors hit files Gesso serves at `/` after you publish (and the same files from `gesso publish --out` or a zip download). Draft SEO, social cards, canonicals, redirects, and a pre-publish link check ship with the page.
 - **Headless API.** REST at `/api/v1/…` and GraphQL at `/graphql`, published pages and collections only.
 - **Media.** Searchable library, lossless PNG recompression, usage tracking, and draft image replacement. Uploads are sniffed and re-encoded; SVGs are sanitized.
 - **Forms and analytics.** Hosted forms on the running server. Opt-in page views and Core Web Vitals. Nothing is collected until an owner enables it.

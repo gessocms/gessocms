@@ -12,7 +12,7 @@ From a clone of the repo:
 cargo run -p gesso-server
 ```
 
-Or the [Docker image](@/install.md#docker). Open `http://localhost:4848`. You should land on `/editor/`.
+Or the [Docker image](@/install.md#docker). Open `http://localhost:4848`. Until you publish a page, Gesso redirects `/` to `/editor/`.
 
 Use `localhost`, not `127.0.0.1`. Email and password sign-in work on either, but optional passkeys are bound to `--origin` / `--rp-id` (defaults `http://localhost:4848` and `localhost`). Browsers treat `localhost` and `127.0.0.1` as different sites.
 
