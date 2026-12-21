@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT email AS \"email?\" FROM users WHERE id=?",
+  "describe": {
+    "columns": [
+      {
+        "name": "email?",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "email"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "4015d6b2cb73a82074b5e6e43ba3fa27c4f2baa19473ada645fab5076b59ccde"
+}

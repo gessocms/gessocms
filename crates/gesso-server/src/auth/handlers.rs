@@ -18,7 +18,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post};
 use axum::{Extension, Json, Router};
 use gesso_core::roles::Role;
-use gesso_db::users::{self, Audit, NewAccount};
+use gesso_db::users::{self, Audit, NewAccount, NewPasswordAccount};
 use gesso_db::{audit, sessions, DbError};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -36,12 +36,14 @@ const MAX_INVITE_HOURS: u32 = 24 * 14;
 pub fn router(state: AppState) -> Router<AppState> {
     let public = Router::new()
         .route("/status", get(status))
+        .route("/setup", post(password::setup))
         .route("/setup/begin", post(setup_begin))
         .route("/setup/finish", post(setup_finish))
         .route("/password/login", post(password::login))
         .route("/password/recover", post(password::recover))
         .route("/login/begin", post(login_begin))
         .route("/login/finish", post(login_finish))
+        .route("/invite/accept", post(password::invite_accept))
         .route("/invite/begin", post(invite_begin))
         .route("/invite/finish", post(invite_finish));
     let signed_in = Router::new()
@@ -49,6 +51,8 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/devices/revoke", post(devices::revoke))
         .route("/keys/rename", post(devices::rename))
         .route("/keys/verify", post(devices::begin))
+        .route("/keys/enroll", post(devices::enroll))
+        .route("/keys/remove", post(devices::drop_key))
         .route("/keys/change", post(devices::change))
         .route("/keys/finish", post(devices::finish))
         .route("/password/begin", post(password::begin))
@@ -218,6 +222,32 @@ fn valid_name(raw: &str) -> Res<String> {
 
 fn user_json(u: &users::User) -> Value {
     json!({ "id": u.id, "name": u.name, "role": u.role, "createdAt": u.created_at })
+}
+
+/// Display name plus unique email used for password sign-in.
+const EMAIL_FIELD_MAX: usize = 254;
+
+fn valid_email(raw: &str) -> Res<String> {
+    let email = raw.trim().to_ascii_lowercase();
+    if email.len() < 3 || email.len() > EMAIL_FIELD_MAX {
+        return Err(ApiError::unprocessable("invalid email").into());
+    }
+    let Some((local, domain)) = email.split_once('@') else {
+        return Err(ApiError::unprocessable("invalid email").into());
+    };
+    let ok = !local.is_empty()
+        && local.len() <= 64
+        && domain.contains('.')
+        && !domain.starts_with('.')
+        && !domain.ends_with('.')
+        && !email.contains("..")
+        && email
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_' | b'+' | b'@'));
+    if !ok {
+        return Err(ApiError::unprocessable("invalid email").into());
+    }
+    Ok(email)
 }
 
 fn with_cookie(mut res: Response, cookie: &str) -> Response {

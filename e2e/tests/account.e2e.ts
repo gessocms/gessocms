@@ -1,7 +1,6 @@
 // Account settings for the owner, and the viewer permission boundary.
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { AUTHENTICATOR } from '../support/owner.ts';
 import { engine } from '../support/engine.ts';
 import { createPage, ensureWorkspace, uniqueSlug } from '../support/workspace.ts';
 
@@ -30,9 +29,6 @@ test('a viewer cannot publish, invite, or create forms', async ({ app, screen })
   const context = await browser.newContext();
   try {
     const viewer = await context.newPage();
-    const cdp = await context.newCDPSession(viewer);
-    await cdp.send('WebAuthn.enable');
-    await cdp.send('WebAuthn.addVirtualAuthenticator', { options: AUTHENTICATOR });
     const click = (name: string) => owner.getByRole('button', { name, exact: true }).click();
     if (await owner.locator('.shell').isVisible().catch(() => false)) await click('Dashboard');
     await click('Team');
@@ -40,7 +36,11 @@ test('a viewer cannot publish, invite, or create forms', async ({ app, screen })
     await click('Create invite link');
     await viewer.goto(await owner.getByLabel('Invitation link').inputValue());
     await viewer.getByLabel('Your name').fill('Read Only');
-    await viewer.getByRole('button', { name: 'Create passkey' }).click();
+    await viewer.getByLabel('Email').fill('viewer@gesso.test');
+    await viewer.getByLabel('New password').fill('e2e-viewer-pass1');
+    await viewer.getByLabel('Confirm password').fill('e2e-viewer-pass1');
+    await viewer.getByRole('button', { name: 'Create account' }).click();
+    await viewer.getByRole('button', { name: 'I’ve saved my key' }).click();
     await viewer.getByRole('button', { name: 'Media', exact: true }).waitFor();
     expect(await viewer.getByRole('button', { name: 'Team', exact: true }).count()).toBe(0);
     await viewer.getByRole('button', { name: 'Forms', exact: true }).click();

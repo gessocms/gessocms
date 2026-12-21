@@ -9,7 +9,7 @@ Backup before every upgrade. Prefer a tagged GitHub release (or the matching GHC
 
 sqlx runs the files in `crates/gesso-db/migrations/` on process start (`CREATE IF NOT EXISTS` / `ALTER` as each file specifies). Stop the process, replace the binary (or rebuild the image), start it again. Do not skip versions if you maintain a fork that deletes migration files.
 
-Migrations on `main` today: `0001` init through `0023` AI provider config (passwords, account devices, dashboard, appearance, forms, metrics, schedules, approvals, comments, form settings, AI model and custom endpoint).
+Migrations on `main` today: `0001` init through `0024` user email (passwords, account devices, dashboard, appearance, forms, form settings, metrics, schedules, approvals, comments, webhooks, extensions, page lifecycle, AI model and custom endpoint).
 
 Rebuild the editor before the Rust binary if you compile from source: the server embeds `editor/dist` at compile time.
 
@@ -18,13 +18,15 @@ Rebuild the editor before the Rust binary if you compile from source: the server
 cargo build --release --locked -p gesso-server
 ```
 
-Docker: `docker compose build && docker compose up -d` with the same `/data` volume.
+Docker: `docker compose -f deploy/docker-compose.yml build && docker compose -f deploy/docker-compose.yml up -d` with the same `/data` volume.
 
 `gesso publish` is not a migration. After content changes, export again and deploy the folder.
 
 ## Health checks
 
 `GET /healthz` returns `ok` with status 200. It is unauthenticated, not rate-limited, and includes no version or paths. Keep it that way.
+
+`GET /metrics` is Prometheus text exposition (`gesso_up`, `gesso_build_info`, `gesso_process_start_time_seconds`, `gesso_users`, `gesso_sessions`). It is **not** public. Access is a matching `GESSO_METRICS_TOKEN` (`Authorization: Bearer` or `X-Gesso-Metrics-Token`), a loopback TCP peer with no `X-Forwarded-For`, `Forwarded`, or `X-Real-IP` header, or an owner session. Editors receive 403. Distinct from `POST /metrics/{site}` (Web Vitals ingest). Reverse proxies on the same host make internet clients look like loopback, so those headers disable the loopback shortcut.
 
 The image HEALTHCHECK runs `gesso --healthcheck`, which GETs `http://127.0.0.1:<port>/healthz` over loopback (distroless has no curl). Exit 0 only if the status is 200 and the body is `ok`.
 
@@ -60,7 +62,7 @@ AI provider keys are ciphertext in SQLite, sealed with `GESSO_SECRET`. Restoring
 
 | Lever | Default | Effect |
 | --- | --- | --- |
-| `--rate-limit-burst` / `--rate-limit-refill` | 120 / 30 | Editor and asset buckets per IP. `/healthz` and the public API skip this limiter. |
+| `--rate-limit-burst` / `--rate-limit-refill` | 120 / 30 | Editor and asset buckets per IP. `/healthz`, `GET /metrics`, and the public API skip this limiter. |
 | `--public-rate-limit-*` | 60 / 10 | REST + GraphQL. |
 | `--public-concurrency` | 2 | Public DB slots. Editor keeps the rest of the pool (max 5 connections). |
 | `--media-max-uploads` | 4 | Concurrent uploads. |

@@ -16,8 +16,14 @@ mod webauthn;
 mod tests;
 
 pub(crate) use guard::any_user as signed_in_guard;
+pub(crate) use guard::current_user;
 pub use guard::{editor_api as editor_guard, AuthUser, Need};
 pub use handlers::router;
+pub(crate) use webauthn::ct_eq;
+
+pub(crate) fn hash_secret(raw: &str) -> [u8; 32] {
+    session::hash_token(raw)
+}
 
 /// Test helper: insert a user with `role` and a live session; returns the
 /// `Cookie` header value that authenticates as them.

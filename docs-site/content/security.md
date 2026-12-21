@@ -22,7 +22,7 @@ Email and password accounts, optional WebAuthn passkeys, CSRF, CSP, rate limits,
 | Default listen address is `127.0.0.1:4848`. | A local `cargo run` is not reachable from other hosts unless you pass `--addr`. |
 | Docker sets `GESSO_ADDR=0.0.0.0:4848`. | Needed so `-p` works. Keep the published port on `127.0.0.1` (see [Install](@/install.md)) unless a proxy you control sits in front. First-run owner setup then requires `GESSO_SETUP_TOKEN` or the one-time token printed at startup. |
 | First-run setup is not first-come, first-served on public sites. | Setup stays open only when the bind is loopback **and** `--origin` is localhost. A loopback bind with a public origin (typical reverse-proxy setup), any other bind, or `GESSO_SETUP_TOKEN`, requires that token on `/api/auth/setup/*`. |
-| Sessions, owner/editor/viewer roles, Argon2id passwords. | Editor APIs return 401 until you sign in. Viewers cannot write. |
+| Sessions, owner/editor/viewer roles, Argon2id passwords. | Editor APIs return 401 until you sign in. Viewers cannot write. Webhook and extension mutations are owner-only. |
 | CSRF token on editor mutations; CSP with no `unsafe-inline`. | Cross-site POST and injected inline script are the cheap browser paths. |
 | SQLite is created on first start, foreign keys on. | No network database to expose. The file is the data. |
 | Crates are `#![forbid(unsafe_code)]` in release builds. | No `unsafe` in production code. Dependencies still have their own rules. |
@@ -36,7 +36,7 @@ Sign-up and sign-in use email and a password (at least 15 characters). Passwords
 
 A recovery key contains 256 random bits. The database stores its SHA-256 digest. Resetting the password replaces the key and revokes all sessions in one transaction.
 
-WebAuthn passkeys are optional under **Account → Security**. Add or remove them after you have a password session. Removing a key revokes other sessions. If you enroll passkeys, set `GESSO_ORIGIN` and `GESSO_RP_ID` before the first one; changing them later invalidates those credentials.
+WebAuthn passkeys are optional under **Account → Security**. The first passkey on a password account requires the current password (or a fresh assertion); a session cookie alone is not enough. Adding or removing extra keys requires a fresh passkey assertion bound to the current session. You cannot disable the password with zero passkeys remaining. Removing a key revokes other sessions. If you enroll passkeys, set `GESSO_ORIGIN` and `GESSO_RP_ID` before the first one; changing them later invalidates those credentials.
 
 **Account → Devices** lists sessions by a separate random identifier. Browser and platform labels come from the user agent at sign-in and can be inaccurate. They are never used for authentication.
 
@@ -73,7 +73,7 @@ Use this before anyone except you can reach the editor.
 
 1. Serve the public site from `gesso publish --out`, not from the editor port. Caddy `file_server` and Nginx `root` examples are on [Deploy](@/deploy.md).
 2. Terminate TLS at Caddy or Nginx. Session cookie is `__Host-gesso_session` (`Secure`, `HttpOnly`, `SameSite=Lax`, no `Domain`).
-3. Keep `--addr` on loopback. Put a reverse proxy you control in front and set `GESSO_TRUSTED_PROXY` to the TCP peer Gesso sees (a single IP, not a CIDR). Typical value: `127.0.0.1`.
+3. Keep `--addr` on loopback. Put a reverse proxy you control in front and set `GESSO_TRUSTED_PROXY` to the TCP peer Gesso sees (comma-separated IPs and CIDR ranges). Typical value: `127.0.0.1`.
 4. Set `GESSO_ORIGIN` to the public `https://` editor hostname. Set `GESSO_RP_ID` if anyone will register a passkey. Changing them later invalidates passkeys.
 5. Leave `--graphql-introspection` off.
 6. Generate a unique `GESSO_SECRET` (≥16 characters) if you store AI keys. Back it up with `/data`; a different secret cannot decrypt stored keys.
@@ -84,10 +84,11 @@ Use this before anyone except you can reach the editor.
 11. Backup `gesso.db` (and WAL) plus `media/` together. Test a restore. See [Operations](@/operations.md).
 12. Store the recovery key offline. Add a passkey under **Account → Security** if you want a second factor. There is no email reset.
 13. Invite teammates only over the production HTTPS origin, never a localhost token.
+14. Keep `GET /metrics` off the public internet, or set `GESSO_METRICS_TOKEN` (16+ characters) and scrape with that bearer token. Direct loopback scrapes (no `X-Forwarded-For`, `Forwarded`, or `X-Real-IP`) and owner sessions also work.
 
 ### Editor and API (in the binary)
 
-**Passwords, optional passkeys, sessions, roles (owner / editor / viewer).** Passwords are Argon2id. Passkeys keep a secret on the device. Sessions are random tokens stored as hashes, with expiry. Viewers cannot mutate.
+**Passwords, optional passkeys, sessions, roles (owner / editor / viewer).** Passwords are Argon2id. Passkeys keep a secret on the device. Sessions are random tokens stored as hashes, with expiry. Viewers cannot mutate. Webhook management and extension install/config are owner-only.
 
 **CSRF tokens on editor mutations.** Cookie sessions plus cross-site POST is the classic browser CSRF path. Mutations under `/api/editor/` need a token the attacker cannot read.
 

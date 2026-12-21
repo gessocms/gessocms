@@ -1,0 +1,44 @@
+# Production-style compose for the Gesso editor process.
+# Run from the repository root:
+#   export GESSO_SECRET="$(openssl rand -base64 24)"
+#   export GESSO_SETUP_TOKEN="$(openssl rand -base64 24)"
+#   export GESSO_METRICS_TOKEN="$(openssl rand -base64 24)"
+#   docker compose -f deploy/docker-compose.yml up --build -d
+#
+# Map the published port to loopback until a proxy you control is in front.
+# Serve the public site from `gesso publish --out`, not from this process.
+
+services:
+  gesso:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: gesso:local
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    user: "65532:65532"
+    ports:
+      - "127.0.0.1:4848:4848"
+    environment:
+      GESSO_ADDR: "0.0.0.0:4848"
+      GESSO_DATA_DIR: /data
+      GESSO_DATABASE_URL: sqlite:///data/gesso.db
+      GESSO_ORIGIN: "https://cms.example.com"
+      GESSO_RP_ID: example.com
+      # Peer addresses allowed to set X-Forwarded-For. IPs and CIDR ranges.
+      GESSO_TRUSTED_PROXY: "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.1"
+      GESSO_SECRET: "${GESSO_SECRET}"
+      GESSO_SETUP_TOKEN: "${GESSO_SETUP_TOKEN}"
+      GESSO_METRICS_TOKEN: "${GESSO_METRICS_TOKEN}"
+    volumes:
+      - gesso-data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "/gesso", "--healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  gesso-data:

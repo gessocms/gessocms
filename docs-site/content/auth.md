@@ -17,15 +17,21 @@ Passwords are stored as salted Argon2id hashes. The process runs at most four ha
 
 The sign-in screen asks for email (or the account name chosen at registration) and password. **Account → Password and recovery** is where you change or disable a password. Save the recovery key Gesso shows once when you set a password.
 
+Changing a password requires either the current password (when no passkey is registered) or a fresh passkey assertion bound to the current session. You cannot disable the password unless at least one passkey remains.
+
 ## Optional passkeys
 
 Passkeys are optional. Add them under **Account → Security** (WebAuthn discoverable credentials: `residentKey` required, `userVerification` required, attestation `none`, ES256). You can register up to ten. Removing a lost key signs out other sessions.
 
-A session cookie alone cannot enroll a passkey. Production `--origin` and `--rp-id` must be set before anyone registers a passkey; changing them later invalidates those credentials.
+A session cookie alone cannot enroll a passkey. The first passkey on a password account requires the current password (or a fresh assertion). Adding another, or removing a key that is not the last, requires a different registered passkey. Removing the last passkey is allowed only when password sign-in is enabled.
+
+Production `--origin` and `--rp-id` must be set before anyone registers a passkey; changing them later invalidates those credentials.
+
+Failed passkey sign-in always returns the same 401. The server never receives a username on passkey login, so credentials cannot be enumerated that way.
 
 ## Single-use recovery keys
 
-A recovery key is 256 random bits. The database stores only its SHA-256 digest. **Use a recovery key** sets a new password, issues a replacement key, and revokes every session in one transaction. Optional passkeys stay registered.
+A recovery key is 256 random bits. The database stores only its SHA-256 digest. Creating an account, enabling a password, or **Use a recovery key** issues a replacement key and, on recovery, revokes every session in one transaction. Optional passkeys stay registered.
 
 Anyone with the recovery key can reset the password. Treat it like a password.
 
@@ -41,11 +47,11 @@ The session cookie is `__Host-gesso_session`: 256-bit token, SHA-256 stored, `Se
 
 | Role | Can |
 | --- | --- |
-| **Owner** | Everything editors can, plus users, invites, renaming the site, reading form submissions, and enabling or disabling traffic measurement. |
-| **Editor** | Edit content and design, publish, schedule, comment, and manage media. Cannot change other users. |
+| **Owner** | Everything editors can, plus users, invites, renaming the site, reading form submissions, enabling or disabling traffic measurement, outbound webhooks, and installing or configuring extensions. |
+| **Editor** | Edit content and design, publish, schedule, comment, and manage media. Cannot change other users, webhooks, or extension install/config. |
 | **Viewer** | Read the editor, comments, media library, and public-looking dashboards. Cannot write. Can mark their own notifications read. |
 
-The role is read from the database on every request, so a demotion takes effect immediately. You cannot demote or remove the last owner.
+The role is read from the database on every request, so a demotion takes effect immediately. You cannot demote or remove the last owner. Webhook management and extension install, enable, disable, and config return **403** for editor and viewer.
 
 ## Team invites
 

@@ -47,7 +47,7 @@ async fn derive(password: String, verify: Option<String>) -> Res<Option<String>>
 }
 
 /// Always verify against Argon2id so unknown usernames take the same work as known ones.
-async fn verify_secret(password: String, stored: Option<String>) -> Res<bool> {
+pub(super) async fn verify_secret(password: String, stored: Option<String>) -> Res<bool> {
     let present = stored.is_some();
     let secret = Zeroizing::new(password);
     let permit = SLOTS.try_acquire().map_err(|_| Reply::Locked(1000))?;
@@ -75,14 +75,37 @@ fn validate_password(password: &str) -> Res<()> {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Credentials {
-    name: String,
+    #[serde(default)]
+    email: Option<String>,
+    #[serde(default)]
+    name: Option<String>,
     password: String,
+}
+
+impl Credentials {
+    fn identifier(&self) -> Res<&str> {
+        let raw = self
+            .email
+            .as_deref()
+            .or(self.name.as_deref())
+            .unwrap_or("")
+            .trim();
+        if raw.is_empty() {
+            return Err(bad_request());
+        }
+        Ok(raw)
+    }
 }
 
 impl WireBody for Credentials {
     const MAX_BYTES: usize = 4096;
     fn validate(&self) -> Res<()> {
-        check_len(&self.name, NAME_FIELD_MAX)?;
+        if let Some(email) = &self.email {
+            check_len(email, EMAIL_FIELD_MAX)?;
+        }
+        if let Some(name) = &self.name {
+            check_len(name, NAME_FIELD_MAX)?;
+        }
         check_len(&self.password, 512)
     }
 }
@@ -94,12 +117,12 @@ pub(super) async fn login(
     Wire(body): Wire<Credentials>,
 ) -> Res<Response> {
     check_ip(&state, ip)?;
-    let name = body.name.trim();
+    let identifier = body.identifier()?;
     // Apply identical throttling and password work even when the name is unknown.
     let bucket = (
         format!(
             "password:{}",
-            b64url(&sha256(name.to_ascii_lowercase().as_bytes()))
+            b64url(&sha256(identifier.to_ascii_lowercase().as_bytes()))
         ),
         ip,
     );
@@ -108,7 +131,7 @@ pub(super) async fn login(
         .account_lock
         .check(&bucket, now_u64())
         .map_err(Reply::Locked)?;
-    let record = passwords::lookup(&state.pool, name).await?;
+    let record = passwords::lookup(&state.pool, identifier).await?;
     let verified =
         verify_secret(body.password, record.as_ref().map(|(_, hash)| hash.clone())).await?;
     let Some((id, hash)) = record.filter(|_| verified) else {
@@ -123,7 +146,7 @@ pub(super) async fn login(
         &id,
         &hash,
         &session::hash_token(&token),
-        &devices::label(&headers),
+        &super::devices::label(&headers),
         t,
         t + session::TTL_MS,
     )
@@ -133,8 +156,11 @@ pub(super) async fn login(
     }
     state.auth.account_lock.record_success(&bucket);
     audit_event(&state, "password_login", Some(&id), ip, None).await;
+    let user = users::get(&state.pool, &id)
+        .await?
+        .ok_or_else(ApiError::unauthorized)?;
     Ok(with_cookie(
-        Json(json!({"ok":true})).into_response(),
+        Json(json!({ "user": user_json(&user) })).into_response(),
         &session::set_cookie(&token),
     ))
 }
@@ -143,14 +169,18 @@ pub(super) async fn status(
     State(state): State<AppState>,
     Extension(AuthUser(user)): Extension<AuthUser>,
 ) -> Res<Json<Value>> {
-    let enabled = passwords::lookup(&state.pool, &user.name).await?.is_some();
-    Ok(Json(json!({"enabled":enabled})))
+    let enabled = passwords::enabled(&state.pool, &user.user_id).await?;
+    let passkeys = gesso_db::account::passkey_count(&state.pool, &user.user_id).await?;
+    Ok(Json(json!({"enabled":enabled,"passkeys":passkeys})))
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Settings {
-    assertion: LoginBody,
+    #[serde(default)]
+    assertion: Option<LoginBody>,
+    #[serde(default, rename = "currentPassword")]
+    current_password: Option<String>,
     password: String,
     disable: bool,
 }
@@ -158,7 +188,12 @@ pub(super) struct Settings {
 impl WireBody for Settings {
     const MAX_BYTES: usize = BODY_LIMIT;
     fn validate(&self) -> Res<()> {
-        self.assertion.validate()?;
+        if let Some(assertion) = &self.assertion {
+            assertion.validate()?;
+        }
+        if let Some(current) = &self.current_password {
+            check_len(current, 512)?;
+        }
         if self.disable && self.password.is_empty() {
             return Ok(());
         }
@@ -197,9 +232,27 @@ pub(super) async fn configure(
     headers: axum::http::HeaderMap,
     Wire(body): Wire<Settings>,
 ) -> Res<Response> {
-    let verified = verify_login(&state, ip, body.assertion, scope(&headers)?).await?;
+    let verified = if let Some(assertion) = body.assertion {
+        verify_login(&state, ip, assertion, scope(&headers)?).await?
+    } else if let Some(current) = body.current_password {
+        let stored = passwords::hash_for(&state.pool, &user.user_id).await?;
+        if !verify_secret(current, stored).await? {
+            return Err(ApiError::unauthorized().into());
+        }
+        users::get(&state.pool, &user.user_id)
+            .await?
+            .ok_or_else(ApiError::unauthorized)?
+    } else {
+        return Err(ApiError::unauthorized().into());
+    };
     if verified.id != user.user_id {
         return Err(ApiError::unauthorized().into());
+    }
+    if body.disable {
+        let keys = gesso_db::account::passkey_count(&state.pool, &verified.id).await?;
+        if keys == 0 {
+            return Err(ApiError::unprocessable("passkey required to disable password").into());
+        }
     }
     let current = session::token_from_headers(&headers).ok_or_else(ApiError::unauthorized)?;
     let key = session::new_token().map_err(internal)?;
@@ -284,4 +337,163 @@ pub(super) async fn recover(
     state.auth.account_lock.record_success(&bucket);
     audit_event(&state, "password_recovered", Some(&id), ip, None).await;
     Ok(secret_response(Some(key)))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct PasswordSetup {
+    name: String,
+    email: String,
+    password: String,
+    #[serde(default)]
+    setup_token: Option<String>,
+}
+
+impl WireBody for PasswordSetup {
+    const MAX_BYTES: usize = 4096;
+    fn validate(&self) -> Res<()> {
+        check_len(&self.name, NAME_FIELD_MAX)?;
+        check_len(&self.email, EMAIL_FIELD_MAX)?;
+        if let Some(token) = &self.setup_token {
+            check_len(token, SETUP_TOKEN_FIELD_MAX)?;
+        }
+        validate_password(&self.password)
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct InviteAccept {
+    token: String,
+    name: String,
+    email: String,
+    password: String,
+}
+
+impl WireBody for InviteAccept {
+    const MAX_BYTES: usize = 4096;
+    fn validate(&self) -> Res<()> {
+        check_b64(&self.token, TOKEN_FIELD_MAX)?;
+        check_len(&self.name, NAME_FIELD_MAX)?;
+        check_len(&self.email, EMAIL_FIELD_MAX)?;
+        validate_password(&self.password)
+    }
+}
+
+async fn password_cookie(
+    state: &AppState,
+    user_id: &str,
+    hash: &str,
+    headers: &axum::http::HeaderMap,
+) -> Res<String> {
+    let token = session::new_token().map_err(internal)?;
+    let t = now();
+    sessions::purge_expired(&state.pool, t).await?;
+    if !passwords::issue(
+        &state.pool,
+        user_id,
+        hash,
+        &session::hash_token(&token),
+        &super::devices::label(headers),
+        t,
+        t + session::TTL_MS,
+    )
+    .await?
+    {
+        return Err(ApiError::unauthorized().into());
+    }
+    Ok(session::set_cookie(&token))
+}
+
+fn created_account(user: Value, recovery: String, cookie: String) -> Response {
+    with_cookie(
+        (
+            [(header::CACHE_CONTROL, "no-store")],
+            Json(json!({ "user": user, "recoveryKey": recovery })),
+        )
+            .into_response(),
+        &cookie,
+    )
+}
+
+pub(super) async fn setup(
+    State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
+    headers: axum::http::HeaderMap,
+    Wire(body): Wire<PasswordSetup>,
+) -> Res<Response> {
+    check_ip(&state, ip)?;
+    require_setup_token(
+        &state,
+        ip,
+        presented_setup_token(&headers, body.setup_token.as_deref()),
+    )
+    .await?;
+    let name = valid_name(&body.name)?;
+    let email = valid_email(&body.email)?;
+    if users::count(&state.pool).await? > 0 {
+        return Err(ApiError::conflict("already set up").into());
+    }
+    let password_hash = derive(body.password, None)
+        .await?
+        .ok_or_else(ApiError::internal)?;
+    let recovery = session::new_token().map_err(internal)?;
+    let user_id = gesso_core::content::new_id();
+    let ip_s = ip.to_string();
+    users::create_password_owner_if_empty(
+        &state.pool,
+        &NewPasswordAccount {
+            id: &user_id,
+            name: &name,
+            email: &email,
+            role: Role::Owner,
+            password_hash: &password_hash,
+            recovery_hash: &session::hash_token(&recovery),
+            now: now(),
+        },
+        Some(&ip_s),
+    )
+    .await?;
+    let cookie = password_cookie(&state, &user_id, &password_hash, &headers).await?;
+    let user = json!({ "id": user_id, "name": name, "role": Role::Owner });
+    Ok(created_account(user, recovery, cookie))
+}
+
+pub(super) async fn invite_accept(
+    State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
+    headers: axum::http::HeaderMap,
+    Wire(body): Wire<InviteAccept>,
+) -> Res<Response> {
+    check_ip(&state, ip)?;
+    let name = valid_name(&body.name)?;
+    let email = valid_email(&body.email)?;
+    let hash = session::hash_token(&body.token);
+    if !users::invite_is_valid(&state.pool, &hash, now()).await? {
+        state.auth.ip_lock.record_failure(&ip, now_u64());
+        return Err(ApiError::not_found().into());
+    }
+    let password_hash = derive(body.password, None)
+        .await?
+        .ok_or_else(ApiError::internal)?;
+    let recovery = session::new_token().map_err(internal)?;
+    let user_id = gesso_core::content::new_id();
+    let ip_s = ip.to_string();
+    let user = users::create_from_invite_with_password(
+        &state.pool,
+        &hash,
+        NewPasswordAccount {
+            id: &user_id,
+            name: &name,
+            email: &email,
+            role: Role::Viewer,
+            password_hash: &password_hash,
+            recovery_hash: &session::hash_token(&recovery),
+            now: now(),
+        },
+        Some(&ip_s),
+    )
+    .await?;
+    let cookie = password_cookie(&state, &user.id, &password_hash, &headers).await?;
+    Ok(created_account(user_json(&user), recovery, cookie))
 }

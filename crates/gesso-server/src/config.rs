@@ -2,8 +2,9 @@
 
 use clap::Parser;
 use std::fmt;
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::path::{Path, PathBuf};
+use std::str::FromStr;
 
 /// Server secret used to encrypt stored AI API keys. `Debug` never prints it.
 #[derive(Clone, Default)]
@@ -70,10 +71,19 @@ pub struct Config {
     )]
     pub rate_limit_refill_per_sec: u32,
 
-    /// Peer address allowed to set `X-Forwarded-For`. IPv6 clients are keyed by
-    /// /64. Leave unset unless gesso sits behind a reverse proxy you control.
+    /// Peer addresses allowed to set `X-Forwarded-For`. Comma-separated IPs
+    /// and CIDR ranges (for example `10.0.0.0/8,172.16.0.0/12,192.0.2.1`).
+    /// IPv6 clients are keyed by /64. Leave unset unless gesso sits behind a
+    /// reverse proxy you control.
     #[arg(long, env = "GESSO_TRUSTED_PROXY")]
-    pub trusted_proxy: Option<IpAddr>,
+    pub trusted_proxy: Option<TrustedProxies>,
+
+    /// Shared secret for `GET /metrics`. When set, a matching bearer token
+    /// grants access. Direct loopback scrapes (no `X-Forwarded-For`,
+    /// `Forwarded`, or `X-Real-IP`) and owner sessions also work. At least
+    /// 16 characters when set. Never logged.
+    #[arg(long, env = "GESSO_METRICS_TOKEN")]
+    pub metrics_token: Option<Secret>,
 
     /// WebAuthn relying-party ID: the site's registrable domain, no port.
     /// Passkeys are bound to it. Never taken from request headers.
@@ -156,6 +166,93 @@ pub enum Command {
     Restore(crate::backup::RestoreArgs),
 }
 
+/// One IP or CIDR that may set `X-Forwarded-For`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IpNet {
+    V4 { addr: Ipv4Addr, prefix: u8 },
+    V6 { addr: Ipv6Addr, prefix: u8 },
+}
+
+impl IpNet {
+    pub fn contains(self, ip: IpAddr) -> bool {
+        match (self, ip.to_canonical()) {
+            (Self::V4 { addr, prefix }, IpAddr::V4(ip)) => {
+                let mask = if prefix == 0 {
+                    0
+                } else {
+                    u32::MAX << (32 - prefix)
+                };
+                (u32::from(addr) & mask) == (u32::from(ip) & mask)
+            }
+            (Self::V6 { addr, prefix }, IpAddr::V6(ip)) => {
+                let mask = if prefix == 0 {
+                    0
+                } else {
+                    u128::MAX << (128 - prefix)
+                };
+                (u128::from(addr) & mask) == (u128::from(ip) & mask)
+            }
+            _ => false,
+        }
+    }
+}
+
+impl FromStr for IpNet {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let s = s.trim();
+        if s.is_empty() {
+            return Err("empty trusted-proxy entry".into());
+        }
+        if let Some((addr, prefix)) = s.split_once('/') {
+            let prefix: u8 = prefix
+                .parse()
+                .map_err(|_| format!("invalid prefix in {s}"))?;
+            match addr
+                .parse::<IpAddr>()
+                .map_err(|_| format!("invalid IP in {s}"))?
+            {
+                IpAddr::V4(addr) if prefix <= 32 => Ok(Self::V4 { addr, prefix }),
+                IpAddr::V6(addr) if prefix <= 128 => Ok(Self::V6 { addr, prefix }),
+                _ => Err(format!("prefix out of range in {s}")),
+            }
+        } else {
+            match s.parse::<IpAddr>().map_err(|_| format!("invalid IP {s}"))? {
+                IpAddr::V4(addr) => Ok(Self::V4 { addr, prefix: 32 }),
+                IpAddr::V6(addr) => Ok(Self::V6 { addr, prefix: 128 }),
+            }
+        }
+    }
+}
+
+/// Parsed `GESSO_TRUSTED_PROXY` list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrustedProxies(pub Vec<IpNet>);
+
+impl TrustedProxies {
+    pub fn contains(&self, ip: IpAddr) -> bool {
+        self.0.iter().any(|net| net.contains(ip))
+    }
+}
+
+impl FromStr for TrustedProxies {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let nets = s
+            .split(',')
+            .map(str::trim)
+            .filter(|p| !p.is_empty())
+            .map(IpNet::from_str)
+            .collect::<Result<Vec<_>, _>>()?;
+        if nets.is_empty() {
+            return Err("GESSO_TRUSTED_PROXY must list at least one IP or CIDR".into());
+        }
+        Ok(Self(nets))
+    }
+}
+
 impl Config {
     /// Media files (originals and variants) live under the data directory.
     pub fn media_dir(&self) -> PathBuf {
@@ -196,6 +293,16 @@ impl Config {
             if token.chars().any(|c| c.is_whitespace() || c.is_control()) {
                 return Some(
                     "GESSO_SETUP_TOKEN must not contain whitespace or control characters".into(),
+                );
+            }
+        }
+        if let Some(token) = self.metrics_token.as_ref().and_then(Secret::expose) {
+            if token.len() < 16 {
+                return Some("GESSO_METRICS_TOKEN must be at least 16 characters".into());
+            }
+            if token.chars().any(|c| c.is_whitespace() || c.is_control()) {
+                return Some(
+                    "GESSO_METRICS_TOKEN must not contain whitespace or control characters".into(),
                 );
             }
         }
@@ -250,6 +357,7 @@ pub(crate) fn test_config() -> Config {
         rate_limit_burst: 120,
         rate_limit_refill_per_sec: 30,
         trusted_proxy: None,
+        metrics_token: None,
         rp_id: "localhost".into(),
         origin: "http://localhost:4848".into(),
         media_max_bytes: 10 * 1024 * 1024,
@@ -396,7 +504,29 @@ mod tests {
     #[test]
     fn trusted_proxy_flag() {
         let cfg = Config::try_parse_from(["gesso", "--trusted-proxy", "192.0.2.1"]).unwrap();
-        assert_eq!(cfg.trusted_proxy, Some("192.0.2.1".parse().unwrap()));
+        assert_eq!(
+            cfg.trusted_proxy,
+            Some("192.0.2.1".parse::<TrustedProxies>().unwrap())
+        );
+    }
+
+    #[test]
+    fn trusted_proxy_accepts_cidr_lists() {
+        let cfg = Config::try_parse_from([
+            "gesso",
+            "--trusted-proxy",
+            "10.0.0.0/8, 172.16.0.0/12,192.0.2.1",
+        ])
+        .unwrap();
+        let nets = cfg.trusted_proxy.as_ref().unwrap();
+        assert!(nets.contains("10.9.8.7".parse().unwrap()));
+        assert!(nets.contains("172.20.0.1".parse().unwrap()));
+        assert!(nets.contains("192.0.2.1".parse().unwrap()));
+        assert!(!nets.contains("11.0.0.1".parse().unwrap()));
+        assert!(!nets.contains("192.0.2.2".parse().unwrap()));
+        let v6: TrustedProxies = "2001:db8::/32".parse().unwrap();
+        assert!(v6.contains("2001:db8::1".parse().unwrap()));
+        assert!(!v6.contains("2001:db9::1".parse().unwrap()));
     }
 
     #[test]
