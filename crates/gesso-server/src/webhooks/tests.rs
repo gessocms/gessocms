@@ -346,6 +346,41 @@ async fn hmac_signing_and_delivery_log() {
 }
 
 #[tokio::test]
+async fn test_delivery_records_a_ping() {
+    let (port, rec) = spawn_receiver().await;
+    let env = env(true).await;
+    let ed = env.authed(Role::Owner).await;
+    let created = ed
+        .post(
+            "/api/editor/webhooks",
+            json!({
+                "url": format!("http://127.0.0.1:{port}/test"),
+                "events": ["page.published"],
+            }),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{:?}", created.body);
+    let hook_id = created.body["id"].as_str().unwrap().to_owned();
+    let paused = ed
+        .call(
+            Method::PATCH,
+            &format!("/api/editor/webhooks/{hook_id}"),
+            Some(json!({"enabled": false})),
+        )
+        .await;
+    assert_eq!(paused.status, StatusCode::OK, "{:?}", paused.body);
+    let ping = ed
+        .post(&format!("/api/editor/webhooks/{hook_id}/test"), json!({}))
+        .await;
+    assert_eq!(ping.status, StatusCode::OK, "{:?}", ping.body);
+    assert_eq!(ping.body["event"], "webhook.test");
+    assert_eq!(ping.body["status"], "success");
+    let captured = rec.lock().unwrap();
+    assert!(!captured.is_empty());
+    assert_eq!(header(&captured[0], "X-Gesso-Event"), Some("webhook.test"));
+}
+
+#[tokio::test]
 async fn csrf_is_required_to_create() {
     let env = env(false).await;
     let user = insert_user(&env.pool, Role::Owner).await;

@@ -16,3 +16,6 @@
 .site-forms-panel .site-forms-checkbox { display: flex; align-items: center; padding-block: var(--space-2); }
 .site-forms td { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 8rem; }
 .site-forms-panel > .g-button { justify-self: start; }
+.site-forms-options { flex: 1 1 100%; }
+.site-forms-options textarea, .site-forms-panel textarea { font: inherit; width: 100%; box-sizing: border-box; padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-control); }
+.site-forms-actions a.g-button { text-decoration: none; }

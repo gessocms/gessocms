@@ -52,7 +52,7 @@ Choose **Save changes** before leaving each screen. Global components, navigatio
 
 ## Collect responses
 
-Open **Forms → New form** and add up to 12 fields. Share the public link from your running Gesso server. Anyone with the link can submit while the form is open. Only the owner can read individual responses. Closing a form stops submissions and preserves existing responses in the database. Each form stores at most 10,000 responses; further submissions replace the oldest. A static export alone cannot receive responses.
+Open **Forms → New form** and add up to 30 fields. Share the public link from your running Gesso server. Anyone with the link can submit while the form is open. Only the owner can read individual responses or export CSV. Closing a form stops submissions and preserves existing responses in the database. A form stops accepting responses at its cap instead of deleting older leads. A static export alone cannot receive responses.
 
 ## Check activity and connect apps
 

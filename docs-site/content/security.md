@@ -79,7 +79,7 @@ Use this before anyone except you can reach the editor.
 6. Generate a unique `GESSO_SECRET` (≥16 characters) if you store AI keys. Back it up with `/data`; a different secret cannot decrypt stored keys.
 7. Run the image read-only, `--cap-drop ALL`, `no-new-privileges`, uid 65532, `/data` on a volume. Map the host port to `127.0.0.1` until the proxy is in place.
 8. Rate-limit `POST /forms/{id}` and `POST /metrics/{site}` at the proxy. They are public.
-9. For hosted forms, add bot controls on the proxy: Cloudflare Turnstile, a CAPTCHA, or a honeypot field the form does not use. Gesso checks `Origin` and size; it does not embed Turnstile.
+9. For hosted forms, enable the built-in honeypot and optional Turnstile in form settings. Extra bot controls on the proxy still help.
 10. Do not load the analytics tag in the editor. Honor consent before loading it on public pages.
 11. Backup `gesso.db` (and WAL) plus `media/` together. Test a restore. See [Operations](@/operations.md).
 12. Store the recovery key offline. Add a passkey under **Account → Security** if you want a second factor. There is no email reset.
@@ -94,7 +94,7 @@ Use this before anyone except you can reach the editor.
 
 **Content-Security-Policy with no inline scripts.** The editor is a static bundle. `unsafe-inline` is not used. The canvas frame's one style and one script are allowed by hashes written when the editor is built, so a new inline script still does not run.
 
-**Rate limits per IP and per account, login lockout.** Lockout is for repeated failures on one account, not a global ban on an office NAT without care. Anonymous form posts and Web Vitals ingest use a tighter dedicated bucket. Hosted forms keep at most 10,000 submissions each; a new response drops the oldest.
+**Rate limits per IP and per account, login lockout.** Lockout is for repeated failures on one account, not a global ban on an office NAT without care. Anonymous form posts and Web Vitals ingest use a tighter dedicated bucket, plus a per-IP per-form bucket. Hosted forms keep existing leads: a new response is refused with 507 when the form hits its cap (default 100,000, configurable). A hidden honeypot drops bot posts without storing them. Optional Cloudflare Turnstile is verified server-side when configured.
 
 **Audit log.** Who published, who changed a role, who kept an AI proposal. Useful after an incident; not a preventative control.
 

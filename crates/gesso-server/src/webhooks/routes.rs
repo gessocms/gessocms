@@ -24,6 +24,7 @@ pub fn router() -> Router<AppState> {
         .route("/webhooks", get(list).post(create))
         .route("/webhooks/{id}", get(get_one).patch(patch).delete(delete))
         .route("/webhooks/{id}/deliveries", get(deliveries))
+        .route("/webhooks/{id}/test", axum::routing::post(test_delivery))
 }
 
 fn require_owner(user: &AuthUser) -> Res<()> {
@@ -302,18 +303,57 @@ async fn deliveries(
         .ok_or_else(ApiError::not_found)?;
     let rows = webhooks::list_deliveries(&state.pool, &id).await?;
     Ok(Json(DeliveriesBody {
-        deliveries: rows
-            .into_iter()
-            .map(|d| DeliveryOut {
-                id: d.id,
-                event: d.event,
-                status: d.status,
-                response_code: d.response_code,
-                error: d.error,
-                attempts: d.attempts,
-                created_at: d.created_at,
-                completed_at: d.completed_at,
-            })
-            .collect(),
+        deliveries: rows.into_iter().map(to_delivery).collect(),
     }))
+}
+
+fn to_delivery(d: gesso_db::webhooks::Delivery) -> DeliveryOut {
+    DeliveryOut {
+        id: d.id,
+        event: d.event,
+        status: d.status,
+        response_code: d.response_code,
+        error: d.error,
+        attempts: d.attempts,
+        created_at: d.created_at,
+        completed_at: d.completed_at,
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TestBody {}
+
+impl WireBody for TestBody {
+    const MAX_BYTES: usize = 256;
+    fn validate(&self) -> Res<()> {
+        Ok(())
+    }
+}
+
+async fn test_delivery(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    Path(id): Path<String>,
+    Wire(_body): Wire<TestBody>,
+) -> Res<Json<DeliveryOut>> {
+    require_editor(&user)?;
+    check_id(&id)?;
+    secret_of(&state)?;
+    let hook = webhooks::get(&state.pool, &id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    let row = super::deliver::deliver_test(&state, &hook)
+        .await
+        .map_err(|err| {
+            tracing::warn!(error = %err, webhook_id = %id, "webhook test delivery failed");
+            match err {
+                super::deliver::DeliverError::Ssrf(_) => Fail::field("url", "url is not allowed"),
+                super::deliver::DeliverError::Crypto => {
+                    ApiError::unavailable("server secret is not configured").into()
+                }
+                _ => ApiError::bad_gateway().into(),
+            }
+        })?;
+    Ok(Json(to_delivery(row)))
 }

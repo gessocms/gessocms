@@ -82,6 +82,8 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `versions`: change log and named versions (including GET preview).
 - `import`: zip of HTML and CSS. No remote fetches. Also hosts `GET`/`POST /api/editor/pages`.
 - `editor_assets`: `/editor`.
+- `webhooks`: outbound HMAC-signed deliveries and `/api/editor/webhooks`.
+- `backup`: `gesso backup` / `gesso restore`, plus Owner-only `/api/editor/backups`.
 - Later: `plugins` (wasmtime).
 
 `/` redirects to `/editor/`. `/healthz` returns `ok`. A schedule worker runs beside the HTTP server and publishes due pages.
@@ -89,7 +91,7 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 ### `editor/`
 
 - `src/shell`, `src/canvas`, `src/layers`, `src/panels/{design,content,ai}`.
-- `src/pages`: dashboard, calendar, comments, inbox, forms, analytics, SEO, team, extensions, review.
+- `src/pages`: dashboard, calendar, comments, inbox, forms, analytics, SEO, team, extensions, review, settings (webhooks, backups).
 - `src/state`: document store and undo log.
 - `src/auth`: sign-in gate, account, password, optional passkeys.
 
