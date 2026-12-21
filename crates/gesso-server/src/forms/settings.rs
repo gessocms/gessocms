@@ -108,12 +108,13 @@ impl Settings {
             }
             next.notify_from = from;
         }
-        if let Some(key) = patch.resend_api_key {
-            if key.chars().count() > 256 {
-                return Err("Resend API key is too long.");
-            }
-            next.resend_api_key = key;
-        }
+        apply_secret(
+            &mut next.resend_api_key,
+            patch.resend_api_key,
+            patch.clear_resend_api_key,
+            256,
+            "Resend API key is too long.",
+        )?;
         if let Some(host) = patch.smtp_host {
             let host = host.trim().to_owned();
             if host.chars().count() > 253 || host.contains(['/', ' ', '?', '#']) {
@@ -133,12 +134,13 @@ impl Settings {
             }
             next.smtp_username = user;
         }
-        if let Some(password) = patch.smtp_password {
-            if password.chars().count() > 256 {
-                return Err("SMTP password is too long.");
-            }
-            next.smtp_password = password;
-        }
+        apply_secret(
+            &mut next.smtp_password,
+            patch.smtp_password,
+            patch.clear_smtp_password,
+            256,
+            "SMTP password is too long.",
+        )?;
         if !next.turnstile_site_key.is_empty() && next.turnstile_secret.is_empty() {
             return Err("Turnstile needs both a site key and a secret key.");
         }
@@ -174,4 +176,58 @@ pub struct SettingsPatch {
     pub smtp_username: Option<String>,
     #[serde(default)]
     pub smtp_password: Option<String>,
+    #[serde(default)]
+    pub clear_resend_api_key: bool,
+    #[serde(default)]
+    pub clear_smtp_password: bool,
+}
+
+fn apply_secret(
+    current: &mut String,
+    incoming: Option<String>,
+    clear: bool,
+    max_chars: usize,
+    too_long: &'static str,
+) -> Result<(), &'static str> {
+    if let Some(value) = incoming {
+        if value.chars().count() > max_chars {
+            return Err(too_long);
+        }
+        if !value.trim().is_empty() {
+            *current = value;
+            return Ok(());
+        }
+    }
+    if clear {
+        current.clear();
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn blank_resend_and_smtp_secrets_keep_stored_values() {
+        let stored = Settings {
+            resend_api_key: "re_live".into(),
+            smtp_password: "smtp-secret".into(),
+            ..Settings::default()
+        };
+        let blank: SettingsPatch =
+            serde_json::from_str(r#"{"resendApiKey":"","smtpPassword":""}"#).unwrap();
+        let kept = stored.merge(blank).unwrap();
+        assert_eq!(kept.resend_api_key, "re_live");
+        assert_eq!(kept.smtp_password, "smtp-secret");
+
+        let spaces: SettingsPatch = serde_json::from_str(r#"{"resendApiKey":"   "}"#).unwrap();
+        assert_eq!(stored.merge(spaces).unwrap().resend_api_key, "re_live");
+
+        let clear: SettingsPatch =
+            serde_json::from_str(r#"{"clearResendApiKey":true,"clearSmtpPassword":true}"#).unwrap();
+        let cleared = stored.merge(clear).unwrap();
+        assert!(cleared.resend_api_key.is_empty());
+        assert!(cleared.smtp_password.is_empty());
+    }
 }

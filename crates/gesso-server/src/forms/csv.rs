@@ -2,9 +2,24 @@
 
 use super::fields::Field;
 
+fn formula_trigger(c: char) -> bool {
+    matches!(c, '=' | '+' | '-' | '@')
+}
+
+fn disguise(c: char) -> bool {
+    c.is_whitespace() || c.is_control() || c == '"' || c == '\''
+}
+
+fn needs_formula_prefix(value: &str) -> bool {
+    value.starts_with(['\t', '\r', '\n'])
+        || value
+            .chars()
+            .find(|c| !disguise(*c))
+            .is_some_and(formula_trigger)
+}
+
 pub fn escape_cell(value: &str) -> String {
-    let dangerous = value.starts_with(['=', '+', '-', '@', '\t', '\r', '\n']);
-    let escaped = if dangerous {
+    let escaped = if needs_formula_prefix(value) {
         format!("'{value}")
     } else {
         value.to_owned()
@@ -50,5 +65,9 @@ mod tests {
         assert_eq!(escape_cell("a,b"), "\"a,b\"");
         assert_eq!(escape_cell("say \"hi\""), "\"say \"\"hi\"\"\"");
         assert_eq!(escape_cell("=1,2"), "\"'=1,2\"");
+        assert_eq!(escape_cell(" =CMD(...)"), "' =CMD(...)");
+        assert_eq!(escape_cell("\u{00A0}=CMD(...)"), "'\u{00A0}=CMD(...)");
+        assert_eq!(escape_cell("\"=CMD(...)"), "\"'\"\"=CMD(...)\"");
+        assert_eq!(escape_cell("\t=CMD(...)"), "'\t=CMD(...)");
     }
 }

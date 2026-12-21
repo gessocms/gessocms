@@ -642,8 +642,11 @@ async fn submit(
         .map_err(gesso_db::DbError::from)?;
     let cap = form.settings.cap();
     if count >= cap {
-        drop(tx);
-        alert_cap(&state, &id, &form, ip).await;
+        let first = mark_cap_alert(&mut tx, &id, &form.site_id, ip).await?;
+        tx.commit().await.map_err(gesso_db::DbError::from)?;
+        if first {
+            notify_cap(&form);
+        }
         return Ok(public_page(
             StatusCode::INSUFFICIENT_STORAGE,
             &form.title,
@@ -685,41 +688,66 @@ async fn submit(
     Ok(thanks())
 }
 
-async fn alert_cap(state: &AppState, form_id: &str, form: &ActiveForm, ip: IpAddr) {
+async fn mark_cap_alert(
+    tx: &mut sqlx::Transaction<'static, sqlx::Sqlite>,
+    form_id: &str,
+    site_id: &str,
+    ip: IpAddr,
+) -> Res<bool> {
+    let already: bool = sqlx::query_scalar(
+        "SELECT EXISTS (
+            SELECT 1 FROM audit_log
+            WHERE event = 'form_cap_reached' AND subject = ?
+              AND at >= COALESCE(
+                  (SELECT MAX(created_at) FROM form_submissions WHERE form_id = ?),
+                  0
+              )
+         )",
+    )
+    .bind(form_id)
+    .bind(form_id)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(gesso_db::DbError::from)?;
+    if already {
+        return Ok(false);
+    }
     let ip = ip.to_string();
-    if let Err(err) = audit::record(
-        &state.pool,
+    audit::record(
+        &mut **tx,
         "form_cap_reached",
         None,
         Some(form_id),
         Some(&ip),
-        Some(&form.site_id),
+        Some(site_id),
     )
-    .await
-    {
-        tracing::error!(error = %err, "form cap audit failed");
+    .await?;
+    Ok(true)
+}
+
+fn notify_cap(form: &ActiveForm) {
+    tracing::warn!(site_id = %form.site_id, "form submission cap reached");
+    if !mail::enabled(&form.settings) {
+        return;
     }
-    tracing::warn!(form_id, site_id = %form.site_id, "form submission cap reached");
-    if mail::enabled(&form.settings) {
-        let settings = form.settings.clone();
-        let title = form.title.clone();
-        tokio::spawn(async move {
-            let fields = [Field {
-                label: "Notice".into(),
-                kind: Kind::Text,
-                required: false,
-                options: vec![],
-            }];
-            let answers = [format!(
-                "The form \"{title}\" is full and is not accepting new responses."
-            )];
-            if let Err(err) =
-                mail::send(&settings, &format!("{title} is full"), &fields, &answers).await
-            {
-                tracing::warn!(error = %err, "form cap notification failed");
-            }
-        });
-    }
+    let settings = form.settings.clone();
+    let title = form.title.clone();
+    tokio::spawn(async move {
+        let fields = [Field {
+            label: "Notice".into(),
+            kind: Kind::Text,
+            required: false,
+            options: vec![],
+        }];
+        let answers = [format!(
+            "The form \"{title}\" is full and is not accepting new responses."
+        )];
+        if let Err(err) =
+            mail::send(&settings, &format!("{title} is full"), &fields, &answers).await
+        {
+            tracing::warn!(error = %err, "form cap notification failed");
+        }
+    });
 }
 
 #[cfg(test)]
@@ -961,6 +989,51 @@ mod tests {
                 .await
                 .unwrap();
         assert_eq!(stored, [r#"["1"]"#, r#"["2"]"#]);
+    }
+
+    #[tokio::test]
+    async fn submission_cap_alerts_once_for_repeated_rejections() {
+        use axum::{body::Body, http::Request};
+        use tower::ServiceExt;
+
+        let pool = crate::http::test_pool().await;
+        sqlx::query("INSERT INTO sites (id, name, domain, created_at) VALUES ('s', 'Site', '', 0)")
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO forms (id, site_id, title, fields, settings, created_at)
+             VALUES ('f', 's', 'T', ?, ?, 0)",
+        )
+        .bind(r#"[{"label":"Name","kind":"text","required":false}]"#)
+        .bind(r#"{"maxSubmissions":1}"#)
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query("INSERT INTO form_submissions (form_id, answers, created_at) VALUES ('f', '[\"a\"]', 1)")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let app = crate::http::app(&crate::config::test_config(), pool.clone());
+        let post = || {
+            Request::post("/forms/f")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .header(header::ORIGIN, "http://localhost:4848")
+                .header(header::HOST, "localhost:4848")
+                .body(Body::from("field0=new"))
+                .unwrap()
+        };
+        for _ in 0..2 {
+            let res = app.clone().oneshot(post()).await.unwrap();
+            assert_eq!(res.status(), StatusCode::INSUFFICIENT_STORAGE);
+        }
+        let alerts: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM audit_log WHERE event = 'form_cap_reached' AND subject = 'f'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(alerts, 1);
     }
 
     #[test]

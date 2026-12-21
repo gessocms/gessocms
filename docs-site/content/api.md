@@ -249,7 +249,7 @@ Keep or undo via the change-log routes above.
 | Method | Path | Who | Notes |
 | --- | --- | --- | --- |
 | `GET`/`POST` | `/api/editor/sites/{site}/forms` | session; POST editor | POST `{ "title", "fields": [{ "label", "kind": "text"\|"email"\|"textarea"\|"select"\|"checkbox"\|"tel"\|"url"\|"number", "required", "options"? }], "settings"? }` → **201**. Max 30 fields, 100 forms. |
-| `PATCH` | `/api/editor/sites/{site}/forms/{id}` | editor | `{ "active"?: bool, "settings"? }` → **204**. Secrets are write-only. |
+| `PATCH` | `/api/editor/sites/{site}/forms/{id}` | editor | `{ "active"?: bool, "settings"? }` → **204**. Secrets are write-only. Blank `resendApiKey`/`smtpPassword` keep the stored value; `clearResendApiKey`/`clearSmtpPassword` clear them. |
 | `GET` | `/api/editor/sites/{site}/forms/{id}/submissions` | **owner** | `{ "submissions": [{ "id", "createdAt", "answers" }], "nextBefore" }` query `before`, batch 25 |
 | `GET` | `/api/editor/forms/{id}/submissions.csv` | **owner** | CSV. Formula-injection escaped. Also at `/api/editor/sites/{site}/forms/{id}/submissions.csv`. |
 | `GET` | `/forms/{id}` | public | HTML. 404 if inactive. Hidden honeypot; Turnstile widget when configured. |
