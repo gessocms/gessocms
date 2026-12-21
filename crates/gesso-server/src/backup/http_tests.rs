@@ -207,7 +207,7 @@ fn write_media(data: &Path) {
     fs::write(dir.join("original.bin"), b"media-bytes").unwrap();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn editor_cannot_manage_backups() {
     let env = env().await;
     write_media(&env.data);
@@ -218,7 +218,7 @@ async fn editor_cannot_manage_backups() {
     assert_eq!(created.status, StatusCode::FORBIDDEN);
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn owner_creates_lists_and_downloads_backup() {
     let env = env().await;
     write_media(&env.data);
@@ -257,7 +257,7 @@ async fn owner_creates_lists_and_downloads_backup() {
     assert!(verified.body["files"].as_u64().unwrap() >= 1);
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn verify_rejects_a_corrupt_archive() {
     let env = env().await;
     let owner = env.authed(Role::Owner).await;
@@ -276,7 +276,7 @@ async fn verify_rejects_a_corrupt_archive() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn memory_sqlite_cannot_backup_over_http() {
     let pool = crate::http::test_pool().await;
     let app = app_for_test(AppState::new(&test_config(), pool.clone()));
@@ -297,7 +297,7 @@ async fn memory_sqlite_cannot_backup_over_http() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn download_unknown_id_is_404() {
     let env = env().await;
     let owner = env.authed(Role::Owner).await;

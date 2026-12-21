@@ -30,6 +30,7 @@
 }
 .settings-card code { font-family: var(--mono); font-size: var(--text-caption); }
 .settings-deliveries { display: grid; gap: var(--space-3); }
+.settings-card a.g-button { text-decoration: none; color: inherit; }
 @media (max-width: 700px) {
   .settings-toolbar, .settings-row { flex-direction: column; align-items: stretch; }
   .settings-tabs { gap: var(--space-4); }

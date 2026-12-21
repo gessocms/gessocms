@@ -81,6 +81,18 @@ async fn verify_archive_accepts_a_fresh_backup() {
 }
 
 #[test]
+fn remove_on_drop_unlinks_staging_files() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("staging.db");
+    fs::write(&path, b"vac").unwrap();
+    {
+        let _guard = RemoveOnDrop(path.clone());
+        assert!(path.exists());
+    }
+    assert!(!path.exists());
+}
+
+#[test]
 fn list_stored_skips_foreign_names_and_sorts_newest_first() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();

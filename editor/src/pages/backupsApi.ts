@@ -96,18 +96,31 @@ export async function createBackup(cookie = document.cookie, post: typeof fetch 
   return data;
 }
 
-export async function downloadBackup(
-  id: string,
-  cookie = document.cookie,
-  get: typeof fetch = fetch,
-  save: (blob: Blob, filename: string) => void = saveBlob,
-): Promise<void> {
+export const MAX_STORED_BACKUPS = 20;
+
+export function backupDownloadHref(id: string): string {
   if (!/^gesso-\d+$/.test(id)) throw new Error('Unexpected response from the server.');
-  const res = await get('/api/editor/backups/' + encodeURIComponent(id), {
-    headers: { 'x-csrf-token': csrfFromCookie(cookie) },
-  });
-  if (!res.ok) throw await failure(res);
-  save(await res.blob(), id + '.tar.gz');
+  return '/api/editor/backups/' + encodeURIComponent(id);
+}
+
+export function keepRecent(rows: Backup[] | undefined, created: Backup, cap = MAX_STORED_BACKUPS): Backup[] {
+  return [created, ...(rows ?? []).filter((row) => row.id !== created.id)].slice(0, cap);
+}
+
+export function downloadBackup(
+  id: string,
+  filename = id + '.tar.gz',
+  click: (href: string, name: string) => void = clickDownload,
+): void {
+  click(backupDownloadHref(id), filename);
+}
+
+function clickDownload(href: string, filename: string): void {
+  const link = document.createElement('a');
+  link.href = href;
+  link.download = filename;
+  link.rel = 'noopener';
+  link.click();
 }
 
 export async function verifyBackup(
@@ -128,11 +141,3 @@ export async function verifyBackup(
   return data;
 }
 
-export function saveBlob(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
-}

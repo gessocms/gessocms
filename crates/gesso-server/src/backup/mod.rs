@@ -133,12 +133,10 @@ pub async fn backup(config: &Config, out: &Path) -> Result<(), BackupError> {
     }
     let staging_db = sibling_temp(&db_file, "vac")?;
     let archive_tmp = sibling_temp(out, "tar")?;
-    let result = backup_into(config, &db_file, &staging_db, &archive_tmp, out).await;
-    let _ = fs::remove_file(&staging_db);
-    if result.is_err() {
-        let _ = fs::remove_file(&archive_tmp);
-    }
-    result
+    // Unlink staging files if the caller is cancelled mid-VACUUM or pack.
+    let _staging = RemoveOnDrop(staging_db.clone());
+    let _archive = RemoveOnDrop(archive_tmp.clone());
+    backup_into(config, &db_file, &staging_db, &archive_tmp, out).await
 }
 
 async fn backup_into(
@@ -152,6 +150,22 @@ async fn backup_into(
     vacuum_into(&pool, staging_db).await?;
     pool.close().await;
 
+    let staging_db = staging_db.to_path_buf();
+    let archive_tmp = archive_tmp.to_path_buf();
+    let out = out.to_path_buf();
+    let media_dir = config.media_dir();
+    let _ = db_file;
+    tokio::task::spawn_blocking(move || pack_snapshot(&staging_db, &media_dir, &archive_tmp, &out))
+        .await
+        .map_err(|_| BackupError::Message("backup worker failed".into()))?
+}
+
+fn pack_snapshot(
+    staging_db: &Path,
+    media_dir: &Path,
+    archive_tmp: &Path,
+    out: &Path,
+) -> Result<(), BackupError> {
     let mut files = Vec::new();
     let db_meta = hash_file(staging_db)?;
     files.push(ManifestFile {
@@ -160,10 +174,9 @@ async fn backup_into(
         size: db_meta.size,
     });
 
-    let media_dir = config.media_dir();
     let mut media = Vec::new();
     if media_dir.is_dir() {
-        collect_media(&media_dir, Path::new(""), &mut media)?;
+        collect_media(media_dir, Path::new(""), &mut media)?;
     }
     for (rel, path, hashed) in &media {
         files.push(ManifestFile {
@@ -203,7 +216,6 @@ async fn backup_into(
     fs::rename(archive_tmp, out)
         .map_err(|e| BackupError::Message(format!("could not write {}: {e}", out.display())))?;
     restrict_file(out)?;
-    let _ = db_file;
     Ok(())
 }
 
@@ -505,6 +517,16 @@ fn commit(dest: &Path, staging: &Path) -> Result<(), BackupError> {
 fn put_back(dest: &Path, old: &Path, names: &[OsString]) {
     for name in names {
         let _ = fs::rename(old.join(name), dest.join(name));
+    }
+}
+
+/// Deletes `path` when dropped. Used for VACUUM/tar staging and verify uploads
+/// so a cancelled request cannot leave those files behind.
+pub(super) struct RemoveOnDrop(pub PathBuf);
+
+impl Drop for RemoveOnDrop {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
     }
 }
 

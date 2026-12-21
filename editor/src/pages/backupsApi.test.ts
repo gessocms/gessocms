@@ -1,11 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  backupDownloadHref,
   createBackup,
   downloadBackup,
   formatBytes,
   isBackup,
   isBackupList,
+  keepRecent,
   listBackups,
+  MAX_STORED_BACKUPS,
   verifyBackup,
 } from './backupsApi';
 
@@ -45,24 +48,35 @@ describe('backup client', () => {
     vi.unstubAllGlobals();
   });
 
-  it('downloads through a blob saver and verifies multipart', async () => {
-    const saved: string[] = [];
+  it('downloads through a same-origin attachment link and verifies multipart', async () => {
+    const clicks: string[] = [];
+    expect(backupDownloadHref('gesso-10')).toBe('/api/editor/backups/gesso-10');
+    downloadBackup('gesso-10', 'gesso-10.tar.gz', (href, name) => clicks.push(href + ' ' + name));
+    expect(clicks).toEqual(['/api/editor/backups/gesso-10 gesso-10.tar.gz']);
+    expect(() => backupDownloadHref('../x')).toThrow();
     vi.stubGlobal(
       'fetch',
-      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = String(input);
-        if (url.endsWith('/verify')) {
-          expect(init?.body).toBeInstanceOf(FormData);
-          return new Response(JSON.stringify({ ok: true, createdAt: 10, files: 2, bytes: 9 }));
-        }
-        return new Response(new Blob(['gz']), { status: 200 });
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        expect(init?.body).toBeInstanceOf(FormData);
+        return new Response(JSON.stringify({ ok: true, createdAt: 10, files: 2, bytes: 9 }));
       }),
     );
-    await downloadBackup('gesso-10', 'gesso_csrf=tok', fetch, (_blob, name) => saved.push(name));
-    expect(saved).toEqual(['gesso-10.tar.gz']);
-    await expect(downloadBackup('../x', 'gesso_csrf=tok', fetch, () => {})).rejects.toThrow();
     const report = await verifyBackup(new File(['gz'], 'gesso-10.tar.gz'), 'gesso_csrf=tok');
     expect(report.files).toBe(2);
     vi.unstubAllGlobals();
+  });
+
+  it('keeps the newest twenty rows after create', () => {
+    const rows = Array.from({ length: MAX_STORED_BACKUPS }, (_, i) => ({
+      ...backup,
+      id: `gesso-${i + 1}`,
+      filename: `gesso-${i + 1}.tar.gz`,
+      createdAt: i + 1,
+    }));
+    const created = { ...backup, id: 'gesso-99', filename: 'gesso-99.tar.gz', createdAt: 99 };
+    const next = keepRecent(rows, created);
+    expect(next).toHaveLength(20);
+    expect(next[0]?.id).toBe('gesso-99');
+    expect(next.at(-1)?.id).toBe('gesso-19');
   });
 });

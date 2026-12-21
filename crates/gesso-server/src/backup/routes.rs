@@ -4,9 +4,10 @@
 
 use super::{
     archive_path, backups_dir, list_stored, new_archive_id, prune_stored, verify_archive,
-    BackupError, MAX_STORED_BACKUPS,
+    BackupError, RemoveOnDrop, MAX_STORED_BACKUPS,
 };
 use crate::auth::AuthUser;
+use crate::config::Config;
 use crate::http::wire::Res;
 use crate::http::{ApiError, AppState};
 use axum::body::Body;
@@ -20,6 +21,7 @@ use axum::{Extension, Json, Router};
 use gesso_core::roles::Role;
 use serde::Serialize;
 use std::path::{Path as FsPath, PathBuf};
+use std::sync::Arc;
 use tokio::io::AsyncWriteExt;
 use tokio_util::io::ReaderStream;
 
@@ -82,9 +84,30 @@ fn restore_help(data_dir: &FsPath) -> RestoreOut {
     let dir = data_dir.display().to_string();
     RestoreOut {
         stop: "Stop Gesso before restoring. Restore replaces the data directory.",
-        command: format!("gesso restore --data-dir {dir} ./gesso-<timestamp>.tar.gz"),
+        command: format!(
+            "gesso restore --data-dir {} ./gesso-<timestamp>.tar.gz",
+            sh_single_quote(&dir)
+        ),
         data_dir: dir,
     }
+}
+
+/// POSIX single-quote so a data dir with spaces or quotes pastes into a shell.
+fn sh_single_quote(value: &str) -> String {
+    let mut out = String::with_capacity(value.len() + 2);
+    out.push('\'');
+    for part in value.split('\'') {
+        if out.len() > 1 {
+            out.push_str("'\\''");
+        }
+        out.push_str(part);
+    }
+    out.push('\'');
+    out
+}
+
+fn join<T>(r: Result<Result<T, BackupError>, tokio::task::JoinError>) -> Result<T, ApiError> {
+    r.map_err(|_| ApiError::internal())?.map_err(map_err)
 }
 
 fn to_out(row: super::StoredBackup) -> BackupOut {
@@ -148,10 +171,11 @@ async fn list(
 ) -> Res<Json<ListBody>> {
     require_owner(&user)?;
     let dir = backups_dir(&state.config);
-    let backups = list_stored(&dir).map_err(map_err)?;
+    let data_dir = state.config.data_dir.clone();
+    let backups = join(tokio::task::spawn_blocking(move || list_stored(&dir)).await)?;
     Ok(Json(ListBody {
         backups: backups.into_iter().map(to_out).collect(),
-        restore: restore_help(&state.config.data_dir),
+        restore: restore_help(&data_dir),
     }))
 }
 
@@ -165,29 +189,39 @@ async fn create(
         .clone()
         .try_acquire_owned()
         .map_err(|_| ApiError::unavailable("a backup is already in progress"))?;
-    let dir = backups_dir(&state.config);
-    std::fs::create_dir_all(&dir).map_err(|_| ApiError::internal())?;
-    super::restrict_dir(&dir).map_err(|_| ApiError::internal())?;
+    let config = Arc::clone(&state.config);
+    let handle = tokio::runtime::Handle::current();
+    // Hold the slot on the blocking worker so a cancelled/timed-out request
+    // cannot start a second VACUUM while this one is still packing.
+    let produced = join(
+        tokio::task::spawn_blocking(move || {
+            let _slot = slot;
+            snapshot(&handle, &config)
+        })
+        .await,
+    )?;
+    Ok((StatusCode::CREATED, Json(produced)))
+}
+
+fn snapshot(handle: &tokio::runtime::Handle, config: &Config) -> Result<BackupOut, BackupError> {
+    let dir = backups_dir(config);
+    std::fs::create_dir_all(&dir)?;
+    super::restrict_dir(&dir)?;
     let id = unique_id(&dir);
     let path = dir.join(format!("{id}.tar.gz"));
-    let result = super::backup(&state.config, &path).await;
-    drop(slot);
-    result.map_err(map_err)?;
-    prune_stored(&dir, MAX_STORED_BACKUPS).map_err(map_err)?;
-    let meta = std::fs::metadata(&path).map_err(|_| ApiError::internal())?;
+    handle.block_on(super::backup(config, &path))?;
+    prune_stored(&dir, MAX_STORED_BACKUPS)?;
+    let meta = std::fs::metadata(&path)?;
     let created_at = id
         .strip_prefix("gesso-")
         .and_then(|s| s.parse().ok())
         .unwrap_or_else(gesso_db::now_ms);
-    Ok((
-        StatusCode::CREATED,
-        Json(BackupOut {
-            filename: format!("{id}.tar.gz"),
-            id,
-            created_at,
-            bytes: meta.len(),
-        }),
-    ))
+    Ok(BackupOut {
+        filename: format!("{id}.tar.gz"),
+        id,
+        created_at,
+        bytes: meta.len(),
+    })
 }
 
 fn unique_id(dir: &FsPath) -> String {
@@ -251,25 +285,20 @@ async fn verify(
         .map_err(|_| ApiError::unavailable("a backup is already in progress"))?;
     let mut mp = multipart.map_err(|_| ApiError::bad_request("expected a multipart upload"))?;
     let dir = backups_dir(&state.config);
-    std::fs::create_dir_all(&dir).map_err(|_| ApiError::internal())?;
-    let staging = spool_path(&dir).map_err(|_| ApiError::internal())?;
-    let result = save_archive(&mut mp, &staging).await;
-    let verified = match result {
-        Ok(()) => tokio::task::spawn_blocking({
-            let staging = staging.clone();
-            move || verify_archive(&staging)
-        })
+    tokio::fs::create_dir_all(&dir)
         .await
-        .map_err(|_| ApiError::internal())?,
-        Err(e) => {
-            let _ = std::fs::remove_file(&staging);
-            drop(slot);
-            return Err(e.into());
-        }
-    };
-    let _ = std::fs::remove_file(&staging);
-    drop(slot);
-    let report = verified.map_err(map_err)?;
+        .map_err(|_| ApiError::internal())?;
+    let staged = RemoveOnDrop(spool_path(&dir).map_err(|_| ApiError::internal())?);
+    save_archive(&mut mp, &staged.0).await?;
+    let path = staged.0.clone();
+    let report = join(
+        tokio::task::spawn_blocking(move || {
+            let _slot = slot;
+            let _staged = staged;
+            verify_archive(&path)
+        })
+        .await,
+    )?;
     Ok(Json(VerifyOut {
         ok: true,
         created_at: report.created_at,
@@ -299,8 +328,6 @@ async fn save_archive(mp: &mut Multipart, dest: &FsPath) -> Result<(), ApiError>
         while let Some(chunk) = field.chunk().await.map_err(multipart_err)? {
             written = written.saturating_add(chunk.len());
             if written > MAX_VERIFY_BYTES {
-                drop(file);
-                let _ = std::fs::remove_file(dest);
                 return Err(ApiError::payload_too_large());
             }
             file.write_all(&chunk)
@@ -310,13 +337,9 @@ async fn save_archive(mp: &mut Multipart, dest: &FsPath) -> Result<(), ApiError>
     }
     file.flush().await.map_err(|_| ApiError::internal())?;
     if !found {
-        drop(file);
-        let _ = std::fs::remove_file(dest);
         return Err(ApiError::bad_request("a `file` part is required"));
     }
     if written < 16 {
-        drop(file);
-        let _ = std::fs::remove_file(dest);
         return Err(ApiError::bad_request("archive is empty"));
     }
     Ok(())
@@ -327,5 +350,38 @@ fn multipart_err(e: MultipartError) -> ApiError {
         ApiError::payload_too_large()
     } else {
         ApiError::bad_request("malformed multipart body")
+    }
+}
+
+#[cfg(test)]
+mod quote_and_drop_tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn restore_command_quotes_spaces_and_apostrophes() {
+        let spaced = restore_help(FsPath::new("/srv/My Site/data"));
+        assert_eq!(
+            spaced.command,
+            "gesso restore --data-dir '/srv/My Site/data' ./gesso-<timestamp>.tar.gz"
+        );
+        let quoted = restore_help(FsPath::new("/data/o'reilly"));
+        assert_eq!(
+            quoted.command,
+            "gesso restore --data-dir '/data/o'\\''reilly' ./gesso-<timestamp>.tar.gz"
+        );
+        assert_eq!(sh_single_quote(""), "''");
+    }
+
+    #[test]
+    fn staged_upload_drop_removes_the_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join(".gesso-verifyup-aa.tar.gz");
+        fs::write(&path, b"partial").unwrap();
+        {
+            let _guard = RemoveOnDrop(path.clone());
+            assert!(path.exists());
+        }
+        assert!(!path.exists());
     }
 }

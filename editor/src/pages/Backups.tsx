@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Button, Table } from '../ui/controls';
 import {
+  backupDownloadHref,
   createBackup,
   downloadBackup,
   formatBytes,
+  keepRecent,
   listBackups,
   verifyBackup,
   type Backup,
@@ -46,8 +48,8 @@ export function Backups() {
       <p>Download a consistent SQLite snapshot plus media. Restore from the command line after stopping Gesso.</p>
       <Button variant="primary" disabled={busy} onClick={() => void run(async () => {
         const created = await createBackup();
-        setRows((current) => [created, ...(current ?? []).filter((row) => row.id !== created.id)]);
-        await downloadBackup(created.id);
+        setRows((current) => keepRecent(current, created));
+        downloadBackup(created.id, created.filename);
         setNotice('Backup downloaded.');
       })}>{busy ? 'Working…' : 'Create & Download Backup'}</Button>
     </header>
@@ -63,10 +65,7 @@ export function Backups() {
           <td><time dateTime={new Date(row.createdAt).toISOString()}>{when(row.createdAt)}</time></td>
           <td><code>{row.filename}</code></td>
           <td>{formatBytes(row.bytes)}</td>
-          <td><Button disabled={busy} onClick={() => void run(async () => {
-            await downloadBackup(row.id);
-            setNotice('Backup downloaded.');
-          })}>Download</Button></td>
+          <td><a class="g-button" href={backupDownloadHref(row.id)} download={row.filename}>Download</a></td>
         </tr>)}</tbody>
       </Table>}
     </section>
