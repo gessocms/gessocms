@@ -12,7 +12,7 @@ use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -719,6 +719,46 @@ async fn mock_status(status_line: &str, body: &str) -> (String, Arc<AtomicUsize>
     (format!("http://127.0.0.1:{port}"), hits)
 }
 
+async fn mock_recording(
+    status_line: &str,
+    body: &str,
+) -> (String, Arc<AtomicUsize>, Arc<Mutex<String>>) {
+    let hits = Arc::new(AtomicUsize::new(0));
+    let captured = Arc::new(Mutex::new(String::new()));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let body = body.to_owned();
+    let status_line = status_line.to_owned();
+    let counter = Arc::clone(&hits);
+    let request = Arc::clone(&captured);
+    tokio::spawn(async move {
+        let Ok((mut sock, _)) = listener.accept().await else {
+            return;
+        };
+        counter.fetch_add(1, Ordering::SeqCst);
+        let mut buf = vec![0u8; 8192];
+        let mut got = Vec::new();
+        loop {
+            let n = match tokio::time::timeout(Duration::from_secs(2), sock.read(&mut buf)).await {
+                Ok(Ok(0)) | Err(_) => break,
+                Ok(Ok(n)) => n,
+                Ok(Err(_)) => break,
+            };
+            got.extend_from_slice(&buf[..n]);
+            if got.windows(4).any(|w| w == b"\r\n\r\n") {
+                break;
+            }
+        }
+        *request.lock().unwrap() = String::from_utf8_lossy(&got).into_owned();
+        let resp = format!(
+            "HTTP/1.1 {status_line}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        let _ = sock.write_all(resp.as_bytes()).await;
+    });
+    (format!("http://127.0.0.1:{port}"), hits, captured)
+}
+
 async fn editor_with_key(base: String) -> (Env, Client) {
     let env = env_with(Some(base)).await;
     let client = env.authed(Role::Editor).await;
@@ -1026,6 +1066,79 @@ async fn custom_local_endpoint_can_be_tested_when_opted_in() {
 }
 
 #[tokio::test]
+async fn blank_key_is_not_reused_when_custom_base_url_changes() {
+    let (new_base, hits, request) = mock_recording("200 OK", &model_body("ok")).await;
+    let pool = crate::http::test_pool().await;
+    let mut cfg = test_config();
+    cfg.allow_local_ai = true;
+    let app = app(&cfg, pool.clone());
+    let (csrf, csrf_cookie) = csrf_from(&app).await;
+    let env = Env {
+        app,
+        pool,
+        site_id: String::new(),
+        page_id: String::new(),
+        csrf,
+        csrf_cookie,
+    };
+    let owner = env.authed(Role::Owner).await;
+    let saved = owner
+        .put(
+            "/api/editor/ai/key",
+            json!({
+                "provider": "custom",
+                "model": "llama3.2",
+                "base_url": "http://127.0.0.1:9",
+                "key": KEY,
+            }),
+        )
+        .await;
+    assert_eq!(saved.status, StatusCode::OK, "{}", saved.body);
+    assert_eq!(saved.body["has_key"], true);
+    assert_eq!(saved.body["hint"], "1234");
+
+    let tested = owner
+        .post(
+            "/api/editor/ai/key/test",
+            json!({
+                "provider": "custom",
+                "model": "llama3.2",
+                "base_url": new_base,
+            }),
+        )
+        .await;
+    assert_eq!(tested.status, StatusCode::OK, "{}", tested.body);
+    assert_eq!(hits.load(Ordering::SeqCst), 1);
+    let sent = request.lock().unwrap().clone();
+    assert!(
+        !sent.contains(KEY),
+        "saved key was sent to the new host: {sent}"
+    );
+    no_key(&tested.body);
+
+    let updated = owner
+        .put(
+            "/api/editor/ai/key",
+            json!({
+                "provider": "custom",
+                "model": "llama3.2",
+                "base_url": new_base,
+            }),
+        )
+        .await;
+    assert_eq!(updated.status, StatusCode::OK, "{}", updated.body);
+    assert_eq!(updated.body["has_key"], false);
+    assert_eq!(updated.body["hint"], "none");
+    no_key(&updated.body);
+    let stored = gesso_db::ai::get_credential(&env.pool, &owner.user_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(stored.ciphertext.is_none());
+    assert!(stored.nonce.is_none());
+}
+
+#[tokio::test]
 async fn metadata_stays_blocked_with_allow_local_ai() {
     let pool = crate::http::test_pool().await;
     let mut cfg = test_config();
@@ -1060,6 +1173,22 @@ async fn metadata_stays_blocked_with_allow_local_ai() {
     assert_ne!(
         tested.body["message"].as_str().unwrap_or(""),
         "The provider rejected your API key."
+    );
+    let ipv6 = owner
+        .post(
+            "/api/editor/ai/key/test",
+            json!({
+                "provider": "custom",
+                "model": "llama3.2",
+                "base_url": "http://[fd00:ec2::254]/latest",
+            }),
+        )
+        .await;
+    assert_eq!(
+        ipv6.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        ipv6.body
     );
 }
 

@@ -267,7 +267,9 @@ async fn prepare_save(
         presented.to_owned()
     } else if allow_reuse {
         if let Some(stored) = ai::get_credential(&state.pool, user_id).await? {
-            if stored.provider == provider.as_str() {
+            if stored.provider == provider.as_str()
+                && stored.base_url.as_deref() == base_url.as_deref()
+            {
                 open_key(state, user_id, provider, &stored)?
             } else if provider == Provider::Custom {
                 String::new()

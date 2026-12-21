@@ -400,11 +400,14 @@ fn check_shape(url: &Url, policy: &Policy) -> Result<(), EgressError> {
     Ok(())
 }
 
+/// AWS IMDSv2 IPv6. ULA (`fc00::/7`) but not LAN.
+const AWS_IPV6_METADATA: Ipv6Addr = Ipv6Addr::new(0xfd00, 0xec2, 0, 0, 0, 0, 0, 0x254);
+
 /// Loopback and RFC1918 / IPv6 ULA. Not link-local, metadata, or CGNAT.
 pub fn is_lan(ip: IpAddr) -> bool {
     match ip.to_canonical() {
         IpAddr::V4(v4) => v4.is_private(),
-        IpAddr::V6(v6) => (v6.segments()[0] & 0xfe00) == 0xfc00,
+        IpAddr::V6(v6) => (v6.segments()[0] & 0xfe00) == 0xfc00 && v6 != AWS_IPV6_METADATA,
     }
 }
 
@@ -857,6 +860,7 @@ mod tests {
             "::",
             "fc00::1",
             "fd00::1",
+            "fd00:ec2::254",
             "fe80::1",
             "::ffff:127.0.0.1",
             "::ffff:169.254.169.254",
@@ -908,6 +912,16 @@ mod tests {
     }
 
     #[test]
+    fn aws_ipv6_metadata_is_not_lan() {
+        assert!(!is_lan(ip("fd00:ec2::254")));
+        assert!(!custom_ip_allowed(ip("fd00:ec2::254"), true));
+        assert!(is_blocked_ip(ip("fd00:ec2::254")));
+        let open = Policy::Custom { allow_local: true };
+        let url = Url::parse("http://[fd00:ec2::254]/latest").unwrap();
+        assert_eq!(check_shape(&url, &open), Err(EgressError::Blocked));
+    }
+
+    #[test]
     fn custom_policy_blocks_private_unless_opted_in() {
         let locked = Policy::Custom { allow_local: false };
         let open = Policy::Custom { allow_local: true };
@@ -919,6 +933,12 @@ mod tests {
         assert_eq!(check_shape(&lan, &open), Ok(()));
         let meta = Url::parse("http://169.254.169.254/latest").unwrap();
         assert_eq!(check_shape(&meta, &open), Err(EgressError::Blocked));
+        let aws6 = Url::parse("http://[fd00:ec2::254]/latest").unwrap();
+        assert_eq!(check_shape(&aws6, &open), Err(EgressError::Blocked));
+        assert!(!is_lan(ip("fd00:ec2::254")));
+        assert!(!custom_ip_allowed(ip("fd00:ec2::254"), true));
+        assert!(is_lan(ip("fd00::1")));
+        assert!(custom_ip_allowed(ip("fd00::1"), true));
         let public_http = Url::parse("http://openrouter.ai/api/v1/chat/completions").unwrap();
         assert_eq!(
             check_shape(&public_http, &locked),
