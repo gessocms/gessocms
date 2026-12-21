@@ -31,6 +31,7 @@ use gesso_render::{render_redirect_html, render_redirect_rules, RenderOptions, R
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 use std::time::Duration;
 
 /// Most items one collection list renders.
@@ -462,6 +463,8 @@ async fn unpublish_page(
 pub struct Rebuild {
     pending: AtomicBool,
     running: AtomicBool,
+    /// Written before `running` is cleared so waiters see the leader's result.
+    last: Mutex<Option<&'static str>>,
 }
 
 impl Rebuild {
@@ -485,6 +488,14 @@ impl Rebuild {
 
     fn running(&self) -> bool {
         self.running.load(Ordering::SeqCst)
+    }
+
+    fn set_last(&self, result: &'static str) {
+        *self.last.lock().unwrap_or_else(|e| e.into_inner()) = Some(result);
+    }
+
+    fn last(&self) -> Option<&'static str> {
+        *self.last.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     fn end(&self) {
@@ -516,7 +527,7 @@ pub(crate) async fn export_managed(state: &AppState) -> &'static str {
         if !state.rebuild.try_begin() {
             tokio::time::sleep(Duration::from_millis(20)).await;
             if !state.rebuild.running() && !state.rebuild.pending() {
-                return "ok";
+                return state.rebuild.last().unwrap_or("ok");
             }
             continue;
         }
@@ -533,6 +544,7 @@ pub(crate) async fn export_managed(state: &AppState) -> &'static str {
                     tokio::time::sleep(Duration::from_millis(25)).await;
                 }
             }
+            state.rebuild.set_last(last);
             last
         };
         if state.rebuild.pending() && last != "failed" {

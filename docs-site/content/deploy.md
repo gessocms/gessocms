@@ -108,7 +108,7 @@ Owners configure adapters under **Site settings**. Tokens are stored as AEAD cip
 
 - **Cloudflare Pages:** API token, account ID, project (or Workers script name used as the Pages project).
 - **Netlify:** personal access token and site ID (zip deploy).
-- **S3 / Cloudflare R2:** endpoint, bucket, access key, secret key, optional prefix.
+- **S3 / Cloudflare R2:** endpoint, bucket, access key, secret key, optional prefix. Stale objects are deleted only when a prefix is set; an empty prefix uploads without listing or pruning the rest of the bucket.
 - **Webhook:** HTTPS POST to a trigger URL (Vercel, GitHub Actions, custom CI). Private and metadata IPs are rejected.
 
 ## Nginx

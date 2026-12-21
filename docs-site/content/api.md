@@ -266,7 +266,7 @@ Owner-only. Secrets are encrypted like AI keys (`GESSO_SECRET`). Remote URLs are
 | `GET`/`PUT`/`DELETE` | `/deploy/{kind}` | PUT body: adapter fields plus optional `token` / `accessKey` / `secretKey`, `autoDeploy`. Never returns secrets. |
 | `POST` | `/deploy/{kind}/now` | **202**. Records `running`, then success/failed. |
 
-Cloudflare: `accountId`, `project` (or `script`). Netlify: `siteId`. S3/R2: `endpoint`, `bucket`, `region`, `prefix`. Webhook: `url`, optional bearer `token`.
+Cloudflare: `accountId`, `project` (or `script`). Netlify: `siteId`. S3/R2: `endpoint`, `bucket`, `region`, `prefix` (stale-key pruning runs only when `prefix` is non-empty). Webhook: `url`, optional bearer `token`.
 
 ### Import
 

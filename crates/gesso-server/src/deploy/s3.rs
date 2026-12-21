@@ -98,6 +98,11 @@ pub(crate) async fn put_tree_with<R: crate::ai::egress::Resolve, D: crate::ai::e
         .map_err(|_| S3Error::Key)?;
         put_object(target, &file.rel, &body, allow_loopback, resolver, dial).await?;
     }
+    // An empty prefix lists the whole bucket; deleting "stale" keys would
+    // remove unrelated objects. Only prune when a prefix is configured.
+    if target.prefix.trim_matches('/').is_empty() {
+        return Ok(files.len());
+    }
     let remote = list_keys(target, allow_loopback, resolver, dial).await?;
     for key in remote {
         if keep.contains(&key) {
@@ -468,7 +473,67 @@ mod tests {
         );
         let resolver = MapResolver { map };
         let ok = "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
-        let list_body = "<ListBucketResult><Contents><Key>index.html</Key></Contents><Contents><Key>gone.html</Key></Contents><IsTruncated>false</IsTruncated></ListBucketResult>";
+        let list_body = "<ListBucketResult><Contents><Key>site/index.html</Key></Contents><Contents><Key>site/gone.html</Key></Contents><IsTruncated>false</IsTruncated></ListBucketResult>";
+        let list_http = format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{list_body}",
+            list_body.len()
+        );
+        let dial = CaptureDial::new(vec![
+            ok.as_bytes().to_vec(),
+            list_http.into_bytes(),
+            ok.as_bytes().to_vec(),
+        ]);
+        let n = put_tree_with(
+            &Target {
+                endpoint: "https://s3.example".into(),
+                bucket: "bucket".into(),
+                region: "auto".into(),
+                prefix: "site".into(),
+                access_key: "AKIA".into(),
+                secret_key: "secretsecret".into(),
+            },
+            dir.path(),
+            false,
+            &resolver,
+            &dial,
+        )
+        .await
+        .unwrap();
+        assert_eq!(n, 1);
+        let reqs = dial.requests();
+        assert_eq!(reqs.len(), 3);
+        let lines: Vec<_> = reqs
+            .iter()
+            .map(|r| std::str::from_utf8(r).unwrap().lines().next().unwrap())
+            .collect();
+        assert!(lines[0].starts_with("PUT /bucket/site/index.html "));
+        assert!(
+            lines[1].starts_with("GET /bucket?")
+                && lines[1].contains("list-type=2")
+                && lines[1].contains("prefix=site%2F"),
+            "{}",
+            lines[1]
+        );
+        assert!(lines[2].starts_with("DELETE /bucket/site/gone.html "));
+    }
+
+    #[tokio::test]
+    async fn put_tree_empty_prefix_does_not_delete_unrelated_keys() {
+        use crate::ai::egress::MapResolver;
+        use crate::deploy::http::CaptureDial;
+        use std::collections::HashMap;
+        use std::net::IpAddr;
+
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("index.html"), b"home").unwrap();
+        let mut map = HashMap::new();
+        map.insert(
+            "s3.example".into(),
+            vec!["1.1.1.1".parse::<IpAddr>().unwrap()],
+        );
+        let resolver = MapResolver { map };
+        let ok = "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+        let list_body = "<ListBucketResult><Contents><Key>index.html</Key></Contents><Contents><Key>unrelated/secret.bin</Key></Contents><IsTruncated>false</IsTruncated></ListBucketResult>";
         let list_http = format!(
             "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{list_body}",
             list_body.len()
@@ -496,17 +561,15 @@ mod tests {
         .unwrap();
         assert_eq!(n, 1);
         let reqs = dial.requests();
-        assert_eq!(reqs.len(), 3);
         let lines: Vec<_> = reqs
             .iter()
             .map(|r| std::str::from_utf8(r).unwrap().lines().next().unwrap())
             .collect();
+        assert_eq!(lines.len(), 1, "{lines:?}");
         assert!(lines[0].starts_with("PUT /bucket/index.html "));
         assert!(
-            lines[1].starts_with("GET /bucket?") && lines[1].contains("list-type=2"),
-            "{}",
-            lines[1]
+            lines.iter().all(|l| !l.starts_with("DELETE ")),
+            "empty prefix must not prune unrelated keys: {lines:?}"
         );
-        assert!(lines[2].starts_with("DELETE /bucket/gone.html "));
     }
 }
