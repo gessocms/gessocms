@@ -17,7 +17,7 @@ gesso publish --out dist
 
 `--out` is created if it is missing. If it already exists it must be empty or be a previous publish, and it must not overlap the data directory. One site in the database is enough. Several sites need `--site` (id or domain). `--base-url` (or `GESSO_SITE_URL`, for example `https://example.com`) sets canonical URLs, `sitemap.xml`, and `robots.txt`. Without it, gesso uses the site's `base_url` setting, then `https://{domain}`. `--pretty` indents the HTML. `--data-dir` is the same flag as the server.
 
-The folder contains one `index.html` per published page, inline CSS, `sitemap.xml`, `robots.txt`, `404.html`, used media, and `_redirects` when old slugs are set. Collection lists expand to published items. Appearance (theme, nav, header/footer, bundled plugins) is applied at export. The HTML has no editor scripts. Do not reverse-proxy the editor port as the public site. Serve `dist/` from a file host or CDN.
+The folder contains one `index.html` per published page, inline CSS, `sitemap.xml`, `robots.txt`, `404.html`, used media, and `_redirects` when old slugs are set. Collection lists expand to published items. Appearance (theme, nav, header/footer) and enabled first-party extensions are applied at export. The HTML has no editor scripts. Do not reverse-proxy the editor port as the public site. Serve `dist/` from a file host or CDN.
 
 A scheduled or approved publish updates the snapshot and rebuilds the managed public directory. Use **Site settings → Deploy now** or auto-deploy on publish to push that folder to Cloudflare Pages, Netlify, S3/R2, or a webhook. Hosted forms and opt-in analytics POST to the running process, not to the static files.
 

@@ -17,7 +17,7 @@ function takeInvite(): string | null {
 /** Renders `children` only for a signed-in user; otherwise the sign-in page. */
 export function AuthGate({ children }: { children: ComponentChildren }) {
   const [status, setStatus] = useState<Status | null>(null);
-  const [passkey, setPasskey] = useState(false);
+  const [password, setPassword] = useState(false);
   const [invite] = useState(takeInvite);
   const [name, setName] = useState('');
   const [setupToken, setSetupToken] = useState('');
@@ -46,25 +46,11 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
   const setup = status.setupRequired;
   const needsSetupToken = setup && !!status.setupTokenRequired;
   const create = setup || !!invite;
-  if (!passkey) return (
+  if (password && !create) return (
     <main class="signin">
       <section>
         <span class="wordmark" aria-label="Gesso">gesso<i /></span>
-        {create ? (
-          <PasswordAccess
-            mode="setup"
-            invite={invite}
-            setupTokenRequired={needsSetupToken}
-            back={() => { setError(''); setPasskey(true); }}
-            signedIn={refresh}
-          />
-        ) : (
-          <PasswordAccess
-            mode="login"
-            back={() => { setError(''); setPasskey(true); }}
-            signedIn={refresh}
-          />
-        )}
+        <PasswordAccess mode="login" back={() => setPassword(false)} signedIn={refresh} />
       </section>
     </main>
   );
@@ -122,11 +108,11 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
             {busy ? 'Waiting for your passkey…' : create ? 'Create passkey' : 'Sign in with passkey'}
           </button>
         )}
-        <button type="button" class="secondary" disabled={busy}
-          onClick={() => { setError(''); setPasskey(false); }}>Use a password</button>
+        {!create && window.isSecureContext && <button type="button" class="secondary" disabled={busy}
+          onClick={() => { setError(''); setPassword(true); }}>Use a password</button>}
         {error && <p role="alert">{error}</p>}
         <p class="auth-note">{create
-          ? 'A passkey is optional. You can create one later from Account settings.'
+          ? 'Your browser will help you save a passkey. Next time, use your fingerprint, face, or device PIN to sign in.'
           : 'New here? Ask the site owner for an invitation link.'}</p>
       </form>
     </main>

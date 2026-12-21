@@ -38,14 +38,12 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/status", get(status))
         .route("/setup/begin", post(setup_begin))
         .route("/setup/finish", post(setup_finish))
-        .route("/setup/password", post(password::setup))
         .route("/password/login", post(password::login))
         .route("/password/recover", post(password::recover))
         .route("/login/begin", post(login_begin))
         .route("/login/finish", post(login_finish))
         .route("/invite/begin", post(invite_begin))
-        .route("/invite/finish", post(invite_finish))
-        .route("/invite/password", post(password::invite));
+        .route("/invite/finish", post(invite_finish));
     let signed_in = Router::new()
         .route("/account", get(devices::list).post(devices::profile))
         .route("/devices/revoke", post(devices::revoke))

@@ -3,7 +3,7 @@ title = "Contributing"
 description = "How to build, test, and send a change to GessoCMS."
 +++
 
-GessoCMS is pre-alpha, so things move fast and some parts are still sketches. Thanks for wanting to help.
+Thanks for wanting to help. Keep changes small and tested.
 
 ## Setup
 

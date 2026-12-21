@@ -1,9 +1,9 @@
 +++
 title = "Security"
-description = "Threat model, what is true in the tree today, planned controls, and how to report a vulnerability."
+description = "Threat model, production hardening, reverse-proxy checklist, and how to report a vulnerability."
 +++
 
-GessoCMS is pre-alpha. Treat any deployment as an experiment on a trusted machine. Do not put the editor port on the public internet. This page says what the code actually does, what we intend to do, and how to report a problem.
+This page says what the code actually does, how to put Gesso behind TLS, and how to report a problem. Serve the public site from `gesso publish --out`. Put the editor behind a reverse proxy you control.
 
 ## Reporting a vulnerability
 
@@ -13,18 +13,16 @@ Use GitHub's private vulnerability reporting: [report a vulnerability](https://g
 
 Include what you found, how to reproduce it, the version or commit, and what an attacker could do. If you want credit, say how you would like to be named.
 
-Until the first release, only `main` gets security fixes.
-
 ## What is true in the tree today
 
-Honesty first. Passkeys, CSRF, CSP, rate limits, lockout, media re-encoding, zip import, AI proposals, static publish, and the public content API are in the binary. WASM plugins are not. AI calls leave the machine only for an official provider host (or a loopback test origin set in process config), and stored API keys are encrypted. The AI tab stores a key only when the process was started with `--secret`.
+Email and password accounts, optional WebAuthn passkeys, CSRF, CSP, rate limits, lockout, media re-encoding, zip import, AI proposals, static publish, nine first-party extensions, and the public content API are in the binary. WASM plugins are not. AI calls leave the machine only for an official provider host (or a loopback test origin set in process config), and stored API keys are encrypted. The AI tab stores a key only when the process was started with `--secret`.
 
 | Fact | Why it matters |
 | --- | --- |
 | Default listen address is `127.0.0.1:4848`. | A local `cargo run` is not reachable from other hosts unless you pass `--addr`. |
 | Docker sets `GESSO_ADDR=0.0.0.0:4848`. | Needed so `-p` works. Keep the published port on `127.0.0.1` (see [Install](@/install.md)) unless a proxy you control sits in front. First-run owner setup then requires `GESSO_SETUP_TOKEN` or the one-time token printed at startup. |
 | First-run setup is not first-come, first-served on public sites. | Setup stays open only when the bind is loopback **and** `--origin` is localhost. A loopback bind with a public origin (typical reverse-proxy setup), any other bind, or `GESSO_SETUP_TOKEN`, requires that token on `/api/auth/setup/*`. |
-| Passkeys, sessions, owner/editor/viewer roles. | Editor APIs return 401 until you sign in. Viewers cannot write. |
+| Sessions, owner/editor/viewer roles, Argon2id passwords. | Editor APIs return 401 until you sign in. Viewers cannot write. |
 | CSRF token on editor mutations; CSP with no `unsafe-inline`. | Cross-site POST and injected inline script are the cheap browser paths. |
 | SQLite is created on first start, foreign keys on. | No network database to expose. The file is the data. |
 | Crates are `#![forbid(unsafe_code)]` in release builds. | No `unsafe` in production code. Dependencies still have their own rules. |
@@ -32,11 +30,13 @@ Honesty first. Passkeys, CSRF, CSP, rate limits, lockout, media re-encoding, zip
 
 `/healthz` returning `ok` is intentional and unauthenticated. It does not include version, config, or database paths. Keep it that way.
 
-## Optional password access
+## Accounts
 
-Registration requires a passkey. Enabling, changing or disabling a password requires a fresh passkey assertion bound to the current session. Passwords use salted Argon2id hashes. Gesso limits concurrent hashing work to four jobs per server process and applies login backoff in memory.
+Sign-up and sign-in use email and a password (at least 15 characters). Passwords use salted Argon2id hashes. Gesso limits concurrent hashing work to four jobs per server process and applies login backoff in memory. There is no email-reset flow.
 
-A recovery key contains 256 random bits. The database stores its SHA-256 digest. Resetting the password replaces the key and revokes all sessions in one transaction. Recovery does not remove registered passkeys. Use another registered passkey to remove a compromised key under **Account → Passkeys**. Removing a key revokes other sessions. Adding a key also requires fresh verification using an existing passkey. If the compromised key is your only passkey, the account remains at risk after a password reset.
+A recovery key contains 256 random bits. The database stores its SHA-256 digest. Resetting the password replaces the key and revokes all sessions in one transaction.
+
+WebAuthn passkeys are optional under **Account → Security**. Add or remove them after you have a password session. Removing a key revokes other sessions. If you enroll passkeys, set `GESSO_ORIGIN` and `GESSO_RP_ID` before the first one; changing them later invalidates those credentials.
 
 **Account → Devices** lists sessions by a separate random identifier. Browser and platform labels come from the user agent at sign-in and can be inaccurate. They are never used for authentication.
 
@@ -47,12 +47,13 @@ The editor, the static publish output, and the public content API are real today
 | Surface | Who | What we assume | Goal |
 | --- | --- | --- | --- |
 | Process + SQLite file | Anyone with local filesystem or Docker volume access | They own the data | Disk permissions and the volume, not app auth, are the boundary |
-| Editor HTTP | Browser users, anyone who can reach `--addr` | Hostile if reachable | Passkeys, CSRF, CSP, lockout |
+| Editor HTTP | Browser users, anyone who can reach `--addr` | Hostile if reachable | Passwords, optional passkeys, CSRF, CSP, lockout |
 | Published site | The public | Hostile | Static files. No app code in the request path |
 | Content API | The public | Hostile, read-only | No mutations; no private drafts. REST `/api/v1` and GraphQL `/graphql` |
 | Outbound fetch (AI) | The server, tricked by a URL | SSRF, data exfil | Official provider hosts, HTTPS, public addresses only. Import does not fetch remote URLs. |
+| Hosted forms | Anyone with the public form URL | Hostile POST | Origin check, size limits, rate limits. Extra bot controls belong on the proxy |
 
-We do not currently have a notion of "untrusted plugin code". Native plugins are out of scope. WASM plugins, when they exist, run in a sandbox with explicit permissions.
+We do not currently have a notion of "untrusted plugin code". Native plugins are out of scope. WASM plugins, when they exist, run in a sandbox with explicit permissions. First-party extensions are compiled into the binary.
 
 ### What we are not defending against yet
 
@@ -62,39 +63,53 @@ We do not currently have a notion of "untrusted plugin code". Native plugins are
 
 ## Why static publish is the main control
 
-Visitors get HTML, CSS, and images from the managed public directory (`/` on the process, or a zip / `gesso publish --out` you deploy elsewhere). `/editor/` and `/api/` stay on the process. Deploy adapters POST only to allowlisted hosts or SSRF-checked URLs (no private, loopback, or metadata addresses).
+Visitors get HTML, CSS, and images from the managed public directory (`/` on the process, or a zip / `gesso publish --out` you deploy elsewhere). `/editor/` and `/api/` stay on the process. Deploy adapters POST only to allowlisted hosts or SSRF-checked URLs (no private, loopback, or metadata addresses). The `gesso` process is for editors, hosted forms, and the content API. That split is the difference between "CMS RCE is a site-wide incident" and "the public site is files".
 
 Do not expose `/editor/` as the public site without a proxy you control. The published files at `/` are static.
 
-## Planned controls
+## Production hardening checklist
 
-Each row is a control, the failure it addresses, and a sketch of the rule. Rows say when they are already in the binary.
+Use this before anyone except you can reach the editor.
 
-### Editor and API
+1. Serve the public site from `gesso publish --out`, not from the editor port. Caddy `file_server` and Nginx `root` examples are on [Deploy](@/deploy.md).
+2. Terminate TLS at Caddy or Nginx. Session cookie is `__Host-gesso_session` (`Secure`, `HttpOnly`, `SameSite=Lax`, no `Domain`).
+3. Keep `--addr` on loopback. Put a reverse proxy you control in front and set `GESSO_TRUSTED_PROXY` to the TCP peer Gesso sees (a single IP, not a CIDR). Typical value: `127.0.0.1`.
+4. Set `GESSO_ORIGIN` to the public `https://` editor hostname. Set `GESSO_RP_ID` if anyone will register a passkey. Changing them later invalidates passkeys.
+5. Leave `--graphql-introspection` off.
+6. Generate a unique `GESSO_SECRET` (≥16 characters) if you store AI keys. Back it up with `/data`; a different secret cannot decrypt stored keys.
+7. Run the image read-only, `--cap-drop ALL`, `no-new-privileges`, uid 65532, `/data` on a volume. Map the host port to `127.0.0.1` until the proxy is in place.
+8. Rate-limit `POST /forms/{id}` and `POST /metrics/{site}` at the proxy. They are public.
+9. For hosted forms, add bot controls on the proxy: Cloudflare Turnstile, a CAPTCHA, or a honeypot field the form does not use. Gesso checks `Origin` and size; it does not embed Turnstile.
+10. Do not load the analytics tag in the editor. Honor consent before loading it on public pages.
+11. Backup `gesso.db` (and WAL) plus `media/` together. Test a restore. See [Operations](@/operations.md).
+12. Store the recovery key offline. Add a passkey under **Account → Security** if you want a second factor. There is no email reset.
+13. Invite teammates only over the production HTTPS origin, never a localhost token.
 
-**Passkeys (WebAuthn), sessions, roles (owner / editor / viewer).** In the binary. Passwords are a dump target. Passkeys keep a secret on the device. Sessions are random tokens stored as hashes, with expiry. Viewers cannot mutate.
+### Editor and API (in the binary)
 
-**CSRF tokens on editor mutations.** In the binary. Cookie sessions plus cross-site POST is the classic browser CSRF path. Mutations under `/api/editor/` need a token the attacker cannot read.
+**Passwords, optional passkeys, sessions, roles (owner / editor / viewer).** Passwords are Argon2id. Passkeys keep a secret on the device. Sessions are random tokens stored as hashes, with expiry. Viewers cannot mutate.
 
-**Content-Security-Policy with no inline scripts.** In the binary. The editor is a static bundle. `unsafe-inline` is not used. The canvas frame's one style and one script are allowed by hashes written when the editor is built, so a new inline script still does not run.
+**CSRF tokens on editor mutations.** Cookie sessions plus cross-site POST is the classic browser CSRF path. Mutations under `/api/editor/` need a token the attacker cannot read.
 
-**Rate limits per IP and per account, login lockout.** In the binary. Lockout is for repeated failures on one account, not a global ban on an office NAT without care. Anonymous form posts and Web Vitals ingest use a tighter dedicated bucket. Hosted forms keep at most 10,000 submissions each; a new response drops the oldest.
+**Content-Security-Policy with no inline scripts.** The editor is a static bundle. `unsafe-inline` is not used. The canvas frame's one style and one script are allowed by hashes written when the editor is built, so a new inline script still does not run.
+
+**Rate limits per IP and per account, login lockout.** Lockout is for repeated failures on one account, not a global ban on an office NAT without care. Anonymous form posts and Web Vitals ingest use a tighter dedicated bucket. Hosted forms keep at most 10,000 submissions each; a new response drops the oldest.
 
 **Audit log.** Who published, who changed a role, who kept an AI proposal. Useful after an incident; not a preventative control.
 
 ### Data in and data out
 
-**Egress allowlist for AI.** In the binary. A prompt is sent only to the official host for the saved provider, over HTTPS, after DNS is resolved. Private, loopback, link-local, and metadata addresses are rejected, including a redirect that would land on one. Import does not fetch remote URLs. `GESSO_AI_TEST_BASE_URL` can point tests at a loopback mock; an HTTP request cannot set it.
+**Egress allowlist for AI.** A prompt is sent only to the official host for the saved provider, over HTTPS, after DNS is resolved. Private, loopback, link-local, and metadata addresses are rejected, including a redirect that would land on one. Import does not fetch remote URLs. `GESSO_AI_TEST_BASE_URL` can point tests at a loopback mock; an HTTP request cannot set it.
 
-**Upload validation by sniffed content type and size; re-encode images.** In the binary. Do not trust `Content-Type` or the file extension. Re-encoding images strips polyglot payloads that are both a JPEG and HTML. Store by content hash so two uploads of the same bytes collapse.
+**Upload validation by sniffed content type and size; re-encode images.** Do not trust `Content-Type` or the file extension. Re-encoding images strips polyglot payloads that are both a JPEG and HTML. Store by content hash so two uploads of the same bytes collapse.
 
 **AI never applies a change by itself.** A proposal is a `changes` row with `source = ai` and `status = proposed`. The user keeps or undoes it. A stolen API key should not be enough to rewrite the live tree without that step. Bring-your-own-key: the key stays on the operator's server; it is not sent to a Gesso-hosted proxy.
 
 ### Plugins and releases
 
-**WASM plugins in wasmtime, with capabilities.** No `dlopen`, no native extension path. A plugin that needs network or disk should ask; default is compute-only.
+**First-party extensions are compiled in.** There is no download, no store, and no native `.so` / `.dll` path. WASM plugins in wasmtime, with capabilities, remain <span class="planned">planned</span>.
 
-**Signed releases.** Once there are binaries, checksums and signatures so `gesso` on a server can be compared to GitHub. Until then, build from a commit you chose.
+**Signed-enough releases.** `v*` tags build Linux (`x86_64`, `aarch64`), macOS (`aarch64`, `x86_64`), and Windows (`x86_64`) binaries, a multi-arch GHCR image, and `SHA256SUMS`. `install.sh` checks that file before installing.
 
 ## Docker hardening
 
@@ -124,25 +139,8 @@ The image `HEALTHCHECK` runs `/gesso --healthcheck` (exec form, no shell). That 
 ## Supply chain
 
 - `Cargo.lock` and `editor/package-lock.json` are committed. CI builds `--locked`.
-- The Docker image is built in CI and not pushed. A digest-pinned publish to a registry is <span class="planned">planned</span>.
-- The docs site is static HTML and CSS. No search JS, no analytics, no third-party widgets.
-
-## Production hardening checklist
-
-Use this before anyone except you can reach the editor.
-
-1. Serve the public site from `gesso publish --out`, not from the editor port.
-2. Keep `--addr` on loopback, or put a reverse proxy you control in front and set `GESSO_TRUSTED_PROXY` to the TCP peer Gesso sees.
-3. HTTPS in production. Session cookie is `__Host-gesso_session` (`Secure`, `HttpOnly`, `SameSite=Lax`, no `Domain`).
-4. Set `GESSO_ORIGIN` and `GESSO_RP_ID` **before** anyone registers a passkey. Changing them later invalidates credentials.
-5. Leave `--graphql-introspection` off.
-6. Generate a unique `GESSO_SECRET` (≥16 characters) if you store AI keys. Back it up with `/data`; a different secret cannot decrypt stored keys.
-7. Run the image read-only, `--cap-drop ALL`, `no-new-privileges`, uid 65532, `/data` on a volume. Map the host port to `127.0.0.1` until the proxy is in place.
-8. Rate-limit `POST /forms/{id}` and `POST /metrics/{site}` at the proxy. They are public.
-9. Do not load the analytics tag in the editor. Honor consent before loading it on public pages.
-10. Backup `gesso.db` (and WAL) plus `media/` together. Test a restore.
-11. Register a second passkey. If you enable a password, store the recovery key offline. There is no email reset.
-12. Invite teammates only over the production HTTPS origin, never a localhost token.
+- Tagged releases push binaries, checksums, and `ghcr.io/gessocms/gessocms` for `linux/amd64` and `linux/arm64`.
+- The docs site is static HTML and CSS plus a small same-origin search script. CSP allows `'self'` scripts and fonts, plus Cloudflare Web Analytics.
 
 Proxy examples: [Deploy](@/deploy.md). Operations: [Operations](@/operations.md).
 

@@ -1,7 +1,7 @@
 // Account settings for the owner, and the viewer permission boundary.
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { AUTHENTICATOR, E2E_PASSWORD } from '../support/owner.ts';
+import { AUTHENTICATOR } from '../support/owner.ts';
 import { engine } from '../support/engine.ts';
 import { createPage, ensureWorkspace, uniqueSlug } from '../support/workspace.ts';
 
@@ -40,10 +40,7 @@ test('a viewer cannot publish, invite, or create forms', async ({ app, screen })
     await click('Create invite link');
     await viewer.goto(await owner.getByLabel('Invitation link').inputValue());
     await viewer.getByLabel('Your name').fill('Read Only');
-    await viewer.getByLabel('New password').fill(E2E_PASSWORD);
-    await viewer.getByLabel('Confirm password').fill(E2E_PASSWORD);
-    await viewer.getByRole('button', { name: 'Create account' }).click();
-    await viewer.getByRole('button', { name: /saved my key/i }).click();
+    await viewer.getByRole('button', { name: 'Create passkey' }).click();
     await viewer.getByRole('button', { name: 'Media', exact: true }).waitFor();
     expect(await viewer.getByRole('button', { name: 'Team', exact: true }).count()).toBe(0);
     await viewer.getByRole('button', { name: 'Forms', exact: true }).click();

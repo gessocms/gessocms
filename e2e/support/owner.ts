@@ -4,9 +4,6 @@ import { fileURLToPath } from 'node:url';
 import { surfaceOf } from '@e2e-dev/web';
 import { engine } from './engine.ts';
 
-/** First-run and invite accounts use this password (15+ characters). */
-export const E2E_PASSWORD = 'gesso-e2e-owner-15';
-
 export const AUTHENTICATOR = {
   protocol: 'ctap2' as const,
   transport: 'internal' as const,
@@ -122,14 +119,9 @@ export async function ensureOwner(
 
       if (status.setupRequired) {
         await screen.getByLabel('Your name').fill(name);
-        await screen.getByLabel('New password').fill(E2E_PASSWORD);
-        await screen.getByLabel('Confirm password').fill(E2E_PASSWORD);
-        await screen.getByRole('button', 'Create account').tap();
-        await screen.getByRole('button', 'I’ve saved my key').tap();
+        await screen.getByRole('button', 'Create passkey').tap();
       } else {
-        await screen.getByLabel('Your name').fill(name);
-        await screen.getByLabel('Password').fill(E2E_PASSWORD);
-        await screen.getByRole('button', 'Sign in').tap();
+        await screen.getByRole('button', 'Sign in with passkey').tap();
       }
     }
 

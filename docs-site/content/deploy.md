@@ -1,22 +1,27 @@
 +++
 title = "Deploy"
-description = "Production Docker Compose, reverse proxies, trusted headers, and environment variables."
+description = "Production Docker Compose, reverse proxies, static hosts, trusted headers, and environment variables."
 +++
 
-Gesso is pre-alpha. Treat a public editor as an experiment. After you publish, Gesso serves the static site at `/` from `{data_dir}/public` (or `--public-dir`). Keep `/editor/` off the public internet unless a reverse proxy you control sits in front of it, with HTTPS and a matching `--origin` / `--rp-id`. You can also push that folder with **Site settings → Deploy**.
+After you publish, Gesso serves the static site at `/` from `{data_dir}/public` (or `--public-dir`). Keep `/editor/` off the public internet unless a reverse proxy you control sits in front of it, with HTTPS and a matching `--origin` / `--rp-id`. You can also push that folder with **Site settings → Deploy**.
 
 The Docker image binds `0.0.0.0:4848`. Map the host port to `127.0.0.1` until a proxy you trust is in front.
 
+## Static site
+
+`gesso publish --out dist` writes HTML, CSS, media, `sitemap.xml`, `robots.txt`, `404.html`, and `_redirects` when old slugs exist. That folder is the public site. Do not reverse-proxy the editor port as if it were the homepage.
+
+Hosts that honor Cloudflare/Netlify `_redirects` pick up the 301s automatically. Caddy and Nginx examples below serve the folder as files. After each publish, copy `dist/` to the public host (rsync, object storage, Pages, Netlify).
+
 ## Docker Compose
 
-Build the image locally (nothing is pushed to a registry yet). Persist `/data`. Keep the root filesystem read-only.
+Pull a tagged image, or `build: .` from a clone. Persist `/data`. Keep the root filesystem read-only.
 
 ```yaml
 # compose.yaml
 services:
   gesso:
-    build: .
-    image: gesso:local
+    image: ghcr.io/gessocms/gessocms:latest
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -43,7 +48,7 @@ volumes:
 
 ```sh
 export GESSO_SECRET="$(openssl rand -base64 24)"
-docker compose up --build -d
+docker compose up -d
 ```
 
 The image already sets `HOME`, `TMPDIR`, and `SQLITE_TMPDIR` to `/data` so SQLite temp files work with a read-only root.
@@ -52,7 +57,7 @@ The image already sets `HOME`, `TMPDIR`, and `SQLITE_TMPDIR` to `/data` so SQLit
 
 Gesso keys rate limits and lockout by client IP. It reads `X-Forwarded-For` **only** when the TCP peer equals `--trusted-proxy` / `GESSO_TRUSTED_PROXY`. It uses the **last** hop in that header (the address the proxy itself appended). If the flag is unset, every visitor behind a proxy shares one bucket.
 
-Set the trusted proxy to the address Gesso sees on the socket:
+`GESSO_TRUSTED_PROXY` is a single IP address (the TCP peer Gesso sees), not a CIDR list. Put one proxy hop in front of Gesso, or NAT a fleet onto that address:
 
 - Proxy on the same host, connecting to `127.0.0.1:4848` → `GESSO_TRUSTED_PROXY=127.0.0.1`
 - IPv6 clients are rate-limited by `/64`
@@ -129,6 +134,20 @@ server {
 }
 ```
 
+Public site from the export folder:
+
+```nginx
+server {
+    listen 443 ssl http2;
+    server_name example.com;
+    root /var/www/gesso;
+    error_page 404 /404.html;
+    location / {
+        try_files $uri $uri/index.html $uri.html /404.html;
+    }
+}
+```
+
 `client_max_body_size` must exceed the media cap (`GESSO_MEDIA_MAX_BYTES`, default 10 MiB) plus multipart overhead. The AI prompt route can take up to 75 seconds; keep `proxy_read_timeout` at least that high if you use the AI tab.
 
 ## Cloudflare Tunnel
@@ -138,6 +157,10 @@ Run `cloudflared` on the same host as Gesso, pointing a public hostname at `http
 The session cookie is `__Host-gesso_session`: `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`, no `Domain`. Browsers require HTTPS (or localhost). A tunnel that serves HTTP will not keep people signed in.
 
 Do not put the editor hostname on the same public origin as the static site unless you intend every visitor to reach the CMS process.
+
+## Cloudflare Pages and Netlify
+
+Upload the `gesso publish` folder. `_redirects` in that folder is the adapter for hosts that implement the Netlify-style format (Cloudflare Pages included). Other CDNs need equivalent 301 rules.
 
 ## Environment variables
 
@@ -152,8 +175,8 @@ Flags and env vars are equivalent unless noted. The Docker image sets the first 
 | `--log-level` | `GESSO_LOG_LEVEL` | `info` | Used when `RUST_LOG` is unset. Example: `gesso_server=debug`. |
 | `--rate-limit-burst` | `GESSO_RATE_LIMIT_BURST` | `120` | Editor/token-bucket burst per IP. Embedded assets use a separate bucket with the same numbers. |
 | `--rate-limit-refill` | `GESSO_RATE_LIMIT_REFILL` | `30` | Tokens added per IP per second. |
-| `--trusted-proxy` | `GESSO_TRUSTED_PROXY` | unset | Peer IP allowed to set `X-Forwarded-For`. |
-| `--rp-id` | `GESSO_RP_ID` | `localhost` | WebAuthn relying-party ID. Never taken from request headers. |
+| `--trusted-proxy` | `GESSO_TRUSTED_PROXY` | unset | Peer IP allowed to set `X-Forwarded-For`. Single address, not a CIDR. |
+| `--rp-id` | `GESSO_RP_ID` | `localhost` | WebAuthn relying-party ID for optional passkeys. Never taken from request headers. |
 | `--origin` | `GESSO_ORIGIN` | `http://localhost:4848` | Exact browser origin. `https` except localhost. No path. |
 | `--media-max-bytes` | `GESSO_MEDIA_MAX_BYTES` | `10485760` | Upload cap in bytes, enforced while streaming. |
 | `--media-max-pixels` | `GESSO_MEDIA_MAX_PIXELS` | `24000000` | Width × height (GIF frames summed). |
@@ -173,4 +196,4 @@ Flags and env vars are equivalent unless noted. The Docker image sets the first 
 
 `gesso publish` also takes `--out` (required), `--site` (id or domain when several sites exist), and `--pretty`.
 
-Next: [First site](@/first-site.md) after the process is reachable at `--origin`.
+Production hardening: [Security](@/security.md). Next: [First site](@/first-site.md) after the process is reachable at `--origin`.

@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for wanting to help. GessoCMS is pre-alpha, so things move fast and some parts are still sketches.
+Thanks for wanting to help. Keep changes small and tested.
 
 ## Goal
 

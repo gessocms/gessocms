@@ -87,23 +87,6 @@ export async function passwordEnabled(): Promise<boolean> {
 
 export const passwordLogin = (name: string, password: string) => call('/password/login', { name, password });
 
-export async function createPasswordAccount(input: {
-  name: string;
-  password: string;
-  invite?: string | null;
-  setupToken?: string;
-}): Promise<string> {
-  const path = input.invite ? '/invite/password' : '/setup/password';
-  const body = input.invite
-    ? { token: input.invite, name: input.name, password: input.password }
-    : { name: input.name, password: input.password, setupToken: input.setupToken };
-  const data = await call(path, body);
-  if (!isRecord(data) || typeof data.recoveryKey !== 'string' || !data.recoveryKey) {
-    throw new Error('missing key');
-  }
-  return data.recoveryKey;
-}
-
 export async function setPassword(password: string, key?: string): Promise<string> {
   const data = key === undefined
     ? await call('/password', { assertion: await assertion('/password/begin'), password, disable: false })
