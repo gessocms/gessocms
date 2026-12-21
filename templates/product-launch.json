@@ -40,7 +40,7 @@
                 "style": { "display": "flex", "gap": "12px" },
                 "children": [
                   { "id": "cta", "kind": "button", "text": "Start free", "props": { "label": "Start free", "href": "#pricing" }, "style": { "background-color": "#111111", "color": "#ffffff", "padding": "14px 22px", "border-radius": "8px", "font-weight": "600" } },
-                  { "id": "docs", "kind": "link", "text": "Read the docs", "props": { "href": "#faq", "text": "Read the docs" }, "style": { "color": "#111111", "padding": "14px 8px" } }
+                  { "id": "docs", "kind": "link", "text": "Read the FAQ", "props": { "href": "#faq", "text": "Read the FAQ" }, "style": { "color": "#111111", "padding": "14px 8px" } }
                 ]
               }
             ]

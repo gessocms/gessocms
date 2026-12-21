@@ -534,3 +534,56 @@ async fn publishing_calendar_limits_schedules_to_a_site_and_window() {
         StatusCode::UNAUTHORIZED
     );
 }
+
+fn collect_anchors(node: &Value, out: &mut Vec<String>) {
+    if let Some(anchor) = node
+        .get("props")
+        .and_then(|p| p.get("anchor"))
+        .and_then(Value::as_str)
+    {
+        out.push(anchor.to_owned());
+    }
+    if let Some(children) = node.get("children").and_then(Value::as_array) {
+        for child in children {
+            collect_anchors(child, out);
+        }
+    }
+}
+
+#[tokio::test]
+async fn article_and_landing_layouts_create_editor_pages() {
+    let env = env().await;
+    let article = send(
+        &env.app,
+        post(
+            Some(&env.owner),
+            true,
+            json!({"title":"Our Story","slug":"story","layout":"article"}),
+        ),
+    )
+    .await;
+    assert_eq!(article.status, StatusCode::CREATED, "{:?}", article.body);
+    assert_eq!(
+        article.body["root"]["children"][0]["children"][1]["kind"],
+        "text"
+    );
+    assert_eq!(
+        article.body["root"]["children"][0]["children"][0]["props"]["text"],
+        "Our Story"
+    );
+
+    let landing = send(
+        &env.app,
+        post(
+            Some(&env.owner),
+            true,
+            json!({"title":"Launch","slug":"launch","layout":"landing"}),
+        ),
+    )
+    .await;
+    assert_eq!(landing.status, StatusCode::CREATED, "{:?}", landing.body);
+    let mut anchors = Vec::new();
+    collect_anchors(&landing.body["root"], &mut anchors);
+    assert!(anchors.contains(&"pricing".to_string()), "{anchors:?}");
+    assert!(anchors.contains(&"faq".to_string()), "{anchors:?}");
+}

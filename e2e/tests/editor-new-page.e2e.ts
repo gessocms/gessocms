@@ -6,17 +6,19 @@
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { ensureOwner } from '../support/owner.ts';
+import { uniqueSlug } from '../support/workspace.ts';
 
 test('create a new page and publish it from the top bar', async ({ app, screen, browser }) => {
   await ensureOwner(app, screen, 'Page Tester');
+  const slug = uniqueSlug('about-layout-test');
 
   await browser.locator('button[aria-label="New page"]').click();
   const dialog = screen.getByRole('dialog', 'New page');
   await expect(dialog).toBeVisible();
-  await browser.locator('.layout-options .article').click();
+  await browser.locator('dialog[aria-label="New page"] .layout-options .article').click();
   await screen.getByLabel('Page title').fill('About');
-  await screen.getByLabel('Page slug').fill('about-layout-test');
-  await screen.getByRole('button', 'Create').tap();
+  await screen.getByLabel('Page slug').fill(slug);
+  await browser.locator('dialog[aria-label="New page"] button[type="submit"]').click();
   await expect(dialog).toBeHidden();
 
   await screen.getByRole('button', 'Build').tap();
@@ -77,7 +79,7 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await screen.getByRole('button', 'Drafts').tap();
   await screen.getByRole('button', 'Recent').tap();
   await screen.getByRole('button', 'Pages').tap();
-  await screen.getByLabel('Search pages').fill('about-layout-test');
+  await screen.getByLabel('Search pages').fill(slug);
   await browser.locator('.page-card:only-child').waitFor();
   await browser.locator('.page-card:has-text("About") .state.changed').waitFor();
   await screen.getByRole('button', 'Preview').tap();

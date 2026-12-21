@@ -701,7 +701,7 @@ fn check_kind(kind: &str) -> Result<(), ChangeError> {
 
 /// Page-tree field keys. Collection items use [`crate::content::validate_field_key`].
 const PAGE_FIELDS: &[&str] = &[
-    "alt", "gap", "href", "label", "level", "padding", "rich", "src", "text",
+    "alt", "anchor", "gap", "href", "label", "level", "padding", "rich", "src", "text",
 ];
 
 fn check_field_key(kind: &str, prop: &str) -> Result<(), ChangeError> {
@@ -1089,7 +1089,7 @@ fn extra_props(node: &Node) -> Result<Map<String, Value>, ChangeError> {
     for (k, v) in &node.props {
         match k.as_str() {
             "text" | "label" => {}
-            "href" | "src" | "alt" | "level" | "gap" | "padding" | "rich" => {
+            "href" | "src" | "alt" | "level" | "gap" | "padding" | "rich" | "anchor" => {
                 check_prop_value(k, v)?;
                 props.insert(k.clone(), v.clone());
             }
@@ -1769,6 +1769,71 @@ mod tests {
         let keep = merge_extras_into_tree(&with_props, &next_seo);
         assert_eq!(keep["children"][0]["props"]["level"], json!(1));
         assert_eq!(keep["children"][0]["props"]["text"], json!("Hello"));
+    }
+
+    #[test]
+    fn style_only_edit_keeps_an_existing_anchor() {
+        let tree = crate::content::Node {
+            id: "root".into(),
+            kind: "section".into(),
+            style: Default::default(),
+            text: None,
+            binding: None,
+            children: vec![crate::content::Node {
+                id: "pricing".into(),
+                kind: "container".into(),
+                style: Default::default(),
+                text: None,
+                binding: None,
+                children: vec![],
+            }],
+        };
+        let seo: Map<String, Value> = serde_json::from_value(json!({
+            "import": { "nodes": { "pricing": { "anchor": "pricing" } } }
+        }))
+        .unwrap();
+        let (after, next_seo, _) = apply_to_page(
+            &tree,
+            &seo,
+            &[Op::SetStyle {
+                id: "pricing".into(),
+                prop: "padding".into(),
+                value: json!("16px"),
+            }],
+        )
+        .unwrap();
+        assert_eq!(*extra(&next_seo, "pricing", "anchor"), json!("pricing"));
+        assert_eq!(
+            after.children[0]
+                .style
+                .get("padding")
+                .and_then(Value::as_str),
+            Some("16px")
+        );
+        let (set, set_seo, _) = apply_to_page(
+            &after,
+            &next_seo,
+            &[Op::Set {
+                id: "pricing".into(),
+                prop: "anchor".into(),
+                value: json!("faq"),
+            }],
+        )
+        .unwrap();
+        assert_eq!(*extra(&set_seo, "pricing", "anchor"), json!("faq"));
+        assert_eq!(
+            apply_to_page(
+                &set,
+                &set_seo,
+                &[Op::Set {
+                    id: "pricing".into(),
+                    prop: "anchor".into(),
+                    value: json!("1bad"),
+                }],
+            )
+            .unwrap_err(),
+            ChangeError::InvalidProp
+        );
     }
 
     fn heading_tree() -> crate::content::Node {

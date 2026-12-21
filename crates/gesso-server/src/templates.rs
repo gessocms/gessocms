@@ -605,6 +605,12 @@ mod tests {
         assert!(hrefs.contains(&"#pricing"), "{hrefs:?}");
         assert!(hrefs.contains(&"#faq"), "{hrefs:?}");
         assert!(!hrefs.contains(&"/docs"), "{hrefs:?}");
+        let labels: Vec<_> = extras
+            .values()
+            .filter_map(|p| p.get("text").and_then(Value::as_str))
+            .collect();
+        assert!(labels.contains(&"Read the FAQ"), "{labels:?}");
+        assert!(!labels.contains(&"Read the docs"), "{labels:?}");
     }
 
     #[test]

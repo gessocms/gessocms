@@ -69,6 +69,23 @@ describe('shared CSS payload list', () => {
     }
   });
 
+  it('accepts a section or container anchor and rejects an invalid one', () => {
+    expect(
+      hasValidProps({ id: 's', kind: 'section', props: { anchor: 'pricing' }, children: [] }),
+    ).toBe(true);
+    expect(
+      hasValidProps({
+        id: 'c',
+        kind: 'container',
+        props: { gap: 8, anchor: 'faq' },
+        children: [],
+      }),
+    ).toBe(true);
+    expect(
+      hasValidProps({ id: 's', kind: 'section', props: { anchor: '1bad' }, children: [] }),
+    ).toBe(false);
+  });
+
   it('does not treat unknown hyphen keys as style props', () => {
     expect(
       hasValidProps({ id: 's', kind: 'section', props: { position: 'fixed' }, children: [] }),

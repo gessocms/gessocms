@@ -8,7 +8,7 @@ use crate::http::wire::Res;
 use crate::http::{ApiError, AppState};
 use axum::extract::{Path, Query, State};
 use axum::Json;
-use gesso_core::changes::{looks_like_href, looks_like_img};
+use gesso_core::changes::{looks_like_anchor, looks_like_href, looks_like_img};
 use gesso_core::content::{validate_id, validate_slug, Node, Page};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -312,6 +312,15 @@ fn props_for(
         }
         _ => {}
     }
+    if matches!(kind, "section" | "container") {
+        if let Some(anchor) = extra
+            .and_then(|e| e.get("anchor"))
+            .and_then(Value::as_str)
+            .filter(|s| looks_like_anchor(s))
+        {
+            props.insert("anchor".into(), Value::String(anchor.into()));
+        }
+    }
     props
 }
 
@@ -375,6 +384,43 @@ mod tests {
                 .get("level")
                 .and_then(Value::as_u64),
             Some(1)
+        );
+    }
+
+    #[test]
+    fn container_anchor_reaches_the_editor() {
+        let id = new_id();
+        let mut seo = Map::new();
+        let mut import = Map::new();
+        let mut nodes = Map::new();
+        let mut props = Map::new();
+        props.insert("anchor".into(), Value::String("pricing".into()));
+        nodes.insert(id.clone(), Value::Object(props));
+        import.insert("nodes".into(), Value::Object(nodes));
+        seo.insert("import".into(), Value::Object(import));
+        let page = Page {
+            id: new_id(),
+            site_id: new_id(),
+            slug: String::new(),
+            title: "Home".into(),
+            tree: Node {
+                id,
+                kind: "container".into(),
+                style: Map::new(),
+                text: None,
+                binding: None,
+                children: vec![],
+            },
+            seo,
+            updated_at: 0,
+        };
+        let ed = to_editor(&page);
+        assert_eq!(
+            ed.root.children[0]
+                .props
+                .get("anchor")
+                .and_then(Value::as_str),
+            Some("pricing")
         );
     }
 }
