@@ -54,7 +54,7 @@ gesso-server ──▶ gesso-db ──▶ gesso-core
 - Connection and migrations (`migrations/NNNN_name.sql`). WAL, foreign keys on, pool of 5 (1 for in-memory).
 - Repositories: `sites`, `pages`, `collections`, `items`, `users`, `sessions`, `media`, `versions`, `changes`, plus `passwords`, `account`, `dashboard`, `published`, `schedules`, `ai`, `audit`, `deploy`.
 - sqlx macros with checked-in `.sqlx/` offline data.
-- Rule: **one migration file per issue**, numbered so files never collide. Current tree: `0001` init through `0023` deploy adapters.
+- Rule: **one migration file per issue**, numbered so files never collide. Current tree: `0001` init through `0024` deploy adapters.
 
 ### `gesso-render`
 
