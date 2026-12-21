@@ -613,10 +613,7 @@ mod tests {
             "a larger WebP sidecar would make <picture> download more bytes than the JPEG"
         );
         for v in &p.variants {
-            assert!(
-                v.webp.is_none()
-                    || v.webp.as_ref().is_some_and(|w| w.len() < v.bytes.len())
-            );
+            assert!(v.webp.is_none() || v.webp.as_ref().is_some_and(|w| w.len() < v.bytes.len()));
         }
     }
 
