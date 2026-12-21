@@ -53,17 +53,18 @@
     <a class="repo" href="{{ config.extra.repo }}">GitHub</a>
   </header>
   <div class="wrap">
-    <details class="docs-nav">
-      <summary>Menu</summary>
-      <nav aria-label="Docs">
+    <nav class="docs-nav" aria-label="Docs">
+      <input type="checkbox" id="docs-nav-open" class="docs-nav-open">
+      <label class="docs-nav-toggle" for="docs-nav-open">Menu</label>
+      <div class="docs-nav-panel">
         {% for group in config.extra.nav_groups %}
           <p class="nav-group">{{ group.title }}</p>
           {% for item in group.links %}
             <a href="{{ get_url(path=item.path) }}"{% if path == item.path %} aria-current="page"{% endif %}>{{ item.title }}</a>
           {% endfor %}
         {% endfor %}
-      </nav>
-    </details>
+      </div>
+    </nav>
     <main id="content">
       {% block content %}{% endblock content %}
     </main>

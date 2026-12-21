@@ -195,20 +195,25 @@ input:focus-visible {
   padding: 2.5rem 24px 5rem;
 }
 
-.docs-nav { display: contents; }
-.docs-nav > summary { display: none; }
-
-nav {
+.docs-nav {
   position: sticky;
   top: 1.5rem;
   align-self: start;
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
   font-size: 13px;
   line-height: 1.3;
   max-height: calc(100vh - 3rem);
   overflow: auto;
+}
+
+.docs-nav-open,
+.docs-nav-toggle {
+  display: none;
+}
+
+.docs-nav-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
 }
 
 .nav-group {
@@ -402,23 +407,35 @@ footer a:hover { color: var(--ink); }
     padding-top: 1.5rem;
   }
   .docs-nav {
-    display: block;
+    position: static;
+    max-height: none;
+    overflow: visible;
     padding-bottom: 0.2rem;
     border-bottom: 1px solid var(--line);
   }
-  .docs-nav > summary {
+  .docs-nav-open {
+    display: block;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  .docs-nav-toggle {
     display: flex;
     align-items: center;
     justify-content: space-between;
     cursor: pointer;
-    list-style: none;
     font-size: 13px;
     font-weight: 650;
     letter-spacing: -0.01em;
     padding: 0.35rem 0 0.85rem;
   }
-  .docs-nav > summary::-webkit-details-marker { display: none; }
-  .docs-nav > summary::after {
+  .docs-nav-toggle::after {
     content: '';
     width: 0.45em;
     height: 0.45em;
@@ -427,18 +444,21 @@ footer a:hover { color: var(--ink); }
     transform: rotate(45deg);
     transition: transform 0.15s ease;
   }
-  .docs-nav[open] > summary::after {
+  .docs-nav-open:checked + .docs-nav-toggle::after {
     transform: rotate(225deg);
     translate: 0 0.15em;
   }
-  nav {
-    position: static;
-    flex-direction: column;
-    flex-wrap: nowrap;
+  .docs-nav-open:focus-visible + .docs-nav-toggle {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+  .docs-nav-panel {
+    display: none;
     gap: 0.15rem;
-    max-height: none;
-    overflow: visible;
     padding-bottom: 0.8rem;
+  }
+  .docs-nav-open:checked ~ .docs-nav-panel {
+    display: flex;
   }
   .nav-group {
     margin: 0.7rem 0 0.1rem;
