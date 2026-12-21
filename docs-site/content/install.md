@@ -1,13 +1,25 @@
 +++
 title = "Install"
-description = "Build the gesso binary, or run the Docker image."
+description = "Install the gesso binary, pull the GHCR image, or build from source."
 +++
 
-There is no tagged release yet. Install means building from `main`. Signed binaries and a published image registry are <span class="planned">planned</span>.
+You need Rust (see `rust-toolchain.toml`, currently 1.100.1) and, for a source build of the editor, Node 24.
 
-You need Rust (see `rust-toolchain.toml`, currently 1.100.1) and, for the editor, Node 24.
+## One-line installer
 
-## Binary
+After a `v*` GitHub release:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/gessocms/gessocms/main/install.sh | sh
+```
+
+`install.sh` detects Linux or macOS (`x86_64` or `aarch64`), downloads that asset, and checks its SHA-256 against `SHA256SUMS` from the same tag. It installs to `~/.local/bin/gesso` unless you set `GESSO_INSTALL_DIR`. Pin a tag with `GESSO_VERSION=v1.0.0`.
+
+Windows: download `gesso-x86_64-pc-windows-msvc.exe` from the [releases](https://github.com/gessocms/gessocms/releases) page and check it against `SHA256SUMS`.
+
+Until the first tag, build from source below.
+
+## Binary from source
 
 ```sh
 git clone https://github.com/gessocms/gessocms
@@ -19,9 +31,9 @@ cargo build --release --locked -p gesso-server
 
 That listens on `127.0.0.1:4848`. Data (SQLite, uploads, media) goes in `./data`. Open `http://localhost:4848` — it redirects to `/editor/`. `GET /healthz` returns `ok`.
 
-The process binds `127.0.0.1`, which is the same machine as `localhost`, but passkeys are not. The default `--origin` is `http://localhost:4848` and `--rp-id` is `localhost`. Sign in at `http://localhost:4848`. Opening `http://127.0.0.1:4848` is a different site to the browser, and the passkey ceremony will fail.
+The process binds `127.0.0.1`, which is the same machine as `localhost`, but browsers treat them as different sites. Use `http://localhost:4848`. If you later add a passkey, the default `--origin` is `http://localhost:4848` and `--rp-id` is `localhost`; a passkey created on `localhost` will not work on `127.0.0.1`.
 
-`--origin` is the URL you type in the browser. It must be `https://…` except on localhost. Passkeys are bound to `--rp-id`. The full flag table, including `GESSO_SETUP_TOKEN`, is on [Deploy](@/deploy.md#environment-variables).
+`--origin` is the URL you type in the browser. It must be `https://…` except on localhost. Passkeys (optional) are bound to `--rp-id`. The full flag table, including `GESSO_SETUP_TOKEN`, is on [Deploy](@/deploy.md#environment-variables).
 
 The editor is embedded in the binary. To work on the UI itself:
 
@@ -35,9 +47,15 @@ npm run dev
 
 ## Docker
 
+Tagged multi-arch images (`linux/amd64`, `linux/arm64`) publish to GHCR on each `v*` tag:
+
+```sh
+docker pull ghcr.io/gessocms/gessocms:latest
+```
+
 The image is a multi-stage build: Node 24 compiles the editor, Rust compiles a musl-static `gesso` with the sqlx offline cache, and the runtime is `gcr.io/distroless/static-debian12:nonroot`. There is no shell. The process runs as uid 65532. SQLite and media live on `/data`.
 
-Nothing is pushed to a registry yet. Build it locally:
+Build it locally from a clone:
 
 ```sh
 docker build -t gesso .
@@ -51,10 +69,10 @@ docker run --read-only \
   --security-opt no-new-privileges \
   --mount type=volume,src=gesso-data,dst=/data \
   -p 127.0.0.1:4848:4848 \
-  gesso
+  ghcr.io/gessocms/gessocms:latest
 ```
 
-Then open `http://localhost:4848` (see the passkey note above). `/healthz` returns `ok`. The image HEALTHCHECK runs `gesso --healthcheck`, which probes that same route on loopback. Pass `--secret` or `GESSO_SECRET` if you want the AI tab to store a provider key.
+Then open `http://localhost:4848`. `/healthz` returns `ok`. The image HEALTHCHECK runs `gesso --healthcheck`, which probes that same route on loopback. Pass `--secret` or `GESSO_SECRET` if you want the AI tab to store a provider key.
 
 Notes:
 
@@ -63,13 +81,11 @@ Notes:
 - `TMPDIR` and `SQLITE_TMPDIR` point at `/data`, so SQLite temp files still work with `--read-only`.
 - Distroless has no `sh`, `curl`, or `wget`. Use `--healthcheck` or probe `/healthz` from the host.
 
-Rebuild after pulling `main`. A published image tag is <span class="planned">planned</span>.
-
 Production Compose, reverse proxies, and the full environment-variable table are in [Deploy](@/deploy.md).
 
 ## CLI
 
-Without a subcommand, `gesso` serves the editor and APIs. `gesso --version` prints `0.0.1`. `gesso --healthcheck` GETs `/healthz` on loopback and exits 0 only if the body is `ok`. That flag is **not** an environment variable: setting one would make the main process exit instead of serve.
+Without a subcommand, `gesso` serves the editor and APIs. `gesso --version` prints the crate version. `gesso --healthcheck` GETs `/healthz` on loopback and exits 0 only if the body is `ok`. That flag is **not** an environment variable: setting one would make the main process exit instead of serve.
 
 `gesso publish` writes a static site. See [Publish](@/publish.md).
 

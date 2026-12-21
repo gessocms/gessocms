@@ -2,38 +2,74 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
   <meta name="theme-color" content="#fafafa">
-  <meta name="description" content="{% block description %}{{ config.description }}{% endblock %}">
-  <title>{% block title %}{{ config.title }}{% endblock %}</title>
+  {% if page is defined %}
+    {% set og_title = page.title ~ " · " ~ config.title %}
+    {% set og_desc = page.description | default(value=config.description) %}
+  {% elif section is defined %}
+    {% set og_title = section.title ~ " · " ~ config.title %}
+    {% set og_desc = section.description | default(value=config.description) %}
+  {% else %}
+    {% set og_title = config.title %}
+    {% set og_desc = config.description %}
+  {% endif %}
+  <meta name="description" content="{% block description %}{{ og_desc }}{% endblock description %}">
+  <title>{% block title %}{{ og_title }}{% endblock title %}</title>
+  <link rel="canonical" href="{{ current_url | default(value=config.base_url) }}">
   <link rel="icon" href="{{ get_url(path='favicon.ico') }}" sizes="32x32">
   <link rel="icon" href="{{ get_url(path='favicon.svg') }}" type="image/svg+xml">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="GessoCMS">
+  <meta property="og:title" content="{{ og_title }}">
+  <meta property="og:description" content="{{ og_desc }}">
+  <meta property="og:url" content="{{ current_url | default(value=config.base_url) }}">
+  <meta property="og:image" content="{{ get_url(path='og.png') }}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{{ og_title }}">
+  <meta name="twitter:description" content="{{ og_desc }}">
+  <meta name="twitter:image" content="{{ get_url(path='og.png') }}">
+  <link rel="preload" href="{{ get_url(path='geist.woff2') }}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ get_url(path='style.css') }}">
+  <script src="{{ get_url(path='search.js') }}" defer></script>
 </head>
 <body>
   {% set path = current_path | default(value="") %}
+  <a class="skip" href="#content">Skip to content</a>
   <header class="top">
     <a class="wordmark" href="{{ get_url(path='/') }}">gesso<i></i></a>
-    <span class="status-pill">pre-alpha</span>
-    <a class="repo" href="{{ config.extra.repo }}">source</a>
+    <a class="site" href="{{ config.extra.site }}">gessocms.com</a>
+    <div id="docs-search" data-index="{{ get_url(path='search_index.en.json') }}">
+      <label>
+        <span>Search the docs</span>
+        <input type="search" placeholder="Search docs" autocomplete="off" spellcheck="false" aria-autocomplete="list" aria-controls="search-results">
+      </label>
+      <div id="search-results" class="search-results" data-results hidden></div>
+    </div>
+    <a class="repo" href="{{ config.extra.repo }}">GitHub</a>
   </header>
   <div class="wrap">
-    <nav aria-label="Docs">
-      {% for group in config.extra.nav_groups %}
-        <p class="nav-group">{{ group.title }}</p>
-        {% for item in group.links %}
-          <a href="{{ get_url(path=item.path) }}"{% if path == item.path %} aria-current="page"{% endif %}>{{ item.title }}</a>
+    <details class="docs-nav">
+      <summary>Menu</summary>
+      <nav aria-label="Docs">
+        {% for group in config.extra.nav_groups %}
+          <p class="nav-group">{{ group.title }}</p>
+          {% for item in group.links %}
+            <a href="{{ get_url(path=item.path) }}"{% if path == item.path %} aria-current="page"{% endif %}>{{ item.title }}</a>
+          {% endfor %}
         {% endfor %}
-      {% endfor %}
-    </nav>
-    <main>
-      {% block content %}{% endblock %}
+      </nav>
+    </details>
+    <main id="content">
+      {% block content %}{% endblock content %}
     </main>
   </div>
   <footer class="wrap">
-    <p class="footer-note">GessoCMS is pre-alpha. Licensed under <a href="{{ config.extra.repo }}/blob/main/LICENSE">AGPL-3.0</a>.</p>
+    <p class="footer-note">GessoCMS. Licensed under <a href="{{ config.extra.repo }}/blob/main/LICENSE">AGPL-3.0</a>. <a href="{{ config.extra.site }}">gessocms.com</a></p>
   </footer>
 </body>
 </html>
