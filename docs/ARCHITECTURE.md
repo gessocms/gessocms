@@ -80,7 +80,7 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `publish`: snapshot publish/unpublish, schedule worker, approvals, managed static export, `gesso publish --out`.
 - `site`: serve `{data_dir}/public` (or `--public-dir`) at `/`, zip download.
 - `deploy`: owner adapters (Cloudflare Pages, Netlify, S3/R2, webhook). Needs `--secret`.
-- `ai`: bring-your-own-key proposals. Needs `--secret`.
+- `ai`: bring-your-own-key proposals. Needs `--secret` except a custom local endpoint with no key. `--allow-local-ai` opts in loopback/LAN for custom OpenAI-compatible servers.
 - `versions`: change log and named versions (including GET preview).
 - `import`: zip of HTML and CSS. No remote fetches. Also hosts `GET`/`POST /api/editor/pages`.
 - `editor_assets`: `/editor`.

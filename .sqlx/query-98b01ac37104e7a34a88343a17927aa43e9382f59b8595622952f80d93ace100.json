@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n        SELECT provider AS \"provider!\", nonce AS \"nonce!\", ciphertext AS \"ciphertext!\",\n               hint AS \"hint!\"\n        FROM ai_credentials WHERE user_id = ?\n        ",
+  "query": "\n        SELECT provider AS \"provider!\", model AS \"model!\", base_url,\n               nonce, ciphertext, hint AS \"hint!\"\n        FROM ai_credentials WHERE user_id = ?\n        ",
   "describe": {
     "columns": [
       {
@@ -15,8 +15,30 @@
         }
       },
       {
-        "name": "nonce!",
+        "name": "model!",
         "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ai_credentials",
+            "name": "model"
+          }
+        }
+      },
+      {
+        "name": "base_url",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ai_credentials",
+            "name": "base_url"
+          }
+        }
+      },
+      {
+        "name": "nonce",
+        "ordinal": 3,
         "type_info": "Blob",
         "origin": {
           "Table": {
@@ -26,8 +48,8 @@
         }
       },
       {
-        "name": "ciphertext!",
-        "ordinal": 2,
+        "name": "ciphertext",
+        "ordinal": 4,
         "type_info": "Blob",
         "origin": {
           "Table": {
@@ -38,7 +60,7 @@
       },
       {
         "name": "hint!",
-        "ordinal": 3,
+        "ordinal": 5,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -54,9 +76,11 @@
     "nullable": [
       false,
       false,
-      false,
+      true,
+      true,
+      true,
       false
     ]
   },
-  "hash": "df22937580eb6fba080244e405727d41869bdd1140480063b64a5c557737a40c"
+  "hash": "98b01ac37104e7a34a88343a17927aa43e9382f59b8595622952f80d93ace100"
 }

@@ -62,6 +62,8 @@ pub struct AppState {
     pub secret: Option<crate::config::Secret>,
     /// Loopback provider origin. Set only from process config.
     pub ai_test: Option<crate::ai::TestBase>,
+    /// Custom endpoints may dial loopback/LAN. Set only from process config.
+    pub allow_local_ai: bool,
     pub ai_limit: Arc<crate::ai::AiLimiter>,
     /// Allow webhook deliveries to loopback. Set only from process config.
     pub webhook_test_allow_loopback: bool,
@@ -104,6 +106,7 @@ impl AppState {
                 .map(crate::ai::parse_test_base)
                 .transpose()
                 .unwrap_or_else(|err| panic!("invalid AI test base URL: {err}")),
+            allow_local_ai: config.allow_local_ai,
             ai_limit: Arc::new(crate::ai::AiLimiter::new()),
             webhook_test_allow_loopback: config.webhook_test_allow_loopback,
             public_dir: config.public_dir(),

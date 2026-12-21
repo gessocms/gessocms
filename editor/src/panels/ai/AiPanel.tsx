@@ -2,6 +2,15 @@ import { useEffect, useState } from 'preact/hooks';
 import { csrfFromCookie } from '../../api/csrf';
 import type { GessoHost, Node, Patch } from '../../state';
 import { isRecord } from '../../state/guards';
+import {
+  CUSTOM_MODEL,
+  isPreset,
+  modelOk,
+  PROVIDERS,
+  providerLabel,
+  providerOf,
+  type ProviderInfo,
+} from './models';
 import { previewOutcome, proposalChoice, PROPOSAL_CONFLICT } from './previewTree';
 
 declare global {
@@ -14,19 +23,15 @@ function host(): GessoHost {
   return h;
 }
 
-const PROVIDERS: { id: string; label: string }[] = [
-  { id: 'openai', label: 'OpenAI' },
-  { id: 'anthropic', label: 'Anthropic' },
-  { id: 'google', label: 'Google' },
-  { id: 'mistral', label: 'Mistral' },
-  { id: 'groq', label: 'Groq' },
-  { id: 'xai', label: 'xAI' },
-];
-
 interface KeyStatus {
   configured: boolean;
+  has_key?: boolean;
+  allow_local_ai?: boolean;
   provider?: string;
+  model?: string;
+  base_url?: string;
   hint?: string;
+  providers?: ProviderInfo[];
 }
 
 interface PromptRow {
@@ -61,7 +66,7 @@ async function send(path: string, method: string, body?: unknown): Promise<unkno
 }
 
 function isKey(v: unknown): v is KeyStatus {
-  return !!v && typeof v === 'object' && 'configured' in v && typeof v.configured === 'boolean';
+  return !!v && typeof v === 'object' && 'configured' in v && typeof (v as KeyStatus).configured === 'boolean';
 }
 
 function isPatch(v: unknown): v is Patch {
@@ -86,8 +91,11 @@ function marksFor(patch: Patch): string[] {
   return ids;
 }
 
-function providerLabel(id: string | undefined): string {
-  return PROVIDERS.find((p) => p.id === id)?.label ?? 'Provider';
+function payloadOf(provider: string, model: string, secret: string, baseUrl: string): Record<string, string> {
+  const body: Record<string, string> = { provider, model };
+  if (secret.trim()) body.key = secret.trim();
+  if (provider === 'custom') body.base_url = baseUrl.trim();
+  return body;
 }
 
 export function AiPanel({ settingsOnly = false } = {}) {
@@ -95,19 +103,32 @@ export function AiPanel({ settingsOnly = false } = {}) {
   const selection = host().useDoc((s) => s.selection);
   const editable = host().role === 'owner' || host().role === 'editor';
   const [key, setKey] = useState<KeyStatus>({ configured: false });
+  const [catalog, setCatalog] = useState<ProviderInfo[]>(PROVIDERS);
   const [editing, setEditing] = useState(false);
   const [provider, setProvider] = useState('openai');
+  const [model, setModel] = useState('gpt-6.1-terra');
   const [secret, setSecret] = useState('');
+  const [baseUrl, setBaseUrl] = useState('');
   const [prompt, setPrompt] = useState('');
   const [history, setHistory] = useState<PromptRow[]>([]);
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [conflict, setConflict] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
 
   const siteId = page?.siteId;
   const pageId = page?.id;
   const pageRoot = page?.root ?? null;
+  const presets = providerOf(catalog, provider)?.models ?? [];
+  const customModel = provider === 'custom' || !isPreset(catalog, provider, model);
+  const needsKey = provider !== 'custom' && !(key.configured && key.provider === provider && key.has_key !== false);
+  const canSubmit =
+    editable &&
+    !busy &&
+    modelOk(provider, model) &&
+    (provider !== 'custom' || baseUrl.trim().length >= 8) &&
+    (!needsKey || secret.trim().length >= 8);
 
   useEffect(() => {
     if (!pageId || settingsOnly || !editable || !new URLSearchParams(location.search).has('assist')) return;
@@ -129,7 +150,10 @@ export function AiPanel({ settingsOnly = false } = {}) {
       .then((data) => {
         if (!live || !isKey(data)) return;
         setKey(data);
+        if (Array.isArray(data.providers) && data.providers.length) setCatalog(data.providers);
         if (data.provider) setProvider(data.provider);
+        if (data.model) setModel(data.model);
+        if (data.base_url) setBaseUrl(data.base_url);
         setEditing(!data.configured);
       })
       .catch((e: unknown) => {
@@ -183,11 +207,12 @@ export function AiPanel({ settingsOnly = false } = {}) {
 
   const saveKey = async (e: Event) => {
     e.preventDefault();
-    if (!editable) return;
+    if (!canSubmit) return;
     setBusy(true);
     setError('');
+    setNotice('');
     try {
-      const data = await send('/api/editor/ai/key', 'PUT', { provider, key: secret });
+      const data = await send('/api/editor/ai/key', 'PUT', payloadOf(provider, model, secret, baseUrl));
       if (!isKey(data)) throw new Error('Unexpected response from the server.');
       setKey(data);
       setSecret('');
@@ -199,10 +224,27 @@ export function AiPanel({ settingsOnly = false } = {}) {
     }
   };
 
+  const testKey = async () => {
+    if (!canSubmit) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const data = await send('/api/editor/ai/key/test', 'POST', payloadOf(provider, model, secret, baseUrl));
+      if (!isRecord(data) || data.ok !== true) throw new Error('The provider did not answer.');
+      setNotice('Connection succeeded.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not reach the provider.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const removeKey = async () => {
     if (!editable) return;
     setBusy(true);
     setError('');
+    setNotice('');
     try {
       const data = await send('/api/editor/ai/key', 'DELETE');
       if (!isKey(data)) throw new Error('Unexpected response from the server.');
@@ -281,6 +323,7 @@ export function AiPanel({ settingsOnly = false } = {}) {
   };
 
   const showSetup = !key.configured || editing;
+  const keyLine = key.has_key === false ? 'no API key' : key.hint ? `ends in ${key.hint}` : '';
 
   return (
     <div class="ai-panel">
@@ -288,14 +331,70 @@ export function AiPanel({ settingsOnly = false } = {}) {
         <form class="ai-setup" onSubmit={saveKey}>
           <label class="field">
             Provider
-            <select value={provider} disabled={!editable || busy} onChange={(e) => setProvider(e.currentTarget.value)}>
-              {PROVIDERS.map((p) => (
+            <select
+              value={provider}
+              disabled={!editable || busy}
+              onChange={(e) => {
+                const id = e.currentTarget.value;
+                setProvider(id);
+                const next = providerOf(catalog, id);
+                if (next) setModel(next.default_model);
+              }}
+            >
+              {catalog.map((p) => (
                 <option key={p.id} value={p.id}>{p.label}</option>
               ))}
             </select>
           </label>
+          {provider === 'custom' && (
+            <label class="field">
+              Base URL
+              <input
+                type="url"
+                autoComplete="off"
+                spellcheck={false}
+                placeholder="http://127.0.0.1:11434/v1"
+                value={baseUrl}
+                disabled={!editable || busy}
+                onInput={(e) => setBaseUrl(e.currentTarget.value)}
+              />
+            </label>
+          )}
           <label class="field">
-            API key
+            Model
+            {presets.length > 0 ? (
+              <select
+                value={customModel ? CUSTOM_MODEL : model}
+                disabled={!editable || busy}
+                onChange={(e) => {
+                  const v = e.currentTarget.value;
+                  if (v === CUSTOM_MODEL) {
+                    if (isPreset(catalog, provider, model)) setModel('');
+                    return;
+                  }
+                  setModel(v);
+                }}
+              >
+                {presets.map((m) => (
+                  <option key={m.id} value={m.id}>{m.label}</option>
+                ))}
+                <option value={CUSTOM_MODEL}>Custom model ID</option>
+              </select>
+            ) : null}
+            {(customModel || presets.length === 0) && (
+              <input
+                type="text"
+                autoComplete="off"
+                spellcheck={false}
+                placeholder={providerOf(catalog, provider)?.default_model ?? 'model id'}
+                value={model}
+                disabled={!editable || busy}
+                onInput={(e) => setModel(e.currentTarget.value)}
+              />
+            )}
+          </label>
+          <label class="field">
+            API key{provider === 'custom' ? ' (optional)' : ''}
             <input
               type="password"
               autoComplete="off"
@@ -305,12 +404,20 @@ export function AiPanel({ settingsOnly = false } = {}) {
               onInput={(e) => setSecret(e.currentTarget.value)}
             />
           </label>
-          <button class="btn-ai" type="submit" disabled={!editable || busy || secret.trim().length < 8}>Save key</button>
+          {provider === 'custom' && key.allow_local_ai === false && (
+            <p class="ai-note">Local and LAN addresses are blocked unless the server is started with --allow-local-ai.</p>
+          )}
+          <div class="ai-setup-actions">
+            <button class="btn-ai" type="button" disabled={!canSubmit} onClick={() => void testKey()}>Test connection</button>
+            <button class="btn-ai" type="submit" disabled={!canSubmit}>Save key</button>
+          </div>
         </form>
       ) : (
         <p class="ai-hint">
-          {providerLabel(key.provider)} · ends in {key.hint}
-          <button type="button" class="content-link" disabled={!editable || busy} onClick={() => setEditing(true)}>API key</button>
+          {providerLabel(catalog, key.provider)}
+          {key.model ? ` · ${key.model}` : ''}
+          {keyLine ? ` · ${keyLine}` : ''}
+          <button type="button" class="content-link" disabled={!editable || busy} onClick={() => setEditing(true)}>Edit</button>
           <button type="button" class="content-link" disabled={!editable || busy} onClick={() => void removeKey()}>Remove</button>
         </p>
       )}
@@ -339,6 +446,7 @@ export function AiPanel({ settingsOnly = false } = {}) {
       )}
 
       {conflict && <p class="ai-error" role="alert">{PROPOSAL_CONFLICT}</p>}
+      {notice && <p class="ai-note" role="status">{notice}</p>}
       {error && <p class="ai-error" role="alert">{error}</p>}
 
       {history.length > 0 && (
