@@ -5,7 +5,7 @@ description = "GessoCMS is a visual CMS you host yourself. Design on a canvas, p
 
 GessoCMS is a visual CMS you host yourself. You edit the page on a canvas, not a form. Publish writes static HTML. One Rust binary, SQLite by default.
 
-**Status: pre-alpha.** You can run the binary, sign in with a passkey, edit, publish, export a static folder, and read the public API. There is no tagged release yet. Items that are not in the tree yet are marked <span class="planned">planned</span>.
+**Status: pre-alpha.** You can run the binary, create an account with email and password, edit, publish, export a static folder, and read the public API. There is no tagged release yet. Items that are not in the tree yet are marked <span class="planned">planned</span>.
 
 ## What it is for
 
@@ -14,7 +14,7 @@ Visual builders are pleasant to design in, but you rent them. Self-hosted CMSs l
 ## What it does
 
 - **Visual editor.** Click an element. Design, Content, and AI tabs sit on the right. Layers, undo, named versions, and a visual version comparison sit in the chrome. A dashboard holds pages, a publishing calendar, forms, analytics, and team settings.
-- **Passkeys first.** Owner, editor, and viewer roles. Optional password login, a single-use recovery key, and multi-device session management. Owners invite teammates.
+- **Email and password.** Owner, editor, and viewer roles. Argon2id password login, a single-use recovery key, and multi-device session management. Passkeys are optional. Owners invite teammates.
 - **Publish static HTML.** Visitors hit files from `gesso publish --out`, not the app server. Draft SEO, social cards, canonicals, redirects, and a pre-publish link check ship with the page.
 - **Headless API.** REST at `/api/v1/…` and GraphQL at `/graphql`, published pages and collections only.
 - **Media.** Searchable library, lossless PNG recompression, usage tracking, and draft image replacement. Uploads are sniffed and re-encoded; SVGs are sanitized.
@@ -42,7 +42,7 @@ Later: WASM plugins in a sandbox, Postgres, and multi-site.
 - [First site](@/first-site.md) — dashboard, starters, teammates.
 - [Editor](@/editor.md) — canvas, layers, review, calendar, comments.
 - [SEO, media & forms](@/seo.md) — metadata, library, hosted forms, traffic.
-- [Auth & team](@/auth.md) — passkeys, passwords, recovery, RBAC.
+- [Auth & team](@/auth.md) — email/password, optional passkeys, recovery, RBAC.
 - [API](@/api.md) — REST, GraphQL, editor, forms, and analytics.
 - [Operations](@/operations.md) — upgrades, health, backups, troubleshooting.
 - [Security](@/security.md) — threat model and production checklist.

@@ -49,10 +49,13 @@ pub(super) async fn list(
 ) -> Res<Json<Value>> {
     let id = &user.user_id;
     let name = db::display_name(&state.pool, id).await?;
+    let email = db::email(&state.pool, id).await?;
+    let password = gesso_db::passwords::enabled(&state.pool, id).await?;
     let keys = db::keys(&state.pool, id).await?;
     let devices = db::devices(&state.pool, id, &current(&headers)?).await?;
     Ok(Json(json!({
-        "name":user.name,"displayName":name,"role":user.role,
+        "name":user.name,"displayName":name,"email":email,"role":user.role,
+        "passwordEnabled":password,
         "keys":keys.iter().map(|k|json!({"id":k.id,"label":k.label,"created":k.created,"used":k.used})).collect::<Vec<_>>(),
         "devices":devices.iter().map(|d|json!({"id":d.id,"label":d.device,"created":d.created,"expires":d.expires,"current":d.current==1})).collect::<Vec<_>>()
     })))
@@ -137,6 +140,9 @@ pub(super) async fn begin(
 ) -> Res<Json<Value>> {
     check_ip(&state, ip)?;
     let keys = db::keys(&state.pool, &user.user_id).await?;
+    if keys.is_empty() {
+        return Err(bad_request());
+    }
     if !body.id.is_empty() && (!keys.iter().any(|k| k.id == body.id) || keys.len() < 2) {
         return Err(bad_request());
     }
@@ -165,6 +171,63 @@ impl WireBody for Change {
     }
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Enroll {
+    name: String,
+}
+impl WireBody for Enroll {
+    const MAX_BYTES: usize = 1024;
+    fn validate(&self) -> Res<()> {
+        check_len(&self.name, NAME_FIELD_MAX)
+    }
+}
+
+/// First passkey on a password account: bound to the live session, no assertion.
+pub(super) async fn enroll(
+    State(state): State<AppState>,
+    Extension(AuthUser(user)): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
+    Wire(body): Wire<Enroll>,
+) -> Res<Json<Value>> {
+    check_ip(&state, ip)?;
+    let label = valid_name(&body.name)?;
+    let keys = db::keys(&state.pool, &user.user_id).await?;
+    if !keys.is_empty() {
+        return Err(ApiError::conflict("passkey already registered").into());
+    }
+    if !gesso_db::passwords::enabled(&state.pool, &user.user_id).await? {
+        return Err(ApiError::unprocessable("password required to add a passkey").into());
+    }
+    let payload = json!({"enroll":b64url(&current(&headers)?),"proof":"","label":label});
+    let challenge = issue_challenge(&state, ip, "login", &payload).await?;
+    let mut opts = creation_options(&state, &challenge, &user.user_id, &user.name);
+    opts["user"]["displayName"] = json!(db::display_name(&state.pool, &user.user_id).await?);
+    opts["excludeCredentials"] = json!([]);
+    Ok(Json(opts))
+}
+
+/// Drop the last passkey when password sign-in remains available.
+pub(super) async fn drop_key(
+    State(state): State<AppState>,
+    Extension(AuthUser(user)): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
+    Wire(body): Wire<Target>,
+) -> Res<Json<Value>> {
+    if body.id.is_empty() {
+        return Err(bad_request());
+    }
+    if !db::remove_last_with_password(&state.pool, &user.user_id, &current(&headers)?, &body.id)
+        .await?
+    {
+        return Err(bad_request());
+    }
+    audit_event(&state, "passkey_removed", Some(&user.user_id), ip, None).await;
+    Ok(Json(json!({"ok":true})))
+}
+
 pub(super) async fn change(
     State(state): State<AppState>,
     Extension(AuthUser(user)): Extension<AuthUser>,
@@ -178,15 +241,15 @@ pub(super) async fn change(
         return Err(ApiError::unauthorized().into());
     }
     if !body.id.is_empty() {
-        if !db::remove(
+        let removed = db::remove(
             &state.pool,
             &user.user_id,
             &current(&headers)?,
             &proof,
             &body.id,
         )
-        .await?
-        {
+        .await?;
+        if !removed {
             return Err(bad_request());
         }
         audit_event(&state, "passkey_removed", Some(&user.user_id), ip, None).await;
@@ -229,15 +292,13 @@ pub(super) async fn finish(
         public_key: &reg.public_key,
         count: reg.sign_count,
     };
-    if !db::add(
-        &state.pool,
-        &user.user_id,
-        &token,
-        payload_str(&payload, "proof")?,
-        key,
-    )
-    .await?
-    {
+    let proof = payload_str(&payload, "proof")?;
+    let added = if proof.is_empty() {
+        db::add_first(&state.pool, &user.user_id, &token, key).await?
+    } else {
+        db::add(&state.pool, &user.user_id, &token, proof, key).await?
+    };
+    if !added {
         return Err(ApiError::conflict("cannot add passkey").into());
     }
     audit_event(&state, "passkey_added", Some(&user.user_id), ip, None).await;

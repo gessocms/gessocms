@@ -165,6 +165,14 @@ impl Client {
         self.register("/api/auth/setup", json!({ "name": "Owner" }), a)
             .await
     }
+
+    async fn password_setup(&mut self, name: &str, email: &str, password: &str) -> Reply {
+        self.post(
+            "/api/auth/setup",
+            json!({ "name": name, "email": email, "password": password }),
+        )
+        .await
+    }
 }
 
 fn login_json(a: &Authenticator, cd: &[u8], ad: &[u8], sig: &[u8]) -> Value {
@@ -183,6 +191,108 @@ async fn events(state: &AppState) -> Vec<String> {
         .into_iter()
         .map(|e| e.event)
         .collect()
+}
+
+const TEST_PASSWORD: &str = "example password for testing";
+
+#[tokio::test]
+async fn password_is_the_default_setup_and_sign_in() {
+    let env = env().await;
+    let mut c = Client::new(&env);
+    let done = c
+        .password_setup("Owner", "owner@example.test", TEST_PASSWORD)
+        .await;
+    assert_eq!(done.status, StatusCode::OK, "{:?}", done.body);
+    assert!(done.body["recoveryKey"].as_str().unwrap().len() > 20);
+    assert_eq!(done.body["user"]["role"], "owner");
+    assert_eq!(c.get("/api/auth/me").await.body["role"], "owner");
+    assert_eq!(c.get("/api/auth/status").await.body["setupRequired"], false);
+    assert_eq!(
+        c.post("/api/auth/logout", json!({})).await.status,
+        StatusCode::OK
+    );
+
+    let mut other = Client::new(&env);
+    let login = other
+        .post(
+            "/api/auth/password/login",
+            json!({ "email": "owner@example.test", "password": TEST_PASSWORD }),
+        )
+        .await;
+    assert_eq!(login.status, StatusCode::OK, "{:?}", login.body);
+    assert_eq!(other.get("/api/auth/me").await.body["role"], "owner");
+    let again = Client::new(&env)
+        .password_setup("Mallory", "mallory@example.test", TEST_PASSWORD)
+        .await;
+    assert_eq!(again.status, StatusCode::CONFLICT);
+}
+
+#[tokio::test]
+async fn password_invite_does_not_need_a_passkey() {
+    let env = env().await;
+    let mut owner = Client::new(&env);
+    let created = owner
+        .password_setup("Owner", "owner@example.test", TEST_PASSWORD)
+        .await;
+    assert_eq!(created.status, StatusCode::OK, "{:?}", created.body);
+    let inv = owner
+        .post("/api/auth/invites", json!({ "role": "editor" }))
+        .await;
+    let token = inv.body["token"].as_str().unwrap();
+    let mut guest = Client::new(&env);
+    let joined = guest
+        .post(
+            "/api/auth/invite/accept",
+            json!({
+                "token": token,
+                "name": "Eddie",
+                "email": "eddie@example.test",
+                "password": TEST_PASSWORD,
+            }),
+        )
+        .await;
+    assert_eq!(joined.status, StatusCode::OK, "{:?}", joined.body);
+    assert_eq!(joined.body["user"]["role"], "editor");
+    assert!(joined.body["recoveryKey"].as_str().is_some());
+    assert_eq!(guest.get("/api/auth/me").await.body["name"], "Eddie");
+    let late = Client::new(&env)
+        .post(
+            "/api/auth/invite/accept",
+            json!({
+                "token": token,
+                "name": "Late",
+                "email": "late@example.test",
+                "password": TEST_PASSWORD,
+            }),
+        )
+        .await;
+    assert_eq!(late.status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn password_setup_respects_the_setup_token() {
+    let mut cfg = test_config();
+    cfg.setup_token = Some(crate::config::Secret::new("correct-setup-token"));
+    let env = env_with(cfg).await;
+    let mut c = Client::new(&env);
+    assert_eq!(
+        c.password_setup("Owner", "owner@example.test", TEST_PASSWORD)
+            .await
+            .status,
+        StatusCode::FORBIDDEN
+    );
+    let ok = c
+        .post(
+            "/api/auth/setup",
+            json!({
+                "name": "Owner",
+                "email": "owner@example.test",
+                "password": TEST_PASSWORD,
+                "setupToken": "correct-setup-token",
+            }),
+        )
+        .await;
+    assert_eq!(ok.status, StatusCode::OK, "{:?}", ok.body);
 }
 
 #[tokio::test]

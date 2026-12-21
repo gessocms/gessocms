@@ -17,14 +17,14 @@ Until the first release, only `main` gets security fixes.
 
 ## What is true in the tree today
 
-Honesty first. Passkeys, CSRF, CSP, rate limits, lockout, media re-encoding, zip import, AI proposals, static publish, and the public content API are in the binary. WASM plugins are not. AI calls leave the machine only for an official provider host (or a loopback test origin set in process config), and stored API keys are encrypted. The AI tab stores a key only when the process was started with `--secret`.
+Honesty first. Email/password auth, optional passkeys, CSRF, CSP, rate limits, lockout, media re-encoding, zip import, AI proposals, static publish, and the public content API are in the binary. WASM plugins are not. AI calls leave the machine only for an official provider host (or a loopback test origin set in process config), and stored API keys are encrypted. The AI tab stores a key only when the process was started with `--secret`.
 
 | Fact | Why it matters |
 | --- | --- |
 | Default listen address is `127.0.0.1:4848`. | A local `cargo run` is not reachable from other hosts unless you pass `--addr`. |
 | Docker sets `GESSO_ADDR=0.0.0.0:4848`. | Needed so `-p` works. Keep the published port on `127.0.0.1` (see [Install](@/install.md)) unless a proxy you control sits in front. First-run owner setup then requires `GESSO_SETUP_TOKEN` or the one-time token printed at startup. |
 | First-run setup is not first-come, first-served on public sites. | Setup stays open only when the bind is loopback **and** `--origin` is localhost. A loopback bind with a public origin (typical reverse-proxy setup), any other bind, or `GESSO_SETUP_TOKEN`, requires that token on `/api/auth/setup/*`. |
-| Passkeys, sessions, owner/editor/viewer roles. | Editor APIs return 401 until you sign in. Viewers cannot write. |
+| Email/password, optional passkeys, sessions, owner/editor/viewer roles. | Editor APIs return 401 until you sign in. Viewers cannot write. Webhook and extension mutations are owner-only. |
 | CSRF token on editor mutations; CSP with no `unsafe-inline`. | Cross-site POST and injected inline script are the cheap browser paths. |
 | SQLite is created on first start, foreign keys on. | No network database to expose. The file is the data. |
 | Crates are `#![forbid(unsafe_code)]` in release builds. | No `unsafe` in production code. Dependencies still have their own rules. |
@@ -32,11 +32,11 @@ Honesty first. Passkeys, CSRF, CSP, rate limits, lockout, media re-encoding, zip
 
 `/healthz` returning `ok` is intentional and unauthenticated. It does not include version, config, or database paths. Keep it that way.
 
-## Optional password access
+## Password access and optional passkeys
 
-Registration requires a passkey. Enabling, changing or disabling a password requires a fresh passkey assertion bound to the current session. Passwords use salted Argon2id hashes. Gesso limits concurrent hashing work to four jobs per server process and applies login backoff in memory.
+Registration, invite acceptance, and sign-in use email and a password. Passwords use salted Argon2id hashes. Gesso limits concurrent hashing work to four jobs per server process and applies login backoff in memory. Passkeys are optional; adding or removing extra keys requires a fresh passkey assertion bound to the current session. The first passkey on a password account is bound to the live session. You cannot disable the password with zero passkeys remaining.
 
-A recovery key contains 256 random bits. The database stores its SHA-256 digest. Resetting the password replaces the key and revokes all sessions in one transaction. Recovery does not remove registered passkeys. Use another registered passkey to remove a compromised key under **Account → Passkeys**. Removing a key revokes other sessions. Adding a key also requires fresh verification using an existing passkey. If the compromised key is your only passkey, the account remains at risk after a password reset.
+A recovery key contains 256 random bits. The database stores its SHA-256 digest. Resetting the password replaces the key and revokes all sessions in one transaction. Recovery does not remove registered passkeys. Use another registered passkey to remove a compromised key under **Account → Passkeys**, or drop the last passkey if a password remains. Removing a key revokes other sessions.
 
 **Account → Devices** lists sessions by a separate random identifier. Browser and platform labels come from the user agent at sign-in and can be inaccurate. They are never used for authentication.
 
@@ -47,7 +47,7 @@ The editor, the static publish output, and the public content API are real today
 | Surface | Who | What we assume | Goal |
 | --- | --- | --- | --- |
 | Process + SQLite file | Anyone with local filesystem or Docker volume access | They own the data | Disk permissions and the volume, not app auth, are the boundary |
-| Editor HTTP | Browser users, anyone who can reach `--addr` | Hostile if reachable | Passkeys, CSRF, CSP, lockout |
+| Editor HTTP | Browser users, anyone who can reach `--addr` | Hostile if reachable | Passwords, optional passkeys, CSRF, CSP, lockout |
 | Published site | The public | Hostile | Static files. No app code in the request path |
 | Content API | The public | Hostile, read-only | No mutations; no private drafts. REST `/api/v1` and GraphQL `/graphql` |
 | Outbound fetch (AI) | The server, tricked by a URL | SSRF, data exfil | Official provider hosts, HTTPS, public addresses only. Import does not fetch remote URLs. |
@@ -72,7 +72,7 @@ Each row is a control, the failure it addresses, and a sketch of the rule. Rows 
 
 ### Editor and API
 
-**Passkeys (WebAuthn), sessions, roles (owner / editor / viewer).** In the binary. Passwords are a dump target. Passkeys keep a secret on the device. Sessions are random tokens stored as hashes, with expiry. Viewers cannot mutate.
+**Email/password (Argon2id), optional passkeys (WebAuthn), sessions, roles (owner / editor / viewer).** In the binary. Passwords are a dump target; passkeys keep a secret on the device. Sessions are random tokens stored as hashes, with expiry. Viewers cannot mutate. Webhook management and extension install/config are owner-only.
 
 **CSRF tokens on editor mutations.** In the binary. Cookie sessions plus cross-site POST is the classic browser CSRF path. Mutations under `/api/editor/` need a token the attacker cannot read.
 
@@ -132,7 +132,7 @@ The image `HEALTHCHECK` runs `/gesso --healthcheck` (exec form, no shell). That 
 Use this before anyone except you can reach the editor.
 
 1. Serve the public site from `gesso publish --out`, not from the editor port.
-2. Keep `--addr` on loopback, or put a reverse proxy you control in front and set `GESSO_TRUSTED_PROXY` to the TCP peer Gesso sees.
+2. Keep `--addr` on loopback, or put a reverse proxy you control in front and set `GESSO_TRUSTED_PROXY` to the TCP peer Gesso sees (comma-separated IPs and CIDR ranges).
 3. HTTPS in production. Session cookie is `__Host-gesso_session` (`Secure`, `HttpOnly`, `SameSite=Lax`, no `Domain`).
 4. Set `GESSO_ORIGIN` and `GESSO_RP_ID` **before** anyone registers a passkey. Changing them later invalidates credentials.
 5. Leave `--graphql-introspection` off.
@@ -141,8 +141,9 @@ Use this before anyone except you can reach the editor.
 8. Rate-limit `POST /forms/{id}` and `POST /metrics/{site}` at the proxy. They are public.
 9. Do not load the analytics tag in the editor. Honor consent before loading it on public pages.
 10. Backup `gesso.db` (and WAL) plus `media/` together. Test a restore.
-11. Register a second passkey. If you enable a password, store the recovery key offline. There is no email reset.
+11. Store the recovery key offline. Optionally register a passkey as a second factor. There is no email reset.
 12. Invite teammates only over the production HTTPS origin, never a localhost token.
+13. Keep `GET /metrics` off the public internet, or set `GESSO_METRICS_TOKEN` (16+ characters) and scrape with that bearer token. Loopback scrapes and owner sessions also work.
 
 Proxy examples: [Deploy](@/deploy.md). Operations: [Operations](@/operations.md).
 

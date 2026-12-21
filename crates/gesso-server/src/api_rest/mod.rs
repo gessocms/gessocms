@@ -106,7 +106,7 @@ const SLOT_WAIT: Duration = Duration::from_millis(500);
 pub struct PublicState {
     pub pool: sqlx::SqlitePool,
     pub limiter: Arc<RateLimiter>,
-    pub trusted_proxy: Option<IpAddr>,
+    pub trusted_proxy: Option<crate::config::TrustedProxies>,
     pub site: Option<String>,
     pub graphql: Arc<crate::graphql::GraphqlState>,
     /// Public requests in flight (see [`PublicApiConfig::public_concurrency`]).
@@ -123,7 +123,7 @@ impl PublicState {
                 c.public_rate_limit_burst,
                 c.public_rate_limit_refill_per_sec,
             )),
-            trusted_proxy: config.trusted_proxy,
+            trusted_proxy: config.trusted_proxy.clone(),
             site: c.public_site.clone(),
             graphql: Arc::new(crate::graphql::GraphqlState::new(c.graphql_introspection)),
             slots: Arc::new(Semaphore::new(c.public_concurrency.clamp(1, 64))),
@@ -167,7 +167,7 @@ async fn guard(State(state): State<PublicState>, req: Request, next: Next) -> Re
         .get::<ConnectInfo<SocketAddr>>()
         .map(|c| c.0.ip().to_canonical())
         .unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED));
-    let ip = client_ip(peer, req.headers(), state.trusted_proxy);
+    let ip = client_ip(peer, req.headers(), state.trusted_proxy.as_ref());
     if !state.limiter.allow(ip) {
         return with_public_headers(ApiError::rate_limited().into_response());
     }

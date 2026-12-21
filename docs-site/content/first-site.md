@@ -1,6 +1,6 @@
 +++
 title = "First site"
-description = "Run gesso, create the owner passkey, and open the editor."
+description = "Run gesso, create the owner account, and open the editor."
 +++
 
 ## Run it
@@ -14,17 +14,17 @@ cargo run -p gesso-server
 
 Or the [Docker image](@/install.md#docker). Open `http://localhost:4848`. You should land on `/editor/`.
 
-Use `localhost`, not `127.0.0.1`. The default passkey origin is `http://localhost:4848` and the relying party id is `localhost`. Browsers treat those as a different site from `127.0.0.1`, so a passkey created on one will not sign you in on the other.
+Use `localhost`, not `127.0.0.1`, if you later add a passkey. The default passkey origin is `http://localhost:4848` and the relying party id is `localhost`. Browsers treat those as a different site from `127.0.0.1`, so a passkey created on one will not sign you in on the other. Email and password sign-in works on either address.
 
 ## Create your owner account
 
 1. Open the editor before sharing the server with anyone. On a loopback bind with a localhost origin, the first person to finish setup becomes the owner. If the process listens on a non-loopback address (including the Docker image), uses a public `--origin` (for example behind a reverse proxy), or you set `GESSO_SETUP_TOKEN`, the setup form also asks for that token. The process prints a generated one-time token to stderr when `GESSO_SETUP_TOKEN` is unset and that gate applies.
-2. Enter your display name and choose **Create passkey**. Follow the browser prompt and remember where you save the passkey.
+2. Enter your display name, email, and a password of at least 15 characters, then choose **Create account**. Save the recovery key Gesso shows once.
 3. On the dashboard, enter your site name. Gesso uses it as your homepage heading.
 4. Choose **Landing page**, **Blog**, or **Blank page** and select **Create site**. Blog includes a Posts collection.
 5. Edit your draft and choose **Publish** when ready. Select the Gesso wordmark to return to the dashboard, search your pages, or create another page.
 
-Use **Menu → Sign out** in the top right to end your session. To return, choose **Sign in with passkey** and use the device or password manager that holds your passkey.
+Use **Menu → Sign out** in the top right to end your session. To return, enter the same email and password and choose **Sign in**.
 
 ## Work with pages
 
@@ -78,34 +78,33 @@ In **Marketplace → Plugins**, enable **Reading time** or **Back to home**. The
 
 ## Manage your profile, passkeys and devices
 
-Open **Menu → Account → Edit profile** to change your display name. Your original account name stays the same for password sign-in.
+Open **Menu → Account → Edit profile** to change your display name. Email is the sign-in identifier and does not change here.
 
-To add a backup, choose **Menu → Account → Passkeys → Add passkey**. Give it a recognizable name, verify with an existing passkey, then choose a different device or password manager for the new one. You can register up to ten passkeys.
+Passkeys are optional. To add one, choose **Menu → Account → Passkeys → Add passkey**. Give it a recognizable name. After the first passkey, adding another requires verifying with an existing one. You can register up to ten passkeys.
 
-To remove a lost passkey, choose **Remove** beside it and confirm with a different registered passkey. This signs out your other sessions. Removing a passkey from Gesso leaves its local copy in your password manager.
+To remove a lost passkey, choose **Remove** beside it. Removing the last passkey is allowed only when password sign-in is enabled. Removing any other passkey requires a different registered passkey. This signs out your other sessions. Removing a passkey from Gesso leaves its local copy in your password manager.
 
 Open **Menu → Account → Devices** to see active browser sessions, when they started and when they expire. Browser labels are estimates. Earlier sessions may just say “Browser”. Select **Sign out session** for one session or **Sign out other sessions** for all except the current one.
 
 ## Password access and recovery
 
-Your passkey works immediately. Password access is optional for every role.
+Email and password are the default sign-in. Creating an account issues a single-use recovery key. Gesso shows it once.
 
-1. Open **Menu → Account → Password and recovery**. Note the account name shown above the form.
-2. Enter a unique password of at least 15 characters twice and confirm with your passkey.
-3. Save the single-use recovery key in a password manager or another secure place. Anyone with this key can reset your password. Gesso shows it once.
-4. Next time, select **Use a password** and enter your account name and password.
+1. Open **Menu → Account → Password and recovery** to change or disable the password.
+2. Changing a password when you have no passkey asks for the current password. Changing it when a passkey is registered asks for a passkey assertion.
+3. You cannot disable the password unless at least one passkey remains.
 
-If you forget your password and still have your passkey, sign in with it and set a new password. If you lose access to your passkey, choose **Use a password → Use a recovery key**. Enter the key and a new password, save the replacement key, then sign in with your account name and new password.
+If you forget your password and still have a passkey, sign in with it and set a new password. If you lose the password, choose **Use a recovery key**. Enter the key and a new password, save the replacement key, then sign in with your email and new password.
 
 Resetting with a key signs out every session. Changing or disabling your password from Account signs out other sessions. **Sign out other sessions** also works without changing your password.
 
-Recovery leaves the original passkey active. If you lose your only passkey, password recovery alone cannot enroll a new one. Gesso has no email reset flow. Passkey-only accounts have no recovery key.
+Recovery leaves registered passkeys active. Gesso has no email reset flow. Passkey-only accounts created before password setup have no recovery key until a password is enabled.
 
 ## Invite a teammate
 
 As the owner, open **Team** on the dashboard. Choose **Viewer** for read-only access or **Editor** to allow editing and publishing. Select **Create invite link**, then **Copy link**. Share it privately. Each link works once and expires after 72 hours.
 
-Open the link in a signed-out browser profile, enter a name and create a separate passkey. A localhost link only works on the computer running Gesso. To invite someone on another computer, host the editor at a shared HTTPS address and configure its origin and relying party ID.
+Open the link in a signed-out browser profile, enter a name, email, and password, then choose **Create account**. A localhost link only works on the computer running Gesso. To invite someone on another computer, host the editor at a shared HTTPS address and configure its origin and relying party ID.
 
 ## Stop the server
 

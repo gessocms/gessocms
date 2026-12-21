@@ -1,5 +1,5 @@
 //! Editor CRUD for outbound webhooks. CSRF is applied by the HTTP layer;
-//! these handlers also require an owner or editor.
+//! management is owner-only.
 
 use super::crypto::{self, Sealed};
 use super::ssrf;
@@ -26,8 +26,8 @@ pub fn router() -> Router<AppState> {
         .route("/webhooks/{id}/deliveries", get(deliveries))
 }
 
-fn require_editor(user: &AuthUser) -> Res<()> {
-    if matches!(user.0.role, Role::Owner | Role::Editor) {
+fn require_owner(user: &AuthUser) -> Res<()> {
+    if user.0.role == Role::Owner {
         Ok(())
     } else {
         Err(ApiError::forbidden("not allowed").into())
@@ -174,7 +174,7 @@ async fn list(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
 ) -> Res<Json<ListBody>> {
-    require_editor(&user)?;
+    require_owner(&user)?;
     let hooks = webhooks::list(&state.pool).await?;
     let mut out = Vec::with_capacity(hooks.len());
     for hook in &hooks {
@@ -188,7 +188,7 @@ async fn get_one(
     Extension(user): Extension<AuthUser>,
     Path(id): Path<String>,
 ) -> Res<Json<WebhookOut>> {
-    require_editor(&user)?;
+    require_owner(&user)?;
     check_id(&id)?;
     let hook = webhooks::get(&state.pool, &id)
         .await?
@@ -202,7 +202,7 @@ async fn create(
     ClientIp(ip): ClientIp,
     Wire(body): Wire<CreateBody>,
 ) -> Res<(StatusCode, Json<WebhookOut>)> {
-    require_editor(&user)?;
+    require_owner(&user)?;
     let server = secret_of(&state)?;
     let url = parse_url(&state, &body.url)?;
     let events = serde_json::to_string(&body.events).map_err(|_| ApiError::internal())?;
@@ -241,7 +241,7 @@ async fn patch(
     Path(id): Path<String>,
     Wire(body): Wire<PatchBody>,
 ) -> Res<Json<WebhookOut>> {
-    require_editor(&user)?;
+    require_owner(&user)?;
     check_id(&id)?;
     let server = secret_of(&state)?;
     let url = match body.url.as_deref() {
@@ -283,7 +283,7 @@ async fn delete(
     ClientIp(ip): ClientIp,
     Path(id): Path<String>,
 ) -> Res<StatusCode> {
-    require_editor(&user)?;
+    require_owner(&user)?;
     check_id(&id)?;
     let ip = ip.to_string();
     webhooks::delete(&state.pool, &id, Some(&user.0.user_id), Some(&ip)).await?;
@@ -295,7 +295,7 @@ async fn deliveries(
     Extension(user): Extension<AuthUser>,
     Path(id): Path<String>,
 ) -> Res<Json<DeliveriesBody>> {
-    require_editor(&user)?;
+    require_owner(&user)?;
     check_id(&id)?;
     webhooks::get(&state.pool, &id)
         .await?

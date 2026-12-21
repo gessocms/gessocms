@@ -5,6 +5,7 @@
 
 use super::error::ApiError;
 use super::AppState;
+use crate::config::TrustedProxies;
 use axum::extract::{ConnectInfo, FromRequestParts, Request, State};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, Method};
@@ -32,7 +33,7 @@ impl FromRequestParts<AppState> for ClientIp {
         Ok(ClientIp(bucket_key(client_ip(
             peer,
             &parts.headers,
-            state.trusted_proxy,
+            state.trusted_proxy.as_ref(),
         ))))
     }
 }
@@ -110,7 +111,10 @@ impl RateLimiter {
 
 pub async fn check(State(state): State<AppState>, req: Request, next: Next) -> Response {
     // The public content API has its own bucket (`api_rest::guard`).
-    if req.uri().path() == "/healthz" || crate::api_rest::is_public_path(req.uri().path()) {
+    if req.uri().path() == "/healthz"
+        || req.uri().path() == "/metrics"
+        || crate::api_rest::is_public_path(req.uri().path())
+    {
         return next.run(req).await;
     }
     let peer = req
@@ -118,7 +122,7 @@ pub async fn check(State(state): State<AppState>, req: Request, next: Next) -> R
         .get::<ConnectInfo<SocketAddr>>()
         .map(|c| c.0.ip().to_canonical())
         .unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED));
-    let ip = client_ip(peer, req.headers(), state.trusted_proxy);
+    let ip = client_ip(peer, req.headers(), state.trusted_proxy.as_ref());
     // A cold editor load fetches many chunks. Those reads must not exhaust
     // the request budget for saving edits or checking the session.
     let limiter = if req.uri().path().starts_with("/editor/assets/") {
@@ -152,9 +156,9 @@ pub(crate) fn bucket_key(ip: IpAddr) -> IpAddr {
 pub(crate) fn client_ip(
     peer: IpAddr,
     headers: &HeaderMap,
-    trusted_proxy: Option<IpAddr>,
+    trusted_proxy: Option<&TrustedProxies>,
 ) -> IpAddr {
-    if trusted_proxy.is_some_and(|p| p == peer) {
+    if trusted_proxy.is_some_and(|p| p.contains(peer)) {
         if let Some(ip) = forwarded_client(headers) {
             return ip;
         }
@@ -227,8 +231,11 @@ mod tests {
         let peer = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1));
         let client = IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1));
         assert_eq!(client_ip(peer, &headers, None), peer);
-        assert_eq!(client_ip(peer, &headers, Some(peer)), client);
-        let other = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 2));
-        assert_eq!(client_ip(peer, &headers, Some(other)), peer);
+        let trusted: TrustedProxies = peer.to_string().parse().unwrap();
+        assert_eq!(client_ip(peer, &headers, Some(&trusted)), client);
+        let other: TrustedProxies = "192.0.2.2".parse().unwrap();
+        assert_eq!(client_ip(peer, &headers, Some(&other)), peer);
+        let cidr: TrustedProxies = "192.0.2.0/24".parse().unwrap();
+        assert_eq!(client_ip(peer, &headers, Some(&cidr)), client);
     }
 }

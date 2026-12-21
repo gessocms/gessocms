@@ -1,6 +1,6 @@
 +++
 title = "Quick start"
-description = "Build GessoCMS, sign in with a passkey, and publish a first page."
+description = "Build GessoCMS, create an owner account, and publish a first page."
 +++
 
 You need Rust (see `rust-toolchain.toml`, currently 1.100.1) and Node 24. There is no tagged release; this builds `main`.
@@ -12,9 +12,9 @@ cd gessocms
 cargo run -p gesso-server
 ```
 
-Open **http://localhost:4848**, not `127.0.0.1`. Passkeys are bound to `localhost`.
+Open **http://localhost:4848**.
 
-1. Enter your name and choose **Create passkey**. The first account is the owner.
+1. Enter your name, email, and password, then choose **Create account**. Save the recovery key. The first account is the owner.
 2. On the dashboard, name the site, pick **Landing page**, **Blog**, or **Blank page**, and choose **Create site**.
 3. Click text on the homepage to edit it. Choose **Publish**, review the checklist, and confirm.
 4. Export static files when you want a public site:
@@ -38,6 +38,6 @@ Then the same `localhost` URL. See [Install](@/install.md) and [Deploy](@/deploy
 
 ## After the first page
 
-- [First site](@/first-site.md) — dashboard, teammates, optional password login.
+- [First site](@/first-site.md) — dashboard, teammates, optional passkeys.
 - [Editor](@/editor.md) — canvas, SEO checklist, review, comments.
 - [AI](@/ai.md) — start the server with `--secret` (at least 16 characters) to store a provider key.

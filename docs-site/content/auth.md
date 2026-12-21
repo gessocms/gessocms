@@ -1,37 +1,35 @@
 +++
 title = "Auth & team"
-description = "Passkeys, optional passwords, recovery keys, sessions, RBAC, and invites."
+description = "Email and password, optional passkeys, recovery keys, sessions, RBAC, and invites."
 +++
 
-Gesso is passkey-first. The first account to finish setup is the **owner**. Optional passwords, a single-use recovery key, and session management live under **Menu → Account**. Owners manage teammates from **Team** on the dashboard.
+Gesso uses **email and password** by default. The first account to finish setup is the **owner**. Optional passkeys, a single-use recovery key, and session management live under **Menu → Account**. Owners manage teammates from **Team** on the dashboard.
 
-Use `http://localhost:4848` locally. A passkey registered for `localhost` will not work on `127.0.0.1`. In production set `--origin` and `--rp-id` before anyone registers; changing them later invalidates existing passkeys.
+Use `http://localhost:4848` locally. If you add a passkey, one registered for `localhost` will not work on `127.0.0.1`. In production set `--origin` and `--rp-id` before anyone registers a passkey; changing them later invalidates existing passkeys. Email and password sign-in is not bound to the relying-party ID.
 
-## Passkeys
+## Email and password
 
-Registration and sign-in use WebAuthn discoverable credentials (`residentKey` required, `userVerification` required, attestation `none`, ES256). The server never receives a username on login, so credentials cannot be enumerated that way. Failed sign-in always returns the same 401.
+Registration, invite acceptance, and sign-in use an email address and a password of at least 15 characters. Email is stored uniquely (case-insensitive). The display name can change without affecting sign-in.
 
-Add a backup under **Account → Passkeys → Add passkey** (up to ten). Removing a lost key requires a different registered passkey and signs out other sessions. There is no email reset.
-
-## Optional password login
-
-Every role may enable a password after signing in with a passkey.
-
-1. Open **Account → Password and recovery**. Note the **account name** (the name chosen at registration; renaming the display name does not change it).
-2. Enter a unique password of at least 15 characters twice and confirm with a fresh passkey assertion.
-3. Save the recovery key Gesso shows once.
-
-On the sign-in screen, choose **Use a password** and enter the account name and password. Enabling, changing, or disabling a password always requires a passkey assertion bound to the current session. A session cookie alone cannot set a password.
+On the sign-in screen, enter email and password. Optional: **Sign in with a passkey** if you enrolled one, or **Use a recovery key**.
 
 Passwords are stored as salted Argon2id hashes. The process runs at most four hash jobs at once.
 
+Changing a password from **Account → Password and recovery** requires either the current password (when no passkey is registered) or a fresh passkey assertion bound to the current session. You cannot disable the password unless at least one passkey remains.
+
+## Optional passkeys
+
+Passkeys are WebAuthn discoverable credentials (`residentKey` required, `userVerification` required, attestation `none`, ES256). They are never required to create an account or sign in.
+
+Add one under **Account → Passkeys → Add passkey** (up to ten). The first passkey on a password account is bound to the live session. Adding another, or removing a key that is not the last, requires a different registered passkey. Removing the last passkey is allowed only when password sign-in is enabled. Removing a key signs out other sessions. There is no email reset.
+
+Failed passkey sign-in always returns the same 401. The server never receives a username on passkey login, so credentials cannot be enumerated that way.
+
 ## Single-use recovery keys
 
-A recovery key is 256 random bits. The database stores only its SHA-256 digest. **Use a password → Use a recovery key** sets a new password, issues a replacement key, and revokes every session in one transaction. The original passkey stays registered.
+A recovery key is 256 random bits. The database stores only its SHA-256 digest. Creating an account, enabling a password, or **Use a recovery key** issues a replacement key and, on recovery, revokes every session in one transaction. Registered passkeys stay in place.
 
-If you still have a passkey, sign in with it and set a new password instead. Recovery cannot enroll a new passkey. Passkey-only accounts have no recovery key. Gesso has no email reset flow.
-
-Anyone with the recovery key can reset the password. Treat it like a password.
+Anyone with the recovery key can reset the password. Treat it like a password. Gesso has no email reset flow.
 
 ## Sessions and devices
 
@@ -45,15 +43,15 @@ The session cookie is `__Host-gesso_session`: 256-bit token, SHA-256 stored, `Se
 
 | Role | Can |
 | --- | --- |
-| **Owner** | Everything editors can, plus users, invites, renaming the site, reading form submissions, and enabling or disabling traffic measurement. |
-| **Editor** | Edit content and design, publish, schedule, comment, and manage media. Cannot change other users. |
+| **Owner** | Everything editors can, plus users, invites, renaming the site, reading form submissions, enabling or disabling traffic measurement, outbound webhooks, and installing or configuring extensions. |
+| **Editor** | Edit content and design, publish, schedule, comment, and manage media. Cannot change other users, webhooks, or extension install/config. |
 | **Viewer** | Read the editor, comments, media library, and public-looking dashboards. Cannot write. Can mark their own notifications read. |
 
-The role is read from the database on every request, so a demotion takes effect immediately. You cannot demote or remove the last owner.
+The role is read from the database on every request, so a demotion takes effect immediately. You cannot demote or remove the last owner. Webhook management and extension install, enable, disable, and config return **403** for editor and viewer.
 
 ## Team invites
 
-Owners open **Team**, pick **Viewer** or **Editor**, and choose **Create invite link**. Copy the link and share it privately. Each token works once. Default lifetime is 72 hours (API: `ttl_hours` 1–336). Open the link while signed out (`/editor/?invite=<token>`), enter a name, and create a passkey.
+Owners open **Team**, pick **Viewer** or **Editor**, and choose **Create invite link**. Copy the link and share it privately. Each token works once. Default lifetime is 72 hours (API: `ttl_hours` 1–336). Open the link while signed out (`/editor/?invite=<token>`), enter a name, email, and password, then create the account.
 
 A localhost invite only works on the machine running Gesso. For remote teammates, host the editor at a shared HTTPS origin first.
 

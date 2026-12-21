@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { PasswordAccess } from './PasswordAccess';
-import { fetchStatus, login, register, type Status } from './api';
+import { acceptInvite, createOwner, fetchStatus, login, passwordLogin, type Status } from './api';
 
 /** Invite tokens arrive as `?invite=...`; drop them from the URL once read. */
 function takeInvite(): string | null {
@@ -14,16 +14,24 @@ function takeInvite(): string | null {
   return token;
 }
 
+const MIN_PASSWORD = 15;
+
 /** Renders `children` only for a signed-in user; otherwise the sign-in page. */
 export function AuthGate({ children }: { children: ComponentChildren }) {
   const [status, setStatus] = useState<Status | null>(null);
-  const [password, setPassword] = useState(false);
+  const [passkey, setPasskey] = useState(false);
+  const [recover, setRecover] = useState(false);
   const [invite] = useState(takeInvite);
   const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
   const [setupToken, setSetupToken] = useState('');
+  const [recoveryKey, setRecoveryKey] = useState('');
+  const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
-
   const [busy, setBusy] = useState(false);
+
   const refresh = async () => {
     setError('');
     try {
@@ -35,7 +43,7 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
   };
   useEffect(() => void refresh(), []);
 
-  if (status?.user) return <>{children}</>;
+  if (status?.user && !recoveryKey) return <>{children}</>;
   if (!status) return (
     <main class="signin">
       {error ? <section><p role="alert">{error}</p><button onClick={refresh}>Try again</button></section>
@@ -46,35 +54,108 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
   const setup = status.setupRequired;
   const needsSetupToken = setup && !!status.setupTokenRequired;
   const create = setup || !!invite;
-  if (password && !create) return (
+  const passkeyOk = window.isSecureContext && !!window.PublicKeyCredential;
+
+  if (recoveryKey) return (
     <main class="signin">
       <section>
         <span class="wordmark" aria-label="Gesso">gesso<i /></span>
-        <PasswordAccess mode="login" back={() => setPassword(false)} signedIn={refresh} />
+        <h1>Save your recovery key</h1>
+        <p>Store this single-use key in a safe place. It replaces any previous key and won’t appear again.</p>
+        <input aria-label="New recovery key" value={recoveryKey} readOnly onFocus={e => e.currentTarget.select()} />
+        <button onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(recoveryKey);
+            setCopied(true);
+            setError('');
+          } catch { setError('Select and copy the key manually.'); }
+        }}>{copied ? 'Copied' : 'Copy recovery key'}</button>
+        {error && <p role="alert">{error}</p>}
+        <button class="secondary" onClick={() => { setRecoveryKey(''); void refresh(); }}>I’ve saved my key</button>
       </section>
     </main>
   );
-  const unsupported = !window.isSecureContext || !window.PublicKeyCredential;
+
+  if ((passkey || recover) && !create) return (
+    <main class="signin">
+      <section>
+        <span class="wordmark" aria-label="Gesso">gesso<i /></span>
+        {passkey ? (
+          <>
+            <h1>Welcome back</h1>
+            <p>Sign in with the passkey you saved for this site.</p>
+            <button disabled={busy || !passkeyOk} onClick={async () => {
+              setBusy(true);
+              setError('');
+              try {
+                await login();
+                await refresh();
+              } catch (err) {
+                if (err instanceof DOMException && err.name === 'NotAllowedError') {
+                  setError('Passkey request canceled or timed out. Try again when you’re ready.');
+                } else {
+                  setError('Couldn’t sign in. Try the device or password manager where you saved your passkey.');
+                }
+              } finally {
+                setBusy(false);
+              }
+            }}>{busy ? 'Waiting for your passkey…' : 'Sign in with passkey'}</button>
+            {!passkeyOk && <p role="alert">Open Gesso in a passkey-compatible browser over HTTPS or on localhost.</p>}
+            {error && <p role="alert">{error}</p>}
+            <button type="button" class="secondary" disabled={busy} onClick={() => { setPasskey(false); setError(''); }}>Use email and password</button>
+          </>
+        ) : (
+          <PasswordAccess mode="login" recover back={() => { setRecover(false); setError(''); }} signedIn={refresh} />
+        )}
+      </section>
+    </main>
+  );
+
   const run = async (e: Event) => {
     e.preventDefault();
-    if (busy || unsupported) return;
+    if (busy) return;
     setError('');
+    if (create) {
+      if ([...password].length < MIN_PASSWORD || new TextEncoder().encode(password).length > 512) {
+        setError('Use at least 15 characters and no more than 512 bytes.');
+        return;
+      }
+      if (password !== confirm) {
+        setError('Passwords do not match.');
+        return;
+      }
+    }
     setBusy(true);
     try {
-      if (setup) await register('setup', needsSetupToken
-        ? { name: name.trim(), setupToken: setupToken.trim() }
-        : { name: name.trim() });
-      else if (invite) await register('invite', { token: invite, name: name.trim() });
-      else await login();
-      await refresh();
+      if (setup) {
+        const data = await createOwner({
+          name: name.trim(),
+          email: email.trim(),
+          password,
+          setupToken: needsSetupToken ? setupToken.trim() : undefined,
+        });
+        setRecoveryKey(data.recoveryKey);
+      } else if (invite) {
+        const data = await acceptInvite({
+          token: invite,
+          name: name.trim(),
+          email: email.trim(),
+          password,
+        });
+        setRecoveryKey(data.recoveryKey);
+      } else {
+        await passwordLogin(email.trim(), password);
+        await refresh();
+      }
     } catch (err) {
-      if (err instanceof DOMException && err.name === 'NotAllowedError') {
-        setError('Passkey request canceled or timed out. Try again when you’re ready.');
+      if (err instanceof Error && err.message === '429') {
+        setError('Too many attempts. Wait a moment and try again.');
       } else if (invite) {
         setError('Couldn’t join. Try again or ask the owner for a new invitation.');
+      } else if (setup) {
+        setError('Couldn’t create your account. Check the site address and try again.');
       } else {
-        setError(setup ? 'Couldn’t create your account. Check the site address and try again.'
-          : 'Couldn’t sign in. Try the device or password manager where you saved your passkey.');
+        setError('Couldn’t sign in. Check your email and password.');
       }
     } finally {
       setBusy(false);
@@ -86,15 +167,36 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
       <form onSubmit={run}>
         <span class="wordmark" aria-label="Gesso">gesso<i /></span>
         <h1>{setup ? 'Create the owner account' : invite ? 'Join this site' : 'Welcome back'}</h1>
-        <p>{setup ? 'You’ll manage this site and invite your team. Your name also serves as your account name.'
-          : invite ? 'Choose a unique account name and create a passkey to accept your invitation.'
-          : 'Sign in with the passkey you saved for this site.'}</p>
+        <p>{setup ? 'You’ll manage this site and invite your team. Sign in later with this email and password.'
+          : invite ? 'Choose a name, email, and password to accept your invitation.'
+          : 'Sign in with the email and password for this site.'}</p>
         {create && (
           <label>
             Your name
             <input autoComplete="name" value={name} maxLength={64} required
               disabled={busy} onInput={(e) => setName(e.currentTarget.value)} />
           </label>
+        )}
+        <label>
+          Email
+          <input type="email" autoComplete="username" value={email} maxLength={254} required
+            disabled={busy} onInput={(e) => setEmail(e.currentTarget.value)} />
+        </label>
+        <label>
+          {create ? 'New password' : 'Password'}
+          <input type="password" autoComplete={create ? 'new-password' : 'current-password'}
+            value={password} required disabled={busy}
+            onInput={(e) => setPassword(e.currentTarget.value)} />
+        </label>
+        {create && (
+          <>
+            <small>Use at least 15 characters.</small>
+            <label>
+              Confirm password
+              <input type="password" autoComplete="new-password" value={confirm} required
+                disabled={busy} onInput={(e) => setConfirm(e.currentTarget.value)} />
+            </label>
+          </>
         )}
         {needsSetupToken && (
           <label>
@@ -103,16 +205,21 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
               disabled={busy} onInput={(e) => setSetupToken(e.currentTarget.value)} />
           </label>
         )}
-        {unsupported ? <p role="alert">Open Gesso in a passkey-compatible browser over HTTPS or on localhost.</p> : (
-          <button type="submit" disabled={busy || (create && !name.trim()) || (needsSetupToken && !setupToken.trim())}>
-            {busy ? 'Waiting for your passkey…' : create ? 'Create passkey' : 'Sign in with passkey'}
-          </button>
+        <button type="submit" disabled={busy || (create && !name.trim()) || !email.trim() || !password
+          || (needsSetupToken && !setupToken.trim())}>
+          {busy ? 'Please wait…' : create ? 'Create account' : 'Sign in'}
+        </button>
+        {!create && (
+          <>
+            <button type="button" class="secondary" disabled={busy}
+              onClick={() => { setError(''); setPasskey(true); }}>Sign in with a passkey</button>
+            <button type="button" class="secondary" disabled={busy}
+              onClick={() => { setError(''); setRecover(true); }}>Use a recovery key</button>
+          </>
         )}
-        {!create && window.isSecureContext && <button type="button" class="secondary" disabled={busy}
-          onClick={() => { setError(''); setPassword(true); }}>Use a password</button>}
         {error && <p role="alert">{error}</p>}
         <p class="auth-note">{create
-          ? 'Your browser will help you save a passkey. Next time, use your fingerprint, face, or device PIN to sign in.'
+          ? 'You can add a passkey later from Account settings. You’ll get a single-use recovery key after this step.'
           : 'New here? Ask the site owner for an invitation link.'}</p>
       </form>
     </main>

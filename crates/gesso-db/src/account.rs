@@ -143,6 +143,55 @@ pub async fn add(
         == 1)
 }
 
+/// First passkey on a password account: a live session is enough.
+pub async fn add_first(
+    pool: &SqlitePool,
+    user: &str,
+    current: &[u8],
+    key: NewKey<'_>,
+) -> Result<bool, DbError> {
+    let now = now_ms();
+    let count = i64::from(key.count);
+    Ok(sqlx::query!(
+        "INSERT INTO passkeys (credential_id,user_id,public_key,sign_count,created_at,label)
+        SELECT ?,user_id,?,?,?,? FROM sessions WHERE user_id=? AND token_hash=? AND expires_at>?
+        AND EXISTS (SELECT 1 FROM passwords WHERE user_id=?)
+        AND (SELECT COUNT(*) FROM passkeys WHERE user_id=?)=0",
+        key.id,
+        key.public_key,
+        count,
+        now,
+        key.label,
+        user,
+        current,
+        now,
+        user,
+        user
+    )
+    .execute(pool)
+    .await?
+    .rows_affected()
+        == 1)
+}
+
+pub async fn passkey_count(pool: &SqlitePool, user: &str) -> Result<i64, DbError> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "n!: i64" FROM passkeys WHERE user_id=?"#,
+        user
+    )
+    .fetch_one(pool)
+    .await?)
+}
+
+pub async fn email(pool: &SqlitePool, user: &str) -> Result<Option<String>, DbError> {
+    Ok(
+        sqlx::query_scalar!(r#"SELECT email AS "email?" FROM users WHERE id=?"#, user)
+            .fetch_optional(pool)
+            .await?
+            .flatten(),
+    )
+}
+
 /// Removal requires a different, still registered passkey and a live session.
 pub async fn remove(
     pool: &SqlitePool,
@@ -164,6 +213,51 @@ pub async fn remove(
         id,
         user,
         proof,
+        user,
+        current,
+        now
+    )
+    .execute(&mut *tx)
+    .await?;
+    if deleted.rows_affected() != 1 {
+        return Ok(false);
+    }
+    sqlx::query!(
+        "DELETE FROM sessions WHERE user_id=? AND token_hash<>?",
+        user,
+        current
+    )
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(true)
+}
+
+/// Last remaining passkey may be dropped when password sign-in is enabled.
+pub async fn remove_last_with_password(
+    pool: &SqlitePool,
+    user: &str,
+    current: &[u8],
+    id: &str,
+) -> Result<bool, DbError> {
+    let mut tx = begin_immediate(pool).await?;
+    let now = now_ms();
+    let n = sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "n!: i64" FROM passkeys WHERE user_id=?"#,
+        user
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    if n != 1 {
+        return Ok(false);
+    }
+    let deleted = sqlx::query!(
+        "DELETE FROM passkeys WHERE user_id=? AND credential_id=?
+        AND EXISTS (SELECT 1 FROM passwords WHERE user_id=?)
+        AND EXISTS (SELECT 1 FROM sessions WHERE user_id=? AND token_hash=? AND expires_at>?)",
+        user,
+        id,
+        user,
         user,
         current,
         now

@@ -113,15 +113,19 @@ export async function ensureOwner(
     })) as { setupRequired: boolean; user: unknown };
 
     if (!status.user) {
-      const cdp = await context.newCDPSession(page);
-      await cdp.send('WebAuthn.enable');
-      await cdp.send('WebAuthn.addVirtualAuthenticator', { options: AUTHENTICATOR });
-
       if (status.setupRequired) {
         await screen.getByLabel('Your name').fill(name);
-        await screen.getByRole('button', 'Create passkey').tap();
+        await screen.getByLabel('Email').fill('owner@gesso.test');
+        await screen.getByLabel('New password').fill('e2e-owner-password');
+        await screen.getByLabel('Confirm password').fill('e2e-owner-password');
+        await screen.getByRole('button', 'Create account').tap();
+        const saved = page.getByRole('button', { name: 'I’ve saved my key' });
+        await saved.waitFor({ state: 'visible', timeout: 30_000 });
+        await saved.click();
       } else {
-        await screen.getByRole('button', 'Sign in with passkey').tap();
+        await screen.getByLabel('Email').fill('owner@gesso.test');
+        await screen.getByLabel('Password').fill('e2e-owner-password');
+        await screen.getByRole('button', 'Sign in').tap();
       }
     }
 

@@ -1,0 +1,35 @@
+# TLS-terminating reverse proxy for the Gesso editor.
+# Point Gesso at this origin:
+#   --addr 127.0.0.1:4848
+#   --origin https://cms.example.com
+#   --rp-id example.com
+#   --trusted-proxy 127.0.0.1
+# Caddy sets X-Forwarded-For and X-Forwarded-Proto.
+
+cms.example.com {
+	encode gzip
+	reverse_proxy 127.0.0.1:4848 {
+		# AI prompts can take up to 75s.
+		transport http {
+			read_timeout 75s
+		}
+	}
+
+	# Optional: scrape Prometheus locally, or require GESSO_METRICS_TOKEN.
+	# handle /metrics {
+	# 	reverse_proxy 127.0.0.1:4848
+	# }
+}
+
+# Public site from `gesso publish --out /var/www/gesso`. Do not proxy this
+# hostname to the editor process.
+
+example.com {
+	root * /var/www/gesso
+	try_files {path} {path}/index.html
+	file_server
+	handle_errors {
+		rewrite * /404.html
+		file_server
+	}
+}

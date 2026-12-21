@@ -6,7 +6,7 @@
 
 ---
 
-> **Status: pre-alpha.** You can run the binary, sign in with a passkey, edit pages, publish static HTML, and read the public API. There is no tagged release yet. Product docs: [docs.gessocms.com](https://docs.gessocms.com). The plan is in [docs/ROADMAP.md](docs/ROADMAP.md).
+> **Status: pre-alpha.** You can run the binary, create an account with email and password, edit pages, publish static HTML, and read the public API. There is no tagged release yet. Product docs: [docs.gessocms.com](https://docs.gessocms.com). The plan is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Goal
 
@@ -22,7 +22,7 @@ Visual site builders are great to design in, but you rent them. Self-hosted CMSs
 
 - **Visual editor.** Click the canvas. **Edit** for writing; **Build** for layers, Design, Content, and AI. Named versions include a visual comparison of the saved snapshot against the draft.
 - **Dashboard.** Page library, activity, publishing calendar, starter templates (`blank`, `landing`, `blog`), collections, appearance, forms, analytics, team, and a unified inbox.
-- **Passkeys first.** Owner, editor, and viewer roles. Optional Argon2id password, a single-use recovery key, and multi-device session management. Owners invite teammates. First-run setup is open only on a loopback bind with a localhost origin; any other bind or origin (including `127.0.0.1` behind a reverse proxy), or `GESSO_SETUP_TOKEN`, requires a setup token.
+- **Email and password.** Owner, editor, and viewer roles. Argon2id passwords, a single-use recovery key, and multi-device session management. Passkeys are optional under Account settings. Owners invite teammates. First-run setup is open only on a loopback bind with a localhost origin; any other bind or origin (including `127.0.0.1` behind a reverse proxy), or `GESSO_SETUP_TOKEN`, requires a setup token.
 - **Publish static HTML.** Publish a snapshot in the editor (checklist, SEO, link check, optional review and schedule), then `gesso publish --out dist` writes the folder. Visitors hit files, not the app server.
 - **Headless too.** Published pages and collections on `GET /api/v1/…` and `GET`/`POST /graphql`. Drafts stay out.
 - **Media.** Searchable library, sniffed uploads, re-encoded rasters, sanitized SVGs, lossless PNG recompression, usage tracking, and replace-in-drafts.
@@ -52,11 +52,11 @@ cargo run -p gesso-server
 # open http://localhost:4848
 ```
 
-Open [Gesso](http://localhost:4848), enter your name, and choose **Create passkey**. The first account owns the site. Name your site on the dashboard, pick a starter, and choose **Create site**. Click text to edit your homepage, use **+ Add** for new content, or choose **Build** for layout and styling. Choose **Publish** when ready. Select the Gesso wordmark to browse pages, preview drafts, and review recent activity. Owners can invite teammates from **Team**. On later visits, choose **Sign in with passkey**.
+Open [Gesso](http://localhost:4848), enter your name, email, and password, and choose **Create account**. The first account owns the site. Save the recovery key Gesso shows once. Name your site on the dashboard, pick a starter, and choose **Create site**. Click text to edit your homepage, use **+ Add** for new content, or choose **Build** for layout and styling. Choose **Publish** when ready. Select the Gesso wordmark to browse pages, preview drafts, and review recent activity. Owners can invite teammates from **Team**. On later visits, sign in with the same email and password.
 
-For optional password access, open **Account → Password and recovery**. Confirm with your passkey and save the single-use recovery key somewhere safe. Your account name is the name you chose at registration. See the [account recovery guide](docs-site/content/first-site.md#password-access-and-recovery).
+Passkeys are optional: add one later under **Account → Passkeys**. A passkey registered on `localhost` will not work on `127.0.0.1`. See the [account recovery guide](docs-site/content/first-site.md#password-access-and-recovery).
 
-Passkeys are bound to `localhost`, not `127.0.0.1`. For the AI tab, pass `--secret` with at least 16 characters (or set `GESSO_SECRET`). Publish the static site with `gesso publish --out dist`.
+For the AI tab, pass `--secret` with at least 16 characters (or set `GESSO_SECRET`). Publish the static site with `gesso publish --out dist`.
 
 ## Docs
 

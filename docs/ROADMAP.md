@@ -5,7 +5,7 @@ Target was a usable alpha in about four weeks. That core is on `main`. There is 
 ## On `main` today
 
 - `gesso` binary: config, SQLite, one-command start, `--healthcheck`, Docker image (distroless, non-root).
-- Passkeys (WebAuthn), optional Argon2id passwords, single-use recovery keys, multi-device sessions, owner / editor / viewer, invites, lockout.
+- Email/password (Argon2id) as the default, optional passkeys (WebAuthn), single-use recovery keys, multi-device sessions, owner / editor / viewer, invites, lockout. Owner-only webhooks and extension install/config.
 - Visual editor: canvas, layers, Design / Content / AI tabs, undo, named versions with visual diff.
 - Dashboard: page library, activity, publishing calendar, starter templates (`blank`, `landing`, `blog`).
 - Collections, fields, items; appearance (theme, nav, header/footer); bundled export plugins `reading-time` and `home-link`.
@@ -27,7 +27,7 @@ Target was a usable alpha in about four weeks. That core is on `main`. There is 
 
 - The `gesso` binary with config and one-command start.
 - SQLite schema and migrations for the content model.
-- Passkey login, sessions, owner/editor/viewer roles.
+- Email/password login, optional passkeys, sessions, owner/editor/viewer roles.
 - Pages, collections, fields, items.
 - Media uploads with resizing.
 

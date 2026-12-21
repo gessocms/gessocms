@@ -79,17 +79,52 @@ export async function createInvite(role: 'viewer' | 'editor'): Promise<string> {
   return url.href;
 }
 
-export async function passwordEnabled(): Promise<boolean> {
+export async function passwordStatus(): Promise<{ enabled: boolean; passkeys: number }> {
   const data = await call('/password');
   if (!isRecord(data) || typeof data.enabled !== 'boolean') throw new Error('unexpected status');
-  return data.enabled;
+  const passkeys = typeof data.passkeys === 'number' ? data.passkeys : 0;
+  return { enabled: data.enabled, passkeys };
 }
 
-export const passwordLogin = (name: string, password: string) => call('/password/login', { name, password });
+export async function passwordEnabled(): Promise<boolean> {
+  return (await passwordStatus()).enabled;
+}
 
-export async function setPassword(password: string, key?: string): Promise<string> {
+export const passwordLogin = (email: string, password: string) => call('/password/login', { email, password });
+
+export interface CreatedAccount {
+  recoveryKey: string;
+  user?: { id: string; name: string; role: string };
+}
+
+function isCreatedAccount(v: unknown): v is CreatedAccount {
+  return isRecord(v) && typeof v.recoveryKey === 'string' && !!v.recoveryKey;
+}
+
+export async function createOwner(body: {
+  name: string;
+  email: string;
+  password: string;
+  setupToken?: string;
+}): Promise<CreatedAccount> {
+  const payload = body.setupToken ? body : { name: body.name, email: body.email, password: body.password };
+  return call('/setup', payload, isCreatedAccount);
+}
+
+export async function acceptInvite(body: {
+  token: string;
+  name: string;
+  email: string;
+  password: string;
+}): Promise<CreatedAccount> {
+  return call('/invite/accept', body, isCreatedAccount);
+}
+
+export async function setPassword(password: string, key?: string, currentPassword?: string): Promise<string> {
   const data = key === undefined
-    ? await call('/password', { assertion: await assertion('/password/begin'), password, disable: false })
+    ? currentPassword
+      ? await call('/password', { currentPassword, password, disable: false })
+      : await call('/password', { assertion: await assertion('/password/begin'), password, disable: false })
     : await call('/password/recover', { key, password });
   if (!isRecord(data) || typeof data.recoveryKey !== 'string' || !data.recoveryKey) throw new Error('missing key');
   return data.recoveryKey;
@@ -98,3 +133,9 @@ export async function setPassword(password: string, key?: string): Promise<strin
 export async function disablePassword() {
   await call('/password', { assertion: await assertion('/password/begin'), password: '', disable: true });
 }
+
+export async function enrollPasskey(name: string): Promise<void> {
+  await completeRegistration(await call('/keys/enroll', { name }), 'keys');
+}
+
+export const removeLastPasskey = (id: string) => call('/keys/remove', { id });

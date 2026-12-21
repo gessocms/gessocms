@@ -7,61 +7,42 @@ Gesso is pre-alpha. Treat a public editor as an experiment. Serve the **static e
 
 The Docker image binds `0.0.0.0:4848`. Map the host port to `127.0.0.1` until a proxy you trust is in front.
 
+Copy-paste recipes live in the repo under `deploy/`:
+
+- [`deploy/docker-compose.yml`](https://github.com/gessocms/gessocms/blob/main/deploy/docker-compose.yml)
+- [`deploy/Caddyfile`](https://github.com/gessocms/gessocms/blob/main/deploy/Caddyfile)
+- [`deploy/nginx.conf`](https://github.com/gessocms/gessocms/blob/main/deploy/nginx.conf)
+
 ## Docker Compose
 
-Build the image locally (nothing is pushed to a registry yet). Persist `/data`. Keep the root filesystem read-only.
-
-```yaml
-# compose.yaml
-services:
-  gesso:
-    build: .
-    image: gesso:local
-    read_only: true
-    cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
-    user: "65532:65532"
-    ports:
-      - "127.0.0.1:4848:4848"
-    environment:
-      GESSO_ADDR: "0.0.0.0:4848"
-      GESSO_DATA_DIR: /data
-      GESSO_DATABASE_URL: sqlite:///data/gesso.db
-      GESSO_ORIGIN: "https://cms.example.com"
-      GESSO_RP_ID: example.com
-      GESSO_TRUSTED_PROXY: "127.0.0.1"
-      GESSO_SECRET: "${GESSO_SECRET}"
-    volumes:
-      - gesso-data:/data
-    restart: unless-stopped
-
-volumes:
-  gesso-data:
-```
-
-`GESSO_SECRET` must be at least 16 characters if you want stored AI keys. Generate one and keep it out of git:
+Build the image locally (nothing is pushed to a registry yet). Persist `/data`. Keep the root filesystem read-only. From the repository root:
 
 ```sh
 export GESSO_SECRET="$(openssl rand -base64 24)"
-docker compose up --build -d
+export GESSO_SETUP_TOKEN="$(openssl rand -base64 24)"
+export GESSO_METRICS_TOKEN="$(openssl rand -base64 24)"
+docker compose -f deploy/docker-compose.yml up --build -d
 ```
+
+`GESSO_SECRET` must be at least 16 characters if you want stored AI keys. `GESSO_METRICS_TOKEN` must be at least 16 characters if you scrape `GET /metrics` from a non-loopback peer. Keep both out of git.
 
 The image already sets `HOME`, `TMPDIR`, and `SQLITE_TMPDIR` to `/data` so SQLite temp files work with a read-only root.
 
 ## Trusted proxy headers
 
-Gesso keys rate limits and lockout by client IP. It reads `X-Forwarded-For` **only** when the TCP peer equals `--trusted-proxy` / `GESSO_TRUSTED_PROXY`. It uses the **last** hop in that header (the address the proxy itself appended). If the flag is unset, every visitor behind a proxy shares one bucket.
+Gesso keys rate limits and lockout by client IP. It reads `X-Forwarded-For` **only** when the TCP peer matches `--trusted-proxy` / `GESSO_TRUSTED_PROXY`. That value is a comma-separated list of IPs and CIDR ranges (for example `10.0.0.0/8,172.16.0.0/12,127.0.0.1`). It uses the **last** hop in that header (the address the proxy itself appended). If the flag is unset, every visitor behind a proxy shares one bucket.
 
 Set the trusted proxy to the address Gesso sees on the socket:
 
 - Proxy on the same host, connecting to `127.0.0.1:4848` → `GESSO_TRUSTED_PROXY=127.0.0.1`
+- Several private hops → `GESSO_TRUSTED_PROXY=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16`
 - IPv6 clients are rate-limited by `/64`
 
 Do not point this at an untrusted hop. Spoofed `X-Forwarded-For` is ignored unless the peer matches.
 
 ## Caddy
 
-Caddy terminates TLS and reverse-proxies the editor. Put the `gesso` process on loopback.
+Caddy terminates TLS and reverse-proxies the editor. Put the `gesso` process on loopback. A ready file is `deploy/Caddyfile`.
 
 ```caddy
 cms.example.com {
@@ -98,6 +79,8 @@ example.com {
 If you use Cloudflare-style `_redirects` from `gesso publish`, configure 301s on the public host separately unless that host honors `_redirects`.
 
 ## Nginx
+
+A ready file is `deploy/nginx.conf`.
 
 ```nginx
 server {
@@ -142,7 +125,8 @@ Flags and env vars are equivalent unless noted. The Docker image sets the first 
 | `--log-level` | `GESSO_LOG_LEVEL` | `info` | Used when `RUST_LOG` is unset. Example: `gesso_server=debug`. |
 | `--rate-limit-burst` | `GESSO_RATE_LIMIT_BURST` | `120` | Editor/token-bucket burst per IP. Embedded assets use a separate bucket with the same numbers. |
 | `--rate-limit-refill` | `GESSO_RATE_LIMIT_REFILL` | `30` | Tokens added per IP per second. |
-| `--trusted-proxy` | `GESSO_TRUSTED_PROXY` | unset | Peer IP allowed to set `X-Forwarded-For`. |
+| `--trusted-proxy` | `GESSO_TRUSTED_PROXY` | unset | Comma-separated IPs and CIDR ranges allowed to set `X-Forwarded-For`. |
+| `--metrics-token` | `GESSO_METRICS_TOKEN` | unset | Shared secret for `GET /metrics`. At least 16 characters when set. Never logged. Loopback scrapes and owner sessions also work. |
 | `--rp-id` | `GESSO_RP_ID` | `localhost` | WebAuthn relying-party ID. Never taken from request headers. |
 | `--origin` | `GESSO_ORIGIN` | `http://localhost:4848` | Exact browser origin. `https` except localhost. No path. |
 | `--media-max-bytes` | `GESSO_MEDIA_MAX_BYTES` | `10485760` | Upload cap in bytes, enforced while streaming. |

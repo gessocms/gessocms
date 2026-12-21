@@ -8,6 +8,8 @@ function isAccount(data: unknown): data is AccountInfo {
   const item = (v: unknown) => isRecord(v) && typeof v.id === 'string' && typeof v.label === 'string' && typeof v.created === 'number';
   return isRecord(data) && typeof data.name === 'string' && typeof data.displayName === 'string' &&
     typeof data.role === 'string' && Array.isArray(data.keys) && Array.isArray(data.devices) &&
+    (data.email === null || data.email === undefined || typeof data.email === 'string') &&
+    (data.passwordEnabled === undefined || typeof data.passwordEnabled === 'boolean') &&
     data.keys.every(k => item(k) && (k.used === null || typeof k.used === 'number')) &&
     data.devices.every(d => item(d) && typeof d.current === 'boolean' && typeof d.expires === 'number');
 }

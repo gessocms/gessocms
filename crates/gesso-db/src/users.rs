@@ -172,6 +172,70 @@ pub async fn create_owner_if_empty(
     Ok(())
 }
 
+/// New user with a password and no passkey. Email is the sign-in identifier.
+pub struct NewPasswordAccount<'a> {
+    pub id: &'a str,
+    pub name: &'a str,
+    pub email: &'a str,
+    pub role: Role,
+    pub password_hash: &'a str,
+    pub recovery_hash: &'a [u8],
+    pub now: i64,
+}
+
+async fn insert_password_account(
+    tx: &mut sqlx::Transaction<'static, sqlx::Sqlite>,
+    a: &NewPasswordAccount<'_>,
+) -> Result<(), DbError> {
+    let role = role_str(a.role);
+    sqlx::query!(
+        "INSERT INTO users (id, name, email, role, created_at) VALUES (?, ?, ?, ?, ?)",
+        a.id,
+        a.name,
+        a.email,
+        role,
+        a.now
+    )
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO passwords (user_id, password_hash, recovery_hash) VALUES (?, ?, ?)",
+        a.id,
+        a.password_hash,
+        a.recovery_hash
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+/// First-run setup with email and password. Same empty-DB race as passkey setup.
+pub async fn create_password_owner_if_empty(
+    pool: &SqlitePool,
+    account: &NewPasswordAccount<'_>,
+    ip: Option<&str>,
+) -> Result<(), DbError> {
+    let mut tx = begin_immediate(pool).await?;
+    let existing = sqlx::query!(r#"SELECT COUNT(*) AS "n!: i64" FROM users"#)
+        .fetch_one(&mut *tx)
+        .await?;
+    if existing.n > 0 {
+        return Err(DbError::Conflict);
+    }
+    insert_password_account(&mut tx, account).await?;
+    audit::record(
+        &mut *tx,
+        "setup",
+        Some(account.id),
+        Some(account.id),
+        ip,
+        None,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
 /// Redeem an invite: mark it used (once) and create the account with the
 /// invite's role. `token_hash` is the SHA-256 of the invite token.
 pub async fn create_from_invite(
@@ -196,6 +260,47 @@ pub async fn create_from_invite(
     };
     account.role = role_from_db(&row.role)?;
     insert_account(&mut tx, &account).await?;
+    audit::record(
+        &mut *tx,
+        "invite_redeemed",
+        Some(account.id),
+        Some(account.id),
+        ip,
+        Some(role_str(account.role)),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(User {
+        id: account.id.to_owned(),
+        name: account.name.to_owned(),
+        role: account.role,
+        created_at: account.now,
+    })
+}
+
+/// Redeem an invite into an email/password account (no passkey).
+pub async fn create_from_invite_with_password(
+    pool: &SqlitePool,
+    token_hash: &[u8],
+    mut account: NewPasswordAccount<'_>,
+    ip: Option<&str>,
+) -> Result<User, DbError> {
+    let mut tx = begin_immediate(pool).await?;
+    let row = sqlx::query!(
+        r#"UPDATE invites SET used_at = ?
+           WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?
+           RETURNING role AS "role!", created_by"#,
+        account.now,
+        token_hash,
+        account.now
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(row) = row else {
+        return Err(DbError::NotFound);
+    };
+    account.role = role_from_db(&row.role)?;
+    insert_password_account(&mut tx, &account).await?;
     audit::record(
         &mut *tx,
         "invite_redeemed",
@@ -414,6 +519,37 @@ mod tests {
         assert!(matches!(err, DbError::Conflict));
         assert_eq!(count(&pool).await.unwrap(), 1);
         assert_eq!(get(&pool, "u1").await.unwrap().unwrap().role, Role::Owner);
+    }
+
+    #[tokio::test]
+    async fn password_owner_setup_is_single_use() {
+        let pool = test_pool().await;
+        let recovery = [3u8; 32];
+        let a = NewPasswordAccount {
+            id: "u1",
+            name: "Ann",
+            email: "ann@example.test",
+            role: Role::Owner,
+            password_hash: "hash",
+            recovery_hash: &recovery,
+            now: 1000,
+        };
+        create_password_owner_if_empty(&pool, &a, None)
+            .await
+            .unwrap();
+        let err = create_password_owner_if_empty(&pool, &a, None)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, DbError::Conflict));
+        assert_eq!(count(&pool).await.unwrap(), 1);
+        assert_eq!(
+            crate::passwords::lookup(&pool, "ann@example.test")
+                .await
+                .unwrap()
+                .unwrap()
+                .0,
+            "u1"
+        );
     }
 
     #[tokio::test]

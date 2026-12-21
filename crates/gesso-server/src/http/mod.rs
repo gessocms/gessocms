@@ -5,6 +5,7 @@
 
 mod error;
 mod listen;
+mod prom;
 pub(crate) mod rate_limit;
 mod security;
 mod trace;
@@ -39,7 +40,11 @@ pub struct AppState {
     asset_limiter: Arc<RateLimiter>,
     /// Tighter bucket for anonymous form posts and Web Vitals ingest.
     ingest_limiter: Arc<RateLimiter>,
-    pub trusted_proxy: Option<std::net::IpAddr>,
+    pub trusted_proxy: Option<crate::config::TrustedProxies>,
+    /// SHA-256 of `GESSO_METRICS_TOKEN` when set.
+    pub metrics_token_hash: Option<[u8; 32]>,
+    /// Unix time when this process built `AppState`.
+    pub started_at: i64,
     pub auth: Arc<crate::auth::Auth>,
     pub media: Arc<crate::media::Media>,
     pub public: crate::api_rest::PublicState,
@@ -70,7 +75,13 @@ impl AppState {
                 config.rate_limit_refill_per_sec,
             )),
             ingest_limiter: Arc::new(RateLimiter::new(40, 8)),
-            trusted_proxy: config.trusted_proxy,
+            trusted_proxy: config.trusted_proxy.clone(),
+            metrics_token_hash: config
+                .metrics_token
+                .as_ref()
+                .and_then(|s| s.expose())
+                .map(crate::auth::hash_secret),
+            started_at: gesso_db::now_ms() / 1000,
             auth: Arc::new(crate::auth::Auth::new(config)),
             media: Arc::new(crate::media::Media::new(config)),
             public: crate::api_rest::PublicState::new(config, pool.clone()),
@@ -121,6 +132,7 @@ pub(crate) fn app_with_state(state: AppState) -> Router {
     let quick = Router::new()
         .route("/", get(|| async { Redirect::temporary("/editor/") }))
         .route("/healthz", get(healthz))
+        .route("/metrics", get(crate::http::prom::metrics))
         .merge(crate::editor_assets::router())
         .merge(crate::media::public_router())
         .merge(crate::forms::public_router())

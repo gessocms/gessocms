@@ -19,7 +19,7 @@ cargo build --release --locked -p gesso-server
 
 That listens on `127.0.0.1:4848`. Data (SQLite, uploads, media) goes in `./data`. Open `http://localhost:4848` — it redirects to `/editor/`. `GET /healthz` returns `ok`.
 
-The process binds `127.0.0.1`, which is the same machine as `localhost`, but passkeys are not. The default `--origin` is `http://localhost:4848` and `--rp-id` is `localhost`. Sign in at `http://localhost:4848`. Opening `http://127.0.0.1:4848` is a different site to the browser, and the passkey ceremony will fail.
+The process binds `127.0.0.1`, which is the same machine as `localhost`. Email and password sign-in works on either address. Passkeys are bound to `--origin` / `--rp-id`: the default is `http://localhost:4848` and `localhost`. Opening `http://127.0.0.1:4848` is a different site to the browser, and a passkey ceremony will fail.
 
 `--origin` is the URL you type in the browser. It must be `https://…` except on localhost. Passkeys are bound to `--rp-id`. The full flag table, including `GESSO_SETUP_TOKEN`, is on [Deploy](@/deploy.md#environment-variables).
 
@@ -54,7 +54,7 @@ docker run --read-only \
   gesso
 ```
 
-Then open `http://localhost:4848` (see the passkey note above). `/healthz` returns `ok`. The image HEALTHCHECK runs `gesso --healthcheck`, which probes that same route on loopback. Pass `--secret` or `GESSO_SECRET` if you want the AI tab to store a provider key.
+Then open `http://localhost:4848`. `/healthz` returns `ok`. The image HEALTHCHECK runs `gesso --healthcheck`, which probes that same route on loopback. Pass `--secret` or `GESSO_SECRET` if you want the AI tab to store a provider key. Copy-paste Compose and reverse-proxy recipes live in [`deploy/`](https://github.com/gessocms/gessocms/tree/main/deploy).
 
 Notes:
 
