@@ -193,16 +193,15 @@ async fn events(state: &AppState) -> Vec<String> {
         .collect()
 }
 
-const TEST_PASSWORD: &str = "example password for testing";
-
 #[tokio::test]
 async fn password_is_the_default_setup_and_sign_in() {
     let env = env().await;
     let mut c = Client::new(&env);
+    let password = "example password for testing";
     let done = c
-        .password_setup("Owner", "owner@example.test", TEST_PASSWORD)
+        .password_setup("Owner", "owner@example.test", password)
         .await;
-    assert_eq!(done.status, StatusCode::OK, "{:?}", done.body);
+    assert_eq!(done.status, StatusCode::OK);
     assert!(done.body["recoveryKey"].as_str().unwrap().len() > 20);
     assert_eq!(done.body["user"]["role"], "owner");
     assert_eq!(c.get("/api/auth/me").await.body["role"], "owner");
@@ -216,13 +215,13 @@ async fn password_is_the_default_setup_and_sign_in() {
     let login = other
         .post(
             "/api/auth/password/login",
-            json!({ "email": "owner@example.test", "password": TEST_PASSWORD }),
+            json!({ "email": "owner@example.test", "password": password }),
         )
         .await;
-    assert_eq!(login.status, StatusCode::OK, "{:?}", login.body);
+    assert_eq!(login.status, StatusCode::OK);
     assert_eq!(other.get("/api/auth/me").await.body["role"], "owner");
     let again = Client::new(&env)
-        .password_setup("Mallory", "mallory@example.test", TEST_PASSWORD)
+        .password_setup("Mallory", "mallory@example.test", password)
         .await;
     assert_eq!(again.status, StatusCode::CONFLICT);
 }
@@ -231,10 +230,11 @@ async fn password_is_the_default_setup_and_sign_in() {
 async fn password_invite_does_not_need_a_passkey() {
     let env = env().await;
     let mut owner = Client::new(&env);
+    let password = "example password for testing";
     let created = owner
-        .password_setup("Owner", "owner@example.test", TEST_PASSWORD)
+        .password_setup("Owner", "owner@example.test", password)
         .await;
-    assert_eq!(created.status, StatusCode::OK, "{:?}", created.body);
+    assert_eq!(created.status, StatusCode::OK);
     let inv = owner
         .post("/api/auth/invites", json!({ "role": "editor" }))
         .await;
@@ -247,11 +247,11 @@ async fn password_invite_does_not_need_a_passkey() {
                 "token": token,
                 "name": "Eddie",
                 "email": "eddie@example.test",
-                "password": TEST_PASSWORD,
+                "password": password,
             }),
         )
         .await;
-    assert_eq!(joined.status, StatusCode::OK, "{:?}", joined.body);
+    assert_eq!(joined.status, StatusCode::OK);
     assert_eq!(joined.body["user"]["role"], "editor");
     assert!(joined.body["recoveryKey"].as_str().is_some());
     assert_eq!(guest.get("/api/auth/me").await.body["name"], "Eddie");
@@ -262,7 +262,7 @@ async fn password_invite_does_not_need_a_passkey() {
                 "token": token,
                 "name": "Late",
                 "email": "late@example.test",
-                "password": TEST_PASSWORD,
+                "password": password,
             }),
         )
         .await;
@@ -273,8 +273,9 @@ async fn password_invite_does_not_need_a_passkey() {
 async fn first_passkey_requires_current_password() {
     let env = env().await;
     let mut c = Client::new(&env);
+    let password = "example password for testing";
     assert_eq!(
-        c.password_setup("Owner", "owner@example.test", TEST_PASSWORD)
+        c.password_setup("Owner", "owner@example.test", password)
             .await
             .status,
         StatusCode::OK
@@ -298,10 +299,10 @@ async fn first_passkey_requires_current_password() {
     let opts = c
         .post(
             "/api/auth/keys/enroll",
-            json!({ "name": "Laptop", "currentPassword": TEST_PASSWORD }),
+            json!({ "name": "Laptop", "currentPassword": password }),
         )
         .await;
-    assert_eq!(opts.status, StatusCode::OK, "{:?}", opts.body);
+    assert_eq!(opts.status, StatusCode::OK);
     let (cd, att) = a.register(&Client::challenge(&opts));
     let done = c
         .post(
@@ -313,11 +314,11 @@ async fn first_passkey_requires_current_password() {
             }),
         )
         .await;
-    assert_eq!(done.status, StatusCode::OK, "{:?}", done.body);
+    assert_eq!(done.status, StatusCode::OK);
     assert_eq!(
         c.post(
             "/api/auth/keys/enroll",
-            json!({ "name": "Phone", "currentPassword": TEST_PASSWORD }),
+            json!({ "name": "Phone", "currentPassword": password }),
         )
         .await
         .status,
@@ -333,8 +334,9 @@ async fn password_setup_respects_the_setup_token() {
     cfg.setup_token = Some(crate::config::Secret::new("correct-setup-token"));
     let env = env_with(cfg).await;
     let mut c = Client::new(&env);
+    let password = "example password for testing";
     assert_eq!(
-        c.password_setup("Owner", "owner@example.test", TEST_PASSWORD)
+        c.password_setup("Owner", "owner@example.test", password)
             .await
             .status,
         StatusCode::FORBIDDEN
@@ -345,12 +347,12 @@ async fn password_setup_respects_the_setup_token() {
             json!({
                 "name": "Owner",
                 "email": "owner@example.test",
-                "password": TEST_PASSWORD,
+                "password": password,
                 "setupToken": "correct-setup-token",
             }),
         )
         .await;
-    assert_eq!(ok.status, StatusCode::OK, "{:?}", ok.body);
+    assert_eq!(ok.status, StatusCode::OK);
 }
 
 #[tokio::test]
