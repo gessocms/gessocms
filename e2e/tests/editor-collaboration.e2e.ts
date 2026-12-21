@@ -1,5 +1,5 @@
 import { surfaceOf, test } from '@e2e-dev/web';
-import { AUTHENTICATOR, ensureOwner } from '../support/owner.ts';
+import { ensureOwner } from '../support/owner.ts';
 import { engine } from '../support/engine.ts';
 
 test('discuss a block with another editor and follow a notification back to its thread', async ({
@@ -15,9 +15,6 @@ test('discuss a block with another editor and follow a notification back to its 
   const context = await browser.newContext();
   try {
     const editor = await context.newPage();
-    const cdp = await context.newCDPSession(editor);
-    await cdp.send('WebAuthn.enable');
-    await cdp.send('WebAuthn.addVirtualAuthenticator', { options: AUTHENTICATOR });
     const click = (name: string) => owner.getByRole('button', { name, exact: true }).click();
     const teammate = (name: string) => editor.getByRole('button', { name, exact: true }).click();
     await click('New page');
@@ -33,7 +30,11 @@ test('discuss a block with another editor and follow a notification back to its 
     await click('Create invite link');
     await editor.goto(await owner.getByLabel('Invitation link').inputValue());
     await editor.getByLabel('Your name').fill('Discussion Editor');
-    await teammate('Create passkey');
+    await editor.getByLabel('Email').fill('editor@gesso.test');
+    await editor.getByLabel('New password').fill('e2e-editor-pass1');
+    await editor.getByLabel('Confirm password').fill('e2e-editor-pass1');
+    await teammate('Create account');
+    await editor.getByRole('button', { name: 'I’ve saved my key' }).click();
     await editor.getByRole('button', { name: 'Media', exact: true }).waitFor();
     await owner.goto(pageURL);
     await click('Build');

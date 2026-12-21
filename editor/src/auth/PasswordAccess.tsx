@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 
 export type AccessProps = { back: () => void } & (
-  { mode: 'settings' } | { mode: 'login'; signedIn: () => Promise<void> }
+  { mode: 'settings' } | { mode: 'login'; signedIn: () => Promise<void>; recover?: boolean }
 );
 
 export function PasswordAccess(props: AccessProps) {

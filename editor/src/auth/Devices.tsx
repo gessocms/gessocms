@@ -1,11 +1,13 @@
 import { useState } from 'preact/hooks';
-import { assertion, call, completeRegistration, logoutOthers } from './api';
+import { assertion, call, completeRegistration, enrollPasskey, logoutOthers, removeLastPasskey } from './api';
 
 interface Item { id: string; label: string; created: number }
 export interface AccountInfo {
   displayName: string;
   name: string;
+  email?: string | null;
   role: string;
+  passwordEnabled?: boolean;
   keys: (Item & { used: number | null })[];
   devices: (Item & { expires: number; current: boolean })[];
 }
@@ -22,6 +24,7 @@ const date = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle:
 export function Devices({ view, user, refresh, back }: Props) {
   const [name, setName] = useState(view === 'profile' ? user.displayName : '');
   const [editing, setEditing] = useState<string | null>(null);
+  const [currentPassword, setCurrentPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -46,6 +49,14 @@ export function Devices({ view, user, refresh, back }: Props) {
   };
 
   const changeKey = async (id: string) => {
+    if (!id && user.keys.length === 0) {
+      await enrollPasskey(name.trim(), currentPassword);
+      return;
+    }
+    if (id && user.keys.length === 1 && user.passwordEnabled) {
+      await removeLastPasskey(id);
+      return;
+    }
     const proof = await assertion('/keys/verify', { id });
     const result = await call('/keys/change', { assertion: proof, id, name: id ? '' : name.trim() });
     if (!id) await completeRegistration(result, 'keys');
@@ -62,17 +73,23 @@ export function Devices({ view, user, refresh, back }: Props) {
   return (
     <section class="access-panel">
       <h3>{{ profile: 'Edit profile', keys: 'Passkeys', devices: 'Devices' }[view]}</h3>
-      {profile && <p>You sign in as <strong>{user.name}</strong>. Your display name can change without affecting sign-in.</p>}
+      {profile && <p>You sign in as <strong>{user.email || user.name}</strong>. Your display name can change without affecting sign-in.</p>}
       {view === 'keys' && editing === null && <>
-        <p>Keep a second passkey on another device or in a different password manager.</p>
+        <p>{user.keys.length === 0
+          ? 'Passkeys are optional. Add one to sign in with your fingerprint, face, or device PIN.'
+          : 'Keep a second passkey on another device or in a different password manager.'}</p>
         {user.keys.map(k => (
           <div class="access-row" key={k.id}>
             <strong>{k.label}</strong>
             <small>{k.used ? 'Last used ' + date(k.used) : 'Added ' + date(k.created)}</small>
             <div>
               <button disabled={busy} onClick={() => { setName(k.label); setEditing(k.id); setNotice(''); }}>Rename</button>
-              {user.keys.length > 1 && <button class="danger" disabled={busy} onClick={() => {
-                if (confirm('Remove “' + k.label + '” and sign out other sessions? Confirm with a different passkey.')) {
+              {(user.keys.length > 1 || user.passwordEnabled) && <button class="danger" disabled={busy} onClick={() => {
+                const last = user.keys.length === 1;
+                const msg = last
+                  ? 'Remove “' + k.label + '”? You will still sign in with email and password. Other sessions will be signed out.'
+                  : 'Remove “' + k.label + '” and sign out other sessions? Confirm with a different passkey.';
+                if (confirm(msg)) {
                   void run(() => changeKey(k.id), 'Passkey removed. Other sessions signed out.');
                 }
               }}>Remove</button>}
@@ -89,8 +106,18 @@ export function Devices({ view, user, refresh, back }: Props) {
             <input required maxLength={64} value={name} disabled={busy} placeholder={profile ? '' : 'e.g. Travel key'}
               onInput={e => { setName(e.currentTarget.value); setNotice(''); }} />
           </label>
-          {editing === '' && <p>First verify with an existing passkey. Then choose where to save the new one.</p>}
-          <button disabled={busy || !name.trim()} type="submit">{busy ? 'Please wait…' : editing === '' ? 'Verify and add passkey' : 'Save changes'}</button>
+          {editing === '' && user.keys.length === 0 && (
+            <>
+              <p>Confirm your current password, then save a passkey on this device or in a password manager.</p>
+              <label>Current password
+                <input type="password" required autoComplete="current-password" value={currentPassword}
+                  disabled={busy} onInput={e => setCurrentPassword(e.currentTarget.value)} />
+              </label>
+            </>
+          )}
+          {editing === '' && user.keys.length > 0 && <p>First verify with an existing passkey. Then choose where to save the new one.</p>}
+          <button disabled={busy || !name.trim() || (editing === '' && user.keys.length === 0 && !currentPassword)}
+            type="submit">{busy ? 'Please wait…' : editing === '' ? (user.keys.length === 0 ? 'Add passkey' : 'Verify and add passkey') : 'Save changes'}</button>
         </form>
       )}
       {view === 'devices' && <>
@@ -115,7 +142,7 @@ export function Devices({ view, user, refresh, back }: Props) {
       {error && <p role="alert">{error}</p>}
       <button class="secondary" disabled={busy} onClick={() => {
         if (editing === null) back();
-        else { setEditing(null); setError(''); }
+        else { setEditing(null); setCurrentPassword(''); setError(''); }
       }}>{editing === null ? 'Back to account' : 'Cancel'}</button>
     </section>
   );

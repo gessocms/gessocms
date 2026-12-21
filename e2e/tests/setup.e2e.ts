@@ -1,4 +1,4 @@
-// First-run: owner passkey, starter template, then the searchable dashboard.
+// First-run: owner email/password account, starter template, then the searchable dashboard.
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { ensureOwner } from '../support/owner.ts';

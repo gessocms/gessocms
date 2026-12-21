@@ -8,6 +8,7 @@ use axum::http::StatusCode;
 use axum::routing::{get, post, put};
 use axum::{Extension, Json, Router};
 use gesso_core::content::validate_id;
+use gesso_core::roles::Role;
 use gesso_db::{extensions, sites};
 use gesso_render::{catalog, manifest, merge_config, Category, Manifest, Permission};
 use serde::{Deserialize, Serialize};
@@ -91,6 +92,14 @@ async fn require_site(pool: &sqlx::SqlitePool, site_id: &str) -> Res<()> {
     }
 }
 
+fn require_owner(user: &AuthUser) -> Res<()> {
+    if user.0.role == Role::Owner {
+        Ok(())
+    } else {
+        Err(ApiError::forbidden("not allowed").into())
+    }
+}
+
 fn check_ext_id(id: &str) -> Res<&'static Manifest> {
     if id.is_empty()
         || id.len() > ID_MAX
@@ -160,7 +169,7 @@ async fn list(
     Ok(Json(CatalogBody {
         extensions,
         integrations: integrations(),
-        can_configure: user.role.can_edit(),
+        can_configure: user.role == Role::Owner,
     }))
 }
 
@@ -176,6 +185,7 @@ async fn install(
     Extension(user): Extension<AuthUser>,
     Path((site_id, id)): Path<(String, String)>,
 ) -> Res<(StatusCode, Json<ExtensionOut>)> {
+    require_owner(&user)?;
     require_site(&state.pool, &site_id).await?;
     let m = check_ext_id(&id)?;
     let config = match m.default_config.as_object() {
@@ -195,6 +205,7 @@ async fn uninstall(
     Extension(user): Extension<AuthUser>,
     Path((site_id, id)): Path<(String, String)>,
 ) -> Res<StatusCode> {
+    require_owner(&user)?;
     require_site(&state.pool, &site_id).await?;
     let m = check_ext_id(&id)?;
     extensions::uninstall(&state.pool, &site_id, &m.id).await?;
@@ -226,6 +237,7 @@ async fn set_enabled(
     id: String,
     enabled: bool,
 ) -> Res<Json<ExtensionOut>> {
+    require_owner(&user)?;
     require_site(&state.pool, &site_id).await?;
     let m = check_ext_id(&id)?;
     let row = extensions::set_enabled(&state.pool, &site_id, &m.id, enabled).await?;
@@ -245,6 +257,7 @@ async fn put_config(
     Path((site_id, id)): Path<(String, String)>,
     Wire(body): Wire<ConfigBody>,
 ) -> Res<Json<ExtensionOut>> {
+    require_owner(&user)?;
     require_site(&state.pool, &site_id).await?;
     let m = check_ext_id(&id)?;
     let merged = merge_config(&m.config_schema, &m.default_config, &body.config)

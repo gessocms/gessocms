@@ -2,15 +2,47 @@
 use crate::DbError;
 use sqlx::SqlitePool;
 
-pub async fn lookup(pool: &SqlitePool, name: &str) -> Result<Option<(String, String)>, DbError> {
+pub async fn lookup(
+    pool: &SqlitePool,
+    identifier: &str,
+) -> Result<Option<(String, String)>, DbError> {
+    let by_email = sqlx::query!(
+        r#"SELECT u.id AS "id!", p.password_hash AS "hash!"
+        FROM users u JOIN passwords p ON p.user_id=u.id WHERE u.email=?"#,
+        identifier
+    )
+    .fetch_optional(pool)
+    .await?;
+    if let Some(row) = by_email {
+        return Ok(Some((row.id, row.hash)));
+    }
     let row = sqlx::query!(
         r#"SELECT u.id AS "id!", p.password_hash AS "hash!"
         FROM users u JOIN passwords p ON p.user_id=u.id WHERE u.name=?"#,
-        name
+        identifier
     )
     .fetch_optional(pool)
     .await?;
     Ok(row.map(|r| (r.id, r.hash)))
+}
+
+pub async fn enabled(pool: &SqlitePool, user_id: &str) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "n!: i64" FROM passwords WHERE user_id=?"#,
+        user_id
+    )
+    .fetch_one(pool)
+    .await?
+        > 0)
+}
+
+pub async fn hash_for(pool: &SqlitePool, user_id: &str) -> Result<Option<String>, DbError> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT password_hash AS "hash!" FROM passwords WHERE user_id=?"#,
+        user_id
+    )
+    .fetch_optional(pool)
+    .await?)
 }
 
 /// Recheck the hash in the same statement that issues the session. A reset

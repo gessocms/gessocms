@@ -105,7 +105,7 @@ Preact (~4 KB gzipped) plus Vite. The editor is an app, not a content site, so t
 
 IDs are ULIDs stored as text. A page layout is a JSON tree of nodes (`section`, `container`, `heading`, `text`, `image`, `button`, `link`, `collection-list`). Collection items store field values in JSON, validated against `fields`. Every canvas edit is a **change** (a patch). A **version** is a named snapshot. AI writes `source = ai`, `status = proposed` until keep/undo.
 
-Users have a unique `name` (login) and a display name. Secrets (session tokens, invite tokens, recovery keys, WebAuthn challenges) are stored as SHA-256 only. Media rows are keyed by content hash. AI provider keys are sealed with `GESSO_SECRET`.
+Users have a unique `name`, an optional unique `email` (password sign-in), and a display name. Secrets (session tokens, invite tokens, recovery keys, WebAuthn challenges) are stored as SHA-256 only. Media rows are keyed by content hash. AI provider keys are sealed with `GESSO_SECRET`.
 
 ## Requests
 
@@ -114,6 +114,7 @@ Users have a unique `name` (login) and a display name. Secrets (session tokens, 
 | visitor | static files at `/` from the managed public directory | no editor logic |
 | visitor | `/api/v1/…`, `/graphql` | read-only published content |
 | visitor | `/forms/{id}`, `POST /metrics/{site}` | public, origin-checked |
+| operator | `GET /metrics` | owner, loopback without forwarded-client headers, or `GESSO_METRICS_TOKEN` |
 | visitor | `/media/{name}` | cacheable files |
 | editor | `/editor` | embedded UI |
 | editor | `/api/editor/…`, `/api/auth/…` | session; writes CSRF-protected |

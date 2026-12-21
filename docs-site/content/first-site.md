@@ -80,14 +80,14 @@ In **Marketplace → Extensions**, install first-party exporters such as **RSS f
 
 Open **Menu → Account → Edit profile** to change your display name. Your email and original account name stay the same for password sign-in.
 
-Password is the default. Optional passkeys live under **Account → Security**. To add one, choose **Add passkey**, give it a recognizable name, and follow the browser prompt. You can register up to ten. Removing a lost key signs out your other sessions. Removing a passkey from Gesso leaves its local copy in your password manager.
+Password is the default. Optional passkeys live under **Account → Security**. To add one, choose **Add passkey**, give it a recognizable name, confirm your current password, and follow the browser prompt. You can register up to ten. Removing a lost key signs out your other sessions. Removing a passkey from Gesso leaves its local copy in your password manager.
 
 Open **Menu → Account → Devices** to see active browser sessions, when they started and when they expire. Browser labels are estimates. Earlier sessions may just say “Browser”. Select **Sign out session** for one session or **Sign out other sessions** for all except the current one.
 
 ## Password access and recovery
 
 1. Open **Menu → Account → Password and recovery**. Note the account name shown above the form.
-2. Change the password there if you need to. Save the single-use recovery key in a password manager or another secure place. Anyone with this key can reset your password. Gesso shows it once.
+2. Change the password there if you need to. Changing it with no passkey asks for the current password; changing it with a passkey asks for a passkey assertion. You cannot disable the password unless at least one passkey remains. Save the single-use recovery key in a password manager or another secure place. Anyone with this key can reset your password. Gesso shows it once.
 3. Next time, sign in with your email (or account name) and password.
 
 If you forget your password and still have a passkey, sign in with it and set a new password. If you have the recovery key, choose **Use a recovery key**. Enter the key and a new password, save the replacement key, then sign in with the new password.

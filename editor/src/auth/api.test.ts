@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createInvite, fetchStatus, isStatus, passwordLogin, setPassword } from './api';
+import { acceptInvite, createInvite, createOwner, enrollPasskey, fetchStatus, isStatus, passwordLogin, setPassword } from './api';
 
 const user = { id: 'u1', name: 'Ann', role: 'editor' };
 
@@ -87,11 +87,11 @@ describe('password access', () => {
     vi.stubGlobal('document', { cookie: 'gesso_csrf=test' });
     const post = vi.fn(async () => Response.json({ ok: true }));
     vi.stubGlobal('fetch', post);
-    await passwordLogin('Ann', 'a test value with spaces ');
+    await passwordLogin('ann@example.test', 'a test value with spaces ');
     expect(post).toHaveBeenCalledWith('/api/auth/password/login', expect.objectContaining({
       method: 'POST',
       headers: expect.objectContaining({ 'x-csrf-token': 'test' }),
-      body: JSON.stringify({ name: 'Ann', password: 'a test value with spaces ' }),
+      body: JSON.stringify({ email: 'ann@example.test', password: 'a test value with spaces ' }),
     }));
   });
 
@@ -105,5 +105,64 @@ describe('password access', () => {
       body: JSON.stringify({ key: 'used', password: 'a test password' }),
     }));
     await expect(setPassword('a test password', 'another')).rejects.toThrow('missing key');
+  });
+
+  it('creates the owner with email and password', async () => {
+    vi.stubGlobal('document', { cookie: 'gesso_csrf=test' });
+    const post = vi.fn(async () => Response.json({ recoveryKey: 'rk', user: { id: '1', name: 'Ann', role: 'owner' } }));
+    vi.stubGlobal('fetch', post);
+    expect(await createOwner({ name: 'Ann', email: 'ann@example.test', password: 'fifteen chars!!' }))
+      .toEqual({ recoveryKey: 'rk', user: { id: '1', name: 'Ann', role: 'owner' } });
+    expect(post).toHaveBeenCalledWith('/api/auth/setup', expect.objectContaining({
+      body: JSON.stringify({ name: 'Ann', email: 'ann@example.test', password: 'fifteen chars!!' }),
+    }));
+  });
+
+  it('enrolls the first passkey with the current password', async () => {
+    class FakeCredential {}
+    class FakeAttestation {
+      clientDataJSON = new Uint8Array([1]).buffer;
+      attestationObject = new Uint8Array([1]).buffer;
+    }
+    vi.stubGlobal('document', { cookie: 'gesso_csrf=test' });
+    vi.stubGlobal('PublicKeyCredential', FakeCredential);
+    vi.stubGlobal('AuthenticatorAttestationResponse', FakeAttestation);
+    vi.stubGlobal('navigator', {
+      credentials: {
+        create: async () => {
+          const cred = { id: 'cred', response: new FakeAttestation() };
+          Object.setPrototypeOf(cred, FakeCredential.prototype);
+          return cred;
+        },
+      },
+    });
+    const post = vi.fn(async (url: string) => {
+      if (url === '/api/auth/keys/enroll') {
+        return Response.json({
+          challenge: 'AQID',
+          rp: { id: 'localhost', name: 'Gesso' },
+          user: { id: 'AQ', name: 'A', displayName: 'A' },
+          pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+          authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+        });
+      }
+      return Response.json({ ok: true });
+    });
+    vi.stubGlobal('fetch', post);
+    await enrollPasskey('Laptop', 'fifteen chars!!');
+    expect(post).toHaveBeenCalledWith('/api/auth/keys/enroll', expect.objectContaining({
+      body: JSON.stringify({ name: 'Laptop', currentPassword: 'fifteen chars!!' }),
+    }));
+  });
+
+  it('accepts an invite with email and password', async () => {
+    vi.stubGlobal('document', { cookie: 'gesso_csrf=test' });
+    const post = vi.fn(async () => Response.json({ recoveryKey: 'rk', user: { id: '2', name: 'Ed', role: 'editor' } }));
+    vi.stubGlobal('fetch', post);
+    expect(await acceptInvite({ token: 'tok', name: 'Ed', email: 'ed@example.test', password: 'fifteen chars!!' }))
+      .toEqual({ recoveryKey: 'rk', user: { id: '2', name: 'Ed', role: 'editor' } });
+    expect(post).toHaveBeenCalledWith('/api/auth/invite/accept', expect.objectContaining({
+      body: JSON.stringify({ token: 'tok', name: 'Ed', email: 'ed@example.test', password: 'fifteen chars!!' }),
+    }));
   });
 });

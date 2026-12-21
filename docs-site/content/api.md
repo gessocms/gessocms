@@ -20,7 +20,7 @@ The editor sets `gesso_csrf` on `GET /editor/`. Session cookie: `__Host-gesso_se
 
 **Roles.** `/api/editor/*` requires a session. GET/HEAD: any role. Mutations: owner or editor, unless a handler says owner-only. `/api/editor/notifications/*` allows viewers to POST mark-read.
 
-**Rate limits.** Editor/auth: `--rate-limit-burst` / `--rate-limit-refill` (default 120 / 30 per IP). Public `/api/v1` and `/graphql`: `--public-rate-limit-*` (60 / 10). `/healthz` is unlimited. 429 includes `Retry-After`.
+**Rate limits.** Editor/auth: `--rate-limit-burst` / `--rate-limit-refill` (default 120 / 30 per IP). Public `/api/v1` and `/graphql`: `--public-rate-limit-*` (60 / 10). `/healthz` and `GET /metrics` are unlimited. 429 includes `Retry-After`.
 
 **Timeouts.** 30 s except AI prompts (75 s). Default body cap 1 MiB; media and import raise it on those routes.
 
@@ -91,30 +91,32 @@ Prefix: `/api/auth`. Unsafe methods need CSRF except as noted above. JSON bodies
 
 | Method | Path | Who | Body | Response |
 | --- | --- | --- | --- | --- |
-| `GET` | `/api/auth/status` | public | — | `{ "setupRequired", "user": { "id", "name", "role" } \| null }` |
-| `POST` | `/api/auth/setup/password` | public, empty DB | `{ "name", "password", "setupToken"? }` | `{ "user", "recoveryKey" }` + session cookie. Password ≥ 15 characters. |
-| `POST` | `/api/auth/setup/begin` | public, empty DB | `{ "name" }` | WebAuthn creation options (optional passkey) |
+| `GET` | `/api/auth/status` | public | — | `{ "setupRequired", "setupTokenRequired"?, "user": { "id", "name", "role" } \| null }` |
+| `POST` | `/api/auth/setup` | public, empty DB | `{ "name", "email", "password", "setupToken"? }` | `{ "user", "recoveryKey" }` + session cookie. Password ≥ 15 characters. |
+| `POST` | `/api/auth/setup/begin` | public, empty DB | `{ "name" }` | WebAuthn creation options (optional passkey setup) |
 | `POST` | `/api/auth/setup/finish` | public | `{ "id", "clientDataJSON", "attestationObject" }` | `{ "user" }` + session cookie |
 | `POST` | `/api/auth/login/begin` | public | empty JSON object not required | `{ "challenge", "rpId", "userVerification", "allowCredentials", "timeout" }` |
 | `POST` | `/api/auth/login/finish` | public | `{ "id", "clientDataJSON", "authenticatorData", "signature" }` | `{ "user" }` + cookie |
-| `POST` | `/api/auth/password/login` | public | `{ "name", "password" }` | `{ "ok": true }` + cookie. Password ≥ 15 characters. |
+| `POST` | `/api/auth/password/login` | public | `{ "email" \| "name", "password" }` | `{ "user" }` + cookie. Password ≥ 15 characters. Email preferred. |
 | `POST` | `/api/auth/password/recover` | public | `{ "key", "password" }` | `{ "recoveryKey" }` |
-| `POST` | `/api/auth/invite/password` | public | `{ "token", "name", "password" }` | `{ "user", "recoveryKey" }` + cookie |
-| `POST` | `/api/auth/invite/begin` | public | `{ "token", "name" }` | creation options (optional passkey) |
+| `POST` | `/api/auth/invite/accept` | public | `{ "token", "name", "email", "password" }` | `{ "user", "recoveryKey" }` + cookie |
+| `POST` | `/api/auth/invite/begin` | public | `{ "token", "name" }` | creation options (optional passkey invite) |
 | `POST` | `/api/auth/invite/finish` | public | same as setup finish | `{ "user" }` + cookie |
 | `GET` | `/api/auth/me` | session | — | `{ "id", "name", "role" }` |
 | `POST` | `/api/auth/logout` | session | — | `{ "ok": true }`, cookie cleared |
 | `POST` | `/api/auth/logout/others` | session | — | `{ "ok": true }` |
-| `GET` | `/api/auth/account` | session | — | `{ "name", "displayName", "role", "keys", "devices" }` |
+| `GET` | `/api/auth/account` | session | — | `{ "name", "displayName", "email", "role", "passwordEnabled", "keys", "devices" }` |
 | `POST` | `/api/auth/account` | session | `{ "name" }` | `{ "ok": true }` (display name) |
 | `POST` | `/api/auth/devices/revoke` | session | `{ "id" }` | `{ "ok": true }` |
 | `POST` | `/api/auth/keys/rename` | session | `{ "id", "name" }` | `{ "ok": true }` |
-| `POST` | `/api/auth/keys/verify` | session | `{ "id" }` (empty id = enroll begin) | WebAuthn options |
+| `POST` | `/api/auth/keys/verify` | session | `{ "id" }` (empty id = enroll begin when a passkey already exists) | WebAuthn options |
+| `POST` | `/api/auth/keys/enroll` | session | `{ "name" }` | first-passkey creation options (password account, live session) |
+| `POST` | `/api/auth/keys/remove` | session | `{ "id" }` | drop last passkey when password sign-in remains |
 | `POST` | `/api/auth/keys/change` | session | `{ "id", "name", "assertion" }` | remove or enrollment challenge |
 | `POST` | `/api/auth/keys/finish` | session | setup-finish body | `{ "ok": true }` |
-| `GET` | `/api/auth/password` | session | — | `{ "enabled" }` |
+| `GET` | `/api/auth/password` | session | — | `{ "enabled", "passkeys" }` |
 | `POST` | `/api/auth/password/begin` | session | — | WebAuthn assertion options |
-| `POST` | `/api/auth/password` | session | `{ "assertion", "password", "disable" }` | `{ "recoveryKey" }` when enabling |
+| `POST` | `/api/auth/password` | session | `{ "assertion"?, "currentPassword"?, "password", "disable" }` | `{ "recoveryKey" }` when setting. Assertion or current password required. Cannot disable with zero passkeys. |
 | `GET` | `/api/auth/users` | owner | — | `{ "users": [{ "id", "name", "role", "createdAt" }] }` |
 | `PATCH` | `/api/auth/users/{id}` | owner | `{ "role" }` | `{ "ok": true }` |
 | `DELETE` | `/api/auth/users/{id}` | owner | — | `{ "ok": true }` |
@@ -122,7 +124,7 @@ Prefix: `/api/auth`. Unsafe methods need CSRF except as noted above. JSON bodies
 | `POST` | `/api/auth/invites` | owner | `{ "role", "ttl_hours"? }` | `{ "token", "role", "expiresAt" }`. Token shown once. `role` is `owner`, `editor`, or `viewer`. `ttl_hours` 1–336, default 72. |
 | `DELETE` | `/api/auth/invites/{id}` | owner | — | `{ "ok": true }` |
 
-Invitees open `/editor/?invite=<token>`. Roles: `owner`, `editor`, `viewer`.
+Invitees open `/editor/?invite=<token>` and create an email/password account. Roles: `owner`, `editor`, `viewer`. Passkey setup/invite routes remain for optional WebAuthn.
 
 ```sh
 # Sign in as owner in the browser, then set SESSION to the
@@ -297,11 +299,30 @@ Cloudflare: `accountId`, `project` (or `script`). Netlify: `siteId`. S3/R2: `end
 
 ---
 
+## Webhooks and extensions
+
+Prefix: `/api/editor`. Session required. Mutations are **owner** only (editor/viewer → 403).
+
+| Method | Path | Who | Notes |
+| --- | --- | --- | --- |
+| `GET`/`POST` | `/api/editor/webhooks` | **owner** | List or create outbound webhooks. |
+| `GET`/`PATCH`/`DELETE` | `/api/editor/webhooks/{id}` | **owner** | Read, update, or delete. |
+| `GET` | `/api/editor/webhooks/{id}/deliveries` | **owner** | Delivery log. |
+| `GET` | `/api/editor/sites/{site}/extensions` | session | Catalog. `canConfigure` is true only for the owner. |
+| `POST` | `/api/editor/sites/{site}/extensions/{id}/install` | **owner** | Install a bundled extension. |
+| `POST` | `/api/editor/sites/{site}/extensions/{id}/uninstall` | **owner** | |
+| `POST` | `/api/editor/sites/{site}/extensions/{id}/enable` | **owner** | |
+| `POST` | `/api/editor/sites/{site}/extensions/{id}/disable` | **owner** | |
+| `PUT` | `/api/editor/sites/{site}/extensions/{id}/config` | **owner** | `{ "config": { … } }` |
+
+---
+
 ## Health and UI
 
 | Method | Path | Notes |
 | --- | --- | --- |
 | `GET` | `/healthz` | `ok`. No auth, no rate limit, no cookies. |
+| `GET` | `/metrics` | Prometheus text. Owner session, loopback TCP peer with no `X-Forwarded-For`/`Forwarded`/`X-Real-IP`, or `GESSO_METRICS_TOKEN` (`Authorization: Bearer` or `X-Gesso-Metrics-Token`). Else 401/403. Distinct from `POST /metrics/{site}`. |
 | `GET` | `/` | Published `index.html` from `--public-dir` (default `{data_dir}/public`). 307 to `/editor/` until a site is published. |
 | `GET` | `/editor/` | Embedded UI. Sets `gesso_csrf` if missing. |
 
