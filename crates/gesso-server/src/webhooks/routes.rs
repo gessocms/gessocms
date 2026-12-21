@@ -337,7 +337,7 @@ async fn test_delivery(
     Path(id): Path<String>,
     Wire(_body): Wire<TestBody>,
 ) -> Res<Json<DeliveryOut>> {
-    require_editor(&user)?;
+    require_owner(&user)?;
     check_id(&id)?;
     secret_of(&state)?;
     let hook = webhooks::get(&state.pool, &id)

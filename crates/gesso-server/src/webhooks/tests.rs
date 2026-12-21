@@ -268,6 +268,10 @@ async fn editor_cannot_manage_webhooks() {
     assert_eq!(create.status, StatusCode::FORBIDDEN);
     let list = editor.get("/api/editor/webhooks").await;
     assert_eq!(list.status, StatusCode::FORBIDDEN);
+    let ping = editor
+        .post("/api/editor/webhooks/wh_test/test", json!({}))
+        .await;
+    assert_eq!(ping.status, StatusCode::FORBIDDEN);
 }
 
 #[tokio::test]
