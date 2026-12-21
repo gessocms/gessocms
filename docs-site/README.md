@@ -1,6 +1,6 @@
 # Docs site
 
-Static docs for GessoCMS. Pre-alpha. Built with [Zola](https://www.getzola.org/) 0.23.6. Output is **zero JavaScript** (search is off). Palette: ink `#0A0A0B`, paper `#FAFAFA`, line `#E8E8EC`, accent `#7C6CFF`. No third-party fonts.
+Static docs for GessoCMS. Built with [Zola](https://www.getzola.org/) 0.23.6. Search is a small same-origin script (`search.js`) over Zola's `fuse_json` index. Palette: ink `#0A0A0B`, paper `#FAFAFA`, line `#E8E8EC`, accent `#FF4823` / `#E53E1B`. Geist is self-hosted (`static/geist.woff2`).
 
 `public/` is gitignored. CI's `docs` job in `.github/workflows/ci.yml` installs the pinned Zola tarball, runs `zola build`, and treats broken internal links as errors (`[link_checker] internal_level = "error"`).
 
@@ -10,9 +10,9 @@ The live site is a Cloudflare Worker `gessocms-docs` (`wrangler.jsonc`) that ser
 
 Zola is a single binary that turns Markdown and a handful of templates into HTML and CSS. That matches the product goal (small, fast, little to attack) better than a Node docs stack.
 
-VitePress and Docusaurus would ship a client runtime. mdBook's UI and search are still JS. Eleventy can emit zero-JS HTML, but then we would maintain a Node toolchain next to the editor's. Zola is one pinned binary in CI and nothing in the browser.
+VitePress and Docusaurus would ship a large client runtime. Eleventy can emit HTML, but then we would maintain a Node toolchain next to the editor's. Zola is one pinned binary in CI.
 
-Tradeoff: contributors who want a live preview install Zola, or read the Markdown as-is. CI builds the site on every PR.
+Search fetches `search_index.en.json` from the same origin. CSP allows `'self'` scripts, fonts, and connect; Cloudflare Web Analytics is the only third-party script host.
 
 ## Preview
 
