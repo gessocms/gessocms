@@ -30,14 +30,27 @@ jobs:
             target: x86_64-unknown-linux-musl
             artifact: gesso-x86_64-unknown-linux-musl
             musl: true
+            windows: false
           - os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-musl
             artifact: gesso-aarch64-unknown-linux-musl
             musl: true
+            windows: false
           - os: macos-latest
             target: aarch64-apple-darwin
             artifact: gesso-aarch64-apple-darwin
             musl: false
+            windows: false
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            artifact: gesso-x86_64-apple-darwin
+            musl: false
+            windows: false
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            artifact: gesso-x86_64-pc-windows-msvc.exe
+            musl: false
+            windows: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -69,16 +82,27 @@ jobs:
       - name: Build gesso
         run: cargo build --release --locked --target ${{ matrix.target }} -p gesso-server
       - name: Package
+        shell: bash
         run: |
+          set -euo pipefail
           mkdir -p dist
-          bin="target/${{ matrix.target }}/release/gesso"
-          test -x "$bin"
+          if [ "${{ matrix.windows }}" = "true" ]; then
+            bin="target/${{ matrix.target }}/release/gesso.exe"
+          else
+            bin="target/${{ matrix.target }}/release/gesso"
+          fi
+          test -f "$bin"
           cp "$bin" "dist/${{ matrix.artifact }}"
-          chmod 755 "dist/${{ matrix.artifact }}"
+          if [ "${{ matrix.windows }}" != "true" ]; then
+            chmod 755 "dist/${{ matrix.artifact }}"
+          fi
           if command -v sha256sum >/dev/null; then
             (cd dist && sha256sum "${{ matrix.artifact }}" > "${{ matrix.artifact }}.sha256")
-          else
+          elif command -v shasum >/dev/null; then
             (cd dist && shasum -a 256 "${{ matrix.artifact }}" > "${{ matrix.artifact }}.sha256")
+          else
+            hash=$(powershell -NoProfile -Command "(Get-FileHash -Algorithm SHA256 -Path 'dist/${{ matrix.artifact }}').Hash.ToLower()")
+            printf '%s  %s\n' "$hash" "${{ matrix.artifact }}" > "dist/${{ matrix.artifact }}.sha256"
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

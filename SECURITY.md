@@ -12,7 +12,7 @@ Include what you found, how to reproduce it, the version or commit, and what an 
 
 ## Supported versions
 
-GessoCMS is pre-alpha. Only `main` gets security fixes until the first release.
+Security fixes land on `main` and on supported tagged releases.
 
 ## How we think about security
 

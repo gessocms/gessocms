@@ -1,35 +1,39 @@
 +++
 title = "Auth & team"
-description = "Email and password, optional passkeys, recovery keys, sessions, RBAC, and invites."
+description = "Email and password accounts, optional passkeys, recovery keys, sessions, RBAC, and invites."
 +++
 
-Gesso uses **email and password** by default. The first account to finish setup is the **owner**. Optional passkeys, a single-use recovery key, and session management live under **Menu → Account**. Owners manage teammates from **Team** on the dashboard.
+Gesso uses **email and password** for sign-up and sign-in. The first account to finish setup is the **owner**. Optional WebAuthn passkeys, a single-use recovery key, and session management live under **Menu → Account**. Owners manage teammates from **Team** on the dashboard.
 
-Use `http://localhost:4848` locally. If you add a passkey, one registered for `localhost` will not work on `127.0.0.1`. In production set `--origin` and `--rp-id` before anyone registers a passkey; changing them later invalidates existing passkeys. Email and password sign-in is not bound to the relying-party ID.
+Use `http://localhost:4848` locally. Password login works on that URL. If you later add a passkey, it is bound to `--origin` / `--rp-id`; a key registered for `localhost` will not work on `127.0.0.1`. In production set `--origin` (and `--rp-id` if you use passkeys) before anyone registers.
 
-## Email and password
+## Create an account
 
-Registration, invite acceptance, and sign-in use an email address and a password of at least 15 characters. Email is stored uniquely (case-insensitive). The display name can change without affecting sign-in.
+On first run, enter a display name, email, and a password of at least 15 characters. That owner can invite editors and viewers. Teammates who open an invite link choose their own name, email, and password.
 
-On the sign-in screen, enter email and password. Optional: **Sign in with a passkey** if you enrolled one, or **Use a recovery key**.
+Passwords are stored as salted Argon2id hashes. The process runs at most four hash jobs at once. Gesso does not send email and has no email-reset flow.
 
-Passwords are stored as salted Argon2id hashes. The process runs at most four hash jobs at once.
+## Sign in
 
-Changing a password from **Account → Password and recovery** requires either the current password (when no passkey is registered) or a fresh passkey assertion bound to the current session. You cannot disable the password unless at least one passkey remains.
+The sign-in screen asks for email (or the account name chosen at registration) and password. **Account → Password and recovery** is where you change or disable a password. Save the recovery key Gesso shows once when you set a password.
+
+Changing a password requires either the current password (when no passkey is registered) or a fresh passkey assertion bound to the current session. You cannot disable the password unless at least one passkey remains.
 
 ## Optional passkeys
 
-Passkeys are WebAuthn discoverable credentials (`residentKey` required, `userVerification` required, attestation `none`, ES256). They are never required to create an account or sign in.
+Passkeys are optional. Add them under **Account → Security** (WebAuthn discoverable credentials: `residentKey` required, `userVerification` required, attestation `none`, ES256). You can register up to ten. Removing a lost key signs out other sessions.
 
-Add one under **Account → Passkeys → Add passkey** (up to ten). The first passkey on a password account is bound to the live session. Adding another, or removing a key that is not the last, requires a different registered passkey. Removing the last passkey is allowed only when password sign-in is enabled. Removing a key signs out other sessions. There is no email reset.
+A session cookie alone cannot enroll a passkey. The first passkey on a password account requires the current password (or a fresh assertion). Adding another, or removing a key that is not the last, requires a different registered passkey. Removing the last passkey is allowed only when password sign-in is enabled.
+
+Production `--origin` and `--rp-id` must be set before anyone registers a passkey; changing them later invalidates those credentials.
 
 Failed passkey sign-in always returns the same 401. The server never receives a username on passkey login, so credentials cannot be enumerated that way.
 
 ## Single-use recovery keys
 
-A recovery key is 256 random bits. The database stores only its SHA-256 digest. Creating an account, enabling a password, or **Use a recovery key** issues a replacement key and, on recovery, revokes every session in one transaction. Registered passkeys stay in place.
+A recovery key is 256 random bits. The database stores only its SHA-256 digest. Creating an account, enabling a password, or **Use a recovery key** issues a replacement key and, on recovery, revokes every session in one transaction. Optional passkeys stay registered.
 
-Anyone with the recovery key can reset the password. Treat it like a password. Gesso has no email reset flow.
+Anyone with the recovery key can reset the password. Treat it like a password.
 
 ## Sessions and devices
 
@@ -51,7 +55,7 @@ The role is read from the database on every request, so a demotion takes effect 
 
 ## Team invites
 
-Owners open **Team**, pick **Viewer** or **Editor**, and choose **Create invite link**. Copy the link and share it privately. Each token works once. Default lifetime is 72 hours (API: `ttl_hours` 1–336). Open the link while signed out (`/editor/?invite=<token>`), enter a name, email, and password, then create the account.
+Owners open **Team**, pick **Viewer** or **Editor**, and choose **Create invite link**. Copy the link and share it privately. Each token works once. Default lifetime is 72 hours (API: `ttl_hours` 1–336). Open the link while signed out (`/editor/?invite=<token>`), enter a name, email, and password.
 
 A localhost invite only works on the machine running Gesso. For remote teammates, host the editor at a shared HTTPS origin first.
 
@@ -59,7 +63,7 @@ Owners can list unused invites and revoke them from **Team** (`DELETE /api/auth/
 
 ## Lockout
 
-Failed passkey and password attempts use in-memory exponential backoff (cleared on process restart):
+Failed password and passkey attempts use in-memory exponential backoff (cleared on process restart):
 
 | Key | Free attempts | Then | Cap | Forgotten after |
 | --- | --- | --- | --- | --- |

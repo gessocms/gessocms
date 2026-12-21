@@ -65,12 +65,13 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 ### `gesso-server`
 
 - `http`: router, CSP, CSRF, rate limits, errors, graceful shutdown.
-- `auth`: email/password, optional passkeys, recovery keys, sessions, invites, lockout.
+- `auth`: email and password accounts, optional passkeys, recovery keys, sessions, invites, lockout.
 - `content`: editor REST for sites, collections, fields, items.
 - `dashboard`: page library, activity, calendar, publishing analytics.
 - `collaboration`: comments, inbox, notifications.
 - `seo`: draft metadata, redirects, link targets.
-- `appearance`: theme, nav, header/footer components, bundled export plugins (`reading-time`, `home-link`).
+- `appearance`: theme, nav, header/footer components.
+- `extensions`: nine first-party exporters (RSS, llms.txt, JSON-LD, TOC, reading time, home link, and others).
 - `forms`: editor CRUD and public hosted forms.
 - `metrics`: opt-in page views and Core Web Vitals.
 - `graphql` / `api_rest`: published content API (`/api/v1`, `/graphql`).
@@ -90,7 +91,7 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `src/shell`, `src/canvas`, `src/layers`, `src/panels/{design,content,ai}`.
 - `src/pages`: dashboard, calendar, comments, inbox, forms, analytics, SEO, team, extensions, review.
 - `src/state`: document store and undo log.
-- `src/auth`: email/password gate, account, optional passkeys.
+- `src/auth`: sign-in gate, account, password, optional passkeys.
 
 ## Frontend stack
 

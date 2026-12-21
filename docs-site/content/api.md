@@ -161,7 +161,7 @@ Prefix: `/api/editor`. Session required. Writes need CSRF and an editor or owner
 | `GET` | `/sites/{id}/appearance` | — | appearance document |
 | `PUT` | `/sites/{id}/appearance` | full document | saved document (`revision` must match or 409) |
 
-Appearance `plugins` may contain `reading-time` and `home-link` only (max 2).
+Appearance `plugins` is the legacy reading-time / home-link toggle on the appearance document. Prefer the [extensions](#extensions) catalog for all nine first-party exporters.
 
 ### Pages
 
@@ -241,6 +241,21 @@ Thread JSON uses camelCase: `id`, `pageId`, `nodeId`, `status` (`open`\|`resolve
 | `GET`/`POST` | `/sites/{site}/pages/{page}/ai/prompts` | POST `{ "prompt", "selection"? }` → **201** `{ "prompt", "change" }` with `source: "ai"`, `status: "proposed"`. 75 s timeout. |
 
 Keep or undo via the change-log routes above.
+
+### Extensions
+
+Nine first-party exporters. Viewers may `GET`; owners and editors may install, enable, disable, and configure.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `GET` | `/sites/{site}/extensions` | `{ "extensions": [{ "id", "name", "version", "category", "summary", "installed", "enabled", "config", … }], "integrations", "canConfigure" }` |
+| `POST` | `/sites/{site}/extensions/{id}/install` | Install from the compiled catalog. **200** item. Unknown id → 404. |
+| `POST` | `/sites/{site}/extensions/{id}/uninstall` | **204** |
+| `POST` | `/sites/{site}/extensions/{id}/enable` | **200** item |
+| `POST` | `/sites/{site}/extensions/{id}/disable` | **200** item |
+| `PUT` | `/sites/{site}/extensions/{id}/config` | `{ "config" }` merged against the extension schema. **200** item |
+
+Catalog ids: `reading-time`, `home-link`, `table-of-contents`, `external-links-noopener`, `rss-feed`, `llms-txt`, `json-ld-article`, `contact-form`, `publish-stats`.
 
 ### Import
 

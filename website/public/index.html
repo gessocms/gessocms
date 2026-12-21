@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>gesso. The visual CMS that publishes files.</title>
-<meta name="description" content="GessoCMS is an open-source visual CMS. Edit the page on a canvas, then publish static HTML. Passkeys, editorial review, SEO, forms, and analytics in one Rust binary.">
+<meta name="description" content="GessoCMS is an open-source visual CMS. Edit the page on a canvas, then publish static HTML. Email and password accounts, optional passkeys, editorial review, SEO, forms, and analytics in one Rust binary.">
 <link rel="canonical" href="https://gessocms.com/">
 <link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -42,7 +42,7 @@
 
 <main id="content">
   <section class="hero">
-    <p class="status"><span class="status-dot" aria-hidden="true"></span>Pre-alpha. Built in the open on GitHub.</p>
+    <p class="status"><span class="status-dot" aria-hidden="true"></span>Open source. Built in the open on GitHub.</p>
     <h1>The visual CMS that publishes files.</h1>
     <p class="lead">Design the page on a canvas. What you ship is HTML, CSS, and images on your own server. The editor is one Rust binary with one SQLite file.</p>
     <p class="hero-actions">
@@ -275,8 +275,8 @@
 
   <section class="band" aria-labelledby="auth-h">
     <div class="band-copy">
-      <h2 id="auth-h">Passkeys, a password if you want one, and a key you see once.</h2>
-      <p>The first account is the owner. Later visits use the passkey on the device. Password access is optional: confirm with the passkey, then save the single-use recovery key. Sessions list every signed-in browser. Owner, editor, and viewer are the three roles.</p>
+      <h2 id="auth-h">Email and password to start. A passkey if you want one.</h2>
+      <p>Create an account with your email and a password. That first account is the owner. Add a WebAuthn passkey later under Account → Security. Sessions list every signed-in browser. Owner, editor, and viewer are the three roles. Save the single-use recovery key when you set a password.</p>
     </div>
     <div class="auth-split" aria-hidden="true">
       <div class="auth-card">
@@ -284,15 +284,17 @@
         <h3>Create the owner account</h3>
         <p>You’ll manage this site and invite your team.</p>
         <span class="fake-field">Maya Chen</span>
-        <span class="auth-btn">Create passkey</span>
+        <span class="fake-field">maya@north.studio</span>
+        <span class="fake-field">•••••••••••••••</span>
+        <span class="auth-btn">Create account</span>
       </div>
       <div class="auth-card muted-card">
         <h3>Account settings</h3>
         <ul>
           <li>Profile<span>Maya Chen</span></li>
-          <li>Passkeys<span>2</span></li>
-          <li>Devices<span>This session</span></li>
           <li>Password and recovery</li>
+          <li>Passkeys<span>Optional</span></li>
+          <li>Devices<span>This session</span></li>
         </ul>
       </div>
     </div>
@@ -396,24 +398,24 @@
 
   <section class="band" aria-labelledby="ext-h">
     <div class="band-copy">
-      <h2 id="ext-h">Extensions that ship with the binary.</h2>
-      <p>Turn on Reading time or a home link. They apply on the next static export. Integrations tests the public REST and GraphQL endpoints for published content. There is no store, no download, and no third-party plugin code in the catalog.</p>
+      <h2 id="ext-h">Nine first-party extensions in the binary.</h2>
+      <p>Turn on RSS, llms.txt, JSON-LD, a table of contents, reading time, a home link, safer external links, a contact form, or publish stats. They apply on the next static export. There is no store and no third-party plugin code. Integrations still tests the public REST and GraphQL endpoints.</p>
     </div>
     <div class="ext-row" aria-hidden="true">
       <article>
-        <h3>Reading time</h3>
-        <p>Estimated minutes above each page, at 200 words per minute.</p>
+        <h3>RSS feed</h3>
+        <p>Writes <code>/feed.xml</code> for published pages and links it from every document head.</p>
         <span>Enabled</span>
       </article>
       <article>
-        <h3>Back to home</h3>
-        <p>A home link under inner pages, once a homepage is published.</p>
-        <span class="off">Off</span>
+        <h3>llms.txt</h3>
+        <p>Publishes <code>/llms.txt</code> so language models can list your pages and summaries.</p>
+        <span>Enabled</span>
       </article>
       <article>
-        <h3>Content API</h3>
-        <p><code>/api/v1/pages</code> and <code>/graphql</code> for published content only.</p>
-        <span>Live</span>
+        <h3>JSON-LD Article</h3>
+        <p>Adds a schema.org Article block in the page head. Not executable script.</p>
+        <span class="off">Off</span>
       </article>
     </div>
   </section>
@@ -451,7 +453,7 @@
 
   <section class="close">
     <h2>Run it on your machine.</h2>
-    <p>Build the editor, start the binary, create a passkey, name the site, pick a starter. Docs cover install, Docker, publishing, and the API.</p>
+    <p>Install the binary, create an account, name the site, pick a starter. Docs cover install, Docker, publishing, and the API.</p>
     <p class="hero-actions">
       <a class="btn btn-dark" href="https://docs.gessocms.com">Open the docs</a>
       <a class="btn btn-light" href="https://github.com/gessocms/gessocms" target="_blank" rel="noopener">View the source</a>

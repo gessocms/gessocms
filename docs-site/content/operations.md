@@ -3,7 +3,7 @@ title = "Operations"
 description = "Upgrades, health checks, backups, performance, and troubleshooting."
 +++
 
-Gesso is pre-alpha. Backup before every upgrade. There is no tagged release; you run a commit of `main`.
+Backup before every upgrade. Prefer a tagged GitHub release (or the matching GHCR image) over an arbitrary `main` commit.
 
 ## Upgrades and migrations
 
@@ -70,7 +70,7 @@ Rate-limit `POST /metrics/{site}` and `POST /forms/{id}` at the proxy. They are 
 
 | Symptom | Likely cause |
 | --- | --- |
-| Passkey ceremony fails | Origin is `127.0.0.1` or does not match `--origin` / `--rp-id`. Use `localhost` locally. |
+| Passkey ceremony fails | Origin is `127.0.0.1` or does not match `--origin` / `--rp-id`. Use `localhost` locally. Password sign-in does not need this. |
 | Signed in, then immediately signed out | Cookie is `__Host-` and `Secure`. Serve HTTPS, or localhost. |
 | 403 `csrf token missing or invalid` | Writes need `x-csrf-token` equal to the `gesso_csrf` cookie (64 hex chars) and `Origin` matching `Host`. |
 | 403 `cross-site request blocked` | `Origin` does not match `Host`. |
