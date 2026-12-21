@@ -146,14 +146,8 @@ impl MediaSource for FakeMedia {
             width: Some(1600),
             height: Some(800),
             variants: vec![
-                ImageVariant {
-                    src: "/media/a-480.jpg".into(),
-                    width: 480,
-                },
-                ImageVariant {
-                    src: "/media/a\"-960.jpg".into(),
-                    width: 960,
-                },
+                ImageVariant::raster("/media/a-480.jpg", 480),
+                ImageVariant::raster("/media/a\"-960.jpg", 960),
             ],
         })
     }

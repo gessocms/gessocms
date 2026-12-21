@@ -37,7 +37,7 @@ export async function ensureWorkspace(
   const firstSite = ui.getByRole('heading', { name: 'Create your first site' });
   if (await visible(firstSite)) {
     await screen.getByLabel('Site name').fill('North Studio');
-    await ui.locator('label.starter.landing').click();
+    await ui.locator('label.starter.north-studio').click();
     await screen.getByRole('button', 'Create site').tap();
     if (await visible(firstSite, 2_000)) {
       await app.open('/editor/');

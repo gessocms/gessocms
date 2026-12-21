@@ -1,4 +1,5 @@
 //! Versioned site presentation. Library copies stay private until explicitly placed.
+use crate::auth::AuthUser;
 use crate::http::{
     wire::{Res, Wire, WireBody},
     ApiError, AppState,
@@ -6,11 +7,16 @@ use crate::http::{
 use axum::{
     extract::{Path, State},
     routing::get,
-    Json, Router,
+    Extension, Json, Router,
 };
 use gesso_core::changes::{apply_mut, looks_like_href, Node, Op};
+use gesso_core::roles::Role;
+use gesso_render::{
+    sanitize_favicon, sanitize_head_html, sanitize_webfont_family, sanitize_webfont_href,
+    MAX_HEAD_HTML,
+};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use sqlx::SqlitePool;
 
 pub fn router() -> Router<AppState> {
@@ -24,23 +30,18 @@ pub(crate) struct Appearance {
     components: Vec<Component>,
     links: Vec<Link>,
     theme: Option<Theme>,
-    #[serde(default)]
-    plugins: Vec<Plugin>,
-}
-#[derive(Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "kebab-case")]
-enum Plugin {
-    HomeLink,
-    ReadingTime,
-}
-
-fn word_count(node: &gesso_render::RenderNode) -> usize {
-    node.text
-        .as_deref()
-        .unwrap_or_default()
-        .split_whitespace()
-        .count()
-        + node.children.iter().map(word_count).sum::<usize>()
+    /// Legacy appearance plugins. Accepted on read/write, migrated into
+    /// `site_extensions`, never written back.
+    #[serde(default, skip_serializing)]
+    plugins: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    favicon: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    head_html: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    webfont_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    webfont_family: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -93,12 +94,33 @@ fn valid_node(n: &Node) -> bool {
             | "link"
             | "image"
             | "collection-list"
+            | "embed"
     ) && n.children.iter().all(valid_node)
 }
 impl Appearance {
     fn valid(&self) -> bool {
-        if self.plugins.len() > 2 || self.components.len() > 20 || self.links.len() > 40 {
+        if self.plugins.len() > 16 || self.components.len() > 20 || self.links.len() > 40 {
             return false;
+        }
+        if let Some(icon) = self.favicon.as_deref().filter(|s| !s.is_empty()) {
+            if sanitize_favicon(icon).is_none() {
+                return false;
+            }
+        }
+        if let Some(html) = self.head_html.as_deref() {
+            if html.len() > MAX_HEAD_HTML || sanitize_head_html(html).is_none() {
+                return false;
+            }
+        }
+        if let Some(url) = self.webfont_url.as_deref().filter(|s| !s.is_empty()) {
+            if sanitize_webfont_href(url).is_none() {
+                return false;
+            }
+        }
+        if let Some(family) = self.webfont_family.as_deref().filter(|s| !s.is_empty()) {
+            if sanitize_webfont_family(family).is_none() {
+                return false;
+            }
         }
         for c in &self.components {
             if !label(&c.name)
@@ -144,6 +166,34 @@ impl Appearance {
         })
     }
 
+    pub fn favicon(&self) -> Option<String> {
+        self.favicon
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .and_then(sanitize_favicon)
+    }
+
+    pub fn webfont_href(&self) -> Option<String> {
+        self.webfont_url
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .and_then(sanitize_webfont_href)
+    }
+
+    pub fn webfont_family(&self) -> Option<String> {
+        self.webfont_family
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .and_then(sanitize_webfont_family)
+    }
+
+    pub fn head_html(&self) -> Option<String> {
+        self.head_html
+            .as_deref()
+            .and_then(sanitize_head_html)
+            .filter(|s| !s.is_empty())
+    }
+
     // Use the same rendering, URL and CSS policies as the page body.
     pub fn globals(&self) -> (Vec<Value>, Vec<Value>) {
         let mut before = Vec::new();
@@ -178,55 +228,81 @@ impl Appearance {
         globals: &(Vec<Value>, Vec<Value>),
         media: &dyn crate::render::MediaSource,
     ) {
-        if self.plugins.is_empty()
-            && self.theme.is_none()
-            && globals.0.is_empty()
-            && globals.1.is_empty()
+        let family = self.webfont_family();
+        if self.theme.is_none() && family.is_none() && globals.0.is_empty() && globals.1.is_empty()
         {
             return;
         }
         let mut root =
             gesso_render::RenderNode::new("site-root", gesso_render::RenderNodeKind::Container);
         if let Some(t) = &self.theme {
-            let font = match t.font.as_str() {
-                "serif" => "serif",
-                "mono" => "monospace",
-                _ => "system-ui",
-            };
+            let font = family.clone().unwrap_or_else(|| {
+                match t.font.as_str() {
+                    "serif" => "serif",
+                    "mono" => "monospace",
+                    _ => "system-ui",
+                }
+                .into()
+            });
             root.style.props.extend([
-                ("font-family".into(), font.into()),
+                ("font-family".into(), font),
                 ("color".into(), t.ink.clone()),
                 ("background-color".into(), t.paper.clone()),
                 ("padding".into(), format!("{}px", t.spacing)),
             ]);
+        } else if let Some(font) = family {
+            root.style.props.insert("font-family".into(), font);
         }
         let block = |v: &Value| crate::render::node(v, media, 0, &mut 4096);
         root.children.extend(globals.0.iter().filter_map(block));
-        use gesso_render::{RenderNode, RenderNodeKind};
-        if self.plugins.contains(&Plugin::ReadingTime) {
-            let minutes = word_count(&page.tree).div_ceil(200);
-            if minutes > 0 {
-                root.children.push(
-                    RenderNode::new("reading-time", RenderNodeKind::Text)
-                        .with_text(format!("{minutes} min read")),
-                );
-            }
-        }
         std::mem::swap(&mut page.tree, &mut root);
         page.tree.children.push(root);
-        if self.plugins.contains(&Plugin::HomeLink)
-            && !matches!(page.slug.as_str(), "" | "/" | "index")
-        {
-            page.tree.children.push(
-                RenderNode::new("home-link", RenderNodeKind::Link)
-                    .with_href("/")
-                    .with_text("Back to home"),
-            );
-        }
         page.tree
             .children
             .extend(globals.1.iter().filter_map(block));
     }
+}
+
+async fn migrate_legacy_plugins(
+    pool: &SqlitePool,
+    site_id: &str,
+    plugins: &[String],
+) -> Result<(), gesso_db::DbError> {
+    for plugin in plugins {
+        let (extension_id, config): (&str, Map<String, Value>) = match plugin.as_str() {
+            "reading-time" => (
+                "reading-time",
+                json!({ "wordsPerMinute": 200 })
+                    .as_object()
+                    .cloned()
+                    .unwrap_or_default(),
+            ),
+            "home-link" => (
+                "home-link",
+                json!({ "label": "Back to home", "href": "/" })
+                    .as_object()
+                    .cloned()
+                    .unwrap_or_default(),
+            ),
+            _ => continue,
+        };
+        let now = gesso_db::now_ms();
+        let config_json = serde_json::to_string(&config)?;
+        sqlx::query(
+            "INSERT INTO site_extensions (site_id, extension_id, enabled, config_json, updated_at)
+             VALUES (?, ?, 1, ?, ?)
+             ON CONFLICT(site_id, extension_id) DO UPDATE SET
+               enabled = 1,
+               updated_at = excluded.updated_at",
+        )
+        .bind(site_id)
+        .bind(extension_id)
+        .bind(config_json)
+        .bind(now)
+        .execute(pool)
+        .await?;
+    }
+    Ok(())
 }
 
 pub async fn load(pool: &SqlitePool, id: &str) -> Result<Appearance, gesso_db::DbError> {
@@ -235,10 +311,15 @@ pub async fn load(pool: &SqlitePool, id: &str) -> Result<Appearance, gesso_db::D
             .bind(id)
             .fetch_optional(pool)
             .await?;
-    Ok(doc
+    let mut appearance: Appearance = doc
         .map(|s| serde_json::from_str(&s))
         .transpose()?
-        .unwrap_or_default())
+        .unwrap_or_default();
+    if !appearance.plugins.is_empty() {
+        migrate_legacy_plugins(pool, id, &appearance.plugins).await?;
+        appearance.plugins.clear();
+    }
+    Ok(appearance)
 }
 async fn read(State(s): State<AppState>, Path(id): Path<String>) -> Res<Json<Appearance>> {
     gesso_db::sites::get(&s.pool, &id)
@@ -249,18 +330,51 @@ async fn read(State(s): State<AppState>, Path(id): Path<String>) -> Res<Json<App
 async fn save(
     State(s): State<AppState>,
     Path(id): Path<String>,
+    user: Option<Extension<AuthUser>>,
     Wire(mut doc): Wire<Appearance>,
 ) -> Res<Json<Appearance>> {
     gesso_db::sites::get(&s.pool, &id)
         .await?
         .ok_or_else(ApiError::not_found)?;
-    let previous = doc.revision;
-    doc.revision = previous.checked_add(1).ok_or_else(ApiError::internal)?;
+    let previous = load(&s.pool, &id).await?;
+    let owner = user
+        .as_ref()
+        .is_some_and(|Extension(u)| u.0.role == Role::Owner);
+    if doc.head_html.is_none() {
+        doc.head_html = previous.head_html.clone();
+    } else if !owner {
+        if doc.head_html != previous.head_html {
+            return Err(ApiError::forbidden("only the owner can edit custom head HTML").into());
+        }
+    } else if let Some(raw) = doc.head_html.take() {
+        doc.head_html = sanitize_head_html(&raw).filter(|s| !s.is_empty());
+    }
+    doc.favicon = doc
+        .favicon
+        .take()
+        .filter(|s| !s.is_empty())
+        .and_then(|s| sanitize_favicon(&s));
+    doc.webfont_url = doc
+        .webfont_url
+        .take()
+        .filter(|s| !s.is_empty())
+        .and_then(|s| sanitize_webfont_href(&s));
+    doc.webfont_family = doc
+        .webfont_family
+        .take()
+        .filter(|s| !s.is_empty())
+        .and_then(|s| sanitize_webfont_family(&s));
+    if !doc.plugins.is_empty() {
+        migrate_legacy_plugins(&s.pool, &id, &doc.plugins).await?;
+        doc.plugins.clear();
+    }
+    let previous_rev = doc.revision;
+    doc.revision = previous_rev.checked_add(1).ok_or_else(ApiError::internal)?;
     let body = serde_json::to_string(&doc).map_err(|_| ApiError::internal())?;
-    let result=if previous==0{
+    let result=if previous_rev==0{
         sqlx::query("INSERT INTO site_appearance(site_id,revision,document) VALUES(?,1,?) ON CONFLICT(site_id) DO NOTHING").bind(id).bind(body).execute(&s.pool).await
     }else{
-        sqlx::query("UPDATE site_appearance SET revision=revision+1,document=? WHERE site_id=? AND revision=?").bind(body).bind(id).bind(previous).execute(&s.pool).await
+        sqlx::query("UPDATE site_appearance SET revision=revision+1,document=? WHERE site_id=? AND revision=?").bind(body).bind(id).bind(previous_rev).execute(&s.pool).await
     }.map_err(gesso_db::DbError::from)?;
     if result.rows_affected() != 1 {
         return Err(ApiError::conflict("Reload to see newer site changes.").into());

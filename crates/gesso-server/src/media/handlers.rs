@@ -223,6 +223,8 @@ pub(super) struct Stored {
     width: u32,
     height: u32,
     variants: Vec<(u32, u32, Vec<u8>)>,
+    /// WebP sidecar for the original (`None` width) and each variant width.
+    webp: Vec<(Option<u32>, Vec<u8>)>,
 }
 
 /// CPU-heavy part: runs on the blocking pool behind the semaphore.
@@ -240,19 +242,29 @@ pub(super) fn transform(
             width: s.width,
             height: s.height,
             variants: vec![],
+            webp: vec![],
         });
     }
     let Processed { original, variants } = raster::process(kind, data, limits)?;
+    let mut webp = Vec::new();
+    if let Some(bytes) = original.webp {
+        webp.push((None, bytes));
+    }
+    let mut out_variants = Vec::with_capacity(variants.len());
+    for v in variants {
+        if let Some(bytes) = v.webp {
+            webp.push((Some(v.width), bytes));
+        }
+        out_variants.push((v.width, v.height, v.bytes));
+    }
     Ok(Stored {
         mime: kind.mime(),
         ext: kind.ext(),
         width: original.width,
         height: original.height,
         original: original.bytes,
-        variants: variants
-            .into_iter()
-            .map(|v| (v.width, v.height, v.bytes))
-            .collect(),
+        variants: out_variants,
+        webp,
     })
 }
 
@@ -273,6 +285,16 @@ async fn write_files(
             hash: hash.to_owned(),
             width: Some(*w),
             kind,
+        };
+        store::write_atomic(&media.dir, &name, bytes)
+            .await
+            .map_err(media_io)?;
+    }
+    for (width, bytes) in &stored.webp {
+        let name = FileName {
+            hash: hash.to_owned(),
+            width: *width,
+            kind: Kind::Webp,
         };
         store::write_atomic(&media.dir, &name, bytes)
             .await

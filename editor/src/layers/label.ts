@@ -21,6 +21,8 @@ export function extraText(node: Node): string {
       return clip(ownString(node.props, 'label'));
     case 'image':
       return clip(ownString(node.props, 'alt'));
+    case 'embed':
+      return clip(ownString(node.props, 'text')) || clip(ownString(node.props, 'href'));
     case 'page':
     case 'section':
     case 'container':

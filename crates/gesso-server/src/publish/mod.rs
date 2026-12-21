@@ -219,6 +219,10 @@ pub async fn publish_site(
             })
             .collect(),
         collections,
+        favicon: appearance.favicon(),
+        webfont_href: appearance.webfont_href(),
+        webfont_family: appearance.webfont_family(),
+        head_html: appearance.head_html(),
     };
     let opts = if req.pretty {
         RenderOptions::pretty()

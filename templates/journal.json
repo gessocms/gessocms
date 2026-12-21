@@ -1,0 +1,82 @@
+{
+  "id": "journal",
+  "name": "Editorial Journal",
+  "description": "A typography-first publication home with a Posts collection and a long-form article layout.",
+  "collections": [
+    {
+      "name": "Posts",
+      "slug": "posts",
+      "fields": [
+        { "name": "Title", "key": "title", "type": "text", "required": true },
+        { "name": "Body", "key": "body", "type": "richtext", "required": true },
+        { "name": "Published", "key": "published", "type": "date", "required": false }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "slug": "",
+      "title": "Home",
+      "tree": {
+        "id": "root",
+        "kind": "section",
+        "style": {
+          "padding": "64px 10%",
+          "background-color": "#fffaf3",
+          "color": "#2a2118",
+          "font-family": "Georgia, serif",
+          "min-height": "100vh"
+        },
+        "children": [
+          {
+            "id": "mast",
+            "kind": "container",
+            "style": { "padding": "0 0 40px", "border-bottom": "1px solid #2a2118" },
+            "children": [
+              { "id": "name", "kind": "heading", "text": "The Ledger", "props": { "level": 1, "text": "The Ledger" }, "style": { "font-size": "3rem", "letter-spacing": "-0.04em", "margin": "0 0 8px", "font-weight": "400" } },
+              { "id": "deck", "kind": "text", "text": "A small journal of type, tools, and the work of making sites.", "style": { "font-size": "1.1rem", "color": "#6a5c4c", "margin": "0" } }
+            ]
+          },
+          {
+            "id": "list",
+            "kind": "collection-list",
+            "binding": { "collection": "posts", "field": "title" },
+            "style": { "display": "flex", "flex-direction": "column", "gap": "0", "padding": "8px 0" },
+            "children": [
+              {
+                "id": "item",
+                "kind": "container",
+                "style": { "padding": "28px 0", "border-bottom": "1px solid #e4d8c8" },
+                "children": [
+                  { "id": "item-title", "kind": "heading", "binding": { "collection": "posts", "field": "title" }, "props": { "level": 2 }, "style": { "font-size": "1.5rem", "margin": "0 0 8px", "font-weight": "400" } },
+                  { "id": "item-date", "kind": "text", "binding": { "collection": "posts", "field": "published" }, "style": { "font-size": "0.875rem", "color": "#6a5c4c", "margin": "0" } }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "about",
+      "title": "About",
+      "tree": {
+        "id": "a-root",
+        "kind": "section",
+        "style": {
+          "padding": "72px 12%",
+          "background-color": "#fffaf3",
+          "color": "#2a2118",
+          "font-family": "Georgia, serif",
+          "min-height": "100vh",
+          "max-width": "42rem"
+        },
+        "children": [
+          { "id": "a-k", "kind": "text", "text": "Colophon", "style": { "font-size": "0.8rem", "letter-spacing": "0.14em", "color": "#6a5c4c", "margin": "0 0 16px" } },
+          { "id": "a-h", "kind": "heading", "text": "Written slowly.", "props": { "level": 1, "text": "Written slowly." }, "style": { "font-size": "2.5rem", "letter-spacing": "-0.04em", "margin": "0 0 24px", "font-weight": "400" } },
+          { "id": "a-p", "kind": "text", "text": "The Ledger is set in Georgia, published as files, and edited on a canvas. Issues appear when there is something to say. There is no newsletter, only the archive.", "style": { "font-size": "1.2rem", "line-height": "1.65", "margin": "0", "color": "#4a3f34" } }
+        ]
+      }
+    }
+  ]
+}

@@ -324,9 +324,9 @@ describe('new page', () => {
 describe('page api', () => {
   it('sends the chosen starter with a root slug and no existing site', async () => {
     const post = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => json(created, 201));
-    await postCreate('North Studio', '', undefined, 'gesso_csrf=tok', post, isNode, 'blog');
+    await postCreate('North Studio', '', undefined, 'gesso_csrf=tok', post, isNode, 'journal');
     expect(JSON.parse(String(post.mock.calls[0]?.[1]?.body))).toEqual({
-      title: 'North Studio', slug: '', starter: 'blog',
+      title: 'North Studio', slug: '', starter: 'journal',
     });
   });
 

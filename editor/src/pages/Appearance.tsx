@@ -1,8 +1,14 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Button, Input, Select } from '../ui/controls';
 import { headers } from './api';
-
+import type { PickedImage } from '../media/api';
 import type { Node } from '../state/types';
+
+type Picker = typeof import('../media/MediaPicker').MediaPicker;
+function loadPicker(): Promise<{ MediaPicker: Picker }> {
+  const url = './media.js';
+  return import.meta.env.DEV ? import('../media/MediaPicker') : import(/* @vite-ignore */ url);
+}
 
 function blocks(node: Node): Node[] {
   return [node, ...node.children.flatMap(blocks)];
@@ -15,7 +21,16 @@ function describe(node: Node) {
 type Component = { name: string; node: Node; placement: 'library' | 'header' | 'footer' };
 type Link = { label: string; href: string; depth: number };
 type Theme = { font: 'system' | 'serif' | 'mono'; ink: string; paper: string; spacing: number };
-type Data = { revision: number; components: Component[]; links: Link[]; theme: Theme | null };
+type Data = {
+  revision: number;
+  components: Component[];
+  links: Link[];
+  theme: Theme | null;
+  favicon?: string | null;
+  webfont_url?: string | null;
+  webfont_family?: string | null;
+  head_html?: string | null;
+};
 const blank: Data = { revision: 0, components: [], links: [], theme: null };
 export function Appearance({ tab, siteId, writer }: { tab: string; siteId: string; writer: boolean }) {
   const [ready, setReady] = useState(false),
@@ -29,7 +44,9 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
     [pages, setPages] = useState<{id:string;name:string}[]>([]),
     [source, setSource] = useState(''),
     [block, setBlock] = useState(''),
-    [name, setName] = useState('');
+    [name, setName] = useState(''),
+    [Picker, setPicker] = useState<Picker | null>(null);
+  const owner = globalThis.__gesso?.role === 'owner';
   const api = `/api/editor/sites/${encodeURIComponent(siteId)}/appearance`;
   useEffect(() => {
     fetch(api)
@@ -304,6 +321,74 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
             <p>Your site typography, color, and spacing.</p>
           </article>
           <Button onClick={() => change({ ...draft, theme: null })}>Reset theme</Button>
+          <h3>Favicon</h3>
+          <p>Pick an image from the media library. Published pages link it as the site icon.</p>
+          <div class="ap-row">
+            <Input
+              aria-label="Favicon path"
+              value={draft.favicon ?? ''}
+              placeholder="/media/…"
+              onInput={(e) => change({ ...draft, favicon: e.currentTarget.value || null })}
+            />
+            <Button
+              onClick={() => {
+                void loadPicker().then((m) => setPicker(() => m.MediaPicker));
+              }}
+            >
+              Choose from library
+            </Button>
+            {draft.favicon ? (
+              <Button variant="danger" onClick={() => change({ ...draft, favicon: null })}>
+                Remove
+              </Button>
+            ) : null}
+          </div>
+          <h3>Webfont</h3>
+          <p>A HTTPS stylesheet URL (Google Fonts, Fontshare, or your own CSS) and the CSS family name.</p>
+          <label>
+            Stylesheet URL{' '}
+            <Input
+              aria-label="Webfont stylesheet URL"
+              value={draft.webfont_url ?? ''}
+              placeholder="https://fonts.googleapis.com/css2?family=Newsreader"
+              onInput={(e) => change({ ...draft, webfont_url: e.currentTarget.value || null })}
+            />
+          </label>
+          <label>
+            Family{' '}
+            <Input
+              aria-label="Webfont family"
+              value={draft.webfont_family ?? ''}
+              placeholder="Newsreader, serif"
+              onInput={(e) => change({ ...draft, webfont_family: e.currentTarget.value || null })}
+            />
+          </label>
+          {owner ? (
+            <>
+              <h3>Custom head HTML</h3>
+              <p>Owner only. Meta tags, verification, and allowlisted analytics scripts. Rendered on published pages after sanitizing.</p>
+              <label>
+                Head HTML{' '}
+                <textarea
+                  aria-label="Custom head HTML"
+                  rows={6}
+                  maxlength={8192}
+                  value={draft.head_html ?? ''}
+                  placeholder={'<meta name="google-site-verification" content="…">'}
+                  onInput={(e) => change({ ...draft, head_html: e.currentTarget.value || null })}
+                />
+              </label>
+            </>
+          ) : null}
+          {Picker && (
+            <Picker
+              onPick={(image: PickedImage) => {
+                change({ ...draft, favicon: image.src });
+                setPicker(null);
+              }}
+              onClose={() => setPicker(null)}
+            />
+          )}
         </section>
       )}
       </fieldset><div class="ap-save">

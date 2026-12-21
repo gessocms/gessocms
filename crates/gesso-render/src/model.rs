@@ -22,6 +22,18 @@ pub struct RenderSite {
     pub lang: String,
     pub pages: Vec<RenderPage>,
     pub collections: Vec<Collection>,
+    /// `/media/<hash>.<ext>` icon, already sanitized.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub favicon: Option<String>,
+    /// `https://` webfont stylesheet URL.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub webfont_href: Option<String>,
+    /// CSS `font-family` to pair with [`Self::webfont_href`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub webfont_family: Option<String>,
+    /// Sanitized owner-supplied `<head>` fragment (meta/link/allowlisted scripts).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub head_html: Option<String>,
 }
 
 impl RenderSite {
@@ -34,6 +46,10 @@ impl RenderSite {
             lang: "en".into(),
             pages: vec![page],
             collections: vec![],
+            favicon: None,
+            webfont_href: None,
+            webfont_family: None,
+            head_html: None,
         }
     }
 }
@@ -217,6 +233,7 @@ pub enum RenderNodeKind {
     Button,
     Link,
     CollectionList,
+    Embed,
     #[serde(other)]
     Unknown,
 }
@@ -270,10 +287,7 @@ impl ImageAsset {
 
     #[must_use]
     pub fn with_variant(mut self, src: impl Into<String>, width: u32) -> Self {
-        self.variants.push(ImageVariant {
-            src: src.into(),
-            width,
-        });
+        self.variants.push(ImageVariant::raster(src, width));
         self
     }
 }
@@ -283,6 +297,34 @@ impl ImageAsset {
 pub struct ImageVariant {
     pub src: String,
     pub width: u32,
+    /// `image/webp` for sidecars; omitted for the original JPEG/PNG/GIF encoding.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mime: Option<String>,
+}
+
+impl ImageVariant {
+    #[must_use]
+    pub fn raster(src: impl Into<String>, width: u32) -> Self {
+        Self {
+            src: src.into(),
+            width,
+            mime: None,
+        }
+    }
+
+    #[must_use]
+    pub fn webp(src: impl Into<String>, width: u32) -> Self {
+        Self {
+            src: src.into(),
+            width,
+            mime: Some("image/webp".into()),
+        }
+    }
+
+    #[must_use]
+    pub fn is_webp(&self) -> bool {
+        self.mime.as_deref() == Some("image/webp")
+    }
 }
 
 /// A collection whose published items can fill a list node.

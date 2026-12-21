@@ -7,6 +7,7 @@
 //! disk; anything missing is left out of `srcset`. Resolved files are copied
 //! to `<out>/media/<name>` so the static site works on any host.
 
+use crate::media::sniff::Kind;
 use crate::media::store::{file_name, parse_name, FileName};
 use crate::render::MediaSource;
 use gesso_db::DbError;
@@ -128,8 +129,41 @@ impl MediaFiles {
             if let Ok(h) = u32::try_from(v.height) {
                 self.variant_dimensions.insert(src.clone(), (w, h));
             }
-            asset.variants.push(ImageVariant { src, width: w });
+            asset.variants.push(ImageVariant::raster(src, w));
             self.files.push(variant);
+            let webp = FileName {
+                hash: name.hash.clone(),
+                width: Some(w),
+                kind: Kind::Webp,
+            };
+            if is_file(&webp.path(media_dir)) {
+                let webp_name = file_name(&webp.hash, webp.width, webp.kind);
+                if parse_name(&webp_name).is_some() {
+                    asset
+                        .variants
+                        .push(ImageVariant::webp(format!("{PREFIX}{webp_name}"), w));
+                    self.files.push(webp);
+                }
+            }
+        }
+        if row.ext != "webp" {
+            let original_webp = FileName {
+                hash: name.hash.clone(),
+                width: None,
+                kind: Kind::Webp,
+            };
+            if is_file(&original_webp.path(media_dir)) {
+                let webp_name = file_name(&original_webp.hash, None, original_webp.kind);
+                if parse_name(&webp_name).is_some() {
+                    let w = asset.width.unwrap_or(0);
+                    if w > 0 {
+                        asset
+                            .variants
+                            .push(ImageVariant::webp(format!("{PREFIX}{webp_name}"), w));
+                    }
+                    self.files.push(original_webp);
+                }
+            }
         }
         self.files.push(name);
         Ok(Some(asset))

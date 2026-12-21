@@ -17,14 +17,18 @@ use std::collections::BTreeMap;
 const EDITOR_STYLE: &[&str] = &[
     "align-items",
     "background-color",
+    "border",
+    "border-bottom",
     "border-color",
     "border-radius",
     "border-style",
+    "border-top",
     "border-width",
     "box-shadow",
     "color",
     "column-gap",
     "display",
+    "flex",
     "flex-direction",
     "flex-wrap",
     "font-family",
@@ -238,7 +242,7 @@ fn convert(node: &Node, extras: &BTreeMap<String, Map<String, Value>>) -> Editor
 fn editor_kind(kind: &str) -> String {
     match kind {
         "section" | "container" | "heading" | "text" | "image" | "button" | "link"
-        | "collection-list" | "page" => kind.to_owned(),
+        | "collection-list" | "embed" | "page" => kind.to_owned(),
         _ => "container".into(),
     }
 }
@@ -292,6 +296,18 @@ fn props_for(
             }
             if let Some(alt) = extra.and_then(|e| e.get("alt")).and_then(Value::as_str) {
                 props.insert("alt".into(), Value::String(alt.into()));
+            }
+        }
+        "embed" => {
+            if let Some(href) = extra
+                .and_then(|e| e.get("href"))
+                .and_then(Value::as_str)
+                .filter(|s| looks_like_href(s))
+            {
+                props.insert("href".into(), Value::String(href.into()));
+            }
+            if !text.is_empty() {
+                props.insert("text".into(), Value::String(text.into()));
             }
         }
         _ => {}

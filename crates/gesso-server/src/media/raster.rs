@@ -30,6 +30,9 @@ pub struct Encoded {
     pub bytes: Vec<u8>,
     pub width: u32,
     pub height: u32,
+    /// Lossless WebP sidecar for JPEG/PNG originals. Omitted when the source
+    /// is already WebP, GIF, or encoding fails.
+    pub webp: Option<Vec<u8>>,
 }
 
 #[derive(Debug)]
@@ -162,7 +165,7 @@ pub fn process(kind: Kind, data: &[u8], limits: &Limits) -> Result<Processed, Me
         },
         Kind::Svg => return Err(MediaError::Internal),
     };
-    let original = encode(kind, &img)?;
+    let original = encode_with_webp(kind, &img)?;
     let variants = make_variants(kind, img)?;
     Ok(Processed { original, variants })
 }
@@ -304,6 +307,7 @@ fn encode(kind: Kind, img: &DynamicImage) -> Result<Encoded, MediaError> {
         bytes: out,
         width,
         height,
+        webp: None,
     })
 }
 
@@ -383,7 +387,34 @@ fn encode_gif_frames(frames: Vec<Frame>, width: u32, height: u32) -> Result<Enco
         bytes: out,
         width,
         height,
+        webp: None,
     })
+}
+
+fn encode_webp(img: &DynamicImage) -> Result<Vec<u8>, MediaError> {
+    let (width, height) = (img.width(), img.height());
+    let mut out = Vec::new();
+    let fail = |_| MediaError::Internal;
+    if img.color().has_alpha() {
+        let px = img.to_rgba8();
+        WebPEncoder::new_lossless(&mut out)
+            .write_image(px.as_raw(), width, height, ExtendedColorType::Rgba8)
+            .map_err(fail)?;
+    } else {
+        let px = img.to_rgb8();
+        WebPEncoder::new_lossless(&mut out)
+            .write_image(px.as_raw(), width, height, ExtendedColorType::Rgb8)
+            .map_err(fail)?;
+    }
+    Ok(out)
+}
+
+fn encode_with_webp(kind: Kind, img: &DynamicImage) -> Result<Encoded, MediaError> {
+    let mut encoded = encode(kind, img)?;
+    if matches!(kind, Kind::Jpeg | Kind::Png) {
+        encoded.webp = encode_webp(img).ok();
+    }
+    Ok(encoded)
 }
 
 /// Height for `width` at the source's aspect ratio, at least 1.
@@ -413,7 +444,7 @@ fn make_variants(kind: Kind, img: DynamicImage) -> Result<Vec<Encoded>, MediaErr
     for w in widths {
         let h = scaled_height(src_w, src_h, w);
         current = current.resize_exact(w, h, FILTER);
-        out.push(encode(kind, &current)?);
+        out.push(encode_with_webp(kind, &current)?);
     }
     out.reverse();
     Ok(out)
@@ -534,6 +565,38 @@ mod tests {
             let decoded = image::load_from_memory(&v.bytes).unwrap();
             assert_eq!((decoded.width(), decoded.height()), (v.width, v.height));
         }
+        assert!(p.original.webp.is_some());
+        for v in &p.variants {
+            let webp = v.webp.as_ref().expect("png variants get a webp sidecar");
+            assert_eq!(super::super::sniff::sniff(webp), Some(Kind::Webp));
+            let decoded = image::load_from_memory(webp).unwrap();
+            assert_eq!((decoded.width(), decoded.height()), (v.width, v.height));
+        }
+    }
+
+    #[test]
+    fn jpeg_gets_webp_sidecars_and_native_webp_does_not() {
+        let jpeg = process(
+            Kind::Jpeg,
+            &encode_as(Kind::Jpeg, &gradient(700, 300)),
+            &limits(),
+        )
+        .unwrap();
+        assert!(jpeg.original.webp.is_some());
+        assert_eq!(
+            super::super::sniff::sniff(jpeg.original.webp.as_ref().unwrap()),
+            Some(Kind::Webp)
+        );
+        assert_eq!(jpeg.variants.len(), 1);
+        assert!(jpeg.variants[0].webp.is_some());
+        let webp = process(
+            Kind::Webp,
+            &encode_as(Kind::Webp, &gradient(700, 300)),
+            &limits(),
+        )
+        .unwrap();
+        assert!(webp.original.webp.is_none());
+        assert!(webp.variants.iter().all(|v| v.webp.is_none()));
     }
 
     #[test]

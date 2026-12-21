@@ -17,6 +17,7 @@ const PROP_KEYS = {
   image: ['src', 'alt'],
   button: ['label', 'href'],
   link: ['href', 'text'],
+  embed: ['href', 'text'],
   'collection-list': [],
 } satisfies Record<Node['kind'], readonly string[]>;
 
@@ -72,6 +73,7 @@ function isNodeKind(k: string): k is Node['kind'] {
     case 'image':
     case 'button':
     case 'link':
+    case 'embed':
     case 'collection-list':
       return true;
     default:
@@ -107,6 +109,8 @@ export function hasValidProps(v: unknown): v is Node {
     case 'button':
       return typeof props.label === 'string' && isHref(props.href);
     case 'link':
+      return (props.href === undefined || isHref(props.href)) && isOptStr(props.text);
+    case 'embed':
       return (props.href === undefined || isHref(props.href)) && isOptStr(props.text);
     case 'collection-list':
       return true;

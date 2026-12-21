@@ -21,11 +21,11 @@ Visual site builders are great to design in, but you rent them. Self-hosted CMSs
 ## What it does
 
 - **Visual editor.** Click the canvas. **Edit** for writing; **Build** for layers, Design, Content, and AI. Named versions include a visual comparison of the saved snapshot against the draft.
-- **Dashboard.** Page library, activity, publishing calendar, starter templates (`blank`, `landing`, `blog`), collections, appearance, forms, analytics, team, and a unified inbox.
+- **Dashboard.** Page library, activity, publishing calendar, starter templates (`north-studio`, `product-launch`, `journal`, `portfolio`, `changelog`, `blank`), collections, appearance, forms, analytics, team, and a unified inbox.
 - **Passkeys first.** Owner, editor, and viewer roles. Optional Argon2id password, a single-use recovery key, and multi-device session management. Owners invite teammates. First-run setup is open only on a loopback bind with a localhost origin; any other bind or origin (including `127.0.0.1` behind a reverse proxy), or `GESSO_SETUP_TOKEN`, requires a setup token.
 - **Publish static HTML.** Publish a snapshot in the editor (checklist, SEO, link check, optional review and schedule), then `gesso publish --out dist` writes the folder. Visitors hit files, not the app server.
 - **Headless too.** Published pages and collections on `GET /api/v1/…` and `GET`/`POST /graphql`. Drafts stay out.
-- **Media.** Searchable library, sniffed uploads, re-encoded rasters, sanitized SVGs, lossless PNG recompression, usage tracking, and replace-in-drafts.
+- **Media.** Searchable library, sniffed uploads, re-encoded rasters with WebP variants, sanitized SVGs, lossless PNG recompression, usage tracking, and replace-in-drafts.
 - **Forms and analytics.** Hosted forms on the running process. Opt-in page views and Core Web Vitals. Nothing is collected until an owner enables it.
 - **Bring your own AI key.** Prompts go to the provider you configure. Start the server with `--secret` (or `GESSO_SECRET`, at least 16 characters) and save the key in the AI tab.
 - **One binary.** Run `gesso`, open a browser. SQLite by default. Postgres comes later.

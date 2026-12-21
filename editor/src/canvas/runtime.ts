@@ -86,6 +86,8 @@ export function bootCanvas(
         return 'a';
       case 'image':
         return 'img';
+      case 'embed':
+        return 'div';
       case 'section':
         return 'section';
       default:
@@ -146,6 +148,12 @@ export function bootCanvas(
           if (el.getAttribute('src') !== src) el.setAttribute('src', src);
         } else el.removeAttribute('src');
         el.setAttribute('alt', str(props.alt));
+        break;
+      }
+      case 'embed': {
+        el.setAttribute('data-kind', 'embed');
+        const href = str(props.href);
+        el.textContent = href ? 'Embed · ' + href.replace(/^https:\/\//, '') : 'Embed';
         break;
       }
     }

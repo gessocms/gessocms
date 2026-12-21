@@ -7,9 +7,9 @@ Target was a usable alpha in about four weeks. That core is on `main`. There is 
 - `gesso` binary: config, SQLite, one-command start, `--healthcheck`, Docker image (distroless, non-root).
 - Passkeys (WebAuthn), optional Argon2id passwords, single-use recovery keys, multi-device sessions, owner / editor / viewer, invites, lockout.
 - Visual editor: canvas, layers, Design / Content / AI tabs, undo, named versions with visual diff.
-- Dashboard: page library, activity, publishing calendar, starter templates (`blank`, `landing`, `blog`).
-- Collections, fields, items; appearance (theme, nav, header/footer); bundled export plugins `reading-time` and `home-link`.
-- Media: sniff, re-encode, SVG sanitize, variants, search, usage, replace-in-drafts, lossless PNG pass.
+- Dashboard: page library, activity, publishing calendar, starter templates (`north-studio`, `product-launch`, `journal`, `portfolio`, `changelog`, `blank`).
+- Collections, fields, items; appearance (theme, nav, header/footer, favicon, webfont, owner-only custom head HTML); first-party extensions marketplace (`reading-time`, `home-link`, and seven more).
+- Media: sniff, re-encode, SVG sanitize, JPEG/PNG/WebP variants, search, usage, replace-in-drafts, lossless PNG pass.
 - SEO drafts, social cards, canonicals, redirects, pre-publish link check.
 - Editorial review, scheduled publish, contextual comments, unified inbox, notifications.
 - Hosted forms; opt-in page views and Core Web Vitals.

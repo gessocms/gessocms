@@ -1,0 +1,144 @@
+{
+  "id": "product-launch",
+  "name": "Product Launch",
+  "description": "A crisp SaaS landing page: hero, features, pricing, FAQ, and a closing call to action.",
+  "pages": [
+    {
+      "slug": "",
+      "title": "Home",
+      "tree": {
+        "id": "root",
+        "kind": "section",
+        "style": {
+          "padding": "32px 8%",
+          "background-color": "#fafafa",
+          "color": "#111111",
+          "font-family": "system-ui",
+          "min-height": "100vh"
+        },
+        "children": [
+          {
+            "id": "nav",
+            "kind": "container",
+            "style": { "display": "flex", "justify-content": "space-between", "align-items": "center", "padding": "12px 0 48px" },
+            "children": [
+              { "id": "logo", "kind": "heading", "text": "Lumen", "props": { "level": 2, "text": "Lumen" }, "style": { "font-size": "1rem", "letter-spacing": "-0.03em", "margin": "0", "font-weight": "700" } },
+              { "id": "nav-cta", "kind": "button", "text": "Get started", "props": { "label": "Get started", "href": "#pricing" }, "style": { "background-color": "#111111", "color": "#ffffff", "padding": "10px 16px", "border-radius": "999px", "font-weight": "600", "font-size": "0.875rem" } }
+            ]
+          },
+          {
+            "id": "hero",
+            "kind": "container",
+            "style": { "max-width": "40rem", "padding": "24px 0 64px" },
+            "children": [
+              { "id": "kicker", "kind": "text", "text": "Now in public beta", "style": { "font-size": "0.8125rem", "letter-spacing": "0.08em", "color": "#666666", "margin": "0 0 16px" } },
+              { "id": "h", "kind": "heading", "text": "Ship the page. Host the files.", "props": { "level": 1, "text": "Ship the page. Host the files." }, "style": { "font-size": "3.5rem", "letter-spacing": "-0.06em", "line-height": "1.05", "margin": "0 0 20px", "font-weight": "600" } },
+              { "id": "lead", "kind": "text", "text": "Lumen is a visual CMS that publishes static HTML. Edit on a canvas, then put the output on any host.", "style": { "font-size": "1.2rem", "line-height": "1.55", "color": "#444444", "margin": "0 0 28px" } },
+              {
+                "id": "actions",
+                "kind": "container",
+                "style": { "display": "flex", "gap": "12px" },
+                "children": [
+                  { "id": "cta", "kind": "button", "text": "Start free", "props": { "label": "Start free", "href": "#pricing" }, "style": { "background-color": "#111111", "color": "#ffffff", "padding": "14px 22px", "border-radius": "8px", "font-weight": "600" } },
+                  { "id": "docs", "kind": "link", "text": "Read the docs", "props": { "href": "/docs", "text": "Read the docs" }, "style": { "color": "#111111", "padding": "14px 8px" } }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "features",
+            "kind": "container",
+            "style": { "display": "flex", "gap": "32px", "padding": "8px 0 72px" },
+            "children": [
+              {
+                "id": "f1",
+                "kind": "container",
+                "style": { "flex": "1 1 0" },
+                "children": [
+                  { "id": "f1h", "kind": "heading", "text": "Canvas first", "props": { "level": 2, "text": "Canvas first" }, "style": { "font-size": "1.15rem", "margin": "0 0 8px", "font-weight": "600" } },
+                  { "id": "f1p", "kind": "text", "text": "Click the page. That is the editor. Headings, buttons, and images stay in one tree.", "style": { "margin": "0", "color": "#555555", "line-height": "1.5" } }
+                ]
+              },
+              {
+                "id": "f2",
+                "kind": "container",
+                "style": { "flex": "1 1 0" },
+                "children": [
+                  { "id": "f2h", "kind": "heading", "text": "Static output", "props": { "level": 2, "text": "Static output" }, "style": { "font-size": "1.15rem", "margin": "0 0 8px", "font-weight": "600" } },
+                  { "id": "f2p", "kind": "text", "text": "Publish HTML, CSS, and images. No runtime to patch, no database on the public site.", "style": { "margin": "0", "color": "#555555", "line-height": "1.5" } }
+                ]
+              },
+              {
+                "id": "f3",
+                "kind": "container",
+                "style": { "flex": "1 1 0" },
+                "children": [
+                  { "id": "f3h", "kind": "heading", "text": "One binary", "props": { "level": 2, "text": "One binary" }, "style": { "font-size": "1.15rem", "margin": "0 0 8px", "font-weight": "600" } },
+                  { "id": "f3p", "kind": "text", "text": "Rust server, SQLite, and the editor in a single process. Passkeys for the team.", "style": { "margin": "0", "color": "#555555", "line-height": "1.5" } }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "pricing",
+            "kind": "container",
+            "style": { "padding": "24px 0 64px" },
+            "children": [
+              { "id": "ph", "kind": "heading", "text": "Simple pricing", "props": { "level": 2, "text": "Simple pricing" }, "style": { "font-size": "2rem", "letter-spacing": "-0.04em", "margin": "0 0 32px", "font-weight": "600" } },
+              {
+                "id": "plans",
+                "kind": "container",
+                "style": { "display": "flex", "gap": "24px" },
+                "children": [
+                  {
+                    "id": "p1",
+                    "kind": "container",
+                    "style": { "flex": "1 1 0", "padding": "28px", "border": "1px solid #e5e5e5", "border-radius": "12px", "background-color": "#ffffff" },
+                    "children": [
+                      { "id": "p1n", "kind": "heading", "text": "Studio", "props": { "level": 3, "text": "Studio" }, "style": { "font-size": "1rem", "margin": "0 0 8px", "font-weight": "600" } },
+                      { "id": "p1pr", "kind": "text", "text": "Free", "style": { "font-size": "2rem", "font-weight": "700", "margin": "0 0 12px" } },
+                      { "id": "p1d", "kind": "text", "text": "One site, unlimited drafts, static export.", "style": { "margin": "0 0 20px", "color": "#555555" } },
+                      { "id": "p1c", "kind": "button", "text": "Start", "props": { "label": "Start", "href": "#pricing" }, "style": { "background-color": "#111111", "color": "#ffffff", "padding": "12px 18px", "border-radius": "8px", "font-weight": "600" } }
+                    ]
+                  },
+                  {
+                    "id": "p2",
+                    "kind": "container",
+                    "style": { "flex": "1 1 0", "padding": "28px", "border": "1px solid #111111", "border-radius": "12px", "background-color": "#111111", "color": "#ffffff" },
+                    "children": [
+                      { "id": "p2n", "kind": "heading", "text": "Team", "props": { "level": 3, "text": "Team" }, "style": { "font-size": "1rem", "margin": "0 0 8px", "font-weight": "600", "color": "#ffffff" } },
+                      { "id": "p2pr", "kind": "text", "text": "$29 / mo", "style": { "font-size": "2rem", "font-weight": "700", "margin": "0 0 12px", "color": "#ffffff" } },
+                      { "id": "p2d", "kind": "text", "text": "Roles, review, and a shared media library.", "style": { "margin": "0 0 20px", "color": "#cccccc" } },
+                      { "id": "p2c", "kind": "button", "text": "Talk to us", "props": { "label": "Talk to us", "href": "#faq" }, "style": { "background-color": "#ffffff", "color": "#111111", "padding": "12px 18px", "border-radius": "8px", "font-weight": "600" } }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "faq",
+            "kind": "container",
+            "style": { "padding": "8px 0 72px", "max-width": "40rem" },
+            "children": [
+              { "id": "fh", "kind": "heading", "text": "Questions", "props": { "level": 2, "text": "Questions" }, "style": { "font-size": "2rem", "letter-spacing": "-0.04em", "margin": "0 0 28px", "font-weight": "600" } },
+              { "id": "q1", "kind": "heading", "text": "Where does the site run?", "props": { "level": 3, "text": "Where does the site run?" }, "style": { "font-size": "1.05rem", "margin": "0 0 8px", "font-weight": "600" } },
+              { "id": "a1", "kind": "text", "text": "Anywhere that serves files. Nginx, S3, Netlify, a $5 VPS. The editor stays on your server.", "style": { "margin": "0 0 20px", "color": "#555555", "line-height": "1.5" } },
+              { "id": "q2", "kind": "heading", "text": "Can I keep the CMS private?", "props": { "level": 3, "text": "Can I keep the CMS private?" }, "style": { "font-size": "1.05rem", "margin": "0 0 8px", "font-weight": "600" } },
+              { "id": "a2", "kind": "text", "text": "Yes. Publish copies the files out. Visitors never touch the editor.", "style": { "margin": "0", "color": "#555555", "line-height": "1.5" } }
+            ]
+          },
+          {
+            "id": "close",
+            "kind": "container",
+            "style": { "padding": "48px 0", "text-align": "center", "border-top": "1px solid #e5e5e5" },
+            "children": [
+              { "id": "ch", "kind": "heading", "text": "Ready when you are.", "props": { "level": 2, "text": "Ready when you are." }, "style": { "font-size": "2rem", "letter-spacing": "-0.04em", "margin": "0 0 16px", "font-weight": "600" } },
+              { "id": "cc", "kind": "button", "text": "Create a site", "props": { "label": "Create a site", "href": "#pricing" }, "style": { "background-color": "#111111", "color": "#ffffff", "padding": "14px 24px", "border-radius": "8px", "font-weight": "600" } }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

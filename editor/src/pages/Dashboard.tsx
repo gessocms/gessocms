@@ -6,14 +6,17 @@ import { NewPageDialog, PageActions } from './entry';
 import { titleError } from './flow';
 
 const starters = [
-  { id: 'landing', name: 'Landing page', detail: 'A headline, introduction and call to action.' },
-  { id: 'blog', name: 'Blog', detail: 'A journal with a ready-to-use Posts collection.' },
+  { id: 'north-studio', name: 'North Studio', detail: 'Editorial studio landing: quiet materials, clear type, a small journal of work.' },
+  { id: 'product-launch', name: 'Product Launch', detail: 'A crisp SaaS page with hero, features, pricing, and FAQ.' },
+  { id: 'journal', name: 'Editorial Journal', detail: 'Typography-first publication home with a Posts collection.' },
+  { id: 'portfolio', name: 'Personal Portfolio', detail: 'Restrained work showcase and a booking embed.' },
+  { id: 'changelog', name: 'Changelog & Docs', detail: 'Product updates plus a clean documentation starter.' },
   { id: 'blank', name: 'Blank page', detail: 'Just a heading. Build the rest your way.' },
 ];
 
 function FirstSite() {
   const [name, setName] = useState('');
-  const [selected, select] = useState('landing');
+  const [selected, select] = useState('north-studio');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const create = async (e: Event) => {

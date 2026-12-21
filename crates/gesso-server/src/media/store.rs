@@ -105,15 +105,24 @@ pub async fn write_atomic(root: &Path, file: &FileName, bytes: &[u8]) -> io::Res
 /// Delete the original and every variant file, ignoring ones already gone.
 pub async fn remove_all(root: &Path, hash: &str, kind: Kind, widths: &[u32]) {
     let names = std::iter::once(None).chain(widths.iter().map(|w| Some(*w)));
-    for width in names {
-        let file = FileName {
-            hash: hash.to_owned(),
-            width,
-            kind,
-        };
-        if let Err(e) = tokio::fs::remove_file(file.path(root)).await {
-            if e.kind() != io::ErrorKind::NotFound {
-                tracing::warn!(error = %e, "could not remove media file");
+    let sidecar = [kind, Kind::Webp];
+    let only = [kind];
+    let kinds: &[Kind] = if kind != Kind::Webp && kind.is_raster() {
+        &sidecar
+    } else {
+        &only
+    };
+    for &kind in kinds {
+        for width in names.clone() {
+            let file = FileName {
+                hash: hash.to_owned(),
+                width,
+                kind,
+            };
+            if let Err(e) = tokio::fs::remove_file(file.path(root)).await {
+                if e.kind() != io::ErrorKind::NotFound {
+                    tracing::warn!(error = %e, "could not remove media file");
+                }
             }
         }
     }

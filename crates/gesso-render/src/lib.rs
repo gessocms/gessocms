@@ -32,9 +32,11 @@
 #![forbid(unsafe_code)]
 
 mod css;
+mod embed;
 mod error;
 mod escape;
 mod ext;
+mod head;
 mod html;
 mod model;
 mod paths;
@@ -43,10 +45,15 @@ mod sanitize;
 mod sitemap;
 mod writer;
 
+pub use embed::{parse_embed, EmbedProvider, SafeEmbed};
 pub use error::RenderError;
 pub use ext::{
     catalog, extra_files, manifest, merge_config, Category, ConfigError, ExtensionRuntime,
     Manifest, Permission, CATEGORIES,
+};
+pub use head::{
+    sanitize_favicon, sanitize_head_html, sanitize_webfont_family, sanitize_webfont_href,
+    MAX_HEAD_HTML,
 };
 pub use html::{
     render_not_found, render_page, render_page_with, RenderOptions, RenderedPage, MAX_TREE_DEPTH,

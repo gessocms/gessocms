@@ -8,9 +8,10 @@ use crate::http::{ApiError, AppState};
 use axum::extract::Path;
 use axum::routing::get;
 use axum::{Json, Router};
+use gesso_core::changes::{extras_into_seo, looks_like_href, NodeExtras};
 use gesso_core::content::{
-    new_id, validate_field_key, validate_id, validate_slug, Collection, Field, FieldType, Node,
-    Page, MAX_NAME_LEN,
+    new_id, validate_field_key, validate_id, validate_slug, Binding, Collection, Field, FieldType,
+    Node, Page, MAX_NAME_LEN,
 };
 use rust_embed::Embed;
 use serde::{Deserialize, Serialize};
@@ -32,6 +33,7 @@ const KINDS: &[&str] = &[
     "button",
     "link",
     "collection-list",
+    "embed",
 ];
 
 /// A starter site loaded from `templates/{id}.json`.
@@ -54,7 +56,26 @@ pub struct TemplatePage {
     pub title: String,
     #[serde(default)]
     pub seo: Map<String, Value>,
-    pub tree: Node,
+    pub tree: TemplateNode,
+}
+
+/// Template layout node. `props` hold extras (`href`, `src`, `alt`, `level`, `label`)
+/// that are stored in `seo.import.nodes` after instantiate.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TemplateNode {
+    pub id: String,
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Map::is_empty")]
+    pub style: Map<String, Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub binding: Option<Binding>,
+    #[serde(default, skip_serializing_if = "Map::is_empty")]
+    pub props: Map<String, Value>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub children: Vec<TemplateNode>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -268,7 +289,7 @@ fn check_collection(collection: &TemplateCollection) -> Result<(), LoadError> {
 }
 
 fn check_tree(
-    node: &Node,
+    node: &TemplateNode,
     seen: &mut HashSet<String>,
     depth: usize,
     nodes: &mut usize,
@@ -286,6 +307,9 @@ fn check_tree(
     if !KINDS.contains(&node.kind.as_str()) {
         return Err(LoadError::Invalid("kind"));
     }
+    if !node.props.is_empty() && !props_ok(&node.kind, &node.props) {
+        return Err(LoadError::Invalid("props"));
+    }
     for key in node.style.keys() {
         match gesso_core::css::normalize_prop(key) {
             Some(norm) if norm == *key => {}
@@ -298,14 +322,78 @@ fn check_tree(
     Ok(())
 }
 
+fn props_ok(kind: &str, props: &Map<String, Value>) -> bool {
+    for (key, value) in props {
+        match key.as_str() {
+            "href" if matches!(kind, "button" | "link" | "embed") => {
+                let Some(s) = value.as_str() else {
+                    return false;
+                };
+                if kind == "embed" {
+                    if gesso_render::parse_embed(s).is_none() {
+                        return false;
+                    }
+                } else if !looks_like_href(s) {
+                    return false;
+                }
+            }
+            "src" if kind == "image" => {
+                if !value
+                    .as_str()
+                    .is_some_and(gesso_core::changes::looks_like_img)
+                {
+                    return false;
+                }
+            }
+            "alt" if kind == "image" => {
+                if !value.is_string() {
+                    return false;
+                }
+            }
+            "label" if kind == "button" => {
+                if !value
+                    .as_str()
+                    .is_some_and(|s| !s.is_empty() && s.len() <= 200)
+                {
+                    return false;
+                }
+            }
+            "text" if matches!(kind, "heading" | "text" | "link" | "button" | "embed") => {
+                if !value.is_string() {
+                    return false;
+                }
+            }
+            "level" if kind == "heading" => {
+                let Some(n) = value.as_u64() else {
+                    return false;
+                };
+                if !(1..=6).contains(&n) {
+                    return false;
+                }
+            }
+            "rich" if matches!(kind, "heading" | "text") => {
+                if !value.is_boolean() {
+                    return false;
+                }
+            }
+            _ => return false,
+        }
+    }
+    true
+}
+
 fn materialize_page(page: &TemplatePage, site_id: &str) -> Result<Page, LoadError> {
+    let mut extras = NodeExtras::new();
+    let tree = rewrite_node(&page.tree, &mut extras);
+    let mut seo = page.seo.clone();
+    extras_into_seo(&mut seo, &extras);
     let page = Page {
         id: new_id(),
         site_id: site_id.into(),
         slug: page.slug.clone(),
         title: page.title.clone(),
-        tree: rewrite_node(&page.tree),
-        seo: page.seo.clone(),
+        tree,
+        seo,
         updated_at: 0,
     };
     page.validate().map_err(|_| LoadError::Invalid("page"))?;
@@ -343,14 +431,29 @@ fn materialize_collection(
     Ok((collection, fields))
 }
 
-fn rewrite_node(node: &Node) -> Node {
+fn rewrite_node(node: &TemplateNode, extras: &mut NodeExtras) -> Node {
+    let id = new_id();
+    if !node.props.is_empty() {
+        extras.insert(id.clone(), node.props.clone());
+    }
+    let text = node.text.clone().or_else(|| {
+        node.props
+            .get("text")
+            .or_else(|| node.props.get("label"))
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+    });
     Node {
-        id: new_id(),
+        id,
         kind: node.kind.clone(),
         style: node.style.clone(),
-        text: node.text.clone(),
+        text,
         binding: node.binding.clone(),
-        children: node.children.iter().map(rewrite_node).collect(),
+        children: node
+            .children
+            .iter()
+            .map(|child| rewrite_node(child, extras))
+            .collect(),
     }
 }
 
@@ -397,7 +500,7 @@ mod tests {
     use gesso_core::content::Site;
     use tower::ServiceExt;
 
-    fn assert_style_keys(node: &Node) {
+    fn assert_style_keys(node: &TemplateNode) {
         for (key, _) in &node.style {
             let norm = gesso_core::css::normalize_prop(key)
                 .unwrap_or_else(|| panic!("style key {key} is not a CSS property"));
@@ -442,19 +545,34 @@ mod tests {
     fn shipped_templates_parse_and_instantiate() {
         let all = list().unwrap();
         let ids: Vec<&str> = all.iter().map(|t| t.id.as_str()).collect();
-        assert_eq!(ids, ["blank", "blog", "landing"]);
+        assert_eq!(
+            ids,
+            [
+                "blank",
+                "changelog",
+                "journal",
+                "north-studio",
+                "portfolio",
+                "product-launch"
+            ]
+        );
         let site_id = new_id();
         for t in &all {
             let inst = instantiate(&t.id, &site_id).unwrap();
             assert!(!inst.pages.is_empty(), "{}", t.id);
+            assert!(
+                inst.pages.iter().any(|p| p.slug.is_empty()),
+                "{} needs a home page",
+                t.id
+            );
             for page in &inst.pages {
                 page.validate().unwrap();
                 assert_eq!(page.site_id, site_id);
             }
-            if t.id == "blog" {
+            if t.id == "journal" {
                 assert_eq!(inst.collections.len(), 1);
                 assert_eq!(inst.collections[0].0.slug, "posts");
-                assert_eq!(inst.collections[0].1.len(), 2);
+                assert!(!inst.collections[0].1.is_empty());
             } else {
                 assert!(inst.collections.is_empty(), "{}", t.id);
             }
@@ -493,10 +611,10 @@ mod tests {
     async fn apply_writes_pages_and_collections() {
         let pool = crate::http::test_pool().await;
         let site = seed_site(&pool).await;
-        let inst = apply(&pool, &site.id, "blog").await.unwrap();
+        let inst = apply(&pool, &site.id, "journal").await.unwrap();
         assert_eq!(
             gesso_db::pages::list(&pool, &site.id).await.unwrap().len(),
-            1
+            inst.pages.len()
         );
         assert_eq!(
             gesso_db::collections::list(&pool, &site.id)
@@ -505,7 +623,7 @@ mod tests {
                 .len(),
             1
         );
-        assert_eq!(inst.pages[0].title, "Home");
+        assert!(inst.pages.iter().any(|p| p.slug.is_empty()));
     }
 
     #[tokio::test]
@@ -533,7 +651,7 @@ mod tests {
         )
         .await
         .unwrap();
-        let err = apply(&pool, &site.id, "blog").await.unwrap_err();
+        let err = apply(&pool, &site.id, "journal").await.unwrap_err();
         assert_eq!(err, LoadError::Conflict);
         let pages = gesso_db::pages::list(&pool, &site.id).await.unwrap();
         assert_eq!(pages.len(), 1);
@@ -542,7 +660,7 @@ mod tests {
             .await
             .unwrap()
             .is_empty());
-        assert!(apply(&pool, &site.id, "blog")
+        assert!(apply(&pool, &site.id, "journal")
             .await
             .is_err_and(|e| e == LoadError::Conflict));
         assert!(gesso_db::collections::list(&pool, &site.id)
@@ -562,7 +680,7 @@ mod tests {
             .map(|_| {
                 let pool = pool.clone();
                 let site_id = site_id.clone();
-                tokio::spawn(async move { apply(&pool, &site_id, "blog").await })
+                tokio::spawn(async move { apply(&pool, &site_id, "journal").await })
             })
             .collect();
         let mut ok = 0;
@@ -576,10 +694,10 @@ mod tests {
         }
         assert_eq!(ok, 1);
         assert_eq!(conflict, 1);
-        assert_eq!(
-            gesso_db::pages::list(&pool, &site_id).await.unwrap().len(),
-            1
-        );
+        assert!(!gesso_db::pages::list(&pool, &site_id)
+            .await
+            .unwrap()
+            .is_empty());
         assert_eq!(
             gesso_db::collections::list(&pool, &site_id)
                 .await

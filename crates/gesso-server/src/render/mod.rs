@@ -193,6 +193,7 @@ fn kind_of(n: &Value) -> RenderNodeKind {
         "button" => RenderNodeKind::Button,
         "link" => RenderNodeKind::Link,
         "collection-list" => RenderNodeKind::CollectionList,
+        "embed" => RenderNodeKind::Embed,
         // `page` (editor) and `root` (core) render as a div, like the canvas.
         _ => RenderNodeKind::Unknown,
     }
@@ -319,6 +320,10 @@ pub(crate) fn node(
             }
         }
         RenderNodeKind::CollectionList => out.collection = list_collection(n),
+        RenderNodeKind::Embed => {
+            out.href = href.map(str::to_owned);
+            out.text = text.map(str::to_owned);
+        }
         _ => out.text = text.map(str::to_owned),
     }
     if kind != RenderNodeKind::CollectionList {

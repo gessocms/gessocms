@@ -11,6 +11,7 @@ const CANVAS = {
   image: 'image',
   button: 'button',
   link: 'link',
+  embed: 'embed',
   'collection-list': 'collection-list',
 } as const satisfies { [K in CanvasKind]: K };
 
@@ -28,6 +29,7 @@ const CONTAINER = {
   image: false,
   button: false,
   link: false,
+  embed: false,
 } as const satisfies Record<NodeKind, boolean>;
 
 export function isNodeKind(kind: string): kind is NodeKind {
@@ -39,5 +41,7 @@ export function isContainerKind(kind: NodeKind): boolean {
 }
 
 export function kindLabel(kind: string): string {
-  return kind === 'collection-list' ? 'collection list' : kind;
+  if (kind === 'collection-list') return 'collection list';
+  if (kind === 'embed') return 'embed';
+  return kind;
 }

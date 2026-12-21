@@ -61,6 +61,7 @@ export type Node =
   | NodeBase<'image', { src?: string; alt?: string }>
   | NodeBase<'button', { label: string; href: string }>
   | NodeBase<'link', { href?: string; text?: string }>
+  | NodeBase<'embed', { href?: string; text?: string }>
   | NodeBase<'collection-list', {}>;
 
 export type Patch = Op[];
