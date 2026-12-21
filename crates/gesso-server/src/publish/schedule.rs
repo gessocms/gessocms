@@ -134,10 +134,7 @@ pub(crate) async fn fire_due(state: &AppState, now: i64) -> Result<(), DbError> 
         );
     }
     if any {
-        let exported = super::export_managed(state).await;
-        if exported == "ok" {
-            crate::deploy::auto_deploy(state);
-        }
+        let _ = super::export_and_deploy(state).await;
     }
     Ok(())
 }

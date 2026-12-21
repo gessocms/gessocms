@@ -81,7 +81,7 @@ pub async fn send(
 }
 
 /// Longer write budget than AI prompts so a zip deploy can leave the machine.
-struct DeployDial;
+pub(crate) struct DeployDial;
 
 impl Dial for DeployDial {
     async fn exchange(&self, dest: &Dest, request: &[u8]) -> Result<HttpReply, EgressError> {
@@ -277,6 +277,45 @@ async fn resolve_pinned<R: Resolve>(url: &Url, resolver: &R) -> Result<Dest, Htt
         port,
         tls: true,
     })
+}
+
+#[cfg(test)]
+pub(crate) struct CaptureDial {
+    replies: std::sync::Mutex<Vec<Vec<u8>>>,
+    requests: std::sync::Mutex<Vec<Vec<u8>>>,
+}
+
+#[cfg(test)]
+impl CaptureDial {
+    pub(crate) fn new(replies: Vec<Vec<u8>>) -> Self {
+        Self {
+            replies: std::sync::Mutex::new(replies),
+            requests: std::sync::Mutex::new(Vec::new()),
+        }
+    }
+
+    pub(crate) fn requests(&self) -> Vec<Vec<u8>> {
+        self.requests
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+}
+
+#[cfg(test)]
+impl Dial for CaptureDial {
+    async fn exchange(&self, _dest: &Dest, request: &[u8]) -> Result<HttpReply, EgressError> {
+        self.requests
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(request.to_vec());
+        let mut replies = self.replies.lock().unwrap_or_else(|e| e.into_inner());
+        if replies.is_empty() {
+            return Err(EgressError::Io);
+        }
+        let raw = replies.remove(0);
+        parse_http(&raw, true)?.ok_or(EgressError::Io)
+    }
 }
 
 fn build_request(

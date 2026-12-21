@@ -133,6 +133,7 @@ pub(crate) async fn trash_page(
     pages::trash(&state.pool, &id).await?;
     redirects::delete_for_page(&state.pool, &id).await?;
     audit(&state, "page.trash", &user, &id).await;
+    crate::publish::export_and_deploy(&state).await;
     Ok(StatusCode::NO_CONTENT)
 }
 

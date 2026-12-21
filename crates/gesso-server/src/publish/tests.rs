@@ -356,6 +356,41 @@ async fn a_held_lock_fails_fast_with_a_clear_error() {
 }
 
 #[tokio::test]
+async fn export_managed_retries_after_a_busy_lock() {
+    let pool = pool().await;
+    fixture::seed(&pool).await;
+    let tmp = tempfile::tempdir().unwrap();
+    let mut cfg = test_config();
+    cfg.data_dir = tmp.path().join("data");
+    cfg.public_dir = Some(tmp.path().join("public"));
+    fs::create_dir_all(&cfg.data_dir).unwrap();
+    let state = crate::http::AppState::new(&cfg, pool);
+    let mut protected = vec![state.media_dir.clone()];
+    if let Some(parent) = state.public_dir.parent() {
+        protected.push(parent.join("uploads"));
+        protected.push(parent.join("gesso.db"));
+    }
+    let root = out_dir::plan(&state.public_dir, &protected).unwrap();
+    let held = out_dir::lock(&root).unwrap();
+    let export = {
+        let state = state.clone();
+        tokio::spawn(async move { export_managed(&state).await })
+    };
+    tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+    assert!(
+        !state.public_dir.join("index.html").is_file(),
+        "export must wait while the publish lock is held"
+    );
+    drop(held);
+    let result = tokio::time::timeout(std::time::Duration::from_secs(10), export)
+        .await
+        .expect("export_managed should finish after the lock frees")
+        .unwrap();
+    assert_eq!(result, "ok");
+    assert!(state.public_dir.join("index.html").is_file());
+}
+
+#[tokio::test]
 async fn planted_lock_symlink_is_refused() {
     let pool = pool().await;
     fixture::seed(&pool).await;

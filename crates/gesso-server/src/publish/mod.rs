@@ -30,6 +30,8 @@ use gesso_db::published;
 use gesso_render::{render_redirect_html, render_redirect_rules, RenderOptions, RenderSite};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 /// Most items one collection list renders.
 pub const MAX_LIST_ITEMS: i64 = 1000;
@@ -417,10 +419,7 @@ async fn publish_page(
             title: page.title.clone(),
         },
     );
-    let exported = export_managed(&state).await;
-    if exported == "ok" {
-        crate::deploy::auto_deploy(&state);
-    }
+    let exported = export_and_deploy(&state).await;
     Ok(Json(json!({
         "id": page.id,
         "slug": page.slug,
@@ -449,10 +448,7 @@ async fn unpublish_page(
             site_id: draft.site_id,
         },
     );
-    let exported = export_managed(&state).await;
-    if exported == "ok" {
-        crate::deploy::auto_deploy(&state);
-    }
+    let exported = export_and_deploy(&state).await;
     Ok(Json(json!({
         "id": id,
         "publishedAt": null,
@@ -460,8 +456,93 @@ async fn unpublish_page(
     })))
 }
 
+/// Coalesces concurrent managed rebuilds. One extra pass runs after the lock
+/// frees so a publish that landed mid-rebuild is never dropped.
+#[derive(Default)]
+pub struct Rebuild {
+    pending: AtomicBool,
+    running: AtomicBool,
+}
+
+impl Rebuild {
+    fn request(&self) {
+        self.pending.store(true, Ordering::SeqCst);
+    }
+
+    fn try_begin(&self) -> bool {
+        self.running
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .is_ok()
+    }
+
+    fn take_pending(&self) -> bool {
+        self.pending.swap(false, Ordering::SeqCst)
+    }
+
+    fn pending(&self) -> bool {
+        self.pending.load(Ordering::SeqCst)
+    }
+
+    fn running(&self) -> bool {
+        self.running.load(Ordering::SeqCst)
+    }
+
+    fn end(&self) {
+        self.running.store(false, Ordering::SeqCst);
+    }
+}
+
+struct Running<'a>(&'a Rebuild);
+
+impl Drop for Running<'_> {
+    fn drop(&mut self) {
+        self.0.end();
+    }
+}
+
+/// Rebuild the public directory and, on success, fire auto-deploy adapters.
+pub(crate) async fn export_and_deploy(state: &AppState) -> &'static str {
+    let exported = export_managed(state).await;
+    if exported == "ok" {
+        crate::deploy::auto_deploy(state);
+    }
+    exported
+}
+
 /// Rebuild the managed public directory from published snapshots.
 pub(crate) async fn export_managed(state: &AppState) -> &'static str {
+    state.rebuild.request();
+    loop {
+        if !state.rebuild.try_begin() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            if !state.rebuild.running() && !state.rebuild.pending() {
+                return "ok";
+            }
+            continue;
+        }
+        let last = {
+            let _guard = Running(&state.rebuild);
+            let mut last = "ok";
+            while state.rebuild.take_pending() {
+                last = export_once(state).await;
+                if last == "failed" {
+                    break;
+                }
+                if last == "busy" {
+                    state.rebuild.request();
+                    tokio::time::sleep(Duration::from_millis(25)).await;
+                }
+            }
+            last
+        };
+        if state.rebuild.pending() && last != "failed" {
+            continue;
+        }
+        return last;
+    }
+}
+
+async fn export_once(state: &AppState) -> &'static str {
     let mut protected = vec![state.media_dir.clone()];
     if let Some(parent) = state.public_dir.parent() {
         protected.push(parent.join("uploads"));
@@ -483,7 +564,7 @@ pub(crate) async fn export_managed(state: &AppState) -> &'static str {
         Ok(_) => "ok",
         Err(PublishError::NoSite) => "no_site",
         Err(PublishError::Busy(_)) => {
-            tracing::warn!("static export skipped: publish already running");
+            tracing::warn!("static export waiting: publish already running");
             "busy"
         }
         Err(e) => {

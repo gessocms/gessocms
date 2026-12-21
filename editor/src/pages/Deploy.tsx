@@ -38,16 +38,23 @@ async function read(): Promise<Target[]> {
 
 export function Deploy() {
   const [targets, setTargets] = useState<Target[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [failed, fail] = useState(false);
   const [busy, wait] = useState('');
   const [error, setError] = useState('');
-  const load = () => {
-    fail(false);
-    void read().then(setTargets, () => fail(true));
+  const load = (first = false) => {
+    if (first) fail(false);
+    void read().then(
+      rows => {
+        setTargets(rows);
+        setLoaded(true);
+      },
+      () => fail(true),
+    );
   };
   useEffect(() => {
-    load();
-    const timer = setInterval(load, 4000);
+    load(true);
+    const timer = setInterval(() => load(), 4000);
     return () => clearInterval(timer);
   }, []);
 
@@ -95,6 +102,7 @@ export function Deploy() {
   };
 
   if (failed) return <p role="alert">Couldn’t load deploy settings. Reload to try again.</p>;
+  if (!loaded) return <p role="status">Loading deploy settings…</p>;
   const byKind = Object.fromEntries(targets.map(t => [t.kind, t])) as Partial<Record<Kind, Target>>;
   return (
     <div class="deploy-settings">

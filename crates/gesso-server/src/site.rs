@@ -348,36 +348,37 @@ pub async fn download_zip(
     Ok(res)
 }
 
-/// Walk `root` and write a zip of its files (no dotfiles, no lock files).
-pub fn zip_dir(root: &Path) -> Result<Vec<u8>, std::io::Error> {
-    use std::io::Cursor;
-    const MAX: u64 = 50 * 1024 * 1024;
-    let root = root.canonicalize()?;
-    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
-    let opts = zip::write::SimpleFileOptions::default()
-        .compression_method(zip::CompressionMethod::Deflated);
-    let mut total = 0u64;
-    collect_files(&root, &root, &mut zip, opts, &mut total, MAX)?;
-    let cursor = zip.finish().map_err(std::io::Error::other)?;
-    Ok(cursor.into_inner())
+pub const MAX_EXPORT_BYTES: u64 = 50 * 1024 * 1024;
+pub const MAX_FILE_BYTES: u64 = 10 * 1024 * 1024;
+
+/// A regular file under the public directory (dotfiles skipped).
+pub struct SiteFile {
+    pub rel: String,
+    pub path: PathBuf,
+    pub len: u64,
 }
 
-fn collect_files(
+/// Walk `root` and list files without reading contents. Enforces size caps.
+pub fn list_site_files(root: &Path) -> Result<Vec<SiteFile>, std::io::Error> {
+    let root = root.canonicalize()?;
+    let mut out = Vec::new();
+    let mut total = 0u64;
+    walk_site(&root, &root, &mut out, &mut total)?;
+    Ok(out)
+}
+
+fn walk_site(
     root: &Path,
     dir: &Path,
-    zip: &mut zip::ZipWriter<std::io::Cursor<Vec<u8>>>,
-    opts: zip::write::SimpleFileOptions,
+    out: &mut Vec<SiteFile>,
     total: &mut u64,
-    max: u64,
 ) -> Result<(), std::io::Error> {
-    use std::io::Write;
     let mut entries: Vec<_> = fs::read_dir(dir)?.filter_map(|e| e.ok()).collect();
     entries.sort_by_key(|e| e.file_name());
     for entry in entries {
         let path = entry.path();
         let name = entry.file_name();
-        let name = name.to_string_lossy();
-        if name.starts_with('.') {
+        if name.to_string_lossy().starts_with('.') {
             continue;
         }
         let meta = match fs::symlink_metadata(&path) {
@@ -385,7 +386,7 @@ fn collect_files(
             Err(_) => continue,
         };
         if meta.is_dir() {
-            collect_files(root, &path, zip, opts, total, max)?;
+            walk_site(root, &path, out, total)?;
             continue;
         }
         if !meta.is_file() {
@@ -393,20 +394,39 @@ fn collect_files(
         }
         let rel = path
             .strip_prefix(root)
-            .map_err(|_| std::io::Error::other("path escape"))?;
-        let rel = rel.to_string_lossy().replace('\\', "/");
+            .map_err(|_| std::io::Error::other("path escape"))?
+            .to_string_lossy()
+            .replace('\\', "/");
         if rel.is_empty() {
             continue;
         }
-        let bytes = fs::read(&path)?;
-        *total = total.saturating_add(bytes.len() as u64);
-        if *total > max {
+        let len = meta.len();
+        if len > MAX_FILE_BYTES {
+            return Err(std::io::Error::other("export file is too large"));
+        }
+        *total = total.saturating_add(len);
+        if *total > MAX_EXPORT_BYTES {
             return Err(std::io::Error::other("export is too large"));
         }
-        zip.start_file(&rel, opts).map_err(std::io::Error::other)?;
-        zip.write_all(&bytes)?;
+        out.push(SiteFile { rel, path, len });
     }
     Ok(())
+}
+
+/// Walk `root` and write a zip of its files (no dotfiles, no lock files).
+pub fn zip_dir(root: &Path) -> Result<Vec<u8>, std::io::Error> {
+    use std::io::{Cursor, Write};
+    let files = list_site_files(root)?;
+    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let opts = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated);
+    for file in files {
+        zip.start_file(&file.rel, opts)
+            .map_err(std::io::Error::other)?;
+        zip.write_all(&fs::read(&file.path)?)?;
+    }
+    let cursor = zip.finish().map_err(std::io::Error::other)?;
+    Ok(cursor.into_inner())
 }
 
 #[cfg(test)]

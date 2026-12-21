@@ -924,6 +924,7 @@ async fn patch_item(
                     site_id: None,
                 },
             );
+            crate::publish::export_and_deploy(&state).await;
             Ok(Json(item))
         }
         Err(err) => Err(slug_taken(err, "An item with this slug already exists.")),
@@ -942,6 +943,7 @@ async fn delete_item(State(state): State<AppState>, Path(id): Path<String>) -> R
             site_id: None,
         },
     );
+    crate::publish::export_and_deploy(&state).await;
     Ok(StatusCode::NO_CONTENT)
 }
 

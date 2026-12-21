@@ -59,6 +59,8 @@ pub struct AppState {
     pub public_dir: PathBuf,
     /// Media library folder copied into a static export.
     pub media_dir: PathBuf,
+    /// Coalesces concurrent managed static rebuilds.
+    pub(crate) rebuild: std::sync::Arc<crate::publish::Rebuild>,
 }
 
 impl AppState {
@@ -92,6 +94,7 @@ impl AppState {
             webhook_test_allow_loopback: config.webhook_test_allow_loopback,
             public_dir: config.public_dir(),
             media_dir: config.media_dir(),
+            rebuild: std::sync::Arc::new(crate::publish::Rebuild::default()),
         };
         crate::webhooks::spawn_worker(this.clone(), webhook_rx);
         this

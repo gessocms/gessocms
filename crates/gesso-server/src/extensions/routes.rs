@@ -186,6 +186,7 @@ async fn install(
         .await
         .map_err(db)?;
     audit(&state, "extension.install", &user, &m.id).await;
+    crate::publish::export_and_deploy(&state).await;
     Ok((StatusCode::CREATED, Json(to_out(m, Some(&row)))))
 }
 
@@ -198,6 +199,7 @@ async fn uninstall(
     let m = check_ext_id(&id)?;
     extensions::uninstall(&state.pool, &site_id, &m.id).await?;
     audit(&state, "extension.uninstall", &user, &m.id).await;
+    crate::publish::export_and_deploy(&state).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -233,6 +235,7 @@ async fn set_enabled(
         "extension.disable"
     };
     audit(&state, event, &user, &m.id).await;
+    crate::publish::export_and_deploy(&state).await;
     Ok(Json(to_out(m, Some(&row))))
 }
 
@@ -252,6 +255,7 @@ async fn put_config(
     };
     let row = extensions::set_config(&state.pool, &site_id, &m.id, &config).await?;
     audit(&state, "extension.config", &user, &m.id).await;
+    crate::publish::export_and_deploy(&state).await;
     Ok(Json(to_out(m, Some(&row))))
 }
 
