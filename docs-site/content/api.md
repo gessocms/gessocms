@@ -263,11 +263,12 @@ Catalog ids: `reading-time`, `home-link`, `table-of-contents`, `external-links-n
 
 | Method | Path | Who | Notes |
 | --- | --- | --- | --- |
-| `GET`/`POST` | `/api/editor/sites/{site}/forms` | session; POST editor | POST `{ "title", "fields": [{ "label", "kind": "text"\|"email"\|"textarea", "required" }] }` → **201**. Max 12 fields, 100 forms. |
-| `PATCH` | `/api/editor/sites/{site}/forms/{id}` | editor | `{ "active": bool }` → **204** |
+| `GET`/`POST` | `/api/editor/sites/{site}/forms` | session; POST editor | POST `{ "title", "fields": [{ "label", "kind": "text"\|"email"\|"textarea"\|"select"\|"checkbox"\|"tel"\|"url"\|"number", "required", "options"? }], "settings"? }` → **201**. Max 30 fields, 100 forms. |
+| `PATCH` | `/api/editor/sites/{site}/forms/{id}` | editor | `{ "active"?: bool, "settings"? }` → **204**. Secrets are write-only. Blank `resendApiKey`/`smtpPassword` keep the stored value; `clearResendApiKey`/`clearSmtpPassword` clear them. |
 | `GET` | `/api/editor/sites/{site}/forms/{id}/submissions` | **owner** | `{ "submissions": [{ "id", "createdAt", "answers" }], "nextBefore" }` query `before`, batch 25 |
-| `GET` | `/forms/{id}` | public | HTML. 404 if inactive. |
-| `POST` | `/forms/{id}` | public | `application/x-www-form-urlencoded` `field0`… 160 KiB. Origin required when sent. HTML thank-you or 422. |
+| `GET` | `/api/editor/forms/{id}/submissions.csv` | **owner** | CSV. Formula-injection escaped. Also at `/api/editor/sites/{site}/forms/{id}/submissions.csv`. |
+| `GET` | `/forms/{id}` | public | HTML. 404 if inactive. Hidden honeypot; Turnstile widget when configured. |
+| `POST` | `/forms/{id}` | public | `application/x-www-form-urlencoded` `field0`… 320 KiB. Origin or Referer must match configured origins. HTML thank-you, 422, 429, or 507 at cap. Honeypot filled → 200 without storing. |
 
 ---
 

@@ -12,7 +12,7 @@ pub(crate) mod wire;
 
 pub use error::{ApiError, ErrorBody};
 pub(crate) use rate_limit::ClientIp;
-pub use rate_limit::RateLimiter;
+pub use rate_limit::{FormLimiter, RateLimiter};
 
 use crate::config::Config;
 use axum::extract::DefaultBodyLimit;
@@ -41,6 +41,10 @@ pub struct AppState {
     asset_limiter: Arc<RateLimiter>,
     /// Tighter bucket for anonymous form posts and Web Vitals ingest.
     ingest_limiter: Arc<RateLimiter>,
+    /// Extra per-IP, per-form budget so one form cannot exhaust the ingest bucket.
+    pub(crate) form_limiter: Arc<FormLimiter>,
+    /// Editor origin (`GESSO_ORIGIN`). Used to validate hosted form posts.
+    pub origin: String,
     pub trusted_proxy: Option<std::net::IpAddr>,
     pub auth: Arc<crate::auth::Auth>,
     pub media: Arc<crate::media::Media>,
@@ -76,6 +80,8 @@ impl AppState {
                 config.rate_limit_refill_per_sec,
             )),
             ingest_limiter: Arc::new(RateLimiter::new(40, 8)),
+            form_limiter: Arc::new(FormLimiter::new(8, 1)),
+            origin: config.origin.clone(),
             trusted_proxy: config.trusted_proxy,
             auth: Arc::new(crate::auth::Auth::new(config)),
             media: Arc::new(crate::media::Media::new(config)),

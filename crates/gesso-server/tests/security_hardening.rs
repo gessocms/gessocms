@@ -673,18 +673,13 @@ async fn hosted_forms_escape_html_require_origin_and_cap_submissions() {
         .await;
     assert_eq!(ok.status, StatusCode::OK);
 
-    let mut tx = h.pool.begin().await.unwrap();
-    for _ in 0..9_999 {
-        sqlx::query(
-            "INSERT INTO form_submissions (form_id, answers, created_at) VALUES (?, '[]', 0)",
-        )
+    sqlx::query("UPDATE forms SET settings = ? WHERE id = ?")
+        .bind(r#"{"maxSubmissions":1}"#)
         .bind(&form)
-        .execute(&mut *tx)
+        .execute(&h.pool)
         .await
         .unwrap();
-    }
-    tx.commit().await.unwrap();
-    let kept = h
+    let full = h
         .anon()
         .call_raw(
             Method::POST,
@@ -695,13 +690,18 @@ async fn hosted_forms_escape_html_require_origin_and_cap_submissions() {
             Some("http://localhost:4848"),
         )
         .await;
-    assert_eq!(kept.status, StatusCode::OK, "{:?}", kept.body);
+    assert_eq!(
+        full.status,
+        StatusCode::INSUFFICIENT_STORAGE,
+        "{:?}",
+        full.body
+    );
     let count: i64 = sqlx::query_scalar("SELECT count(*) FROM form_submissions WHERE form_id = ?")
         .bind(&form)
         .fetch_one(&h.pool)
         .await
         .unwrap();
-    assert_eq!(count, 10_000);
+    assert_eq!(count, 1);
     let newest: String = sqlx::query_scalar(
         "SELECT answers FROM form_submissions WHERE form_id = ? ORDER BY id DESC LIMIT 1",
     )
@@ -709,15 +709,7 @@ async fn hosted_forms_escape_html_require_origin_and_cap_submissions() {
     .fetch_one(&h.pool)
     .await
     .unwrap();
-    assert_eq!(newest, r#"["kept@example.org"]"#);
-    let oldest_left: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM form_submissions WHERE form_id = ? AND answers = '[]'",
-    )
-    .bind(&form)
-    .fetch_one(&h.pool)
-    .await
-    .unwrap();
-    assert_eq!(oldest_left, 9_998);
+    assert_eq!(newest, r#"["person@example.org"]"#);
 }
 
 #[tokio::test]
