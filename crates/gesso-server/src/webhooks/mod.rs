@@ -47,6 +47,8 @@ pub enum Event {
         collection_id: Option<String>,
         site_id: Option<String>,
     },
+    /// Manual ping from Settings. Not a subscription filter.
+    Test,
 }
 
 impl Event {
@@ -56,6 +58,7 @@ impl Event {
             Self::PageUnpublished { .. } => "page.unpublished",
             Self::FormSubmitted { .. } => "form.submitted",
             Self::ContentUpdated { .. } => "content.updated",
+            Self::Test => "webhook.test",
         }
     }
 
@@ -91,6 +94,7 @@ impl Event {
                 "collectionId": collection_id,
                 "siteId": site_id,
             }),
+            Self::Test => json!({ "ok": true }),
         }
     }
 }

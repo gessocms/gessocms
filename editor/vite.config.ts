@@ -26,6 +26,8 @@ const ENTRIES = {
   extensions: 'src/pages/Extensions.tsx',
   appearance: 'src/pages/Appearance.tsx',
   forms: 'src/pages/Forms.tsx',
+  webhooks: 'src/pages/Webhooks.tsx',
+  backups: 'src/pages/Backups.tsx',
   workspace: 'src/pages/Workspace.tsx',
   library: 'src/pages/Library.tsx',
   team: 'src/pages/Team.tsx',

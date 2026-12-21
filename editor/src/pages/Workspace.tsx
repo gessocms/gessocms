@@ -1,5 +1,5 @@
 import { Button, Input } from '../ui/controls';
-import type { ComponentType } from 'preact';
+import type { ComponentChildren, ComponentType } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { headers } from './api';
 import type { SiteTools } from './Library';
@@ -113,6 +113,16 @@ async function loadPanel(tab: string, props: Props): Promise<ComponentType> {
     const { AiPanel } = import.meta.env.DEV ? await import('../panels/ai/AiPanel') : await import(/* @vite-ignore */ url);
     return () => <AiPanel settingsOnly />;
   }
+  if (tab === 'Webhooks') {
+    const url = './webhooks.js';
+    const { Webhooks } = import.meta.env.DEV ? await import('./Webhooks') : await import(/* @vite-ignore */ url);
+    return () => <Webhooks />;
+  }
+  if (tab === 'Backups') {
+    const url = './backups.js';
+    const { Backups } = import.meta.env.DEV ? await import('./Backups') : await import(/* @vite-ignore */ url);
+    return () => <Backups />;
+  }
   const url = './account.js?v=2';
   const { Account } = import.meta.env.DEV ? await import('../auth/Account') : await import(/* @vite-ignore */ url);
   return () => <Account close={() => select('Pages')} />;
@@ -126,7 +136,7 @@ function ExportZip() {
   </>;
 }
 
-function SiteSettings(props: Props) {
+function SitePanel(props: Props) {
   const owner = globalThis.__gesso?.role === 'owner';
   const [Deploy, setDeploy] = useState<typeof import('./Deploy').Deploy | null>(null);
   useEffect(() => {
@@ -135,11 +145,31 @@ function SiteSettings(props: Props) {
     void (import.meta.env.DEV ? import('./Deploy') : import(/* @vite-ignore */ url))
       .then(mod => setDeploy(() => mod.Deploy));
   }, [owner]);
-  return <section class="site-settings">
+  return <>
     {owner ? <NameForm {...props} /> : <p>{props.site.name} · Only owners can rename this site.</p>}
     <dl><dt>Domain</dt><dd>{props.site.domain || 'No custom domain'}</dd><dt>Site ID</dt><dd>{props.site.id}</dd></dl>
     {props.writer && <ExportZip />}
     {owner && (Deploy ? <Deploy /> : <p role="status">Opening deploy settings…</p>)}
+  </>;
+}
+
+const SETTINGS = ['Site settings', 'Webhooks', 'Backups'];
+
+function SettingsShell({ tab, select, owner, children }: {
+  tab: string; select: (tab: string) => void; owner: boolean; children: ComponentChildren;
+}) {
+  const items = owner
+    ? [['Site settings', 'Site'], ['Webhooks', 'Webhooks'], ['Backups', 'Backups']]
+    : [['Site settings', 'Site']];
+  return <section class="site-settings">
+    <header class="settings-heading">
+      <h1>Settings</h1>
+      {owner && <nav class="settings-tabs" aria-label="Settings">
+        {items.map(([id, label]) =>
+          <button type="button" key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => select(id)}>{label}</button>)}
+      </nav>}
+    </header>
+    {children}
   </section>;
 }
 
@@ -147,11 +177,19 @@ export function Workspace(props: Props) {
   const { tab, select } = props;
   const [Panel, setPanel] = useState<ComponentType | null>(null);
   const [failed, fail] = useState(false);
+  const settings = SETTINGS.includes(tab);
   useEffect(() => {
     if (tab === 'Marketplace' || tab === 'Site settings') return;
     void loadPanel(tab, props).then(panel => setPanel(() => panel), () => fail(true));
   }, [tab, select]);
   if (tab === 'Marketplace') return <Marketplace {...props} />;
-  if (tab === 'Site settings') return <SiteSettings {...props} />;
+  if (settings) {
+    const owner = globalThis.__gesso?.role === 'owner';
+    const inner = tab === 'Site settings' ? <SitePanel {...props} />
+      : !owner ? <p>Only owners can manage {tab.toLowerCase()}.</p>
+      : Panel ? <Panel />
+      : <p>{failed ? 'Couldn’t load settings. Reload to try again.' : 'Loading…'}</p>;
+    return <SettingsShell tab={tab} select={select} owner={owner}>{inner}</SettingsShell>;
+  }
   return Panel ? <Panel /> : <p>{failed ? 'Couldn’t load settings. Reload to try again.' : 'Loading…'}</p>;
 }
