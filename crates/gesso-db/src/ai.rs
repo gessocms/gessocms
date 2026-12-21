@@ -13,8 +13,10 @@ pub const MAX_PROMPTS_PER_PAGE: i64 = 20;
 #[derive(Debug)]
 pub struct Credential {
     pub provider: String,
-    pub nonce: Vec<u8>,
-    pub ciphertext: Vec<u8>,
+    pub model: String,
+    pub base_url: Option<String>,
+    pub nonce: Option<Vec<u8>>,
+    pub ciphertext: Option<Vec<u8>>,
     pub hint: String,
 }
 
@@ -28,8 +30,10 @@ pub struct Prompt {
 pub struct NewCredential<'a> {
     pub user_id: &'a str,
     pub provider: &'a str,
-    pub nonce: &'a [u8],
-    pub ciphertext: &'a [u8],
+    pub model: &'a str,
+    pub base_url: Option<&'a str>,
+    pub nonce: Option<&'a [u8]>,
+    pub ciphertext: Option<&'a [u8]>,
     pub hint: &'a str,
     pub ip: Option<&'a str>,
 }
@@ -48,8 +52,8 @@ pub async fn get_credential(
 ) -> Result<Option<Credential>, DbError> {
     let row = sqlx::query!(
         r#"
-        SELECT provider AS "provider!", nonce AS "nonce!", ciphertext AS "ciphertext!",
-               hint AS "hint!"
+        SELECT provider AS "provider!", model AS "model!", base_url,
+               nonce, ciphertext, hint AS "hint!"
         FROM ai_credentials WHERE user_id = ?
         "#,
         user_id
@@ -58,6 +62,8 @@ pub async fn get_credential(
     .await?;
     Ok(row.map(|r| Credential {
         provider: r.provider,
+        model: r.model,
+        base_url: r.base_url,
         nonce: r.nonce,
         ciphertext: r.ciphertext,
         hint: r.hint,
@@ -70,11 +76,13 @@ pub async fn upsert_credential(pool: &SqlitePool, new: NewCredential<'_>) -> Res
     sqlx::query!(
         r#"
         INSERT INTO ai_credentials (
-            user_id, provider, nonce, ciphertext, hint, created_at, updated_at
+            user_id, provider, model, base_url, nonce, ciphertext, hint, created_at, updated_at
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(user_id) DO UPDATE SET
             provider = excluded.provider,
+            model = excluded.model,
+            base_url = excluded.base_url,
             nonce = excluded.nonce,
             ciphertext = excluded.ciphertext,
             hint = excluded.hint,
@@ -82,6 +90,8 @@ pub async fn upsert_credential(pool: &SqlitePool, new: NewCredential<'_>) -> Res
         "#,
         new.user_id,
         new.provider,
+        new.model,
+        new.base_url,
         new.nonce,
         new.ciphertext,
         new.hint,

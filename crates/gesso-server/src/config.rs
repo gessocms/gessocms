@@ -137,6 +137,12 @@ pub struct Config {
     #[arg(long, env = "GESSO_AI_TEST_BASE_URL")]
     pub ai_test_base_url: Option<String>,
 
+    /// Allow custom OpenAI-compatible endpoints on loopback or RFC1918 LAN
+    /// (Ollama, vLLM, LM Studio). Cloud metadata and link-local addresses stay
+    /// blocked. Read from process config; HTTP requests cannot set it.
+    #[arg(long, env = "GESSO_ALLOW_LOCAL_AI")]
+    pub allow_local_ai: bool,
+
     #[command(flatten)]
     pub public_api: crate::api_rest::PublicApiConfig,
 
@@ -364,6 +370,7 @@ pub(crate) fn test_config() -> Config {
         secret: Some(Secret::new("test-secret-value")),
         setup_token: None,
         ai_test_base_url: None,
+        allow_local_ai: false,
         webhook_test_allow_loopback: false,
     }
 }
@@ -485,6 +492,13 @@ mod tests {
             Some("super-secret-value-xx")
         );
         assert!(cfg.ai_test_base_url.is_none());
+        assert!(!cfg.allow_local_ai);
+    }
+
+    #[test]
+    fn allow_local_ai_flag_and_env() {
+        let cfg = Config::try_parse_from(["gesso", "--allow-local-ai"]).unwrap();
+        assert!(cfg.allow_local_ai);
     }
 
     #[test]
