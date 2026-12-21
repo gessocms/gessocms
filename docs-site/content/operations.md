@@ -9,7 +9,7 @@ Backup before every upgrade. Prefer a tagged GitHub release (or the matching GHC
 
 sqlx runs the files in `crates/gesso-db/migrations/` on process start (`CREATE IF NOT EXISTS` / `ALTER` as each file specifies). Stop the process, replace the binary (or rebuild the image), start it again. Do not skip versions if you maintain a fork that deletes migration files.
 
-Migrations on `main` today: `0001` init through `0022` AI provider config (passwords, account devices, dashboard, appearance, forms, metrics, schedules, approvals, comments, AI model and custom endpoint).
+Migrations on `main` today: `0001` init through `0023` AI provider config (passwords, account devices, dashboard, appearance, forms, metrics, schedules, approvals, comments, form settings, AI model and custom endpoint).
 
 Rebuild the editor before the Rust binary if you compile from source: the server embeds `editor/dist` at compile time.
 

@@ -69,43 +69,90 @@ impl RateLimiter {
     }
 
     pub fn allow(&self, ip: IpAddr) -> bool {
-        let ip = bucket_key(ip);
-        let mut map = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        let now = Instant::now();
-        if !map.contains_key(&ip) && map.len() >= self.max_buckets {
-            map.retain(|_, b| now.saturating_duration_since(b.seen) < IDLE);
-            if map.len() >= self.max_buckets {
-                if let Some(oldest) = map.iter().min_by_key(|(_, b)| b.seen).map(|(k, _)| *k) {
-                    map.remove(&oldest);
-                }
-            }
-        }
-        let burst = self.burst;
-        let refill = self.refill_per_sec;
-        let bucket = map.entry(ip).or_insert(Bucket {
-            tokens: burst,
-            last: now,
-            seen: now,
-        });
-        bucket.seen = now;
-        if refill > 0 {
-            let elapsed = now.saturating_duration_since(bucket.last).as_nanos();
-            let add = elapsed.saturating_mul(refill) / 1_000_000_000;
-            if add > 0 {
-                bucket.tokens = (bucket.tokens + add).min(burst);
-                let used = add.saturating_mul(1_000_000_000) / refill;
-                bucket.last += Duration::from_nanos(used.min(u128::from(u64::MAX)) as u64);
-                if bucket.last > now {
-                    bucket.last = now;
-                }
-            }
-        }
-        if bucket.tokens == 0 {
-            return false;
-        }
-        bucket.tokens -= 1;
-        true
+        take_token(
+            self.inner.as_ref(),
+            bucket_key(ip),
+            self.burst,
+            self.refill_per_sec,
+            self.max_buckets,
+        )
     }
+}
+
+/// Per-IP, per-form token bucket for hosted form posts.
+#[derive(Clone)]
+pub struct FormLimiter {
+    inner: Arc<Mutex<HashMap<(IpAddr, String), Bucket>>>,
+    burst: u128,
+    refill_per_sec: u128,
+    max_buckets: usize,
+}
+
+impl FormLimiter {
+    pub fn new(burst: u32, refill_per_sec: u32) -> Self {
+        Self {
+            inner: Arc::new(Mutex::new(HashMap::new())),
+            burst: u128::from(burst.max(1)),
+            refill_per_sec: u128::from(refill_per_sec),
+            max_buckets: MAX_BUCKETS,
+        }
+    }
+
+    pub fn allow(&self, ip: IpAddr, form_id: &str) -> bool {
+        take_token(
+            self.inner.as_ref(),
+            (bucket_key(ip), form_id.to_owned()),
+            self.burst,
+            self.refill_per_sec,
+            self.max_buckets,
+        )
+    }
+}
+
+fn take_token<K: Eq + std::hash::Hash + Clone>(
+    inner: &Mutex<HashMap<K, Bucket>>,
+    key: K,
+    burst: u128,
+    refill: u128,
+    max_buckets: usize,
+) -> bool {
+    let mut map = inner.lock().unwrap_or_else(|e| e.into_inner());
+    let now = Instant::now();
+    if !map.contains_key(&key) && map.len() >= max_buckets {
+        map.retain(|_, b| now.saturating_duration_since(b.seen) < IDLE);
+        if map.len() >= max_buckets {
+            if let Some(oldest) = map
+                .iter()
+                .min_by_key(|(_, b)| b.seen)
+                .map(|(k, _)| k.clone())
+            {
+                map.remove(&oldest);
+            }
+        }
+    }
+    let bucket = map.entry(key).or_insert(Bucket {
+        tokens: burst,
+        last: now,
+        seen: now,
+    });
+    bucket.seen = now;
+    if refill > 0 {
+        let elapsed = now.saturating_duration_since(bucket.last).as_nanos();
+        let add = elapsed.saturating_mul(refill) / 1_000_000_000;
+        if add > 0 {
+            bucket.tokens = (bucket.tokens + add).min(burst);
+            let used = add.saturating_mul(1_000_000_000) / refill;
+            bucket.last += Duration::from_nanos(used.min(u128::from(u64::MAX)) as u64);
+            if bucket.last > now {
+                bucket.last = now;
+            }
+        }
+    }
+    if bucket.tokens == 0 {
+        return false;
+    }
+    bucket.tokens -= 1;
+    true
 }
 
 pub async fn check(State(state): State<AppState>, req: Request, next: Next) -> Response {
@@ -215,6 +262,15 @@ mod tests {
         assert!(lim.allow(c));
         assert!(lim.allow(a));
         assert!(!lim.allow(c));
+    }
+
+    #[test]
+    fn form_limiter_is_per_ip_and_form() {
+        let lim = FormLimiter::new(1, 0);
+        let a = IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1));
+        assert!(lim.allow(a, "one"));
+        assert!(!lim.allow(a, "one"));
+        assert!(lim.allow(a, "two"));
     }
 
     #[test]
