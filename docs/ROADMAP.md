@@ -5,7 +5,7 @@ Target was a usable alpha in about four weeks. That core is on `main`. There is 
 ## On `main` today
 
 - `gesso` binary: config, SQLite, one-command start, `--healthcheck`, Docker image (distroless, non-root).
-- Passkeys (WebAuthn), optional Argon2id passwords, single-use recovery keys, multi-device sessions, owner / editor / viewer, invites, lockout.
+- Password accounts (Argon2id), optional passkeys (WebAuthn), single-use recovery keys, multi-device sessions, owner / editor / viewer, invites, lockout.
 - Visual editor: canvas, layers, Design / Content / AI tabs, undo, named versions with visual diff.
 - Dashboard: page library, activity, publishing calendar, starter templates (`blank`, `landing`, `blog`).
 - Collections, fields, items; appearance (theme, nav, header/footer); bundled export plugins `reading-time` and `home-link`.
@@ -13,7 +13,7 @@ Target was a usable alpha in about four weeks. That core is on `main`. There is 
 - SEO drafts, social cards, canonicals, redirects, pre-publish link check.
 - Editorial review, scheduled publish, contextual comments, unified inbox, notifications.
 - Hosted forms; opt-in page views and Core Web Vitals.
-- AI tab (bring-your-own-key, `--secret`), static publish (`gesso publish --out`), public REST (`/api/v1`) and GraphQL (`/graphql`), HTML/CSS zip import.
+- AI tab (bring-your-own-key, `--secret`), static publish (`gesso publish --out` and managed `{data_dir}/public` at `/`), zip export, deploy adapters (Cloudflare Pages, Netlify, S3/R2, webhook), public REST (`/api/v1`) and GraphQL (`/graphql`), HTML/CSS zip import.
 - Docs site at docs.gessocms.com (`docs-site/`, Zola).
 
 ## Week 0: setup (done)

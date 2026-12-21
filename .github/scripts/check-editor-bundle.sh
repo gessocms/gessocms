@@ -81,6 +81,7 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/media.js"]="${MEDIA_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-6144}"
+  ["${DIST}/assets/deploy.js"]="${DEPLOY_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/versions.js"]="${VERSIONS_BUDGET_BYTES:-6144}"
 )

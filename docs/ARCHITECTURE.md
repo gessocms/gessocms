@@ -52,9 +52,9 @@ gesso-server ──▶ gesso-db ──▶ gesso-core
 ### `gesso-db`
 
 - Connection and migrations (`migrations/NNNN_name.sql`). WAL, foreign keys on, pool of 5 (1 for in-memory).
-- Repositories: `sites`, `pages`, `collections`, `items`, `users`, `sessions`, `media`, `versions`, `changes`, plus `passwords`, `account`, `dashboard`, `published`, `schedules`, `ai`, `audit`.
+- Repositories: `sites`, `pages`, `collections`, `items`, `users`, `sessions`, `media`, `versions`, `changes`, plus `passwords`, `account`, `dashboard`, `published`, `schedules`, `ai`, `audit`, `deploy`.
 - sqlx macros with checked-in `.sqlx/` offline data.
-- Rule: **one migration file per issue**, numbered so files never collide. Current tree: `0001` init through `0018` editorial collaboration.
+- Rule: **one migration file per issue**, numbered so files never collide. Current tree: `0001` init through `0022` deploy adapters.
 
 ### `gesso-render`
 
@@ -65,7 +65,7 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 ### `gesso-server`
 
 - `http`: router, CSP, CSRF, rate limits, errors, graceful shutdown.
-- `auth`: passkeys, optional passwords, recovery keys, sessions, invites, lockout.
+- `auth`: password accounts, optional passkeys, recovery keys, sessions, invites, lockout.
 - `content`: editor REST for sites, collections, fields, items.
 - `dashboard`: page library, activity, calendar, publishing analytics.
 - `collaboration`: comments, inbox, notifications.
@@ -76,21 +76,23 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `graphql` / `api_rest`: published content API (`/api/v1`, `/graphql`).
 - `media`: sniff, re-encode, SVG sanitize, usage, replace-in-drafts.
 - `templates`: `templates/*.json`.
-- `publish`: snapshot publish/unpublish, schedule worker, approvals, `gesso publish --out`.
+- `publish`: snapshot publish/unpublish, schedule worker, approvals, managed static export, `gesso publish --out`.
+- `site`: serve `{data_dir}/public` (or `--public-dir`) at `/`, zip download.
+- `deploy`: owner adapters (Cloudflare Pages, Netlify, S3/R2, webhook). Needs `--secret`.
 - `ai`: bring-your-own-key proposals. Needs `--secret`.
 - `versions`: change log and named versions (including GET preview).
 - `import`: zip of HTML and CSS. No remote fetches. Also hosts `GET`/`POST /api/editor/pages`.
 - `editor_assets`: `/editor`.
 - Later: `plugins` (wasmtime).
 
-`/` redirects to `/editor/`. `/healthz` returns `ok`. A schedule worker runs beside the HTTP server and publishes due pages.
+`GET /` serves the published site when `index.html` exists in the public directory; otherwise it redirects to `/editor/`. `/healthz` returns `ok`. A schedule worker runs beside the HTTP server and publishes due pages, then rebuilds the public directory.
 
 ### `editor/`
 
 - `src/shell`, `src/canvas`, `src/layers`, `src/panels/{design,content,ai}`.
 - `src/pages`: dashboard, calendar, comments, inbox, forms, analytics, SEO, team, extensions, review.
 - `src/state`: document store and undo log.
-- `src/auth`: passkey gate, account, password.
+- `src/auth`: password-first gate, optional passkeys, account.
 
 ## Frontend stack
 
@@ -106,14 +108,14 @@ Users have a unique `name` (login) and a display name. Secrets (session tokens, 
 
 | Who | Path | Role |
 | --- | --- | --- |
-| visitor | static files from `gesso publish` | no server logic |
+| visitor | static files at `/` from the managed public directory | no editor logic |
 | visitor | `/api/v1/…`, `/graphql` | read-only published content |
 | visitor | `/forms/{id}`, `POST /metrics/{site}` | public, origin-checked |
 | visitor | `/media/{name}` | cacheable files |
 | editor | `/editor` | embedded UI |
 | editor | `/api/editor/…`, `/api/auth/…` | session; writes CSRF-protected |
 
-Do not reverse-proxy the editor port as the public site. Serve the export folder.
+`/editor/` and `/api/` stay on the process. The public site is the files in `--public-dir` (default `{data_dir}/public`). You can still export a folder with `gesso publish --out` or download a zip from the editor.
 
 ## Security baseline
 

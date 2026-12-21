@@ -52,11 +52,9 @@ cargo run -p gesso-server
 # open http://localhost:4848
 ```
 
-Open [Gesso](http://localhost:4848), enter your name, and choose **Create passkey**. The first account owns the site. Name your site on the dashboard, pick a starter, and choose **Create site**. Click text to edit your homepage, use **+ Add** for new content, or choose **Build** for layout and styling. Choose **Publish** when ready. Select the Gesso wordmark to browse pages, preview drafts, and review recent activity. Owners can invite teammates from **Team**. On later visits, choose **Sign in with passkey**.
+Open [Gesso](http://localhost:4848), enter your name and a password of at least 15 characters, and choose **Create account**. Save the recovery key. The first account owns the site. Name your site on the dashboard, pick a starter, and choose **Create site**. Click text to edit your homepage, use **+ Add** for new content, or choose **Build** for layout and styling. Choose **Publish** when ready — Gesso rebuilds the static HTML it serves at `/`. Select the Gesso wordmark to browse pages, preview drafts, and review recent activity. Owners can invite teammates from **Team**, download a zip of the site, and configure deploys under **Site settings**. On later visits, sign in with your password (or a passkey, if you add one).
 
-For optional password access, open **Account → Password and recovery**. Confirm with your passkey and save the single-use recovery key somewhere safe. Your account name is the name you chose at registration. See the [account recovery guide](docs-site/content/first-site.md#password-access-and-recovery).
-
-Passkeys are bound to `localhost`, not `127.0.0.1`. For the AI tab, pass `--secret` with at least 16 characters (or set `GESSO_SECRET`). Publish the static site with `gesso publish --out dist`.
+Passkeys are optional and bound to `localhost`, not `127.0.0.1`. For stored AI keys and deploy tokens, pass `--secret` with at least 16 characters (or set `GESSO_SECRET`). You can still export with `gesso publish --out dist`.
 
 ## Docs
 

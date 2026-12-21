@@ -417,11 +417,16 @@ async fn publish_page(
             title: page.title.clone(),
         },
     );
+    let exported = export_managed(&state).await;
+    if exported == "ok" {
+        crate::deploy::auto_deploy(&state);
+    }
     Ok(Json(json!({
         "id": page.id,
         "slug": page.slug,
         "title": page.title,
         "publishedAt": page.published_at,
+        "staticExport": exported,
     })))
 }
 
@@ -444,7 +449,48 @@ async fn unpublish_page(
             site_id: draft.site_id,
         },
     );
-    Ok(Json(json!({ "id": id, "publishedAt": null })))
+    let exported = export_managed(&state).await;
+    if exported == "ok" {
+        crate::deploy::auto_deploy(&state);
+    }
+    Ok(Json(json!({
+        "id": id,
+        "publishedAt": null,
+        "staticExport": exported,
+    })))
+}
+
+/// Rebuild the managed public directory from published snapshots.
+pub(crate) async fn export_managed(state: &AppState) -> &'static str {
+    let mut protected = vec![state.media_dir.clone()];
+    if let Some(parent) = state.public_dir.parent() {
+        protected.push(parent.join("uploads"));
+        protected.push(parent.join("gesso.db"));
+    }
+    match publish_site(
+        &state.pool,
+        PublishRequest {
+            out: &state.public_dir,
+            site: None,
+            base_url: None,
+            pretty: false,
+            protected,
+            media_dir: Some(state.media_dir.clone()),
+        },
+    )
+    .await
+    {
+        Ok(_) => "ok",
+        Err(PublishError::NoSite) => "no_site",
+        Err(PublishError::Busy(_)) => {
+            tracing::warn!("static export skipped: publish already running");
+            "busy"
+        }
+        Err(e) => {
+            tracing::error!(error = %e, "managed static export failed");
+            "failed"
+        }
+    }
 }
 
 async fn audit(state: &AppState, event: &str, user: &AuthUser, page_id: &str) {

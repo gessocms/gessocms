@@ -1,9 +1,9 @@
 //! SSRF-safe, HMAC-signed outbound webhooks.
 
-mod crypto;
+pub(crate) mod crypto;
 mod deliver;
 mod routes;
-mod ssrf;
+pub(crate) mod ssrf;
 
 #[cfg(test)]
 mod tests;

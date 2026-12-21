@@ -211,7 +211,7 @@ pub struct HttpReply {
 }
 
 impl HttpReply {
-    fn header(&self, name: &str) -> Option<&str> {
+    pub(crate) fn header(&self, name: &str) -> Option<&str> {
         self.headers
             .iter()
             .find(|(k, _)| k.eq_ignore_ascii_case(name))
@@ -511,7 +511,7 @@ async fn https_exchange(
 }
 
 #[allow(deprecated)] // ring has no post-quantum suite; it is the TLS backend this binary uses.
-fn tls_config() -> Result<std::sync::Arc<rustls::ClientConfig>, EgressError> {
+pub(crate) fn tls_config() -> Result<std::sync::Arc<rustls::ClientConfig>, EgressError> {
     use std::sync::{Arc, OnceLock};
     static CONFIG: OnceLock<Arc<rustls::ClientConfig>> = OnceLock::new();
     if let Some(config) = CONFIG.get() {

@@ -1,0 +1,214 @@
+use crate::config::test_config;
+use crate::http::{app_for_test, AppState};
+use axum::body::Body;
+use axum::http::{header, Method, Request, StatusCode};
+use gesso_core::content::new_id;
+use gesso_core::roles::Role;
+use gesso_db::users::role_str;
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use sqlx::SqlitePool;
+use tower::ServiceExt;
+
+struct Env {
+    app: axum::Router,
+    pool: SqlitePool,
+    csrf: String,
+    csrf_cookie: String,
+}
+
+struct Reply {
+    status: StatusCode,
+    body: Value,
+}
+
+fn hash_token(token: &str) -> [u8; 32] {
+    Sha256::digest(token.as_bytes()).into()
+}
+
+fn session_token() -> String {
+    let mut raw = [0u8; 32];
+    getrandom::fill(&mut raw).unwrap();
+    base64::Engine::encode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, raw)
+}
+
+async fn insert_user(pool: &SqlitePool, role: Role) -> String {
+    let id = new_id();
+    let name = format!("{}-{id}", role_str(role));
+    let role = role_str(role);
+    sqlx::query("INSERT INTO users (id, name, role, created_at) VALUES (?, ?, ?, 1)")
+        .bind(&id)
+        .bind(&name)
+        .bind(role)
+        .execute(pool)
+        .await
+        .unwrap();
+    id
+}
+
+async fn session_cookie(pool: &SqlitePool, user_id: &str) -> String {
+    let token = session_token();
+    let hash = hash_token(&token);
+    let now = gesso_db::now_ms();
+    gesso_db::sessions::create(pool, &hash, user_id, now, now + 60_000)
+        .await
+        .unwrap();
+    format!("__Host-gesso_session={token}")
+}
+
+async fn csrf_from(app: &axum::Router) -> (String, String) {
+    let res = app
+        .clone()
+        .oneshot(Request::get("/editor/").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let header = res
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .find(|v| v.starts_with("gesso_csrf="))
+        .unwrap();
+    let pair = header.split(';').next().unwrap();
+    let token = pair.strip_prefix("gesso_csrf=").unwrap().to_owned();
+    (token, pair.to_owned())
+}
+
+async fn env() -> Env {
+    let pool = crate::http::test_pool().await;
+    let state = AppState::new(&test_config(), pool.clone());
+    let app = app_for_test(state);
+    let (csrf, csrf_cookie) = csrf_from(&app).await;
+    Env {
+        app,
+        pool,
+        csrf,
+        csrf_cookie,
+    }
+}
+
+impl Env {
+    async fn authed(&self, role: Role) -> Client {
+        let user = insert_user(&self.pool, role).await;
+        let session = session_cookie(&self.pool, &user).await;
+        Client {
+            app: self.app.clone(),
+            cookie: format!("{}; {session}", self.csrf_cookie),
+            csrf: self.csrf.clone(),
+        }
+    }
+}
+
+struct Client {
+    app: axum::Router,
+    cookie: String,
+    csrf: String,
+}
+
+impl Client {
+    async fn call(&self, method: Method, uri: &str, body: Option<Value>) -> Reply {
+        let mut req = Request::builder()
+            .method(&method)
+            .uri(uri)
+            .header(header::HOST, "localhost:4848")
+            .header(header::ORIGIN, "http://localhost:4848")
+            .header(header::COOKIE, &self.cookie);
+        if method != Method::GET && method != Method::HEAD {
+            req = req.header("x-csrf-token", &self.csrf);
+        }
+        let body = match body {
+            Some(b) => {
+                req = req.header(header::CONTENT_TYPE, "application/json");
+                Body::from(b.to_string())
+            }
+            None => Body::empty(),
+        };
+        let res = self
+            .app
+            .clone()
+            .oneshot(req.body(body).unwrap())
+            .await
+            .unwrap();
+        let status = res.status();
+        let bytes = axum::body::to_bytes(res.into_body(), 1 << 20)
+            .await
+            .unwrap();
+        let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+        Reply { status, body }
+    }
+
+    async fn get(&self, uri: &str) -> Reply {
+        self.call(Method::GET, uri, None).await
+    }
+
+    async fn put(&self, uri: &str, body: Value) -> Reply {
+        self.call(Method::PUT, uri, Some(body)).await
+    }
+}
+
+#[tokio::test]
+async fn owner_can_save_netlify_and_editors_cannot() {
+    let env = env().await;
+    let owner = env.authed(Role::Owner).await;
+    let editor = env.authed(Role::Editor).await;
+    let saved = owner
+        .put(
+            "/api/editor/deploy/netlify",
+            json!({
+                "siteId": "site-one",
+                "token": "nfp_test_token_value",
+                "autoDeploy": true
+            }),
+        )
+        .await;
+    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    assert_eq!(saved.body["kind"], "netlify");
+    assert_eq!(saved.body["autoDeploy"], true);
+    assert_eq!(saved.body["configured"], true);
+    assert!(saved.body.get("token").is_none());
+    let listed = owner.get("/api/editor/deploy").await;
+    assert_eq!(listed.status, StatusCode::OK);
+    assert_eq!(listed.body["targets"][0]["kind"], "netlify");
+    let denied = editor.get("/api/editor/deploy").await;
+    assert_eq!(denied.status, StatusCode::FORBIDDEN);
+    let denied = editor
+        .put(
+            "/api/editor/deploy/netlify",
+            json!({ "siteId": "x", "token": "nfp_test_token_value" }),
+        )
+        .await;
+    assert_eq!(denied.status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn webhook_url_must_not_be_private() {
+    let env = env().await;
+    let owner = env.authed(Role::Owner).await;
+    for url in [
+        "http://127.0.0.1/hook",
+        "https://169.254.169.254/latest",
+        "https://10.0.0.1/hook",
+        "ftp://example.com/hook",
+    ] {
+        let res = owner
+            .put(
+                "/api/editor/deploy/webhook",
+                json!({ "url": url, "autoDeploy": false }),
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{url}");
+    }
+}
+
+#[tokio::test]
+async fn unknown_kind_is_404() {
+    let env = env().await;
+    let owner = env.authed(Role::Owner).await;
+    let res = owner
+        .put(
+            "/api/editor/deploy/ftp",
+            json!({ "token": "nfp_test_token_value" }),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND);
+}

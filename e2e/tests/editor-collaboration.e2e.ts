@@ -1,5 +1,5 @@
 import { surfaceOf, test } from '@e2e-dev/web';
-import { AUTHENTICATOR, ensureOwner } from '../support/owner.ts';
+import { AUTHENTICATOR, E2E_PASSWORD, ensureOwner } from '../support/owner.ts';
 import { engine } from '../support/engine.ts';
 
 test('discuss a block with another editor and follow a notification back to its thread', async ({
@@ -33,7 +33,10 @@ test('discuss a block with another editor and follow a notification back to its 
     await click('Create invite link');
     await editor.goto(await owner.getByLabel('Invitation link').inputValue());
     await editor.getByLabel('Your name').fill('Discussion Editor');
-    await teammate('Create passkey');
+    await editor.getByLabel('New password').fill(E2E_PASSWORD);
+    await editor.getByLabel('Confirm password').fill(E2E_PASSWORD);
+    await teammate('Create account');
+    await editor.getByRole('button', { name: /saved my key/i }).click();
     await editor.getByRole('button', { name: 'Media', exact: true }).waitFor();
     await owner.goto(pageURL);
     await click('Build');

@@ -7,7 +7,9 @@ Publishing a page copies its current draft (slug, title, tree, SEO) into a snaps
 
 In the editor, select **Publish**, review the checklist and confirm publication for the open page. Owners and editors can use it. Viewers see it disabled. The button waits until pending saves have finished, and it refuses to publish while the last save failed. A published page keeps **Publish changes** (publish the draft again) and **Unpublish**.
 
-The static site is a folder, not the editor process:
+Publishing a page (and due scheduled publishes) also rebuilds the managed public directory (`{data_dir}/public`, or `--public-dir`). Gesso serves that folder at `/` while `/editor/` and `/api/` stay available. Until `index.html` exists, `/` redirects to `/editor/`. Owners and editors can download the same files as **Download static site (.zip)** under **Site settings**.
+
+You can still write a separate folder:
 
 ```sh
 gesso publish --out dist
@@ -17,7 +19,7 @@ gesso publish --out dist
 
 The folder contains one `index.html` per published page, inline CSS, `sitemap.xml`, `robots.txt`, `404.html`, used media, and `_redirects` when old slugs are set. Collection lists expand to published items. Appearance (theme, nav, header/footer, bundled plugins) is applied at export. The HTML has no editor scripts. Do not reverse-proxy the editor port as the public site. Serve `dist/` from a file host or CDN.
 
-A scheduled or approved publish updates the snapshot inside Gesso. Static hosts still need a fresh `gesso publish` (and a deploy of that folder) after the snapshot changes. Hosted forms and opt-in analytics POST to the running process, not to this folder.
+A scheduled or approved publish updates the snapshot and rebuilds the managed public directory. Use **Site settings → Deploy now** or auto-deploy on publish to push that folder to Cloudflare Pages, Netlify, S3/R2, or a webhook. Hosted forms and opt-in analytics POST to the running process, not to the static files.
 
 ## Search and social previews
 

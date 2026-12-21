@@ -1,6 +1,6 @@
 +++
 title = "First site"
-description = "Run gesso, create the owner passkey, and open the editor."
+description = "Run gesso, create the owner account, and open the editor."
 +++
 
 ## Run it
@@ -12,19 +12,19 @@ From a clone of the repo:
 cargo run -p gesso-server
 ```
 
-Or the [Docker image](@/install.md#docker). Open `http://localhost:4848`. You should land on `/editor/`.
+Or the [Docker image](@/install.md#docker). Open `http://localhost:4848`. Until you publish a page, Gesso redirects `/` to `/editor/`.
 
 Use `localhost`, not `127.0.0.1`. The default passkey origin is `http://localhost:4848` and the relying party id is `localhost`. Browsers treat those as a different site from `127.0.0.1`, so a passkey created on one will not sign you in on the other.
 
 ## Create your owner account
 
 1. Open the editor before sharing the server with anyone. On a loopback bind with a localhost origin, the first person to finish setup becomes the owner. If the process listens on a non-loopback address (including the Docker image), uses a public `--origin` (for example behind a reverse proxy), or you set `GESSO_SETUP_TOKEN`, the setup form also asks for that token. The process prints a generated one-time token to stderr when `GESSO_SETUP_TOKEN` is unset and that gate applies.
-2. Enter your display name and choose **Create passkey**. Follow the browser prompt and remember where you save the passkey.
+2. Enter your display name, a password of at least 15 characters, and choose **Create account**. Store the recovery key. You can add a passkey later from **Account**.
 3. On the dashboard, enter your site name. Gesso uses it as your homepage heading.
 4. Choose **Landing page**, **Blog**, or **Blank page** and select **Create site**. Blog includes a Posts collection.
 5. Edit your draft and choose **Publish** when ready. Select the Gesso wordmark to return to the dashboard, search your pages, or create another page.
 
-Use **Menu → Sign out** in the top right to end your session. To return, choose **Sign in with passkey** and use the device or password manager that holds your passkey.
+Use **Menu → Sign out** in the top right to end your session. To return, sign in with your password, or with a passkey if you added one.
 
 ## Work with pages
 

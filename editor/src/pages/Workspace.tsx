@@ -118,8 +118,33 @@ async function loadPanel(tab: string, props: Props): Promise<ComponentType> {
   return () => <Account close={() => select('Pages')} />;
 }
 
+function ExportZip() {
+  return <>
+    <h2>Static site</h2>
+    <p>Download the HTML Gesso serves at the public origin after you publish.</p>
+    <a class="g-button" href="/api/editor/export.zip">Download static site (.zip)</a>
+  </>;
+}
+
+function SiteSettings(props: Props) {
+  const owner = globalThis.__gesso?.role === 'owner';
+  const [Deploy, setDeploy] = useState<typeof import('./Deploy').Deploy | null>(null);
+  useEffect(() => {
+    if (!owner) return;
+    const url = './deploy.js';
+    void (import.meta.env.DEV ? import('./Deploy') : import(/* @vite-ignore */ url))
+      .then(mod => setDeploy(() => mod.Deploy));
+  }, [owner]);
+  return <section class="site-settings">
+    {owner ? <NameForm {...props} /> : <p>{props.site.name} · Only owners can rename this site.</p>}
+    <dl><dt>Domain</dt><dd>{props.site.domain || 'No custom domain'}</dd><dt>Site ID</dt><dd>{props.site.id}</dd></dl>
+    {props.writer && <ExportZip />}
+    {owner && (Deploy ? <Deploy /> : <p role="status">Opening deploy settings…</p>)}
+  </section>;
+}
+
 export function Workspace(props: Props) {
-  const { tab, site, select } = props;
+  const { tab, select } = props;
   const [Panel, setPanel] = useState<ComponentType | null>(null);
   const [failed, fail] = useState(false);
   useEffect(() => {
@@ -127,9 +152,6 @@ export function Workspace(props: Props) {
     void loadPanel(tab, props).then(panel => setPanel(() => panel), () => fail(true));
   }, [tab, select]);
   if (tab === 'Marketplace') return <Marketplace {...props} />;
-  if (tab === 'Site settings') return <section class="site-settings">
-    {globalThis.__gesso?.role === 'owner' ? <NameForm {...props} /> : <p>{site.name} · Only owners can rename this site.</p>}
-    <dl><dt>Domain</dt><dd>{site.domain || 'No custom domain'}</dd><dt>Site ID</dt><dd>{site.id}</dd></dl>
-  </section>;
+  if (tab === 'Site settings') return <SiteSettings {...props} />;
   return Panel ? <Panel /> : <p>{failed ? 'Couldn’t load settings. Reload to try again.' : 'Loading…'}</p>;
 }

@@ -263,6 +263,37 @@ async fn setup_login_logout_and_protected_route() {
 }
 
 #[tokio::test]
+async fn password_setup_creates_owner_and_signs_in() {
+    let env = env().await;
+    let mut c = Client::new(&env);
+    let done = c
+        .post(
+            "/api/auth/setup/password",
+            json!({
+                "name": "Owner",
+                "password": "fifteen-chars!!"
+            }),
+        )
+        .await;
+    assert_eq!(done.status, StatusCode::OK, "{:?}", done.body);
+    assert_eq!(done.body["user"]["role"], "owner");
+    assert!(done.body["recoveryKey"].as_str().unwrap().len() > 8);
+    assert_eq!(c.get("/api/editor/ping").await.status, StatusCode::OK);
+    c.call(Method::POST, "/api/auth/logout", None).await;
+    let login = c
+        .post(
+            "/api/auth/password/login",
+            json!({
+                "name": "Owner",
+                "password": "fifteen-chars!!"
+            }),
+        )
+        .await;
+    assert_eq!(login.status, StatusCode::OK, "{:?}", login.body);
+    assert_eq!(c.get("/api/editor/ping").await.status, StatusCode::OK);
+}
+
+#[tokio::test]
 async fn setup_closes_after_first_owner() {
     let env = env().await;
     let mut c = Client::new(&env);

@@ -201,6 +201,7 @@ fn bench_config(data_dir: &std::path::Path, db_url: String) -> Config {
     Config {
         addr: "127.0.0.1:0".parse().unwrap(),
         data_dir: data_dir.to_path_buf(),
+        public_dir: None,
         log_level: "error".into(),
         database_url: Some(db_url),
         rate_limit_burst: 100_000,

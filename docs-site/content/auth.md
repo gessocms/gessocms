@@ -1,9 +1,9 @@
 +++
 title = "Auth & team"
-description = "Passkeys, optional passwords, recovery keys, sessions, RBAC, and invites."
+description = "Password accounts, optional passkeys, recovery keys, sessions, RBAC, and invites."
 +++
 
-Gesso is passkey-first. The first account to finish setup is the **owner**. Optional passwords, a single-use recovery key, and session management live under **Menu → Account**. Owners manage teammates from **Team** on the dashboard.
+Gesso is password-first. The first account to finish setup is the **owner**. Create it with a name and a password of at least 15 characters, then store the recovery key. Passkeys remain optional under **Menu → Account**. Owners manage teammates from **Team** on the dashboard.
 
 Use `http://localhost:4848` locally. A passkey registered for `localhost` will not work on `127.0.0.1`. In production set `--origin` and `--rp-id` before anyone registers; changing them later invalidates existing passkeys.
 
@@ -13,15 +13,13 @@ Registration and sign-in use WebAuthn discoverable credentials (`residentKey` re
 
 Add a backup under **Account → Passkeys → Add passkey** (up to ten). Removing a lost key requires a different registered passkey and signs out other sessions. There is no email reset.
 
-## Optional password login
+## Password login
 
-Every role may enable a password after signing in with a passkey.
+Setup and invites create a password account. Sign-in asks for the account name and password. Choose **Use a passkey** when you have enrolled one.
 
-1. Open **Account → Password and recovery**. Note the **account name** (the name chosen at registration; renaming the display name does not change it).
-2. Enter a unique password of at least 15 characters twice and confirm with a fresh passkey assertion.
+1. Open **Account → Password and recovery** to change or disable a password later. Note the **account name** (the name chosen at registration; renaming the display name does not change it).
+2. Changing or disabling a password requires a passkey if one is enrolled for that account.
 3. Save the recovery key Gesso shows once.
-
-On the sign-in screen, choose **Use a password** and enter the account name and password. Enabling, changing, or disabling a password always requires a passkey assertion bound to the current session. A session cookie alone cannot set a password.
 
 Passwords are stored as salted Argon2id hashes. The process runs at most four hash jobs at once.
 

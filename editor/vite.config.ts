@@ -41,6 +41,7 @@ const ENTRIES = {
   media: 'src/media/MediaPicker.tsx',
   password: 'src/auth/Password.tsx',
   pages: 'src/pages/entry.tsx',
+  deploy: 'src/pages/Deploy.tsx',
   signin: 'src/auth/AuthGate.tsx',
   versions: 'src/versions/VersionsDialog.tsx',
 } satisfies Record<string, string>;

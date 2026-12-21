@@ -92,13 +92,15 @@ Prefix: `/api/auth`. Unsafe methods need CSRF except as noted above. JSON bodies
 | Method | Path | Who | Body | Response |
 | --- | --- | --- | --- | --- |
 | `GET` | `/api/auth/status` | public | — | `{ "setupRequired", "user": { "id", "name", "role" } \| null }` |
-| `POST` | `/api/auth/setup/begin` | public, empty DB | `{ "name" }` | WebAuthn creation options |
+| `POST` | `/api/auth/setup/password` | public, empty DB | `{ "name", "password", "setupToken"? }` | `{ "user", "recoveryKey" }` + session cookie. Password ≥ 15 characters. |
+| `POST` | `/api/auth/setup/begin` | public, empty DB | `{ "name" }` | WebAuthn creation options (optional passkey) |
 | `POST` | `/api/auth/setup/finish` | public | `{ "id", "clientDataJSON", "attestationObject" }` | `{ "user" }` + session cookie |
 | `POST` | `/api/auth/login/begin` | public | empty JSON object not required | `{ "challenge", "rpId", "userVerification", "allowCredentials", "timeout" }` |
 | `POST` | `/api/auth/login/finish` | public | `{ "id", "clientDataJSON", "authenticatorData", "signature" }` | `{ "user" }` + cookie |
 | `POST` | `/api/auth/password/login` | public | `{ "name", "password" }` | `{ "ok": true }` + cookie. Password ≥ 15 characters. |
 | `POST` | `/api/auth/password/recover` | public | `{ "key", "password" }` | `{ "recoveryKey" }` |
-| `POST` | `/api/auth/invite/begin` | public | `{ "token", "name" }` | creation options |
+| `POST` | `/api/auth/invite/password` | public | `{ "token", "name", "password" }` | `{ "user", "recoveryKey" }` + cookie |
+| `POST` | `/api/auth/invite/begin` | public | `{ "token", "name" }` | creation options (optional passkey) |
 | `POST` | `/api/auth/invite/finish` | public | same as setup finish | `{ "user" }` + cookie |
 | `GET` | `/api/auth/me` | session | — | `{ "id", "name", "role" }` |
 | `POST` | `/api/auth/logout` | session | — | `{ "ok": true }`, cookie cleared |
@@ -167,8 +169,9 @@ Appearance `plugins` may contain `reading-time` and `home-link` only (max 2).
 | `POST` | `/pages` | `{ "title", "slug", "site_id"?, "starter"?, "layout"? }`. Empty slug = home. First page creates site `Site` / `localhost`. `starter` (`blank`\|`landing`\|`blog`) is only for a new site (no `site_id`, empty slug). `layout` (`blank`\|`article`\|`landing`) is for later pages. Do not send both. **201** editor page JSON. |
 | `GET` | `/pages/{id}` | `{ "id", "name", "siteId", "root", "publishedAt", "hasUnpublishedEdits" }` |
 | `GET` | `/sites/{site}/pages` | summaries `{ "pages", "next_after" }`, query `after`, `limit` |
-| `POST` | `/pages/{id}/publish` | `{ "id", "slug", "title", "publishedAt" }` |
-| `POST` | `/pages/{id}/unpublish` | `{ "id", "publishedAt": null }` |
+| `POST` | `/pages/{id}/publish` | `{ "id", "slug", "title", "publishedAt", "staticExport" }` (`ok` \| `no_site` \| `busy` \| `failed`) |
+| `POST` | `/pages/{id}/unpublish` | `{ "id", "publishedAt": null, "staticExport" }` |
+| `GET` | `/export.zip` | writers; `gesso-site.zip` of the managed public directory |
 | `GET`/`POST`/`DELETE` | `/pages/{id}/schedule` | GET: `{ "publish_at", "status" }` or `null`. POST `{ "revision", "publish_at" }` (`…Z` UTC). DELETE 204. Statuses: `pending`, `published`, `stale`, `failed`. |
 | `GET`/`POST` | `/pages/{id}/approval` | GET `{ "status", "revision", "note", "submitted_by", "reviewed_by", "can_submit", "can_approve", "can_request_changes", "can_withdraw" }`. POST `{ "action", "revision", "note" }` with `action` `submit` \| `approve` \| `request_changes` \| `withdraw`. Statuses: `unenrolled`, `draft`, `in_review`, `changes_requested`, `approved`. Cannot approve your own submission. Withdraw is owner-only. |
 | `GET`/`PUT` | `/pages/{id}/seo` | GET `{ "revision", "title", "url", "metadata" }`. PUT `{ "revision", "metadata" }`. Metadata: `title`, `description`, `canonical`, `noindex`, `social_title`, `social_description`, `social_image`, `redirects` (≤25 slugs). Stale revision → 409. |
@@ -238,6 +241,18 @@ Thread JSON uses camelCase: `id`, `pageId`, `nodeId`, `status` (`open`\|`resolve
 
 Keep or undo via the change-log routes above.
 
+### Deploy
+
+Owner-only. Secrets are encrypted like AI keys (`GESSO_SECRET`). Remote URLs are SSRF-checked (no private, loopback, or metadata addresses).
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `GET` | `/deploy` | `{ "targets", "kinds": ["cloudflare","netlify","s3","webhook"] }` |
+| `GET`/`PUT`/`DELETE` | `/deploy/{kind}` | PUT body: adapter fields plus optional `token` / `accessKey` / `secretKey`, `autoDeploy`. Never returns secrets. |
+| `POST` | `/deploy/{kind}/now` | **202**. Records `running`, then success/failed. |
+
+Cloudflare: `accountId`, `project` (or `script`). Netlify: `siteId`. S3/R2: `endpoint`, `bucket`, `region`, `prefix`. Webhook: `url`, optional bearer `token`.
+
 ### Import
 
 `POST /import` multipart: `file` (zip, PK header, ≤ 20 MiB), optional `site_id`. **200** report or **409** duplicate. One import at a time; otherwise 503 `busy`.
@@ -271,7 +286,7 @@ Keep or undo via the change-log routes above.
 | Method | Path | Notes |
 | --- | --- | --- |
 | `GET` | `/healthz` | `ok`. No auth, no rate limit, no cookies. |
-| `GET` | `/` | 307 to `/editor/` |
+| `GET` | `/` | Published `index.html` from `--public-dir` (default `{data_dir}/public`). 307 to `/editor/` until a site is published. |
 | `GET` | `/editor/` | Embedded UI. Sets `gesso_csrf` if missing. |
 
 Unknown paths return `{ "error": "not_found" }`.
