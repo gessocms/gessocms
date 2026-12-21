@@ -426,7 +426,10 @@ async fn export_managed_waiter_sees_leader_no_site() {
         .expect("waiter should finish after the leader")
         .unwrap();
     assert_eq!(leader, "no_site");
-    assert_eq!(waiter, "no_site", "waiter must not report ok for a failed rebuild");
+    assert_eq!(
+        waiter, "no_site",
+        "waiter must not report ok for a failed rebuild"
+    );
     assert!(!state.public_dir.join("index.html").is_file());
 }
 
