@@ -701,7 +701,7 @@ fn check_kind(kind: &str) -> Result<(), ChangeError> {
 
 /// Page-tree field keys. Collection items use [`crate::content::validate_field_key`].
 const PAGE_FIELDS: &[&str] = &[
-    "alt", "gap", "href", "label", "level", "padding", "rich", "src", "text",
+    "alt", "anchor", "gap", "href", "label", "level", "padding", "rich", "src", "text",
 ];
 
 fn check_field_key(kind: &str, prop: &str) -> Result<(), ChangeError> {
@@ -750,6 +750,14 @@ fn href_chars_ok(s: &str) -> bool {
         .any(|c| c.is_whitespace() || c.is_control() || matches!(c, '<' | '>' | '"' | '\'' | '\\'))
 }
 
+/// HTML fragment id: `[A-Za-z][A-Za-z0-9-]{0,63}`.
+pub fn looks_like_anchor(s: &str) -> bool {
+    let b = s.as_bytes();
+    (1..=64).contains(&b.len())
+        && b[0].is_ascii_alphabetic()
+        && b.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'-')
+}
+
 /// `http(s)`, `mailto`, `tel`, site-absolute `/…`, or in-page `#…`.
 pub fn looks_like_href(s: &str) -> bool {
     if !href_chars_ok(s) {
@@ -789,6 +797,10 @@ fn check_prop_value(prop: &str, value: &Value) -> Result<(), ChangeError> {
         },
         "rich" => match value {
             Value::Bool(_) => Ok(()),
+            _ => Err(ChangeError::InvalidProp),
+        },
+        "anchor" => match value.as_str() {
+            Some(s) if looks_like_anchor(s) => Ok(()),
             _ => Err(ChangeError::InvalidProp),
         },
         _ => Ok(()),
@@ -907,6 +919,10 @@ fn merge_extra_prop(key: &str, value: &Value) -> Option<Value> {
         "padding" => merge_len(value, 256.0),
         "gap" => merge_len(value, 128.0),
         "rich" if value.is_boolean() => Some(value.clone()),
+        "anchor" => value
+            .as_str()
+            .filter(|s| looks_like_anchor(s))
+            .map(|_| value.clone()),
         _ => None,
     }
 }
@@ -1073,7 +1089,7 @@ fn extra_props(node: &Node) -> Result<Map<String, Value>, ChangeError> {
     for (k, v) in &node.props {
         match k.as_str() {
             "text" | "label" => {}
-            "href" | "src" | "alt" | "level" | "gap" | "padding" | "rich" => {
+            "href" | "src" | "alt" | "level" | "gap" | "padding" | "rich" | "anchor" => {
                 check_prop_value(k, v)?;
                 props.insert(k.clone(), v.clone());
             }
@@ -1755,6 +1771,71 @@ mod tests {
         assert_eq!(keep["children"][0]["props"]["text"], json!("Hello"));
     }
 
+    #[test]
+    fn style_only_edit_keeps_an_existing_anchor() {
+        let tree = crate::content::Node {
+            id: "root".into(),
+            kind: "section".into(),
+            style: Default::default(),
+            text: None,
+            binding: None,
+            children: vec![crate::content::Node {
+                id: "pricing".into(),
+                kind: "container".into(),
+                style: Default::default(),
+                text: None,
+                binding: None,
+                children: vec![],
+            }],
+        };
+        let seo: Map<String, Value> = serde_json::from_value(json!({
+            "import": { "nodes": { "pricing": { "anchor": "pricing" } } }
+        }))
+        .unwrap();
+        let (after, next_seo, _) = apply_to_page(
+            &tree,
+            &seo,
+            &[Op::SetStyle {
+                id: "pricing".into(),
+                prop: "padding".into(),
+                value: json!("16px"),
+            }],
+        )
+        .unwrap();
+        assert_eq!(*extra(&next_seo, "pricing", "anchor"), json!("pricing"));
+        assert_eq!(
+            after.children[0]
+                .style
+                .get("padding")
+                .and_then(Value::as_str),
+            Some("16px")
+        );
+        let (set, set_seo, _) = apply_to_page(
+            &after,
+            &next_seo,
+            &[Op::Set {
+                id: "pricing".into(),
+                prop: "anchor".into(),
+                value: json!("faq"),
+            }],
+        )
+        .unwrap();
+        assert_eq!(*extra(&set_seo, "pricing", "anchor"), json!("faq"));
+        assert_eq!(
+            apply_to_page(
+                &set,
+                &set_seo,
+                &[Op::Set {
+                    id: "pricing".into(),
+                    prop: "anchor".into(),
+                    value: json!("1bad"),
+                }],
+            )
+            .unwrap_err(),
+            ChangeError::InvalidProp
+        );
+    }
+
     fn heading_tree() -> crate::content::Node {
         crate::content::Node {
             id: "root".into(),
@@ -1895,6 +1976,13 @@ mod tests {
     fn looks_like_href_rejects_backslash_quotes_and_whitespace() {
         assert!(looks_like_href("/contact/"));
         assert!(looks_like_href("https://example.com"));
+        assert!(looks_like_href("#pricing"));
+        assert!(looks_like_anchor("pricing"));
+        assert!(looks_like_anchor("faq"));
+        assert!(!looks_like_anchor(""));
+        assert!(!looks_like_anchor("1start"));
+        assert!(!looks_like_anchor("has space"));
+        assert!(!looks_like_anchor("bad_id"));
         assert!(!looks_like_href("/\\evil.example/"));
         assert!(!looks_like_href("/\\evil.example/x"));
         assert!(!looks_like_href("/a b"));
@@ -1917,8 +2005,8 @@ mod tests {
         let seo: Map<String, Value> = serde_json::from_value(json!({
             "import": { "nodes": {
                 "box": { "gap": {"a": 1}, "padding": "url(javascript:1)" },
-                "ok": { "gap": 8, "padding": 16 },
-                "lnk": { "href": "/\\evil.example/" }
+                "ok": { "gap": 8, "padding": 16, "anchor": "pricing" },
+                "lnk": { "href": "/\\evil.example/", "anchor": "1bad" }
             }}
         }))
         .unwrap();
@@ -1930,7 +2018,9 @@ mod tests {
         );
         assert_eq!(kids[1]["props"]["gap"], 8);
         assert_eq!(kids[1]["props"]["padding"], 16);
+        assert_eq!(kids[1]["props"]["anchor"], "pricing");
         assert!(kids[2].get("props").is_none() || kids[2]["props"].get("href").is_none());
+        assert!(kids[2].get("props").and_then(|p| p.get("anchor")).is_none());
     }
 
     #[test]

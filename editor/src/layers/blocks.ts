@@ -2,7 +2,7 @@ import type { Node, NodeId, Op } from '../state/types';
 
 const ALPHA = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
-export type BlockKind = 'heading' | 'text' | 'button' | 'link' | 'image' | 'section';
+export type BlockKind = 'heading' | 'text' | 'button' | 'link' | 'image' | 'embed' | 'section';
 
 export const BLOCK_KINDS: readonly { kind: BlockKind; label: string }[] = [
   { kind: 'heading', label: 'Heading' },
@@ -10,6 +10,7 @@ export const BLOCK_KINDS: readonly { kind: BlockKind; label: string }[] = [
   { kind: 'button', label: 'Button' },
   { kind: 'link', label: 'Link' },
   { kind: 'image', label: 'Image' },
+  { kind: 'embed', label: 'Embed' },
   { kind: 'section', label: 'Section' },
 ];
 
@@ -34,6 +35,8 @@ export function makeBlock(kind: BlockKind, id = newNodeId()): Node {
       return { id, kind: 'link', props: { text: 'Link', href: '/' }, children: [] };
     case 'image':
       return { id, kind: 'image', props: { alt: '' }, children: [] };
+    case 'embed':
+      return { id, kind: 'embed', props: { href: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' }, children: [] };
     case 'section':
       return { id, kind: 'section', props: {}, children: [] };
   }

@@ -21,7 +21,7 @@ Use `localhost`, not `127.0.0.1`. Email and password sign-in work on either, but
 1. Open the editor before sharing the server with anyone. On a loopback bind with a localhost origin, the first person to finish setup becomes the owner. If the process listens on a non-loopback address (including the Docker image), uses a public `--origin` (for example behind a reverse proxy), or you set `GESSO_SETUP_TOKEN`, the setup form also asks for that token. The process prints a generated one-time token to stderr when `GESSO_SETUP_TOKEN` is unset and that gate applies.
 2. Enter your display name, email, and a password of at least 15 characters. Choose **Create account**. Save the single-use recovery key Gesso shows once.
 3. On the dashboard, enter your site name. Gesso uses it as your homepage heading.
-4. Choose **Landing page**, **Blog**, or **Blank page** and select **Create site**. Blog includes a Posts collection.
+4. Choose a starter (**North Studio**, **Product Launch**, **Editorial Journal**, **Personal Portfolio**, **Changelog & Docs**, or **Blank**) and select **Create site**. Journal includes a Posts collection.
 5. Edit your draft and choose **Publish** when ready. Select the Gesso wordmark to return to the dashboard, search your pages, or create another page.
 
 Use **Menu → Sign out** in the top right to end your session. To return, sign in with your email and password. Add a passkey later under **Account → Security** if you want device sign-in.
@@ -110,7 +110,7 @@ Stop the process with Ctrl-C. Data stays in `./data` (`gesso.db`, `uploads/`, `m
 
 The editor shell: canvas, layers, and the Design / Content / AI tabs. Choose **Menu → [Media](@/editor.md#media)** to open your library. **Menu → New page** creates a page (on an empty database it also creates a default site, so you do not need an import to start). **Publish** opens a checklist. Confirm publication to update the live snapshot. **Menu → Versions** saves and restores a named snapshot.
 
-The binary also ships three small starter templates (`blank`, `landing`, `blog`) in gesso's page/node JSON. `GET /api/editor/templates` lists them once you are signed in. The dashboard offers these starters before the first site is created.
+The binary also ships editorial starter templates (`north-studio`, `product-launch`, `journal`, `portfolio`, `changelog`, plus `blank`) in gesso's page/node JSON. `GET /api/editor/templates` lists them once you are signed in. The dashboard offers these starters before the first site is created.
 
 ## Also in the binary
 

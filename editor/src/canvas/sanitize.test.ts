@@ -94,6 +94,7 @@ describe('NODE_KINDS', () => {
       'image',
       'button',
       'link',
+      'embed',
       'collection-list',
     ]);
   });

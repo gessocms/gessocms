@@ -1,0 +1,87 @@
+{
+  "id": "changelog",
+  "name": "Changelog & Docs",
+  "description": "Product updates on the home page and a clean documentation starter beside them.",
+  "pages": [
+    {
+      "slug": "",
+      "title": "Home",
+      "tree": {
+        "id": "root",
+        "kind": "section",
+        "style": {
+          "padding": "40px 8%",
+          "background-color": "#f7f7f5",
+          "color": "#161615",
+          "font-family": "ui-monospace, monospace",
+          "min-height": "100vh"
+        },
+        "children": [
+          {
+            "id": "nav",
+            "kind": "container",
+            "style": { "display": "flex", "justify-content": "space-between", "align-items": "center", "padding": "8px 0 40px" },
+            "children": [
+              { "id": "mark", "kind": "heading", "text": "lumen", "props": { "level": 2, "text": "lumen" }, "style": { "font-size": "1rem", "margin": "0", "font-weight": "600", "letter-spacing": "-0.04em" } },
+              { "id": "docs", "kind": "link", "text": "Docs", "props": { "href": "/docs", "text": "Docs" }, "style": { "color": "#161615" } }
+            ]
+          },
+          { "id": "h", "kind": "heading", "text": "Changelog", "props": { "level": 1, "text": "Changelog" }, "style": { "font-size": "2.25rem", "letter-spacing": "-0.05em", "margin": "0 0 8px", "font-weight": "600" } },
+          { "id": "lead", "kind": "text", "text": "What shipped. Newest first.", "style": { "color": "#5c5c56", "margin": "0 0 40px" } },
+          {
+            "id": "e1",
+            "kind": "container",
+            "style": { "padding": "24px 0", "border-top": "1px solid #161615" },
+            "children": [
+              { "id": "e1v", "kind": "heading", "text": "0.4.0 · 18 Dec 2026", "props": { "level": 2, "text": "0.4.0 · 18 Dec 2026" }, "style": { "font-size": "1rem", "margin": "0 0 10px", "font-weight": "600" } },
+              { "id": "e1p", "kind": "text", "text": "WebP variants on publish. Favicon, webfonts, and owner-only custom head HTML. Five editorial starters.", "style": { "margin": "0", "line-height": "1.55", "color": "#3a3a36" } }
+            ]
+          },
+          {
+            "id": "e2",
+            "kind": "container",
+            "style": { "padding": "24px 0", "border-top": "1px solid #d8d8d2" },
+            "children": [
+              { "id": "e2v", "kind": "heading", "text": "0.3.0 · 2 Dec 2026", "props": { "level": 2, "text": "0.3.0 · 2 Dec 2026" }, "style": { "font-size": "1rem", "margin": "0 0 10px", "font-weight": "600" } },
+              { "id": "e2p", "kind": "text", "text": "First-party extensions marketplace. Reading time, home link, RSS, and JSON-LD as installable add-ons.", "style": { "margin": "0", "line-height": "1.55", "color": "#3a3a36" } }
+            ]
+          },
+          {
+            "id": "e3",
+            "kind": "container",
+            "style": { "padding": "24px 0", "border-top": "1px solid #d8d8d2", "border-bottom": "1px solid #161615" },
+            "children": [
+              { "id": "e3v", "kind": "heading", "text": "0.2.0 · 14 Nov 2026", "props": { "level": 2, "text": "0.2.0 · 14 Nov 2026" }, "style": { "font-size": "1rem", "margin": "0 0 10px", "font-weight": "600" } },
+              { "id": "e3p", "kind": "text", "text": "Media library with EXIF stripping and resized JPEG/PNG variants.", "style": { "margin": "0", "line-height": "1.55", "color": "#3a3a36" } }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "docs",
+      "title": "Docs",
+      "tree": {
+        "id": "d-root",
+        "kind": "section",
+        "style": {
+          "padding": "40px 8%",
+          "background-color": "#f7f7f5",
+          "color": "#161615",
+          "font-family": "ui-monospace, monospace",
+          "min-height": "100vh",
+          "max-width": "44rem"
+        },
+        "children": [
+          { "id": "d-h", "kind": "heading", "text": "Documentation", "props": { "level": 1, "text": "Documentation" }, "style": { "font-size": "2rem", "letter-spacing": "-0.04em", "margin": "0 0 24px", "font-weight": "600" } },
+          { "id": "d-h2", "kind": "heading", "text": "Install", "props": { "level": 2, "text": "Install" }, "style": { "font-size": "1.15rem", "margin": "32px 0 8px", "font-weight": "600" } },
+          { "id": "d-p1", "kind": "text", "text": "Download the binary for your OS. Point it at a data directory. Open the editor at localhost:4848.", "style": { "margin": "0", "line-height": "1.6", "color": "#3a3a36" } },
+          { "id": "d-h3", "kind": "heading", "text": "Publish", "props": { "level": 2, "text": "Publish" }, "style": { "font-size": "1.15rem", "margin": "32px 0 8px", "font-weight": "600" } },
+          { "id": "d-p2", "kind": "text", "text": "Publish writes a folder of HTML, CSS, and media. Copy that folder to any static host. Redirects and a sitemap are included.", "style": { "margin": "0", "line-height": "1.6", "color": "#3a3a36" } },
+          { "id": "d-h4", "kind": "heading", "text": "Collections", "props": { "level": 2, "text": "Collections" }, "style": { "font-size": "1.15rem", "margin": "32px 0 8px", "font-weight": "600" } },
+          { "id": "d-p3", "kind": "text", "text": "Define fields, then bind a collection-list block on a page. Only published items appear in the export.", "style": { "margin": "0", "line-height": "1.6", "color": "#3a3a36" } }
+        ]
+      }
+    }
+  ]
+}

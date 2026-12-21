@@ -66,6 +66,16 @@
 .appearance .nested { margin-left:24px; border-left:2px solid var(--line); padding-left:10px }
 .dashboard main .ap-sample p { color:inherit }
 .appearance label { flex-wrap:wrap }
+.appearance textarea {
+  width: 100%;
+  min-height: 8em;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  resize: vertical;
+  font: inherit;
+}
 
 .extension-view { max-width: 900px; }
 .extension-view article, .report-stats > div {

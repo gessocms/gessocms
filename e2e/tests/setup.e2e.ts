@@ -10,11 +10,11 @@ test('create the owner, a starter site, and search the dashboard', async ({ app,
   const firstSite = ui.getByRole('heading', { name: 'Create your first site' });
   if (await firstSite.isVisible().catch(() => false)) {
     await screen.getByLabel('Site name').fill('North Studio');
-    await expect(browser.locator('label.starter.landing input')).toBeChecked();
-    await browser.locator('label.starter.blog').click();
-    await expect(browser.locator('label.starter.blog input')).toBeChecked();
+    await expect(browser.locator('label.starter.north-studio input')).toBeChecked();
+    await browser.locator('label.starter.journal').click();
+    await expect(browser.locator('label.starter.journal input')).toBeChecked();
     await screen.getByRole('button', 'Create site').tap();
-    await expect(browser.frameLocator('iframe[title="Page canvas"]').getByRole('heading', { name: 'North Studio' })).toBeVisible();
+    await expect(browser.frameLocator('iframe[title="Page canvas"]').getByRole('heading', { name: 'The Ledger' })).toBeVisible();
     await screen.getByRole('button', 'Dashboard').tap();
   } else if (await ui.locator('.shell').isVisible().catch(() => false)) {
     await screen.getByRole('button', 'Dashboard').tap();

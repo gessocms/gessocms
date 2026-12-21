@@ -53,6 +53,7 @@ impl MediaSource for NoMedia {
 /// Keys read as node content or attributes, never as CSS.
 const ATTR_KEYS: &[&str] = &[
     "alt",
+    "anchor",
     "collection",
     "href",
     "label",
@@ -193,6 +194,7 @@ fn kind_of(n: &Value) -> RenderNodeKind {
         "button" => RenderNodeKind::Button,
         "link" => RenderNodeKind::Link,
         "collection-list" => RenderNodeKind::CollectionList,
+        "embed" => RenderNodeKind::Embed,
         // `page` (editor) and `root` (core) render as a div, like the canvas.
         _ => RenderNodeKind::Unknown,
     }
@@ -287,6 +289,9 @@ pub(crate) fn node(
         .or_else(|| n.get("content").and_then(Value::as_str))
         .filter(|s| !s.is_empty());
     let href = attr_str(n, "href");
+    out.anchor = attr_str(n, "anchor")
+        .filter(|s| gesso_core::changes::looks_like_anchor(s))
+        .map(str::to_owned);
     match kind {
         RenderNodeKind::Heading => {
             out.level = Some(
@@ -319,6 +324,10 @@ pub(crate) fn node(
             }
         }
         RenderNodeKind::CollectionList => out.collection = list_collection(n),
+        RenderNodeKind::Embed => {
+            out.href = href.map(str::to_owned);
+            out.text = text.map(str::to_owned);
+        }
         _ => out.text = text.map(str::to_owned),
     }
     if kind != RenderNodeKind::CollectionList {

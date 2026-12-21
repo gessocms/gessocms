@@ -1,0 +1,264 @@
+{
+  "id": "north-studio",
+  "name": "North Studio",
+  "description": "An editorial studio landing page: quiet materials, clear type, and a small journal of work.",
+  "pages": [
+    {
+      "slug": "",
+      "title": "Home",
+      "tree": {
+        "id": "root",
+        "kind": "section",
+        "style": {
+          "padding": "40px 8%",
+          "background-color": "#f6f3ee",
+          "color": "#1a1916",
+          "font-family": "Georgia, serif",
+          "min-height": "100vh"
+        },
+        "children": [
+          {
+            "id": "nav",
+            "kind": "container",
+            "style": {
+              "display": "flex",
+              "justify-content": "space-between",
+              "align-items": "center",
+              "padding": "8px 0 48px",
+              "border-bottom": "1px solid #ddd4c8"
+            },
+            "children": [
+              {
+                "id": "mark",
+                "kind": "heading",
+                "text": "North Studio",
+                "props": { "level": 2, "text": "North Studio" },
+                "style": { "font-size": "1rem", "letter-spacing": "0.04em", "margin": "0", "font-weight": "600" }
+              },
+              {
+                "id": "nav-links",
+                "kind": "container",
+                "style": { "display": "flex", "gap": "28px" },
+                "children": [
+                  { "id": "n-work", "kind": "link", "text": "Work", "props": { "href": "/work", "text": "Work" }, "style": { "color": "#1a1916" } },
+                  { "id": "n-journal", "kind": "link", "text": "Journal", "props": { "href": "/journal", "text": "Journal" }, "style": { "color": "#1a1916" } },
+                  { "id": "n-studio", "kind": "link", "text": "Studio", "props": { "href": "/studio", "text": "Studio" }, "style": { "color": "#1a1916" } }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "hero",
+            "kind": "container",
+            "style": { "display": "flex", "gap": "48px", "align-items": "flex-end", "padding": "72px 0 56px" },
+            "children": [
+              {
+                "id": "hero-copy",
+                "kind": "container",
+                "style": { "flex": "1 1 0" },
+                "children": [
+                  {
+                    "id": "kicker",
+                    "kind": "text",
+                    "text": "Journal · No. 04 · Winter 2026",
+                    "style": { "font-size": "0.8125rem", "letter-spacing": "0.12em", "color": "#6b645a", "margin": "0 0 20px" }
+                  },
+                  {
+                    "id": "hero-h",
+                    "kind": "heading",
+                    "text": "Quiet materials. Clear type.",
+                    "props": { "level": 1, "text": "Quiet materials. Clear type." },
+                    "style": { "font-size": "3.25rem", "letter-spacing": "-0.055em", "line-height": "1.05", "margin": "0 0 24px", "font-weight": "400" }
+                  },
+                  {
+                    "id": "hero-p",
+                    "kind": "text",
+                    "text": "A studio writing about paper, type, and sites that stay small enough to host as files.",
+                    "style": { "font-size": "1.2rem", "line-height": "1.55", "color": "#4a453e", "max-width": "36rem", "margin": "0 0 32px" }
+                  },
+                  {
+                    "id": "hero-cta",
+                    "kind": "button",
+                    "text": "Read the journal",
+                    "props": { "label": "Read the journal", "href": "/journal" },
+                    "style": {
+                      "background-color": "#1a1916",
+                      "color": "#f6f3ee",
+                      "padding": "14px 22px",
+                      "border-radius": "2px",
+                      "font-weight": "600",
+                      "letter-spacing": "0.02em"
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "hero-mark",
+                "kind": "heading",
+                "text": "N",
+                "props": { "level": 2, "text": "N" },
+                "style": {
+                  "font-size": "11rem",
+                  "line-height": "0.8",
+                  "margin": "0",
+                  "color": "#ddd4c8",
+                  "font-weight": "400",
+                  "letter-spacing": "-0.08em"
+                }
+              }
+            ]
+          },
+          {
+            "id": "cards",
+            "kind": "container",
+            "style": { "display": "flex", "gap": "24px", "padding": "8px 0 72px" },
+            "children": [
+              {
+                "id": "c1",
+                "kind": "container",
+                "style": { "flex": "1 1 0", "padding": "24px 0 0", "border-top": "1px solid #1a1916" },
+                "children": [
+                  { "id": "c1-d", "kind": "text", "text": "12 Dec", "style": { "font-size": "0.75rem", "letter-spacing": "0.08em", "color": "#6b645a", "margin": "0 0 10px" } },
+                  { "id": "c1-h", "kind": "heading", "text": "Field notes", "props": { "level": 3, "text": "Field notes" }, "style": { "font-size": "1.35rem", "margin": "0 0 8px", "font-weight": "400" } },
+                  { "id": "c1-p", "kind": "text", "text": "On choosing a typeface that can sit still.", "style": { "margin": "0", "color": "#4a453e", "line-height": "1.5" } }
+                ]
+              },
+              {
+                "id": "c2",
+                "kind": "container",
+                "style": { "flex": "1 1 0", "padding": "24px 0 0", "border-top": "1px solid #1a1916" },
+                "children": [
+                  { "id": "c2-d", "kind": "text", "text": "Studio", "style": { "font-size": "0.75rem", "letter-spacing": "0.08em", "color": "#6b645a", "margin": "0 0 10px" } },
+                  { "id": "c2-h", "kind": "heading", "text": "Oak workshop", "props": { "level": 3, "text": "Oak workshop" }, "style": { "font-size": "1.35rem", "margin": "0 0 8px", "font-weight": "400" } },
+                  { "id": "c2-p", "kind": "text", "text": "The new room on the ground floor.", "style": { "margin": "0", "color": "#4a453e", "line-height": "1.5" } }
+                ]
+              },
+              {
+                "id": "c3",
+                "kind": "container",
+                "style": { "flex": "1 1 0", "padding": "24px 0 0", "border-top": "1px solid #1a1916" },
+                "children": [
+                  { "id": "c3-d", "kind": "text", "text": "Archive", "style": { "font-size": "0.75rem", "letter-spacing": "0.08em", "color": "#6b645a", "margin": "0 0 10px" } },
+                  { "id": "c3-h", "kind": "heading", "text": "Twelve sites", "props": { "level": 3, "text": "Twelve sites" }, "style": { "font-size": "1.35rem", "margin": "0 0 8px", "font-weight": "400" } },
+                  { "id": "c3-p", "kind": "text", "text": "One file each. Nothing extra to run.", "style": { "margin": "0", "color": "#4a453e", "line-height": "1.5" } }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "journal",
+      "title": "Journal",
+      "tree": {
+        "id": "j-root",
+        "kind": "section",
+        "style": {
+          "padding": "48px 8%",
+          "background-color": "#f6f3ee",
+          "color": "#1a1916",
+          "font-family": "Georgia, serif",
+          "min-height": "100vh"
+        },
+        "children": [
+          {
+            "id": "j-h",
+            "kind": "heading",
+            "text": "The journal",
+            "props": { "level": 1, "text": "The journal" },
+            "style": { "font-size": "2.75rem", "letter-spacing": "-0.04em", "margin": "0 0 16px", "font-weight": "400" }
+          },
+          {
+            "id": "j-p",
+            "kind": "text",
+            "text": "Notes on type, paper, and publishing files. New issues when there is something worth setting.",
+            "style": { "font-size": "1.125rem", "color": "#4a453e", "max-width": "36rem", "line-height": "1.6", "margin": "0 0 48px" }
+          },
+          {
+            "id": "j-issue",
+            "kind": "container",
+            "style": { "padding": "32px 0", "border-top": "1px solid #ddd4c8" },
+            "children": [
+              { "id": "j-k", "kind": "text", "text": "No. 04 · Winter 2026", "style": { "font-size": "0.8125rem", "letter-spacing": "0.1em", "color": "#6b645a", "margin": "0 0 12px" } },
+              { "id": "j-ih", "kind": "heading", "text": "Quiet materials", "props": { "level": 2, "text": "Quiet materials" }, "style": { "font-size": "1.75rem", "margin": "0 0 12px", "font-weight": "400" } },
+              { "id": "j-ip", "kind": "text", "text": "How a site looks when it is only HTML, CSS, and images. No application to keep warm.", "style": { "margin": "0", "line-height": "1.6", "color": "#4a453e", "max-width": "38rem" } }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "work",
+      "title": "Work",
+      "tree": {
+        "id": "w-root",
+        "kind": "section",
+        "style": {
+          "padding": "48px 8%",
+          "background-color": "#f6f3ee",
+          "color": "#1a1916",
+          "font-family": "Georgia, serif",
+          "min-height": "100vh"
+        },
+        "children": [
+          { "id": "w-h", "kind": "heading", "text": "Selected work", "props": { "level": 1, "text": "Selected work" }, "style": { "font-size": "2.75rem", "letter-spacing": "-0.04em", "margin": "0 0 40px", "font-weight": "400" } },
+          {
+            "id": "w-list",
+            "kind": "container",
+            "style": { "display": "flex", "flex-direction": "column", "gap": "0" },
+            "children": [
+              {
+                "id": "w1",
+                "kind": "container",
+                "style": { "display": "flex", "justify-content": "space-between", "padding": "20px 0", "border-top": "1px solid #1a1916" },
+                "children": [
+                  { "id": "w1t", "kind": "heading", "text": "Atelier linen", "props": { "level": 2, "text": "Atelier linen" }, "style": { "font-size": "1.25rem", "margin": "0", "font-weight": "400" } },
+                  { "id": "w1y", "kind": "text", "text": "Identity · 2026", "style": { "margin": "0", "color": "#6b645a" } }
+                ]
+              },
+              {
+                "id": "w2",
+                "kind": "container",
+                "style": { "display": "flex", "justify-content": "space-between", "padding": "20px 0", "border-top": "1px solid #1a1916" },
+                "children": [
+                  { "id": "w2t", "kind": "heading", "text": "Harbour Press", "props": { "level": 2, "text": "Harbour Press" }, "style": { "font-size": "1.25rem", "margin": "0", "font-weight": "400" } },
+                  { "id": "w2y", "kind": "text", "text": "Site · 2025", "style": { "margin": "0", "color": "#6b645a" } }
+                ]
+              },
+              {
+                "id": "w3",
+                "kind": "container",
+                "style": { "display": "flex", "justify-content": "space-between", "padding": "20px 0", "border-top": "1px solid #1a1916", "border-bottom": "1px solid #1a1916" },
+                "children": [
+                  { "id": "w3t", "kind": "heading", "text": "Field notes archive", "props": { "level": 2, "text": "Field notes archive" }, "style": { "font-size": "1.25rem", "margin": "0", "font-weight": "400" } },
+                  { "id": "w3y", "kind": "text", "text": "Editorial · 2025", "style": { "margin": "0", "color": "#6b645a" } }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "studio",
+      "title": "Studio",
+      "tree": {
+        "id": "s-root",
+        "kind": "section",
+        "style": {
+          "padding": "48px 8%",
+          "background-color": "#f6f3ee",
+          "color": "#1a1916",
+          "font-family": "Georgia, serif",
+          "min-height": "100vh"
+        },
+        "children": [
+          { "id": "s-h", "kind": "heading", "text": "The studio", "props": { "level": 1, "text": "The studio" }, "style": { "font-size": "2.75rem", "letter-spacing": "-0.04em", "margin": "0 0 20px", "font-weight": "400" } },
+          { "id": "s-p", "kind": "text", "text": "North Studio is a small practice for publications and sites. We set type, choose paper, and publish HTML you can host anywhere.", "style": { "font-size": "1.2rem", "line-height": "1.6", "max-width": "38rem", "color": "#4a453e", "margin": "0 0 32px" } },
+          { "id": "s-cta", "kind": "link", "text": "Write to us", "props": { "href": "mailto:studio@north.example", "text": "Write to us" }, "style": { "color": "#1a1916", "font-weight": "600" } }
+        ]
+      }
+    }
+  ]
+}

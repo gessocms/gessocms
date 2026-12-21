@@ -10,13 +10,14 @@ export const MAX_STRING_LEN = 32 * 1024;
 
 const PROP_KEYS = {
   page: [],
-  section: ['padding'],
-  container: ['padding', 'gap'],
+  section: ['padding', 'anchor'],
+  container: ['padding', 'gap', 'anchor'],
   heading: ['text', 'level', 'rich'],
   text: ['text', 'rich'],
   image: ['src', 'alt'],
   button: ['label', 'href'],
   link: ['href', 'text'],
+  embed: ['href', 'text'],
   'collection-list': [],
 } satisfies Record<Node['kind'], readonly string[]>;
 
@@ -52,6 +53,15 @@ function isOptLen(v: unknown): boolean {
   return v === undefined || isLen(v);
 }
 
+/** Same HTML fragment id rule as `looks_like_anchor` in gesso-core. */
+function isAnchor(v: unknown): v is string {
+  return typeof v === 'string' && /^[A-Za-z][A-Za-z0-9-]{0,63}$/.test(v);
+}
+
+function isOptAnchor(v: unknown): boolean {
+  return v === undefined || isAnchor(v);
+}
+
 function extraOk(allowed: readonly string[], props: Record<string, unknown>): boolean {
   return Object.keys(props).every((k) => allowed.includes(k));
 }
@@ -72,6 +82,7 @@ function isNodeKind(k: string): k is Node['kind'] {
     case 'image':
     case 'button':
     case 'link':
+    case 'embed':
     case 'collection-list':
       return true;
     default:
@@ -89,9 +100,9 @@ export function hasValidProps(v: unknown): v is Node {
     case 'page':
       return true;
     case 'section':
-      return isOptLen(props.padding);
+      return isOptLen(props.padding) && isOptAnchor(props.anchor);
     case 'container':
-      return isOptLen(props.padding) && isOptLen(props.gap);
+      return isOptLen(props.padding) && isOptLen(props.gap) && isOptAnchor(props.anchor);
     case 'heading':
       return (
         typeof props.text === 'string' &&
@@ -107,6 +118,8 @@ export function hasValidProps(v: unknown): v is Node {
     case 'button':
       return typeof props.label === 'string' && isHref(props.href);
     case 'link':
+      return (props.href === undefined || isHref(props.href)) && isOptStr(props.text);
+    case 'embed':
       return (props.href === undefined || isHref(props.href)) && isOptStr(props.text);
     case 'collection-list':
       return true;

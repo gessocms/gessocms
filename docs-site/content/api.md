@@ -156,19 +156,19 @@ Prefix: `/api/editor`. Session required. Writes need CSRF and an editor or owner
 | `GET` | `/sites/{site}/analytics` | `days` = 7 \| 30 \| 90 | `{ "rows": [[day, creates, keeps, publishes], …] }` |
 | `GET` | `/sites` | — | `{ "sites": [{ "id", "name", "domain", "created_at" }] }` |
 | `PATCH` | `/sites/{id}` | `{ "name" }` | site (owner only) |
-| `GET` | `/templates` | — | `{ "templates": [{ "id", "name", "description" }] }` (`blank`, `landing`, `blog`) |
+| `GET` | `/templates` | — | `{ "templates": [{ "id", "name", "description" }] }` (`blank`, `changelog`, `journal`, `north-studio`, `portfolio`, `product-launch`) |
 | `GET` | `/templates/{id}` | — | full template JSON |
 | `GET` | `/sites/{id}/appearance` | — | appearance document |
 | `PUT` | `/sites/{id}/appearance` | full document | saved document (`revision` must match or 409) |
 
-Appearance `plugins` is the legacy reading-time / home-link toggle on the appearance document. Prefer the [extensions](#extensions) catalog for all nine first-party exporters.
+Appearance may include `favicon` (`/media/<hash>.<ext>`), `webfont_url`, `webfont_family`, and owner-only `head_html` (sanitized meta/link/allowlisted analytics). Legacy `plugins` (`reading-time`, `home-link`) are accepted on write, migrated into the [extensions](#extensions) catalog once, and not stored. Prefer that catalog for all nine first-party exporters.
 
 ### Pages
 
 | Method | Path | Notes |
 | --- | --- | --- |
 | `GET` | `/pages` | `{ "pages": [{ "id", "name", "slug", "updatedAt" }], "next"? }`. Query `site_id`, `after`, `limit` (default/max 200). |
-| `POST` | `/pages` | `{ "title", "slug", "site_id"?, "starter"?, "layout"? }`. Empty slug = home. First page creates site `Site` / `localhost`. `starter` (`blank`\|`landing`\|`blog`) is only for a new site (no `site_id`, empty slug). `layout` (`blank`\|`article`\|`landing`) is for later pages. Do not send both. **201** editor page JSON. |
+| `POST` | `/pages` | `{ "title", "slug", "site_id"?, "starter"?, "layout"? }`. Empty slug = home. First page creates site `Site` / `localhost`. `starter` (`blank`\|`north-studio`\|`product-launch`\|`journal`\|`portfolio`\|`changelog`) is only for a new site (no `site_id`, empty slug). `layout` (`blank`\|`article`\|`landing`) is for later pages. Do not send both. **201** editor page JSON. |
 | `GET` | `/pages/{id}` | `{ "id", "name", "siteId", "root", "publishedAt", "hasUnpublishedEdits" }` |
 | `GET` | `/sites/{site}/pages` | summaries `{ "pages", "next_after" }`, query `after`, `limit` |
 | `POST` | `/pages/{id}/publish` | `{ "id", "slug", "title", "publishedAt", "staticExport" }` (`ok` \| `no_site` \| `busy` \| `failed`) |

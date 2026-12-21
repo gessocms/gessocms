@@ -5,18 +5,20 @@
 // it with the top-bar Publish button.
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { ensureOwner } from '../support/owner.ts';
+import { ensureWorkspace, uniqueSlug } from '../support/workspace.ts';
 
 test('create a new page and publish it from the top bar', async ({ app, screen, browser }) => {
-  await ensureOwner(app, screen, 'Page Tester');
+  await ensureWorkspace(app, screen, 'Page Tester');
+  const slug = uniqueSlug('about-layout-test');
+  const collectionName = uniqueSlug('Editorial archive');
 
   await browser.locator('button[aria-label="New page"]').click();
   const dialog = screen.getByRole('dialog', 'New page');
   await expect(dialog).toBeVisible();
-  await browser.locator('.layout-options .article').click();
+  await browser.locator('dialog[aria-label="New page"] .layout-options .article').click();
   await screen.getByLabel('Page title').fill('About');
-  await screen.getByLabel('Page slug').fill('about-layout-test');
-  await screen.getByRole('button', 'Create').tap();
+  await screen.getByLabel('Page slug').fill(slug);
+  await browser.locator('dialog[aria-label="New page"] button[type="submit"]').click();
   await expect(dialog).toBeHidden();
 
   await screen.getByRole('button', 'Build').tap();
@@ -77,7 +79,7 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await screen.getByRole('button', 'Drafts').tap();
   await screen.getByRole('button', 'Recent').tap();
   await screen.getByRole('button', 'Pages').tap();
-  await screen.getByLabel('Search pages').fill('about-layout-test');
+  await screen.getByLabel('Search pages').fill(slug);
   await browser.locator('.page-card:only-child').waitFor();
   await browser.locator('.page-card:has-text("About") .state.changed').waitFor();
   await screen.getByRole('button', 'Preview').tap();
@@ -89,14 +91,18 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
 
   await screen.getByRole('button', 'Marketplace').tap();
   await browser.locator('.catalog article:has-text("Article") button').click();
-  await browser.locator('.layout-options .article input:checked').waitFor({ state: 'attached' });
+  const layoutDialog = screen.getByRole('dialog', 'New page');
+  await expect(layoutDialog).toBeVisible();
+  await browser.locator('dialog[aria-label="New page"] .layout-options .article input:checked').waitFor({ state: 'attached' });
   await screen.getByRole('button', 'Close new page').tap();
+  await expect(layoutDialog).toBeHidden();
   await screen.getByRole('button', 'Collection kits').tap();
-  await browser.locator('.catalog article:has-text("Journal") button').click();
-  await screen.getByLabel('Collection name').fill('Editorial archive');
+  await browser.locator('.catalog article:has-text("Journal") button:text-is("Set up kit")').click();
+  await screen.getByLabel('Collection name').fill(collectionName);
   await screen.getByRole('button', 'Install kit').tap();
+  await browser.locator('.name-form [role=status]:has-text("installed")').waitFor();
   await browser.locator('.name-form [role=status] button').click();
-  await browser.locator('.content-panel:has-text("Editorial archive")').waitFor();
+  await browser.locator(`.content-panel:has-text("${collectionName}")`).waitFor();
   await screen.getByRole('button', 'New item').tap();
   await browser.locator('.content-panel[role=dialog] .field input').first().fill('Review notes');
   await screen.getByRole('button', 'Create').tap();
@@ -116,8 +122,8 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await browser.locator('main :text("Enquiry")').first().waitFor();
 
   await screen.getByRole('button', 'Plugins').tap();
-  await screen.getByRole('button', 'Enable Reading time').tap();
-  await expect(screen.getByRole('button', 'Disable Reading time')).toBeVisible();
+  await browser.locator('.ext-grid article:has-text("Reading time") button:text-is("Install")').click();
+  await browser.locator('.ext-grid article:has-text("Reading time") button:text-is("Configure")').waitFor();
   await screen.getByRole('button', 'Navigation').tap();
   await browser.locator('input[aria-label="Link label"]').waitFor();
 

@@ -18,6 +18,7 @@ const KINDS: &[&str] = &[
     "image",
     "button",
     "link",
+    "embed",
     "collection-list",
 ];
 
@@ -316,6 +317,7 @@ fn prop_names(kind: &str) -> Option<&'static [&'static str]> {
     const BUTTON: &[&str] = &["label", "href"];
     const LINK: &[&str] = &["href", "text"];
     const LIST: &[&str] = &[];
+    const EMBED: &[&str] = &["href", "text"];
     Some(match kind {
         "section" => SECTION,
         "container" => CONTAINER,
@@ -324,6 +326,7 @@ fn prop_names(kind: &str) -> Option<&'static [&'static str]> {
         "image" => IMAGE,
         "button" => BUTTON,
         "link" => LINK,
+        "embed" => EMBED,
         "collection-list" => LIST,
         _ => return None,
     })

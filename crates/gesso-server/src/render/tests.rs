@@ -146,14 +146,8 @@ impl MediaSource for FakeMedia {
             width: Some(1600),
             height: Some(800),
             variants: vec![
-                ImageVariant {
-                    src: "/media/a-480.jpg".into(),
-                    width: 480,
-                },
-                ImageVariant {
-                    src: "/media/a\"-960.jpg".into(),
-                    width: 960,
-                },
+                ImageVariant::raster("/media/a-480.jpg", 480),
+                ImageVariant::raster("/media/a\"-960.jpg", 960),
             ],
         })
     }
@@ -211,7 +205,8 @@ fn seo_import_extras_keep_image_link_button_and_heading_level() {
             "pic": { "src": "/media/logo.png", "alt": "AI logo" },
             "lnk": { "href": "/about/" },
             "btn": { "href": "/about/" },
-            "h": { "level": 2 }
+            "h": { "level": 2 },
+            "root": { "anchor": "pricing" }
         }}
     }))
     .unwrap();
@@ -229,6 +224,7 @@ fn seo_import_extras_keep_image_link_button_and_heading_level() {
     assert!(out.contains("<a href=\"/about/\">Go</a>"), "{out}");
     assert!(out.contains("<h2>Deep</h2>"), "{out}");
     assert!(!out.contains("<h1>Deep</h1>"), "{out}");
+    assert!(out.contains("id=\"pricing\""), "{out}");
     let mut srcs = Vec::new();
     image_srcs(&tree_with_props(&pub_page), &mut srcs);
     assert_eq!(srcs, ["/media/logo.png"]);

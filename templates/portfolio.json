@@ -1,0 +1,90 @@
+{
+  "id": "portfolio",
+  "name": "Personal Portfolio",
+  "description": "A restrained designer or engineer portfolio: selected work, a short bio, and a booking embed.",
+  "pages": [
+    {
+      "slug": "",
+      "title": "Home",
+      "tree": {
+        "id": "root",
+        "kind": "section",
+        "style": {
+          "padding": "48px 8%",
+          "background-color": "#f4f4f2",
+          "color": "#1c1c1a",
+          "font-family": "system-ui",
+          "min-height": "100vh"
+        },
+        "children": [
+          {
+            "id": "intro",
+            "kind": "container",
+            "style": { "max-width": "36rem", "padding": "24px 0 56px" },
+            "children": [
+              { "id": "name", "kind": "heading", "text": "Maya Chen", "props": { "level": 1, "text": "Maya Chen" }, "style": { "font-size": "2.75rem", "letter-spacing": "-0.05em", "margin": "0 0 12px", "font-weight": "500" } },
+              { "id": "role", "kind": "text", "text": "Product designer. I make interfaces that stay out of the way.", "style": { "font-size": "1.2rem", "line-height": "1.5", "color": "#4a4a46", "margin": "0 0 24px" } },
+              { "id": "cta", "kind": "button", "text": "Book a call", "props": { "label": "Book a call", "href": "/contact" }, "style": { "background-color": "#1c1c1a", "color": "#f4f4f2", "padding": "12px 20px", "border-radius": "4px", "font-weight": "600" } }
+            ]
+          },
+          {
+            "id": "work",
+            "kind": "container",
+            "style": { "padding": "8px 0 48px" },
+            "children": [
+              { "id": "wh", "kind": "heading", "text": "Selected work", "props": { "level": 2, "text": "Selected work" }, "style": { "font-size": "0.8rem", "letter-spacing": "0.12em", "margin": "0 0 24px", "font-weight": "600", "color": "#6a6a64" } },
+              {
+                "id": "w1",
+                "kind": "container",
+                "style": { "display": "flex", "justify-content": "space-between", "align-items": "baseline", "padding": "20px 0", "border-top": "1px solid #1c1c1a" },
+                "children": [
+                  { "id": "w1t", "kind": "heading", "text": "North Studio site", "props": { "level": 3, "text": "North Studio site" }, "style": { "font-size": "1.35rem", "margin": "0", "font-weight": "500" } },
+                  { "id": "w1m", "kind": "text", "text": "Editorial · 2026", "style": { "margin": "0", "color": "#6a6a64" } }
+                ]
+              },
+              {
+                "id": "w2",
+                "kind": "container",
+                "style": { "display": "flex", "justify-content": "space-between", "align-items": "baseline", "padding": "20px 0", "border-top": "1px solid #d8d8d2" },
+                "children": [
+                  { "id": "w2t", "kind": "heading", "text": "Lumen launch", "props": { "level": 3, "text": "Lumen launch" }, "style": { "font-size": "1.35rem", "margin": "0", "font-weight": "500" } },
+                  { "id": "w2m", "kind": "text", "text": "Product · 2025", "style": { "margin": "0", "color": "#6a6a64" } }
+                ]
+              },
+              {
+                "id": "w3",
+                "kind": "container",
+                "style": { "display": "flex", "justify-content": "space-between", "align-items": "baseline", "padding": "20px 0", "border-top": "1px solid #d8d8d2", "border-bottom": "1px solid #1c1c1a" },
+                "children": [
+                  { "id": "w3t", "kind": "heading", "text": "Harbour Press", "props": { "level": 3, "text": "Harbour Press" }, "style": { "font-size": "1.35rem", "margin": "0", "font-weight": "500" } },
+                  { "id": "w3m", "kind": "text", "text": "Identity · 2025", "style": { "margin": "0", "color": "#6a6a64" } }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "contact",
+      "title": "Contact",
+      "tree": {
+        "id": "c-root",
+        "kind": "section",
+        "style": {
+          "padding": "48px 8%",
+          "background-color": "#f4f4f2",
+          "color": "#1c1c1a",
+          "font-family": "system-ui",
+          "min-height": "100vh"
+        },
+        "children": [
+          { "id": "c-h", "kind": "heading", "text": "A short call.", "props": { "level": 1, "text": "A short call." }, "style": { "font-size": "2.5rem", "letter-spacing": "-0.04em", "margin": "0 0 12px", "font-weight": "500" } },
+          { "id": "c-p", "kind": "text", "text": "Thirty minutes. New projects, not speculative decks. Use the scheduler or write directly.", "style": { "font-size": "1.1rem", "color": "#4a4a46", "max-width": "32rem", "margin": "0 0 32px", "line-height": "1.5" } },
+          { "id": "c-mail", "kind": "link", "text": "maya@studio.example", "props": { "href": "mailto:maya@studio.example", "text": "maya@studio.example" }, "style": { "color": "#1c1c1a", "font-weight": "600", "margin": "0 0 32px" } },
+          { "id": "c-embed", "kind": "embed", "props": { "href": "https://calendly.com/studio-maya/intro" }, "style": { "max-width": "40rem" } }
+        ]
+      }
+    }
+  ]
+}

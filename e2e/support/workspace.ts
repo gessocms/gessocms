@@ -37,7 +37,7 @@ export async function ensureWorkspace(
   const firstSite = ui.getByRole('heading', { name: 'Create your first site' });
   if (await visible(firstSite)) {
     await screen.getByLabel('Site name').fill('North Studio');
-    await ui.locator('label.starter.landing').click();
+    await ui.locator('label.starter.north-studio').click();
     await screen.getByRole('button', 'Create site').tap();
     if (await visible(firstSite, 2_000)) {
       await app.open('/editor/');
@@ -53,7 +53,7 @@ export async function ensureWorkspace(
     await ui.locator('button[aria-label="New page"]').click();
     await screen.getByLabel('Page title').fill('Workspace Home');
     await screen.getByLabel('Page slug').fill(uniqueSlug('workspace-home'));
-    await screen.getByRole('button', 'Create').tap();
+    await ui.locator('dialog[aria-label="New page"] button[type="submit"]').click();
     await ui.getByRole('button', { name: 'Dashboard', exact: true }).waitFor();
     await screen.getByRole('button', 'Dashboard').tap();
     await ui.locator('.site-nav').waitFor();
@@ -76,7 +76,7 @@ export async function createPage(
   await ui.getByRole('dialog', { name: 'New page' }).waitFor();
   await screen.getByLabel('Page title').fill(title);
   await screen.getByLabel('Page slug').fill(slug);
-  await screen.getByRole('button', 'Create').tap();
+  await ui.locator('dialog[aria-label="New page"] button[type="submit"]').click();
   await ui.locator('.shell').waitFor();
 }
 

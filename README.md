@@ -21,12 +21,12 @@ Visual site builders are great to design in, but you rent them. Self-hosted CMSs
 ## What it does
 
 - **Visual editor.** Click the canvas. **Edit** for writing; **Build** for layers, Design, Content, and AI. Named versions include a visual comparison of the saved snapshot against the draft.
-- **Dashboard.** Page library, activity, publishing calendar, starter templates (`blank`, `landing`, `blog`), collections, appearance, forms, analytics, team, and a unified inbox.
+- **Dashboard.** Page library, activity, publishing calendar, starter templates (`north-studio`, `product-launch`, `journal`, `portfolio`, `changelog`, `blank`), collections, appearance, forms, analytics, team, and a unified inbox.
 - **Email and password accounts.** Create an owner account with your email and a password. Optional WebAuthn passkeys live under **Account → Security**. Argon2id password hashes, a single-use recovery key, and multi-device session management. Owners invite teammates. First-run setup is open only on a loopback bind with a localhost origin; any other bind or origin (including `127.0.0.1` behind a reverse proxy), or `GESSO_SETUP_TOKEN`, requires a setup token.
 - **Nine first-party extensions.** RSS, llms.txt, JSON-LD Article, table of contents, reading time, home link, safer external links, a contact form hook, and publish stats. They ship in the binary. There is no store and no third-party plugin code.
 - **Publish static HTML.** Publish a snapshot in the editor (checklist, SEO, link check, optional review and schedule), then `gesso publish --out dist` writes the folder. Visitors hit files, not the app server.
 - **Headless too.** Published pages and collections on `GET /api/v1/…` and `GET`/`POST /graphql`. Drafts stay out.
-- **Media.** Searchable library, sniffed uploads, re-encoded rasters, sanitized SVGs, lossless PNG recompression, usage tracking, and replace-in-drafts.
+- **Media.** Searchable library, sniffed uploads, re-encoded rasters with WebP variants, sanitized SVGs, lossless PNG recompression, usage tracking, and replace-in-drafts.
 - **Forms and analytics.** Hosted forms on the running process. Opt-in page views and Core Web Vitals. Nothing is collected until an owner enables it.
 - **Bring your own AI key.** Prompts go to the provider you configure (OpenAI, Anthropic, Google, Mistral, Groq, xAI). Start the server with `--secret` (or `GESSO_SECRET`, at least 16 characters) and save the key in the AI tab.
 - **One binary.** Run `gesso`, open a browser. SQLite by default. Postgres comes later.
@@ -71,7 +71,7 @@ cargo run -p gesso-server
 # open http://localhost:4848
 ```
 
-Open [Gesso](http://localhost:4848), enter your name and email, choose a password, and create the owner account. Name your site on the dashboard, pick a starter (`blank`, `landing`, or `blog`), and choose **Create site**. Click text to edit your homepage, use **+ Add** for new content, or choose **Build** for layout and styling. Choose **Publish** when ready — Gesso rebuilds the static HTML it serves at `/`. Select the Gesso wordmark to browse pages, preview drafts, and review recent activity. Owners can invite teammates from **Team**, download a zip of the site, and configure deploys under **Site settings**. On later visits, sign in with email and password. Add a passkey later under **Account → Security**.
+Open [Gesso](http://localhost:4848), enter your name and email, choose a password, and create the owner account. Name your site on the dashboard, pick a starter (`north-studio`, `product-launch`, `journal`, `portfolio`, `changelog`, or `blank`), and choose **Create site**. Click text to edit your homepage, use **+ Add** for new content, or choose **Build** for layout and styling. Choose **Publish** when ready — Gesso rebuilds the static HTML it serves at `/`. Select the Gesso wordmark to browse pages, preview drafts, and review recent activity. Owners can invite teammates from **Team**, download a zip of the site, and configure deploys under **Site settings**. On later visits, sign in with email and password. Add a passkey later under **Account → Security**.
 
 Save the single-use recovery key somewhere safe when you set a password. See the [account recovery guide](docs-site/content/first-site.md#password-access-and-recovery).
 

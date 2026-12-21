@@ -55,7 +55,8 @@ test('open dashboard, editor, and every primary workspace tool', async ({ app, s
   await expect(screen.getByRole('button', 'Create & Download Backup')).toBeVisible();
 
   await screen.getByRole('button', 'Plugins').tap();
-  await expect(browser.locator('h2:text-is("Export plugins")')).toBeVisible();
+  await expect(browser.locator('h1:text-is("Extensions")')).toBeVisible();
+  await expect(browser.locator(':text("Reading time")').first()).toBeVisible();
 
   await createPage(screen, 'Review page', uniqueSlug('review-nav'));
   await screen.getByRole('button', 'Publish').tap();

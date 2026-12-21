@@ -153,19 +153,37 @@ async fn insert(
     }
     let article = matches!(layout, Some(Layout::Article));
     let template = starter.as_deref().unwrap_or(match layout {
-        Some(Layout::Landing) => "landing",
+        Some(Layout::Landing) => "product-launch",
         _ => "blank",
     });
     let mut instance = crate::templates::instantiate(template, &site_id)
         .map_err(|_| Fail::field("starter", "invalid template"))?;
-    if instance.pages.len() != 1 || !instance.pages[0].slug.is_empty() {
-        return Err(Fail::field("starter", "expected one home page"));
-    }
+    let home_i = instance
+        .pages
+        .iter()
+        .position(|p| p.slug.is_empty())
+        .ok_or_else(|| Fail::field("starter", "expected a home page"))?;
     if starter.is_some() {
         crate::templates::insert_collections(&mut tx, &instance).await?;
+        let mut home = None;
+        for (i, mut page) in instance.pages.into_iter().enumerate() {
+            if i == home_i {
+                page.title = title.clone();
+            }
+            let created = match gesso_db::pages::create_in(&mut tx, page).await {
+                Ok(page) => page,
+                Err(gesso_db::DbError::Conflict) => return Err(slug_taken()),
+                Err(err) => return Err(err.into()),
+            };
+            if i == home_i {
+                home = Some(created);
+            }
+        }
+        tx.commit().await.map_err(gesso_db::DbError::from)?;
+        return home.ok_or_else(|| Fail::field("starter", "expected a home page"));
     }
-    let mut tree = instance.pages.remove(0).tree;
-    if let Some(heading) = tree.children.iter_mut().find(|n| n.kind == "heading") {
+    let mut page = instance.pages.swap_remove(home_i);
+    if let Some(heading) = page.tree.children.iter_mut().find(|n| n.kind == "heading") {
         heading.text = Some(title.clone());
     }
     if article {
@@ -176,7 +194,7 @@ async fn insert(
             ("font-family", "Georgia"),
             ("min-height", "70vh"),
         ] {
-            tree.style.insert(key.into(), value.into());
+            page.tree.style.insert(key.into(), value.into());
         }
         let mut intro = gesso_core::content::Node {
             id: new_id(),
@@ -189,17 +207,13 @@ async fn insert(
         intro.style.insert("font-size".into(), "1.25rem".into());
         intro.style.insert("line-height".into(), "1.65".into());
         intro.style.insert("color".into(), "#724833".into());
-        tree.children.push(intro);
+        page.tree.children.push(intro);
     }
-    let page = Page {
-        id: new_id(),
-        site_id,
-        slug,
-        title,
-        tree,
-        seo: Map::new(),
-        updated_at: 0,
-    };
+    page.id = new_id();
+    page.site_id = site_id;
+    page.slug = slug;
+    page.title = title;
+    page.updated_at = 0;
     let page = match gesso_db::pages::create_in(&mut tx, page).await {
         Ok(page) => page,
         Err(gesso_db::DbError::Conflict) => return Err(slug_taken()),

@@ -180,6 +180,9 @@ fn write_document(
         words,
         &mut reading_time_done,
     )?;
+    if !reading_time_done {
+        ext::write_reading_time(out, ext, opts, words, &mut reading_time_done);
+    }
     ext::write_body_end(out, ext, opts);
     if opts.pretty {
         out.push('\n');
@@ -270,15 +273,48 @@ fn write_head(
             write_meta(out, indent, "name", "twitter:image", &image);
         }
     }
+    if let Some(href) = site.favicon.as_deref() {
+        out.push_str(indent);
+        out.push_str("<link rel=\"icon\" href=\"");
+        escape_attr_into(href, out);
+        out.push_str("\">");
+    }
+    if let Some(href) = site.webfont_href.as_deref() {
+        out.push_str(indent);
+        out.push_str("<link rel=\"stylesheet\" href=\"");
+        escape_attr_into(href, out);
+        out.push_str("\">");
+    }
     ext::write_head_extras(out, site, page, ext, opts);
     let ext_css = ext::stylesheet(ext);
-    if (!css.is_empty() && (opts.include_reset || !intern.is_empty())) || !ext_css.is_empty() {
+    let embed_css = if tree_has_embed(&page.tree) {
+        EMBED_CSS
+    } else {
+        ""
+    };
+    if (!css.is_empty() && (opts.include_reset || !intern.is_empty()))
+        || !ext_css.is_empty()
+        || !embed_css.is_empty()
+    {
         out.push_str(indent);
         out.push_str("<style>");
         out.push_str(css);
         out.push_str(&ext_css);
+        out.push_str(embed_css);
         out.push_str("</style>");
     }
+    if let Some(raw) = site.head_html.as_deref().filter(|s| !s.is_empty()) {
+        if let Some(extra) = crate::sanitize_head_html(raw).filter(|s| !s.is_empty()) {
+            out.push_str(indent);
+            out.push_str(&extra);
+        }
+    }
+}
+
+const EMBED_CSS: &str = ".gesso-embed{position:relative;width:100%;max-width:100%;aspect-ratio:16/9;overflow:hidden;background:#111}.gesso-embed iframe{position:absolute;inset:0;width:100%;height:100%;border:0}";
+
+fn tree_has_embed(node: &RenderNode) -> bool {
+    node.kind == RenderNodeKind::Embed || node.children.iter().any(tree_has_embed)
 }
 
 fn write_meta(out: &mut String, indent: &str, attribute: &str, key: &str, value: &str) {
@@ -310,6 +346,11 @@ fn write_node(
         RenderNodeKind::Image => {
             indent(out, opts, depth);
             write_image(out, site, node, intern, first_image, stack);
+            return Ok(());
+        }
+        RenderNodeKind::Embed => {
+            indent(out, opts, depth);
+            write_embed(out, intern, node);
             return Ok(());
         }
         RenderNodeKind::CollectionList => {
@@ -344,12 +385,10 @@ fn write_node(
     out.push('<');
     out.push_str(tag);
     write_class(out, intern, node);
-    if node.kind == RenderNodeKind::Heading {
-        if let Some(id) = ext::heading_id(headings, &node.id) {
-            out.push_str(" id=\"");
-            escape_attr_into(id, out);
-            out.push('"');
-        }
+    if let Some(id) = html_id(node, headings) {
+        out.push_str(" id=\"");
+        escape_attr_into(id, out);
+        out.push('"');
     }
     if let Some(href) = href.as_deref() {
         out.push_str(" href=\"");
@@ -481,17 +520,29 @@ fn write_image(
     let Some(src) = sanitize_url(&img.src, UrlKind::Resource) else {
         return;
     };
+    let webp = srcset_attr(img, true);
+    let raster = srcset_attr(img, false);
+    let sizes = sizes_attr(node, img);
+    if webp.is_some() {
+        out.push_str("<picture>");
+        if let Some(srcset) = webp.as_deref() {
+            out.push_str("<source type=\"image/webp\" srcset=\"");
+            escape_attr_into(srcset, out);
+            out.push_str("\" sizes=\"");
+            escape_attr_into(&sizes, out);
+            out.push_str("\">");
+        }
+    }
     out.push_str("<img");
     write_class(out, intern, node);
     out.push_str(" src=\"");
     escape_attr_into(&src, out);
     out.push('"');
-    if let Some(srcset) = srcset_attr(img) {
+    if let Some(srcset) = raster.as_deref() {
         out.push_str(" srcset=\"");
-        escape_attr_into(&srcset, out);
+        escape_attr_into(srcset, out);
         out.push('"');
         out.push_str(" sizes=\"");
-        let sizes = sizes_attr(node, img);
         escape_attr_into(&sizes, out);
         out.push('"');
     }
@@ -511,12 +562,42 @@ fn write_image(
         out.push_str(" loading=\"lazy\" decoding=\"async\"");
     }
     out.push('>');
+    if webp.is_some() {
+        out.push_str("</picture>");
+    }
 }
 
-fn srcset_attr(img: &ImageAsset) -> Option<String> {
+fn write_embed(out: &mut String, intern: &CssIntern, node: &RenderNode) {
+    let Some(raw) = node.href.as_deref() else {
+        return;
+    };
+    let Some(embed) = crate::parse_embed(raw) else {
+        return;
+    };
+    out.push_str("<div class=\"");
+    let interned = intern.class_attr(&node.style);
+    if !interned.is_empty() {
+        out.push_str(&interned);
+        out.push(' ');
+    }
+    out.push_str("gesso-embed\" data-provider=\"");
+    escape_attr_into(embed.provider.as_str(), out);
+    out.push_str("\"><iframe src=\"");
+    escape_attr_into(&embed.src, out);
+    out.push_str("\" title=\"");
+    let title = node
+        .text
+        .as_deref()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| crate::embed::default_title(embed.provider));
+    escape_attr_into(title, out);
+    out.push_str("\" loading=\"lazy\" referrerpolicy=\"no-referrer\" allow=\"fullscreen\" allowfullscreen></iframe></div>");
+}
+
+fn srcset_attr(img: &ImageAsset, webp: bool) -> Option<String> {
     let mut parts: Vec<(u32, String)> = Vec::new();
     for v in &img.variants {
-        if v.width == 0 {
+        if v.width == 0 || v.is_webp() != webp {
             continue;
         }
         let Some(src) = sanitize_url(&v.src, UrlKind::Resource) else {
@@ -527,10 +608,12 @@ fn srcset_attr(img: &ImageAsset) -> Option<String> {
     if parts.is_empty() {
         return None;
     }
-    if let Some(w) = img.width.filter(|w| *w > 0) {
-        if let Some(src) = sanitize_url(&img.src, UrlKind::Resource) {
-            if !parts.iter().any(|(pw, _)| *pw == w) {
-                parts.push((w, src));
+    if !webp {
+        if let Some(w) = img.width.filter(|w| *w > 0) {
+            if let Some(src) = sanitize_url(&img.src, UrlKind::Resource) {
+                if !parts.iter().any(|(pw, _)| *pw == w) {
+                    parts.push((w, src));
+                }
             }
         }
     }
@@ -558,6 +641,23 @@ fn sizes_attr(node: &RenderNode, img: &ImageAsset) -> String {
         return format!("(max-width:{w}px) 100vw,{w}px");
     }
     "100vw".into()
+}
+
+fn html_id<'a>(node: &'a RenderNode, headings: &'a [Heading]) -> Option<&'a str> {
+    if let Some(id) = node.anchor.as_deref().filter(|s| looks_like_html_id(s)) {
+        return Some(id);
+    }
+    if node.kind == RenderNodeKind::Heading {
+        return ext::heading_id(headings, &node.id);
+    }
+    None
+}
+
+fn looks_like_html_id(s: &str) -> bool {
+    let b = s.as_bytes();
+    (1..=64).contains(&b.len())
+        && b[0].is_ascii_alphabetic()
+        && b.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'-')
 }
 
 fn write_class(out: &mut String, intern: &CssIntern, node: &RenderNode) {
@@ -668,9 +768,10 @@ fn is_rich_text(site: &RenderSite, node: &RenderNode, stack: &[(usize, usize)]) 
 fn semantic_tag(node: &RenderNode, has_href: bool, rich: bool) -> &'static str {
     match node.kind {
         RenderNodeKind::Section => "section",
-        RenderNodeKind::Container | RenderNodeKind::Unknown | RenderNodeKind::CollectionList => {
-            "div"
-        }
+        RenderNodeKind::Container
+        | RenderNodeKind::Unknown
+        | RenderNodeKind::CollectionList
+        | RenderNodeKind::Embed => "div",
         RenderNodeKind::Heading => match node.level.unwrap_or(2).clamp(1, 6) {
             1 => "h1",
             2 => "h2",
@@ -715,7 +816,7 @@ fn indent(out: &mut String, opts: &RenderOptions, depth: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{ImageAsset, RenderNode, RenderNodeKind, RenderPage};
+    use crate::model::{ImageAsset, ImageVariant, RenderNode, RenderNodeKind, RenderPage};
 
     #[test]
     fn no_script_tags_even_with_payload() {
@@ -841,5 +942,129 @@ mod tests {
         site.base_url = "https://x.test\nDisallow: /".into();
         let err = render_page(&site, &site.pages[0], &RenderOptions::default()).unwrap_err();
         assert!(matches!(err, RenderError::InvalidBaseUrl(_)));
+    }
+
+    #[test]
+    fn explicit_anchor_survives_as_html_id() {
+        let page = RenderPage::new(
+            "p",
+            "",
+            "Home",
+            RenderNode::new("root", RenderNodeKind::Section)
+                .with_child(
+                    RenderNode::new("cta", RenderNodeKind::Button)
+                        .with_text("Get started")
+                        .with_href("#pricing"),
+                )
+                .with_child(
+                    RenderNode::new("pricing", RenderNodeKind::Container)
+                        .with_anchor("pricing")
+                        .with_child(
+                            RenderNode::new("ph", RenderNodeKind::Heading)
+                                .with_text("Simple pricing")
+                                .with_level(2),
+                        ),
+                )
+                .with_child(RenderNode::new("faq", RenderNodeKind::Container).with_anchor("faq")),
+        );
+        let site = RenderSite::single(page);
+        let html = render_page(&site, &site.pages[0], &RenderOptions::pretty())
+            .unwrap()
+            .html;
+        assert!(html.contains("href=\"#pricing\""), "{html}");
+        assert!(html.contains("id=\"pricing\""), "{html}");
+        assert!(html.contains("id=\"faq\""), "{html}");
+    }
+
+    #[test]
+    fn webp_variants_wrap_img_in_picture() {
+        let asset = ImageAsset::new("/media/hero.jpg", "Hero")
+            .with_size(1600, 900)
+            .with_variant("/media/hero-480.jpg", 480)
+            .with_variant("/media/hero-960.jpg", 960);
+        let mut asset = asset;
+        asset
+            .variants
+            .push(ImageVariant::webp("/media/hero-480.webp", 480));
+        asset
+            .variants
+            .push(ImageVariant::webp("/media/hero-960.webp", 960));
+        let page = RenderPage::new(
+            "p",
+            "",
+            "Home",
+            RenderNode::new("s", RenderNodeKind::Section)
+                .with_child(RenderNode::new("i", RenderNodeKind::Image).with_image(asset)),
+        );
+        let site = RenderSite::single(page);
+        let html = render_page(&site, &site.pages[0], &RenderOptions::pretty())
+            .unwrap()
+            .html;
+        assert!(html.contains("<picture>"));
+        assert!(html.contains("<source type=\"image/webp\" srcset=\""));
+        assert!(html.contains("/media/hero-480.webp 480w"));
+        assert!(html.contains("/media/hero-480.jpg 480w"));
+        assert!(html.contains("</picture>"));
+    }
+
+    #[test]
+    fn allowlisted_embed_is_a_privacy_iframe() {
+        let page = RenderPage::new(
+            "p",
+            "",
+            "Home",
+            RenderNode::new("e", RenderNodeKind::Embed)
+                .with_href("https://www.youtube.com/watch?v=dQw4w9WgXcQ"),
+        );
+        let site = RenderSite::single(page);
+        let html = render_page(&site, &site.pages[0], &RenderOptions::default())
+            .unwrap()
+            .html;
+        assert!(html.contains("youtube-nocookie.com/embed/dQw4w9WgXcQ"));
+        assert!(html.contains("class=\"gesso-embed\""));
+        assert!(!html.contains("watch?v="));
+    }
+
+    #[test]
+    fn unknown_embed_url_emits_nothing() {
+        let page = RenderPage::new(
+            "p",
+            "",
+            "Home",
+            RenderNode::new("e", RenderNodeKind::Embed).with_href("https://evil.test/player.js"),
+        );
+        let site = RenderSite::single(page);
+        let html = render_page(&site, &site.pages[0], &RenderOptions::default())
+            .unwrap()
+            .html;
+        assert!(!html.contains("<iframe"));
+        assert!(!html.contains("evil.test"));
+    }
+
+    #[test]
+    fn favicon_webfont_and_sanitized_head_html_are_emitted() {
+        let page = RenderPage::new(
+            "p",
+            "",
+            "Home",
+            RenderNode::new("h", RenderNodeKind::Heading).with_text("Hi"),
+        );
+        let mut site = RenderSite::single(page);
+        site.favicon = Some(
+            "/media/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png".into(),
+        );
+        site.webfont_href = Some("https://fonts.googleapis.com/css2?family=Newsreader".into());
+        site.head_html = Some(
+            r#"<meta name="google-site-verification" content="abc"><script src="https://evil.test/x.js"></script>"#
+                .into(),
+        );
+        let html = render_page(&site, &site.pages[0], &RenderOptions::default())
+            .unwrap()
+            .html;
+        assert!(html.contains("rel=\"icon\""));
+        assert!(html.contains("fonts.googleapis.com"));
+        assert!(html.contains("google-site-verification"));
+        assert!(!html.contains("evil.test"));
+        assert!(!html.contains("<script src=\"https://evil.test"));
     }
 }

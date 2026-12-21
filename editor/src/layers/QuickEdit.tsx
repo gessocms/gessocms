@@ -11,6 +11,7 @@ const choices = [
   ['button', 'Button', '▭', 'Add a call to action'],
   ['link', 'Link', '↗', 'Point to another page'],
   ['image', 'Image', '▧', 'Upload or choose a photo'],
+  ['embed', 'Embed', '▣', 'YouTube, Vimeo, Maps, or Calendly'],
 ] as const;
 
 function fields(node: Node): Node[] {

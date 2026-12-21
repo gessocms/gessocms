@@ -73,6 +73,10 @@ pub fn site_with(pages: Vec<RenderPage>) -> RenderSite {
         lang: "en".into(),
         pages,
         collections: vec![],
+        favicon: None,
+        webfont_href: None,
+        webfont_family: None,
+        head_html: None,
     }
 }
 

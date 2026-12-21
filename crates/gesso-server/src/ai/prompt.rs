@@ -20,9 +20,10 @@ Operations use an \"op\" field:
 - {\"op\":\"remove\",\"id\":\"...\"}
 - {\"op\":\"move\",\"id\":\"...\",\"parent\":\"...\",\"index\":0}
 
-Kinds: section, container, heading, text, image, button, link, collection-list.
+Kinds: section, container, heading, text, image, button, link, embed, collection-list.
 Props by kind: heading text and level (1 through 6); text text; image src and alt; \
-button label and href; link href and text; section padding; container padding and gap.
+button label and href; link href and text; embed href (YouTube, Vimeo, Maps, or Calendly) \
+and optional text; section padding; container padding and gap.
 Style props: align-items, background-color, border-color, border-radius, border-style, \
 border-width, box-shadow, color, column-gap, display, flex-direction, flex-wrap, \
 font-family, font-size, font-weight, gap, height, justify-content, letter-spacing, \

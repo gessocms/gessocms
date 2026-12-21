@@ -126,13 +126,14 @@ export function applyImage(id: NodeId, src: string, alt: string): void {
   applyContent(ops);
 }
 
-export function selectedKind(node: Node | undefined): 'image' | 'link' | 'button' | 'heading' | null {
+export function selectedKind(node: Node | undefined): 'image' | 'link' | 'button' | 'heading' | 'embed' | null {
   if (!node) return null;
   switch (node.kind) {
     case 'image':
     case 'link':
     case 'button':
     case 'heading':
+    case 'embed':
       return node.kind;
     default:
       return null;

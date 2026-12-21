@@ -31,7 +31,8 @@ function loadPicker(): Promise<{ MediaPicker: Picker }> {
 export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: boolean }) {
   const kind = selectedKind(node);
   const siteId = host().useDoc((s) => s.page?.siteId);
-  const storedHref = node.kind === 'button' || node.kind === 'link' ? (node.props.href ?? '') : '';
+  const storedHref =
+    node.kind === 'button' || node.kind === 'link' || node.kind === 'embed' ? (node.props.href ?? '') : '';
   const [href, setHref] = useState(storedHref);
   const [hint, setHint] = useState<string | null>(null);
   const [pages, setPages] = useState<PageChoice[]>([]);
@@ -138,13 +139,16 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
           </label>
         </>
       )}
-      {(node.kind === 'link' || node.kind === 'button') && (
+      {(node.kind === 'link' || node.kind === 'button' || node.kind === 'embed') && (
         <>
           <label class="d-row">
             <span>URL</span>
             <input
               data-doc-input
-              aria-label={node.kind === 'button' ? 'Button URL' : 'Link URL'}
+              aria-label={
+                node.kind === 'button' ? 'Button URL' : node.kind === 'embed' ? 'Embed URL' : 'Link URL'
+              }
+              placeholder={node.kind === 'embed' ? 'YouTube, Vimeo, Maps, or Calendly URL' : undefined}
               value={href}
               maxLength={2048}
               disabled={!canEdit}

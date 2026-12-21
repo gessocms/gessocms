@@ -107,7 +107,7 @@ export function bootCanvas(
   function applyContent(el: HTMLElement, node: CanvasNode): void {
     const props = node.props;
     el.setAttribute('data-node-id', node.id);
-    if (node.kind === 'button') el.setAttribute('data-kind', 'button');
+    if (node.kind === 'button' || node.kind === 'embed') el.setAttribute('data-kind', node.kind);
     applyStyle(el, node);
     if (editing && editing.id === node.id) return;
     switch (node.kind) {
@@ -148,6 +148,9 @@ export function bootCanvas(
         el.setAttribute('alt', str(props.alt));
         break;
       }
+      case 'embed':
+        el.textContent = 'Embed';
+        break;
     }
   }
 

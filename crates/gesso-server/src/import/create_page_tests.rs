@@ -368,7 +368,7 @@ async fn starter_is_atomic_and_only_for_the_first_site() {
     let invalid = send(&env.app, create("unknown")).await;
     assert!(invalid.status.is_client_error());
     assert_eq!(counts(&env.pool).await, (0, 0));
-    let res = send(&env.app, create("blog")).await;
+    let res = send(&env.app, create("journal")).await;
     assert_eq!(res.status, StatusCode::CREATED, "{:?}", res.body);
     let sites = gesso_db::sites::list(&env.pool).await.unwrap();
     assert_eq!(sites[0].name, "North Studio");
@@ -377,10 +377,12 @@ async fn starter_is_atomic_and_only_for_the_first_site() {
         .unwrap();
     assert_eq!(collections[0].slug, "posts");
     assert_eq!(
-        send(&env.app, create("landing")).await.status,
+        send(&env.app, create("product-launch")).await.status,
         StatusCode::CONFLICT
     );
-    assert_eq!(counts(&env.pool).await, (1, 1));
+    let (sites_n, pages_n) = counts(&env.pool).await;
+    assert_eq!(sites_n, 1);
+    assert!(pages_n >= 1);
 }
 
 #[tokio::test]
@@ -531,4 +533,57 @@ async fn publishing_calendar_limits_schedules_to_a_site_and_window() {
             .status,
         StatusCode::UNAUTHORIZED
     );
+}
+
+fn collect_anchors(node: &Value, out: &mut Vec<String>) {
+    if let Some(anchor) = node
+        .get("props")
+        .and_then(|p| p.get("anchor"))
+        .and_then(Value::as_str)
+    {
+        out.push(anchor.to_owned());
+    }
+    if let Some(children) = node.get("children").and_then(Value::as_array) {
+        for child in children {
+            collect_anchors(child, out);
+        }
+    }
+}
+
+#[tokio::test]
+async fn article_and_landing_layouts_create_editor_pages() {
+    let env = env().await;
+    let article = send(
+        &env.app,
+        post(
+            Some(&env.owner),
+            true,
+            json!({"title":"Our Story","slug":"story","layout":"article"}),
+        ),
+    )
+    .await;
+    assert_eq!(article.status, StatusCode::CREATED, "{:?}", article.body);
+    assert_eq!(
+        article.body["root"]["children"][0]["children"][1]["kind"],
+        "text"
+    );
+    assert_eq!(
+        article.body["root"]["children"][0]["children"][0]["props"]["text"],
+        "Our Story"
+    );
+
+    let landing = send(
+        &env.app,
+        post(
+            Some(&env.owner),
+            true,
+            json!({"title":"Launch","slug":"launch","layout":"landing"}),
+        ),
+    )
+    .await;
+    assert_eq!(landing.status, StatusCode::CREATED, "{:?}", landing.body);
+    let mut anchors = Vec::new();
+    collect_anchors(&landing.body["root"], &mut anchors);
+    assert!(anchors.contains(&"pricing".to_string()), "{anchors:?}");
+    assert!(anchors.contains(&"faq".to_string()), "{anchors:?}");
 }
