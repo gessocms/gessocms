@@ -1,7 +1,8 @@
 //! Prometheus text exposition at `GET /metrics`.
 //!
-//! Access: matching `GESSO_METRICS_TOKEN`, a loopback TCP peer, or an owner
-//! session. Operational counters are not public.
+//! Access: matching `GESSO_METRICS_TOKEN`, a loopback TCP peer with no
+//! forwarded-client headers, or an owner session. Operational counters are
+//! not public.
 
 use super::error::ApiError;
 use super::AppState;
@@ -48,7 +49,7 @@ async fn authorize(
         }
     }
     let peer_ip = peer.as_ref().map(|c| c.0.ip().to_canonical());
-    if peer_ip.is_some_and(|ip| ip.is_loopback()) {
+    if peer_ip.is_some_and(|ip| ip.is_loopback()) && !forwarded_client_ip(headers) {
         return Ok(());
     }
     match crate::auth::current_user(state, headers).await {
@@ -56,6 +57,15 @@ async fn authorize(
         Some(_) => Err(ApiError::forbidden("not allowed")),
         None => Err(ApiError::unauthorized()),
     }
+}
+
+/// Reverse proxies on the same host (see `deploy/Caddyfile` and
+/// `deploy/nginx.conf`) make every internet request look like loopback.
+/// Those proxies add at least one of these headers; a local scrape does not.
+fn forwarded_client_ip(headers: &HeaderMap) -> bool {
+    headers.contains_key("x-forwarded-for")
+        || headers.contains_key("forwarded")
+        || headers.contains_key("x-real-ip")
 }
 
 fn presented_token(headers: &HeaderMap) -> Option<&str> {
@@ -169,6 +179,76 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+
+    fn loopback(mut req: Request<Body>) -> Request<Body> {
+        req.extensions_mut()
+            .insert(ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 1))));
+        req
+    }
+
+    #[tokio::test]
+    async fn loopback_without_forwarded_headers_can_read_metrics() {
+        let app = crate::http::test_app().await;
+        let (status, _, body) = send(
+            app,
+            loopback(Request::get("/metrics").body(Body::empty()).unwrap()),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(body.contains("gesso_up 1"));
+    }
+
+    #[tokio::test]
+    async fn loopback_with_forwarded_for_is_rejected_without_a_token() {
+        let mut cfg = test_config();
+        cfg.metrics_token = Some(crate::config::Secret::new("metrics-token-16"));
+        let app = app(&cfg, test_pool().await);
+        let denied = send(
+            app.clone(),
+            loopback(
+                Request::get("/metrics")
+                    .header("x-forwarded-for", "203.0.113.9")
+                    .body(Body::empty())
+                    .unwrap(),
+            ),
+        )
+        .await;
+        assert_eq!(denied.0, StatusCode::UNAUTHORIZED);
+        let forwarded = send(
+            app.clone(),
+            loopback(
+                Request::get("/metrics")
+                    .header("forwarded", "for=203.0.113.9")
+                    .body(Body::empty())
+                    .unwrap(),
+            ),
+        )
+        .await;
+        assert_eq!(forwarded.0, StatusCode::UNAUTHORIZED);
+        let real_ip = send(
+            app.clone(),
+            loopback(
+                Request::get("/metrics")
+                    .header("x-real-ip", "203.0.113.9")
+                    .body(Body::empty())
+                    .unwrap(),
+            ),
+        )
+        .await;
+        assert_eq!(real_ip.0, StatusCode::UNAUTHORIZED);
+        let (status, _, body) = send(
+            app,
+            loopback(
+                Request::get("/metrics")
+                    .header("x-forwarded-for", "203.0.113.9")
+                    .header(header::AUTHORIZATION, "Bearer metrics-token-16")
+                    .body(Body::empty())
+                    .unwrap(),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
     }
 
     #[tokio::test]

@@ -143,7 +143,8 @@ pub async fn add(
         == 1)
 }
 
-/// First passkey on a password account: a live session is enough.
+/// First passkey on a password account. The HTTP layer must have already
+/// verified the current password or a fresh assertion.
 pub async fn add_first(
     pool: &SqlitePool,
     user: &str,

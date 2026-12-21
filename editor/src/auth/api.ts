@@ -134,8 +134,8 @@ export async function disablePassword() {
   await call('/password', { assertion: await assertion('/password/begin'), password: '', disable: true });
 }
 
-export async function enrollPasskey(name: string): Promise<void> {
-  await completeRegistration(await call('/keys/enroll', { name }), 'keys');
+export async function enrollPasskey(name: string, currentPassword: string): Promise<void> {
+  await completeRegistration(await call('/keys/enroll', { name, currentPassword }), 'keys');
 }
 
 export const removeLastPasskey = (id: string) => call('/keys/remove', { id });

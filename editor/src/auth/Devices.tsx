@@ -24,6 +24,7 @@ const date = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle:
 export function Devices({ view, user, refresh, back }: Props) {
   const [name, setName] = useState(view === 'profile' ? user.displayName : '');
   const [editing, setEditing] = useState<string | null>(null);
+  const [currentPassword, setCurrentPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -49,7 +50,7 @@ export function Devices({ view, user, refresh, back }: Props) {
 
   const changeKey = async (id: string) => {
     if (!id && user.keys.length === 0) {
-      await enrollPasskey(name.trim());
+      await enrollPasskey(name.trim(), currentPassword);
       return;
     }
     if (id && user.keys.length === 1 && user.passwordEnabled) {
@@ -105,10 +106,18 @@ export function Devices({ view, user, refresh, back }: Props) {
             <input required maxLength={64} value={name} disabled={busy} placeholder={profile ? '' : 'e.g. Travel key'}
               onInput={e => { setName(e.currentTarget.value); setNotice(''); }} />
           </label>
-          {editing === '' && <p>{user.keys.length === 0
-            ? 'Choose a name, then save a passkey on this device or in a password manager.'
-            : 'First verify with an existing passkey. Then choose where to save the new one.'}</p>}
-          <button disabled={busy || !name.trim()} type="submit">{busy ? 'Please wait…' : editing === '' ? (user.keys.length === 0 ? 'Add passkey' : 'Verify and add passkey') : 'Save changes'}</button>
+          {editing === '' && user.keys.length === 0 && (
+            <>
+              <p>Confirm your current password, then save a passkey on this device or in a password manager.</p>
+              <label>Current password
+                <input type="password" required autoComplete="current-password" value={currentPassword}
+                  disabled={busy} onInput={e => setCurrentPassword(e.currentTarget.value)} />
+              </label>
+            </>
+          )}
+          {editing === '' && user.keys.length > 0 && <p>First verify with an existing passkey. Then choose where to save the new one.</p>}
+          <button disabled={busy || !name.trim() || (editing === '' && user.keys.length === 0 && !currentPassword)}
+            type="submit">{busy ? 'Please wait…' : editing === '' ? (user.keys.length === 0 ? 'Add passkey' : 'Verify and add passkey') : 'Save changes'}</button>
         </form>
       )}
       {view === 'devices' && <>
@@ -133,7 +142,7 @@ export function Devices({ view, user, refresh, back }: Props) {
       {error && <p role="alert">{error}</p>}
       <button class="secondary" disabled={busy} onClick={() => {
         if (editing === null) back();
-        else { setEditing(null); setError(''); }
+        else { setEditing(null); setCurrentPassword(''); setError(''); }
       }}>{editing === null ? 'Back to account' : 'Cancel'}</button>
     </section>
   );

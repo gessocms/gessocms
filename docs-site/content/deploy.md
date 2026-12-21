@@ -126,7 +126,7 @@ Flags and env vars are equivalent unless noted. The Docker image sets the first 
 | `--rate-limit-burst` | `GESSO_RATE_LIMIT_BURST` | `120` | Editor/token-bucket burst per IP. Embedded assets use a separate bucket with the same numbers. |
 | `--rate-limit-refill` | `GESSO_RATE_LIMIT_REFILL` | `30` | Tokens added per IP per second. |
 | `--trusted-proxy` | `GESSO_TRUSTED_PROXY` | unset | Comma-separated IPs and CIDR ranges allowed to set `X-Forwarded-For`. |
-| `--metrics-token` | `GESSO_METRICS_TOKEN` | unset | Shared secret for `GET /metrics`. At least 16 characters when set. Never logged. Loopback scrapes and owner sessions also work. |
+| `--metrics-token` | `GESSO_METRICS_TOKEN` | unset | Shared secret for `GET /metrics`. At least 16 characters when set. Never logged. Direct loopback scrapes (no forwarded-client headers) and owner sessions also work. |
 | `--rp-id` | `GESSO_RP_ID` | `localhost` | WebAuthn relying-party ID. Never taken from request headers. |
 | `--origin` | `GESSO_ORIGIN` | `http://localhost:4848` | Exact browser origin. `https` except localhost. No path. |
 | `--media-max-bytes` | `GESSO_MEDIA_MAX_BYTES` | `10485760` | Upload cap in bytes, enforced while streaming. |

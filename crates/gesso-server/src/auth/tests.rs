@@ -270,6 +270,64 @@ async fn password_invite_does_not_need_a_passkey() {
 }
 
 #[tokio::test]
+async fn first_passkey_requires_current_password() {
+    let env = env().await;
+    let mut c = Client::new(&env);
+    assert_eq!(
+        c.password_setup("Owner", "owner@example.test", TEST_PASSWORD)
+            .await
+            .status,
+        StatusCode::OK
+    );
+    assert_eq!(
+        c.post("/api/auth/keys/enroll", json!({ "name": "Laptop" }))
+            .await
+            .status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        c.post(
+            "/api/auth/keys/enroll",
+            json!({ "name": "Laptop", "currentPassword": "wrong password!!" }),
+        )
+        .await
+        .status,
+        StatusCode::UNAUTHORIZED
+    );
+    let a = Authenticator::new(1);
+    let opts = c
+        .post(
+            "/api/auth/keys/enroll",
+            json!({ "name": "Laptop", "currentPassword": TEST_PASSWORD }),
+        )
+        .await;
+    assert_eq!(opts.status, StatusCode::OK, "{:?}", opts.body);
+    let (cd, att) = a.register(&Client::challenge(&opts));
+    let done = c
+        .post(
+            "/api/auth/keys/finish",
+            json!({
+                "id": a.credential_id_b64(),
+                "clientDataJSON": b64url(&cd),
+                "attestationObject": b64url(&att),
+            }),
+        )
+        .await;
+    assert_eq!(done.status, StatusCode::OK, "{:?}", done.body);
+    assert_eq!(
+        c.post(
+            "/api/auth/keys/enroll",
+            json!({ "name": "Phone", "currentPassword": TEST_PASSWORD }),
+        )
+        .await
+        .status,
+        StatusCode::CONFLICT
+    );
+    let mut other = Client::new(&env);
+    assert_eq!(other.login(&a, 1).await.status, StatusCode::OK);
+}
+
+#[tokio::test]
 async fn password_setup_respects_the_setup_token() {
     let mut cfg = test_config();
     cfg.setup_token = Some(crate::config::Secret::new("correct-setup-token"));

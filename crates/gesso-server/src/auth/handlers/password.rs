@@ -47,7 +47,7 @@ async fn derive(password: String, verify: Option<String>) -> Res<Option<String>>
 }
 
 /// Always verify against Argon2id so unknown usernames take the same work as known ones.
-async fn verify_secret(password: String, stored: Option<String>) -> Res<bool> {
+pub(super) async fn verify_secret(password: String, stored: Option<String>) -> Res<bool> {
     let present = stored.is_some();
     let secret = Zeroizing::new(password);
     let permit = SLOTS.try_acquire().map_err(|_| Reply::Locked(1000))?;

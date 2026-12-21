@@ -79,7 +79,8 @@ pub struct Config {
     pub trusted_proxy: Option<TrustedProxies>,
 
     /// Shared secret for `GET /metrics`. When set, a matching bearer token
-    /// grants access. Loopback scrapes and owner sessions also work. At least
+    /// grants access. Direct loopback scrapes (no `X-Forwarded-For`,
+    /// `Forwarded`, or `X-Real-IP`) and owner sessions also work. At least
     /// 16 characters when set. Never logged.
     #[arg(long, env = "GESSO_METRICS_TOKEN")]
     pub metrics_token: Option<Secret>,

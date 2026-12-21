@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { acceptInvite, createInvite, createOwner, fetchStatus, isStatus, passwordLogin, setPassword } from './api';
+import { acceptInvite, createInvite, createOwner, enrollPasskey, fetchStatus, isStatus, passwordLogin, setPassword } from './api';
 
 const user = { id: 'u1', name: 'Ann', role: 'editor' };
 
@@ -115,6 +115,43 @@ describe('password access', () => {
       .toEqual({ recoveryKey: 'rk', user: { id: '1', name: 'Ann', role: 'owner' } });
     expect(post).toHaveBeenCalledWith('/api/auth/setup', expect.objectContaining({
       body: JSON.stringify({ name: 'Ann', email: 'ann@example.test', password: 'fifteen chars!!' }),
+    }));
+  });
+
+  it('enrolls the first passkey with the current password', async () => {
+    class FakeCredential {}
+    class FakeAttestation {
+      clientDataJSON = new Uint8Array([1]).buffer;
+      attestationObject = new Uint8Array([1]).buffer;
+    }
+    vi.stubGlobal('document', { cookie: 'gesso_csrf=test' });
+    vi.stubGlobal('PublicKeyCredential', FakeCredential);
+    vi.stubGlobal('AuthenticatorAttestationResponse', FakeAttestation);
+    vi.stubGlobal('navigator', {
+      credentials: {
+        create: async () => {
+          const cred = { id: 'cred', response: new FakeAttestation() };
+          Object.setPrototypeOf(cred, FakeCredential.prototype);
+          return cred;
+        },
+      },
+    });
+    const post = vi.fn(async (url: string) => {
+      if (url === '/api/auth/keys/enroll') {
+        return Response.json({
+          challenge: 'AQID',
+          rp: { id: 'localhost', name: 'Gesso' },
+          user: { id: 'AQ', name: 'A', displayName: 'A' },
+          pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+          authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+        });
+      }
+      return Response.json({ ok: true });
+    });
+    vi.stubGlobal('fetch', post);
+    await enrollPasskey('Laptop', 'fifteen chars!!');
+    expect(post).toHaveBeenCalledWith('/api/auth/keys/enroll', expect.objectContaining({
+      body: JSON.stringify({ name: 'Laptop', currentPassword: 'fifteen chars!!' }),
     }));
   });
 

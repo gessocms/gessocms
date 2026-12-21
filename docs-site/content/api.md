@@ -293,7 +293,7 @@ Prefix: `/api/editor`. Session required. Mutations are **owner** only (editor/vi
 | Method | Path | Notes |
 | --- | --- | --- |
 | `GET` | `/healthz` | `ok`. No auth, no rate limit, no cookies. |
-| `GET` | `/metrics` | Prometheus text. Owner session, loopback TCP peer, or `GESSO_METRICS_TOKEN` (`Authorization: Bearer` or `X-Gesso-Metrics-Token`). Else 401/403. Distinct from `POST /metrics/{site}`. |
+| `GET` | `/metrics` | Prometheus text. Owner session, loopback TCP peer with no `X-Forwarded-For`/`Forwarded`/`X-Real-IP`, or `GESSO_METRICS_TOKEN` (`Authorization: Bearer` or `X-Gesso-Metrics-Token`). Else 401/403. Distinct from `POST /metrics/{site}`. |
 | `GET` | `/` | 307 to `/editor/` |
 | `GET` | `/editor/` | Embedded UI. Sets `gesso_csrf` if missing. |
 

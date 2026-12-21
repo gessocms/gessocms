@@ -16,6 +16,8 @@ cms.example.com {
 	}
 
 	# Optional: scrape Prometheus locally, or require GESSO_METRICS_TOKEN.
+	# Caddy sets X-Forwarded-For, so a proxied /metrics request is not treated
+	# as loopback. Scrape 127.0.0.1:4848 directly, or send the bearer token.
 	# handle /metrics {
 	# 	reverse_proxy 127.0.0.1:4848
 	# }

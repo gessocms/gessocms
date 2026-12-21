@@ -110,7 +110,7 @@ Users have a unique `name`, an optional unique `email` (password sign-in), and a
 | visitor | static files from `gesso publish` | no server logic |
 | visitor | `/api/v1/…`, `/graphql` | read-only published content |
 | visitor | `/forms/{id}`, `POST /metrics/{site}` | public, origin-checked |
-| operator | `GET /metrics` | owner, loopback, or `GESSO_METRICS_TOKEN` |
+| operator | `GET /metrics` | owner, loopback without forwarded-client headers, or `GESSO_METRICS_TOKEN` |
 | visitor | `/media/{name}` | cacheable files |
 | editor | `/editor` | embedded UI |
 | editor | `/api/editor/…`, `/api/auth/…` | session; writes CSRF-protected |

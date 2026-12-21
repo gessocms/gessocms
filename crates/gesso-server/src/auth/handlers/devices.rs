@@ -175,15 +175,26 @@ impl WireBody for Change {
 #[serde(deny_unknown_fields)]
 pub(super) struct Enroll {
     name: String,
+    #[serde(default)]
+    assertion: Option<LoginBody>,
+    #[serde(default, rename = "currentPassword")]
+    current_password: Option<String>,
 }
 impl WireBody for Enroll {
-    const MAX_BYTES: usize = 1024;
+    const MAX_BYTES: usize = BODY_LIMIT;
     fn validate(&self) -> Res<()> {
-        check_len(&self.name, NAME_FIELD_MAX)
+        check_len(&self.name, NAME_FIELD_MAX)?;
+        if let Some(assertion) = &self.assertion {
+            assertion.validate()?;
+        }
+        if let Some(current) = &self.current_password {
+            check_len(current, 512)?;
+        }
+        Ok(())
     }
 }
 
-/// First passkey on a password account: bound to the live session, no assertion.
+/// First passkey on a password account: current password or a fresh assertion.
 pub(super) async fn enroll(
     State(state): State<AppState>,
     Extension(AuthUser(user)): Extension<AuthUser>,
@@ -200,7 +211,27 @@ pub(super) async fn enroll(
     if !gesso_db::passwords::enabled(&state.pool, &user.user_id).await? {
         return Err(ApiError::unprocessable("password required to add a passkey").into());
     }
-    let payload = json!({"enroll":b64url(&current(&headers)?),"proof":"","label":label});
+    let reauth = if let Some(assertion) = body.assertion {
+        let verified = verify_login(&state, ip, assertion, scope(&headers, "")?).await?;
+        if verified.id != user.user_id {
+            return Err(ApiError::unauthorized().into());
+        }
+        "assertion"
+    } else if let Some(current) = body.current_password {
+        let stored = gesso_db::passwords::hash_for(&state.pool, &user.user_id).await?;
+        if !super::password::verify_secret(current, stored).await? {
+            return Err(ApiError::unauthorized().into());
+        }
+        "password"
+    } else {
+        return Err(ApiError::unauthorized().into());
+    };
+    let payload = json!({
+        "enroll": b64url(&current(&headers)?),
+        "proof": "",
+        "reauth": reauth,
+        "label": label,
+    });
     let challenge = issue_challenge(&state, ip, "login", &payload).await?;
     let mut opts = creation_options(&state, &challenge, &user.user_id, &user.name);
     opts["user"]["displayName"] = json!(db::display_name(&state.pool, &user.user_id).await?);
@@ -294,6 +325,10 @@ pub(super) async fn finish(
     };
     let proof = payload_str(&payload, "proof")?;
     let added = if proof.is_empty() {
+        let reauth = payload_str(&payload, "reauth")?;
+        if reauth != "password" && reauth != "assertion" {
+            return Err(ApiError::unauthorized().into());
+        }
         db::add_first(&state.pool, &user.user_id, &token, key).await?
     } else {
         db::add(&state.pool, &user.user_id, &token, proof, key).await?

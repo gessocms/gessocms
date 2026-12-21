@@ -143,7 +143,7 @@ Use this before anyone except you can reach the editor.
 10. Backup `gesso.db` (and WAL) plus `media/` together. Test a restore.
 11. Store the recovery key offline. Optionally register a passkey as a second factor. There is no email reset.
 12. Invite teammates only over the production HTTPS origin, never a localhost token.
-13. Keep `GET /metrics` off the public internet, or set `GESSO_METRICS_TOKEN` (16+ characters) and scrape with that bearer token. Loopback scrapes and owner sessions also work.
+13. Keep `GET /metrics` off the public internet, or set `GESSO_METRICS_TOKEN` (16+ characters) and scrape with that bearer token. Direct loopback scrapes (no `X-Forwarded-For`, `Forwarded`, or `X-Real-IP`) and owner sessions also work.
 
 Proxy examples: [Deploy](@/deploy.md). Operations: [Operations](@/operations.md).
 
