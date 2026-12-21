@@ -874,6 +874,9 @@ async fn create_item(
             site_id: None,
         },
     );
+    if item.status == ItemStatus::Published {
+        crate::publish::export_and_deploy(&state).await;
+    }
     Ok((StatusCode::CREATED, Json(item)))
 }
 
@@ -924,6 +927,7 @@ async fn patch_item(
                     site_id: None,
                 },
             );
+            crate::publish::export_and_deploy(&state).await;
             Ok(Json(item))
         }
         Err(err) => Err(slug_taken(err, "An item with this slug already exists.")),
@@ -942,6 +946,7 @@ async fn delete_item(State(state): State<AppState>, Path(id): Path<String>) -> R
             site_id: None,
         },
     );
+    crate::publish::export_and_deploy(&state).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -1476,6 +1481,59 @@ mod tests {
         assert_eq!(
             ed.get(&format!("/api/editor/items/{id}")).await.status,
             StatusCode::NOT_FOUND
+        );
+    }
+
+    #[tokio::test]
+    async fn creating_a_published_item_rebuilds_the_public_dir() {
+        let tmp = tempfile::tempdir().unwrap();
+        let public = tmp.path().join("public");
+        let pool = crate::http::test_pool().await;
+        let (site_id, collection_id) = seed_site(&pool).await;
+        let mut cfg = test_config();
+        cfg.public_dir = Some(public.clone());
+        cfg.data_dir = tmp.path().join("data");
+        std::fs::create_dir_all(&cfg.data_dir).unwrap();
+        let app = app(&cfg, pool.clone());
+        let (csrf, csrf_cookie) = csrf_from(&app).await;
+        let env = Env {
+            app,
+            pool,
+            site_id,
+            collection_id,
+            csrf,
+            csrf_cookie,
+        };
+        let ed = env.authed(Role::Editor).await;
+
+        let draft = ed
+            .post(
+                &format!("/api/editor/collections/{}/items", env.collection_id),
+                json!({ "slug": "hello", "data": { "title": "Hello" } }),
+            )
+            .await;
+        assert_eq!(draft.status, StatusCode::CREATED);
+        assert_eq!(draft.body["status"], "draft");
+        assert!(
+            !public.join("404.html").is_file(),
+            "draft create must not rebuild the public dir"
+        );
+
+        let published = ed
+            .post(
+                &format!("/api/editor/collections/{}/items", env.collection_id),
+                json!({
+                    "slug": "world",
+                    "data": { "title": "World" },
+                    "status": "published"
+                }),
+            )
+            .await;
+        assert_eq!(published.status, StatusCode::CREATED);
+        assert_eq!(published.body["status"], "published");
+        assert!(
+            public.join("404.html").is_file(),
+            "creating a published item should export the managed site"
         );
     }
 

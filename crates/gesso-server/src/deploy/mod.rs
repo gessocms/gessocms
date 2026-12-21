@@ -1,0 +1,379 @@
+//! Owner-configured static deploy adapters.
+
+mod adapters;
+mod crypto;
+mod http;
+mod s3;
+#[cfg(test)]
+mod tests;
+
+use crate::auth::AuthUser;
+use crate::http::wire::{Fail, Res, Wire, WireBody};
+use crate::http::{ApiError, AppState};
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use axum::routing::{get, post};
+use axum::{Extension, Json, Router};
+use gesso_core::roles::Role;
+use gesso_db::deploy::{self, Upsert};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+const BODY: usize = 8 * 1024;
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/deploy", get(list))
+        .route("/deploy/{kind}", get(get_one).put(put).delete(delete))
+        .route("/deploy/{kind}/now", post(deploy_now))
+}
+
+/// Push every adapter marked auto-deploy. Fire-and-forget after a static export.
+pub fn auto_deploy(state: &AppState) {
+    let state = state.clone();
+    tokio::spawn(async move {
+        let kinds = match deploy::auto_deploy_kinds(&state.pool).await {
+            Ok(kinds) => kinds,
+            Err(error) => {
+                tracing::error!(%error, "listing auto-deploy targets failed");
+                return;
+            }
+        };
+        for kind in kinds {
+            run_and_record(&state, &kind).await;
+        }
+    });
+}
+
+fn require_owner(user: &AuthUser) -> Res<()> {
+    if user.0.role == Role::Owner {
+        Ok(())
+    } else {
+        Err(ApiError::forbidden("not allowed").into())
+    }
+}
+
+fn secret_of(state: &AppState) -> Res<&str> {
+    state
+        .secret
+        .as_ref()
+        .and_then(|s| s.expose())
+        .filter(|s| s.len() >= 16)
+        .ok_or_else(|| ApiError::unavailable("server secret is not configured").into())
+}
+
+fn kind_of(kind: &str) -> Res<&str> {
+    if deploy::kind_ok(kind) {
+        Ok(kind)
+    } else {
+        Err(ApiError::not_found().into())
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TargetOut {
+    kind: String,
+    config: Value,
+    configured: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hint: Option<String>,
+    auto_deploy: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_status: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_deployed_at: Option<i64>,
+}
+
+fn out(row: deploy::Target) -> TargetOut {
+    let config = serde_json::from_str(&row.config).unwrap_or(json!({}));
+    let configured = row.ciphertext.is_some() || row.kind == "webhook";
+    TargetOut {
+        kind: row.kind,
+        config,
+        configured,
+        hint: row.hint,
+        auto_deploy: row.auto_deploy,
+        last_status: row.last_status,
+        last_error: row.last_error,
+        last_deployed_at: row.last_deployed_at,
+    }
+}
+
+async fn list(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+) -> Res<Json<Value>> {
+    require_owner(&user)?;
+    let rows = deploy::list(&state.pool).await?;
+    Ok(Json(json!({
+        "targets": rows.into_iter().map(out).collect::<Vec<_>>(),
+        "kinds": deploy::KINDS,
+    })))
+}
+
+async fn get_one(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    Path(kind): Path<String>,
+) -> Res<Json<TargetOut>> {
+    require_owner(&user)?;
+    let kind = kind_of(&kind)?;
+    let row = deploy::get(&state.pool, kind)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    Ok(Json(out(row)))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct Save {
+    #[serde(default)]
+    account_id: String,
+    #[serde(default)]
+    project: String,
+    #[serde(default)]
+    script: String,
+    #[serde(default)]
+    site_id: String,
+    #[serde(default)]
+    endpoint: String,
+    #[serde(default)]
+    bucket: String,
+    #[serde(default)]
+    region: String,
+    #[serde(default)]
+    prefix: String,
+    #[serde(default)]
+    url: String,
+    #[serde(default)]
+    token: String,
+    #[serde(default)]
+    access_key: String,
+    #[serde(default)]
+    secret_key: String,
+    #[serde(default)]
+    auto_deploy: bool,
+}
+
+impl WireBody for Save {
+    const MAX_BYTES: usize = BODY;
+    fn validate(&self) -> Res<()> {
+        Ok(())
+    }
+}
+
+fn token_ok(s: &str) -> bool {
+    !s.is_empty() && crypto::secret_ok(s)
+}
+
+fn ident(s: &str, max: usize) -> bool {
+    let b = s.as_bytes();
+    (1..=max).contains(&b.len())
+        && b.iter()
+            .all(|c| c.is_ascii_alphanumeric() || *c == b'-' || *c == b'_')
+}
+
+fn config_json(kind: &str, body: &Save, allow_loopback: bool) -> Res<String> {
+    let v = match kind {
+        "cloudflare" => {
+            if !ident(&body.account_id, 64) {
+                return Err(Fail::field("accountId", "invalid account id"));
+            }
+            let project = if !body.project.is_empty() {
+                body.project.as_str()
+            } else {
+                body.script.as_str()
+            };
+            if !ident(project, 64) {
+                return Err(Fail::field("project", "invalid project or script"));
+            }
+            json!({ "accountId": body.account_id, "project": project })
+        }
+        "netlify" => {
+            if !ident(&body.site_id, 64) {
+                return Err(Fail::field("siteId", "invalid site id"));
+            }
+            json!({ "siteId": body.site_id })
+        }
+        "s3" => {
+            s3::validate_endpoint(&body.endpoint, allow_loopback)
+                .map_err(|_| Fail::field("endpoint", "endpoint is not allowed"))?;
+            if !ident(&body.bucket, 64) {
+                return Err(Fail::field("bucket", "invalid bucket"));
+            }
+            let region = if body.region.is_empty() {
+                "auto"
+            } else if ident(&body.region, 32) {
+                body.region.as_str()
+            } else {
+                return Err(Fail::field("region", "invalid region"));
+            };
+            if !body.prefix.is_empty()
+                && (body.prefix.len() > 128
+                    || body.prefix.contains("..")
+                    || body.prefix.contains('\\'))
+            {
+                return Err(Fail::field("prefix", "invalid prefix"));
+            }
+            json!({
+                "endpoint": body.endpoint,
+                "bucket": body.bucket,
+                "region": region,
+                "prefix": body.prefix,
+            })
+        }
+        "webhook" => {
+            crate::webhooks::ssrf::parse_url(&body.url, allow_loopback)
+                .map_err(|_| Fail::field("url", "URL is not allowed"))?;
+            json!({ "url": body.url })
+        }
+        _ => return Err(ApiError::not_found().into()),
+    };
+    Ok(v.to_string())
+}
+
+fn pack_secret(kind: &str, body: &Save) -> Res<Option<String>> {
+    match kind {
+        "cloudflare" | "netlify" => {
+            if body.token.is_empty() {
+                Ok(None)
+            } else if token_ok(&body.token) {
+                Ok(Some(body.token.clone()))
+            } else {
+                Err(Fail::field("token", "invalid token"))
+            }
+        }
+        "s3" => {
+            if body.access_key.is_empty() && body.secret_key.is_empty() {
+                Ok(None)
+            } else if token_ok(&body.access_key) && token_ok(&body.secret_key) {
+                Ok(Some(
+                    json!({
+                        "accessKey": body.access_key,
+                        "secretKey": body.secret_key
+                    })
+                    .to_string(),
+                ))
+            } else {
+                Err(Fail::field("secretKey", "invalid credentials"))
+            }
+        }
+        "webhook" => {
+            if body.token.is_empty() {
+                Ok(None)
+            } else if token_ok(&body.token) {
+                Ok(Some(body.token.clone()))
+            } else {
+                Err(Fail::field("token", "invalid token"))
+            }
+        }
+        _ => Err(ApiError::not_found().into()),
+    }
+}
+
+async fn put(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    Path(kind): Path<String>,
+    Wire(body): Wire<Save>,
+) -> Res<Json<TargetOut>> {
+    require_owner(&user)?;
+    let kind = kind_of(&kind)?.to_owned();
+    let config = config_json(&kind, &body, state.webhook_test_allow_loopback)?;
+    let fresh = pack_secret(&kind, &body)?;
+    let existing = deploy::get(&state.pool, &kind).await?;
+    if fresh.is_none()
+        && kind != "webhook"
+        && existing.as_ref().is_none_or(|r| r.ciphertext.is_none())
+    {
+        return Err(Fail::field("token", "credentials are required"));
+    }
+    let (nonce, ciphertext, hint) = if let Some(plain) = fresh {
+        let server = secret_of(&state)?;
+        if !crypto::secret_ok(&plain) {
+            return Err(Fail::field("token", "invalid token"));
+        }
+        let mut sealed = crypto::seal(server, &kind, &plain).map_err(|_| ApiError::internal())?;
+        (
+            Some(sealed.nonce.to_vec()),
+            Some(std::mem::take(&mut sealed.ciphertext)),
+            Some(crypto::hint(&plain)),
+        )
+    } else {
+        match existing {
+            Some(row) => (row.nonce, row.ciphertext, row.hint),
+            None => (None, None, None),
+        }
+    };
+    deploy::upsert(
+        &state.pool,
+        Upsert {
+            kind: &kind,
+            config: &config,
+            nonce: nonce.as_deref(),
+            ciphertext: ciphertext.as_deref(),
+            hint: hint.as_deref(),
+            auto_deploy: body.auto_deploy,
+            actor: Some(&user.0.user_id),
+            ip: None,
+        },
+    )
+    .await?;
+    let row = deploy::get(&state.pool, &kind)
+        .await?
+        .ok_or_else(ApiError::internal)?;
+    Ok(Json(out(row)))
+}
+
+async fn delete(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    Path(kind): Path<String>,
+) -> Res<StatusCode> {
+    require_owner(&user)?;
+    let kind = kind_of(&kind)?;
+    if !deploy::delete(&state.pool, kind).await? {
+        return Err(ApiError::not_found().into());
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn deploy_now(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    Path(kind): Path<String>,
+) -> Res<StatusCode> {
+    require_owner(&user)?;
+    let kind = kind_of(&kind)?.to_owned();
+    if deploy::get(&state.pool, &kind).await?.is_none() {
+        return Err(ApiError::not_found().into());
+    }
+    deploy::record_result(&state.pool, &kind, "running", None).await?;
+    let state = state.clone();
+    tokio::spawn(async move {
+        run_and_record(&state, &kind).await;
+    });
+    Ok(StatusCode::ACCEPTED)
+}
+
+async fn run_and_record(state: &AppState, kind: &str) {
+    let result = adapters::run(state, kind).await;
+    let (status, error) = match result {
+        Ok(_) => ("success", None),
+        Err(e) => {
+            tracing::error!(kind, error = %e, "deploy failed");
+            let msg = e.to_string();
+            let mut end = msg.len().min(400);
+            while end > 0 && !msg.is_char_boundary(end) {
+                end -= 1;
+            }
+            ("failed", Some(msg[..end].to_owned()))
+        }
+    };
+    if let Err(error) = deploy::record_result(&state.pool, kind, status, error.as_deref()).await {
+        tracing::error!(%error, kind, "deploy result write failed");
+    }
+}

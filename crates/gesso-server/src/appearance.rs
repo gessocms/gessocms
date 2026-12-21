@@ -265,5 +265,6 @@ async fn save(
     if result.rows_affected() != 1 {
         return Err(ApiError::conflict("Reload to see newer site changes.").into());
     }
+    crate::publish::export_and_deploy(&s).await;
     Ok(Json(doc))
 }

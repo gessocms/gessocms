@@ -1,0 +1,134 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        SELECT kind AS \"kind!\", config AS \"config!\",\n               nonce AS \"nonce?\", ciphertext AS \"ciphertext?\",\n               hint AS \"hint?\", auto_deploy AS \"auto_deploy!\",\n               last_status AS \"last_status?\", last_error AS \"last_error?\",\n               last_deployed_at AS \"last_deployed_at?\",\n               updated_at AS \"updated_at!\"\n        FROM deploy_targets\n        WHERE kind = ?\n        ",
+  "describe": {
+    "columns": [
+      {
+        "name": "kind!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "deploy_targets",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "name": "config!",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "deploy_targets",
+            "name": "config"
+          }
+        }
+      },
+      {
+        "name": "nonce?",
+        "ordinal": 2,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "deploy_targets",
+            "name": "nonce"
+          }
+        }
+      },
+      {
+        "name": "ciphertext?",
+        "ordinal": 3,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "deploy_targets",
+            "name": "ciphertext"
+          }
+        }
+      },
+      {
+        "name": "hint?",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "deploy_targets",
+            "name": "hint"
+          }
+        }
+      },
+      {
+        "name": "auto_deploy!",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "deploy_targets",
+            "name": "auto_deploy"
+          }
+        }
+      },
+      {
+        "name": "last_status?",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "deploy_targets",
+            "name": "last_status"
+          }
+        }
+      },
+      {
+        "name": "last_error?",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "deploy_targets",
+            "name": "last_error"
+          }
+        }
+      },
+      {
+        "name": "last_deployed_at?",
+        "ordinal": 8,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "deploy_targets",
+            "name": "last_deployed_at"
+          }
+        }
+      },
+      {
+        "name": "updated_at!",
+        "ordinal": 9,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "deploy_targets",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      false,
+      true,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "ad8b452bc8836e1f999553ff4bfd4104ec6016b13a87029a561273b60812a96d"
+}

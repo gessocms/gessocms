@@ -1,0 +1,430 @@
+//! SSRF-safe HTTP for deploy adapters. Private, loopback, link-local, and
+//! metadata addresses are refused both as literals and after DNS.
+
+use crate::ai::egress::{
+    is_blocked_ip, Dest, Dial, EgressError, HttpReply, Resolve, SystemResolver,
+};
+use crate::webhooks::ssrf::{self, SsrfError};
+use std::net::SocketAddr;
+use std::time::Duration;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
+use url::Url;
+
+const CONNECT: Duration = Duration::from_secs(10);
+const WRITE: Duration = Duration::from_secs(60);
+const READ: Duration = Duration::from_secs(60);
+const MAX_RESPONSE: usize = 1024 * 1024;
+const MAX_HEADER: usize = 16 * 1024;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HostPolicy<'a> {
+    /// Official HTTPS hosts only (Cloudflare, Netlify).
+    Pin(&'a [&'a str]),
+    /// User-configured URL; still blocks private/metadata IPs.
+    Open,
+}
+
+#[derive(Debug)]
+pub enum HttpError {
+    Ssrf(SsrfError),
+    Egress(EgressError),
+    Timeout,
+    Status(u16),
+}
+
+impl std::fmt::Display for HttpError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Ssrf(e) => write!(f, "{e}"),
+            Self::Egress(e) => write!(f, "{e}"),
+            Self::Timeout => f.write_str("deploy request timed out"),
+            Self::Status(code) => write!(f, "deploy host returned {code}"),
+        }
+    }
+}
+
+impl From<SsrfError> for HttpError {
+    fn from(e: SsrfError) -> Self {
+        Self::Ssrf(e)
+    }
+}
+
+impl From<EgressError> for HttpError {
+    fn from(e: EgressError) -> Self {
+        match e {
+            EgressError::Timeout => Self::Timeout,
+            other => Self::Egress(other),
+        }
+    }
+}
+
+pub async fn send(
+    url: &str,
+    method: &str,
+    headers: &[(&str, &str)],
+    body: &[u8],
+    policy: HostPolicy<'_>,
+    allow_loopback: bool,
+) -> Result<HttpReply, HttpError> {
+    send_with(
+        url,
+        method,
+        headers,
+        body,
+        policy,
+        allow_loopback,
+        &SystemResolver,
+        &DeployDial,
+    )
+    .await
+}
+
+/// Longer write budget than AI prompts so a zip deploy can leave the machine.
+pub(crate) struct DeployDial;
+
+impl Dial for DeployDial {
+    async fn exchange(&self, dest: &Dest, request: &[u8]) -> Result<HttpReply, EgressError> {
+        let addr = SocketAddr::new(dest.ip, dest.port);
+        let stream = tokio::time::timeout(CONNECT, TcpStream::connect(addr))
+            .await
+            .map_err(|_| EgressError::Timeout)?
+            .map_err(|_| EgressError::Io)?;
+        let _ = stream.set_nodelay(true);
+        if dest.tls {
+            let name = rustls::pki_types::ServerName::try_from(dest.host.clone())
+                .map_err(|_| EgressError::Tls)?;
+            let connector = tokio_rustls::TlsConnector::from(crate::ai::egress::tls_config()?);
+            let mut tls = tokio::time::timeout(CONNECT, connector.connect(name, stream))
+                .await
+                .map_err(|_| EgressError::Timeout)?
+                .map_err(|_| EgressError::Tls)?;
+            write_and_read(&mut tls, request).await
+        } else {
+            let mut stream = stream;
+            write_and_read(&mut stream, request).await
+        }
+    }
+}
+
+async fn write_and_read<S>(stream: &mut S, request: &[u8]) -> Result<HttpReply, EgressError>
+where
+    S: AsyncReadExt + AsyncWriteExt + Unpin,
+{
+    tokio::time::timeout(WRITE, async {
+        stream
+            .write_all(request)
+            .await
+            .map_err(|_| EgressError::Io)?;
+        stream.flush().await.map_err(|_| EgressError::Io)?;
+        Ok::<(), EgressError>(())
+    })
+    .await
+    .map_err(|_| EgressError::Timeout)??;
+    tokio::time::timeout(READ, read_message(stream))
+        .await
+        .map_err(|_| EgressError::Timeout)?
+}
+
+async fn read_message<S>(stream: &mut S) -> Result<HttpReply, EgressError>
+where
+    S: AsyncReadExt + Unpin,
+{
+    let mut buf = Vec::new();
+    let mut tmp = [0u8; 2048];
+    loop {
+        if let Some(reply) = parse_http(&buf, false)? {
+            return Ok(reply);
+        }
+        if buf.len() >= MAX_HEADER + MAX_RESPONSE {
+            return Err(EgressError::TooLarge);
+        }
+        let n = stream.read(&mut tmp).await.map_err(|_| EgressError::Io)?;
+        if n == 0 {
+            return parse_http(&buf, true)?.ok_or(EgressError::Io);
+        }
+        buf.extend_from_slice(&tmp[..n]);
+    }
+}
+
+fn parse_http(buf: &[u8], eof: bool) -> Result<Option<HttpReply>, EgressError> {
+    let Some(header_end) = buf.windows(4).position(|w| w == b"\r\n\r\n") else {
+        if buf.len() > MAX_HEADER {
+            return Err(EgressError::TooLarge);
+        }
+        return Ok(None);
+    };
+    let head = std::str::from_utf8(&buf[..header_end]).map_err(|_| EgressError::Io)?;
+    let mut lines = head.split("\r\n");
+    let status_line = lines.next().ok_or(EgressError::Io)?;
+    let status = status_line
+        .split_whitespace()
+        .nth(1)
+        .and_then(|s| s.parse().ok())
+        .ok_or(EgressError::Io)?;
+    let mut headers = Vec::new();
+    let mut content_len = None;
+    for line in lines {
+        let Some((name, value)) = line.split_once(':') else {
+            continue;
+        };
+        let name = name.trim();
+        let value = value.trim();
+        if name.eq_ignore_ascii_case("content-length") {
+            content_len = value.parse().ok();
+        }
+        headers.push((name.to_owned(), value.to_owned()));
+    }
+    let body_start = header_end + 4;
+    let mut body = buf.get(body_start..).unwrap_or(&[]).to_vec();
+    if let Some(n) = content_len {
+        if body.len() < n {
+            return Ok(None);
+        }
+        body.truncate(n);
+    } else if !eof {
+        return Ok(None);
+    }
+    if body.len() > MAX_RESPONSE {
+        return Err(EgressError::TooLarge);
+    }
+    Ok(Some(HttpReply {
+        status,
+        headers,
+        body,
+    }))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn send_with<R: Resolve, D: crate::ai::egress::Dial>(
+    url: &str,
+    method: &str,
+    headers: &[(&str, &str)],
+    body: &[u8],
+    policy: HostPolicy<'_>,
+    allow_loopback: bool,
+    resolver: &R,
+    dial: &D,
+) -> Result<HttpReply, HttpError> {
+    if method
+        .bytes()
+        .any(|c| c == b'\r' || c == b'\n' || c == b' ')
+    {
+        return Err(HttpError::Egress(EgressError::Io));
+    }
+    let parsed = match policy {
+        HostPolicy::Pin(hosts) => parse_pinned(url, hosts, allow_loopback)?,
+        HostPolicy::Open => ssrf::parse_url(url, allow_loopback)?,
+    };
+    let dest = match policy {
+        HostPolicy::Pin(_) if !allow_loopback => resolve_pinned(&parsed, resolver).await?,
+        _ => ssrf::resolve_dest(&parsed, resolver, allow_loopback).await?,
+    };
+    let request = build_request(&parsed, method, headers, body)?;
+    let reply = tokio::time::timeout(WRITE.saturating_add(READ).saturating_add(CONNECT), async {
+        dial.exchange(&dest, &request).await
+    })
+    .await
+    .map_err(|_| HttpError::Timeout)??;
+    if reply.body.len() > MAX_RESPONSE || header_too_large(&reply) {
+        return Err(HttpError::Egress(EgressError::TooLarge));
+    }
+    Ok(reply)
+}
+
+fn header_too_large(reply: &HttpReply) -> bool {
+    reply
+        .headers
+        .iter()
+        .fold(0usize, |n, (k, v)| n.saturating_add(k.len() + v.len()))
+        > MAX_HEADER
+}
+
+fn parse_pinned(raw: &str, hosts: &[&str], allow_loopback: bool) -> Result<Url, HttpError> {
+    if allow_loopback {
+        return Ok(ssrf::parse_url(raw, true)?);
+    }
+    let url = Url::parse(raw).map_err(|_| HttpError::Ssrf(SsrfError::Host))?;
+    if url.scheme() != "https" {
+        return Err(HttpError::Ssrf(SsrfError::Scheme));
+    }
+    if !url.username().is_empty() || url.password().is_some() || url.fragment().is_some() {
+        return Err(HttpError::Ssrf(SsrfError::Userinfo));
+    }
+    let host = url.host_str().ok_or(HttpError::Ssrf(SsrfError::Host))?;
+    if !hosts.contains(&host) {
+        return Err(HttpError::Ssrf(SsrfError::Host));
+    }
+    if url.port_or_known_default() != Some(443) {
+        return Err(HttpError::Ssrf(SsrfError::Host));
+    }
+    Ok(url)
+}
+
+async fn resolve_pinned<R: Resolve>(url: &Url, resolver: &R) -> Result<Dest, HttpError> {
+    let host = url.host_str().ok_or(HttpError::Ssrf(SsrfError::Host))?;
+    let port = url
+        .port_or_known_default()
+        .ok_or(HttpError::Ssrf(SsrfError::Host))?;
+    let ips = resolver.lookup(host, port).await?;
+    if ips.iter().any(|ip| is_blocked_ip(*ip)) {
+        return Err(HttpError::Ssrf(SsrfError::Blocked));
+    }
+    let ip = *ips.first().ok_or(HttpError::Ssrf(SsrfError::Dns))?;
+    Ok(Dest {
+        host: host.to_owned(),
+        ip,
+        port,
+        tls: true,
+    })
+}
+
+#[cfg(test)]
+pub(crate) struct CaptureDial {
+    replies: std::sync::Mutex<Vec<Vec<u8>>>,
+    requests: std::sync::Mutex<Vec<Vec<u8>>>,
+}
+
+#[cfg(test)]
+impl CaptureDial {
+    pub(crate) fn new(replies: Vec<Vec<u8>>) -> Self {
+        Self {
+            replies: std::sync::Mutex::new(replies),
+            requests: std::sync::Mutex::new(Vec::new()),
+        }
+    }
+
+    pub(crate) fn requests(&self) -> Vec<Vec<u8>> {
+        self.requests
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+}
+
+#[cfg(test)]
+impl Dial for CaptureDial {
+    async fn exchange(&self, _dest: &Dest, request: &[u8]) -> Result<HttpReply, EgressError> {
+        self.requests
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(request.to_vec());
+        let mut replies = self.replies.lock().unwrap_or_else(|e| e.into_inner());
+        if replies.is_empty() {
+            return Err(EgressError::Io);
+        }
+        let raw = replies.remove(0);
+        parse_http(&raw, true)?.ok_or(EgressError::Io)
+    }
+}
+
+fn build_request(
+    url: &Url,
+    method: &str,
+    headers: &[(&str, &str)],
+    body: &[u8],
+) -> Result<Vec<u8>, HttpError> {
+    for (name, value) in headers {
+        if name.bytes().any(|c| c == b'\r' || c == b'\n' || c == b':')
+            || value.bytes().any(|c| c == b'\r' || c == b'\n')
+        {
+            return Err(HttpError::Egress(EgressError::Io));
+        }
+    }
+    let host = url.host_str().ok_or(HttpError::Ssrf(SsrfError::Host))?;
+    let port = url
+        .port_or_known_default()
+        .ok_or(HttpError::Ssrf(SsrfError::Host))?;
+    let default_port = if url.scheme() == "https" { 443 } else { 80 };
+    let host_header = if port == default_port {
+        host.to_owned()
+    } else if host.contains(':') && !host.starts_with('[') {
+        format!("[{host}]:{port}")
+    } else {
+        format!("{host}:{port}")
+    };
+    let mut path = url.path().to_owned();
+    if path.is_empty() {
+        path.push('/');
+    }
+    if let Some(q) = url.query() {
+        path.push('?');
+        path.push_str(q);
+    }
+    if path.bytes().any(|c| c == b'\r' || c == b'\n') {
+        return Err(HttpError::Egress(EgressError::Io));
+    }
+    let mut out = format!(
+        "{method} {path} HTTP/1.1\r\nHost: {host_header}\r\nContent-Length: {}\r\nConnection: close\r\nAccept-Encoding: identity\r\nUser-Agent: GessoCMS/0.0.1\r\n",
+        body.len()
+    );
+    let mut has_type = false;
+    for (name, value) in headers {
+        if name.eq_ignore_ascii_case("content-type") {
+            has_type = true;
+        }
+        out.push_str(name);
+        out.push_str(": ");
+        out.push_str(value);
+        out.push_str("\r\n");
+    }
+    if !has_type && !body.is_empty() {
+        out.push_str("Content-Type: application/octet-stream\r\n");
+    }
+    out.push_str("\r\n");
+    let mut bytes = out.into_bytes();
+    bytes.extend_from_slice(body);
+    Ok(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ai::egress::{MapResolver, ScriptDial};
+    use std::collections::HashMap;
+    use std::net::IpAddr;
+
+    fn ip(s: &str) -> IpAddr {
+        s.parse().unwrap()
+    }
+
+    #[test]
+    fn pin_rejects_other_hosts_and_http() {
+        let hosts = ["api.cloudflare.com"];
+        assert!(parse_pinned("http://api.cloudflare.com/v4", &hosts, false).is_err());
+        assert!(parse_pinned("https://evil.example/v4", &hosts, false).is_err());
+        assert!(parse_pinned("https://api.cloudflare.com/client/v4", &hosts, false).is_ok());
+        assert!(parse_pinned("https://169.254.169.254/latest", &hosts, false).is_err());
+    }
+
+    #[tokio::test]
+    async fn pin_blocks_private_dns() {
+        let mut map = HashMap::new();
+        map.insert("api.cloudflare.com".into(), vec![ip("169.254.169.254")]);
+        let resolver = MapResolver { map };
+        let url = Url::parse("https://api.cloudflare.com/client/v4").unwrap();
+        let err = resolve_pinned(&url, &resolver).await.unwrap_err();
+        assert!(matches!(err, HttpError::Ssrf(SsrfError::Blocked)));
+    }
+
+    #[tokio::test]
+    async fn open_url_does_not_dial_metadata() {
+        let dial = ScriptDial::new(vec![]);
+        let mut map = HashMap::new();
+        map.insert("evil.example".into(), vec![ip("169.254.169.254")]);
+        let resolver = MapResolver { map };
+        let err = send_with(
+            "https://evil.example/hook",
+            "POST",
+            &[],
+            b"{}",
+            HostPolicy::Open,
+            false,
+            &resolver,
+            &dial,
+        )
+        .await;
+        assert!(matches!(err, Err(HttpError::Ssrf(SsrfError::Blocked))));
+        assert_eq!(dial.dial_count(), 0);
+    }
+}

@@ -171,8 +171,9 @@ Appearance `plugins` is the legacy reading-time / home-link toggle on the appear
 | `POST` | `/pages` | `{ "title", "slug", "site_id"?, "starter"?, "layout"? }`. Empty slug = home. First page creates site `Site` / `localhost`. `starter` (`blank`\|`landing`\|`blog`) is only for a new site (no `site_id`, empty slug). `layout` (`blank`\|`article`\|`landing`) is for later pages. Do not send both. **201** editor page JSON. |
 | `GET` | `/pages/{id}` | `{ "id", "name", "siteId", "root", "publishedAt", "hasUnpublishedEdits" }` |
 | `GET` | `/sites/{site}/pages` | summaries `{ "pages", "next_after" }`, query `after`, `limit` |
-| `POST` | `/pages/{id}/publish` | `{ "id", "slug", "title", "publishedAt" }` |
-| `POST` | `/pages/{id}/unpublish` | `{ "id", "publishedAt": null }` |
+| `POST` | `/pages/{id}/publish` | `{ "id", "slug", "title", "publishedAt", "staticExport" }` (`ok` \| `no_site` \| `busy` \| `failed`) |
+| `POST` | `/pages/{id}/unpublish` | `{ "id", "publishedAt": null, "staticExport" }` |
+| `GET` | `/export.zip` | writers; `gesso-site.zip` of the managed public directory |
 | `GET`/`POST`/`DELETE` | `/pages/{id}/schedule` | GET: `{ "publish_at", "status" }` or `null`. POST `{ "revision", "publish_at" }` (`…Z` UTC). DELETE 204. Statuses: `pending`, `published`, `stale`, `failed`. |
 | `GET`/`POST` | `/pages/{id}/approval` | GET `{ "status", "revision", "note", "submitted_by", "reviewed_by", "can_submit", "can_approve", "can_request_changes", "can_withdraw" }`. POST `{ "action", "revision", "note" }` with `action` `submit` \| `approve` \| `request_changes` \| `withdraw`. Statuses: `unenrolled`, `draft`, `in_review`, `changes_requested`, `approved`. Cannot approve your own submission. Withdraw is owner-only. |
 | `GET`/`PUT` | `/pages/{id}/seo` | GET `{ "revision", "title", "url", "metadata" }`. PUT `{ "revision", "metadata" }`. Metadata: `title`, `description`, `canonical`, `noindex`, `social_title`, `social_description`, `social_image`, `redirects` (≤25 slugs). Stale revision → 409. |
@@ -257,6 +258,18 @@ Nine first-party exporters. Viewers may `GET`; owners and editors may install, e
 
 Catalog ids: `reading-time`, `home-link`, `table-of-contents`, `external-links-noopener`, `rss-feed`, `llms-txt`, `json-ld-article`, `contact-form`, `publish-stats`.
 
+### Deploy
+
+Owner-only. Secrets are encrypted like AI keys (`GESSO_SECRET`). Remote URLs are SSRF-checked (no private, loopback, or metadata addresses).
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `GET` | `/deploy` | `{ "targets", "kinds": ["cloudflare","netlify","s3","webhook"] }` |
+| `GET`/`PUT`/`DELETE` | `/deploy/{kind}` | PUT body: adapter fields plus optional `token` / `accessKey` / `secretKey`, `autoDeploy`. Never returns secrets. |
+| `POST` | `/deploy/{kind}/now` | **202**. Records `running`, then success/failed. |
+
+Cloudflare: `accountId`, `project` (or `script`). Netlify: `siteId`. S3/R2: `endpoint`, `bucket`, `region`, `prefix` (stale-key pruning runs only when `prefix` is non-empty). Webhook: `url`, optional bearer `token`.
+
 ### Import
 
 `POST /import` multipart: `file` (zip, PK header, ≤ 20 MiB), optional `site_id`. **200** report or **409** duplicate. One import at a time; otherwise 503 `busy`.
@@ -310,7 +323,7 @@ Prefix: `/api/editor`. Session required. Mutations are **owner** only (editor/vi
 | --- | --- | --- |
 | `GET` | `/healthz` | `ok`. No auth, no rate limit, no cookies. |
 | `GET` | `/metrics` | Prometheus text. Owner session, loopback TCP peer with no `X-Forwarded-For`/`Forwarded`/`X-Real-IP`, or `GESSO_METRICS_TOKEN` (`Authorization: Bearer` or `X-Gesso-Metrics-Token`). Else 401/403. Distinct from `POST /metrics/{site}`. |
-| `GET` | `/` | 307 to `/editor/` |
+| `GET` | `/` | Published `index.html` from `--public-dir` (default `{data_dir}/public`). 307 to `/editor/` until a site is published. |
 | `GET` | `/editor/` | Embedded UI. Sets `gesso_csrf` if missing. |
 
 Unknown paths return `{ "error": "not_found" }`.

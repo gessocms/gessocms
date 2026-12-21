@@ -51,6 +51,10 @@ pub struct Config {
     #[arg(long, env = "GESSO_DATA_DIR", default_value = "./data", global = true)]
     pub data_dir: PathBuf,
 
+    /// Directory of the built public site served at `/`. Default `{data_dir}/public`.
+    #[arg(long, env = "GESSO_PUBLIC_DIR", global = true)]
+    pub public_dir: Option<PathBuf>,
+
     /// Log filter when `RUST_LOG` is unset (for example `info` or `gesso_server=debug`).
     #[arg(long, env = "GESSO_LOG_LEVEL", default_value = "info")]
     pub log_level: String,
@@ -259,6 +263,13 @@ impl Config {
         self.data_dir.join("media")
     }
 
+    /// Built static HTML served at `/`. Override with `--public-dir`.
+    pub fn public_dir(&self) -> PathBuf {
+        self.public_dir
+            .clone()
+            .unwrap_or_else(|| self.data_dir.join("public"))
+    }
+
     /// Why the passkey settings are unusable, if they are.
     pub fn auth_problem(&self) -> Option<String> {
         let host = if let Some(rest) = self.origin.strip_prefix("https://") {
@@ -352,6 +363,7 @@ pub(crate) fn test_config() -> Config {
     Config {
         addr: "127.0.0.1:0".parse().unwrap(),
         data_dir: PathBuf::from("./data"),
+        public_dir: Some(PathBuf::from("./target/gesso-test-absent-public")),
         log_level: "info".into(),
         database_url: Some("sqlite::memory:".into()),
         rate_limit_burst: 120,
