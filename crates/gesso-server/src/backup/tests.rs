@@ -69,6 +69,36 @@ async fn site_name(dir: &Path, id: &str) -> Option<String> {
 }
 
 #[tokio::test]
+async fn verify_archive_accepts_a_fresh_backup() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("data");
+    seed(&data).await;
+    let archive = tmp.path().join("snap.tar.gz");
+    backup(&cfg_for(&data), &archive).await.unwrap();
+    let report = verify_archive(&archive).unwrap();
+    assert!(report.files >= 1);
+    assert!(report.bytes > 0);
+}
+
+#[test]
+fn list_stored_skips_foreign_names_and_sorts_newest_first() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    fs::write(dir.join("gesso-20.tar.gz"), b"a").unwrap();
+    fs::write(dir.join("gesso-10.tar.gz"), b"bb").unwrap();
+    fs::write(dir.join("notes.txt"), b"nope").unwrap();
+    fs::write(dir.join(".gesso-verifyup-aa.tar.gz"), b"tmp").unwrap();
+    let listed = list_stored(dir).unwrap();
+    assert_eq!(listed.len(), 2);
+    assert_eq!(listed[0].id, "gesso-20");
+    assert_eq!(listed[1].bytes, 2);
+    prune_stored(dir, 1).unwrap();
+    let kept = list_stored(dir).unwrap();
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].id, "gesso-20");
+}
+
+#[tokio::test]
 async fn round_trip_preserves_sqlite_and_media() {
     let tmp = tempfile::tempdir().unwrap();
     let data = tmp.path().join("data");

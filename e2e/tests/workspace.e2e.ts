@@ -47,6 +47,13 @@ test('open dashboard, editor, and every primary workspace tool', async ({ app, s
   await screen.getByRole('button', 'Team').tap();
   await expect(browser.locator('h2:has-text("Invite a teammate")')).toBeVisible();
 
+  await screen.getByRole('button', 'Settings').tap();
+  await expect(browser.locator('h1:text-is("Settings")')).toBeVisible();
+  await screen.getByRole('button', 'Webhooks').tap();
+  await expect(screen.getByRole('button', 'New webhook')).toBeVisible();
+  await screen.getByRole('button', 'Backups').tap();
+  await expect(screen.getByRole('button', 'Create & Download Backup')).toBeVisible();
+
   await screen.getByRole('button', 'Plugins').tap();
   await expect(browser.locator('h2:text-is("Export plugins")')).toBeVisible();
 
