@@ -6,7 +6,7 @@
 
 ---
 
-> **Status: pre-alpha.** You can run the binary, sign in with a passkey, edit pages, publish static HTML, and read the public API. There is no tagged release yet. Product docs: [docs.gessocms.com](https://docs.gessocms.com). The plan is in [docs/ROADMAP.md](docs/ROADMAP.md).
+Product docs: [docs.gessocms.com](https://docs.gessocms.com). The plan is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Goal
 
@@ -22,12 +22,13 @@ Visual site builders are great to design in, but you rent them. Self-hosted CMSs
 
 - **Visual editor.** Click the canvas. **Edit** for writing; **Build** for layers, Design, Content, and AI. Named versions include a visual comparison of the saved snapshot against the draft.
 - **Dashboard.** Page library, activity, publishing calendar, starter templates (`blank`, `landing`, `blog`), collections, appearance, forms, analytics, team, and a unified inbox.
-- **Passkeys first.** Owner, editor, and viewer roles. Optional Argon2id password, a single-use recovery key, and multi-device session management. Owners invite teammates. First-run setup is open only on a loopback bind with a localhost origin; any other bind or origin (including `127.0.0.1` behind a reverse proxy), or `GESSO_SETUP_TOKEN`, requires a setup token.
+- **Email and password accounts.** Create an owner account with your email and a password. Optional WebAuthn passkeys live under **Account → Security**. Argon2id password hashes, a single-use recovery key, and multi-device session management. Owners invite teammates. First-run setup is open only on a loopback bind with a localhost origin; any other bind or origin (including `127.0.0.1` behind a reverse proxy), or `GESSO_SETUP_TOKEN`, requires a setup token.
+- **Nine first-party extensions.** RSS, llms.txt, JSON-LD Article, table of contents, reading time, home link, safer external links, a contact form hook, and publish stats. They ship in the binary. There is no store and no third-party plugin code.
 - **Publish static HTML.** Publish a snapshot in the editor (checklist, SEO, link check, optional review and schedule), then `gesso publish --out dist` writes the folder. Visitors hit files, not the app server.
 - **Headless too.** Published pages and collections on `GET /api/v1/…` and `GET`/`POST /graphql`. Drafts stay out.
 - **Media.** Searchable library, sniffed uploads, re-encoded rasters, sanitized SVGs, lossless PNG recompression, usage tracking, and replace-in-drafts.
 - **Forms and analytics.** Hosted forms on the running process. Opt-in page views and Core Web Vitals. Nothing is collected until an owner enables it.
-- **Bring your own AI key.** Prompts go to the provider you configure. Start the server with `--secret` (or `GESSO_SECRET`, at least 16 characters) and save the key in the AI tab.
+- **Bring your own AI key.** Prompts go to the provider you configure (OpenAI, Anthropic, Google, Mistral, Groq, xAI). Start the server with `--secret` (or `GESSO_SECRET`, at least 16 characters) and save the key in the AI tab.
 - **One binary.** Run `gesso`, open a browser. SQLite by default. Postgres comes later.
 
 Later: WASM plugins in a sandbox, Postgres, and multi-site for franchises and agencies.
@@ -39,8 +40,26 @@ Later: WASM plugins in a sandbox, Postgres, and multi-site for franchises and ag
 | Server | Rust, [axum](https://github.com/tokio-rs/axum), tokio |
 | Database | SQLite via [sqlx](https://github.com/launchbadge/sqlx) with compile-checked queries. Postgres later. |
 | Editor | [Preact](https://preactjs.com) + TypeScript + Vite, embedded in the binary |
-| Plugins (later) | WASM via [wasmtime](https://wasmtime.dev). Two bundled export plugins (`reading-time`, `home-link`) ship in the binary today. |
+| Extensions | Nine first-party exporters in the binary (RSS, llms.txt, JSON-LD, TOC, reading time, home link, and others). WASM plugins via [wasmtime](https://wasmtime.dev) later. |
 | Browser tests | [e2e](https://github.com/e2e-inc/e2e) |
+
+## Install
+
+After a tagged GitHub release:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/gessocms/gessocms/main/install.sh | sh
+```
+
+The script picks the Linux or macOS binary for your machine, checks its SHA-256 against `SHA256SUMS`, and installs `gesso` to `~/.local/bin` (or `$GESSO_INSTALL_DIR`). Windows builds are attached to the same release as `gesso-x86_64-pc-windows-msvc.exe`.
+
+Multi-arch Docker images publish to GHCR on each `v*` tag:
+
+```sh
+docker pull ghcr.io/gessocms/gessocms:latest
+```
+
+Until the first tag, build from source (below). Do not invent a version: `Cargo.toml` stays at `0.0.1` until that release.
 
 ## Run locally
 
@@ -52,11 +71,11 @@ cargo run -p gesso-server
 # open http://localhost:4848
 ```
 
-Open [Gesso](http://localhost:4848), enter your name, and choose **Create passkey**. The first account owns the site. Name your site on the dashboard, pick a starter, and choose **Create site**. Click text to edit your homepage, use **+ Add** for new content, or choose **Build** for layout and styling. Choose **Publish** when ready. Select the Gesso wordmark to browse pages, preview drafts, and review recent activity. Owners can invite teammates from **Team**. On later visits, choose **Sign in with passkey**.
+Open [Gesso](http://localhost:4848), enter your name and email, choose a password, and create the owner account. Name your site on the dashboard, pick a starter (`blank`, `landing`, or `blog`), and choose **Create site**. Click text to edit your homepage, use **+ Add** for new content, or choose **Build** for layout and styling. Choose **Publish** when ready. Select the Gesso wordmark to browse pages, preview drafts, and review recent activity. Owners can invite teammates from **Team**. On later visits, sign in with email and password. Add a passkey later under **Account → Security**.
 
-For optional password access, open **Account → Password and recovery**. Confirm with your passkey and save the single-use recovery key somewhere safe. Your account name is the name you chose at registration. See the [account recovery guide](docs-site/content/first-site.md#password-access-and-recovery).
+Save the single-use recovery key somewhere safe when you set a password. See the [account recovery guide](docs-site/content/first-site.md#password-access-and-recovery).
 
-Passkeys are bound to `localhost`, not `127.0.0.1`. For the AI tab, pass `--secret` with at least 16 characters (or set `GESSO_SECRET`). Publish the static site with `gesso publish --out dist`.
+Passkeys, if you enroll one, are bound to `localhost`, not `127.0.0.1`. For the AI tab, pass `--secret` with at least 16 characters (or set `GESSO_SECRET`). Publish the static site with `gesso publish --out dist`.
 
 ## Docs
 
