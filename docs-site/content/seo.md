@@ -91,7 +91,7 @@ As owner, open **Analytics → Services**, choose a service and paste its ID. Ge
 | Umami Cloud | Website ID (UUID) |
 | GoatCounter | The first part of `code.goatcounter.com` |
 | Simple Analytics | Empty, or the domain |
-| Google tag | `G-…` or `GT-…`. Tag Manager containers (`GTM-…`) are refused: they can load any script. |
+| Google tag | `G-…` or `GT-…`. Tag Manager containers (`GTM-…`) are refused, here and in custom head HTML: they can load any script. |
 | Cloudflare Web Analytics | The site token |
 
 Self-hosted copies of these services are not supported. **Custom head HTML** under **Themes** still takes meta and verification tags. After you save, it lists every tag that was left out and why.
