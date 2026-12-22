@@ -41,7 +41,9 @@ pub(crate) mod webp;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use handlers::{content_hash, ingest_bytes, rollback_ingested, Ingested};
+pub(crate) use handlers::{
+    back_on_the_site, content_hash, ingest_bytes, rollback_ingested, Ingested,
+};
 pub use handlers::{editor_router, public_router};
 
 use crate::config::Config;

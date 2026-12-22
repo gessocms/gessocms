@@ -487,8 +487,9 @@ impl Appearance {
             root.children
                 .push(RenderNode::new("site-header", RenderNodeKind::SiteHeader));
         }
-        std::mem::swap(&mut page.tree, &mut root);
-        page.tree.children.push(root);
+        let own = std::mem::replace(&mut page.tree, root);
+        let own = RenderNode::new("site-content", RenderNodeKind::Content).with_child(own);
+        page.tree.children.push(own);
         page.tree
             .children
             .extend(globals.1.iter().filter_map(block));

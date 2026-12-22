@@ -246,7 +246,7 @@ fn create_key(path: &Path) -> std::io::Result<Secret> {
 /// Seal values an older version stored as plain text, and reseal values that
 /// still use the generated key after `GESSO_SECRET` was set. Runs on every start
 /// and changes nothing once done.
-pub async fn migrate(pool: &sqlx::SqlitePool, keys: &Keyring) -> Result<(), gesso_db::DbError> {
+pub async fn migrate(pool: &sqlx::SqlitePool, keys: &Keyring) -> Result<Tally, gesso_db::DbError> {
     let mut tx = gesso_db::begin_immediate(pool).await?;
     // Overwrite the old text in the file instead of only unlinking it.
     sqlx::query("PRAGMA secure_delete = ON")
@@ -278,7 +278,7 @@ pub async fn migrate(pool: &sqlx::SqlitePool, keys: &Keyring) -> Result<(), gess
              GESSO_SECRET or restore {KEY_FILE}, or enter those passwords and API keys again"
         );
     }
-    Ok(())
+    Ok(tally)
 }
 
 /// Set while the database file may still hold old values. `secure_delete` wipes
@@ -317,6 +317,8 @@ async fn rewrite_file(pool: &sqlx::SqlitePool) -> Result<(), gesso_db::DbError> 
 #[derive(Default)]
 pub struct Tally {
     pub changed: usize,
+    /// Of those, the ones that were plain text until now.
+    pub plain: usize,
     pub lost: usize,
 }
 
@@ -354,6 +356,7 @@ impl Keyring {
         };
         let sealed = seal(current, purpose, context, &plain).ok()?;
         tally.changed += 1;
+        tally.plain += usize::from(!is_sealed(stored));
         Some(sealed)
     }
 

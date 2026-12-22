@@ -148,4 +148,6 @@ For new PNG uploads and imports, Gesso tries a second lossless compression pass 
 
 Files live under `{data_dir}/media/`. Public URLs look like `/media/<hash>.png`. The picker is loaded the first time you click Media, so it is not in the initial editor script.
 
+Deleting a file that something still uses asks first and names the places. After **Delete anyway** visitors get those pages without the image, and the publish checklist says which pages still name a deleted one. Uploading the same file again brings it back everywhere.
+
 Default upload cap is 10 MiB (`--media-max-bytes`). Viewers can list media; they cannot upload or delete.

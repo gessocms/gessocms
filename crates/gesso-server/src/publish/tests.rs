@@ -84,6 +84,7 @@ async fn publishes_only_published_content() {
     assert_eq!(
         files(&out),
         [
+            ".gesso-form.json",
             ".gesso-publish.json",
             ".gesso-site.json",
             "404.html",
@@ -1157,6 +1158,10 @@ async fn published_appearance_excludes_library_and_applies_global_content() {
         assert!(html.contains(marker), "missing {marker}: {html}");
     }
     assert!(!html.contains("Hidden copy"));
+    // What plugins write belongs to the page, below what the site puts first.
+    let at = |text: &str| html.find(text).unwrap();
+    assert!(at("Global banner") < at("Back to home"), "{html}");
+    assert!(at("Back to home") < at("min read"), "{html}");
 }
 
 #[tokio::test]

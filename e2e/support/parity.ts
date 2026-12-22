@@ -238,6 +238,32 @@ async function makeSite(page: Page, name: (typeof SITES)[number]): Promise<void>
   });
   const look = await call(page, 'GET', `${site}/appearance`);
   await call(page, 'PUT', `${site}/appearance`, { ...look, ...SITE_CHROME });
+  await addGuide(page, site);
+}
+
+/** What plugins write into pages, and a page long enough for all of it. */
+const PLUGINS = {
+  'home-link': {},
+  'reading-time': {},
+  'table-of-contents': { open: true },
+  'contact-form': { action: 'https://forms.example.com/in' },
+};
+
+async function addGuide(page: Page, site: string): Promise<void> {
+  const { id } = await call<{ id: string }>(page, 'POST', '/api/editor/pages', { title: 'Guide', slug: 'guide' });
+  const { root } = await call<{ root: Block }>(page, 'GET', `/api/editor/pages/${id}`);
+  const node = (n: number, kind: string, props: Json, children: Block[] = [], style = {}): Block =>
+    ({ id: String(900 + n).padStart(26, '0'), kind, props, style, children });
+  const guide = node(0, 'section', {}, [
+    ...['Finding us', 'By train', 'By car'].map((text, i) => node(i + 1, 'heading', { level: i ? 2 : 1, text })),
+    node(4, 'text', { text: 'Two minutes from the station.' }),
+  ], { padding: '40px var(--site-gutter)' });
+  const patch = [...root.children.map((c) => ({ op: 'remove', id: c.id })), { op: 'insert', parent: root.id, index: 0, node: guide }];
+  await call(page, 'POST', `${site}/pages/${id}/changes`, { keep: true, patch });
+  for (const [plugin, config] of Object.entries(PLUGINS)) {
+    await call(page, 'POST', `${site}/extensions/${plugin}/install`);
+    await call(page, 'PUT', `${site}/extensions/${plugin}/config`, { config });
+  }
 }
 
 export interface Site {

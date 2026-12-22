@@ -11,7 +11,7 @@ sqlx runs the files in `crates/gesso-db/migrations/` on process start (`CREATE I
 
 Migrations on `main` today: `0001` init through `0031` review fixes (passwords, account devices, dashboard, appearance, forms, metrics, schedules, approvals, comments, form settings, AI model and custom endpoint, user email, deploy targets, draft revisions, account recovery, publishing, governance, delivery, encrypted webhook addresses).
 
-Before it changes an existing database, Gesso copies it to `backups/pre-upgrade-<date>-schema<N>.db` and keeps the last three copies. If the copy cannot be written, the upgrade does not start.
+Before it changes an existing database, Gesso copies it to `backups/pre-upgrade-<date>-schema<N>.db` and keeps the last three copies. If the copy cannot be written, the upgrade does not start. A copy made before secrets were encrypted holds them as plain text, see [Secrets at rest](@/security.md#secrets-at-rest).
 
 To go back to the older version, install it and restore that copy:
 

@@ -13,7 +13,7 @@ use gesso_core::content::{validate_id, Page, Site};
 use gesso_db::approvals::revision;
 use gesso_db::{pages, published, revisions::Author, sites, DbError};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use std::collections::BTreeSet;
 
 pub fn router() -> Router<AppState> {
@@ -250,6 +250,16 @@ async fn summaries(
 // Model the site immediately after this page is published. Its old snapshot
 // disappears, while all other pages retain their published paths and redirects.
 async fn link_targets(State(state): State<AppState>, Path(id): Path<String>) -> Res<Json<Value>> {
+    let draft = sqlx::query_as("SELECT tree_json, seo_json FROM pages WHERE id = ?");
+    let draft: Option<(String, String)> = draft
+        .bind(&id)
+        .fetch_optional(&state.pool)
+        .await
+        .map_err(DbError::from)?;
+    let (tree, seo) = draft.ok_or_else(ApiError::not_found)?;
+    let tree: Value = serde_json::from_str(&tree).map_err(DbError::from)?;
+    let seo: Map<String, Value> = serde_json::from_str(&seo).map_err(DbError::from)?;
+    let missing = crate::publish::count_deleted(&state.pool, &state.media.dir, &tree, &seo).await?;
     #[derive(sqlx::FromRow)]
     struct Target {
         current: bool,
@@ -293,9 +303,10 @@ async fn link_targets(State(state): State<AppState>, Path(id): Path<String>) -> 
     let current = current.ok_or_else(ApiError::not_found)?;
     drafts
         .retain(|slug| !published.contains(slug) && !redirects.contains(slug) && slug != &current);
-    Ok(Json(
-        json!({"current":current,"published":published,"drafts":drafts,"redirects":redirects}),
-    ))
+    Ok(Json(json!({
+        "current": current, "published": published, "drafts": drafts, "redirects": redirects,
+        "missingImages": missing,
+    })))
 }
 
 /// The draft beside what visitors see now, both in the form the editor uses.

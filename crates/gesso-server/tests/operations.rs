@@ -298,6 +298,38 @@ async fn old_database(data: &Path, tmp: &Path, last: &str) {
 }
 
 #[tokio::test]
+async fn an_upgrade_names_the_copy_that_still_holds_plain_secrets() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("data");
+    let dir = data.to_str().unwrap();
+    old_database(&data, tmp.path(), "0020").await;
+    let file = gesso_db::Database::File(data.join("gesso.db"));
+    let pool = gesso_db::open::open(&file, false).await.unwrap();
+    sqlx::query(
+        "INSERT INTO webhooks (id, url, events, nonce, ciphertext, enabled, created_at, updated_at)
+         VALUES ('w', 'https://hooks.example.com/T0/plain-token-value', '[\"page.published\"]',
+                 zeroblob(12), zeroblob(32), 1, 0, 0)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    pool.close().await;
+
+    let server = Server::start(tmp.path(), &["--data-dir", dir]);
+    let log = server.log();
+    drop(server);
+    let backups = fs::read_dir(data.join("backups")).unwrap();
+    let copy = backups.map(|e| e.unwrap().path()).next().unwrap();
+    let bytes = fs::read(&copy).unwrap();
+    assert!(bytes.windows(17).any(|w| w == b"plain-token-value"));
+    let told = log.lines().find(|line| line.contains("plain text"));
+    assert!(told.is_some_and(|line| line.contains(copy.to_str().unwrap())));
+    // Only the start that encrypted them says so.
+    let server = Server::start(tmp.path(), &["--data-dir", dir]);
+    assert!(!server.log().contains("plain text"), "{}", server.log());
+}
+
+#[tokio::test]
 async fn an_upgrade_keeps_a_copy_that_can_be_restored() {
     let tmp = tempfile::tempdir().unwrap();
     let data = tmp.path().join("data");

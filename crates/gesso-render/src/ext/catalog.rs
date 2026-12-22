@@ -32,7 +32,7 @@ fn build() -> Vec<Manifest> {
             "Home link",
             "1.0.0",
             Category::Content,
-            "Add a Home link at the top of every published page.",
+            "Add a link to the home page above the content of every other page. Sites with a header have one already: their name.",
             &[Permission::RenderHtml],
             object(&[
                 ("label", string("Label", 40, "Home")),
@@ -45,13 +45,14 @@ fn build() -> Vec<Manifest> {
             "Table of contents",
             "1.0.0",
             Category::Content,
-            "Build a heading outline with in-page links. Headings get stable ids; no JavaScript.",
+            "List the headings of a page under its first heading, as links that open with a click. Left out on the home page and on pages with fewer than two such headings. No JavaScript.",
             &[Permission::RenderHtml],
             object(&[
                 ("minLevel", integer("Minimum heading level", 2, 6, 2)),
                 ("maxLevel", integer("Maximum heading level", 2, 6, 3)),
+                ("open", boolean("Show it open", false)),
             ]),
-            json!({ "minLevel": 2, "maxLevel": 3 }),
+            json!({ "minLevel": 2, "maxLevel": 3, "open": false }),
         ),
         Manifest::new(
             "external-links-noopener",
@@ -105,7 +106,7 @@ fn build() -> Vec<Manifest> {
             "Contact form",
             "1.0.0",
             Category::Publishing,
-            "Append a static HTML form that posts to your HTTPS endpoint. No JavaScript.",
+            "Add a static HTML form after the content of every page, above the footer. It posts to your HTTPS endpoint. No JavaScript.",
             &[Permission::FormsHook],
             object(&[
                 ("action", uri("Form action URL", "")),

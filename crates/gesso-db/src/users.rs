@@ -16,7 +16,8 @@ pub struct User {
     pub created_at: i64,
 }
 
-/// A stored passkey. `public_key` is a SEC1 uncompressed P-256 point.
+/// A stored passkey. `public_key` is a SEC1 uncompressed P-256 point, or an
+/// `RSAPublicKey` in DER.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Passkey {
     pub credential_id: String,

@@ -37,11 +37,11 @@ describe('option validation', () => {
       ...serverCreation(),
       attestation: 'direct',
       extensions: { evil: true },
-      pubKeyCredParams: [{ type: 'public-key', alg: -257 }],
+      pubKeyCredParams: [{ type: 'public-key', alg: -65535 }],
       hints: ['x'],
     });
     expect(o.attestation).toBe('none');
-    expect(o.pubKeyCredParams).toEqual([{ type: 'public-key', alg: -7 }]);
+    expect(o.pubKeyCredParams.map(({ alg }) => alg)).toEqual([-7, -257]);
     expect(Object.keys(o).sort()).toEqual(['attestation', 'authenticatorSelection', 'challenge', 'pubKeyCredParams', 'rp', 'timeout', 'user']);
   });
 

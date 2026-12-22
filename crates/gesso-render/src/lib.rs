@@ -50,6 +50,7 @@ mod shell;
 mod sitemap;
 mod theme;
 mod webfont;
+mod words;
 mod writer;
 
 pub use analytics::{AnalyticsProvider, AnalyticsTag, MetricsTag, Sources, MAX_ANALYTICS_TAGS};
@@ -75,11 +76,13 @@ pub use paths::plain_origin;
 pub use redirects::{render_redirect_html, render_redirect_rules, render_robots};
 pub use sanitize::sanitize_rich_text;
 pub use shell::{
-    draw_shell, not_found, not_found_site, DrawnShell, MenuLink, SiteFooter, SiteHeader, SiteShell,
+    draw_shell, fill_slot, not_found, not_found_site, own_page, DrawnShell, MenuLink, SiteFooter,
+    SiteHeader, SiteShell,
 };
 pub use sitemap::render_sitemap;
 pub use theme::{theme_font, SiteTheme};
 pub use webfont::{
     sanitize_webfont_family, sanitize_webfont_href, webfont_host, WebfontHost, WEBFONT_HOSTS,
 };
+pub use words::{home_words, speaks, words, Words};
 pub use writer::{site_files, write_site, write_site_with, WriteReport};

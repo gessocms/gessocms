@@ -15,6 +15,8 @@ type LinkTargets = {
   published: string[];
   drafts: string[];
   redirects: string[];
+  /** Images whose file was deleted from the media library. */
+  missingImages?: number;
 };
 
 export function inspectPage(root: Node, { title, metadata }: Snapshot, targets?: LinkTargets | null) {
@@ -83,6 +85,10 @@ export function inspectPage(root: Node, { title, metadata }: Snapshot, targets?:
         .filter(Boolean)
         .join(' '),
     ],
+    ...only('Deleted images', [
+      targets?.missingImages &&
+        `${targets.missingImages} ${targets.missingImages === 1 ? 'image was' : 'images were'} deleted from the media library and will not be published. Choose another file or remove the block.`,
+    ]),
     ...only('Embeds', [
       embeds && `${embeds} ${embeds === 1 ? 'embed has' : 'embeds have'} no link yet and will not be published.`,
       refused &&
@@ -92,7 +98,7 @@ export function inspectPage(root: Node, { title, metadata }: Snapshot, targets?:
 }
 
 /** A check that is listed only when it found something. */
-function only(label: string, found: (string | 0)[]): string[][] {
+function only(label: string, found: (string | 0 | undefined)[]): string[][] {
   const text = found.filter(Boolean).join(' ');
   return text ? [[label, text]] : [];
 }

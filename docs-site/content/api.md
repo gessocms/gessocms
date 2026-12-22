@@ -11,6 +11,8 @@ Every path below exists in `crates/gesso-server`. There is no OpenAPI file; this
 
 **IDs** are ULID text. **Slugs** are `[a-z0-9-]`, max 64 bytes, no leading/trailing hyphen. The home page slug is `""`; public REST uses `index` for that page.
 
+**Account.** Tabs of a browser share one sign-in. A write may carry the header `x-gesso-user` with the id of the account it was made for (`id` of `/api/auth/me`). If another account is signed in by the time it arrives, nothing is changed: **409** `other_account`. The editor sends it with every write. Signing out ignores it.
+
 **CSRF.** Unsafe methods need `Origin` matching `Host` (when `Origin` is sent) and header `x-csrf-token` equal to cookie `gesso_csrf` (64 hex chars), except:
 
 - `POST /graphql` — CSRF exempt (no cookies read).
@@ -196,7 +198,7 @@ Appearance may include `favicon` (`/media/<hash>.<ext>`), `webfont_url`, `webfon
 | `DELETE` | `/pages/{id}` | Move to the trash. Needs `delete`. **204** |
 | `POST` | `/pages/{id}/restore` | Take out of the trash. Needs `delete`. |
 | `DELETE` | `/pages/{id}/permanent` | Delete a trashed page for good, with its versions, comments and reviews. Owner-only. **204** |
-| `POST` | `/pages/{id}/publish` | Needs `publish`. Optional body `{ "revision" }`: publish only if the draft is still at that revision, else [409](#versions-and-changes). `{ "id", "slug", "title", "publishedAt", "staticExport", "error", "path", "url" }`. `staticExport`: `ok` (visitors see it), `building` (still being written, poll `/publish/status`), `failed` (`error` says why), `no_site`. `url` is `null` without a public address. |
+| `POST` | `/pages/{id}/publish` | Needs `publish`. Optional body `{ "revision" }`: publish only if the draft is still at that revision, else [409](#versions-and-changes). `{ "id", "slug", "title", "publishedAt", "staticExport", "error", "missingImages", "path", "url" }`. `missingImages` counts the images of the page that visitors do not get, because the file was deleted from the media library. `staticExport`: `ok` (visitors see it), `building` (still being written, poll `/publish/status`), `failed` (`error` says why), `no_site`. `url` is `null` without a public address. |
 | `POST` | `/pages/{id}/unpublish` | Needs `publish`. `{ "id", "publishedAt": null, "staticExport", "error" }` |
 | `GET` | `/pages/{id}/live` | `{ "path", "url", "home", "pages", "front", "live" }`. Where visitors find the page now; `path` is `null` when it is not published. `front` is the title of the page at `/`, or `null`, and `live` counts the published pages. For the home page, `pages` lists `{ "id", "title" }` of others that could replace it. |
 | `POST` | `/pages/{id}/home` | Needs `publish`. Makes a published page the home page. The page that was there gets its earlier address back. `{ "id", "slug": "", "staticExport", "error" }`. 409 when it is not published. |
@@ -206,7 +208,7 @@ Appearance may include `favicon` (`/media/<hash>.<ext>`), `webfont_url`, `webfon
 | `GET`/`POST`/`DELETE` | `/pages/{id}/schedule` | GET: `{ "publish_at", "status", "reason" }` or `null`. POST `{ "revision", "publish_at" }` (`…Z` UTC). DELETE 204. Changes need `publish`. `reason` says why a schedule is `stale` or `failed`. Statuses: `pending`, `published`, `stale`, `failed`. |
 | `GET`/`POST` | `/pages/{id}/approval` | GET `{ "status", "revision", "note", "submitted_by", "reviewed_by", "required", "can_submit", "can_approve", "conflict", "can_request_changes", "can_withdraw", "can_bypass", "history": [{ "action", "by", "note", "at", "current" }] }`. `conflict` is why you cannot approve: `submitted` (your own submission) or `edited` (you changed the draft since the last approval). POST `{ "action", "revision", "note" }` with `action` `submit` \| `approve` \| `request_changes` \| `withdraw`. Statuses: `unenrolled`, `draft`, `in_review`, `changes_requested`, `approved`. `submit` needs `edit`; `approve` and `request_changes` need `approve`; `withdraw` is owner-only. |
 | `GET`/`PUT` | `/pages/{id}/seo` | GET `{ "revision", "title", "url", "metadata" }`. PUT `{ "revision", "metadata" }`. Metadata: `title`, `description`, `canonical`, `noindex`, `social_title`, `social_description`, `social_image`, `redirects` (≤25 slugs). Stale revision → 409. |
-| `GET` | `/pages/{id}/link-targets` | `{ "current", "published", "drafts", "redirects" }` |
+| `GET` | `/pages/{id}/link-targets` | `{ "current", "published", "drafts", "redirects", "missingImages" }` |
 | `GET` | `/pages/{id}/comparison` | `{ "revision", "draft", "live" }`. The draft beside what visitors see, each as `{ "title", "slug", "metadata", "root" }`. `live` is `null` while the page is not published. Any role. |
 | `GET` | `/sites/{site}/seo` | `{ "pages": [{ "id", "slug", "title" }], "next_after" }` |
 
@@ -231,7 +233,7 @@ Max 100 collections per site.
 | `GET` | `/media` | Query `q` (≤300 chars), `mime`, `limit` (default 50, max 199), `before` (`{createdAt}.{id}`), `unused`. `{ "items", "next" }`. Items: `id`, `mime`, `bytes`, `name`, `alt`, `width`, `height`, `src`, `variants`, `createdAt`. |
 | `POST` | `/media` | `multipart/form-data`: `file` required, `alt` optional. **201** or **200** if the hash already exists. |
 | `PATCH` | `/media/{id}` | `{ "alt" }`. Changes the alt text in the library and returns the item. With `requireApproval` on it needs an owner's bypass while the live site shows that image. |
-| `DELETE` | `/media/{id}` | Needs `delete`. **204**. **409** `in_use` with `message`, `pages`, `items` and `places` while something uses the file; `?force=1` deletes it anyway and updates the live site. |
+| `DELETE` | `/media/{id}` | Needs `delete`. **204**. **409** `in_use` with `message`, `pages`, `items` and `places` while something uses the file; `?force=1` deletes it anyway and updates the live site: pages that name an image are published without it until the same file is uploaded again. |
 | `GET` | `/media/{id}/usage` | `{ "pages": [{ "id", "title", "draft", "published" }], "places": [{ "kind", "id", "title", "name", "draft", "published" }], "versions", "more" }`. `kind` is `item`, `header`, `footer`, `component`, `favicon`, `appearance`, `form`, `plugin`, `site` or `review`. `versions` counts the pages with a saved version that uses the file. |
 | `POST` | `/media/{id}/replace` | `{ "replacementId" }` → `{ "pagesUpdated", "referencesUpdated", "pageIds" }` |
 | `GET` | `/media/{name}` | **Public** file. Cacheable, ETag, byte ranges. SVG served with a tight CSP, compressed once published. |
@@ -400,9 +402,9 @@ Cloudflare: `accountId`, `project` (or `script`). Netlify: `siteId`. S3/R2: `end
 | `GET` | `/api/editor/sites/{site}/forms/{id}/submissions` | **owner** | `{ "submissions": [{ "id", "createdAt", "answers" }], "nextBefore" }` query `before`, batch 25 |
 | `DELETE` | `/api/editor/sites/{site}/forms/{id}/submissions/{submission}` | **owner** | **204** |
 | `POST` | `/api/editor/sites/{site}/forms/{id}/submissions/delete` | **owner** | `{ "ids": [1, 2] }` (up to 500) or `{ "all": true }` → `{ "deleted" }` |
-| `GET` | `/api/editor/forms/{id}/submissions.csv` | **owner** | CSV. Formula-injection escaped. Also at `/api/editor/sites/{site}/forms/{id}/submissions.csv`. |
-| `GET` | `/forms/{id}` | public | HTML. 404 if inactive. Hidden honeypot; Turnstile widget when configured. |
-| `POST` | `/forms/{id}` | public | `application/x-www-form-urlencoded` `field0`… 320 KiB. Origin or Referer must match configured origins. HTML thank-you, 422, 429, or 507 at cap. Honeypot filled → 200 without storing. |
+| `GET` | `/api/editor/forms/{id}/submissions.csv` | **owner** | CSV. The time a response arrived is in UTC, as `2026-12-22T20:05:52Z`. Formula-injection escaped. Also at `/api/editor/sites/{site}/forms/{id}/submissions.csv`. |
+| `GET` | `/forms/{id}` | public | HTML in the theme, menu and language of the published site. 404 if inactive. Hidden honeypot; Turnstile widget when configured. |
+| `POST` | `/forms/{id}` | public | `application/x-www-form-urlencoded` `field0`… 320 KiB. Origin or Referer must match configured origins. HTML thank-you; 422 or 429 with the form and what was typed; 403 or 413 when it cannot be accepted; 507 at cap. Honeypot filled → 200 without storing. |
 
 ---
 

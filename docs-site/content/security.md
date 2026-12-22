@@ -119,7 +119,7 @@ Mail passwords, Resend and Turnstile keys, webhook signing secrets, the addresse
 
 The server key is `GESSO_SECRET` when you set it. Otherwise Gesso creates `{data_dir}/secret.key` on first start, readable only by its own user. Backups leave that file out, so keep a copy somewhere safe.
 
-- **Upgrading.** Secrets that an older version stored as plain text are encrypted on the first start. The database file is then written anew once, so no old copy stays in unused parts of it. That needs free disk space of about the size of the database; if it fails, the log says so and the next start tries again. Backups made before the upgrade still contain it. Delete them, or replace those passwords.
+- **Upgrading.** Secrets that an older version stored as plain text are encrypted on the first start. The database file is then written anew once, so no old copy stays in unused parts of it. That needs free disk space of about the size of the database; if it fails, the log says so and the next start tries again. Copies made before that still hold the secrets as plain text: your own backups, and the `backups/pre-upgrade-<date>-schema<N>.db` files that Gesso writes before an upgrade. The log names those files. Once the new version works for you, delete the copies, or replace the passwords, keys and addresses in question.
 - **Setting `GESSO_SECRET` later.** On the next start everything that used `secret.key` is encrypted again with the new secret. Keep the file in place for that start.
 - **Losing the key.** The site and its content are unaffected. The log reports how many secrets cannot be opened, and you enter them again.
 

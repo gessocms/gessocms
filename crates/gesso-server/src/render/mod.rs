@@ -42,6 +42,12 @@ const MAX_NODES: usize = 4096;
 pub trait MediaSource: Send + Sync {
     /// Full asset for `src`, or `None` to render a plain `<img src>`.
     fn resolve(&self, src: &str) -> Option<ImageAsset>;
+
+    /// Whether `src` names a file that was deleted from the library. Visitors
+    /// get no image then instead of a broken one.
+    fn deleted(&self, _src: &str) -> bool {
+        false
+    }
 }
 
 /// No media lookups (plain `src`, no `srcset`).
@@ -321,7 +327,7 @@ pub(crate) fn node(
             out.href = href.map(str::to_owned);
         }
         RenderNodeKind::Image => {
-            if let Some(src) = attr_str(n, "src") {
+            if let Some(src) = attr_str(n, "src").filter(|src| !media.deleted(src)) {
                 let alt = attr_str(n, "alt");
                 let mut img = media
                     .resolve(src)

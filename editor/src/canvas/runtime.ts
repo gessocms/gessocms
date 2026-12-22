@@ -295,15 +295,15 @@ export function bootCanvas(
 
   function render(): void {
     const body = tree ? drawPage(tree) : null;
+    // Plugin output stands around and in the page, not around the site.
+    if (body) afterHeading([body], drawExtra('afterHeading'));
     const root = group('root', [
       ...(site?.before.flatMap(drawRegion) ?? []),
-      ...(body ? [body] : []),
+      ...(body ? [...drawExtra('start'), body, ...drawExtra('end')] : []),
       ...(site?.after.flatMap(drawRegion) ?? []),
     ]);
     if (site?.root) root.style = Object.entries(site.root).map(([k, v]) => [k, str(v)]);
-    const time = drawExtra('afterHeading');
-    if (time.length && !afterHeading(root.children, time)) root.children.push(...time);
-    morph(page, [...drawExtra('start'), root, ...drawExtra('end')]);
+    morph(page, [root]);
     paintMarks();
     settle();
   }

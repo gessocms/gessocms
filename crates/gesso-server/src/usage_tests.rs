@@ -83,7 +83,17 @@ async fn a_file_in_the_header_footer_or_icon_is_not_deleted_unasked() {
         assert_eq!(refused["error"], "in_use", "{name}");
         assert_eq!(refused["places"], json!([name]));
         let message = format!("This file is still used in {name}.");
-        assert_eq!(refused["message"], message);
+        let told = refused["message"].as_str().unwrap();
+        // Only a file in a saved component is not on the live site.
+        let live = !name.starts_with("the saved");
+        assert_eq!(
+            told.strip_prefix(message.as_str()).unwrap(),
+            if live {
+                " Visitors will no longer see it there."
+            } else {
+                ""
+            }
+        );
         let usage = owner.get(&format!("/media/{id}/usage")).await.json();
         assert_eq!(usage["places"][0]["name"], name);
         let unused = owner.get("/media?unused=true").await.json();
@@ -116,6 +126,25 @@ async fn deleting_a_file_that_visitors_see_updates_the_live_site() {
         .await
         .expect(204);
     assert_eq!(copies(&public, id), 0, "a copy is still public");
+    let html = || std::fs::read_to_string(public.join("photo/index.html")).unwrap();
+    assert!(!html().contains("<img"), "a broken image: {}", html());
+
+    // Before and after publishing the page again, somebody is told.
+    let target = owner.get(&format!("/pages/{page}/link-targets")).await;
+    assert_eq!(target.json()["missingImages"], 1);
+    let again = owner
+        .post(&format!("/pages/{page}/publish"), json!({}))
+        .await;
+    assert_eq!(again.expect(200).json()["missingImages"], 1);
+    assert!(!html().contains("<img"));
+
+    // The same file comes back under the same name, and so does the image.
+    let back = owner.upload(20).await;
+    assert_eq!(back["id"], id);
+    assert!(copies(&public, id) > 0, "the site has no copy");
+    assert!(html().contains("<img") && html().contains("srcset"));
+    let target = owner.get(&format!("/pages/{page}/link-targets")).await;
+    assert_eq!(target.json()["missingImages"], 0);
 }
 
 #[tokio::test]

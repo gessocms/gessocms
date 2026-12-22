@@ -802,8 +802,13 @@ async fn view(conn: &mut SqliteConnection, id: &str, user: &AuthUser) -> Res<Val
     let conflict = decides.then(|| stored.conflict(user)).flatten();
     let mine = stored.requested_by.as_deref() == Some(user.0.user_id.as_str());
     let mut changes = Vec::new();
-    let (before, after) = (&stored.proposal.before, &stored.proposal.after);
-    diff("", before, after, &mut changes);
+    let proposal = &stored.proposal;
+    let before = match proposal.kind {
+        // Visitors get nothing of a closed form, so all of it is new to them.
+        Kind::FormOpen => &Value::Null,
+        _ => &proposal.before,
+    };
+    diff("", before, &proposal.after, &mut changes);
     let more = changes.len().saturating_sub(MAX_DIFF);
     changes.truncate(MAX_DIFF);
     let mut view = json!(summary);
