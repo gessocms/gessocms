@@ -14,6 +14,31 @@ pub enum EmbedProvider {
 }
 
 impl EmbedProvider {
+    pub const ALL: [Self; 4] = [Self::YouTube, Self::Vimeo, Self::GoogleMaps, Self::Calendly];
+
+    /// `frame-src` sources that cover every `src` [`parse_embed`] can build.
+    pub fn frame_sources(self) -> &'static [&'static str] {
+        match self {
+            Self::YouTube => &["https://www.youtube-nocookie.com"],
+            Self::Vimeo => &["https://player.vimeo.com"],
+            // A CSP path without a trailing slash matches only that exact path.
+            Self::GoogleMaps => &[
+                "https://www.google.com/maps",
+                "https://www.google.com/maps/",
+            ],
+            Self::Calendly => &["https://calendly.com"],
+        }
+    }
+
+    /// Referrer policy for the iframe. The video players check which site
+    /// embeds them and refuse to play without an origin; the others do not.
+    pub fn referrer_policy(self) -> &'static str {
+        match self {
+            Self::YouTube | Self::Vimeo => "strict-origin-when-cross-origin",
+            Self::GoogleMaps | Self::Calendly => "no-referrer",
+        }
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::YouTube => "youtube",

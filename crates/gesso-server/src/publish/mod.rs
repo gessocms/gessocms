@@ -226,6 +226,7 @@ pub async fn publish_site(
         webfont_href: appearance.webfont_href(),
         webfont_family: appearance.webfont_family(),
         head_html: appearance.head_html(),
+        head: Default::default(),
     };
     let opts = if req.pretty {
         RenderOptions::pretty()

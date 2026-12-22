@@ -211,13 +211,17 @@ pub(crate) fn write_reading_time(
     out.push_str("</p>");
 }
 
-pub(crate) fn write_body_end(out: &mut String, ext: &ExtensionRuntime, opts: &RenderOptions) {
+/// Where the contact-form extension posts, when it writes a form at all.
+pub(crate) fn contact_form_action(ext: &ExtensionRuntime) -> Option<String> {
     if !ext.is_enabled("contact-form") {
-        return;
+        return None;
     }
     let action = ext.str("contact-form", "action", "");
-    let Some(action) = sanitize_url(action, UrlKind::Link).filter(|u| u.starts_with("https://"))
-    else {
+    sanitize_url(action, UrlKind::Link).filter(|u| u.starts_with("https://"))
+}
+
+pub(crate) fn write_body_end(out: &mut String, ext: &ExtensionRuntime, opts: &RenderOptions) {
+    let Some(action) = contact_form_action(ext) else {
         return;
     };
     let method = match ext.str("contact-form", "method", "post") {
