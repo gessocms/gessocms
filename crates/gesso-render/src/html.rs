@@ -6,12 +6,11 @@ use crate::escape::{escape_attr_into, escape_text_into};
 use crate::ext::{self, ExtensionRuntime, Heading};
 use crate::model::{
     FieldValue, FontCss, ImageAsset, PageMeta, RenderNode, RenderNodeKind, RenderPage, RenderSite,
-    Seo,
 };
-use crate::paths::{metadata_url, page_url, validate_base_url};
-use crate::richtext;
+use crate::paths::{metadata_url, page_url, site_href, validate_base_url};
 use crate::sanitize::{sanitize_url, UrlKind};
-use crate::{shell, theme};
+use crate::{data, pager, richtext, shell, theme};
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
@@ -116,7 +115,10 @@ pub fn fallback_home(site: &RenderSite, pages: &[PageMeta]) -> Option<RenderPage
     if pages.is_empty() || pages.iter().any(|p| crate::paths::is_home(&p.slug)) {
         return None;
     }
-    let listed = pages.iter().filter(|p| !p.noindex).take(MAX_FALLBACK_LINKS);
+    let listed = pages
+        .iter()
+        .filter(|p| !p.noindex && !p.continued && p.section.is_none())
+        .take(MAX_FALLBACK_LINKS);
     let links = listed.map(|p| {
         RenderNode::new(p.slug.clone(), RenderNodeKind::Container).with_child(
             RenderNode::new(p.slug.clone(), RenderNodeKind::Link)
@@ -137,17 +139,9 @@ pub fn fallback_home(site: &RenderSite, pages: &[PageMeta]) -> Option<RenderPage
         .with_child(
             RenderNode::new("pages", RenderNodeKind::Container).with_children(links.collect()),
         );
-    Some(RenderPage {
-        id: "home".into(),
-        slug: String::new(),
-        title: site.name.clone(),
-        updated_at: None,
-        seo: Seo {
-            noindex: true,
-            ..Seo::default()
-        },
-        tree,
-    })
+    let mut home = RenderPage::new("home", "", site.name.clone(), tree);
+    home.seo.noindex = true;
+    Some(home)
 }
 
 fn intern_tree(node: &RenderNode, intern: &mut CssIntern, level: usize) -> Result<(), RenderError> {
@@ -206,11 +200,10 @@ fn write_document(
         out.push('\n');
     }
     ext::write_body_start(out, ext, opts, headings);
-    let slug = (page.id != shell::NOT_FOUND).then_some(page.slug.as_str());
     write_node(
         out,
         site,
-        slug,
+        page,
         tree,
         intern,
         opts,
@@ -257,6 +250,12 @@ fn write_head(
     out.push_str(indent);
     out.push_str("<title>");
     let title = page.seo.title.as_deref().unwrap_or(&page.title);
+    let title = &*if page.number() > 1 {
+        let number = pager::page_name(&site.lang, page.number());
+        Cow::Owned(format!("{title} - {number}"))
+    } else {
+        Cow::Borrowed(title)
+    };
     escape_text_into(title, out);
     out.push_str("</title>");
     if let Some(desc) = page.seo.description.as_deref().filter(|s| !s.is_empty()) {
@@ -273,8 +272,10 @@ fn write_head(
         .seo
         .canonical
         .as_deref()
+        // It names the first page, and the others are not copies of that.
+        .filter(|_| page.number() == 1)
         .and_then(|url| metadata_url(url, &site.base_url))
-        .or_else(|| page_url(&site.base_url, &page.slug))
+        .or_else(|| page_url(&site.base_url, &page.path()))
         .filter(|_| page.id != shell::NOT_FOUND);
     if let Some(canonical) = canonical.as_deref() {
         out.push_str(indent);
@@ -282,11 +283,23 @@ fn write_head(
         escape_attr_into(canonical, out);
         out.push_str("\">");
     }
+    if let Some(links) = &page.paging {
+        let (previous, next) = pager::around(&page.slug, links);
+        for (rel, path) in [("prev", previous), ("next", next)] {
+            if let Some(path) = path {
+                let href = site_href(&site.base_url, &path);
+                let _ = write!(out, "{indent}<link rel=\"{rel}\" href=\"");
+                escape_attr_into(&href, out);
+                out.push_str("\">");
+            }
+        }
+    }
     if page.seo.metadata_enabled
         || page.seo.title.is_some()
         || page.seo.social_title.is_some()
         || page.seo.social_description.is_some()
         || page.seo.social_image.is_some()
+        || page.item.is_some()
     {
         let social_title = page.seo.social_title.as_deref().unwrap_or(title);
         let social_description = page
@@ -295,13 +308,15 @@ fn write_head(
             .as_deref()
             .or(page.seo.description.as_deref())
             .filter(|description| !description.is_empty());
-        let social_image = page
-            .seo
-            .social_image
-            .as_deref()
-            .and_then(|url| metadata_url(url, &site.base_url));
+        let social_image = data::social_image(site, page);
+        let article = page.item.as_ref().filter(|item| item.article);
 
-        write_meta(out, indent, "property", "og:type", "website");
+        let kind = if article.is_some() {
+            "article"
+        } else {
+            "website"
+        };
+        write_meta(out, indent, "property", "og:type", kind);
         if let Some(canonical) = canonical.as_deref() {
             write_meta(out, indent, "property", "og:url", canonical);
         }
@@ -317,9 +332,35 @@ fn write_head(
             write_meta(out, indent, "property", "og:description", description);
             write_meta(out, indent, "name", "twitter:description", description);
         }
-        if let Some(image) = social_image {
+        if let Some((image, asset)) = social_image {
             write_meta(out, indent, "property", "og:image", &image);
+            if let Some(asset) = asset {
+                for (key, size) in [
+                    ("og:image:width", asset.width),
+                    ("og:image:height", asset.height),
+                ] {
+                    if let Some(size) = size {
+                        write_meta(out, indent, "property", key, &size.to_string());
+                    }
+                }
+                if !asset.alt.is_empty() {
+                    write_meta(out, indent, "property", "og:image:alt", &asset.alt);
+                    write_meta(out, indent, "name", "twitter:image:alt", &asset.alt);
+                }
+            }
             write_meta(out, indent, "name", "twitter:image", &image);
+        }
+        if let Some(article) = article {
+            write_meta(out, indent, "property", "og:site_name", &site.name);
+            for (key, at) in [
+                ("article:published_time", &article.published_at),
+                ("article:modified_time", &article.updated_at),
+            ] {
+                if !at.is_empty() {
+                    write_meta(out, indent, "property", key, at);
+                }
+            }
+            write_meta(out, indent, "property", "article:section", &article.section);
         }
     }
     if let Some(href) = site.favicon.as_deref() {
@@ -332,7 +373,28 @@ fn write_head(
         write_meta(out, indent, "name", "theme-color", &theme::paper(theme));
     }
     write_webfont(out, site, indent, uses_webfont(site, tree));
+    if !site.base_url.is_empty() {
+        for feed in &site.feeds {
+            for (kind, file) in crate::feeds::FILES {
+                let _ = write!(
+                    out,
+                    "{indent}<link rel=\"alternate\" type=\"{kind}\" title=\""
+                );
+                escape_attr_into(&feed.title, out);
+                out.push_str("\" href=\"");
+                let path = format!("/{}/{file}", feed.route);
+                escape_attr_into(&site_href(&site.base_url, &path), out);
+                out.push_str("\">");
+            }
+        }
+    }
     ext::write_head_extras(out, site, page, ext, opts);
+    if let Some(json) = data::json_ld(site, page) {
+        let _ = write!(
+            out,
+            "{indent}<script type=\"application/ld+json\">{json}</script>"
+        );
+    }
     let has = |kind| shell::has(tree, kind);
     let shell_css = shell::stylesheet(
         site,
@@ -348,7 +410,9 @@ fn write_head(
     } else {
         ""
     };
+    let paged = page.paging.as_ref().is_some_and(|links| links.pages > 1);
     if (!css.is_empty() && (opts.include_reset || !intern.is_empty()))
+        || paged
         || !shell_css.is_empty()
         || !ext_css.is_empty()
         || !embed_css.is_empty()
@@ -361,6 +425,9 @@ fn write_head(
         out.push_str(&ext_css);
         out.push_str(embed_css);
         out.push_str(rich_css);
+        if paged {
+            out.extend(pager::stylesheet());
+        }
         out.push_str("</style>");
     }
     if let Some(raw) = site.head_html.as_deref().filter(|s| !s.is_empty()) {
@@ -475,7 +542,7 @@ fn write_meta(out: &mut String, indent: &str, attribute: &str, key: &str, value:
 fn write_node(
     out: &mut String,
     site: &RenderSite,
-    slug: Option<&str>,
+    page: &RenderPage,
     node: &RenderNode,
     intern: &CssIntern,
     opts: &RenderOptions,
@@ -490,6 +557,8 @@ fn write_node(
     if level >= MAX_TREE_DEPTH {
         return Err(RenderError::MaxDepth);
     }
+    // The page for a missing address is nowhere in the menu.
+    let slug = (page.id != shell::NOT_FOUND).then_some(page.slug.as_str());
     match node.kind {
         RenderNodeKind::Image => {
             indent(out, opts, depth);
@@ -558,7 +627,7 @@ fn write_node(
         write_node(
             out,
             site,
-            slug,
+            page,
             child,
             intern,
             opts,
@@ -573,6 +642,13 @@ fn write_node(
         if opts.pretty {
             out.push('\n');
         }
+    }
+    if let Some(links) = page
+        .paging
+        .as_ref()
+        .filter(|links| node.kind == RenderNodeKind::CollectionList && links.node == node.id)
+    {
+        pager::write(out, &site.lang, &page.slug, links);
     }
     if has_block_children {
         indent(out, opts, depth);

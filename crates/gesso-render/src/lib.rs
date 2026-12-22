@@ -35,20 +35,24 @@
 mod analytics;
 mod csp;
 mod css;
+mod data;
 mod embed;
 mod error;
 mod escape;
 mod ext;
+mod feeds;
 mod format;
 mod head;
 mod html;
 mod model;
+mod pager;
 mod paths;
 mod phrases;
 mod redirects;
 mod resolve;
 mod richtext;
 mod sanitize;
+mod search;
 mod shell;
 mod sitemap;
 mod theme;
@@ -63,6 +67,7 @@ pub use ext::{
     catalog, extra_files, manifest, merge_config, Category, ConfigError, ExtensionRuntime,
     Manifest, Permission, CATEGORIES,
 };
+pub use feeds::{Feed, FeedEntry, FEED_ENTRIES};
 pub use format::Formats;
 pub use head::{
     check_head_html, sanitize_favicon, sanitize_head_html, HeadCheck, RemovedTag, MAX_HEAD_HTML,
@@ -72,17 +77,19 @@ pub use html::{
     RenderedPage, MAX_TREE_DEPTH,
 };
 pub use model::{
-    Collection, CollectionItem, FieldValue, FileAsset, FontAsset, FontCss, HeadAssets, ImageAsset,
-    ImageVariant, PageMeta, Picked, RenderNode, RenderNodeKind, RenderPage, RenderSite, RichText,
-    Seo, Style,
+    Collection, CollectionItem, Crumb, FeedLink, FieldValue, FileAsset, FontAsset, FontCss,
+    HeadAssets, ImageAsset, ImageVariant, ItemInfo, PageLinks, PageMeta, Person, Picked,
+    RenderNode, RenderNodeKind, RenderPage, RenderSite, RichText, Seo, Style,
 };
-pub use paths::plain_origin;
+pub use paths::{page_path, plain_origin};
 pub use redirects::{render_redirect_html, render_redirect_rules, render_robots};
 pub use resolve::{
-    At, Bound, Current, CutOff, Paging, Resolved, Resolver, View, MAX_RESOLVED_NODES,
+    At, Bound, Current, CutOff, ListRead, Paging, Reads, Resolved, Resolver, View,
+    MAX_RESOLVED_NODES,
 };
 pub use richtext::{rich_text_embeds, rich_text_images, rich_text_plain};
 pub use sanitize::sanitize_rich_text;
+pub use search::excerpt;
 pub use shell::{
     draw_shell, not_found, not_found_site, DrawnShell, MenuLink, SiteFooter, SiteHeader, SiteShell,
 };

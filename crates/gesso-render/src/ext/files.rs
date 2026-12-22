@@ -50,7 +50,11 @@ fn rss(site: &RenderSite, pages: &[PageMeta], ext: &ExtensionRuntime) -> String 
         escape_xml_into(&site.lang, &mut out);
         out.push_str("</language>");
     }
-    for page in pages.iter().filter(|p| !p.noindex).take(limit) {
+    // Items have feeds of their own.
+    let listed = pages
+        .iter()
+        .filter(|p| !p.noindex && !p.continued && p.section.is_none());
+    for page in listed.take(limit) {
         let link = site_href(&site.base_url, &url_path(&page.slug));
         out.push_str("<item><title>");
         escape_xml_into(&page.title, &mut out);
@@ -74,7 +78,10 @@ fn llms(site: &RenderSite, pages: &[PageMeta], ext: &ExtensionRuntime) -> String
     out.push_str("# ");
     out.push_str(&plain(&site.name));
     out.push('\n');
-    for page in pages.iter().filter(|p| !p.noindex) {
+    let listed = pages
+        .iter()
+        .filter(|p| !p.noindex && !p.continued && !p.private);
+    for page in listed {
         let url = site_href(&site.base_url, &url_path(&page.slug));
         out.push_str("- [");
         out.push_str(&plain(&page.title));
@@ -93,6 +100,10 @@ fn llms(site: &RenderSite, pages: &[PageMeta], ext: &ExtensionRuntime) -> String
 }
 
 fn stats(pages: &[PageMeta]) -> String {
+    let pages: Vec<&PageMeta> = pages
+        .iter()
+        .filter(|p| !p.continued && !p.private)
+        .collect();
     let words_total: u64 = pages.iter().map(|p| u64::from(p.words)).sum();
     let list: Vec<_> = pages
         .iter()

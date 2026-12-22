@@ -28,9 +28,20 @@ pub fn escape_attr_into(s: &str, out: &mut String) {
     }
 }
 
-/// Escape text for XML element content (sitemaps).
+/// Escape text for XML (sitemaps and feeds). Characters that XML does not
+/// allow, not even escaped, are left out: one of them breaks the whole file.
 pub fn escape_xml_into(s: &str, out: &mut String) {
-    escape_attr_into(s, out);
+    let allowed = |c: char| match c {
+        '\t' | '\n' | '\r' => true,
+        '\u{FFFE}' | '\u{FFFF}' => false,
+        c => c >= ' ',
+    };
+    if s.chars().all(allowed) {
+        escape_attr_into(s, out);
+    } else {
+        let clean: String = s.chars().filter(|c| allowed(*c)).collect();
+        escape_attr_into(&clean, out);
+    }
 }
 
 #[cfg(test)]
