@@ -88,8 +88,10 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/services.js"]="${SERVICES_BUDGET_BYTES:-5632}"
   ["${DIST}/assets/metrics.js"]="${METRICS_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/extensions.js"]="${EXTENSIONS_BUDGET_BYTES:-8704}"
-  # Themes also lists pages that hide the theme and shows what its colors give; Navigation sets up header and footer.
-  ["${DIST}/assets/appearance.js"]="${APPEARANCE_BUDGET_BYTES:-11264}"
+  # Themes also lists pages that hide the theme and shows what its colors give; Navigation sets up header and footer and says when a link leads nowhere.
+  ["${DIST}/assets/appearance.js"]="${APPEARANCE_BUDGET_BYTES:-12288}"
+  # The sections of a page to save for reuse, with a preview.
+  ["${DIST}/assets/components.js"]="${COMPONENTS_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/forms.js"]="${FORMS_BUDGET_BYTES:-10240}"
   # The settings screens that Workspace opens one at a time.
   ["${DIST}/assets/webhooks.js"]="${WEBHOOKS_BUDGET_BYTES:-7680}"
@@ -124,12 +126,12 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-10752}"
   # Renaming a page, a new address, and the choice of the home page.
   ["${DIST}/assets/pageAddress.js"]="${PAGE_ADDRESS_BUDGET_BYTES:-9216}"
+  # Pages in the trash: restore, delete forever, and the way there.
+  ["${DIST}/assets/trash.js"]="${TRASH_BUDGET_BYTES:-5120}"
   # What a page's draft changes, block by block, for the people who review it.
   ["${DIST}/assets/changes.js"]="${CHANGES_BUDGET_BYTES:-6656}"
   # Settings per host, what each host shows now, and the address question.
   ["${DIST}/assets/deploy.js"]="${DEPLOY_BUDGET_BYTES:-8704}"
-  # Pages in the trash: restore, delete forever, and the way there.
-  ["${DIST}/assets/trash.js"]="${TRASH_BUDGET_BYTES:-5120}"
   # Includes the code step, reset links and required two-step enrolment.
   ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-8192}"
   ["${DIST}/assets/twofactor.js"]="${TWOFACTOR_BUDGET_BYTES:-6144}"
