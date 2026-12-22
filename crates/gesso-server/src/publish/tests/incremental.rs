@@ -198,6 +198,30 @@ async fn a_changed_live_folder_or_lost_cache_is_repaired() {
 }
 
 #[tokio::test]
+async fn foreign_files_in_the_live_folder_do_not_survive_or_redirect_writes() {
+    let mut env = Env::new().await;
+    env.check("first publish").await;
+    let outside = env.tmp.path().join("outside");
+    fs::create_dir(&outside).unwrap();
+    fs::write(outside.join("index.html"), "keep").unwrap();
+    for title in ["One", "Two", "Three"] {
+        // Links and files put into the live folder come back as the spare one.
+        fs::write(env.live().join("notes.txt"), title).unwrap();
+        fs::create_dir(env.live().join("empty")).unwrap();
+        fs::remove_dir_all(env.live().join("page-5")).unwrap();
+        std::os::unix::fs::symlink(&outside, env.live().join("page-5")).unwrap();
+        fixture::edit_draft(&env.pool, &env.f.about_id, title, tree(1)).await;
+        published::publish_page(&env.pool, &env.f.about_id)
+            .await
+            .unwrap();
+        env.check(title).await;
+        assert_eq!(files(&outside), ["index.html"]);
+        assert_eq!(fs::read(outside.join("index.html")).unwrap(), b"keep");
+        assert!(!env.live().join("empty").exists());
+    }
+}
+
+#[tokio::test]
 async fn published_images_never_share_storage_with_the_library() {
     use std::os::unix::fs::MetadataExt;
     let mut env = Env::new().await;

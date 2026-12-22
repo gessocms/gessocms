@@ -7,6 +7,7 @@
 //! disk; anything missing is left out of `srcset`. Resolved files are copied
 //! to `<out>/media/<name>` so the static site works on any host.
 
+use super::build::Staging;
 use super::out_dir::{self, Stamp};
 use super::PublishError;
 use crate::media::sniff::Kind;
@@ -189,6 +190,19 @@ impl MediaFiles {
             .all(|same| same)
     }
 
+    /// Files whose published copy is still current, and what that looks like.
+    pub(crate) fn reusable(&self, media_dir: &Path, before: &Copies) -> Vec<(String, Stamp)> {
+        super::parallel(&self.files, |f| {
+            let name = file_name(&f.hash, f.width, f.kind);
+            let copied = before.get(&name)?;
+            (Stamp::of(&f.path(media_dir)) == Some(copied.from))
+                .then(|| (format!("media/{name}"), copied.to))
+        })
+        .into_iter()
+        .flatten()
+        .collect()
+    }
+
     /// Put every resolved file into `<dir>/media/`: a hard link to the copy in
     /// `live` when `before` says it is still the same file, else a fresh copy.
     /// Library files are never linked themselves, so nothing done to the
@@ -198,13 +212,13 @@ impl MediaFiles {
         media_dir: &Path,
         live: &Path,
         before: &Copies,
-        dir: &Path,
+        staging: &Staging,
     ) -> Result<(Copies, Vec<PathBuf>), PublishError> {
         if self.files.is_empty() {
             return Ok(Default::default());
         }
-        let dest_dir = dir.join("media");
-        fs::create_dir(&dest_dir)?;
+        let dest_dir = staging.dir.join("media");
+        out_dir::make_dir(&dest_dir)?;
         type Place = (String, Copied, Option<PathBuf>);
         let placed = super::parallel(&self.files, |f| -> Result<Place, PublishError> {
             let name = file_name(&f.hash, f.width, f.kind);
@@ -215,9 +229,15 @@ impl MediaFiles {
             let from = Stamp::of(&source).ok_or_else(gone)?;
             if let Some(b) = before.get(&name).filter(|b| b.from == from) {
                 let published = live.join("media").join(&name);
-                if out_dir::reuse(&published, b.to, &dest) {
+                if staging.kept.contains(&format!("media/{name}"))
+                    || out_dir::reuse(&published, b.to, &dest)
+                {
                     return Ok((name, b.clone(), None));
                 }
+            }
+            // Never copy onto a link to the live file.
+            if staging.kept.contains(&format!("media/{name}")) {
+                fs::remove_file(&dest)?;
             }
             fs::copy(&source, &dest)?;
             let to = Stamp::of(&dest).ok_or_else(gone)?;

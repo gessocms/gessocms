@@ -5,7 +5,7 @@
 //! the page that shows up in its HTML (site settings, appearance, extensions,
 //! the collections it lists, the images it uses, and the gesso binary itself).
 //! A page whose key and published file are both unchanged since the last
-//! publish is hard-linked from the live site; all others are rendered. The
+//! publish is taken over from the live site; all others are rendered. The
 //! rest of the site (sitemap, feeds, redirects) is cheap and always rebuilt.
 //! The result is byte for byte what a full build would write, because a page
 //! is only reused when nothing it is made from differs.
@@ -20,7 +20,7 @@ use gesso_render::{
     RenderPage, RenderSite,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -299,6 +299,7 @@ pub async fn publish_site(
         let _lock = lock;
         site.fingerprint(&shared_uses)?;
         let build = Build {
+            incremental: req.incremental,
             site: &site,
             root: &root,
             media_dir: media_dir.as_deref(),
@@ -363,7 +364,15 @@ async fn listed_items(
     Ok(listed)
 }
 
+/// The folder the new site is put together in.
+pub(super) struct Staging {
+    pub dir: PathBuf,
+    /// Files already in place: links to the live site.
+    pub kept: HashSet<String>,
+}
+
 struct Build<'a> {
+    incremental: bool,
     site: &'a Site,
     root: &'a Path,
     media_dir: Option<&'a Path>,
@@ -384,16 +393,35 @@ impl Build<'_> {
         if let Some(files) = self.already_live(rows, &keys)? {
             return Ok((None, report(rows.len(), 0, false, files)));
         }
-        let staging = out_dir::stage(self.root)?;
+        let staging = self.stage(rows, &keys)?;
         match self.write(rows, &keys, &staging) {
             Ok((cache, rendered, files)) => {
                 Ok((Some(cache), report(rows.len(), rendered, true, files)))
             }
             Err(e) => {
-                out_dir::discard(&staging);
+                out_dir::discard(&staging.dir);
                 Err(e)
             }
         }
+    }
+
+    fn stage(&self, rows: &[Row], keys: &[String]) -> Result<Staging, PublishError> {
+        if !self.incremental {
+            return Ok(Staging {
+                dir: out_dir::stage(self.root)?,
+                kept: HashSet::new(),
+            });
+        }
+        let pages = rows.iter().zip(keys).filter_map(|(row, key)| {
+            let entry = self.before.pages.get(&row.row.slug)?;
+            (entry.key == *key).then(|| (page_file(&row.row.slug), entry.stamp))
+        });
+        let media = self
+            .media_dir
+            .map(|dir| self.site.media.reusable(dir, &self.before.media))
+            .unwrap_or_default();
+        let (dir, kept) = out_dir::stage_spare(self.root, &pages.chain(media).collect())?;
+        Ok(Staging { dir, kept })
     }
 
     /// The file list of the live site if a build would reproduce it exactly.
@@ -445,25 +473,27 @@ impl Build<'_> {
         &self,
         rows: &[Row],
         keys: &[String],
-        staging: &Path,
+        staging: &Staging,
     ) -> Result<(Cache, usize, Vec<String>), PublishError> {
+        let dir = staging.dir.as_path();
         let jobs: Vec<(&Row, &String)> = rows.iter().zip(keys).collect();
         let placed: Vec<Placed> = parallel(&jobs, |(row, key)| self.place(row, key, staging))
             .into_iter()
             .collect::<Result<_, _>>()?;
         let (media, mut written) = match self.media_dir {
-            Some(dir) => self
-                .site
-                .media
-                .place(dir, self.root, &self.before.media, staging)?,
+            Some(library) => {
+                self.site
+                    .media
+                    .place(library, self.root, &self.before.media, staging)?
+            }
             None => Default::default(),
         };
         let metas: Vec<PageMeta> = placed.iter().map(|p| p.entry.meta.clone()).collect();
         let others = self.site.other_files(&metas)?;
         for (rel, body) in &others {
-            let dest = staging.join(rel);
-            if let Some(dir) = dest.parent().filter(|dir| *dir != staging) {
-                fs::create_dir(dir)?;
+            let dest = dir.join(rel);
+            if let Some(parent) = dest.parent().filter(|parent| *parent != dir) {
+                out_dir::make_dir(parent)?;
             }
             out_dir::write_new(&dest, body.as_bytes())?;
             written.push(dest);
@@ -472,8 +502,8 @@ impl Build<'_> {
             .iter()
             .map(|p| (page_file(&p.entry.meta.slug), &p.entry.html));
         let (build, files) = build_id(pages, &media, &others);
-        out_dir::write_manifest(staging, &build, &files)?;
-        written.push(staging.join(out_dir::MANIFEST));
+        out_dir::write_manifest(dir, &build, &files)?;
+        written.push(dir.join(out_dir::MANIFEST));
 
         let pages_before = written.len();
         let mut pages = HashMap::with_capacity(placed.len());
@@ -482,8 +512,8 @@ impl Build<'_> {
             pages.insert(p.entry.meta.slug.clone(), p.entry);
         }
         let rendered = written.len() - pages_before;
-        out_dir::sync(staging, &written)?;
-        out_dir::commit(self.root, staging)?;
+        out_dir::sync(dir, &written)?;
+        out_dir::commit(self.root, dir)?;
         Ok((
             Cache {
                 build,
@@ -496,15 +526,16 @@ impl Build<'_> {
     }
 
     /// Link the published page if nothing it is made from changed, else render it.
-    fn place(&self, row: &Row, key: &str, staging: &Path) -> Result<Placed, PublishError> {
+    fn place(&self, row: &Row, key: &str, staging: &Staging) -> Result<Placed, PublishError> {
         let slug = &row.row.slug;
         let rel = page_file(slug);
-        let dest = staging.join(&rel);
-        if !slug.is_empty() {
-            fs::create_dir(staging.join(slug))?;
+        let kept = staging.kept.contains(&rel);
+        let dest = staging.dir.join(&rel);
+        if !slug.is_empty() && !kept {
+            out_dir::make_dir(&staging.dir.join(slug))?;
         }
         if let Some(entry) = self.before.pages.get(slug).filter(|p| p.key == key) {
-            if out_dir::reuse(&self.root.join(&rel), entry.stamp, &dest) {
+            if kept || out_dir::reuse(&self.root.join(&rel), entry.stamp, &dest) {
                 return Ok(Placed {
                     entry: entry.clone(),
                     written: None,
