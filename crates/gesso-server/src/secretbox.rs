@@ -472,29 +472,43 @@ mod tests {
         );
     }
 
+    /// Written by the release before this module existed, with test values.
     #[test]
-    fn values_sealed_by_the_ai_and_deploy_modules_use_the_same_format() {
-        let ai = crate::ai::crypto::seal(SERVER, "user", "openai", "sk-test-value").unwrap();
-        let aad = crate::ai::crypto::aad("user", "openai").unwrap();
-        assert_eq!(
-            open_parts(SERVER, Purpose::Ai, &aad, &ai.nonce, &ai.ciphertext)
-                .unwrap()
-                .as_slice(),
-            b"sk-test-value"
-        );
-        let deploy = crate::deploy::crypto::seal(SERVER, "netlify", "token-value").unwrap();
-        assert_eq!(
-            open_parts(
-                SERVER,
+    fn values_of_earlier_releases_still_open() {
+        const OLD: &str = "upgrade-test-secret-01";
+        let bytes = |hex: &str| -> Vec<u8> {
+            (0..hex.len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+                .collect()
+        };
+        let ai = crate::ai::crypto::aad("01MAF6X33CSQH6ZJJ2JZJPAACG", "openai").unwrap();
+        for (purpose, context, nonce, sealed, plain) in [
+            (
+                Purpose::Ai,
+                ai.as_slice(),
+                "b87496ee85db477e416942a1",
+                "cb0b9718d2df7464b38afc4308ca73f0107c3d00e514df753f2338204c3961ac98e3d5a77d2b4f410988bf8ee8bbcc87",
+                "sk-upgrade-test-0123456789abcdef",
+            ),
+            (
                 Purpose::Deploy,
-                b"netlify",
-                &deploy.nonce,
-                &deploy.ciphertext
-            )
-            .unwrap()
-            .as_slice(),
-            b"token-value"
-        );
+                b"webhook",
+                "f96a24d696d53a7b6fe848ab",
+                "e851a53873f8ab635f673d9464dd41784ee3fe5a9681aba2c39cb5960ae063bae0ac14be",
+                "deploy-upgrade-token",
+            ),
+            (
+                Purpose::Webhook,
+                b"01MAF6X7NDRRD69P2BXATY3WQM",
+                "362a3cae78cb36271b2cc55a",
+                "d7fd91d7430e925ff447bfcb36cf2c5769955bf8054d4a0beaa9314124e8ecc4ed996f725207056215080ca252b17915",
+                "whsec_upgrade_test_secret_123456",
+            ),
+        ] {
+            let opened = open_parts(OLD, purpose, context, &bytes(nonce), &bytes(sealed));
+            assert_eq!(opened.unwrap().as_slice(), plain.as_bytes(), "{purpose:?}");
+        }
     }
 
     #[test]
