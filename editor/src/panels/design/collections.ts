@@ -60,7 +60,7 @@ export function collectionsFrom(data: unknown): Collection[] {
           id: c.id,
           slug: c.slug,
           name: c.name,
-          singular: text(c.singular_name) ?? c.name,
+          singular: text(c.singular_name) ?? 'Item',
           route: text(c.route),
           templateId: text(c.template_page_id),
           titleField: text(c.title_field),

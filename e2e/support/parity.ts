@@ -259,6 +259,7 @@ async function makeSite(page: Page, name: (typeof SITES)[number]): Promise<void>
   const site = `/api/editor/sites/${sites[0].id}`;
   const { collections } = await call<{ collections: { id: string; slug: string }[] }>(page, 'GET', `${site}/collections`);
   const posts = `/api/editor/collections/${collections.find((c) => c.slug === 'posts')!.id}`;
+  await call(page, 'PATCH', posts, { singular_name: 'Post' });
   const { fields } = await call<{ fields: { key: string }[] }>(page, 'GET', posts);
   if (!fields.some((f) => f.key === 'published')) await call(page, 'POST', `${posts}/fields`, { name: 'Published', key: 'published', type: 'date', required: false });
   const photo = every ? await upload(page) : null;
@@ -429,6 +430,61 @@ export function compareTemplate(browser: Browser, bin: string): Promise<Found> {
       await compareOpen(site, path, found);
     }
     return found;
+  });
+}
+
+/**
+ * Design the page of a post by hand: start it from the library, look at it with another post and with long
+ * values, show the date as its heading, disconnect it, undo that from the canvas, and list the other posts
+ * below it. Returns what the canvas showed at each step.
+ */
+export function designItems(browser: Browser, bin: string) {
+  return withSite(browser, bin, 'journal', async ({ base, editor }) => {
+    await editor.goto(`${base}/editor/?tab=Pages`);
+    await editor.getByRole('region', { name: 'Item templates' }).getByRole('button', { name: 'Design the post page' }).click();
+    await editor.getByRole('dialog', { name: 'Design the post page' }).getByRole('button', { name: 'Start designing' }).click();
+    const bar = editor.getByRole('toolbar', { name: 'Preview of the post page' });
+    await bar.waitFor();
+    const canvas = editor.frameLocator('iframe[title="Page canvas"]');
+    const title = canvas.getByRole('heading', { level: 1 });
+    await bar.getByRole('button', { name: /^Choose the post to show/ }).click();
+    await editor.getByRole('dialog', { name: 'Choose the post to show' }).getByRole('button', { name: /^Alpha/ }).click();
+    await title.getByText('Alpha', { exact: true }).waitFor();
+    await bar.getByRole('button', { name: 'Long' }).click();
+    await title.getByText('Alpha Alpha').waitFor();
+    await bar.getByRole('button', { name: 'Real' }).click();
+    await title.getByText('Alpha', { exact: true }).waitFor();
+
+    await title.click();
+    await editor.getByRole('button', { name: 'Text shows Title. Change' }).click();
+    await editor.getByRole('dialog', { name: 'Show a field' }).getByRole('button', { name: /^Published/ }).first().click();
+    await title.getByText('2026').waitFor();
+    const date = await title.innerText();
+    await editor.getByRole('button', { name: 'Disconnect text' }).click();
+    const text = editor.locator('textarea[aria-label="Text"]');
+    await text.waitFor();
+    const kept = await text.inputValue();
+    // From here on the keyboard belongs to the canvas.
+    await title.click();
+    await editor.waitForTimeout(100);
+    await canvas.locator('body').press('ControlOrMeta+z');
+    await editor.getByRole('button', { name: /^Text shows Published/ }).waitFor();
+    await canvas.locator('body').press('ControlOrMeta+z');
+    await title.getByText('Alpha', { exact: true }).waitFor();
+
+    await editor.locator('select[aria-label="Add block"]').selectOption({ label: 'Collection list' });
+    await editor.getByLabel('Collection', { exact: true }).selectOption({ label: 'Posts' });
+    const names = canvas.getByRole('heading', { level: 3 });
+    await names.nth(1).waitFor();
+    const all = (await names.allTextContents()).sort();
+    await editor.getByRole('button', { name: 'Add a filter…' }).click();
+    await editor.getByLabel('Comparison, filter 1').selectOption({ label: 'is not' });
+    await editor.getByLabel('Value, filter 1').selectOption({ label: 'The post on this page' });
+    await names.nth(1).waitFor({ state: 'detached' });
+    await editor.evaluate(() => (globalThis as unknown as { __gesso: { flushPersist(): Promise<void> } }).__gesso.flushPersist());
+    await editor.reload();
+    await names.first().waitFor();
+    return { date, kept, all, others: await names.allTextContents() };
   });
 }
 

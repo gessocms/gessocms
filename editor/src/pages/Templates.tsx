@@ -27,7 +27,8 @@ export interface Designed {
   template_page_id: string | null;
 }
 
-export const singularOf = (c: Pick<Designed, 'singular_name' | 'name'>) => (c.singular_name || c.name).toLowerCase();
+/** The name of the collection says nothing about one of its items: "every posts". */
+export const singularOf = (c: Pick<Designed, 'singular_name'>) => (c.singular_name.trim() || 'item').toLowerCase();
 /** A design opens with the tools for layouts. */
 const openHref = (id: string) => '?page=' + encodeURIComponent(id) + '#design';
 
