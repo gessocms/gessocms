@@ -314,7 +314,15 @@ pub struct MediaFile {
     pub key: String,
     pub file_name: String,
     pub uses: usize,
+    /// The first page or item that shows it.
+    pub used_in: Origin,
     pub host: Option<String>,
+}
+
+/// Places that show a file.
+struct Uses {
+    count: usize,
+    first: Origin,
 }
 
 /// New addresses by old ones.
@@ -490,12 +498,28 @@ impl Addresses {
         }
     }
 
-    fn holder(&self, path: &str) -> Option<TakenBy> {
-        let first = path.split('/').next().unwrap_or("");
-        if self.reserved.contains(first) || is_numbered_page(path) {
+    /// Who has `path`. Items sit behind a route, which is checked by itself.
+    fn holder(&self, path: &str, is_item: bool) -> Option<TakenBy> {
+        if (!is_item && self.is_reserved(path)) || is_numbered_page(path) {
             return Some(TakenBy::Reserved);
         }
         self.taken.get(path).copied()
+    }
+
+    fn is_reserved(&self, path: &str) -> bool {
+        self.reserved.contains(path.split('/').next().unwrap_or(""))
+    }
+
+    /// `media/a` → `media-2/a`, the same for everything below `media`.
+    fn outside_reserved(&self, path: &str) -> String {
+        let (first, rest) = path.split_at(path.find('/').unwrap_or(path.len()));
+        let mut free = first.to_owned();
+        let mut n = 1;
+        while self.reserved.contains(&free) {
+            n += 1;
+            free = format!("{first}-{n}");
+        }
+        free + rest
     }
 
     /// Give out `wanted`, or the next free address after it. `slugs` are in
@@ -510,24 +534,28 @@ impl Addresses {
         let is_used = |path: &str| path.get(start..).is_some_and(|slug| slugs.contains(slug));
         let by = match is_used(wanted) {
             true => Some(TakenBy::Item),
-            false => self.holder(wanted),
+            false => self.holder(wanted, route.is_some()),
         };
         if by.is_none() {
             self.next.reserve(wanted);
             self.taken.insert(wanted.to_owned(), TakenBy::Import);
             return (wanted.to_owned(), None);
         }
+        let is_long = |path: &str| route.is_none() && path.len() > MAX_PATH_LEN - 10;
         // A number has to fit behind it. Very long paths move to the top.
         let base = match wanted {
             "" => "home",
-            long if route.is_none() && long.len() > MAX_PATH_LEN - 10 => {
-                long.rsplit('/').next().unwrap_or(long)
-            }
+            long if is_long(long) => long.rsplit('/').next().unwrap_or(long),
             other => other,
         };
+        let base = match route {
+            Some(_) => base.to_owned(),
+            None => self.outside_reserved(base),
+        };
         loop {
-            let path = self.next.unique(base);
-            if path != wanted && self.holder(&path).is_none() && !is_used(&path) {
+            let path = self.next.unique(&base);
+            let holder = self.holder(&path, route.is_some());
+            if path != wanted && holder.is_none() && !is_used(&path) {
                 self.taken.insert(path.clone(), TakenBy::Import);
                 return (path, by);
             }
@@ -550,7 +578,7 @@ fn page(
     conflicts: &mut Vec<Conflict>,
 ) -> PagePlan {
     let skip = addresses
-        .holder(&page.path)
+        .holder(&page.path, false)
         .filter(|by| can_skip(on_conflict, *by));
     let (path, by) = match skip {
         Some(by) => (page.path.clone(), Some(by)),
@@ -648,9 +676,10 @@ fn targets(
                 .filter(|r| is_path(r) && r.split('/').count() < 6 && r.len() <= 120)
                 .unwrap_or(&key)
                 .to_owned();
+            let route = addresses.outside_reserved(&route);
             let mut n = 1;
             let mut free = route.clone();
-            while routes.contains(&free) || addresses.reserved.contains(&free) {
+            while routes.contains(&free) {
                 n += 1;
                 free = format!("{route}-{n}");
             }
@@ -701,7 +730,7 @@ fn collection(
         let wanted = path(&item.slug);
         let holder = match slugs.contains(&item.slug) {
             true => Some(TakenBy::Item),
-            false => wanted.as_deref().and_then(|w| addresses.holder(w)),
+            false => wanted.as_deref().and_then(|w| addresses.holder(w, true)),
         };
         let is_skipped = holder.is_some_and(|by| can_skip(choices.on_conflict, by));
         let by = if is_skipped {
@@ -984,7 +1013,7 @@ fn old_addresses(
         let reason = match old_path(old) {
             // The start page stays the start page.
             Ok(path) if path == new || path.is_empty() => continue,
-            Ok(path) if addresses.holder(&path).is_none() => {
+            Ok(path) if addresses.holder(&path, false).is_none() => {
                 redirects.entry(path).or_insert(new);
                 continue;
             }
@@ -1010,44 +1039,25 @@ fn texts(
     pages: &[PagePlan],
     collections: &[CollectionPlan],
     moved: &Moved,
-) -> (LinkPlan, BTreeMap<String, usize>) {
-    let mut links = LinkPlan::default();
-    let mut used: BTreeMap<String, usize> = BTreeMap::new();
-    let mut read = |html: &str, origin: &dyn Fn() -> Origin| {
-        let mut link = |href: &str| {
-            if !is_internal(href) {
-                return Change::Keep;
-            }
-            if moved.resolve(href).is_some() {
-                links.updated += 1;
-            } else if !moved.is_known(href) && !normal(href).is_empty() {
-                links.broken += 1;
-                if links.broken_list.len() < MAX_LISTED {
-                    links.broken_list.push(BrokenLink {
-                        href: href.to_owned(),
-                        origin: origin(),
-                    });
-                }
-            }
-            Change::Keep
-        };
-        let mut image = |key: &str| {
-            *used.entry(key.to_owned()).or_default() += 1;
-            Change::Keep
-        };
-        rewrite(html, &mut link, &mut image);
+) -> (LinkPlan, BTreeMap<String, Uses>) {
+    let mut survey = Survey {
+        moved,
+        links: LinkPlan::default(),
+        used: BTreeMap::new(),
     };
-    let mut shown: Vec<&MediaRef> = Vec::new();
     for (page, plan) in bundle.pages.iter().zip(pages) {
         if plan.action == Action::Skip {
             continue;
         }
-        read(&page.body, &|| Origin {
+        let origin = || Origin {
             collection: String::new(),
             id: page.id.clone(),
             title: page.title.clone(),
-        });
-        shown.extend(page.image.iter().chain(&page.seo.image));
+        };
+        survey.text(&page.body, &origin);
+        for one in page.image.iter().chain(&page.seo.image) {
+            survey.file(&one.key, &origin);
+        }
     }
     for (c, plan) in bundle.collections.iter().zip(collections) {
         let kept: BTreeSet<&str> = plan
@@ -1066,32 +1076,91 @@ fn texts(
                 title: item.title.clone(),
             };
             if let Some(body) = item.body.as_deref().filter(|_| kept.contains(BODY)) {
-                read(body, &origin);
+                survey.text(body, &origin);
             }
-            shown.extend(item.seo.image.as_ref());
-            shown.extend(item.image.as_ref().filter(|_| kept.contains(IMAGE)));
+            let own = item.image.iter().filter(|_| kept.contains(IMAGE));
+            for one in own.chain(&item.seo.image) {
+                survey.file(&one.key, &origin);
+            }
             for (key, value) in &item.values {
                 match value {
                     _ if !kept.contains(key.as_str()) => {}
-                    FieldValue::RichText(html) => read(html, &origin),
-                    FieldValue::Media(one) => shown.push(one),
-                    FieldValue::Gallery(list) => shown.extend(list),
+                    FieldValue::RichText(html) => survey.text(html, &origin),
+                    FieldValue::Media(one) => survey.file(&one.key, &origin),
+                    FieldValue::Gallery(list) => {
+                        list.iter().for_each(|one| survey.file(&one.key, &origin));
+                    }
                     _ => {}
                 }
             }
         }
     }
-    for one in shown {
-        *used.entry(one.key.clone()).or_default() += 1;
-    }
-    (links, used)
+    (survey.links, survey.used)
 }
 
-fn media(bundle: &ImportBundle, used: &BTreeMap<String, usize>) -> MediaPlan {
+struct Survey<'a> {
+    moved: &'a Moved,
+    links: LinkPlan,
+    used: BTreeMap<String, Uses>,
+}
+
+impl Survey<'_> {
+    fn text(&mut self, html: &str, origin: &dyn Fn() -> Origin) {
+        let mut files = Vec::new();
+        let mut link = |href: &str| {
+            self.link(href, origin);
+            Change::Keep
+        };
+        let mut image = |key: &str| {
+            files.push(key.to_owned());
+            Change::Keep
+        };
+        rewrite(html, &mut link, &mut image);
+        for key in files {
+            self.file(&key, origin);
+        }
+    }
+
+    fn link(&mut self, href: &str, origin: &dyn Fn() -> Origin) {
+        if !is_internal(href) {
+            return;
+        }
+        if self.moved.resolve(href).is_some() {
+            self.links.updated += 1;
+            return;
+        }
+        // The start page is always there.
+        if self.moved.is_known(href) || normal(href).is_empty() {
+            return;
+        }
+        self.links.broken += 1;
+        if self.links.broken_list.len() < MAX_LISTED {
+            self.links.broken_list.push(BrokenLink {
+                href: href.to_owned(),
+                origin: origin(),
+            });
+        }
+    }
+
+    fn file(&mut self, key: &str, origin: &dyn Fn() -> Origin) {
+        match self.used.get_mut(key) {
+            Some(uses) => uses.count += 1,
+            None => {
+                let uses = Uses {
+                    count: 1,
+                    first: origin(),
+                };
+                self.used.insert(key.to_owned(), uses);
+            }
+        }
+    }
+}
+
+fn media(bundle: &ImportBundle, used: &BTreeMap<String, Uses>) -> MediaPlan {
     let mut plan = MediaPlan::default();
     let mut hosts: BTreeMap<String, usize> = BTreeMap::new();
     for m in &bundle.media {
-        let Some(uses) = used.get(&m.key).copied() else {
+        let Some(uses) = used.get(&m.key) else {
             plan.unused += 1;
             continue;
         };
@@ -1117,7 +1186,8 @@ fn media(bundle: &ImportBundle, used: &BTreeMap<String, usize>) -> MediaPlan {
         plan.files.push(MediaFile {
             key: m.key.clone(),
             file_name: m.file_name.clone(),
-            uses,
+            uses: uses.count,
+            used_in: uses.first.clone(),
             host,
         });
     }

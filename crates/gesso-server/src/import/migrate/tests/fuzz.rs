@@ -162,8 +162,9 @@ fn survives(name: &str, bytes: &[u8], seed: u64) -> bool {
         return false;
     };
     check(&bundle).unwrap_or_else(|e| panic!("{name}, seed {seed}: {e}"));
-    let site = SiteSnapshot::default();
-    super::plan::check_plan(&super::super::plan(&bundle, &site), &site);
+    for site in [SiteSnapshot::default(), super::plan::site()] {
+        super::plan::check_plan(&super::super::plan(&bundle, &site), &site);
+    }
     let took = start.elapsed().as_secs();
     assert!(took < 10, "{name}, seed {seed}: {took} s");
     true

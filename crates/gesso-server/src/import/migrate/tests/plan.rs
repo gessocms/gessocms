@@ -16,7 +16,7 @@ fn field(key: &str, kind: FieldKind) -> SiteField {
 }
 
 /// A site with a start page, an about page and a small blog.
-fn site() -> SiteSnapshot {
+pub(super) fn site() -> SiteSnapshot {
     SiteSnapshot {
         pages: set(&["", "about", "blog"]),
         collections: vec![SiteCollection {
@@ -133,6 +133,8 @@ fn an_empty_site_takes_everything_as_it_is() {
         (p.media.archive, p.media.download, p.media.unused),
         (3, 0, 0)
     );
+    let used_in = |f: &MediaFile| f.used_in.title == "The first walk";
+    assert!(p.media.files.iter().all(used_in));
 }
 
 #[test]
@@ -271,14 +273,17 @@ fn people_can_decide_otherwise() {
 
 #[test]
 fn reserved_and_redirecting_addresses_are_not_used() {
-    let files: Vec<(String, Vec<u8>)> = ["media", "gone", "a/page/2", "a/page/x"]
+    let long = ["a"; 5].map(|a| a.repeat(39)).join("/");
+    let files: Vec<(String, Vec<u8>)> = ["media", "media/a", "gone", "a/page/2", "a/page/x", &long]
         .iter()
         .map(|p| (format!("{p}.md"), b"text".to_vec()))
         .collect();
     let files: Vec<(&str, &[u8])> = files.iter().map(|(n, b)| (n.as_str(), &b[..])).collect();
     let b = bundle("x.zip", &zip(&files));
-    let p = plan(&b, &site());
-    check_plan(&p, &site());
+    let mut site = site();
+    site.pages.insert(long.clone());
+    let p = plan(&b, &site);
+    check_plan(&p, &site);
     let paths: Vec<(&str, &str)> = p
         .pages
         .iter()
@@ -289,10 +294,35 @@ fn reserved_and_redirecting_addresses_are_not_used() {
         [
             ("a/page/2", "a/page/2-2"),
             ("a/page/x", "a/page/x"),
+            // No room for a number behind it, so it moves to the top.
+            (long.as_str(), &long[..39]),
             ("gone", "gone-2"),
             ("media", "media-2"),
+            ("media/a", "media-2/a"),
         ]
     );
+}
+
+#[test]
+fn a_route_can_be_reserved_or_in_use() {
+    let choose = |route: &str| {
+        let choices = Choices {
+            collections: [(
+                "posts".to_owned(),
+                CollectionChoice::New {
+                    route: route.into(),
+                },
+            )]
+            .into(),
+            ..Choices::default()
+        };
+        let p = plan_with(&hugo(), &site(), &choices);
+        check_plan(&p, &site());
+        of(&p, "posts").route.clone().unwrap()
+    };
+    assert_eq!(choose("/media/news/"), "media-2/news");
+    assert_eq!(choose("blog"), "blog-2");
+    assert_eq!(choose("Not a Route"), "posts-2");
 }
 
 #[test]
