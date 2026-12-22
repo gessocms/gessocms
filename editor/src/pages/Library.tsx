@@ -8,6 +8,7 @@ import { SETTINGS_TABS } from './settingsTabs';
 
 const states = { draft: 'Draft', published: 'Published', changed: 'Unpublished changes' };
 type Card = { id: string; name: string; slug: string; status: keyof typeof states; updatedAt: number; live: string | null };
+type PageActions = typeof import('./PageAddress');
 type Batch = { pages: Card[]; more: boolean };
 type Change = { id: number; actor: string | null; page: string; title: string; at: number; action: string; open: boolean };
 const when = (time: number) => new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -83,7 +84,7 @@ function History({ page, close }: { page?: Card; close: () => void }) {
   }, [before, page]);
   return <section class="timeline">
     {page && <button class="quiet" onClick={close}>← All activity</button>}
-    <h2>{page ? page.name + ' · Edit history' : 'Recent activity'}</h2>
+    <h1 class="screen-title">{page ? page.name + ' · Edit history' : 'Activity'}</h1>
     {rows.map(row => {
       const { who, what } = activityLine(row.action, row.actor);
       return <div key={row.id} class="event-row">
@@ -96,6 +97,51 @@ function History({ page, close }: { page?: Card; close: () => void }) {
     {failed ? <p role="alert">Couldn’t load history. <a href="">Reload</a></p> : busy ? <p>Loading history…</p> :
       next !== null && <button class="quiet" onClick={() => setBefore(String(next))}>Older activity</button>}
   </section>;
+}
+
+/** What can be done to a page beyond opening it. */
+function CardMenu({ page, siteId, done }: { page: Card; siteId: string; done: () => void }) {
+  const box = useRef<HTMLDetailsElement>(null);
+  const [failed, fail] = useState(false);
+  const close = () => { if (box.current) box.current.open = false; };
+  useEffect(() => {
+    const outside = (event: Event) => {
+      if (box.current?.open && !box.current.contains(event.target as Element)) close();
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('focusin', outside);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('focusin', outside);
+    };
+  }, []);
+  async function run(act: (actions: PageActions) => Promise<unknown>) {
+    close();
+    fail(false);
+    // The dialog gives the focus back to what had it.
+    box.current?.querySelector('summary')?.focus();
+    try {
+      const url = './pageAddress.js';
+      const actions: PageActions =
+        import.meta.env.DEV ? await import('./PageAddress') : await import(/* @vite-ignore */ url);
+      if (await act(actions)) done();
+    } catch {
+      fail(true);
+    }
+  }
+  const ref = { id: page.id, name: page.name, slug: page.slug, siteId: siteId || undefined };
+  return <details class="card-menu" ref={box} onKeyDown={event => {
+    if (event.key !== 'Escape' || !box.current?.open) return;
+    close();
+    box.current.querySelector('summary')?.focus();
+  }}>
+    <summary aria-label={`More actions for ${page.name}`}>More</summary>
+    <div>
+      <button type="button" onClick={() => void run(actions => actions.renamePage(ref))}>Rename or change address</button>
+      {page.slug && <button type="button" onClick={() => void run(actions => actions.makeHomePage(ref))}>Make home page</button>}
+      {failed && <p role="alert">Couldn’t open this. Reload and try again.</p>}
+    </div>
+  </details>;
 }
 
 const icons: Record<string, string> = {
@@ -126,7 +172,7 @@ export type SiteTools = {
 };
 
 export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools & {
-  media: ComponentChildren; inbox: ComponentChildren; tab: string; select: (tab: string) => void; name: string;
+  media: ComponentChildren; inbox: ComponentChildren; tab: string; select: (tab: string) => boolean; name: string;
 }) {
   const { site } = tools;
   const [expanded, expand] = useState(false);
@@ -172,6 +218,7 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
   const [status, filter] = useState('');
   const [offset, move] = useState(0);
   const [failed, fail] = useState(false);
+  const [changes, refresh] = useState(0);
   const [compact, toggle] = useState(false);
   useEffect(() => {
     if (tab !== 'Team' || !team || Team) return;
@@ -191,13 +238,13 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
         .catch(() => { if (!controller.signal.aborted) fail(true); });
     }, query ? 180 : 0);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [query, status, offset, tab]);
+  }, [query, status, offset, tab, changes]);
   const paginate = (n: number) => { move(n); window.scrollTo(0, 0); };
   const settingsTab = SETTINGS_TABS.some(([id]) => id === tab);
   const destination = (label: string, title = label) =>
     <button key={label} title={title} aria-label={label}
       aria-current={tab === label || (label === 'Site settings' && settingsTab) ? 'page' : undefined}
-      onClick={() => { expand(false); setPage(undefined); select(label); window.scrollTo(0, 0); }}>
+      onClick={() => { expand(false); if (!select(label)) return; setPage(undefined); window.scrollTo(0, 0); }}>
       {label === 'Account' ? <span class="avatar">{name[0] || 'A'}</span> :
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
           <path d={icons[label]} />
@@ -235,8 +282,13 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
     extra ? Workspace ? <Workspace writer={writer} key={tab} {...tools} tab={tab} select={select} /> :
       <p>{loadError ? 'Couldn’t load tools. Reload to try again.' : 'Loading…'}</p> :
     tab === 'Activity' ? <History key={page?.id || 'all'} page={page} close={() => setPage(undefined)} /> :
-      tab === 'Team' && team ? Team ? <Team /> : <p>{teamFailed ? 'Couldn’t load team settings.' : 'Loading team…'}</p> :
+      tab === 'Team' ? <>
+        <h1 class="screen-title">Team</h1>
+        {!team ? <p>Only owners can manage the team.</p> : Team ? <Team /> :
+          <p>{teamFailed ? 'Couldn’t load team settings.' : 'Loading team…'}</p>}
+      </> :
       <>
+        <h1 class="screen-title">Pages</h1>
         <div class="library-tools">
           <svg class="search-icon" aria-hidden="true" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6">
             <circle cx="8.5" cy="8.5" r="6"/><path d="m13 13 5 5"/>
@@ -270,7 +322,8 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
                 </time>
                 {p.live && <a href={p.live} target="_blank" rel="noopener" aria-label={`View ${p.name} live`}>View live</a>}
                 <button onClick={() => setPreview(p)}>Preview</button>
-                <button onClick={() => { setPage(p); select('Activity'); window.scrollTo(0, 0); }}>History</button>
+                <button onClick={() => { if (!select('Activity')) return; setPage(p); window.scrollTo(0, 0); }}>History</button>
+                {writer && <CardMenu page={p} siteId={site.id} done={() => refresh(n => n + 1)} />}
               </div>
             </article>)}
           </div>}

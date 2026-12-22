@@ -7,6 +7,7 @@
 # The on-demand entries (ON_DEMAND below: assets/signin.js, loaded by main.tsx
 # only when nobody is signed in; assets/media.js, loaded by the Media button on
 # first click; assets/pages.js, loaded for Publish and New page;
+# assets/pageAddress.js, loaded to rename a page or make it the home page;
 # assets/saves.js, loaded before a page opens (undo, saving, presence);
 # assets/library.js and assets/team.js, loaded by the dashboard;
 # assets/live.js, loaded with pages.js to say whether the live site is current;
@@ -55,50 +56,53 @@ MAX_BYTES="${EDITOR_JS_BUDGET_BYTES:-15360}"
 MAX_CSS_BYTES="${EDITOR_CSS_BUDGET_BYTES:-20480}"
 INDEX="${DIST}/index.html"
 # On-demand entries and their gzipped budgets (entry + its own static chunks).
+# Every entry with a form counts the two shared chunks that keep typed input:
+# ui/unsaved.ts (0.6 KB, asks before it gets lost) and ui/fieldErrors.tsx
+# (1 KB, shows a refusal at its field). A browser loads each of them once.
 declare -A ON_DEMAND=(
   # Profile, five invite roles, and the ways into e-mail choices and two-step sign-in.
-  ["${DIST}/assets/account.js"]="${ACCOUNT_BUDGET_BYTES:-4608}"
+  ["${DIST}/assets/account.js"]="${ACCOUNT_BUDGET_BYTES:-5632}"
   ["${DIST}/assets/preferences.js"]="${PREFERENCES_BUDGET_BYTES:-3072}"
   ["${DIST}/assets/ai.js"]="${AI_BUDGET_BYTES:-8192}"
   ["${DIST}/assets/content.js"]="${CONTENT_BUDGET_BYTES:-12288}"
-  ["${DIST}/assets/overview.js"]="${OVERVIEW_BUDGET_BYTES:-5120}"
+  ["${DIST}/assets/overview.js"]="${OVERVIEW_BUDGET_BYTES:-6144}"
   # Links its own styles (1.3 KB), which used to be in the initial CSS.
-  ["${DIST}/assets/comments.js"]="${COMMENTS_BUDGET_BYTES:-6144}"
+  ["${DIST}/assets/comments.js"]="${COMMENTS_BUDGET_BYTES:-6656}"
   ["${DIST}/assets/inbox.js"]="${INBOX_BUDGET_BYTES:-4096}"
   # One review request, and the list of decided ones.
-  ["${DIST}/assets/requests.js"]="${REQUESTS_BUDGET_BYTES:-4096}"
+  ["${DIST}/assets/requests.js"]="${REQUESTS_BUDGET_BYTES:-5376}"
   # Shown when a change needs somebody's approval first.
-  ["${DIST}/assets/approval.js"]="${APPROVAL_BUDGET_BYTES:-3072}"
+  ["${DIST}/assets/approval.js"]="${APPROVAL_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/calendar.js"]="${CALENDAR_BUDGET_BYTES:-4096}"
   # Includes editorial decisions with their history, scheduling in the site's
   # time zone, the question for the public address and the approval a change may
   # need. Loaded only when reviewing a page.
-  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-9216}"
+  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-12288}"
   # Links its own styles (0.7 KB), which used to be in the initial CSS.
-  ["${DIST}/assets/metadata.js"]="${METADATA_BUDGET_BYTES:-5632}"
+  ["${DIST}/assets/metadata.js"]="${METADATA_BUDGET_BYTES:-7680}"
   ["${DIST}/assets/seo.js"]="${SEO_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/analytics.js"]="${ANALYTICS_BUDGET_BYTES:-5120}"
-  ["${DIST}/assets/services.js"]="${SERVICES_BUDGET_BYTES:-4096}"
+  ["${DIST}/assets/services.js"]="${SERVICES_BUDGET_BYTES:-5632}"
   ["${DIST}/assets/metrics.js"]="${METRICS_BUDGET_BYTES:-4096}"
-  ["${DIST}/assets/extensions.js"]="${EXTENSIONS_BUDGET_BYTES:-5120}"
-  ["${DIST}/assets/appearance.js"]="${APPEARANCE_BUDGET_BYTES:-6144}"
+  ["${DIST}/assets/extensions.js"]="${EXTENSIONS_BUDGET_BYTES:-8704}"
+  ["${DIST}/assets/appearance.js"]="${APPEARANCE_BUDGET_BYTES:-8192}"
   ["${DIST}/assets/forms.js"]="${FORMS_BUDGET_BYTES:-10240}"
   # The settings screens that Workspace opens one at a time.
-  ["${DIST}/assets/webhooks.js"]="${WEBHOOKS_BUDGET_BYTES:-6144}"
-  ["${DIST}/assets/mail.js"]="${MAIL_BUDGET_BYTES:-4096}"
+  ["${DIST}/assets/webhooks.js"]="${WEBHOOKS_BUDGET_BYTES:-7680}"
+  ["${DIST}/assets/mail.js"]="${MAIL_BUDGET_BYTES:-5632}"
   ["${DIST}/assets/audit.js"]="${AUDIT_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/backups.js"]="${BACKUPS_BUDGET_BYTES:-4096}"
-  ["${DIST}/assets/workspace.js"]="${WORKSPACE_BUDGET_BYTES:-5120}"
+  ["${DIST}/assets/workspace.js"]="${WORKSPACE_BUDGET_BYTES:-6144}"
   # The navigation of every screen, the page list with previews and live state,
   # and page history.
-  ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-6144}"
+  ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-6656}"
   # Includes reset links, the two-step sign-in policy and five roles.
-  ["${DIST}/assets/team.js"]="${TEAM_BUDGET_BYTES:-6656}"
+  ["${DIST}/assets/team.js"]="${TEAM_BUDGET_BYTES:-7424}"
   # Includes the pages chunk (see pages.js).
-  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-10240}"
-  ["${DIST}/assets/live.js"]="${LIVE_BUDGET_BYTES:-5120}"
-  ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-5120}"
-  ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-5120}"
+  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-13312}"
+  ["${DIST}/assets/live.js"]="${LIVE_BUDGET_BYTES:-5632}"
+  ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-7680}"
+  ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-7168}"
   ["${DIST}/assets/design.js"]="${DESIGN_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/contentFields.js"]="${CONTENT_FIELDS_BUDGET_BYTES:-8192}"
   ["${DIST}/assets/inspector.js"]="${INSPECTOR_BUDGET_BYTES:-3072}"
@@ -108,15 +112,17 @@ declare -A ON_DEMAND=(
   # Undo, the save queue, its status and conflict panel, and presence. Loads with every page.
   ["${DIST}/assets/saves.js"]="${SAVES_BUDGET_BYTES:-14336}"
   ["${DIST}/assets/canvas.js"]="${CANVAS_BUDGET_BYTES:-3072}"
-  ["${DIST}/assets/media.js"]="${MEDIA_BUDGET_BYTES:-6144}"
-  ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-5120}"
+  ["${DIST}/assets/media.js"]="${MEDIA_BUDGET_BYTES:-8704}"
+  ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-7168}"
   # Publishing asks for approval or a reason, and says when the draft changed.
-  ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-8192}"
+  ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-10752}"
+  # Renaming a page, a new address, and the choice of the home page.
+  ["${DIST}/assets/pageAddress.js"]="${PAGE_ADDRESS_BUDGET_BYTES:-9216}"
   # Settings per host, what each host shows now, and the address question.
-  ["${DIST}/assets/deploy.js"]="${DEPLOY_BUDGET_BYTES:-7168}"
+  ["${DIST}/assets/deploy.js"]="${DEPLOY_BUDGET_BYTES:-8704}"
   # Includes the code step, reset links and required two-step enrolment.
-  ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-5120}"
-  ["${DIST}/assets/twofactor.js"]="${TWOFACTOR_BUDGET_BYTES:-4096}"
+  ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-8192}"
+  ["${DIST}/assets/twofactor.js"]="${TWOFACTOR_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/versions.js"]="${VERSIONS_BUDGET_BYTES:-6144}"
 )
 

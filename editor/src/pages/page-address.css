@@ -1,0 +1,6 @@
+.address-form form { display: grid; gap: var(--space-2); }
+.address-form label { display: grid; gap: var(--space-2); font-weight: var(--medium); }
+.address-form label + label, .address-form .field-error + label { margin-top: var(--space-3); }
+.address-form p { margin: 0 0 var(--space-3); color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
+.address-path { display: flex; align-items: center; gap: var(--space-2); color: var(--muted); }
+.address-path .g-input { flex: 1; min-width: 0; color: var(--ink); }
