@@ -7,10 +7,11 @@
   .writing .slot.slot-canvas { padding: 36px; background: var(--paper); }
   .writing .canvas-frame { border-radius: 2px; box-shadow: 0 4px 16px #21233b08, 0 0 0 1px var(--line); }
 }
-.quick { color: var(--ink); padding: 32px 22px 36px; }
+.quick { color: var(--ink); padding: 0 22px 36px; }
 .quick header { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.quick > header { position: sticky; top: 0; z-index: 2; margin: 0 -22px; padding: 22px 22px 10px; background: var(--paper); }
 .quick h2 { margin: 0; font-size: 24px; font-weight: var(--medium); letter-spacing: -.055em; line-height: 1.3; }
-.quick p { color: var(--muted); line-height: 1.55; font-size: var(--text-ui); margin: 12px 0 22px; overflow-wrap: anywhere; }
+.quick p { color: var(--muted); line-height: 1.55; font-size: var(--text-ui); margin: 2px 0 22px; overflow-wrap: anywhere; }
 .quick button { border: 0; background: transparent; color: inherit; cursor: pointer; }
 .quick button:disabled { opacity: .35; cursor: default; }
 .quick .quick-add { padding: 9px 10px; font-size: var(--text-body); font-weight: var(--medium); background: transparent; color: var(--ink); border-radius: 4px; }

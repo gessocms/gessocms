@@ -23,6 +23,66 @@ async function newPage(page: Live, title: string, slug: string) {
   await canvas(page).getByRole('heading', { name: title, exact: true }).waitFor();
 }
 
+async function until(what: string, ok: () => Promise<boolean>) {
+  for (const end = Date.now() + 5000; Date.now() < end; ) {
+    if (await ok()) return;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error(`never happened: ${what}`);
+}
+
+test('what is added or selected comes into view on the canvas and in Layers', async ({ app, screen }) => {
+  await ensureOwner(app, screen, 'View Tester');
+  const page = livePage();
+  await newPage(page, 'Long page', 'long-page-qa');
+  await button(page, 'Build').click();
+  const add = page.getByLabel('Add block');
+  const frame = await (await page.locator('iframe[title="Page canvas"]').elementHandle())?.contentFrame();
+  if (!frame) throw new Error('no canvas');
+  const rowShown = () =>
+    page.locator('.layers-panel').evaluate((panel) => {
+      const row = panel.querySelector('.layer[aria-selected=true]')?.getBoundingClientRect();
+      const bar = panel.querySelector('.layers-tools')!.getBoundingClientRect();
+      return !!row && row.top >= bar.bottom && row.bottom <= Math.min(innerHeight, panel.getBoundingClientRect().bottom);
+    });
+  const blockShown = async () => {
+    const id = await page.locator('.layer[aria-selected=true]').getAttribute('data-layer-id');
+    return frame.evaluate((node) => {
+      const box = document.querySelector(`[data-node-id="${node}"]`)?.getBoundingClientRect();
+      return !!box && box.top >= 0 && box.bottom <= innerHeight;
+    }, id);
+  };
+
+  for (let i = 0; i < 12; i++) await add.selectOption('section');
+  for (let i = 0; i < 12; i++) await add.selectOption('text');
+  await until('the new row is in view', rowShown);
+  await until('the new block is in view', blockShown);
+  expect(await frame.evaluate(() => scrollY > 0)).toBe(true);
+  // Only the page scrolls, not the box that holds the canvas.
+  expect(await page.locator('.canvas-fit').evaluate((box) => box.scrollTop)).toBe(0);
+
+  // The bar with Add and Remove stays, so the next block needs no scrolling.
+  await page.getByRole('treeitem', { name: 'heading · Long page' }).click();
+  await until('the first block is in view', blockShown);
+  await page.locator('.layers-panel').hover();
+  await page.mouse.wheel(0, 4000);
+  await canvas(page).getByRole('heading', { name: 'Long page', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await page.locator('.layers-panel').evaluate((panel) => panel.scrollTo(0, 9999));
+  expect((await add.boundingBox())!.y).toBeGreaterThan((await page.locator('.topbar').boundingBox())!.height - 1);
+
+  // A click on the canvas finds the row, also in a branch that was closed.
+  const section = page.locator('.layer[aria-level="2"]').last();
+  await section.getByRole('button', { name: 'Collapse' }).click();
+  await page.getByRole('treeitem', { name: 'heading · Long page' }).click();
+  expect(await page.locator('.layer').filter({ hasText: 'Paragraph' }).count()).toBe(0);
+  await canvas(page).getByText('Paragraph', { exact: true }).last().click();
+  await until('the row of the clicked block is in view', rowShown);
+  await until('the clicked block is the selected row', async () =>
+    (await page.locator('.layer[aria-selected=true]').innerText()).includes('Paragraph'),
+  );
+});
+
 test('the fields of a block look the same in Edit and Build', async ({ app, screen }) => {
   await ensureOwner(app, screen, 'Field Tester');
   const page = livePage();

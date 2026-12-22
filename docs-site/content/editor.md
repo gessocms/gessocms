@@ -39,7 +39,7 @@ Publishing uses the draft you are looking at. If someone changed it a moment bef
 
 ## Layers
 
-In **Build**, the Layers panel is the page tree: sections, containers, and blocks. Select a row to highlight it on the canvas and load it in Design. Reorder with **Move up** / **Move down**. Nested structure matches the published HTML. Removing a block does not delete comments that were attached to it; those threads stay under **All on page**.
+In **Build**, the Layers panel is the page tree: sections, containers, and blocks. Select a row to highlight it on the canvas and load it in Design. The canvas and the panel both scroll to what you select or add, and closed branches open for it. **Add** and **Remove** stay at the top. Reorder with **Move up** / **Move down**. Nested structure matches the published HTML. Removing a block does not delete comments that were attached to it; those threads stay under **All on page**.
 
 ## New page
 

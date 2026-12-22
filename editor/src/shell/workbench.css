@@ -22,7 +22,7 @@ div.shell {
 .shell .topbar > .publish:disabled { opacity: .65; }
 .shell .topbar > .publish:not(:disabled):hover { background: #363733; }
 .shell .topbar > .publish-err { position: fixed; top: 68px; right: 14px; z-index: 9; background: #fff1f2; padding: 10px; border-radius: var(--radius-control); white-space: normal; }
-.shell .canvas { min-height: 0; position: relative; overflow: hidden; }
+.shell .canvas { min-height: 0; position: relative; overflow: clip; }
 .shell .slot.slot-canvas { background: #e6e6df; padding: 32px; }
 .shell .canvas-frame { box-shadow: 0 1px 4px #30245112, 0 0 0 1px #d0d0c9; border-radius: 2px; }
 .shell .layers-tools { padding: 12px 14px; min-height: 58px; }
@@ -48,7 +48,8 @@ div.shell {
   .shell .topbar { padding-inline: 10px; gap: 4px; }
 }
 @media (max-width: 1120px) {
-  div.shell { grid-template: auto minmax(0,1fr) 54px / minmax(0,1fr); grid-template-areas: 'top' 'canvas' 'switch'; }
+  /* Positioned, so that the panels cover the canvas and not the bar above it. */
+  div.shell { position: relative; grid-template: auto minmax(0,1fr) 54px / minmax(0,1fr); grid-template-areas: 'top' 'canvas' 'switch'; }
   .shell .topbar { flex-wrap: wrap; min-height: 54px; padding-block: 8px; white-space: normal; overflow: visible; row-gap: 6px; }
   .shell .page-name { max-width: 24vw; flex: 1; margin-right: auto; }
   .shell .topbar > .icon-btn, .shell .topbar > .text-btn, .shell .topbar > .devices { display: none; }

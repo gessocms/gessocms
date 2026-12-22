@@ -542,10 +542,10 @@ export function bootCanvas(
       find(d.id)?.scrollIntoView({ block: 'nearest' });
     }
     else if (type === 'gesso:sel') {
+      const was = selId;
       selId = typeof (d as { id?: unknown }).id === 'string' ? (d as { id: string }).id : null;
-      if (direct && selId && !editing) {
-        selected()?.scrollIntoView({ block: 'nearest' });
-      }
+      // Not for a click in here, which selected it already.
+      if (selId !== was) selected()?.scrollIntoView({ block: 'nearest' });
       paint();
     } else if (type === 'gesso:link') applyLink((d as { href?: unknown }).href);
   });

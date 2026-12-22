@@ -1,5 +1,6 @@
-.layers-panel { height: 100%; overflow: auto; display: flex; flex-direction: column; }
-.layers-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+/* What is scrolled into view stays clear of the bar at the top. */
+.layers-panel { height: 100%; overflow: auto; scroll-padding: 70px 0 12px; display: flex; flex-direction: column; }
+.layers-tools { position: sticky; top: 0; z-index: 2; background: var(--paper); display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
 .layers-add { display: flex; align-items: center; gap: 6px; color: var(--muted); }
 .layers-add select { max-width: 9.5em; }
 .layers-tree { padding: 10px 8px 16px; flex: 1; }

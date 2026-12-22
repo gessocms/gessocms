@@ -62,6 +62,30 @@ export function LayersPanel() {
     return out;
   }, [page?.root, collapsed]);
 
+  // Something selected elsewhere may be in a collapsed branch.
+  useEffect(() => {
+    if (!page || !selection) return;
+    const above: string[] = [];
+    const find = (node: Node): boolean =>
+      node.id === selection || (node.children.some(find) && above.push(node.id) > 0);
+    find(page.root);
+    setCollapsed((prev) => (above.some((id) => prev.has(id)) ? new Set([...prev].filter((id) => !above.includes(id))) : prev));
+  }, [selection]);
+
+  // Bring the selected row into view, or do it when the panel opens.
+  const listed = rows.some((r) => r.node.id === selection);
+  useEffect(() => {
+    const tree = treeRef.current;
+    if (!tree || !listed) return;
+    let shown = false;
+    const watch = new ResizeObserver(() => {
+      if (!shown) tree.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' });
+      shown = tree.offsetHeight > 0;
+    });
+    watch.observe(tree);
+    return () => watch.disconnect();
+  }, [selection, listed]);
+
   const toggle = (id: string) => {
     setCollapsed((prev) => {
       const next = new Set(prev);
