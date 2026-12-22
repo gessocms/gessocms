@@ -64,7 +64,7 @@ const SCRIPT_HOSTS: &[(&str, Option<AnalyticsProvider>)] = &[
     ("www.googletagmanager.com", Some(AnalyticsProvider::Google)),
 ];
 
-const USE_ANALYTICS: &str = "Inline JavaScript is not published. For analytics, add the provider under Analytics, Traffic & vitals.";
+const USE_ANALYTICS: &str = "Inline JavaScript is not published. For analytics, add the service under Analytics → Services.";
 
 /// Something the author wrote that will not be published.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
