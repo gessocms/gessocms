@@ -149,7 +149,10 @@ fn validation(err: ValidationError) -> Fail {
         ValidationError::InvalidItemStatus(_) => Fail::field("status", "invalid status"),
         ValidationError::InvalidFieldKey(_) => Fail::field("key", "invalid key"),
         ValidationError::InvalidFieldType(_) => Fail::field("type", "invalid type"),
-        _ => Fail::Api(ApiError::unprocessable("validation")),
+        other => Fail::Body(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Box::new(json!({ "error": "validation", "message": other.to_string() })),
+        ),
     }
 }
 

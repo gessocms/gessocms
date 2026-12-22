@@ -95,6 +95,13 @@ pub struct PageSummary {
     pub updated_at: i64,
 }
 
+impl PageSummary {
+    /// Path of the page. A template has none.
+    pub fn path(&self) -> Option<&str> {
+        Some(self.slug.as_str()).filter(|slug| !is_template_slug(slug))
+    }
+}
+
 /// One element in a page layout: section, heading, image, and so on.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Node {

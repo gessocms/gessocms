@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n        SELECT id AS \"id!\", site_id AS \"site_id!\", slug AS \"slug!\", title AS \"title!\",\n               updated_at AS \"updated_at!\"\n        FROM pages\n        WHERE site_id = ?\n          AND (\n            EXISTS (\n              SELECT 1 FROM json_tree(tree_json)\n              WHERE key = 'collection' AND atom = ?\n            )\n            OR EXISTS (\n              SELECT 1 FROM json_tree(ifnull(published_tree_json, '{}'))\n              WHERE key = 'collection' AND atom = ?\n            )\n          )\n        ORDER BY slug ASC, id ASC\n        ",
+  "query": "\n        SELECT id AS \"id!\", site_id AS \"site_id!\", slug AS \"slug!\", title AS \"title!\",\n               updated_at AS \"updated_at!\"\n        FROM pages\n        WHERE site_id = ?\n          AND (\n            EXISTS (\n              SELECT 1 FROM json_tree(tree_json)\n              WHERE key = 'collection' AND atom = ?\n            )\n            OR EXISTS (\n              SELECT 1 FROM json_tree(ifnull(published_tree_json, '{}'))\n              WHERE key = 'collection' AND atom = ?\n            )\n          )\n          AND NOT EXISTS (\n            SELECT 1 FROM collections c WHERE c.id = pages.collection_id AND c.slug = ?\n          )\n        ORDER BY slug ASC, id ASC\n        ",
   "describe": {
     "columns": [
       {
@@ -60,7 +60,7 @@
       }
     ],
     "parameters": {
-      "Right": 3
+      "Right": 4
     },
     "nullable": [
       true,
@@ -70,5 +70,5 @@
       false
     ]
   },
-  "hash": "403863d2e3023473a5ebf78508360f9985268bfb279ab181b46caa0721f15d3a"
+  "hash": "2c8c75d5c35e40b18756a097267d4af433146a71412c39ea59202055fa65075a"
 }

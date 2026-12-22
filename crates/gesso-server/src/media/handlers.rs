@@ -943,7 +943,7 @@ async fn remove(
                 json!({
                     "id": p.id,
                     "title": p.title,
-                    "slug": p.slug,
+                    "slug": p.path(),
                 })
             })
             .collect();

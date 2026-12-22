@@ -275,3 +275,34 @@ async fn collections_and_fields_are_ordered_and_copied() {
     assert_eq!(each(&copy["fields"], "key"), ["b", "title", "a"]);
     assert_eq!(copy["fields"][0]["options"], json!({ "max": 3 }));
 }
+
+#[tokio::test]
+async fn a_collection_goes_with_its_templates_but_not_while_others_need_it() {
+    let desk = Desk::new().await;
+    let authors = desk.collection("Authors", json!([])).await;
+    let people = json!([{ "name": "Author", "key": "author", "type": "ref", "options": { "collection": "authors" } }]);
+    let posts = desk.collection("Posts", people).await;
+    let template = desk
+        .owner
+        .post(&format!("/collections/{authors}/templates"), json!({}))
+        .await
+        .expect(201)
+        .json();
+    let path = format!("/collections/{authors}");
+    let refused = desk.owner.delete(&path).await.expect(409).json();
+    assert_eq!(refused["error"], "in_use");
+    assert_eq!(refused["pages"], json!([]));
+    assert_eq!(refused["fields"][0]["collection_id"], posts);
+    assert_eq!(
+        refused["message"],
+        "The field \"Author\" of \"Posts\" points at this collection. Delete that field first."
+    );
+    let field = desk.field_id(&posts, "author").await;
+    desk.owner
+        .delete(&format!("/fields/{field}"))
+        .await
+        .expect(204);
+    desk.owner.delete(&path).await.expect(204);
+    let gone = format!("/pages/{}", id(&template));
+    desk.owner.get(&gone).await.expect(404);
+}

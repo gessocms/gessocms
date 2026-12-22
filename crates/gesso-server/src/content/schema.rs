@@ -534,12 +534,30 @@ async fn duplicate_collection(
     Ok((StatusCode::CREATED, Json(out)))
 }
 
-/// Pages that would lose their content with this collection.
-pub(crate) async fn pages_using(
+/// What would break without this collection, as the body of a refusal. Its own
+/// templates go with it.
+pub(crate) async fn still_used(
     pool: &sqlx::SqlitePool,
     collection: &Collection,
-) -> Result<Vec<gesso_core::content::PageSummary>, DbError> {
-    pages::referencing_collection(pool, &collection.site_id, &collection.slug).await
+) -> Result<Option<Value>, DbError> {
+    let (site, slug) = (&collection.site_id, &collection.slug);
+    let pages = pages::referencing_collection(pool, site, slug).await?;
+    let fields = collections::fields_pointing_at(pool, collection).await?;
+    let message = match (pages.first(), fields.first()) {
+        (Some(_), _) => "This collection is used on a page. Remove it there first.".to_owned(),
+        (None, Some(f)) => format!(
+            "The field \"{}\" of \"{}\" points at this collection. Delete that field first.",
+            f.name, f.collection
+        ),
+        (None, None) => return Ok(None),
+    };
+    let pages: Vec<Value> = pages
+        .iter()
+        .map(|p| json!({ "id": p.id, "title": p.title, "slug": p.path() }))
+        .collect();
+    Ok(Some(json!({
+        "error": "in_use", "message": message, "pages": pages, "fields": fields,
+    })))
 }
 
 async fn delete_collection(
@@ -551,21 +569,8 @@ async fn delete_collection(
 ) -> Res<Response> {
     user.require(Permission::ManageSchema)?;
     let collection = require_collection(&state.pool, &id).await?;
-    let used_on = pages_using(&state.pool, &collection).await?;
-    if !used_on.is_empty() {
-        let pages: Vec<Value> = used_on
-            .iter()
-            .map(|p| json!({ "id": p.id, "title": p.title, "slug": p.slug }))
-            .collect();
-        return Ok((
-            StatusCode::CONFLICT,
-            Json(json!({
-                "error": "in_use",
-                "message": "this collection is still used on a page",
-                "pages": pages,
-            })),
-        )
-            .into_response());
+    if let Some(users) = still_used(&state.pool, &collection).await? {
+        return Ok((StatusCode::CONFLICT, Json(users)).into_response());
     }
     let ip = ip.to_string();
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;

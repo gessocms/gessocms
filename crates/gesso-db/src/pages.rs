@@ -741,9 +741,13 @@ pub async fn referencing_collection(
               WHERE key = 'collection' AND atom = ?
             )
           )
+          AND NOT EXISTS (
+            SELECT 1 FROM collections c WHERE c.id = pages.collection_id AND c.slug = ?
+          )
         ORDER BY slug ASC, id ASC
         "#,
         site_id,
+        slug,
         slug,
         slug
     )

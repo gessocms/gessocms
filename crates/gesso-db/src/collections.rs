@@ -488,6 +488,36 @@ pub async fn rename(pool: &SqlitePool, id: &str, name: &str) -> Result<Collectio
     Ok(out)
 }
 
+/// A field that points at another collection.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, sqlx::FromRow)]
+pub struct Pointer {
+    pub id: String,
+    pub name: String,
+    pub collection_id: String,
+    /// Name of the collection the field belongs to.
+    pub collection: String,
+}
+
+/// Fields of other collections, repeaters included, that point at this one.
+pub async fn fields_pointing_at(
+    pool: &SqlitePool,
+    collection: &Collection,
+) -> Result<Vec<Pointer>, DbError> {
+    Ok(sqlx::query_as(
+        "SELECT f.id, f.name, f.collection_id, c.name AS collection
+         FROM fields f JOIN collections c ON c.id = f.collection_id
+         WHERE c.site_id = ?1 AND c.id <> ?2 AND EXISTS (
+            SELECT 1 FROM json_tree(f.options_json) WHERE key = 'collection' AND atom = ?3
+         )
+         ORDER BY c.name, f.position LIMIT 50",
+    )
+    .bind(&collection.site_id)
+    .bind(&collection.id)
+    .bind(&collection.slug)
+    .fetch_all(pool)
+    .await?)
+}
+
 pub async fn delete(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
     let mut conn = pool.acquire().await?;
     delete_in(&mut conn, id).await

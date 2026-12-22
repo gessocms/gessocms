@@ -326,7 +326,13 @@ pub async fn list_in(
         .sort
         .clone()
         .unwrap_or_else(|| SortKey::desc("$updated_at"));
-    let by = key(&sort.field, fields)?;
+    let by = key(&sort.field, fields).map_err(|err| match err {
+        DbError::Refused { message, .. } => DbError::Refused {
+            field: "sort",
+            message,
+        },
+        other => other,
+    })?;
     if matches!(&by, Key::Field(f) if !f.field_type.sorts()) {
         return Err(refused(format!(
             "Items cannot be sorted by \"{}\".",

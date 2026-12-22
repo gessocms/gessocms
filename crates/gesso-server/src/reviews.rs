@@ -11,7 +11,7 @@ use crate::appearance::{self, Appearance};
 use crate::auth::AuthUser;
 use crate::content::live::{self, Actor};
 use crate::content::trash::move_to_trash;
-use crate::content::{pages_using, CreateItem, PatchItem};
+use crate::content::{still_used, CreateItem, PatchItem};
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use crate::notify::{self, About, Notice, To};
@@ -555,7 +555,7 @@ fn restored(snapshot: &Value, id: &str) -> Res<Item> {
     })
 }
 
-/// A collection that pages still show cannot go. This reads outside the
+/// A collection that something still uses cannot go. This reads outside the
 /// caller's transaction, so call it before that begins.
 async fn check_unused(state: &AppState, kind: Kind, target: &str) -> Res<()> {
     if kind != Kind::CollectionDelete || validate_id(target).is_err() {
@@ -564,10 +564,10 @@ async fn check_unused(state: &AppState, kind: Kind, target: &str) -> Res<()> {
     let Some(collection) = collections::get(&state.pool, target).await? else {
         return Ok(());
     };
-    if pages_using(&state.pool, &collection).await?.is_empty() {
-        return Ok(());
+    match still_used(&state.pool, &collection).await? {
+        Some(users) => Err(Fail::Body(StatusCode::CONFLICT, Box::new(users))),
+        None => Ok(()),
     }
-    Err(ApiError::conflict("This collection is used on a page. Remove it there first.").into())
 }
 
 fn digest_of(proposal: &Proposal) -> String {
