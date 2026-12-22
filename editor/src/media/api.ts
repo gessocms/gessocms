@@ -143,7 +143,7 @@ export async function deleteMedia(
   if (res.status === 204) return;
   if (res.status === 409) {
     const body: unknown = await res.json().catch(() => null);
-    if (isRecord(body) && body.error === 'approval_required') {
+    if (isRecord(body) && (body.error === 'approval_required' || body.error === 'other_account')) {
       throw new RequestError(typeof body.message === 'string' ? body.message : '', 409, body.error);
     }
     const pages =

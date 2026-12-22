@@ -177,7 +177,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
         setDirty(false);
       }
     } catch (e) {
-      const status = e instanceof RequestError ? e.status : 0;
+      const status = e instanceof RequestError && e.code !== 'other_account' ? e.status : 0;
       errors.fail(status === 409 ? new Error('Someone changed these settings. Reload the page to get the latest version.')
         : status === 400 ? new Error('Check component names, colors and links. Use /paths or https:// addresses.')
         : e);
