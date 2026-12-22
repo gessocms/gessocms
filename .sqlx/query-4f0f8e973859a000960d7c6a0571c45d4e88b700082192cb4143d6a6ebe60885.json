@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT EXISTS(SELECT 1 FROM pages WHERE published_at IS NOT NULL\n               AND deleted_at IS NULL AND page_kind = 'page') AS \"any!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "any!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "4f0f8e973859a000960d7c6a0571c45d4e88b700082192cb4143d6a6ebe60885"
+}

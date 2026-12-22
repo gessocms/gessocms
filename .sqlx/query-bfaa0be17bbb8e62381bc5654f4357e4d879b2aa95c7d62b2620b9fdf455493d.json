@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        UPDATE changes SET status = 'undone', updated_at = ?\n        WHERE target_id = ? AND site_id = ? AND status IN ('proposed', 'kept')\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "bfaa0be17bbb8e62381bc5654f4357e4d879b2aa95c7d62b2620b9fdf455493d"
+}

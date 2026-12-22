@@ -1,7 +1,7 @@
 //! Addresses on the public site: page paths, slugs made from titles, and the
 //! old addresses a redirect may start from.
 
-use super::id::{validate_slug, MAX_SLUG_LEN};
+use super::id::{validate_slug, MAX_FIELD_KEY_LEN, MAX_SLUG_LEN};
 use super::ValidationError;
 use std::borrow::Cow;
 
@@ -50,6 +50,17 @@ pub fn validate_path(path: &str, allow_home: bool) -> Result<(), ValidationError
         validate_slug(part, false).map_err(|_| bad())?;
     }
     Ok(())
+}
+
+/// The path in front of the items of a collection. With the longest slug behind
+/// it, it still has to be an address.
+pub fn validate_route(route: &str) -> Result<(), ValidationError> {
+    if route.len() + 1 + MAX_SLUG_LEN > MAX_PATH_LEN
+        || route.split('/').count() >= MAX_PATH_SEGMENTS
+    {
+        return Err(ValidationError::InvalidSlug(route.into()));
+    }
+    validate_path(route, false)
 }
 
 /// The part of `path` that a page, an item or a collection may not use.
@@ -252,6 +263,17 @@ pub fn slugify(name: &str) -> String {
     clip(&out, MAX_SLUG_LEN).to_owned()
 }
 
+/// A key for a field or column with this name: `[a-z][a-z0-9_]*`. `field` when
+/// nothing of the name can be spelled.
+pub fn field_key(name: &str) -> String {
+    let slug = slugify(name).replace('-', "_");
+    let key = slug.trim_start_matches(|c: char| !c.is_ascii_lowercase());
+    match clip(key, MAX_FIELD_KEY_LEN).trim_end_matches('_') {
+        "" => "field".into(),
+        key => key.into(),
+    }
+}
+
 /// Text for putting names in order: capitals and accents make no difference.
 pub fn sort_text(name: &str) -> String {
     let mut out = String::with_capacity(name.len());
@@ -411,6 +433,21 @@ fn latin(c: char) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_field_gets_a_key_in_any_script() {
+        for (name, key) in [
+            ("Reading time", "reading_time"),
+            ("  1Title  ", "title"),
+            ("Größe", "grosse"),
+            ("Заголовок", "zagolovok"),
+            ("日本語", "field"),
+            ("!!!", "field"),
+        ] {
+            assert_eq!(field_key(name), key, "{name}");
+        }
+        assert!(field_key(&"long name ".repeat(20)).len() <= MAX_FIELD_KEY_LEN);
+    }
 
     #[test]
     fn page_paths_have_up_to_six_slugs() {

@@ -202,22 +202,33 @@ impl<E: Into<DbError>> From<E> for SaveError {
 /// move the patch from the state in `base` onto the current one, apply it.
 pub async fn save(
     pool: &SqlitePool,
+    new: NewChange<'_>,
+    base: Base<'_>,
+) -> Result<Saved, SaveError> {
+    let mut tx = begin_immediate(pool).await?;
+    let saved = save_in(&mut tx, new, base).await?;
+    tx.commit().await?;
+    Ok(saved)
+}
+
+/// [`save`] in the caller's transaction. After an error nothing was written.
+pub async fn save_in(
+    conn: &mut SqliteConnection,
     mut new: NewChange<'_>,
     base: Base<'_>,
 ) -> Result<Saved, SaveError> {
     let (site_id, target) = (new.site_id, new.target);
-    let mut tx = begin_immediate(pool).await?;
-    if let Some(done) = repeated_in(&mut tx, site_id, target, &base).await? {
+    if let Some(done) = repeated_in(conn, site_id, target, &base).await? {
         return Ok(done);
     }
-    let doc = Doc::get_in_site(&mut tx, site_id, target)
+    let doc = Doc::get_in_site(conn, site_id, target)
         .await?
         .ok_or(DbError::NotFound)?;
     check_patch(&new.patch)?;
-    new.patch = revisions::rebase_in(&mut tx, &doc, &base, new.patch)
+    new.patch = revisions::rebase_in(conn, &doc, &base, new.patch)
         .await?
         .map_err(SaveError::Clash)?;
-    let behind = revisions::behind_in(&mut tx, target, &base).await?;
+    let behind = revisions::behind_in(conn, target, &base).await?;
     let change = if new.patch.is_empty() {
         None
     } else {
@@ -226,13 +237,11 @@ pub async fn save(
             batch: base.batch,
             ..Author::default()
         };
-        Some(keep_new_in(&mut tx, new, &by).await?)
+        Some(keep_new_in(conn, new, &by).await?)
     };
-    let revision = revisions::current_in(&mut tx, target).await?;
-    tx.commit().await?;
     Ok(Saved {
+        revision: revisions::current_in(conn, target).await?,
         change,
-        revision,
         behind,
         repeated: false,
     })

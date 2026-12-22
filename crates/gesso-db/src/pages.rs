@@ -277,6 +277,8 @@ pub struct Draft {
     pub page: Page,
     pub revision: i64,
     pub published_at: Option<i64>,
+    /// Whose items it lays out, for an item template.
+    pub collection_id: Option<String>,
 }
 
 pub async fn draft(pool: &SqlitePool, id: &str) -> Result<Option<Draft>, DbError> {
@@ -289,7 +291,7 @@ pub async fn draft_in(conn: &mut SqliteConnection, id: &str) -> Result<Option<Dr
         r#"
         SELECT id AS "id!", site_id AS "site_id!", slug AS "slug!", title AS "title!",
                tree_json AS "tree_json!", seo_json AS "seo_json!", updated_at AS "updated_at!",
-               revision AS "revision!", published_at
+               revision AS "revision!", published_at, collection_id
         FROM pages
         WHERE id = ? AND deleted_at IS NULL
         "#,
@@ -299,6 +301,7 @@ pub async fn draft_in(conn: &mut SqliteConnection, id: &str) -> Result<Option<Dr
     .await?;
     row.map(|r| {
         Ok(Draft {
+            collection_id: r.collection_id,
             revision: r.revision,
             published_at: r.published_at,
             page: to_page(PageRow {
@@ -496,6 +499,24 @@ pub async fn trash_in(
     conn: &mut SqliteConnection,
     id: &str,
 ) -> Result<(Page, Option<crate::schedules::Cancelled>), DbError> {
+    let used: Option<(String, bool)> = sqlx::query_as(
+        "SELECT name, route IS NOT NULL FROM collections WHERE template_page_id = ?",
+    )
+    .bind(id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if let Some((name, true)) = used {
+        return Err(DbError::Refused {
+            field: "template",
+            message: format!(
+                "The items of \"{name}\" are shown with this. Choose another template there first."
+            ),
+        });
+    }
+    sqlx::query("UPDATE collections SET template_page_id = NULL WHERE template_page_id = ?")
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
     let now = now_ms();
     let row = sqlx::query_as!(
         PageRow,

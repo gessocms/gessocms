@@ -7,6 +7,7 @@
 use crate::addresses::{self, InTheWay};
 use crate::collections::{self, list_fields_on};
 use crate::revisions::{self, Author};
+use crate::targets::item_title;
 use crate::{begin_immediate, clamp_limit, now_ms, parse_object, published, DbError};
 use gesso_core::content::value::{self, Data, Link};
 use gesso_core::content::{
@@ -15,7 +16,7 @@ use gesso_core::content::{
 };
 use serde_json::Value;
 use sqlx::{SqliteConnection, SqlitePool};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 macro_rules! columns {
     ($prefix:literal, $($rest:tt)*) => {
@@ -85,7 +86,6 @@ pub(crate) fn to_item(row: ItemRow) -> Result<Item, DbError> {
         created_by: row.created_by,
         deleted_at: row.deleted_at,
         live,
-        ..Item::default()
     })
 }
 
@@ -263,21 +263,45 @@ pub async fn slug_in_the_way(
         kind: "item",
         id: Some(id),
         title: slug.to_owned(),
-        path: slug.to_owned(),
+        path: String::new(),
         trashed,
     }))
 }
 
+/// Refuse a slug that is in use. An item in the trash of the same collection
+/// gives its slug up and takes a number, so an item can be deleted and made
+/// again.
 pub(crate) async fn check_slug(
     conn: &mut SqliteConnection,
     collection: &Collection,
     slug: &str,
     but: Option<&Target>,
 ) -> Result<(), DbError> {
-    match slug_in_the_way(conn, collection, slug, but).await? {
-        Some(found) => Err(DbError::Address(Box::new(found))),
-        None => Ok(()),
+    let Some(found) = slug_in_the_way(conn, collection, slug, but).await? else {
+        return Ok(());
+    };
+    if found.kind == "item" && found.trashed {
+        let holder: Option<String> = sqlx::query_scalar(
+            "SELECT id FROM items WHERE collection_id = ? AND slug = ? AND deleted_at IS NOT NULL",
+        )
+        .bind(&collection.id)
+        .bind(slug)
+        .fetch_optional(&mut *conn)
+        .await?;
+        if let Some(id) = holder {
+            let other = free_slug_in(conn, collection, slug).await?;
+            sqlx::query("UPDATE items SET slug = ? WHERE id = ?")
+                .bind(other)
+                .bind(id)
+                .execute(&mut *conn)
+                .await?;
+            return match slug_in_the_way(conn, collection, slug, but).await? {
+                Some(found) => Err(DbError::Address(Box::new(found))),
+                None => Ok(()),
+            };
+        }
     }
+    Err(DbError::Address(Box::new(found)))
 }
 
 /// `base`, or `base-2` and so on: a slug an item of this collection can have.
@@ -374,6 +398,20 @@ pub async fn get_any_in(conn: &mut SqliteConnection, id: &str) -> Result<Option<
         .fetch_optional(conn)
         .await?;
     row.map(to_item).transpose()
+}
+
+/// An item to show a template with: the newest one online, else the newest.
+pub async fn sample_in(
+    conn: &mut SqliteConnection,
+    collection_id: &str,
+) -> Result<Option<String>, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT id FROM items WHERE collection_id = ? AND deleted_at IS NULL
+         ORDER BY published_at IS NULL, first_published_at DESC, updated_at DESC, id LIMIT 1",
+    )
+    .bind(collection_id)
+    .fetch_optional(conn)
+    .await?)
 }
 
 pub async fn list(
@@ -633,12 +671,14 @@ pub async fn detach_in(
     Ok(changed)
 }
 
-/// Put items in this order by hand. Items that are not named follow in the
-/// order they had. Ids of other collections are refused.
+/// Put these items, in this order, right behind the item `after`, or in front
+/// of all others. The rest keep the order they had. Ids of other collections
+/// are refused.
 pub async fn order_in(
     conn: &mut SqliteConnection,
     collection_id: &str,
     ids: &[String],
+    after: Option<&str>,
 ) -> Result<(), DbError> {
     let stored: Vec<(String, i64)> = sqlx::query_as(
         "SELECT id, position FROM items WHERE collection_id = ? ORDER BY position, slug",
@@ -647,20 +687,23 @@ pub async fn order_in(
     .fetch_all(&mut *conn)
     .await?;
     let positions: HashMap<&str, i64> = stored.iter().map(|(id, p)| (id.as_str(), *p)).collect();
-    let mut order: Vec<&str> = Vec::with_capacity(stored.len());
-    for id in ids {
-        if !positions.contains_key(id.as_str()) || order.contains(&id.as_str()) {
-            return Err(DbError::NotFound);
-        }
-        order.push(id);
+    let named: HashSet<&str> = ids.iter().map(String::as_str).collect();
+    if named.len() != ids.len() || named.iter().any(|id| !positions.contains_key(id)) {
+        return Err(DbError::NotFound);
     }
-    let named: std::collections::HashSet<&str> = order.iter().copied().collect();
-    order.extend(
-        stored
-            .iter()
-            .map(|(id, _)| id.as_str())
-            .filter(|id| !named.contains(id)),
-    );
+    let mut order: Vec<&str> = stored
+        .iter()
+        .map(|(id, _)| id.as_str())
+        .filter(|id| !named.contains(id))
+        .collect();
+    let at = match after {
+        Some(after) => {
+            let found = order.iter().position(|id| *id == after);
+            found.ok_or(DbError::NotFound)? + 1
+        }
+        None => 0,
+    };
+    order.splice(at..at, ids.iter().map(String::as_str));
     for (i, id) in order.iter().enumerate() {
         let position = i as i64 + 1;
         if positions[id] != position {
@@ -677,7 +720,10 @@ pub async fn order_in(
 /// Ids of the items whose draft or live version mentions `needle`, typically a
 /// media id. Includes the trash, so restoring an item cannot show a deleted
 /// file.
-pub async fn referencing_media(pool: &SqlitePool, needle: &str) -> Result<Vec<String>, DbError> {
+pub async fn referencing_media<'e>(
+    db: impl sqlx::SqliteExecutor<'e>,
+    needle: &str,
+) -> Result<Vec<String>, DbError> {
     Ok(sqlx::query_scalar(
         "SELECT id FROM items
          WHERE instr(data_json, ?1) > 0 OR instr(seo_json, ?1) > 0
@@ -686,6 +732,38 @@ pub async fn referencing_media(pool: &SqlitePool, needle: &str) -> Result<Vec<St
          ORDER BY id",
     )
     .bind(needle)
+    .fetch_all(db)
+    .await?)
+}
+
+/// An item that shows a file.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, sqlx::FromRow)]
+pub struct MediaUse {
+    pub id: String,
+    pub collection_id: String,
+    pub title: String,
+    pub draft: bool,
+    pub published: bool,
+}
+
+/// Items that show the file `media`, by title.
+pub async fn media_use(
+    pool: &SqlitePool,
+    media: &str,
+    limit: i64,
+) -> Result<Vec<MediaUse>, DbError> {
+    Ok(sqlx::query_as(concat!(
+        "SELECT * FROM (SELECT i.id, i.collection_id, ",
+        item_title!(),
+        " AS title,
+             instr(i.data_json, ?1) > 0 OR instr(i.seo_json, ?1) > 0 AS draft,
+             instr(ifnull(i.published_data_json, ''), ?1) > 0
+                 OR instr(ifnull(i.published_seo_json, ''), ?1) > 0 AS published
+         FROM items i JOIN collections c ON c.id = i.collection_id)
+         WHERE draft OR published ORDER BY title COLLATE NOCASE, id LIMIT ?2"
+    ))
+    .bind(media)
+    .bind(limit)
     .fetch_all(pool)
     .await?)
 }
@@ -848,7 +926,9 @@ pub(crate) mod tests {
         let saved = posts.save(&edit).await;
         assert_eq!(saved.revision, 2);
         assert!(saved.has_unpublished_edits());
-        let live = published::all_items(&posts.pool, &posts.collection.id, 9).await;
+        let mut conn = posts.pool.acquire().await.unwrap();
+        let live = published::all_items(&mut conn, &posts.collection.id).await;
+        drop(conn);
         let live = live.unwrap();
         assert_eq!((&*live[0].slug, &live[0].data["title"]), ("a", &json!("A")));
         // Saving the same again is not an edit.
@@ -1002,12 +1082,13 @@ pub(crate) mod tests {
         trash_in(&mut tx, &item.id).await.unwrap();
         assert!(get_in(&mut tx, &item.id).await.unwrap().is_none());
         tx.commit().await.unwrap();
-        // Its address stays taken, and the message says by what.
-        let err = posts.try_add("a", ItemStatus::Draft, json!({})).await;
-        assert!(matches!(err, Err(DbError::Address(way)) if way.trashed));
+        // A new item can have its address. What is in the trash steps aside.
+        let new = posts.add("a", ItemStatus::Draft, json!({})).await;
+        assert_eq!(new.slug, "a");
         let mut tx = begin_immediate(&posts.pool).await.unwrap();
         let back = restore_in(&mut tx, &item.id).await.unwrap();
         assert!(back.live.is_none() && back.data["title"] == "A");
+        assert_eq!(back.slug, "a-2");
         trash_in(&mut tx, &item.id).await.unwrap();
         purge_in(&mut tx, &item.id).await.unwrap();
         assert!(get_any_in(&mut tx, &item.id).await.unwrap().is_none());
@@ -1056,20 +1137,29 @@ pub(crate) mod tests {
         }
         let mut tx = begin_immediate(&posts.pool).await.unwrap();
         let first = [ids[2].clone(), ids[0].clone()];
-        order_in(&mut tx, &posts.collection.id, &first)
+        let collection = &posts.collection.id;
+        order_in(&mut tx, collection, &first, None).await.unwrap();
+        let moved = [ids[3].clone()];
+        order_in(&mut tx, collection, &moved, Some(&ids[0]))
             .await
             .unwrap();
-        let foreign = [new_id()];
-        assert!(order_in(&mut tx, &posts.collection.id, &foreign)
-            .await
-            .is_err());
+        for (bad, after) in [
+            ([new_id()], None),
+            ([ids[1].clone()], Some(new_id())),
+            // Behind itself.
+            ([ids[1].clone()], Some(ids[1].clone())),
+        ] {
+            assert!(order_in(&mut tx, collection, &bad, after.as_deref())
+                .await
+                .is_err());
+        }
         tx.commit().await.unwrap();
         let mut all = list(&posts.pool, &posts.collection.id, None, None, 9)
             .await
             .unwrap();
         all.sort_by_key(|i| i.position);
         let slugs: Vec<_> = all.iter().map(|i| i.slug.as_str()).collect();
-        assert_eq!(slugs, ["c", "a", "b", "d"]);
+        assert_eq!(slugs, ["c", "a", "d", "b"]);
         assert!(all.iter().all(|i| i.revision == 1), "order is not content");
     }
 }

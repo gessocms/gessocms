@@ -13,7 +13,7 @@ mod site;
 pub mod value;
 mod version;
 
-pub use address::validate_path;
+pub use address::{validate_path, validate_route};
 pub use binding::{
     Binding, Dir, Filter, FilterOp, ListConfig, Schema, Shape, SortKey, MAX_LIST_ITEMS,
 };
@@ -21,12 +21,13 @@ pub use collection::{Collection, SeoFields, Settings};
 pub use field::{Choice, Field, FieldOptions, FieldType, SubField, MAX_SUB_FIELDS};
 pub use id::{
     new_id, validate_domain, validate_field_key, validate_id, validate_media_id, validate_slug,
-    MAX_DOMAIN_LEN, MAX_NAME_LEN, MAX_SLUG_LEN,
+    MAX_DOMAIN_LEN, MAX_FIELD_KEY_LEN, MAX_NAME_LEN, MAX_SLUG_LEN,
 };
 pub(crate) use item::is_item_prop;
 pub use item::{check_seo, item_node, item_parts, Item, ItemStatus, LiveItem, ITEM_KIND, SEO_KEYS};
 pub use page::{
-    is_template_slug, template_slug, Node, Page, PageSummary, MAX_TREE_DEPTH, MAX_TREE_NODES,
+    is_template_slug, template_slug, Node, Page, PageSummary, MAX_PAGE_BYTES, MAX_TREE_DEPTH,
+    MAX_TREE_NODES,
 };
 pub use site::Site;
 pub use value::Problem;

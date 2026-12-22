@@ -1,0 +1,69 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        SELECT e.revision AS \"revision!\", e.actor, e.client, e.touched,\n               coalesce(u.display_name, u.name) AS \"name?: String\"\n        FROM edits e LEFT JOIN users u ON u.id = e.actor\n        WHERE e.target_id = ? AND e.revision > ?\n        ORDER BY e.revision ASC\n        ",
+  "describe": {
+    "columns": [
+      {
+        "name": "revision!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "edits",
+            "name": "revision"
+          }
+        }
+      },
+      {
+        "name": "actor",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "edits",
+            "name": "actor"
+          }
+        }
+      },
+      {
+        "name": "client",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "edits",
+            "name": "client"
+          }
+        }
+      },
+      {
+        "name": "touched",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "edits",
+            "name": "touched"
+          }
+        }
+      },
+      {
+        "name": "name?: String",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "fb2a9f5b544b0c761b19cd2f6f672ebb2bd42392515cf99d6d0bf4071fa9710b"
+}

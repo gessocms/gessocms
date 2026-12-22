@@ -16,7 +16,7 @@ use gesso_core::content::{
 };
 use serde::Serialize;
 use sqlx::{SqliteConnection, SqlitePool};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::str::FromStr;
 
 /// Hard cap so a site cannot grow an unbounded collection list.
@@ -62,7 +62,6 @@ fn to_collection(row: CollectionRow) -> Result<Collection, DbError> {
         singular_name: row.singular_name,
         description: row.description,
         settings: serde_json::from_str(&row.settings_json)?,
-        ..Collection::default()
     })
 }
 
@@ -101,7 +100,6 @@ fn to_field(row: FieldRow) -> Result<Field, DbError> {
         position: row.position,
         help: row.help,
         options,
-        ..Field::default()
     })
 }
 
@@ -149,6 +147,26 @@ pub async fn count_in(conn: &mut SqliteConnection, site_id: &str) -> Result<i64,
             .fetch_one(conn)
             .await?,
     )
+}
+
+/// How many items each collection of a site holds outside the trash, and how
+/// many of them are live. Collections without items are left out.
+pub async fn item_counts_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+) -> Result<HashMap<String, (i64, i64)>, DbError> {
+    let rows: Vec<(String, i64, i64)> = sqlx::query_as(
+        "SELECT i.collection_id, count(*), sum(i.published_at IS NOT NULL)
+         FROM items i JOIN collections c ON c.id = i.collection_id
+         WHERE c.site_id = ? AND i.deleted_at IS NULL GROUP BY i.collection_id",
+    )
+    .bind(site_id)
+    .fetch_all(conn)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, n, live)| (id, (n, live)))
+        .collect())
 }
 
 pub async fn slugs_in(conn: &mut SqliteConnection, site_id: &str) -> Result<Vec<String>, DbError> {

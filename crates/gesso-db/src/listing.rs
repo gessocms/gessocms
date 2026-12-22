@@ -41,6 +41,18 @@ impl State {
         }
     }
 
+    pub fn of(item: &Item) -> Self {
+        if item.deleted_at.is_some() {
+            Self::Trashed
+        } else if item.live.is_none() {
+            Self::Draft
+        } else if item.has_unpublished_edits() {
+            Self::Changed
+        } else {
+            Self::Published
+        }
+    }
+
     pub fn parse(s: &str) -> Option<Self> {
         [Self::Draft, Self::Published, Self::Changed, Self::Trashed]
             .into_iter()
@@ -77,6 +89,8 @@ pub struct Listed {
     pub item: Item,
     pub title: String,
     pub state: String,
+    /// Name of the person who made it.
+    pub author: Option<String>,
     /// When a waiting schedule publishes it.
     pub scheduled_for: Option<String>,
     /// `in_review`, `changes_requested` or `approved`.
@@ -322,14 +336,16 @@ pub async fn list_in(
     let mut qb = QueryBuilder::<Sqlite>::new(concat!(
         items::columns!("SELECT", ","),
         item_title!(),
-        " AS title, s.publish_at, a.status AS review, "
+        " AS title, s.publish_at, a.status AS review,
+          coalesce(u.display_name, u.name) AS author, "
     ));
     qb.push(STATE).push(" AS state, ");
     push_order_key(&mut qb, &by);
     qb.push(
         " AS order_key FROM items i JOIN collections c ON c.id = i.collection_id
           LEFT JOIN schedules s ON s.target_id = i.id AND s.status = 'pending'
-          LEFT JOIN approvals a ON a.target_id = i.id AND a.status <> 'draft'",
+          LEFT JOIN approvals a ON a.target_id = i.id AND a.status <> 'draft'
+          LEFT JOIN users u ON u.id = i.created_by",
     );
     push_where(&mut qb, query, fields)?;
     let down = sort.dir == Dir::Desc;
@@ -370,6 +386,7 @@ pub async fn list_in(
             state: row.try_get("state")?,
             scheduled_for: row.try_get("publish_at")?,
             review: row.try_get("review")?,
+            author: row.try_get("author")?,
             item: items::to_item(ItemRow::from_row(row)?)?,
         });
     }
@@ -399,6 +416,37 @@ fn decode(raw: &str, sort: &SortKey) -> Option<(Value, String)> {
     let (field, dir, value, id): (String, Dir, Value, String) =
         serde_json::from_slice(&bytes).ok()?;
     (field == sort.field && dir == sort.dir).then_some((value, id))
+}
+
+/// Items of a collection by where they stand.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Counts {
+    pub draft: i64,
+    pub published: i64,
+    pub changed: i64,
+    pub trashed: i64,
+}
+
+pub async fn counts_in(
+    conn: &mut SqliteConnection,
+    collection_id: &str,
+) -> Result<Counts, DbError> {
+    let mut qb = QueryBuilder::<Sqlite>::new("SELECT ");
+    qb.push(STATE)
+        .push(" AS state, count(*) FROM items i WHERE i.collection_id = ")
+        .push_bind(collection_id)
+        .push(" GROUP BY state");
+    let rows: Vec<(String, i64)> = qb.build_query_as().fetch_all(conn).await?;
+    let of = |state: State| {
+        let row = rows.iter().find(|(name, _)| name == state.as_str());
+        row.map_or(0, |(_, n)| *n)
+    };
+    Ok(Counts {
+        draft: of(State::Draft),
+        published: of(State::Published),
+        changed: of(State::Changed),
+        trashed: of(State::Trashed),
+    })
 }
 
 /// An item in a picker, or behind a reference.

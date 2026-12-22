@@ -74,7 +74,9 @@ async fn the_release_opens_with_everything_it_had() {
     assert!(broken.await.unwrap().is_empty());
 
     // Visitors get the same items, in the same order.
-    let live = published::all_items(&pool, POSTS, 100).await.unwrap();
+    let mut conn = pool.acquire().await.unwrap();
+    let live = published::all_items(&mut conn, POSTS).await.unwrap();
+    drop(conn);
     let slugs: Vec<_> = live.iter().map(|i| i.slug.as_str()).collect();
     assert_eq!(slugs, ["a-second", "live-one"]);
     assert_eq!(live[1].data["views"], 12);

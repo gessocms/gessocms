@@ -1,6 +1,6 @@
 use super::id::{validate_id, validate_slug};
 use super::{value, Collection, Field, ValidationError};
-use crate::changes::Node;
+use crate::changes::{Node, Op, Patch};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
@@ -124,6 +124,25 @@ impl Item {
         item_node(&self.id, &self.slug, &self.data, &self.seo)
     }
 
+    /// The patch that makes this draft hold what `next` holds, field by field.
+    pub fn patch_to(&self, next: &Item) -> Patch {
+        let (before, after) = (self.node().props, next.node().props);
+        let set = after
+            .iter()
+            .filter(|(key, value)| before.get(*key) != Some(value))
+            .map(|(key, value)| Op::Set {
+                id: self.id.clone(),
+                prop: key.clone(),
+                value: value.clone(),
+            });
+        let unset = before.keys().filter(|key| !after.contains_key(*key));
+        set.chain(unset.map(|key| Op::Unset {
+            id: self.id.clone(),
+            prop: key.clone(),
+        }))
+        .collect()
+    }
+
     /// Take the draft back out of [`Item::node`].
     pub fn set_node(&mut self, node: &Node) {
         let (slug, data, seo) = item_parts(node);
@@ -219,7 +238,7 @@ fn is_web_address(s: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::changes::{apply_inverse_mut, apply_mut, ChangeError, Op, Patch};
+    use crate::changes::{apply_inverse_mut, apply_mut, ChangeError};
     use crate::content::{new_id, FieldOptions, FieldType};
     use crate::merge;
     use serde_json::json;
@@ -239,6 +258,22 @@ mod tests {
 
     fn patch(v: Value) -> Patch {
         serde_json::from_value(v).unwrap()
+    }
+
+    #[test]
+    fn a_patch_between_two_drafts_names_only_what_differs() {
+        let before = item();
+        let mut after = before.clone();
+        after.slug = "hello".into();
+        after.data.insert("level".into(), json!("easy"));
+        after.data.remove("label");
+        after.seo.insert("noindex".into(), json!(true));
+        let ops = before.patch_to(&after);
+        assert_eq!(ops.len(), 4);
+        let mut node = before.node();
+        apply_mut(&mut node, &ops).unwrap();
+        assert_eq!(node, after.node());
+        assert!(before.patch_to(&before).is_empty());
     }
 
     #[test]

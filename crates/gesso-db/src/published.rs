@@ -12,6 +12,7 @@
 use crate::addresses::{self, Look};
 use crate::changes::SaveError;
 use crate::revisions::{self, Clash};
+use crate::targets::Doc;
 use crate::{
     approvals, begin_immediate, collections, items, map_db_err, now_ms, parse_object, redirects,
     schedules, DbError,
@@ -185,26 +186,14 @@ pub async fn publish_page_in(
     if is_page {
         // Checked again here: what was free when the draft was written may
         // have gone live since.
-        let way = addresses::look(conn, &site_id, &slug, Some(&target), Look::Live).await?;
-        addresses::free(way)?;
-        let seo = parse_object(&seo, "seo_json")?;
-        let mut seen = vec![slug.clone()];
-        for alias in seo
-            .get("gesso_redirects")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
-            let Some(Ok(source)) = alias.as_str().map(Source::parse) else {
-                continue;
-            };
-            if seen.contains(&source.text()) {
-                return Err(DbError::Conflict);
-            }
-            let way = addresses::look_source(conn, &site_id, &source, &target, Look::Live).await?;
-            addresses::free(way)?;
-            seen.push(source.text());
-        }
+        page_ready(
+            conn,
+            &target,
+            &site_id,
+            &slug,
+            &parse_object(&seo, "seo_json")?,
+        )
+        .await?;
     }
     let now = now_ms();
     let row = sqlx::query_as!(
@@ -233,6 +222,67 @@ pub async fn publish_page_in(
     }
     approvals::settle(conn, &target).await?;
     Ok(page)
+}
+
+/// Whether everything this page asks for is free on the live site.
+async fn page_ready(
+    conn: &mut SqliteConnection,
+    target: &Target,
+    site_id: &str,
+    slug: &str,
+    seo: &Map<String, Value>,
+) -> Result<(), DbError> {
+    let way = addresses::look(conn, site_id, slug, Some(target), Look::Live).await?;
+    addresses::free(way)?;
+    let mut seen = vec![slug.to_owned()];
+    let old = seo.get("gesso_redirects").and_then(Value::as_array);
+    for alias in old.into_iter().flatten() {
+        let Some(Ok(source)) = alias.as_str().map(Source::parse) else {
+            continue;
+        };
+        if seen.contains(&source.text()) {
+            return Err(DbError::Conflict);
+        }
+        let way = addresses::look_source(conn, site_id, &source, target, Look::Live).await?;
+        addresses::free(way)?;
+        seen.push(source.text());
+    }
+    Ok(())
+}
+
+/// Whether an item meets every rule of its collection and its address is free.
+async fn item_ready(
+    conn: &mut SqliteConnection,
+    collection: &Collection,
+    item: &Item,
+) -> Result<(), DbError> {
+    let problems = items::problems_in(conn, item).await?;
+    if !problems.is_empty() {
+        return Err(DbError::Validation(ValidationError::Item(problems)));
+    }
+    let Some(path) = collection.path_of(&item.slug) else {
+        return Ok(());
+    };
+    let own = Target::item(&item.id);
+    let way = addresses::look(conn, &collection.site_id, &path, Some(&own), Look::Live).await?;
+    addresses::free(way)
+}
+
+/// What would stop this draft from going live now, as the error publishing it
+/// would give.
+pub async fn check_ready(conn: &mut SqliteConnection, doc: &Doc) -> Result<(), DbError> {
+    match doc {
+        Doc::Page(page) if page.is_template() => Ok(()),
+        Doc::Page(page) => {
+            page_ready(conn, &doc.target(), &page.site_id, &page.slug, &page.seo).await
+        }
+        Doc::Item { item, .. } => {
+            let collection = collections::get_in(conn, &item.collection_id)
+                .await?
+                .ok_or(DbError::NotFound)?;
+            item_ready(conn, &collection, item).await
+        }
+    }
 }
 
 /// Make the draft of an item its live version. Fails with
@@ -265,18 +315,10 @@ pub(crate) async fn put_item_live(
     first: i64,
 ) -> Result<(), DbError> {
     let target = Target::item(&item.id);
-    let problems = items::problems_in(conn, item).await?;
-    if !problems.is_empty() {
-        return Err(DbError::Validation(ValidationError::Item(problems)));
-    }
     let collection = collections::get_in(conn, &item.collection_id)
         .await?
         .ok_or(DbError::NotFound)?;
-    if let Some(path) = collection.path_of(&item.slug) {
-        let site = &collection.site_id;
-        let way = addresses::look(conn, site, &path, Some(&target), Look::Live).await?;
-        addresses::free(way)?;
-    }
+    item_ready(conn, &collection, item).await?;
     sqlx::query(
         "UPDATE items SET published_slug = slug, published_data_json = data_json,
              published_seo_json = seo_json, published_at = ?1,
@@ -532,6 +574,14 @@ pub async fn site_schema(pool: &SqlitePool, site_id: &str) -> Result<Vec<Shape>,
     Ok(shapes)
 }
 
+/// [`site_schema`] without the collections whose settings keep them out of the
+/// public API.
+pub async fn public_schema(pool: &SqlitePool, site_id: &str) -> Result<Vec<Shape>, DbError> {
+    let mut shapes = site_schema(pool, site_id).await?;
+    shapes.retain(|shape| shape.collection.settings.public_api);
+    Ok(shapes)
+}
+
 macro_rules! live_items {
     ($rest:literal) => {
         concat!(
@@ -570,18 +620,16 @@ fn to_live(row: LiveRow) -> Result<PublishedItem, DbError> {
     })
 }
 
-/// All published items of one collection, ordered by slug, at most `cap`.
-/// Used to expand collection-list nodes at publish time (one query per
-/// referenced collection, never per item).
+/// All published items of one collection, ordered by slug. Used to expand
+/// collection-list nodes at publish time (one query per referenced
+/// collection, never per item).
 pub async fn all_items(
-    pool: &SqlitePool,
+    conn: &mut SqliteConnection,
     collection_id: &str,
-    cap: i64,
 ) -> Result<Vec<PublishedItem>, DbError> {
-    let rows: Vec<LiveRow> = sqlx::query_as(live_items!("? ORDER BY i.published_slug LIMIT ?"))
+    let rows: Vec<LiveRow> = sqlx::query_as(live_items!("? ORDER BY i.published_slug"))
         .bind(collection_id)
-        .bind(cap.max(0))
-        .fetch_all(pool)
+        .fetch_all(conn)
         .await?;
     rows.into_iter().map(to_live).collect()
 }
@@ -890,10 +938,12 @@ mod tests {
             slugs(&list_items(&pool, &c.id, &q).await.unwrap()),
             ["a", "c"]
         );
+        let mut conn = pool.acquire().await.unwrap();
         assert_eq!(
-            slugs(&all_items(&pool, &c.id, 100).await.unwrap()),
+            slugs(&all_items(&mut conn, &c.id).await.unwrap()),
             ["a", "c"]
         );
+        drop(conn);
         assert!(item_by_slug(&pool, &c.id, "b").await.unwrap().is_none());
         // A cursor or filter that points straight at the draft still skips it.
         let q = ItemQuery {

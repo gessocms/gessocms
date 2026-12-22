@@ -280,6 +280,7 @@ pub async fn search_filtered(
                 UNION ALL SELECT seo_json FROM items
                 UNION ALL SELECT published_data_json FROM items WHERE published_at IS NOT NULL
                 UNION ALL SELECT published_seo_json FROM items WHERE published_at IS NOT NULL
+                UNION ALL SELECT options_json FROM fields
                 UNION ALL SELECT settings_json FROM sites
                 UNION ALL SELECT document FROM site_appearance
             ),

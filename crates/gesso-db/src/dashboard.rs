@@ -1,7 +1,7 @@
 //! Dashboard reads only summaries. Draft trees are loaded separately on demand.
-use crate::targets::item_title;
+use crate::targets::{item_title, TARGETS};
 use crate::DbError;
-use sqlx::SqlitePool;
+use sqlx::{AssertSqlSafe, SqlitePool};
 
 pub struct Card {
     pub id: String,
@@ -179,6 +179,59 @@ async fn events(pool: &SqlitePool, page: Option<&str>, before: i64) -> Result<Ve
     .bind(before)
     .bind(page)
     .bind(CHUNK)
+    .fetch_all(pool)
+    .await?)
+}
+
+/// A page or an item in the publishing calendar.
+#[derive(sqlx::FromRow)]
+pub struct Entered {
+    /// `page` or `item`.
+    pub kind: String,
+    pub id: String,
+    pub collection_id: Option<String>,
+    pub title: String,
+}
+
+#[derive(sqlx::FromRow)]
+pub struct Due {
+    #[sqlx(flatten)]
+    pub about: Entered,
+    pub due_at: i64,
+    pub status: String,
+}
+
+/// What is scheduled in a stretch of time, soonest first.
+pub async fn due(
+    pool: &SqlitePool,
+    site_id: &str,
+    start: i64,
+    end: i64,
+) -> Result<Vec<Due>, DbError> {
+    Ok(sqlx::query_as(AssertSqlSafe(format!(
+        "WITH targets AS ({TARGETS})
+         SELECT t.kind, t.id, t.collection_id, t.title, s.due_at, s.status
+         FROM schedules s JOIN targets t ON t.kind = s.target_kind AND t.id = s.target_id
+         WHERE t.site_id = ? AND t.deleted_at IS NULL AND s.due_at >= ? AND s.due_at < ?
+         ORDER BY s.due_at, t.id"
+    )))
+    .bind(site_id)
+    .bind(start)
+    .bind(end)
+    .fetch_all(pool)
+    .await?)
+}
+
+/// What waits for a review, by title.
+pub async fn in_review(pool: &SqlitePool, site_id: &str) -> Result<Vec<Entered>, DbError> {
+    Ok(sqlx::query_as(AssertSqlSafe(format!(
+        "WITH targets AS ({TARGETS})
+         SELECT t.kind, t.id, t.collection_id, t.title
+         FROM approvals a JOIN targets t ON t.kind = a.target_kind AND t.id = a.target_id
+         WHERE t.site_id = ? AND t.deleted_at IS NULL AND a.status = 'in_review'
+         ORDER BY t.title COLLATE NOCASE, t.id"
+    )))
+    .bind(site_id)
     .fetch_all(pool)
     .await?)
 }

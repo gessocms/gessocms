@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT revision AS \"revision!\", change_id FROM edits WHERE target_id = ? AND batch = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "revision!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "edits",
+            "name": "revision"
+          }
+        }
+      },
+      {
+        "name": "change_id",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "edits",
+            "name": "change_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      null,
+      true
+    ]
+  },
+  "hash": "f9ba4e4768595e346e84a9919a8e8aff144c3888557a417d7a2fc8652ea2d6b7"
+}

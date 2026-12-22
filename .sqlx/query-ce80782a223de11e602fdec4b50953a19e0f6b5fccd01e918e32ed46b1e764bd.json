@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        UPDATE edits SET actor = ?, client = ?, batch = ?, change_id = ?, touched = ?\n        WHERE target_id = ? AND revision = ?\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": []
+  },
+  "hash": "ce80782a223de11e602fdec4b50953a19e0f6b5fccd01e918e32ed46b1e764bd"
+}

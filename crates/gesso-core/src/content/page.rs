@@ -1,8 +1,8 @@
-use super::id::{require_nonempty, validate_id};
+use super::id::{new_id, require_nonempty, validate_id};
 use super::{validate_path, Binding, ValidationError};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// Nesting limit so stored JSON stays within serde_json's recursion cap (128).
 pub const MAX_TREE_DEPTH: usize = 32;
@@ -45,6 +45,24 @@ impl Page {
     /// Lays out the items of a collection, and has no address of its own.
     pub fn is_template(&self) -> bool {
         is_template_slug(&self.slug)
+    }
+
+    /// The same design with new ids for all of its nodes, for a copy.
+    pub fn with_new_ids(mut self) -> Self {
+        let mut ids = HashMap::new();
+        self.tree.renew(&mut ids);
+        let nodes = self
+            .seo
+            .get_mut("import")
+            .and_then(|import| import.get_mut("nodes"))
+            .and_then(Value::as_object_mut);
+        if let Some(nodes) = nodes {
+            *nodes = std::mem::take(nodes)
+                .into_iter()
+                .filter_map(|(id, extras)| Some((ids.remove(&id)?, extras)))
+                .collect();
+        }
+        self
     }
 
     pub fn validate(&self) -> Result<(), ValidationError> {
@@ -93,6 +111,14 @@ pub struct Node {
 }
 
 impl Node {
+    fn renew(&mut self, ids: &mut HashMap<String, String>) {
+        let id = new_id();
+        ids.insert(std::mem::replace(&mut self.id, id.clone()), id);
+        for child in &mut self.children {
+            child.renew(ids);
+        }
+    }
+
     pub fn validate(&self) -> Result<(), ValidationError> {
         let mut bytes = 0usize;
         self.validate_budget(&mut bytes)
@@ -216,6 +242,34 @@ mod tests {
             binding: None,
             children,
         }
+    }
+
+    #[test]
+    fn a_copy_has_new_ids_and_keeps_what_belongs_to_its_nodes() {
+        let (root, image) = (new_id(), new_id());
+        let page = Page {
+            id: new_id(),
+            site_id: new_id(),
+            slug: "a".into(),
+            title: "A".into(),
+            tree: node(&root, "page", vec![node(&image, "image", vec![])]),
+            seo: serde_json::json!({ "import": { "nodes": {
+                image.as_str(): { "src": "/a.png" }, "gone": { "src": "/b.png" },
+            } } })
+            .as_object()
+            .unwrap()
+            .clone(),
+            updated_at: 0,
+        };
+        let copy = page.clone().with_new_ids();
+        let new_image = &copy.tree.children[0].id;
+        assert_ne!(copy.tree.id, root);
+        assert_ne!(new_image, &image);
+        validate_id(new_image).unwrap();
+        assert_eq!(
+            copy.seo["import"]["nodes"],
+            serde_json::json!({ new_image.as_str(): { "src": "/a.png" } })
+        );
     }
 
     #[test]

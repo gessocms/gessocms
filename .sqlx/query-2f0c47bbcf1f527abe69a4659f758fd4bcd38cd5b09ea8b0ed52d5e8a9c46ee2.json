@@ -1,0 +1,122 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        SELECT id AS \"id!\", target_kind AS \"target_kind!\", target_id AS \"target_id!\", site_id AS \"site_id!\",\n               source AS \"source!\", status AS \"status!\",\n               created_by, created_at AS \"created_at!\", updated_at AS \"updated_at!\"\n        FROM changes\n        WHERE target_id = ? AND site_id = ?\n          AND (\n            ? IS NULL OR (created_at, id) < (\n                SELECT created_at, id FROM changes\n                WHERE id = ? AND target_id = ? AND site_id = ?\n            )\n          )\n        ORDER BY created_at DESC, id DESC\n        LIMIT ?\n        ",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "changes",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "target_kind!",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "changes",
+            "name": "target_kind"
+          }
+        }
+      },
+      {
+        "name": "target_id!",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "changes",
+            "name": "target_id"
+          }
+        }
+      },
+      {
+        "name": "site_id!",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "changes",
+            "name": "site_id"
+          }
+        }
+      },
+      {
+        "name": "source!",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "changes",
+            "name": "source"
+          }
+        }
+      },
+      {
+        "name": "status!",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "changes",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "name": "created_by",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "changes",
+            "name": "created_by"
+          }
+        }
+      },
+      {
+        "name": "created_at!",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "changes",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "name": "updated_at!",
+        "ordinal": 8,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "changes",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "2f0c47bbcf1f527abe69a4659f758fd4bcd38cd5b09ea8b0ed52d5e8a9c46ee2"
+}

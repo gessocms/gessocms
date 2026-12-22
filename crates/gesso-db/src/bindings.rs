@@ -101,7 +101,7 @@ fn collect<'a>(node: &'a Node, out: &mut Vec<(&'a str, &'a Binding)>) {
 }
 
 /// Change every binding inside stored JSON. True when one changed.
-fn rewrite(value: &mut Value, change: &dyn Fn(&mut Binding) -> bool) -> bool {
+fn rewrite(value: &mut Value, change: &(dyn Fn(&mut Binding) -> bool + Sync)) -> bool {
     match value {
         Value::Object(map) => {
             let mut hit = false;
@@ -218,7 +218,7 @@ async fn rewrite_rows(
     select: &'static str,
     update: &'static str,
     site_id: &str,
-    change: &dyn Fn(&mut Binding) -> bool,
+    change: &(dyn Fn(&mut Binding) -> bool + Sync),
 ) -> Result<(), DbError> {
     let rows: Vec<(String, String)> = sqlx::query_as(select)
         .bind(site_id)

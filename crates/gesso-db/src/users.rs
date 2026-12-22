@@ -6,7 +6,7 @@
 
 use crate::{audit, begin_immediate, DbError};
 use gesso_core::roles::Role;
-use sqlx::SqlitePool;
+use sqlx::{SqliteConnection, SqlitePool};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct User {
@@ -72,6 +72,19 @@ pub async fn get(pool: &SqlitePool, id: &str) -> Result<Option<User>, DbError> {
         })
     })
     .transpose()
+}
+
+/// What others see this person as.
+pub async fn shown_name_in(
+    conn: &mut SqliteConnection,
+    id: &str,
+) -> Result<Option<String>, DbError> {
+    Ok(
+        sqlx::query_scalar("SELECT coalesce(display_name, name) FROM users WHERE id = ?")
+            .bind(id)
+            .fetch_optional(conn)
+            .await?,
+    )
 }
 
 pub async fn list(pool: &SqlitePool) -> Result<Vec<User>, DbError> {

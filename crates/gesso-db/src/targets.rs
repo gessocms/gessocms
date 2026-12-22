@@ -7,7 +7,8 @@ use gesso_core::changes::{
     apply_inverse_mut, apply_inverse_to_editor_page, apply_mut, apply_to_editor_page,
     editor_page_tree, ChangeError, Node, Op, Patch,
 };
-use gesso_core::content::{Item, Page, Target, TargetKind, ValidationError};
+use gesso_core::content::value::MAX_TEXT;
+use gesso_core::content::{Item, Page, Problem, Target, TargetKind, ValidationError};
 use serde_json::{json, Map, Value};
 use sqlx::SqliteConnection;
 
@@ -20,11 +21,21 @@ macro_rules! item_title {
 }
 pub(crate) use item_title;
 
+/// SQL for every page and item with the site it belongs to and what it is
+/// called, for `WITH targets AS (…)`.
+pub const TARGETS: &str = concat!(
+    "SELECT 'page' AS kind, id, site_id, collection_id, title, updated_at, deleted_at FROM pages
+     UNION ALL
+     SELECT 'item', i.id, c.site_id, i.collection_id, ",
+    item_title!(),
+    ", i.updated_at, i.deleted_at FROM items i JOIN collections c ON c.id = i.collection_id"
+);
+
 /// The stored draft of a page or an item.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Doc {
-    Page(Page),
-    Item { site_id: String, item: Item },
+    Page(Box<Page>),
+    Item { site_id: String, item: Box<Item> },
 }
 
 /// What lists and messages say about a page or an item.
@@ -88,7 +99,9 @@ impl Doc {
         target: &Target,
     ) -> Result<Option<Self>, DbError> {
         match target.kind {
-            TargetKind::Page => Ok(pages::get_in(conn, &target.id).await?.map(Self::Page)),
+            TargetKind::Page => Ok(pages::get_in(conn, &target.id)
+                .await?
+                .map(|p| Self::Page(Box::new(p)))),
             TargetKind::Item => {
                 let Some(item) = items::get_in(conn, &target.id).await? else {
                     return Ok(None);
@@ -97,6 +110,7 @@ impl Doc {
                     .bind(&item.collection_id)
                     .fetch_one(conn)
                     .await?;
+                let item = Box::new(item);
                 Ok(Some(Self::Item { site_id, item }))
             }
         }
@@ -155,7 +169,7 @@ impl Doc {
             }
             Self::Item { item, .. } => {
                 let mut node = item.node();
-                let inverse = apply_mut(&mut node, ops).map_err(patch_err)?;
+                let inverse = apply_mut(&mut node, ops).map_err(|err| item_patch_err(err, ops))?;
                 item.set_node(&node);
                 Ok(inverse)
             }
@@ -197,10 +211,10 @@ impl Doc {
         by: &Author<'_>,
     ) -> Result<Self, DbError> {
         Ok(match self {
-            Self::Page(p) => Self::Page(pages::update_by(conn, p, by).await?),
+            Self::Page(p) => Self::Page(Box::new(pages::update_by(conn, p, by).await?)),
             Self::Item { site_id, item } => Self::Item {
                 site_id: site_id.clone(),
-                item: items::update_by(conn, item, by).await?,
+                item: Box::new(items::update_by(conn, item, by).await?),
             },
         })
     }
@@ -261,6 +275,24 @@ impl Doc {
 
 fn bad_snapshot() -> DbError {
     DbError::Validation(ValidationError::Empty("snapshot"))
+}
+
+/// Like [`patch_err`], but says which field holds too much.
+fn item_patch_err(err: ChangeError, ops: &[Op]) -> DbError {
+    let long = ops.iter().find_map(|op| match op {
+        Op::Set { prop, value, .. } if value.as_str().is_some_and(|s| s.len() > MAX_TEXT) => {
+            Some(prop)
+        }
+        _ => None,
+    });
+    match long {
+        Some(field) => DbError::Validation(ValidationError::Item(vec![Problem::new(
+            field.trim_start_matches('$'),
+            "too_long",
+            "This text is too long.",
+        )])),
+        None => patch_err(err),
+    }
 }
 
 fn patch_err(err: ChangeError) -> DbError {

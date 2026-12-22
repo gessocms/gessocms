@@ -1,6 +1,6 @@
 use super::binding::SortKey;
 use super::id::{require_nonempty, validate_field_key, validate_id, validate_slug, MAX_NAME_LEN};
-use super::{validate_path, Field, FieldType, ValidationError};
+use super::{validate_route, Field, FieldType, ValidationError};
 use serde::{Deserialize, Serialize};
 
 /// Longest description of a collection, in bytes.
@@ -87,7 +87,7 @@ impl Collection {
         require_nonempty(&self.name, "name")?;
         validate_slug(&self.slug, false)?;
         if let Some(route) = &self.route {
-            validate_path(route, false)?;
+            validate_route(route)?;
         }
         if let Some(page) = &self.template_page_id {
             validate_id(page)?;
@@ -236,7 +236,14 @@ mod tests {
             ..posts()
         };
         assert!(matches!(c.validate(), Err(ValidationError::InvalidSlug(_))));
-        for (route, ok) in [("blog", true), ("a/b", true), ("", false), ("/blog", false)] {
+        for (route, ok) in [
+            ("blog", true),
+            ("a/b", true),
+            ("", false),
+            ("/blog", false),
+            ("a/b/c/d/e", true),
+            ("a/b/c/d/e/f", false),
+        ] {
             let c = Collection {
                 route: Some(route.into()),
                 ..posts()
