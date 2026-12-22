@@ -41,12 +41,26 @@ export type StyleName =
   | 'box-shadow'
   | 'opacity';
 
+/** A bare name applies at every width. A prefix overrides it at 768px (tablet) or 480px (mobile) and below. */
+export type StyleKey = StyleName | `${'tablet' | 'mobile'}:${StyleName}`;
+
+/** What a node shows from a collection. `list` holds the settings of a collection list. */
+export interface Binding {
+  collection: string;
+  /** Field shown as the node's text or image. */
+  field?: string;
+  /** Field used as the address of a button or link. */
+  href?: string;
+  list?: { limit?: number };
+}
+
 interface NodeBase<K extends string, P> {
   id: NodeId;
   kind: K;
   props: P;
-  style?: { [K in StyleName]?: string };
+  style?: { [K in StyleKey]?: string };
   content?: string;
+  binding?: Binding;
   children: Node[];
 }
 
@@ -59,7 +73,7 @@ export type Node =
   | NodeBase<'heading', { text: string; level: 1 | 2 | 3 | 4 | 5 | 6; rich?: boolean }>
   | NodeBase<'text', { text: string; rich?: boolean }>
   | NodeBase<'image', { src?: string; alt?: string }>
-  | NodeBase<'button', { label: string; href: string }>
+  | NodeBase<'button', { label: string; href?: string }>
   | NodeBase<'link', { href?: string; text?: string }>
   | NodeBase<'embed', { href?: string; text?: string }>
   | NodeBase<'collection-list', {}>;
@@ -80,9 +94,10 @@ export type Op =
   | { op: 'move'; id: NodeId; parent: NodeId; index: number }
   | SetOp
   | { op: 'unset'; id: NodeId; prop: string }
-  | { op: 'set_style'; id: NodeId; prop: StyleName; value: string }
-  | { op: 'unset_style'; id: NodeId; prop: StyleName }
-  | { op: 'set_content'; id: NodeId; content: string | null };
+  | { op: 'set_style'; id: NodeId; prop: StyleKey; value: string }
+  | { op: 'unset_style'; id: NodeId; prop: StyleKey }
+  | { op: 'set_content'; id: NodeId; content: string | null }
+  | { op: 'set_binding'; id: NodeId; binding: Binding | null };
 
 export interface Page {
   id: string;

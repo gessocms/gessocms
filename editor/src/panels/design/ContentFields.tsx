@@ -4,6 +4,7 @@ import type { Node } from '../../state';
 import { SelectField } from './fields';
 import {
   applyAlt,
+  applyContent,
   applyHref,
   applyImage,
   applyLevel,
@@ -18,6 +19,7 @@ import {
   type PageChoice,
 } from './content';
 import { host } from './host';
+import { addresses, bindField, chooseCollection, limitItems, knownCollections, listAround, loadCollections, shows, type Collection } from './lists';
 
 type Picker = typeof import('../../media/MediaPicker').MediaPicker;
 
@@ -28,9 +30,21 @@ function loadPicker(): Promise<{ MediaPicker: Picker }> {
   return import.meta.env.DEV ? import('../../media/MediaPicker') : import(/* @vite-ignore */ url);
 }
 
+function openCollections(): void {
+  void host().flushPersist().then(
+    () => location.assign('?tab=Collections'),
+    () => alert('Couldn’t save your edits. Check your connection before leaving.'),
+  );
+}
+
 export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: boolean }) {
   const kind = selectedKind(node);
   const siteId = host().useDoc((s) => s.page?.siteId);
+  const root = host().useDoc((s) => s.page?.root);
+  const around = root ? listAround(root, node.id) : null;
+  const list = node.kind === 'collection-list' ? node : around;
+  const [collections, setCollections] = useState(() => knownCollections(siteId));
+  const [listError, setListError] = useState('');
   const storedHref =
     node.kind === 'button' || node.kind === 'link' || node.kind === 'embed' ? (node.props.href ?? '') : '';
   const [href, setHref] = useState(storedHref);
@@ -61,18 +75,99 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
     };
   }, [siteId, kind]);
 
+  useEffect(() => {
+    if (!siteId || !list) return;
+    let live = true;
+    setListError('');
+    loadCollections(siteId).then(
+      (all) => live && setCollections(all),
+      () => live && setListError('Couldn’t load collections. Select this block again to retry.'),
+    );
+    return () => {
+      live = false;
+    };
+  }, [siteId, !list, node.id]);
+
   const id = node.id;
+  const collection = collections?.find((c) => c.slug === list?.binding?.collection);
+  const bound = around ? node.binding : undefined;
   const commitHref = (value: string) => {
     const err = applyHref(id, value);
     setHint(err);
   };
-  const showText = node.kind === 'text' || node.kind === 'heading' || node.kind === 'link';
-  const showLabel = node.kind === 'button';
-  if (!kind && !showText && !showLabel) return null;
+  const showText = !bound?.field && (node.kind === 'text' || node.kind === 'heading' || node.kind === 'link');
+  const showLabel = !bound?.field && node.kind === 'button';
+  if (!kind && node.kind !== 'text' && node.kind !== 'collection-list') return null;
+  const options = (fields: { key: string; name: string }[], current?: string) => [
+    ...fields.map((f) => ({ value: f.key, label: f.name })),
+    ...(current && !fields.some((f) => f.key === current) ? [{ value: current, label: collections ? current + ' (missing)' : current }] : []),
+  ];
+  const fieldPicker = (label: string, part: 'field' | 'href', fields: Collection['fields'], empty: string) =>
+    around?.binding && (fields.length > 0 || bound?.[part]) ? (
+      <SelectField
+        label={label}
+        value={bound?.[part] ?? ''}
+        empty={empty}
+        options={options(fields, bound?.[part])}
+        disabled={!canEdit}
+        onChange={(v) => applyContent(bindField(node, around, part, v))}
+      />
+    ) : null;
 
   return (
     <details class="d-sec" open>
       <summary>Content</summary>
+      {listError && <p class="d-hint" role="alert">{listError}</p>}
+      {node.kind === 'collection-list' && around && (
+        <p class="d-hint">A list inside another list is not published. Move it out of the outer list.</p>
+      )}
+      {node.kind === 'collection-list' && (
+        <>
+          {collections?.length === 0 ? (
+            <p class="d-note">This site has no collections yet. Create one to list its items here.</p>
+          ) : (
+            <SelectField
+              label="Collection"
+              value={node.binding?.collection ?? ''}
+              empty="Choose…"
+              options={options(
+                (collections ?? []).map((c) => ({ key: c.slug, name: c.name })),
+                node.binding?.collection,
+              )}
+              disabled={!canEdit || !collections}
+              onChange={(v) => {
+                const next = collections?.find((c) => c.slug === v);
+                if (next) applyContent(chooseCollection(node, next));
+              }}
+            />
+          )}
+          {node.binding && (
+            <label class="d-row">
+              <span>Show</span>
+              <input
+                type="number"
+                min={1}
+                max={1000}
+                data-doc-input
+                aria-label="Number of items"
+                placeholder="All items"
+                value={node.binding.list?.limit ?? ''}
+                disabled={!canEdit}
+                onChange={(e) => applyContent(limitItems(node, e.currentTarget.value))}
+              />
+            </label>
+          )}
+          <button type="button" class="d-link d-go" onClick={openCollections}>
+            {collections?.length === 0 ? 'Create a collection' : 'Edit items'}
+          </button>
+        </>
+      )}
+      {fieldPicker(
+        node.kind === 'image' ? 'Image from' : 'Text from',
+        'field',
+        shows(node.kind, collection?.fields ?? []),
+        node.kind === 'image' ? 'A fixed image' : 'Fixed text',
+      )}
       {showText && (
         <label class="d-row">
           <span>Text</span>
@@ -110,7 +205,7 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
           }}
         />
       )}
-      {node.kind === 'image' && (
+      {node.kind === 'image' && !bound?.field && (
         <>
           <label class="d-row">
             <span>Image</span>
@@ -139,7 +234,9 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
           </label>
         </>
       )}
-      {(node.kind === 'link' || node.kind === 'button' || node.kind === 'embed') && (
+      {(node.kind === 'link' || node.kind === 'button') &&
+        fieldPicker('Link from', 'href', addresses(collection?.fields ?? []), 'A fixed address')}
+      {(node.kind === 'link' || node.kind === 'button' || node.kind === 'embed') && !bound?.href && (
         <>
           <label class="d-row">
             <span>URL</span>

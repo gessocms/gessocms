@@ -6,7 +6,9 @@
 //! A failure here writes nothing.
 
 use gesso_core::changes::{apply_mut, apply_to_editor_page, Node, Op, Patch, MAX_OPS};
-use gesso_core::content::{new_id, validate_id, Page};
+use gesso_core::content::{new_id, validate_id, Binding, Page};
+use gesso_core::css::split_breakpoint;
+use gesso_db::published::SchemaCollection;
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -123,7 +125,8 @@ fn rewrite_op(op: &mut Op, map: &HashMap<String, String>) {
         | Op::Unset { id, .. }
         | Op::SetStyle { id, .. }
         | Op::UnsetStyle { id, .. }
-        | Op::SetContent { id, .. } => rewrite_ref(id, map),
+        | Op::SetContent { id, .. }
+        | Op::SetBinding { id, .. } => rewrite_ref(id, map),
     }
 }
 
@@ -140,7 +143,11 @@ fn rewrite_ref(id: &mut String, map: &HashMap<String, String>) {
     }
 }
 
-pub fn parse_and_check(page: &Page, model_text: &str) -> Result<Patch, ProposalError> {
+pub fn parse_and_check(
+    page: &Page,
+    collections: &[SchemaCollection],
+    model_text: &str,
+) -> Result<Patch, ProposalError> {
     let value = parse_model_text(model_text)?;
     let mut patch = strict_patch(&value)?;
     if patch.is_empty() {
@@ -152,7 +159,7 @@ pub fn parse_and_check(page: &Page, model_text: &str) -> Result<Patch, ProposalE
     scan_strings(&value)?;
     remap_inserted_ids(&mut patch);
     let mut sim = gesso_core::changes::editor_page_tree(&page.id, &page.tree, &page.seo);
-    check_ops(&mut sim, &patch)?;
+    check_ops(&mut sim, &patch, collections)?;
     apply_to_editor_page(&page.id, &page.tree, &page.seo, &patch)
         .map_err(|_| ProposalError::Rejected)?;
     Ok(patch)
@@ -208,6 +215,7 @@ fn check_op_keys(value: &Value) -> Result<(), ProposalError> {
         "set" | "set_style" => &["op", "id", "prop", "value"],
         "unset" | "unset_style" => &["op", "id", "prop"],
         "set_content" => &["op", "id", "content"],
+        "set_binding" => &["op", "id", "binding"],
         _ => return Err(ProposalError::Malformed),
     };
     if obj.len() != allowed.len() || allowed.iter().any(|k| !obj.contains_key(*k)) {
@@ -224,7 +232,7 @@ fn check_node(value: &Value) -> Result<(), ProposalError> {
     for key in obj.keys() {
         if !matches!(
             key.as_str(),
-            "id" | "kind" | "props" | "style" | "children" | "content"
+            "id" | "kind" | "props" | "style" | "children" | "content" | "binding"
         ) {
             return Err(ProposalError::Malformed);
         }
@@ -240,7 +248,7 @@ fn check_node(value: &Value) -> Result<(), ProposalError> {
     if let Some(style) = obj.get("style") {
         let style = style.as_object().ok_or(ProposalError::Malformed)?;
         for (key, val) in style {
-            if !STYLES.contains(&key.as_str()) || !val.is_string() {
+            if !style_ok(key) || !val.is_string() {
                 return Err(ProposalError::Unsafe);
             }
         }
@@ -254,7 +262,43 @@ fn check_node(value: &Value) -> Result<(), ProposalError> {
     Ok(())
 }
 
-fn check_ops(tree: &mut Node, patch: &[Op]) -> Result<(), ProposalError> {
+fn style_ok(key: &str) -> bool {
+    STYLES.contains(&split_breakpoint(key).1)
+}
+
+/// A binding must name a collection of this site and fields it has: a wrong
+/// guess would publish as an empty list.
+fn check_binding(
+    kind: &str,
+    binding: Option<&Binding>,
+    collections: &[SchemaCollection],
+) -> Result<(), ProposalError> {
+    let Some(b) = binding else {
+        return Ok(());
+    };
+    let collection = collections
+        .iter()
+        .find(|c| c.slug == b.collection)
+        .ok_or(ProposalError::Rejected)?;
+    let known = |key: &String| collection.fields.iter().any(|f| f.key == *key);
+    let shape = match kind {
+        "collection-list" => b.field.is_none() && b.href.is_none(),
+        "button" | "link" => b.list.is_none() && (b.field.is_some() || b.href.is_some()),
+        "heading" | "text" | "image" => b.list.is_none() && b.field.is_some() && b.href.is_none(),
+        _ => false,
+    };
+    if shape && b.field.iter().chain(&b.href).all(known) {
+        Ok(())
+    } else {
+        Err(ProposalError::Rejected)
+    }
+}
+
+fn check_ops(
+    tree: &mut Node,
+    patch: &[Op],
+    collections: &[SchemaCollection],
+) -> Result<(), ProposalError> {
     for op in patch {
         match op {
             Op::Set { id, prop, value } => {
@@ -268,11 +312,15 @@ fn check_ops(tree: &mut Node, patch: &[Op]) -> Result<(), ProposalError> {
                 }
             }
             Op::SetStyle { prop, .. } | Op::UnsetStyle { prop, .. } => {
-                if !STYLES.contains(&prop.as_str()) {
+                if !style_ok(prop) {
                     return Err(ProposalError::Unsafe);
                 }
             }
-            Op::Insert { node, .. } => check_inserted(node)?,
+            Op::SetBinding { id, binding } => {
+                let kind = &find(tree, id).ok_or(ProposalError::Rejected)?.kind;
+                check_binding(kind, binding.as_ref(), collections)?;
+            }
+            Op::Insert { node, .. } => check_inserted(node, collections)?,
             Op::Remove { .. } | Op::Move { .. } | Op::SetContent { .. } => {}
         }
         apply_mut(tree, std::slice::from_ref(op)).map_err(|_| ProposalError::Rejected)?;
@@ -280,20 +328,19 @@ fn check_ops(tree: &mut Node, patch: &[Op]) -> Result<(), ProposalError> {
     Ok(())
 }
 
-fn check_inserted(node: &Node) -> Result<(), ProposalError> {
+fn check_inserted(node: &Node, collections: &[SchemaCollection]) -> Result<(), ProposalError> {
     if !KINDS.contains(&node.kind.as_str()) {
         return Err(ProposalError::Unsafe);
     }
     for (prop, value) in &node.props {
         require_prop(&node.kind, prop, value)?;
     }
-    for key in node.style.keys() {
-        if !STYLES.contains(&key.as_str()) {
-            return Err(ProposalError::Unsafe);
-        }
+    if !node.style.keys().all(|key| style_ok(key)) {
+        return Err(ProposalError::Unsafe);
     }
+    check_binding(&node.kind, node.binding.as_ref(), collections)?;
     for child in &node.children {
-        check_inserted(child)?;
+        check_inserted(child, collections)?;
     }
     Ok(())
 }
@@ -429,32 +476,34 @@ mod tests {
     fn accepts_a_text_change_and_a_fenced_object() {
         let patch = parse_and_check(
             &page(),
+            &[],
             r#"[{"op":"set","id":"heading1","prop":"text","value":"Hi"}]"#,
         )
         .unwrap();
         assert_eq!(patch.len(), 1);
         let fenced = "```json\n{\"changes\":[{\"op\":\"set_style\",\"id\":\"heading1\",\"prop\":\"font-size\",\"value\":\"24px\"}]}\n```";
-        assert!(parse_and_check(&page(), fenced).is_ok());
+        assert!(parse_and_check(&page(), &[], fenced).is_ok());
     }
 
     #[test]
     fn rejects_malformed_unsafe_and_unknown_targets() {
         let page = page();
         assert_eq!(
-            parse_and_check(&page, "not json").unwrap_err(),
+            parse_and_check(&page, &[], "not json").unwrap_err(),
             ProposalError::Malformed
         );
         assert_eq!(
-            parse_and_check(&page, "[]").unwrap_err(),
+            parse_and_check(&page, &[], "[]").unwrap_err(),
             ProposalError::Empty
         );
         assert_eq!(
-            parse_and_check(&page, r#"[{"op":"eval","id":"heading1"}]"#).unwrap_err(),
+            parse_and_check(&page, &[], r#"[{"op":"eval","id":"heading1"}]"#).unwrap_err(),
             ProposalError::Malformed
         );
         assert_eq!(
             parse_and_check(
                 &page,
+                &[],
                 r#"[{"op":"set","id":"heading1","prop":"text","value":"Hi","extra":1}]"#
             )
             .unwrap_err(),
@@ -463,6 +512,7 @@ mod tests {
         assert_eq!(
             parse_and_check(
                 &page,
+                &[],
                 r#"[{"op":"set","id":"missing","prop":"text","value":"Hi"}]"#
             )
             .unwrap_err(),
@@ -471,6 +521,7 @@ mod tests {
         assert_eq!(
             parse_and_check(
                 &page,
+                &[],
                 r#"[{"op":"set","id":"heading1","prop":"href","value":"https://example.com"}]"#
             )
             .unwrap_err(),
@@ -479,24 +530,79 @@ mod tests {
         let script =
             r#"[{"op":"set","id":"heading1","prop":"text","value":"<script>alert(1)</script>"}]"#;
         assert_eq!(
-            parse_and_check(&page, script).unwrap_err(),
+            parse_and_check(&page, &[], script).unwrap_err(),
             ProposalError::Unsafe
         );
         let js = r#"[{"op":"set","id":"heading1","prop":"text","value":"javascript:alert(1)"}]"#;
         assert_eq!(
-            parse_and_check(&page, js).unwrap_err(),
+            parse_and_check(&page, &[], js).unwrap_err(),
             ProposalError::Unsafe
         );
         let insert = r#"[{"op":"insert","parent":"section1","index":0,"node":{"id":"bad","kind":"script","props":{},"children":[]}}]"#;
         assert_eq!(
-            parse_and_check(&page, insert).unwrap_err(),
+            parse_and_check(&page, &[], insert).unwrap_err(),
             ProposalError::Unsafe
         );
         let style = r#"[{"op":"set_style","id":"heading1","prop":"background-image","value":"url(https://evil.example/a.png)"}]"#;
         assert_eq!(
-            parse_and_check(&page, style).unwrap_err(),
+            parse_and_check(&page, &[], style).unwrap_err(),
             ProposalError::Unsafe
         );
+    }
+
+    #[test]
+    fn a_list_must_name_a_real_collection_and_its_fields() {
+        let posts = [SchemaCollection {
+            id: "c".into(),
+            slug: "posts".into(),
+            name: "Posts".into(),
+            fields: ["title", "link"]
+                .map(|key| gesso_db::published::SchemaField {
+                    key: key.into(),
+                    name: key.into(),
+                    field_type: gesso_core::content::FieldType::Text,
+                    required: false,
+                })
+                .to_vec(),
+        }];
+        let list = |collection: &str, field: &str, own: &str| {
+            format!(
+                r#"[{{"op":"insert","parent":"section1","index":1,"node":{{"id":"l","kind":"collection-list","props":{{}},"binding":{{"collection":"{collection}"{own}}},"style":{{"display":"flex","mobile:flex-direction":"column"}},"children":[{{"id":"t","kind":"link","props":{{}},"binding":{{"collection":"{collection}","field":"{field}","href":"link"}},"children":[]}}]}}}}]"#
+            )
+        };
+        let patch = parse_and_check(&page(), &posts, &list("posts", "title", "")).unwrap();
+        let Op::Insert { node, .. } = &patch[0] else {
+            panic!("expected an insert");
+        };
+        assert_eq!(node.binding.as_ref().unwrap().collection, "posts");
+        assert_eq!(
+            node.children[0].binding.as_ref().unwrap().href.as_deref(),
+            Some("link")
+        );
+        for (raw, want) in [
+            (list("news", "title", ""), ProposalError::Rejected),
+            (list("posts", "nope", ""), ProposalError::Rejected),
+            (
+                list("posts", "title", r#","field":"title""#),
+                ProposalError::Rejected,
+            ),
+            (
+                list("posts", "title", r#","sql":"x""#),
+                ProposalError::Malformed,
+            ),
+            (
+                r#"[{"op":"set_binding","id":"section1","binding":{"collection":"posts"}}]"#.into(),
+                ProposalError::Rejected,
+            ),
+        ] {
+            assert_eq!(
+                parse_and_check(&page(), &posts, &raw).unwrap_err(),
+                want,
+                "{raw}"
+            );
+        }
+        let bind = r#"[{"op":"set_binding","id":"heading1","binding":{"collection":"posts","field":"title"}}]"#;
+        assert!(parse_and_check(&page(), &posts, bind).is_ok());
     }
 
     #[test]
@@ -521,7 +627,7 @@ mod tests {
         let raw = format!(
             r#"[{{"op":"insert","parent":"{section}","index":0,"node":{{"id":"n1","kind":"text","props":{{"text":"Hi"}},"children":[{{"id":"new-text-1","kind":"text","props":{{"text":"Nested"}},"children":[]}}]}}}},{{"op":"set","id":"n1","prop":"text","value":"Hello"}}]"#
         );
-        let patch = parse_and_check(&page, &raw).unwrap();
+        let patch = parse_and_check(&page, &[], &raw).unwrap();
         let json = serde_json::to_string(&patch).unwrap();
         assert!(!json.contains("n1"), "{json}");
         assert!(!json.contains("new-text-1"), "{json}");

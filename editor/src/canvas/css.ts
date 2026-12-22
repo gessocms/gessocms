@@ -1,13 +1,13 @@
-import type { StyleName } from '../state/types';
+import type { StyleKey } from '../state/types';
 
-/** Self-contained: injected into the canvas iframe via Function.prototype.toString. */
+/** Same property list as `CSS_PROPS` in gesso-core, so a stored page always opens. Self-contained: injected into the canvas iframe via Function.prototype.toString. */
 export function cssOk(k: unknown, v: unknown): v is string {
   return (
     typeof k === 'string' &&
     typeof v === 'string' &&
     v.trim().length > 0 &&
     v.length < 257 &&
-    /^(display|flex|flex-direction|flex-wrap|align-items|justify-content|(row-|column-)?gap|(padding|margin)(-(top|right|bottom|left))?|(min-|max-)?(width|height)|font-(family|size|weight)|line-height|letter-spacing|text-align|color|background-color|border(-(top|right|bottom|left|width|style|color|radius))?|box-shadow|opacity)$/.test(
+    /^((tablet|mobile):)?(align-(items|self)|aspect-ratio|background(-(color|image|position|repeat|size))?|border(-(top|right|bottom|left|width|style|color|radius))?|bottom|box-shadow|color|cursor|display|filter|flex(-(basis|direction|grow|shrink|wrap))?|font-(family|size|style|weight)|(row-|column-)?gap|grid-(column|row|template-(columns|rows))|(min-|max-)?(width|height)|justify-content|left|letter-spacing|line-height|(padding|margin)(-(top|right|bottom|left))?|object-(fit|position)|opacity|order|overflow(-(wrap|x|y))?|position|right|text-(align|decoration|overflow|transform)|top|transform|transition|visibility|white-space|word-break|z-index)$/.test(
       k,
     ) &&
     !/[\\\x00-\x1f\x7f@<>{};]|\/\*/.test(v) &&
@@ -18,6 +18,6 @@ export function cssOk(k: unknown, v: unknown): v is string {
   );
 }
 
-export function isStyleName(k: string): k is StyleName {
+export function isStyleName(k: string): k is StyleKey {
   return cssOk(k, '0');
 }

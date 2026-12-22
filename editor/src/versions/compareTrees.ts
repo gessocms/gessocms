@@ -1,4 +1,4 @@
-import type { Node } from '../state/types';
+import type { Binding, Node } from '../state/types';
 
 function indexTree(root: Node) {
   const nodes = new Map<string, { node: Node; parent: string | null }>();
@@ -13,6 +13,10 @@ function indexTree(root: Node) {
 function sameFields(a: Record<string, unknown>, b: Record<string, unknown>) {
   const keys = Object.keys(a);
   return keys.length === Object.keys(b).length && keys.every((key) => Object.is(a[key], b[key]));
+}
+
+function sameBinding(a: Binding | undefined, b: Binding | undefined) {
+  return !a || !b ? a === b : sameFields({ ...a, list: a.list?.limit }, { ...b, list: b.list?.limit });
 }
 
 /** Count changes from the saved version to the current draft by stable element ID. */
@@ -45,7 +49,8 @@ export function compareTrees(saved: Node, draft: Node) {
       a.kind !== b.kind ||
       a.content !== b.content ||
       !sameFields(a.props, b.props) ||
-      !sameFields(a.style ?? {}, b.style ?? {})
+      !sameFields(a.style ?? {}, b.style ?? {}) ||
+      !sameBinding(a.binding, b.binding)
     ) counts.edited++;
     if (previous.parent !== current.parent || beforeOrder.get(id) !== afterOrder.get(id)) counts.moved++;
   }

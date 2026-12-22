@@ -1,0 +1,385 @@
+// Compares published pages with the editor canvas, element by element.
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Browser, Page } from 'playwright-core';
+
+/** Starters that come with the app, and a page that uses every block inside a themed site. */
+export const SITES = ['blank', 'changelog', 'journal', 'north-studio', 'portfolio', 'product-launch', 'every block'] as const;
+const WIDTHS = [390, 768, 1280];
+const WEBFONT = 'https://fonts.googleapis.com/css2?family=Parity';
+
+/** What a visitor sees of one element: its place, colours and type. */
+interface Drawn {
+  tag: string;
+  text: string;
+  box: [x: number, y: number, width: number, height: number];
+  look: Record<string, string>;
+}
+
+/** The parts of Playwright's Page and Frame this needs. */
+interface Surface {
+  evaluate<T, A>(fn: (arg: A) => T | Promise<T>, arg: A): Promise<T>;
+}
+
+/** Largest difference in position or size, in CSS pixels, that still counts as the same. */
+const TOLERANCE_PX = 1;
+
+/**
+ * Every published element under `root`, in document order. Elements the canvas adds take no part
+ * in layout (`display: contents`) or are marked, and are left out.
+ */
+function drawn(surface: Surface, root: string): Promise<Drawn[]> {
+  return surface.evaluate(async (selector) => {
+    await document.fonts.ready;
+    const images = [...document.images];
+    for (const image of images) image.loading = 'eager';
+    await Promise.all(images.map((image) => image.decode().catch(() => {})));
+    // Two frames, so a resize or late image has been laid out and drawn.
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const look = [
+      'color', 'backgroundColor', 'backgroundImage', 'fontFamily', 'fontSize', 'fontWeight', 'fontStyle',
+      'lineHeight', 'letterSpacing', 'textAlign', 'textTransform', 'textDecorationLine', 'whiteSpace',
+      'display', 'flexDirection', 'flexWrap', 'opacity', 'boxShadow', 'objectFit',
+      'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth',
+      'borderTopColor', 'borderBottomColor', 'borderTopLeftRadius',
+      'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
+    ] as const;
+    const out = [];
+    for (const el of document.querySelectorAll(selector + ' *')) {
+      const style = getComputedStyle(el);
+      if (style.display === 'contents' || el.closest('script, style, [data-card], iframe, source')) continue;
+      const r = el.getBoundingClientRect();
+      const own = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent ?? '');
+      // Published markup may be indented. Space between blocks is not text.
+      const inline = el.closest('span[style*="contents"]') ? '' : own.join('').trim();
+      out.push({
+        tag: el.tagName.toLowerCase(),
+        text: inline,
+        box: [r.x + scrollX, r.y + scrollY, r.width, r.height] as [number, number, number, number],
+        look: Object.fromEntries(look.map((key) => [key, style[key]])),
+      });
+    }
+    return out;
+  }, root);
+}
+
+/** One line per difference, worst first by document order. Empty when the two look the same. */
+function differences(published: Drawn[], canvas: Drawn[]): string[] {
+  const out: string[] = [];
+  const name = (d: Drawn) => `<${d.tag}> ${JSON.stringify(d.text.slice(0, 40))}`;
+  if (published.length !== canvas.length) {
+    out.push(`published has ${published.length} elements, the canvas has ${canvas.length}`);
+  }
+  for (let i = 0; i < Math.min(published.length, canvas.length); i++) {
+    const a = published[i];
+    const b = canvas[i];
+    if (a.tag !== b.tag || a.text !== b.text) {
+      out.push(`element ${i}: published ${name(a)}, canvas ${name(b)}`);
+      break;
+    }
+    ['x', 'y', 'width', 'height'].forEach((side, n) => {
+      if (Math.abs(a.box[n] - b.box[n]) > TOLERANCE_PX) {
+        out.push(`${name(a)} ${side}: published ${a.box[n]}, canvas ${b.box[n]}`);
+      }
+    });
+    for (const key of Object.keys(a.look)) {
+      if (a.look[key] !== b.look[key]) out.push(`${name(a)} ${key}: published ${a.look[key]}, canvas ${b.look[key]}`);
+    }
+  }
+  return out;
+}
+
+type Json = Record<string, unknown>;
+type Block = { id: string; kind: string; props: Json; style: Record<string, string>; binding?: Json; children: Block[] };
+
+/** A page that uses every block and most ways of styling one. `image` is an address in the media library. */
+function everything(image: string): Block {
+  let n = 0;
+  const block = (kind: string, props: Json, style: Record<string, string> = {}, children: Block[] = [], binding?: Json): Block => ({
+    id: String(++n).padStart(26, '0'),
+    kind,
+    props,
+    style,
+    ...(binding ? { binding } : {}),
+    children,
+  });
+  const posts = (field?: string, more: Json = {}) => ({ collection: 'posts', ...(field ? { field } : {}), ...more });
+  const row = { display: 'flex', gap: '24px', 'tablet:flex-wrap': 'wrap', 'mobile:flex-wrap': 'nowrap', 'mobile:flex-direction': 'column' };
+  return block('section', { padding: 24 }, { 'font-family': 'Georgia, serif', color: '#20304a', 'background-color': '#fdfaf3' }, [
+    // Browser defaults: nothing here has a style of its own.
+    ...[1, 2, 3, 4, 5, 6].map((level) => block('heading', { level, text: `Plain heading ${level}` })),
+    block('text', { text: 'Plain text' }),
+    block('link', { text: 'Plain link', href: '/about' }),
+    block('link', { text: 'A link that goes nowhere' }),
+    block('button', { label: 'Plain button' }),
+    block('button', { label: 'Button with an address', href: '#top' }),
+    block('image', { src: image, alt: 'Full size' }),
+    block('text', {
+      rich: true,
+      text: 'Some <b>bold</b>, <i>italic</i> and <a href="https://example.com/x">linked</a> words.<br>Second line.',
+    }),
+    block('text', { rich: true, text: '<p>One</p><ul><li>Two</li><li>Three</li></ul><blockquote>Four</blockquote>' }),
+    // Styles that depend on the order of declarations and on the width.
+    block('heading', { level: 2, text: 'Order of styles' }, {
+      margin: '0', 'margin-top': '32px', padding: '4px 8px', 'padding-left': '40px', border: '1px solid #ccc', 'border-left': '6px solid #d63614',
+      'font-size': '48px', 'tablet:font-size': '36px', 'mobile:font-size': '24px', 'mobile:padding': '2px',
+    }),
+    block('container', { gap: 12 }, row, [
+      block('container', {}, { flex: '1', 'background-color': '#ffffff', padding: '16px', 'border-radius': '12px' }, [
+        block('heading', { level: 3, text: 'Card' }, { margin: '0 0 8px' }),
+        block('text', { text: 'averyveryverylongwordthatcannotbreakanywhereexceptwhereithastobreak' }),
+        block('button', { label: 'Styled', href: '/x' }, { display: 'inline-block', padding: '12px 20px', 'background-color': '#5742cf', color: '#ffffff', 'text-decoration': 'none' }),
+      ]),
+      block('image', { src: image, alt: 'Narrow' }, { width: '240px', 'mobile:width': '100%', 'border-radius': '8px' }),
+    ]),
+    block('embed', { href: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', text: 'A video' }, { 'max-width': '560px', margin: '24px 0' }),
+    block('collection-list', {}, { ...row, 'flex-wrap': 'wrap' }, [
+      block('container', {}, { flex: '1', 'min-width': '180px' }, [
+        block('image', {}, { width: '100%' }, [], posts('cover')),
+        block('heading', { level: 3, text: 'Sample' }, {}, [], posts('title')),
+        block('text', {}, {}, [], posts('body')),
+        block('link', { text: 'Read more' }, {}, [], posts(undefined, { href: 'url' })),
+      ]),
+    ], posts(undefined, { list: { limit: 2 } })),
+  ]);
+}
+
+/** Header, menu, footer, theme and web font around every page. */
+const SITE_CHROME = {
+  webfont_url: WEBFONT,
+  webfont_family: 'Parity',
+  components: [
+    { name: 'Notice', placement: 'header', node: { id: 'chrome-notice', kind: 'container', props: {}, style: { padding: '8px 16px', 'background-color': '#20304a', color: '#ffffff' }, children: [
+      { id: 'chrome-notice-text', kind: 'text', props: { text: 'Free delivery this week' }, style: { margin: '0', 'mobile:font-size': '13px' }, children: [] },
+    ] } },
+    { name: 'Colophon', placement: 'footer', node: { id: 'chrome-foot', kind: 'text', props: { text: 'Made in Lisbon' }, style: { 'text-align': 'center' }, children: [] } },
+  ],
+  links: [{ label: 'Home', href: '/', depth: 0 }, { label: 'About', href: '/about', depth: 0 }],
+  theme: { font: 'serif', ink: '#20304a', paper: '#fdfaf3', spacing: 24 },
+};
+
+const POSTS = ['Alpha', 'Beta', 'Gamma'].map((title) => ({
+  slug: title.toLowerCase(),
+  status: title === 'Gamma' ? 'draft' : 'published',
+  data: { title, body: `<p>About <b>${title}</b></p>`, published: '2026-12-01' },
+}));
+
+async function freePort(): Promise<number> {
+  const probe = createServer();
+  await new Promise<void>((done) => probe.listen(0, '127.0.0.1', done));
+  const { port } = probe.address() as { port: number };
+  await new Promise((done) => probe.close(done));
+  return port;
+}
+
+/** Call the API from the page, with the browser's own session. */
+async function call<T = Json>(page: Page, method: string, path: string, body?: unknown): Promise<T> {
+  const res = await page.evaluate(
+    async ([method, path, body]) => {
+      const csrf = /gesso_csrf=([^;]+)/.exec(document.cookie)?.[1] ?? '';
+      const res = await fetch(path, { method, body, headers: { 'content-type': 'application/json', 'x-csrf-token': csrf } });
+      return { ok: res.ok, text: await res.text() };
+    },
+    [method, path, body === undefined ? undefined : JSON.stringify(body)] as const,
+  );
+  if (!res.ok) throw new Error(`${method} ${path}: ${res.text.slice(0, 300)}`);
+  return (res.text ? JSON.parse(res.text) : null) as T;
+}
+
+/** A photo large enough to get resized copies, uploaded to the media library. */
+function upload(page: Page): Promise<{ id: string; src: string }> {
+  return page.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 900;
+    canvas.height = 500;
+    const draw = canvas.getContext('2d')!;
+    draw.fillStyle = '#cc8844';
+    draw.fillRect(0, 0, 900, 500);
+    draw.fillStyle = '#224466';
+    draw.fillRect(100, 100, 300, 300);
+    const form = new FormData();
+    form.append('file', await new Promise<Blob>((done) => canvas.toBlob((b) => done(b!), 'image/png')), 'photo.png');
+    const csrf = /gesso_csrf=([^;]+)/.exec(document.cookie)?.[1] ?? '';
+    return (await fetch('/api/editor/media', { method: 'POST', headers: { 'x-csrf-token': csrf }, body: form })).json();
+  });
+}
+
+/** First-run setup, then a site made from a starter. */
+async function makeSite(page: Page, name: (typeof SITES)[number]): Promise<void> {
+  const every = name === 'every block';
+  await call(page, 'POST', '/api/auth/setup', { name: 'Parity', email: 'owner@gesso.test', password: 'e2e-owner-password' });
+  const home = await call<{ id: string }>(page, 'POST', '/api/editor/pages', { title: 'Home', slug: '', starter: every ? 'journal' : name });
+  if (!every && name !== 'journal') return;
+  const { sites } = await call<{ sites: { id: string }[] }>(page, 'GET', '/api/editor/sites');
+  const site = `/api/editor/sites/${sites[0].id}`;
+  const { collections } = await call<{ collections: { id: string }[] }>(page, 'GET', `${site}/collections`);
+  const posts = `/api/editor/collections/${collections[0].id}`;
+  const photo = every ? await upload(page) : null;
+  if (photo) {
+    await call(page, 'POST', `${posts}/fields`, { name: 'Cover', key: 'cover', type: 'image', required: false });
+    await call(page, 'POST', `${posts}/fields`, { name: 'Address', key: 'url', type: 'text', required: false });
+  }
+  for (const post of POSTS) {
+    // Only the first has a cover, so an item without an image is compared too.
+    const more = photo ? { url: `/posts/${post.slug}`, ...(post.slug === 'alpha' ? { cover: photo.id } : {}) } : {};
+    await call(page, 'POST', `${posts}/items`, { ...post, data: { ...post.data, ...more } });
+  }
+  if (!photo) return;
+  const { root } = await call<{ root: Block }>(page, 'GET', `/api/editor/pages/${home.id}`);
+  await call(page, 'POST', `${site}/pages/${home.id}/changes`, {
+    keep: true,
+    patch: [
+      { op: 'remove', id: root.children[0].id },
+      { op: 'insert', parent: root.id, index: 0, node: everything(photo.src) },
+    ],
+  });
+  const look = await call(page, 'GET', `${site}/appearance`);
+  await call(page, 'PUT', `${site}/appearance`, { ...look, ...SITE_CHROME });
+}
+
+interface Site {
+  base: string;
+  /** Signed in as the owner. */
+  editor: Page;
+  /** Anyone else. */
+  visitor: Page;
+  pages: { id: string; slug: string }[];
+}
+
+/** Run `use` against a new site on a server of its own, which is gone afterwards. */
+export async function withSite<T>(browser: Browser, bin: string, name: (typeof SITES)[number], use: (site: Site) => Promise<T>): Promise<T> {
+  const dir = mkdtempSync(join(tmpdir(), 'gesso-parity-'));
+  const port = await freePort();
+  const base = `http://localhost:${port}`;
+  const limits = ['--rate-limit-burst', '5000', '--rate-limit-refill', '1000'];
+  const server = spawn(bin, ['--data-dir', dir, '--addr', `127.0.0.1:${port}`, '--origin', base, ...limits], { stdio: 'ignore' });
+  const inside = await browser.newContext({ viewport: { width: 2000, height: 1000 } });
+  // The published files are compared as any host would serve them. The canvas keeps its own policy.
+  const outside = await browser.newContext({ bypassCSP: true });
+  try {
+    // Nothing leaves the machine. The web font answers with a font whose letters are all one width,
+    // so a canvas that ignored it would measure differently.
+    for (const each of [inside, outside]) {
+      await each.route(
+        (url) => url.hostname !== 'localhost',
+        (route) =>
+          route.request().url() === WEBFONT
+            ? route.fulfill({ contentType: 'text/css', body: '@font-face{font-family:Parity;src:local("Courier New"),local("DejaVu Sans Mono"),local("Liberation Mono")}' })
+            : route.abort(),
+      );
+    }
+    for (let i = 0; ; i++) {
+      if (await fetch(`${base}/healthz`).then((r) => r.ok, () => false)) break;
+      if (i > 300) throw new Error('the server did not start');
+      await new Promise((done) => setTimeout(done, 100));
+    }
+    const editor = await inside.newPage();
+    const visitor = await outside.newPage();
+    await editor.goto(`${base}/editor/`);
+    await makeSite(editor, name);
+    const { pages } = await call<Pick<Site, 'pages'>>(editor, 'GET', '/api/editor/pages');
+    return await use({ base, editor, visitor, pages });
+  } finally {
+    await inside.close();
+    await outside.close();
+    server.kill('SIGTERM');
+    await new Promise((done) => (server.exitCode === null ? server.once('exit', done) : done(null)));
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** Publish pages and open one as a visitor. */
+export async function publishAndVisit({ base, editor, visitor }: Site, page: Site['pages'][number]): Promise<void> {
+  await call(editor, 'POST', `/api/editor/pages/${page.id}/publish`);
+  const path = page.slug ? `/${page.slug}/` : '/';
+  const live = async () => (await visitor.goto(base + path))?.status() === 200 && new URL(visitor.url()).pathname === path;
+  for (let i = 0; !(await live()); i++) {
+    if (i > 50) throw new Error(`${path} was not published`);
+    await visitor.waitForTimeout(100);
+  }
+}
+
+/**
+ * Publish every page of a site and compare it with the canvas at phone, tablet and desktop width.
+ * Returns what differs, and any published page wider than its window.
+ */
+export function compareSite(browser: Browser, bin: string, name: (typeof SITES)[number]): Promise<{ compared: number; problems: string[] }> {
+  return withSite(browser, bin, name, async (site) => {
+    const { base, editor, visitor, pages } = site;
+    const problems: string[] = [];
+    let compared = 0;
+    for (const page of pages) {
+      await publishAndVisit(site, page);
+      await editor.goto(`${base}/editor/?page=${page.id}#design`);
+      const handle = await editor.waitForSelector('iframe[title="Page canvas"]');
+      const canvas = await handle.contentFrame();
+      if (!canvas) throw new Error('the canvas did not open');
+      // The page is drawn once the theme, menu and items around it are known.
+      await canvas.waitForSelector('#page [data-node-id]', { state: 'attached' });
+      for (const width of WIDTHS) {
+        const height = await handle.evaluate((frame: HTMLElement, width) => {
+          document.documentElement.style.setProperty('--canvas-width', `${width}px`);
+          return frame.clientHeight;
+        }, width);
+        await visitor.setViewportSize({ width, height });
+        await canvas.waitForFunction((w) => innerWidth === w, width);
+        const published = await drawn(visitor, 'body');
+        const at = `/${page.slug} at ${width}px`;
+        compared += published.length;
+        if (!published.length) problems.push(`${at}: nothing was published`);
+        problems.push(...differences(published, await drawn(canvas, '#page')).map((line) => `${at}: ${line}`));
+        const wide = await visitor.evaluate(() => document.documentElement.scrollWidth);
+        if (wide > width) problems.push(`${at}: the published page is ${wide}px wide`);
+      }
+    }
+    return { compared, problems };
+  });
+}
+
+/**
+ * Build a list of posts by hand: add the block, choose the collection, show one item, bind a link,
+ * then undo and redo the lot. Returns the headings and link the canvas and a visitor end up with.
+ */
+export function buildList(browser: Browser, bin: string): Promise<Record<'canvas' | 'undone' | 'published', string[]>> {
+  return withSite(browser, bin, 'journal', async (site) => {
+    const { base, editor, visitor, pages } = site;
+    const about = pages.find((page) => page.slug === 'about')!;
+    await editor.goto(`${base}/editor/?page=${about.id}#design`);
+    const canvas = editor.frameLocator('iframe[title="Page canvas"]');
+    await canvas.getByRole('heading', { name: 'Written slowly.' }).waitFor();
+    const add = (label: string) => editor.locator('select[aria-label="Add block"]').selectOption({ label });
+    await add('Collection list');
+    await editor.getByLabel('Collection', { exact: true }).selectOption({ label: 'Posts' });
+    await canvas.getByRole('heading', { name: 'Beta' }).waitFor();
+    await editor.getByLabel('Number of items').fill('1');
+    await editor.getByLabel('Number of items').press('Tab');
+    await canvas.getByRole('heading', { name: 'Beta' }).waitFor({ state: 'detached' });
+    // A script is faster than the message from the canvas and the redraw, so wait for the panel each time.
+    const selected = (kind: RegExp) => editor.locator('.d-kind', { hasText: kind }).waitFor();
+    await canvas.getByRole('heading', { name: 'Alpha' }).click();
+    await selected(/^heading$/i);
+    await add('Link');
+    await selected(/^link$/i);
+    await editor.getByLabel('Text from').selectOption({ label: 'Title' });
+    await canvas.getByRole('link', { name: 'Alpha' }).waitFor();
+    const words = () => canvas.getByRole('heading').or(canvas.getByRole('link')).allTextContents();
+    const shown = await words();
+    const undo = editor.getByRole('button', { name: 'Undo', exact: true });
+    const redo = editor.getByRole('button', { name: 'Redo', exact: true });
+    let steps = 0;
+    for (; await undo.isEnabled(); steps++) await undo.click();
+    await canvas.getByRole('heading', { name: 'Alpha' }).waitFor({ state: 'detached' });
+    const undone = await words();
+    for (; steps > 0; steps--) await redo.click();
+    await canvas.getByRole('link', { name: 'Alpha' }).waitFor();
+    await editor.evaluate(() => (globalThis as unknown as { __gesso: { flushPersist(): Promise<void> } }).__gesso.flushPersist());
+    // Visitors get nothing until the site has a home page.
+    await publishAndVisit(site, pages.find((page) => !page.slug)!);
+    await publishAndVisit(site, about);
+    const published = await visitor.getByRole('heading').or(visitor.locator('a')).allTextContents();
+    return { canvas: shown, undone, published };
+  });
+}

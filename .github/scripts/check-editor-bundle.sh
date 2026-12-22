@@ -17,7 +17,7 @@
 # tab; assets/design.js, loaded by the Design tab; assets/contentFields.js,
 # loaded by Design and Quick Edit for inspector content controls; assets/edit.js, loaded by
 # the layers add/remove tools; assets/move.js, loaded with the layers tree for
-# drag-and-drop; assets/frame.js, loaded by the canvas iframe) each
+# drag-and-drop; assets/canvas.js, loaded with the editor shell) each
 # have their own budget, counting the entry plus any chunk it imports statically
 # that the initial load does not already have.
 # They are the ONLY assets an initial file may load at runtime. To add one,
@@ -72,12 +72,12 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-8192}"
   ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/design.js"]="${DESIGN_BUDGET_BYTES:-6144}"
-  ["${DIST}/assets/contentFields.js"]="${CONTENT_FIELDS_BUDGET_BYTES:-5120}"
+  ["${DIST}/assets/contentFields.js"]="${CONTENT_FIELDS_BUDGET_BYTES:-8192}"
   ["${DIST}/assets/inspector.js"]="${INSPECTOR_BUDGET_BYTES:-3072}"
   ["${DIST}/assets/quick.js"]="${QUICK_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/edit.js"]="${EDIT_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/move.js"]="${MOVE_BUDGET_BYTES:-2048}"
-  ["${DIST}/assets/frame.js"]="${FRAME_BUDGET_BYTES:-4096}"
+  ["${DIST}/assets/canvas.js"]="${CANVAS_BUDGET_BYTES:-3072}"
   ["${DIST}/assets/media.js"]="${MEDIA_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-6144}"
@@ -264,5 +264,20 @@ for entry in $(printf '%s\n' "${!ON_DEMAND[@]}" | sort); do
     status=1
   fi
 done
+
+# The sandboxed document each canvas and page preview opens. It draws the page
+# the way gesso-render publishes it, and carries its own style and script.
+CANVAS_DOC="${DIST}/canvas.html"
+MAX_CANVAS_BYTES="${CANVAS_DOC_BUDGET_BYTES:-8192}"
+if [[ ! -f "$CANVAS_DOC" ]]; then
+  echo "editor/dist/canvas.html is missing" >&2
+  exit 1
+fi
+size="$(gzip -c -9 "$CANVAS_DOC" | wc -c)"
+printf '  %8d  canvas.html (loaded by the canvas; budget %d)\n' "$size" "$MAX_CANVAS_BYTES"
+if ((size > MAX_CANVAS_BYTES)); then
+  echo "canvas.html is ${size} bytes gzipped; budget is ${MAX_CANVAS_BYTES}" >&2
+  status=1
+fi
 
 exit "$status"

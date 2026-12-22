@@ -12,6 +12,14 @@ describe('version comparison', () => {
     expect(compareTrees(before, after)).toEqual({ added: 1, removed: 1, edited: 1, moved: 0 });
   });
 
+  it('counts a changed collection field or limit as an edit', () => {
+    const list = (limit: number): Node => ({ id: 'list', kind: 'collection-list', props: {}, binding: { collection: 'posts', list: { limit } }, children: [] });
+    const before = page([list(3), { ...text('a'), binding: { collection: 'posts', field: 'title' } }]);
+    const after = page([list(5), { ...text('a'), binding: { collection: 'posts', field: 'body' } }]);
+    expect(compareTrees(before, after)).toMatchObject({ edited: 2 });
+    expect(compareTrees(before, structuredClone(before))).toMatchObject({ edited: 0 });
+  });
+
   it('counts reordered and reparented elements', () => {
     const section = (children: Node[]): Node => ({ id: 'section', kind: 'section', props: {}, children });
     const before = page([text('one'), text('two'), text('three'), section([])]);

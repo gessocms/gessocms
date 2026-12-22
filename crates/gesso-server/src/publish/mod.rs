@@ -12,7 +12,7 @@
 //! Also the editor routes that publish and unpublish a page.
 
 mod approval;
-mod media;
+pub(crate) mod media;
 mod out_dir;
 pub(crate) mod schedule;
 #[cfg(test)]
@@ -35,7 +35,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 /// Most items one collection list renders.
-pub const MAX_LIST_ITEMS: i64 = 1000;
+pub const MAX_LIST_ITEMS: i64 = gesso_core::content::MAX_LIST_ITEMS as i64;
 
 /// Flags for `gesso publish`.
 #[derive(Debug, Clone, clap::Args)]

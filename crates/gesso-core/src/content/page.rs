@@ -73,11 +73,56 @@ pub struct Node {
     pub children: Vec<Node>,
 }
 
-/// Binding of a node to a collection field (resolved at publish time).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Most items one collection list can show.
+pub const MAX_LIST_ITEMS: u32 = 1000;
+
+/// What a node shows from a collection, resolved at publish time.
+///
+/// On a `collection-list` node it names the collection to repeat. On a node
+/// inside a list it names the fields of the current item.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Binding {
     pub collection: String,
-    pub field: String,
+    /// Field shown as the node's text or image. A list has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
+    /// Field used as the address of a button or link.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub href: Option<String>,
+    /// Options of a `collection-list` node.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub list: Option<ListConfig>,
+}
+
+/// Which items a list shows. New options (sort, filter, pages) are new optional
+/// keys here: unknown keys are refused, so an option is never lost silently.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ListConfig {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u32>,
+}
+
+impl Binding {
+    pub fn validate(&self) -> Result<(), ValidationError> {
+        validate_slug(&self.collection, false)?;
+        for key in self.field.iter().chain(&self.href) {
+            validate_field_key(key)?;
+        }
+        match self.list.as_ref().and_then(|l| l.limit) {
+            Some(n) if !(1..=MAX_LIST_ITEMS).contains(&n) => {
+                Err(ValidationError::OutOfRange("limit"))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Bytes counted against page and patch size limits.
+    pub fn weight(&self) -> usize {
+        let len = |s: &Option<String>| s.as_ref().map_or(0, String::len);
+        self.collection.len() + len(&self.field) + len(&self.href) + 8
+    }
 }
 
 impl Node {
@@ -129,9 +174,7 @@ impl Node {
             }
             let ok = match value {
                 Value::String(s) => {
-                    s.len() <= MAX_STYLE_VALUE_LEN
-                        && crate::css::normalize_prop(key)
-                            .is_some_and(|prop| crate::css::sanitize_css(&prop, s).is_some())
+                    s.len() <= MAX_STYLE_VALUE_LEN && crate::css::sanitize_style(key, s).is_some()
                 }
                 Value::Number(_) | Value::Bool(_) => true,
                 _ => false,
@@ -145,11 +188,8 @@ impl Node {
             }
         }
         if let Some(binding) = &self.binding {
-            validate_slug(&binding.collection, false)?;
-            validate_field_key(&binding.field)?;
-            *bytes = bytes
-                .saturating_add(binding.collection.len())
-                .saturating_add(binding.field.len());
+            binding.validate()?;
+            *bytes = bytes.saturating_add(binding.weight());
         }
         if *bytes > MAX_PAGE_BYTES {
             return Err(ValidationError::TooLong("page"));
@@ -228,7 +268,8 @@ mod tests {
                 text: Some("Hello".into()),
                 binding: Some(Binding {
                     collection: "posts".into(),
-                    field: "title".into(),
+                    field: Some("title".into()),
+                    ..Binding::default()
                 }),
                 children: vec![],
             }],
@@ -339,6 +380,30 @@ mod tests {
             node.validate(),
             Err(ValidationError::TooLong("style"))
         ));
+    }
+
+    #[test]
+    fn breakpoint_styles_and_list_options_are_stored() {
+        let mut list = node(&new_id(), "collection-list", vec![]);
+        list.style
+            .insert("mobile:flex-direction".into(), "column".into());
+        list.binding = Some(Binding {
+            collection: "posts".into(),
+            list: Some(ListConfig { limit: Some(6) }),
+            ..Binding::default()
+        });
+        list.validate().unwrap();
+        assert_eq!(
+            serde_json::to_value(&list.binding).unwrap(),
+            serde_json::json!({ "collection": "posts", "list": { "limit": 6 } })
+        );
+        // The shape stored before lists had options still reads.
+        let old: Binding =
+            serde_json::from_str(r#"{"collection":"posts","field":"title"}"#).unwrap();
+        assert_eq!(old.field.as_deref(), Some("title"));
+
+        list.style.insert("print:color".into(), "#fff".into());
+        assert!(list.validate().is_err());
     }
 
     #[test]

@@ -109,8 +109,11 @@ fn to_summary(row: ChangeSummaryRow) -> Result<ChangeSummary, DbError> {
     })
 }
 
-fn patch_err(_: ChangeError) -> DbError {
-    DbError::Validation(ValidationError::TooLong("patch"))
+fn patch_err(err: ChangeError) -> DbError {
+    DbError::Validation(ValidationError::ItemDataField {
+        field: "patch".to_owned(),
+        reason: err.reason(),
+    })
 }
 
 /// Apply `ops` and dry-run the inverse on the result. A change whose inverse
@@ -648,6 +651,7 @@ mod tests {
             props,
             style: BTreeMap::new(),
             content: None,
+            binding: None,
             children: vec![],
         };
         let original = page.tree.clone();
@@ -1277,6 +1281,7 @@ mod tests {
                     .collect(),
                     style: Default::default(),
                     content: None,
+                    binding: None,
                     children: vec![],
                 },
             }],

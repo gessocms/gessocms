@@ -484,6 +484,7 @@ fn item_node(item: &Item) -> gesso_core::changes::Node {
             .collect(),
         style: std::collections::BTreeMap::new(),
         content: None,
+        binding: None,
         children: vec![],
     }
 }
@@ -2166,7 +2167,8 @@ mod tests {
                     text: None,
                     binding: Some(gesso_core::content::Binding {
                         collection: "posts".into(),
-                        field: "title".into(),
+                        field: Some("title".into()),
+                        ..Default::default()
                     }),
                     children: vec![],
                 },

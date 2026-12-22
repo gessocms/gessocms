@@ -115,6 +115,32 @@ const NAMED_COLOR: &[&str] = &[
     "white",
 ];
 
+/// A style key without a prefix applies at every width. `tablet:` and `mobile:`
+/// keys apply at or below these viewport widths, mobile over tablet over base.
+pub const TABLET_MAX_PX: u32 = 768;
+pub const MOBILE_MAX_PX: u32 = 480;
+
+/// Split `tablet:font-size` into its prefix (colon included) and property.
+pub fn split_breakpoint(key: &str) -> (&'static str, &str) {
+    for prefix in ["tablet:", "mobile:"] {
+        if let Some(prop) = key.strip_prefix(prefix) {
+            return (prefix, prop);
+        }
+    }
+    ("", key)
+}
+
+/// [`normalize_prop`] for a style-map key, keeping its breakpoint prefix.
+pub fn normalize_style_key(raw: &str) -> Option<String> {
+    let (prefix, prop) = split_breakpoint(raw);
+    normalize_prop(prop).map(|prop| format!("{prefix}{prop}"))
+}
+
+/// [`sanitize_css`] for a style-map key that may carry a breakpoint prefix.
+pub fn sanitize_style<'a>(key: &str, raw: &'a str) -> Option<&'a str> {
+    sanitize_css(&normalize_prop(split_breakpoint(key).1)?, raw)
+}
+
 /// True when `prop` is a CSS property the Design tab (or a stored page style
 /// map) may set. Content props like `text` are not CSS.
 pub fn is_css_prop(prop: &str) -> bool {
@@ -232,11 +258,13 @@ fn kind_ok(prop: &str, v: &str) -> bool {
         "color" | "background-color" | "border-color" => is_color(v),
         "background" | "background-image" => is_color(v) || is_gradient(v),
         "width" | "height" | "min-width" | "min-height" | "max-width" | "max-height"
-        | "font-size" | "letter-spacing" | "gap" | "row-gap" | "column-gap" | "border-width"
-        | "border-radius" | "top" | "right" | "bottom" | "left" | "flex-basis" | "padding-top"
-        | "padding-right" | "padding-bottom" | "padding-left" | "margin-top" | "margin-right"
-        | "margin-bottom" | "margin-left" => is_length(v),
-        "padding" | "margin" => is_box(v),
+        | "font-size" | "letter-spacing" | "row-gap" | "column-gap" | "top" | "right"
+        | "bottom" | "left" | "flex-basis" | "padding-top" | "padding-right" | "padding-bottom"
+        | "padding-left" | "margin-top" | "margin-right" | "margin-bottom" | "margin-left" => {
+            is_length(v)
+        }
+        "padding" | "margin" | "border-width" | "border-radius" => is_box(v),
+        "gap" => is_box(v) && v.split_whitespace().count() <= 2,
         "line-height" => is_length(v) || is_number(v),
         "opacity" => is_opacity(v),
         "font-weight" => is_weight(v),
@@ -480,6 +508,19 @@ mod tests {
     }
 
     #[test]
+    fn accepts_shorthands_of_several_lengths() {
+        assert_eq!(sanitize_css("gap", "4px 24px"), Some("4px 24px"));
+        assert_eq!(sanitize_css("gap", "4px 24px 1px"), None);
+        assert_eq!(sanitize_css("border-width", "1px 0"), Some("1px 0"));
+        assert_eq!(
+            sanitize_css("border-radius", "8px 8px 0 0"),
+            Some("8px 8px 0 0")
+        );
+        assert_eq!(sanitize_css("row-gap", "4px 24px"), None);
+        assert_eq!(sanitize_css("border-radius", "8px solid"), None);
+    }
+
+    #[test]
     fn rejects_url_expression_and_breakout() {
         assert!(sanitize_css_value("url(https://x)").is_none());
         assert!(sanitize_css_value("expression(alert(1))").is_none());
@@ -525,6 +566,32 @@ mod tests {
         assert!(normalize_prop("text").is_none());
         assert!(normalize_prop("aria-label").is_none());
         assert!(normalize_prop("NOT-A-PROP").is_none());
+    }
+
+    #[test]
+    fn breakpoint_keys_normalize_and_keep_their_prefix() {
+        assert_eq!(
+            normalize_style_key("mobile:fontSize").as_deref(),
+            Some("mobile:font-size")
+        );
+        assert_eq!(
+            normalize_style_key("tablet:flex-direction").as_deref(),
+            Some("tablet:flex-direction")
+        );
+        assert_eq!(normalize_style_key("color").as_deref(), Some("color"));
+        for bad in [
+            "print:color",
+            "mobile:",
+            "mobile:text",
+            "mobile:tablet:color",
+            "Mobile:color",
+            ":color",
+        ] {
+            assert!(normalize_style_key(bad).is_none(), "{bad}");
+        }
+        assert_eq!(sanitize_style("mobile:color", "#fff"), Some("#fff"));
+        assert!(sanitize_style("mobile:color", "url(x)").is_none());
+        assert!(sanitize_style("mobile:onclick", "x").is_none());
     }
 
     #[test]

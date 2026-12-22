@@ -15,7 +15,9 @@ pub use id::{
     MAX_DOMAIN_LEN, MAX_NAME_LEN, MAX_SLUG_LEN,
 };
 pub use item::{validate_item_data, Item, ItemStatus};
-pub use page::{Binding, Node, Page, PageSummary, MAX_TREE_DEPTH, MAX_TREE_NODES};
+pub use page::{
+    Binding, ListConfig, Node, Page, PageSummary, MAX_LIST_ITEMS, MAX_TREE_DEPTH, MAX_TREE_NODES,
+};
 pub use site::Site;
 pub use version::{Change, ChangeSource, ChangeStatus, TargetKind, Version, VersionSummary};
 
@@ -38,6 +40,8 @@ pub enum ValidationError {
     Empty(&'static str),
     #[error("{0} is too long")]
     TooLong(&'static str),
+    #[error("{0} is out of range")]
+    OutOfRange(&'static str),
     #[error("page tree is too deep")]
     TreeTooDeep,
     #[error("page tree has too many nodes")]

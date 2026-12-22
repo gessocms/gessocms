@@ -358,12 +358,28 @@ fn sqlite_file_url(path: &Path) -> String {
     format!("sqlite://{}", abs.display())
 }
 
+/// Every config gets its own output folder: a test that publishes must not change what others serve.
+#[cfg(test)]
+fn test_public_dir() -> PathBuf {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../target/test-public"
+    ))
+    .join(format!(
+        "{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ))
+}
+
 #[cfg(test)]
 pub(crate) fn test_config() -> Config {
     Config {
         addr: "127.0.0.1:0".parse().unwrap(),
         data_dir: PathBuf::from("./data"),
-        public_dir: Some(PathBuf::from("./target/gesso-test-absent-public")),
+        public_dir: Some(test_public_dir()),
         log_level: "info".into(),
         database_url: Some("sqlite::memory:".into()),
         rate_limit_burst: 120,

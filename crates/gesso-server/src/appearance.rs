@@ -18,6 +18,7 @@ use gesso_render::{
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sqlx::SqlitePool;
+use std::collections::BTreeMap;
 
 pub fn router() -> Router<AppState> {
     Router::new().route("/sites/{site_id}/appearance", get(read).put(save))
@@ -135,6 +136,7 @@ impl Appearance {
                 props: Default::default(),
                 style: Default::default(),
                 content: None,
+                binding: None,
                 children: vec![],
             };
             if apply_mut(
@@ -196,15 +198,8 @@ impl Appearance {
 
     // Use the same rendering, URL and CSS policies as the page body.
     pub fn globals(&self) -> (Vec<Value>, Vec<Value>) {
-        let mut before = Vec::new();
-        let mut after = Vec::new();
-        for c in &self.components {
-            match c.placement.as_str() {
-                "header" => before.push(json!(c.node)),
-                "footer" => after.push(json!(c.node)),
-                _ => {}
-            }
-        }
+        let mut before = self.placed("header");
+        let after = self.placed("footer");
         if !self.links.is_empty() {
             let mut groups: Vec<Value> = vec![];
             for (i, l) in self.links.iter().enumerate() {
@@ -222,37 +217,50 @@ impl Appearance {
         (before, after)
     }
 
+    fn placed(&self, placement: &str) -> Vec<Value> {
+        self.components
+            .iter()
+            .filter(|c| c.placement == placement)
+            .map(|c| json!(c.node))
+            .collect()
+    }
+
+    /// Styles of the element around every page, or `None` when the site has no
+    /// theme or web font.
+    pub fn root_style(&self) -> Option<BTreeMap<String, String>> {
+        let family = self.webfont_family();
+        let Some(t) = &self.theme else {
+            return family.map(|font| BTreeMap::from([("font-family".into(), font)]));
+        };
+        let font = family.unwrap_or_else(|| {
+            match t.font.as_str() {
+                "serif" => "serif",
+                "mono" => "monospace",
+                _ => "system-ui",
+            }
+            .into()
+        });
+        Some(BTreeMap::from([
+            ("font-family".into(), font),
+            ("color".into(), t.ink.clone()),
+            ("background-color".into(), t.paper.clone()),
+            ("padding".into(), format!("{}px", t.spacing)),
+        ]))
+    }
+
     pub fn decorate(
         &self,
         page: &mut gesso_render::RenderPage,
         globals: &(Vec<Value>, Vec<Value>),
         media: &dyn crate::render::MediaSource,
     ) {
-        let family = self.webfont_family();
-        if self.theme.is_none() && family.is_none() && globals.0.is_empty() && globals.1.is_empty()
-        {
+        let style = self.root_style();
+        if style.is_none() && globals.0.is_empty() && globals.1.is_empty() {
             return;
         }
         let mut root =
             gesso_render::RenderNode::new("site-root", gesso_render::RenderNodeKind::Container);
-        if let Some(t) = &self.theme {
-            let font = family.clone().unwrap_or_else(|| {
-                match t.font.as_str() {
-                    "serif" => "serif",
-                    "mono" => "monospace",
-                    _ => "system-ui",
-                }
-                .into()
-            });
-            root.style.props.extend([
-                ("font-family".into(), font),
-                ("color".into(), t.ink.clone()),
-                ("background-color".into(), t.paper.clone()),
-                ("padding".into(), format!("{}px", t.spacing)),
-            ]);
-        } else if let Some(font) = family {
-            root.style.props.insert("font-family".into(), font);
-        }
+        root.style.props = style.unwrap_or_default();
         let block = |v: &Value| crate::render::node(v, media, 0, &mut 4096);
         root.children.extend(globals.0.iter().filter_map(block));
         std::mem::swap(&mut page.tree, &mut root);
@@ -301,6 +309,20 @@ async fn migrate_legacy_plugins(
         .await?;
     }
     Ok(())
+}
+
+/// Whether the site sets a font for all pages, read inside a transaction.
+pub async fn has_font_in(
+    conn: &mut sqlx::SqliteConnection,
+    id: &str,
+) -> Result<bool, gesso_db::DbError> {
+    let doc: Option<String> =
+        sqlx::query_scalar("SELECT document FROM site_appearance WHERE site_id=?")
+            .bind(id)
+            .fetch_optional(conn)
+            .await?;
+    let appearance: Option<Appearance> = doc.map(|s| serde_json::from_str(&s)).transpose()?;
+    Ok(appearance.is_some_and(|a| a.root_style().is_some()))
 }
 
 pub async fn load(pool: &SqlitePool, id: &str) -> Result<Appearance, gesso_db::DbError> {

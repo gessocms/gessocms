@@ -161,6 +161,28 @@ async fn fresh_database_creates_a_default_site_and_page() {
 }
 
 #[tokio::test]
+async fn a_blank_page_sets_a_font_only_when_the_site_has_none() {
+    let env = env().await;
+    let create = |slug| send(&env.app, post(Some(&env.owner), true, page("Plain", slug)));
+    let font = |res: &Reply| {
+        assert_eq!(res.status, StatusCode::CREATED, "{:?}", res.body);
+        res.body["root"]["children"][0]["style"]["font-family"].clone()
+    };
+    let first = create("one").await;
+    assert_eq!(font(&first), "system-ui, sans-serif");
+
+    let theme = json!({ "revision": 1, "components": [], "links": [],
+        "theme": { "font": "serif", "ink": "#111111", "paper": "#ffffff", "spacing": 24 } });
+    sqlx::query("INSERT INTO site_appearance (site_id, revision, document) VALUES (?, 1, ?)")
+        .bind(first.body["siteId"].as_str())
+        .bind(theme.to_string())
+        .execute(&env.pool)
+        .await
+        .unwrap();
+    assert_eq!(font(&create("two").await), Value::Null);
+}
+
+#[tokio::test]
 async fn editor_can_create_and_viewer_cannot() {
     let env = env().await;
     let site = gesso_db::sites::create(

@@ -65,9 +65,34 @@ In **Menu → Versions**, select **Compare** beside a saved version. The two rea
 
 In **Build**, choose **Design** to adjust spacing, typography, color and layout. Changes apply to the canvas as you type. Undo and redo are in the top bar.
 
+The canvas uses the stylesheet of the published site, so what you see is what visitors get. The theme, web font, header, menu and footer around your page are shown too. They are locked here: point at one and choose **Edit in Components** or **Edit in Navigation** to change it. An embed is shown as a card of the right size, because the canvas does not load other sites.
+
+### Tablet and phone styles
+
+The device buttons in the top bar choose which screens a style change applies to:
+
+| Device | Applies to |
+| --- | --- |
+| Desktop | every screen size |
+| Tablet | 768 px and narrower |
+| Mobile | 480 px and narrower |
+
+Tablet and phone start from the wider sizes. Change a field in **Mobile** and only phones change. A field set for the current device has a **Reset** button that goes back to the wider value, and **Reset all** clears every one on the block. On a wider device, the panel notes which fields are set separately for a smaller one. Only styles can differ per device; text and images are the same everywhere.
+
+For columns that should stack on a phone, set **Direction** to column in **Mobile**, or turn on **Wrap** for all sizes.
+
 ## Content
 
 The Content tab is pages and collections as rows, not the visual tree. You can add a collection, add fields, and add items (draft or published). Item data is the field values. Viewers can read this tab; only owners and editors can write.
+
+### Show a collection on a page
+
+1. In **Build**, choose **Add → Collection list**.
+2. In **Design**, pick the **Collection**. The list fills with its published items, ordered by slug, exactly as visitors will see them.
+3. Set **Number of items** to show only the first few. Leave it empty for all of them, up to 1,000.
+4. Select a block inside the list to choose what it shows: **Text from**, **Image from** or **Link from** a field.
+
+You design the first item; the others repeat it. To add another field, select a block in the item and add a heading, paragraph, image, link or button beside it. Draft items are not shown. Once the page is published, publishing or changing an item updates the list on the live site.
 
 A new collection starts with one required Title field (`title`, text). **New field** adds another. You can edit a field's name, key, type, required flag, and position, or remove it. Keys are `[a-z][a-z0-9_]*`, at most 64 bytes. Types are `text`, `richtext`, `number`, `date`, `image`, `ref`, and `bool`.
 

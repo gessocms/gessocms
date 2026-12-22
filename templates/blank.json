@@ -9,7 +9,7 @@
       "tree": {
         "id": "root",
         "kind": "section",
-        "style": { "padding": "48px 24px" },
+        "style": { "padding": "48px 24px", "mobile:padding": "32px 20px" },
         "children": [
           {
             "id": "heading",

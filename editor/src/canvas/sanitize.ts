@@ -1,14 +1,13 @@
 export { safeHref } from './href';
-export { safeUrl } from './url';
 import { safeHref } from './href';
 
 /**
- * Allowlist sanitizer for inline canvas markup. Unknown tags are dropped, text is escaped,
- * and `href` is checked with the supplied function (pass `safeHref`).
- * Self-contained: the canvas iframe injects this via Function.prototype.toString.
+ * Allowlist sanitizer for text edited on the canvas. It keeps the tags publishing keeps
+ * (`ALLOWED_TAGS` in gesso-render), so editing imported rich text does not flatten it. Unknown
+ * tags are dropped, text is escaped, and `href` is checked with the supplied function.
  */
 export function cleanHtml(input: unknown, href: (v: unknown) => string): string {
-  const ok: Record<string, 1> = { a: 1, b: 1, br: 1, em: 1, i: 1, strong: 1 };
+  const ok = /^(a|b|blockquote|br|code|em|h[2-6]|i|li|ol|p|pre|s|strong|u|ul)$/;
   const drop: Record<string, 1> = { embed: 1, iframe: 1, object: 1, script: 1, style: 1, svg: 1 };
   const esc = (s: string) =>
     s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -61,7 +60,7 @@ export function cleanHtml(input: unknown, href: (v: unknown) => string): string 
       if (!closing) skip = name;
       continue;
     }
-    if (!ok[name]) continue;
+    if (!ok.test(name)) continue;
     if (closing) {
       const idx = stack.lastIndexOf(name);
       if (idx < 0) continue;

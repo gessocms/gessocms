@@ -712,6 +712,33 @@ async fn extra_props_round_trip_on_keep() {
 }
 
 #[tokio::test]
+async fn a_refused_change_says_what_is_wrong() {
+    let env = env().await;
+    let ed = env.authed(Role::Editor).await;
+    let id = &env.heading_id;
+    for (op, message) in [
+        (
+            json!({ "op": "set", "id": id, "prop": "collection", "value": "posts" }),
+            "invalid prop name",
+        ),
+        (
+            json!({ "op": "set_style", "id": id, "prop": "mobile:nonsense", "value": "1px" }),
+            "invalid prop name",
+        ),
+        (
+            json!({ "op": "set_binding", "id": id, "binding": { "collection": "Not a slug" } }),
+            "invalid collection binding",
+        ),
+        (json!({ "op": "remove", "id": new_id() }), "node not found"),
+    ] {
+        let res = ed.post(&env.changes(), json!({ "patch": [op] })).await;
+        assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
+        assert_eq!(res.body["field"], "patch");
+        assert_eq!(res.body["message"], message);
+    }
+}
+
+#[tokio::test]
 async fn delete_version_auth_csrf_isolation_and_frees_slot() {
     let env = env().await;
     let anon = env
@@ -801,4 +828,183 @@ async fn change_mutations_write_audit_with_ip() {
             "missing {event}"
         );
     }
+}
+
+/// A `posts` collection with a title and a cover, two published items and a draft.
+async fn posts(env: &Env) {
+    use gesso_core::content::{Collection, Field, FieldType, Item, ItemStatus};
+    let id = new_id();
+    let field = |key: &str, field_type, position| Field {
+        id: new_id(),
+        collection_id: id.clone(),
+        name: key.into(),
+        key: key.into(),
+        field_type,
+        required: false,
+        position,
+    };
+    gesso_db::collections::create_with_fields(
+        &env.pool,
+        &Collection {
+            id: id.clone(),
+            site_id: env.site_id.clone(),
+            name: "Posts".into(),
+            slug: "posts".into(),
+        },
+        &[
+            field("title", FieldType::Text, 0),
+            field("body", FieldType::RichText, 1),
+        ],
+    )
+    .await
+    .unwrap();
+    for (slug, status) in [
+        ("alpha", ItemStatus::Published),
+        ("beta", ItemStatus::Published),
+        ("gamma", ItemStatus::Draft),
+    ] {
+        let data =
+            json!({ "title": format!("Post {slug}"), "body": "<p>Hi<script>x</script></p>" });
+        gesso_db::items::create(
+            &env.pool,
+            Item {
+                id: new_id(),
+                collection_id: id.clone(),
+                slug: slug.into(),
+                status,
+                data: data.as_object().unwrap().clone(),
+                updated_at: 0,
+            },
+        )
+        .await
+        .unwrap();
+    }
+}
+
+fn list_patch(parent: &str, list: &str) -> Value {
+    json!({ "patch": [{
+        "op": "insert", "parent": parent, "index": 1,
+        "node": {
+            "id": list, "kind": "collection-list", "props": {},
+            "binding": { "collection": "posts", "list": { "limit": 1 } },
+            "style": { "display": "flex", "mobile:flex-direction": "column" },
+            "children": [{
+                "id": new_id(), "kind": "heading", "props": { "text": "Title", "level": 3 },
+                "binding": { "collection": "posts", "field": "title" },
+                "children": []
+            }]
+        }
+    }] })
+}
+
+#[tokio::test]
+async fn undoing_a_removed_list_brings_its_items_back() {
+    let env = env().await;
+    posts(&env).await;
+    let ed = env.authed(Role::Editor).await;
+    let page_url = format!("/api/editor/pages/{}", env.page_id);
+    let stored = pages::get(&env.pool, &env.page_id).await.unwrap().unwrap();
+    let list = new_id();
+    let keep = |change: Reply| {
+        assert_eq!(change.status, StatusCode::CREATED, "{}", change.body);
+        format!("{}/{}", env.changes(), change.body["id"].as_str().unwrap())
+    };
+
+    let inserted = keep(
+        ed.post(&env.changes(), list_patch(&stored.tree.id, &list))
+            .await,
+    );
+    let kept = ed.post(&format!("{inserted}/keep"), json!({})).await;
+    assert_eq!(kept.status, StatusCode::OK, "{}", kept.body);
+    let before = ed.get(&page_url).await.body["root"].clone();
+    let node = &before["children"][0]["children"][1];
+    assert_eq!(
+        node["binding"],
+        json!({ "collection": "posts", "list": { "limit": 1 } })
+    );
+    assert_eq!(node["children"][0]["binding"]["field"], "title");
+    assert_eq!(node["style"]["mobile:flex-direction"], "column");
+
+    let removed = keep(
+        ed.post(
+            &env.changes(),
+            json!({ "patch": [{ "op": "remove", "id": list }] }),
+        )
+        .await,
+    );
+    ed.post(&format!("{removed}/keep"), json!({})).await;
+    let undone = ed.post(&format!("{removed}/undo"), json!({})).await;
+    assert_eq!(undone.status, StatusCode::OK, "{}", undone.body);
+    assert_eq!(ed.get(&page_url).await.body["root"], before);
+}
+
+#[tokio::test]
+async fn canvas_data_is_what_publishing_shows() {
+    let env = env().await;
+    posts(&env).await;
+    let appearance = json!({
+        "revision": 1,
+        "components": [{
+            "name": "Banner", "placement": "header",
+            "node": { "id": "b1", "kind": "text", "props": { "text": "Sale" }, "children": [] }
+        }, {
+            "name": "Foot", "placement": "footer",
+            "node": { "id": "f1", "kind": "text", "props": { "text": "Bye" },
+                      "style": { "color": "#ff0000" }, "children": [] }
+        }],
+        "links": [{ "label": "Home", "href": "/", "depth": 0 }],
+        "theme": { "font": "serif", "ink": "#111111", "paper": "#fafafa", "spacing": 24 },
+        "webfont_url": "https://fonts.example/a.css", "webfont_family": "Inter"
+    });
+    sqlx::query("INSERT INTO site_appearance(site_id,revision,document) VALUES(?,1,?)")
+        .bind(&env.site_id)
+        .bind(appearance.to_string())
+        .execute(&env.pool)
+        .await
+        .unwrap();
+    let url = format!("/api/editor/pages/{}/canvas", env.page_id);
+    let ed = env.authed(Role::Viewer).await;
+    let got = ed
+        .get(&format!(
+            "{url}?fields=posts.title,posts.body,missing.title"
+        ))
+        .await;
+    assert_eq!(got.status, StatusCode::OK, "{}", got.body);
+    let body = &got.body;
+    assert_eq!(body["root"]["background-color"], "#fafafa");
+    assert_eq!(body["root"]["padding"], "24px");
+    assert!(body["root"]["font-family"]
+        .as_str()
+        .unwrap()
+        .contains("Inter"));
+    assert_eq!(body["webfont"], "https://fonts.example/a.css");
+    let regions = |key: &str| -> Vec<String> {
+        body[key]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["region"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(regions("before"), ["header", "nav"]);
+    assert_eq!(regions("after"), ["footer"]);
+    assert_eq!(body["before"][0]["node"]["props"]["text"], "Sale");
+    assert_eq!(body["after"][0]["node"]["style"]["color"], "#ff0000");
+    // Drafts stay out, rich text is cleaned, unknown collections are left out.
+    assert_eq!(
+        body["lists"],
+        json!({ "posts": { "name": "Posts", "items": [
+            { "title": "Post alpha", "body": { "html": "<p>Hi</p>" } },
+            { "title": "Post beta", "body": { "html": "<p>Hi</p>" } }
+        ] } })
+    );
+
+    let bare = ed.get(&url).await;
+    assert_eq!(bare.body["lists"], json!({}));
+    let bad = ed.get(&format!("{url}?fields=posts.%3Cscript%3E")).await;
+    assert_eq!(bad.status, StatusCode::BAD_REQUEST);
+    let missing = ed
+        .get(&format!("/api/editor/pages/{}/canvas", new_id()))
+        .await;
+    assert_eq!(missing.status, StatusCode::NOT_FOUND);
 }

@@ -1,7 +1,7 @@
 import type { ComponentType } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { saveError, subscribeSaveError } from '../api/persist';
-import { Canvas } from '../canvas/Canvas';
+import { CanvasSlot } from '../canvas/CanvasSlot';
 import { LayersPanel } from '../layers/LayersPanel';
 import { useBuildMode } from '../pages/mode';
 import '../panels/design/design.css';
@@ -37,7 +37,7 @@ export function Shell({ error }: { error: string | null }) {
         ) : (
           <>
             {saveErr && <p class="load-error" role="alert">{saveErr}</p>}
-            <Canvas />
+            <CanvasSlot />
           </>
         )}
       </main>

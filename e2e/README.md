@@ -20,4 +20,6 @@ Rules for tests here:
 
 Production journeys on `main` (setup, workspace navigation, publish + SEO, hosted forms, account, viewer, responsive) live in `tests/setup.e2e.ts`, `tests/workspace.e2e.ts`, `tests/publish-journey.e2e.ts`, `tests/forms.e2e.ts`, `tests/account.e2e.ts`, and `tests/responsive.e2e.ts`.
 
+`tests/canvas-parity.e2e.ts` and `tests/collection-list.e2e.ts` start a server of their own for each site, because a starter can only be chosen for a new one. They use the binary in `GESSO_BIN`, or `target/debug/gesso`.
+
 CI runs both browser configurations against the built editor.

@@ -1,14 +1,13 @@
 //! Atomic CSS: one short class per unique (breakpoint, property, value).
 
 use crate::model::Style;
+use gesso_core::css;
 use std::collections::BTreeMap;
 
-/// Tiny reset inlined with the page stylesheet.
-pub(crate) const RESET: &str =
-    "*{box-sizing:border-box}body{margin:0}img{max-width:100%;height:auto}";
-
-pub(crate) const TABLET_MAX_PX: u32 = 768;
-pub(crate) const MOBILE_MAX_PX: u32 = 480;
+/// Every rule a published page gets besides its own styles. The editor build
+/// puts this same file in the canvas, so a rule added here shows in both. Keep
+/// it free of looks: it only resets boxes and stops content from overflowing.
+pub(crate) const RESET: &str = include_str!("base.css");
 
 const BASE: u8 = 0;
 const TABLET: u8 = 1;
@@ -112,8 +111,8 @@ impl CssIntern {
             out.push_str(RESET);
         }
         emit_media(&mut out, &self.decls, BASE, None);
-        emit_media(&mut out, &self.decls, TABLET, Some(TABLET_MAX_PX));
-        emit_media(&mut out, &self.decls, MOBILE, Some(MOBILE_MAX_PX));
+        emit_media(&mut out, &self.decls, TABLET, Some(css::TABLET_MAX_PX));
+        emit_media(&mut out, &self.decls, MOBILE, Some(css::MOBILE_MAX_PX));
         out
     }
 
@@ -122,20 +121,21 @@ impl CssIntern {
     }
 }
 
+/// Classes tie on specificity, so rule order decides between `padding` and
+/// `padding-top`. Sorting by property makes that the same for every node (the
+/// shorthand first), whichever node used the declaration first.
 fn emit_media(out: &mut String, decls: &[Decl], media: u8, max_px: Option<u32>) {
-    let any = decls.iter().any(|d| d.media == media);
-    if !any {
+    let mut rules: Vec<&Decl> = decls.iter().filter(|d| d.media == media).collect();
+    if rules.is_empty() {
         return;
     }
+    rules.sort_by(|a, b| a.prop.cmp(&b.prop));
     if let Some(px) = max_px {
         out.push_str("@media (max-width:");
         out.push_str(&px.to_string());
         out.push_str("px){");
     }
-    for d in decls {
-        if d.media != media {
-            continue;
-        }
+    for d in rules {
         out.push('.');
         out.push_str(&d.class);
         out.push('{');
@@ -255,6 +255,25 @@ mod tests {
             Some("background-image")
         );
         assert!(normalize_prop("content").is_none());
+    }
+
+    #[test]
+    fn a_shorthand_never_overrides_a_longhand_from_an_earlier_node() {
+        let style = |props: &[(&str, &str)]| Style {
+            props: props
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .collect(),
+            ..Style::default()
+        };
+        let mut intern = CssIntern::default();
+        intern.add_style(&style(&[("padding-top", "4px")]));
+        intern.add_style(&style(&[("padding", "9px"), ("padding-top", "4px")]));
+        let css = intern.emit(false);
+        assert!(
+            css.find("padding:9px") < css.find("padding-top:4px"),
+            "{css}"
+        );
     }
 
     #[test]

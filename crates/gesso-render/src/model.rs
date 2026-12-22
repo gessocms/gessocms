@@ -127,6 +127,9 @@ pub struct RenderNode {
     /// Collection field key to resolve when this node is inside a list item.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bind: Option<String>,
+    /// Collection field key that gives a button or link its address.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bind_href: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub href: Option<String>,
     /// Stable HTML `id` from extras (`anchor`). Survives template instantiate.
@@ -140,6 +143,9 @@ pub struct RenderNode {
     /// Collection slug for [`RenderNodeKind::CollectionList`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub collection: Option<String>,
+    /// Most items a list shows. `None` shows all of them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u32>,
     #[serde(default)]
     pub children: Vec<RenderNode>,
 }
@@ -154,11 +160,13 @@ impl RenderNode {
             text: None,
             rich: false,
             bind: None,
+            bind_href: None,
             href: None,
             anchor: None,
             level: None,
             image: None,
             collection: None,
+            limit: None,
             children: Vec::new(),
         }
     }

@@ -1,6 +1,7 @@
 //! Maps stored, published content to the shared renderer (`gesso_render`).
 //!
-//! Output follows the editor canvas (`editor/src/canvas/runtime.ts`):
+//! The editor canvas (`editor/src/canvas/runtime.ts`) draws the same tags with
+//! the same base stylesheet; `e2e/tests/canvas-parity.e2e.ts` compares the two.
 //!
 //! | kind            | tag                                         |
 //! |-----------------|---------------------------------------------|
@@ -8,17 +9,20 @@
 //! | section         | `section`                                   |
 //! | container       | `div`                                       |
 //! | heading         | `h1`..`h6` (default `h1`)                   |
-//! | text            | `p`                                         |
+//! | text            | `p` (`div` when it holds rich text)         |
 //! | button          | `a` when it has a safe href, else `button`  |
 //! | link            | `a`                                         |
 //! | image           | `img` (+ `srcset` from media variants)      |
 //! | collection-list | `div`, children repeated per published item |
+//! | embed           | `div.gesso-embed` around a provider iframe  |
 //!
 //! The tree is read as JSON so both stored shapes work: core nodes (`style`,
 //! `text`, `binding`) and editor nodes (`props`, `style`, `content`). Content
 //! keys come from `props` (falling back to non-string `style` entries such as
 //! `level: 2`). String `style` entries are CSS and pass through the renderer's
 //! allowlist; numeric `padding`/`gap` become px like on the canvas.
+
+pub(crate) mod canvas;
 
 use gesso_core::content::FieldType;
 use gesso_db::published::{PublishedItem, PublishedPage, SchemaField};
@@ -200,15 +204,20 @@ fn kind_of(n: &Value) -> RenderNodeKind {
     }
 }
 
-fn binding(n: &Value) -> Option<(&str, &str)> {
-    let b = obj(n, "binding")?;
-    Some((b.get("collection")?.as_str()?, b.get("field")?.as_str()?))
+fn binding_str(n: &Value, key: &str) -> Option<String> {
+    obj(n, "binding")?
+        .get(key)
+        .and_then(Value::as_str)
+        .map(str::to_owned)
 }
 
 fn list_collection(n: &Value) -> Option<String> {
-    binding(n)
-        .map(|(c, _)| c.to_owned())
-        .or_else(|| attr_str(n, "collection").map(str::to_owned))
+    binding_str(n, "collection").or_else(|| attr_str(n, "collection").map(str::to_owned))
+}
+
+fn list_limit(n: &Value) -> Option<u32> {
+    let limit = obj(n, "binding")?.get("list")?.get("limit")?.as_u64()?;
+    u32::try_from(limit).ok()
 }
 
 fn children(n: &Value) -> &[Value] {
@@ -323,7 +332,10 @@ pub(crate) fn node(
                 out.image = Some(img);
             }
         }
-        RenderNodeKind::CollectionList => out.collection = list_collection(n),
+        RenderNodeKind::CollectionList => {
+            out.collection = list_collection(n);
+            out.limit = list_limit(n);
+        }
         RenderNodeKind::Embed => {
             out.href = href.map(str::to_owned);
             out.text = text.map(str::to_owned);
@@ -331,7 +343,8 @@ pub(crate) fn node(
         _ => out.text = text.map(str::to_owned),
     }
     if kind != RenderNodeKind::CollectionList {
-        out.bind = binding(n).map(|(_, f)| f.to_owned());
+        out.bind = binding_str(n, "field");
+        out.bind_href = binding_str(n, "href");
     }
     for c in children(n) {
         if let Some(child) = node(c, media, depth + 1, budget) {
@@ -381,7 +394,7 @@ fn style(n: &Value) -> Style {
     base
 }
 
-fn css_value(prop: &str, value: &Value) -> Option<String> {
+pub(crate) fn css_value(prop: &str, value: &Value) -> Option<String> {
     match value {
         Value::String(s) => Some(s.clone()),
         Value::Number(n) => {

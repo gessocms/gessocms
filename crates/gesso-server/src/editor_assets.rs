@@ -93,7 +93,22 @@ fn serve(path: &str, req_headers: &HeaderMap) -> Response {
     if let Some(coding) = encoding {
         headers.insert(header::CONTENT_ENCODING, HeaderValue::from_static(coding));
     }
+    frame_headers(path, headers);
     res
+}
+
+/// Only the editor may frame the canvas document, and nothing else at all.
+fn frame_headers(path: &str, headers: &mut HeaderMap) {
+    if path == "canvas.html" {
+        headers.insert(
+            header::CONTENT_SECURITY_POLICY,
+            crate::http::canvas_policy(),
+        );
+        headers.insert(
+            header::X_FRAME_OPTIONS,
+            HeaderValue::from_static("SAMEORIGIN"),
+        );
+    }
 }
 
 fn not_modified_response(path: &str, etag: HeaderValue) -> Response {
@@ -106,6 +121,7 @@ fn not_modified_response(path: &str, etag: HeaderValue) -> Response {
     );
     headers.insert(header::ETAG, etag);
     headers.insert(header::VARY, HeaderValue::from_static("Accept-Encoding"));
+    frame_headers(path, headers);
     res
 }
 
@@ -231,7 +247,7 @@ mod tests {
         assert_eq!(cache_control("assets/ai.js"), "no-cache");
         assert_eq!(cache_control("assets/design.js"), "no-cache");
         assert_eq!(cache_control("assets/edit.js"), "no-cache");
-        assert_eq!(cache_control("assets/frame.js"), "no-cache");
+        assert_eq!(cache_control("canvas.html"), "no-cache");
         assert_eq!(cache_control("assets/media.js"), "no-cache");
         assert_eq!(cache_control("assets/pages.js"), "no-cache");
         assert_eq!(cache_control("assets/signin.js"), "no-cache");
@@ -267,6 +283,35 @@ mod tests {
         assert!(html.contains("gesso"));
         assert!(!html.contains("<script>"));
         assert!(!html.contains("<style"));
+    }
+
+    #[tokio::test]
+    async fn only_the_canvas_document_may_be_framed_or_load_from_elsewhere() {
+        let mut headers = HeaderMap::new();
+        frame_headers("canvas.html", &mut headers);
+        let csp = headers[header::CONTENT_SECURITY_POLICY].to_str().unwrap();
+        for part in [
+            "default-src 'none'",
+            "frame-ancestors 'self'",
+            "form-action 'none'",
+            "sandbox allow-scripts",
+        ] {
+            assert!(csp.contains(part), "{csp}");
+        }
+        assert!(!csp.contains("unsafe-inline"), "{csp}");
+        assert_eq!(headers[header::X_FRAME_OPTIONS], "SAMEORIGIN");
+
+        let editor = test_app()
+            .await
+            .oneshot(Request::get("/editor/").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let csp = editor.headers()[header::CONTENT_SECURITY_POLICY]
+            .to_str()
+            .unwrap();
+        assert!(!csp.contains("https:") && !csp.contains("sha256-"), "{csp}");
+        assert!(csp.contains("frame-ancestors 'none'"), "{csp}");
+        assert_eq!(editor.headers()[header::X_FRAME_OPTIONS], "DENY");
     }
 
     #[tokio::test]

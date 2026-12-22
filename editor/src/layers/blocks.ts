@@ -2,7 +2,7 @@ import type { Node, NodeId, Op } from '../state/types';
 
 const ALPHA = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
-export type BlockKind = 'heading' | 'text' | 'button' | 'link' | 'image' | 'embed' | 'section';
+export type BlockKind = Exclude<Node['kind'], 'page'>;
 
 export const BLOCK_KINDS: readonly { kind: BlockKind; label: string }[] = [
   { kind: 'heading', label: 'Heading' },
@@ -12,7 +12,20 @@ export const BLOCK_KINDS: readonly { kind: BlockKind; label: string }[] = [
   { kind: 'image', label: 'Image' },
   { kind: 'embed', label: 'Embed' },
   { kind: 'section', label: 'Section' },
+  { kind: 'container', label: 'Container' },
+  { kind: 'collection-list', label: 'Collection list' },
 ];
+
+const BUTTON = {
+  display: 'inline-block',
+  'align-self': 'flex-start',
+  padding: '12px 20px',
+  'background-color': '#5742cf',
+  color: '#ffffff',
+  'border-radius': '8px',
+  'text-decoration': 'none',
+};
+const COLUMN = { display: 'flex', 'flex-direction': 'column' } as const;
 
 /** 26-character Crockford id, same alphabet as server ULIDs. */
 export function newNodeId(): string {
@@ -23,6 +36,7 @@ export function newNodeId(): string {
   return s;
 }
 
+/** A new block carries the look it starts with, so the canvas and the published page agree on it. */
 export function makeBlock(kind: BlockKind, id = newNodeId()): Node {
   switch (kind) {
     case 'heading':
@@ -30,15 +44,19 @@ export function makeBlock(kind: BlockKind, id = newNodeId()): Node {
     case 'text':
       return { id, kind: 'text', props: { text: 'Paragraph' }, children: [] };
     case 'button':
-      return { id, kind: 'button', props: { label: 'Button', href: '/' }, children: [] };
+      return { id, kind: 'button', props: { label: 'Button', href: '/' }, style: { ...BUTTON }, children: [] };
     case 'link':
       return { id, kind: 'link', props: { text: 'Link', href: '/' }, children: [] };
     case 'image':
       return { id, kind: 'image', props: { alt: '' }, children: [] };
     case 'embed':
-      return { id, kind: 'embed', props: { href: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' }, children: [] };
+      return { id, kind: 'embed', props: {}, children: [] };
     case 'section':
-      return { id, kind: 'section', props: {}, children: [] };
+      return { id, kind: 'section', props: {}, style: { padding: '64px 24px', 'mobile:padding': '40px 20px' }, children: [] };
+    case 'container':
+      return { id, kind: 'container', props: {}, style: { ...COLUMN, gap: '16px' }, children: [] };
+    case 'collection-list':
+      return { id, kind: 'collection-list', props: {}, style: { ...COLUMN, gap: '32px' }, children: [] };
   }
 }
 
@@ -64,6 +82,12 @@ export function insertOp(root: Node, selection: NodeId | null, node: Node): Op |
   }
   const selected = findIn(root, selection);
   if (!selected) return null;
+  if (node.kind === 'collection-list') {
+    // A list inside a list does not publish, so a new one goes after the list around the selection.
+    const outer = pathTo(root, selection).find((n) => n.kind === 'collection-list');
+    const parent = outer && parentOf(root, outer.id);
+    if (parent) return { op: 'insert', parent: parent.id, index: parent.children.indexOf(outer) + 1, node };
+  }
   if (selected.kind === 'page') {
     return insertAtPage(root, node);
   }
@@ -86,7 +110,7 @@ function insertAtPage(root: Node, node: Node): Op {
   if (node.kind !== 'section') {
     for (let i = root.children.length - 1; i >= 0; i--) {
       const c = root.children[i];
-      if (c.kind === 'section' || c.kind === 'container' || c.kind === 'collection-list') {
+      if (c.kind === 'section' || c.kind === 'container') {
         return { op: 'insert', parent: c.id, index: c.children.length, node };
       }
     }
@@ -104,6 +128,15 @@ function findIn(root: Node, id: NodeId): Node | undefined {
     if (f) return f;
   }
   return undefined;
+}
+
+function pathTo(root: Node, id: NodeId): Node[] {
+  if (root.id === id) return [root];
+  for (const c of root.children) {
+    const rest = pathTo(c, id);
+    if (rest.length) return [root, ...rest];
+  }
+  return [];
 }
 
 function parentOf(root: Node, id: NodeId): Node | undefined {

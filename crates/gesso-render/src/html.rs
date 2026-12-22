@@ -311,7 +311,8 @@ fn write_head(
     }
 }
 
-const EMBED_CSS: &str = ".gesso-embed{position:relative;width:100%;max-width:100%;aspect-ratio:16/9;overflow:hidden;background:#111}.gesso-embed iframe{position:absolute;inset:0;width:100%;height:100%;border:0}";
+/// Shared with the editor canvas, like `base.css`.
+const EMBED_CSS: &str = include_str!("embed.css");
 
 fn tree_has_embed(node: &RenderNode) -> bool {
     node.kind == RenderNodeKind::Embed || node.children.iter().any(tree_has_embed)
@@ -475,7 +476,10 @@ fn write_collection_list(
     }
     let slug = node.collection.as_deref().unwrap_or("");
     if let Some(ci) = site.collections.iter().position(|c| c.slug == slug) {
-        let n = site.collections[ci].items.len();
+        let n = site.collections[ci]
+            .items
+            .len()
+            .min(node.limit.map_or(usize::MAX, |l| l as usize));
         for item_i in 0..n {
             stack.push((ci, item_i));
             for child in &node.children {
@@ -671,14 +675,28 @@ fn write_class(out: &mut String, intern: &CssIntern, node: &RenderNode) {
 }
 
 fn node_href(site: &RenderSite, node: &RenderNode, stack: &[(usize, usize)]) -> Option<String> {
-    if let Some(field) = node.bind.as_deref() {
-        if let Some(FieldValue::Ref(r) | FieldValue::Text(r)) = lookup(site, stack, field) {
-            return sanitize_url(r, UrlKind::Link);
+    if !stack.is_empty() {
+        // Without its own address, a bound link points at the value it shows.
+        let field = node
+            .bind_href
+            .as_deref()
+            .or_else(|| node.bind.as_deref().filter(|_| node.href.is_none()));
+        if let Some(field) = field {
+            return match lookup(site, stack, field) {
+                Some(FieldValue::Ref(r) | FieldValue::Text(r)) => sanitize_url(r, UrlKind::Link),
+                _ => None,
+            };
         }
     }
     node.href
         .as_deref()
         .and_then(|h| sanitize_url(h, UrlKind::Link))
+}
+
+/// The field a node shows while an item is being rendered. Outside a list a
+/// binding has no item, and the node keeps its own content.
+fn bound_field<'a>(node: &'a RenderNode, stack: &[(usize, usize)]) -> Option<&'a str> {
+    node.bind.as_deref().filter(|_| !stack.is_empty())
 }
 
 fn write_inner_text(
@@ -687,11 +705,12 @@ fn write_inner_text(
     node: &RenderNode,
     stack: &[(usize, usize)],
 ) {
-    if let Some(field) = node.bind.as_deref() {
+    if let Some(field) = bound_field(node, stack) {
+        // An item without this field shows nothing, never the placeholder text.
         if let Some(value) = lookup(site, stack, field) {
             write_field(out, value, node.rich);
-            return;
         }
+        return;
     }
     let Some(text) = node.text.as_deref() else {
         return;
@@ -704,33 +723,59 @@ fn write_inner_text(
 }
 
 fn write_field(out: &mut String, value: &FieldValue, rich: bool) {
-    match value {
-        FieldValue::Text(s) | FieldValue::Date(s) | FieldValue::Ref(s) => {
-            if rich {
-                out.push_str(&sanitize_rich_text(s));
-            } else {
-                escape_text_into(s, out);
-            }
-        }
-        FieldValue::RichText(s) => out.push_str(&sanitize_rich_text(s)),
-        FieldValue::Number(n) => write_number(*n, out),
-        FieldValue::Boolean(b) => {
-            if *b {
-                out.push_str("true");
-            } else {
-                out.push_str("false");
-            }
-        }
-        FieldValue::Image(img) => escape_text_into(&img.alt, out),
+    let html = matches!(value, FieldValue::RichText(_))
+        || rich
+            && matches!(
+                value,
+                FieldValue::Text(_) | FieldValue::Date(_) | FieldValue::Ref(_)
+            );
+    if html {
+        out.push_str(&sanitize_rich_text(&value.display()));
+    } else {
+        escape_text_into(&value.display(), out);
     }
 }
 
-fn write_number(n: f64, out: &mut String) {
-    if n.is_finite() && (n.fract()).abs() < f64::EPSILON && n.abs() < 1e15 {
-        let _ = write!(out, "{n:.0}");
-    } else {
-        let _ = write!(out, "{n}");
+impl FieldValue {
+    /// The characters a bound node shows, before escaping or sanitizing.
+    #[must_use]
+    pub fn display(&self) -> String {
+        match self {
+            Self::Text(s) | Self::Date(s) | Self::Ref(s) | Self::RichText(s) => s.clone(),
+            Self::Number(n) if n.fract().abs() < f64::EPSILON && n.abs() < 1e15 => {
+                format!("{n:.0}")
+            }
+            Self::Number(n) => n.to_string(),
+            Self::Boolean(b) => b.to_string(),
+            Self::Image(img) => img.alt.clone(),
+        }
     }
+}
+
+/// HTML and CSS the enabled extensions put around a page's own content. The
+/// editor canvas shows it too, so the page there matches the published one.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PageExtras {
+    pub css: String,
+    pub start: String,
+    /// Placed after the first heading, or before `end` when there is none.
+    pub after_heading: String,
+    pub end: String,
+}
+
+#[must_use]
+pub fn page_extras(page: &RenderPage, ext: &ExtensionRuntime) -> PageExtras {
+    let opts = RenderOptions::default();
+    let mut out = PageExtras {
+        css: ext::stylesheet(ext),
+        ..PageExtras::default()
+    };
+    let headings = ext::collect_headings(&page.tree, ext);
+    ext::write_body_start(&mut out.start, ext, &opts, &headings);
+    let words = ext::count_words(&page.tree);
+    ext::write_reading_time(&mut out.after_heading, ext, &opts, words, &mut false);
+    ext::write_body_end(&mut out.end, ext, &opts);
+    out
 }
 
 fn lookup<'a>(
@@ -747,10 +792,11 @@ fn resolve_image<'a>(
     node: &'a RenderNode,
     stack: &[(usize, usize)],
 ) -> Option<&'a ImageAsset> {
-    if let Some(field) = node.bind.as_deref() {
-        if let Some(FieldValue::Image(img)) = lookup(site, stack, field) {
-            return Some(img);
-        }
+    if let Some(field) = bound_field(node, stack) {
+        return match lookup(site, stack, field) {
+            Some(FieldValue::Image(img)) => Some(img),
+            _ => None,
+        };
     }
     node.image.as_ref()
 }
@@ -836,6 +882,33 @@ mod tests {
         assert!(html.contains("&lt;script&gt;"));
     }
 
+    /// The editor canvas has its own copy of these rules, checked against the
+    /// same file by `editor/src/canvas/published.test.ts`.
+    #[test]
+    fn publishes_the_addresses_and_markup_the_canvas_shows() {
+        let cases: serde_json::Value =
+            serde_json::from_str(include_str!("../tests/canvas_cases.json")).unwrap();
+        let rows = |key: &str| -> Vec<(String, serde_json::Value)> {
+            let list = cases[key].as_array().unwrap();
+            list.iter()
+                .map(|row| (row[0].as_str().unwrap().to_owned(), row[1].clone()))
+                .collect()
+        };
+        for (key, kind) in [("links", UrlKind::Link), ("images", UrlKind::Resource)] {
+            for (raw, kept) in rows(key) {
+                let want = kept.as_bool().unwrap().then(|| raw.trim().to_owned());
+                assert_eq!(sanitize_url(&raw, kind), want, "{key}: {raw:?}");
+            }
+        }
+        for (raw, provider) in rows("embeds") {
+            let got = crate::parse_embed(&raw).map(|e| e.provider.as_str());
+            assert_eq!(got, provider.as_str(), "{raw:?}");
+        }
+        for (raw, html) in rows("rich") {
+            assert_eq!(sanitize_rich_text(&raw), html.as_str().unwrap(), "{raw:?}");
+        }
+    }
+
     #[test]
     fn first_image_is_eager_rest_lazy() {
         let img = |id: &str, src: &str| {
@@ -903,6 +976,69 @@ mod tests {
             !html.contains("Hello"),
             "nested lists must not expand items: {html}"
         );
+    }
+
+    #[test]
+    fn list_items_bind_text_address_and_image_separately() {
+        let item = |slug: &str, data: &[(&str, FieldValue)]| crate::model::CollectionItem {
+            slug: slug.into(),
+            data: data
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), v.clone()))
+                .collect(),
+        };
+        let text = |s: &str| FieldValue::Text(s.into());
+        let mut link = RenderNode::new("l", RenderNodeKind::Link).with_text("Read more");
+        link.bind_href = Some("url".into());
+        let mut titled = RenderNode::new("t", RenderNodeKind::Link).with_bind("title");
+        titled.bind_href = Some("url".into());
+        let fixed = RenderNode::new("f", RenderNodeKind::Button)
+            .with_bind("title")
+            .with_href("/fixed");
+        let mut list = RenderNode::new("list", RenderNodeKind::CollectionList)
+            .with_collection("work")
+            .with_children(vec![
+                link,
+                titled,
+                fixed,
+                RenderNode::new("d", RenderNodeKind::Text)
+                    .with_bind("date")
+                    .with_text("Placeholder"),
+                RenderNode::new("i", RenderNodeKind::Image)
+                    .with_bind("cover")
+                    .with_image(ImageAsset::new("/placeholder.png", "")),
+            ]);
+        list.limit = Some(2);
+        let mut site = RenderSite::single(RenderPage::new("p", "", "Home", list));
+        site.collections.push(crate::model::Collection {
+            slug: "work".into(),
+            items: vec![
+                item(
+                    "a",
+                    &[
+                        ("title", text("Alpha")),
+                        ("url", text("https://a.test/")),
+                        ("date", FieldValue::Date("2026-01-02".into())),
+                        ("cover", FieldValue::Image(ImageAsset::new("/a.png", "A"))),
+                    ],
+                ),
+                item("b", &[("title", text("Beta"))]),
+                item("c", &[("title", text("Gamma"))]),
+            ],
+        });
+        let html = render_page(&site, &site.pages[0], &RenderOptions::default())
+            .unwrap()
+            .html;
+        assert!(html.contains("<a href=\"https://a.test/\">Read more</a>"));
+        assert!(html.contains("<a href=\"https://a.test/\">Alpha</a>"));
+        assert!(html.contains("<a href=\"/fixed\">Alpha</a>"));
+        assert!(html.contains("<p>2026-01-02</p>"));
+        assert!(html.contains("src=\"/a.png\""));
+        // The second item has no address, date or cover: nothing stands in.
+        assert!(html.contains("<a>Beta</a>"));
+        assert!(!html.contains("Placeholder"));
+        assert!(!html.contains("/placeholder.png"));
+        assert!(!html.contains("Gamma"), "limit is ignored: {html}");
     }
 
     #[test]

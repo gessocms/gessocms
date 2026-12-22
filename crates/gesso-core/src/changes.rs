@@ -7,7 +7,9 @@
 //! The JSON form is a compact array of ops, matching the editor's `Patch`.
 //! `set` / `unset` write **field** keys (`[a-z][a-z0-9_]*`, collection schema
 //! on items). `set_style` / `unset_style` write **CSS** keys, which must
-//! normalize to [`crate::css::CSS_PROPS`]. The two never share a check.
+//! normalize to [`crate::css::CSS_PROPS`], optionally behind a `tablet:` or
+//! `mobile:` prefix. The two never share a check. `set_binding` connects a node
+//! to a collection.
 //! `set` always has a `value` (JSON `null` is a real value).
 //!
 //! Persistence (rest of #9): the server stores a change log (`source`, `status`)
@@ -15,6 +17,7 @@
 //!
 //! This [`Node`] (`props`, `style`, `content`) is the apply/editor tree.
 
+use crate::content::Binding;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashSet};
@@ -41,11 +44,14 @@ pub struct Node {
     /// Content / collection-field values. Keys are [`crate::content::validate_field_key`].
     #[serde(default)]
     pub props: BTreeMap<String, Value>,
-    /// CSS declarations. Keys must normalize to [`crate::css::CSS_PROPS`].
+    /// CSS declarations. Keys pass [`crate::css::normalize_style_key`].
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub style: BTreeMap<String, Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content: Option<String>,
+    /// Part of the node so every op and its inverse carry it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub binding: Option<Binding>,
     #[serde(default)]
     pub children: Vec<Node>,
 }
@@ -167,6 +173,12 @@ pub enum Op {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         content: Option<String>,
     },
+    /// Connect a node to a collection, or disconnect it (`null` or absent).
+    SetBinding {
+        id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        binding: Option<Binding>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -176,6 +188,7 @@ pub enum ChangeError {
     InvalidId,
     InvalidKind,
     InvalidProp,
+    InvalidBinding,
     DuplicateId,
     NodeNotFound,
     ParentNotFound,
@@ -191,28 +204,36 @@ pub enum ChangeError {
     InvalidStatus,
 }
 
+impl ChangeError {
+    /// What is wrong, in words that are safe to show to the caller.
+    pub fn reason(&self) -> &'static str {
+        match self {
+            Self::TooManyOps => "patch has too many ops",
+            Self::PatchTooLarge => "patch exceeds size limit",
+            Self::InvalidId => "invalid node id",
+            Self::InvalidKind => "invalid node kind",
+            Self::InvalidProp => "invalid prop name",
+            Self::InvalidBinding => "invalid collection binding",
+            Self::DuplicateId => "duplicate node id",
+            Self::NodeNotFound => "node not found",
+            Self::ParentNotFound => "parent not found",
+            Self::CannotModifyRoot => "cannot remove or move the root",
+            Self::IndexOutOfRange => "index out of range",
+            Self::Cycle => "cannot move a node into itself",
+            Self::TreeTooDeep => "tree exceeds depth limit",
+            Self::TreeTooLarge => "tree exceeds node limit",
+            Self::TooManyChildren => "node has too many children",
+            Self::ValueTooLarge => "value exceeds size limit",
+            Self::StringTooLong => "string exceeds size limit",
+            Self::InvalidSource => "invalid change source",
+            Self::InvalidStatus => "invalid change status",
+        }
+    }
+}
+
 impl fmt::Display for ChangeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::TooManyOps => write!(f, "patch has too many ops"),
-            Self::PatchTooLarge => write!(f, "patch exceeds size limit"),
-            Self::InvalidId => write!(f, "invalid node id"),
-            Self::InvalidKind => write!(f, "invalid node kind"),
-            Self::InvalidProp => write!(f, "invalid prop name"),
-            Self::DuplicateId => write!(f, "duplicate node id"),
-            Self::NodeNotFound => write!(f, "node not found"),
-            Self::ParentNotFound => write!(f, "parent not found"),
-            Self::CannotModifyRoot => write!(f, "cannot remove or move the root"),
-            Self::IndexOutOfRange => write!(f, "index out of range"),
-            Self::Cycle => write!(f, "cannot move a node into itself"),
-            Self::TreeTooDeep => write!(f, "tree exceeds depth limit"),
-            Self::TreeTooLarge => write!(f, "tree exceeds node limit"),
-            Self::TooManyChildren => write!(f, "node has too many children"),
-            Self::ValueTooLarge => write!(f, "value exceeds size limit"),
-            Self::StringTooLong => write!(f, "string exceeds size limit"),
-            Self::InvalidSource => write!(f, "invalid change source"),
-            Self::InvalidStatus => write!(f, "invalid change status"),
-        }
+        f.write_str(self.reason())
     }
 }
 
@@ -379,15 +400,15 @@ fn apply_op(
             check_value(value, caps)?;
             check_prop_value(prop, value)?;
             let n = find_mut(tree, id).ok_or(ChangeError::NodeNotFound)?;
-            check_field_key(&n.kind, prop)?;
-            n.props.insert(prop.clone(), value.clone());
+            let key = field_key(&n.kind, prop)?;
+            n.props.insert(key.to_owned(), value.clone());
             Ok(())
         }
         Op::Unset { id, prop } => {
             check_id(id)?;
             let n = find_mut(tree, id).ok_or(ChangeError::NodeNotFound)?;
-            check_field_key(&n.kind, prop)?;
-            n.props.remove(prop);
+            let key = field_key(&n.kind, prop)?;
+            n.props.remove(key);
             Ok(())
         }
         Op::SetStyle { id, prop, value } => {
@@ -419,6 +440,16 @@ fn apply_op(
             }
             let n = find_mut(tree, id).ok_or(ChangeError::NodeNotFound)?;
             n.content = content.clone();
+            Ok(())
+        }
+        Op::SetBinding { id, binding } => {
+            check_id(id)?;
+            check_binding(binding.as_ref())?;
+            let n = find_mut(tree, id).ok_or(ChangeError::NodeNotFound)?;
+            if n.kind == "item" {
+                return Err(ChangeError::InvalidBinding);
+            }
+            n.binding = binding.clone();
             Ok(())
         }
     }
@@ -466,35 +497,19 @@ fn invert_op(tree: &Node, op: &Op) -> Result<Op, ChangeError> {
                 index: index as u32,
             })
         }
-        Op::Set { id, prop, .. } => {
+        Op::Set { id, prop, .. } | Op::Unset { id, prop } => {
             check_id(id)?;
             let n = find(tree, id).ok_or(ChangeError::NodeNotFound)?;
-            check_field_key(&n.kind, prop)?;
-            Ok(match n.props.get(prop) {
+            let key = field_key(&n.kind, prop)?;
+            Ok(match n.props.get(key) {
                 Some(old) => Op::Set {
                     id: id.clone(),
-                    prop: prop.clone(),
+                    prop: key.to_owned(),
                     value: old.clone(),
                 },
                 None => Op::Unset {
                     id: id.clone(),
-                    prop: prop.clone(),
-                },
-            })
-        }
-        Op::Unset { id, prop } => {
-            check_id(id)?;
-            let n = find(tree, id).ok_or(ChangeError::NodeNotFound)?;
-            check_field_key(&n.kind, prop)?;
-            Ok(match n.props.get(prop) {
-                Some(old) => Op::Set {
-                    id: id.clone(),
-                    prop: prop.clone(),
-                    value: old.clone(),
-                },
-                None => Op::Unset {
-                    id: id.clone(),
-                    prop: prop.clone(),
+                    prop: key.to_owned(),
                 },
             })
         }
@@ -536,6 +551,14 @@ fn invert_op(tree: &Node, op: &Op) -> Result<Op, ChangeError> {
             Ok(Op::SetContent {
                 id: id.clone(),
                 content: n.content.clone(),
+            })
+        }
+        Op::SetBinding { id, .. } => {
+            check_id(id)?;
+            let n = find(tree, id).ok_or(ChangeError::NodeNotFound)?;
+            Ok(Op::SetBinding {
+                id: id.clone(),
+                binding: n.binding.clone(),
             })
         }
     }
@@ -677,6 +700,7 @@ fn check_subtree<'a>(
     for (k, v) in &node.style {
         check_style_key(k, v)?;
     }
+    check_binding(node.binding.as_ref())?;
     for c in &node.children {
         check_subtree(c, depth + 1, seen, caps)?;
     }
@@ -718,14 +742,31 @@ fn check_field_key(kind: &str, prop: &str) -> Result<(), ChangeError> {
     }
 }
 
+/// The prop an op writes. A button's text is its `label`: with both names in
+/// use, an edit to one was hidden by the other when the page was stored.
+fn field_key<'a>(kind: &str, prop: &'a str) -> Result<&'a str, ChangeError> {
+    check_field_key(kind, prop)?;
+    Ok(if kind == "button" && prop == "text" {
+        "label"
+    } else {
+        prop
+    })
+}
+
+fn check_binding(binding: Option<&Binding>) -> Result<(), ChangeError> {
+    binding.map_or(Ok(()), |b| {
+        b.validate().map_err(|_| ChangeError::InvalidBinding)
+    })
+}
+
 fn style_key(prop: &str) -> Result<String, ChangeError> {
-    crate::css::normalize_prop(prop).ok_or(ChangeError::InvalidProp)
+    crate::css::normalize_style_key(prop).ok_or(ChangeError::InvalidProp)
 }
 
 fn check_style_key(prop: &str, v: &Value) -> Result<String, ChangeError> {
     let key = style_key(prop)?;
     match v {
-        Value::String(s) if crate::css::sanitize_css(&key, s).is_some() => Ok(key),
+        Value::String(s) if crate::css::sanitize_style(&key, s).is_some() => Ok(key),
         _ => Err(ChangeError::InvalidProp),
     }
 }
@@ -846,6 +887,7 @@ fn node_weight(node: &Node) -> usize {
         .len()
         .saturating_add(node.kind.len())
         .saturating_add(node.content.as_ref().map(String::len).unwrap_or(0))
+        .saturating_add(node.binding.as_ref().map_or(0, Binding::weight))
         .saturating_add(
             node.props
                 .iter()
@@ -1004,7 +1046,12 @@ pub fn editor_tree(node: &crate::content::Node, seo: &Map<String, Value>) -> Nod
 fn from_content_tree_ex(node: &crate::content::Node, extras: &NodeExtras) -> Node {
     let mut props = BTreeMap::new();
     if let Some(text) = &node.text {
-        props.insert("text".into(), Value::String(text.clone()));
+        let key = if node.kind == "button" {
+            "label"
+        } else {
+            "text"
+        };
+        props.insert(key.into(), Value::String(text.clone()));
     }
     if let Some(extra) = extras.get(&node.id) {
         for (k, v) in extra {
@@ -1015,36 +1062,23 @@ fn from_content_tree_ex(node: &crate::content::Node, extras: &NodeExtras) -> Nod
         id: node.id.clone(),
         kind: node.kind.clone(),
         props,
+        // One spelling per declaration, or an edit to `font-size` would leave an
+        // imported `fontSize` behind to win over it.
         style: node
             .style
             .iter()
-            .map(|(k, v)| (k.clone(), v.clone()))
+            .map(|(k, v)| {
+                let key = crate::css::normalize_style_key(k).unwrap_or_else(|| k.clone());
+                (key, v.clone())
+            })
             .collect(),
         content: None,
+        binding: node.binding.clone(),
         children: node
             .children
             .iter()
             .map(|c| from_content_tree_ex(c, extras))
             .collect(),
-    }
-}
-
-/// Convert an apply-tree back to a stored page tree, restoring `binding`s by id.
-pub fn to_content_tree(node: &Node, original: &crate::content::Node) -> crate::content::Node {
-    let mut bindings = std::collections::HashMap::new();
-    collect_bindings(original, &mut bindings);
-    to_content_tree_with(node, &bindings)
-}
-
-fn collect_bindings<'a>(
-    node: &'a crate::content::Node,
-    out: &mut std::collections::HashMap<&'a str, &'a crate::content::Binding>,
-) {
-    if let Some(binding) = &node.binding {
-        out.insert(node.id.as_str(), binding);
-    }
-    for child in &node.children {
-        collect_bindings(child, out);
     }
 }
 
@@ -1062,10 +1096,9 @@ fn node_text(node: &Node) -> Option<String> {
         .or_else(|| node.content.clone())
 }
 
-fn to_content_tree_with(
-    node: &Node,
-    bindings: &std::collections::HashMap<&str, &crate::content::Binding>,
-) -> crate::content::Node {
+/// Convert an apply-tree back to a stored page tree. Props other than text live
+/// in [`extras_into_seo`].
+pub fn to_content_tree(node: &Node) -> crate::content::Node {
     crate::content::Node {
         id: node.id.clone(),
         kind: node.kind.clone(),
@@ -1075,12 +1108,8 @@ fn to_content_tree_with(
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect(),
         text: node_text(node),
-        binding: bindings.get(node.id.as_str()).cloned().cloned(),
-        children: node
-            .children
-            .iter()
-            .map(|c| to_content_tree_with(c, bindings))
-            .collect(),
+        binding: node.binding.clone(),
+        children: node.children.iter().map(to_content_tree).collect(),
     }
 }
 
@@ -1183,22 +1212,45 @@ fn wrap_editor_root(page_id: &str, inner: Node) -> Node {
             props: BTreeMap::new(),
             style: BTreeMap::new(),
             content: None,
+            binding: None,
             children: vec![inner],
         }
     }
 }
 
+/// A page around one block is stored as that block, unless the page has a style to keep.
 fn stored_editor_tree<'a>(page_id: Option<&str>, apply_tree: &'a Node) -> &'a Node {
     match page_id {
         Some(id)
             if apply_tree.kind == "page"
                 && apply_tree.id == id
                 && apply_tree.children.len() == 1
+                && apply_tree.style.is_empty()
                 && apply_tree.children[0].kind != "page" =>
         {
             &apply_tree.children[0]
         }
         _ => apply_tree,
+    }
+}
+
+/// A stored page keeps literal content as text, so an op on it has to say so
+/// or its inverse could not find the old value.
+fn stored_op(op: &Op) -> Op {
+    match op {
+        Op::SetContent {
+            id,
+            content: Some(text),
+        } => Op::Set {
+            id: id.clone(),
+            prop: "text".into(),
+            value: Value::String(text.clone()),
+        },
+        Op::SetContent { id, content: None } => Op::Unset {
+            id: id.clone(),
+            prop: "text".into(),
+        },
+        _ => op.clone(),
     }
 }
 
@@ -1215,12 +1267,13 @@ fn apply_editor_page_with(
         Some(id) => wrap_editor_root(id, inner),
         None => inner,
     };
-    let inverse = apply_mut_with(&mut apply_tree, patch, caps)?;
+    let patch: Patch = patch.iter().map(stored_op).collect();
+    let inverse = apply_mut_with(&mut apply_tree, &patch, caps)?;
     let mut next_extras = BTreeMap::new();
     collect_extras(&apply_tree, &mut next_extras)?;
     let mut next_seo = seo.clone();
     extras_into_seo(&mut next_seo, &next_extras);
-    let next_tree = to_content_tree(stored_editor_tree(page_id, &apply_tree), tree);
+    let next_tree = to_content_tree(stored_editor_tree(page_id, &apply_tree));
     Ok((next_tree, next_seo, inverse))
 }
 
@@ -1239,6 +1292,7 @@ fn op_weight(op: &Op) -> usize {
         Op::Remove { .. } | Op::Move { .. } | Op::Unset { .. } | Op::UnsetStyle { .. } => 8,
         Op::Set { value, .. } | Op::SetStyle { value, .. } => 8 + value_weight(value),
         Op::SetContent { content, .. } => 8 + content.as_ref().map(String::len).unwrap_or(0),
+        Op::SetBinding { binding, .. } => 8 + binding.as_ref().map_or(0, Binding::weight),
     }
 }
 
@@ -1254,6 +1308,7 @@ mod tests {
             props: BTreeMap::new(),
             style: BTreeMap::new(),
             content: None,
+            binding: None,
             children: kids,
         }
     }
@@ -1267,6 +1322,7 @@ mod tests {
             props,
             style: BTreeMap::new(),
             content: None,
+            binding: None,
             children: vec![],
         }
     }
@@ -1425,6 +1481,7 @@ mod tests {
             props: BTreeMap::new(),
             style: BTreeMap::new(),
             content: None,
+            binding: None,
             children: vec![text("d", "a"), text("d", "b")],
         };
         assert_eq!(
@@ -1836,6 +1893,47 @@ mod tests {
         );
     }
 
+    #[test]
+    fn style_edits_replace_other_spellings_of_the_same_property() {
+        let mut tree = heading_tree();
+        tree.children[0]
+            .style
+            .insert("fontSize".into(), json!("24px"));
+        let (after, _, _) = apply_to_page(
+            &tree,
+            &Map::new(),
+            &[Op::SetStyle {
+                id: "h1".into(),
+                prop: "font-size".into(),
+                value: json!("32px"),
+            }],
+        )
+        .unwrap();
+        let style = serde_json::to_value(&after.children[0].style).unwrap();
+        assert_eq!(style, json!({ "font-size": "32px" }));
+    }
+
+    #[test]
+    fn button_label_edits_reach_the_stored_page() {
+        let mut tree = heading_tree();
+        tree.children[0].kind = "button".into();
+        for prop in ["label", "text"] {
+            let (after, seo, inverse) = apply_to_page(
+                &tree,
+                &Map::new(),
+                &[Op::Set {
+                    id: "h1".into(),
+                    prop: prop.into(),
+                    value: json!("Start free"),
+                }],
+            )
+            .unwrap();
+            assert_eq!(after.children[0].text.as_deref(), Some("Start free"));
+            let (back, _, _) = apply_to_page(&after, &seo, &inverse).unwrap();
+            assert_eq!(back, tree);
+        }
+    }
+
     fn heading_tree() -> crate::content::Node {
         crate::content::Node {
             id: "root".into(),
@@ -2214,6 +2312,7 @@ mod tests {
             props,
             style: BTreeMap::new(),
             content: None,
+            binding: None,
             children: vec![],
         };
         let (after, _, inverse) = apply_to_editor_page(
@@ -2234,6 +2333,22 @@ mod tests {
         let (restored, _, _) =
             apply_to_editor_page(page_id, &after, &Map::new(), &inverse).unwrap();
         assert_eq!(restored, tree);
+    }
+
+    #[test]
+    fn a_style_on_the_page_itself_is_stored_and_undone() {
+        let tree = to_content_tree(&n("only", vec![text("t", "Hi")]));
+        let set = [Op::SetStyle {
+            id: "page".into(),
+            prop: "background-color".into(),
+            value: "#ffeeaa".into(),
+        }];
+        let (after, seo, inverse) = apply_to_editor_page("page", &tree, &Map::new(), &set).unwrap();
+        assert_eq!(after.kind, "page");
+        assert_eq!(after.style["background-color"], "#ffeeaa");
+        assert_eq!(editor_page_tree("page", &after, &seo).children.len(), 1);
+        let (back, _, _) = apply_inverse_to_editor_page("page", &after, &seo, &inverse).unwrap();
+        assert_eq!(back, tree);
     }
 
     #[test]
@@ -2277,6 +2392,202 @@ mod tests {
         }
     }
 
+    /// The same property through the stored shape: text, extras, styles and
+    /// bindings all have to survive a patch and its undo.
+    #[test]
+    fn random_page_edits_undo_to_the_same_stored_page() {
+        let mut rng = Lcg(0xB1D1);
+        for _ in 0..300 {
+            let tree = to_content_tree(&random_tree(&mut rng, 10));
+            let seo = Map::new();
+            let apply_tree = editor_page_tree("page", &tree, &seo);
+            let mut patch = Vec::new();
+            let mut cur = apply_tree.clone();
+            for _ in 0..4 {
+                let next = random_patch(&mut rng, &cur);
+                // The page wrapper has no stored binding or text of its own.
+                let styles = |op: &Op| matches!(op, Op::SetStyle { .. } | Op::UnsetStyle { .. });
+                if next.iter().any(|op| touches(op, "page") && !styles(op)) {
+                    continue;
+                }
+                apply_mut(&mut cur, &next).unwrap();
+                patch.extend(next);
+            }
+            let (after, after_seo, inverse) =
+                apply_to_editor_page("page", &tree, &seo, &patch).unwrap();
+            let (back, back_seo, _) =
+                apply_inverse_to_editor_page("page", &after, &after_seo, &inverse).unwrap();
+            assert_eq!(back, tree, "patch={patch:?}");
+            assert_eq!(back_seo, seo);
+        }
+    }
+
+    fn touches(op: &Op, target: &str) -> bool {
+        match op {
+            Op::Insert { parent, .. } => parent == target,
+            Op::Move { id, parent, .. } => id == target || parent == target,
+            Op::Remove { id }
+            | Op::Set { id, .. }
+            | Op::Unset { id, .. }
+            | Op::SetStyle { id, .. }
+            | Op::UnsetStyle { id, .. }
+            | Op::SetContent { id, .. }
+            | Op::SetBinding { id, .. } => id == target,
+        }
+    }
+
+    fn bound(field: &str) -> Option<Binding> {
+        Some(Binding {
+            collection: "posts".into(),
+            field: Some(field.into()),
+            ..Binding::default()
+        })
+    }
+
+    fn list_page() -> crate::content::Node {
+        let mut list = n("list", vec![text("title", ""), text("date", "")]);
+        list.kind = "collection-list".into();
+        list.binding = Some(Binding {
+            collection: "posts".into(),
+            list: Some(crate::content::ListConfig { limit: Some(3) }),
+            ..Binding::default()
+        });
+        list.children[0].binding = bound("title");
+        list.children[1].binding = bound("published");
+        to_content_tree(&n("root", vec![list]))
+    }
+
+    #[test]
+    fn undoing_a_removed_list_restores_its_collection_and_fields() {
+        let tree = list_page();
+        let seo = Map::new();
+        let remove = [Op::Remove { id: "list".into() }];
+        let (after, seo, inverse) = apply_to_editor_page("page", &tree, &seo, &remove).unwrap();
+        assert!(after.children.is_empty());
+        // Undo reads the inverse back from the change log.
+        let stored: Patch =
+            serde_json::from_str(&serde_json::to_string(&inverse).unwrap()).unwrap();
+        let (back, _, _) = apply_inverse_to_editor_page("page", &after, &seo, &stored).unwrap();
+        assert_eq!(back, tree);
+        let list = back.children[0].binding.as_ref().unwrap();
+        assert_eq!(list.list.as_ref().unwrap().limit, Some(3));
+    }
+
+    #[test]
+    fn insert_and_move_keep_bindings_that_were_not_on_the_page_before() {
+        let node = from_content_tree(&list_page().children[0]);
+        let tree = to_content_tree(&n("root", vec![text("intro", "Hi")]));
+        let (after, seo, _) = apply_to_page(
+            &tree,
+            &Map::new(),
+            &[
+                Op::Insert {
+                    parent: "root".into(),
+                    index: 1,
+                    node,
+                },
+                Op::Move {
+                    id: "list".into(),
+                    parent: "root".into(),
+                    index: 0,
+                },
+            ],
+        )
+        .unwrap();
+        assert_eq!(after.children[0], list_page().children[0]);
+        assert!(extras_from_seo(&seo).is_empty());
+    }
+
+    #[test]
+    fn set_binding_replaces_clears_and_inverts() {
+        let tree = list_page();
+        let set = |binding| {
+            vec![Op::SetBinding {
+                id: "title".into(),
+                binding,
+            }]
+        };
+        let (after, _, inverse) = apply_to_page(&tree, &Map::new(), &set(None)).unwrap();
+        assert!(after.children[0].children[0].binding.is_none());
+        assert_eq!(inverse, set(bound("title")));
+        let (back, _, _) = apply_to_page(&after, &Map::new(), &inverse).unwrap();
+        assert_eq!(back, tree);
+
+        for bad in [
+            Binding {
+                collection: "No Slug".into(),
+                ..Binding::default()
+            },
+            Binding {
+                collection: "posts".into(),
+                field: Some("Not A Key".into()),
+                ..Binding::default()
+            },
+            Binding {
+                collection: "posts".into(),
+                href: Some("__proto__".into()),
+                ..Binding::default()
+            },
+            Binding {
+                collection: "posts".into(),
+                list: Some(crate::content::ListConfig { limit: Some(0) }),
+                ..Binding::default()
+            },
+        ] {
+            assert_eq!(
+                apply_to_page(&tree, &Map::new(), &set(Some(bad.clone()))).unwrap_err(),
+                ChangeError::InvalidBinding,
+                "{bad:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn unknown_binding_options_are_refused_not_dropped() {
+        for raw in [
+            r#"[{"op":"set_binding","id":"a","binding":{"collection":"posts","feild":"x"}}]"#,
+            r#"[{"op":"set_binding","id":"a","binding":{"collection":"posts","list":{"offset":2}}}]"#,
+        ] {
+            assert!(serde_json::from_str::<Patch>(raw).is_err(), "{raw}");
+        }
+        let clear: Patch =
+            serde_json::from_str(r#"[{"op":"set_binding","id":"a","binding":null}]"#).unwrap();
+        assert!(matches!(&clear[0], Op::SetBinding { binding: None, .. }));
+    }
+
+    #[test]
+    fn breakpoint_styles_apply_and_invert_separately_from_the_base() {
+        let tree = fixture();
+        let set = |prop: &str, value: &str| Op::SetStyle {
+            id: "hero".into(),
+            prop: prop.into(),
+            value: json!(value),
+        };
+        let patch = vec![
+            set("flex-direction", "row"),
+            set("mobile:flexDirection", "column"),
+            set("tablet:gap", "8px"),
+        ];
+        let after = apply(&tree, &patch).unwrap();
+        let style = &after.children[0].style;
+        assert_eq!(style["flex-direction"], "row");
+        assert_eq!(style["mobile:flex-direction"], "column");
+        assert_eq!(style["tablet:gap"], "8px");
+        assert!(apply_inverse_is_identity(&tree, &patch).unwrap());
+        for (prop, value) in [
+            ("print:color", "#fff"),
+            ("mobile:onclick", "x"),
+            ("mobile:color", "url(x)"),
+            ("mobile:display", "wide"),
+        ] {
+            assert_eq!(
+                apply(&tree, &[set(prop, value)]).unwrap_err(),
+                ChangeError::InvalidProp,
+                "{prop}"
+            );
+        }
+    }
+
     struct Lcg(u64);
     impl Lcg {
         fn next(&mut self) -> u64 {
@@ -2308,6 +2619,11 @@ mod tests {
                 walk(&root, &mut nodes);
                 nodes[rng.pick(nodes.len())].id.clone()
             };
+            let binding = random_binding(rng);
+            let mut style = BTreeMap::new();
+            if rng.pick(3) == 0 {
+                style.insert(random_style_key(rng), json!("4px"));
+            }
             let leaf = Node {
                 id: format!("n{i}"),
                 kind: "text".into(),
@@ -2316,8 +2632,9 @@ mod tests {
                     p.insert("text".into(), json!(format!("t{i}")));
                     p
                 },
-                style: BTreeMap::new(),
+                style,
                 content: None,
+                binding,
                 children: vec![],
             };
             let p = find_mut(&mut root, &parent).unwrap();
@@ -2327,17 +2644,36 @@ mod tests {
         root
     }
 
+    fn random_binding(rng: &mut Lcg) -> Option<Binding> {
+        let key = |rng: &mut Lcg| (rng.pick(2) == 0).then(|| format!("f{}", rng.pick(9)));
+        (rng.pick(2) == 0).then(|| Binding {
+            collection: format!("c{}", rng.pick(5)),
+            field: key(rng),
+            href: key(rng),
+            list: (rng.pick(3) == 0).then(|| crate::content::ListConfig {
+                limit: Some(1 + rng.pick(20) as u32),
+            }),
+        })
+    }
+
+    fn random_style_key(rng: &mut Lcg) -> String {
+        let at = ["", "tablet:", "mobile:"][rng.pick(3)];
+        let prop = ["padding", "gap", "font-size"][rng.pick(3)];
+        format!("{at}{prop}")
+    }
+
     fn random_patch(rng: &mut Lcg, tree: &Node) -> Patch {
         let mut nodes = Vec::new();
         walk(tree, &mut nodes);
-        match rng.pick(5) {
+        match rng.pick(8) {
             0 => {
                 let parent = nodes[rng.pick(nodes.len())];
-                let id = format!("x{}", rng.next() % 1_000_000);
+                let mut node = text(&format!("x{}", rng.next() % 1_000_000), "new");
+                node.binding = random_binding(rng);
                 vec![Op::Insert {
                     parent: parent.id.clone(),
                     index: rng.pick(parent.children.len() + 1) as u32,
-                    node: text(&id, "new"),
+                    node,
                 }]
             }
             1 if nodes.len() > 1 => {
@@ -2366,6 +2702,28 @@ mod tests {
                     id: node.id.clone(),
                     prop: "text".into(),
                     value: json!(format!("v{}", rng.next() % 100)),
+                }]
+            }
+            4 => {
+                let node = nodes[rng.pick(nodes.len())];
+                vec![Op::SetBinding {
+                    id: node.id.clone(),
+                    binding: random_binding(rng),
+                }]
+            }
+            5 => {
+                let node = nodes[rng.pick(nodes.len())];
+                vec![Op::SetStyle {
+                    id: node.id.clone(),
+                    prop: random_style_key(rng),
+                    value: json!(format!("{}px", 1 + rng.pick(90))),
+                }]
+            }
+            6 => {
+                let node = nodes[rng.pick(nodes.len())];
+                vec![Op::UnsetStyle {
+                    id: node.id.clone(),
+                    prop: random_style_key(rng),
                 }]
             }
             _ => {

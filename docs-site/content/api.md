@@ -170,6 +170,7 @@ Appearance may include `favicon` (`/media/<hash>.<ext>`), `webfont_url`, `webfon
 | `GET` | `/pages` | `{ "pages": [{ "id", "name", "slug", "updatedAt" }], "next"? }`. Query `site_id`, `after`, `limit` (default/max 200). |
 | `POST` | `/pages` | `{ "title", "slug", "site_id"?, "starter"?, "layout"? }`. Empty slug = home. First page creates site `Site` / `localhost`. `starter` (`blank`\|`north-studio`\|`product-launch`\|`journal`\|`portfolio`\|`changelog`) is only for a new site (no `site_id`, empty slug). `layout` (`blank`\|`article`\|`landing`) is for later pages. Do not send both. **201** editor page JSON. |
 | `GET` | `/pages/{id}` | `{ "id", "name", "siteId", "root", "publishedAt", "hasUnpublishedEdits" }` |
+| `GET` | `/pages/{id}/canvas` | What the published page shows besides its own tree: `{ "root", "webfont", "before", "after", "lists", "extras"? }`. `before` and `after` are `[{ "region": "header" \| "nav" \| "footer", "node" }]`. `lists` maps a collection slug to `{ "name", "items" }`, published items only. Query `fields` names what the lists read, for example `posts.title,posts.cover` (default: what the stored draft reads, max 200). |
 | `GET` | `/sites/{site}/pages` | summaries `{ "pages", "next_after" }`, query `after`, `limit` |
 | `POST` | `/pages/{id}/publish` | `{ "id", "slug", "title", "publishedAt", "staticExport" }` (`ok` \| `no_site` \| `busy` \| `failed`) |
 | `POST` | `/pages/{id}/unpublish` | `{ "id", "publishedAt": null, "staticExport" }` |
@@ -217,6 +218,20 @@ Prefix: `/sites/{site}/pages/{page}/`
 | `GET`/`POST` | `versions` | POST `{ "name" }` → **201**. GET `{ "versions": [{ "id", "page_id", "site_id", "name", "created_by", "created_at" }] }` |
 | `GET`/`DELETE` | `versions/{id}` | GET returns an editor page (preview). DELETE **200**. |
 | `POST` | `versions/{id}/restore` | `{}` → editor page |
+
+A `patch` is a list of ops, applied together or not at all:
+
+| Op | Fields |
+| --- | --- |
+| `insert` | `parent`, `index`, `node` |
+| `remove` | `id` |
+| `move` | `id`, `parent`, `index` |
+| `set` / `unset` | `id`, `prop`, `value` (`set` only): text, level, address and so on |
+| `set_style` / `unset_style` | `id`, `prop`, `value` (`set_style` only): a CSS property. `tablet:` in front applies it at 768 px and narrower, `mobile:` at 480 px and narrower, for example `mobile:font-size` |
+| `set_content` | `id`, `content` |
+| `set_binding` | `id`, `binding`: `{ "collection", "field"?, "list"? }`, or `null` to disconnect |
+
+A `collection-list` node is bound to a collection, with `"list": { "limit": 3 }` to show only the first items (1 to 1000). A node inside it is bound to a `field` of the same collection. A node in `insert` may carry its `binding`. A refused patch answers **422** with `"field": "patch"` and the reason in `message`.
 
 The visual diff in the editor uses GET preview plus the live draft; there is no separate diff endpoint.
 

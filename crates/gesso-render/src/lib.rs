@@ -56,12 +56,14 @@ pub use head::{
     MAX_HEAD_HTML,
 };
 pub use html::{
-    render_not_found, render_page, render_page_with, RenderOptions, RenderedPage, MAX_TREE_DEPTH,
+    page_extras, render_not_found, render_page, render_page_with, PageExtras, RenderOptions,
+    RenderedPage, MAX_TREE_DEPTH,
 };
 pub use model::{
     Collection, CollectionItem, FieldValue, ImageAsset, ImageVariant, RenderNode, RenderNodeKind,
     RenderPage, RenderSite, Seo, Style,
 };
 pub use redirects::{render_redirect_html, render_redirect_rules, render_robots};
+pub use sanitize::sanitize_rich_text;
 pub use sitemap::render_sitemap;
 pub use writer::{write_site, write_site_with, WriteReport};

@@ -14,6 +14,7 @@ pub(crate) mod wire;
 pub use error::{ApiError, ErrorBody};
 pub(crate) use rate_limit::ClientIp;
 pub use rate_limit::{FormLimiter, RateLimiter};
+pub(crate) use security::canvas_policy;
 
 use crate::config::Config;
 use axum::extract::DefaultBodyLimit;
@@ -214,6 +215,7 @@ pub fn editor_api_router(state: &AppState) -> Router<AppState> {
         .merge(crate::dashboard::router())
         .merge(crate::collaboration::routes())
         .merge(crate::appearance::router())
+        .merge(crate::render::canvas::router())
         .merge(crate::forms::router())
         .merge(crate::metrics::router())
         .merge(crate::seo::router())
