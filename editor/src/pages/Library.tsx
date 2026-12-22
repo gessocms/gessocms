@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 
 const states = { draft: 'Draft', published: 'Published', changed: 'Unpublished changes' };
-type Card = { id: string; name: string; slug: string; status: keyof typeof states; updatedAt: number };
+type Card = { id: string; name: string; slug: string; status: keyof typeof states; updatedAt: number; live: string | null };
 type Batch = { pages: Card[]; more: boolean };
 const events = {
   'page.create': 'created', 'page.publish': 'published', 'page.unpublish': 'unpublished',
@@ -272,6 +272,7 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
                 <time title={when(p.updatedAt)} dateTime={new Date(p.updatedAt).toISOString()}>
                   Edited {new Date(p.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
                 </time>
+                {p.live && <a href={p.live} target="_blank" rel="noopener" aria-label={`View ${p.name} live`}>View live</a>}
                 <button onClick={() => setPreview(p)}>Preview</button>
                 <button onClick={() => { setPage(p); select('Activity'); window.scrollTo(0, 0); }}>History</button>
               </div>

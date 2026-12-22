@@ -352,6 +352,15 @@ async fn address_of(
     Ok((path, url))
 }
 
+/// The link to a page as visitors see it now; `None` when it is not published.
+pub(crate) async fn live_link(state: &AppState, id: &str) -> Result<Option<String>, ApiError> {
+    let Some((site_id, slug)) = gesso_db::pages::live_slug(&state.pool, id).await? else {
+        return Ok(None);
+    };
+    let (path, url) = address_of(state, &site_id, &slug).await?;
+    Ok(Some(url.unwrap_or(path)))
+}
+
 /// Where visitors find a page now, whatever its draft says. For the front
 /// page also the pages that could take its place.
 async fn live_page(

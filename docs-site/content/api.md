@@ -150,7 +150,7 @@ Prefix: `/api/editor`. Session required. Writes need CSRF and an editor or owner
 | Method | Path | Query | Response |
 | --- | --- | --- | --- |
 | `GET` | `/dashboard/summary` | — | `{ "draft", "published", "changed", "total" }` |
-| `GET` | `/dashboard/pages` | `q`, `status` (`draft`\|`published`\|`changed`), `offset` | `{ "pages": [{ "id", "name", "slug", "updatedAt", "status" }], "more" }` 12/page |
+| `GET` | `/dashboard/pages` | `q`, `status` (`draft`\|`published`\|`changed`), `offset` | `{ "pages": [{ "id", "name", "slug", "updatedAt", "status", "live" }], "more" }` 12/page. `live` is the link visitors use, or `null` |
 | `GET` | `/dashboard/activity` | `page`, `before` | `{ "events": [{ "id", "at", "action", "page", "title", "actor" }], "more" }` |
 | `GET` | `/dashboard/calendar` | `site`, `start`, `end` (ms, window 1–32 days) | `{ "schedules": [{ "id", "title", "at", "status" }], "approvals": [{ "id", "title" }] }` |
 | `GET` | `/sites/{site}/analytics` | `days` = 7 \| 30 \| 90 | `{ "rows": [[day, creates, keeps, publishes], …] }` |
