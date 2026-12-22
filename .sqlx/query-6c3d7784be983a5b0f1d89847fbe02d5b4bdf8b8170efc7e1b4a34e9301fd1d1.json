@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n        WITH cards AS (\n            SELECT id, title, slug, updated_at,\n              CASE WHEN published_at IS NULL THEN 'draft'\n                   WHEN updated_at > published_at THEN 'changed'\n                   ELSE 'published' END AS state\n            FROM pages\n        )\n        SELECT id AS \"id!\", title AS \"name!\", slug AS \"slug!\", updated_at AS \"updated!\",\n               state AS \"state!: String\"\n        FROM cards\n        WHERE (? = '' OR instr(lower(title || ' /' || slug), lower(?)) > 0)\n          AND (? = '' OR state = ?)\n        ORDER BY updated_at DESC, id DESC LIMIT 13 OFFSET ?\n    ",
+  "query": "\n        WITH cards AS (\n            SELECT id, title, slug, updated_at,\n              CASE WHEN published_at IS NULL THEN 'draft'\n                   WHEN updated_at > published_at THEN 'changed'\n                   ELSE 'published' END AS state\n            FROM pages WHERE deleted_at IS NULL\n        )\n        SELECT id AS \"id!\", title AS \"name!\", slug AS \"slug!\", updated_at AS \"updated!\",\n               state AS \"state!: String\"\n        FROM cards\n        WHERE (? = '' OR instr(lower(title || ' /' || slug), lower(?)) > 0)\n          AND (? = '' OR state = ?)\n        ORDER BY updated_at DESC, id DESC LIMIT 13 OFFSET ?\n    ",
   "describe": {
     "columns": [
       {
@@ -65,5 +65,5 @@
       false
     ]
   },
-  "hash": "63ed0ace086a631bee0a3c213789c19191826d76f49ef4b116ac71e88f11c2a8"
+  "hash": "6c3d7784be983a5b0f1d89847fbe02d5b4bdf8b8170efc7e1b4a34e9301fd1d1"
 }

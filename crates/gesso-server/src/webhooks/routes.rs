@@ -12,7 +12,7 @@ use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Extension, Json, Router};
 use gesso_core::content::validate_id;
-use gesso_core::roles::Role;
+use gesso_core::roles::Permission;
 use gesso_db::webhooks::{self, PatchWebhook};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -22,17 +22,19 @@ const BODY_LIMIT: usize = 8 * 1024;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/webhooks", get(list).post(create))
+        .route("/webhooks/events", get(event_names))
         .route("/webhooks/{id}", get(get_one).patch(patch).delete(delete))
         .route("/webhooks/{id}/deliveries", get(deliveries))
+        .route("/webhooks/{id}/deliveries/{delivery_id}", get(one_delivery))
+        .route(
+            "/webhooks/{id}/deliveries/{delivery_id}/redeliver",
+            axum::routing::post(redeliver),
+        )
         .route("/webhooks/{id}/test", axum::routing::post(test_delivery))
 }
 
 fn require_owner(user: &AuthUser) -> Res<()> {
-    if user.0.role == Role::Owner {
-        Ok(())
-    } else {
-        Err(ApiError::forbidden("not allowed").into())
-    }
+    Ok(user.require(Permission::ManageSettings)?)
 }
 
 fn check_id(id: &str) -> Res<()> {
@@ -77,11 +79,30 @@ struct DeliveryOut {
     attempts: i64,
     created_at: i64,
     completed_at: Option<i64>,
+    /// When a waiting delivery is tried next.
+    next_attempt_at: Option<i64>,
+    /// Whether the same body can be sent again.
+    can_redeliver: bool,
+    /// Set on a delivery that repeats an earlier one.
+    redelivery_of: Option<String>,
 }
 
 #[derive(Serialize)]
 struct DeliveriesBody {
     deliveries: Vec<DeliveryOut>,
+}
+
+#[derive(Serialize)]
+struct DeliveryDetail {
+    #[serde(flatten)]
+    delivery: DeliveryOut,
+    /// The body as sent, or `null` when it is no longer kept.
+    payload: serde_json::Value,
+}
+
+#[derive(Serialize)]
+struct EventsBody {
+    events: &'static [&'static str],
 }
 
 #[derive(Deserialize)]
@@ -182,6 +203,11 @@ async fn list(
         out.push(to_out(hook, None)?);
     }
     Ok(Json(ListBody { webhooks: out }))
+}
+
+async fn event_names(Extension(user): Extension<AuthUser>) -> Res<Json<EventsBody>> {
+    require_owner(&user)?;
+    Ok(Json(EventsBody { events: EVENTS }))
 }
 
 async fn get_one(
@@ -308,6 +334,7 @@ async fn deliveries(
 }
 
 fn to_delivery(d: gesso_db::webhooks::Delivery) -> DeliveryOut {
+    let finished = d.status != "pending";
     DeliveryOut {
         id: d.id,
         event: d.event,
@@ -317,7 +344,56 @@ fn to_delivery(d: gesso_db::webhooks::Delivery) -> DeliveryOut {
         attempts: d.attempts,
         created_at: d.created_at,
         completed_at: d.completed_at,
+        next_attempt_at: d.next_attempt_at,
+        can_redeliver: finished && d.payload.is_some(),
+        redelivery_of: d.redelivery_of,
     }
+}
+
+async fn one_delivery(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    Path((id, delivery)): Path<(String, String)>,
+) -> Res<Json<DeliveryDetail>> {
+    require_owner(&user)?;
+    check_id(&id)?;
+    check_id(&delivery)?;
+    let mut row = webhooks::delivery(&state.pool, &id, &delivery)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    let payload: serde_json::Value = row
+        .payload
+        .as_deref()
+        .and_then(|body| serde_json::from_str(body).ok())
+        .unwrap_or_default();
+    if payload.is_null() {
+        row.payload = None;
+    }
+    Ok(Json(DeliveryDetail {
+        delivery: to_delivery(row),
+        payload,
+    }))
+}
+
+/// Send a finished delivery again, with the same body and retries.
+async fn redeliver(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    Path((id, delivery)): Path<(String, String)>,
+) -> Res<(StatusCode, Json<DeliveryOut>)> {
+    require_owner(&user)?;
+    check_id(&id)?;
+    check_id(&delivery)?;
+    let ip = ip.to_string();
+    let row = webhooks::redeliver(&state.pool, &id, &delivery, &user.0.user_id, Some(&ip))
+        .await
+        .map_err(|e| match e {
+            gesso_db::DbError::Conflict => ApiError::conflict("this delivery is still waiting"),
+            other => other.into(),
+        })?;
+    super::wake(&state);
+    Ok((StatusCode::ACCEPTED, Json(to_delivery(row))))
 }
 
 #[derive(Deserialize)]

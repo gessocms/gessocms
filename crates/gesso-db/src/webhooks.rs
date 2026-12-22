@@ -1,13 +1,21 @@
-//! Outbound webhook endpoints and recent delivery status.
+//! Outbound webhook endpoints, their delivery queue and its log.
+//!
+//! A delivery is one row from the moment an event happens. It stays `pending`
+//! until a receiver accepts it or the attempts run out, and then remains as the
+//! log entry. Claiming a row takes a lease, so a crash in the middle of a send
+//! only delays it.
 
 use crate::{audit, begin_immediate, now_ms, DbError};
 use gesso_core::content::new_id;
-use sqlx::SqlitePool;
+use sqlx::{SqliteConnection, SqlitePool};
 
 /// Hard cap so a compromised editor cannot register an unbounded fan-out.
 pub const MAX_WEBHOOKS: i64 = 50;
-/// Newest delivery rows kept per webhook.
-pub const MAX_DELIVERIES: i64 = 20;
+/// Newest finished deliveries kept per webhook.
+pub const MAX_DELIVERIES: i64 = 100;
+/// Most deliveries that may wait for one webhook. Later events are logged as
+/// failed, and can be sent again by hand.
+pub const MAX_PENDING: i64 = 5000;
 
 #[derive(Debug, Clone)]
 pub struct Webhook {
@@ -21,18 +29,36 @@ pub struct Webhook {
     pub updated_at: i64,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, sqlx::FromRow)]
 pub struct Delivery {
     pub id: String,
     pub webhook_id: String,
     pub event: String,
+    /// The exact body to send. `None` once it must not be sent again.
+    pub payload: Option<String>,
     pub status: String,
     pub response_code: Option<i64>,
     pub error: Option<String>,
     pub attempts: i64,
     pub created_at: i64,
     pub completed_at: Option<i64>,
+    /// When a pending delivery is tried next.
+    pub next_attempt_at: Option<i64>,
+    /// The delivery this one repeats.
+    pub redelivery_of: Option<String>,
 }
+
+/// How one attempt ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outcome {
+    Delivered,
+    /// Try again at this time.
+    Retry(i64),
+    GaveUp,
+}
+
+const DELIVERY: &str = "id, webhook_id, event, payload, status, response_code, error, attempts,
+    created_at, completed_at, next_attempt_at, redelivery_of";
 
 pub struct NewWebhook<'a> {
     pub id: &'a str,
@@ -263,134 +289,243 @@ pub async fn delete(
     ip: Option<&str>,
 ) -> Result<(), DbError> {
     let mut tx = begin_immediate(pool).await?;
+    audit::record(&mut *tx, "webhook.delete", actor, Some(id), ip, None).await?;
     let res = sqlx::query!("DELETE FROM webhooks WHERE id = ?", id)
         .execute(&mut *tx)
         .await?;
     if res.rows_affected() == 0 {
         return Err(DbError::NotFound);
     }
-    audit::record(&mut *tx, "webhook.delete", actor, Some(id), ip, None).await?;
     tx.commit().await?;
     Ok(())
 }
 
-pub async fn insert_delivery(
-    pool: &SqlitePool,
-    webhook_id: &str,
-    event: &str,
-) -> Result<Delivery, DbError> {
-    let id = new_id();
-    let now = now_ms();
-    let status = "pending";
-    let attempts = 0i64;
-    sqlx::query!(
-        r#"
-        INSERT INTO webhook_deliveries (
-            id, webhook_id, event, status, response_code, error, attempts, created_at, completed_at
-        )
-        VALUES (?, ?, ?, ?, NULL, NULL, ?, ?, NULL)
-        "#,
-        id,
-        webhook_id,
-        event,
-        status,
-        attempts,
-        now
-    )
-    .execute(pool)
-    .await?;
-    Ok(Delivery {
-        id,
-        webhook_id: webhook_id.to_owned(),
-        event: event.to_owned(),
-        status: status.to_owned(),
-        response_code: None,
-        error: None,
-        attempts,
-        created_at: now,
-        completed_at: None,
-    })
+/// Ids and subscriptions of the hooks that receive events now.
+pub async fn subscriptions(
+    conn: &mut SqliteConnection,
+) -> Result<Vec<(String, Vec<String>)>, DbError> {
+    let rows: Vec<(String, String)> =
+        sqlx::query_as("SELECT id, events FROM webhooks WHERE enabled = 1 ORDER BY created_at, id")
+            .fetch_all(conn)
+            .await?;
+    rows.into_iter()
+        .map(|(id, events)| Ok((id, serde_json::from_str(&events)?)))
+        .collect()
 }
 
-pub async fn finish_delivery(
-    pool: &SqlitePool,
-    id: &str,
-    status: &str,
-    response_code: Option<i64>,
-    error: Option<&str>,
-    attempts: i64,
-) -> Result<(), DbError> {
-    let now = now_ms();
-    sqlx::query!(
-        r#"
-        UPDATE webhook_deliveries
-        SET status = ?, response_code = ?, error = ?, attempts = ?, completed_at = ?
-        WHERE id = ?
-        "#,
-        status,
-        response_code,
-        error,
-        attempts,
-        now,
-        id
+/// One delivery to add to the queue.
+pub struct NewDelivery<'a> {
+    pub id: &'a str,
+    pub webhook_id: &'a str,
+    pub event: &'a str,
+    pub payload: &'a str,
+    /// Not before this time.
+    pub due: i64,
+    pub redelivery_of: Option<&'a str>,
+}
+
+pub async fn enqueue(conn: &mut SqliteConnection, new: NewDelivery<'_>) -> Result<(), DbError> {
+    let waiting: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM webhook_deliveries WHERE webhook_id = ? AND status = 'pending'",
     )
-    .execute(pool)
+    .bind(new.webhook_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    let now = now_ms();
+    let full = waiting >= MAX_PENDING;
+    sqlx::query(
+        "INSERT INTO webhook_deliveries
+            (id, webhook_id, event, payload, status, error, attempts, created_at, completed_at,
+             next_attempt_at, redelivery_of)
+         VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)",
+    )
+    .bind(new.id)
+    .bind(new.webhook_id)
+    .bind(new.event)
+    .bind(new.payload)
+    .bind(if full { "failed" } else { "pending" })
+    .bind(full.then_some("too many deliveries are waiting"))
+    .bind(now)
+    .bind(full.then_some(now))
+    .bind((!full).then_some(new.due))
+    .bind(new.redelivery_of)
+    .execute(conn)
     .await?;
     Ok(())
 }
 
+/// Take the oldest due delivery whose webhook is enabled and not in `busy`,
+/// counting the attempt. Nobody else gets it before `lease` has passed.
+pub async fn claim(
+    pool: &SqlitePool,
+    busy: &[String],
+    now: i64,
+    lease: i64,
+) -> Result<Option<Delivery>, DbError> {
+    // Most polls find nothing. Look first, so they do not take the write lock.
+    let next: Option<String> = sqlx::query_scalar(
+        "SELECT d.id FROM webhook_deliveries d JOIN webhooks w ON w.id = d.webhook_id
+         WHERE d.status = 'pending' AND d.next_attempt_at <= ? AND w.enabled = 1
+           AND d.webhook_id NOT IN (SELECT value FROM json_each(?))
+         ORDER BY d.next_attempt_at, d.created_at, d.rowid LIMIT 1",
+    )
+    .bind(now)
+    .bind(serde_json::to_string(busy)?)
+    .fetch_optional(pool)
+    .await?;
+    let Some(id) = next else { return Ok(None) };
+    claim_one(pool, &id, now, lease).await
+}
+
+/// Take one delivery if it is still pending and due.
+pub async fn claim_one(
+    pool: &SqlitePool,
+    id: &str,
+    now: i64,
+    lease: i64,
+) -> Result<Option<Delivery>, DbError> {
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "UPDATE webhook_deliveries SET attempts = attempts + 1, next_attempt_at = ?
+         WHERE id = ? AND status = 'pending' AND next_attempt_at <= ? RETURNING {DELIVERY}"
+    )))
+    .bind(now + lease)
+    .bind(id)
+    .bind(now)
+    .fetch_optional(pool)
+    .await?)
+}
+
+pub async fn finish(
+    pool: &SqlitePool,
+    delivery: &Delivery,
+    outcome: Outcome,
+    response_code: Option<i64>,
+    error: Option<&str>,
+) -> Result<(), DbError> {
+    let (status, next) = match outcome {
+        Outcome::Delivered => ("success", None),
+        Outcome::Retry(at) => ("pending", Some(at)),
+        Outcome::GaveUp => ("failed", None),
+    };
+    let mut tx = begin_immediate(pool).await?;
+    // A response that was deleted during the send is no longer pending.
+    sqlx::query(
+        "UPDATE webhook_deliveries
+         SET status = ?, response_code = ?, error = ?, next_attempt_at = ?, completed_at = ?
+         WHERE id = ? AND status = 'pending'",
+    )
+    .bind(status)
+    .bind(response_code)
+    .bind(error)
+    .bind(next)
+    .bind(next.is_none().then(now_ms))
+    .bind(&delivery.id)
+    .execute(&mut *tx)
+    .await?;
+    if next.is_none() {
+        sqlx::query(
+            "DELETE FROM webhook_deliveries WHERE id IN (
+                SELECT id FROM webhook_deliveries WHERE webhook_id = ? AND status <> 'pending'
+                ORDER BY created_at DESC, rowid DESC LIMIT -1 OFFSET ?)",
+        )
+        .bind(&delivery.webhook_id)
+        .bind(MAX_DELIVERIES)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Newest first, waiting ones included.
 pub async fn list_deliveries(
     pool: &SqlitePool,
     webhook_id: &str,
 ) -> Result<Vec<Delivery>, DbError> {
-    let rows = sqlx::query!(
-        r#"
-        SELECT id AS "id!", webhook_id AS "webhook_id!", event AS "event!",
-               status AS "status!", response_code, error,
-               attempts AS "attempts!", created_at AS "created_at!", completed_at
-        FROM webhook_deliveries
-        WHERE webhook_id = ?
-        ORDER BY created_at DESC, id DESC
-        LIMIT ?
-        "#,
-        webhook_id,
-        MAX_DELIVERIES
-    )
-    .fetch_all(pool)
-    .await?;
-    Ok(rows
-        .into_iter()
-        .map(|r| Delivery {
-            id: r.id,
-            webhook_id: r.webhook_id,
-            event: r.event,
-            status: r.status,
-            response_code: r.response_code,
-            error: r.error,
-            attempts: r.attempts,
-            created_at: r.created_at,
-            completed_at: r.completed_at,
-        })
-        .collect())
-}
-
-pub async fn prune_deliveries(pool: &SqlitePool, webhook_id: &str) -> Result<(), DbError> {
-    sqlx::query(
-        r#"
-        DELETE FROM webhook_deliveries
-        WHERE webhook_id = ?
-          AND id NOT IN (
-            SELECT id FROM webhook_deliveries
-            WHERE webhook_id = ?
-            ORDER BY created_at DESC, id DESC
-            LIMIT ?
-          )
-        "#,
-    )
-    .bind(webhook_id)
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {DELIVERY} FROM webhook_deliveries WHERE webhook_id = ?
+         ORDER BY created_at DESC, rowid DESC LIMIT ?"
+    )))
     .bind(webhook_id)
     .bind(MAX_DELIVERIES)
-    .execute(pool)
+    .fetch_all(pool)
+    .await?)
+}
+
+pub async fn delivery(
+    pool: &SqlitePool,
+    webhook_id: &str,
+    id: &str,
+) -> Result<Option<Delivery>, DbError> {
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {DELIVERY} FROM webhook_deliveries WHERE webhook_id = ? AND id = ?"
+    )))
+    .bind(webhook_id)
+    .bind(id)
+    .fetch_optional(pool)
+    .await?)
+}
+
+/// Queue the same body again as a new delivery. [`DbError::NotFound`] when the
+/// body is gone, [`DbError::Conflict`] while the original still waits.
+pub async fn redeliver(
+    pool: &SqlitePool,
+    webhook_id: &str,
+    id: &str,
+    actor: &str,
+    ip: Option<&str>,
+) -> Result<Delivery, DbError> {
+    let original = delivery(pool, webhook_id, id)
+        .await?
+        .ok_or(DbError::NotFound)?;
+    if original.status == "pending" {
+        return Err(DbError::Conflict);
+    }
+    let payload = original.payload.as_deref().ok_or(DbError::NotFound)?;
+    let fresh = new_id();
+    let mut tx = begin_immediate(pool).await?;
+    enqueue(
+        &mut tx,
+        NewDelivery {
+            id: &fresh,
+            webhook_id,
+            event: &original.event,
+            payload,
+            due: now_ms(),
+            redelivery_of: Some(original.redelivery_of.as_deref().unwrap_or(id)),
+        },
+    )
+    .await?;
+    audit::record(
+        &mut *tx,
+        "webhook.redeliver",
+        Some(actor),
+        Some(webhook_id),
+        ip,
+        Some(&original.event),
+    )
+    .await?;
+    tx.commit().await?;
+    delivery(pool, webhook_id, &fresh)
+        .await?
+        .ok_or(DbError::NotFound)
+}
+
+/// Remove the bodies that quote form responses which no longer exist. Call it
+/// in the transaction that deletes them.
+pub async fn forget_deleted_submissions(conn: &mut SqliteConnection) -> Result<(), DbError> {
+    sqlx::query(
+        "UPDATE webhook_deliveries
+         SET payload = NULL, next_attempt_at = NULL,
+             completed_at = COALESCE(completed_at, ?),
+             error = CASE status WHEN 'pending' THEN 'the response was deleted' ELSE error END,
+             status = CASE status WHEN 'pending' THEN 'failed' ELSE status END
+         WHERE event = 'form.submitted' AND payload IS NOT NULL
+           AND json_extract(payload, '$.data.submissionId') NOT IN
+               (SELECT id FROM form_submissions)",
+    )
+    .bind(now_ms())
+    .execute(conn)
     .await?;
     Ok(())
 }
@@ -406,14 +541,12 @@ mod tests {
         (nonce, ct)
     }
 
-    #[tokio::test]
-    async fn insert_list_and_deliveries() {
-        let pool = crate::test_pool().await;
+    async fn hook(pool: &SqlitePool, id: &str) -> Webhook {
         let (nonce, ct) = blobs();
-        let hook = insert(
-            &pool,
+        insert(
+            pool,
             NewWebhook {
-                id: &new_id(),
+                id,
                 url: "https://hooks.example/gesso",
                 events: r#"["page.published"]"#,
                 nonce: &nonce,
@@ -424,22 +557,152 @@ mod tests {
             },
         )
         .await
+        .unwrap()
+    }
+
+    async fn queue(pool: &SqlitePool, hook: &str, id: &str, event: &str, payload: &str) {
+        let mut conn = pool.acquire().await.unwrap();
+        enqueue(
+            &mut conn,
+            NewDelivery {
+                id,
+                webhook_id: hook,
+                event,
+                payload,
+                due: 100,
+                redelivery_of: None,
+            },
+        )
+        .await
         .unwrap();
+    }
+
+    #[tokio::test]
+    async fn insert_list_and_deliveries() {
+        let pool = crate::test_pool().await;
+        let hook = hook(&pool, "h").await;
         assert_eq!(list(&pool).await.unwrap().len(), 1);
         let listed = list_enabled(&pool).await.unwrap();
         assert_eq!(listed[0].id, hook.id);
-        let delivery = insert_delivery(&pool, &hook.id, "page.published")
-            .await
-            .unwrap();
-        finish_delivery(&pool, &delivery.id, "success", Some(200), None, 1)
+        queue(&pool, "h", "d", "page.published", "{}").await;
+        let taken = claim(&pool, &[], 100, 60).await.unwrap().unwrap();
+        finish(&pool, &taken, Outcome::Delivered, Some(200), None)
             .await
             .unwrap();
         let logs = list_deliveries(&pool, &hook.id).await.unwrap();
         assert_eq!(logs.len(), 1);
         assert_eq!(logs[0].response_code, Some(200));
         assert_eq!(logs[0].status, "success");
+        assert_eq!(logs[0].attempts, 1);
         delete(&pool, &hook.id, None, None).await.unwrap();
         assert!(get(&pool, &hook.id).await.unwrap().is_none());
         assert!(list_deliveries(&pool, &hook.id).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_claim_is_exclusive_until_its_lease_runs_out() {
+        let pool = crate::test_pool().await;
+        hook(&pool, "h").await;
+        hook(&pool, "other").await;
+        queue(&pool, "h", "d1", "page.published", "{}").await;
+        assert!(claim(&pool, &[], 99, 60).await.unwrap().is_none());
+        let first = claim(&pool, &[], 100, 60).await.unwrap().unwrap();
+        assert_eq!((first.id.as_str(), first.attempts), ("d1", 1));
+        assert!(claim(&pool, &[], 159, 60).await.unwrap().is_none());
+        // The process died during the send. The row was not lost.
+        let second = claim(&pool, &[], 160, 60).await.unwrap().unwrap();
+        assert_eq!((second.id.as_str(), second.attempts), ("d1", 2));
+
+        finish(
+            &pool,
+            &second,
+            Outcome::Retry(500),
+            Some(503),
+            Some("status 503"),
+        )
+        .await
+        .unwrap();
+        assert!(claim(&pool, &[], 499, 60).await.unwrap().is_none());
+        // A busy or paused hook never holds up another one.
+        queue(&pool, "other", "d2", "page.published", "{}").await;
+        let next = claim(&pool, &["h".into()], 500, 60).await.unwrap().unwrap();
+        assert_eq!(next.id, "d2");
+        sqlx::query("UPDATE webhooks SET enabled = 0 WHERE id = 'h'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert!(claim(&pool, &[], 500, 60).await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn redelivery_repeats_the_body_and_the_log_stays_bounded() {
+        let pool = crate::test_pool().await;
+        hook(&pool, "h").await;
+        queue(&pool, "h", "d", "page.published", r#"{"id":"d"}"#).await;
+        assert!(matches!(
+            redeliver(&pool, "h", "d", "u", None).await,
+            Err(DbError::Conflict)
+        ));
+        let taken = claim(&pool, &[], 100, 60).await.unwrap().unwrap();
+        finish(&pool, &taken, Outcome::GaveUp, None, Some("down"))
+            .await
+            .unwrap();
+        let again = redeliver(&pool, "h", "d", "u", None).await.unwrap();
+        assert_eq!(again.payload.as_deref(), Some(r#"{"id":"d"}"#));
+        assert_eq!(again.redelivery_of.as_deref(), Some("d"));
+        assert_eq!(again.status, "pending");
+        assert!(matches!(
+            redeliver(&pool, "other", "d", "u", None).await,
+            Err(DbError::NotFound)
+        ));
+
+        for n in 0..MAX_DELIVERIES + 5 {
+            queue(&pool, "h", &format!("n{n}"), "page.published", "{}").await;
+            let taken = claim_one(&pool, &format!("n{n}"), 100, 60)
+                .await
+                .unwrap()
+                .unwrap();
+            finish(&pool, &taken, Outcome::Delivered, Some(200), None)
+                .await
+                .unwrap();
+        }
+        let (kept, waiting): (i64, i64) = sqlx::query_as(
+            "SELECT count(*), count(*) FILTER (WHERE status = 'pending') FROM webhook_deliveries",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!((kept, waiting), (MAX_DELIVERIES + 1, 1));
+    }
+
+    #[tokio::test]
+    async fn a_deleted_response_leaves_the_queue_and_the_log() {
+        let pool = crate::test_pool().await;
+        hook(&pool, "h").await;
+        sqlx::raw_sql(
+            "INSERT INTO sites (id, name, domain, created_at) VALUES ('s', 'S', '', 0);
+             INSERT INTO forms (id, site_id, title, fields, created_at)
+                VALUES ('f', 's', 'F', '[]', 0);
+             INSERT INTO form_submissions (id, form_id, answers, created_at)
+                VALUES (2, 'f', '[]', 0);",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        for id in [1, 2] {
+            let body = format!(r#"{{"data":{{"submissionId":{id}}}}}"#);
+            queue(&pool, "h", &format!("d{id}"), "form.submitted", &body).await;
+        }
+        queue(&pool, "h", "page", "page.published", "{}").await;
+        let mut conn = pool.acquire().await.unwrap();
+        forget_deleted_submissions(&mut conn).await.unwrap();
+        drop(conn);
+        let gone = delivery(&pool, "h", "d1").await.unwrap().unwrap();
+        assert_eq!((gone.status.as_str(), gone.payload), ("failed", None));
+        for id in ["d2", "page"] {
+            let kept = delivery(&pool, "h", id).await.unwrap().unwrap();
+            assert_eq!(kept.status, "pending");
+            assert!(kept.payload.is_some());
+        }
     }
 }

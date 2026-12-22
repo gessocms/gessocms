@@ -1,4 +1,9 @@
 //! SSRF-safe, HMAC-signed outbound webhooks.
+//!
+//! An event becomes one stored delivery per subscribed webhook, ideally in the
+//! transaction that made the change ([`queue_in`]). A worker sends due
+//! deliveries, one at a time per webhook, and retries for several hours. A slow
+//! receiver holds up only itself, and a restart loses nothing.
 
 pub(crate) mod crypto;
 mod deliver;
@@ -9,20 +14,50 @@ pub(crate) mod ssrf;
 mod tests;
 
 use crate::http::AppState;
+use gesso_db::webhooks::NewDelivery;
+use gesso_db::DbError;
 use serde_json::{json, Value};
-use tokio::sync::mpsc;
+use sqlx::SqliteConnection;
 
-/// Events waiting to dispatch. Further `emit` calls are dropped.
-pub(crate) const QUEUE_CAP: usize = 32;
+pub(crate) use deliver::spawn_worker;
+pub use routes::router;
 
+/// Every event a webhook can subscribe to.
 pub const EVENTS: &[&str] = &[
     "page.published",
     "page.unpublished",
-    "form.submitted",
+    "page.trashed",
+    "page.restored",
+    "page.deleted",
+    "item.created",
+    "item.updated",
+    "item.deleted",
     "content.updated",
+    "appearance.updated",
+    "form.submitted",
+    "review.submitted",
+    "review.approved",
+    "review.changes_requested",
+    "review.withdrawn",
+    "comment.created",
+    "comment.resolved",
+    "comment.reopened",
+    "schedule.created",
+    "schedule.cancelled",
+    "schedule.stale",
+    "schedule.failed",
 ];
 
-pub use routes::router;
+/// Largest body sent. Larger events are logged as failed.
+const MAX_PAYLOAD: usize = 1024 * 1024;
+
+/// What happened to a collection item.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ItemAction {
+    Created,
+    Updated,
+    Deleted,
+}
 
 /// An event that subscribed webhooks should receive.
 #[derive(Debug, Clone)]
@@ -39,13 +74,35 @@ pub enum Event {
     },
     FormSubmitted {
         form_id: String,
+        site_id: String,
+        title: String,
+        submission_id: i64,
+        /// Answers in field order.
         data: Value,
+        /// The same answers with their labels.
+        fields: Value,
     },
+    /// A draft or shared content changed. Items use [`Event::ItemChanged`].
     ContentUpdated {
         kind: String,
         id: String,
         collection_id: Option<String>,
         site_id: Option<String>,
+    },
+    ItemChanged {
+        action: ItemAction,
+        id: String,
+        collection_id: String,
+        site_id: String,
+        slug: String,
+        status: String,
+        /// Names of the changed fields, plus `slug` and `status`.
+        changed: Vec<String>,
+    },
+    /// Any other event in [`EVENTS`], with its data.
+    Named {
+        name: &'static str,
+        data: Value,
     },
     /// Manual ping from Settings. Not a subscription filter.
     Test,
@@ -58,7 +115,28 @@ impl Event {
             Self::PageUnpublished { .. } => "page.unpublished",
             Self::FormSubmitted { .. } => "form.submitted",
             Self::ContentUpdated { .. } => "content.updated",
+            Self::ItemChanged { action, .. } => match action {
+                ItemAction::Created => "item.created",
+                ItemAction::Updated => "item.updated",
+                ItemAction::Deleted => "item.deleted",
+            },
+            Self::Named { name, .. } => name,
             Self::Test => "webhook.test",
+        }
+    }
+
+    /// The name this event has for a webhook with these subscriptions.
+    /// `content.updated` still covers items, as it did before they had events
+    /// of their own. A hook gets each change once, under the closer name.
+    fn name_for(&self, subscribed: &[String]) -> Option<&'static str> {
+        let has = |name: &str| subscribed.iter().any(|event| event == name);
+        let name = self.name();
+        if has(name) {
+            Some(name)
+        } else if matches!(self, Self::ItemChanged { .. }) && has("content.updated") {
+            Some("content.updated")
+        } else {
+            None
         }
     }
 
@@ -79,9 +157,20 @@ impl Event {
                 "pageId": page_id,
                 "siteId": site_id,
             }),
-            Self::FormSubmitted { form_id, data } => json!({
+            Self::FormSubmitted {
+                form_id,
+                site_id,
+                title,
+                submission_id,
+                data,
+                fields,
+            } => json!({
                 "formId": form_id,
+                "siteId": site_id,
+                "title": title,
+                "submissionId": submission_id,
                 "data": data,
+                "fields": fields,
             }),
             Self::ContentUpdated {
                 kind,
@@ -89,37 +178,102 @@ impl Event {
                 collection_id,
                 site_id,
             } => json!({
+                "action": "updated",
                 "kind": kind,
                 "id": id,
                 "collectionId": collection_id,
                 "siteId": site_id,
             }),
+            Self::ItemChanged {
+                action,
+                id,
+                collection_id,
+                site_id,
+                slug,
+                status,
+                changed,
+            } => json!({
+                "action": match action {
+                    ItemAction::Created => "created",
+                    ItemAction::Updated => "updated",
+                    ItemAction::Deleted => "deleted",
+                },
+                "kind": "item",
+                "id": id,
+                "collectionId": collection_id,
+                "siteId": site_id,
+                "slug": slug,
+                "status": status,
+                "changed": changed,
+            }),
+            Self::Named { data, .. } => data.clone(),
             Self::Test => json!({ "ok": true }),
         }
     }
-}
 
-/// Fire-and-forget delivery to every enabled webhook subscribed to `event`.
-pub fn emit(state: &AppState, event: Event) {
-    if !try_enqueue(&state.webhook_tx, event) {
-        tracing::warn!("webhook queue is full; dropping event");
+    /// The body of one delivery. A redelivery repeats it, id included, so a
+    /// receiver can ignore what it already handled.
+    fn payload(&self, delivery: &str, name: &str) -> String {
+        json!({
+            "id": delivery,
+            "event": name,
+            "at": gesso_db::now_ms(),
+            "data": self.data(),
+        })
+        .to_string()
     }
 }
 
-pub(crate) fn try_enqueue(tx: &mpsc::Sender<Event>, event: Event) -> bool {
-    tx.try_send(event).is_ok()
+/// Queue `event` for every enabled webhook subscribed to it, in the caller's
+/// transaction: either both the change and its deliveries are stored, or
+/// neither. The worker picks them up within a second of the commit; call
+/// [`wake`] to skip the wait.
+pub async fn queue_in(conn: &mut SqliteConnection, event: &Event) -> Result<(), DbError> {
+    for (hook, subscribed) in gesso_db::webhooks::subscriptions(conn).await? {
+        let Some(name) = event.name_for(&subscribed) else {
+            continue;
+        };
+        let id = gesso_core::content::new_id();
+        let payload = event.payload(&id, name);
+        if payload.len() > MAX_PAYLOAD {
+            tracing::error!(webhook_id = %hook, event = name, "webhook payload is too large");
+            continue;
+        }
+        gesso_db::webhooks::enqueue(
+            conn,
+            NewDelivery {
+                id: &id,
+                webhook_id: &hook,
+                event: name,
+                payload: &payload,
+                due: gesso_db::now_ms(),
+                redelivery_of: None,
+            },
+        )
+        .await?;
+    }
+    Ok(())
 }
 
-/// Drain `rx` sequentially. `state` must not hold the live sender, or the
-/// worker would keep the channel open after callers drop.
-pub(crate) fn spawn_worker(mut state: AppState, mut rx: mpsc::Receiver<Event>) {
-    let (orphan_tx, orphan_rx) = mpsc::channel(1);
-    drop(orphan_rx);
-    state.webhook_tx = orphan_tx;
+/// Send what [`queue_in`] stored without waiting for the next poll.
+pub fn wake(state: &AppState) {
+    state.webhook_wake.notify_one();
+}
+
+/// Queue an event for a change that is already committed. Use [`queue_in`]
+/// where the change still has its transaction.
+pub fn emit(state: &AppState, event: Event) {
+    let state = state.clone();
     tokio::spawn(async move {
-        while let Some(event) = rx.recv().await {
-            if let Err(err) = deliver::dispatch(&state, event).await {
-                tracing::warn!(error = %err, "webhook dispatch failed");
+        let stored = async {
+            let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+            queue_in(&mut tx, &event).await?;
+            tx.commit().await.map_err(DbError::from)
+        };
+        match stored.await {
+            Ok(()) => wake(&state),
+            Err(error) => {
+                tracing::error!(%error, event = event.name(), "webhook event was not stored");
             }
         }
     });
