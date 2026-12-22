@@ -284,6 +284,7 @@ dialog.account { width: min(92vw, 400px); padding: 26px; }
 
 #app:not(:empty) + .startup { display: none; }
 .startup { margin: 20vh auto; text-align: center; color: #343346; }
+.startup img { display: block; width: min(92%, 480px); height: auto; margin: 0 auto 24px; }
 .startup a { display: block; margin-top: 16px; color: var(--ink); }
 
 /* Shared identity and entry screen */
@@ -294,9 +295,13 @@ dialog.account { width: min(92vw, 400px); padding: 26px; }
   width: .29em; height: .29em; margin-left: .11em; background: var(--signal); border-radius: 50%;
 }
 .signin { background: var(--paper); grid-template-columns: 1fr 1fr; padding: 0; }
-.signin::before {
-  content: ''; width: 100%; height: 100%; background: #ecece6 url('/editor/orbit.svg') center / 96% auto no-repeat;
-}
+.ring { position: relative; overflow: hidden; width: 100%; height: 100%; background: #ecece6; }
+.ring :is(div, svg, canvas) { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ring canvas { visibility: hidden; cursor: grab; touch-action: pan-y pinch-zoom; }
+.ring canvas:active { cursor: grabbing; }
+.ring.live canvas { visibility: visible; }
+.signin.leaving { position: fixed; z-index: 100; inset: 0 0 auto; pointer-events: none; }
+.signin.fading { opacity: 0; transition: opacity .12s; }
 .signin > :is(form,section) { width: min(100%, 460px); border: 0; box-shadow: none; border-radius: 0; background: transparent; }
 .signin .wordmark { font-size: 34px; margin-bottom: 56px; }
 .signin h1 { font-weight: var(--medium); font-size: clamp(38px,3.6vw,56px); line-height: 1.05; letter-spacing: -.066em; }
@@ -306,7 +311,8 @@ dialog.account { width: min(92vw, 400px); padding: 26px; }
 .signin .auth-note { border-top: 1px solid var(--line); padding-top: 20px; margin-top: 32px; }
 @media(max-width: 760px) {
   .signin { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
-  .signin::before { height: clamp(124px,26dvh,240px); background-size: auto 100%; }
+  .signin > .ring { height: clamp(124px,26dvh,240px); }
+  @supports (height: round(1px,1px)) { .signin > .ring { height: round(clamp(124px,26dvh,240px),1px); } }
   .signin .wordmark { margin-bottom: 22px; }
 }
 .dashboard .starter, .dashboard footer button, .dashboard .site-name input { border-radius: 5px; }

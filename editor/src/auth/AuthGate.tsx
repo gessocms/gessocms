@@ -1,8 +1,11 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
 import { RecoveryKey } from './RecoveryKey';
+import type { Live } from './ring';
+import { isSecret, overhear } from './ringEvents';
+import { RingPanel } from './RingPanel';
 import { acceptInvite, call, createOwner, fetchStatus, login, passwordLogin, type Status } from './api';
 
 /** Invite tokens arrive as `?invite=...`; drop them from the URL once read. */
@@ -26,6 +29,9 @@ function takeReset(): string {
 
 const MIN_PASSWORD = 15;
 
+/** Whether the workspace has something to show. */
+const workspaceOpen = () => !!document.querySelector('.dashboard h1, .shell iframe');
+
 /** Renders `children` only for a signed-in user; otherwise the sign-in page. */
 export function AuthGate({ children }: { children: ComponentChildren }) {
   const [status, setStatus] = useState<Status | null>(null);
@@ -46,6 +52,34 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
   const [busy, setBusy] = useState(false);
   const [RecoverForm, setRecoverForm] = useState<typeof import('./Password').Password | null>(null);
   const [TwoStep, setTwoStep] = useState<typeof import('./TwoFactor').TwoFactor | null>(null);
+
+  const ring = useRef<Live | null>(null);
+  const [secret, hide] = useState(false);
+  // The page as it was when the sign-in succeeded: it stays for the last
+  // animation, on top of the workspace, which is loading already.
+  const page = useRef<ComponentChildren>(null);
+  const [leaving, setLeaving] = useState<'' | 'fading' | 'gone'>('');
+  const entered = !!status?.user && !recoveryKey && !resetKey;
+  const top = useRef<number | null>(null);
+  if (entered) top.current ??= -scrollY;
+  useLayoutEffect(() => {
+    if (!entered) return;
+    scrollTo(0, 0);
+    if (!ring.current) return setLeaving('gone');
+    let timer = 0;
+    const gone = () => setLeaving('gone');
+    const fade = () => {
+      clearTimeout(timer);
+      setLeaving('fading');
+      timer = window.setTimeout(gone, 120);
+    };
+    // Frames can be late or stop. Nobody waits longer than this.
+    timer = window.setTimeout(gone, 600);
+    ring.current.done(workspaceOpen, fade);
+    return () => clearTimeout(timer);
+  }, [entered]);
+  // A field that goes away with its screen does not say so.
+  useEffect(() => hide(isSecret(document.activeElement)), [code === undefined, passkey, recover, !!recoveryKey, entered]);
 
   const refresh = async () => {
     setError('');
@@ -75,21 +109,32 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
     );
   }, [mustEnrol]);
 
-  if (status?.user && !recoveryKey && !resetKey) return <>{children}</>;
-  if (!status) return (
-    <main class="signin">
-      {error ? <section><p role="alert">{error}</p><button onClick={refresh}>Try again</button></section>
-        : <p role="status">Opening Gesso…</p>}
+  const refused = () => ring.current?.refused();
+  const feel = (e: Event) => overhear(e, ring.current, hide, busy);
+  const signin = () => (
+    <main class={`signin ${entered ? 'leaving ' + leaving : ''}`} inert={entered}
+      style={entered ? { top: `${top.current}px` } : undefined} onFocusIn={feel} onFocusOut={feel} onInput={feel}>
+      <RingPanel live={ring} code={status?.ring} secret={secret} wait={!status && !error} />
+      {page.current}
     </main>
   );
+  const show = (content: ComponentChildren) => {
+    page.current = content;
+    return <>{null}{signin()}</>;
+  };
+
+  if (entered) return <>{children}{page.current && leaving !== 'gone' ? signin() : null}</>;
+  if (!status) return show(error
+    ? <section><p role="alert">{error}</p><button onClick={refresh}>Try again</button></section>
+    : <p role="status">Opening Gesso…</p>);
 
   const setup = status.setupRequired;
   const needsSetupToken = setup && !!status.setupTokenRequired;
   const create = setup || !!invite;
   const passkeyOk = window.isSecureContext && !!window.PublicKeyCredential;
 
-  if (recoveryKey) return (
-    <main class="signin">
+  if (recoveryKey) return show(
+    <>
       <section>
         <span class="wordmark" aria-label="Gesso">gesso<i /></span>
         <h1>Save your recovery key</h1>
@@ -97,22 +142,22 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
         <RecoveryKey value={recoveryKey} />
         <button class="secondary" onClick={() => { setRecoveryKey(''); void refresh(); }}>I’ve saved my key</button>
       </section>
-    </main>
+    </>
   );
 
-  if (mustEnrol) return (
-    <main class="signin">
+  if (mustEnrol) return show(
+    <>
       <section>
         <span class="wordmark" aria-label="Gesso">gesso<i /></span>
-        {TwoStep ? <TwoStep done={refresh} /> : <p role="status">Loading…</p>}
+        {TwoStep ? <TwoStep done={refresh} refused={refused} /> : <p role="status">Loading…</p>}
         {error && <p role="alert">{error}</p>}
         <button class="secondary" onClick={() => void call('/logout', {}).then(refresh, () => setError('Couldn’t sign out. Try again.'))}>Sign out</button>
       </section>
-    </main>
+    </>
   );
 
-  if ((passkey || recover) && !create) return (
-    <main class="signin">
+  if ((passkey || recover) && !create) return show(
+    <>
       <section>
         <span class="wordmark" aria-label="Gesso">gesso<i /></span>
         {passkey ? (
@@ -129,6 +174,7 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
                 if (err instanceof DOMException && err.name === 'NotAllowedError') {
                   setError('Passkey request canceled or timed out. Try again when you’re ready.');
                 } else {
+                  refused();
                   setError('Couldn’t sign in. Try the device or password manager where you saved your passkey.');
                 }
               } finally {
@@ -140,7 +186,7 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
             <button type="button" class="secondary" disabled={busy} onClick={() => { setPasskey(false); setError(''); }}>Use email and password</button>
           </>
         ) : RecoverForm ? (
-          <RecoverForm mode="recover" resetKey={resetKey} back={(as) => {
+          <RecoverForm mode="recover" resetKey={resetKey} refused={refused} back={(as) => {
             setRecover(false);
             setResetKey('');
             setError('');
@@ -152,7 +198,7 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
           <p role="status">Loading…</p>
         )}
       </section>
-    </main>
+    </>
   );
 
   const run = async (e: Event) => {
@@ -189,6 +235,7 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
         else setCode('');
       }
     } catch (err) {
+      refused();
       if (err instanceof Error && err.message === '429') {
         errors.fail(Error('Too many attempts. Wait a moment and try again.'));
       } else if (invite) {
@@ -206,8 +253,8 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
     }
   };
 
-  return (
-    <main class="signin">
+  return show(
+    <>
       {/* Accounts made before emails were asked for sign in with their name. */}
       <form onSubmit={run} noValidate={!create}>
         <span class="wordmark" aria-label="Gesso">gesso<i /></span>
@@ -284,6 +331,6 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
           : code !== undefined ? 'Lost your phone and your recovery codes? Ask an owner of this site for a reset link.'
           : 'New here? Ask the site owner for an invitation link.'}</p>
       </form>
-    </main>
+    </>
   );
 }

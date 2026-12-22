@@ -37,6 +37,7 @@ export function Password(props: AccessProps) {
     try {
       await action();
     } catch (e) {
+      if (!settings) props.refused();
       if (e instanceof Error && e.message === '429') errors.fail(Error('Too many attempts. Wait a moment and try again.'));
       else if (resetKey) errors.fail(Error('This link no longer works. It may be used or expired. Ask for a new one.'));
       else if (!settings) errors.fail(fieldProblem('key', 'Couldn’t reset your password. Check your recovery key and try again.'));
