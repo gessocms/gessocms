@@ -124,7 +124,8 @@ export const FIELD_TYPES: readonly FieldType[] = ['text', 'richtext', 'number', 
 const STATUSES: readonly ItemStatus[] = ['draft', 'published'];
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const FIELD_KEY = /^[a-z][a-z0-9_]*$/;
-const MAX_STRING = 32 * 1024;
+/** As on the server: long enough for a long article. */
+const MAX_STRING = 512 * 1024;
 
 export function slugify(name: string): string {
   let out = '';

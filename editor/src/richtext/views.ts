@@ -1,0 +1,261 @@
+import type { Node } from 'prosemirror-model';
+import { NodeSelection } from 'prosemirror-state';
+import type { EditorView, NodeView, NodeViewConstructor } from 'prosemirror-view';
+import { embedOf } from '../canvas/embed';
+import { mediaId } from './allow';
+import { LANGUAGES } from './languages';
+import type { Uploads } from './uploads';
+
+type Options = {
+  uploads: Uploads | null;
+  readOnly: () => boolean;
+  /** Ask for a picture from the library, to put in the figure at `pos`. */
+  replace: ((pos: number) => void) | null;
+};
+
+function make<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (text) el.textContent = text;
+  return el;
+}
+
+const setAttr = (el: Element, name: string, value: unknown) => {
+  if (value === null || value === undefined || value === '') el.removeAttribute(name);
+  else el.setAttribute(name, String(value));
+};
+
+/** A picture or an embed with its caption. The caption is ordinary text. */
+class FigureView implements NodeView {
+  dom = make('figure', 'rt-figure');
+  contentDOM = make('figcaption');
+  private media = make('div', 'rt-media');
+  private shown = '';
+
+  constructor(
+    private node: Node,
+    private view: EditorView,
+    private getPos: () => number | undefined,
+    private options: Options,
+  ) {
+    this.media.contentEditable = 'false';
+    this.dom.append(this.media, this.contentDOM);
+    this.draw();
+  }
+
+  update(node: Node): boolean {
+    if (node.type !== this.node.type) return false;
+    this.node = node;
+    this.draw();
+    return true;
+  }
+
+  private draw() {
+    const { attrs, content, type } = this.node;
+    setAttr(this.dom, 'data-size', attrs.size);
+    this.contentDOM.dataset.placeholder = 'Add a caption';
+    this.contentDOM.classList.toggle('is-empty', content.size === 0);
+    const job = this.options.uploads?.get(attrs.upload);
+    const shown = JSON.stringify([attrs, job?.state, job?.error]);
+    if (shown === this.shown) return;
+    this.shown = shown;
+    if (type.name === 'embed') return this.media.replaceChildren(this.embed(attrs.url));
+    if (mediaId(attrs.src)) {
+      const img = make('img');
+      img.draggable = false;
+      for (const name of ['src', 'width', 'height']) setAttr(img, name, attrs[name]);
+      img.alt = attrs.alt;
+      this.media.replaceChildren(img);
+      return;
+    }
+    this.media.replaceChildren(this.waiting());
+  }
+
+  private embed(url: string): HTMLElement {
+    const card = make('div', 'rt-card');
+    card.append(make('strong', '', embedOf(url)?.title ?? 'Embed'), make('span', '', url), make('small', '', 'Plays on the published page'));
+    return card;
+  }
+
+  private waiting(): HTMLElement {
+    const { upload, src } = this.node.attrs;
+    const job = this.options.uploads?.get(upload);
+    const card = make('div', 'rt-card');
+    if (job?.state === 'busy' || job?.state === 'done') {
+      card.classList.add('is-busy');
+      card.append(make('strong', '', `Uploading ${job.file.name || 'picture'}…`));
+      return card;
+    }
+    card.classList.add('is-missing');
+    const reason = job
+      ? job.error
+      : src
+        ? `This picture is on ${new URL(src).host}. Your page only shows pictures from your library.`
+        : 'This picture was not uploaded.';
+    card.append(make('strong', '', job ? `${job.file.name || 'The picture'} was not uploaded` : 'Picture not included'), make('span', '', reason));
+    if (this.options.readOnly()) return card;
+    const actions = make('div', 'rt-card-actions');
+    const add = (label: string, run: () => void) => {
+      const button = make('button', 'g-button', label);
+      button.type = 'button';
+      button.addEventListener('click', run);
+      actions.append(button);
+    };
+    const { uploads, replace } = this.options;
+    if (job) add('Try again', () => uploads?.retry(upload));
+    if (replace) add('Choose from library', () => replace(this.getPos() ?? 0));
+    add('Remove', () => {
+      const pos = this.getPos();
+      if (pos !== undefined) this.view.dispatch(this.view.state.tr.delete(pos, pos + this.node.nodeSize));
+      this.view.focus();
+    });
+    card.append(actions);
+    return card;
+  }
+
+  stopEvent(event: Event): boolean {
+    return event.target instanceof HTMLElement && event.target.closest('button') !== null;
+  }
+
+  ignoreMutation(m: MutationRecord | { type: 'selection'; target: globalThis.Node }): boolean {
+    return m.type !== 'selection' && !this.contentDOM.contains(m.target);
+  }
+
+  selectNode() {
+    this.dom.classList.add('is-selected');
+  }
+
+  deselectNode() {
+    this.dom.classList.remove('is-selected');
+  }
+}
+
+class ItemView implements NodeView {
+  dom = make('li');
+  contentDOM: HTMLElement;
+  private box: HTMLInputElement | null = null;
+
+  constructor(
+    private node: Node,
+    view: EditorView,
+    getPos: () => number | undefined,
+    options: Options,
+  ) {
+    if (node.attrs.checked === null) {
+      this.contentDOM = this.dom;
+      return;
+    }
+    const box = make('input');
+    box.type = 'checkbox';
+    box.disabled = options.readOnly();
+    box.setAttribute('aria-label', 'Done');
+    box.addEventListener('change', () => {
+      const pos = getPos();
+      if (pos !== undefined) view.dispatch(view.state.tr.setNodeAttribute(pos, 'checked', box.checked));
+      view.focus();
+    });
+    const label = make('label', 'rt-check');
+    label.contentEditable = 'false';
+    label.append(box);
+    this.contentDOM = make('div');
+    this.dom.append(label, this.contentDOM);
+    this.box = box;
+    this.update(node);
+  }
+
+  update(node: Node): boolean {
+    if (node.type !== this.node.type || (node.attrs.checked === null) !== (this.box === null)) return false;
+    this.node = node;
+    if (this.box) {
+      this.box.checked = node.attrs.checked;
+      this.dom.dataset.checked = String(node.attrs.checked);
+    }
+    return true;
+  }
+
+  stopEvent(event: Event): boolean {
+    return event.target === this.box;
+  }
+
+  ignoreMutation(m: MutationRecord | { type: 'selection'; target: globalThis.Node }): boolean {
+    return m.type !== 'selection' && !this.contentDOM.contains(m.target);
+  }
+}
+
+class CodeView implements NodeView {
+  dom = make('div', 'rt-code');
+  contentDOM = make('code');
+  private select = make('select');
+
+  constructor(
+    private node: Node,
+    view: EditorView,
+    getPos: () => number | undefined,
+    options: Options,
+  ) {
+    const { select } = this;
+    select.setAttribute('aria-label', 'Code language');
+    select.contentEditable = 'false';
+    select.disabled = options.readOnly();
+    for (const [value, name] of LANGUAGES) select.append(new Option(name, value));
+    select.addEventListener('change', () => {
+      const pos = getPos();
+      if (pos !== undefined) view.dispatch(view.state.tr.setNodeAttribute(pos, 'language', select.value));
+      view.focus();
+    });
+    const pre = make('pre');
+    pre.spellcheck = false;
+    pre.append(this.contentDOM);
+    this.dom.append(select, pre);
+    this.update(node);
+  }
+
+  update(node: Node): boolean {
+    if (node.type !== this.node.type) return false;
+    this.node = node;
+    const { language } = node.attrs;
+    if (![...this.select.options].some((o) => o.value === language)) this.select.append(new Option(language, language));
+    this.select.value = language;
+    return true;
+  }
+
+  stopEvent(event: Event): boolean {
+    return event.target === this.select;
+  }
+
+  ignoreMutation(m: MutationRecord | { type: 'selection'; target: globalThis.Node }): boolean {
+    return m.type !== 'selection' && !this.contentDOM.contains(m.target);
+  }
+}
+
+/** A table in a box that scrolls, as on the published page. */
+class TableView implements NodeView {
+  dom = make('div', 'gesso-table');
+  contentDOM = make('tbody');
+
+  constructor(private node: Node) {
+    const table = make('table');
+    table.append(this.contentDOM);
+    this.dom.append(table);
+  }
+
+  update(node: Node): boolean {
+    if (node.type !== this.node.type) return false;
+    this.node = node;
+    return true;
+  }
+}
+
+export function nodeViews(options: Options): Record<string, NodeViewConstructor> {
+  const figure: NodeViewConstructor = (node, view, getPos) => new FigureView(node, view, getPos, options);
+  return {
+    figure,
+    embed: figure,
+    list_item: (node, view, getPos) => new ItemView(node, view, getPos, options),
+    code_block: (node, view, getPos) => new CodeView(node, view, getPos, options),
+    table: (node) => new TableView(node),
+  };
+}
+
+export const selectedFigure = (selection: unknown): selection is NodeSelection =>
+  selection instanceof NodeSelection && ['figure', 'embed'].includes(selection.node.type.name);

@@ -21,8 +21,8 @@ WORKDIR /src/editor
 COPY editor/package.json editor/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts
 COPY editor/ ./
-# The canvas draws pages with the stylesheets they publish with.
-COPY crates/gesso-render/src/base.css crates/gesso-render/src/embed.css /src/crates/gesso-render/src/
+# The canvas and the writing editor share the renderer's stylesheets and rich text allowlist.
+COPY crates/gesso-render/src/base.css crates/gesso-render/src/embed.css crates/gesso-render/src/richtext.css crates/gesso-render/src/richtext.json /src/crates/gesso-render/src/
 RUN npm run build
 
 # -----------------------------------------------------------------------------

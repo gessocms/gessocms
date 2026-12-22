@@ -74,6 +74,52 @@ async fn items_are_published_only() {
     assert_eq!(one.body["data"]["data"]["rank"], 2);
 }
 
+/// Content stored before rich text was cleaned on the way in.
+pub(crate) async fn store_hostile_body(pool: &SqlitePool, slug: &str) {
+    let html = "<p>a<script>alert(1)</script></p><img src=x onerror=alert(1)><a href=\"javascript:x\">b</a>";
+    sqlx::query("UPDATE items SET data_json = json_set(data_json, '$.body', ?) WHERE slug = ?")
+        .bind(html)
+        .bind(slug)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn rich_text_is_clean_whatever_was_stored() {
+    let (app, pool, _) = env().await;
+    store_hostile_body(&pool, "beta").await;
+    let one = get(&app, "/api/v1/collections/posts/items/beta").await;
+    assert_eq!(one.body["data"]["data"]["body"], "<p>a</p><a>b</a>");
+    let list = get(&app, "/api/v1/collections/posts/items").await;
+    assert_eq!(list.body["data"][1]["data"]["body"], "<p>a</p><a>b</a>");
+    assert_eq!(list.body["data"][0]["data"]["body"], "<p>Alpha</p>");
+}
+
+#[tokio::test]
+async fn rich_text_blocks_of_a_page_are_clean() {
+    use serde_json::json;
+    let (app, pool, fx) = env().await;
+    let html = "<p onclick=\"x()\">a<script>x()</script><b>b</b></p>";
+    let tree = json!({ "id": "root", "kind": "section", "children": [
+        { "id": "a", "kind": "rich-text", "text": html },
+        { "id": "b", "kind": "container", "children": [
+            { "id": "c", "kind": "text", "props": { "rich": true, "text": html } },
+            // Plain text is shown as it was written, so it stays.
+            { "id": "d", "kind": "text", "text": html },
+        ] },
+    ] });
+    let id = fixture::page(&pool, &fx.site_id, "story", "Story", tree).await;
+    gesso_db::published::publish_page(&pool, &id).await.unwrap();
+
+    let rest = get(&app, "/api/v1/pages/story").await;
+    let tree = &rest.body["data"]["tree"]["children"];
+    let clean = "<p>a<b>b</b></p>";
+    assert_eq!(tree[0]["text"], clean, "{}", rest.text);
+    assert_eq!(tree[1]["children"][0]["props"]["text"], clean);
+    assert_eq!(tree[1]["children"][1]["text"], html);
+}
+
 #[tokio::test]
 async fn filters_and_cursors_never_reach_drafts() {
     let (app, _, _) = env().await;

@@ -1,0 +1,340 @@
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { TextSelection } from 'prosemirror-state';
+import type { EditorView } from 'prosemirror-view';
+import { Button } from '../ui/controls';
+import { blocksFor } from './blocks';
+import { addPictures } from './clipboard';
+import { insertPicture, linkRange, setAttrs } from './commands';
+import { serialize } from './html';
+import { atSelection, closeFind, EmbedForm, FigureBar, FindBar, LinkCard, LinkForm, SlashMenu, TableBar, type PickLink } from './Panels';
+import { Float } from './Float';
+import { slash } from './slash';
+import { Tool, Toolbar } from './Toolbar';
+import { Uploads, type Picture } from './uploads';
+import { createView, hold, showValue } from './view';
+import { selectedFigure } from './views';
+import { minutesToRead, wordsIn } from './words';
+
+export type RichTextProps = {
+  /** The name of the field, for people who cannot see where it stands. */
+  label: string;
+  value: string;
+  /** Called with every change. Wait before saving it. */
+  onChange: (html: string) => void;
+  /**
+   * `field` has its tools above the text, `page` shows them beside the
+   * selection, `full` fills the window until `onDone`.
+   */
+  mode?: 'field' | 'page' | 'full';
+  onDone?: () => void;
+  /** Put a file in the library. Without it, no pictures can be added from the device. */
+  onUploadImage?: (file: File) => Promise<Picture>;
+  /** Let the person choose from the library. */
+  pickMedia?: () => Promise<Picture | null>;
+  /** Let the person choose a page to link to. */
+  pickLink?: PickLink;
+  /** Pictures still going up. They are not in the value yet. */
+  onUploading?: (count: number) => void;
+  placeholder?: string;
+  readOnly?: boolean;
+  required?: boolean;
+  invalid?: boolean;
+  describedBy?: string;
+};
+
+type Panel = { kind: 'link'; pos: number | null } | { kind: 'embed' } | null;
+
+const THEME = 'gesso.writing.theme';
+function savedTheme(): 'light' | 'dark' {
+  try {
+    const saved = localStorage.getItem(THEME);
+    if (saved === 'light' || saved === 'dark') return saved;
+  } catch {
+    // Storage can be turned off. The system's choice still works.
+  }
+  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+
+export function RichText(props: RichTextProps) {
+  const { label, value, mode = 'field', readOnly = false, pickLink } = props;
+  const latest = useRef(props);
+  latest.current = props;
+  const id = useId();
+  const slashId = `${id}-blocks`;
+  const [, draw] = useState(0);
+  const [full, setFull] = useState(mode === 'full');
+  const [theme, setTheme] = useState(savedTheme);
+  const [panel, setPanel] = useState<Panel>(null);
+  const [finding, setFinding] = useState(false);
+  const [near, setNear] = useState(false);
+  const [pressing, setPressing] = useState(false);
+  const [notice, setNotice] = useState('');
+  const mount = useRef<HTMLDivElement>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const file = useRef<HTMLInputElement>(null);
+  const view = useRef<EditorView | null>(null);
+  const uploads = useRef<Uploads | null>(null);
+  const shown = useRef(value);
+  const busy = useRef(0);
+
+  const library = async (pos: number | null) => {
+    const picture = await latest.current.pickMedia?.().catch(() => setNotice('The media library could not be opened. Try again.'));
+    const v = view.current;
+    if (!v || v.isDestroyed) return;
+    if (picture) {
+      const { src, width, height, alt } = picture;
+      if (pos === null) insertPicture({ src, width, height, alt })(v.state, v.dispatch);
+      else setAttrs(pos, { src, width, height, alt: v.state.doc.nodeAt(pos)?.attrs.alt || alt, upload: null })(v.state, v.dispatch);
+    }
+    v.focus();
+  };
+  const replace = props.pickMedia ? (pos: number) => void library(pos) : null;
+  const blocks = useMemo(
+    () => blocksFor({
+      upload: props.onUploadImage ? () => file.current?.click() : null,
+      library: props.pickMedia ? () => void library(null) : null,
+      embed: () => setPanel({ kind: 'embed' }),
+    }),
+    [!props.onUploadImage, !props.pickMedia],
+  );
+  const latestBlocks = useRef(blocks);
+  latestBlocks.current = blocks;
+
+  const openLink = (pos: number | null = null) => setPanel({ kind: 'link', pos });
+  const leaveFull = () => {
+    setPanel(null);
+    if (mode === 'full') latest.current.onDone?.();
+    else setFull(false);
+  };
+  const shortcuts = (e: KeyboardEvent): boolean => {
+    if (!(e.metaKey || e.ctrlKey)) {
+      if (!e.altKey || e.key !== 'F10') return false;
+      // The tools for what is selected come before the ones that are always there.
+      const bars = [...(root.current?.querySelectorAll('[role=toolbar]') ?? [])];
+      (bars.find((b) => b.closest('[popover]')) ?? bars[0])?.querySelector<HTMLElement>('[tabindex="0"]')?.focus();
+      return true;
+    }
+    const key = e.key.toLowerCase();
+    if (key === 'k' && !e.shiftKey && !latest.current.readOnly) {
+      const v = view.current;
+      if (v && !v.state.selection.$from.parent.type.spec.code) openLink(selectedFigure(v.state.selection) ? v.state.selection.from : null);
+    } else if (key === 'f' && !e.shiftKey) setFinding(true);
+    else if (key === 'f' && mode !== 'full') setFull((on) => !on);
+    else return false;
+    return true;
+  };
+  const latestShortcuts = useRef(shortcuts);
+  latestShortcuts.current = shortcuts;
+
+  const root = useRef<HTMLElement | null>(null);
+
+  useLayoutEffect(() => {
+    const send = latest.current.onUploadImage;
+    uploads.current = send
+      ? new Uploads((f) => (latest.current.onUploadImage ?? send)(f), (job) => setNotice(job.state === 'failed' ? `${job.file.name} was not uploaded. ${job.error}` : ''))
+      : null;
+    const v = createView({
+      value: latest.current.value,
+      uploads: uploads.current,
+      slashId,
+      blocks: () => latestBlocks.current,
+      placeholder: () => latest.current.placeholder ?? 'Write, paste, or type / to add a block',
+      readOnly: () => !!latest.current.readOnly,
+      attributes: () => {
+        const { label: name, readOnly: fixed, required, invalid, describedBy } = latest.current;
+        const attrs: Record<string, string> = { role: 'textbox', 'aria-multiline': 'true', 'aria-label': name };
+        if (fixed) attrs['aria-readonly'] = 'true';
+        if (required) attrs['aria-required'] = 'true';
+        if (invalid) attrs['aria-invalid'] = 'true';
+        if (describedBy) attrs['aria-describedby'] = describedBy;
+        // Without a tab stop, text that cannot be edited could not be scrolled by keyboard.
+        if (fixed) attrs.tabindex = '0';
+        return attrs;
+      },
+      replace: latest.current.pickMedia ? (pos) => void library(pos) : null,
+      tell: setNotice,
+      onKey: (e) => latestShortcuts.current(e),
+      onUpdate: (now, tr, written) => {
+        if (written) {
+          const html = serialize(now.state.doc);
+          if (html !== shown.current && tr.getMeta('fromOutside') !== true) {
+            shown.current = html;
+            latest.current.onChange(html);
+          }
+        }
+        const count = uploads.current?.busy(now.state) ?? 0;
+        if (count !== busy.current) {
+          busy.current = count;
+          latest.current.onUploading?.(count);
+        }
+        draw((n) => n + 1);
+      },
+    });
+    view.current = v;
+    // What is stored may be written another way. That alone is not a change.
+    shown.current = serialize(v.state.doc);
+    draw((n) => n + 1);
+    return () => {
+      view.current = null;
+      v.destroy();
+      if (busy.current) latest.current.onUploading?.(0);
+    };
+  }, []);
+
+  // The one editor moves between the page and the full window, with its undo history.
+  useLayoutEffect(() => {
+    const v = view.current;
+    if (!v) return;
+    mount.current?.append(v.dom);
+    if (full) dialog.current?.showModal();
+    if (full || near) v.focus();
+  }, [full]);
+
+  const first = useRef(true);
+  // Before anything else can be typed, so an older value never replaces a newer text.
+  useLayoutEffect(() => {
+    const v = view.current;
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    if (!v || value === shown.current) return;
+    showValue(v, value);
+    shown.current = value;
+  }, [value]);
+  // Attributes and whether it can be edited come from the props.
+  useEffect(() => view.current?.setProps({}), [label, readOnly, props.required, props.invalid, props.describedBy, props.placeholder]);
+
+  useEffect(() => {
+    if (view.current) hold(view.current, !!panel || finding);
+  }, [panel, finding]);
+  useEffect(() => {
+    if (!pressing) return;
+    const up = () => setPressing(false);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    return () => {
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+    };
+  }, [pressing]);
+  useEffect(() => {
+    try {
+      if (full) localStorage.setItem(THEME, theme);
+    } catch {
+      // Not remembered, then.
+    }
+  }, [theme]);
+
+  const v = view.current;
+  const state = v?.state;
+  const words = state ? wordsIn(state.doc) : 0;
+  const editing = !!v && !!state && !readOnly;
+  const selection = state?.selection;
+  const idle = editing && near && !panel && !finding && !pressing && !slash(state);
+  const onFigure = !!selection && selectedFigure(selection);
+  const onText = selection instanceof TextSelection && !selection.empty && !selection.$from.parent.type.spec.code;
+  const onLink = !!state && selection instanceof TextSelection && selection.empty && !!linkRange(state).link;
+  const count = busy.current;
+  const mode_ = full ? 'full' : mode === 'full' ? 'field' : mode;
+
+  const stats = (
+    <span class="rt-stats">
+      {words.toLocaleString()} {words === 1 ? 'word' : 'words'}
+      {words > 0 && ` · ${minutesToRead(words)} min read`}
+    </span>
+  );
+  const findBar = v && state && finding && (
+    <FindBar view={v} state={state} close={() => {
+      setFinding(false);
+      closeFind(v);
+    }} />
+  );
+  const toolbar = editing && (
+    <div class="rt-top">
+      <Toolbar view={v} state={state} blocks={blocks} onLink={() => openLink(onFigure ? selection.from : null)}
+        onFind={full ? undefined : () => setFinding(true)} onExpand={full ? undefined : () => setFull(true)} />
+    </div>
+  );
+  const text = (
+    <div ref={mount} class="rt-sheet" onPointerDown={() => setPressing(true)} />
+  );
+  const extras = (
+    <>
+      <p class="rt-notice" role="status">
+        {count > 0 ? `Uploading ${count === 1 ? 'a picture' : `${count} pictures`}…` : notice}
+        {!count && notice && <button type="button" class="rt-tool" aria-label="Dismiss message" onClick={() => setNotice('')}>×</button>}
+      </p>
+      <input ref={file} type="file" accept="image/*" multiple hidden tabIndex={-1} aria-hidden="true" onChange={(e) => {
+        const files = [...(e.currentTarget.files ?? [])];
+        e.currentTarget.value = '';
+        if (v && uploads.current && files.length) addPictures(v, files, uploads.current);
+        v?.focus();
+      }} />
+      {editing && panel?.kind === 'link' && <LinkForm view={v} pos={panel.pos} pickLink={pickLink} close={() => setPanel(null)} />}
+      {editing && panel?.kind === 'embed' && <EmbedForm view={v} close={() => setPanel(null)} />}
+      {idle && onFigure && <FigureBar view={v} state={state} editLink={openLink} replace={replace} />}
+      {idle && !onFigure && !onText && !onLink && <TableBar view={v} state={state} />}
+      {idle && onLink && <LinkCard view={v} state={state} edit={() => openLink()} />}
+      {idle && onText && mode_ !== 'field' && (
+        <Float at={atSelection(v)} class="rt-tools" side={window.matchMedia?.('(pointer: coarse)').matches ? 'bottom' : 'top'}>
+          <Toolbar floating view={v} state={state} blocks={blocks} onLink={() => openLink()} />
+        </Float>
+      )}
+      {editing && near && <SlashMenu view={v} state={state} id={slashId} blocks={blocks} />}
+    </>
+  );
+  const around = {
+    onFocusCapture: () => setNear(true),
+    onFocusOut: (e: FocusEvent) => {
+      const to = e.relatedTarget;
+      if (to instanceof Node ? !root.current?.contains(to) : document.hasFocus()) setNear(to === null && !!panel);
+    },
+    onKeyDown: (e: KeyboardEvent) => {
+      // Shortcuts in here are about this text, never about the page around it.
+      e.stopPropagation();
+      if (!e.defaultPrevented && !v?.dom.contains(e.target as Node)) {
+        if (latestShortcuts.current(e)) e.preventDefault();
+        else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !(e.target instanceof HTMLInputElement)) {
+          e.preventDefault();
+          v?.someProp('handleKeyDown', (f) => f(v, e));
+        }
+      }
+    },
+  };
+
+  if (full) {
+    return (
+      <dialog {...around} ref={(el) => {
+        dialog.current = el;
+        root.current = el;
+      }} class="rt rt--full" data-theme={theme} aria-label={`Writing: ${label}`} onCancel={(e) => {
+        // The file dialog reports its own cancel here too.
+        if (e.target !== e.currentTarget) return;
+        e.preventDefault();
+        leaveFull();
+      }}>
+        <header>
+          <strong>{label}</strong>
+          {stats}
+          <Tool label="Find in text" icon="find" keys="Mod-f" onClick={() => setFinding(true)} />
+          <Tool label={theme === 'dark' ? 'Use light colors' : 'Use dark colors'} icon={theme === 'dark' ? 'sun' : 'moon'} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} />
+          <Button variant="primary" onClick={leaveFull}>Done</Button>
+        </header>
+        {toolbar}
+        {findBar}
+        <div class="rt-scroll">{text}</div>
+        {extras}
+      </dialog>
+    );
+  }
+  return (
+    <div {...around} ref={(el) => void (root.current = el)} class={`rt rt--${mode_}${readOnly ? ' is-fixed' : ''}${props.invalid ? ' is-invalid' : ''}`}>
+      {mode_ === 'field' && toolbar}
+      {findBar}
+      {text}
+      {mode_ === 'field' && <div class="rt-foot">{stats}</div>}
+      {extras}
+    </div>
+  );
+}

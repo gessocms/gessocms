@@ -28,7 +28,7 @@ use gesso_core::content::FieldType;
 use gesso_db::published::{PublishedItem, PublishedPage, SchemaField};
 use gesso_render::{
     Collection, CollectionItem, FieldValue, ImageAsset, RenderNode, RenderNodeKind, RenderPage,
-    Seo, Style,
+    RichText, Seo, Style,
 };
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
@@ -105,6 +105,28 @@ pub fn tree_with_props(p: &PublishedPage) -> Value {
     gesso_core::changes::merge_extras_into_tree(&p.tree, &p.seo)
 }
 
+/// Clean the rich text blocks of `tree`, as on a published page.
+pub fn clean_rich_text(tree: &mut Value) {
+    if is_rich(tree) {
+        let clean = |holder: &mut Value| {
+            for key in ["text", "content"] {
+                if let Some(Value::String(html)) = holder.get_mut(key) {
+                    *html = gesso_render::sanitize_rich_text(html);
+                }
+            }
+        };
+        clean(tree);
+        for key in ["props", "style"] {
+            if let Some(holder) = tree.get_mut(key) {
+                clean(holder);
+            }
+        }
+    }
+    if let Some(Value::Array(children)) = tree.get_mut("children") {
+        children.iter_mut().for_each(clean_rich_text);
+    }
+}
+
 /// Published page → renderer page.
 pub fn page(p: &PublishedPage, media: &dyn MediaSource) -> RenderPage {
     let tree_json = tree_with_props(p);
@@ -152,7 +174,10 @@ fn item_fields(
         };
         let value = match (f.field_type, v) {
             (FieldType::Text, Value::String(s)) => FieldValue::Text(s.clone()),
-            (FieldType::RichText, Value::String(s)) => FieldValue::RichText(s.clone()),
+            (FieldType::RichText, Value::String(s)) => FieldValue::RichText(RichText {
+                images: rich_images(s, media),
+                html: s.clone(),
+            }),
             (FieldType::Date, Value::String(s)) => FieldValue::Date(s.clone()),
             (FieldType::Reference, Value::String(s)) => FieldValue::Ref(s.clone()),
             (FieldType::Number, Value::Number(n)) => match n.as_f64() {
@@ -169,6 +194,29 @@ fn item_fields(
         out.insert(f.key.clone(), value);
     }
     out
+}
+
+/// What the media library knows about the images in rich text, by address.
+fn rich_images(html: &str, media: &dyn MediaSource) -> BTreeMap<String, ImageAsset> {
+    gesso_render::rich_text_images(html)
+        .into_iter()
+        .filter_map(|(src, id)| {
+            let image = media.resolve(&id).or_else(|| media.resolve(&src))?;
+            Some((src, image))
+        })
+        .collect()
+}
+
+fn is_rich(n: &Value) -> bool {
+    n.get("kind").and_then(Value::as_str) == Some("rich-text")
+        || matches!(attr(n, "rich"), Some(Value::Bool(true)))
+}
+
+fn text_of(n: &Value) -> Option<&str> {
+    attr_str(n, "text")
+        .or_else(|| n.get("text").and_then(Value::as_str))
+        .or_else(|| n.get("content").and_then(Value::as_str))
+        .filter(|s| !s.is_empty())
 }
 
 fn obj<'a>(v: &'a Value, key: &str) -> Option<&'a Map<String, Value>> {
@@ -239,29 +287,41 @@ pub fn listed_collections(tree: &Value, out: &mut Vec<String>) {
     });
 }
 
-/// Media ids stored in the image fields of `items`.
+fn push_new(out: &mut Vec<String>, value: &str) {
+    if !out.iter().any(|o| o == value) {
+        out.push(value.to_owned());
+    }
+}
+
+/// Media ids in the image and rich text fields of `items`.
 pub fn image_field_values(fields: &[SchemaField], items: &[PublishedItem], out: &mut Vec<String>) {
-    for f in fields.iter().filter(|f| f.field_type == FieldType::Image) {
-        for item in items {
-            if let Some(id) = item.data.get(&f.key).and_then(Value::as_str) {
-                if gesso_core::content::validate_media_id(id).is_ok()
-                    && !out.iter().any(|o| o == id)
-                {
-                    out.push(id.to_owned());
-                }
-            }
+    for f in fields {
+        let values = items
+            .iter()
+            .filter_map(|i| i.data.get(&f.key).and_then(Value::as_str));
+        match f.field_type {
+            FieldType::Image => values
+                .filter(|id| gesso_core::content::validate_media_id(id).is_ok())
+                .for_each(|id| push_new(out, id)),
+            FieldType::RichText => values
+                .flat_map(gesso_render::rich_text_images)
+                .for_each(|(_, id)| push_new(out, &id)),
+            _ => {}
         }
     }
 }
 
-/// Every image `src` in `tree`.
+/// Every image `src` in `tree`, those in rich text included.
 pub fn image_srcs(tree: &Value, out: &mut Vec<String>) {
     walk(tree, 0, &mut |n| {
         if kind_of(n) == RenderNodeKind::Image {
             if let Some(src) = attr_str(n, "src") {
-                if !out.iter().any(|s| s == src) {
-                    out.push(src.to_owned());
-                }
+                push_new(out, src);
+            }
+        }
+        if let Some(html) = text_of(n).filter(|_| is_rich(n)) {
+            for (src, _) in gesso_render::rich_text_images(html) {
+                push_new(out, &src);
             }
         }
     });
@@ -291,12 +351,11 @@ pub(crate) fn node(
     let id = n.get("id").and_then(Value::as_str).unwrap_or("");
     let mut out = RenderNode::new(id, kind);
     out.style = style(n);
-    out.rich = n.get("kind").and_then(Value::as_str) == Some("rich-text")
-        || matches!(attr(n, "rich"), Some(Value::Bool(true)));
-    let text = attr_str(n, "text")
-        .or_else(|| n.get("text").and_then(Value::as_str))
-        .or_else(|| n.get("content").and_then(Value::as_str))
-        .filter(|s| !s.is_empty());
+    out.rich = is_rich(n);
+    let text = text_of(n);
+    if let Some(html) = text.filter(|_| out.rich) {
+        out.text_images = rich_images(html, media);
+    }
     let href = attr_str(n, "href");
     out.anchor = attr_str(n, "anchor")
         .filter(|s| gesso_core::changes::looks_like_anchor(s))

@@ -11,7 +11,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
-use gesso_core::changes::{apply_mut, Op, MAX_OPS, MAX_STRING_LEN};
+use gesso_core::changes::{apply_mut, Op, MAX_OPS};
 use gesso_core::content::{
     new_id, validate_field_key, validate_id, validate_slug, Collection, Field, FieldType, Item,
     ItemStatus, Site, MAX_NAME_LEN, MAX_SLUG_LEN,
@@ -24,6 +24,10 @@ use std::collections::{HashMap, HashSet};
 use std::str::FromStr;
 
 const BODY_LIMIT: usize = 64 * 1024;
+/// An item can hold more than one long article.
+const ITEM_LIMIT: usize = 1024 * 1024;
+/// Longest value of one field; a book chapter with its markup fits.
+const MAX_VALUE_LEN: usize = 512 * 1024;
 const MAX_DATA_KEYS: usize = 64;
 const MAX_FIELD_KEY_LEN: usize = 64;
 const MAX_COPY_TRIES: u32 = 10_000;
@@ -85,7 +89,7 @@ fn check_data(data: &Map<String, Value>) -> Res<()> {
             return Err(Fail::field(key.clone(), "invalid key"));
         }
         match value {
-            Value::String(s) if s.len() > MAX_STRING_LEN => {
+            Value::String(s) if s.len() > MAX_VALUE_LEN => {
                 return Err(Fail::field(key.clone(), "too long"));
             }
             Value::Object(_) | Value::Array(_) => {
@@ -463,7 +467,7 @@ impl CreateItem {
 }
 
 impl WireBody for CreateItem {
-    const MAX_BYTES: usize = BODY_LIMIT;
+    const MAX_BYTES: usize = ITEM_LIMIT;
     fn validate(&self) -> Res<()> {
         validate_slug(&self.slug, false).map_err(|_| Fail::field("slug", "invalid slug"))?;
         if let Some(status) = &self.status {
@@ -519,7 +523,7 @@ impl PatchItem {
 }
 
 impl WireBody for PatchItem {
-    const MAX_BYTES: usize = BODY_LIMIT;
+    const MAX_BYTES: usize = ITEM_LIMIT;
     fn validate(&self) -> Res<()> {
         if self.data.is_some() && self.patch.is_some() {
             return Err(parse_fail());
@@ -1772,6 +1776,21 @@ mod tests {
             .await;
         assert_eq!(patched.status, StatusCode::OK);
         assert_eq!(patched.body["data"]["body_html"], "<p>Hi</p>");
+
+        // A long article fits, and its title can still be edited on its own.
+        let url = format!("/api/editor/items/{id}");
+        let article = "<p>Words</p>".repeat(20_000);
+        let data = json!({ "title": "Hello", "body_html": article });
+        let saved = ed.patch(&url, json!({ "data": data })).await;
+        assert_eq!(saved.status, StatusCode::OK);
+        let op = json!({ "op": "set", "id": id, "prop": "title", "value": "Renamed" });
+        let saved = ed.patch(&url, json!({ "patch": [op] })).await;
+        assert_eq!(saved.body["data"]["title"], "Renamed");
+        assert_eq!(saved.body["data"]["body_html"], article.as_str());
+        let data = json!({ "title": "Hello", "body_html": "x".repeat(MAX_VALUE_LEN + 1) });
+        let refused = ed.patch(&url, json!({ "data": data })).await;
+        assert_eq!(refused.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(refused.body["field"], "body_html");
     }
 
     #[tokio::test]
@@ -1809,7 +1828,7 @@ mod tests {
             .await;
         assert_eq!(not_json.status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
 
-        let huge = "x".repeat(BODY_LIMIT + 8);
+        let huge = "x".repeat(ITEM_LIMIT + 8);
         let too_big = ed
             .post(&url, json!({ "slug": "hello", "data": { "title": huge } }))
             .await;

@@ -50,6 +50,8 @@ const ENTRIES = {
   saves: 'src/api/saves.tsx',
   frame: 'src/canvas/frame.ts',
   media: 'src/media/MediaPicker.tsx',
+  richtext: 'src/richtext/entry.tsx',
+  markdown: 'src/richtext/markdown.ts',
   password: 'src/auth/Password.tsx',
   pages: 'src/pages/entry.tsx',
   deploy: 'src/pages/Deploy.tsx',
@@ -197,5 +199,6 @@ export default defineConfig({
       preserveEntrySignatures: 'exports-only',
     },
   },
-  server: { port: 5173, proxy: { '/api': 'http://127.0.0.1:4848' } },
+  // The allowlist and the published look of rich text belong to the renderer.
+  server: { port: 5173, proxy: { '/api': 'http://127.0.0.1:4848' }, fs: { allow: ['.', '../crates/gesso-render/src'] } },
 });

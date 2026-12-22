@@ -3,7 +3,7 @@
 //! Turns a layout tree into a complete HTML document with inlined atomic CSS.
 //! There is **no executable JavaScript** in the output unless the site turned
 //! on an analytics provider or Gesso's own page views. Text and attributes are escaped;
-//! rich text is allowlist-sanitized. Images get `width`/`height` (to avoid
+//! rich text is allowlist-sanitized (`richtext.json`). Images get `width`/`height` (to avoid
 //! layout shift), `srcset` from media variants, and `loading="lazy"` except
 //! the first image (LCP).
 //!
@@ -44,6 +44,7 @@ mod html;
 mod model;
 mod paths;
 mod redirects;
+mod richtext;
 mod sanitize;
 mod sitemap;
 mod webfont;
@@ -66,9 +67,11 @@ pub use html::{
 };
 pub use model::{
     Collection, CollectionItem, FieldValue, FontAsset, FontCss, HeadAssets, ImageAsset,
-    ImageVariant, PageMeta, RenderNode, RenderNodeKind, RenderPage, RenderSite, Seo, Style,
+    ImageVariant, PageMeta, RenderNode, RenderNodeKind, RenderPage, RenderSite, RichText, Seo,
+    Style,
 };
 pub use redirects::{render_redirect_html, render_redirect_rules, render_robots};
+pub use richtext::{rich_text_embeds, rich_text_images, rich_text_plain};
 pub use sanitize::sanitize_rich_text;
 pub use sitemap::render_sitemap;
 pub use webfont::{

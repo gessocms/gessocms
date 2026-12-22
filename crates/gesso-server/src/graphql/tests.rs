@@ -90,6 +90,20 @@ async fn lists_published_items_only() {
 }
 
 #[tokio::test]
+async fn rich_text_is_clean_whatever_was_stored() {
+    let pool = crate::http::test_pool().await;
+    crate::api_rest::fixture::seed(&pool).await;
+    crate::api_rest::tests::store_hostile_body(&pool, "beta").await;
+    let app = crate::http::app(&crate::config::test_config(), pool);
+    let one = q(&app, r#"{ postsItem(slug: "beta") { data { body } } }"#).await;
+    assert_eq!(
+        one.body["data"]["postsItem"]["data"]["body"], "<p>a</p><a>b</a>",
+        "{}",
+        one.text
+    );
+}
+
+#[tokio::test]
 async fn filters_sort_and_cursors_stay_published() {
     let app = app_with(false).await;
     for query in [

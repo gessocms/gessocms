@@ -2,7 +2,8 @@
 
 use crate::collections::list_fields_on;
 use crate::{begin_immediate, clamp_limit, now_ms, parse_object, DbError};
-use gesso_core::content::{Item, ItemStatus};
+use gesso_core::content::{Field, FieldType, Item, ItemStatus};
+use serde_json::Value;
 use sqlx::{SqliteConnection, SqlitePool};
 use std::str::FromStr;
 
@@ -26,13 +27,35 @@ fn to_item(row: ItemRow) -> Result<Item, DbError> {
     })
 }
 
-async fn persist_on(conn: &mut SqliteConnection, mut item: Item) -> Result<Item, DbError> {
+async fn persist_on(
+    conn: &mut SqliteConnection,
+    mut item: Item,
+    stored: Option<&Item>,
+) -> Result<Item, DbError> {
     let fields = list_fields_on(conn, &item.collection_id).await?;
     item.validate(&fields)?;
+    clean_rich_text(&mut item, &fields, stored);
     if item.updated_at == 0 {
         item.updated_at = now_ms();
     }
     Ok(item)
+}
+
+/// Every way to write an item comes through here, so rich text is clean in
+/// storage. Text that did not change is left alone: older content may hold
+/// markup that pages never showed, and saving a title must not remove it.
+fn clean_rich_text(item: &mut Item, fields: &[Field], stored: Option<&Item>) {
+    for f in fields
+        .iter()
+        .filter(|f| f.field_type == FieldType::RichText)
+    {
+        if let Some(Value::String(html)) = item.data.get_mut(&f.key) {
+            let before = stored.and_then(|s| s.data.get(&f.key)?.as_str());
+            if before != Some(html.as_str()) {
+                *html = gesso_render::sanitize_rich_text(html);
+            }
+        }
+    }
 }
 
 pub async fn create(pool: &SqlitePool, item: Item) -> Result<Item, DbError> {
@@ -43,7 +66,7 @@ pub async fn create(pool: &SqlitePool, item: Item) -> Result<Item, DbError> {
 }
 
 pub async fn create_in(conn: &mut SqliteConnection, item: Item) -> Result<Item, DbError> {
-    let item = persist_on(conn, item).await?;
+    let item = persist_on(conn, item, None).await?;
     let data_json = serde_json::to_string(&item.data)?;
     let status = item.status.as_str();
     sqlx::query!(
@@ -172,14 +195,11 @@ pub async fn update(pool: &SqlitePool, item: Item) -> Result<Item, DbError> {
 
 pub async fn update_in(conn: &mut SqliteConnection, item: Item) -> Result<Item, DbError> {
     let stored = get_in(conn, &item.id).await?.ok_or(DbError::NotFound)?;
-    let mut item = persist_on(
-        conn,
-        Item {
-            collection_id: stored.collection_id,
-            ..item
-        },
-    )
-    .await?;
+    let item = Item {
+        collection_id: stored.collection_id.clone(),
+        ..item
+    };
+    let mut item = persist_on(conn, item, Some(&stored)).await?;
     item.updated_at = now_ms();
     let data_json = serde_json::to_string(&item.data)?;
     let status = item.status.as_str();
@@ -343,6 +363,49 @@ mod tests {
         );
         delete(&pool, &created.id).await.unwrap();
         assert!(get(&pool, &created.id).await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn rich_text_is_cleaned_when_it_changes() {
+        let pool = test_pool().await;
+        let collection = seed_collection(&pool).await;
+        create_field(
+            &pool,
+            Field {
+                id: new_id(),
+                collection_id: collection.id.clone(),
+                name: "Body".into(),
+                key: "body".into(),
+                field_type: FieldType::RichText,
+                required: false,
+                position: 1,
+            },
+        )
+        .await
+        .unwrap();
+        let mut item = sample_item(collection.id, "a", "1 < 2 <b>");
+        let hostile = "<p onclick=x>a<script>alert(1)</script><b>b</p>";
+        item.data.insert("body".into(), json!(hostile));
+        let created = create(&pool, item).await.unwrap();
+        assert_eq!(created.data["body"], "<p>a<b>b</b></p>");
+        assert_eq!(created.data["title"], "1 < 2 <b>", "text is not markup");
+
+        // Written before rich text was cleaned: only a change replaces it.
+        let old = "<p>a</p><img src=\"https://old.example/a.png\">";
+        sqlx::query("UPDATE items SET data_json = json_set(data_json, '$.body', ?) WHERE id = ?")
+            .bind(old)
+            .bind(&created.id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let mut item = created;
+        item.data.insert("body".into(), json!(old));
+        item.data.insert("title".into(), json!("New"));
+        let mut item = update(&pool, item).await.unwrap();
+        assert_eq!(item.data["body"], old);
+        item.data.insert("body".into(), json!("<h1 id=x>New"));
+        let saved = update(&pool, item).await.unwrap();
+        assert_eq!(saved.data["body"], "<h2>New</h2>");
     }
 
     #[tokio::test]

@@ -582,6 +582,70 @@ async fn image_fields_render_in_collection_lists() {
     );
 }
 
+#[tokio::test]
+async fn images_and_embeds_in_rich_text_are_published() {
+    use gesso_core::content::ItemStatus;
+    let pool = pool().await;
+    let site = fixture::site(&pool, "acme.test").await;
+    let posts = fixture::collection(&pool, &site, "posts").await;
+    let tmp = tempfile::tempdir().unwrap();
+    let media_dir = tmp.path().join("data/media");
+    let [article, block, draft] = ["aa", "bb", "cc"].map(|id| id.repeat(32));
+    for id in [&article, &block, &draft] {
+        media(&pool, &media_dir, id, "From the library").await;
+    }
+    for (slug, image, status) in [
+        ("shown", &article, ItemStatus::Published),
+        ("hidden", &draft, ItemStatus::Draft),
+    ] {
+        fixture::item(&pool, &posts, slug, slug, 1, status).await;
+        let html = format!(
+            "<figure><img src=\"/media/{image}.jpg\" alt=\"Rex\" width=\"600\"><figcaption>Hi</figcaption></figure>\
+             <figure data-embed=\"https://youtu.be/dQw4w9WgXcQ\"></figure>"
+        );
+        sqlx::query("UPDATE items SET data_json = json_set(data_json, '$.body', ?) WHERE slug = ?")
+            .bind(html)
+            .bind(slug)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    let tree = json!({ "id": "root", "kind": "page", "children": [
+        { "id": "list", "kind": "collection-list",
+          "binding": { "collection": "posts", "field": "title" }, "children": [
+            { "id": "b", "kind": "text", "binding": { "collection": "posts", "field": "body" } }
+        ]},
+        { "id": "r", "kind": "rich-text",
+          "props": { "text": format!("<p><img src=\"/media/{block}.jpg\" alt=\"\"></p>") } }
+    ]});
+    let page = fixture::page(&pool, &site, "", "Home", tree).await;
+    published::publish_page(&pool, &page).await.unwrap();
+
+    let out = tmp.path().join("dist");
+    let mut req = request(&out, &tmp.path().join("data"));
+    req.media_dir = Some(media_dir);
+    publish_site(&pool, req).await.unwrap();
+    let html = fs::read_to_string(out.join("index.html")).unwrap();
+    assert!(
+        html.contains(&format!(
+            "<div class=\"gesso-rich\"><figure><img src=\"/media/{article}.jpg\" srcset=\"/media/{article}-480.jpg 480w,/media/{article}.jpg 1200w\" sizes=\"(max-width:600px) 100vw,600px\" width=\"600\" height=\"300\" alt=\"Rex\" loading=\"eager\""
+        )),
+        "{html}"
+    );
+    assert!(html.contains("<iframe src=\"https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ\""));
+    assert!(html.contains(".gesso-embed{") && html.contains(":where(.gesso-rich"));
+    assert!(html.contains(&format!("srcset=\"/media/{block}-480.jpg 480w")));
+    assert_eq!(
+        files(&out.join("media")),
+        [
+            format!("{article}-480.jpg"),
+            format!("{article}.jpg"),
+            format!("{block}-480.jpg"),
+            format!("{block}.jpg")
+        ]
+    );
+}
+
 #[test]
 fn cli_parses_publish_with_global_flags() {
     use clap::Parser;

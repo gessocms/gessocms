@@ -61,6 +61,8 @@ gesso-server ──▶ gesso-db ──▶ gesso-core
 
 Turns a page node tree into static HTML and CSS. No JavaScript by default. CSS is atomic and inlined. Images get `width`/`height`, `srcset`, and `loading="lazy"` except the first image. Collection lists expand at render time. Writes `robots.txt`, `404.html`, `sitemap.xml` when the site has a public address, optional `_redirects`, and copies used media.
 
+`richtext.rs` cleans rich text by the list in `richtext.json` and writes it, with its pictures and embeds, in the look of `richtext.css`. The editor reads the same two files. `gesso-db` calls it when an item is created or changed (`gesso_db::items`), which covers the editor and imports. A restored backup keeps the text it held; pages and the public API clean it when they read it.
+
 Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do not collide with `gesso-core`.
 
 `src/base.css` and `src/embed.css` are the only defaults a published page has. The editor canvas imports the same two files, so change defaults there and nowhere else. Styles may carry a `tablet:` (768 px and narrower) or `mobile:` (480 px and narrower) prefix; they become media queries after the plain styles, phone last.
@@ -106,6 +108,7 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `src/pages`: dashboard, calendar, comments, inbox, forms, analytics, SEO, team, extensions, review, settings (mail, deploy, webhooks, audit log, backups).
 - `src/state`: document store. `store.ts` can only show a page; `edits.ts` adds editing and undo.
 - `src/api`: `persist.ts` is the save queue, `saves.tsx` connects it to the page, the status in the top bar and presence. Both load as `assets/saves.js` before a page opens, not with the first paint.
+- `src/richtext`: the writing editor (ProseMirror), loaded as `assets/richtext.js` with the first rich text field. `html.ts` reads and writes the same HTML as the server, and `agree.test.ts` runs both against `crates/gesso-render/tests/richtext_cases.json`. `Lazy.tsx` is what other panels import.
 - `src/auth`: sign-in gate, account, password, optional passkeys.
 
 ## Frontend stack

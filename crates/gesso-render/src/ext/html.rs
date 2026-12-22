@@ -58,7 +58,12 @@ pub(crate) fn heading_id<'a>(headings: &'a [Heading], node_id: &str) -> Option<&
 }
 
 pub(crate) fn count_words(node: &RenderNode) -> u32 {
-    let mut n = words(node.text.as_deref().unwrap_or(""));
+    let text = node.text.as_deref().unwrap_or("");
+    let mut n = if node.rich {
+        words(&crate::rich_text_plain(text))
+    } else {
+        words(text)
+    };
     if node.kind != RenderNodeKind::CollectionList {
         for child in &node.children {
             n = n.saturating_add(count_words(child));

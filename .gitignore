@@ -1,5 +1,7 @@
 # Rust
 /target
+# Server tests run in their crate and write there.
+/crates/*/target/
 
 # Editor
 node_modules/

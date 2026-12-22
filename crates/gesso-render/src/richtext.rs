@@ -1,0 +1,1659 @@
+//! Rich text: what it may contain, and how it is published.
+//!
+//! `richtext.json` is the allowlist. The editor reads the same file, and
+//! `tests/richtext_cases.json` holds the cases both sides are checked against.
+//!
+//! Input is read into a small tree and written again from nothing but names
+//! and values this file knows, so markup cannot get through by being broken.
+//! The tree also follows the nesting rules of HTML (a list holds items, a
+//! table holds rows, a paragraph holds no blocks). A browser therefore builds
+//! exactly the elements written here and cannot move them around.
+
+use crate::embed::{parse_embed, EmbedProvider};
+use crate::escape::{escape_attr_into, escape_text_into};
+use crate::model::ImageAsset;
+use crate::sanitize::{sanitize_url, UrlKind};
+use serde::Deserialize;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::fmt::Write as _;
+use std::sync::OnceLock;
+
+/// Default look of published rich text. One rule per line; comments and line
+/// ends are left out of the page. Shared with the editor.
+const STYLESHEET: &str = include_str!("richtext.css");
+
+/// Marks an element whose content is styled by [`stylesheet`].
+pub(crate) const CLASS: &str = "gesso-rich";
+
+pub(crate) fn stylesheet() -> &'static str {
+    static CSS: OnceLock<String> = OnceLock::new();
+    CSS.get_or_init(|| {
+        STYLESHEET
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.starts_with("/*"))
+            .collect()
+    })
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", bound(deserialize = "'de: 'static"))]
+struct Allowlist {
+    elements: HashMap<&'static str, Vec<(&'static str, Check)>>,
+    rename: HashMap<&'static str, &'static str>,
+    drop: BTreeSet<&'static str>,
+    sizes: Vec<&'static str>,
+    rel: Vec<&'static str>,
+    max_depth: usize,
+}
+
+/// What an attribute value must be to stay.
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+enum Check {
+    Blank,
+    Bool,
+    Embed,
+    Language,
+    Link,
+    Media,
+    Number,
+    Pixels,
+    Rel,
+    Size,
+    Span,
+    Text,
+}
+
+fn allowlist() -> &'static Allowlist {
+    static LIST: OnceLock<Allowlist> = OnceLock::new();
+    LIST.get_or_init(|| {
+        serde_json::from_str(include_str!("richtext.json")).expect("richtext.json is valid")
+    })
+}
+
+type Attrs = Vec<(&'static str, String)>;
+
+/// Attribute values and text are kept escaped, ready to write.
+#[derive(Debug, Clone)]
+struct Element {
+    tag: &'static str,
+    attrs: Attrs,
+    children: Vec<Piece>,
+}
+
+#[derive(Debug, Clone)]
+enum Piece {
+    Text(String),
+    Element(Element),
+}
+
+impl Element {
+    fn new(tag: &'static str, attrs: Attrs) -> Self {
+        Self {
+            tag,
+            attrs,
+            children: Vec::new(),
+        }
+    }
+
+    fn attr(&self, name: &str) -> Option<&str> {
+        self.attrs
+            .iter()
+            .find(|(n, _)| *n == name)
+            .map(|(_, v)| v.as_str())
+    }
+}
+
+impl Piece {
+    fn is_blank(&self) -> bool {
+        matches!(self, Self::Text(t) if is_blank(t))
+    }
+
+    /// Only space, whatever marks are around it.
+    fn shows_nothing(&self) -> bool {
+        match self {
+            Self::Text(t) => is_blank(t),
+            Self::Element(e) => is_format(e.tag) && e.children.iter().all(Self::shows_nothing),
+        }
+    }
+
+    fn is_inline(&self) -> bool {
+        match self {
+            Self::Text(_) => true,
+            Self::Element(e) => is_format(e.tag) || matches!(e.tag, "br" | "img"),
+        }
+    }
+}
+
+fn is_blank(s: &str) -> bool {
+    s.bytes().all(|b| b.is_ascii_whitespace())
+}
+
+/// Inline elements that wrap text.
+fn is_format(tag: &str) -> bool {
+    matches!(
+        tag,
+        "a" | "b" | "code" | "em" | "i" | "mark" | "s" | "strong" | "sub" | "sup" | "u"
+    )
+}
+
+/// Blocks that hold a line of text and no other block.
+fn is_text_block(tag: &str) -> bool {
+    matches!(tag, "p" | "pre" | "figcaption") || is_heading(tag)
+}
+
+fn is_heading(tag: &str) -> bool {
+    matches!(tag, "h2" | "h3" | "h4" | "h5" | "h6")
+}
+
+fn is_table_part(tag: &str) -> bool {
+    matches!(tag, "thead" | "tbody" | "tr" | "td" | "th")
+}
+
+// ---------------------------------------------------------------- reading
+
+enum Token<'a> {
+    Text(&'a str),
+    Start {
+        name: String,
+        attrs: Vec<(String, String)>,
+        closed: bool,
+    },
+    End(String),
+}
+
+/// Attributes read from one tag. What counts comes long before this many.
+const MAX_ATTRS: usize = 100;
+
+/// Splits HTML the way a browser does. Comments, doctypes and processing
+/// instructions are skipped. An unfinished tag at the end is text.
+struct Tokens<'a> {
+    rest: &'a str,
+}
+
+fn is_space(c: char) -> bool {
+    matches!(c, ' ' | '\t' | '\n' | '\r' | '\u{c}')
+}
+
+impl<'a> Tokens<'a> {
+    fn new(input: &'a str) -> Self {
+        Self { rest: input }
+    }
+
+    fn take(&mut self, n: usize) -> &'a str {
+        let (head, tail) = self.rest.split_at(n);
+        self.rest = tail;
+        head
+    }
+
+    fn skip_comment(&mut self) {
+        let body = &self.rest[4..];
+        let end = if body.starts_with('>') {
+            1
+        } else if body.starts_with("->") {
+            2
+        } else {
+            let ends = ["-->", "--!>"];
+            ends.iter()
+                .filter_map(|e| body.find(e).map(|at| at + e.len()))
+                .min()
+                .unwrap_or(body.len())
+        };
+        self.take(4 + end);
+    }
+
+    /// Everything up to the end tag of `name`, for elements whose content is
+    /// not markup.
+    fn skip_raw(&mut self, name: &str) {
+        let bytes = self.rest.as_bytes();
+        let mut from = 0;
+        while let Some(at) = self.rest[from..].find("</").map(|at| from + at) {
+            let end = at + 2 + name.len();
+            let named = bytes
+                .get(at + 2..end)
+                .is_some_and(|n| n.eq_ignore_ascii_case(name.as_bytes()));
+            if named && !matches!(bytes.get(end), Some(b) if b.is_ascii_alphanumeric()) {
+                self.take(at);
+                return;
+            }
+            from = at + 2;
+        }
+        self.rest = "";
+    }
+
+    /// Reads a tag that starts at `<`. `None` when it never ends.
+    fn tag(&mut self) -> Option<Token<'a>> {
+        let end_tag = self.rest.starts_with("</");
+        let mut s = &self.rest[if end_tag { 2 } else { 1 }..];
+        let stop = |c: char| is_space(c) || matches!(c, '/' | '>');
+        let at = s.find(stop)?;
+        let name = s[..at].to_ascii_lowercase();
+        s = &s[at..];
+        let mut attrs: Vec<(String, String)> = Vec::new();
+        let closed = loop {
+            let before = s;
+            s = s.trim_start_matches(|c| is_space(c) || c == '/');
+            let slash = before[..before.len() - s.len()].ends_with('/');
+            if let Some(tail) = s.strip_prefix('>') {
+                s = tail;
+                break slash;
+            }
+            // A name may start with `=`, which is then part of it.
+            let first = s.chars().next()?.len_utf8();
+            let at = first + s[first..].find(|c| stop(c) || c == '=')?;
+            let key = s[..at].to_ascii_lowercase();
+            s = s[at..].trim_start_matches(is_space);
+            let mut value = "";
+            if let Some(tail) = s.strip_prefix('=') {
+                s = tail.trim_start_matches(is_space);
+                if let Some(q) = s.chars().next().filter(|c| matches!(c, '"' | '\'')) {
+                    let at = s[1..].find(q)?;
+                    value = &s[1..=at];
+                    s = &s[at + 2..];
+                } else {
+                    let at = s.find(|c| is_space(c) || c == '>')?;
+                    value = &s[..at];
+                    s = &s[at..];
+                }
+            }
+            if attrs.len() < MAX_ATTRS && !attrs.iter().any(|(k, _)| *k == key) {
+                attrs.push((key, value.to_owned()));
+            }
+        };
+        self.rest = s;
+        Some(if end_tag {
+            Token::End(name)
+        } else {
+            Token::Start {
+                name,
+                attrs,
+                closed,
+            }
+        })
+    }
+}
+
+impl<'a> Iterator for Tokens<'a> {
+    type Item = Token<'a>;
+
+    fn next(&mut self) -> Option<Token<'a>> {
+        while !self.rest.is_empty() {
+            if !self.rest.starts_with('<') {
+                let n = self.rest.find('<').unwrap_or(self.rest.len());
+                return Some(Token::Text(self.take(n)));
+            }
+            if self.rest.starts_with("<!--") {
+                self.skip_comment();
+                continue;
+            }
+            let mut after = self.rest[1..].chars();
+            match (after.next(), after.next()) {
+                (Some(c), _) | (Some('/'), Some(c)) if c.is_ascii_alphabetic() => {
+                    return Some(match self.tag() {
+                        Some(token) => token,
+                        None => Token::Text(self.take(self.rest.len())),
+                    });
+                }
+                (Some('!' | '?' | '/'), _) => {
+                    let n = self.rest.find('>').map_or(self.rest.len(), |at| at + 1);
+                    self.take(n);
+                }
+                _ => return Some(Token::Text(self.take(1))),
+            }
+        }
+        None
+    }
+}
+
+/// Length of the character reference `s` starts with, or 0.
+fn reference_len(s: &str) -> usize {
+    // No name is longer; looking no further keeps a run of `&` cheap.
+    let Some(end) = s.bytes().take(40).position(|b| b == b';') else {
+        return 0;
+    };
+    let name = &s[1..end];
+    let ok = match name.strip_prefix('#') {
+        Some(n) => match n.strip_prefix(['x', 'X']) {
+            Some(hex) => !hex.is_empty() && hex.bytes().all(|b| b.is_ascii_hexdigit()),
+            None => !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()),
+        },
+        None => !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric()),
+    };
+    if ok {
+        end + 1
+    } else {
+        0
+    }
+}
+
+/// Escape text that is already HTML. Character references such as `&amp;` stay
+/// as they are: they can only ever be text.
+fn escape_html_into(mut s: &str, out: &mut String, escape: fn(&str, &mut String)) {
+    while let Some(at) = s.find('&') {
+        escape(&s[..at], out);
+        let len = reference_len(&s[at..]);
+        if len == 0 {
+            out.push_str("&amp;");
+        } else {
+            out.push_str(&s[at..at + len]);
+        }
+        s = &s[at + len.max(1)..];
+    }
+    escape(s, out);
+}
+
+/// Replace character references. Names that cannot matter in an address stay.
+fn decode(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(at) = rest.find('&') {
+        out.push_str(&rest[..at]);
+        let len = reference_len(&rest[at..]);
+        let name = &rest[at + 1..(at + len).max(at + 2) - 1];
+        let code = match name.strip_prefix('#') {
+            Some(n) => match n.strip_prefix(['x', 'X']) {
+                Some(hex) => u32::from_str_radix(hex, 16).ok(),
+                None => n.parse().ok(),
+            }
+            .and_then(char::from_u32),
+            None => match name {
+                "amp" => Some('&'),
+                "lt" => Some('<'),
+                "gt" => Some('>'),
+                "quot" => Some('"'),
+                "apos" => Some('\''),
+                "nbsp" => Some('\u{a0}'),
+                "colon" => Some(':'),
+                "sol" => Some('/'),
+                "Tab" => Some('\t'),
+                "NewLine" => Some('\n'),
+                _ => None,
+            },
+        };
+        match code.filter(|_| len > 0) {
+            Some(c) => out.push(c),
+            None => out.push_str(&rest[at..at + len.max(1)]),
+        }
+        rest = &rest[at + len.max(1)..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The id in a media library address, `/media/<id>[-<width>].<ext>`.
+fn media_id(src: &str) -> Option<&str> {
+    let (stem, ext) = src.strip_prefix("/media/")?.split_once('.')?;
+    let (id, width) = match stem.split_once('-') {
+        Some((id, w)) => (id, Some(w)),
+        None => (stem, None),
+    };
+    let ok = id.len() == 64
+        && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        && width
+            .is_none_or(|w| (1..=5).contains(&w.len()) && w.bytes().all(|b| b.is_ascii_digit()))
+        && matches!(ext, "jpg" | "png" | "webp" | "gif" | "svg");
+    ok.then_some(id)
+}
+
+/// The value to write for `raw`, escaped, or `None` to leave it out.
+fn check(check: Check, raw: &str) -> Option<String> {
+    let value = decode(raw);
+    let value = value.trim();
+    let list = allowlist();
+    let number = |max: u32| {
+        value
+            .parse::<u32>()
+            .ok()
+            .filter(|n| (1..=max).contains(n))
+            .map(|n| n.to_string())
+    };
+    let one_of = |all: &[&str]| all.contains(&value).then(|| value.to_owned());
+    let escaped = |s: &str| {
+        let mut out = String::with_capacity(s.len());
+        escape_attr_into(s, &mut out);
+        out
+    };
+    match check {
+        Check::Blank => value
+            .eq_ignore_ascii_case("_blank")
+            .then(|| "_blank".to_owned()),
+        Check::Bool => one_of(&["true", "false"]),
+        Check::Embed => parse_embed(value).map(|_| escaped(value)),
+        Check::Language => value
+            .split_ascii_whitespace()
+            .find(|c| {
+                c.strip_prefix("language-").is_some_and(|l| {
+                    (1..=32).contains(&l.len())
+                        && l.bytes().all(|b| {
+                            b.is_ascii_lowercase()
+                                || b.is_ascii_digit()
+                                || matches!(b, b'+' | b'#' | b'.' | b'_' | b'-')
+                        })
+                })
+            })
+            .map(str::to_owned),
+        Check::Link => sanitize_url(value, UrlKind::Link).map(|url| escaped(&url)),
+        Check::Media => media_id(value).map(|_| value.to_owned()),
+        Check::Number => number(99_999),
+        Check::Pixels => number(20_000),
+        Check::Rel => {
+            let words: Vec<String> = value
+                .split_ascii_whitespace()
+                .map(str::to_ascii_lowercase)
+                .collect();
+            let kept: Vec<&str> = (list.rel.iter().copied())
+                .filter(|r| words.iter().any(|w| w == r))
+                .collect();
+            (!kept.is_empty()).then(|| kept.join(" "))
+        }
+        Check::Size => one_of(&list.sizes),
+        Check::Span => number(100).filter(|n| n != "1"),
+        Check::Text => {
+            let mut out = String::with_capacity(raw.len());
+            escape_html_into(raw, &mut out, escape_attr_into);
+            Some(out)
+        }
+    }
+}
+
+/// The attributes of `tag` that may stay, in the order they are written.
+fn clean_attrs(tag: &str, attrs: &[(String, String)]) -> Attrs {
+    let Some(allowed) = allowlist().elements.get(tag) else {
+        return Vec::new();
+    };
+    let mut out: Attrs = allowed
+        .iter()
+        .filter_map(|&(name, rule)| {
+            let (_, raw) = attrs.iter().find(|(n, _)| n == name)?;
+            Some((name, check(rule, raw)?))
+        })
+        .collect();
+    if tag == "a" && out.iter().any(|(n, _)| *n == "target") {
+        // The page a link opens in a new tab must not reach back to this one.
+        match out.iter_mut().find(|(n, _)| *n == "rel") {
+            Some((_, rel)) if rel.split(' ').any(|r| r == "noopener") => {}
+            Some((_, rel)) => {
+                if let Some(kept) = check(Check::Rel, &format!("{rel} noopener")) {
+                    *rel = kept;
+                }
+            }
+            None => {
+                let at = out.iter().position(|(n, _)| *n == "target").unwrap_or(0);
+                out.insert(at, ("rel", "noopener".into()));
+            }
+        }
+    }
+    if tag == "img" && !out.iter().any(|(n, _)| *n == "alt") {
+        let at = out.len().min(1);
+        out.insert(at, ("alt", String::new()));
+    }
+    out
+}
+
+// ---------------------------------------------------------------- building
+
+struct Format {
+    id: usize,
+    tag: &'static str,
+    attrs: Attrs,
+    /// How many blocks were open when it started. It ends with the innermost.
+    depth: usize,
+}
+
+/// Builds the tree. `stack[0]` is the text itself; the blocks that are open
+/// follow, then the inline elements written so far, one per entry of `open`.
+struct Builder {
+    stack: Vec<Element>,
+    open: Vec<usize>,
+    formats: Vec<Format>,
+    next_id: usize,
+    /// Tables open inside the cell of another one. Their cells become lines.
+    nested_tables: usize,
+    /// Bytes left for inline tags. One long link around thousands of blocks
+    /// is written once per block, which must not fill the disk.
+    budget: usize,
+}
+
+impl Builder {
+    fn new(input_len: usize) -> Self {
+        Self {
+            budget: input_len * 4 + 4096,
+            stack: vec![Element::new("", Vec::new())],
+            open: Vec::new(),
+            formats: Vec::new(),
+            next_id: 0,
+            nested_tables: 0,
+        }
+    }
+
+    fn blocks(&self) -> usize {
+        self.stack.len() - self.open.len()
+    }
+
+    /// The innermost open block.
+    fn block(&self) -> &'static str {
+        self.stack[self.blocks() - 1].tag
+    }
+
+    fn top(&mut self) -> &mut Element {
+        self.stack.last_mut().expect("the text itself stays open")
+    }
+
+    /// Close the innermost element and hand it to its parent.
+    fn pop(&mut self) {
+        let done = self.stack.pop().expect("only opened elements are closed");
+        if self.open.pop().is_none() {
+            let depth = self.stack.len();
+            self.formats.retain(|f| f.depth <= depth);
+            if done.tag == "table" {
+                self.nested_tables = 0;
+            }
+        }
+        let pieces = finish(done, self.top());
+        self.top().children.extend(pieces);
+    }
+
+    fn close_formats(&mut self, keep: usize) {
+        while self.open.len() > keep {
+            self.pop();
+        }
+    }
+
+    /// Close blocks until `len` elements are left open.
+    fn close_blocks(&mut self, len: usize) {
+        self.close_formats(0);
+        while self.stack.len() > len {
+            self.pop();
+        }
+    }
+
+    /// Close the line of text that is open, for a block that cannot be in it.
+    fn close_text(&mut self) {
+        self.close_formats(0);
+        if is_text_block(self.block()) {
+            // `<p><figure>`: the paragraph never held anything.
+            if self.block() == "p" && self.top().children.is_empty() {
+                self.stack.pop();
+                let depth = self.stack.len();
+                self.formats.retain(|f| f.depth <= depth);
+            } else {
+                self.pop();
+            }
+        }
+    }
+
+    fn push(&mut self, tag: &'static str, attrs: Attrs) {
+        self.stack.push(Element::new(tag, attrs));
+    }
+
+    /// Open what a list or table needs before it can hold content.
+    fn open_place(&mut self) {
+        loop {
+            let tag = match self.block() {
+                "ul" | "ol" => "li",
+                "table" => "tbody",
+                "thead" | "tbody" => "tr",
+                "tr" => "td",
+                _ => return,
+            };
+            self.close_formats(0);
+            self.push(tag, Vec::new());
+        }
+    }
+
+    fn open_block(&mut self, tag: &'static str, attrs: Attrs) {
+        self.close_text();
+        self.open_place();
+        self.push(tag, attrs);
+    }
+
+    /// Make the open inline elements match the ones the author has open. Code
+    /// blocks hold plain text, in one `code` at most.
+    fn open_formats(&mut self, start_new: bool) {
+        let in_pre = self.block() == "pre";
+        let mut wanted: Vec<&Format> = self.formats.iter().collect();
+        if in_pre {
+            wanted.retain(|f| f.tag == "code");
+            wanted.truncate(1);
+        }
+        let same = (self.open.iter().zip(&wanted))
+            .take_while(|(open, f)| **open == f.id)
+            .count();
+        let new: Vec<(usize, Element)> = (wanted[same..].iter())
+            .map(|f| (f.id, Element::new(f.tag, f.attrs.clone())))
+            .collect();
+        self.close_formats(same);
+        if start_new {
+            for (id, el) in new {
+                let values: usize = el.attrs.iter().map(|(n, v)| n.len() + v.len() + 4).sum();
+                match self.budget.checked_sub(el.tag.len() * 2 + 5 + values) {
+                    Some(left) => self.budget = left,
+                    None => return self.formats.clear(),
+                }
+                self.stack.push(el);
+                self.open.push(id);
+            }
+        }
+    }
+
+    fn text(&mut self, raw: &str) {
+        let block = self.block();
+        let mut start_new = true;
+        if is_blank(raw) && !is_text_block(block) {
+            if matches!(block, "ul" | "ol" | "table" | "thead" | "tbody" | "tr") {
+                return;
+            }
+            // Space between blocks belongs to no inline element.
+            start_new = !self.open.is_empty()
+                || self
+                    .top()
+                    .children
+                    .last()
+                    .is_some_and(|p| p.is_inline() && !p.is_blank());
+        } else {
+            self.open_place();
+        }
+        self.open_formats(start_new);
+        let top = self.top();
+        if !matches!(top.children.last(), Some(Piece::Text(_))) {
+            top.children.push(Piece::Text(String::new()));
+        }
+        if let Some(Piece::Text(text)) = top.children.last_mut() {
+            escape_html_into(raw, text, escape_text_into);
+        }
+    }
+
+    fn inline(&mut self, el: Element) {
+        self.open_place();
+        self.open_formats(true);
+        self.top().children.push(Piece::Element(el));
+    }
+
+    /// Position of the innermost open `tag`, not looking past a `wall`.
+    fn find(&self, tags: &[&str], walls: &[&str]) -> Option<usize> {
+        for i in (1..self.blocks()).rev() {
+            let tag = self.stack[i].tag;
+            if tags.contains(&tag) {
+                return Some(i);
+            }
+            if walls.contains(&tag) {
+                return None;
+            }
+        }
+        None
+    }
+
+    fn start(&mut self, tag: &'static str, raw: &[(String, String)]) {
+        let in_pre = self.block() == "pre";
+        let full = self.stack.len() + self.formats.len() >= allowlist().max_depth;
+        let mut attrs = clean_attrs(tag, raw);
+        match tag {
+            "br" if in_pre => self.text("\n"),
+            "br" => self.inline(Element::new(tag, attrs)),
+            "img" => {
+                if !in_pre && attrs.iter().any(|(n, _)| *n == "src") {
+                    self.inline(Element::new(tag, attrs));
+                }
+            }
+            "hr" => {
+                self.open_block(tag, attrs);
+                self.pop();
+            }
+            _ if is_format(tag) => {
+                // A code block holds plain text.
+                if full || in_pre && tag != "code" {
+                    return;
+                }
+                if !in_pre && tag == "code" {
+                    attrs.clear();
+                }
+                if tag == "a" {
+                    self.formats.retain(|f| f.tag != "a");
+                }
+                self.next_id += 1;
+                self.formats.push(Format {
+                    id: self.next_id,
+                    tag,
+                    attrs,
+                    depth: self.blocks(),
+                });
+                if in_pre {
+                    self.open_formats(true);
+                }
+            }
+            "td" | "th" if self.nested_tables > 0 || self.find(&["table"], &[]).is_none() => {
+                if !full {
+                    self.open_block("p", Vec::new());
+                }
+            }
+            _ if is_table_part(tag)
+                && (self.nested_tables > 0 || self.find(&["table"], &[]).is_none()) =>
+            {
+                self.close_text();
+            }
+            "table" if self.find(&["table"], &[]).is_some() => {
+                self.close_text();
+                self.nested_tables += 1;
+            }
+            _ if full => {}
+            "figcaption" => match self.find(&["figure"], &["td", "th", "blockquote", "li"]) {
+                Some(at) => {
+                    self.close_blocks(at + 1);
+                    self.push(tag, attrs);
+                }
+                None => self.open_block("p", Vec::new()),
+            },
+            "ul" | "ol" => {
+                self.close_text();
+                if matches!(self.block(), "ul" | "ol") {
+                    // A list directly in a list belongs to the item before it.
+                    if let Some(Piece::Element(item)) = self.top().children.pop() {
+                        self.stack.push(item);
+                    }
+                }
+                self.open_block(tag, attrs);
+            }
+            "li" => {
+                self.close_formats(0);
+                match self.find(&["ul", "ol"], &["td", "th", "blockquote", "figure"]) {
+                    Some(at) => self.close_blocks(at + 1),
+                    None => self.open_block("ul", Vec::new()),
+                }
+                self.push(tag, attrs);
+            }
+            "thead" | "tbody" => {
+                let at = self.find(&["table"], &[]).unwrap_or(0);
+                self.close_blocks(at + 1);
+                self.push(tag, attrs);
+            }
+            "tr" => {
+                let at = self
+                    .find(&["thead", "tbody", "table"], &[])
+                    .unwrap_or_default();
+                self.close_blocks(at + 1);
+                if self.block() == "table" {
+                    self.push("tbody", Vec::new());
+                }
+                self.push(tag, attrs);
+            }
+            "td" | "th" => {
+                let at = self
+                    .find(&["tr", "thead", "tbody", "table"], &[])
+                    .unwrap_or_default();
+                self.close_blocks(at + 1);
+                if self.block() == "table" {
+                    self.push("tbody", Vec::new());
+                }
+                if self.block() != "tr" {
+                    self.push("tr", Vec::new());
+                }
+                self.push(tag, attrs);
+            }
+            _ => self.open_block(tag, attrs),
+        }
+    }
+
+    fn end(&mut self, tag: &'static str) {
+        let block = self.block();
+        match tag {
+            _ if is_format(tag) => {
+                if let Some(at) = self.formats.iter().rposition(|f| f.tag == tag) {
+                    self.formats.remove(at);
+                }
+            }
+            _ if is_text_block(tag) => {
+                if block == tag || is_heading(tag) && is_heading(block) {
+                    self.close_formats(0);
+                    self.pop();
+                }
+            }
+            _ if self.nested_tables > 0 && (tag == "table" || is_table_part(tag)) => {
+                self.close_text();
+                self.nested_tables -= usize::from(tag == "table");
+            }
+            _ => {
+                let walls: &[&str] = match tag {
+                    "li" => &["ul", "ol", "td", "th"],
+                    "table" | "thead" | "tbody" | "tr" | "td" | "th" => &["table"],
+                    _ => &["td", "th"],
+                };
+                if let Some(at) = self.find(&[tag], walls) {
+                    self.close_blocks(at);
+                }
+            }
+        }
+    }
+
+    fn finish(mut self) -> Vec<Piece> {
+        self.close_blocks(1);
+        self.stack.remove(0).children
+    }
+}
+
+/// What a closed element leaves in its parent. Lists, tables and inline
+/// elements with nothing in them go; a figure without a picture is unwrapped.
+fn finish(mut el: Element, parent: &Element) -> Vec<Piece> {
+    let empty = el.children.is_empty();
+    match el.tag {
+        "ul" | "ol" | "table" | "thead" | "tbody" | "tr" if empty => return Vec::new(),
+        // An empty code block still has its language.
+        tag if is_format(tag) && empty && parent.tag != "pre" => return Vec::new(),
+        "thead" if !parent.children.is_empty() => el.tag = "tbody",
+        "figure" => return finish_figure(el),
+        _ => {}
+    }
+    vec![Piece::Element(el)]
+}
+
+/// The picture in `piece`: an image, or a link around one.
+fn picture(piece: &Piece) -> Option<Element> {
+    let Piece::Element(el) = piece else {
+        return None;
+    };
+    if el.tag == "img" {
+        return Some(el.clone());
+    }
+    let mut inside = el.children.iter().filter(|c| !c.is_blank());
+    let (Some(only), None) = (inside.next(), inside.next()) else {
+        return None;
+    };
+    if !is_format(el.tag) && el.tag != "p" {
+        return None;
+    }
+    let found = picture(only)?;
+    if el.tag != "a" || el.attrs.is_empty() || found.tag == "a" {
+        return Some(found);
+    }
+    Some(Element {
+        children: vec![Piece::Element(found)],
+        ..el.clone()
+    })
+}
+
+/// A figure is one picture or embed, then its caption. Anything else in it
+/// follows after.
+fn finish_figure(mut el: Element) -> Vec<Piece> {
+    let mut caption = None;
+    let mut shown = None;
+    let mut rest = Vec::new();
+    let embed = el.attr("data-embed").is_some();
+    for piece in std::mem::take(&mut el.children) {
+        match piece {
+            piece if piece.shows_nothing() => {}
+            Piece::Element(c) if c.tag == "figcaption" => {
+                if c.children.iter().all(Piece::shows_nothing) {
+                } else if caption.is_none() {
+                    caption = Some(c);
+                } else {
+                    rest.push(Piece::Element(Element { tag: "p", ..c }));
+                }
+            }
+            piece if !embed && shown.is_none() => match picture(&piece) {
+                Some(found) => shown = Some(found),
+                None => rest.push(piece),
+            },
+            piece => rest.push(piece),
+        }
+    }
+    if !embed && shown.is_none() {
+        rest.extend(caption.map(|c| Piece::Element(Element { tag: "p", ..c })));
+        return rest;
+    }
+    el.children = (shown.into_iter().chain(caption))
+        .map(Piece::Element)
+        .collect();
+    rest.insert(0, Piece::Element(el));
+    rest
+}
+
+fn parse(input: &str) -> Vec<Piece> {
+    if input.contains('\0') {
+        return parse(&input.replace('\0', ""));
+    }
+    let list = allowlist();
+    let mut out = Builder::new(input.len());
+    let mut tokens = Tokens::new(input);
+    // An element that is dropped with its content, and how often it is open.
+    let mut dropping: Option<(String, usize)> = None;
+    while let Some(token) = tokens.next() {
+        if let Some((name, depth)) = &mut dropping {
+            match token {
+                Token::Start {
+                    name: n, closed, ..
+                } if n == *name && !closed => *depth += 1,
+                Token::End(n) if n == *name => *depth -= 1,
+                _ => {}
+            }
+            if *depth == 0 {
+                dropping = None;
+            }
+            continue;
+        }
+        let known = |name: &str| {
+            let name = list.rename.get(name).copied().unwrap_or(name);
+            list.elements.get_key_value(name).map(|(tag, _)| *tag)
+        };
+        match token {
+            Token::Text(text) => out.text(text),
+            Token::End(name) => {
+                if let Some(tag) = known(&name) {
+                    out.end(tag);
+                }
+            }
+            Token::Start {
+                name,
+                attrs,
+                closed,
+            } => {
+                if list.drop.contains(name.as_str()) {
+                    match name.as_str() {
+                        "iframe" | "noembed" | "noframes" | "noscript" | "script" | "style"
+                        | "textarea" | "title" | "xmp" => tokens.skip_raw(&name),
+                        // Only drawings may close themselves.
+                        "math" | "svg" if closed => {}
+                        _ => dropping = Some((name, 1)),
+                    }
+                } else if let Some(tag) = known(&name) {
+                    out.start(tag, &attrs);
+                }
+            }
+        }
+    }
+    out.finish()
+}
+
+// ---------------------------------------------------------------- writing
+
+fn write_tag(tag: &str, attrs: &[(&'static str, String)], out: &mut String) {
+    out.push('<');
+    out.push_str(tag);
+    for (name, value) in attrs {
+        let _ = write!(out, " {name}=\"{value}\"");
+    }
+    out.push('>');
+}
+
+fn close_tag(tag: &str, out: &mut String) {
+    let _ = write!(out, "</{tag}>");
+}
+
+fn write_stored(pieces: &[Piece], out: &mut String) {
+    for piece in pieces {
+        match piece {
+            Piece::Text(text) => out.push_str(text),
+            Piece::Element(el) => {
+                write_tag(el.tag, &el.attrs, out);
+                if !matches!(el.tag, "br" | "hr" | "img") {
+                    write_stored(&el.children, out);
+                    close_tag(el.tag, out);
+                }
+            }
+        }
+    }
+}
+
+/// `input` with only what the allowlist holds, well formed. Safe to store and
+/// to send to API clients; cleaning it again changes nothing.
+pub(crate) fn clean(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    if input.contains('<') {
+        write_stored(&parse(input), &mut out);
+    } else {
+        escape_html_into(input, &mut out, escape_text_into);
+    }
+    out
+}
+
+/// Writes rich text into a published page: pictures with every size from the
+/// media library, embeds as frames, tables that scroll on small screens.
+pub(crate) struct Publisher<'a> {
+    pub images: &'a BTreeMap<String, ImageAsset>,
+    pub first_image: &'a mut bool,
+}
+
+impl Publisher<'_> {
+    pub(crate) fn write(&mut self, input: &str, out: &mut String) {
+        if input.contains('<') {
+            self.pieces(&parse(input), "", out);
+        } else {
+            escape_html_into(input, out, escape_text_into);
+        }
+    }
+
+    fn pieces(&mut self, pieces: &[Piece], parent: &str, out: &mut String) {
+        for piece in pieces {
+            match piece {
+                Piece::Text(text) => out.push_str(text),
+                Piece::Element(el) => self.element(el, parent, out),
+            }
+        }
+    }
+
+    fn element(&mut self, el: &Element, parent: &str, out: &mut String) {
+        match el.tag {
+            "br" | "hr" => write_tag(el.tag, &[], out),
+            "img" => self.image(el, "", out),
+            "table" => {
+                out.push_str("<div class=\"gesso-table\"><table>");
+                self.pieces(&el.children, "table", out);
+                out.push_str("</table></div>");
+            }
+            "th" => {
+                let scope = if parent == "thead" { "col" } else { "row" };
+                let mut attrs = vec![("scope", scope.to_owned())];
+                attrs.extend(el.attrs.iter().cloned());
+                write_tag("th", &attrs, out);
+                self.pieces(&el.children, "th", out);
+                close_tag("th", out);
+            }
+            "li" if el.attr("data-checked").is_some() => self.task(el, out),
+            "figure" => self.figure(el, out),
+            tag => {
+                write_tag(tag, &el.attrs, out);
+                // Cells need to know whether their row is a heading.
+                let parent = if tag == "tr" { parent } else { tag };
+                self.pieces(&el.children, parent, out);
+                close_tag(tag, out);
+            }
+        }
+    }
+
+    /// The first line of a task names its checkbox.
+    fn task(&mut self, el: &Element, out: &mut String) {
+        write_tag("li", &el.attrs, out);
+        let line = |children: &[Piece]| {
+            (children.iter())
+                .position(|c| !c.is_inline())
+                .unwrap_or(children.len())
+        };
+        let paragraph = match el.children.iter().position(|c| !c.is_blank()) {
+            Some(at) => match &el.children[at] {
+                Piece::Element(p) if p.tag == "p" => Some((at, p)),
+                _ => None,
+            },
+            None => None,
+        };
+        let (label, rest) = match paragraph {
+            Some((at, p)) => (p.children.as_slice(), &el.children[at + 1..]),
+            None => el.children.split_at(line(&el.children)),
+        };
+        if paragraph.is_some() {
+            out.push_str("<p>");
+        }
+        out.push_str("<label><input type=\"checkbox\" disabled");
+        if el.attr("data-checked") == Some("true") {
+            out.push_str(" checked");
+        }
+        out.push_str("> ");
+        self.pieces(label, "li", out);
+        out.push_str("</label>");
+        if paragraph.is_some() {
+            out.push_str("</p>");
+        }
+        self.pieces(rest, "li", out);
+        close_tag("li", out);
+    }
+
+    fn figure(&mut self, el: &Element, out: &mut String) {
+        let size = el.attr("data-size").unwrap_or("");
+        let mut attrs = el.attrs.clone();
+        attrs.retain(|(n, _)| *n != "data-embed");
+        write_tag("figure", &attrs, out);
+        if let Some(embed) = el
+            .attr("data-embed")
+            .and_then(|url| parse_embed(&decode(url)))
+        {
+            let caption = el.children.iter().map(plain).collect::<String>();
+            crate::html::write_frame(out, &embed, "", Some(caption.trim()));
+        }
+        for child in &el.children {
+            match child {
+                Piece::Element(img) if img.tag == "img" => self.image(img, size, out),
+                Piece::Element(a) if a.tag == "a" => {
+                    write_tag("a", &a.attrs, out);
+                    for img in &a.children {
+                        if let Piece::Element(img) = img {
+                            self.image(img, size, out);
+                        }
+                    }
+                    close_tag("a", out);
+                }
+                child => self.pieces(std::slice::from_ref(child), "figure", out),
+            }
+        }
+        close_tag("figure", out);
+    }
+
+    fn image(&mut self, el: &Element, size: &str, out: &mut String) {
+        let src = el.attr("src").unwrap_or_default();
+        let plain;
+        let asset = match self.images.get(src) {
+            Some(found) => found,
+            None => {
+                plain = ImageAsset::new(src, "");
+                &plain
+            }
+        };
+        let number = |name| el.attr(name).and_then(|n| n.parse::<u32>().ok());
+        let (mut width, mut height) = (number("width"), number("height"));
+        if let (Some(w), Some(h)) = (asset.width, asset.height) {
+            // The library knows the real shape. The text may only show it smaller.
+            let shown = width.unwrap_or(w).min(w).max(1);
+            let scaled = (u64::from(h) * u64::from(shown) + u64::from(w) / 2) / u64::from(w.max(1));
+            width = Some(shown);
+            height = Some(u32::try_from(scaled.max(1)).unwrap_or(h));
+        }
+        let share = match size {
+            "small" => 50,
+            "medium" => 75,
+            _ => 100,
+        };
+        let sizes = match width {
+            None => "100vw".to_owned(),
+            Some(w) if share < 100 => format!("(max-width:600px) 100vw,min({share}vw,{w}px)"),
+            Some(w) => format!("(max-width:{w}px) 100vw,{w}px"),
+        };
+        let view = crate::html::ImageView {
+            class: "",
+            sizes: &sizes,
+            width,
+            height,
+            alt: el.attr("alt").unwrap_or_default(),
+        };
+        crate::html::write_picture(out, asset, &asset.src, &view, self.first_image);
+    }
+}
+
+// ---------------------------------------------------------------- asking
+
+fn walk<'a>(pieces: &'a [Piece], f: &mut dyn FnMut(&'a Element)) {
+    for piece in pieces {
+        if let Piece::Element(el) = piece {
+            f(el);
+            walk(&el.children, f);
+        }
+    }
+}
+
+/// Addresses of the media library images `input` shows, with the id of each.
+#[must_use]
+pub fn rich_text_images(input: &str) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    if input.contains("/media/") {
+        walk(&parse(input), &mut |el| {
+            let src = el.attr("src").unwrap_or_default();
+            if let Some(id) = media_id(src) {
+                if !out.iter().any(|(s, _)| s == src) {
+                    out.push((src.to_owned(), id.to_owned()));
+                }
+            }
+        });
+    }
+    out
+}
+
+/// Providers `input` loads a frame from. A published site's content policy has
+/// to allow them.
+#[must_use]
+pub fn rich_text_embeds(input: &str) -> Vec<EmbedProvider> {
+    let mut out = Vec::new();
+    if input.contains("data-embed") {
+        walk(&parse(input), &mut |el| {
+            let embed = el.attr("data-embed").and_then(|u| parse_embed(&decode(u)));
+            if let Some(embed) = embed.filter(|e| !out.contains(&e.provider)) {
+                out.push(embed.provider);
+            }
+        });
+    }
+    out
+}
+
+fn plain(piece: &Piece) -> String {
+    match piece {
+        Piece::Text(text) => decode(text),
+        Piece::Element(el) if el.tag == "br" => " ".into(),
+        Piece::Element(el) => {
+            let mut text: String = el.children.iter().map(plain).collect();
+            if !is_format(el.tag) {
+                text.push(' ');
+            }
+            text
+        }
+    }
+}
+
+/// The words of `input` without markup, for counting, summaries and search.
+#[must_use]
+pub fn rich_text_plain(input: &str) -> String {
+    let text: String = parse(input).iter().map(plain).collect();
+    let words: Vec<&str> = text.split_whitespace().collect();
+    words.join(" ")
+}
+
+/// Whether `input` holds more than one line of formatted text. Only then does
+/// the published page need the rich text styles.
+pub(crate) fn has_blocks(input: &str) -> bool {
+    input.split('<').skip(1).any(|tag| {
+        let end = tag
+            .find(|c: char| !c.is_ascii_alphanumeric())
+            .unwrap_or(tag.len());
+        let name = tag[..end].to_ascii_lowercase();
+        let list = allowlist();
+        let name = list
+            .rename
+            .get(name.as_str())
+            .copied()
+            .unwrap_or(name.as_str());
+        list.elements.contains_key(name) && !is_format(name) && name != "br"
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::ImageVariant;
+    use serde_json::Value;
+
+    const ID: &str = "abababababababababababababababababababababababababababababababab";
+
+    fn cases() -> Value {
+        serde_json::from_str(include_str!("../tests/richtext_cases.json")).unwrap()
+    }
+
+    fn rows(cases: &Value, key: &str) -> Vec<Vec<Value>> {
+        let list = cases[key].as_array().unwrap();
+        list.iter()
+            .map(|row| row.as_array().unwrap().clone())
+            .collect()
+    }
+
+    fn str(v: &Value) -> &str {
+        v.as_str().unwrap()
+    }
+
+    #[test]
+    fn keeps_and_drops_what_the_shared_cases_say() {
+        for row in rows(&cases(), "clean") {
+            let [name, input, kept] = [0, 1, 2].map(|i| str(&row[i]));
+            assert_eq!(clean(input), kept, "{name}");
+            assert_eq!(clean(kept), kept, "{name}, a second time");
+        }
+        for html in cases()["canonical"].as_array().unwrap() {
+            assert_eq!(clean(str(html)), str(html));
+        }
+    }
+
+    #[test]
+    fn addresses_follow_the_shared_cases() {
+        let cases = cases();
+        for (key, rule) in [("links", Check::Link), ("media", Check::Media)] {
+            for row in rows(&cases, key) {
+                let mut raw = String::new();
+                escape_attr_into(str(&row[0]), &mut raw);
+                assert_eq!(
+                    check(rule, &raw).is_some(),
+                    row[1].as_bool().unwrap(),
+                    "{key}: {raw}"
+                );
+            }
+        }
+        for row in rows(&cases, "embeds") {
+            let got = parse_embed(str(&row[0])).map(|e| e.provider.as_str());
+            assert_eq!(got, row[1].as_str(), "{:?}", row[0]);
+        }
+    }
+
+    /// Reads back what `clean` wrote with rules much stricter than HTML and
+    /// returns how deep it nests. Panics on anything the allowlist, or the
+    /// nesting rules a browser applies, would not take.
+    fn inspect(html: &str) -> usize {
+        let list = allowlist();
+        let mut open: Vec<&str> = Vec::new();
+        let mut deepest = 0;
+        let mut rest = html;
+        while let Some(at) = rest.find(['<', '>']) {
+            assert!(rest[at..].starts_with('<'), "bare > in {html}");
+            let (text, tail) = rest.split_at(at);
+            if !is_blank(text) {
+                let holder = open.last().copied().unwrap_or("");
+                assert!(
+                    !matches!(
+                        holder,
+                        "ul" | "ol" | "table" | "thead" | "tbody" | "tr" | "figure"
+                    ),
+                    "text in {holder}: {html}"
+                );
+            }
+            let end = tail.find('>').expect("tag ends");
+            let tag = &tail[1..end];
+            rest = &tail[end + 1..];
+            if let Some(name) = tag.strip_prefix('/') {
+                assert_eq!(open.pop(), Some(name), "{html}");
+                continue;
+            }
+            let (name, mut attrs) = tag.split_once(' ').unwrap_or((tag, ""));
+            let allowed = &list.elements[name];
+            let mut last = 0;
+            while !attrs.is_empty() {
+                let (key, tail) = attrs.split_once("=\"").unwrap();
+                let (value, tail) = tail.split_once('"').unwrap();
+                let at = allowed.iter().position(|(n, _)| *n == key).unwrap();
+                assert!(at >= last, "attribute order in {html}");
+                last = at;
+                assert_eq!(
+                    check(allowed[at].1, value).as_deref(),
+                    Some(value),
+                    "{html}"
+                );
+                attrs = tail.trim_start();
+            }
+            let parent = open.last().copied().unwrap_or("");
+            let inside = |tag: &str| open.contains(&tag);
+            let fits = match name {
+                "li" => matches!(parent, "ul" | "ol"),
+                "thead" | "tbody" => parent == "table",
+                "tr" => matches!(parent, "thead" | "tbody"),
+                "td" | "th" => parent == "tr",
+                "figcaption" => parent == "figure",
+                "table" => !inside("table") && !open.iter().any(|t| is_text_block(t)),
+                "a" => !inside("a"),
+                _ if is_format(name) || matches!(name, "br" | "img") => {
+                    !matches!(parent, "ul" | "ol" | "table" | "thead" | "tbody" | "tr")
+                }
+                _ => !open.iter().any(|t| is_text_block(t) || is_format(t)),
+            };
+            assert!(fits, "{name} in {parent}: {html}");
+            if !matches!(name, "br" | "hr" | "img") {
+                open.push(name);
+                deepest = deepest.max(open.len());
+            }
+        }
+        assert!(open.is_empty(), "{open:?} left open: {html}");
+        deepest
+    }
+
+    /// Small repeatable generator, so a failure can be run again.
+    struct Dice(u64);
+
+    impl Dice {
+        fn roll(&mut self, sides: usize) -> usize {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            (self.0 % sides as u64) as usize
+        }
+    }
+
+    #[test]
+    fn hostile_markup_always_comes_out_safe_and_stable() {
+        let mut parts: Vec<String> = [
+            "<",
+            ">",
+            "\"",
+            "'",
+            "=",
+            "/",
+            "&",
+            ";",
+            "<!--",
+            "-->",
+            "--!>",
+            "<!",
+            "<?",
+            "]]>",
+            "\0",
+            "\n",
+            " ",
+            "a",
+            "\u{a0}",
+            "é",
+            "&lt;",
+            "&#60;",
+            "&#x3c;script&#62;",
+            "&amp;lt;",
+            "<script>",
+            "</script>",
+            "<style>",
+            "</style>",
+            "<svg>",
+            "</svg>",
+            "<svg/>",
+            "<math>",
+            "<mtext>",
+            "<mglyph>",
+            "<textarea>",
+            "</textarea>",
+            "<title>",
+            "</title>",
+            "<noscript>",
+            "</noscript>",
+            "<template>",
+            "</template>",
+            "<select>",
+            "</select>",
+            "<plaintext>",
+            "<iframe src=//x>",
+            "</iframe>",
+            "<form action=x>",
+            "<input autofocus onfocus=x>",
+            "<img src=x onerror=alert(1)>",
+            "<img src=`x`onerror=x>",
+            "<a href=javascript:x>",
+            "<a href=\"java\nscript:x\">",
+            "<a href=\"&#106;avascript:x\">",
+            "<a href=/x>",
+            "<a href='/x' target=_blank rel=opener>",
+            "<p title=\"<img src=x onerror=x>\">",
+            "<p title='-->'>",
+            "<li data-checked=true>",
+            "<ol start=2>",
+            "<td colspan=2>",
+            "<td colspan=999 rowspan=-1>",
+            "<figure data-embed=\"https://youtu.be/dQw4w9WgXcQ\">",
+            "<figure data-embed='https://youtu.be/x\"><script>'>",
+            "<figure data-size=small>",
+            "<pre class=language-js>",
+            "<code class='x language-c++'>",
+            "<div>",
+            "</div>",
+        ]
+        .map(String::from)
+        .to_vec();
+        parts.push(format!("<img src=/media/{ID}.png alt='\"&gt;<b>' width=9>"));
+        for tag in allowlist().elements.keys().chain(allowlist().rename.keys()) {
+            // Twice as often as the rest: nesting is where parsers disagree.
+            for _ in 0..2 {
+                parts.push(format!("<{tag}>"));
+                parts.push(format!("</{tag}>"));
+            }
+        }
+        parts.sort();
+        let mut known = vec![
+            "allow",
+            "allowfullscreen",
+            "checked",
+            "class",
+            "decoding",
+            "disabled",
+            "div",
+            "iframe",
+            "input",
+            "label",
+            "loading",
+            "referrerpolicy",
+            "scope",
+            "src",
+            "title",
+            "type",
+            "data-provider",
+            "colspan",
+            "rowspan",
+            "sizes",
+        ];
+        for (tag, attrs) in &allowlist().elements {
+            known.push(tag);
+            known.extend(attrs.iter().map(|(name, _)| name));
+        }
+        let mut dice = Dice(0x9e37_79b9_7f4a_7c15);
+        for round in 0..30_000 {
+            let n = 1 + dice.roll(if round % 50 == 0 { 400 } else { 24 });
+            let input: String = (0..n)
+                .map(|_| parts[dice.roll(parts.len())].as_str())
+                .collect();
+            let out = clean(&input);
+            // Every list, table or cell that is opened may need two more.
+            assert!(inspect(&out) <= allowlist().max_depth + 3, "{input}");
+            assert_eq!(clean(&out), out, "{input:?}");
+            let mut first = false;
+            let mut published = String::new();
+            Publisher {
+                images: &BTreeMap::new(),
+                first_image: &mut first,
+            }
+            .write(&input, &mut published);
+            // With the text and the values gone, only our own words are left.
+            for tag in published.split('<').skip(1) {
+                let tag = tag.split_once('>').expect("tag ends").0;
+                let bare: String = tag.split('"').step_by(2).collect();
+                for word in bare.split([' ', '=', '/']).filter(|w| !w.is_empty()) {
+                    assert!(known.contains(&word), "{word}: {published}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn long_hostile_input_stays_cheap() {
+        let link = format!("<a href=\"/{}\">", "x".repeat(100_000));
+        let many: String = (0..60_000).map(|i| format!(" a{i}")).collect();
+        for input in [
+            link + &"<p>x".repeat(50_000),
+            "&".repeat(500_000),
+            "<b>".repeat(30) + &"<p>x".repeat(100_000),
+            format!("<p{many}>x</p>"),
+            "<!".repeat(200_000),
+            "<a ".repeat(200_000),
+            "</".repeat(200_000),
+        ] {
+            let started = std::time::Instant::now();
+            let out = clean(&input);
+            assert!(out.len() <= input.len() * 6 + 8192, "{}", out.len());
+            assert!(started.elapsed().as_secs() < 5);
+        }
+    }
+
+    #[test]
+    fn deep_nesting_ends() {
+        for tag in [
+            "ul",
+            "li",
+            "blockquote",
+            "table",
+            "td",
+            "b",
+            "figure",
+            "svg",
+        ] {
+            let html = format!("<{tag}>x").repeat(5_000) + &format!("</{tag}>").repeat(5_000);
+            let out = clean(&html);
+            assert!(inspect(&out) <= allowlist().max_depth + 3, "{tag}");
+            assert_eq!(clean(&out), out, "{tag}");
+        }
+    }
+
+    fn publish(html: &str, images: &BTreeMap<String, ImageAsset>) -> String {
+        let mut out = String::new();
+        let mut first = true;
+        Publisher {
+            images,
+            first_image: &mut first,
+        }
+        .write(html, &mut out);
+        out
+    }
+
+    #[test]
+    fn library_images_are_published_in_every_size() {
+        let src = format!("/media/{ID}.jpg");
+        let mut asset = ImageAsset::new(src.clone(), "From the library")
+            .with_size(1600, 900)
+            .with_variant(format!("/media/{ID}-480.jpg"), 480);
+        asset
+            .variants
+            .push(ImageVariant::webp(format!("/media/{ID}-480.webp"), 480));
+        let images = BTreeMap::from([(src.clone(), asset)]);
+        let html = publish(
+            &format!(
+                "<figure data-size=\"small\"><img src=\"{src}\" alt=\"Caf&eacute; &amp; &quot;tea&quot;\" width=\"800\"></figure><p><img src=\"{src}\"></p>"
+            ),
+            &images,
+        );
+        let small = "sizes=\"(max-width:600px) 100vw,min(50vw,800px)\"";
+        assert_eq!(
+            html,
+            format!(
+                "<figure data-size=\"small\"><picture><source type=\"image/webp\" srcset=\"/media/{ID}-480.webp 480w\" {small}><img src=\"{src}\" srcset=\"/media/{ID}-480.jpg 480w,{src} 1600w\" {small} width=\"800\" height=\"450\" alt=\"Caf&eacute; &amp; &quot;tea&quot;\" loading=\"eager\" fetchpriority=\"high\" decoding=\"async\"></picture></figure>\
+                 <p><picture><source type=\"image/webp\" srcset=\"/media/{ID}-480.webp 480w\" sizes=\"(max-width:1600px) 100vw,1600px\"><img src=\"{src}\" srcset=\"/media/{ID}-480.jpg 480w,{src} 1600w\" sizes=\"(max-width:1600px) 100vw,1600px\" width=\"1600\" height=\"900\" alt=\"\" loading=\"lazy\" decoding=\"async\"></picture></p>"
+            )
+        );
+        assert_eq!(
+            rich_text_images(&format!("<p><img src=\"{src}\"><img src=\"{src}\"></p>")),
+            [(src, ID.to_owned())]
+        );
+    }
+
+    #[test]
+    fn embeds_tasks_and_tables_get_their_published_form() {
+        let none = BTreeMap::new();
+        let embed = "<figure data-embed=\"https://youtu.be/dQw4w9WgXcQ\"><figcaption>Our &amp; <em>film</em></figcaption></figure>";
+        let html = publish(embed, &none);
+        assert!(html.starts_with("<figure><div class=\"gesso-embed\" data-provider=\"youtube\"><iframe src=\"https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ\" title=\"Our &amp; film\""), "{html}");
+        assert!(html.ends_with("<figcaption>Our &amp; <em>film</em></figcaption></figure>"));
+        assert_eq!(rich_text_embeds(embed), [EmbedProvider::YouTube]);
+
+        assert_eq!(
+            publish(
+                "<ul><li data-checked=\"true\">a <b>b</b><ul><li>c</li></ul></li><li data-checked=\"false\"><p>d</p><p>e</p></li></ul>",
+                &none
+            ),
+            "<ul><li data-checked=\"true\"><label><input type=\"checkbox\" disabled checked> a <b>b</b></label><ul><li>c</li></ul></li><li data-checked=\"false\"><p><label><input type=\"checkbox\" disabled> d</label></p><p>e</p></li></ul>"
+        );
+        assert_eq!(
+            publish("<table><thead><tr><th>a</th></tr></thead><tbody><tr><th colspan=\"2\">b</th><td>c</td></tr></tbody></table>", &none),
+            "<div class=\"gesso-table\"><table><thead><tr><th scope=\"col\">a</th></tr></thead><tbody><tr><th scope=\"row\" colspan=\"2\">b</th><td>c</td></tr></tbody></table></div>"
+        );
+    }
+
+    #[test]
+    fn plain_text_keeps_words_apart() {
+        assert_eq!(
+            rich_text_plain("<h2>One</h2><p>two<br>three &amp; <b>fo</b>ur</p><ul><li>five</li><li>six</li></ul>"),
+            "One two three & four five six"
+        );
+    }
+
+    #[test]
+    fn only_blocks_need_the_stylesheet() {
+        for html in [
+            "a",
+            "<b>a</b>",
+            "a<br>b",
+            "<a href=\"/p>\">x</a>",
+            "1 < p",
+            "<div>a</div>",
+        ] {
+            assert!(!has_blocks(html), "{html}");
+        }
+        for html in [
+            "<p>a",
+            "x<UL>",
+            "<h1 class=x>",
+            "<img src=x>",
+            "<pre>a</pre>",
+        ] {
+            assert!(has_blocks(html), "{html}");
+        }
+        assert!(!stylesheet().contains(['\n', '<']) && !stylesheet().contains("/*"));
+    }
+}
