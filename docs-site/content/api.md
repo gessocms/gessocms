@@ -169,7 +169,7 @@ Prefix: `/api/editor`. Session required. Writes need CSRF and a permission; `edi
 | `GET` | `/sites/{site}/analytics` | `days` = 7 \| 30 \| 90 | `{ "rows": [[day, creates, keeps, publishes], …] }` |
 | `GET` | `/sites` | — | `{ "sites": [{ "id", "name", "domain", "created_at", "publicUrl", "effectiveUrl", "lang" }] }`. `publicUrl` is the owner's setting or `null`. `effectiveUrl` is what pages use, or `null`. |
 | `PATCH` | `/sites/{id}` | `{ "name"?, "publicUrl"?, "lang"? }` | site (owner only). `publicUrl: ""` removes the address. 422 names the `field`. |
-| `GET` | `/templates` | — | `{ "templates": [{ "id", "name", "description" }] }` (`blank`, `changelog`, `journal`, `north-studio`, `portfolio`, `product-launch`) |
+| `GET` | `/templates` | — | `{ "templates": [{ "id", "name", "description" }] }` (`blank`, `blog`, `changelog`, `journal`, `north-studio`, `portfolio`, `product-launch`) |
 | `GET` | `/templates/{id}` | — | full template JSON |
 | `GET` | `/templates/{id}/preview` | — | HTML of the starter's home page. Query `name`: the site name to show. Only the editor can frame it. |
 | `GET` | `/sites/{id}/appearance` | — | appearance document |
@@ -189,7 +189,7 @@ Appearance may include `favicon` (`/media/<hash>.<ext>`), `webfont_url`, `webfon
 | Method | Path | Notes |
 | --- | --- | --- |
 | `GET` | `/pages` | `{ "pages": [{ "id", "name", "slug", "updatedAt" }], "next"? }`. Query `site_id`, `after`, `limit` (default/max 200). |
-| `POST` | `/pages` | `{ "title", "slug"?, "site_id"?, "starter"?, "layout"? }`. Without `slug` the address is made from the title. Empty slug = home. First page creates site `Site` / `localhost`. `starter` (`blank`\|`north-studio`\|`product-launch`\|`journal`\|`portfolio`\|`changelog`) is only for a new site (no `site_id`, empty slug). `layout` (`blank`\|`article`\|`landing`) is for later pages. Do not send both. **201** editor page JSON. |
+| `POST` | `/pages` | `{ "title", "slug"?, "site_id"?, "starter"?, "layout"? }`. Without `slug` the address is made from the title. Empty slug = home. First page creates site `Site` / `localhost`. `starter` (`blank`\|`north-studio`\|`product-launch`\|`blog`\|`journal`\|`portfolio`\|`changelog`) is only for a new site (no `site_id`, empty slug). `layout` (`blank`\|`article`\|`landing`) is for later pages. Do not send both. **201** editor page JSON. |
 | `GET` | `/pages/{id}` | `{ "id", "kind", "name", "slug", "siteId", "root", "publishedAt", "hasUnpublishedEdits", "revision" }`. `revision` goes up by one with every draft write. `kind` is `page` or `item_template`; a template has `collectionId` and its `slug` is `null`. |
 | `PATCH` | `/pages/{id}` | `{ "title"?, "slug"? }`. Leaves the page content alone. An address in use answers [409](#addresses) and says by what. |
 | `GET` | `/pages/{id}/presence` | Query `client` (this tab), `leaving`. Any role. `{ "revision", "editedBy", "editedAt", "people", "user" }`. `people` is everyone else with the page open in the last 75 seconds, as `{ "name", "you" }`. |

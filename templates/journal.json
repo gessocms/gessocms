@@ -1,7 +1,7 @@
 {
   "id": "journal",
   "name": "Journal",
-  "description": "Essays and notes, with a collection of posts to write in.",
+  "description": "Essays and notes by one person, each on a quiet page of its own.",
   "look": {
     "theme": { "font": "transitional", "ink": "#231f1a", "paper": "#fffdf8", "accent": "#a63d1c" },
     "links": [{"label": "Journal", "href": "/"}, {"label": "About", "href": "/about"}],
@@ -11,42 +11,156 @@
   "collections": [
     {
       "name": "Posts",
+      "singular_name": "Post",
       "slug": "posts",
+      "route": "journal",
+      "title_field": "title",
+      "settings": { "feed": true, "feed_full": true, "seo": { "description": "summary" } },
       "fields": [
         { "name": "Title", "key": "title", "type": "text", "required": true },
         { "name": "Topic", "key": "topic", "type": "text" },
         { "name": "Summary", "key": "summary", "type": "text" },
-        { "name": "Body", "key": "body", "type": "richtext" },
-        { "name": "Published", "key": "published", "type": "date" }
+        { "name": "Body", "key": "body", "type": "richtext" }
       ],
+      "template": {
+        "title": "Post page",
+        "tree": {
+          "id": "root",
+          "kind": "page",
+          "children": [
+            {
+              "id": "post",
+              "kind": "section",
+              "style": {
+                "padding": "88px var(--site-gutter) 96px",
+                "mobile:padding": "55px var(--site-gutter) 60px"
+              },
+              "children": [
+                {
+                  "id": "post-text",
+                  "kind": "container",
+                  "style": {
+                    "display": "flex",
+                    "flex-direction": "column",
+                    "align-items": "flex-start",
+                    "gap": "20px",
+                    "width": "100%",
+                    "max-width": "40em",
+                    "margin": "0 auto"
+                  },
+                  "children": [
+                    {
+                      "id": "topic",
+                      "kind": "text",
+                      "binding": { "collection": "posts", "field": "topic" },
+                      "style": {
+                        "margin": "0",
+                        "font-size": "0.9375rem",
+                        "line-height": "1.5",
+                        "color": "var(--site-link)"
+                      }
+                    },
+                    {
+                      "id": "title",
+                      "kind": "heading",
+                      "props": { "level": 1 },
+                      "binding": { "collection": "posts", "field": "$title" },
+                      "style": {
+                        "margin": "0",
+                        "font-size": "clamp(2.25rem, 5vw, 3.5rem)",
+                        "font-weight": "400",
+                        "line-height": "1.1",
+                        "letter-spacing": "-0.01em"
+                      }
+                    },
+                    {
+                      "id": "summary",
+                      "kind": "text",
+                      "binding": { "collection": "posts", "field": "summary" },
+                      "style": {
+                        "margin": "0",
+                        "max-width": "34em",
+                        "font-size": "1.25rem",
+                        "line-height": "1.55",
+                        "color": "var(--site-muted)",
+                        "mobile:font-size": "1.125rem",
+                        "font-style": "italic"
+                      }
+                    },
+                    {
+                      "id": "date",
+                      "kind": "text",
+                      "props": { "format": "date:long" },
+                      "binding": {
+                        "collection": "posts",
+                        "field": "$published_at",
+                        "props": { "datetime": "$published_at" }
+                      },
+                      "style": {
+                        "margin": "0",
+                        "font-size": "0.9375rem",
+                        "line-height": "1.5",
+                        "color": "var(--site-muted)"
+                      }
+                    },
+                    {
+                      "id": "body",
+                      "kind": "text",
+                      "binding": { "collection": "posts", "field": "body" },
+                      "style": {
+                        "width": "100%",
+                        "padding": "16px 0 0",
+                        "font-size": "1.125rem",
+                        "line-height": "1.7",
+                        "mobile:font-size": "1.0625rem"
+                      }
+                    },
+                    {
+                      "id": "back",
+                      "kind": "link",
+                      "props": { "text": "All essays and notes", "href": "/" },
+                      "style": {
+                        "color": "var(--site-link)",
+                        "font-size": "1.0625rem",
+                        "line-height": "1.5",
+                        "margin": "24px 0 0"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
       "items": [
         {
           "slug": "learning-to-prune",
+          "published": "{today-3}",
           "data": {
             "title": "Learning to prune",
             "topic": "Garden",
             "summary": "An old pear tree, a borrowed saw, and what is left when you take away the right third.",
-            "published": "{today-3}",
             "body": "<p>The tree came with the house. Nobody had touched it for a decade, and it had answered by growing in every direction at once. It gave hundreds of pears, all of them the size of a thumb.</p><p>A neighbour lent me her saw and one rule: never take more than a third in a winter. So I stood there with a cup of coffee going cold and tried to see which third the tree could do without. It took most of a morning to make six cuts.</p><p>I have been thinking about that third ever since. It turns out to be about right for a drawer, a diary and the first version of almost anything I write.</p>"
           }
         },
         {
           "slug": "the-long-draft",
+          "published": "{today-17}",
           "data": {
             "title": "The long draft",
             "topic": "Writing",
             "summary": "In praise of the version nobody is meant to read.",
-            "published": "{today-17}",
             "body": "<p>I write everything twice. The first time is for finding out what I think, and it is far too long. It wanders, repeats itself and is wrong about something important by the second page.</p><p>Then I close it, wait a day, and write the piece again from memory. What I can still remember is usually what was worth saying.</p><blockquote><p>The draft is not a bad version of the text. It is the walk you take before you sit down.</p></blockquote><p>People ask if that is slow. It is. It is also the only way I know that ends.</p>"
           }
         },
         {
           "slug": "walking-the-same-road",
+          "published": "{today-38}",
           "data": {
             "title": "Walking the same road",
             "topic": "Notes",
             "summary": "Forty minutes, every morning, in all weather. A short list of what changed.",
-            "published": "{today-38}",
             "body": "<p>There is a road behind the station that goes nowhere in particular. I have walked it most mornings this year, and I keep a list.</p><ul><li>The baker opens at six, and the light in the back is on from four.</li><li>One gate has been painted three times, each time a slightly better green.</li><li>The heron is always further away than it looks.</li></ul><p>None of it is news. But I could not have told you any of it in January.</p>"
           }
         }
@@ -98,7 +212,7 @@
               {
                 "id": "post-list",
                 "kind": "collection-list",
-                "binding": { "collection": "posts" },
+                "binding": { "collection": "posts", "list": { "per_page": 10 } },
                 "style": { "width": "100%", "max-width": "40em", "margin": "0 auto" },
                 "children": [
                   {
@@ -129,7 +243,7 @@
                         "id": "post-title",
                         "kind": "heading",
                         "props": { "level": 2 },
-                        "binding": { "collection": "posts", "field": "title" },
+                        "binding": { "collection": "posts", "field": "$title", "props": { "href": "$url" } },
                         "style": {
                           "margin": "0",
                           "font-size": "clamp(1.75rem, 3.6vw, 2.5rem)",
@@ -153,13 +267,19 @@
                         }
                       },
                       {
-                        "id": "post-body",
+                        "id": "post-date",
                         "kind": "text",
-                        "binding": { "collection": "posts", "field": "body" },
+                        "props": { "format": "date:long" },
+                        "binding": {
+                          "collection": "posts",
+                          "field": "$published_at",
+                          "props": { "datetime": "$published_at" }
+                        },
                         "style": {
-                          "font-size": "1.125rem",
-                          "line-height": "1.7",
-                          "mobile:font-size": "1.0625rem"
+                          "margin": "0",
+                          "font-size": "0.9375rem",
+                          "line-height": "1.5",
+                          "color": "var(--site-muted)"
                         }
                       }
                     ]

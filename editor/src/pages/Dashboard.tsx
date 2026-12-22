@@ -13,7 +13,8 @@ import { mayLeave, useUnsaved } from '../ui/unsaved';
 export const starters = [
   { id: 'north-studio', name: 'North Studio', detail: 'Architecture or design practice: selected work, the studio, and how to get in touch.' },
   { id: 'product-launch', name: 'Product launch', detail: 'One page for a product: what it does, what it costs, and answers to the first questions.' },
-  { id: 'journal', name: 'Journal', detail: 'Essays and notes, with a collection of posts to write in.' },
+  { id: 'blog', name: 'Blog', detail: 'Posts with authors and tags, each on a page of its own, and a feed for readers.' },
+  { id: 'journal', name: 'Journal', detail: 'Essays and notes by one person, each on a quiet page of its own.' },
   { id: 'portfolio', name: 'Portfolio', detail: 'Selected work for one person or a small team, with pages about you and how to reach you.' },
   { id: 'changelog', name: 'Changelog', detail: 'Release notes and a short guide for software, on a dark page.' },
   { id: 'blank', name: 'Blank', detail: 'One heading. Nothing else.' },
@@ -37,7 +38,7 @@ function Sample({ id, name }: { id: string; name: string }) {
 function FirstSite() {
   const [name, setName] = useState('');
   const [shown, show] = useState('');
-  // Six pictures are drawn again, so wait for a pause in typing.
+  // Every picture is drawn again, so wait for a pause in typing.
   useEffect(() => {
     const timer = setTimeout(show, 400, name.trim());
     return () => clearTimeout(timer);

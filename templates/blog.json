@@ -1,0 +1,1517 @@
+{
+  "id": "blog",
+  "name": "Blog",
+  "description": "Posts with authors and tags, each on a page of its own, and a feed for readers.",
+  "look": {
+    "theme": { "font": "humanist", "ink": "#22201f", "paper": "#fdfbf8", "accent": "#7a2e5d" },
+    "links": [
+      { "label": "Blog", "href": "/blog" },
+      { "label": "About", "href": "/about" }
+    ],
+    "header": { "line": true },
+    "footer": { "text": "Repairs, habits and honest advice.", "menu": true }
+  },
+  "collections": [
+    {
+      "name": "Authors",
+      "singular_name": "Author",
+      "slug": "authors",
+      "description": "The people who write here.",
+      "route": "authors",
+      "title_field": "name",
+      "settings": {
+        "sort": [
+          { "field": "name", "dir": "asc" }
+        ],
+        "seo": { "description": "bio", "image": "photo" }
+      },
+      "fields": [
+        { "name": "Name", "key": "name", "type": "text", "required": true },
+        { "name": "Role", "key": "role", "type": "text", "help": "A few words under the name." },
+        { "name": "About", "key": "bio", "type": "longtext" },
+        { "name": "Photo", "key": "photo", "type": "image" }
+      ],
+      "template": {
+        "title": "Author page",
+        "tree": {
+          "id": "root",
+          "kind": "page",
+          "children": [
+            {
+              "id": "author",
+              "kind": "section",
+              "style": {
+                "padding": "88px var(--site-gutter) 40px",
+                "mobile:padding": "55px var(--site-gutter) 25px"
+              },
+              "children": [
+                {
+                  "id": "author-in",
+                  "kind": "container",
+                  "style": {
+                    "display": "flex",
+                    "flex-direction": "column",
+                    "align-items": "flex-start",
+                    "gap": "24px",
+                    "width": "100%",
+                    "max-width": "64em",
+                    "margin": "0 auto"
+                  },
+                  "children": [
+                    {
+                      "id": "photo",
+                      "kind": "image",
+                      "binding": { "collection": "authors", "props": { "src": "photo", "alt": "$title" } },
+                      "style": {
+                        "width": "112px",
+                        "height": "112px",
+                        "object-fit": "cover",
+                        "border-radius": "999px"
+                      }
+                    },
+                    {
+                      "id": "name",
+                      "kind": "heading",
+                      "props": { "level": 1 },
+                      "binding": { "collection": "authors", "field": "$title" },
+                      "style": {
+                        "margin": "0",
+                        "max-width": "16em",
+                        "font-size": "clamp(2.25rem, 5.4vw, 3.75rem)",
+                        "font-weight": "600",
+                        "line-height": "1.08",
+                        "letter-spacing": "-0.025em"
+                      }
+                    },
+                    {
+                      "id": "role",
+                      "kind": "text",
+                      "binding": { "collection": "authors", "field": "role" },
+                      "style": {
+                        "margin": "0",
+                        "font-size": "1.0625rem",
+                        "line-height": "1.5",
+                        "color": "var(--site-muted)"
+                      }
+                    },
+                    {
+                      "id": "bio",
+                      "kind": "text",
+                      "binding": { "collection": "authors", "field": "bio" },
+                      "style": {
+                        "margin": "0",
+                        "max-width": "34em",
+                        "font-size": "1.25rem",
+                        "line-height": "1.55",
+                        "color": "var(--site-muted)",
+                        "mobile:font-size": "1.125rem"
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "posts",
+              "kind": "section",
+              "style": {
+                "padding": "32px var(--site-gutter) 96px",
+                "mobile:padding": "20px var(--site-gutter) 60px"
+              },
+              "children": [
+                {
+                  "id": "posts-in",
+                  "kind": "container",
+                  "style": {
+                    "display": "flex",
+                    "flex-direction": "column",
+                    "align-items": "flex-start",
+                    "gap": "24px",
+                    "width": "100%",
+                    "max-width": "64em",
+                    "margin": "0 auto"
+                  },
+                  "children": [
+                    {
+                      "id": "posts-title",
+                      "kind": "heading",
+                      "text": "Posts",
+                      "props": { "level": 2 },
+                      "style": {
+                        "margin": "0",
+                        "font-size": "1.5rem",
+                        "font-weight": "600",
+                        "line-height": "1.25",
+                        "letter-spacing": "-0.01em"
+                      }
+                    },
+                    {
+                      "id": "post-list",
+                      "kind": "collection-list",
+                      "binding": {
+                        "collection": "posts",
+                        "list": {
+                          "filter": [
+                            { "field": "author", "op": "eq", "value": "$current" }
+                          ],
+                          "per_page": 10,
+                          "empty": "Nothing published yet."
+                        }
+                      },
+                      "style": { "width": "100%" },
+                      "children": [
+                        {
+                          "id": "post-list-row",
+                          "kind": "container",
+                          "style": {
+                            "display": "grid",
+                            "grid-template-columns": "11rem 1fr",
+                            "gap": "8px 32px",
+                            "padding": "32px 0",
+                            "border-top": "1px solid var(--site-line)",
+                            "mobile:grid-template-columns": "1fr",
+                            "mobile:padding": "24px 0"
+                          },
+                          "children": [
+                            {
+                              "id": "post-list-date",
+                              "kind": "text",
+                              "props": { "format": "date:medium" },
+                              "binding": {
+                                "collection": "posts",
+                                "field": "$published_at",
+                                "props": { "datetime": "$published_at" }
+                              },
+                              "style": {
+                                "margin": "0",
+                                "font-size": "0.9375rem",
+                                "line-height": "1.5",
+                                "color": "var(--site-muted)",
+                                "padding": "5px 0 0"
+                              }
+                            },
+                            {
+                              "id": "post-list-words",
+                              "kind": "container",
+                              "style": {
+                                "display": "flex",
+                                "flex-direction": "column",
+                                "align-items": "flex-start",
+                                "gap": "8px",
+                                "min-width": "0"
+                              },
+                              "children": [
+                                {
+                                  "id": "post-list-title",
+                                  "kind": "heading",
+                                  "props": { "level": 3 },
+                                  "binding": {
+                                    "collection": "posts",
+                                    "field": "$title",
+                                    "props": { "href": "$url" }
+                                  },
+                                  "style": {
+                                    "margin": "0",
+                                    "font-size": "clamp(1.375rem, 2.6vw, 1.75rem)",
+                                    "font-weight": "600",
+                                    "line-height": "1.25",
+                                    "letter-spacing": "-0.01em"
+                                  }
+                                },
+                                {
+                                  "id": "post-list-summary",
+                                  "kind": "text",
+                                  "binding": { "collection": "posts", "field": "summary" },
+                                  "style": {
+                                    "margin": "0",
+                                    "max-width": "38em",
+                                    "font-size": "1.0625rem",
+                                    "line-height": "1.65"
+                                  }
+                                },
+                                {
+                                  "id": "post-list-author",
+                                  "kind": "text",
+                                  "binding": { "collection": "posts", "field": "author" },
+                                  "style": {
+                                    "margin": "0",
+                                    "font-size": "0.9375rem",
+                                    "line-height": "1.5",
+                                    "color": "var(--site-muted)"
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "items": [
+        {
+          "slug": "ida-holm",
+          "data": {
+            "name": "Ida Holm",
+            "role": "Repairs furniture",
+            "bio": "Ida has a workbench in a shed that is slightly too small for it. She writes about wood, glue and patience."
+          }
+        },
+        {
+          "slug": "tomas-reyes",
+          "data": {
+            "name": "Tomas Reyes",
+            "role": "Writes about the house",
+            "bio": "Tomas shares an old house with three other people and one toolbox. He is interested in the jobs that nobody quite gets round to."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Tags",
+      "singular_name": "Tag",
+      "slug": "tags",
+      "description": "What the posts are about.",
+      "route": "tags",
+      "title_field": "name",
+      "settings": { "sort": [{ "field": "name", "dir": "asc" }], "seo": { "description": "description" } },
+      "fields": [
+        { "name": "Name", "key": "name", "type": "text", "required": true },
+        { "name": "Description", "key": "description", "type": "longtext" }
+      ],
+      "template": {
+        "title": "Tag page",
+        "tree": {
+          "id": "root",
+          "kind": "page",
+          "children": [
+            {
+              "id": "tag",
+              "kind": "section",
+              "style": {
+                "padding": "88px var(--site-gutter) 40px",
+                "mobile:padding": "55px var(--site-gutter) 25px"
+              },
+              "children": [
+                {
+                  "id": "tag-in",
+                  "kind": "container",
+                  "style": {
+                    "display": "flex",
+                    "flex-direction": "column",
+                    "align-items": "flex-start",
+                    "gap": "24px",
+                    "width": "100%",
+                    "max-width": "64em",
+                    "margin": "0 auto"
+                  },
+                  "children": [
+                    {
+                      "id": "label",
+                      "kind": "text",
+                      "text": "Posts about",
+                      "style": {
+                        "margin": "0",
+                        "font-size": "0.9375rem",
+                        "line-height": "1.5",
+                        "color": "var(--site-muted)"
+                      }
+                    },
+                    {
+                      "id": "name",
+                      "kind": "heading",
+                      "props": { "level": 1 },
+                      "binding": { "collection": "tags", "field": "$title" },
+                      "style": {
+                        "margin": "0",
+                        "max-width": "16em",
+                        "font-size": "clamp(2.25rem, 5.4vw, 3.75rem)",
+                        "font-weight": "600",
+                        "line-height": "1.08",
+                        "letter-spacing": "-0.025em"
+                      }
+                    },
+                    {
+                      "id": "description",
+                      "kind": "text",
+                      "binding": { "collection": "tags", "field": "description" },
+                      "style": {
+                        "margin": "0",
+                        "max-width": "34em",
+                        "font-size": "1.25rem",
+                        "line-height": "1.55",
+                        "color": "var(--site-muted)",
+                        "mobile:font-size": "1.125rem"
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "posts",
+              "kind": "section",
+              "style": {
+                "padding": "32px var(--site-gutter) 96px",
+                "mobile:padding": "20px var(--site-gutter) 60px"
+              },
+              "children": [
+                {
+                  "id": "posts-in",
+                  "kind": "container",
+                  "style": {
+                    "display": "flex",
+                    "flex-direction": "column",
+                    "align-items": "flex-start",
+                    "gap": "24px",
+                    "width": "100%",
+                    "max-width": "64em",
+                    "margin": "0 auto"
+                  },
+                  "children": [
+                    {
+                      "id": "post-list",
+                      "kind": "collection-list",
+                      "binding": {
+                        "collection": "posts",
+                        "list": {
+                          "filter": [
+                            { "field": "tags", "op": "contains", "value": "$current" }
+                          ],
+                          "per_page": 10,
+                          "empty": "Nothing published yet."
+                        }
+                      },
+                      "style": { "width": "100%" },
+                      "children": [
+                        {
+                          "id": "post-list-row",
+                          "kind": "container",
+                          "style": {
+                            "display": "grid",
+                            "grid-template-columns": "11rem 1fr",
+                            "gap": "8px 32px",
+                            "padding": "32px 0",
+                            "border-top": "1px solid var(--site-line)",
+                            "mobile:grid-template-columns": "1fr",
+                            "mobile:padding": "24px 0"
+                          },
+                          "children": [
+                            {
+                              "id": "post-list-date",
+                              "kind": "text",
+                              "props": { "format": "date:medium" },
+                              "binding": {
+                                "collection": "posts",
+                                "field": "$published_at",
+                                "props": { "datetime": "$published_at" }
+                              },
+                              "style": {
+                                "margin": "0",
+                                "font-size": "0.9375rem",
+                                "line-height": "1.5",
+                                "color": "var(--site-muted)",
+                                "padding": "5px 0 0"
+                              }
+                            },
+                            {
+                              "id": "post-list-words",
+                              "kind": "container",
+                              "style": {
+                                "display": "flex",
+                                "flex-direction": "column",
+                                "align-items": "flex-start",
+                                "gap": "8px",
+                                "min-width": "0"
+                              },
+                              "children": [
+                                {
+                                  "id": "post-list-title",
+                                  "kind": "heading",
+                                  "props": { "level": 2 },
+                                  "binding": {
+                                    "collection": "posts",
+                                    "field": "$title",
+                                    "props": { "href": "$url" }
+                                  },
+                                  "style": {
+                                    "margin": "0",
+                                    "font-size": "clamp(1.375rem, 2.6vw, 1.75rem)",
+                                    "font-weight": "600",
+                                    "line-height": "1.25",
+                                    "letter-spacing": "-0.01em"
+                                  }
+                                },
+                                {
+                                  "id": "post-list-summary",
+                                  "kind": "text",
+                                  "binding": { "collection": "posts", "field": "summary" },
+                                  "style": {
+                                    "margin": "0",
+                                    "max-width": "38em",
+                                    "font-size": "1.0625rem",
+                                    "line-height": "1.65"
+                                  }
+                                },
+                                {
+                                  "id": "post-list-author",
+                                  "kind": "text",
+                                  "binding": { "collection": "posts", "field": "author" },
+                                  "style": {
+                                    "margin": "0",
+                                    "font-size": "0.9375rem",
+                                    "line-height": "1.5",
+                                    "color": "var(--site-muted)"
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "items": [
+        {
+          "slug": "choosing",
+          "data": { "name": "Choosing", "description": "What to keep, what to fix and what to let go." }
+        },
+        {
+          "slug": "habits",
+          "data": { "name": "Habits", "description": "Small routines that keep things working." }
+        },
+        {
+          "slug": "how-to",
+          "data": { "name": "How-to", "description": "Repairs explained step by step." }
+        }
+      ]
+    },
+    {
+      "name": "Posts",
+      "singular_name": "Post",
+      "slug": "posts",
+      "description": "Everything on the blog, newest first.",
+      "route": "blog",
+      "title_field": "title",
+      "settings": { "feed": true, "feed_full": true, "seo": { "description": "summary", "image": "cover" } },
+      "fields": [
+        { "name": "Title", "key": "title", "type": "text", "required": true },
+        {
+          "name": "Summary",
+          "key": "summary",
+          "type": "longtext",
+          "help": "Shown in lists, search results and shared links."
+        },
+        { "name": "Cover", "key": "cover", "type": "image" },
+        {
+          "name": "Author",
+          "key": "author",
+          "type": "ref",
+          "options": { "collection": "authors" }
+        },
+        { "name": "Tags", "key": "tags", "type": "multiref", "options": { "collection": "tags" } },
+        { "name": "Text", "key": "body", "type": "richtext" }
+      ],
+      "template": {
+        "title": "Post page",
+        "tree": {
+          "id": "root",
+          "kind": "page",
+          "children": [
+            {
+              "id": "post",
+              "kind": "section",
+              "style": {
+                "padding": "88px var(--site-gutter) 40px",
+                "mobile:padding": "55px var(--site-gutter) 25px"
+              },
+              "children": [
+                {
+                  "id": "post-in",
+                  "kind": "container",
+                  "style": {
+                    "display": "flex",
+                    "flex-direction": "column",
+                    "align-items": "flex-start",
+                    "gap": "24px",
+                    "width": "100%",
+                    "max-width": "42em",
+                    "margin": "0 auto"
+                  },
+                  "children": [
+                    {
+                      "id": "date",
+                      "kind": "text",
+                      "props": { "format": "date:long" },
+                      "binding": {
+                        "collection": "posts",
+                        "field": "$published_at",
+                        "props": { "datetime": "$published_at" }
+                      },
+                      "style": {
+                        "margin": "0",
+                        "font-size": "0.9375rem",
+                        "line-height": "1.5",
+                        "color": "var(--site-muted)"
+                      }
+                    },
+                    {
+                      "id": "title",
+                      "kind": "heading",
+                      "props": { "level": 1 },
+                      "binding": { "collection": "posts", "field": "$title" },
+                      "style": {
+                        "margin": "0",
+                        "max-width": "16em",
+                        "font-size": "clamp(2rem, 4.8vw, 3.25rem)",
+                        "font-weight": "600",
+                        "line-height": "1.08",
+                        "letter-spacing": "-0.025em"
+                      }
+                    },
+                    {
+                      "id": "summary",
+                      "kind": "text",
+                      "binding": { "collection": "posts", "field": "summary" },
+                      "style": {
+                        "margin": "0",
+                        "max-width": "34em",
+                        "font-size": "1.25rem",
+                        "line-height": "1.55",
+                        "color": "var(--site-muted)",
+                        "mobile:font-size": "1.125rem"
+                      }
+                    },
+                    {
+                      "id": "byline",
+                      "kind": "container",
+                      "style": { "display": "flex", "flex-wrap": "wrap", "gap": "4px 20px" },
+                      "children": [
+                        {
+                          "id": "author",
+                          "kind": "link",
+                          "binding": {
+                            "collection": "posts",
+                            "field": "author",
+                            "props": { "href": "author.$url" }
+                          },
+                          "style": {
+                            "color": "var(--site-link)",
+                            "font-size": "0.9375rem",
+                            "line-height": "1.5"
+                          }
+                        },
+                        {
+                          "id": "tags",
+                          "kind": "collection-list",
+                          "binding": { "collection": "posts", "field": "tags" },
+                          "style": { "display": "flex", "flex-wrap": "wrap", "gap": "4px 14px" },
+                          "children": [
+                            {
+                              "id": "tag",
+                              "kind": "link",
+                              "binding": { "collection": "tags", "field": "$title", "props": { "href": "$url" } },
+                              "style": {
+                                "color": "var(--site-muted)",
+                                "font-size": "0.9375rem",
+                                "line-height": "1.5"
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "id": "cover",
+                      "kind": "image",
+                      "binding": { "collection": "posts", "props": { "src": "cover" } },
+                      "style": { "width": "100%", "height": "auto", "border-radius": "8px" }
+                    },
+                    {
+                      "id": "body",
+                      "kind": "text",
+                      "binding": { "collection": "posts", "field": "body" },
+                      "style": {
+                        "width": "100%",
+                        "padding": "16px 0 0",
+                        "font-size": "1.125rem",
+                        "line-height": "1.7",
+                        "mobile:font-size": "1.0625rem"
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "more",
+              "kind": "section",
+              "style": {
+                "padding": "32px var(--site-gutter) 96px",
+                "mobile:padding": "20px var(--site-gutter) 60px"
+              },
+              "children": [
+                {
+                  "id": "more-in",
+                  "kind": "container",
+                  "style": {
+                    "display": "flex",
+                    "flex-direction": "column",
+                    "align-items": "flex-start",
+                    "gap": "24px",
+                    "width": "100%",
+                    "max-width": "64em",
+                    "margin": "0 auto"
+                  },
+                  "children": [
+                    {
+                      "id": "more-title",
+                      "kind": "heading",
+                      "text": "More to read",
+                      "props": { "level": 2 },
+                      "style": {
+                        "margin": "0",
+                        "font-size": "1.5rem",
+                        "font-weight": "600",
+                        "line-height": "1.25",
+                        "letter-spacing": "-0.01em"
+                      }
+                    },
+                    {
+                      "id": "more-list",
+                      "kind": "collection-list",
+                      "binding": {
+                        "collection": "posts",
+                        "list": {
+                          "filter": [
+                            { "field": "$slug", "op": "ne", "value": "$current" }
+                          ],
+                          "limit": 2,
+                          "empty": "This is the first post. More will follow."
+                        }
+                      },
+                      "style": { "width": "100%" },
+                      "children": [
+                        {
+                          "id": "more-list-row",
+                          "kind": "container",
+                          "style": {
+                            "display": "grid",
+                            "grid-template-columns": "11rem 1fr",
+                            "gap": "8px 32px",
+                            "padding": "32px 0",
+                            "border-top": "1px solid var(--site-line)",
+                            "mobile:grid-template-columns": "1fr",
+                            "mobile:padding": "24px 0"
+                          },
+                          "children": [
+                            {
+                              "id": "more-list-date",
+                              "kind": "text",
+                              "props": { "format": "date:medium" },
+                              "binding": {
+                                "collection": "posts",
+                                "field": "$published_at",
+                                "props": { "datetime": "$published_at" }
+                              },
+                              "style": {
+                                "margin": "0",
+                                "font-size": "0.9375rem",
+                                "line-height": "1.5",
+                                "color": "var(--site-muted)",
+                                "padding": "5px 0 0"
+                              }
+                            },
+                            {
+                              "id": "more-list-words",
+                              "kind": "container",
+                              "style": {
+                                "display": "flex",
+                                "flex-direction": "column",
+                                "align-items": "flex-start",
+                                "gap": "8px",
+                                "min-width": "0"
+                              },
+                              "children": [
+                                {
+                                  "id": "more-list-title",
+                                  "kind": "heading",
+                                  "props": { "level": 3 },
+                                  "binding": {
+                                    "collection": "posts",
+                                    "field": "$title",
+                                    "props": { "href": "$url" }
+                                  },
+                                  "style": {
+                                    "margin": "0",
+                                    "font-size": "clamp(1.375rem, 2.6vw, 1.75rem)",
+                                    "font-weight": "600",
+                                    "line-height": "1.25",
+                                    "letter-spacing": "-0.01em"
+                                  }
+                                },
+                                {
+                                  "id": "more-list-summary",
+                                  "kind": "text",
+                                  "binding": { "collection": "posts", "field": "summary" },
+                                  "style": {
+                                    "margin": "0",
+                                    "max-width": "38em",
+                                    "font-size": "1.0625rem",
+                                    "line-height": "1.65"
+                                  }
+                                },
+                                {
+                                  "id": "more-list-author",
+                                  "kind": "text",
+                                  "binding": { "collection": "posts", "field": "author" },
+                                  "style": {
+                                    "margin": "0",
+                                    "font-size": "0.9375rem",
+                                    "line-height": "1.5",
+                                    "color": "var(--site-muted)"
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "items": [
+        {
+          "slug": "how-to-stop-a-chair-from-wobbling",
+          "published": "{today-4}",
+          "data": {
+            "title": "How to stop a chair from wobbling",
+            "summary": "Most wobbly chairs are not worn out. One joint is loose, and you can fix it at the kitchen table.",
+            "author": "{item:authors/ida-holm}",
+            "tags": ["{item:tags/how-to}"],
+            "body": "<p>A chair that rocks is usually called old. More often it is loose: one joint has let go, and the others do its work until they give up too. Found early, it is twenty minutes of work and a night of waiting for glue.</p><h2>Find the joint that moves</h2><p>Check the floor first. A chair that rocks in one corner of the kitchen and nowhere else is telling you about the kitchen.</p><p>If it is the chair, hold the seat with one hand, push each leg with the other, and watch the place where leg and rail meet. A loose joint opens and closes a little every time. Mark it with a piece of tape, because you will lose it again.</p><h2>Take apart what is loose, and nothing else</h2><p>Look for screws and small nails before you pull. Then ease the joint open with your hands, or with light taps on a block of scrap wood. A joint that does not want to open is still doing its job. Leave it alone.</p><p>Now scrape the old glue off both parts. Wood glue holds on to wood, not to old glue, and this is the step that people skip.</p><h2>Glue, clamp, wait</h2><ol><li>Put the joint together without glue. It should close all the way.</li><li>Spread a thin layer of wood glue on both parts.</li><li>Pull it tight with a clamp, or with a loop of rope that you twist with a stick.</li><li>Stand the chair on a flat floor and see that all four feet touch it.</li><li>Wipe away what comes out with a damp cloth.</li></ol><p>Then let it stand until the next day. The label may promise an hour, but a chair has to carry somebody who leans back.</p><blockquote><p>If it still wobbles, it is the next joint. Fix that one too. There are only so many.</p></blockquote>"
+          }
+        },
+        {
+          "slug": "the-list-on-the-fridge",
+          "published": "{today-18}",
+          "data": {
+            "title": "The list on the fridge",
+            "summary": "How a sheet of paper got more done in our house than any free weekend ever has.",
+            "author": "{item:authors/tomas-reyes}",
+            "tags": ["{item:tags/habits}"],
+            "body": "<p>Nobody forgets a burst pipe. What we forget is the drawer that sticks, the light in the hall, the hinge that needs one screw. None of them is worth a Saturday. Together they are the reason a house starts to feel tired.</p><p>For a year now there has been a sheet of paper on our fridge. Whoever notices something writes it down, and that is all they have to do.</p><h2>Three rules</h2><ul><li><strong>Write what you see, not what to do.</strong> “Tap drips at night” is a good line. “New tap” is a decision, and it may be the wrong one.</li><li><strong>Add what is missing.</strong> If a job waits for a screw or a tube of filler, say so. Half of our list turned out to be one trip to the shop.</li><li><strong>Cross out, never erase.</strong> In December the crossed-out lines are the best part.</li></ul><h2>One line a week</h2><p>On Sundays we pick one line, and it is always the smallest. Small jobs get done because they are small, and every one of them makes the next look possible. The large ones stay on the paper until somebody has a free day, or admits that it is time to call a professional.</p><p>By the end of the year we had crossed out thirty-one lines. I could not tell you which of them mattered most. I can tell you that there is light in the hall.</p>"
+          }
+        },
+        {
+          "slug": "repair-it-or-let-it-go",
+          "published": "{today-35}",
+          "data": {
+            "title": "Repair it or let it go?",
+            "summary": "Four questions to ask before you fix something, and what to do when the honest answer is no.",
+            "author": "{item:authors/ida-holm}",
+            "tags": ["{item:tags/choosing}", "{item:tags/habits}"],
+            "body": "<p>I like repairing things, which makes me a poor judge of what to repair. So I ask four questions first, before the screwdriver is out.</p><ol><li>Do I still use it, or do I only feel bad about it?</li><li>Do I know what is broken?</li><li>Can I get the part?</li><li>Would I choose it again today?</li></ol><p>Three times yes is enough to start. With less than that I tend to end up with a box of parts and the same broken thing.</p><h2>What tends to be worth it</h2><table><thead><tr><th>Thing</th><th>Usually worth it</th><th>Often not</th></tr></thead><tbody><tr><td>Wooden furniture</td><td>Loose joints, scratches</td><td>Boards swollen with water</td></tr><tr><td>Clothes</td><td>Seams, buttons, small holes</td><td>Cloth worn thin all over</td></tr><tr><td>Bicycles</td><td>Tyres, brakes, chain</td><td>A cracked frame</td></tr><tr><td>Pots and pans</td><td>Loose handles and lids</td><td>A coating that comes off</td></tr></tbody></table><p>Anything that plugs into the wall belongs to somebody who has learned it. That is not modesty. It is the one kind of mistake you do not get to correct.</p><h2>Letting go is an answer too</h2><p>Some things have done their work. Give them to a person who wants the parts, or take them to the recycling yard. But keep the screws. You will need the screws.</p>"
+          }
+        }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "slug": "",
+      "title": "Home",
+      "seo": { "description": "{site}: how to repair things, keep them, and know when not to." },
+      "tree": {
+        "id": "root",
+        "kind": "page",
+        "children": [
+          {
+            "id": "intro",
+            "kind": "section",
+            "style": {
+              "padding": "88px var(--site-gutter) 40px",
+              "mobile:padding": "55px var(--site-gutter) 25px"
+            },
+            "children": [
+              {
+                "id": "intro-in",
+                "kind": "container",
+                "style": {
+                  "display": "flex",
+                  "flex-direction": "column",
+                  "align-items": "flex-start",
+                  "gap": "24px",
+                  "width": "100%",
+                  "max-width": "64em",
+                  "margin": "0 auto"
+                },
+                "children": [
+                  {
+                    "id": "title",
+                    "kind": "heading",
+                    "text": "Look after what you have.",
+                    "props": { "level": 1 },
+                    "style": {
+                      "margin": "0",
+                      "max-width": "16em",
+                      "font-size": "clamp(2.25rem, 5.4vw, 3.75rem)",
+                      "font-weight": "600",
+                      "line-height": "1.08",
+                      "letter-spacing": "-0.025em"
+                    }
+                  },
+                  {
+                    "id": "lead",
+                    "kind": "text",
+                    "text": "{site} is about repairing things, keeping them, and knowing when not to. It is written by people who do it at home, with ordinary tools.",
+                    "style": {
+                      "margin": "0",
+                      "max-width": "34em",
+                      "font-size": "1.25rem",
+                      "line-height": "1.55",
+                      "color": "var(--site-muted)",
+                      "mobile:font-size": "1.125rem"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "latest",
+            "kind": "section",
+            "style": {
+              "padding": "32px var(--site-gutter) 40px",
+              "mobile:padding": "20px var(--site-gutter) 25px"
+            },
+            "children": [
+              {
+                "id": "latest-in",
+                "kind": "container",
+                "style": {
+                  "display": "flex",
+                  "flex-direction": "column",
+                  "align-items": "flex-start",
+                  "gap": "24px",
+                  "width": "100%",
+                  "max-width": "64em",
+                  "margin": "0 auto"
+                },
+                "children": [
+                  {
+                    "id": "latest-title",
+                    "kind": "heading",
+                    "text": "Latest posts",
+                    "props": { "level": 2 },
+                    "style": {
+                      "margin": "0",
+                      "font-size": "1.5rem",
+                      "font-weight": "600",
+                      "line-height": "1.25",
+                      "letter-spacing": "-0.01em"
+                    }
+                  },
+                  {
+                    "id": "latest-list",
+                    "kind": "collection-list",
+                    "binding": {
+                      "collection": "posts",
+                      "list": { "limit": 3, "empty": "The first post is on its way." }
+                    },
+                    "style": { "width": "100%" },
+                    "children": [
+                      {
+                        "id": "latest-list-row",
+                        "kind": "container",
+                        "style": {
+                          "display": "grid",
+                          "grid-template-columns": "11rem 1fr",
+                          "gap": "8px 32px",
+                          "padding": "32px 0",
+                          "border-top": "1px solid var(--site-line)",
+                          "mobile:grid-template-columns": "1fr",
+                          "mobile:padding": "24px 0"
+                        },
+                        "children": [
+                          {
+                            "id": "latest-list-date",
+                            "kind": "text",
+                            "props": { "format": "date:medium" },
+                            "binding": {
+                              "collection": "posts",
+                              "field": "$published_at",
+                              "props": { "datetime": "$published_at" }
+                            },
+                            "style": {
+                              "margin": "0",
+                              "font-size": "0.9375rem",
+                              "line-height": "1.5",
+                              "color": "var(--site-muted)",
+                              "padding": "5px 0 0"
+                            }
+                          },
+                          {
+                            "id": "latest-list-words",
+                            "kind": "container",
+                            "style": {
+                              "display": "flex",
+                              "flex-direction": "column",
+                              "align-items": "flex-start",
+                              "gap": "8px",
+                              "min-width": "0"
+                            },
+                            "children": [
+                              {
+                                "id": "latest-list-title",
+                                "kind": "heading",
+                                "props": { "level": 3 },
+                                "binding": {
+                                  "collection": "posts",
+                                  "field": "$title",
+                                  "props": { "href": "$url" }
+                                },
+                                "style": {
+                                  "margin": "0",
+                                  "font-size": "clamp(1.375rem, 2.6vw, 1.75rem)",
+                                  "font-weight": "600",
+                                  "line-height": "1.25",
+                                  "letter-spacing": "-0.01em"
+                                }
+                              },
+                              {
+                                "id": "latest-list-summary",
+                                "kind": "text",
+                                "binding": { "collection": "posts", "field": "summary" },
+                                "style": {
+                                  "margin": "0",
+                                  "max-width": "38em",
+                                  "font-size": "1.0625rem",
+                                  "line-height": "1.65"
+                                }
+                              },
+                              {
+                                "id": "latest-list-author",
+                                "kind": "text",
+                                "binding": { "collection": "posts", "field": "author" },
+                                "style": {
+                                  "margin": "0",
+                                  "font-size": "0.9375rem",
+                                  "line-height": "1.5",
+                                  "color": "var(--site-muted)"
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "all-posts",
+                    "kind": "link",
+                    "props": { "text": "All posts", "href": "/blog" },
+                    "style": { "color": "var(--site-link)", "font-size": "1.0625rem", "line-height": "1.5" }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "topics",
+            "kind": "section",
+            "style": {
+              "padding": "32px var(--site-gutter) 96px",
+              "mobile:padding": "20px var(--site-gutter) 60px"
+            },
+            "children": [
+              {
+                "id": "topics-in",
+                "kind": "container",
+                "style": {
+                  "display": "flex",
+                  "flex-direction": "column",
+                  "align-items": "flex-start",
+                  "gap": "24px",
+                  "width": "100%",
+                  "max-width": "64em",
+                  "margin": "0 auto"
+                },
+                "children": [
+                  {
+                    "id": "topics-title",
+                    "kind": "heading",
+                    "text": "Browse by tag",
+                    "props": { "level": 2 },
+                    "style": {
+                      "margin": "0",
+                      "font-size": "1.5rem",
+                      "font-weight": "600",
+                      "line-height": "1.25",
+                      "letter-spacing": "-0.01em"
+                    }
+                  },
+                  {
+                    "id": "tag-list",
+                    "kind": "collection-list",
+                    "binding": { "collection": "tags" },
+                    "style": {
+                      "display": "grid",
+                      "grid-template-columns": "1fr 1fr 1fr",
+                      "gap": "24px 32px",
+                      "width": "100%",
+                      "tablet:grid-template-columns": "1fr"
+                    },
+                    "children": [
+                      {
+                        "id": "tag",
+                        "kind": "container",
+                        "style": {
+                          "display": "flex",
+                          "flex-direction": "column",
+                          "align-items": "flex-start",
+                          "gap": "6px",
+                          "padding": "20px 0 0",
+                          "border-top": "1px solid var(--site-line)"
+                        },
+                        "children": [
+                          {
+                            "id": "tag-name",
+                            "kind": "heading",
+                            "props": { "level": 3 },
+                            "binding": { "collection": "tags", "field": "$title", "props": { "href": "$url" } },
+                            "style": {
+                              "margin": "0",
+                              "font-size": "1.125rem",
+                              "font-weight": "600",
+                              "line-height": "1.25",
+                              "letter-spacing": "-0.01em"
+                            }
+                          },
+                          {
+                            "id": "tag-about",
+                            "kind": "text",
+                            "binding": { "collection": "tags", "field": "description" },
+                            "style": {
+                              "margin": "0",
+                              "font-size": "1rem",
+                              "line-height": "1.5",
+                              "color": "var(--site-muted)"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "blog",
+      "title": "Blog",
+      "seo": { "description": "All posts on {site}, newest first." },
+      "tree": {
+        "id": "root",
+        "kind": "page",
+        "children": [
+          {
+            "id": "intro",
+            "kind": "section",
+            "style": {
+              "padding": "88px var(--site-gutter) 40px",
+              "mobile:padding": "55px var(--site-gutter) 25px"
+            },
+            "children": [
+              {
+                "id": "intro-in",
+                "kind": "container",
+                "style": {
+                  "display": "flex",
+                  "flex-direction": "column",
+                  "align-items": "flex-start",
+                  "gap": "24px",
+                  "width": "100%",
+                  "max-width": "64em",
+                  "margin": "0 auto"
+                },
+                "children": [
+                  {
+                    "id": "title",
+                    "kind": "heading",
+                    "text": "All posts",
+                    "props": { "level": 1 },
+                    "style": {
+                      "margin": "0",
+                      "max-width": "16em",
+                      "font-size": "clamp(2.25rem, 5.4vw, 3.75rem)",
+                      "font-weight": "600",
+                      "line-height": "1.08",
+                      "letter-spacing": "-0.025em"
+                    }
+                  },
+                  {
+                    "id": "lead",
+                    "kind": "text",
+                    "text": "Newest first.",
+                    "style": {
+                      "margin": "0",
+                      "max-width": "34em",
+                      "font-size": "1.25rem",
+                      "line-height": "1.55",
+                      "color": "var(--site-muted)",
+                      "mobile:font-size": "1.125rem"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "posts",
+            "kind": "section",
+            "style": {
+              "padding": "32px var(--site-gutter) 96px",
+              "mobile:padding": "20px var(--site-gutter) 60px"
+            },
+            "children": [
+              {
+                "id": "posts-in",
+                "kind": "container",
+                "style": {
+                  "display": "flex",
+                  "flex-direction": "column",
+                  "align-items": "flex-start",
+                  "gap": "24px",
+                  "width": "100%",
+                  "max-width": "64em",
+                  "margin": "0 auto"
+                },
+                "children": [
+                  {
+                    "id": "post-list",
+                    "kind": "collection-list",
+                    "binding": {
+                      "collection": "posts",
+                      "list": { "per_page": 10, "empty": "There are no posts yet." }
+                    },
+                    "style": { "width": "100%" },
+                    "children": [
+                      {
+                        "id": "post-list-row",
+                        "kind": "container",
+                        "style": {
+                          "display": "grid",
+                          "grid-template-columns": "11rem 1fr",
+                          "gap": "8px 32px",
+                          "padding": "32px 0",
+                          "border-top": "1px solid var(--site-line)",
+                          "mobile:grid-template-columns": "1fr",
+                          "mobile:padding": "24px 0"
+                        },
+                        "children": [
+                          {
+                            "id": "post-list-date",
+                            "kind": "text",
+                            "props": { "format": "date:medium" },
+                            "binding": {
+                              "collection": "posts",
+                              "field": "$published_at",
+                              "props": { "datetime": "$published_at" }
+                            },
+                            "style": {
+                              "margin": "0",
+                              "font-size": "0.9375rem",
+                              "line-height": "1.5",
+                              "color": "var(--site-muted)",
+                              "padding": "5px 0 0"
+                            }
+                          },
+                          {
+                            "id": "post-list-words",
+                            "kind": "container",
+                            "style": {
+                              "display": "flex",
+                              "flex-direction": "column",
+                              "align-items": "flex-start",
+                              "gap": "8px",
+                              "min-width": "0"
+                            },
+                            "children": [
+                              {
+                                "id": "post-list-title",
+                                "kind": "heading",
+                                "props": { "level": 2 },
+                                "binding": {
+                                  "collection": "posts",
+                                  "field": "$title",
+                                  "props": { "href": "$url" }
+                                },
+                                "style": {
+                                  "margin": "0",
+                                  "font-size": "clamp(1.375rem, 2.6vw, 1.75rem)",
+                                  "font-weight": "600",
+                                  "line-height": "1.25",
+                                  "letter-spacing": "-0.01em"
+                                }
+                              },
+                              {
+                                "id": "post-list-summary",
+                                "kind": "text",
+                                "binding": { "collection": "posts", "field": "summary" },
+                                "style": {
+                                  "margin": "0",
+                                  "max-width": "38em",
+                                  "font-size": "1.0625rem",
+                                  "line-height": "1.65"
+                                }
+                              },
+                              {
+                                "id": "post-list-author",
+                                "kind": "text",
+                                "binding": { "collection": "posts", "field": "author" },
+                                "style": {
+                                  "margin": "0",
+                                  "font-size": "0.9375rem",
+                                  "line-height": "1.5",
+                                  "color": "var(--site-muted)"
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "about",
+      "title": "About",
+      "seo": { "description": "Who writes {site}, and how to reach them." },
+      "tree": {
+        "id": "root",
+        "kind": "page",
+        "children": [
+          {
+            "id": "intro",
+            "kind": "section",
+            "style": {
+              "padding": "88px var(--site-gutter) 40px",
+              "mobile:padding": "55px var(--site-gutter) 25px"
+            },
+            "children": [
+              {
+                "id": "intro-in",
+                "kind": "container",
+                "style": {
+                  "display": "flex",
+                  "flex-direction": "column",
+                  "align-items": "flex-start",
+                  "gap": "24px",
+                  "width": "100%",
+                  "max-width": "64em",
+                  "margin": "0 auto"
+                },
+                "children": [
+                  {
+                    "id": "title",
+                    "kind": "heading",
+                    "text": "Who writes here",
+                    "props": { "level": 1 },
+                    "style": {
+                      "margin": "0",
+                      "max-width": "16em",
+                      "font-size": "clamp(2.25rem, 5.4vw, 3.75rem)",
+                      "font-weight": "600",
+                      "line-height": "1.08",
+                      "letter-spacing": "-0.025em"
+                    }
+                  },
+                  {
+                    "id": "lead",
+                    "kind": "text",
+                    "text": "We are not professionals. We repair our own things, make mistakes, and write down what worked so that you can skip the mistakes.",
+                    "style": {
+                      "margin": "0",
+                      "max-width": "34em",
+                      "font-size": "1.25rem",
+                      "line-height": "1.55",
+                      "color": "var(--site-muted)",
+                      "mobile:font-size": "1.125rem"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "people",
+            "kind": "section",
+            "style": {
+              "padding": "32px var(--site-gutter) 40px",
+              "mobile:padding": "20px var(--site-gutter) 25px"
+            },
+            "children": [
+              {
+                "id": "people-in",
+                "kind": "container",
+                "style": {
+                  "display": "flex",
+                  "flex-direction": "column",
+                  "align-items": "flex-start",
+                  "gap": "24px",
+                  "width": "100%",
+                  "max-width": "64em",
+                  "margin": "0 auto"
+                },
+                "children": [
+                  {
+                    "id": "author-list",
+                    "kind": "collection-list",
+                    "binding": { "collection": "authors" },
+                    "style": { "width": "100%" },
+                    "children": [
+                      {
+                        "id": "person",
+                        "kind": "container",
+                        "style": {
+                          "display": "flex",
+                          "flex-direction": "column",
+                          "align-items": "flex-start",
+                          "gap": "8px",
+                          "padding": "32px 0",
+                          "border-top": "1px solid var(--site-line)"
+                        },
+                        "children": [
+                          {
+                            "id": "person-name",
+                            "kind": "heading",
+                            "props": { "level": 2 },
+                            "binding": {
+                              "collection": "authors",
+                              "field": "$title",
+                              "props": { "href": "$url" }
+                            },
+                            "style": {
+                              "margin": "0",
+                              "font-size": "1.5rem",
+                              "font-weight": "600",
+                              "line-height": "1.25",
+                              "letter-spacing": "-0.01em"
+                            }
+                          },
+                          {
+                            "id": "person-role",
+                            "kind": "text",
+                            "binding": { "collection": "authors", "field": "role" },
+                            "style": {
+                              "margin": "0",
+                              "font-size": "0.9375rem",
+                              "line-height": "1.5",
+                              "color": "var(--site-muted)"
+                            }
+                          },
+                          {
+                            "id": "person-bio",
+                            "kind": "text",
+                            "binding": { "collection": "authors", "field": "bio" },
+                            "style": {
+                              "margin": "0",
+                              "max-width": "38em",
+                              "font-size": "1.0625rem",
+                              "line-height": "1.65"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "contact",
+            "kind": "section",
+            "style": {
+              "padding": "32px var(--site-gutter) 96px",
+              "mobile:padding": "20px var(--site-gutter) 60px"
+            },
+            "children": [
+              {
+                "id": "contact-in",
+                "kind": "container",
+                "style": {
+                  "display": "flex",
+                  "flex-direction": "column",
+                  "align-items": "flex-start",
+                  "gap": "24px",
+                  "width": "100%",
+                  "max-width": "64em",
+                  "margin": "0 auto"
+                },
+                "children": [
+                  {
+                    "id": "contact-title",
+                    "kind": "heading",
+                    "text": "Write to us",
+                    "props": { "level": 2 },
+                    "style": {
+                      "margin": "0",
+                      "font-size": "1.5rem",
+                      "font-weight": "600",
+                      "line-height": "1.25",
+                      "letter-spacing": "-0.01em"
+                    }
+                  },
+                  {
+                    "id": "contact-text",
+                    "kind": "text",
+                    "text": "Questions, corrections and photos of repaired chairs are all welcome.",
+                    "style": {
+                      "margin": "0",
+                      "max-width": "38em",
+                      "font-size": "1.125rem",
+                      "line-height": "1.65"
+                    }
+                  },
+                  {
+                    "id": "contact-mail",
+                    "kind": "link",
+                    "props": { "text": "hello@example.com", "href": "mailto:hello@example.com" },
+                    "style": { "color": "var(--site-link)", "font-size": "1.125rem", "line-height": "1.5" }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
