@@ -1,4 +1,5 @@
 import { onCLS, onINP, onLCP } from 'web-vitals';
+import { pagePath } from './pagePath';
 
 type MetricName = 'view' | 'LCP' | 'CLS' | 'INP';
 
@@ -19,11 +20,8 @@ if (
 ) {
   const endpoint = `/metrics/${encodeURIComponent(site)}`;
   const view = crypto.randomUUID();
-  // Only the updated opt-in tag passes a single Gesso slug. Never send a query or fragment.
-  const match =
-    script?.hasAttribute('data-pages') &&
-    /^\/([a-z0-9-]+)?\/?$/.exec(location.pathname.replace(/\/index\.html$/, '/'));
-  const slug = match ? (match[1] ?? '') : undefined;
+  // Only the updated opt-in tag passes the path of a page. Never send a query or fragment.
+  const slug = script?.hasAttribute('data-pages') ? pagePath(location.pathname) : undefined;
   const send = (metric: MetricName, value: number) => {
     void fetch(endpoint, {
       method: 'POST',
