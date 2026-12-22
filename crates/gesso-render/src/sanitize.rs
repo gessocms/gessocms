@@ -93,6 +93,42 @@ const DROP_WITH_CONTENT: &[&str] = &[
     "svg", "template", "textarea", "title", "xmp",
 ];
 
+/// Escape text that is already HTML. Character references such as `&amp;` stay as they are:
+/// they can only ever be text.
+fn rich_text_into(mut s: &str, out: &mut String) {
+    while let Some(at) = s.find('&') {
+        escape_text_into(&s[..at], out);
+        let len = reference_len(&s[at..]);
+        if len == 0 {
+            out.push_str("&amp;");
+        } else {
+            out.push_str(&s[at..at + len]);
+        }
+        s = &s[at + len.max(1)..];
+    }
+    escape_text_into(s, out);
+}
+
+/// Length of the character reference `s` starts with, or 0.
+fn reference_len(s: &str) -> usize {
+    let Some(end) = s.find(';') else {
+        return 0;
+    };
+    let name = &s[1..end];
+    let ok = match name.strip_prefix('#') {
+        Some(n) => match n.strip_prefix(['x', 'X']) {
+            Some(hex) => !hex.is_empty() && hex.bytes().all(|b| b.is_ascii_hexdigit()),
+            None => !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()),
+        },
+        None => !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric()),
+    };
+    if ok {
+        end + 1
+    } else {
+        0
+    }
+}
+
 /// Sanitize a rich-text HTML fragment. Text is escaped; only the allowlist of
 /// tags survives. Malformed markup is escaped as text (fail closed).
 pub(crate) fn sanitize_rich_text(input: &str) -> String {
@@ -106,7 +142,7 @@ pub(crate) fn sanitize_rich_text(input: &str) -> String {
         if !rest.starts_with('<') {
             let n = rest.find('<').unwrap_or(rest.len());
             if skipping.is_none() {
-                escape_text_into(&rest[..n], &mut out);
+                rich_text_into(&rest[..n], &mut out);
             }
             i += n;
             continue;
@@ -187,7 +223,8 @@ pub(crate) fn sanitize_rich_text(input: &str) -> String {
         out.push('<');
         out.push_str(&name);
         if name == "a" {
-            if let Some(href) = href_of(spec).and_then(|h| sanitize_url(&h, UrlKind::Link)) {
+            let href = href_of(spec).map(|h| h.replace("&amp;", "&"));
+            if let Some(href) = href.and_then(|h| sanitize_url(&h, UrlKind::Link)) {
                 out.push_str(" href=\"");
                 crate::escape::escape_attr_into(&href, &mut out);
                 out.push('"');
@@ -328,6 +365,27 @@ mod tests {
     fn rich_text_escapes_bare_text() {
         let clean = sanitize_rich_text("a < b & c");
         assert_eq!(clean, "a &lt; b &amp; c");
+    }
+
+    #[test]
+    fn text_that_is_already_html_is_not_escaped_twice() {
+        let clean = sanitize_rich_text(
+            "Salt &amp; <b>&lt;Pepper&gt;</b> &#39;n&#x2019;&nbsp;R&D; & Q&A &; &#; &#x;",
+        );
+        assert_eq!(
+            clean,
+            "Salt &amp; <b>&lt;Pepper&gt;</b> &#39;n&#x2019;&nbsp;R&D; &amp; Q&amp;A &amp;; &amp;#; &amp;#x;"
+        );
+        assert_eq!(
+            sanitize_rich_text(
+                r#"<a href="/find?a=1&amp;b=2">x</a><a href="javascript&#58;alert(1)">y</a>"#
+            ),
+            r#"<a href="/find?a=1&amp;b=2">x</a><a href="javascript&amp;#58;alert(1)">y</a>"#
+        );
+        assert_eq!(
+            sanitize_rich_text("&lt;script&gt;x&lt;/script&gt;"),
+            "&lt;script&gt;x&lt;/script&gt;"
+        );
     }
 
     #[test]
