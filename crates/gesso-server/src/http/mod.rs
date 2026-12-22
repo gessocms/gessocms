@@ -214,6 +214,7 @@ pub fn editor_api_router(state: &AppState) -> Router<AppState> {
         .merge(crate::dashboard::router())
         .merge(crate::collaboration::routes())
         .merge(crate::appearance::router())
+        .merge(crate::render::canvas::router())
         .merge(crate::forms::router())
         .merge(crate::metrics::router())
         .merge(crate::seo::router())

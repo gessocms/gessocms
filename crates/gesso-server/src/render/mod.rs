@@ -22,6 +22,8 @@
 //! `level: 2`). String `style` entries are CSS and pass through the renderer's
 //! allowlist; numeric `padding`/`gap` become px like on the canvas.
 
+pub(crate) mod canvas;
+
 use gesso_core::content::FieldType;
 use gesso_db::published::{PublishedItem, PublishedPage, SchemaField};
 use gesso_render::{
