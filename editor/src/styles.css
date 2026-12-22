@@ -304,7 +304,9 @@ dialog.account { width: min(92vw, 400px); padding: 26px; }
 .ring canvas { visibility: hidden; cursor: grab; touch-action: pan-y pinch-zoom; }
 .ring canvas:active { cursor: grabbing; }
 .ring.live canvas { visibility: visible; }
-.signin.leaving { position: fixed; z-index: 100; inset: 0 0 auto; pointer-events: none; }
+/* An inert page lets clicks through, and a double click on "Sign in" would open something nobody can see yet. */
+body:has(.signin.leaving) { pointer-events: none; }
+.signin.leaving { position: fixed; z-index: 100; inset: 0 0 auto; }
 .signin.fading { opacity: 0; transition: opacity .12s; }
 .signin > :is(form,section) { width: min(100%, 460px); border: 0; box-shadow: none; border-radius: 0; background: transparent; }
 .signin .wordmark { font-size: 34px; margin-bottom: 56px; }

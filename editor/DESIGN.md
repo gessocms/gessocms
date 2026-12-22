@@ -56,6 +56,6 @@ Rules for changes:
 - `ring.ts` is told that something happened, never what was typed. A test looks for ways around this.
 - The still picture is what people see before the ring is loaded, if it does not load, and when they ask for reduced motion. A ring at rest looks exactly like it.
 - What moves by itself rests within five seconds, and a hard drag within ten. After that nothing is drawn. The same goes for a hidden tab or a panel out of view.
-- Nobody waits for it. It loads after the form, and after a sign-in it is gone within 600 ms, or sooner if the workspace is ready.
+- Nobody waits for it. It loads after the form, and after a sign-in it is gone within 600 ms, or sooner if the workspace is ready. Until then a click does nothing, because the workspace below it cannot be seen yet.
 - The shape comes from `shapeOf`. Four values with eight steps each are kept in a range where every combination looks good. If you change a range, look at many names on one sheet.
 - Do not draw it anywhere else. It belongs to the way in.
