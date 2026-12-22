@@ -62,6 +62,8 @@ Turns a page node tree into static HTML and CSS. No JavaScript by default. CSS i
 
 Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do not collide with `gesso-core`.
 
+`src/base.css` and `src/embed.css` are the only defaults a published page has. The editor canvas imports the same two files, so change defaults there and nowhere else. Styles may carry a `tablet:` (768 px and narrower) or `mobile:` (480 px and narrower) prefix; they become media queries after the plain styles, phone last.
+
 ### `gesso-server`
 
 - `http`: router, CSP, CSRF, rate limits, errors, graceful shutdown.
@@ -100,6 +102,8 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 ## Frontend stack
 
 Preact (~4 KB gzipped) plus Vite. The editor is an app, not a content site, so there is no SSR. The production build is embedded with `rust-embed`. Canvas inline style/script hashes are baked into CSP at compile time (`GESSO_CANVAS_SCRIPT_HASH`, `GESSO_CANVAS_STYLE_HASH`).
+
+The canvas is a document of its own, `/editor/canvas.html`, in a sandboxed iframe with its own policy. It draws the draft with the published stylesheet and gets the rest of the page (theme, web font, header, menu, footer, collection items) from `GET /api/editor/pages/{id}/canvas`, which runs the publishing code. Marks that only the editor needs are kept in `CHROME` in `src/canvas/frame.ts`. `e2e/tests/canvas-parity.e2e.ts` publishes every starter and compares each element's box, colors and font with the canvas at 390, 768 and 1280 px; more than 1 px apart fails.
 
 ## Data model
 
