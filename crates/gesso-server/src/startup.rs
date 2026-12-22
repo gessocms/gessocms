@@ -273,6 +273,25 @@ async fn snapshot(config: &Config, pool: &SqlitePool, schema: i64) -> Result<Pat
     Ok(path)
 }
 
+/// Saved secrets were plain text until this start, and they still are in the
+/// copies made before the upgrade.
+pub fn warn_about_copies(config: &Config) {
+    let copies = snapshots(&backup::backups_dir(config));
+    if copies.is_empty() {
+        return;
+    }
+    let paths: Vec<_> = copies
+        .iter()
+        .map(|c| c.path.display().to_string())
+        .collect();
+    tracing::warn!(
+        copies = %paths.join(", "),
+        "saved passwords and API keys are encrypted now, but these copies made before the \
+         upgrade still hold them as plain text. Delete the copies once this version works for \
+         you, or replace the passwords and keys"
+    );
+}
+
 struct Snapshot {
     path: PathBuf,
     schema: i64,

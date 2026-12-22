@@ -82,7 +82,9 @@ pub async fn serve(mut config: Config) -> Result<(), Box<dyn std::error::Error>>
     publish::managed::check_folder(&config)?;
     let keys = secretbox::load(&config)?;
     let pool = startup::open_database(&config).await?;
-    secretbox::migrate(&pool, &keys).await?;
+    if secretbox::migrate(&pool, &keys).await?.plain > 0 {
+        startup::warn_about_copies(&config);
+    }
     config.secret = Some(keys.current);
     startup::remember_origin(&config, &pool).await;
     let state = AppState::new(&config, pool);
