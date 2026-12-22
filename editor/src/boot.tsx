@@ -28,7 +28,8 @@ export function WithRole({ get, children }: { get: typeof fetch; children: Compo
  */
 export async function boot(app: VNode, show: (v: VNode) => void, load: () => Promise<Signin>, get: typeof fetch = fetch) {
   const s = await get('/api/auth/status').then((r) => (r.ok ? r.json() : null)).catch(() => null);
-  if (isRecord(s) && isRecord(s.user)) {
+  // A reset link is for the sign-in page, whoever is signed in here.
+  if (isRecord(s) && isRecord(s.user) && !globalThis.location?.search.startsWith('?reset')) {
     const role = s.user.role;
     const host = globalThis.__gesso;
     if (host) host.role = isRole(role) ? role : 'viewer';

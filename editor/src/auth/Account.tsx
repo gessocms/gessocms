@@ -19,6 +19,7 @@ export function Account({ close }: { close: () => void }) {
   const [Panel, setPanel] = useState<typeof import('./Devices').Devices | null>(null);
   const [view, setView] = useState<'profile' | 'keys' | 'devices'>('profile');
   const [settings, setSettings] = useState(false);
+  const [TwoStep, setTwoStep] = useState<typeof import('./TwoFactor').TwoFactor | null>(null);
   const [user, setUser] = useState<AccountInfo | null>(null);
   const [role, setRole] = useState<'viewer' | 'editor'>('viewer');
   const [link, setLink] = useState('');
@@ -66,9 +67,10 @@ export function Account({ close }: { close: () => void }) {
         <div class="identity">
           <span aria-hidden="true">{Array.from(user.displayName)[0]}</span>
           <p><strong>{user.displayName}</strong><small>{user.role}</small></p>
-          {!Panel && !settings && <button disabled={busy} onClick={() => open('profile')}>Edit profile</button>}
+          {!Panel && !settings && !TwoStep && <button disabled={busy} onClick={() => open('profile')}>Edit profile</button>}
         </div>
         {Panel ? <Panel view={view} user={user} refresh={refresh} back={() => setPanel(null)} /> :
+          TwoStep ? <TwoStep back={() => setTwoStep(null)} /> :
           settings ? <>
             <p>Account name · <strong>{user.name}</strong></p>
             <PasswordAccess mode="settings" back={() => {
@@ -79,8 +81,13 @@ export function Account({ close }: { close: () => void }) {
             <button class="security-link" disabled={busy} onClick={() => open('keys')}>Passkeys <span>{user.keys.length} ›</span></button>
             <button class="security-link" disabled={busy} onClick={() => open('devices')}>Devices <span>{user.devices.length} ›</span></button>
             <button class="security-link" onClick={() => setSettings(true)}>Password and recovery →</button>
+            <button class="security-link" disabled={busy} onClick={() => run(async () => {
+              const url = './twofactor.js?v=2';
+              const mod = await (import.meta.env.DEV ? import('./TwoFactor') : import(/* @vite-ignore */ url));
+              setTwoStep(() => mod.TwoFactor);
+            }, 'Couldn’t open settings. Try again.')}>Two-step sign-in →</button>
           </>}
-        {!Panel && !settings && user.role === 'owner' && <section>
+        {!Panel && !settings && !TwoStep && user.role === 'owner' && <section>
           <h3>Invite a teammate</h3>
           {link ? <>
             <p>Share this {role} link privately. It works once and expires in 72 hours.</p>

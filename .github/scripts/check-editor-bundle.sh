@@ -11,6 +11,7 @@
 # assets/dashboard.js, loaded for the signed-in home route;
 # assets/devices.js, loaded for profile, passkey and device settings;
 # assets/password.js, loaded on demand for password access;
+# assets/twofactor.js, loaded for two-step sign-in settings and enrolment;
 # assets/account.js, loaded by the Account button on first click;
 # assets/versions.js, loaded by the Versions button on first click;
 # assets/ai.js, loaded by the AI tab; assets/content.js, loaded by the Content
@@ -68,7 +69,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/forms.js"]="${FORMS_BUDGET_BYTES:-10240}"
   ["${DIST}/assets/workspace.js"]="${WORKSPACE_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-5120}"
-  ["${DIST}/assets/team.js"]="${TEAM_BUDGET_BYTES:-5120}"
+  # Includes reset links and the two-step sign-in policy.
+  ["${DIST}/assets/team.js"]="${TEAM_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-8192}"
   ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/design.js"]="${DESIGN_BUDGET_BYTES:-6144}"
@@ -82,7 +84,9 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/deploy.js"]="${DEPLOY_BUDGET_BYTES:-6144}"
-  ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-4096}"
+  # Includes the code step, reset links and required two-step enrolment.
+  ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-5120}"
+  ["${DIST}/assets/twofactor.js"]="${TWOFACTOR_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/versions.js"]="${VERSIONS_BUDGET_BYTES:-6144}"
 )
 

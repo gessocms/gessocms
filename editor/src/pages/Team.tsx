@@ -2,8 +2,9 @@ import { Button, Dialog, Input, Select } from '../ui/controls';
 import { useEffect, useState } from 'preact/hooks';
 import { csrfFromCookie } from '../auth/webauthn';
 import { createInvite, fetchStatus } from '../auth/api';
+import { ResetLink, TwoStepPolicy } from './TeamAccess';
 
-interface Member { id: string; name: string; role: string; createdAt: number }
+interface Member { id: string; name: string; role: string; createdAt: number; twoFactor: boolean; passkeys: number }
 interface Invite { id: string; role: string; createdAt: number; expiresAt: number; usedAt: number | null; sender: string | null }
 const date = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -20,6 +21,7 @@ export function Team() {
   const [pending, setPending] = useState<{
     title: string; message: string; action: () => void; destructive?: boolean;
   }>();
+  const [reset, setReset] = useState<Member>();
   const [members, setMembers] = useState<Member[]>([]);
   const [invites, setInvites] = useState<Invite[]>([]);
   const [more, setMore] = useState(false);
@@ -65,6 +67,7 @@ export function Team() {
         }}>{pending.title}</Button>
       </div>
     </Dialog>}
+    {reset && <ResetLink id={reset.id} name={reset.name} twoFactor={reset.twoFactor} close={() => setReset(undefined)} />}
     <aside class="invite-box">
       <h2>Invite a teammate</h2>
       {link ? <>
@@ -92,7 +95,8 @@ export function Team() {
       <h2>Members · {members.length}</h2>
       {members.map(m => <div class="member" key={m.id}>
         <span class="initial" aria-hidden="true">{Array.from(m.name)[0]}</span>
-        <span><strong>{m.name}{m.id === me && ' (you)'}</strong><small>Joined {new Date(m.createdAt).toLocaleDateString()}</small></span>
+        <span><strong>{m.name}{m.id === me && ' (you)'}</strong><small>Joined {new Date(m.createdAt).toLocaleDateString()}
+          {m.twoFactor ? ' · Two-step sign-in on' : m.passkeys ? ' · Uses a passkey' : ''}</small></span>
         {m.id === me ? <span class="state">Owner</span> : <>
           <Select aria-label={'Role for ' + m.name} value={m.role} disabled={busy} onChange={e => {
             const next = e.currentTarget.value;
@@ -105,6 +109,7 @@ export function Team() {
           }}>
             <option value="viewer">Viewer</option><option value="editor">Editor</option><option value="owner">Owner</option>
           </Select>
+          <Button disabled={busy} aria-label={'Reset sign-in for ' + m.name} onClick={() => setReset(m)}>Reset sign-in</Button>
           <Button variant="danger" disabled={busy} onClick={() => {
             setPending({
               title: 'Remove member',
@@ -115,6 +120,7 @@ export function Team() {
           }}>Remove</Button>
         </>}
       </div>)}
+      {me && <TwoStepPolicy />}
       <h2>Invitations</h2>
       {!invites.length && !busy && <p>No invitations yet.</p>}
       {invites.map(i => {

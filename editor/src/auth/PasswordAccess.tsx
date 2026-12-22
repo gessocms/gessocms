@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
 
-export type AccessProps = { back: () => void } & (
-  { mode: 'settings' } | { mode: 'login'; signedIn: () => Promise<void>; recover?: boolean }
-);
+/** `recover` runs on the sign-in page; `back` gets the name to sign in with. */
+export type AccessProps = { mode: 'settings'; back: () => void }
+  | { mode: 'recover'; resetKey: string; back: (signInAs?: string) => void };
 
 export function PasswordAccess(props: AccessProps) {
   const [Form, setForm] = useState<typeof import('./Password').Password | null>(null);
@@ -14,6 +14,6 @@ export function PasswordAccess(props: AccessProps) {
     );
   }, []);
   if (Form) return <Form {...props} />;
-  if (failed) return <><p role="alert">Couldn’t load password settings.</p><button onClick={props.back}>Back</button></>;
+  if (failed) return <><p role="alert">Couldn’t load password settings.</p><button onClick={() => props.back()}>Back</button></>;
   return <p role="status">Loading…</p>;
 }
