@@ -1,0 +1,161 @@
+// @vitest-environment jsdom
+import { render } from 'preact';
+import { useState } from 'preact/hooks';
+import { act } from 'preact/test-utils';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { completeLink } from './Panels';
+import { RichText, type RichTextProps } from './RichText';
+
+const host = document.createElement('div');
+document.body.append(host);
+
+beforeAll(() => {
+  // Not in the test document.
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+    this.open = true;
+  };
+  HTMLElement.prototype.showPopover ??= function (this: HTMLElement) {
+    this.removeAttribute('popover');
+  };
+  Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList;
+  Range.prototype.getBoundingClientRect ??= () => new DOMRect();
+});
+afterEach(() => act(() => render(null, host)));
+
+const show = (props: Partial<RichTextProps> = {}) => {
+  const onChange = vi.fn();
+  void act(() => render(<RichText label="Body" value="" onChange={onChange} {...props} />, host));
+  return onChange;
+};
+const text = () => host.querySelector<HTMLElement>('[role=textbox]')!;
+const button = (name: string) => [...host.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent) === name)!;
+const click = (name: string) => act(() => button(name).click());
+
+describe('RichText', () => {
+  it('is a named text box that says what is asked of it', () => {
+    show({ required: true, invalid: true, describedBy: 'why', value: '<p>Hello there</p>' });
+    const box = text();
+    expect(box.getAttribute('aria-label')).toBe('Body');
+    expect(box.getAttribute('aria-multiline')).toBe('true');
+    expect(box.getAttribute('aria-required')).toBe('true');
+    expect(box.getAttribute('aria-invalid')).toBe('true');
+    expect(box.getAttribute('aria-describedby')).toBe('why');
+    expect(box.isContentEditable || box.getAttribute('contenteditable') === 'true').toBe(true);
+    expect(host.textContent).toContain('2 words · 1 min read');
+  });
+
+  it('does not report a change for showing what is stored, however it is written', () => {
+    const onChange = show({ value: '<DIV>Old <b>text</b><script>x()</script></DIV>' });
+    expect(text().textContent).toBe('Old text');
+    expect(onChange).not.toHaveBeenCalled();
+    show({ value: '<p>Other</p>' });
+    expect(text().textContent).toBe('Other');
+  });
+
+  it('writes, and keeps its undo history when its own value comes back', () => {
+    const values: string[] = [];
+    function Page() {
+      const [value, setValue] = useState('<p>a</p>');
+      return <RichText label="Body" value={value} onChange={(html) => {
+        values.push(html);
+        setValue(html);
+      }} />;
+    }
+    void act(() => render(<Page />, host));
+    void click('Bulleted list');
+    void click('Undo');
+    expect(values).toEqual(['<ul><li>a</li></ul>', '<p>a</p>']);
+    void click('Redo');
+    expect(values.at(-1)).toBe('<ul><li>a</li></ul>');
+    expect(button('Bulleted list').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('takes a value from outside without reporting it or putting it in the undo history', () => {
+    const onChange = show({ value: '<p>one</p>' });
+    void act(() => render(<RichText label="Body" value="<p>one</p><p>two</p>" onChange={onChange} />, host));
+    expect(text().textContent).toBe('onetwo');
+    expect(onChange).not.toHaveBeenCalled();
+    expect(button('Undo').disabled).toBe(true);
+  });
+
+  it('has no tools when it can only be read', () => {
+    show({ readOnly: true, value: '<ul><li data-checked="true">a</li></ul>' });
+    expect(text().getAttribute('contenteditable')).toBe('false');
+    expect(text().getAttribute('aria-readonly')).toBe('true');
+    expect(text().tabIndex).toBe(0);
+    expect(host.querySelector('[role=toolbar]')).toBeNull();
+    expect(host.querySelector<HTMLInputElement>('input[type=checkbox]')?.disabled).toBe(true);
+  });
+
+  it('has one tab stop in its tools and moves along them with the arrow keys', () => {
+    show({ value: '<p>a</p>' });
+    const bar = host.querySelector<HTMLElement>('[role=toolbar]')!;
+    const stops = () => [...bar.querySelectorAll<HTMLElement>('button')].filter((b) => b.tabIndex === 0 && !(b as HTMLButtonElement).disabled);
+    expect(stops()).toHaveLength(1);
+    const press = (key: string) => act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
+    void act(() => stops()[0].focus());
+    void press('ArrowRight');
+    expect(document.activeElement).toBe(button('Bold'));
+    expect(stops()).toEqual([button('Bold')]);
+    void press('End');
+    expect(document.activeElement).toBe(button('Write in full screen'));
+    void press('Home');
+    void press('ArrowDown');
+    expect(document.activeElement?.getAttribute('role')).toBe('menuitemradio');
+    expect(document.activeElement?.getAttribute('aria-checked')).toBe('true');
+    void press('ArrowDown');
+    void act(() => (document.activeElement as HTMLElement).click());
+    expect(text().innerHTML).toBe('<h2>a</h2>');
+  });
+
+  it('keeps its shortcuts from the page around it', () => {
+    const outside = vi.fn();
+    document.addEventListener('keydown', outside);
+    show({ value: '<p>a</p>' });
+    void act(() => void text().dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, metaKey: true, bubbles: true, cancelable: true })));
+    void act(() => void button('Bold').dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true })));
+    expect(outside).not.toHaveBeenCalled();
+    document.removeEventListener('keydown', outside);
+  });
+
+  it('fills the window and comes back with the same text and history', () => {
+    const onChange = show({ value: '<p>a</p>' });
+    void click('Bulleted list');
+    void click('Write in full screen');
+    const dialog = host.querySelector('dialog')!;
+    expect(dialog.open).toBe(true);
+    expect(dialog.contains(text())).toBe(true);
+    const before = dialog.dataset.theme;
+    void click(before === 'dark' ? 'Use light colors' : 'Use dark colors');
+    expect(dialog.dataset.theme).not.toBe(before);
+    void click('Done');
+    expect(host.querySelector('dialog')).toBeNull();
+    void click('Undo');
+    expect(onChange).toHaveBeenLastCalledWith('<p>a</p>');
+  });
+
+  it('counts pictures that are still going up', async () => {
+    const onUploading = vi.fn();
+    let done = (_: { src: string; alt: string; width: number; height: number }) => {};
+    show({ onUploading, onUploadImage: () => new Promise((resolve) => (done = resolve)) });
+    const input = host.querySelector<HTMLInputElement>('input[type=file]')!;
+    Object.defineProperty(input, 'files', { value: [new File(['x'], 'a.png', { type: 'image/png' })] });
+    void act(() => void input.dispatchEvent(new Event('change', { bubbles: true })));
+    expect(onUploading).toHaveBeenLastCalledWith(1);
+    expect(host.textContent).toContain('Uploading a picture');
+    await act(async () => done({ src: `/media/${'a'.repeat(64)}.png`, alt: '', width: 1, height: 1 }));
+    await vi.waitFor(() => expect(onUploading).toHaveBeenLastCalledWith(0));
+  });
+});
+
+it('completes the address of a link', () => {
+  expect(completeLink(' example.com ')).toBe('https://example.com');
+  expect(completeLink('example.com/a?b=1#c')).toBe('https://example.com/a?b=1#c');
+  expect(completeLink('ann@example.com')).toBe('mailto:ann@example.com');
+  expect(completeLink('/about')).toBe('/about');
+  expect(completeLink('#top')).toBe('#top');
+  expect(completeLink('tel:+123')).toBe('tel:+123');
+  expect(completeLink('javascript:x()')).toBeNull();
+  expect(completeLink('two words')).toBeNull();
+  expect(completeLink('')).toBeNull();
+});
