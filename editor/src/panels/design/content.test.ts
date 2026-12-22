@@ -9,6 +9,7 @@ import {
   applyImage,
   applyLevel,
   applyText,
+  embedError,
   hrefError,
   isSafeHref,
   pageHref,
@@ -37,6 +38,9 @@ describe('href validation', () => {
     expect(hrefError('')).toMatch(/URL/);
     expect(hrefError('javascript:alert(1)')).toMatch(/http/);
     expect(hrefError('/about')).toBeNull();
+    expect(embedError('https://example.com/video')).toMatch(/cannot be embedded/);
+    expect(embedError('https://youtu.be/dQw4w9WgXcQ')).toBeNull();
+    expect(embedError(' ')).toBeNull();
   });
 
   it('maps a page slug to a site path', () => {
