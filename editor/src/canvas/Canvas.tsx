@@ -3,8 +3,9 @@ import { building } from '../pages/mode';
 import { canvasWidth } from '../state/device';
 import { canEdit } from '../state/role';
 import type { GessoHost, Node } from '../state';
+import { boundTree, canPlug, loadBound, mainSource, sourceName, type Bound, type Trial } from './bound';
 import { openFrame } from './document';
-import { listFields, loadSite } from './site';
+import { loadSite } from './site';
 
 /** Dashboard section that edits each part of the page that is not in its own tree. */
 const SECTIONS: Record<string, string> = {
@@ -18,6 +19,9 @@ const SECTIONS: Record<string, string> = {
 /** Longest the first paint waits for the theme, header and footer, so the page does not jump. */
 const HOLD_MS = 800;
 const REFRESH_MS = 1500;
+/** What the bindings show is asked for once a run of edits, such as a drag, has paused. */
+const ASK_MS = 80;
+const TRIAL = 'gesso:trial:';
 
 let preview: { root: Node; marks: string[] } | null = null;
 let generation = 0;
@@ -44,7 +48,7 @@ function setPreview(next: typeof preview) {
 }
 
 export function Canvas() {
-  const { store, useDoc } = host();
+  const { store, useDoc, findNode } = host();
   const device = useDoc((s) => s.device);
   const slotRef = useRef<HTMLDivElement>(null);
   const fitRef = useRef<HTMLDivElement>(null);
@@ -81,65 +85,134 @@ export function Canvas() {
     let lastTree: unknown;
     let lastSel: unknown;
     let lastGen = -1;
-    let siteKey = '';
+    let lastBound: Bound | null | undefined;
+    let sitePage = '';
     let site: Record<string, unknown> | null = null;
     let request = new AbortController();
     let held: ReturnType<typeof setTimeout> | undefined;
     let refresh: ReturnType<typeof setTimeout> | undefined;
+    let boundKey = '';
+    let asking = new AbortController();
+    let ask: ReturnType<typeof setTimeout> | undefined;
+    /** What the first paint of a page still waits for. */
+    let waits = 0;
 
     const post = (message: unknown) => iframe.contentWindow?.postMessage(message, '*');
 
     const release = () => {
       clearTimeout(held);
       held = undefined;
+      waits = 0;
       send();
     };
+    const arrived = () => {
+      if (held && --waits <= 0) release();
+    };
 
-    /** Read what surrounds the page again when the page or the fields it lists change. */
-    const readSite = (tree: Node, again = false) => {
-      const { page } = store.getState();
-      if (!page?.siteId) return;
-      const key = page.id + '?' + listFields(tree);
-      if (key === siteKey && !again) return;
-      if (!siteKey.startsWith(page.id + '?')) {
-        clearTimeout(held);
-        held = setTimeout(release, HOLD_MS);
-      }
-      siteKey = key;
+    /** Read what surrounds the page, again when something else may have changed it. */
+    const readSite = (page: string, again = false) => {
+      if (page === sitePage && !again) return;
+      sitePage = page;
       request.abort();
       const { signal } = (request = new AbortController());
-      void loadSite(page.id, listFields(tree), signal).then((next) => {
+      void loadSite(page, signal).then((next) => {
         if (signal.aborted) return;
         if (next) {
           site = next;
           post({ type: 'gesso:site', site });
         }
-        if (held) release();
+        arrived();
       });
     };
 
+    /** Read what the bindings show when they, or the item to show, change. */
+    const readBound = (tree: Node, again = false) => {
+      const { page, trial = {}, bound } = store.getState();
+      if (!page) return;
+      const slim = boundTree(tree);
+      const template = page.kind === 'item_template';
+      const key = slim || template ? JSON.stringify([page.id, slim, trial]) : '';
+      if (key === boundKey && !again) return;
+      const first = !boundKey.startsWith(`["${page.id}"`);
+      boundKey = key;
+      clearTimeout(ask);
+      asking.abort();
+      if (!key) {
+        if (bound) store.set({ bound: null });
+        return arrived();
+      }
+      const { signal } = (asking = new AbortController());
+      ask = setTimeout(
+        () =>
+          void loadBound(page.id, tree, trial, signal).then((next) => {
+            if (signal.aborted) return;
+            // Without an answer, what was shown before stays.
+            if (next) store.set({ bound: next });
+            else boundKey = '';
+            arrived();
+          }),
+        first ? 0 : ASK_MS,
+      );
+    };
+
+    /** Another page: nothing of the last one may show on it. */
+    const opened = (page: string) => {
+      let trial: Trial = {};
+      try {
+        trial = JSON.parse(sessionStorage.getItem(TRIAL + page) ?? '{}');
+      } catch {
+        /* Start with the first item. */
+      }
+      clearTimeout(held);
+      held = setTimeout(release, HOLD_MS);
+      waits = 2;
+      lastPage = page;
+      boundKey = '-';
+      store.set({ bound: null, trial });
+    };
+
+    let lastPage = '';
+    let lastTrial: Trial | undefined;
     const send = () => {
       if (!ready) return;
-      const { page, selection } = store.getState();
+      const { page, selection, bound, trial } = store.getState();
+      if (page?.siteId && page.id !== lastPage) return opened(page.id);
       const tree = preview?.root ?? page?.root ?? null;
       const marks = preview?.marks ?? [];
-      if (tree !== lastTree || generation !== lastGen) {
-        if (tree) readSite(tree);
+      const node = page && selection ? findNode(page.root, selection) : undefined;
+      const plug =
+        page && node && canEdit() && !preview && canPlug(page, node) ? sourceName(mainSource(node)) || 'Connect' : '';
+      if (page?.siteId && trial !== lastTrial) {
+        lastTrial = trial;
+        try {
+          sessionStorage.setItem(TRIAL + page.id, JSON.stringify(trial ?? {}));
+        } catch {
+          /* Private browsing: it is remembered until the page closes. */
+        }
+        if (tree) readBound(tree);
+      }
+      if (tree !== lastTree || generation !== lastGen || bound !== lastBound) {
+        const edited = tree !== lastTree || generation !== lastGen;
+        if (tree && page?.siteId) {
+          readSite(page.id);
+          if (edited) readBound(tree);
+        }
         if (held) return;
         lastTree = tree;
         lastSel = selection;
         lastGen = generation;
-        post({ type: 'gesso:tree', tree, selection, marks, editable: canEdit() });
+        lastBound = bound;
+        post({ type: 'gesso:tree', tree, selection, marks, editable: canEdit(), bound, plug });
         // Plugin output, such as a table of contents, is built from the saved page.
-        if (tree && site?.extras) {
+        if (page && edited && tree && site?.extras) {
           clearTimeout(refresh);
-          refresh = setTimeout(() => void host().flushPersist().then(() => readSite(tree, true), () => {}), REFRESH_MS);
+          refresh = setTimeout(() => void host().flushPersist().then(() => readSite(page.id, true), () => {}), REFRESH_MS);
         }
         return;
       }
       if (selection !== lastSel) {
         lastSel = selection;
-        post({ type: 'gesso:sel', id: selection });
+        post({ type: 'gesso:sel', id: selection, plug });
       }
     };
 
@@ -192,8 +265,10 @@ export function Canvas() {
 
     // Items, theme or navigation may have changed in another tab.
     const onShow = () => {
-      const root = store.getState().page?.root;
-      if (document.visibilityState === 'visible' && root && ready) readSite(root, true);
+      const { page } = store.getState();
+      if (document.visibilityState !== 'visible' || !page?.siteId || !ready || held) return;
+      readSite(page.id, true);
+      readBound(preview?.root ?? page.root, true);
     };
 
     window.addEventListener('message', onMsg);
@@ -208,6 +283,8 @@ export function Canvas() {
       request.abort();
       clearTimeout(held);
       clearTimeout(refresh);
+      clearTimeout(ask);
+      asking.abort();
       unsub();
       changed = () => {};
     };

@@ -1,6 +1,7 @@
 import base from '../../../crates/gesso-render/src/base.css?raw';
 import embed from '../../../crates/gesso-render/src/embed.css?raw';
 import rich from '../../../crates/gesso-render/src/richtext.css?raw';
+import { sourceName } from './bound';
 import { cssOk } from './css';
 import { embedOf } from './embed';
 import { BLOCKS, richNodes, RULES } from './rich';
@@ -25,6 +26,8 @@ const CHROME = [
   '[data-empty]{display:block;min-height:48px;outline:1px dashed #918f86;outline-offset:-1px}',
   '[data-empty]::before,[data-note]::before{content:attr(data-empty) attr(data-note);display:block;box-sizing:border-box;width:100%;padding:15px;font:400 13px/18px system-ui,sans-serif;letter-spacing:0;text-align:center;color:#5d5b54;background:#f4f3ee}',
   '[data-note]>*{opacity:.5}',
+  // The other items of a list, which follow the one that is being edited.
+  '[data-twin]{outline:1px dashed #d6361499;outline-offset:2px}',
   '.gesso-rich input{pointer-events:none}',
   '[data-card]{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:6px;padding:12px;font:400 14px/20px system-ui,sans-serif;text-align:center;color:#c9c7bf}',
   '[data-card] b{color:#fff;font-size:16px}',
@@ -34,11 +37,17 @@ const CHROME = [
   '#hover{outline:1px solid #918f86;outline-offset:-1px}',
   '#sel{outline:2px solid #d63614;outline-offset:-2px}',
   '#lock{outline:2px solid #5742cf;outline-offset:-2px}',
-  '#sel-label,#tip,#lock-open{position:absolute;left:0;top:0;transform:translateY(-100%);font:11px/16px system-ui,sans-serif;letter-spacing:0;padding:0 6px;white-space:nowrap;color:#fff}',
+  '#sel-bar,#tip,#lock-open{position:absolute;left:0;top:0;transform:translateY(-100%);font:11px/16px system-ui,sans-serif;letter-spacing:0;white-space:nowrap;color:#fff}',
+  '#sel-bar{display:flex;align-items:flex-end}',
+  '#tip,#sel-label{padding:0 6px}',
   '.low>*{transform:none}',
   '#sel-label{background:#d63614}',
   '#tip{background:#5742cf}',
   '#tip:empty{display:none}',
+  '#plug{pointer-events:auto;cursor:pointer;display:flex;align-items:center;gap:4px;border:0;margin:0 0 0 1px;padding:4px 8px;font:inherit;color:#fff;background:#a32508}',
+  '#plug[hidden]{display:none}',
+  '#plug svg{display:block}',
+  '#plug:focus-visible{outline:2px solid #fff;outline-offset:-4px}',
   '#lock-open{pointer-events:auto;cursor:pointer;border:0;padding:5px 10px;font-size:12px;background:#5742cf}',
   '#lock-open:focus-visible{outline:2px solid #fff;outline-offset:-4px}',
 ].join('');
@@ -51,7 +60,7 @@ export const published = (css: string) =>
 export const FRAME_STYLE = base.trim() + embed.trim() + published(rich) + CHROME;
 
 /** Exact bytes of the canvas `<script>` element. The editor build hashes this for CSP. */
-export const FRAME_SCRIPT = '(' + bootCanvas + ')(' + [publishedUrl, cssOk, embedOf, richNodes, JSON.stringify(RULES), BLOCKS].join(',') + ')';
+export const FRAME_SCRIPT = '(' + bootCanvas + ')(' + [publishedUrl, cssOk, embedOf, richNodes, JSON.stringify(RULES), BLOCKS, sourceName].join(',') + ')';
 
 /** Static document. User content is never interpolated here; the tree arrives later as JSON. */
 export const FRAME_HTML =
@@ -59,7 +68,9 @@ export const FRAME_HTML =
   '<meta name="viewport" content="width=device-width,initial-scale=1"><title>Canvas</title><style>' +
   FRAME_STYLE +
   '</style></head><body><div id="page"></div><div id="ui"><div id="hover" hidden><span id="tip"></span></div>' +
-  '<div id="sel" hidden><span id="sel-label" role="status"></span></div>' +
+  '<div id="sel" hidden><div id="sel-bar"><span id="sel-label" role="status"></span><button id="plug" type="button" title="Choose what this block shows from an item" hidden>' +
+  '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M6 1v4M10 1v4M3 5h10v2a5 5 0 0 1-10 0zM8 12v3"/></svg>' +
+  '<span id="plug-text"></span></button></div></div>' +
   '<div id="lock" hidden><button id="lock-open" type="button"></button></div></div><script>' +
   FRAME_SCRIPT +
   '</script></body></html>';

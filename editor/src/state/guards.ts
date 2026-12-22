@@ -63,7 +63,7 @@ function isOptAnchor(v: unknown): boolean {
 }
 
 function extraOk(allowed: readonly string[], props: Record<string, unknown>): boolean {
-  return Object.keys(props).every((k) => allowed.includes(k));
+  return Object.keys(props).every((k) => allowed.includes(k) || (k === 'format' && typeof props.format === 'string'));
 }
 
 function styleOk(v: unknown): boolean {
@@ -79,6 +79,7 @@ export function isBinding(v: unknown): boolean {
     typeof v.collection === 'string' &&
     isOptStr(v.field) &&
     isOptStr(v.href) &&
+    (v.props === undefined || (isRecord(v.props) && Object.values(v.props).every(isOptStr))) &&
     (v.list === undefined || isRecord(v.list))
   );
 }

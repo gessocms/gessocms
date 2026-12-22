@@ -2,12 +2,10 @@
 import { describe, expect, it } from 'vitest';
 import cases from '../../../crates/gesso-render/tests/canvas_cases.json';
 import cssSource from '../../../crates/gesso-core/src/css.rs?raw';
-import type { Node } from '../state/types';
 import { cssOk } from './css';
 import { embedOf } from './embed';
 import { FRAME_HTML, FRAME_SCRIPT, FRAME_STYLE } from './frame';
 import { sanitizeInline } from './sanitize';
-import { listFields } from './site';
 import { publishedUrl } from './url';
 
 const rows = (list: unknown[][]) => list.map((row) => [String(row[0]), row[1]] as const);
@@ -48,26 +46,5 @@ describe('the canvas follows gesso-render', () => {
     expect(FRAME_HTML).toContain('<script>' + FRAME_SCRIPT + '</script>');
     expect(FRAME_HTML.match(/<(script|style)/g)).toHaveLength(2);
     expect(FRAME_HTML).not.toMatch(/ style=|prompt\(/);
-  });
-});
-
-describe('listFields', () => {
-  it('names each listed collection and the fields its blocks show', () => {
-    const node = (kind: string, more: object = {}, ...children: Node[]) =>
-      ({ id: kind, kind, props: {}, children, ...more }) as Node;
-    const root = node(
-      'page',
-      {},
-      node('heading', { binding: { collection: 'posts', field: 'outside' } }),
-      node(
-        'collection-list',
-        { binding: { collection: 'posts', list: { limit: 3 } } },
-        node('container', {}, node('link', { binding: { collection: 'posts', field: 'title', href: 'url' } })),
-        node('image', { binding: { collection: 'posts', field: 'cover' } }),
-      ),
-      node('collection-list', { binding: { collection: 'people' } }),
-      node('collection-list'),
-    );
-    expect(listFields(root)).toBe('people,posts,posts.cover,posts.title,posts.url');
   });
 });
