@@ -41,6 +41,14 @@ export function isReady(value: Pick<ApprovalState, 'status' | 'required'>): bool
   return value.status === 'approved' || (value.status === 'unenrolled' && !value.required);
 }
 
+/** Whether the review section starts open. It is optional only for people who can publish without it. */
+export function reviewFirst(
+  value: Pick<ApprovalState, 'status' | 'required' | 'can_submit'>,
+  canPublish: boolean,
+): boolean {
+  return value.status !== 'unenrolled' || value.required || (value.can_submit && !canPublish);
+}
+
 /** What stands between this person and an approval, in their own words. */
 export function approvalHint(value: Pick<ApprovalState, 'status' | 'conflict' | 'can_approve'>): string {
   if (value.status !== 'in_review' || value.can_approve) return '';
@@ -101,14 +109,13 @@ export function Approval({
   }
   return (
     <>
-      <details class="editorial-review" open={!optional}>
+      <details class="editorial-review" open={reviewFirst(value, !!publish)}>
         <summary>
           {value.status === 'unenrolled' && value.required ? 'Review required before publishing' : labels[value.status]}
         </summary>
         {optional && (
           <p>
-            Submitting stops any scheduled release. Another editor or owner must approve this draft and future
-            changes.
+            Submitting stops any scheduled release. Somebody else must approve this draft and future changes.
           </p>
         )}
         {value.status === 'unenrolled' && value.required && (

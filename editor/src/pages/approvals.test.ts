@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../state';
 import { RequestError } from '../api/request';
-import { approvalHint, isReady } from './Approval';
+import { approvalHint, isReady, reviewFirst } from './Approval';
 import { bypassHeader, needsApproval, withApproval } from './approvals';
 import { requestHint, shown, type RequestView } from './requestLogic';
 
@@ -86,4 +86,13 @@ describe('review requests', () => {
       'nothing', 'nothing', '(empty)', 'a', '0', 'false', '{"a":1}',
     ]);
   });
+});
+
+it('the review section starts open for those who cannot publish without it', () => {
+  const page = { status: 'unenrolled', required: false, can_submit: true } as const;
+  expect(reviewFirst(page, true)).toBe(false);
+  expect(reviewFirst(page, false)).toBe(true);
+  expect(reviewFirst({ ...page, can_submit: false }, false)).toBe(false);
+  expect(reviewFirst({ ...page, required: true }, true)).toBe(true);
+  expect(reviewFirst({ ...page, status: 'in_review' }, true)).toBe(true);
 });
