@@ -123,6 +123,15 @@ impl Settings {
         !self.turnstile_site_key.trim().is_empty() && !self.turnstile_secret.is_empty()
     }
 
+    /// Whether visitors meet the same form: the same bot check, the same limit,
+    /// on the same sites.
+    pub fn looks_like(&self, other: &Self) -> bool {
+        let check = |s: &Self| s.turnstile_enabled().then(|| s.turnstile_site_key.clone());
+        check(self) == check(other)
+            && self.cap() == other.cap()
+            && self.allowed_origins == other.allowed_origins
+    }
+
     pub fn has_mail_server(&self) -> bool {
         !self.resend_api_key.is_empty() || !self.smtp_host.trim().is_empty()
     }

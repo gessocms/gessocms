@@ -103,15 +103,20 @@ pub async fn insert(pool: &SqlitePool, new: &NewMedia<'_>) -> Result<(Media, boo
 }
 
 pub async fn get(pool: &SqlitePool, id: &str) -> Result<Option<Media>, DbError> {
+    let mut conn = pool.acquire().await?;
+    get_in(&mut conn, id).await
+}
+
+pub async fn get_in(conn: &mut SqliteConnection, id: &str) -> Result<Option<Media>, DbError> {
     let row = sqlx::query!(
         r#"SELECT id AS "id!", mime, ext, bytes, width, height, original_name, alt, uploaded_by, created_at
            FROM media WHERE id = ?"#,
         id
     )
-    .fetch_optional(pool)
+    .fetch_optional(&mut *conn)
     .await?;
     let Some(r) = row else { return Ok(None) };
-    let variants = variants_of(pool, &r.id).await?;
+    let variants = variants_of(conn, &r.id).await?;
     Ok(Some(Media {
         id: r.id,
         mime: r.mime,
@@ -208,12 +213,12 @@ pub async fn get_many(pool: &SqlitePool, ids: &[&str]) -> Result<HashMap<String,
     Ok(out)
 }
 
-async fn variants_of(pool: &SqlitePool, id: &str) -> Result<Vec<Variant>, DbError> {
+async fn variants_of(conn: &mut SqliteConnection, id: &str) -> Result<Vec<Variant>, DbError> {
     let rows = sqlx::query!(
         "SELECT width, height, bytes FROM media_variants WHERE media_id = ? ORDER BY width",
         id
     )
-    .fetch_all(pool)
+    .fetch_all(conn)
     .await?;
     Ok(rows
         .into_iter()

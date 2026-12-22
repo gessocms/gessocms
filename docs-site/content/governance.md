@@ -27,16 +27,26 @@ A role is a set of named permissions. The server checks the permission on every 
 
 ## Require approval before publishing
 
-Owners turn this on under **Site settings → Site → Require approval before publishing**. While it is on, nothing reaches the live site until a second person has approved it:
+Owners turn this on under **Site settings → Site → Require approval before publishing**. While it is on, a change that visitors would notice needs a second person's approval:
 
 - publishing, scheduling and unpublishing a page, and choosing the home page
 - moving a published page to the trash
 - creating, changing or deleting a published collection item
 - deleting a collection or a field that has published items
 - changing the appearance (theme, navigation, header, footer, shared components)
-- deleting an image that is shown on the live site
+- creating a form, and opening or closing one
+- deleting a file that is shown on the live site
 
-The server enforces the rule, so it also covers templates, AI proposals, imports, restored versions, scheduled releases and direct API calls. Drafts stay free to edit.
+Some changes are open to owners only, so there is nobody to ask. While the setting is on, an owner has to give a reason for them, which the audit log keeps:
+
+- the site name, the public address and the language
+- installing, enabling, disabling and removing a plugin, and the settings of an enabled one
+- the bot check, the response limit and the allowed origins of an open form, and deleting an open form
+- the analytics services, and page view counting
+
+These stay free, because visitors do not notice them: drafts, uploads, comments, saved versions, the name of a collection or of a field (pages do not show it; the content API lists it), the mail and retention settings of a form, people and roles, webhooks, deploy hosts, backups, and updating the live site with what is already published. Owners can also switch the setting itself off. The audit log records that.
+
+The server enforces the rule, so it also covers templates, AI proposals, imports, restored versions, scheduled releases and direct API calls.
 
 ### How an approval works
 
@@ -50,7 +60,7 @@ An approval belongs to the exact content that was reviewed. Any later change, in
 
 ### Changes that have no draft
 
-Items, the appearance, the home page, unpublishing and deleting take effect at once, so there is no draft to approve. When you try such a change, Gesso offers **Send for review** and stores the change as a request. The reviewer sees each difference side by side under **Inbox → Approvals**. Approving applies the change in the same step. If the content changed in the meantime, the request turns stale and nothing is overwritten.
+Items, the appearance, forms, the home page, unpublishing and deleting take effect at once, so there is no draft to approve. When you try such a change, Gesso offers **Send for review** and stores the change as a request. The reviewer sees each difference side by side under **Inbox → Approvals**. Approving applies the change in the same step. If the content changed in the meantime, the request turns stale and nothing is overwritten.
 
 The change is applied with the combined rights of the two people: the person who asked or the person who approves must be allowed to make it directly. A Reviewer can approve an item change that an Editor asked for. When a Contributor asked, an Editor or an Owner has to approve.
 

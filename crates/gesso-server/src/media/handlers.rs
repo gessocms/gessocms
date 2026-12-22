@@ -6,6 +6,7 @@ use super::store::{self, FileName};
 use super::svg;
 use super::{MediaError, BODY_OVERHEAD, MAX_ALT_CHARS, MAX_NAME_CHARS};
 use crate::auth::AuthUser;
+use crate::content::live::Actor;
 use crate::http::encoding::none_match;
 use crate::http::wire::Fail;
 use crate::http::{range, ApiError, AppState, ClientIp};
@@ -936,19 +937,50 @@ struct RemoveQuery {
     force: Option<u8>,
 }
 
+/// Delete the row and record it. Hold the hash lock from before this until
+/// [`remove_files`] is done, or an upload of the same file could lose its files.
+pub(crate) async fn delete_row(
+    conn: &mut sqlx::SqliteConnection,
+    actor: Actor<'_>,
+    row: &Row,
+) -> Result<(), gesso_db::DbError> {
+    gesso_db::audit::record(
+        &mut *conn,
+        "media.delete",
+        Some(actor.user),
+        Some(&row.id),
+        actor.ip,
+        Some(&row.original_name),
+    )
+    .await?;
+    gesso_db::media::delete_in(conn, &row.id).await?;
+    Ok(())
+}
+
+pub(crate) async fn remove_files(state: &AppState, row: &Row) {
+    if let Some(kind) = Kind::from_ext(&row.ext) {
+        let widths: Vec<u32> = row
+            .variants
+            .iter()
+            .filter_map(|v| u32::try_from(v.width).ok())
+            .collect();
+        store::remove_all(&state.media.dir, &row.id, kind, &widths).await;
+    }
+}
+
 async fn remove(
     State(state): State<AppState>,
-    Extension(AuthUser(user)): Extension<AuthUser>,
+    Extension(person): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
     bypass: crate::policy::Bypass,
     Path(id): Path<String>,
     Query(q): Query<RemoveQuery>,
 ) -> Result<Response, ApiError> {
-    let person = AuthUser(user.clone());
     person.require(Permission::Delete)?;
     if !store::is_hash(&id) {
         return Err(ApiError::not_found());
     }
+    let ip = ip.to_string();
     let force = q.force == Some(1);
     // Row and files go together, under the hash lock, in a task a dropped
     // request cannot cancel half way.
@@ -959,10 +991,10 @@ async fn remove(
             .lock_timeout(&id, super::HASH_LOCK_WAIT)
             .await
             .map_err(|_| ApiError::busy())?;
-        let row = gesso_db::media::get(&state.pool, &id)
+        let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+        let row = gesso_db::media::get_in(&mut tx, &id)
             .await?
             .ok_or(ApiError::not_found())?;
-        let mut tx = gesso_db::begin_immediate(&state.pool).await?;
         let used = usage::find(&mut tx, Target::Media(&id)).await?;
         if !used.is_empty() && !force {
             let message = format!("This file is still used in {}.", used.summary());
@@ -975,25 +1007,9 @@ async fn remove(
                 bypass.admit(&mut tx, &person, &id, "media.delete").await?;
             }
         }
-        gesso_db::audit::record(
-            &mut *tx,
-            "media.delete",
-            Some(&user.user_id),
-            Some(&id),
-            Some(&ip.to_string()),
-            Some(&row.original_name),
-        )
-        .await?;
-        gesso_db::media::delete_in(&mut tx, &id).await?;
+        delete_row(&mut tx, Actor::of(&person, &ip), &row).await?;
         tx.commit().await.map_err(gesso_db::DbError::from)?;
-        if let Some(kind) = Kind::from_ext(&row.ext) {
-            let widths: Vec<u32> = row
-                .variants
-                .iter()
-                .filter_map(|v| u32::try_from(v.width).ok())
-                .collect();
-            store::remove_all(&state.media.dir, &row.id, kind, &widths).await;
-        }
+        remove_files(&state, &row).await;
         drop(lock);
         if !live.is_empty() {
             // The published files still have a copy.

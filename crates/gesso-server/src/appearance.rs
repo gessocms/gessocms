@@ -517,10 +517,7 @@ async fn commit(
         }
     }
     let ip = ip.to_string();
-    let actor = Actor {
-        user: &user.0.user_id,
-        ip: Some(&ip),
-    };
+    let actor = Actor::of(user, &ip);
     let doc = write_in(&mut tx, actor, id, doc).await?;
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(s);
@@ -815,18 +812,19 @@ mod tests {
             .await
             .unwrap();
 
+        let conn = || async { pool.acquire().await.unwrap() };
         load(&pool, &site_id).await.unwrap();
-        let reading = gesso_db::extensions::get(&pool, &site_id, "reading-time")
+        let reading = gesso_db::extensions::get(&mut *conn().await, &site_id, "reading-time")
             .await
             .unwrap()
             .unwrap();
         assert!(reading.enabled);
-        gesso_db::extensions::set_enabled(&pool, &site_id, "reading-time", false)
+        gesso_db::extensions::set_enabled(&mut *conn().await, &site_id, "reading-time", false)
             .await
             .unwrap();
 
         load(&pool, &site_id).await.unwrap();
-        let reading = gesso_db::extensions::get(&pool, &site_id, "reading-time")
+        let reading = gesso_db::extensions::get(&mut *conn().await, &site_id, "reading-time")
             .await
             .unwrap()
             .unwrap();
@@ -834,7 +832,7 @@ mod tests {
             !reading.enabled,
             "a later load must not turn a disabled migrated extension back on"
         );
-        let home = gesso_db::extensions::get(&pool, &site_id, "home-link")
+        let home = gesso_db::extensions::get(&mut *conn().await, &site_id, "home-link")
             .await
             .unwrap()
             .unwrap();

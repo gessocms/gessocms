@@ -45,6 +45,17 @@ async fn posts(owner: &Person) -> (String, String) {
     (collection, item)
 }
 
+fn survey(title: &str) -> Value {
+    let field = json!({ "label": "Name", "kind": "text", "required": true });
+    json!({ "title": title, "fields": [field] })
+}
+
+/// A form that accepts responses.
+async fn form(owner: &Person, title: &str) -> String {
+    let made = owner.post("/sites/s/forms", survey(title)).await;
+    made.expect(201).json()["id"].as_str().unwrap().to_owned()
+}
+
 async fn require_approval(owner: &Person) {
     let on = json!({ "requireApproval": true });
     owner.put("/sites/s/policy", on).await.expect(200);
@@ -450,6 +461,129 @@ async fn the_policy_stops_every_way_to_the_live_site() {
     rename(&editor, &draft, "Draft 2").await.expect(200);
 }
 
+/// Each of `ways` is refused without an approval, for everybody who may make
+/// the change, and an owner's reason lets it through.
+async fn need_approval(app: &App, people: &[&Person], ways: &[(Method, String, Value)]) {
+    let recorded = app.audit("approval.bypass").await.len();
+    for (method, path, body) in ways {
+        for person in people {
+            let reply = person.call(method.clone(), path, body.clone()).await;
+            assert_eq!(
+                reply.status.as_u16(),
+                409,
+                "{method} {path} {body}: {}",
+                reply.text
+            );
+            assert_eq!(reply.json()["error"], "approval_required", "{path}");
+        }
+        let owner = people.last().unwrap();
+        let reply = owner
+            .call_with(method.clone(), path, body.clone(), &[BYPASS])
+            .await;
+        assert!(
+            reply.status.is_success(),
+            "{method} {path} {body}: {}",
+            reply.text
+        );
+    }
+    let reasons = app.audit("approval.bypass").await.len() - recorded;
+    assert_eq!(reasons, ways.len(), "each reason is on record");
+}
+
+#[tokio::test]
+async fn forms_open_change_and_close_with_an_approval() {
+    let app = App::new().await;
+    let owner = app.person("olga", "owner").await;
+    let editor = app.person("eddie", "editor").await;
+    let contact = format!("/sites/s/forms/{}", form(&owner, "Contact").await);
+    let old = format!("/sites/s/forms/{}", form(&owner, "Old").await);
+    owner
+        .patch(&old, json!({ "active": false }))
+        .await
+        .expect(204);
+    require_approval(&owner).await;
+
+    let both = [&editor, &owner];
+    let ways = [
+        (Method::POST, "/sites/s/forms".into(), survey("Survey")),
+        (Method::PATCH, contact.clone(), json!({ "active": false })),
+        (Method::PATCH, contact.clone(), json!({ "active": true })),
+    ];
+    need_approval(&app, &both, &ways).await;
+    let check = json!({ "turnstileSiteKey": "0x4AAA", "turnstileSecret": "s3cr3t" });
+    let ways = [
+        (
+            Method::PATCH,
+            contact.clone(),
+            json!({ "settings": check.clone() }),
+        ),
+        (
+            Method::PATCH,
+            contact.clone(),
+            json!({ "settings": { "maxSubmissions": 5 } }),
+        ),
+        (Method::DELETE, contact.clone(), Value::Null),
+    ];
+    // Visitors notice nothing of a new address for the mail, or of a closed form.
+    let mail = json!({ "settings": { "notifyEmail": "new@studio.test" } });
+    owner.patch(&contact, mail).await.expect(204);
+    owner
+        .patch(&old, json!({ "settings": check }))
+        .await
+        .expect(204);
+    owner.delete(&old).await.expect(204);
+    need_approval(&app, &[&owner], &ways).await;
+}
+
+#[tokio::test]
+async fn site_settings_and_plugins_change_with_an_approval() {
+    let app = App::new().await;
+    let owner = app.person("olga", "owner").await;
+    let plugin = |id: &str, action: &str| format!("/sites/s/extensions/{id}/{action}");
+    for id in ["home-link", "reading-time"] {
+        owner
+            .post(&plugin(id, "install"), json!({}))
+            .await
+            .expect(201);
+    }
+    let off = plugin("home-link", "disable");
+    owner.post(&off, json!({})).await.expect(200);
+    require_approval(&owner).await;
+
+    let site = || "/sites/s".to_owned();
+    let words = |count: u32| json!({ "config": { "wordsPerMinute": count } });
+    let ways = [
+        (Method::PATCH, site(), json!({ "name": "Casa Lume" })),
+        (Method::PATCH, site(), json!({ "lang": "pt-BR" })),
+        (
+            Method::PATCH,
+            site(),
+            json!({ "publicUrl": "https://casalume.example" }),
+        ),
+        (
+            Method::PUT,
+            "/sites/s/metrics".into(),
+            json!({ "enabled": true }),
+        ),
+        (Method::POST, plugin("contact-form", "install"), json!({})),
+        (Method::PUT, plugin("reading-time", "config"), words(150)),
+        (Method::POST, plugin("reading-time", "disable"), json!({})),
+        (Method::POST, plugin("reading-time", "enable"), json!({})),
+        (Method::POST, plugin("reading-time", "uninstall"), json!({})),
+    ];
+    need_approval(&app, &[&owner], &ways).await;
+
+    // Nothing changes for visitors here.
+    let same = json!({ "name": "Casa Lume", "lang": "pt-BR" });
+    owner.patch("/sites/s", same).await.expect(200);
+    let label = json!({ "config": { "label": "Start" } });
+    let path = plugin("home-link", "config");
+    owner.put(&path, label).await.expect(200);
+    owner.post(&off, json!({})).await.expect(200);
+    let path = plugin("home-link", "uninstall");
+    owner.post(&path, json!({})).await.expect(204);
+}
+
 #[tokio::test]
 async fn a_request_goes_live_as_approved_or_not_at_all() {
     let app = App::new().await;
@@ -532,6 +666,18 @@ async fn each_kind_of_request_can_be_carried_out() {
             .await
             .expect(200);
     }
+    let (open, closed) = (form(&owner, "Contact").await, form(&owner, "Old").await);
+    let close = json!({ "active": false });
+    owner
+        .patch(&format!("/sites/s/forms/{closed}"), close)
+        .await
+        .expect(204);
+    let file = owner.upload(7).await;
+    let image = file["id"].as_str().unwrap();
+    let stored = crate::media::store::parse_name(&format!("{image}.png"))
+        .unwrap()
+        .path(&app.state.media.dir);
+    assert!(stored.exists());
     require_approval(&owner).await;
     let field: String = sqlx::query_scalar("SELECT id FROM fields WHERE key = 'author'")
         .fetch_one(&app.pool)
@@ -547,6 +693,10 @@ async fn each_kind_of_request_can_be_carried_out() {
         ("page.trash", &second, Value::Null),
         ("field.delete", &field, Value::Null),
         ("collection.delete", &collection, Value::Null),
+        ("form.create", SITE, survey("Survey")),
+        ("form.open", &closed, Value::Null),
+        ("form.close", &open, Value::Null),
+        ("media.delete", image, Value::Null),
     ] {
         let ask = json!({ "kind": kind, "targetId": target, "change": change });
         let made = eddie.post("/sites/s/reviews", ask).await;
@@ -564,6 +714,16 @@ async fn each_kind_of_request_can_be_carried_out() {
             0,
         ),
         ("SELECT count(*) FROM site_appearance WHERE revision = 1", 1),
+        (
+            "SELECT count(*) FROM forms WHERE active AND title = 'Survey'",
+            1,
+        ),
+        (
+            "SELECT count(*) FROM forms WHERE active AND title = 'Old'",
+            1,
+        ),
+        ("SELECT count(*) FROM forms WHERE active", 2),
+        ("SELECT count(*) FROM media", 0),
     ] {
         let count: i64 = sqlx::query_scalar(query)
             .fetch_one(&app.pool)
@@ -571,6 +731,13 @@ async fn each_kind_of_request_can_be_carried_out() {
             .unwrap();
         assert_eq!(count, left, "{query}");
     }
+    assert!(!stored.exists(), "the file goes with its row");
+    let again = json!({ "kind": "form.open", "targetId": closed });
+    eddie.post("/sites/s/reviews", again).await.expect(422);
+    let mut secret = survey("Mail");
+    secret["settings"] = json!({ "smtpPassword": "hunter2" });
+    let secret = json!({ "kind": "form.create", "change": secret });
+    eddie.post("/sites/s/reviews", secret).await.expect(422);
     let home = json!({ "kind": "page.home", "targetId": second });
     eddie.post("/sites/s/reviews", home).await.expect(404);
     assert_eq!(app.events("page.home").await, ["page.home"]);
@@ -900,7 +1067,7 @@ async fn sign_out_and_settings_changes_are_recorded() {
         .await
         .expect(200);
     for (event, detail) in [
-        ("site.rename", Some("Studio")),
+        ("site.rename", Some("name from \"Studio\" to \"Studio 2\"")),
         ("appearance.update", Some("links")),
         ("site.metrics", Some("enabled")),
         ("site.policy", Some("approval required")),
@@ -914,7 +1081,7 @@ async fn sign_out_and_settings_changes_are_recorded() {
 }
 
 #[tokio::test]
-async fn site_settings_changes_are_recorded_with_what_they_were() {
+async fn site_settings_changes_are_recorded_with_old_and_new_values() {
     let app = App::new().await;
     let owner = app.person("olga", "owner").await;
     let save = |body: Value| owner.patch("/sites/s", body);
@@ -928,12 +1095,18 @@ async fn site_settings_changes_are_recorded_with_what_they_were() {
         .await
         .expect(200);
     save(json!({ "name": "New name" })).await.expect(200);
-    let was: Vec<_> = app
+    let details: Vec<_> = app
         .audit("site.settings")
         .await
         .into_iter()
         .map(|entry| entry.2.unwrap_or_default())
         .collect();
-    assert_eq!(was, ["en", "pt-BR https://one.test"]);
+    assert_eq!(
+        details,
+        [
+            "language from \"en\" to \"pt-BR\"; public address from none to \"https://one.test\"",
+            "public address from \"https://one.test\" to \"https://two.test\"",
+        ]
+    );
     assert_eq!(app.audit("site.rename").await.len(), 1);
 }

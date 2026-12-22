@@ -42,7 +42,7 @@ Renaming a published page redirects its old address by itself. You can also ente
 
 Search by filename or alt text; combine with a format filter. **Unused only** finds files that no page, item, saved version, shared component, form, plugin or site setting uses. External sites can still depend on them. The filter never deletes.
 
-Select an asset for dimensions, size, alt text, generated widths, and a full-size download. **Usage** lists up to 50 pages that reference the original or a variant in page content or SEO metadata, and whether the hit is in the draft, the published snapshot, or both. Collection fields, shared components, embedded markup, and CSS may not appear.
+Select an asset for dimensions, size, alt text, generated widths, and a full-size download. **Used in** lists the pages, items, shared components, forms and plugins that use the original or a variant, and whether visitors see it.
 
 **Replace in drafts** swaps matching image blocks across saved drafts. Original files, per-block alt text, and published snapshots stay. Collection fields, social preview images, and custom markup are unchanged. Review and publish those pages again.
 

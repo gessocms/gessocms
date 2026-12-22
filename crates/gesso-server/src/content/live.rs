@@ -2,6 +2,7 @@
 //! the webhooks, all in the caller's transaction. The editor routes and an
 //! approved review request share them.
 
+use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res};
 use crate::webhooks::{queue_in, Event, ItemAction};
 use gesso_core::content::{Collection, Item};
@@ -15,6 +16,15 @@ use sqlx::SqliteConnection;
 pub(crate) struct Actor<'a> {
     pub user: &'a str,
     pub ip: Option<&'a str>,
+}
+
+impl<'a> Actor<'a> {
+    pub fn of(user: &'a AuthUser, ip: &'a str) -> Self {
+        Self {
+            user: &user.0.user_id,
+            ip: Some(ip),
+        }
+    }
 }
 
 /// Names of the fields that differ, plus `slug` and `status`.

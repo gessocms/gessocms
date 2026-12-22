@@ -62,6 +62,20 @@ where
     Ok(())
 }
 
+/// What a settings change did, as `name from "Old" to "New"; …`. Give each value
+/// as `(what, before, after)`. Empty when nothing differs.
+pub fn changes(values: &[(&str, &str, &str)]) -> String {
+    let show = |value: &str| match value {
+        "" => "none".to_owned(),
+        value => format!("\"{value}\""),
+    };
+    let differ = values.iter().filter(|(_, before, after)| before != after);
+    let texts: Vec<String> = differ
+        .map(|(what, before, after)| format!("{what} from {} to {}", show(before), show(after)))
+        .collect();
+    texts.join("; ")
+}
+
 /// Which rows [`list`] returns. Empty fields match everything.
 #[derive(Debug, Clone, Default)]
 pub struct Filter<'a> {

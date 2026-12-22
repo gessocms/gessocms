@@ -9,7 +9,7 @@ Back up before every upgrade. Prefer a tagged GitHub release (or the matching GH
 
 sqlx runs the files in `crates/gesso-db/migrations/` on process start (`CREATE IF NOT EXISTS` / `ALTER` as each file specifies). Stop the process, replace the binary (or rebuild the image), start it again. Do not skip versions if you maintain a fork that deletes migration files.
 
-Migrations on `main` today: `0001` init through `0030` delivery (passwords, account devices, dashboard, appearance, forms, metrics, schedules, approvals, comments, form settings, AI model and custom endpoint, user email, deploy targets, draft revisions, account recovery, publishing, governance, delivery).
+Migrations on `main` today: `0001` init through `0031` review fixes (passwords, account devices, dashboard, appearance, forms, metrics, schedules, approvals, comments, form settings, AI model and custom endpoint, user email, deploy targets, draft revisions, account recovery, publishing, governance, delivery, encrypted webhook addresses).
 
 Before it changes an existing database, Gesso copies it to `backups/pre-upgrade-<date>-schema<N>.db` and keeps the last three copies. If the copy cannot be written, the upgrade does not start.
 

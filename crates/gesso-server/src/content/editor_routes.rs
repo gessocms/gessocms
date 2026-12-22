@@ -615,40 +615,62 @@ async fn patch_site(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
+    bypass: Bypass,
     Path(id): Path<String>,
     Wire(body): Wire<PatchSite>,
 ) -> Res<Json<SiteOut>> {
     user.require(Permission::ManageSettings)?;
     check_id(&id)?;
-    let before = sites::get(&state.pool, &id)
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let before = sites::get_in(&mut tx, &id)
         .await?
         .ok_or_else(ApiError::not_found)?;
-    let site = sites::edit(&state.pool, &id, |site| {
-        if let Some(name) = body.name {
-            site.name = name.trim().to_owned();
-        }
-        if let Some(raw) = body.public_url {
-            match publish::parse_public_url(&raw) {
-                Ok(url) => site.settings.insert(publish::URL_KEY.into(), url.into()),
-                Err(_) => site.settings.remove(publish::URL_KEY),
-            };
-        }
-        if let Some(lang) = body.lang.as_deref().and_then(publish::parse_language) {
-            site.settings.insert(publish::LANG_KEY.into(), lang.into());
-        }
-    })
-    .await?;
-    if before.name != site.name {
-        record(&state, "site.rename", &user, ip, &site.id, &before.name).await;
+    let mut site = before.clone();
+    if let Some(name) = body.name {
+        site.name = name.trim().to_owned();
     }
-    let address = |site: &Site| {
-        let url = publish::configured(site).unwrap_or_default();
-        format!("{} {url}", publish::language(site))
-    };
-    if address(&before) != address(&site) {
-        let was = address(&before);
-        record(&state, "site.settings", &user, ip, &site.id, was.trim()).await;
+    if let Some(raw) = body.public_url {
+        match publish::parse_public_url(&raw) {
+            Ok(url) => site.settings.insert(publish::URL_KEY.into(), url.into()),
+            Err(_) => site.settings.remove(publish::URL_KEY),
+        };
     }
+    if let Some(lang) = body.lang.as_deref().and_then(publish::parse_language) {
+        site.settings.insert(publish::LANG_KEY.into(), lang.into());
+    }
+    let address = |site: &Site| publish::configured(site).unwrap_or_default();
+    let changes = [
+        (
+            "site.rename",
+            audit::changes(&[("name", &before.name, &site.name)]),
+        ),
+        (
+            "site.settings",
+            audit::changes(&[
+                (
+                    "language",
+                    &publish::language(&before),
+                    &publish::language(&site),
+                ),
+                ("public address", &address(&before), &address(&site)),
+            ]),
+        ),
+    ];
+    if changes.iter().all(|(_, detail)| detail.is_empty()) {
+        return Ok(Json(SiteOut::new(&state, before)));
+    }
+    bypass
+        .live(&mut tx, &user, &id, &id, "site.settings")
+        .await?;
+    sites::save_in(&mut tx, &site).await?;
+    let (actor, ip) = (Some(user.0.user_id.as_str()), ip.to_string());
+    for (event, detail) in &changes {
+        if !detail.is_empty() {
+            let detail = Some(detail.as_str());
+            audit::record(&mut *tx, event, actor, Some(&id), Some(&ip), detail).await?;
+        }
+    }
+    tx.commit().await.map_err(DbError::from)?;
     // The name, address and language are part of every page.
     publish::export_and_deploy(&state).await;
     Ok(Json(SiteOut::new(&state, site)))
@@ -865,16 +887,9 @@ async fn delete_collection(
             )
             .await?;
     }
-    live::delete_collection(&mut tx, actor(&user, &ip), &id).await?;
+    live::delete_collection(&mut tx, Actor::of(&user, &ip), &id).await?;
     tx.commit().await.map_err(DbError::from)?;
     Ok(StatusCode::NO_CONTENT)
-}
-
-fn actor<'a>(user: &'a AuthUser, ip: &'a str) -> Actor<'a> {
-    Actor {
-        user: &user.0.user_id,
-        ip: Some(ip),
-    }
 }
 
 async fn create_field(
@@ -981,7 +996,7 @@ async fn delete_field(
             .live(&mut tx, &user, site, subject, "field.delete")
             .await?;
     }
-    live::delete_field(&mut tx, actor(&user, &ip), &id).await?;
+    live::delete_field(&mut tx, Actor::of(&user, &ip), &id).await?;
     tx.commit().await.map_err(DbError::from)?;
     if live {
         crate::publish::export_and_deploy(&state).await;
@@ -1026,7 +1041,7 @@ async fn create_item(
             .live(&mut tx, &user, site, subject, "item.create")
             .await?;
     }
-    let item = live::create_item(&mut tx, actor(&user, &ip), item)
+    let item = live::create_item(&mut tx, Actor::of(&user, &ip), item)
         .await
         .map_err(|err| slug_taken(err, "An item with this slug already exists."))?;
     tx.commit().await.map_err(DbError::from)?;
@@ -1076,7 +1091,7 @@ async fn patch_item(
             .live(&mut tx, &user, &site, &id, "item.update")
             .await?;
     }
-    let item = live::update_item(&mut tx, actor(&user, &ip), item)
+    let item = live::update_item(&mut tx, Actor::of(&user, &ip), item)
         .await
         .map_err(|err| slug_taken(err, "An item with this slug already exists."))?;
     tx.commit().await.map_err(DbError::from)?;
@@ -1108,7 +1123,7 @@ async fn delete_item(
             .live(&mut tx, &user, &site, &id, "item.delete")
             .await?;
     }
-    live::delete_item(&mut tx, actor(&user, &ip), &item).await?;
+    live::delete_item(&mut tx, Actor::of(&user, &ip), &item).await?;
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&state);
     if live {
@@ -1152,7 +1167,7 @@ async fn duplicate_item(
         };
         let ip = ip.to_string();
         let mut tx = gesso_db::begin_immediate(&state.pool).await?;
-        match live::create_item(&mut tx, actor(&user, &ip), copy).await {
+        match live::create_item(&mut tx, Actor::of(&user, &ip), copy).await {
             Ok(item) => {
                 tx.commit().await.map_err(DbError::from)?;
                 crate::webhooks::wake(&state);

@@ -300,7 +300,17 @@ Thread JSON uses camelCase: `id`, `pageId`, `nodeId`, `status` (`open`\|`resolve
 
 ### Approval policy
 
-With `requireApproval` on, these need an approval or an owner's bypass: publishing, scheduling and unpublishing a page, moving a published page to the trash, creating, changing or deleting a published item, deleting a collection or field with published items, `PUT` of the appearance, and forcing the deletion of media that is shown live.
+With `requireApproval` on, these answer **409** `approval_required` without an approval or an owner's bypass:
+
+- publishing, scheduling and unpublishing a page, making it the home page, and moving a published page to the trash
+- creating, changing or deleting a published item, and deleting a collection or field with published items
+- `PUT` of the appearance, the analytics services and `/sites/{site}/metrics`
+- creating a form, changing its `active` state, changing its Turnstile, `maxSubmissions` or `allowedOrigins` settings while it is open, and deleting an open form
+- `PATCH /sites/{site}`
+- installing, enabling, disabling and uninstalling an extension, and the settings of an enabled one
+- forcing the deletion of media that is shown live
+
+A call that changes nothing needs no approval.
 
 An owner skips the approval with this header. The value is a percent-encoded reason of 3 to 200 characters. It is written to the audit log. **422** if it is malformed, **403** for everyone else.
 
@@ -317,7 +327,7 @@ Pages are approved through `/pages/{id}/approval`. Changes without a draft are p
 | `GET` | `/reviews/{id}` | Needs `comment`. The request with `digest`, `changes` (path, before, after), `outdated`, `canApprove`, `conflict`, `canDecline`, `canWithdraw`. |
 | `POST` | `/reviews/{id}` | `{ "action": "approve" \| "decline" \| "withdraw", "digest", "note"? }`. Approving applies the change. `digest` must match what you read, or 409. |
 
-`kind`: `item.create` (`targetId` is the collection), `item.update`, `item.delete`, `appearance.update`, `page.unpublish`, `page.home`, `page.trash`, `collection.delete`, `field.delete`. `conflict` is `submitted` for your own request, or `permission` when neither the requester nor you may make the change directly.
+`kind`: `item.create` (`targetId` is the collection), `item.update`, `item.delete`, `appearance.update`, `page.unpublish`, `page.home`, `page.trash`, `collection.delete`, `field.delete`, `form.create` (no `targetId`, and `change` without `settings`), `form.open`, `form.close`, `media.delete`. `conflict` is `submitted` for your own request, or `permission` when neither the requester nor you may make the change directly.
 
 ### Audit log
 
