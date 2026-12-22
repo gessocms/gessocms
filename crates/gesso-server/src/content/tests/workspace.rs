@@ -76,7 +76,12 @@ async fn an_item_that_is_sent_twice_is_made_once() {
     let made = desk.owner.post(&path, body.clone()).await.expect(201);
     assert_eq!(made.json()["id"], json!(chosen));
     // The first answer got lost, so the editor sends it again.
-    let again = desk.owner.post(&path, body.clone()).await.expect(200).json();
+    let again = desk
+        .owner
+        .post(&path, body.clone())
+        .await
+        .expect(200)
+        .json();
     assert_eq!(
         (&again["id"], &again["repeated"]),
         (&json!(chosen), &json!(true))
@@ -319,4 +324,69 @@ async fn views_are_private_until_somebody_who_may_shares_them() {
         let refused = vera.post(&path, bad).await.expect(422).json();
         assert_eq!(refused["field"], field);
     }
+}
+
+#[tokio::test]
+async fn what_was_published_can_be_brought_back() {
+    let desk = Desk::new().await;
+    let posts = desk.collection("Posts", json!([])).await;
+    let item = id(&desk.draft(&posts, json!({ "title": "First" })).await);
+    let publish = async || {
+        let now = desk.owner.get(&format!("/items/{item}")).await.json();
+        let body = json!({ "revision": now["revision"] });
+        let path = format!("/items/{item}/publish");
+        desk.owner.post(&path, body).await.expect(200);
+    };
+    let write = async |title: &str| {
+        let body = json!({ "client": "tab", "set": { "title": title } });
+        desk.owner
+            .patch(&format!("/items/{item}"), body)
+            .await
+            .expect(200);
+    };
+    let versions = format!("/sites/s/items/{item}/versions");
+    let kept = async || {
+        let list = desk.owner.get(&versions).await.expect(200).json();
+        list["versions"].as_array().unwrap().clone()
+    };
+    publish().await;
+    publish().await;
+    assert_eq!(kept().await.len(), 1, "the same state twice");
+    write("Second").await;
+    publish().await;
+    write("Third").await;
+    let list = kept().await;
+    assert_eq!(list.len(), 2);
+    assert_eq!(list[1]["name"], "");
+    assert_eq!(list[1]["author"], "olga");
+    let restore = format!("{versions}/{}/restore", id(&list[1]));
+    let back = desk
+        .owner
+        .post(&restore, json!({}))
+        .await
+        .expect(200)
+        .json();
+    assert_eq!(back["data"]["title"], "First");
+
+    // Only the latest stay, and they never use up what people may keep.
+    for n in 0..25 {
+        write(&format!("Title {n}")).await;
+        publish().await;
+    }
+    assert_eq!(kept().await.len(), 20);
+    for n in 0..50 {
+        let body = json!({ "name": format!("Named {n}") });
+        desk.owner.post(&versions, body).await.expect(201);
+    }
+    let body = json!({ "name": "One too many" });
+    desk.owner.post(&versions, body).await.expect(422);
+    let list = desk
+        .owner
+        .get(&format!("{versions}?limit=100"))
+        .await
+        .json();
+    let names = list["versions"].as_array().unwrap();
+    assert!(names.iter().all(|v| v["name"] != ""), "{names:?}");
+    write("After all that").await;
+    publish().await;
 }
