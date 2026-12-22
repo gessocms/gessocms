@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { fixturePage } from '../../api/fixtures';
-import { applyPatch, createStore, findNode, isCssValue } from '../../state';
+import { findNode, isCssValue } from '../../state';
+import { createStore } from '../../state/edits';
+import { applyPatch } from '../../state/patch';
 import {
   bumpLength,
   parseColor,

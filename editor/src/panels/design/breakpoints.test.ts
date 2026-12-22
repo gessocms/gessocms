@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { applyPatch, findNode, isCssValue, type Node } from '../../state';
+import { findNode, isCssValue, type Node } from '../../state';
+import { applyPatch } from '../../state/patch';
 import { styleOps } from './apply';
 import { allSides, atDevice, isLinked, narrower, oneSide, overrides, styleAt, type Write } from './breakpoints';
 

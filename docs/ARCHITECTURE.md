@@ -48,13 +48,14 @@ gesso-server ──▶ gesso-db ──▶ gesso-core
 - `content`: sites, pages, the layout tree (nodes), collections, fields, collection items.
 - `roles`: owner, editor, viewer and what each can do.
 - `changes`: the patch format used by undo, named versions, and AI proposals.
+- `merge`: move a patch onto a tree that others changed, or list where the two collide.
 
 ### `gesso-db`
 
 - Connection and migrations (`migrations/NNNN_name.sql`). WAL, foreign keys on, pool of 5 (1 for in-memory).
 - Repositories: `sites`, `pages`, `collections`, `items`, `users`, `sessions`, `media`, `versions`, `changes`, plus `passwords`, `account`, `dashboard`, `published`, `schedules`, `ai`, `audit`, `deploy`.
 - sqlx macros with checked-in `.sqlx/` offline data.
-- Rule: **one migration file per issue**, numbered so files never collide. Current tree: `0001` init through `0025` deploy adapters.
+- Rule: **one migration file per issue**, numbered so files never collide. Current tree: `0001` init through `0026` page revisions.
 
 ### `gesso-render`
 
@@ -68,7 +69,7 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 
 - `http`: router, CSP, CSRF, rate limits, errors, graceful shutdown.
 - `auth`: email and password accounts, optional passkeys, recovery keys, sessions, invites, lockout.
-- `content`: editor REST for sites, collections, fields, items.
+- `content`: editor REST for sites, collections, fields, items. `content::live`: who has a page open and the 409 for edits that collide.
 - `dashboard`: page library, activity, calendar, publishing analytics.
 - `collaboration`: comments, inbox, notifications.
 - `seo`: draft metadata, redirects, link targets.
@@ -96,7 +97,8 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 
 - `src/shell`, `src/canvas`, `src/layers`, `src/panels/{design,content,ai}`.
 - `src/pages`: dashboard, calendar, comments, inbox, forms, analytics, SEO, team, extensions, review, settings (deploy, webhooks, backups).
-- `src/state`: document store and undo log.
+- `src/state`: document store. `store.ts` can only show a page; `edits.ts` adds editing and undo.
+- `src/api`: `persist.ts` is the save queue, `saves.tsx` connects it to the page, the status in the top bar and presence. Both load as `assets/saves.js` before a page opens, not with the first paint.
 - `src/auth`: sign-in gate, account, password, optional passkeys.
 
 ## Frontend stack
@@ -105,9 +107,17 @@ Preact (~4 KB gzipped) plus Vite. The editor is an app, not a content site, so t
 
 The canvas is a document of its own, `/editor/canvas.html`, in a sandboxed iframe with its own policy. It draws the draft with the published stylesheet and gets the rest of the page (theme, web font, header, menu, footer, collection items) from `GET /api/editor/pages/{id}/canvas`, which runs the publishing code. Marks that only the editor needs are kept in `CHROME` in `src/canvas/frame.ts`. `e2e/tests/canvas-parity.e2e.ts` publishes every starter and compares each element's box, colors and font with the canvas at 390, 768 and 1280 px; more than 1 px apart fails.
 
+### Saving edits
+
+`store.apply` changes the document at once and hands the patch to the save queue of that page. The queue joins patches, writes itself to `localStorage` (`gesso:q:<page>:<client>`), and sends one batch after a pause of 500 ms or when a gesture ends. A batch leaves the queue only when the server acknowledged it. Network errors, 408, 429 and 5xx are sent again with the same batch id; only a refusal or a conflict stops the queue, and then the user decides. A tab holds a Web Lock named after its client id, so the next tab can tell which journals were left behind and send them.
+
+Code that writes to the open page in another way (AI keep, version restore) goes through `host.enqueuePersist`, which runs it after waiting edits and passes the revision to send. Code that only needs the saved draft (publish, preview, comments) awaits `host.flushPersist`.
+
 ## Data model
 
 IDs are ULIDs stored as text. A page layout is a JSON tree of nodes (`section`, `container`, `heading`, `text`, `image`, `button`, `link`, `collection-list`). Collection items store field values in JSON, validated against `fields`. Every canvas edit is a **change** (a patch). A **version** is a named snapshot. AI writes `source = ai`, `status = proposed` until keep/undo.
+
+Each draft has a `revision` that a trigger raises on every write, whatever code made it. `page_edits` keeps the last 500 writes per page: who, which editor tab, the batch id, and which fields changed. A save names the revision it was made on. `changes::save` checks and writes in one transaction: it moves the patch past writes by others that touch other fields, or stops with a conflict. A batch id is applied once, so a retry after a lost reply is safe. Code that changes a tree outside this path must use `pages::update_by` inside `begin_immediate`, with the page read in that same transaction.
 
 Users have a unique `name`, an optional unique `email` (password sign-in), and a display name. Secrets (session tokens, invite tokens, recovery keys, WebAuthn challenges) are stored as SHA-256 only. Media rows are keyed by content hash. AI provider keys are sealed with `GESSO_SECRET`.
 

@@ -1008,3 +1008,281 @@ async fn canvas_data_is_what_publishing_shows() {
         .await;
     assert_eq!(missing.status, StatusCode::NOT_FOUND);
 }
+
+fn save(id: &str, prop: &str, value: Value, seen: Value) -> Value {
+    let mut body =
+        json!({ "keep": true, "patch": [{ "op": "set", "id": id, "prop": prop, "value": value }] });
+    body.as_object_mut()
+        .unwrap()
+        .extend(seen.as_object().unwrap().clone());
+    body
+}
+
+async fn heading(env: &Env) -> Node {
+    let page = pages::get(&env.pool, &env.page_id).await.unwrap().unwrap();
+    page.tree.children[0].clone()
+}
+
+#[tokio::test]
+async fn a_batch_sent_twice_is_saved_once() {
+    let env = env().await;
+    let ed = env.authed(Role::Editor).await;
+    let body = save(
+        &env.heading_id,
+        "text",
+        json!("Hi"),
+        json!({ "base": 1, "client": "tab", "batch": "b1" }),
+    );
+    let first = ed.post(&env.changes(), body.clone()).await;
+    assert_eq!(first.status, StatusCode::CREATED);
+    assert_eq!(first.body["revision"], 2);
+    assert_eq!(first.body["behind"], false);
+    // The reply was lost, someone else edited, then the editor retries.
+    let other = env.authed(Role::Editor).await;
+    other
+        .post(
+            &env.changes(),
+            save(&env.heading_id, "text", json!("Theirs"), json!({})),
+        )
+        .await;
+    let again = ed.post(&env.changes(), body).await;
+    assert_eq!(again.status, StatusCode::OK);
+    assert_eq!(again.body["repeated"], true);
+    assert_eq!(again.body["id"], first.body["id"]);
+    assert_eq!(again.body["revision"], 2);
+    assert_eq!(again.body["behind"], true);
+    assert_eq!(heading(&env).await.text.as_deref(), Some("Theirs"));
+}
+
+#[tokio::test]
+async fn edits_from_two_people_combine_and_real_conflicts_are_409() {
+    let env = env().await;
+    let ann = env.authed(Role::Editor).await;
+    let bob = env.authed(Role::Editor).await;
+    let ann_seen = json!({ "base": 1, "client": "ann" });
+    let bob_seen = json!({ "base": 1, "client": "bob" });
+    let saved = ann
+        .post(
+            &env.changes(),
+            save(&env.heading_id, "text", json!("Ann"), ann_seen),
+        )
+        .await;
+    assert_eq!(saved.status, StatusCode::CREATED);
+
+    // A different field on the same block: both survive.
+    let level = bob
+        .post(
+            &env.changes(),
+            save(&env.heading_id, "level", json!(3), bob_seen.clone()),
+        )
+        .await;
+    assert_eq!(level.status, StatusCode::CREATED);
+    assert_eq!(level.body["behind"], true);
+    assert_eq!(heading(&env).await.text.as_deref(), Some("Ann"));
+
+    // The same field: nothing is written and Bob is told what is there now.
+    let mine = save(&env.heading_id, "text", json!("Bob"), bob_seen);
+    let clash = bob.post(&env.changes(), mine.clone()).await;
+    assert_eq!(clash.status, StatusCode::CONFLICT);
+    assert_eq!(clash.body["error"], "conflict");
+    assert_eq!(clash.body["revision"], 3);
+    assert_eq!(clash.body["by"]["you"], false);
+    let name = clash.body["by"]["name"].as_str().unwrap();
+    assert!(name.starts_with("editor-"));
+    assert_eq!(clash.body["message"], format!("{name} changed this page."));
+    assert_eq!(
+        clash.body["overlaps"],
+        json!([{ "node": env.heading_id, "field": "text", "gone": false }])
+    );
+    assert_eq!(clash.body["page"]["revision"], 3);
+    assert_eq!(
+        clash.body["page"]["root"]["children"][0]["children"][0]["props"]["text"],
+        "Ann"
+    );
+    assert_eq!(heading(&env).await.text.as_deref(), Some("Ann"));
+
+    // Only an explicit choice overwrites, and only what Bob was shown.
+    let mut keep = mine;
+    keep["accept"] = clash.body["revision"].clone();
+    let kept = bob.post(&env.changes(), keep).await;
+    assert_eq!(kept.status, StatusCode::CREATED);
+    assert_eq!(heading(&env).await.text.as_deref(), Some("Bob"));
+}
+
+#[tokio::test]
+async fn save_ids_are_checked() {
+    let env = env().await;
+    let ed = env.authed(Role::Editor).await;
+    for seen in [
+        json!({ "batch": "" }),
+        json!({ "client": "a b" }),
+        json!({ "batch": "x".repeat(65) }),
+    ] {
+        let bad = ed
+            .post(
+                &env.changes(),
+                save(&env.heading_id, "text", json!("x"), seen),
+            )
+            .await;
+        assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    assert_eq!(heading(&env).await.text.as_deref(), Some("Hello"));
+}
+
+#[tokio::test]
+async fn renaming_a_page_never_drops_an_edit_saved_at_the_same_time() {
+    let env = env().await;
+    let ed = env.authed(Role::Editor).await;
+    let page = format!("/api/editor/pages/{}", env.page_id);
+    let changes = env.changes();
+    for i in 0..40 {
+        let text = format!("Edit {i}");
+        let edit = ed.post(
+            &changes,
+            save(&env.heading_id, "text", json!(text), json!({})),
+        );
+        let rename = ed.call(
+            Method::PATCH,
+            &page,
+            Some(json!({ "title": format!("Title {i}") })),
+        );
+        let (edit, rename) = tokio::join!(edit, rename);
+        assert_eq!(edit.status, StatusCode::CREATED);
+        assert_eq!(rename.status, StatusCode::OK);
+        assert_eq!(heading(&env).await.text.as_deref(), Some(text.as_str()));
+    }
+}
+
+#[tokio::test]
+async fn restore_and_publish_stop_when_someone_else_wrote_since() {
+    let env = env().await;
+    let ann = env.authed(Role::Editor).await;
+    let bob = env.authed(Role::Editor).await;
+    let version = ann.post(&env.versions(), json!({ "name": "v1" })).await;
+    let restore = format!(
+        "{}/{}/restore",
+        env.versions(),
+        version.body["id"].as_str().unwrap()
+    );
+    bob.post(
+        &env.changes(),
+        save(
+            &env.heading_id,
+            "text",
+            json!("Bob"),
+            json!({ "base": 1, "client": "bob" }),
+        ),
+    )
+    .await;
+    let seen = json!({ "base": 1, "client": "ann" });
+    let stop = ann.post(&restore, seen.clone()).await;
+    assert_eq!(stop.status, StatusCode::CONFLICT);
+    assert_eq!(heading(&env).await.text.as_deref(), Some("Bob"));
+
+    let publish = format!("/api/editor/pages/{}/publish", env.page_id);
+    let stop = ann.post(&publish, json!({ "revision": 1 })).await;
+    assert_eq!(stop.status, StatusCode::CONFLICT);
+    assert_eq!(stop.body["page"]["revision"], 2);
+    let live = gesso_db::published::page_published_at(&env.pool, &env.page_id)
+        .await
+        .unwrap();
+    assert_eq!(live, None);
+    let sent = ann.post(&publish, json!({ "revision": 2 })).await;
+    assert_eq!(sent.status, StatusCode::OK);
+    assert_eq!(
+        ann.post(&publish, json!({ "revison": 2 })).await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+
+    let mut seen = seen;
+    seen["accept"] = json!(2);
+    let done = ann.post(&restore, seen).await;
+    assert_eq!(done.status, StatusCode::OK);
+    assert_eq!(done.body["revision"], 3);
+    assert_eq!(done.body["hasUnpublishedEdits"], true);
+    assert_eq!(heading(&env).await.text.as_deref(), Some("Hello"));
+}
+
+#[tokio::test]
+async fn presence_shows_the_revision_and_who_else_is_here() {
+    let env = env().await;
+    let ann = env.authed(Role::Editor).await;
+    let bob = env.authed(Role::Viewer).await;
+    let url = |tab: &str| format!("/api/editor/pages/{}/presence?client={tab}", env.page_id);
+    let alone = ann.get(&url("ann")).await;
+    assert_eq!(alone.status, StatusCode::OK);
+    assert_eq!(alone.body["revision"], 1);
+    assert_eq!(alone.body["people"], json!([]));
+    assert_eq!(alone.body["editedBy"], Value::Null);
+    ann.post(
+        &env.changes(),
+        save(
+            &env.heading_id,
+            "text",
+            json!("Hi"),
+            json!({ "base": 1, "client": "ann" }),
+        ),
+    )
+    .await;
+    let seen = bob.get(&url("bob")).await;
+    assert_eq!(seen.body["revision"], 2);
+    assert_eq!(seen.body["editedBy"]["you"], false);
+    assert_eq!(seen.body["people"][0]["you"], false);
+    assert_ne!(seen.body["user"], alone.body["user"]);
+    assert_eq!(
+        ann.get(&url("ann")).await.body["people"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    bob.get(&format!("{}&leaving=true", url("bob"))).await;
+    assert_eq!(ann.get(&url("ann")).await.body["people"], json!([]));
+    assert_eq!(ann.get(&url("a%20b")).await.status, StatusCode::BAD_REQUEST);
+    let missing = format!("/api/editor/pages/{}/presence?client=a", new_id());
+    assert_eq!(ann.get(&missing).await.status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn two_people_editing_different_fields_of_an_item_both_keep_their_edit() {
+    let env = env().await;
+    let ed = env.authed(Role::Editor).await;
+    let collections = format!("/api/editor/sites/{}/collections", env.site_id);
+    let posts = ed
+        .post(&collections, json!({ "name": "Posts", "slug": "posts" }))
+        .await;
+    let posts = format!(
+        "/api/editor/collections/{}",
+        posts.body["id"].as_str().unwrap()
+    );
+    let field = ed
+        .post(
+            &format!("{posts}/fields"),
+            json!({ "name": "Intro", "key": "intro" }),
+        )
+        .await;
+    assert_eq!(field.status, StatusCode::CREATED);
+    let item = ed
+        .post(
+            &format!("{posts}/items"),
+            json!({ "slug": "one", "data": { "title": "One", "intro": "Start" } }),
+        )
+        .await;
+    let id = item.body["id"].as_str().unwrap().to_owned();
+    let item = format!("/api/editor/items/{id}");
+    let set = |prop: &str, i: usize| {
+        let value = format!("{prop} {i}");
+        ed.call(
+            Method::PATCH,
+            &item,
+            Some(json!({ "patch": [{ "op": "set", "id": id, "prop": prop, "value": value }] })),
+        )
+    };
+    for i in 0..30 {
+        let (a, b) = tokio::join!(set("title", i), set("intro", i));
+        assert_eq!((a.status, b.status), (StatusCode::OK, StatusCode::OK));
+        let now = ed.get(&item).await.body;
+        assert_eq!(now["data"]["title"], format!("title {i}"));
+        assert_eq!(now["data"]["intro"], format!("intro {i}"));
+    }
+}

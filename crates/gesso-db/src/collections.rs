@@ -184,6 +184,26 @@ pub async fn update(pool: &SqlitePool, collection: &Collection) -> Result<Collec
     Ok(to_collection(row.ok_or(DbError::NotFound)?))
 }
 
+/// Change the name only.
+pub async fn rename(pool: &SqlitePool, id: &str, name: &str) -> Result<Collection, DbError> {
+    let mut tx = begin_immediate(pool).await?;
+    let row = sqlx::query_as!(
+        CollectionRow,
+        r#"
+        UPDATE collections SET name = ? WHERE id = ?
+        RETURNING id AS "id!", site_id AS "site_id!", name AS "name!", slug AS "slug!"
+        "#,
+        name,
+        id
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
+    let collection = to_collection(row.ok_or(DbError::NotFound)?);
+    collection.validate()?;
+    tx.commit().await?;
+    Ok(collection)
+}
+
 pub async fn delete(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
     let mut conn = pool.acquire().await?;
     delete_in(&mut conn, id).await
@@ -317,6 +337,24 @@ pub async fn update_field(pool: &SqlitePool, field: &Field) -> Result<Field, DbE
     let out = update_field_in(&mut tx, field).await?;
     tx.commit().await?;
     Ok(out)
+}
+
+/// Read, change and write one field under the write lock, so two people who
+/// change different settings of it both keep their change.
+pub async fn modify_field<E>(
+    pool: &SqlitePool,
+    id: &str,
+    change: impl FnOnce(&mut Field) -> Result<(), E>,
+) -> Result<Result<Field, E>, DbError> {
+    let mut tx = begin_immediate(pool).await?;
+    let mut field = get_field_on(&mut tx, id).await?.ok_or(DbError::NotFound)?;
+    if let Err(e) = change(&mut field) {
+        return Ok(Err(e));
+    }
+    field.validate()?;
+    let out = update_field_in(&mut tx, &field).await?;
+    tx.commit().await?;
+    Ok(Ok(out))
 }
 
 async fn update_field_in(conn: &mut SqliteConnection, field: &Field) -> Result<Field, DbError> {

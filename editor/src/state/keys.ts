@@ -1,4 +1,9 @@
-import { isDocUndoTarget } from './history';
+export function isDocUndoTarget(el: EventTarget | null): boolean {
+  if (!(el instanceof HTMLElement)) return false;
+  if (el.closest('[data-doc-input]')) return true;
+  if (el.isContentEditable || el.closest('[contenteditable="true"]')) return false;
+  return !/INPUT|TEXTAREA|SELECT/.test(el.tagName);
+}
 
 /** Ctrl/Cmd+Z and Shift+Z. Used by Shell so undo works before edit.js loads. */
 export function handleDocZ(e: KeyboardEvent, actions: { undo(): void; redo(): void }): boolean {

@@ -1,6 +1,5 @@
 import type { ComponentType } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { saveError, subscribeSaveError } from '../api/persist';
 import { CanvasSlot } from '../canvas/CanvasSlot';
 import { LayersPanel } from '../layers/LayersPanel';
 import { useBuildMode } from '../pages/mode';
@@ -23,8 +22,6 @@ function Inspector() {
 export function Shell({ error }: { error: string | null }) {
   const build = useBuildMode();
   const pageName = useDoc((s) => s.page?.name ?? '');
-  const [saveErr, setSaveErr] = useState(saveError);
-  useEffect(() => subscribeSaveError(() => setSaveErr(saveError())), []);
   return (
     <div class={build ? 'shell' : 'shell writing'}>
       <TopBar pageName={pageName} />
@@ -35,10 +32,7 @@ export function Shell({ error }: { error: string | null }) {
         {error ? (
           <p class="load-error" role="alert">{error}</p>
         ) : (
-          <>
-            {saveErr && <p class="load-error" role="alert">{saveErr}</p>}
-            <CanvasSlot />
-          </>
+          <CanvasSlot />
         )}
       </main>
       <aside class="panel" aria-label="Inspector">

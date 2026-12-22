@@ -591,7 +591,7 @@ fn restore(tree: &mut Node, parent: &str, index: u32, node: Node) {
     }
 }
 
-fn find<'a>(node: &'a Node, id: &str) -> Option<&'a Node> {
+pub(crate) fn find<'a>(node: &'a Node, id: &str) -> Option<&'a Node> {
     if node.id == id {
         return Some(node);
     }
@@ -1046,12 +1046,7 @@ pub fn editor_tree(node: &crate::content::Node, seo: &Map<String, Value>) -> Nod
 fn from_content_tree_ex(node: &crate::content::Node, extras: &NodeExtras) -> Node {
     let mut props = BTreeMap::new();
     if let Some(text) = &node.text {
-        let key = if node.kind == "button" {
-            "label"
-        } else {
-            "text"
-        };
-        props.insert(key.into(), Value::String(text.clone()));
+        props.insert(text_key(&node.kind).into(), Value::String(text.clone()));
     }
     if let Some(extra) = extras.get(&node.id) {
         for (k, v) in extra {
@@ -1082,17 +1077,20 @@ fn from_content_tree_ex(node: &crate::content::Node, extras: &NodeExtras) -> Nod
     }
 }
 
+/// The prop that holds a node's stored text. The editor calls it `label` on buttons.
+fn text_key(kind: &str) -> &'static str {
+    if kind == "button" {
+        "label"
+    } else {
+        "text"
+    }
+}
 fn node_text(node: &Node) -> Option<String> {
-    node.props
-        .get("text")
-        .and_then(Value::as_str)
+    let key = text_key(&node.kind);
+    [key, "text", "label"]
+        .iter()
+        .find_map(|k| node.props.get(*k).and_then(Value::as_str))
         .map(str::to_owned)
-        .or_else(|| {
-            node.props
-                .get("label")
-                .and_then(Value::as_str)
-                .map(str::to_owned)
-        })
         .or_else(|| node.content.clone())
 }
 
@@ -2733,6 +2731,25 @@ mod tests {
                     content: Some(format!("c{}", rng.next() % 100)),
                 }]
             }
+        }
+    }
+
+    #[test]
+    fn button_label_round_trips_through_the_stored_text() {
+        let stored: crate::content::Node = serde_json::from_value(json!({
+            "id": crate::content::new_id(), "kind": "button", "text": "Button", "children": []
+        }))
+        .unwrap();
+        for prop in ["label", "text"] {
+            let patch = vec![Op::Set {
+                id: stored.id.clone(),
+                prop: prop.into(),
+                value: json!("Buy now"),
+            }];
+            let (after, inverse) = apply_to_content(&stored, &patch).unwrap();
+            assert_eq!(after.text.as_deref(), Some("Buy now"));
+            let (back, _) = apply_to_content(&after, &inverse).unwrap();
+            assert_eq!(back.text.as_deref(), Some("Button"));
         }
     }
 }

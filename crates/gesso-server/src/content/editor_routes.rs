@@ -196,13 +196,6 @@ async fn require_collection(pool: &sqlx::SqlitePool, id: &str) -> Res<Collection
         .ok_or_else(|| ApiError::not_found().into())
 }
 
-async fn require_field(pool: &sqlx::SqlitePool, id: &str) -> Res<Field> {
-    check_id(id)?;
-    collections::get_field(pool, id)
-        .await?
-        .ok_or_else(|| ApiError::not_found().into())
-}
-
 fn field_out(field: &Field) -> FieldOut {
     FieldOut {
         id: field.id.clone(),
@@ -532,11 +525,7 @@ async fn rename_site(
         return Err(ApiError::forbidden("owner required").into());
     }
     check_id(&id)?;
-    let mut site = sites::get(&state.pool, &id)
-        .await?
-        .ok_or_else(ApiError::not_found)?;
-    site.name = body.name.trim().to_owned();
-    let site = sites::update(&state.pool, &site).await?;
+    let site = sites::rename(&state.pool, &id, body.name.trim()).await?;
     Ok(Json(SiteOut {
         id: site.id,
         name: site.name,
@@ -697,18 +686,10 @@ async fn patch_collection(
     Path(id): Path<String>,
     Wire(body): Wire<PatchCollection>,
 ) -> Res<Json<CollectionOut>> {
-    let mut collection = require_collection(&state.pool, &id).await?;
-    if let Some(name) = body.name {
-        collection.name = name.trim().to_owned();
-    }
-    let saved = match collections::update(&state.pool, &collection).await {
-        Ok(c) => c,
-        Err(err) => {
-            return Err(slug_taken(
-                err,
-                "A collection with this slug already exists.",
-            ))
-        }
+    let collection = require_collection(&state.pool, &id).await?;
+    let saved = match body.name {
+        Some(name) => collections::rename(&state.pool, &id, name.trim()).await?,
+        None => collection,
     };
     let fields = collections::list_fields(&state.pool, &saved.id).await?;
     Ok(Json(collection_out(saved, &fields)))
@@ -791,27 +772,30 @@ async fn patch_field(
     Path(id): Path<String>,
     Wire(body): Wire<PatchField>,
 ) -> Res<Json<FieldOut>> {
-    let mut field = require_field(&state.pool, &id).await?;
-    if field.key == "title" && body.required == Some(false) {
-        return Err(ApiError::bad_request("the title field must stay required").into());
-    }
-    if let Some(name) = body.name {
-        field.name = name;
-    }
-    if let Some(key) = body.key {
-        field.key = key;
-    }
-    if let Some(ty) = body.ty {
-        field.field_type =
-            FieldType::from_str(&ty).map_err(|_| Fail::field("type", "invalid type"))?;
-    }
-    if let Some(required) = body.required {
-        field.required = required;
-    }
-    if let Some(position) = body.position {
-        field.position = position;
-    }
-    let saved = collections::update_field(&state.pool, &field).await?;
+    check_id(&id)?;
+    let saved = collections::modify_field(&state.pool, &id, |field| -> Res<()> {
+        if field.key == "title" && body.required == Some(false) {
+            return Err(ApiError::bad_request("the title field must stay required").into());
+        }
+        if let Some(name) = body.name {
+            field.name = name;
+        }
+        if let Some(key) = body.key {
+            field.key = key;
+        }
+        if let Some(ty) = body.ty {
+            field.field_type =
+                FieldType::from_str(&ty).map_err(|_| Fail::field("type", "invalid type"))?;
+        }
+        if let Some(required) = body.required {
+            field.required = required;
+        }
+        if let Some(position) = body.position {
+            field.position = position;
+        }
+        Ok(())
+    })
+    .await??;
     Ok(Json(field_out(&saved)))
 }
 
@@ -895,9 +879,6 @@ async fn patch_item(
     Wire(body): Wire<PatchItem>,
 ) -> Res<Json<Item>> {
     check_id(&id)?;
-    let mut item = items::get(&state.pool, &id)
-        .await?
-        .ok_or(ApiError::not_found())?;
     if body.slug.is_none()
         && body.status.is_none()
         && body.data.is_none()
@@ -905,20 +886,25 @@ async fn patch_item(
     {
         return Err(parse_fail());
     }
-    if let Some(slug) = body.slug {
-        item.slug = slug;
-    }
-    if let Some(status) = body.status.as_deref() {
-        item.status = parse_status(status)?;
-    }
-    if let Some(data) = body.data {
-        item.data = data;
-    }
-    if let Some(patch) = body.patch {
-        apply_item_patch(&mut item, &patch)?;
-    }
-    match items::update(&state.pool, item).await {
+    let saved = items::modify(&state.pool, &id, |item| -> Res<()> {
+        if let Some(slug) = body.slug {
+            item.slug = slug;
+        }
+        if let Some(status) = body.status.as_deref() {
+            item.status = parse_status(status)?;
+        }
+        if let Some(data) = body.data {
+            item.data = data;
+        }
+        if let Some(patch) = body.patch {
+            apply_item_patch(item, &patch)?;
+        }
+        Ok(())
+    })
+    .await;
+    match saved {
         Ok(item) => {
+            let item = item?;
             crate::webhooks::emit(
                 &state,
                 crate::webhooks::Event::ContentUpdated {

@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n        UPDATE pages\n        SET slug = ?, title = ?, tree_json = ?, seo_json = ?, updated_at = ?\n        WHERE id = ? AND site_id = ? AND deleted_at IS NULL\n        RETURNING id AS \"id!\", site_id AS \"site_id!\", slug AS \"slug!\", title AS \"title!\",\n                  tree_json AS \"tree_json!\", seo_json AS \"seo_json!\", updated_at AS \"updated_at!\"\n        ",
+  "query": "\n        SELECT id AS \"id!\", site_id AS \"site_id!\", slug AS \"slug!\", title AS \"title!\",\n               tree_json AS \"tree_json!\", seo_json AS \"seo_json!\", updated_at AS \"updated_at!\",\n               revision AS \"revision!\", published_at\n        FROM pages\n        WHERE id = ? AND deleted_at IS NULL\n        ",
   "describe": {
     "columns": [
       {
@@ -79,10 +79,32 @@
             "name": "updated_at"
           }
         }
+      },
+      {
+        "name": "revision!",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "pages",
+            "name": "revision"
+          }
+        }
+      },
+      {
+        "name": "published_at",
+        "ordinal": 8,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "pages",
+            "name": "published_at"
+          }
+        }
       }
     ],
     "parameters": {
-      "Right": 7
+      "Right": 1
     },
     "nullable": [
       true,
@@ -91,8 +113,10 @@
       false,
       false,
       false,
-      false
+      false,
+      false,
+      true
     ]
   },
-  "hash": "0d0247f0dddd2e9be2f1d905381d69fdcd2abc6aeb0a58627131fe0c2a28bca3"
+  "hash": "8a0da6f8ca7bb78a4624627f3020bfbebc21e6948f306480fb203c603e4d3f92"
 }

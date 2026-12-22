@@ -1,4 +1,5 @@
 import { csrfFromCookie } from '../api/csrf';
+import type { Seen } from '../api/persist';
 import { isRecord } from '../state/guards';
 
 export interface VersionSummary {
@@ -25,7 +26,10 @@ function toSummary(v: VersionRow): VersionSummary {
 
 async function failure(res: Response): Promise<Error> {
   const body: unknown = await res.json().catch(() => null);
-  if (isRecord(body) && typeof body.message === 'string') return new Error(body.message);
+  if (isRecord(body) && typeof body.message === 'string') {
+    const hint = body.error === 'conflict' && body.page ? ' The latest version is on your canvas now. Restore again to replace it.' : '';
+    return new Error(body.message + hint);
+  }
   const byStatus: Record<number, string> = {
     401: 'Sign in again to continue.',
     403: "You don't have permission to do that.",
@@ -94,13 +98,14 @@ export async function restoreVersion(
   siteId: string,
   pageId: string,
   versionId: string,
+  seen: Seen = {},
   cookie: string = document.cookie,
   post: typeof fetch = fetch,
 ): Promise<RestoredPage> {
   const res = await post(`${versionsUrl(siteId, pageId)}/${encodeURIComponent(versionId)}/restore`, {
     method: 'POST',
     headers: headers(cookie),
-    body: JSON.stringify({}),
+    body: JSON.stringify({ base: seen.base, client: seen.client }),
   });
   if (!res.ok) throw await failure(res);
   const data: unknown = await res.json();
@@ -115,7 +120,7 @@ export async function restoreVersion(
   ) {
     throw new Error('Unexpected response from the server.');
   }
-  return { id: data.id, name: data.name, siteId: data.siteId, root: data.root };
+  return { ...data, id: data.id, name: data.name, siteId: data.siteId, root: data.root };
 }
 
 export async function deleteVersion(

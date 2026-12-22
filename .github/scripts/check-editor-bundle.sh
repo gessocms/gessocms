@@ -7,6 +7,7 @@
 # The on-demand entries (ON_DEMAND below: assets/signin.js, loaded by main.tsx
 # only when nobody is signed in; assets/media.js, loaded by the Media button on
 # first click; assets/pages.js, loaded for Publish and New page;
+# assets/saves.js, loaded before a page opens (undo, saving, presence);
 # assets/library.js and assets/team.js, loaded by the dashboard;
 # assets/dashboard.js, loaded for the signed-in home route;
 # assets/devices.js, loaded for profile, passkey and device settings;
@@ -69,7 +70,7 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/workspace.js"]="${WORKSPACE_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/team.js"]="${TEAM_BUDGET_BYTES:-5120}"
-  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-8192}"
+  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-9216}"
   ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/design.js"]="${DESIGN_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/contentFields.js"]="${CONTENT_FIELDS_BUDGET_BYTES:-8192}"
@@ -77,10 +78,12 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/quick.js"]="${QUICK_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/edit.js"]="${EDIT_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/move.js"]="${MOVE_BUDGET_BYTES:-2048}"
+  # Undo, the save queue, its status and conflict panel, and presence. Loads with every page.
+  ["${DIST}/assets/saves.js"]="${SAVES_BUDGET_BYTES:-14336}"
   ["${DIST}/assets/canvas.js"]="${CANVAS_BUDGET_BYTES:-3072}"
   ["${DIST}/assets/media.js"]="${MEDIA_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-5120}"
-  ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-6144}"
+  ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-7168}"
   ["${DIST}/assets/deploy.js"]="${DEPLOY_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/versions.js"]="${VERSIONS_BUDGET_BYTES:-6144}"

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { PickedImage } from '../../media/api';
 import type { Node } from '../../state';
 import { SelectField } from './fields';
@@ -91,7 +91,10 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
   const id = node.id;
   const collection = collections?.find((c) => c.slug === list?.binding?.collection);
   const bound = around ? node.binding : undefined;
+  const commitTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(commitTimer.current), [id]);
   const commitHref = (value: string) => {
+    clearTimeout(commitTimer.current);
     const err = applyHref(id, value);
     setHint(err);
   };
@@ -253,6 +256,8 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
                 const v = e.currentTarget.value;
                 setHref(v);
                 setHint(v.trim() ? hrefError(v) : null);
+                clearTimeout(commitTimer.current);
+                if (!hrefError(v)) commitTimer.current = setTimeout(() => applyHref(id, v), 500);
               }}
               onChange={(e) => commitHref(e.currentTarget.value)}
               onBlur={(e) => commitHref(e.currentTarget.value)}

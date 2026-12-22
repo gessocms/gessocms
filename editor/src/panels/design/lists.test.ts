@@ -1,5 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { applyPatch, createStore, findNode, type Node, type Op } from '../../state';
+import { findNode, type Node, type Op } from '../../state';
+import { createStore } from '../../state/edits';
+import { applyPatch } from '../../state/patch';
 import { insertOp, makeBlock } from '../../layers/blocks';
 import { addresses, bindField, chooseCollection, collectionsFrom, knownCollections, limitItems, listAround, loadCollections, shows, type Collection } from './lists';
 

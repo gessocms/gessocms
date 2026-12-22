@@ -1,4 +1,5 @@
 //! Edit only the SEO keys owned by this panel. Imported node properties share seo_json.
+use crate::auth::AuthUser;
 use crate::http::{
     wire::{Res, Wire, WireBody},
     ApiError, AppState,
@@ -6,11 +7,11 @@ use crate::http::{
 use axum::{
     extract::{Path, Query, State},
     routing::get,
-    Json, Router,
+    Extension, Json, Router,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use gesso_core::content::{Page, Site};
-use gesso_db::{pages, sites, DbError};
+use gesso_db::{pages, revisions::Author, sites, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -143,6 +144,7 @@ impl WireBody for Edit {
 
 async fn save(
     State(state): State<AppState>,
+    Extension(AuthUser(user)): Extension<AuthUser>,
     Path(id): Path<String>,
     Wire(edit): Wire<Edit>,
 ) -> Res<Json<Value>> {
@@ -188,7 +190,7 @@ async fn save(
     page.seo.insert("noindex".into(), json!(m.noindex));
     page.seo
         .insert("gesso_redirects".into(), json!(m.redirects));
-    let saved = pages::update_in(&mut tx, &page).await?;
+    let saved = pages::update_by(&mut tx, &page, &Author::user(&user.user_id)).await?;
     tx.commit().await.map_err(DbError::from)?;
     Ok(response(&saved, &site))
 }

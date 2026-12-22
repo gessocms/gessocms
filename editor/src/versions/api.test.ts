@@ -42,8 +42,12 @@ describe('versions api', () => {
           }),
         ),
     );
-    const page = await restoreVersion('site', 'page', '2', 'gesso_csrf=tok', restore);
+    const page = await restoreVersion('site', 'page', '2', { base: 4, client: 'tab' }, 'gesso_csrf=tok', restore);
     expect(page.siteId).toBe('site');
+    expect(restore).toHaveBeenCalledWith(
+      `${versionsUrl('site', 'page')}/2/restore`,
+      expect.objectContaining({ body: JSON.stringify({ base: 4, client: 'tab' }) }),
+    );
 
     const del = vi.fn(async () => new Response(null, { status: 200 }));
     await deleteVersion('site', 'page', '2', 'gesso_csrf=tok', del);

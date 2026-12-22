@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import type { GessoHost, Page } from '../state';
+import type { GessoHost } from '../state';
 import {
   deleteVersion,
   listVersions,
@@ -23,10 +23,14 @@ function host(): GessoHost {
 
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
 
-/** Wait for pending edits; do not restore if a write failed. */
-export async function restoreAfterFlush<T>(flush: () => Promise<void>, run: () => Promise<T>): Promise<T> {
-  await flush();
-  return run();
+/** After every waiting edit, and only if one of those did not fail. */
+export async function restoreInto(h: GessoHost, siteId: string, pageId: string, versionId: string): Promise<void> {
+  await h.enqueuePersist(async (seen) => {
+    const { root, ...page } = await restoreVersion(siteId, pageId, versionId, seen);
+    if (!h.isNode(root)) throw new Error('Unexpected response from the server.');
+    h.store.load({ ...page, root });
+    return page;
+  });
 }
 
 export function VersionsDialog({ onClose }: { onClose: () => void }) {
@@ -79,18 +83,11 @@ export function VersionsDialog({ onClose }: { onClose: () => void }) {
     setBusy(true);
     setError('');
     try {
-      const restored = await restoreAfterFlush(() => host().flushPersist(), () => restoreVersion(siteId, pageId, id));
-      if (!host().isNode(restored.root)) throw new Error('Unexpected response from the server.');
-      const next: Page = {
-        id: restored.id,
-        name: restored.name,
-        siteId: restored.siteId,
-        root: restored.root,
-      };
-      host().store.load(next);
+      await restoreInto(host(), siteId, pageId, id);
       onClose();
     } catch (err) {
       setError(message(err));
+      void host().pullPage?.().catch(() => {});
     } finally {
       setBusy(false);
     }

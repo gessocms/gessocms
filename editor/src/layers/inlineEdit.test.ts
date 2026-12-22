@@ -53,6 +53,21 @@ describe('textEditPatch', () => {
     expect(textEditPatch(button, 'Stay')).toEqual([{ op: 'set', id: 'b1', prop: 'label', value: 'Stay' }]);
   });
 
+  it('keeps characters that HTML writes another way', () => {
+    // What the canvas reads back from the page after someone types these.
+    expect(textEditPatch(heading('x'), 'Salt &amp; &lt;Pepper&gt;&nbsp;')).toEqual([
+      { op: 'set', id: 'h1', prop: 'text', value: 'Salt & <Pepper> ' },
+    ]);
+    expect(textEditPatch(heading('x'), 'Type &amp;lt; here')).toEqual([
+      { op: 'set', id: 'h1', prop: 'text', value: 'Type &lt; here' },
+    ]);
+    expect(textEditPatch(heading('Salt & Pepper'), 'Salt &amp; Pepper')).toBeNull();
+    expect(textEditPatch(text('x'), '10&nbsp;km &amp; <b>more</b>')).toEqual([
+      { op: 'set', id: 't1', prop: 'text', value: '10\u00a0km &amp; <b>more</b>' },
+      { op: 'set', id: 't1', prop: 'rich', value: true },
+    ]);
+  });
+
   it('returns null when nothing changed', () => {
     expect(textEditPatch(heading('Hello'), 'Hello')).toBeNull();
     expect(textEditPatch(heading('<b>Hi</b>', true), '<b>Hi</b>')).toBeNull();

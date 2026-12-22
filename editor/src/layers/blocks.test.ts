@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { fixturePage } from '../api/fixtures';
-import { applyPatch, createStore, findNode } from '../state';
 import { cssOk } from '../canvas/css';
+import { findNode } from '../state';
+import { createStore } from '../state/edits';
+import { applyPatch } from '../state/patch';
 import { BLOCK_KINDS, clipUtf8, insertOp, makeBlock, newNodeId, removeOp } from './blocks';
 
 const fresh = () => structuredClone(fixturePage.root);

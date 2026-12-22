@@ -1,5 +1,5 @@
 import type { Node, Page } from '../state/types';
-import { patchPage, postCreate, postPublish, postUnpublish, purgePage, restorePage, trashPage } from './api';
+import { patchPage, postCreate, postPublish, postUnpublish, purgePage, restorePage, StaleDraft, trashPage } from './api';
 
 export const MAX_TITLE_BYTES = 120;
 export const MAX_SLUG_LEN = 64;
@@ -109,6 +109,10 @@ export interface PublishDeps {
   cookie: string;
   post: typeof fetch;
   setPublished: (id: string, at: number | null) => void;
+  /** Draft revision on screen. */
+  revision?: () => number | undefined;
+  /** Load what others changed. Resolves to whether the page on screen stayed the same. */
+  pull?: () => Promise<boolean>;
 }
 
 /**
@@ -127,7 +131,14 @@ export async function runPublish(deps: PublishDeps): Promise<void> {
       deps.setPublished(page.id, null);
       return;
     }
-    const at = await postPublish(page.id, deps.cookie, deps.post);
+    const publish = () => postPublish(page.id, deps.cookie, deps.post, deps.revision?.());
+    const at = await publish().catch(async (e: unknown) => {
+      if (!(e instanceof StaleDraft) || !deps.pull) throw e;
+      const same = await deps.pull();
+      // Nothing to look at again after changing, say, the SEO title in this tab.
+      if (e.you && same) return publish();
+      throw new Error(`${e.message} The latest version is on your canvas now. Check it, then publish again.`);
+    });
     deps.setPublished(page.id, at);
   });
 }
@@ -155,9 +166,6 @@ export async function createAndSwitch(
   if (badSlug) throw new Error(badSlug);
   if (deps.hasPage) await publishAfterFlush(deps.flush, deps.sticky, async () => {});
   const page = await postCreate(title, slug, input.siteId, deps.cookie, deps.post, deps.nodeOk, undefined, input.layout);
-  // `load` resets the save queue. An edit that started during the request
-  // has to finish, or show its error, before that reset.
-  if (deps.hasPage) await publishAfterFlush(deps.flush, deps.sticky, async () => {});
   deps.load(page);
   return page;
 }

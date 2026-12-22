@@ -109,4 +109,6 @@ export interface Page {
   publishedAt?: number | null;
   /** True when the live snapshot is older than this draft. */
   hasUnpublishedEdits?: boolean;
+  /** Draft revision on the server that `root` was read from. */
+  revision?: number;
 }

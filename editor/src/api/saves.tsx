@@ -1,0 +1,384 @@
+/**
+ * Everything that makes the document editable and keeps the edits: undo, the
+ * save queue, its status in the top bar, and what other people do to the page.
+ * Loaded as assets/saves.js before a page opens.
+ */
+import { render } from 'preact';
+import type { GessoHost } from '../state';
+import { enableEditing, sessionStore } from '../state/edits';
+import { findNode } from '../state/find';
+import { treeStamp } from '../state/history';
+import { applyPatch } from '../state/patch';
+import type { Page, Patch } from '../state/types';
+import { JOURNAL, newId, overlay, PAUSE_MS, readJournals, SaveQueue, type Journal, type Problem } from './persist';
+import { SaveStatus, type Person } from './SaveStatus';
+
+const POLL_MS = 5000;
+/** Keeps a background tab on the list of people. The server forgets it after 75 s. */
+const HIDDEN_POLL_MS = 60_000;
+/** The canvas already waited for a pause before it sent the text. */
+const TYPED_PAUSE_MS = 100;
+/** Longest a page waits to open while edits left on this device are sent. */
+const RECOVER_MS = 6000;
+const NOTE_MS = 4000;
+const HISTORY_MS = 300;
+const LOCK = 'gesso:tab:';
+const SIGNED_OUT: Problem = { reason: 'signin', message: 'You’re signed out. Sign in again to keep editing.' };
+
+interface Live {
+  revision: number;
+  editedBy: Person | null;
+  people: Person[];
+}
+
+export interface Saves {
+  /** Send edits to `page` that an earlier tab left on this device, before it is loaded. */
+  recover(page: string): Promise<void>;
+}
+
+const storage = (): Storage | null => {
+  try {
+    return localStorage;
+  } catch {
+    return null;
+  }
+};
+
+/** Lets other tabs see that this one is alive. The browser frees it when the tab closes or crashes. */
+function hold(client: string): void {
+  void navigator.locks?.request(LOCK + client, () => new Promise(() => {}));
+}
+
+async function abandoned(journal: Journal): Promise<boolean> {
+  if (journal.closed) return true;
+  if (!navigator.locks) return Date.now() - journal.at > HIDDEN_POLL_MS;
+  return navigator.locks.request(LOCK + journal.client, { ifAvailable: true }, (lock) => lock !== null);
+}
+
+/** Some fields save when you leave them. Closing the tab counts as leaving. */
+function commitField(): void {
+  const field = document.activeElement;
+  if (field?.matches('[data-doc-input]')) field.dispatchEvent(new FocusEvent('blur'));
+}
+
+let started: Saves | undefined;
+
+export function startSaves(host: GessoHost): Saves {
+  return (started ??= start(host));
+}
+
+function start(host: GessoHost): Saves {
+  const { store } = host;
+  const tab = newId();
+  const queues = new Map<string, SaveQueue>();
+  let queue: SaveQueue | undefined;
+  let live: Live | undefined;
+  let offline = false;
+  let signedOut = false;
+  let note = '';
+  let noteTimer: ReturnType<typeof setTimeout> | undefined;
+
+  // --- status -------------------------------------------------------------
+
+  let drawing = false;
+  const draw = () => {
+    if (drawing) return;
+    drawing = true;
+    queueMicrotask(() => {
+      drawing = false;
+      const slot = document.getElementById('saves');
+      const q = queue;
+      if (!slot || !q) return;
+      const others = [...queues.values()].filter((o) => o !== q && o.problem);
+      const { status } = q;
+      render(
+        <SaveStatus
+          view={{
+            status:
+              signedOut && status.kind === 'saved'
+                ? { kind: 'stopped', problem: SIGNED_OUT }
+                : status,
+            offline,
+            editable: host.role === 'owner' || host.role === 'editor',
+            people: live?.people ?? [],
+            note,
+            waiting: q.waiting,
+            elsewhere: others.map((o) => o.target),
+          }}
+          act={{
+            retry: () => {
+              // First find out who is signed in. The answer wakes the queue.
+              if (q.problem?.reason !== 'signin') q.retry();
+              void poll();
+            },
+            keepMine: () => q.keepMine(),
+            useTheirs: () => q.useTheirs(),
+            discard: () => q.discard(),
+          }}
+        />,
+        slot,
+      );
+    });
+  };
+  const say = (text: string) => {
+    note = text;
+    clearTimeout(noteTimer);
+    noteTimer = setTimeout(() => {
+      note = '';
+      draw();
+    }, NOTE_MS);
+    draw();
+  };
+
+  // --- one undo step and one save per gesture -------------------------------
+
+  let gestures = 0;
+  // Undo steps outlive a reload, so a name must not be used again after one.
+  const name = (kind: string) => kind + tab + ++gestures;
+  let pointer: string | undefined;
+  let typing: { id: string; gesture: string } | undefined;
+  const begin = (kind: string) => {
+    pointer = name(kind);
+    queue?.gesture(true);
+  };
+  const end = () => {
+    pointer = undefined;
+    queue?.gesture(false);
+  };
+  const isTyping = (patch: Patch) =>
+    !!typing && patch.every((op) => 'prop' in op && op.id === typing?.id && ['text', 'label', 'rich'].includes(op.prop));
+  // A click runs its handlers after pointerup, and they belong to the same gesture.
+  const endSoon = () => setTimeout(end);
+  addEventListener('pointerdown', () => begin('drag'), true);
+  addEventListener('pointerup', endSoon, true);
+  addEventListener('pointercancel', endSoon, true);
+  addEventListener(
+    'pointermove',
+    (e) => {
+      if (pointer?.startsWith('drag') && !e.buttons) end();
+    },
+    true,
+  );
+  // The colour picker is outside the page: only its values reach us, then one `change` when it closes.
+  addEventListener(
+    'input',
+    (e) => {
+      if ((e.target as HTMLInputElement).type === 'color' && !pointer) begin('colour');
+    },
+    true,
+  );
+  addEventListener(
+    'change',
+    (e) => {
+      if ((e.target as HTMLInputElement).type === 'color') endSoon();
+    },
+    true,
+  );
+  addEventListener('message', (e: MessageEvent) => {
+    const frame = document.querySelector<HTMLIFrameElement>('.canvas-frame');
+    const data: unknown = e.data;
+    if (!frame || e.source !== frame.contentWindow || !host.isRecord(data) || data.type !== 'gesso:editing') return;
+    typing = typeof data.id === 'string' ? { id: data.id, gesture: name('type') } : undefined;
+  });
+
+  // --- other people ---------------------------------------------------------
+
+  let pulling = false;
+  const pull = async (): Promise<void> => {
+    const q = queue;
+    if (!q || pulling || !q.idle || pointer) return;
+    pulling = true;
+    const { ticks } = q;
+    try {
+      const res = await fetch('/api/editor/pages/' + encodeURIComponent(q.target.page), {
+        signal: AbortSignal.timeout(20_000),
+      });
+      const raw: unknown = res.ok ? await res.json() : null;
+      if (!host.isRecord(raw) || raw.id !== q.target.page || !host.isNode(raw.root)) return;
+      // An edit made meanwhile is based on what is on screen. Its own save brings us back here.
+      if (q !== queue || q.ticks !== ticks || !q.idle || pointer) return;
+      const next = raw as unknown as Page;
+      const { page } = store.getState();
+      if (!page) return;
+      if (typing) {
+        const mine = findNode(page.root, typing.id);
+        const theirs = findNode(next.root, typing.id);
+        // Text under the cursor stays until it is saved. The server then compares the two.
+        if (!mine || !theirs || treeStamp(mine) !== treeStamp(theirs)) return;
+      }
+      const changed = treeStamp(page.root) !== treeStamp(next.root);
+      store.refresh(changed ? next : { ...next, root: page.root });
+      q.synced(next.revision);
+      if (changed) {
+        const by = live?.revision === next.revision ? live?.editedBy : null;
+        say(by && !by.you ? `${by.name}’s changes loaded` : 'Latest changes loaded');
+      }
+    } catch {
+      /* The next poll tries again. */
+    } finally {
+      pulling = false;
+    }
+  };
+
+  const presence = (page: string) =>
+    `/api/editor/pages/${encodeURIComponent(page)}/presence?client=${tab}`;
+  let polling = false;
+  let pollTimer: ReturnType<typeof setTimeout> | undefined;
+  const poll = async (): Promise<void> => {
+    const q = queue;
+    if (!q || polling) return;
+    polling = true;
+    clearTimeout(pollTimer);
+    const { ticks } = q;
+    try {
+      const res = await fetch(presence(q.target.page), { signal: AbortSignal.timeout(10_000) });
+      offline = false;
+      const body: unknown = res.ok ? await res.json() : null;
+      const known = host.isRecord(body) && typeof body.revision === 'number';
+      // Tabs share one sign-in. Edits made by one person must not be saved in the name of another.
+      const other = known && !!host.user && body.user !== host.user;
+      signedOut = res.status === 401 || other;
+      if (other) queues.forEach((each) => each.stop(SIGNED_OUT));
+      else if (q === queue && known) {
+        live = body as unknown as Live;
+        queues.forEach((each) => each.wake());
+        if (q.ticks === ticks) q.notice(live.revision);
+      }
+    } catch {
+      offline = true;
+    } finally {
+      polling = false;
+      pollTimer = setTimeout(() => void poll(), document.hidden ? HIDDEN_POLL_MS : POLL_MS);
+      draw();
+    }
+  };
+
+  // --- queues ---------------------------------------------------------------
+
+  const user = () => host.user ?? '';
+  const make = (page: Pick<Page, 'id' | 'name'>, site: string, left?: ConstructorParameters<typeof SaveQueue>[2]) => {
+    const q: SaveQueue = new SaveQueue(
+      { site, page: page.id, name: page.name, user: user() },
+      { storage: storage(), changed: draw, behind: () => void (q === queue && pull()) },
+      left,
+    );
+    hold(q.client);
+    queues.set(page.id, q);
+    return q;
+  };
+
+  /** Take over what tabs that are gone left behind for `page`. */
+  const adopt = async (page: string): Promise<SaveQueue | undefined> => {
+    const mine = new Set([...queues.values()].map((q) => q.client));
+    const left: Journal[] = [];
+    for (const journal of readJournals(storage(), user())) {
+      if (journal.page === page && !mine.has(journal.client) && (await abandoned(journal))) left.push(journal);
+    }
+    const last = left.at(-1);
+    if (!last || queues.has(page)) return queues.get(page);
+    const q = make({ id: page, name: last.name }, last.site, {
+      client: last.client,
+      items: left.flatMap((journal) => journal.items),
+    });
+    for (const { client } of left) if (client !== last.client) storage()?.removeItem(`${JOURNAL}${page}:${client}`);
+    return q;
+  };
+
+  const open = (raw: Page): Page => {
+    for (const [id, q] of queues) if (id !== raw.id && q.idle) queues.delete(id);
+    live = undefined;
+    typing = undefined;
+    if (!raw.siteId) {
+      queue = undefined;
+      return raw;
+    }
+    const q = queues.get(raw.id) ?? make(raw, raw.siteId);
+    queue = q;
+    const page = q.problem ? raw : overlay(raw, q.waiting, applyPatch);
+    q.synced(raw.revision);
+    void poll();
+    draw();
+    return page;
+  };
+
+  let sweeping = false;
+  /** Edits to pages that are not open are sent as well, not kept until someone opens them. */
+  const sweep = async () => {
+    if (sweeping) return;
+    sweeping = true;
+    for (const page of new Set(readJournals(storage(), user()).map((j) => j.page))) {
+      if (!queues.has(page)) await (await adopt(page))?.flush().catch(() => {});
+    }
+    sweeping = false;
+    draw();
+  };
+
+  let historyTimer: ReturnType<typeof setTimeout> | undefined;
+  let writeHistory: (() => void) | undefined;
+  const rememberNow = () => {
+    clearTimeout(historyTimer);
+    historyTimer = undefined;
+    writeHistory?.();
+    writeHistory = undefined;
+  };
+  enableEditing(store, {
+    guarded: true,
+    history: sessionStore(),
+    open,
+    save: (patch) => queue?.push(patch, isTyping(patch) ? TYPED_PAUSE_MS : PAUSE_MS),
+    gesture: (patch) => (isTyping(patch) ? typing?.gesture : pointer),
+    later(write) {
+      writeHistory = write;
+      historyTimer ??= setTimeout(rememberNow, HISTORY_MS);
+    },
+  });
+  // The buttons read these from the store, which had nothing to undo until now.
+  store.set({});
+
+  host.flushPersist = () => queue?.flush() ?? Promise.resolve();
+  host.enqueuePersist = (work) => queue?.run(work) ?? work({});
+  host.saveError = () => queue?.problem?.message ?? null;
+  host.pageRevision = () => queue?.base;
+  host.pullPage = async () => {
+    await queue?.flush();
+    await pull();
+  };
+  host.applyPatch = applyPatch;
+
+  // --- leaving --------------------------------------------------------------
+
+  addEventListener('beforeunload', (e) => {
+    commitField();
+    queues.forEach((q) => void q.flush().catch(() => {}));
+    if (!host.leaving && [...queues.values()].some((q) => q.waiting.length)) e.preventDefault();
+  });
+  addEventListener('pagehide', () => {
+    commitField();
+    rememberNow();
+    queues.forEach((q) => q.close());
+    if (queue) void fetch(presence(queue.target.page) + '&leaving=true', { keepalive: true }).catch(() => {});
+  });
+  addEventListener('pageshow', (e) => {
+    if (!e.persisted) return;
+    queues.forEach((q) => q.reopen());
+    void poll();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) void poll();
+  });
+  addEventListener('online', () => void poll());
+  addEventListener('offline', () => {
+    offline = true;
+    draw();
+  });
+
+  return {
+    async recover(page) {
+      const q = queues.get(page) ?? (await adopt(page));
+      if (q && !q.idle) {
+        await Promise.race([q.flush().catch(() => {}), new Promise((done) => setTimeout(done, RECOVER_MS))]);
+      }
+      setTimeout(() => void sweep(), RECOVER_MS / 2);
+    },
+  };
+}

@@ -170,6 +170,23 @@ pub async fn update(pool: &SqlitePool, item: Item) -> Result<Item, DbError> {
     Ok(out)
 }
 
+/// Read, change and write one item under the write lock, so two people who
+/// edit different fields of it both keep their edit.
+pub async fn modify<E>(
+    pool: &SqlitePool,
+    id: &str,
+    change: impl FnOnce(&mut Item) -> Result<(), E>,
+) -> Result<Result<Item, E>, DbError> {
+    let mut tx = begin_immediate(pool).await?;
+    let mut item = get_on(&mut tx, id).await?.ok_or(DbError::NotFound)?;
+    if let Err(e) = change(&mut item) {
+        return Ok(Err(e));
+    }
+    let out = update_in(&mut tx, item).await?;
+    tx.commit().await?;
+    Ok(Ok(out))
+}
+
 async fn update_in(conn: &mut SqliteConnection, item: Item) -> Result<Item, DbError> {
     let stored = get_on(conn, &item.id).await?.ok_or(DbError::NotFound)?;
     let mut item = persist_on(

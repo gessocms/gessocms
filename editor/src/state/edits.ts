@@ -1,0 +1,130 @@
+import { applyPatch, findNode } from './patch';
+import {
+  invertPatch,
+  pushHistory,
+  readHistory,
+  stillFits,
+  treeStamp,
+  writeHistory,
+  type ChangePair,
+  type HistoryStore,
+} from './history';
+import { canEdit } from './role';
+import { createDoc, type DocStore } from './store';
+import type { Node, NodeId, Page, Patch } from './types';
+
+export interface EditOptions {
+  /** Refuse edits unless the signed-in role may write. */
+  guarded?: boolean;
+  history?: HistoryStore | null;
+  /** Called with every edit, undo and redo of a page that has a server. */
+  save?: (patch: Patch) => void;
+  /** Called on load. May return the page with edits that are not saved yet. */
+  open?: (page: Page) => Page;
+  /** Edits with the same token are one undo step: a drag, a colour pick, one go at typing on the canvas. */
+  gesture?: (patch: Patch) => string | undefined;
+  /** Runs the write of undo history. A drag changes the page far more often than it needs saving. */
+  later?: (write: () => void) => void;
+}
+
+export function sessionStore(): HistoryStore | null {
+  try {
+    return globalThis.sessionStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function enableEditing(doc: DocStore, options: EditOptions = {}): DocStore {
+  const { guarded = false, history = null, later = (write) => write() } = options;
+  let undo: ChangePair[] = [];
+  let redo: ChangePair[] = [];
+  const locked = () => guarded && !canEdit();
+  const remember = (page = doc.getState().page) => {
+    if (page) writeHistory(history, page.id, treeStamp(page.root), undo, redo);
+  };
+  const show = (page: Page, selection: NodeId | null) =>
+    doc.set({ page, selection: selection && findNode(page.root, selection) ? selection : null });
+  const applyTree = (root: Node, selection: NodeId | null) => {
+    const page = { ...doc.getState().page!, root };
+    if (page.publishedAt != null) page.hasUnpublishedEdits = true;
+    show(page, selection);
+    later(remember);
+  };
+  const save = (patch: Patch) => {
+    if (doc.getState().page?.siteId) options.save?.(patch);
+  };
+  const commit = (patch: Patch, kept: boolean) => {
+    if (locked()) return;
+    const { page, selection } = doc.getState();
+    if (!page) throw new Error('no page loaded');
+    if (patch.length === 0) return;
+    const { inverse, next } = invertPatch(page.root, patch);
+    const now = Date.now();
+    undo = pushHistory(
+      undo,
+      {
+        patch,
+        inverse,
+        at: now,
+        since: now,
+        selection,
+        gesture: kept ? undefined : options.gesture?.(patch),
+        // A kept proposal must stay its own step. A later keystroke must not fold into it.
+        coalesce: !kept,
+      },
+      selection,
+    );
+    redo = [];
+    applyTree(next, selection);
+    if (!kept) save(patch);
+  };
+  const step = (from: ChangePair[], to: ChangePair[], side: 'inverse' | 'patch') => {
+    if (locked()) return;
+    const pair = from.pop();
+    const { page } = doc.getState();
+    if (!pair || !page) return;
+    let root: Node;
+    try {
+      root = applyPatch(page.root, pair[side]);
+    } catch {
+      undo = [];
+      redo = [];
+      remember();
+      doc.set({});
+      return;
+    }
+    // A step that was undone is finished. The next edit starts a new one.
+    to.push({ ...pair, coalesce: false });
+    applyTree(root, pair.selection);
+    save(pair[side]);
+  };
+  const { load } = doc;
+  return Object.assign(doc, {
+    load(raw: Page) {
+      const old = doc.getState().page;
+      if (old && old.id !== raw.id) remember(old);
+      const page = options.open?.(raw) ?? raw;
+      const saved = readHistory(history, page.id, treeStamp(page.root));
+      undo = saved?.undo ?? [];
+      redo = saved?.redo ?? [];
+      load(page);
+    },
+    refresh(page: Page) {
+      undo = stillFits(page.root, undo, 'inverse');
+      redo = stillFits(page.root, redo, 'patch');
+      show(page, doc.getState().selection);
+      remember();
+    },
+    apply: (patch: Patch) => commit(patch, false),
+    applyKept: (patch: Patch) => commit(patch, true),
+    undo: () => step(undo, redo, 'inverse'),
+    redo: () => step(redo, undo, 'patch'),
+    canUndo: () => undo.length > 0 && !locked(),
+    canRedo: () => redo.length > 0 && !locked(),
+  });
+}
+
+export function createStore(guarded = false, history: HistoryStore | null = sessionStore()): DocStore {
+  return enableEditing(createDoc(), { guarded, history });
+}

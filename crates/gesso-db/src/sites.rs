@@ -116,6 +116,19 @@ pub async fn update(pool: &SqlitePool, site: &Site) -> Result<Site, DbError> {
     to_site(row.ok_or(DbError::NotFound)?)
 }
 
+/// Change the name only, so a settings save at the same moment is not undone.
+pub async fn rename(pool: &SqlitePool, id: &str, name: &str) -> Result<Site, DbError> {
+    let mut tx = crate::begin_immediate(pool).await?;
+    let mut site = get_in(&mut tx, id).await?.ok_or(DbError::NotFound)?;
+    site.name = name.to_owned();
+    site.validate()?;
+    sqlx::query!("UPDATE sites SET name = ? WHERE id = ?", site.name, id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(site)
+}
+
 pub async fn delete(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
     let res = sqlx::query!("DELETE FROM sites WHERE id = ?", id)
         .execute(pool)

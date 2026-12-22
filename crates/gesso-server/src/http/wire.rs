@@ -23,6 +23,8 @@ pub(crate) enum Fail {
         field: String,
         message: &'static str,
     },
+    /// A failure the client needs more than a message to resolve.
+    Body(StatusCode, Box<serde_json::Value>),
 }
 
 impl Fail {
@@ -59,6 +61,7 @@ impl IntoResponse for Fail {
     fn into_response(self) -> Response {
         match self {
             Self::Api(e) => e.into_response(),
+            Self::Body(status, body) => (status, Json(body)).into_response(),
             Self::Field { field, message } => {
                 let mut res = Json(json!({
                     "error": "validation",
@@ -82,6 +85,7 @@ fn validation(err: ValidationError) -> Fail {
         ValidationError::TooLong("versions") => Fail::field("name", "too many"),
         ValidationError::TooLong("changes") => Fail::field("changes", "too many"),
         ValidationError::TooLong(name) => Fail::field(name, "too long"),
+        ValidationError::InvalidPatch(reason) => Fail::field("patch", reason),
         ValidationError::ItemDataField { field, reason } => Fail::field(field, reason),
         ValidationError::InvalidItemStatus(_) => Fail::field("status", "invalid status"),
         ValidationError::InvalidFieldKey(_) => Fail::field("key", "invalid key"),

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fixturePage } from '../../api/fixtures';
-import { createStore, findNode } from '../../state';
+import { findNode } from '../../state';
+import { createStore } from '../../state/edits';
 import '../../state';
 import {
   applyAlt,

@@ -5,17 +5,37 @@ description = "The canvas, Design and Content tabs, new pages, publish, versions
 
 Open `/editor/` after you [sign in](@/first-site.md). The workspace is the dashboard plus the visual editor. This page is the editor itself: canvas, layers, Design, Content, versions, calendar, review, comments, and media. Dashboard, starters, collections, appearance, forms, and analytics are in [First site](@/first-site.md). Auth, roles, and devices are in [Auth & team](@/auth.md).
 
-Open a page to start in **Edit**. Click a heading, paragraph, link or button on the page and type. Press Enter to keep the change or Escape to cancel. On a phone, choose **Page content** to use the same fields in a list.
+Open a page to start in **Edit**. Click a heading, paragraph, link or button on the page and type. Your words are saved when you pause. Press Enter to finish, or Escape to go back to the text you started with. On a phone, choose **Page content** to use the same fields in a list.
 
 ## Add or change content
 
-Select an item in **Page content** to change its wording, link destination or image description. Click outside a field to keep the edit. Use **Move up** or **Move down** to change the order within its section.
+Select an item in **Page content** to change its wording, link destination or image description. Changes are saved as you type. Use **Move up** or **Move down** to change the order within its section.
 
 Choose **+ Add** to insert a block after the selected item. For an image, upload a file or select a thumbnail from your library. Choose **Choose image** on an existing image to replace it.
 
 On desktop, choose **Focus** to hide the side panels. Choose **Exit focus** or press Escape to bring them back. When typing on the canvas, Escape cancels the edit first.
 
 Switch to **Build** for the full layer tree, design controls, collections and AI tools. Select **Edit** to return to writing.
+
+## Saving
+
+There is no save button. The top bar shows where your edits are:
+
+- **Saving…** and **Saved**: on their way to the server, or stored there.
+- **Offline, will retry** or **Not saved, will retry**: the server cannot be reached or is busy. Keep working. Your edits are stored in this browser and are sent again until they arrive, even after you close the tab or the browser stops. Select the status to try at once.
+- **Needs attention**: Gesso needs a decision from you. A panel says why and offers the choices that apply, such as **Retry**, **Discard this edit** or **Sign in**. **Copy mine** puts your unsaved wording on the clipboard. Nothing is dropped until you choose.
+
+Edits wait in the browser where you made them. Clearing that browser's site data removes the ones that are not saved yet. Closing the tab while edits are waiting asks you first.
+
+A drag on a number, a colour pick or a stretch of typing counts as one step for **Undo**.
+
+## Working with other people
+
+The initials next to the status show who else has the page open. Their changes appear on your canvas within a few seconds, as long as none of your own edits are waiting. Two people can edit one page at the same time: edits to different blocks, or to different settings of one block, are combined.
+
+When you both change the same thing, nothing is overwritten. The panel shows your version beside theirs. Choose **Keep mine** or **Use theirs**. If the block was deleted meanwhile, copy your text and place it somewhere else.
+
+Publishing uses the draft you are looking at. If someone changed it a moment before, Gesso says who, loads the latest version and lets you check it before you publish again.
 
 ## Layers
 
@@ -59,7 +79,7 @@ The server stores the schedule and checks for due pages while running. If it was
 
 In **Menu → Versions**, select **Compare** beside a saved version. The two read-only previews show the saved page and current draft, with counts for added, removed, edited and moved elements. This comparison covers the page canvas. It does not compare SEO or recover earlier copies of shared assets. Close the comparison to return to the list.
 
-**Menu → Versions** saves a named snapshot of the open page, restores one, or deletes it. Restore and save also wait for pending edits, and they refuse to run while a save is stuck. The change log behind undo and redo is stored per page; the top-bar undo and redo buttons are the way you step through it.
+**Menu → Versions** saves a named snapshot of the open page, restores one, or deletes it. Restore and save also wait for pending edits, and they refuse to run while edits cannot be saved. If someone else changed the page since you loaded it, Restore shows their version first. The change log behind undo and redo is stored per page; the top-bar undo and redo buttons are the way you step through it.
 
 ## Design
 

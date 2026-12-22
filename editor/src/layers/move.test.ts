@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { fixturePage } from '../api/fixtures';
-import { applyPatch, createStore, findNode, type Node } from '../state';
+import { findNode, type Node } from '../state';
+import { createStore } from '../state/edits';
+import { applyPatch } from '../state/patch';
 import { createLayerDrag, dropAnnounce, dropWhere, moveOp, siblingMoveOp } from './move';
 
 const fresh = (): Node => structuredClone(fixturePage.root);

@@ -66,7 +66,7 @@ function Preview({ page, close }: { page: Card; close: () => void }) {
 function History({ page, close }: { page?: Card; close: () => void }) {
   const [rows, setRows] = useState<Change[]>([]);
   const [before, setBefore] = useState('');
-  const [more, setMore] = useState(false);
+  const [next, setNext] = useState<number | null>(null);
   const [busy, setBusy] = useState(true);
   const [failed, fail] = useState(false);
   useEffect(() => {
@@ -75,10 +75,10 @@ function History({ page, close }: { page?: Card; close: () => void }) {
     if (page) params.set('page', page.id);
     if (before) params.set('before', before);
     setBusy(true);
-    void read<{events: Change[]; more: boolean}>('dashboard/activity?' + params, controller.signal).then(data => {
+    void read<{events: Change[]; next: number | null}>('dashboard/activity?' + params, controller.signal).then(data => {
       if (controller.signal.aborted) return;
       setRows(old => old.concat(data.events));
-      setMore(data.more);
+      setNext(data.next);
       setBusy(false);
     }).catch(() => { if (!controller.signal.aborted) fail(true); });
     return () => controller.abort();
@@ -93,7 +93,7 @@ function History({ page, close }: { page?: Card; close: () => void }) {
     </div>)}
     {!rows.length && !busy && <p>No page activity yet.</p>}
     {failed ? <p role="alert">Couldn’t load history. <a href="">Reload</a></p> : busy ? <p>Loading history…</p> :
-      more && <button class="quiet" onClick={() => setBefore(String(rows[rows.length - 1].id))}>Older activity</button>}
+      next !== null && <button class="quiet" onClick={() => setBefore(String(next))}>Older activity</button>}
   </section>;
 }
 

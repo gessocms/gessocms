@@ -9,6 +9,8 @@
 //! the JSON path of the filtered field, is a bound parameter. Field keys are
 //! validated again here as defence in depth.
 
+use crate::changes::SaveError;
+use crate::revisions::{self, Clash};
 use crate::{map_db_err, now_ms, parse_object, DbError};
 use gesso_core::content::{validate_field_key, validate_slug, FieldType};
 use serde_json::{Map, Value};
@@ -104,6 +106,28 @@ fn to_published(row: PublishedRow) -> Result<PublishedPage, DbError> {
 /// published page of the same site already uses the slug.
 pub async fn publish_page(pool: &SqlitePool, page_id: &str) -> Result<PublishedPage, DbError> {
     let mut tx = crate::begin_immediate(pool).await?;
+    let page = publish_page_in(&mut tx, page_id).await?;
+    crate::schedules::cancel_in(&mut tx, page_id).await?;
+    tx.commit().await?;
+    Ok(page)
+}
+
+/// [`publish_page`], but only if the draft is still at `seen`: nothing goes live
+/// that the person who pressed Publish has not had on screen.
+pub async fn publish_seen(
+    pool: &SqlitePool,
+    page_id: &str,
+    seen: i64,
+) -> Result<PublishedPage, SaveError> {
+    let mut tx = crate::begin_immediate(pool).await?;
+    let head = revisions::head_in(&mut tx, page_id).await?;
+    if head.revision != seen {
+        return Err(SaveError::Clash(Clash {
+            overlaps: Vec::new(),
+            by: head.name,
+            by_user: head.user,
+        }));
+    }
     let page = publish_page_in(&mut tx, page_id).await?;
     crate::schedules::cancel_in(&mut tx, page_id).await?;
     tx.commit().await?;

@@ -151,7 +151,7 @@ Prefix: `/api/editor`. Session required. Writes need CSRF and an editor or owner
 | --- | --- | --- | --- |
 | `GET` | `/dashboard/summary` | — | `{ "draft", "published", "changed", "total" }` |
 | `GET` | `/dashboard/pages` | `q`, `status` (`draft`\|`published`\|`changed`), `offset` | `{ "pages": [{ "id", "name", "slug", "updatedAt", "status" }], "more" }` 12/page |
-| `GET` | `/dashboard/activity` | `page`, `before` | `{ "events": [{ "id", "at", "action", "page", "title", "actor" }], "more" }` |
+| `GET` | `/dashboard/activity` | `page`, `before` | `{ "events": [{ "id", "at", "action", "page", "title", "actor", "count" }], "more", "next" }`. Edits by one person to one page with less than 30 minutes between them are one event; `count` is how many. Pass `next` as `before` for older events. |
 | `GET` | `/dashboard/calendar` | `site`, `start`, `end` (ms, window 1–32 days) | `{ "schedules": [{ "id", "title", "at", "status" }], "approvals": [{ "id", "title" }] }` |
 | `GET` | `/sites/{site}/analytics` | `days` = 7 \| 30 \| 90 | `{ "rows": [[day, creates, keeps, publishes], …] }` |
 | `GET` | `/sites` | — | `{ "sites": [{ "id", "name", "domain", "created_at" }] }` |
@@ -169,10 +169,12 @@ Appearance may include `favicon` (`/media/<hash>.<ext>`), `webfont_url`, `webfon
 | --- | --- | --- |
 | `GET` | `/pages` | `{ "pages": [{ "id", "name", "slug", "updatedAt" }], "next"? }`. Query `site_id`, `after`, `limit` (default/max 200). |
 | `POST` | `/pages` | `{ "title", "slug", "site_id"?, "starter"?, "layout"? }`. Empty slug = home. First page creates site `Site` / `localhost`. `starter` (`blank`\|`north-studio`\|`product-launch`\|`journal`\|`portfolio`\|`changelog`) is only for a new site (no `site_id`, empty slug). `layout` (`blank`\|`article`\|`landing`) is for later pages. Do not send both. **201** editor page JSON. |
-| `GET` | `/pages/{id}` | `{ "id", "name", "siteId", "root", "publishedAt", "hasUnpublishedEdits" }` |
+| `GET` | `/pages/{id}` | `{ "id", "name", "siteId", "root", "publishedAt", "hasUnpublishedEdits", "revision" }`. `revision` goes up by one with every draft write. |
+| `PATCH` | `/pages/{id}` | `{ "title"?, "slug"? }`. Leaves the page content alone. |
+| `GET` | `/pages/{id}/presence` | Query `client` (this tab), `leaving`. Any role. `{ "revision", "editedBy", "editedAt", "people", "user" }`. `people` is everyone else with the page open in the last 75 seconds, as `{ "name", "you" }`. |
 | `GET` | `/pages/{id}/canvas` | What the published page shows besides its own tree: `{ "root", "webfont", "before", "after", "lists", "extras"? }`. `before` and `after` are `[{ "region": "header" \| "nav" \| "footer", "node" }]`. `lists` maps a collection slug to `{ "name", "items" }`, published items only. Query `fields` names what the lists read, for example `posts.title,posts.cover` (default: what the stored draft reads, max 200). |
 | `GET` | `/sites/{site}/pages` | summaries `{ "pages", "next_after" }`, query `after`, `limit` |
-| `POST` | `/pages/{id}/publish` | `{ "id", "slug", "title", "publishedAt", "staticExport" }` (`ok` \| `no_site` \| `busy` \| `failed`) |
+| `POST` | `/pages/{id}/publish` | Optional body `{ "revision" }`: publish only if the draft is still at that revision, else [409](#versions-and-changes). `{ "id", "slug", "title", "publishedAt", "staticExport" }` (`ok` \| `no_site` \| `busy` \| `failed`) |
 | `POST` | `/pages/{id}/unpublish` | `{ "id", "publishedAt": null, "staticExport" }` |
 | `GET` | `/export.zip` | writers; `gesso-site.zip` of the managed public directory |
 | `GET`/`POST`/`DELETE` | `/pages/{id}/schedule` | GET: `{ "publish_at", "status" }` or `null`. POST `{ "revision", "publish_at" }` (`…Z` UTC). DELETE 204. Statuses: `pending`, `published`, `stale`, `failed`. |
@@ -212,12 +214,34 @@ Prefix: `/sites/{site}/pages/{page}/`
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| `GET`/`POST` | `changes` | GET `{ "changes", "next_after" }`. POST `{ "source"?: "user"\|"ai", "patch", "keep"? }` → **201** |
-| `POST` | `changes/{id}/keep` | `{}` |
-| `POST` | `changes/{id}/undo` | `{}` |
+| `GET`/`POST` | `changes` | GET `{ "changes", "next_after" }`. POST `{ "source"?: "user"\|"ai", "patch", "keep"?, "base"?, "client"?, "batch"?, "accept"? }` → **201** |
+| `POST` | `changes/{id}/keep` | `{ "base"?, "client"?, "batch"?, "accept"? }` |
+| `POST` | `changes/{id}/undo` | same |
 | `GET`/`POST` | `versions` | POST `{ "name" }` → **201**. GET `{ "versions": [{ "id", "page_id", "site_id", "name", "created_by", "created_at" }] }` |
 | `GET`/`DELETE` | `versions/{id}` | GET returns an editor page (preview). DELETE **200**. |
-| `POST` | `versions/{id}/restore` | `{}` → editor page |
+| `POST` | `versions/{id}/restore` | `{ "base"?, "client"?, "accept"? }` → editor page |
+
+A write to a draft can say what it was based on:
+
+- `base`: the page `revision` the editor loaded. Without it, nothing is compared.
+- `client`: any id for the editor tab (`A-Z a-z 0-9 _ -`, up to 64). Its own writes since `base` do not count as someone else's.
+- `batch`: an id for this write, same format. Sending the same batch again returns the first result and changes nothing.
+- `accept`: a revision the user has seen and chose to overwrite.
+
+Saved writes return the change plus `revision`, `behind` (the draft also holds edits this editor has not loaded) and `repeated`. If others changed other fields or blocks since `base`, both edits are kept. If they changed the same ones, nothing is written:
+
+```json
+{
+  "error": "conflict",
+  "message": "Ana changed this page.",
+  "by": { "name": "Ana", "you": false },
+  "revision": 42,
+  "overlaps": [{ "node": "01J…", "field": "text", "gone": false }],
+  "page": { "id": "01J…", "revision": 42, "root": {} }
+}
+```
+
+`field` is `text`, another property name, `style.<property>` or `block` (moved or deleted). `gone` means the block was deleted. `overlaps` is empty when the history needed to compare is no longer kept. To overwrite, resend with `accept` set to `revision`.
 
 A `patch` is a list of ops, applied together or not at all:
 

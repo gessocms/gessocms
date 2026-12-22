@@ -42,7 +42,7 @@ function setPreview(next: typeof preview) {
 }
 
 export function Canvas() {
-  const { store, useDoc, flushPersist } = host();
+  const { store, useDoc } = host();
   const device = useDoc((s) => s.device);
   const slotRef = useRef<HTMLDivElement>(null);
   const fitRef = useRef<HTMLDivElement>(null);
@@ -131,7 +131,7 @@ export function Canvas() {
         // Plugin output, such as a table of contents, is built from the saved page.
         if (tree && site?.extras) {
           clearTimeout(refresh);
-          refresh = setTimeout(() => readSite(tree, true), REFRESH_MS);
+          refresh = setTimeout(() => void host().flushPersist().then(() => readSite(tree, true), () => {}), REFRESH_MS);
         }
         return;
       }
@@ -170,9 +170,9 @@ export function Canvas() {
       if (type === 'gesso:open') {
         const section = SECTIONS[String((data as { region?: unknown }).region)];
         if (!section) return;
-        void flushPersist().then(
+        void host().flushPersist().then(
           () => location.assign('?tab=' + section),
-          () => alert('Couldn’t save your edits. Check your connection before leaving.'),
+          (e: unknown) => alert(e instanceof Error ? e.message : 'Couldn’t save your edits.'),
         );
         return;
       }

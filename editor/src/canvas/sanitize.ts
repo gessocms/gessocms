@@ -19,6 +19,7 @@ export function cleanHtml(input: unknown, href: (v: unknown) => string): string 
       if (x === 'gt') return '>';
       if (x === 'quot') return '"';
       if (x === 'apos' || x === '#39') return "'";
+      if (x === 'nbsp') return '\u00a0';
       if (x[0] === '#') {
         const n = x[1] === 'x' ? parseInt(x.slice(2), 16) : parseInt(x.slice(1), 10);
         if (n === 9 || n === 10 || n === 13 || (n >= 32 && n < 0xd800) || (n > 0xdfff && n <= 0xfffd)) {

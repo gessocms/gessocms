@@ -9,7 +9,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
 use gesso_core::content::{validate_id, MAX_NAME_LEN};
-use gesso_db::{pages, redirects};
+use gesso_db::{pages, redirects, revisions::Author};
 use serde::Deserialize;
 
 fn writer(user: Option<Extension<AuthUser>>) -> Res<AuthUser> {
@@ -106,19 +106,15 @@ pub(crate) async fn patch_page(
 ) -> Res<Json<EditorPage>> {
     let user = writer(user)?;
     validate_id(&id).map_err(|_| ApiError::not_found())?;
-    let mut page = pages::get(&state.pool, &id)
-        .await?
-        .ok_or_else(ApiError::not_found)?;
-    if let Some(title) = body.title {
-        page.title = title.trim().to_owned();
-    }
-    if let Some(slug) = body.slug {
-        page.slug = slug.trim().to_owned();
-    }
-    let saved = match pages::update(&state.pool, &page).await {
-        Ok(page) => page,
-        Err(err) => return Err(slug_taken(err)),
-    };
+    let saved = pages::rename(
+        &state.pool,
+        &id,
+        body.title.as_deref().map(str::trim),
+        body.slug.as_deref().map(str::trim),
+        &Author::user(&user.0.user_id),
+    )
+    .await
+    .map_err(slug_taken)?;
     audit(&state, "page.update", &user, &saved.id).await;
     Ok(Json(load_editor(&state.pool, &saved).await?))
 }

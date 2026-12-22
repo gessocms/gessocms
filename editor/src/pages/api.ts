@@ -15,11 +15,35 @@ export function headers(cookie: string): HeadersInit {
   return { 'content-type': 'application/json', 'x-csrf-token': csrfFromCookie(cookie) };
 }
 
-export async function postPublish(id: string, cookie: string, post: typeof fetch): Promise<number> {
+/** Someone wrote to the draft after the revision on screen, so it was not published. */
+export class StaleDraft extends Error {
+  constructor(
+    message: string,
+    /** It was this user, in another tab or panel. */
+    readonly you: boolean,
+  ) {
+    super(message);
+  }
+}
+
+/** Publish the draft. With `revision`, only if the draft is still at that revision. */
+export async function postPublish(
+  id: string,
+  cookie: string,
+  post: typeof fetch,
+  revision?: number,
+): Promise<number> {
   const res = await post(`/api/editor/pages/${encodeURIComponent(id)}/publish`, {
     method: 'POST',
     headers: headers(cookie),
+    ...(revision !== undefined && { body: JSON.stringify({ revision }) }),
   });
+  if (res.status === 409) {
+    const body: unknown = await res.clone().json().catch(() => null);
+    if (isRecord(body) && body.error === 'conflict' && isRecord(body.page) && typeof body.message === 'string') {
+      throw new StaleDraft(body.message, isRecord(body.by) && body.by.you === true);
+    }
+  }
   if (!res.ok) throw await failure(res);
   const data: unknown = await res.json();
   if (!(isRecord(data) && typeof data.publishedAt === 'number')) {
@@ -119,5 +143,6 @@ export async function postCreate(
   }
   const page: Page = { id: data.id, name: data.name, root, publishedAt: null };
   if (typeof data.siteId === 'string') page.siteId = data.siteId;
+  if (typeof data.revision === 'number') page.revision = data.revision;
   return page;
 }

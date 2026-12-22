@@ -1,77 +1,401 @@
-import { describe, expect, it, vi } from 'vitest';
-import { enqueuePersist, flushPersist, persistPatch, resetPersist, saveError, subscribeSaveError } from './persist';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { applyPatch } from '../state/patch';
+import type { Node, Op, Patch } from '../state/types';
+import { fixturePage } from './fixtures';
+import { fieldOf, JOURNAL, overlay, readJournals, SaveQueue, split, type Journal } from './persist';
+import { fieldLabel } from './SaveStatus';
 
-const patch = [{ op: 'set' as const, id: 'h1', prop: 'text' as const, value: 'Hi' }];
+class Memory implements Storage {
+  private map = new Map<string, string>();
+  get length() {
+    return this.map.size;
+  }
+  key = (i: number) => [...this.map.keys()][i] ?? null;
+  getItem = (k: string) => this.map.get(k) ?? null;
+  setItem = (k: string, v: string) => void this.map.set(k, v);
+  removeItem = (k: string) => void this.map.delete(k);
+  clear = () => this.map.clear();
+}
 
-describe('persistPatch', () => {
-  it('records and keeps the patch in one request', async () => {
-    resetPersist();
-    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => {
-      return new Response(JSON.stringify({ id: 'chg1', status: 'kept' }), { status: 201 });
+const text = (value: string, id = 'h1'): Op => ({ op: 'set', id, prop: 'text', value });
+const target = { site: 'site', page: 'page', name: 'Home', user: 'ana' };
+const ok = (revision: number, more = {}) => Response.json({ revision, behind: false, repeated: false, ...more });
+const refuse = (status: number, body = {}, headers = {}) => Response.json(body, { status, headers });
+
+type Sent = { patch: Patch; batch: string; client: string; base?: number; accept?: number; keep: boolean };
+
+describe('SaveQueue', () => {
+  let storage: Memory;
+  let sent: Sent[];
+  let answers: ((body: Sent) => Response | Promise<Response>)[];
+  let behind: ReturnType<typeof vi.fn<() => void>>;
+
+  const make = (left?: ConstructorParameters<typeof SaveQueue>[2]) => {
+    const q = new SaveQueue(target, { storage, changed: () => {}, behind }, left);
+    q.base = 1;
+    return q;
+  };
+  const journal = () => readJournals(storage, 'ana')[0];
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    storage = new Memory();
+    sent = [];
+    answers = [];
+    behind = vi.fn();
+    vi.stubGlobal('document', { cookie: 'gesso_csrf=tok' });
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      expect(url).toBe('/api/editor/sites/site/pages/page/changes');
+      expect(init.headers).toEqual({ 'content-type': 'application/json', 'x-csrf-token': 'tok' });
+      const body = JSON.parse(String(init.body)) as Sent;
+      sent.push(body);
+      const answer = answers.shift();
+      return answer ? answer(body) : ok(sent.length + 1);
     });
-    vi.stubGlobal('fetch', fetchMock);
-    await persistPatch('site', 'page', patch, 'gesso_csrf=tok');
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock).toHaveBeenCalledWith(
-      '/api/editor/sites/site/pages/page/changes',
-      expect.objectContaining({
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-csrf-token': 'tok' },
-      }),
-    );
-    const body = JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body));
-    expect(body).toEqual({ patch, keep: true });
-    await flushPersist();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
-  it('keeps the queue broken after a failed write', async () => {
-    resetPersist();
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(new Response('nope', { status: 429 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ id: 'ok', status: 'kept' }), { status: 201 }));
-    vi.stubGlobal('fetch', fetchMock);
-    const noticed = vi.fn();
-    const unsub = subscribeSaveError(noticed);
-    await expect(persistPatch('s', 'p', patch, 'gesso_csrf=tok')).rejects.toThrow();
-    await expect(persistPatch('s', 'p', patch, 'gesso_csrf=tok')).rejects.toThrow();
-    await expect(flushPersist()).rejects.toThrow();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(saveError()).toBe("Couldn't save. Reload.");
-    expect(noticed).toHaveBeenCalled();
-    unsub();
-    vi.unstubAllGlobals();
+  it('sends one request after a pause in typing and keeps a copy until it is saved', async () => {
+    const q = make();
+    for (const value of ['H', 'He', 'Hey']) {
+      q.push([text(value)]);
+      await vi.advanceTimersByTimeAsync(200);
+    }
+    expect(sent).toHaveLength(0);
+    expect(q.status.kind).toBe('saving');
+    expect(journal().items[0].patch).toEqual([text('Hey')]);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(sent).toMatchObject([{ patch: [text('Hey')], keep: true, base: 1, client: q.client }]);
+    expect(q.status.kind).toBe('saved');
+    expect(q.base).toBe(2);
+    expect(storage.length).toBe(0);
   });
 
-  it('runs a keep between an in-flight edit and an edit started while keep is in flight', async () => {
-    resetPersist();
-    const order: string[] = [];
-    let release: () => void = () => {};
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    vi.stubGlobal('fetch', async (url: string) => {
-      order.push(String(url));
-      if (order.length === 1) await gate;
-      return new Response('{}', { status: 200 });
-    });
-    const edit = persistPatch('s', 'p', patch, 'gesso_csrf=tok');
-    const keep = enqueuePersist(async () => {
-      const res = await fetch('/api/editor/sites/s/pages/p/changes/id/keep', { method: 'POST' });
-      if (!res.ok) throw new Error('keep failed');
-    });
-    const later = persistPatch('s', 'p', patch, 'gesso_csrf=tok');
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(order).toEqual(['/api/editor/sites/s/pages/p/changes']);
-    release();
-    await Promise.all([edit, keep, later]);
-    expect(order).toEqual([
-      '/api/editor/sites/s/pages/p/changes',
-      '/api/editor/sites/s/pages/p/changes/id/keep',
-      '/api/editor/sites/s/pages/p/changes',
+  it('sends steady typing every few seconds', async () => {
+    const q = make();
+    for (let i = 0; i < 60; i++) {
+      q.push([text('x'.repeat(i + 1))]);
+      await vi.advanceTimersByTimeAsync(200);
+    }
+    expect(sent.length).toBeGreaterThanOrEqual(2);
+    expect(sent.length).toBeLessThanOrEqual(3);
+  });
+
+  it('sends a drag once, at its end', async () => {
+    const q = make();
+    q.gesture(true);
+    for (let i = 0; i < 300; i++) {
+      q.push([{ op: 'set_style', id: 'h1', prop: 'font-size', value: `${i}px` }]);
+      await vi.advanceTimersByTimeAsync(16);
+    }
+    expect(sent).toHaveLength(0);
+    q.gesture(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent.map((s) => s.patch)).toEqual([[{ op: 'set_style', id: 'h1', prop: 'font-size', value: '299px' }]]);
+  });
+
+  it('folds repeated writes of a device style and of a collection binding', async () => {
+    const q = make();
+    const limit = (n: number) => ({ op: 'set_binding', id: 'l1', binding: { collection: 'posts', list: { limit: n } } }) as const;
+    const size = (value: string) => ({ op: 'set_style', id: 'h1', prop: 'mobile:font-size', value }) as const;
+    q.push([limit(1)]);
+    q.push([{ op: 'set_style', id: 'h1', prop: 'font-size', value: '40px' }]);
+    q.push([size('20px')]);
+    q.push([limit(3), size('24px')]);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(sent.map((s) => s.patch)).toEqual([
+      [limit(3), { op: 'set_style', id: 'h1', prop: 'font-size', value: '40px' }, size('24px')],
     ]);
-    vi.unstubAllGlobals();
+    expect([limit(1), size('1px')].map(fieldOf)).toEqual(['binding', 'style.mobile:font-size']);
+    expect(['binding', 'style.mobile:font-size', 'style.gap', 'block'].map(fieldLabel)).toEqual([
+      'collection',
+      'font size (mobile)',
+      'gap',
+      'position',
+    ]);
+  });
+
+  it.each([
+    ['a lost connection', () => Promise.reject(new TypeError('offline')), true],
+    ['a server error', () => refuse(503), false],
+    ['a page that is not the API', () => new Response('<html>'), false],
+  ])('keeps going after %s, with the same batch id and the edits made meanwhile', async (_name, fail, offline) => {
+    const q = make();
+    answers = [fail, fail];
+    q.push([text('One')]);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(q.status).toEqual({ kind: 'waiting', offline });
+    q.push([text('Two')]);
+    q.push([text('Other', 'p1')]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(q.status.kind).toBe('saved');
+    expect(sent.map((s) => s.patch)).toEqual([
+      [text('One')],
+      [text('One')],
+      [text('One')],
+      [text('Two'), text('Other', 'p1')],
+    ]);
+    expect(new Set(sent.map((s) => s.batch)).size).toBe(2);
+    expect(storage.length).toBe(0);
+  });
+
+  it('waits as long as the server asks', async () => {
+    const q = make();
+    answers = [() => refuse(429, {}, { 'retry-after': '7' })];
+    q.push([text('One')]);
+    await vi.advanceTimersByTimeAsync(7000);
+    expect(sent).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(sent).toHaveLength(2);
+    expect(q.status.kind).toBe('saved');
+  });
+
+  it('retries at once when the connection is back', async () => {
+    const q = make();
+    answers = Array(6).fill(() => Promise.reject(new TypeError('offline')));
+    q.push([text('One')]);
+    await vi.advanceTimersByTimeAsync(40_000);
+    const tries = sent.length;
+    answers = [];
+    q.wake();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent).toHaveLength(tries + 1);
+    expect(q.idle).toBe(true);
+  });
+
+  it('flush sends without waiting, and rejects when the edit is not saved', async () => {
+    const q = make();
+    q.push([text('One')]);
+    await q.flush();
+    expect(sent).toHaveLength(1);
+    answers = [() => refuse(500)];
+    q.push([text('Two')]);
+    await expect(q.flush()).rejects.toThrow('aren’t saved yet');
+    await q.flush();
+    expect(q.idle).toBe(true);
+  });
+
+  it('runs other writes to the page between earlier and later edits', async () => {
+    const q = make();
+    const order: string[] = [];
+    let release = () => {};
+    answers = [(b) => (order.push('edit'), ok(2, b && {})), () => (order.push('later'), ok(4))];
+    q.push([text('One')]);
+    const run = q.run(async (seen) => {
+      order.push('keep');
+      expect(seen).toMatchObject({ base: 2, client: q.client });
+      await new Promise<void>((done) => (release = done));
+      return { revision: 3, behind: false };
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    q.push([text('Two')]);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(order).toEqual(['edit', 'keep']);
+    release();
+    await run;
+    await q.flush();
+    expect(order).toEqual(['edit', 'keep', 'later']);
+    expect(q.base).toBe(4);
+  });
+
+  it('stops only at the edit the server refuses and saves the rest of the batch', async () => {
+    const q = make();
+    const bad = (b: Sent) =>
+      b.patch.some((op) => op.op === 'set' && op.id === 'gone') ? refuse(422, { message: 'invalid patch' }) : ok(9);
+    answers = Array(20).fill(bad);
+    q.push([text('One', 'a'), text('Two', 'b'), text('Bad', 'gone'), text('Three', 'c'), text('Four', 'd')]);
+    await vi.advanceTimersByTimeAsync(600);
+    expect(q.status).toMatchObject({ kind: 'stopped', problem: { reason: 'rejected' } });
+    expect(q.waiting[0].patch).toEqual([text('Bad', 'gone')]);
+    q.push([text('Later', 'e')]);
+    expect(journal().items.length).toBe(q.waiting.length);
+    const refused = sent.length;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(sent).toHaveLength(refused);
+    q.discard();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(q.idle).toBe(true);
+    const saved = sent.filter((s) => !s.patch.some((op) => op.op === 'set' && op.id === 'gone')).flatMap((s) => s.patch);
+    expect(saved.map((op) => (op.op === 'set' ? op.value : ''))).toEqual(['One', 'Two', 'Three', 'Four', 'Later']);
+    // The refused edit is still on screen until the page is loaded again.
+    expect(behind).toHaveBeenCalled();
+  });
+
+  it('forgets what was done to a block the server never accepted', async () => {
+    const q = make();
+    answers = [() => refuse(422)];
+    const node: Node = { id: 'new', kind: 'text', props: { text: '' }, children: [] };
+    q.push([{ op: 'insert', parent: 'root', index: 0, node }]);
+    await vi.advanceTimersByTimeAsync(500);
+    q.push([text('Typed', 'new'), text('Kept', 'h1')]);
+    q.discard();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(sent.at(-1)?.patch).toEqual([text('Kept', 'h1')]);
+  });
+
+  describe('conflicts', () => {
+    const clash = (overlaps: object[]) => () =>
+      refuse(409, {
+        error: 'conflict',
+        message: 'Bo changed this page.',
+        by: { name: 'Bo', you: false },
+        revision: 5,
+        overlaps,
+        page: { id: 'page', root: fixturePage.root },
+      });
+    const conflicted = async (overlaps: object[]) => {
+      const q = make();
+      answers = [clash(overlaps)];
+      q.push([text('Mine'), text('Other', 'p1')]);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(q.status).toMatchObject({ kind: 'stopped', problem: { reason: 'conflict', clash: { revision: 5 } } });
+      expect(q.waiting).toHaveLength(1);
+      return q;
+    };
+
+    it('asks, then overwrites only the revision the user was shown', async () => {
+      const q = await conflicted([{ node: 'h1', field: 'text', gone: false }]);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(sent).toHaveLength(1);
+      await expect(q.flush()).rejects.toThrow('Bo changed this page.');
+      answers = [() => ok(6, { behind: true })];
+      q.keepMine();
+      q.push([text('Mine again')]);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(sent.slice(1)).toMatchObject([
+        { base: 1, accept: 5, batch: sent[0].batch },
+        { base: 1, accept: 5, patch: [text('Mine again')] },
+      ]);
+      expect(behind).toHaveBeenCalled();
+      q.synced(7);
+      q.push([text('Next')]);
+      expect(q.waiting[0]).toMatchObject({ base: 7, accept: undefined });
+    });
+
+    it('can take theirs and still save edits that do not overlap', async () => {
+      const q = await conflicted([{ node: 'h1', field: 'text', gone: false }]);
+      q.useTheirs();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sent[1].patch).toEqual([text('Other', 'p1')]);
+      expect(sent[1].batch).not.toBe(sent[0].batch);
+      expect(behind).toHaveBeenCalled();
+    });
+
+    it('drops edits to a deleted block', async () => {
+      const q = await conflicted([{ node: 'h1', field: 'text', gone: true }]);
+      q.useTheirs();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sent[1].patch).toEqual([text('Other', 'p1')]);
+      expect(q.idle).toBe(true);
+    });
+  });
+
+  it('waits for a new sign-in and then sends', async () => {
+    const q = make();
+    answers = [() => refuse(401)];
+    q.push([text('One')]);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(q.status).toMatchObject({ kind: 'stopped', problem: { reason: 'signin' } });
+    q.wake();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(q.idle).toBe(true);
+  });
+
+  it('sends nothing while someone else is signed in here', async () => {
+    const q = make();
+    q.push([text('One')]);
+    q.stop({ reason: 'signin', message: 'You’re signed out.' });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(sent).toHaveLength(0);
+    await expect(q.flush()).rejects.toThrow('signed out');
+    q.wake();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(q.idle).toBe(true);
+  });
+
+  it('asks for the page when others changed it', async () => {
+    const q = make();
+    answers = [() => ok(3, { behind: true })];
+    q.push([text('One')]);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(behind).toHaveBeenCalledTimes(1);
+    expect(q.base).toBe(1);
+    q.synced(3);
+    q.notice(3);
+    expect(behind).toHaveBeenCalledTimes(1);
+    q.notice(4);
+    expect(behind).toHaveBeenCalledTimes(2);
+  });
+
+  it('a tab that closed or crashed leaves everything needed to finish the save', async () => {
+    const q = make();
+    answers = [() => new Promise<Response>(() => {})];
+    q.push([text('One')]);
+    await vi.advanceTimersByTimeAsync(500);
+    q.push([text('Two')]);
+    q.close();
+    const left: Journal = journal();
+    expect(left).toMatchObject({ ...target, client: q.client, closed: true });
+    expect(left.items.map((i) => i.patch)).toEqual([[text('One')], [text('Two')]]);
+    expect(readJournals(storage, 'bo')).toEqual([]);
+
+    const next = make(left);
+    next.push([text('Three')]);
+    await next.flush();
+    expect(sent.slice(1).map((s) => [s.patch, s.client])).toEqual([
+      [[text('One')], q.client],
+      [[text('Two')], q.client],
+      [[text('Three')], q.client],
+    ]);
+    expect(sent[1].batch).toBe(sent[0].batch);
+    expect(storage.length).toBe(0);
+  });
+
+  it('sends the last edit while the tab closes', () => {
+    const q = make();
+    const spy = vi.fn(async (_url: string, _init: RequestInit) => ok(2));
+    vi.stubGlobal('fetch', spy);
+    q.push([text('One')]);
+    q.close();
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy.mock.calls[0][1]).toMatchObject({ keepalive: true });
+    expect(storage.key(0)).toBe(`${JOURNAL}page:${q.client}`);
+  });
+});
+
+describe('split', () => {
+  it('cuts a very large insert into parts that build the same tree', () => {
+    const kids: Node[] = Array.from({ length: 40 }, (_, i) => ({
+      id: 'k' + i,
+      kind: 'text',
+      props: { text: 'é'.repeat(4000) },
+      children: [],
+    }));
+    const node: Node = { id: 'big', kind: 'section', props: {}, children: kids };
+    const insert: Patch = [{ op: 'insert', parent: 'root', index: 0, node }];
+    const parts = split(insert);
+    expect(parts.length).toBeGreaterThan(5);
+    for (const part of parts) expect(new TextEncoder().encode(JSON.stringify(part)).length).toBeLessThan(64 * 1024);
+    expect(parts.reduce(applyPatch, fixturePage.root)).toEqual(applyPatch(fixturePage.root, insert));
+    expect(split([text('Hi')])).toEqual([[text('Hi')]]);
+  });
+});
+
+describe('overlay', () => {
+  it('shows waiting edits on a freshly loaded page and skips one that no longer fits', () => {
+    const item = (patch: Patch) => ({ batch: 'b', client: 'c', at: 0, patch });
+    const page = overlay(
+      { ...fixturePage, publishedAt: 3 },
+      [item([text('x', 'missing')]), item([text('Waiting', 'hero-title')])],
+      applyPatch,
+    );
+    expect(page.root.children[0].children[0].props).toMatchObject({ text: 'Waiting' });
+    expect(page.hasUnpublishedEdits).toBe(true);
+    expect(overlay(fixturePage, [], applyPatch)).toBe(fixturePage);
   });
 });

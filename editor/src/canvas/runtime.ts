@@ -40,7 +40,9 @@ export function bootCanvas(
   let direct = false;
   let preview = false;
   let editable = false;
-  let editing: { el: HTMLElement; id: string; start: string; rich: boolean } | null = null;
+  let editing: { el: HTMLElement; id: string; start: string; sent: string; rich: boolean } | null = null;
+  let typed = 0;
+  let typedFrom = 0;
   let linkR: Range | 1 | null = null;
 
   type Fields = Record<string, unknown>;
@@ -457,16 +459,29 @@ export function bootCanvas(
     });
   }
 
+  /** Tell the editor about new text. The element keeps the caret and its own undo. */
+  function sendText(): void {
+    clearTimeout(typed);
+    typed = 0;
+    if (!editing) return;
+    const { el, id, rich, sent } = editing;
+    const text = rich ? el.innerHTML : (el.textContent ?? '');
+    if (text === sent) return;
+    editing.sent = text;
+    parent.postMessage({ type: 'gesso:edit', id, text }, '*');
+  }
+
   function stopEdit(commit: boolean): void {
     const cur = editing;
     if (!cur) return;
-    editing = null;
-    cur.el.removeAttribute('contenteditable');
-    const text = cur.rich ? cur.el.innerHTML : (cur.el.textContent ?? '');
     if (!commit) {
       if (cur.rich) fillInline(cur.el, cur.start);
       else cur.el.textContent = cur.start;
-    } else if (text !== cur.start) parent.postMessage({ type: 'gesso:edit', id: cur.id, text }, '*');
+    }
+    sendText();
+    editing = null;
+    cur.el.removeAttribute('contenteditable');
+    parent.postMessage({ type: 'gesso:editing' }, '*');
     settle();
   }
 
@@ -476,7 +491,9 @@ export function bootCanvas(
     if (!el?.hasAttribute('data-text')) return;
     el.removeAttribute('data-empty');
     const rich = /^(heading|text)$/.test(drawn.get(el)?.view.kind ?? '');
-    editing = { el, id, start: rich ? el.innerHTML : (el.textContent ?? ''), rich };
+    const start = rich ? el.innerHTML : (el.textContent ?? '');
+    editing = { el, id, start, sent: start, rich };
+    parent.postMessage({ type: 'gesso:editing', id }, '*');
     el.setAttribute('contenteditable', rich ? 'true' : 'plaintext-only');
     if (el.contentEditable !== 'plaintext-only' && !rich) el.contentEditable = 'true';
     el.focus();
@@ -595,6 +612,12 @@ export function bootCanvas(
     },
     true,
   );
+  // Save while typing: at a pause, and every few seconds without one.
+  page.addEventListener('input', () => {
+    if (!typed) typedFrom = Date.now();
+    clearTimeout(typed);
+    typed = setTimeout(sendText, Date.now() - typedFrom > 3000 ? 0 : 400);
+  });
   addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && !event.defaultPrevented && !preview) {
       parent.postMessage({ type: 'gesso:exit-focus' }, '*');

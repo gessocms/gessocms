@@ -12,15 +12,10 @@ export interface ChangePair {
   at: number;
   since: number;
   selection: NodeId | null;
+  /** Edits with the same token belong to one step, however long it takes. */
+  gesture?: string;
   /** When false, a later edit must not fold into this step. */
   coalesce?: boolean;
-}
-
-export function isDocUndoTarget(el: EventTarget | null): boolean {
-  if (!(el instanceof HTMLElement)) return false;
-  if (el.closest('[data-doc-input]')) return true;
-  if (el.isContentEditable || el.closest('[contenteditable="true"]')) return false;
-  return !/INPUT|TEXTAREA|SELECT/.test(el.tagName);
 }
 
 function indexOf(parent: Node, id: NodeId): number {
@@ -99,18 +94,68 @@ function invertOp(root: Node, op: Op): Op {
   }
 }
 
+const weights = new WeakMap<ChangePair, number>();
+
 function pairWeight(p: ChangePair): number {
-  return JSON.stringify(p.patch).length + JSON.stringify(p.inverse).length;
+  let n = weights.get(p);
+  if (n === undefined) {
+    n = JSON.stringify(p.patch).length + JSON.stringify(p.inverse).length;
+    weights.set(p, n);
+  }
+  return n;
 }
 
-function sameSet(a: Patch, b: Patch): boolean {
+/** What a field write touches. `null` for ops that add, remove or move a block. */
+export function fieldKey(op: Op): string | null {
+  switch (op.op) {
+    case 'set':
+    case 'unset':
+      return `${op.id} p ${op.prop}`;
+    case 'set_style':
+    case 'unset_style':
+      return `${op.id} s ${op.prop}`;
+    case 'set_content':
+      return `${op.id} c`;
+    case 'set_binding':
+      return `${op.id} b`;
+    default:
+      return null;
+  }
+}
+
+/** The same edit in fewer ops: only the last write to a field counts. Never moves a write past a structural op. */
+export function squash(ops: Patch): Patch {
+  const out: Patch = [];
+  let at = new Map<string, number>();
+  for (const op of ops) {
+    const key = fieldKey(op);
+    if (key === null) {
+      at = new Map();
+      out.push(op);
+      continue;
+    }
+    const i = at.get(key);
+    if (i === undefined) at.set(key, out.push(op) - 1);
+    else out[i] = op;
+  }
+  return out;
+}
+
+function fieldsOf(patch: Patch): string | null {
+  const keys = patch.map(fieldKey);
+  return keys.includes(null) ? null : keys.sort().join('\n');
+}
+
+function isOneStep(prev: ChangePair, pair: ChangePair, selection: NodeId | null): boolean {
+  if (pair.coalesce === false || prev.coalesce === false || prev.gesture !== pair.gesture) return false;
+  const fields = fieldsOf(pair.patch);
+  if (fields === null) return false;
+  if (pair.gesture) return fieldsOf(prev.patch) !== null;
   return (
-    a.length === 1 &&
-    b.length === 1 &&
-    a[0].op === 'set' &&
-    b[0].op === 'set' &&
-    a[0].id === b[0].id &&
-    a[0].prop === b[0].prop
+    fieldsOf(prev.patch) === fields &&
+    prev.selection === selection &&
+    pair.at - prev.at < COALESCE_MS &&
+    pair.at - prev.since < MAX_COALESCE_MS
   );
 }
 
@@ -120,18 +165,44 @@ export function pushHistory(
   selection: NodeId | null,
 ): ChangePair[] {
   const prev = undo[undo.length - 1];
-  if (
-    prev &&
-    pair.coalesce !== false &&
-    prev.coalesce !== false &&
-    sameSet(prev.patch, pair.patch) &&
-    prev.selection === selection &&
-    pair.at - prev.at < COALESCE_MS &&
-    pair.at - prev.since < MAX_COALESCE_MS
-  ) {
-    return trimHistory([...undo.slice(0, -1), { ...prev, patch: pair.patch, at: pair.at }]);
+  if (!prev || !isOneStep(prev, pair, selection)) return trimHistory([...undo, pair]);
+  const before = new Map(squash([...pair.inverse, ...prev.inverse]).map((op) => [fieldKey(op), op]));
+  const patch = squash([...prev.patch, ...pair.patch]).filter((op) => {
+    // Dragged there and back again: nothing to undo for this field.
+    const key = fieldKey(op);
+    if (JSON.stringify(before.get(key)) !== JSON.stringify(op)) return true;
+    before.delete(key);
+    return false;
+  });
+  const rest = undo.slice(0, -1);
+  if (!patch.length) return rest;
+  return trimHistory([...rest, { ...prev, patch, inverse: [...before.values()], at: pair.at }]);
+}
+
+/**
+ * The steps that can still run on `root`, which others changed. A step stays only if what it would
+ * replace is exactly what it left behind, so undo never reverts someone else's edit.
+ */
+export function stillFits(root: Node, steps: ChangePair[], side: 'inverse' | 'patch'): ChangePair[] {
+  const other = side === 'patch' ? 'inverse' : 'patch';
+  const shape = (patch: Patch) =>
+    patch
+      .map((op) => canonical('index' in op ? { ...op, index: 0 } : op))
+      .sort()
+      .join();
+  let cur = root;
+  const kept: ChangePair[] = [];
+  for (const pair of [...steps].reverse()) {
+    try {
+      const { inverse, next } = invertPatch(cur, pair[side]);
+      if (shape(inverse) !== shape(pair[other])) continue;
+      cur = next;
+      kept.push(pair);
+    } catch {
+      /* the block is gone */
+    }
   }
-  return trimHistory([...undo, pair]);
+  return kept.reverse();
 }
 
 /** Drop oldest first. Never drop the newest entry, even if it alone exceeds the byte budget. */
@@ -149,9 +220,18 @@ export const HISTORY_PREFIX = 'gesso:h:';
 
 export type HistoryStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
+/** JSON that does not depend on key order or on empty objects, which the server leaves out. */
+function canonical(value: unknown): string {
+  return JSON.stringify(value, (_key, v: unknown) => {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return v;
+    const keys = Object.keys(v).sort();
+    return keys.length ? Object.fromEntries(keys.map((k) => [k, Reflect.get(v, k)])) : undefined;
+  });
+}
+
 /** Fingerprint so restored undo stacks only apply to the same tree. */
 export function treeStamp(n: Node): string {
-  return JSON.stringify(n);
+  return canonical(n);
 }
 
 export function readHistory(

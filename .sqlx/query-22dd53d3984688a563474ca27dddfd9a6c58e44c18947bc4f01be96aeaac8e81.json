@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        UPDATE page_edits SET actor = ?, client = ?, batch = ?, change_id = ?, touched = ?\n        WHERE page_id = ? AND revision = ?\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": []
+  },
+  "hash": "22dd53d3984688a563474ca27dddfd9a6c58e44c18947bc4f01be96aeaac8e81"
+}

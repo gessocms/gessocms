@@ -20,12 +20,14 @@ mod tests;
 
 use crate::auth::AuthUser;
 use crate::config::Config;
+use crate::http::wire::{parse_fail, Res};
 use crate::http::{ApiError, AppState};
 use crate::render;
 use axum::extract::{Path as UrlPath, State};
 use axum::routing::post;
 use axum::{Extension, Json, Router};
 use gesso_core::content::{validate_id, validate_slug, Site};
+use gesso_db::changes::SaveError;
 use gesso_db::published;
 use gesso_render::{render_redirect_html, render_redirect_rules, RenderOptions, RenderSite};
 use serde_json::{json, Value};
@@ -388,12 +390,27 @@ fn require_writer(user: Option<Extension<AuthUser>>) -> Result<AuthUser, ApiErro
     Ok(user)
 }
 
+/// Optional body of a publish request.
+#[derive(Default, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PublishBody {
+    /// Draft revision on the user's screen. If the draft has moved on, nothing
+    /// is published and the answer says who changed it.
+    revision: Option<i64>,
+}
+
 async fn publish_page(
     State(state): State<AppState>,
     user: Option<Extension<AuthUser>>,
     UrlPath(id): UrlPath<String>,
-) -> Result<Json<Value>, ApiError> {
+    body: axum::body::Bytes,
+) -> Res<Json<Value>> {
     let user = require_writer(user)?;
+    let body: PublishBody = if body.is_empty() {
+        PublishBody::default()
+    } else {
+        serde_json::from_slice(&body).map_err(|_| parse_fail())?
+    };
     validate_id(&id).map_err(|_| ApiError::not_found())?;
     let draft = gesso_db::pages::get(&state.pool, &id)
         .await?
@@ -401,19 +418,30 @@ async fn publish_page(
     // A reserved slug publishes here and then fails `gesso publish`, which
     // refuses to write `media/`, `con/`, or `index.html` over the home page.
     if !is_publishable_slug(&draft.slug) {
-        return Err(ApiError::unprocessable("this slug cannot be published"));
+        return Err(ApiError::unprocessable("this slug cannot be published").into());
     }
-    let page = published::publish_page(&state.pool, &id)
-        .await
-        .map_err(|e| match e {
-            gesso_db::DbError::ApprovalRequired => {
-                ApiError::conflict("This draft must be approved before publishing.")
-            }
-            gesso_db::DbError::Conflict => {
-                ApiError::conflict("a published page or redirect already uses this path")
-            }
-            e => e.into(),
-        })?;
+    let published = match body.revision {
+        Some(seen) => published::publish_seen(&state.pool, &id, seen).await,
+        None => published::publish_page(&state.pool, &id)
+            .await
+            .map_err(SaveError::Db),
+    };
+    let page = match published {
+        Ok(page) => page,
+        Err(SaveError::Db(gesso_db::DbError::ApprovalRequired)) => {
+            return Err(ApiError::conflict("This draft must be approved before publishing.").into())
+        }
+        Err(SaveError::Db(gesso_db::DbError::Conflict)) => {
+            return Err(
+                ApiError::conflict("a published page or redirect already uses this path").into(),
+            )
+        }
+        Err(err) => {
+            return Err(
+                crate::content::live::save_fail(&state.pool, &id, &user.0.user_id, err).await,
+            )
+        }
+    };
     audit(&state, "page.publish", &user, &id).await;
     crate::webhooks::emit(
         &state,

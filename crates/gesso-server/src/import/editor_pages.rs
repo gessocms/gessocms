@@ -56,6 +56,9 @@ pub struct EditorPage {
     /// True when a live snapshot exists and the draft is newer.
     #[serde(rename = "hasUnpublishedEdits")]
     pub has_unpublished_edits: bool,
+    /// Draft revision this tree belongs to. Absent on previews of old versions.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub revision: Option<i64>,
 }
 
 #[derive(Serialize)]
@@ -117,16 +120,24 @@ pub async fn get_page(
     Path(id): Path<String>,
 ) -> Res<Json<EditorPage>> {
     validate_id(&id).map_err(|_| ApiError::bad_request("invalid id"))?;
-    let page = gesso_db::pages::get(&state.pool, &id)
-        .await?
-        .ok_or_else(ApiError::not_found)?;
-    Ok(Json(load_editor(&state.pool, &page).await?))
+    Ok(Json(load_editor_by_id(&state.pool, &id).await?))
 }
 
 pub async fn load_editor(pool: &sqlx::SqlitePool, page: &Page) -> Result<EditorPage, ApiError> {
-    let mut editor = to_editor(page);
-    editor.published_at = gesso_db::published::page_published_at(pool, &page.id).await?;
-    editor.has_unpublished_edits = editor.published_at.is_some_and(|at| page.updated_at > at);
+    load_editor_by_id(pool, &page.id).await
+}
+
+/// The stored draft with its revision and publish state, from one read.
+pub async fn load_editor_by_id(pool: &sqlx::SqlitePool, id: &str) -> Result<EditorPage, ApiError> {
+    let draft = gesso_db::pages::draft(pool, id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    let mut editor = to_editor(&draft.page);
+    editor.published_at = draft.published_at;
+    editor.has_unpublished_edits = draft
+        .published_at
+        .is_some_and(|at| draft.page.updated_at > at);
+    editor.revision = Some(draft.revision);
     Ok(editor)
 }
 
@@ -155,6 +166,7 @@ pub fn to_editor(page: &Page) -> EditorPage {
         root,
         published_at: None,
         has_unpublished_edits: false,
+        revision: None,
     }
 }
 

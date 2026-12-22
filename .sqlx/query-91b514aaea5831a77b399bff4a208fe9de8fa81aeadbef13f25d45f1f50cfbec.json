@@ -1,0 +1,69 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        SELECT p.revision AS \"revision!\", p.updated_at AS \"at!\", e.actor AS \"user?\",\n               coalesce(u.display_name, u.name) AS \"name?: String\", e.client AS \"client?\"\n        FROM pages p\n        LEFT JOIN page_edits e ON e.page_id = p.id AND e.revision = p.revision\n        LEFT JOIN users u ON u.id = e.actor\n        WHERE p.id = ? AND p.deleted_at IS NULL\n        ",
+  "describe": {
+    "columns": [
+      {
+        "name": "revision!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "pages",
+            "name": "revision"
+          }
+        }
+      },
+      {
+        "name": "at!",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "pages",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "name": "user?",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "page_edits",
+            "name": "actor"
+          }
+        }
+      },
+      {
+        "name": "name?: String",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "name": "client?",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "page_edits",
+            "name": "client"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "91b514aaea5831a77b399bff4a208fe9de8fa81aeadbef13f25d45f1f50cfbec"
+}

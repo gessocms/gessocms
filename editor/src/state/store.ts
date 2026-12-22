@@ -1,30 +1,6 @@
-import { persistPatch, resetPersist } from '../api/persist';
 import { canvasWidth, type DeviceId } from './device';
-import { applyPatch, findNode } from './patch';
-import {
-  invertPatch,
-  pushHistory,
-  readHistory,
-  treeStamp,
-  writeHistory,
-  type ChangePair,
-  type HistoryStore,
-} from './history';
-import { canEdit } from './role';
-import type { Node, NodeId, Page, Patch } from './types';
-
-function sessionStore(): HistoryStore | null {
-  try {
-    return globalThis.sessionStorage ?? null;
-  } catch {
-    return null;
-  }
-}
-
-function persist(page: Page, patch: Patch): void {
-  if (!page.siteId) return;
-  void persistPatch(page.siteId, page.id, patch).catch(() => {});
-}
+import { findNode } from './find';
+import type { NodeId, Page, Patch } from './types';
 
 export interface DocState {
   page: Page | null;
@@ -35,12 +11,17 @@ export interface DocState {
 export interface DocStore {
   getState(): DocState;
   subscribe(fn: () => void): () => void;
+  /** Merge into the state and notify. Edits go through `apply`, not here. */
+  set(next: Partial<DocState>): void;
+  /** Open a page, or put a different document in its place. */
   load(page: Page): void;
+  /** Show edits others made to the open page. Keeps the selection and every undo step that still fits. */
+  refresh(page: Page): void;
   select(id: NodeId | null): void;
   setDevice(id: DeviceId): void;
-  /** Records an inverse and persists the edit. */
+  /** Records an inverse and queues the edit to be saved. */
   apply(patch: Patch): void;
-  /** Records one undo step for a change the server already stored. Does not persist or clear history. */
+  /** Records one undo step for a change the server already stored. Does not save it or clear history. */
   applyKept(patch: Patch): void;
   undo(): void;
   redo(): void;
@@ -50,118 +31,47 @@ export interface DocStore {
   setPublished(id: string, at: number | null): void;
 }
 
-export function createStore(guarded = false, historyStore: HistoryStore | null = sessionStore()): DocStore {
+const off = () => {};
+const no = () => false;
+
+/** The document as the shell needs it to paint. assets/saves.js adds editing (see edits.ts). */
+export function createDoc(): DocStore {
   let state: DocState = { page: null, selection: null, device: 'desktop' };
-  let undo: ChangePair[] = [];
-  let redo: ChangePair[] = [];
   const listeners = new Set<() => void>();
-  const set = (next: DocState) => {
-    state = next;
-    listeners.forEach((l) => l());
-  };
-  const remember = (page: Page | null, nextUndo = undo, nextRedo = redo) => {
-    if (!page) return;
-    writeHistory(historyStore, page.id, treeStamp(page.root), nextUndo, nextRedo);
-  };
-  const applyTree = (root: Node, selection: NodeId | null) => {
-    const nextSel = selection && findNode(root, selection) ? selection : null;
-    const page = { ...state.page!, root };
-    if (page.publishedAt != null) page.hasUnpublishedEdits = true;
-    set({ ...state, page, selection: nextSel });
-    remember(page);
-  };
-  const commit = (patch: Patch, persistIt: boolean) => {
-    if (guarded && !canEdit()) return;
-    if (!state.page) throw new Error('no page loaded');
-    if (patch.length === 0) return;
-    const { inverse, next } = invertPatch(state.page.root, patch);
-    const now = Date.now();
-    const pair: ChangePair = {
-      patch,
-      inverse,
-      at: now,
-      since: now,
-      selection: state.selection,
-      // A kept proposal must stay its own step. A later keystroke must not fold into it.
-      coalesce: persistIt,
-    };
-    undo = pushHistory(undo, pair, state.selection);
-    redo = [];
-    const page = state.page;
-    applyTree(next, state.selection);
-    if (persistIt) persist(page, patch);
-  };
-  return {
+  const doc: DocStore = {
     getState: () => state,
     subscribe(fn) {
       listeners.add(fn);
       return () => listeners.delete(fn);
     },
-    load: (page) => {
-      if (state.page && state.page.id !== page.id) remember(state.page);
-      resetPersist();
-      const saved = readHistory(historyStore, page.id, treeStamp(page.root));
-      undo = saved?.undo ?? [];
-      redo = saved?.redo ?? [];
-      set({ ...state, page, selection: null });
+    set(next) {
+      state = { ...state, ...next };
+      listeners.forEach((l) => l());
     },
+    load: (page) => doc.set({ page, selection: null }),
+    refresh: (page) => doc.set({ page }),
     select(id) {
       if (id !== null && !(state.page && findNode(state.page.root, id))) return;
-      set({ ...state, selection: id });
+      doc.set({ selection: id });
     },
     setDevice(id) {
       if (typeof document !== 'undefined') {
         document.documentElement.style.setProperty('--canvas-width', `${canvasWidth(id)}px`);
       }
-      set({ ...state, device: id });
+      doc.set({ device: id });
     },
-    apply(patch) {
-      commit(patch, true);
-    },
-    applyKept(patch) {
-      commit(patch, false);
-    },
-    undo() {
-      if (guarded && !canEdit()) return;
-      const pair = undo.pop();
-      if (!pair || !state.page) return;
-      try {
-        const page = state.page;
-        const root = applyPatch(page.root, pair.inverse);
-        redo.push(pair);
-        applyTree(root, pair.selection);
-        persist(page, pair.inverse);
-      } catch {
-        undo = [];
-        redo = [];
-        remember(state.page, undo, redo);
-        listeners.forEach((l) => l());
-      }
-    },
-    redo() {
-      if (guarded && !canEdit()) return;
-      const pair = redo.pop();
-      if (!pair || !state.page) return;
-      try {
-        const page = state.page;
-        const root = applyPatch(page.root, pair.patch);
-        undo.push(pair);
-        applyTree(root, pair.selection);
-        persist(page, pair.patch);
-      } catch {
-        undo = [];
-        redo = [];
-        remember(state.page, undo, redo);
-        listeners.forEach((l) => l());
-      }
-    },
-    canUndo: () => undo.length > 0 && !(guarded && !canEdit()),
-    canRedo: () => redo.length > 0 && !(guarded && !canEdit()),
+    apply: off,
+    applyKept: off,
+    undo: off,
+    redo: off,
+    canUndo: no,
+    canRedo: no,
     setPublished(id, at) {
-      if (!state.page || state.page.id !== id) return;
-      set({ ...state, page: { ...state.page, publishedAt: at, hasUnpublishedEdits: false } });
+      if (state.page?.id !== id) return;
+      doc.set({ page: { ...state.page, publishedAt: at, hasUnpublishedEdits: false } });
     },
   };
+  return doc;
 }
 
-export const store = createStore(true);
+export const store = createDoc();
