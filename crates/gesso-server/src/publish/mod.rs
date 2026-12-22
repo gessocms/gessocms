@@ -107,7 +107,7 @@ pub struct PublishRequest<'a> {
     /// Media library folder; `None` renders images without `srcset`.
     pub media_dir: Option<PathBuf>,
     /// Stamp for the manifest of the managed public folder.
-    pub build: Option<&'a str>,
+    pub stamp: Option<&'a str>,
 }
 
 /// `gesso publish`: open the database, publish, print a summary.
@@ -124,7 +124,7 @@ pub async fn run_cli(config: &Config, args: PublishArgs) -> Result<(), Box<dyn s
             pretty: args.pretty,
             protected,
             media_dir: Some(config.media_dir()),
-            build: None,
+            stamp: None,
         },
     )
     .await?;
@@ -226,7 +226,7 @@ pub async fn publish_site(
     let page_count = pages.len();
     let site_id = site.id.clone();
     let media_dir = req.media_dir.clone();
-    let build = req.build.map(str::to_owned);
+    let stamp = req.stamp.map(str::to_owned);
     let hops = gesso_db::redirects::list_for_site(pool, &site.id).await?;
     let live: std::collections::HashSet<String> = pages.iter().map(|p| p.slug.clone()).collect();
     let redirects_file = redirects_body(&hops, &live);
@@ -262,7 +262,7 @@ pub async fn publish_site(
                 files.push("_redirects".into());
             }
             files.sort();
-            out_dir::write_manifest(&staging, &files, build.as_deref())?;
+            out_dir::write_manifest(&staging, &files, stamp.as_deref())?;
             out_dir::commit(&root, &staging)?;
             Ok(files)
         })();
@@ -550,7 +550,7 @@ pub(crate) async fn export_managed(state: &AppState) -> &'static str {
 }
 
 async fn export_once(state: &AppState) -> &'static str {
-    let build = managed::begin(state).await;
+    let stamp = managed::begin(state).await;
     match publish_site(
         &state.pool,
         PublishRequest {
@@ -560,13 +560,13 @@ async fn export_once(state: &AppState) -> &'static str {
             pretty: false,
             protected: managed::protected(&state.config),
             media_dir: Some(state.media_dir.clone()),
-            build: Some(&build),
+            stamp: Some(&stamp),
         },
     )
     .await
     {
         Ok(_) => {
-            managed::finished(state, &build).await;
+            managed::finished(state, &stamp).await;
             "ok"
         }
         Err(PublishError::NoSite) => "no_site",

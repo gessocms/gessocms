@@ -25,7 +25,7 @@ fn request<'a>(out: &'a Path, data: &Path) -> PublishRequest<'a> {
         pretty: false,
         protected: vec![data.to_path_buf()],
         media_dir: None,
-        build: None,
+        stamp: None,
     }
 }
 

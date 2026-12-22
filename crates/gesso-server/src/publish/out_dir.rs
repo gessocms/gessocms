@@ -288,7 +288,7 @@ pub(crate) struct Manifest {
     pub files: Vec<String>,
     /// Which build this is. Only in the folder the server manages.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub build: Option<String>,
+    pub stamp: Option<String>,
 }
 
 /// The manifest of an earlier publish, or `None` when `dir` has none.
@@ -300,12 +300,12 @@ pub(crate) fn read_manifest(dir: &Path) -> Option<Manifest> {
 pub(crate) fn write_manifest(
     dir: &Path,
     files: &[String],
-    build: Option<&str>,
+    stamp: Option<&str>,
 ) -> Result<(), PublishError> {
     let manifest = Manifest {
         version: 1,
         files: files.to_vec(),
-        build: build.map(str::to_owned),
+        stamp: stamp.map(str::to_owned),
     };
     let body = serde_json::to_vec_pretty(&manifest)
         .map_err(|e| PublishError::OutDir(format!("manifest: {e}")))?;

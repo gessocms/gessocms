@@ -166,7 +166,7 @@ async fn stale(state: &AppState) -> Result<Option<&'static str>, gesso_db::DbErr
     let Some(built) = out_dir::read_manifest(&state.public_dir) else {
         return Ok((extent.pages > 0).then_some("pages are published but the folder has no build"));
     };
-    let Some(stamp) = built.build else {
+    let Some(stamp) = built.stamp else {
         return Ok(Some("it was built by an older version"));
     };
     let mut parts = stamp.split(':');
