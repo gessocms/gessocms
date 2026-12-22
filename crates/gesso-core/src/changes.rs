@@ -1201,11 +1201,11 @@ fn extra_props(node: &Node) -> Result<Map<String, Value>, ChangeError> {
     for (k, v) in &node.props {
         match k.as_str() {
             "text" | "label" => {}
-            "href" | "src" | "alt" | "level" | "gap" | "padding" | "rich" | "anchor" => {
-                check_prop_value(&node.kind, k, v)?;
+            _ if node.kind == ITEM_KIND => {
                 props.insert(k.clone(), v.clone());
             }
-            _ if node.kind == "item" => {
+            key if PAGE_FIELDS.binary_search(&key).is_ok() => {
+                check_prop_value(&node.kind, k, v)?;
                 props.insert(k.clone(), v.clone());
             }
             _ => return Err(ChangeError::InvalidProp),
@@ -1972,6 +1972,29 @@ mod tests {
                 }],
             )
             .unwrap_err(),
+            ChangeError::InvalidProp
+        );
+    }
+
+    #[test]
+    fn the_format_of_a_bound_value_is_stored_with_the_page() {
+        let tree = heading_tree();
+        let format = |value: &str| {
+            [Op::Set {
+                id: tree.children[0].id.clone(),
+                prop: "format".into(),
+                value: json!(value),
+            }]
+        };
+        let (_, seo, inverse) = apply_to_page(&tree, &Map::new(), &format("date:long")).unwrap();
+        assert_eq!(
+            *extra(&seo, &tree.children[0].id, "format"),
+            json!("date:long")
+        );
+        let (_, seo, _) = apply_to_page(&tree, &seo, &inverse).unwrap();
+        assert_eq!(seo, Map::new());
+        assert_eq!(
+            apply_to_page(&tree, &seo, &format("date:odd")).unwrap_err(),
             ChangeError::InvalidProp
         );
     }

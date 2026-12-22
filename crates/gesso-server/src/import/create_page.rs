@@ -7,7 +7,7 @@ use super::editor_pages::{load_editor, EditorPage};
 use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
-use crate::publish::is_publishable_slug;
+use crate::publish::check_page_path;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::{Extension, Json};
@@ -82,9 +82,7 @@ impl WireBody for NewPage {
         }
         // A path like `docs/setup`, empty for home, and not a folder the site
         // keeps for itself. `..` fails the same check.
-        if !is_publishable_slug(slug) {
-            return Err(Fail::field("slug", "invalid slug"));
-        }
+        check_page_path(slug)?;
         if let Some(id) = self.site_id.as_deref() {
             let id = id.trim();
             if !id.is_empty() {

@@ -277,6 +277,10 @@ async fn invalid_slug_or_title_is_422_and_writes_nothing() {
             res.body
         );
         assert_eq!(res.body["field"], "slug");
+        if slug == "media/bar" {
+            let why = "\"media\" is reserved. Choose another address.";
+            assert_eq!(res.body["message"], why);
+        }
     }
     let empty = send(&env.app, post(Some(&env.owner), true, page("   ", "about"))).await;
     assert_eq!(empty.status, StatusCode::UNPROCESSABLE_ENTITY);

@@ -74,6 +74,34 @@ async fn a_template_shows_the_item_that_was_chosen() {
 }
 
 #[tokio::test]
+async fn a_bound_date_is_written_in_the_chosen_format() {
+    let desk = Desk::new().await;
+    let when = json!([{ "name": "Day", "key": "day", "type": "date" }]);
+    let posts = desk.collection("Posts", when).await;
+    let item = json!({ "title": "One", "day": "2026-12-31" });
+    desk.live(&posts, item).await;
+    let page = desk.app.page("home").await;
+    let [list, text] = [(); 2].map(|()| gesso_core::content::new_id());
+    let node = json!({
+        "id": list, "kind": "collection-list", "props": {}, "binding": { "collection": "posts" },
+        "children": [{
+            "id": text, "kind": "text", "props": { "text": "", "format": "date:long" },
+            "binding": { "collection": "posts", "field": "day" }, "children": [],
+        }],
+    });
+    let patch = json!([{ "op": "insert", "parent": page, "index": 0, "node": node }]);
+    let changes = format!("/sites/{SITE}/pages/{page}/changes");
+    let body = json!({ "client": "tab", "batch": "one", "keep": true, "patch": patch });
+    desk.owner.post(&changes, body).await.expect(201);
+    let bound = format!("/pages/{page}/bound");
+    let bound = desk.owner.get(&bound).await.expect(200).json();
+    assert_eq!(
+        bound["nodes"][&list]["rows"][0][&text]["text"],
+        "December 31, 2026"
+    );
+}
+
+#[tokio::test]
 async fn a_template_is_never_a_page_of_the_site() {
     let desk = Desk::new().await;
     let posts = posts(&desk).await;

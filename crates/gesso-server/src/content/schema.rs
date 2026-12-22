@@ -492,14 +492,14 @@ async fn duplicate_collection(
         .await?
         .ok_or_else(ApiError::not_found)?;
     let taken = collections::slugs_in(&mut tx, &source.site_id).await?;
-    let mut n = 2;
-    let slug = loop {
-        let slug = address::numbered(&source.slug, n);
-        if !taken.contains(&slug) {
-            break slug;
-        }
-        n += 1;
+    let base = match &body.name {
+        Some(name) => address::slug_or(name, &source.slug),
+        None => source.slug.clone(),
     };
+    let slug = std::iter::once(base.clone())
+        .chain((2..).map(|n| address::numbered(&base, n)))
+        .find(|slug| !taken.contains(slug))
+        .unwrap_or_default();
     let name = match body.name {
         Some(name) => name.trim().to_owned(),
         None => {

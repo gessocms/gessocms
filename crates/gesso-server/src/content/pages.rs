@@ -5,7 +5,7 @@ use crate::auth::AuthUser;
 use crate::http::wire::{parse_fail, Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use crate::import::{load_editor, EditorPage};
-use crate::publish::is_publishable_slug;
+use crate::publish::check_page_path;
 use axum::extract::{Path, State};
 use axum::{Extension, Json};
 use gesso_core::content::{validate_id, MAX_NAME_LEN};
@@ -57,9 +57,7 @@ impl WireBody for PatchPage {
             check_title(title.trim())?;
         }
         if let Some(slug) = &self.slug {
-            if !is_publishable_slug(slug.trim()) {
-                return Err(Fail::field("slug", "invalid slug"));
-            }
+            check_page_path(slug.trim())?;
         }
         Ok(())
     }

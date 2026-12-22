@@ -29,7 +29,7 @@ use crate::auth::AuthUser;
 use crate::config::Config;
 use crate::content::live::{self, Actor};
 use crate::content::presence::save_fail;
-use crate::http::wire::{parse_fail, Res};
+use crate::http::wire::{parse_fail, Fail, Res};
 use crate::http::{ApiError, AppState, ClientIp};
 use crate::policy::Bypass;
 use crate::subject::{Facts, Subject};
@@ -37,7 +37,9 @@ use crate::webhooks::{Event, ItemAction};
 use axum::extract::State;
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
-use gesso_core::content::{address, validate_path, Item, Site, Target, TargetKind};
+use gesso_core::content::{
+    address, is_template_slug, validate_path, Item, Site, Target, TargetKind,
+};
 use gesso_core::roles::Permission;
 use gesso_db::published::{self, Approval};
 use gesso_db::{items, revisions::Author, DbError};
@@ -188,6 +190,20 @@ pub fn is_publishable_slug(slug: &str) -> bool {
     validate_path(slug, true).is_ok() && address::reserved_name(slug).is_none()
 }
 
+/// Refuse a path no page can have, with the reason.
+pub(crate) fn check_page_path(path: &str) -> Res<()> {
+    if validate_path(path, true).is_err() {
+        return Err(Fail::field("slug", "invalid slug"));
+    }
+    match address::reserved_name(path) {
+        Some(name) => Err(Fail::field(
+            "slug",
+            format!("\"{name}\" is reserved. Choose another address."),
+        )),
+        None => Ok(()),
+    }
+}
+
 /// Run `work` for every item on several threads, keeping the order.
 pub(crate) fn parallel<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
     parallel_by(32, items, work)
@@ -288,9 +304,10 @@ async fn publish(
     crate::webhooks::wake(&state);
     let (exported, error) = jobs::update(&state).await;
     let (path, url) = address_of(&state, &about).await?;
+    let slug = Some(&about.slug).filter(|slug| !is_template_slug(slug));
     Ok(Json(json!({
         "id": target.id,
-        "slug": about.slug,
+        "slug": slug,
         "title": about.title,
         "publishedAt": at,
         "staticExport": exported,
