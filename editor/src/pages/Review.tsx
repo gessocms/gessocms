@@ -130,6 +130,7 @@ export function Review({ page, review, close, publish, saved }: Props) {
     void (import.meta.env.DEV ? import('./Changes') : import(/* @vite-ignore */ url)).then(
       (m) => setCompare(() => m.Changes),
       () => {},
+  const [decided, decide] = useState(false);
     );
   }, [settings, Compare]);
   useEffect(() => {
@@ -225,7 +226,10 @@ export function Review({ page, review, close, publish, saved }: Props) {
             <Approval
               id={page.id}
               value={approval}
-              update={setApproval}
+              update={(next) => {
+                setApproval(next);
+                decide(true);
+              }}
               busy={saving}
               wait={wait}
               publish={publisher ? publish : undefined}
@@ -253,7 +257,7 @@ export function Review({ page, review, close, publish, saved }: Props) {
       )}
       <footer>
         <Button disabled={saving} onClick={dismiss}>
-          {settings ? (review ? 'Back to checklist' : 'Done') : 'Cancel'}
+          {settings ? (review ? 'Back to checklist' : 'Done') : decided ? 'Close' : 'Cancel'}
         </Button>
         {!settings && data && (
           <>

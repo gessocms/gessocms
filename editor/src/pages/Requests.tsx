@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { messageOf, request } from '../api/request';
 import { Button, Dialog, Table } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
@@ -16,6 +16,12 @@ export function RequestDialog({ id, close, decided }: { id: string; close: () =>
   const errors = useFieldErrors();
   const { mayClose } = useUnsaved(!!note.trim());
   const path = '/reviews/' + encodeURIComponent(id);
+  const status = useRef<HTMLParagraphElement>(null);
+  const [answered, answer] = useState(false);
+  // The button that was pressed is gone. The new status says what came of it.
+  useLayoutEffect(() => {
+    if (answered) status.current?.focus();
+  }, [answered]);
 
   function load() {
     return request<RequestView>(path).then(setView);
@@ -31,6 +37,7 @@ export function RequestDialog({ id, close, decided }: { id: string; close: () =>
     try {
       setView(await request<RequestView>(path, { method: 'POST', body: { action, digest: view.digest, note: note.trim() } }));
       setNote('');
+      answer(true);
     } catch (cause) {
       errors.fail(cause);
       // The refusal may be about something this view does not show yet.
@@ -46,7 +53,7 @@ export function RequestDialog({ id, close, decided }: { id: string; close: () =>
       {!view && !error && <p role="status">Loading the request…</p>}
       {view && (
         <>
-          <p>
+          <p ref={status} tabIndex={-1}>
             <strong>{STATUS_LABELS[view.status]}</strong> · {view.requestedBy || 'Former member'}, {when(view.requestedAt)}
           </p>
           {view.message && <blockquote>{view.message}</blockquote>}
