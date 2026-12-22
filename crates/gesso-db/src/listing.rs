@@ -9,7 +9,7 @@ use crate::{map_db_err, DbError};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use gesso_core::content::value;
-use gesso_core::content::{Dir, Field, Filter, FilterOp, Item, SortKey};
+use gesso_core::content::{Dir, Field, FieldType, Filter, FilterOp, Item, SortKey};
 use serde::Serialize;
 use serde_json::Value;
 use sqlx::{FromRow, QueryBuilder, Row, Sqlite, SqliteConnection};
@@ -220,7 +220,7 @@ fn push_filter(
                 FilterOp::NotEmpty => {
                     qb.push(sql).push(" IS NOT NULL");
                 }
-                FilterOp::Contains => push_found(qb, sql, part(&value)?),
+                FilterOp::Contains => push_found(qb, &Text::Sql(sql), part(&value)?),
                 FilterOp::Ne => {
                     qb.push(sql).push(" IS NOT ");
                     bind(qb, &value)?;
@@ -243,7 +243,7 @@ fn push_filter(
                 FilterOp::Empty | FilterOp::NotEmpty => {
                     qb.push("e.value IS NOT NULL AND e.value <> ''");
                 }
-                FilterOp::Contains => push_found(qb, "e.value", part(&filter.value)?),
+                FilterOp::Contains => push_found(qb, &Text::Sql("e.value"), part(&filter.value)?),
                 _ => {
                     qb.push("e.value").push(compare);
                     bind(qb, &filter.value)?;
@@ -280,18 +280,35 @@ fn push_where(
         }
         for word in words(text) {
             qb.push(" AND (");
-            push_found(qb, "i.slug", word);
-            qb.push(
-                " OR EXISTS (SELECT 1 FROM json_tree(i.data_json) j WHERE j.type = 'text' AND ",
-            );
-            push_found(qb, "j.atom", word);
-            qb.push("))");
+            push_found(qb, &Text::Sql("i.slug"), word);
+            for field in fields.iter().filter(|field| has_words(field.field_type)) {
+                qb.push(" OR ");
+                if matches!(field.field_type, FieldType::Repeater | FieldType::Json) {
+                    qb.push("EXISTS (SELECT 1 FROM json_tree(i.data_json, ")
+                        .push_bind(path(field))
+                        .push(") j WHERE j.type = 'text' AND ");
+                    push_found(qb, &Text::Sql("j.atom"), word);
+                    qb.push(")");
+                } else {
+                    push_found(qb, &Text::Field(path(field)), word);
+                }
+            }
+            qb.push(")");
         }
     }
     for filter in query.filters {
         push_filter(qb, filter, fields)?;
     }
     Ok(())
+}
+
+/// People search for words, not for ids of other items and names of files.
+fn has_words(kind: FieldType) -> bool {
+    use FieldType::*;
+    matches!(
+        kind,
+        Text | LongText | RichText | Url | Email | Select | Repeater | Json
+    )
 }
 
 /// Most words of a search that are looked for.
@@ -302,10 +319,17 @@ fn words(text: &str) -> impl Iterator<Item = &str> {
     text.split_whitespace().take(MAX_WORDS)
 }
 
+/// Where a word is looked for.
+enum Text<'a> {
+    Sql(&'a str),
+    /// The JSON path of a field.
+    Field(String),
+}
+
 /// That a text has this word, in capitals or not. `lower()` of SQLite knows
 /// only the letters of ASCII, so a word with others is looked for as it stands
 /// in a sentence, at its start and in capitals.
-fn push_found(qb: &mut QueryBuilder<Sqlite>, text: &str, word: &str) {
+fn push_found(qb: &mut QueryBuilder<Sqlite>, text: &Text<'_>, word: &str) {
     let small = word.to_lowercase();
     let mut spellings = vec![small.clone()];
     if !small.is_ascii() {
@@ -322,11 +346,15 @@ fn push_found(qb: &mut QueryBuilder<Sqlite>, text: &str, word: &str) {
     qb.push("(");
     for (i, spelling) in spellings.into_iter().enumerate() {
         qb.push(if i == 0 { "" } else { " OR " })
-            .push("instr(lower(")
-            .push(text)
-            .push("), ")
-            .push_bind(spelling)
-            .push(") > 0");
+            .push("instr(lower(");
+        match text {
+            Text::Sql(sql) => qb.push(*sql),
+            Text::Field(path) => qb
+                .push("json_extract(i.data_json, ")
+                .push_bind(path.clone())
+                .push(")"),
+        };
+        qb.push("), ").push_bind(spelling).push(") > 0");
     }
     qb.push(")");
 }
@@ -604,9 +632,9 @@ pub async fn find_in(
     qb.push_bind(site_id).push(") f");
     for (i, word) in words(text).enumerate() {
         qb.push(if i == 0 { " WHERE (" } else { " AND (" });
-        push_found(&mut qb, "title", word);
+        push_found(&mut qb, &Text::Sql("title"), word);
         qb.push(" OR ");
-        push_found(&mut qb, "slug", word);
+        push_found(&mut qb, &Text::Sql("slug"), word);
         qb.push(")");
     }
     qb.push(" ORDER BY ");
@@ -646,7 +674,7 @@ mod tests {
     use super::*;
     use crate::items::tests::{field, posts, Posts};
     use crate::published;
-    use gesso_core::content::{FieldType, ItemStatus};
+    use gesso_core::content::ItemStatus;
     use serde_json::json;
 
     async fn world() -> Posts {
