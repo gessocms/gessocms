@@ -3,21 +3,22 @@
 //!
 //! The canvas draws the draft itself. Everything around it (theme, web font,
 //! header, menu, footer, extension output) and the items of its collection
-//! lists come from here, resolved by the same code that publishes.
+//! lists come from here, resolved by the same code that publishes. What single
+//! nodes show from an item comes from [`super::bound`].
 
 use crate::appearance::Appearance;
 use crate::http::wire::Res;
 use crate::http::{ApiError, AppState};
 use crate::import::{convert, EditorNode};
 use crate::publish::media::MediaFiles;
-use crate::publish::MAX_LIST_ITEMS;
 use axum::extract::{Path, Query, State};
 use axum::routing::get;
 use axum::{Json, Router};
 use gesso_core::changes::{to_content_tree, Node, NodeExtras};
-use gesso_core::content::{validate_id, Page};
+use gesso_core::content::{validate_id, ListConfig, Page, MAX_LIST_ITEMS};
 use gesso_db::published::{self, PublishedPage};
-use gesso_render::{page_extras, sanitize_rich_text, FieldValue};
+use gesso_db::DbError;
+use gesso_render::{page_extras, sanitize_rich_text, FieldValue, Resolver};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -26,7 +27,9 @@ use std::collections::{BTreeMap, BTreeSet};
 const MAX_FIELDS: usize = 200;
 
 pub(crate) fn router() -> Router<AppState> {
-    Router::new().route("/pages/{id}/canvas", get(read))
+    Router::new()
+        .route("/pages/{id}/canvas", get(read))
+        .merge(super::bound::router())
 }
 
 #[derive(Deserialize)]
@@ -129,7 +132,7 @@ async fn webfont(state: &AppState, appearance: &Appearance) -> Option<String> {
     appearance.webfont_href()
 }
 
-fn as_published(page: &Page) -> Result<PublishedPage, ApiError> {
+pub(super) fn as_published(page: &Page) -> Result<PublishedPage, ApiError> {
     let draft = PublishedPage {
         id: page.id.clone(),
         site_id: page.site_id.clone(),
@@ -165,14 +168,13 @@ fn parse_fields(raw: &str) -> Result<Wanted, ApiError> {
 /// The fields read inside each list, by the collection of the list around them
 /// (that is what publishing resolves, whatever the node itself names).
 fn bound_fields(n: &Value, list: Option<&str>, out: &mut Wanted) {
-    let own = (n.get("kind").and_then(Value::as_str) == Some("collection-list"))
-        .then(|| super::list_collection(n))
-        .flatten();
+    let own = super::list_binding(n).map(|b| b.collection);
     if let Some(slug) = &own {
         out.entry(slug.clone()).or_default();
     } else if let Some(keys) = list.and_then(|slug| out.get_mut(slug)) {
-        keys.extend(super::binding_str(n, "field"));
-        keys.extend(super::binding_str(n, "href"));
+        if let Some(binding) = super::binding(n) {
+            keys.extend(binding.sources().into_iter().map(str::to_owned));
+        }
     }
     for child in super::children(n) {
         bound_fields(child, own.as_deref().or(list), out);
@@ -188,37 +190,38 @@ async fn lists(
     if wanted.is_empty() {
         return Ok(out);
     }
-    for c in published::site_schema(&state.pool, site_id).await? {
-        let Some(keys) = wanted.get(&c.slug) else {
-            continue;
-        };
-        let fields: Vec<_> = c
-            .fields
-            .iter()
-            .filter(|f| keys.contains(&f.key))
-            .cloned()
-            .collect();
-        let items = published::all_items(&state.pool, &c.id, MAX_LIST_ITEMS).await?;
+    let mut loaded = Vec::new();
+    let schema = published::site_schema(&state.pool, site_id).await?;
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    for shape in schema {
+        if let Some(keys) = wanted.get(&shape.collection.slug) {
+            let items = published::all_items(&mut conn, &shape.collection.id).await?;
+            loaded.push((shape, keys, items));
+        }
+    }
+    drop(conn);
+    for (shape, keys, items) in loaded {
+        let shown = shape.fields.iter().filter(|f| keys.contains(&f.key));
+        let shown: Vec<_> = shown.cloned().collect();
         let mut ids = Vec::new();
-        super::image_field_values(&fields, &items, &mut ids);
+        super::image_field_values(&shown, &items, &mut ids);
         let media = MediaFiles::load(&state.pool, &state.media_dir, &[], &ids).await?;
-        let items = super::collection(&c.slug, &fields, &items, &media)
-            .items
-            .into_iter()
-            .map(|item| {
-                item.data
-                    .iter()
-                    .map(|(key, value)| (key.clone(), field_json(value)))
-                    .collect()
-            })
-            .collect();
-        out.insert(
-            c.slug,
-            List {
-                name: c.name,
-                items,
-            },
-        );
+        let collections = [super::collection(&shape, &items, false, &media)];
+        let resolver = Resolver::new(&collections, "");
+        let slug = &shape.collection.slug;
+        let most = ListConfig {
+            limit: Some(MAX_LIST_ITEMS),
+            ..ListConfig::default()
+        };
+        let items = resolver.list(slug, &most, None).into_iter().map(|item| {
+            let shown = item.data.iter().filter(|(key, _)| keys.contains(*key));
+            shown.map(|(k, v)| (k.clone(), field_json(v))).collect()
+        });
+        let list = List {
+            name: shape.collection.name.clone(),
+            items: items.collect(),
+        };
+        out.insert(slug.clone(), list);
     }
     Ok(out)
 }

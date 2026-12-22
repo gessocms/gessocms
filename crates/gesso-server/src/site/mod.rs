@@ -197,9 +197,10 @@ fn from_hex(b: u8) -> Option<u8> {
 
 fn resolve_file(root: &Path, rel: &Path) -> Option<PathBuf> {
     let candidates = [rel.to_path_buf(), rel.join("index.html"), {
-        let mut html = rel.to_path_buf();
-        html.set_extension("html");
-        html
+        // Added, not exchanged: `index.php` is not the home page.
+        let mut html = rel.as_os_str().to_owned();
+        html.push(".html");
+        html.into()
     }];
     for cand in candidates {
         if cand.as_os_str().is_empty() {

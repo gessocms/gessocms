@@ -167,6 +167,95 @@ async fn every_kind_of_change_gives_the_bytes_of_a_full_build() {
     assert!(!env.live().join("team").exists());
 }
 
+/// A list shows the item a reference points at, so an edit over there counts.
+#[tokio::test]
+async fn a_page_follows_what_its_items_refer_to() {
+    use gesso_core::content::{Collection, Field, FieldType, Item};
+    let mut env = Env::new().await;
+    let site = env.f.site_id.clone();
+    let mut tx = gesso_db::begin_immediate(&env.pool).await.unwrap();
+    let field = |collection: &str, key: &str, ty, options: Value| Field {
+        id: new_id(),
+        collection_id: collection.into(),
+        name: key.into(),
+        key: key.into(),
+        field_type: ty,
+        options: serde_json::from_value(options).unwrap(),
+        ..Field::default()
+    };
+    let mut ids = Vec::new();
+    for slug in ["people", "films"] {
+        let id = new_id();
+        let mut fields = vec![field(&id, "title", FieldType::Text, json!({}))];
+        if slug == "films" {
+            let to = json!({ "collection": "people" });
+            fields.push(field(&id, "by", FieldType::Reference, to));
+        }
+        let collection = Collection {
+            id: id.clone(),
+            site_id: site.clone(),
+            name: slug.into(),
+            slug: slug.into(),
+            title_field: Some("title".into()),
+            ..Collection::default()
+        };
+        gesso_db::collections::create_with_fields_in(&mut tx, &collection, &fields)
+            .await
+            .unwrap();
+        ids.push(id);
+    }
+    let item = |collection: &str, slug: &str, data: Value| Item {
+        id: new_id(),
+        collection_id: collection.into(),
+        slug: slug.into(),
+        data: data.as_object().unwrap().clone(),
+        status: ItemStatus::Published,
+        ..Item::default()
+    };
+    let ann = item(&ids[0], "ann", json!({ "title": "Ann" }));
+    let ann = gesso_db::items::create_in(&mut tx, ann).await.unwrap();
+    for (slug, by) in [("one", Some(&ann.id)), ("two", None)] {
+        let data = json!({ "title": slug, "by": by });
+        gesso_db::items::create_in(&mut tx, item(&ids[1], slug, data))
+            .await
+            .unwrap();
+    }
+    tx.commit().await.unwrap();
+    let list = json!({ "id": "root", "kind": "page", "children": [
+        { "id": "l", "kind": "collection-list",
+          "binding": { "collection": "films", "list": { "sort": [{ "field": "$title" }] } },
+          "children": [
+            { "id": "t", "kind": "heading", "binding": { "collection": "films", "field": "$title" } },
+            { "id": "b", "kind": "text", "binding": { "collection": "films", "field": "by.title" } }
+        ]}
+    ]});
+    let page = fixture::page(&env.pool, &site, "work/films", "Films", list).await;
+    published::publish_page(&env.pool, &page).await.unwrap();
+    env.check("a page below another").await;
+    let html = |env: &Env| fs::read_to_string(env.live().join("work/films/index.html")).unwrap();
+    assert!(html(&env).contains("Ann"));
+
+    let mut next = ann.clone();
+    next.data.insert("title".into(), json!("Anna"));
+    let mut tx = gesso_db::begin_immediate(&env.pool).await.unwrap();
+    gesso_db::items::update_by(&mut tx, &next, &Default::default())
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert!(!env.check("a draft of the person").await.changed);
+    published::publish_item(&env.pool, &ann.id).await.unwrap();
+    assert_eq!(env.check("the person is renamed").await.rendered, 1);
+    assert!(html(&env).contains("Anna"));
+
+    let mut conn = env.pool.acquire().await.unwrap();
+    published::unpublish_in(&mut conn, &gesso_core::content::Target::item(&ann.id))
+        .await
+        .unwrap();
+    drop(conn);
+    assert_eq!(env.check("the person is offline").await.rendered, 1);
+    assert!(!html(&env).contains("Anna"), "a draft shows nowhere");
+}
+
 /// What the server and other hosts are told about the site.
 fn host_rules(env: &Env) -> String {
     [".gesso-site.json", "_headers"]
@@ -287,19 +376,16 @@ async fn the_policy_follows_embeds_in_rich_text() {
 
     fixture::item(&env.pool, &posts.id, "film", "Film", 9, ItemStatus::Draft).await;
     let youtube = film("https://youtu.be/dQw4w9WgXcQ");
-    sqlx::query(
-        "UPDATE items SET data_json = json_set(data_json, '$.body', ?) WHERE slug = 'film'",
+    let film_id: String = sqlx::query_scalar(
+        "UPDATE items SET data_json = json_set(data_json, '$.body', ?) WHERE slug = 'film'
+         RETURNING id",
     )
     .bind(&youtube)
-    .execute(&env.pool)
+    .fetch_one(&env.pool)
     .await
     .unwrap();
     assert!(!env.check("a draft with a film").await.changed);
-    env.sql(
-        "UPDATE items SET status = 'published' WHERE slug = ?",
-        "film",
-    )
-    .await;
+    published::publish_item(&env.pool, &film_id).await.unwrap();
     env.check("the film is published").await;
     assert_eq!(frames(&env), "https://www.youtube-nocookie.com");
     let html = fs::read_to_string(env.live().join("blog/index.html")).unwrap();

@@ -340,6 +340,16 @@ pub(crate) fn make_dir(path: &Path) -> std::io::Result<()> {
     }
 }
 
+/// [`make_dir`] for each folder of `rel` below `root`.
+pub(crate) fn make_dirs(root: &Path, rel: &str) -> std::io::Result<()> {
+    let mut dir = root.to_path_buf();
+    for name in rel.split('/') {
+        dir.push(name);
+        make_dir(&dir)?;
+    }
+    Ok(())
+}
+
 /// Swap `staging` in at `root`. Call with the [`lock`] held. A spare staging
 /// folder is left holding the site that was live until now.
 pub(crate) fn commit(root: &Path, staging: &Path) -> Result<(), PublishError> {

@@ -1,35 +1,37 @@
-use super::{approval_for, is_publishable_slug, require_publisher};
+use super::{approval_for, live_event, require_publisher};
 use crate::auth::AuthUser;
 use crate::http::wire::{Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use crate::notify::{self, About, Kind, Notice, To};
 use crate::policy::Bypass;
+use crate::subject::{Facts, Subject};
 use crate::webhooks::Event;
-use axum::extract::{Path, State};
+use axum::extract::State;
 use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Extension, Json, Router};
-use gesso_core::content::validate_id;
-use gesso_db::published::Approval;
+use gesso_db::published::{self, Approval};
 use gesso_db::schedules::Outcome;
-use gesso_db::{approvals, audit, pages, schedules, DbError};
+use gesso_db::{approvals, audit, schedules, DbError};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::time::Duration;
 
 pub(super) fn routes() -> Router<AppState> {
-    Router::new().route("/pages/{id}/schedule", get(read).post(set).delete(cancel))
+    let schedule = get(read).post(set).delete(cancel);
+    Router::new()
+        .route("/pages/{id}/schedule", schedule.clone())
+        .route("/items/{id}/schedule", schedule)
 }
 
 async fn read(
     State(state): State<AppState>,
     user: Option<Extension<AuthUser>>,
-    Path(id): Path<String>,
+    Subject(target): Subject,
 ) -> Res<Json<Value>> {
     let _user = user.ok_or_else(ApiError::unauthorized)?;
-    validate_id(&id).map_err(|_| ApiError::not_found())?;
-    let schedule = schedules::status(&state.pool, &id).await?;
-    let reason = schedules::reason(&state.pool, &id).await?;
+    let schedule = schedules::status(&state.pool, &target).await?;
+    let reason = schedules::reason(&state.pool, &target).await?;
     Ok(Json(match schedule {
         Some((publish_at, status)) => {
             json!({ "publish_at": publish_at, "status": status, "reason": reason })
@@ -58,11 +60,10 @@ async fn set(
     user: Option<Extension<AuthUser>>,
     ClientIp(ip): ClientIp,
     bypass: Bypass,
-    Path(id): Path<String>,
+    Subject(target): Subject,
     Wire(input): Wire<SetSchedule>,
 ) -> Res<Json<Value>> {
     let user = require_publisher(user)?;
-    validate_id(&id).map_err(|_| ApiError::not_found())?;
     let publish_at = match input.publish_at.len() {
         20 if input.publish_at.ends_with('Z') => {
             format!("{}.000Z", input.publish_at.trim_end_matches('Z'))
@@ -83,22 +84,20 @@ async fn set(
     let due_at = due_at
         .filter(|due_at| *due_at > gesso_db::now_ms())
         .ok_or_else(|| ApiError::unprocessable("enter a valid future UTC publish time"))?;
-    let page = pages::get_in(&mut tx, &id)
-        .await?
-        .ok_or_else(ApiError::not_found)?;
-    if approvals::revision(&page) != input.revision {
+    let (doc, about) = Facts::draft(&mut tx, &target).await?;
+    if approvals::doc_revision(&doc) != input.revision {
         return Err(ApiError::conflict("Draft changed. Reload before scheduling.").into());
     }
-    if !is_publishable_slug(&page.slug) {
-        return Err(ApiError::unprocessable("this slug cannot be published").into());
-    }
+    published::check_ready(&mut tx, &doc).await?;
     let (actor, ip) = (user.0.user_id.as_str(), ip.to_string());
-    let approval = approval_for(&mut tx, &user, &bypass, &id, "page.schedule").await?;
-    let replaced = schedules::cancel_in(&mut tx, &id).await?;
+    let approval = approval_for(&mut tx, &user, &bypass, &target, "schedule").await?;
+    let replaced = schedules::cancel_in(&mut tx, &target).await?;
     match approval {
-        Approval::Required => schedules::set_in(&mut tx, &id, actor, &publish_at, due_at).await?,
+        Approval::Required => {
+            schedules::set_in(&mut tx, &target, actor, &publish_at, due_at).await?;
+        }
         Approval::Bypassed => {
-            schedules::set_bypassed_in(&mut tx, &id, actor, &publish_at, due_at).await?;
+            schedules::set_bypassed_in(&mut tx, &target, actor, &publish_at, due_at).await?;
         }
     }
     // Moving your own schedule is not a cancellation.
@@ -107,15 +106,14 @@ async fn set(
         .is_some_and(|old| old.actor.as_deref() != Some(actor))
     {
         let why = format!("It is now set for {}.", notify::readable(&publish_at));
-        let page = (id.as_str(), page.site_id.as_str(), page.title.as_str());
-        notify::schedule_cancelled(&mut tx, &state, page, replaced, (actor, Some(&ip)), &why)
+        notify::schedule_cancelled(&mut tx, &state, &about, replaced, (actor, Some(&ip)), &why)
             .await?;
     }
     audit::record(
         &mut *tx,
-        "page.schedule",
+        &target.event("schedule"),
         Some(actor),
-        Some(&id),
+        Some(&target.id),
         Some(&ip),
         Some(&publish_at),
     )
@@ -124,10 +122,7 @@ async fn set(
         &mut tx,
         &Event::Named {
             name: "schedule.created",
-            data: json!({
-                "pageId": id, "siteId": page.site_id, "title": page.title,
-                "publishAt": publish_at,
-            }),
+            data: about.data_with(json!({ "publishAt": publish_at })),
         },
     )
     .await?;
@@ -142,19 +137,16 @@ async fn cancel(
     State(state): State<AppState>,
     user: Option<Extension<AuthUser>>,
     ClientIp(ip): ClientIp,
-    Path(id): Path<String>,
+    Subject(target): Subject,
 ) -> Res<StatusCode> {
     let user = require_publisher(user)?;
-    validate_id(&id).map_err(|_| ApiError::not_found())?;
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
-    let page = pages::get_in(&mut tx, &id)
-        .await?
-        .ok_or_else(ApiError::not_found)?;
-    let schedule = schedules::cancel_in(&mut tx, &id).await?;
+    let (_, about) = Facts::draft(&mut tx, &target).await?;
+    let schedule = schedules::cancel_in(&mut tx, &target).await?;
     notify::schedule_cancelled(
         &mut tx,
         &state,
-        (&id, &page.site_id, &page.title),
+        &about,
         schedule,
         (&user.0.user_id, Some(&ip.to_string())),
         "",
@@ -197,26 +189,21 @@ async fn report(state: &AppState, outcome: &Outcome) -> Result<(), DbError> {
     if !schedules::mark_reported(&mut tx, outcome).await? {
         return Ok(());
     }
-    let (page, site, title) = (&outcome.page_id, &outcome.site_id, &outcome.title);
+    let target = &outcome.target;
+    let about = Facts::of(&mut tx, target).await?;
     let when = notify::readable(&outcome.publish_at);
     let mut cause = None;
     let (kind, event, detail) = if outcome.status == "published" {
-        let event = Event::PagePublished {
-            page_id: page.clone(),
-            site_id: site.clone(),
-            slug: outcome.published_slug.clone().unwrap_or_default(),
-            title: title.clone(),
-        };
+        let event = live_event(&mut tx, &about, None).await?;
         let detail = format!("It was set for {when}.");
         (Kind::SchedulePublished, event, detail)
     } else {
         let stale = outcome.status == "stale";
-        let (kind, name, record) = if stale {
-            cause = approvals::last_editor(&mut tx, page).await?;
-            (Kind::ScheduleStale, "schedule.stale", "page.schedule.stale")
+        let (kind, name) = if stale {
+            cause = approvals::last_editor(&mut tx, target).await?;
+            (Kind::ScheduleStale, "schedule.stale")
         } else {
-            let names = ("schedule.failed", "page.schedule.failed");
-            (Kind::ScheduleFailed, names.0, names.1)
+            (Kind::ScheduleFailed, "schedule.failed")
         };
         let reason = outcome.reason.as_deref().unwrap_or(if stale {
             "the draft changed after it was scheduled"
@@ -225,17 +212,15 @@ async fn report(state: &AppState, outcome: &Outcome) -> Result<(), DbError> {
         });
         audit::record(
             &mut *tx,
-            record,
+            &target.event(name),
             cause.as_deref(),
-            Some(page),
+            Some(&target.id),
             None,
             Some(reason),
         )
         .await?;
-        let data = json!({
-            "pageId": page, "siteId": site, "title": title,
-            "publishAt": outcome.publish_at, "reason": reason,
-        });
+        let more = json!({ "publishAt": outcome.publish_at, "reason": reason });
+        let data = about.data_with(more);
         let detail = format!("It was set for {when}, but {reason}.");
         (kind, Event::Named { name, data }, detail)
     };
@@ -245,10 +230,10 @@ async fn report(state: &AppState, outcome: &Outcome) -> Result<(), DbError> {
         let actor = cause.as_deref().filter(|cause| cause != owner);
         let notice = Notice {
             kind,
-            site,
-            title,
-            about: About::Page {
-                id: page,
+            site: &about.site,
+            title: &about.title,
+            about: About::Draft {
+                target,
                 thread: None,
             },
             actor,

@@ -28,7 +28,7 @@ const BATCH_BYTES: u64 = 8 * 1024 * 1024;
 const BATCH_FILES: usize = 1000;
 /// Rules Cloudflare reads from `_redirects`; it ignores the rest, and the HTML
 /// page at each old address still works.
-const MAX_REDIRECTS: usize = 2000;
+pub(super) const MAX_REDIRECTS: usize = 2000;
 
 pub(super) struct Target<'a> {
     pub token: &'a str,

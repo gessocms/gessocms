@@ -3,6 +3,8 @@
 
 use super::*;
 use crate::api_rest::fixture::home_tree;
+use gesso_core::content::{Field, FieldType, Shape};
+use gesso_db::published::PublishedItem;
 use gesso_render::{render_page, ImageVariant, RenderOptions, RenderSite};
 use serde_json::json;
 use std::path::PathBuf;
@@ -19,23 +21,28 @@ fn published(slug: &str, tree: Value) -> PublishedPage {
     }
 }
 
-fn posts(media: &dyn MediaSource) -> Collection {
-    let fields = vec![SchemaField {
-        key: "title".into(),
-        name: "Title".into(),
-        field_type: FieldType::Text,
-        required: true,
-    }];
+fn posts(media: &dyn MediaSource) -> gesso_render::Collection {
+    let shape = Shape {
+        collection: gesso_core::content::Collection {
+            slug: "posts".into(),
+            ..Default::default()
+        },
+        fields: vec![Field {
+            key: "title".into(),
+            field_type: FieldType::Text,
+            ..Field::default()
+        }],
+    };
     let items = ["Alpha", "Beta"]
         .iter()
         .map(|t| PublishedItem {
             id: "x".into(),
             slug: t.to_lowercase(),
             data: [("title".to_owned(), json!(t))].into_iter().collect(),
-            updated_at: 0,
+            ..PublishedItem::default()
         })
         .collect::<Vec<_>>();
-    collection("posts", &fields, &items, media)
+    collection(&shape, &items, false, media)
 }
 
 fn html(tree: Value, media: &dyn MediaSource, pretty: bool) -> String {
@@ -150,6 +157,10 @@ impl MediaSource for FakeMedia {
                 ImageVariant::raster("/media/a\"-960.jpg", 960),
             ],
         })
+    }
+
+    fn file(&self, _id: &str) -> Option<FileAsset> {
+        None
     }
 }
 

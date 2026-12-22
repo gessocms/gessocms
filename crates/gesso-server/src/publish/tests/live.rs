@@ -252,6 +252,93 @@ async fn a_renamed_page_redirects_from_its_old_address() {
 }
 
 #[tokio::test]
+async fn pages_below_other_pages_are_served_and_moved() {
+    let live = Live::new().await;
+    live.rename(&live.f.about_id, "company/about").await;
+    for path in ["/company/about/", "/company/about"] {
+        let page = live.get(path).await;
+        assert_eq!(page.status, StatusCode::OK, "{path}");
+        assert!(page.text.contains("draft text"), "{}", page.text);
+    }
+    assert_eq!(live.get("/company/").await.status, StatusCode::NOT_FOUND);
+    let map = live.get("/sitemap.xml").await.text;
+    assert!(
+        map.contains("<loc>https://acme.test/company/about/</loc>"),
+        "{map}"
+    );
+
+    live.rename(&live.f.about_id, "team").await;
+    let moved = live.get("/company/about").await;
+    assert_eq!(moved.status, StatusCode::MOVED_PERMANENTLY);
+    assert_eq!(moved.location.as_deref(), Some("/team/"));
+    // The old name can be a folder now.
+    live.rename(&live.f.about_id, "team/people").await;
+    assert_eq!(live.get("/team/people/").await.status, StatusCode::OK);
+    assert_eq!(
+        live.get("/team/").await.location.as_deref(),
+        Some("/team/people/")
+    );
+}
+
+#[tokio::test]
+async fn addresses_of_the_site_before_lead_to_the_new_pages() {
+    let live = Live::new().await;
+    let new = json!({ "title": "Story", "slug": "our/story", "site_id": live.f.site_id });
+    let made = live.send("POST", "/api/editor/pages", Some(new)).await;
+    let made = made.json();
+    let id = made["id"].as_str().unwrap();
+    let uri = format!("/api/editor/pages/{id}/seo");
+    let mut seo = live.get(&uri).await.json();
+    let old = [
+        "/2019/03/My_Post.html",
+        "?page_id=12",
+        "/index.php?id=7",
+        "/caf%C3%A9/",
+        "/About-Us",
+    ];
+    let edit = |seo: &Value| json!({ "revision": seo["revision"], "metadata": seo["metadata"] });
+    seo["metadata"]["redirects"] = json!(old);
+    let saved = live.send("PUT", &uri, Some(edit(&seo))).await;
+    assert_eq!(saved.status, StatusCode::OK, "{}", saved.text);
+    live.page(id, "publish").await;
+    for (from, to) in [
+        ("/2019/03/My_Post.html", "/our/story/"),
+        ("/2019/03/my_post.html", "/our/story/"),
+        ("/?page_id=12", "/our/story/"),
+        ("/index.php?id=7", "/our/story/"),
+        ("/caf%C3%A9", "/our/story/"),
+        ("/about-us/?utm=1", "/our/story/?utm=1"),
+    ] {
+        let res = live.get(from).await;
+        assert_eq!(res.status, StatusCode::MOVED_PERMANENTLY, "{from}");
+        assert_eq!(res.location.as_deref(), Some(to), "{from}");
+    }
+    assert_eq!(live.get("/").await.status, StatusCode::OK);
+    assert_eq!(
+        live.get("/index.php?id=8").await.status,
+        StatusCode::NOT_FOUND
+    );
+
+    // A live page, the media folder and the editor are never hidden.
+    let mut seo = live.get(&uri).await.json();
+    for (bad, says) in [
+        ("/", "home page"),
+        ("/media/2019/a.jpg", "reserved"),
+        ("/editor/", "reserved"),
+        ("/a/../b", "not a valid address"),
+        ("/robots.txt", "a file of the site"),
+    ] {
+        seo["metadata"]["redirects"] = json!([bad]);
+        let refused = live.send("PUT", &uri, Some(edit(&seo))).await;
+        assert!(refused.status.is_client_error(), "{bad}: {}", refused.text);
+        let body = refused.json();
+        assert_eq!(body["field"], "redirects", "{bad}");
+        let message = body["message"].as_str().unwrap();
+        assert!(message.contains(says), "{bad}: {message}");
+    }
+}
+
+#[tokio::test]
 async fn unpublishing_or_trashing_the_home_page_keeps_the_site_up() {
     let live = Live::new().await;
     let home = live.home_id().await;

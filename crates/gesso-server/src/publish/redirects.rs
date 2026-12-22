@@ -1,28 +1,38 @@
-//! Old addresses of published pages: the 301s that follow a renamed page.
+//! Old addresses of the published site: the 301s that follow a renamed page or
+//! item, and those that lead from the site a customer had before.
 //!
-//! Two sources: the hops recorded when a published page changes its slug, and
-//! the old paths an editor lists in the SEO panel. Both become one map from
-//! old slug to the page that answers for it now, with chains collapsed to a
-//! single hop and loops dropped. It is written three ways: an HTML page at the
-//! old path for hosts without redirect rules, `_redirects` for Netlify and
-//! Cloudflare Pages, and [`redirect`] for Gesso's own server, which reads that
-//! same `_redirects` file so it can never disagree with the published site.
+//! Two sources: the table of redirects, and the old paths an editor lists in
+//! the SEO panel. Both become one map from old address to the page that answers
+//! for it now. It is written four ways, and each host takes what it can:
+//!
+//! - an HTML page at the old path, for hosts without redirect rules,
+//! - `_redirects` for Netlify and Cloudflare Pages, which know paths but not
+//!   queries,
+//! - `.gesso-redirects.json` with those that ask for a query,
+//! - [`redirect`] for Gesso's own server, which reads the last two files so it
+//!   can never disagree with the published site.
 
 use super::out_dir::Stamp;
 use super::PublishError;
 use axum::http::header::{self, HeaderValue};
 use axum::http::{StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
+use gesso_core::content::address::{self, url_path, Source};
 use gesso_db::redirects::Redirect;
 use gesso_render::{render_redirect_html, render_redirect_rules};
 use serde_json::Value;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 pub(crate) const RULES: &str = "_redirects";
+/// `[[path, query, target], …]`, read by Gesso only.
+const QUERIES: &str = ".gesso-redirects.json";
 /// Old paths one page may list.
-const MAX_ALIASES: usize = 25;
+pub(crate) const MAX_ALIASES: usize = 25;
+
+/// Old address → path of a live page, without the outer slashes.
+pub(super) type Map = BTreeMap<Source, String>;
 
 /// The old paths listed in a page's SEO settings.
 pub(super) fn aliases(
@@ -42,113 +52,228 @@ pub(super) fn aliases(
         .ok_or_else(|| PublishError::Redirect(slug.to_owned()))
 }
 
-/// Old slug → slug of a live page. `pages` pairs each live slug with the old
-/// paths it lists.
+/// Join the old paths that `pages` list with the stored redirects. `live`
+/// holds every path of the new site; nothing leads away from one of them, and
+/// a redirect to anything else is left out.
 pub(super) fn resolve<'a>(
-    pages: impl Iterator<Item = (&'a str, &'a [String])> + Clone,
-    hops: &[Redirect],
-) -> Result<BTreeMap<String, String>, PublishError> {
-    let live: BTreeSet<&str> = pages.clone().map(|(slug, _)| slug).collect();
-    let mut out = BTreeMap::new();
+    pages: impl Iterator<Item = (&'a str, &'a [String])>,
+    stored: &[Redirect],
+    live: &HashSet<&str>,
+) -> Result<Map, PublishError> {
+    let hides = |source: &Source| source.hides().is_some_and(|path| live.contains(path));
+    let mut out = Map::new();
     for (slug, aliases) in pages {
         for alias in aliases {
-            if alias.is_empty()
-                || !super::is_publishable_slug(alias)
-                || live.contains(alias.as_str())
-                || out.insert(alias.clone(), slug.to_owned()).is_some()
-            {
+            let source = Source::parse(alias)
+                .ok()
+                .filter(|source| !hides(source))
+                .ok_or_else(|| PublishError::Redirect(alias.clone()))?;
+            if out.insert(source, slug.to_owned()).is_some() {
                 return Err(PublishError::Redirect(alias.clone()));
             }
         }
     }
-    let next: HashMap<&str, &str> = hops
-        .iter()
-        .map(|h| (h.from_slug.as_str(), h.to_slug.as_str()))
-        .collect();
-    for from in next.keys() {
-        if live.contains(from) || out.contains_key(*from) || !super::is_publishable_slug(from) {
+    for redirect in stored {
+        let Some(to) = redirect.to.as_deref().filter(|to| live.contains(to)) else {
             continue;
-        }
-        if let Some(target) = follow(from, &next, &live) {
-            out.insert((*from).to_owned(), target.to_owned());
+        };
+        // The front page can move, but nobody can write it down as a source.
+        let source = match redirect.source.as_str() {
+            "" => Source::of("", None),
+            raw => Source::parse(raw).ok(),
+        };
+        if let Some(source) = source.filter(|source| !hides(source)) {
+            out.entry(source).or_insert_with(|| to.to_owned());
         }
     }
     Ok(out)
 }
 
-/// The live page at the end of a chain; `None` when it ends nowhere or loops.
-fn follow<'a>(
-    from: &'a str,
-    next: &HashMap<&'a str, &'a str>,
-    live: &BTreeSet<&'a str>,
-) -> Option<&'a str> {
-    let mut seen = BTreeSet::from([from]);
-    let mut at = *next.get(from)?;
-    while !live.contains(at) {
-        if !seen.insert(at) {
-            return None;
+/// Files and folders of the new site by their name in small letters, so that
+/// it comes out the same on a disk that ignores capitals.
+#[derive(Default)]
+struct Names(HashMap<String, (String, bool)>);
+
+impl Names {
+    /// Whether a file can be at `rel`. If so its name is taken.
+    fn take(&mut self, rel: &str) -> bool {
+        let folders = rel.match_indices('/').map(|(at, _)| (&rel[..at], true));
+        let parts: Vec<(&str, bool)> = folders.chain([(rel, false)]).collect();
+        let fits = parts.iter().all(|(name, folder)| {
+            let known = self.0.get(&name.to_lowercase());
+            known.is_none_or(|(exact, is)| exact == name && *is && *folder)
+        });
+        if fits {
+            for (name, folder) in parts {
+                let entry = (name.to_owned(), folder);
+                self.0.insert(name.to_lowercase(), entry);
+            }
         }
-        at = *next.get(at)?;
-    }
-    Some(at)
-}
-
-fn path_of(slug: &str) -> String {
-    if slug.is_empty() {
-        "/".into()
-    } else {
-        format!("/{slug}/")
+        fits
     }
 }
 
-/// The files that carry `redirects`: one HTML page per old path plus the rules.
-pub(super) fn files(redirects: &BTreeMap<String, String>) -> Vec<(String, String)> {
+/// Where an HTML page can stand in for a redirect rule.
+fn page_at(source: &Source) -> Option<String> {
+    if source.query().is_some() {
+        return None;
+    }
+    let path = source.path();
+    let safe = |segment: &str| {
+        !segment.starts_with('.')
+            && !segment.ends_with('.')
+            && segment
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+    };
+    if path.is_empty() {
+        return Some("index.html".into());
+    }
+    let lower = path.to_ascii_lowercase();
+    let reserved = address::reserved_name(&lower)
+        .is_some_and(|name| name != "index" && name != address::PAGINATION);
+    if reserved || !path.split('/').all(safe) {
+        return None;
+    }
+    match path.rsplit('/').next()?.rsplit_once('.') {
+        Some((_, "html" | "htm")) => Some(path.to_owned()),
+        // Hosts pick the type of a file by its ending, so `x.php` would be
+        // downloaded instead of shown.
+        Some((_, ext)) if ext.bytes().any(|b| b.is_ascii_alphabetic()) => None,
+        _ => Some(format!("{path}/index.html")),
+    }
+}
+
+/// Which redirects a host without rules can follow, as the file that does it.
+fn stand_ins<'a>(redirects: &'a Map, live: &HashSet<&str>) -> Vec<(&'a Source, String)> {
+    let mut names = Names::default();
+    for slug in live {
+        names.take(&super::build::page_file(slug));
+    }
+    names.take("404.html");
+    redirects
+        .keys()
+        .filter_map(|source| Some((source, page_at(source)?)))
+        .filter(|(_, file)| names.take(file))
+        .collect()
+}
+
+/// The files that carry `redirects`: HTML pages at old paths, and the rules.
+pub(super) fn files(redirects: &Map, live: &HashSet<&str>) -> Vec<(String, String)> {
     if redirects.is_empty() {
         return Vec::new();
     }
-    let targets: Vec<(&str, String)> = redirects
-        .iter()
-        .map(|(from, to)| (from.as_str(), path_of(to)))
+    let mut out: Vec<(String, String)> = stand_ins(redirects, live)
+        .into_iter()
+        .map(|(source, file)| (file, render_redirect_html(&url_path(&redirects[source]))))
         .collect();
-    let mut out: Vec<(String, String)> = targets
-        .iter()
-        .map(|(from, target)| {
-            let file = if from.is_empty() {
-                "index.html".into()
-            } else {
-                format!("{from}/index.html")
-            };
-            (file, render_redirect_html(target))
-        })
-        .collect();
-    let rules = render_redirect_rules(targets.iter().map(|(from, to)| (*from, to.as_str())));
-    out.push((RULES.into(), rules));
+    let mut rules = String::new();
+    let mut queries = Vec::new();
+    for (source, to) in redirects {
+        let target = url_path(to);
+        if let Some(query) = source.query() {
+            queries.push([source.path(), query, &target].map(str::to_owned));
+        } else if source.path().is_empty() || source.is_plain() {
+            rules.push_str(&render_redirect_rules([(source.path(), target.as_str())]));
+        } else {
+            // `:name` is a placeholder in these files.
+            let from = source.encoded_path().replace(':', "%3A");
+            rules.push_str(&format!("{from} {target} 301!\n"));
+        }
+    }
+    if !rules.is_empty() {
+        out.push((RULES.into(), rules));
+    }
+    if !queries.is_empty() {
+        let list = serde_json::json!(queries).to_string();
+        out.push((QUERIES.into(), list));
+    }
     out
 }
 
-type Rules = HashMap<String, (StatusCode, HeaderValue)>;
+/// One redirect of the site, and what a host needs to follow it.
+pub(crate) struct Old {
+    pub source: Source,
+    /// Line of `_redirects` that has it, from 1. A query cannot be in there.
+    pub line: Option<usize>,
+    /// It works on hosts that only have files.
+    pub file: bool,
+}
 
-/// Parsed `_redirects` of the live site, reread when the file changes.
+/// Every redirect of a site with these pages. Without those in the way of each
+/// other, which publishing refuses.
+pub(crate) fn redirects_of(
+    pages: &[(String, Vec<String>)],
+    stored: &[Redirect],
+    live: &HashSet<&str>,
+) -> Vec<Old> {
+    let pages = pages.iter().map(|(s, a)| (s.as_str(), a.as_slice()));
+    let redirects = resolve(pages, stored, live)
+        .or_else(|_| resolve(std::iter::empty(), stored, live))
+        .unwrap_or_default();
+    let files: HashSet<&Source> = stand_ins(&redirects, live)
+        .into_iter()
+        .map(|(source, _)| source)
+        .collect();
+    let mut lines = 0;
+    redirects
+        .keys()
+        .map(|source| {
+            let line = source.query().is_none().then(|| {
+                lines += if source.is_plain() { 2 } else { 1 };
+                lines
+            });
+            Old {
+                line,
+                file: files.contains(source),
+                source: source.clone(),
+            }
+        })
+        .collect()
+}
+
 #[derive(Default)]
-pub(crate) struct RuleCache(Mutex<Option<(Stamp, Arc<Rules>)>>);
+struct Rules {
+    paths: HashMap<String, (StatusCode, HeaderValue)>,
+    /// The key of `paths` for a path in small letters.
+    lower: HashMap<String, String>,
+    queries: HashMap<Source, HeaderValue>,
+}
+
+/// Stamps of the files and what they say.
+type Read = ([Option<Stamp>; 2], Arc<Rules>);
+
+/// Parsed redirects of the live site, reread when a file changes.
+#[derive(Default)]
+pub(crate) struct RuleCache(Mutex<Option<Read>>);
 
 impl RuleCache {
     fn rules(&self, public_dir: &Path) -> Option<Arc<Rules>> {
-        let file = public_dir.join(RULES);
-        let stamp = Stamp::of(&file)?;
+        let files = [RULES, QUERIES].map(|name| public_dir.join(name));
+        let stamps = [Stamp::of(&files[0]), Stamp::of(&files[1])];
+        if stamps == [None, None] {
+            return None;
+        }
         let mut cached = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((_, rules)) = cached.as_ref().filter(|(s, _)| *s == stamp) {
+        if let Some((_, rules)) = cached.as_ref().filter(|(s, _)| *s == stamps) {
             return Some(rules.clone());
         }
-        let rules = Arc::new(parse(&std::fs::read_to_string(file).ok()?));
-        *cached = Some((stamp, rules.clone()));
+        let [rules, queries] = files.map(|file| std::fs::read_to_string(file).unwrap_or_default());
+        let rules = Arc::new(parse(&rules, &queries));
+        *cached = Some((stamps, rules.clone()));
         Some(rules)
     }
 }
 
+/// A path of this site that a redirect may lead to.
+fn target(to: &str) -> Option<HeaderValue> {
+    let local = to.starts_with('/') && !to.starts_with("//");
+    HeaderValue::from_str(to).ok().filter(|_| local)
+}
+
 /// Only what [`files`] writes: `from to status[!]`, both paths root-relative.
-fn parse(body: &str) -> Rules {
-    let mut rules = Rules::new();
+fn parse(body: &str, queries: &str) -> Rules {
+    let mut rules = Rules::default();
     for line in body.lines() {
         let mut parts = line.split_ascii_whitespace();
         let (Some(from), Some(to), Some(status)) = (parts.next(), parts.next(), parts.next())
@@ -160,23 +285,56 @@ fn parse(body: &str) -> Rules {
             "302" => StatusCode::FOUND,
             _ => continue,
         };
-        if !to.starts_with('/') || to.starts_with("//") || from == to {
+        let Some((from, target)) = Source::of(from, None).zip(target(to)) else {
+            continue;
+        };
+        let from = from.path();
+        if from == to.trim_matches('/') {
             continue;
         }
-        if let Ok(to) = HeaderValue::from_str(to) {
-            rules.entry(from.to_owned()).or_insert((status, to));
+        rules
+            .lower
+            .entry(from.to_lowercase())
+            .or_insert_with(|| from.to_owned());
+        rules
+            .paths
+            .entry(from.to_owned())
+            .or_insert((status, target));
+    }
+    let list: Vec<[String; 3]> = serde_json::from_str(queries).unwrap_or_default();
+    for [path, query, to] in list {
+        if let Some((source, target)) = Source::of(&path, Some(&query)).zip(target(&to)) {
+            rules.queries.insert(source, target);
         }
     }
     rules
 }
 
-/// The redirect for an old address of the live site, keeping its query string.
+/// The redirect for an old address of the live site: one for exactly this path
+/// and query, else for the path, else for the path in other capitals. The query
+/// of the request is kept unless it named the page.
 pub(crate) fn redirect(cache: &RuleCache, public_dir: &Path, uri: &Uri) -> Option<Response> {
     let rules = cache.rules(public_dir)?;
-    let (status, target) = rules.get(uri.path())?;
-    let location = match uri.query() {
-        Some(q) => HeaderValue::from_str(&format!("{}?{q}", target.to_str().ok()?)).ok()?,
-        None => target.clone(),
+    let asked = Source::of(uri.path(), uri.query())?;
+    let (status, location) = match rules
+        .queries
+        .get(&asked)
+        .filter(|_| asked.query().is_some())
+    {
+        Some(target) => (StatusCode::MOVED_PERMANENTLY, target.clone()),
+        None => {
+            let other = || {
+                rules
+                    .paths
+                    .get(rules.lower.get(&asked.path().to_lowercase())?)
+            };
+            let (status, target) = rules.paths.get(asked.path()).or_else(other)?;
+            let location = match uri.query() {
+                Some(q) => HeaderValue::from_str(&format!("{}?{q}", target.to_str().ok()?)).ok()?,
+                None => target.clone(),
+            };
+            (*status, location)
+        }
     };
     let mut res = status.into_response();
     let headers = res.headers_mut();
@@ -193,26 +351,29 @@ pub(crate) fn redirect(cache: &RuleCache, public_dir: &Path, uri: &Uri) -> Optio
 mod tests {
     use super::*;
 
-    fn hop(from: &str, to: &str) -> Redirect {
+    fn stored(from: &str, to: Option<&str>) -> Redirect {
         Redirect {
             id: String::new(),
             site_id: String::new(),
-            from_slug: from.into(),
-            to_slug: to.into(),
-            page_id: String::new(),
+            source: from.into(),
+            target: None,
+            to: to.map(str::to_owned),
             created_at: 0,
         }
     }
 
-    fn map(live: &[(&str, &[&str])], hops: &[Redirect]) -> Vec<(String, String)> {
+    fn joined(live: &[(&str, &[&str])], stored: &[Redirect]) -> Result<Map, PublishError> {
         let pages: Vec<(&str, Vec<String>)> = live
             .iter()
             .map(|(s, a)| (*s, a.iter().map(|a| (*a).to_owned()).collect()))
             .collect();
-        resolve(pages.iter().map(|(s, a)| (*s, a.as_slice())), hops)
-            .unwrap()
-            .into_iter()
-            .collect()
+        let live = live.iter().map(|(slug, _)| *slug).collect();
+        resolve(pages.iter().map(|(s, a)| (*s, a.as_slice())), stored, &live)
+    }
+
+    fn map(live: &[(&str, &[&str])], stored: &[Redirect]) -> Vec<(String, String)> {
+        let map = joined(live, stored).unwrap();
+        map.into_iter().map(|(s, to)| (s.text(), to)).collect()
     }
 
     fn pair(a: &str, b: &str) -> (String, String) {
@@ -220,22 +381,21 @@ mod tests {
     }
 
     #[test]
-    fn chains_collapse_and_loops_or_dead_ends_are_dropped() {
-        let hops = [
-            hop("a", "b"),
-            hop("b", "c"),
-            hop("c", "team"),
-            hop("x", "y"),
-            hop("y", "x"),
-            hop("gone", "deleted"),
-            hop("team", "a"),
+    fn redirects_lead_to_live_pages_and_never_away_from_one() {
+        let all = [
+            stored("a", Some("team")),
+            stored("contact", Some("team")),
+            stored("contact/index.html", Some("team")),
+            stored("contact?id=1", Some("team")),
+            stored("gone", Some("deleted")),
+            stored("offline", None),
+            stored("old", Some("contact")),
         ];
         assert_eq!(
-            map(&[("team", &["old"])], &hops),
+            map(&[("team", &["old"]), ("contact", &[])], &all),
             [
                 pair("a", "team"),
-                pair("b", "team"),
-                pair("c", "team"),
+                pair("contact?id=1", "team"),
                 pair("old", "team"),
             ]
         );
@@ -243,9 +403,8 @@ mod tests {
 
     #[test]
     fn a_renamed_home_page_sends_visitors_on_temporarily() {
-        let redirects = map(&[("welcome", &[])], &[hop("", "welcome")]);
-        assert_eq!(redirects, [pair("", "welcome")]);
-        let files = files(&redirects.into_iter().collect());
+        let redirects = joined(&[("welcome", &[])], &[stored("", Some("welcome"))]).unwrap();
+        let files = files(&redirects, &HashSet::from(["welcome"]));
         assert_eq!(files[0].0, "index.html");
         assert_eq!(files[1], pair(RULES, "/ /welcome/ 302!\n"));
     }
@@ -258,12 +417,68 @@ mod tests {
             &[("a", &["../x"])],
             &[("a", &["media"])],
         ] {
-            let pages: Vec<(&str, Vec<String>)> = live
-                .iter()
-                .map(|(s, a)| (*s, a.iter().map(|a| (*a).to_owned()).collect()))
-                .collect();
-            assert!(resolve(pages.iter().map(|(s, a)| (*s, a.as_slice())), &[]).is_err());
+            assert!(joined(live, &[]).is_err());
         }
+    }
+
+    #[test]
+    fn each_kind_of_host_gets_what_it_can_follow() {
+        let live = HashSet::from(["about", "blog/new"]);
+        let sources = [
+            "2024/03/My_Post.html",
+            "About/x",
+            "Team",
+            "caf\u{e9}",
+            "index.php",
+            "index.php?id=3",
+            "old/post",
+            "team",
+            "v1.2",
+        ];
+        let stored: Vec<_> = sources.map(|s| stored(s, Some("blog/new"))).into();
+        let redirects = resolve(std::iter::empty(), &stored, &live).unwrap();
+        let files = files(&redirects, &live);
+        let names: Vec<&str> = files.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "2024/03/My_Post.html",
+                "Team/index.html",
+                "old/post/index.html",
+                "v1.2/index.html",
+                RULES,
+                QUERIES,
+            ]
+        );
+        assert_eq!(
+            files[4].1,
+            "/2024/03/My_Post.html /blog/new/ 301!\n\
+             /About/x /blog/new/ 301!\n\
+             /Team /blog/new/ 301!\n\
+             /caf%C3%A9 /blog/new/ 301!\n\
+             /index.php /blog/new/ 301!\n\
+             /old/post /blog/new/ 301!\n\
+             /old/post/ /blog/new/ 301!\n\
+             /team /blog/new/ 301!\n\
+             /team/ /blog/new/ 301!\n\
+             /v1.2 /blog/new/ 301!\n"
+        );
+        assert_eq!(files[5].1, r#"[["index.php","id=3","/blog/new/"]]"#);
+        let missing: Vec<(String, Option<usize>)> = redirects_of(&[], &stored, &live)
+            .into_iter()
+            .filter(|old| !old.file)
+            .map(|old| (old.source.text(), old.line))
+            .collect();
+        assert_eq!(
+            missing,
+            [
+                ("About/x".into(), Some(2)),
+                ("caf\u{e9}".into(), Some(4)),
+                ("index.php".into(), Some(5)),
+                ("index.php?id=3".into(), None),
+                ("team".into(), Some(9)),
+            ]
+        );
     }
 
     #[test]
@@ -277,23 +492,41 @@ mod tests {
             })
         };
         assert_eq!(get("/about"), None);
-        let redirects = BTreeMap::from([pair("about", "team"), pair("start", "")]);
-        for (name, body) in files(&redirects) {
-            if name == RULES {
+        let live = HashSet::from(["", "team", "docs/setup"]);
+        let stored = [
+            stored("about", Some("team")),
+            stored("start", Some("")),
+            stored("?p=12", Some("docs/setup")),
+            stored("2024/Caf\u{e9}.html", Some("docs/setup")),
+            stored("2024/caf\u{e9}.html", Some("team")),
+        ];
+        let redirects = resolve(std::iter::empty(), &stored, &live).unwrap();
+        for (name, body) in files(&redirects, &live) {
+            if [RULES, QUERIES].contains(&name.as_str()) {
                 std::fs::write(dir.path().join(name), body).unwrap();
             }
         }
-        assert_eq!(get("/about"), Some((301, "/team/".into())));
-        assert_eq!(get("/about/?ref=x"), Some((301, "/team/?ref=x".into())));
-        assert_eq!(get("/start/"), Some((301, "/".into())));
-        assert_eq!(get("/team/"), None);
+        for (asked, to) in [
+            ("/about", "/team/"),
+            ("/about/?ref=x", "/team/?ref=x"),
+            ("/About", "/team/"),
+            ("/start/", "/"),
+            ("/?p=12", "/docs/setup/"),
+            ("/2024/Caf%C3%A9.html", "/docs/setup/"),
+            ("/2024/caf%C3%A9.html", "/team/"),
+        ] {
+            assert_eq!(get(asked), Some((301, to.into())), "{asked}");
+        }
+        for asked in ["/team/", "/", "/?p=13", "/?p=12&x=1", "/2024/"] {
+            assert_eq!(get(asked), None, "{asked}");
+        }
         std::fs::write(
             dir.path().join(RULES),
-            "/a //evil.test 301!\n/b https://x 301\n",
+            "/a //evil.test 301!\n/b https://x 301\n/c /c/ 301\n",
         )
         .unwrap();
-        assert_eq!(get("/a"), None);
-        assert_eq!(get("/b"), None);
-        assert_eq!(get("/about"), None);
+        for asked in ["/a", "/b", "/c", "/about"] {
+            assert_eq!(get(asked), None, "{asked}");
+        }
     }
 }

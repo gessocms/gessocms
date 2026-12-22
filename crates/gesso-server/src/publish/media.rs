@@ -14,7 +14,7 @@ use crate::media::sniff::Kind;
 use crate::media::store::{file_name, parse_name, FileName};
 use crate::render::MediaSource;
 use gesso_db::DbError;
-use gesso_render::{ImageAsset, ImageVariant};
+use gesso_render::{FileAsset, ImageAsset, ImageVariant};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -25,6 +25,8 @@ const PREFIX: &str = "/media/";
 #[derive(Default)]
 pub(crate) struct MediaFiles {
     assets: HashMap<String, ImageAsset>,
+    /// What each media id was called when it was uploaded.
+    names: HashMap<String, String>,
     files: Vec<Source>,
     variant_dimensions: HashMap<String, (u32, u32)>,
 }
@@ -32,6 +34,12 @@ pub(crate) struct MediaFiles {
 impl MediaSource for MediaFiles {
     fn resolve(&self, src: &str) -> Option<ImageAsset> {
         self.assets.get(src).cloned()
+    }
+
+    fn file(&self, id: &str) -> Option<FileAsset> {
+        let name = self.names.get(id)?.clone();
+        let src = self.assets.get(id)?.src.clone();
+        Some(FileAsset { src, name })
     }
 }
 
@@ -109,6 +117,8 @@ impl MediaFiles {
         for id in ids {
             if let Some(asset) = by_hash.get(id.as_str()) {
                 out.assets.insert(id.clone(), asset.clone());
+                let name = rows.get(id.as_str()).map(|row| row.original_name.clone());
+                out.names.insert(id.clone(), name.unwrap_or_default());
             }
         }
         Ok(out)

@@ -1,0 +1,254 @@
+//! Collections and their published items for the shared renderer.
+
+use super::{is_rich, list_binding, push_new, walk, MediaSource};
+use gesso_core::content::address::url_path;
+use gesso_core::content::value::{item_title, utc_from_ms};
+use gesso_core::content::{validate_media_id, Field, FieldOptions, FieldType, Shape};
+use gesso_db::published::PublishedItem;
+use gesso_render::{Collection, CollectionItem, FieldValue, ImageAsset, Picked, RichText};
+use serde_json::{Map, Value};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Items of one collection for the renderer. `pages`: visitors can open each
+/// item at its own address. Only values of known fields are kept.
+pub fn collection(
+    shape: &Shape,
+    items: &[PublishedItem],
+    pages: bool,
+    media: &dyn MediaSource,
+) -> Collection {
+    Collection {
+        slug: shape.collection.slug.clone(),
+        sort: shape.collection.settings.sort.clone(),
+        items: items.iter().map(|i| item(shape, i, pages, media)).collect(),
+    }
+}
+
+pub(crate) fn item(
+    shape: &Shape,
+    item: &PublishedItem,
+    pages: bool,
+    media: &dyn MediaSource,
+) -> CollectionItem {
+    let collection = &shape.collection;
+    let path = collection.path_of(&item.slug).filter(|_| pages);
+    CollectionItem {
+        id: item.id.clone(),
+        slug: item.slug.clone(),
+        title: item_title(collection.title_field.as_deref(), &item.data, &item.slug),
+        url: path.map(|path| url_path(&path)),
+        published_at: utc_from_ms(item.published_at),
+        updated_at: utc_from_ms(item.updated_at),
+        author: item.author.clone().unwrap_or_default(),
+        position: item.position,
+        data: values(shape.fields.iter().map(parts), &item.data, media),
+    }
+}
+
+/// Key, type and options of a field or a part of a repeater.
+type Parts<'a> = (&'a str, FieldType, &'a FieldOptions);
+
+fn parts(f: &Field) -> Parts<'_> {
+    (&f.key, f.field_type, &f.options)
+}
+
+fn sub_parts(options: &FieldOptions) -> impl Iterator<Item = Parts<'_>> {
+    options
+        .fields
+        .iter()
+        .map(|f| (f.key.as_str(), f.field_type, &f.options))
+}
+
+fn values<'a>(
+    fields: impl Iterator<Item = Parts<'a>>,
+    data: &Map<String, Value>,
+    media: &dyn MediaSource,
+) -> BTreeMap<String, FieldValue> {
+    fields
+        .filter_map(|(key, ty, options)| {
+            let value = field_value(ty, options, data.get(key)?, media)?;
+            Some((key.to_owned(), value))
+        })
+        .collect()
+}
+
+fn field_value(
+    ty: FieldType,
+    options: &FieldOptions,
+    value: &Value,
+    media: &dyn MediaSource,
+) -> Option<FieldValue> {
+    let text = || value.as_str().map(str::to_owned);
+    let list = || value.as_array().map_or(&[][..], Vec::as_slice);
+    let picked = |value: &Value| {
+        let value = value.as_str()?;
+        let choice = options.options.iter().find(|c| c.value == value);
+        let label = choice.map_or("", |c| &c.label);
+        Some(Picked {
+            value: value.to_owned(),
+            label: if label.is_empty() { value } else { label }.to_owned(),
+        })
+    };
+    Some(match ty {
+        FieldType::Text | FieldType::Url | FieldType::Color => FieldValue::Text(text()?),
+        FieldType::LongText => FieldValue::LongText(text()?),
+        FieldType::RichText => {
+            let html = text()?;
+            FieldValue::RichText(RichText {
+                images: rich_images(&html, media),
+                html,
+            })
+        }
+        FieldType::Number => FieldValue::Number(value.as_f64()?),
+        FieldType::Date => FieldValue::Date(text()?),
+        FieldType::DateTime => FieldValue::Time(text()?),
+        FieldType::Bool => FieldValue::Boolean(value.as_bool()?),
+        FieldType::Select if options.multiple => {
+            FieldValue::Choices(list().iter().filter_map(picked).collect())
+        }
+        FieldType::Select => FieldValue::Choices(vec![picked(value)?]),
+        FieldType::Image => FieldValue::Image(media.resolve(value.as_str()?)?),
+        FieldType::Gallery => FieldValue::Images(
+            list()
+                .iter()
+                .filter_map(|id| media.resolve(id.as_str()?))
+                .collect(),
+        ),
+        FieldType::File => FieldValue::File(media.file(value.as_str()?)?),
+        FieldType::Email => FieldValue::Email(text()?),
+        FieldType::Reference => FieldValue::Ref(text()?),
+        FieldType::MultiRef => FieldValue::Refs(
+            list()
+                .iter()
+                .filter_map(|id| id.as_str().map(str::to_owned))
+                .collect(),
+        ),
+        FieldType::Repeater => {
+            let rows = list().iter().filter_map(Value::as_object);
+            FieldValue::Rows(
+                rows.map(|row| values(sub_parts(options), row, media))
+                    .collect(),
+            )
+        }
+        // Free data for templates and the API; no element can show it.
+        FieldType::Json => return None,
+    })
+}
+
+/// What the media library knows about the images in rich text, by address.
+pub(super) fn rich_images(html: &str, media: &dyn MediaSource) -> BTreeMap<String, ImageAsset> {
+    gesso_render::rich_text_images(html)
+        .into_iter()
+        .filter_map(|(src, id)| {
+            let image = media.resolve(&id).or_else(|| media.resolve(&src))?;
+            Some((src, image))
+        })
+        .collect()
+}
+
+/// Every collection that a node of `tree` reads.
+pub fn listed_collections(tree: &Value, out: &mut Vec<String>) {
+    walk(tree, 0, &mut |n| {
+        let binding = list_binding(n).or_else(|| super::binding(n));
+        if let Some(binding) = binding {
+            push_new(out, &binding.collection);
+        }
+    });
+}
+
+/// `wanted` and every collection their items refer to, near or far. A binding
+/// can follow a reference, so pages depend on all of them.
+pub fn reached<'a>(
+    schema: &'a [Shape],
+    wanted: impl IntoIterator<Item = &'a str>,
+) -> BTreeSet<&'a str> {
+    let mut out = BTreeSet::new();
+    let mut open: Vec<&str> = wanted.into_iter().collect();
+    while let Some(slug) = open.pop() {
+        let Some(shape) = schema.iter().find(|s| s.collection.slug == slug) else {
+            continue;
+        };
+        if !out.insert(slug) {
+            continue;
+        }
+        let inside = shape.fields.iter().flat_map(|f| sub_parts(&f.options));
+        open.extend(
+            (shape.fields.iter().map(parts).chain(inside))
+                .filter(|(_, ty, _)| ty.refers())
+                .filter_map(|(_, _, options)| options.collection.as_deref()),
+        );
+    }
+    out
+}
+
+/// Media ids in the files, images and rich text of `items`.
+pub fn image_field_values(fields: &[Field], items: &[PublishedItem], out: &mut Vec<String>) {
+    media_field_values(fields, items, |_| true, out);
+}
+
+/// Media ids in the fields of one of these types.
+pub fn media_field_values(
+    fields: &[Field],
+    items: &[PublishedItem],
+    wanted: fn(FieldType) -> bool,
+    out: &mut Vec<String>,
+) {
+    let mut seen: BTreeSet<String> = out.iter().cloned().collect();
+    let mut add = |id: &str| {
+        if validate_media_id(id).is_ok() && seen.insert(id.to_owned()) {
+            out.push(id.to_owned());
+        }
+    };
+    for item in items {
+        for f in fields {
+            media_in(parts(f), &item.data, wanted, &mut add);
+        }
+    }
+}
+
+fn media_in(
+    (key, ty, options): Parts<'_>,
+    data: &Map<String, Value>,
+    wanted: fn(FieldType) -> bool,
+    add: &mut dyn FnMut(&str),
+) {
+    let Some(value) = data.get(key) else { return };
+    if ty != FieldType::Repeater && !wanted(ty) {
+        return;
+    }
+    match (ty, value) {
+        (FieldType::Image | FieldType::File, Value::String(id)) => add(id),
+        (FieldType::Gallery, Value::Array(ids)) => {
+            ids.iter().filter_map(Value::as_str).for_each(add);
+        }
+        (FieldType::RichText, Value::String(html)) => {
+            for (_, id) in gesso_render::rich_text_images(html) {
+                add(&id);
+            }
+        }
+        (FieldType::Repeater, Value::Array(rows)) => {
+            for row in rows.iter().filter_map(Value::as_object) {
+                for sub in sub_parts(options) {
+                    media_in(sub, row, wanted, add);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Every image `src` in `tree`, those in rich text included.
+pub fn image_srcs(tree: &Value, out: &mut Vec<String>) {
+    walk(tree, 0, &mut |n| {
+        if super::kind_of(n) == gesso_render::RenderNodeKind::Image {
+            if let Some(src) = super::attr_str(n, "src") {
+                push_new(out, src);
+            }
+        }
+        if let Some(html) = super::text_of(n).filter(|_| is_rich(n)) {
+            for (src, _) in gesso_render::rich_text_images(html) {
+                push_new(out, &src);
+            }
+        }
+    });
+}

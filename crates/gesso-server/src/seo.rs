@@ -1,17 +1,19 @@
 //! Edit only the SEO keys owned by this panel. Imported node properties share seo_json.
 use crate::auth::AuthUser;
 use crate::http::{
-    wire::{Res, Wire, WireBody},
+    wire::{Fail, Res, Wire, WireBody},
     ApiError, AppState, ClientIp,
 };
 use axum::{
     extract::{Path, Query, State},
+    http::StatusCode,
     routing::get,
     Extension, Json, Router,
 };
-use gesso_core::content::{Page, Site};
+use gesso_core::content::address::{url_path, Source};
+use gesso_core::content::{Page, Site, Target};
 use gesso_db::approvals::revision;
-use gesso_db::{pages, revisions::Author, sites, DbError};
+use gesso_db::{addresses, pages, revisions::Author, sites, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
@@ -72,14 +74,15 @@ fn response(state: &AppState, p: &Page, site: &Site) -> Json<Value> {
     } else {
         public.as_str()
     };
-    let path = if p.slug.is_empty() {
-        "/".to_owned()
-    } else {
-        format!("/{}/", p.slug)
-    };
-    Json(
-        json!({"revision":revision(p),"title":p.title,"url":format!("{base}{path}"),"public_url":!public.is_empty(),"metadata":metadata(p)}),
-    )
+    // A template is not a page of the site.
+    let url = (!p.is_template()).then(|| format!("{base}{}", url_path(&p.slug)));
+    Json(json!({
+        "revision": revision(p),
+        "title": p.title,
+        "url": url,
+        "public_url": !public.is_empty(),
+        "metadata": metadata(p),
+    }))
 }
 
 async fn read(State(state): State<AppState>, Path(id): Path<String>) -> Res<Json<Value>> {
@@ -127,18 +130,30 @@ impl WireBody for Edit {
         if !valid_url(&m.canonical) || !valid_url(&m.social_image) || m.canonical.contains('#') {
             return Err(ApiError::bad_request("Use absolute HTTP or HTTPS URLs without credentials. Canonicals cannot contain fragments.").into());
         }
-        let mut seen = BTreeSet::new();
-        if m.redirects.len() > 25
-            || m.redirects
-                .iter()
-                .any(|s| s.is_empty() || !crate::publish::is_publishable_slug(s) || !seen.insert(s))
-        {
-            return Err(
-                ApiError::bad_request("Use up to 25 distinct, valid old page slugs.").into(),
-            );
+        if m.redirects.len() > crate::publish::MAX_ALIASES {
+            return Err(ApiError::bad_request("Use up to 25 old addresses.").into());
         }
-        Ok(())
+        sources(&m.redirects).map(drop)
     }
+}
+
+fn refused(message: String) -> Fail {
+    let body = json!({ "error": "bad_request", "field": "redirects", "message": message });
+    Fail::Body(StatusCode::BAD_REQUEST, Box::new(body))
+}
+
+/// Old addresses as they are stored, however they were typed.
+fn sources(typed: &[String]) -> Res<Vec<Source>> {
+    let mut out: Vec<Source> = Vec::with_capacity(typed.len());
+    for raw in typed {
+        let source = Source::parse(raw)
+            .map_err(|why| refused(format!("\"{raw}\" cannot be used: {why}.")))?;
+        if out.contains(&source) {
+            return Err(refused(format!("\"{raw}\" is there twice.")));
+        }
+        out.push(source);
+    }
+    Ok(out)
 }
 
 async fn save(
@@ -159,19 +174,23 @@ async fn save(
         .await?
         .ok_or_else(ApiError::not_found)?;
     let m = edit.metadata;
-    for slug in &m.redirects {
-        let used:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM pages WHERE site_id=? AND id<>? AND
-        (slug=? OR published_slug=? OR EXISTS(SELECT 1 FROM json_each(seo_json,'$.gesso_redirects') WHERE value=?)
-        OR EXISTS(SELECT 1 FROM json_each(published_seo_json,'$.gesso_redirects') WHERE value=?)))")
-        .bind(&page.site_id).bind(&id).bind(slug).bind(slug).bind(slug).bind(slug)
-        .fetch_one(&mut *tx).await.map_err(DbError::from)?;
-        if used || slug == &page.slug {
-            return Err(ApiError::bad_request(
-                "An old path already belongs to a page or redirect.",
-            )
-            .into());
+    let redirects = sources(&m.redirects)?;
+    if page.is_template() && !redirects.is_empty() {
+        return Err(ApiError::bad_request("A template has no address to redirect to.").into());
+    }
+    let before = metadata(&page).redirects;
+    let owner = Target::page(&id);
+    for source in &redirects {
+        // One that is in the way since must not stop other changes.
+        if before.contains(&source.text()) {
+            continue;
+        }
+        let site = &page.site_id;
+        if let Some(found) = addresses::source_in_the_way(&mut tx, site, source, &owner).await? {
+            return Err(refused(found.message()));
         }
     }
+    let redirects: Vec<String> = redirects.iter().map(Source::text).collect();
     for (key, value) in [
         ("title", m.title),
         ("description", m.description),
@@ -188,8 +207,7 @@ async fn save(
     }
     page.seo.insert("metadata_enabled".into(), json!(true));
     page.seo.insert("noindex".into(), json!(m.noindex));
-    page.seo
-        .insert("gesso_redirects".into(), json!(m.redirects));
+    page.seo.insert("gesso_redirects".into(), json!(redirects));
     let actor = user.0.user_id.as_str();
     let saved = pages::update_by(&mut tx, &page, &Author::user(actor)).await?;
     gesso_db::audit::record(
@@ -218,7 +236,8 @@ async fn summaries(
 ) -> Res<Json<Value>> {
     let rows:Vec<(String,String,String)>=sqlx::query_as("SELECT id,slug,
         CASE WHEN json_type(seo_json,'$.title')='text' THEN coalesce(nullif(json_extract(seo_json,'$.title'),''),title) ELSE title END
-        FROM pages WHERE site_id=? AND (? IS NULL OR slug>?) ORDER BY slug LIMIT 101")
+        FROM pages WHERE site_id=? AND page_kind='page' AND deleted_at IS NULL
+          AND (? IS NULL OR slug>?) ORDER BY slug LIMIT 101")
         .bind(site).bind(&q.after).bind(&q.after).fetch_all(&state.pool).await.map_err(DbError::from)?;
     let next = if rows.len() > 100 {
         Some(&rows[99].1)
@@ -237,49 +256,78 @@ async fn summaries(
 // disappears, while all other pages retain their published paths and redirects.
 async fn link_targets(State(state): State<AppState>, Path(id): Path<String>) -> Res<Json<Value>> {
     #[derive(sqlx::FromRow)]
-    struct Target {
+    struct Row {
         current: bool,
         slug: String,
         live: Option<String>,
         aliases: Option<String>,
     }
-    let rows = sqlx::query_as::<_, Target>(
+    let rows = sqlx::query_as::<_, Row>(
         "SELECT p.id = source.id AS current, p.slug,
          CASE WHEN p.published_at IS NOT NULL THEN p.published_slug END AS live,
          json_extract(CASE WHEN p.id=source.id THEN p.seo_json
                            WHEN p.published_at IS NOT NULL THEN p.published_seo_json END,
                       '$.gesso_redirects') AS aliases
-         FROM pages source JOIN pages p ON source.site_id=p.site_id WHERE source.id=?",
+         FROM pages source JOIN pages p ON source.site_id=p.site_id
+         WHERE source.id=? AND (p.id=source.id OR p.page_kind='page')
+           AND p.deleted_at IS NULL",
     )
-    .bind(id)
+    .bind(&id)
     .fetch_all(&state.pool)
     .await
     .map_err(DbError::from)?;
-    let mut current = None;
+    let page = pages::get(&state.pool, &id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    let current = (!page.is_template()).then_some(page.slug);
     let mut published = BTreeSet::new();
     let mut drafts = BTreeSet::new();
-    let mut redirects = BTreeSet::new();
+    let mut listed: Vec<(String, Vec<String>)> = Vec::new();
     for row in rows {
+        let aliases = row.aliases.as_deref().map(serde_json::from_str::<Vec<_>>);
+        let aliases = aliases.and_then(Result::ok).unwrap_or_default();
         if row.current {
-            current = Some(row.slug);
-        } else {
-            if row.live.as_ref() != Some(&row.slug) {
-                drafts.insert(row.slug);
-            }
-            if let Some(slug) = row.live {
-                published.insert(slug);
-            }
+            listed.push((row.slug, aliases));
+            continue;
         }
-        if let Some(raw) = row.aliases {
-            if let Ok(slugs) = serde_json::from_str::<Vec<String>>(&raw) {
-                redirects.extend(slugs);
-            }
+        if row.live.as_ref() != Some(&row.slug) {
+            drafts.insert(row.slug);
+        }
+        if let Some(slug) = row.live {
+            published.insert(slug.clone());
+            listed.push((slug, aliases));
         }
     }
-    let current = current.ok_or_else(ApiError::not_found)?;
-    drafts
-        .retain(|slug| !published.contains(slug) && !redirects.contains(slug) && slug != &current);
-    Ok(Json(
-        json!({"current":current,"published":published,"drafts":drafts,"redirects":redirects}),
-    ))
+    for (path, live) in addresses::item_paths(&state.pool, &page.site_id).await? {
+        if live { &mut published } else { &mut drafts }.insert(path);
+    }
+    let stored = gesso_db::redirects::list_for_site(&state.pool, &page.site_id).await?;
+    let live = published
+        .iter()
+        .chain(&current)
+        .map(String::as_str)
+        .collect();
+    let old = crate::publish::redirects_of(&listed, &stored, &live);
+    let redirects: BTreeSet<String> = old.iter().map(|old| old.source.text()).collect();
+    drafts.retain(|slug| {
+        !published.contains(slug) && !redirects.contains(slug) && Some(slug) != current.as_ref()
+    });
+    let hosts = gesso_db::deploy::list(&state.pool).await?;
+    let unsupported: Vec<_> = hosts
+        .iter()
+        .filter_map(|host| {
+            let lost = old
+                .iter()
+                .filter(|old| !crate::deploy::follows(&host.kind, old));
+            let lost: Vec<String> = lost.map(|old| format!("/{}", old.source.text())).collect();
+            (!lost.is_empty()).then(|| json!({ "host": host.kind, "sources": lost }))
+        })
+        .collect();
+    Ok(Json(json!({
+        "current": current,
+        "published": published,
+        "drafts": drafts,
+        "redirects": redirects,
+        "unsupported": unsupported,
+    })))
 }

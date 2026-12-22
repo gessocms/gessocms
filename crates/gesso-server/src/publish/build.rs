@@ -14,20 +14,18 @@
 use super::media::{self, Copies, MediaFiles};
 use super::out_dir::{self, Stamp};
 use super::precompress::{self, Packed, Plain};
-use super::{address, parallel, redirects, PublishError, PublishReport, PublishRequest};
+use super::{origin, parallel, redirects, PublishError, PublishReport, PublishRequest};
 use crate::render;
-use gesso_db::published::{self, PublishedRow, SchemaCollection};
+use gesso_core::content::Shape;
+use gesso_db::published::{self, PublishedItem, PublishedRow};
 use gesso_render::{
-    fallback_home, render_page_with, site_files, ExtensionRuntime, PageMeta, RenderOptions,
-    RenderPage, RenderSite,
+    fallback_home, render_page_with, site_files, At, ExtensionRuntime, PageMeta, RenderOptions,
+    RenderPage, RenderSite, Resolver,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-
-/// Most items one collection list renders.
-pub const MAX_LIST_ITEMS: i64 = gesso_core::content::MAX_LIST_ITEMS as i64;
 
 /// What a page refers to, read from its tree and SEO settings.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -156,20 +154,27 @@ struct Site {
     appearance: crate::appearance::Appearance,
     globals: (Vec<serde_json::Value>, Vec<serde_json::Value>),
     media: MediaFiles,
-    redirects: BTreeMap<String, String>,
+    redirects: redirects::Map,
     /// Hash of what every page shares.
     shared: String,
-    /// Hash of each listed collection, by slug.
+    /// Hash of each listed collection and of all it refers to, by slug.
     collections: HashMap<String, String>,
 }
 
 impl Site {
     /// Hash what every page shares, including what the header and footer use.
-    fn fingerprint(&mut self, globals: &Uses) -> Result<(), PublishError> {
+    fn fingerprint(&mut self, schema: &[Shape], globals: &Uses) -> Result<(), PublishError> {
         let json = |v: Result<Vec<u8>, serde_json::Error>| v.map_err(gesso_db::DbError::from);
+        let mut own = BTreeMap::new();
         for c in &self.render.collections {
             let hash = hash([json(serde_json::to_vec(c))?.as_slice()]);
-            self.collections.insert(c.slug.clone(), hash);
+            own.insert(c.slug.as_str(), hash);
+        }
+        for slug in own.keys() {
+            let reached = render::reached(schema, [*slug]);
+            let parts = reached.iter().filter_map(|slug| own.get(slug));
+            let hash = hash(parts.map(String::as_bytes));
+            self.collections.insert((*slug).to_owned(), hash);
         }
         let settings = RenderSite {
             collections: Vec::new(),
@@ -199,10 +204,25 @@ impl Site {
         hash(parts.iter().map(String::as_bytes))
     }
 
-    fn page(&self, row: &PublishedRow) -> Result<RenderPage, PublishError> {
-        let mut page = render::page(&row.parse()?, &self.media);
+    fn page(
+        &self,
+        row: &PublishedRow,
+        resolver: &Resolver<'_>,
+    ) -> Result<RenderPage, PublishError> {
+        self.finish(render::page(&row.parse()?, &self.media), resolver)
+    }
+
+    /// Put header and footer around `page`, and items into its lists.
+    fn finish(
+        &self,
+        mut page: RenderPage,
+        resolver: &Resolver<'_>,
+    ) -> Result<RenderPage, PublishError> {
         self.appearance
             .decorate(&mut page, &self.globals, &self.media);
+        if page.tree.is_bound() {
+            page.tree = resolver.resolve(&page.tree, At::default())?.tree;
+        }
         Ok(page)
     }
 
@@ -212,13 +232,19 @@ impl Site {
 
     /// Files besides pages and media: 404, sitemap, robots, feeds, redirects,
     /// the security policy, and a front page when no page is the home page.
-    fn other_files(&self, pages: &[PageMeta]) -> Result<Vec<Other>, PublishError> {
+    fn other_files(
+        &self,
+        pages: &[PageMeta],
+        resolver: &Resolver<'_>,
+    ) -> Result<Vec<Other>, PublishError> {
         let mut files = site_files(&self.render, pages, &self.opts, &self.extensions)?;
-        files.extend(redirects::files(&self.redirects));
-        if !self.redirects.contains_key("") {
-            if let Some(mut home) = fallback_home(&self.render, pages) {
-                self.appearance
-                    .decorate(&mut home, &self.globals, &self.media);
+        let live = pages.iter().map(|p| p.slug.as_str()).collect();
+        let moved = redirects::files(&self.redirects, &live);
+        let home_moved = moved.iter().any(|(rel, _)| rel == "index.html");
+        files.extend(moved);
+        if !home_moved {
+            if let Some(home) = fallback_home(&self.render, pages) {
+                let mut home = self.finish(home, resolver)?;
                 let font = home.tree.style.props.entry("font-family".into());
                 font.or_insert_with(|| "system-ui".into());
                 files.push(("index.html".into(), self.html(&home)?));
@@ -280,13 +306,20 @@ pub async fn publish_site(
         render::listed_collections(tree, &mut shared_uses.collections);
     }
     let all_uses = || rows.iter().map(|r| &r.uses).chain([&shared_uses]);
-    let wanted: BTreeSet<&String> = all_uses().flat_map(|u| &u.collections).collect();
-    let listed = listed_items(pool, &site_id, &wanted).await?;
+    let wanted: BTreeSet<&str> = all_uses()
+        .flat_map(|u| u.collections.iter().map(String::as_str))
+        .collect();
+    let schema = if wanted.is_empty() {
+        Vec::new()
+    } else {
+        published::site_schema(pool, &site_id).await?
+    };
+    let listed = listed_items(pool, &schema, &wanted).await?;
     // Published items of listed collections put the images in their image
     // fields on the page too.
     let mut media_ids = Vec::new();
-    for (c, items) in &listed {
-        render::image_field_values(&c.fields, items, &mut media_ids);
+    for list in &listed {
+        render::image_field_values(&list.shape.fields, &list.items, &mut media_ids);
     }
     let srcs: BTreeSet<&String> = all_uses().flat_map(|u| &u.images).collect();
     let mut media = match &req.media_dir {
@@ -301,17 +334,18 @@ pub async fn publish_site(
     let old_paths = rows
         .iter()
         .map(|r| (r.row.slug.as_str(), r.uses.aliases.as_slice()));
-    let redirects = redirects::resolve(old_paths, &hops)?;
+    let paths = rows.iter().map(|r| r.row.slug.as_str()).collect();
+    let redirects = redirects::resolve(old_paths, &hops, &paths)?;
 
     let mut site = Site {
         render: RenderSite {
-            base_url: address::public_url(&found, req.base_url, req.default_url),
-            lang: address::language(&found),
+            base_url: origin::public_url(&found, req.base_url, req.default_url),
+            lang: origin::language(&found),
             name: found.name,
             pages: Vec::new(),
             collections: listed
                 .iter()
-                .map(|(c, items)| render::collection(&c.slug, &c.fields, items, &media))
+                .map(|l| render::collection(l.shape, &l.items, l.pages, &media))
                 .collect(),
             favicon: appearance.favicon(),
             webfont_href: appearance.webfont_href(),
@@ -334,10 +368,11 @@ pub async fn publish_site(
     };
     blocking(move || {
         let _lock = lock;
-        site.fingerprint(&shared_uses)?;
+        site.fingerprint(&schema, &shared_uses)?;
         let build = Build {
             incremental: req.incremental,
             site: &site,
+            resolver: &Resolver::new(&site.render.collections, &site.render.lang),
             root: &root,
             before: &cache,
         };
@@ -380,21 +415,30 @@ fn scan(rows: Vec<PublishedRow>, cache: &Cache) -> Result<Vec<Row>, PublishError
         .collect()
 }
 
-type Listed = Vec<(SchemaCollection, Vec<published::PublishedItem>)>;
+struct Listed<'a> {
+    shape: &'a Shape,
+    /// Each item has a page of its own.
+    pages: bool,
+    items: Vec<PublishedItem>,
+}
 
-async fn listed_items(
+/// All published items of the collections in `wanted`, and of those they
+/// refer to.
+async fn listed_items<'a>(
     pool: &sqlx::SqlitePool,
-    site_id: &str,
-    wanted: &BTreeSet<&String>,
-) -> Result<Listed, PublishError> {
+    schema: &'a [Shape],
+    wanted: &BTreeSet<&str>,
+) -> Result<Vec<Listed<'a>>, PublishError> {
     let mut listed = Vec::new();
-    if wanted.is_empty() {
-        return Ok(listed);
-    }
-    for c in published::site_schema(pool, site_id).await? {
-        if wanted.contains(&c.slug) {
-            let items = published::all_items(pool, &c.id, MAX_LIST_ITEMS).await?;
-            listed.push((c, items));
+    let reached = render::reached(schema, wanted.iter().copied());
+    let mut conn = pool.acquire().await.map_err(gesso_db::DbError::from)?;
+    for shape in schema {
+        if reached.contains(shape.collection.slug.as_str()) {
+            listed.push(Listed {
+                shape,
+                pages: published::has_item_pages(&mut conn, &shape.collection).await?,
+                items: published::all_items(&mut conn, &shape.collection.id).await?,
+            });
         }
     }
     Ok(listed)
@@ -410,6 +454,7 @@ pub(super) struct Staging {
 struct Build<'a> {
     incremental: bool,
     site: &'a Site,
+    resolver: &'a Resolver<'a>,
     root: &'a Path,
     before: &'a Cache,
 }
@@ -508,7 +553,7 @@ impl Build<'_> {
             return Ok(None);
         }
         let metas: Vec<PageMeta> = entries.iter().map(|p| p.meta.clone()).collect();
-        let others = self.site.other_files(&metas)?;
+        let others = self.site.other_files(&metas, self.resolver)?;
         let pages = entries.iter().map(|p| (page_file(&p.meta.slug), &p.html));
         let (build, files) = build_id(pages, &self.before.media, &others);
         let same = build == self.before.build
@@ -534,7 +579,7 @@ impl Build<'_> {
             .media
             .place(self.root, &self.before.media, staging)?;
         let metas: Vec<PageMeta> = placed.iter().map(|p| p.entry.meta.clone()).collect();
-        let others = self.site.other_files(&metas)?;
+        let others = self.site.other_files(&metas, self.resolver)?;
         for other in &others {
             let dest = dir.join(&other.rel);
             if let Some(parent) = dest.parent() {
@@ -612,7 +657,7 @@ impl Build<'_> {
         let kept = staging.kept.contains(&rel);
         let dest = staging.dir.join(&rel);
         if !slug.is_empty() && !kept {
-            out_dir::make_dir(&staging.dir.join(slug))?;
+            out_dir::make_dirs(&staging.dir, slug)?;
         }
         if let Some(entry) = self.before.pages.get(slug).filter(|p| p.key == key) {
             if kept || out_dir::reuse(&self.root.join(&rel), entry.stamp, &dest) {
@@ -622,7 +667,7 @@ impl Build<'_> {
                 });
             }
         }
-        let page = self.site.page(&row.row)?;
+        let page = self.site.page(&row.row, self.resolver)?;
         let html = self.site.html(&page)?;
         out_dir::write_new(&dest, html.as_bytes())?;
         let stamp = Stamp::of(&dest)
@@ -652,7 +697,7 @@ fn report(pages: usize, rendered: usize, changed: bool, files: Vec<String>) -> P
     }
 }
 
-fn page_file(slug: &str) -> String {
+pub(super) fn page_file(slug: &str) -> String {
     if slug.is_empty() {
         "index.html".into()
     } else {

@@ -22,16 +22,20 @@
 //! `level: 2`). String `style` entries are CSS and pass through the renderer's
 //! allowlist; numeric `padding`/`gap` become px like on the canvas.
 
+mod bound;
 pub(crate) mod canvas;
+mod items;
 
-use gesso_core::content::FieldType;
-use gesso_db::published::{PublishedItem, PublishedPage, SchemaField};
-use gesso_render::{
-    Collection, CollectionItem, FieldValue, ImageAsset, RenderNode, RenderNodeKind, RenderPage,
-    RichText, Seo, Style,
-};
+use gesso_core::content::Binding;
+use gesso_db::published::PublishedPage;
+use gesso_render::{FileAsset, ImageAsset, RenderNode, RenderNodeKind, RenderPage, Seo, Style};
+use items::rich_images;
 use serde_json::{Map, Value};
-use std::collections::BTreeMap;
+
+pub(crate) use items::{
+    collection, image_field_values, image_srcs, item, listed_collections, media_field_values,
+    reached,
+};
 
 /// Deeper nodes are dropped (stored trees are capped at 32 levels anyway).
 const MAX_DEPTH: usize = 64;
@@ -42,6 +46,9 @@ const MAX_NODES: usize = 4096;
 pub trait MediaSource: Send + Sync {
     /// Full asset for `src`, or `None` to render a plain `<img src>`.
     fn resolve(&self, src: &str) -> Option<ImageAsset>;
+
+    /// The file with this id, to download.
+    fn file(&self, id: &str) -> Option<FileAsset>;
 }
 
 /// No media lookups (plain `src`, no `srcset`).
@@ -52,6 +59,10 @@ impl MediaSource for NoMedia {
     fn resolve(&self, _src: &str) -> Option<ImageAsset> {
         None
     }
+
+    fn file(&self, _id: &str) -> Option<FileAsset> {
+        None
+    }
 }
 
 /// Keys read as node content or attributes, never as CSS.
@@ -59,6 +70,7 @@ const ATTR_KEYS: &[&str] = &[
     "alt",
     "anchor",
     "collection",
+    "format",
     "href",
     "label",
     "level",
@@ -143,70 +155,6 @@ pub fn page(p: &PublishedPage, media: &dyn MediaSource) -> RenderPage {
     }
 }
 
-/// Published items → renderer collection. Only keys in `fields` are kept.
-pub fn collection(
-    slug: &str,
-    fields: &[SchemaField],
-    items: &[PublishedItem],
-    media: &dyn MediaSource,
-) -> Collection {
-    Collection {
-        slug: slug.to_owned(),
-        items: items
-            .iter()
-            .map(|item| CollectionItem {
-                slug: item.slug.clone(),
-                data: item_fields(fields, &item.data, media),
-            })
-            .collect(),
-    }
-}
-
-fn item_fields(
-    fields: &[SchemaField],
-    data: &Map<String, Value>,
-    media: &dyn MediaSource,
-) -> BTreeMap<String, FieldValue> {
-    let mut out = BTreeMap::new();
-    for f in fields {
-        let Some(v) = data.get(&f.key) else {
-            continue;
-        };
-        let value = match (f.field_type, v) {
-            (FieldType::Text, Value::String(s)) => FieldValue::Text(s.clone()),
-            (FieldType::RichText, Value::String(s)) => FieldValue::RichText(RichText {
-                images: rich_images(s, media),
-                html: s.clone(),
-            }),
-            (FieldType::Date, Value::String(s)) => FieldValue::Date(s.clone()),
-            (FieldType::Reference, Value::String(s)) => FieldValue::Ref(s.clone()),
-            (FieldType::Number, Value::Number(n)) => match n.as_f64() {
-                Some(n) => FieldValue::Number(n),
-                None => continue,
-            },
-            (FieldType::Bool, Value::Bool(b)) => FieldValue::Boolean(*b),
-            (FieldType::Image, Value::String(src)) => match media.resolve(src) {
-                Some(img) => FieldValue::Image(img),
-                None => continue,
-            },
-            _ => continue,
-        };
-        out.insert(f.key.clone(), value);
-    }
-    out
-}
-
-/// What the media library knows about the images in rich text, by address.
-fn rich_images(html: &str, media: &dyn MediaSource) -> BTreeMap<String, ImageAsset> {
-    gesso_render::rich_text_images(html)
-        .into_iter()
-        .filter_map(|(src, id)| {
-            let image = media.resolve(&id).or_else(|| media.resolve(&src))?;
-            Some((src, image))
-        })
-        .collect()
-}
-
 fn is_rich(n: &Value) -> bool {
     n.get("kind").and_then(Value::as_str) == Some("rich-text")
         || matches!(attr(n, "rich"), Some(Value::Bool(true)))
@@ -252,20 +200,22 @@ fn kind_of(n: &Value) -> RenderNodeKind {
     }
 }
 
-fn binding_str(n: &Value, key: &str) -> Option<String> {
-    obj(n, "binding")?
-        .get(key)
-        .and_then(Value::as_str)
-        .map(str::to_owned)
+/// What a node other than a list shows from an item.
+fn binding(n: &Value) -> Option<Binding> {
+    serde_json::from_value(n.get("binding")?.clone()).ok()
 }
 
-fn list_collection(n: &Value) -> Option<String> {
-    binding_str(n, "collection").or_else(|| attr_str(n, "collection").map(str::to_owned))
-}
-
-fn list_limit(n: &Value) -> Option<u32> {
-    let limit = obj(n, "binding")?.get("list")?.get("limit")?.as_u64()?;
-    u32::try_from(limit).ok()
+/// What a list repeats. The editor once kept the collection in its props.
+fn list_binding(n: &Value) -> Option<Binding> {
+    if kind_of(n) != RenderNodeKind::CollectionList {
+        return None;
+    }
+    binding(n).or_else(|| {
+        Some(Binding {
+            collection: attr_str(n, "collection")?.to_owned(),
+            ..Binding::default()
+        })
+    })
 }
 
 fn children(n: &Value) -> &[Value] {
@@ -274,57 +224,10 @@ fn children(n: &Value) -> &[Value] {
         .map_or(&[], Vec::as_slice)
 }
 
-/// Every collection slug a collection-list node in `tree` refers to.
-pub fn listed_collections(tree: &Value, out: &mut Vec<String>) {
-    walk(tree, 0, &mut |n| {
-        if kind_of(n) == RenderNodeKind::CollectionList {
-            if let Some(slug) = list_collection(n) {
-                if !out.contains(&slug) {
-                    out.push(slug);
-                }
-            }
-        }
-    });
-}
-
 fn push_new(out: &mut Vec<String>, value: &str) {
     if !out.iter().any(|o| o == value) {
         out.push(value.to_owned());
     }
-}
-
-/// Media ids in the image and rich text fields of `items`.
-pub fn image_field_values(fields: &[SchemaField], items: &[PublishedItem], out: &mut Vec<String>) {
-    for f in fields {
-        let values = items
-            .iter()
-            .filter_map(|i| i.data.get(&f.key).and_then(Value::as_str));
-        match f.field_type {
-            FieldType::Image => values
-                .filter(|id| gesso_core::content::validate_media_id(id).is_ok())
-                .for_each(|id| push_new(out, id)),
-            FieldType::RichText => values
-                .flat_map(gesso_render::rich_text_images)
-                .for_each(|(_, id)| push_new(out, &id)),
-            _ => {}
-        }
-    }
-}
-
-/// Every image `src` in `tree`, those in rich text included.
-pub fn image_srcs(tree: &Value, out: &mut Vec<String>) {
-    walk(tree, 0, &mut |n| {
-        if kind_of(n) == RenderNodeKind::Image {
-            if let Some(src) = attr_str(n, "src") {
-                push_new(out, src);
-            }
-        }
-        if let Some(html) = text_of(n).filter(|_| is_rich(n)) {
-            for (src, _) in gesso_render::rich_text_images(html) {
-                push_new(out, &src);
-            }
-        }
-    });
 }
 
 fn walk(n: &Value, depth: usize, f: &mut dyn FnMut(&Value)) {
@@ -392,8 +295,11 @@ pub(crate) fn node(
             }
         }
         RenderNodeKind::CollectionList => {
-            out.collection = list_collection(n);
-            out.limit = list_limit(n);
+            out.binding = list_binding(n);
+            // Which collection it is about is not known, so there is nothing to repeat.
+            if out.binding.is_none() {
+                return Some(out);
+            }
         }
         RenderNodeKind::Embed => {
             out.href = href.map(str::to_owned);
@@ -402,8 +308,8 @@ pub(crate) fn node(
         _ => out.text = text.map(str::to_owned),
     }
     if kind != RenderNodeKind::CollectionList {
-        out.bind = binding_str(n, "field");
-        out.bind_href = binding_str(n, "href");
+        out.binding = binding(n);
+        out.format = attr_str(n, "format").map(str::to_owned);
     }
     for c in children(n) {
         if let Some(child) = node(c, media, depth + 1, budget) {

@@ -1,23 +1,27 @@
-//! Sending one page draft for review, and deciding it.
+//! Sending the draft of a page or an item for review, and deciding it.
 
 use crate::auth::AuthUser;
 use crate::http::wire::{Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use crate::notify::{self, About, Kind, Notice, To};
-use axum::extract::{Path, State};
+use crate::subject::{Facts, Subject};
+use axum::extract::State;
 use axum::routing::get;
 use axum::{Extension, Json, Router};
-use gesso_core::{content::validate_id, roles::Permission};
-use gesso_db::{approvals, pages, DbError};
+use gesso_core::content::Target;
+use gesso_core::roles::Permission;
+use gesso_db::{approvals, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::SqliteConnection;
 
-/// Steps shown with a page.
+/// Steps shown with a draft.
 const HISTORY: i64 = 20;
 
 pub(super) fn routes() -> Router<AppState> {
-    Router::new().route("/pages/{id}/approval", get(read).post(change))
+    Router::new()
+        .route("/pages/{id}/approval", get(read).post(change))
+        .route("/items/{id}/approval", get(read).post(change))
 }
 
 #[derive(sqlx::FromRow)]
@@ -49,10 +53,8 @@ struct ApprovalView {
     #[serde(skip)]
     submitter_id: Option<String>,
     #[serde(skip)]
-    site: String,
-    #[serde(skip)]
-    title: String,
-    /// The site asks for approval, whether or not this page was sent for it.
+    about: Facts,
+    /// The site asks for approval, whether or not this draft was sent for it.
     required: bool,
     can_submit: bool,
     can_approve: bool,
@@ -65,20 +67,18 @@ struct ApprovalView {
     history: Vec<Step>,
 }
 
-async fn view(conn: &mut SqliteConnection, id: &str, user: &AuthUser) -> Res<ApprovalView> {
-    let page = pages::get_in(conn, id)
-        .await?
-        .ok_or_else(ApiError::not_found)?;
+async fn view(conn: &mut SqliteConnection, target: &Target, user: &AuthUser) -> Res<ApprovalView> {
+    let (doc, about) = Facts::draft(conn, target).await?;
     let row: Option<Approval> = sqlx::query_as(
         "SELECT a.status, a.submitted_by AS submitter_id,
           coalesce(submitter.display_name, submitter.name) AS submitted_by,
           coalesce(reviewer.display_name, reviewer.name) AS reviewed_by, a.note
-         FROM page_approvals a
+         FROM approvals a
          LEFT JOIN users submitter ON submitter.id = a.submitted_by
          LEFT JOIN users reviewer ON reviewer.id = a.reviewed_by
-         WHERE a.page_id = ?",
+         WHERE a.target_id = ?",
     )
-    .bind(id)
+    .bind(&target.id)
     .fetch_optional(&mut *conn)
     .await
     .map_err(DbError::from)?;
@@ -91,25 +91,25 @@ async fn view(conn: &mut SqliteConnection, id: &str, user: &AuthUser) -> Res<App
         note: String::new(),
     });
     let me = user.0.user_id.as_str();
-    let revision = approvals::revision(&page);
+    let revision = approvals::doc_revision(&doc);
     let in_review = row.status == "in_review" && user.can(Permission::Approve);
     let conflict = if !in_review {
         None
     } else if row.submitter_id.as_deref().is_none_or(|id| id == me) {
         Some("submitted")
-    } else if approvals::edited_by(conn, id, me).await? {
+    } else if approvals::edited_by(conn, target, me).await? {
         Some("edited")
     } else {
         None
     };
     let reads_notes = user.can(Permission::Comment);
     let history = if reads_notes {
-        approvals::history(conn, id, HISTORY).await?
+        approvals::history(conn, target, HISTORY).await?
     } else {
         Vec::new()
     };
     Ok(ApprovalView {
-        required: approvals::required(conn, &page.site_id).await?,
+        required: approvals::required(conn, &about.site).await?,
         can_submit: user.can(Permission::Edit)
             && matches!(
                 row.status.as_str(),
@@ -137,20 +137,18 @@ async fn view(conn: &mut SqliteConnection, id: &str, user: &AuthUser) -> Res<App
             })
             .collect(),
         revision,
-        site: page.site_id,
-        title: page.title,
+        about,
     })
 }
 
 async fn read(
     State(state): State<AppState>,
     user: Option<Extension<AuthUser>>,
-    Path(id): Path<String>,
+    Subject(target): Subject,
 ) -> Res<Json<ApprovalView>> {
     let Extension(user) = user.ok_or_else(ApiError::unauthorized)?;
-    validate_id(&id).map_err(|_| ApiError::not_found())?;
     let mut tx = state.pool.begin().await.map_err(DbError::from)?;
-    let result = view(&mut tx, &id, &user).await?;
+    let result = view(&mut tx, &target, &user).await?;
     tx.commit().await.map_err(DbError::from)?;
     Ok(Json(result))
 }
@@ -225,12 +223,11 @@ async fn change(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
-    Path(id): Path<String>,
+    Subject(target): Subject,
     Wire(input): Wire<Change>,
 ) -> Res<Json<ApprovalView>> {
-    validate_id(&id).map_err(|_| ApiError::not_found())?;
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
-    let current = view(&mut tx, &id, &user).await?;
+    let current = view(&mut tx, &target, &user).await?;
     check_allowed(&user, &input.action, &current)?;
     if input.revision != current.revision {
         return Err(
@@ -242,25 +239,25 @@ async fn change(
     let (step, event, hook, kind) = match input.action {
         Action::Submit => (
             "submitted",
-            "page.approval.submit",
+            "approval.submit",
             "review.submitted",
             Kind::ReviewSubmitted,
         ),
         Action::Approve => (
             "approved",
-            "page.approval.approve",
+            "approval.approve",
             "review.approved",
             Kind::ReviewApproved,
         ),
         Action::RequestChanges => (
             "changes_requested",
-            "page.approval.request_changes",
+            "approval.request_changes",
             "review.changes_requested",
             Kind::ChangesRequested,
         ),
         Action::Withdraw => (
             "withdrawn",
-            "page.approval.withdraw",
+            "approval.withdraw",
             "review.withdrawn",
             Kind::ReviewWithdrawn,
         ),
@@ -268,12 +265,13 @@ async fn change(
     match input.action {
         Action::Submit => {
             sqlx::query(
-                "INSERT INTO page_approvals (page_id, status, revision, submitted_by, note)
-                 VALUES (?, 'in_review', ?, ?, ?)
-                 ON CONFLICT(page_id) DO UPDATE SET status = 'in_review', revision = excluded.revision,
+                "INSERT INTO approvals (target_kind, target_id, status, revision, submitted_by, note)
+                 VALUES (?, ?, 'in_review', ?, ?, ?)
+                 ON CONFLICT(target_id) DO UPDATE SET status = 'in_review', revision = excluded.revision,
                     submitted_by = excluded.submitted_by, reviewed_by = NULL, note = excluded.note",
             )
-            .bind(&id)
+            .bind(target.kind.as_str())
+            .bind(&target.id)
             .bind(&input.revision)
             .bind(actor)
             .bind(note)
@@ -281,23 +279,23 @@ async fn change(
             .await
             .map_err(DbError::from)?;
             sqlx::query(
-                "UPDATE page_schedules SET status = 'stale', reason = 'the draft was sent for review'
-                 WHERE page_id = ? AND status = 'pending'",
+                "UPDATE schedules SET status = 'stale', reason = 'the draft was sent for review'
+                 WHERE target_id = ? AND status = 'pending'",
             )
-            .bind(&id)
+            .bind(&target.id)
             .execute(&mut *tx)
             .await
             .map_err(DbError::from)?;
         }
         Action::Approve | Action::RequestChanges => {
             let updated = sqlx::query(
-                "UPDATE page_approvals SET status = ?, reviewed_by = ?, note = ?
-                 WHERE page_id = ? AND revision = ?",
+                "UPDATE approvals SET status = ?, reviewed_by = ?, note = ?
+                 WHERE target_id = ? AND revision = ?",
             )
             .bind(step)
             .bind(actor)
             .bind(note)
-            .bind(&id)
+            .bind(&target.id)
             .bind(&input.revision)
             .execute(&mut *tx)
             .await
@@ -308,23 +306,23 @@ async fn change(
                 );
             }
             if matches!(input.action, Action::Approve) {
-                approvals::settle(&mut tx, &id).await?;
+                approvals::settle(&mut tx, &target).await?;
             }
         }
         Action::Withdraw => {
-            sqlx::query("DELETE FROM page_approvals WHERE page_id = ?")
-                .bind(&id)
+            sqlx::query("DELETE FROM approvals WHERE target_id = ?")
+                .bind(&target.id)
                 .execute(&mut *tx)
                 .await
                 .map_err(DbError::from)?;
         }
     }
-    approvals::log_step(&mut tx, &id, step, actor, note, &input.revision).await?;
+    approvals::log_step(&mut tx, &target, step, actor, note, &input.revision).await?;
     gesso_db::audit::record(
         &mut *tx,
-        event,
+        &target.event(event),
         Some(actor),
-        Some(&id),
+        Some(&target.id),
         Some(&ip.to_string()),
         None,
     )
@@ -334,19 +332,16 @@ async fn change(
         &mut tx,
         &crate::webhooks::Event::Named {
             name: hook,
-            data: json!({
-                "type": "page", "pageId": id, "siteId": current.site, "title": current.title,
-                "by": by, "note": note,
-            }),
+            data: current.about.data_with(json!({ "by": by, "note": note })),
         },
     )
     .await?;
     let notice = Notice {
         kind,
-        site: &current.site,
-        title: &current.title,
-        about: About::Page {
-            id: &id,
+        site: &current.about.site,
+        title: &current.about.title,
+        about: About::Draft {
+            target: &target,
             thread: None,
         },
         actor: Some(actor),
@@ -359,7 +354,7 @@ async fn change(
     } else if let Some(submitter) = current.submitter_id.clone() {
         notify::send(&mut tx, &state, &notice, To::People(&[submitter])).await?;
     }
-    let result = view(&mut tx, &id, &user).await?;
+    let result = view(&mut tx, &target, &user).await?;
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&state);
     Ok(Json(result))

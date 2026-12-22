@@ -6,7 +6,7 @@ use crate::api_rest::fixture::{self, SECRET};
 use crate::config::test_config;
 use axum::body::Body;
 use axum::http::{header, Method, Request, StatusCode};
-use gesso_core::content::{new_id, Node, Page, Site};
+use gesso_core::content::{new_id, Node, Page, Site, Target};
 use gesso_core::roles::Role;
 use serde_json::json;
 use sqlx::SqlitePool;
@@ -176,8 +176,24 @@ async fn unsafe_slugs_never_reach_the_filesystem() {
     let tmp = tempfile::tempdir().unwrap();
     let out = tmp.path().join("dist");
     for slug in [
-        "../evil", "..", ".", "a/b", "/etc", "%2e%2e", "a\\b", "a\0b", "con", "LPT1", "media", "A",
-        "-a", "a-",
+        "../evil",
+        "..",
+        ".",
+        "a//b",
+        "a/../../b",
+        "a/./b",
+        "/etc",
+        "%2e%2e",
+        "a\\b",
+        "a\0b",
+        "con",
+        "a/con",
+        "LPT1",
+        "media",
+        "media/a",
+        "A",
+        "-a",
+        "a-",
     ] {
         sqlx::query("UPDATE pages SET published_slug = ? WHERE id = ?")
             .bind(slug)
@@ -606,12 +622,15 @@ async fn images_and_embeds_in_rich_text_are_published() {
             "<figure><img src=\"/media/{image}.jpg\" alt=\"Rex\" width=\"600\"><figcaption>Hi</figcaption></figure>\
              <figure data-embed=\"https://youtu.be/dQw4w9WgXcQ\"></figure>"
         );
-        sqlx::query("UPDATE items SET data_json = json_set(data_json, '$.body', ?) WHERE slug = ?")
-            .bind(html)
-            .bind(slug)
-            .execute(&pool)
-            .await
-            .unwrap();
+        sqlx::query(
+            "UPDATE items SET data_json = json_set(data_json, '$.body', ?1),
+                 published_data_json = json_set(published_data_json, '$.body', ?1) WHERE slug = ?2",
+        )
+        .bind(html)
+        .bind(slug)
+        .execute(&pool)
+        .await
+        .unwrap();
     }
     let tree = json!({ "id": "root", "kind": "page", "children": [
         { "id": "list", "kind": "collection-list",
@@ -678,10 +697,26 @@ fn cli_parses_publish_with_global_flags() {
 
 #[test]
 fn publishable_slugs() {
-    for ok in ["", "about", "a-b", "2024"] {
+    for ok in ["", "about", "a-b", "2024", "a/b", "a/b/c/d/e/f"] {
         assert!(is_publishable_slug(ok), "{ok}");
     }
-    for bad in ["..", "a/b", "con", "media", "index", "A", "a b", "a.html"] {
+    for bad in [
+        "..",
+        "a//b",
+        "a/",
+        "/a",
+        "a/../b",
+        "a/con",
+        "a/b/c/d/e/f/g",
+        "con",
+        "media",
+        "media/a",
+        "blog/page/2",
+        "index",
+        "A",
+        "a b",
+        "a.html",
+    ] {
         assert!(!is_publishable_slug(bad), "{bad}");
     }
 }
@@ -932,7 +967,12 @@ async fn scheduled_publish_requires_revision_and_skips_changed_drafts() {
             .status(),
         StatusCode::NO_CONTENT
     );
-    assert_eq!(schedules::status(&env.pool, &id).await.unwrap(), None);
+    assert_eq!(
+        schedules::status(&env.pool, &Target::page(&id))
+            .await
+            .unwrap(),
+        None
+    );
 
     assert_eq!(
         request(Method::POST, &editor, payload.to_string())
@@ -943,7 +983,12 @@ async fn scheduled_publish_requires_revision_and_skips_changed_drafts() {
     );
     let manual = format!("/api/editor/pages/{id}/publish");
     assert_eq!(env.post(&manual, Some(&editor), true).await, StatusCode::OK);
-    assert_eq!(schedules::status(&env.pool, &id).await.unwrap(), None);
+    assert_eq!(
+        schedules::status(&env.pool, &Target::page(&id))
+            .await
+            .unwrap(),
+        None
+    );
     published::unpublish_page(&env.pool, &id).await.unwrap();
 
     assert_eq!(
@@ -960,7 +1005,11 @@ async fn scheduled_publish_requires_revision_and_skips_changed_drafts() {
         .unwrap();
     assert_eq!(live.title, "Changed draft");
     assert_eq!(
-        schedules::status(&env.pool, &id).await.unwrap().unwrap().1,
+        schedules::status(&env.pool, &Target::page(&id))
+            .await
+            .unwrap()
+            .unwrap()
+            .1,
         "published"
     );
 }
@@ -987,7 +1036,7 @@ async fn reserved_slug_is_not_published() {
             Page {
                 id: new_id(),
                 site_id: site.id.clone(),
-                slug: slug.into(),
+                slug: "free".into(),
                 title: "T".into(),
                 tree: Node {
                     id: new_id(),
@@ -1003,16 +1052,28 @@ async fn reserved_slug_is_not_published() {
         )
         .await
         .unwrap();
+        // Such an address cannot be chosen. A page from before may still have it.
+        sqlx::query("UPDATE pages SET slug = ? WHERE id = ?")
+            .bind(slug)
+            .bind(&page.id)
+            .execute(&env.pool)
+            .await
+            .unwrap();
         let uri = format!("/api/editor/pages/{}/publish", page.id);
         assert_eq!(
             env.post(&uri, Some(&editor), true).await,
-            StatusCode::UNPROCESSABLE_ENTITY,
+            StatusCode::CONFLICT,
             "{slug}"
         );
         assert!(published::page_published_at(&env.pool, &page.id)
             .await
             .unwrap()
             .is_none());
+        sqlx::query("DELETE FROM pages WHERE id = ?")
+            .bind(&page.id)
+            .execute(&env.pool)
+            .await
+            .unwrap();
     }
 }
 
@@ -1114,7 +1175,7 @@ async fn republish_after_slug_change_writes_redirects() {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(hop.to_slug, "team");
+    assert_eq!(hop.to.as_deref(), Some("team"));
     assert!(gesso_db::redirects::get(&env.pool, &f.site_id, "team")
         .await
         .unwrap()
@@ -1154,9 +1215,15 @@ async fn scheduled_publish_records_slug_redirect() {
         .await
         .unwrap();
     let mut tx = gesso_db::begin_immediate(&env.pool).await.unwrap();
-    schedules::set_in(&mut tx, &f.about_id, &actor, "2099-01-01T00:00:00.000Z", 1)
-        .await
-        .unwrap();
+    schedules::set_in(
+        &mut tx,
+        &Target::page(&f.about_id),
+        &actor,
+        "2099-01-01T00:00:00.000Z",
+        1,
+    )
+    .await
+    .unwrap();
     tx.commit().await.unwrap();
 
     assert!(gesso_db::redirects::get(&env.pool, &f.site_id, "about")
@@ -1168,8 +1235,8 @@ async fn scheduled_publish_records_slug_redirect() {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(hop.to_slug, "team");
-    assert_eq!(hop.page_id, f.about_id);
+    assert_eq!(hop.to.as_deref(), Some("team"));
+    assert_eq!(hop.target, Some(Target::page(&f.about_id)));
     assert_eq!(
         published::page_by_slug(&env.pool, &f.site_id, "team")
             .await
@@ -1264,7 +1331,7 @@ async fn redirect_exports_follow_published_snapshots_and_cannot_shadow_pages() {
         .unwrap();
     assert!(matches!(
         published::publish_page(&pool, &home).await,
-        Err(gesso_db::DbError::Conflict)
+        Err(gesso_db::DbError::Address(found)) if found.kind == "redirect"
     ));
     sqlx::query("UPDATE pages SET seo_json='{}' WHERE id=?")
         .bind(&id)
@@ -1322,7 +1389,7 @@ async fn editorial_approval_guards_publish_and_schedule_until_reviewed() {
         StatusCode::OK
     );
     assert_eq!(
-        gesso_db::schedules::status(&env.pool, &id)
+        gesso_db::schedules::status(&env.pool, &Target::page(&id))
             .await
             .unwrap()
             .unwrap()
@@ -1415,7 +1482,7 @@ async fn editorial_approval_guards_publish_and_schedule_until_reviewed() {
         .await
         .unwrap();
     assert_eq!(
-        gesso_db::schedules::status(&env.pool, &id)
+        gesso_db::schedules::status(&env.pool, &Target::page(&id))
             .await
             .unwrap()
             .unwrap()

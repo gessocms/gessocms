@@ -30,6 +30,16 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 const BODY: usize = 8 * 1024;
 
+/// Whether visitors of this host get from an old address to the new one.
+pub(crate) fn follows(kind: &str, old: &crate::publish::Old) -> bool {
+    let most = match kind {
+        "s3" => 0,
+        "cloudflare" => cloudflare::MAX_REDIRECTS,
+        _ => usize::MAX,
+    };
+    old.file || old.line.is_some_and(|line| line <= most)
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/deploy", get(list))

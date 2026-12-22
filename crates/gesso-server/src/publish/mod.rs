@@ -9,15 +9,15 @@
 //!   allowlists, no JavaScript. This module maps data and guards paths.
 //! - The site is built in a staging folder and swapped in (see [`out_dir`]).
 //!
-//! Also the editor routes that publish and unpublish a page.
+//! Also the editor routes that publish and unpublish a page or an item.
 
-mod address;
 mod approval;
 pub(crate) mod archive;
 mod build;
 mod jobs;
 pub(crate) mod managed;
 pub(crate) mod media;
+mod origin;
 mod out_dir;
 mod precompress;
 mod redirects;
@@ -27,27 +27,30 @@ mod tests;
 
 use crate::auth::AuthUser;
 use crate::config::Config;
+use crate::content::live::{self, Actor};
 use crate::content::presence::save_fail;
 use crate::http::wire::{parse_fail, Res};
 use crate::http::{ApiError, AppState, ClientIp};
 use crate::policy::Bypass;
-use axum::extract::{Path as UrlPath, State};
+use crate::subject::{Facts, Subject};
+use crate::webhooks::{Event, ItemAction};
+use axum::extract::State;
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
-use gesso_core::content::{validate_id, validate_slug, Site};
+use gesso_core::content::{address, validate_path, Item, Site, Target, TargetKind};
 use gesso_core::roles::Permission;
 use gesso_db::published::{self, Approval};
-use gesso_db::{revisions::Author, DbError};
+use gesso_db::{items, revisions::Author, DbError};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
-pub use address::parse_public_url;
-pub(crate) use address::{configured, language, parse_language, public_url, LANG_KEY, URL_KEY};
-pub use build::{publish_site, MAX_LIST_ITEMS};
+pub use build::publish_site;
 pub(crate) use jobs::export_and_deploy;
 pub use jobs::Rebuild;
 pub(crate) use managed::start;
-pub(crate) use redirects::redirect;
+pub use origin::parse_public_url;
+pub(crate) use origin::{configured, language, parse_language, public_url, LANG_KEY, URL_KEY};
+pub(crate) use redirects::{redirect, redirects_of, Old, MAX_ALIASES};
 
 /// Flags for `gesso publish`.
 #[derive(Debug, Clone, clap::Args)]
@@ -178,30 +181,11 @@ async fn resolve_site(pool: &sqlx::SqlitePool, wanted: Option<&str>) -> Result<S
     }
 }
 
-/// Device names some filesystems and sync tools refuse as folder names.
-const RESERVED: &[&str] = &[
-    "aux", "con", "nul", "prn", "com0", "com1", "com2", "com3", "com4", "com5", "com6", "com7",
-    "com8", "com9", "lpt0", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
-    // Our own top-level output names.
-    "media", // `GET /api/v1/pages/index` is the home page (published slug `""`).
-    "index",
-];
-
-/// One folder directly under the output: the core slug rule (`[a-z0-9-]`, no
-/// leading/trailing `-`, at most 64 bytes, empty = home) minus reserved names.
-/// `..`, `/`, `\`, `%2e`, NUL and absolute paths fail by construction.
-/// The editor slug check keeps the same reserved list.
+/// A path a page can have on the live site: `about` or `docs/setup`, empty for
+/// the home page. `..`, `\`, `%2e`, NUL and absolute paths fail by
+/// construction, and so do the folders the site keeps for itself.
 pub fn is_publishable_slug(slug: &str) -> bool {
-    validate_slug(slug, true).is_ok() && !RESERVED.contains(&slug)
-}
-
-/// Path of a page on the live site.
-fn path_of(slug: &str) -> String {
-    if slug.is_empty() {
-        "/".into()
-    } else {
-        format!("/{slug}/")
-    }
+    validate_path(slug, true).is_ok() && address::reserved_name(slug).is_none()
 }
 
 /// Run `work` for every item on several threads, keeping the order.
@@ -229,21 +213,24 @@ fn parallel_by<T: Sync, R: Send>(min: usize, items: &[T], work: impl Fn(&T) -> R
     })
 }
 
-/// Editor routes: `POST /pages/{id}/publish` and `/unpublish`, merged under
-/// the editor session guard and CSRF check.
+/// Editor routes: `POST /pages/{id}/publish` and `/unpublish`, the same for
+/// items, merged under the editor session guard and CSRF check.
 pub fn editor_routes() -> Router<AppState> {
+    let either = Router::new()
+        .route("/{id}/publish", post(publish))
+        .route("/{id}/unpublish", post(unpublish))
+        .route("/{id}/live", get(live_address));
     Router::new()
-        .route("/pages/{id}/publish", post(publish_page))
-        .route("/pages/{id}/unpublish", post(unpublish_page))
+        .nest("/pages", either.clone())
+        .nest("/items", either)
         .route("/pages/{id}/home", post(make_home))
-        .route("/pages/{id}/live", get(live_page))
         .merge(archive::routes())
         .merge(jobs::routes())
         .merge(schedule::routes())
 }
 
-/// Page reviews. Reviewers cannot edit, so these sit outside the editor guard
-/// and check their own permissions.
+/// Reviews of drafts. Reviewers cannot edit, so these sit outside the editor
+/// guard and check their own permissions.
 pub(crate) fn review_routes() -> Router<AppState> {
     approval::routes()
 }
@@ -267,12 +254,12 @@ struct PublishBody {
     revision: Option<i64>,
 }
 
-async fn publish_page(
+async fn publish(
     State(state): State<AppState>,
     user: Option<Extension<AuthUser>>,
     ClientIp(ip): ClientIp,
     bypass: Bypass,
-    UrlPath(id): UrlPath<String>,
+    Subject(target): Subject,
     body: axum::body::Bytes,
 ) -> Res<Json<Value>> {
     let user = require_publisher(user)?;
@@ -281,70 +268,31 @@ async fn publish_page(
     } else {
         serde_json::from_slice(&body).map_err(|_| parse_fail())?
     };
-    validate_id(&id).map_err(|_| ApiError::not_found())?;
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
-    let draft = gesso_db::pages::get_in(&mut tx, &id)
-        .await?
-        .ok_or_else(ApiError::not_found)?;
-    // A reserved slug publishes here and then fails `gesso publish`, which
-    // refuses to write `media/`, `con/`, or `index.html` over the home page.
-    if !is_publishable_slug(&draft.slug) {
-        return Err(ApiError::unprocessable("this slug cannot be published").into());
-    }
+    let (_, about) = Facts::draft(&mut tx, &target).await?;
     if let Some(seen) = body.revision {
-        if let Err(err) = published::check_seen(&mut tx, &id, seen).await {
+        if let Err(err) = published::check_seen(&mut tx, &target, seen).await {
             drop(tx);
-            return Err(save_fail(&state.pool, &id, &user.0.user_id, err).await);
+            return Err(save_fail(&state.pool, &target, &user.0.user_id, err).await);
         }
     }
-    let approval = approval_for(&mut tx, &user, &bypass, &id, "page.publish").await?;
-    let page = published::publish_page_in(&mut tx, &id, approval)
-        .await
-        .map_err(|e| match e {
-            DbError::Conflict => {
-                ApiError::conflict("a published page or redirect already uses this path")
-            }
-            e => e.into(),
-        })?;
-    let (actor, ip) = (user.0.user_id.as_str(), ip.to_string());
-    gesso_db::audit::record(
-        &mut *tx,
-        "page.publish",
-        Some(actor),
-        Some(&id),
-        Some(&ip),
-        None,
-    )
-    .await?;
-    let schedule = gesso_db::schedules::cancel_in(&mut tx, &id).await?;
-    crate::notify::schedule_cancelled(
-        &mut tx,
-        &state,
-        (&id, &page.site_id, &page.title),
-        schedule,
-        (actor, Some(&ip)),
-        "The page was published early.",
-    )
-    .await?;
-    crate::webhooks::queue_in(
-        &mut tx,
-        &crate::webhooks::Event::PagePublished {
-            page_id: page.id.clone(),
-            site_id: page.site_id.clone(),
-            slug: page.slug.clone(),
-            title: page.title.clone(),
-        },
-    )
-    .await?;
+    let approval = approval_for(&mut tx, &user, &bypass, &target, "publish").await?;
+    let ip = ip.to_string();
+    let actor = Actor {
+        user: &user.0.user_id,
+        ip: Some(&ip),
+    };
+    go_live(&mut tx, &state, actor, &target, approval).await?;
+    let at: i64 = published_at(&mut tx, &target).await?;
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&state);
     let (exported, error) = jobs::update(&state).await;
-    let (path, url) = address_of(&state, &page.site_id, &page.slug).await?;
+    let (path, url) = address_of(&state, &about).await?;
     Ok(Json(json!({
-        "id": page.id,
-        "slug": page.slug,
-        "title": page.title,
-        "publishedAt": page.published_at,
+        "id": target.id,
+        "slug": about.slug,
+        "title": about.title,
+        "publishedAt": at,
         "staticExport": exported,
         "error": error,
         "path": path,
@@ -352,128 +300,222 @@ async fn publish_page(
     })))
 }
 
-/// Whether this draft can go out as it is, or an owner lets it through.
-async fn approval_for(
+async fn published_at(conn: &mut sqlx::SqliteConnection, target: &Target) -> Result<i64, DbError> {
+    let sql = match target.kind {
+        TargetKind::Page => "SELECT published_at FROM pages WHERE id = ?",
+        TargetKind::Item => "SELECT published_at FROM items WHERE id = ?",
+    };
+    let at: Option<Option<i64>> = sqlx::query_scalar(sql)
+        .bind(&target.id)
+        .fetch_optional(conn)
+        .await?;
+    at.flatten().ok_or(DbError::NotFound)
+}
+
+/// Whether this draft can go out as it is, or an owner lets it through. `verb`
+/// names what they do in the audit log.
+pub(crate) async fn approval_for(
     conn: &mut sqlx::SqliteConnection,
     user: &AuthUser,
     bypass: &Bypass,
-    page: &str,
-    action: &str,
+    target: &Target,
+    verb: &str,
 ) -> Result<Approval, ApiError> {
-    match gesso_db::approvals::check(conn, page).await {
+    match gesso_db::approvals::check(conn, target).await {
         Ok(()) => Ok(Approval::Required),
         Err(DbError::ApprovalRequired) => {
-            bypass.admit(conn, user, page, action).await?;
+            bypass
+                .admit(conn, user, &target.id, &target.event(verb))
+                .await?;
             Ok(Approval::Bypassed)
         }
         Err(err) => Err(err.into()),
     }
 }
 
-/// Take a page off the site, tell whoever had scheduled it, and record it.
-pub(crate) async fn take_down(
+/// What webhooks hear when this draft went live.
+async fn live_event(
+    conn: &mut sqlx::SqliteConnection,
+    about: &Facts,
+    before: Option<&Item>,
+) -> Result<Event, DbError> {
+    let target = &about.target;
+    if target.kind == TargetKind::Item {
+        let item = items::get_in(conn, &target.id)
+            .await?
+            .ok_or(DbError::NotFound)?;
+        let changed = before.map_or_else(Vec::new, |old| live::changed_live(old, &item));
+        return Ok(live::event(
+            ItemAction::Published,
+            &item,
+            &about.site,
+            changed,
+        ));
+    }
+    if about.collection.is_some() {
+        return Ok(Event::ContentUpdated {
+            kind: "template".into(),
+            id: target.id.clone(),
+            collection_id: about.collection.clone(),
+            site_id: Some(about.site.clone()),
+        });
+    }
+    Ok(Event::PagePublished {
+        page_id: target.id.clone(),
+        site_id: about.site.clone(),
+        slug: about.slug.clone(),
+        title: about.title.clone(),
+    })
+}
+
+/// Publish a draft, end its schedule, record it and tell the webhooks.
+pub(crate) async fn go_live(
     conn: &mut sqlx::SqliteConnection,
     state: &AppState,
-    actor: &str,
-    ip: Option<&str>,
-    id: &str,
+    actor: Actor<'_>,
+    target: &Target,
+    approval: Approval,
 ) -> Result<(), DbError> {
-    let page = gesso_db::pages::get_in(conn, id)
-        .await?
-        .ok_or(DbError::NotFound)?;
-    let schedule = published::unpublish_page_in(conn, id).await?;
+    let before = match target.kind {
+        TargetKind::Page => None,
+        TargetKind::Item => items::get_in(conn, &target.id).await?,
+    };
+    published::publish_in(conn, target, approval).await?;
+    let about = Facts::of(conn, target).await?;
     gesso_db::audit::record(
         &mut *conn,
-        "page.unpublish",
-        Some(actor),
-        Some(id),
-        ip,
+        &target.event("publish"),
+        Some(actor.user),
+        Some(&target.id),
+        actor.ip,
         None,
     )
     .await?;
-    crate::notify::schedule_cancelled(
-        conn,
-        state,
-        (id, &page.site_id, &page.title),
-        schedule,
-        (actor, ip),
-        "The page was unpublished.",
-    )
-    .await?;
-    crate::webhooks::queue_in(
-        conn,
-        &crate::webhooks::Event::PageUnpublished {
-            page_id: id.to_owned(),
-            site_id: page.site_id,
-        },
-    )
-    .await
+    let schedule = gesso_db::schedules::cancel_in(conn, target).await?;
+    let why = format!("The {} was published early.", target.kind.as_str());
+    crate::notify::schedule_cancelled(conn, state, &about, schedule, (actor.user, actor.ip), &why)
+        .await?;
+    let event = live_event(conn, &about, before.as_ref()).await?;
+    crate::webhooks::queue_in(conn, &event).await
 }
 
-async fn unpublish_page(
+/// Take a page or an item off the site, tell whoever had scheduled it, and
+/// record it.
+pub(crate) async fn take_down(
+    conn: &mut sqlx::SqliteConnection,
+    state: &AppState,
+    actor: Actor<'_>,
+    target: &Target,
+) -> Result<(), DbError> {
+    let (_, about) = Facts::draft(conn, target).await?;
+    let schedule = published::unpublish_in(conn, target).await?;
+    gesso_db::audit::record(
+        &mut *conn,
+        &target.event("unpublish"),
+        Some(actor.user),
+        Some(&target.id),
+        actor.ip,
+        None,
+    )
+    .await?;
+    let why = format!("The {} was unpublished.", target.kind.as_str());
+    crate::notify::schedule_cancelled(conn, state, &about, schedule, (actor.user, actor.ip), &why)
+        .await?;
+    let event = match target.kind {
+        TargetKind::Page => Event::PageUnpublished {
+            page_id: target.id.clone(),
+            site_id: about.site,
+        },
+        TargetKind::Item => {
+            let item = items::get_in(conn, &target.id)
+                .await?
+                .ok_or(DbError::NotFound)?;
+            live::event(ItemAction::Unpublished, &item, &about.site, Vec::new())
+        }
+    };
+    crate::webhooks::queue_in(conn, &event).await
+}
+
+async fn unpublish(
     State(state): State<AppState>,
     user: Option<Extension<AuthUser>>,
     ClientIp(ip): ClientIp,
     bypass: Bypass,
-    UrlPath(id): UrlPath<String>,
-) -> Result<Json<Value>, ApiError> {
+    Subject(target): Subject,
+) -> Res<Json<Value>> {
     let user = require_publisher(user)?;
-    validate_id(&id).map_err(|_| ApiError::not_found())?;
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
-    if gesso_db::approvals::guards_live_page(&mut tx, &id).await? {
-        bypass.admit(&mut tx, &user, &id, "page.unpublish").await?;
+    if gesso_db::approvals::guards_live(&mut tx, &target).await? {
+        let action = target.event("unpublish");
+        bypass.admit(&mut tx, &user, &target.id, &action).await?;
     }
     let ip = ip.to_string();
-    take_down(&mut tx, &state, &user.0.user_id, Some(&ip), &id).await?;
+    let actor = Actor {
+        user: &user.0.user_id,
+        ip: Some(&ip),
+    };
+    take_down(&mut tx, &state, actor, &target).await?;
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&state);
     let (exported, error) = jobs::update(&state).await;
     Ok(Json(json!({
-        "id": id,
+        "id": target.id,
         "publishedAt": null,
         "staticExport": exported,
         "error": error,
     })))
 }
 
-/// Path of a live page, and its full address when the site has one.
+/// Path of what is live, and its full address when the site has one. Both are
+/// `None` when visitors have no page for it.
 async fn address_of(
     state: &AppState,
-    site_id: &str,
-    slug: &str,
-) -> Result<(String, Option<String>), ApiError> {
-    let site = gesso_db::sites::get(&state.pool, site_id)
+    about: &Facts,
+) -> Result<(Option<String>, Option<String>), ApiError> {
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    let Some(path) = items::live_path_in(&mut conn, &about.target).await? else {
+        return Ok((None, None));
+    };
+    let site = gesso_db::sites::get_in(&mut conn, &about.site)
         .await?
         .ok_or_else(ApiError::not_found)?;
-    let path = path_of(slug);
+    let path = address::url_path(&path);
     let address = public_url(&site, None, state.config.site_url.as_deref());
     let url = (!address.is_empty()).then(|| format!("{address}{path}"));
-    Ok((path, url))
+    Ok((Some(path), url))
 }
 
-/// The link to a page as visitors see it now; `None` when it is not published.
-pub(crate) async fn live_link(state: &AppState, id: &str) -> Result<Option<String>, ApiError> {
-    let Some((site_id, slug)) = gesso_db::pages::live_slug(&state.pool, id).await? else {
-        return Ok(None);
-    };
-    let (path, url) = address_of(state, &site_id, &slug).await?;
-    Ok(Some(url.unwrap_or(path)))
+/// The link to a page or an item as visitors see it now; `None` when it has no
+/// page on the site.
+pub(crate) async fn live_link(
+    state: &AppState,
+    target: &Target,
+) -> Result<Option<String>, ApiError> {
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    let about = Facts::of(&mut conn, target).await?;
+    drop(conn);
+    let (path, url) = address_of(state, &about).await?;
+    Ok(url.or(path))
 }
 
-/// Where visitors find a page now, whatever its draft says. For the front
-/// page also the pages that could take its place.
-async fn live_page(
+/// Where visitors find a page or an item now, whatever its draft says. For the
+/// front page also the pages that could take its place.
+async fn live_address(
     State(state): State<AppState>,
-    UrlPath(id): UrlPath<String>,
+    Subject(target): Subject,
 ) -> Result<Json<Value>, ApiError> {
-    validate_id(&id).map_err(|_| ApiError::not_found())?;
-    let Some((site_id, slug)) = gesso_db::pages::live_slug(&state.pool, &id).await? else {
-        return Ok(Json(json!({
-            "path": null, "url": null, "home": false, "pages": []
-        })));
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    let Some(about) = gesso_db::targets::info_in(&mut conn, &target).await? else {
+        return Ok(Json(
+            json!({ "path": null, "url": null, "home": false, "pages": [] }),
+        ));
     };
-    let others = if slug.is_empty() {
-        gesso_db::pages::other_live(&state.pool, &site_id, &id).await?
+    drop(conn);
+    let about = Facts::from_info(target, about);
+    let (path, url) = address_of(&state, &about).await?;
+    let home = path.as_deref() == Some("/");
+    let others = if home {
+        gesso_db::pages::other_live(&state.pool, &about.site, &about.target.id).await?
     } else {
         Vec::new()
     };
@@ -481,24 +523,27 @@ async fn live_page(
         .iter()
         .map(|(id, title)| json!({ "id": id, "title": title }))
         .collect();
-    let (path, url) = address_of(&state, &site_id, &slug).await?;
-    Ok(Json(json!({
-        "path": path,
-        "url": url,
-        "home": slug.is_empty(),
-        "pages": pages,
-    })))
+    Ok(Json(
+        json!({ "path": path, "url": url, "home": home, "pages": pages }),
+    ))
 }
 
 /// Move a published page to the front of the site, and record it.
 pub(crate) async fn set_home(
     conn: &mut sqlx::SqliteConnection,
-    actor: &str,
-    ip: Option<&str>,
+    actor: Actor<'_>,
     id: &str,
 ) -> Result<(), DbError> {
-    gesso_db::pages::make_home_in(conn, id, &Author::user(actor)).await?;
-    gesso_db::audit::record(conn, "page.home", Some(actor), Some(id), ip, None).await
+    gesso_db::pages::make_home_in(conn, id, &Author::user(actor.user)).await?;
+    gesso_db::audit::record(
+        conn,
+        "page.home",
+        Some(actor.user),
+        Some(id),
+        actor.ip,
+        None,
+    )
+    .await
 }
 
 /// Make a published page the front page of the live site.
@@ -507,25 +552,28 @@ async fn make_home(
     user: Option<Extension<AuthUser>>,
     ClientIp(ip): ClientIp,
     bypass: Bypass,
-    UrlPath(id): UrlPath<String>,
-) -> Result<Json<Value>, ApiError> {
+    Subject(target): Subject,
+) -> Res<Json<Value>> {
     let user = require_publisher(user)?;
-    validate_id(&id).map_err(|_| ApiError::not_found())?;
+    let id = &target.id;
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
-    if gesso_db::pages::get_in(&mut tx, &id).await?.is_none() {
-        return Err(ApiError::not_found());
+    if gesso_db::pages::get_in(&mut tx, id).await?.is_none() {
+        return Err(ApiError::not_found().into());
     }
-    if gesso_db::approvals::guards_live_page(&mut tx, &id).await? {
-        bypass.admit(&mut tx, &user, &id, "page.home").await?;
+    if gesso_db::approvals::guards_live(&mut tx, &target).await? {
+        bypass.admit(&mut tx, &user, id, "page.home").await?;
     }
-    set_home(&mut tx, &user.0.user_id, Some(&ip.to_string()), &id)
-        .await
-        .map_err(|e| match e {
-            DbError::NotFound => {
-                ApiError::conflict("Publish this page before making it the home page.")
-            }
-            e => e.into(),
-        })?;
+    let ip = ip.to_string();
+    let actor = Actor {
+        user: &user.0.user_id,
+        ip: Some(&ip),
+    };
+    set_home(&mut tx, actor, id).await.map_err(|e| match e {
+        DbError::NotFound => {
+            ApiError::conflict("Publish this page before making it the home page.").into()
+        }
+        e => crate::http::wire::Fail::from(e),
+    })?;
     tx.commit().await.map_err(DbError::from)?;
     let (exported, error) = jobs::update(&state).await;
     Ok(Json(json!({
