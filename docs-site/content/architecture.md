@@ -94,12 +94,19 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 
 - `src/shell`, `src/canvas`, `src/layers`, `src/panels/{design,content,ai}`.
 - `src/pages`: dashboard, calendar, comments, inbox, forms, analytics, SEO, team, extensions, review.
-- `src/state`: document store and undo log.
+- `src/state`: document store. `store.ts` can only show a page; `edits.ts` adds editing and undo.
+- `src/api`: `persist.ts` is the save queue, `saves.tsx` connects it to the page, the status in the top bar and presence. Both load as `assets/saves.js` before a page opens, not with the first paint.
 - `src/auth`: sign-in gate, account, password, optional passkeys.
 
 ## Frontend stack
 
 Preact (~4 KB gzipped) plus Vite. The editor is an app, not a content site, so there is no SSR. The production build is embedded with `rust-embed`. Canvas inline style/script hashes are baked into CSP at compile time.
+
+### Saving edits
+
+`store.apply` changes the document at once and hands the patch to the save queue of that page. The queue joins patches, writes itself to `localStorage` (`gesso:q:<page>:<client>`), and sends one batch after a pause of 500 ms or when a gesture ends. A batch leaves the queue only when the server acknowledged it. Network errors, 408, 429 and 5xx are sent again with the same batch id; only a refusal or a conflict stops the queue, and then the user decides. A tab holds a Web Lock named after its client id, so the next tab can tell which journals were left behind and send them.
+
+Code that writes to the open page in another way (AI keep, version restore) goes through `host.enqueuePersist`, which runs it after waiting edits and passes the revision to send. Code that only needs the saved draft (publish, preview, comments) awaits `host.flushPersist`.
 
 ## Data model
 
