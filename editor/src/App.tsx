@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Shell } from './shell';
 import { loadPages } from './shell/lazyPages';
+import { onBack } from './ui/back';
 
 function pageId() {
   return new URLSearchParams(location.search).get('page') || null;
@@ -24,10 +25,8 @@ export function App() {
       const page = await pages.openPage(id, initial ? 'replace' : 'none');
       if (id && !page) fail();
     };
-    const onPop = () => void open(false).catch(fail);
     void open(true).catch(fail);
-    addEventListener('popstate', onPop);
-    return () => removeEventListener('popstate', onPop);
+    return onBack(() => void open(false).catch(fail));
   }, []);
   if (Dashboard) return <Dashboard />;
   if (!import.meta.env.DEV && !pageId()) return <p class="load-error">{error || 'Opening dashboard…'}</p>;

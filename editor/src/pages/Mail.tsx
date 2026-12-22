@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
-import { messageOf, request } from '../api/request';
+import { request } from '../api/request';
 import { Button, Input, Select, Table } from '../ui/controls';
+import { useFieldErrors } from '../ui/fieldErrors';
+import { differs, useUnsaved } from '../ui/unsaved';
 import { keepsPassword, mailDraft, mailPayload, type MailDraft, type MailView } from './mailLogic';
 
 const when = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -11,17 +13,19 @@ export function Mail({ siteId }: { siteId: string }) {
   const [view, setView] = useState<MailView>();
   const [draft, setDraft] = useState<MailDraft>();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const errors = useFieldErrors({ notifyFrom: 'from' });
+  const dirty = !!view && !!draft && differs(draft, mailDraft(view));
+  useUnsaved(dirty);
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
-    setError('');
+    errors.clear();
     setNotice('');
     try {
       await action();
     } catch (cause) {
-      setError(messageOf(cause));
+      errors.fail(cause);
     } finally {
       setBusy(false);
     }
@@ -34,9 +38,10 @@ export function Mail({ siteId }: { siteId: string }) {
   useEffect(() => void load(), [path]);
 
   if (!view || !draft) {
-    return error ? (
-      <p role="alert">
-        {error} <Button onClick={() => void load()}>Retry</Button>
+    const failed = errors.rest();
+    return failed ? (
+      <p>
+        {failed} <Button onClick={() => void load()}>Retry</Button>
       </p>
     ) : (
       <p role="status">Loading mail settings…</p>
@@ -44,9 +49,9 @@ export function Mail({ siteId }: { siteId: string }) {
   }
   const set = (change: Partial<MailDraft>) => {
     setNotice('');
+    errors.clear();
     setDraft({ ...draft, ...change });
   };
-  const dirty = JSON.stringify(draft) !== JSON.stringify(mailDraft(view));
   const kept = keepsPassword(view, draft);
   const ready = view.resendConfigured || !!view.smtpHost;
   return (
@@ -57,8 +62,6 @@ export function Mail({ siteId }: { siteId: string }) {
           account what they receive.
         </p>
       </header>
-      {error && <p role="alert">{error}</p>}
-      {notice && <p role="status">{notice}</p>}
       <form
         class="settings-card"
         onSubmit={(event) => {
@@ -87,7 +90,9 @@ export function Mail({ siteId }: { siteId: string }) {
             required={draft.enabled}
             value={draft.from}
             onInput={(event) => set({ from: event.currentTarget.value })}
+            {...errors.at('from')}
           />
+          {errors.note('from')}
         </label>
         <label>
           Send with
@@ -109,7 +114,9 @@ export function Mail({ siteId }: { siteId: string }) {
               required={draft.enabled && !view.resendConfigured}
               value={draft.resendApiKey}
               onInput={(event) => set({ resendApiKey: event.currentTarget.value })}
+              {...errors.at('resendApiKey')}
             />
+            {errors.note('resendApiKey')}
           </label>
         ) : (
           <>
@@ -119,7 +126,9 @@ export function Mail({ siteId }: { siteId: string }) {
                 required={draft.enabled}
                 value={draft.smtpHost}
                 onInput={(event) => set({ smtpHost: event.currentTarget.value })}
+                {...errors.at('smtpHost')}
               />
+              {errors.note('smtpHost')}
             </label>
             <label>
               Port
@@ -130,7 +139,9 @@ export function Mail({ siteId }: { siteId: string }) {
                 placeholder="587"
                 value={draft.smtpPort}
                 onInput={(event) => set({ smtpPort: event.currentTarget.value })}
+                {...errors.at('smtpPort')}
               />
+              {errors.note('smtpPort')}
             </label>
             <label>
               Username
@@ -138,7 +149,9 @@ export function Mail({ siteId }: { siteId: string }) {
                 autocomplete="off"
                 value={draft.smtpUsername}
                 onInput={(event) => set({ smtpUsername: event.currentTarget.value })}
+                {...errors.at('smtpUsername')}
               />
+              {errors.note('smtpUsername')}
             </label>
             <label>
               Password {kept && '(saved)'}
@@ -148,7 +161,9 @@ export function Mail({ siteId }: { siteId: string }) {
                 autocomplete="new-password"
                 value={draft.smtpPassword}
                 onInput={(event) => set({ smtpPassword: event.currentTarget.value })}
+                {...errors.at('smtpPassword')}
               />
+              {errors.note('smtpPassword')}
             </label>
             {view.smtpConfigured && !kept && !draft.smtpPassword && (
               <p>The saved password belongs to the previous server and account. Enter it again.</p>
@@ -173,6 +188,8 @@ export function Mail({ siteId }: { siteId: string }) {
           >
             Send a test to me
           </Button>
+          {errors.rest()}
+          {notice && <span role="status">{notice}</span>}
         </div>
       </form>
       {(view.waiting > 0 || view.failures.length > 0) && (

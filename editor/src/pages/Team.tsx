@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { csrfFromCookie } from '../auth/webauthn';
 import { createInvite, fetchStatus } from '../auth/api';
 import { INVITE_ROLES, isInviteRole, roleLabel, type InviteRole } from '../auth/roles';
+import { SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
 import { ResetLink, TwoStepPolicy } from './TeamAccess';
 
 interface Member { id: string; name: string; role: string; createdAt: number; twoFactor: boolean; passkeys: number }
@@ -29,6 +30,8 @@ export function Team() {
   const [me, setMe] = useState('');
   const [role, setRole] = useState<InviteRole>('viewer');
   const [link, setLink] = useState('');
+  const [copied, setCopied] = useState('');
+  const { mayClose } = useUnsaved(!!link && link !== copied, SHOWN_ONCE);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -73,12 +76,12 @@ export function Team() {
       <h2>Invite a teammate</h2>
       {link ? <>
         <p>Share this {roleLabel(role).toLowerCase()} link privately. It works once and expires in 72 hours.</p>
-        <Input readOnly aria-label="Invitation link" value={link} onFocus={e => e.currentTarget.select()} />
+        <Input readOnly aria-label="Invitation link" value={link} onFocus={e => e.currentTarget.select()} onCopy={() => setCopied(link)} />
         <Button variant="primary" onClick={async () => {
-          try { await navigator.clipboard.writeText(link); setNotice('Link copied.'); }
+          try { await navigator.clipboard.writeText(link); setCopied(link); setNotice('Link copied.'); }
           catch { setNotice('Select the link and copy it manually.'); }
         }}>Copy link</Button>
-        <Button onClick={() => { setLink(''); setNotice(''); }}>Done</Button>
+        <Button onClick={() => { if (!mayClose()) return; setLink(''); setNotice(''); }}>Done</Button>
       </> : <>
         <p>Choose what they can do on this site.</p>
         <Select aria-label="Invite role" disabled={busy} value={role}

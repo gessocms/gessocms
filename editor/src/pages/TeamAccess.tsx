@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { csrfFromCookie, isRecord } from '../auth/webauthn';
 import { Button, Dialog, Input } from '../ui/controls';
+import { SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
 
 const ROLES = [['owner', 'Owners'], ['editor', 'Editors'], ['contributor', 'Contributors'], ['reviewer', 'Reviewers'], ['viewer', 'Viewers']] as const;
 const POLICY = 'two-factor/policy';
@@ -26,6 +27,9 @@ export const withRole = (roles: string[], role: string, on: boolean) =>
 export function ResetLink({ id, name, twoFactor, close }: { id: string; name: string; twoFactor: boolean; close: () => void }) {
   const [both, setBoth] = useState(false);
   const [link, setLink] = useState('');
+  const [copied, setCopied] = useState(false);
+  const { mayClose } = useUnsaved(!!link && !copied, SHOWN_ONCE);
+  const dismiss = () => { if (mayClose()) close(); };
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -44,10 +48,10 @@ export function ResetLink({ id, name, twoFactor, close }: { id: string; name: st
     }
   }
 
-  return <Dialog title="Reset sign-in" onDismiss={close}>
+  return <Dialog title="Reset sign-in" onDismiss={dismiss}>
     {link ? <>
       <p>Give this link to {name} privately. It works once and expires in 24 hours.</p>
-      <Input readOnly aria-label="Reset link" value={link} onFocus={e => e.currentTarget.select()} />
+      <Input readOnly aria-label="Reset link" value={link} onFocus={e => e.currentTarget.select()} onCopy={() => setCopied(true)} />
     </> : <>
       <p>Make a one-time link that lets {name} choose a new password. Nothing changes until it is used. Then every device of this account is signed out.</p>
       {twoFactor && <label class="access-choice"><input type="checkbox" checked={both} disabled={busy}
@@ -56,9 +60,9 @@ export function ResetLink({ id, name, twoFactor, close }: { id: string; name: st
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
     <div class="confirm-actions">
-      <Button disabled={busy} onClick={close}>{link ? 'Done' : 'Cancel'}</Button>
+      <Button disabled={busy} onClick={dismiss}>{link ? 'Done' : 'Cancel'}</Button>
       {link ? <Button variant="primary" onClick={async () => {
-        try { await navigator.clipboard.writeText(link); setNotice('Link copied.'); }
+        try { await navigator.clipboard.writeText(link); setCopied(true); setNotice('Link copied.'); }
         catch { setNotice('Select the link and copy it manually.'); }
       }}>Copy link</Button>
         : <Button variant="primary" disabled={busy} onClick={() => void create()}>Create link</Button>}

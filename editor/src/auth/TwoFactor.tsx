@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
+import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
+import { SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
 import { csrfFromCookie, isRecord } from './webauthn';
 
 interface State { enabled: boolean; codesLeft: number; required: boolean; password: boolean }
@@ -15,8 +17,13 @@ async function request(path: string, body?: object): Promise<unknown> {
   if (res.ok) return data;
   if (res.status === 429) throw new Error('Too many attempts. Wait a moment and try again.');
   const message = isRecord(data) && typeof data.message === 'string' ? data.message : '';
-  throw new Error(res.status === 409 || res.status === 422 ? message : 'Something went wrong. Reload and try again.');
+  if (res.status !== 409 && res.status !== 422) throw new Error('Something went wrong. Reload and try again.');
+  throw fieldProblem(refusedField(message), message);
 }
+
+/** The server says it in words only. */
+export const refusedField = (message: string) =>
+  message.startsWith('That password') ? 'current' : message.startsWith('That code') ? 'code' : '';
 
 export function isState(v: unknown): v is State {
   return isRecord(v) && typeof v.enabled === 'boolean' && typeof v.codesLeft === 'number'
@@ -47,10 +54,13 @@ export function TwoFactor({ back, done }: { back?: () => void; done?: () => Prom
   const [state, setState] = useState<State>();
   const [setup, setSetup] = useState<Enrolment>();
   const [codes, setCodes] = useState<string[]>();
+  useUnsaved(!!codes, SHOWN_ONCE);
+  const Title = done ? 'h1' : 'h2';
   const [change, setChange] = useState<'codes' | 'disable'>();
   const [copied, setCopied] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+  const errors = useFieldErrors();
   const [busy, setBusy] = useState(false);
 
   const load = async () => {
@@ -61,12 +71,12 @@ export function TwoFactor({ back, done }: { back?: () => void; done?: () => Prom
   const run = async (action: () => Promise<void>) => {
     if (busy) return;
     setBusy(true);
-    setError('');
+    errors.clear();
     setNotice('');
     try {
       await action();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Something went wrong. Reload and try again.');
+      errors.fail(e);
     } finally {
       setBusy(false);
     }
@@ -95,18 +105,21 @@ export function TwoFactor({ back, done }: { back?: () => void; done?: () => Prom
     });
   };
   const cancel = setup || change
-    ? () => { setSetup(undefined); setChange(undefined); setError(''); }
+    ? () => { setSetup(undefined); setChange(undefined); errors.clear(); }
     : back;
 
   const codeField = (hint: string) => <label>{hint}
-    <input name="code" required autoComplete="one-time-code" autoCapitalize="none" spellcheck={false} maxLength={64} />
+    <input name="code" required autoComplete="one-time-code" autoCapitalize="none" spellcheck={false} maxLength={64}
+      {...errors.at('code')} />
+    {errors.note('code')}
   </label>;
   const passwordField = <label>Current password
-    <input name="current" type="password" required autoComplete="current-password" />
+    <input name="current" type="password" required autoComplete="current-password" {...errors.at('current')} />
+    {errors.note('current')}
   </label>;
 
   if (codes) return <div class="credentials">
-    <h2>Save your recovery codes</h2>
+    <Title>Save your recovery codes</Title>
     <p>Each code signs you in once if you lose your phone. Keep them somewhere other than your phone. They won’t appear again.</p>
     <ul class="recovery-codes" aria-label="Recovery codes">{codes.map((c) => <li key={c}><code>{c}</code></li>)}</ul>
     <button type="button" onClick={async () => {
@@ -117,6 +130,7 @@ export function TwoFactor({ back, done }: { back?: () => void; done?: () => Prom
       } catch { setError('Select and copy the codes manually.'); }
     }}>{copied ? 'Copied' : 'Copy codes'}</button>
     {error && <p role="alert">{error}</p>}
+    {errors.rest()}
     <button type="button" class="secondary" disabled={busy} onClick={() => void run(async () => {
       if (done) return done();
       await load();
@@ -126,7 +140,7 @@ export function TwoFactor({ back, done }: { back?: () => void; done?: () => Prom
   </div>;
 
   return <form key={setup ? 'setup' : change} class="credentials" onSubmit={submit}>
-    <h2>{change === 'codes' ? 'New recovery codes' : change ? 'Turn off two-step sign-in' : 'Two-step sign-in'}</h2>
+    <Title>{change === 'codes' ? 'New recovery codes' : change ? 'Turn off two-step sign-in' : 'Two-step sign-in'}</Title>
     {setup ? <>
       <p>Scan this with an authenticator app, then enter the six digits it shows.</p>
       <svg class="qr" role="img" aria-label="QR code for your authenticator app" shape-rendering="crispEdges"
@@ -147,9 +161,9 @@ export function TwoFactor({ back, done }: { back?: () => void; done?: () => Prom
         : 'Protect your account even if someone learns your password. You enter a code from an app on your phone after your password.'}</p>
       {passwordField}
     </> : state && <p>You sign in with a passkey, which already needs your device and your fingerprint, face or PIN. There is nothing to add.</p>}
-    {error && <p role="alert">{error}</p>}
+    {errors.rest()}
     {notice && <p role="status">{notice}</p>}
-    {!state && !error && <p role="status">Loading…</p>}
+    {!state && busy && <p role="status">Loading…</p>}
     {state?.enabled && !change ? <>
       <button type="button" onClick={() => { setNotice(''); setChange('codes'); }}>Get new recovery codes</button>
       {!state.required && <button type="button" class="secondary" onClick={() => setChange('disable')}>Turn off</button>}

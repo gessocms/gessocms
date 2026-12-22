@@ -1,5 +1,5 @@
 .overview { max-width: 1500px; margin: 0 auto; }
-.studio .overview > h1 { font-weight: var(--heading); font-size: var(--text-title); line-height: var(--leading-title); letter-spacing: var(--tracking-title); margin: 0; }
+.dashboard .workspace .overview > h1 { margin: 0; }
 .studio main .overview-subtitle { color: #3f3f46; margin: var(--space-6) 0 var(--space-8); font-size: var(--text-section); letter-spacing: -.02em; }
 .overview-prompt { position: relative; min-height: 200px; padding: 18px 22px; border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow-panel); display: flex; flex-direction: column; margin-bottom: var(--space-8); }
 .overview-prompt textarea { border: 0; resize: vertical; min-height: 110px; width: 100%; padding: 0 0 0 42px; outline: 0; font: inherit; font-size: var(--text-lead); background: transparent; }

@@ -1,8 +1,10 @@
 import { render } from 'preact';
 import { useState } from 'preact/hooks';
-import { messageOf, request } from '../api/request';
+import { request } from '../api/request';
 import { can } from '../state/role';
 import { Button, Dialog, Input } from '../ui/controls';
+import { useFieldErrors } from '../ui/fieldErrors';
+import { useUnsaved } from '../ui/unsaved';
 import { bypassHeader, type Change, type Send } from './approvals';
 
 export const MIN_REASON = 3;
@@ -32,16 +34,17 @@ function ApprovalDialog<T>({
   const [message, setMessage] = useState('');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
   const [sent, setSent] = useState(false);
+  const errors = useFieldErrors();
+  const { mayClose } = useUnsaved(!sent && (!!message.trim() || !!reason.trim()));
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
-    setError('');
+    errors.clear();
     try {
       await action();
     } catch (cause) {
-      setError(messageOf(cause));
+      errors.fail(cause);
       setBusy(false);
     }
   }
@@ -73,7 +76,7 @@ function ApprovalDialog<T>({
     );
   }
   return (
-    <Dialog title="Approval required" class="approval-dialog" onDismiss={() => !busy && close()}>
+    <Dialog title="Approval required" class="approval-dialog" onDismiss={() => !busy && mayClose() && close()}>
       <p>
         {change
           ? 'This change would be visible on the site, so somebody else has to approve it first.'
@@ -95,7 +98,9 @@ function ApprovalDialog<T>({
               disabled={busy}
               placeholder="Optional"
               onInput={(event) => setMessage(event.currentTarget.value)}
+              {...errors.at('message')}
             />
+            {errors.note('message')}
           </label>
           <Button variant="primary" type="submit" disabled={busy}>
             Send for review
@@ -129,7 +134,7 @@ function ApprovalDialog<T>({
           </form>
         </details>
       )}
-      {error && <p role="alert">{error}</p>}
+      {errors.rest()}
     </Dialog>
   );
 }

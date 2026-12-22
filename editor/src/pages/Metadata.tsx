@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Button, Input } from '../ui/controls';
+import { fieldProblem, useFieldErrors, type FieldErrors } from '../ui/fieldErrors';
+import { differs, useUnsaved } from '../ui/unsaved';
 import { headers } from './api';
 import './metadata.css';
 
@@ -34,6 +36,8 @@ function webUrl(value: string) {
 }
 
 function Field({
+  name,
+  errors,
   label,
   value,
   change,
@@ -41,6 +45,8 @@ function Field({
   multiline,
   placeholder,
 }: {
+  name: TextKey;
+  errors: FieldErrors;
   label: string;
   value: string;
   change: (value: string) => void;
@@ -59,6 +65,7 @@ function Field({
           maxLength={limit}
           placeholder={placeholder}
           onInput={(event) => change(event.currentTarget.value)}
+          {...errors.at(name)}
         />
       ) : (
         <Input
@@ -66,8 +73,10 @@ function Field({
           maxLength={limit}
           placeholder={placeholder}
           onInput={(event) => change(event.currentTarget.value)}
+          {...errors.at(name)}
         />
       )}
+      {errors.note(name)}
     </label>
   );
 }
@@ -76,12 +85,12 @@ export function Metadata({
   id,
   writer,
   onSaved,
-  onStatus,
+  onBusy,
 }: {
   id: string;
   writer: boolean;
   onSaved: () => void;
-  onStatus?: (dirty: boolean, saving: boolean) => void;
+  onBusy?: (saving: boolean) => void;
 }) {
   const endpoint = '/api/editor/pages/' + encodeURIComponent(id) + '/seo';
   const [snapshot, setSnapshot] = useState<Snapshot>();
@@ -119,6 +128,7 @@ export function Metadata({
 
   function reload() {
     setIssue('');
+    errors.clear();
     setConflict(false);
     setSnapshot(undefined);
     setSaved(false);
@@ -130,14 +140,13 @@ export function Metadata({
     .split('\n')
     .map((slug) => slug.trim())
     .filter(Boolean);
-  const dirty =
-    !!snapshot &&
-    !!draft &&
-    JSON.stringify({ ...draft, redirects: oldSlugs }) !== JSON.stringify(snapshot.metadata);
+  const dirty = !!snapshot && !!draft && differs({ ...draft, redirects: oldSlugs }, snapshot.metadata);
+  const errors = useFieldErrors();
+  useUnsaved(dirty);
 
   useEffect(() => {
-    onStatus?.(dirty, saving);
-  }, [dirty, saving]);
+    onBusy?.(saving);
+  }, [saving]);
   if (!draft || !snapshot) {
     return issue ? (
       <p role="alert">
@@ -154,13 +163,15 @@ export function Metadata({
   const previewUrl = (webUrl(canonical) && canonical) || snapshot.url;
   const host = webUrl(previewUrl)?.hostname;
   function edited() {
-    if (!conflict) setIssue('');
+    if (!conflict) errors.clear();
     setSaved(false);
   }
 
   function field(key: TextKey, label: string, limit: number, multiline?: boolean, placeholder?: string) {
     return (
       <Field
+        name={key}
+        errors={errors}
         label={label}
         value={draft![key]}
         limit={limit}
@@ -177,28 +188,23 @@ export function Metadata({
 
   async function save() {
     if (!writer || saving || conflict || !dirty || !snapshot || !draft) return;
-    if (
-      canonical.includes('#') ||
-      (canonical && !webUrl(canonical)) ||
-      (socialImage && !webUrl(socialImage))
-    ) {
-      setIssue('Use complete HTTP or HTTPS URLs. Remove fragments from the canonical URL.');
-      return;
+    const refuse = (field: string, message: string) => errors.fail(fieldProblem(field, message));
+    const complete = 'Use a complete address that starts with https:// or http://';
+    if (canonical && (canonical.includes('#') || !webUrl(canonical))) {
+      return refuse('canonical', complete + ', without a # part.');
     }
+    if (socialImage && !webUrl(socialImage)) return refuse('social_image', complete + '.');
     if (
       oldSlugs.length > 25 ||
       oldSlugs.some((slug) => !/^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/.test(slug))
     ) {
-      setIssue(
+      return refuse(
+        'redirects',
         'Use up to 25 old slugs, each 1–64 characters with lowercase letters, numbers and internal hyphens.',
       );
-      return;
     }
-    if (new Set(oldSlugs).size !== oldSlugs.length) {
-      setIssue('Enter each old slug once.');
-      return;
-    }
-    setIssue('');
+    if (new Set(oldSlugs).size !== oldSlugs.length) return refuse('redirects', 'Enter each old slug once.');
+    errors.clear();
     setSaving(true);
     try {
       const response = await fetch(endpoint, {
@@ -215,13 +221,13 @@ export function Metadata({
       }
       if (!response.ok) {
         const detail = await response.json().catch(() => null);
-        throw new Error(detail?.message || 'Couldn’t save SEO settings. Try again.');
+        throw fieldProblem(detail?.field ?? '', detail?.message || 'Couldn’t save SEO settings. Try again.');
       }
       accept(await response.json());
       setSaved(true);
       onSaved();
     } catch (error) {
-      setIssue(error instanceof Error ? error.message : 'Couldn’t save SEO settings. Try again.');
+      errors.fail(error);
     } finally {
       setSaving(false);
     }
@@ -238,7 +244,7 @@ export function Metadata({
       <header>
         <h2>Search and social settings</h2>
         <p>
-          Save the draft, publish the page, then export your site to update metadata, redirects and
+          Save the draft, then publish the page. Publishing updates its metadata, its redirects and
           sitemap.xml. Previews are estimates.
         </p>
       </header>
@@ -317,7 +323,7 @@ export function Metadata({
           <textarea
             class="g-input"
             rows={2}
-            aria-describedby="redirect-help"
+            {...errors.at('redirects', 'redirect-help')}
             value={redirects}
             placeholder="old-post"
             onInput={(event) => {
@@ -325,6 +331,7 @@ export function Metadata({
               setRedirects(event.currentTarget.value);
             }}
           />
+          {errors.note('redirects')}
         </label>
         <small id="redirect-help">Enter one old slug per line, without slashes. Up to 25.</small>
       </fieldset>
@@ -335,7 +342,7 @@ export function Metadata({
           </Button>
           {conflict && <Button onClick={reload}>Discard edits and reload</Button>}
           {saved && <span role="status">SEO draft saved.</span>}
-          {issue && <span role="alert">{issue}</span>}
+          {errors.rest()}
         </div>
       )}
     </form>

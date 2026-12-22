@@ -163,6 +163,7 @@ button, textarea, select, input { font: inherit; color: inherit; }
 .signin h1 { font-size: 25px; line-height: 1.2; }
 .signin p, .account p { color: #595961; margin: 10px 0 0; font-size: var(--text-body); line-height: 1.55; overflow-wrap: anywhere; }
 .signin label, .account label { display: block; font-weight: var(--medium); margin-top: 22px; }
+:is(.signin, .account) label > .field-error { margin-top: var(--space-2); }
 .signin input, .account input, .account select {
   display: block; width: 100%; padding: 11px; margin-top: 7px; font-weight: var(--regular);
   font-size: var(--text-lead); background: white; border: 1px solid #c7c7cf; border-radius: var(--radius-control);
@@ -270,6 +271,11 @@ dialog.account { width: min(92vw, 400px); padding: 26px; }
 .credentials button.secondary, .signin button.secondary { color: var(--ink); background: transparent; border: 0; padding: 8px; margin-top: 8px; }
 .credentials button.secondary:hover, .signin button.secondary:hover { background: var(--wash); }
 .signin .credentials label, .account .credentials label { margin-top: 14px; }
+.recovery-key {
+  display: block; width: 100%; margin-top: 12px; padding: 12px; resize: none; field-sizing: content;
+  border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--wash); color: var(--ink);
+  font: var(--text-lead)/1.6 var(--mono); overflow-wrap: anywhere; word-break: break-all;
+}
 .credentials .qr { display: block; width: 200px; margin: 16px auto; background: white; }
 .credentials summary { cursor: pointer; font-size: var(--text-ui); }
 .credentials .recovery-codes { columns: 2; column-gap: 12px; list-style: none; margin: 16px 0; padding: 14px; background: var(--wash); border-radius: 9px; line-height: 1.9; font-size: 12px; white-space: nowrap; }

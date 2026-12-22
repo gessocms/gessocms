@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'preact/hooks';
-import { request, RequestError } from '../api/request';
+import { request } from '../api/request';
 import { can } from '../state/role';
 import { Button, Input, Select } from '../ui/controls';
+import { useFieldErrors } from '../ui/fieldErrors';
+import { differs, useUnsaved } from '../ui/unsaved';
 import { withApproval } from './approvals';
 import { exportNote } from './exportNote';
 
 export type Tag = { provider: string; id: string };
 type Reply = { tags: Tag[]; providers: { id: string; label: string }[]; staticExport?: string };
-type Problem = { row: number; message: string };
 
 const MAX_TAGS = 8;
 const fields: Record<string, [label: string, example: string]> = {
@@ -20,13 +21,6 @@ const fields: Record<string, [label: string, example: string]> = {
   cloudflare: ['Site token', '32 letters and digits'],
 };
 
-/** The server names the row it refused as `tags.N`. `-1` means none of them. */
-export function problemOf(body: unknown): Problem {
-  const { field, message } = (body ?? {}) as { field?: unknown; message?: unknown };
-  const row = typeof field === 'string' ? Number(/^tags\.(\d+)$/.exec(field)?.[1] ?? -1) : -1;
-  return { row, message: typeof message === 'string' && message ? message : 'Unable to save. Try again.' };
-}
-
 export function Services({ siteId }: { siteId: string }) {
   const path = `/sites/${encodeURIComponent(siteId)}/analytics/providers`;
   const owner = can('manageSettings');
@@ -36,7 +30,9 @@ export function Services({ siteId }: { siteId: string }) {
   const [version, reload] = useState(0);
   const [busy, wait] = useState(false);
   const [note, tell] = useState('');
-  const [problem, refuse] = useState<Problem>();
+  const errors = useFieldErrors();
+  const dirty = !!data && differs(tags, data.tags);
+  useUnsaved(dirty);
   useEffect(() => {
     const c = new AbortController();
     fail(false);
@@ -55,13 +51,13 @@ export function Services({ siteId }: { siteId: string }) {
   const edit = (next: Tag[]) => {
     change(next);
     tell('');
-    refuse(undefined);
+    errors.clear();
   };
   async function save(event: Event) {
     event.preventDefault();
     wait(true);
     tell('');
-    refuse(undefined);
+    errors.clear();
     try {
       const saved = await withApproval('manageSettings', null, (extra) =>
         request<Reply>(path, { method: 'PUT', headers: extra, body: { tags } }),
@@ -72,7 +68,7 @@ export function Services({ siteId }: { siteId: string }) {
         tell(exportNote(saved.value.staticExport));
       }
     } catch (e) {
-      refuse(problemOf(e instanceof RequestError ? e : null));
+      errors.fail(e);
     } finally {
       wait(false);
     }
@@ -84,7 +80,6 @@ export function Services({ siteId }: { siteId: string }) {
       </p>
     );
   if (!data) return <p>Loading analytics services…</p>;
-  const dirty = JSON.stringify(tags) !== JSON.stringify(data.tags);
   return (
     <form class="appearance" onSubmit={save}>
       <h1>Analytics services</h1>
@@ -96,7 +91,6 @@ export function Services({ siteId }: { siteId: string }) {
       <fieldset disabled={!owner || busy}>
         {tags.map((tag, i) => {
           const [label, example] = fields[tag.provider] ?? ['ID', ''];
-          const wrong = problem?.row === i;
           return (
             <div key={i}>
               <div class="ap-row">
@@ -113,12 +107,11 @@ export function Services({ siteId }: { siteId: string }) {
                 </Select>
                 <Input
                   aria-label={`${label}, service ${i + 1}`}
-                  aria-invalid={wrong}
-                  aria-describedby={wrong ? `service-problem-${i}` : undefined}
                   value={tag.id}
                   maxLength={253}
                   placeholder={example}
                   onInput={(e) => edit(tags.map((t, j) => (j === i ? { ...t, id: e.currentTarget.value } : t)))}
+                  {...errors.at(`tags.${i}`)}
                 />
                 <Button
                   variant="danger"
@@ -128,11 +121,7 @@ export function Services({ siteId }: { siteId: string }) {
                   Remove
                 </Button>
               </div>
-              {wrong && (
-                <p role="alert" id={`service-problem-${i}`}>
-                  {problem.message}
-                </p>
-              )}
+              {errors.note(`tags.${i}`)}
             </div>
           );
         })}
@@ -144,8 +133,8 @@ export function Services({ siteId }: { siteId: string }) {
           Add service
         </Button>
       </fieldset>
-      {problem?.row === -1 && <p role="alert">{problem.message}</p>}
       <div class="ap-save">
+        {errors.rest()}
         <span role="status">{note || (dirty ? 'Unsaved changes' : 'All changes saved')}</span>
         <Button type="submit" variant="primary" disabled={!owner || !dirty || busy}>
           {busy ? 'Saving…' : 'Save services'}

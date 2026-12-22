@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
 import { messageOf, request } from '../api/request';
 import { Button, Dialog, Table } from '../ui/controls';
+import { useFieldErrors } from '../ui/fieldErrors';
+import { useUnsaved } from '../ui/unsaved';
 import { requestHint, shown, STATUS_LABELS, type RequestSummary, type RequestView } from './requestLogic';
 
 const when = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -11,6 +13,8 @@ export function RequestDialog({ id, close, decided }: { id: string; close: () =>
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const errors = useFieldErrors();
+  const { mayClose } = useUnsaved(!!note.trim());
   const path = '/reviews/' + encodeURIComponent(id);
 
   function load() {
@@ -23,12 +27,12 @@ export function RequestDialog({ id, close, decided }: { id: string; close: () =>
   async function decide(action: 'approve' | 'decline' | 'withdraw') {
     if (!view) return;
     setBusy(true);
-    setError('');
+    errors.clear();
     try {
       setView(await request<RequestView>(path, { method: 'POST', body: { action, digest: view.digest, note: note.trim() } }));
       setNote('');
     } catch (cause) {
-      setError(messageOf(cause));
+      errors.fail(cause);
       // The refusal may be about something this view does not show yet.
       await load().catch(() => {});
     } finally {
@@ -38,7 +42,7 @@ export function RequestDialog({ id, close, decided }: { id: string; close: () =>
   }
 
   return (
-    <Dialog title={view?.title ?? 'Review request'} class="request-dialog" onDismiss={() => !busy && close()}>
+    <Dialog title={view?.title ?? 'Review request'} class="request-dialog" onDismiss={() => !busy && mayClose() && close()}>
       {!view && !error && <p role="status">Loading the request…</p>}
       {view && (
         <>
@@ -84,9 +88,12 @@ export function RequestDialog({ id, close, decided }: { id: string; close: () =>
                 disabled={busy}
                 placeholder="Optional. The person who asked can read it."
                 onInput={(event) => setNote(event.currentTarget.value)}
+                {...errors.at('note')}
               />
+              {errors.note('note')}
             </label>
           )}
+          {errors.rest()}
           <div class="confirm-actions">
             {view.canWithdraw && (
               <Button disabled={busy} onClick={() => void decide('withdraw')}>
