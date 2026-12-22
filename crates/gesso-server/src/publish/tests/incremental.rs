@@ -57,8 +57,8 @@ impl Env {
         self.full_builds += 1;
         let fresh = self.tmp.path().join(format!("full-{}", self.full_builds));
         let full = self.publish(&fresh, false).await;
-        assert_eq!(files(&self.live()), files(&fresh), "{what}");
-        for file in files(&fresh) {
+        assert_eq!(all_files(&self.live()), all_files(&fresh), "{what}");
+        for file in all_files(&fresh) {
             assert!(
                 fs::read(self.live().join(&file)).unwrap() == fs::read(fresh.join(&file)).unwrap(),
                 "{what}: {file} differs from a full build"
@@ -78,7 +78,7 @@ impl Env {
 fn tree(n: usize) -> Value {
     let image = if n.is_multiple_of(2) { "a" } else { "b" }.repeat(64);
     json!({ "id": "root", "kind": "page", "children": [
-        { "id": "t", "kind": "text", "props": { "text": format!("Text {n}") } },
+        { "id": "t", "kind": "text", "props": { "text": format!("Text {n}. ").repeat(90) } },
         { "id": "i", "kind": "image", "props": { "src": format!("/media/{image}.jpg") } }
     ]})
 }
@@ -138,6 +138,8 @@ async fn every_kind_of_change_gives_the_bytes_of_a_full_build() {
         .unwrap();
     assert_eq!(env.check("page renamed").await.rendered, 1);
     assert!(env.live().join("about/index.html").is_file(), "old address");
+    // Hosts that send copies unasked would keep showing the old page.
+    assert!(!env.live().join("about/index.html.br").exists());
 
     env.sql(
         "UPDATE sites SET settings_json = '{\"lang\":\"pt-BR\",\"base_url\":\"https://x.test\"}' WHERE id = ?",
@@ -163,6 +165,132 @@ async fn every_kind_of_change_gives_the_bytes_of_a_full_build() {
     let report = env.check("page unpublished").await;
     assert_eq!((report.rendered, report.pages), (0, all - 1));
     assert!(!env.live().join("team").exists());
+}
+
+/// What the server and other hosts are told about the site.
+fn host_rules(env: &Env) -> String {
+    [".gesso-site.json", "_headers"]
+        .map(|file| fs::read_to_string(env.live().join(file)).unwrap())
+        .concat()
+}
+
+#[tokio::test]
+async fn head_and_policy_follow_the_whole_site_not_only_new_pages() {
+    let mut env = Env::new().await;
+    let all = PAGES + 2;
+    env.check("first publish").await;
+    assert!(host_rules(&env).contains("frame-src 'none'"));
+
+    let video = json!({ "id": "root", "kind": "page", "children": [
+        { "id": "e", "kind": "embed", "props": { "href": "https://vimeo.com/123456789" } },
+        { "id": "i", "kind": "image", "props": { "src": "https://images.example.net/a.jpg" } }
+    ]});
+    let about = env.f.about_id.clone();
+    fixture::edit_draft(&env.pool, &about, "Video", video).await;
+    published::publish_page(&env.pool, &about).await.unwrap();
+    assert_eq!(env.check("video added").await.rendered, 1);
+    let policy = "img-src 'self' data: https:; font-src 'self'; connect-src 'self'; frame-src https://player.vimeo.com;";
+    assert_eq!(host_rules(&env).matches(policy).count(), 2);
+
+    // The page with the video is taken over from the live site this time.
+    let id = fixture::page(&env.pool, &env.f.site_id, "other", "Other", tree(1)).await;
+    published::publish_page(&env.pool, &id).await.unwrap();
+    assert_eq!(env.check("another page").await.rendered, 1);
+    assert_eq!(host_rules(&env).matches(policy).count(), 2);
+    let all = all + 1;
+
+    let font = "f".repeat(64);
+    let dir = env.media_dir.join("fonts");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join(format!("{font}.woff2")), "wOF2").unwrap();
+    let css = |rules: usize| {
+        let rule = format!(
+            "@font-face{{font-family:\"Acme\";font-weight:400;src:url(/media/fonts/{font}.woff2) format(\"woff2\")}}"
+        );
+        rule.repeat(rules)
+    };
+    for (rules, linked) in [(1, false), (60, true)] {
+        let sheet = rules.to_string().repeat(64)[..64].to_owned();
+        fs::write(dir.join(format!("{sheet}.css")), css(rules)).unwrap();
+        let doc = json!({ "revision": 1, "components": [], "links": [], "theme": null,
+            "webfont_url": "https://fonts.googleapis.com/css2?family=Acme",
+            "webfont": { "css": sheet, "files": 1, "bytes": 4 } });
+        sqlx::query(
+            "INSERT INTO site_appearance (site_id, revision, document) VALUES (?1, 1, ?2)
+             ON CONFLICT DO UPDATE SET document = ?2",
+        )
+        .bind(&env.f.site_id)
+        .bind(doc.to_string())
+        .execute(&env.pool)
+        .await
+        .unwrap();
+        assert_eq!(env.check("font stored").await.rendered, all);
+        assert!(!host_rules(&env).contains("googleapis"));
+        assert!(env
+            .live()
+            .join(format!("media/fonts/{font}.woff2"))
+            .is_file());
+        let sheet = env.live().join(format!("media/fonts/{sheet}.css"));
+        assert_eq!(sheet.is_file(), linked);
+        assert_eq!(sheet.with_extension("css.br").is_file(), linked);
+    }
+
+    env.sql(
+        "INSERT INTO metric_sites (site_id) VALUES (?)",
+        &env.f.site_id.clone(),
+    )
+    .await;
+    assert_eq!(env.check("page views on").await.rendered, all);
+    assert!(host_rules(&env).contains("script-src 'self'"));
+    env.sql(
+        "UPDATE site_appearance SET document = json_set(document, '$.analytics',
+            json('[{\"provider\":\"plausible\",\"id\":\"acme.test\"}]')) WHERE site_id = ?",
+        &env.f.site_id.clone(),
+    )
+    .await;
+    assert_eq!(env.check("analytics added").await.rendered, all);
+    assert!(host_rules(&env).contains("https://plausible.io"));
+
+    published::unpublish_page(&env.pool, &about).await.unwrap();
+    assert_eq!(env.check("video gone").await.rendered, 0);
+    assert!(host_rules(&env).contains("frame-src 'none'"));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn compressed_copies_are_made_once_and_again_when_damaged() {
+    use std::os::unix::fs::MetadataExt;
+    let mut env = Env::new().await;
+    env.check("first publish").await;
+    let copies: Vec<String> = all_files(&env.live())
+        .into_iter()
+        .filter(|name| is_copy(name))
+        .collect();
+    assert!(copies.len() >= 2 * PAGES, "{}", copies.len());
+    let inode = |name: &str| {
+        fs::metadata(env.tmp.path().join("live").join(name))
+            .unwrap()
+            .ino()
+    };
+    let before: Vec<u64> = copies.iter().map(|name| inode(name)).collect();
+
+    let about = env.f.about_id.clone();
+    for n in 0..3 {
+        fixture::edit_draft(&env.pool, &about, "About", tree(1000 + n)).await;
+        published::publish_page(&env.pool, &about).await.unwrap();
+        env.publish(&env.live(), true).await;
+    }
+    for (name, before) in copies.iter().zip(before) {
+        // The home page and sitemap name the page or its date.
+        if name.starts_with("page-") {
+            assert_eq!(inode(name), before, "{name} was compressed again");
+        }
+    }
+
+    env.check("after edits").await;
+    fs::write(env.live().join("page-3/index.html.gz"), "damaged").unwrap();
+    fs::remove_file(env.live().join("page-4/index.html.br")).unwrap();
+    assert_eq!(env.check("copies damaged").await.rendered, 0);
 }
 
 #[tokio::test]

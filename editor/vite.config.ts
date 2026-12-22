@@ -25,6 +25,7 @@ const ENTRIES = {
   metadata: 'src/pages/Metadata.tsx',
   seo: 'src/pages/Seo.tsx',
   analytics: 'src/pages/Analytics.tsx',
+  services: 'src/pages/Services.tsx',
   metrics: 'src/metrics.ts',
   extensions: 'src/pages/Extensions.tsx',
   appearance: 'src/pages/Appearance.tsx',
@@ -72,8 +73,19 @@ function leaveRuntimeChunks(): Plugin {
   };
 }
 
-// The built editor is embedded into the gesso binary (see docs/ARCHITECTURE.md),
-// so keep output in one predictable folder.
+// `new URL('./seo.js', import.meta.url)` finds Seo.tsx on a disk that ignores
+// case, and Vite then ships it as a file no browser can run. Stop the build.
+function refuseSourceFiles(): Plugin {
+  return {
+    name: 'refuse-source-files',
+    apply: 'build',
+    generateBundle(_, bundle) {
+      const source = Object.keys(bundle).filter((name) => /\.tsx?$/.test(name));
+      if (source.length) this.error(`source files in the build: ${source.join(', ')}`);
+    },
+  };
+}
+
 // The canvas is its own sandboxed document, so it can have its own CSP: the page
 // being edited may load images and a web font from other hosts, the editor may
 // not. Hash its one style and one script so nothing else inline can run there.
@@ -112,7 +124,7 @@ function canvasDocument(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [preact(), leaveRuntimeChunks(), canvasDocument()],
+  plugins: [preact(), leaveRuntimeChunks(), refuseSourceFiles(), canvasDocument()],
   // Embedded under /editor/ in the gesso binary (see crates/gesso-server/build.rs).
   base: '/editor/',
   build: {

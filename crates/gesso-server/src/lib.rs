@@ -68,6 +68,11 @@ pub async fn serve(mut config: Config) -> Result<(), Box<dyn std::error::Error>>
             return Err(problem.into());
         }
     }
+    if let Some(raw) = &config.webfont_test_base_url {
+        if let Err(problem) = ai::parse_test_base(raw) {
+            return Err(problem.into());
+        }
+    }
     let _data = startup::claim_data_dir(&config)?;
     // Taking the port before the database is upgraded means that a wrong
     // --addr changes nothing. Connections wait until `http::serve`.

@@ -8,7 +8,7 @@ use crate::webhooks::ssrf::SsrfError;
 use serde_json::Value;
 use std::future::Future;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 use tokio::sync::{Semaphore, SemaphorePermit};
@@ -298,20 +298,7 @@ pub(super) async fn hash_files<T: Send + 'static>(
 }
 
 pub(super) fn content_type(rel: &str) -> &'static str {
-    match rel.rsplit('.').next().unwrap_or("") {
-        "html" | "htm" => "text/html; charset=utf-8",
-        "css" => "text/css; charset=utf-8",
-        "js" | "mjs" => "text/javascript; charset=utf-8",
-        "json" => "application/json",
-        "xml" => "application/xml",
-        "txt" => "text/plain; charset=utf-8",
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "webp" => "image/webp",
-        "gif" => "image/gif",
-        "svg" => "image/svg+xml",
-        _ => "application/octet-stream",
-    }
+    crate::site::content_type(Path::new(rel))
 }
 
 /// `1234567` as `1,234,567`.

@@ -19,6 +19,6 @@ pub use manifest::{Category, Manifest, Permission, CATEGORIES};
 pub use runtime::ExtensionRuntime;
 
 pub(crate) use html::{
-    collect_headings, count_words, external_rel, heading_id, stylesheet, write_body_end,
-    write_body_start, write_head_extras, write_reading_time, Heading,
+    collect_headings, contact_form_action, count_words, external_rel, heading_id, stylesheet,
+    write_body_end, write_body_start, write_head_extras, write_reading_time, Heading,
 };

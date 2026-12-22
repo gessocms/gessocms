@@ -182,6 +182,45 @@ impl Provider for Cloudflare {
     }
 }
 
+#[tokio::test]
+async fn hosts_get_their_own_policy_and_nothing_only_gesso_can_use() {
+    let tag = r#"<script type="module" src="/media/gesso/metrics-ab.js"></script>"#;
+    let site = Site::new(PAGES);
+    site.write("index.html", &format!("<p>home</p>{tag}"));
+    site.write("index.html.br", "copy");
+    site.write("index.html.gz", "copy");
+    site.write("media/gesso/metrics-ab.js", "count()");
+    site.write("_headers", "/*\n  X-Policy: served\n");
+    let info = json!({ "csp": "default-src 'self'",
+        "export": { "tag": tag, "headers": "/*\n  X-Policy: exported\n" } });
+    site.write(".gesso-site.json", &info.to_string());
+
+    let snapshot = site.snapshot().await;
+    let home = snapshot.files.iter().find(|f| f.rel == "index.html");
+    let home = std::fs::read_to_string(&home.unwrap().path).unwrap();
+    assert_eq!(home, "<p>home</p>");
+
+    let client = client(Cloudflare::default());
+    to_cloudflare(&client, &snapshot).await.unwrap();
+    let form = &client.dial.0.lock().unwrap().deployed[0];
+    // Cloudflare ignores rules that arrive as ordinary files.
+    for name in ["_headers", "_redirects"] {
+        assert!(!form.contains(&format!("\"/{name}\"")), "{form}");
+        assert!(
+            form.contains(&format!("name=\"{name}\"; filename=\"{name}\"")),
+            "{form}"
+        );
+    }
+    assert!(form.contains("X-Policy: exported"), "{form}");
+    assert!(
+        !form.contains("metrics-ab") && !form.contains("index.html."),
+        "{form}"
+    );
+    // The live site is what it was: the copy never writes through its links.
+    let live = std::fs::read_to_string(site.0.path().join("public/index.html")).unwrap();
+    assert!(live.ends_with(tag));
+}
+
 async fn to_cloudflare<P: Provider + Send>(
     client: &Client<MapResolver, Fake<P>>,
     site: &Snapshot,

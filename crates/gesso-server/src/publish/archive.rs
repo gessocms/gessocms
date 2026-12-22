@@ -5,11 +5,15 @@
 //! is taken under the publish lock and stays the same however often the site
 //! is published while a slow upload is still reading it. Files are read one at
 //! a time, so the size of a site is not limited by memory.
+//!
+//! It holds what another host needs: no compressed copies, which hosts make
+//! themselves, and no page-view script, because only Gesso counts views.
 
 use super::out_dir;
 use super::PublishError;
 use crate::auth::AuthUser;
 use crate::http::{ApiError, AppState};
+use crate::site::{is_copy, Export};
 use axum::body::{Body, Bytes};
 use axum::extract::State;
 use axum::http::header::{self, HeaderValue};
@@ -79,6 +83,10 @@ fn take(public_dir: &Path) -> Result<Snapshot, PublishError> {
     };
     let mut found = Vec::new();
     list(&root, "", &mut found)?;
+    let export = Export::read(&root);
+    if let Some(export) = &export {
+        found.retain(|(rel, _)| !export.leaves_out(rel));
+    }
     let mut last = "";
     for (rel, _) in &found {
         let folder = rel.rsplit_once('/').map_or("", |(folder, _)| folder);
@@ -89,6 +97,16 @@ fn take(public_dir: &Path) -> Result<Snapshot, PublishError> {
     }
     let linked = super::parallel(&found, |(rel, len)| {
         let (from, to) = (root.join(rel), snapshot.dir.join(rel));
+        let other = export.as_ref().map(|export| export.replaces(&root, rel));
+        if let Some(bytes) = other.transpose()?.flatten() {
+            // A new file: writing through a link would change the live site.
+            fs::write(&to, &bytes)?;
+            return Ok(SiteFile {
+                rel: rel.clone(),
+                path: to,
+                len: bytes.len() as u64,
+            });
+        }
         // Not every file system has hard links.
         fs::hard_link(&from, &to).or_else(|_| fs::copy(&from, &to).map(|_| ()))?;
         Ok::<_, io::Error>(SiteFile {
@@ -113,7 +131,7 @@ fn list(dir: &Path, prefix: &str, out: &mut Vec<(String, u64)>) -> io::Result<()
         let kind = entry.file_type()?;
         if kind.is_dir() {
             list(&entry.path(), &format!("{prefix}{name}/"), out)?;
-        } else if kind.is_file() {
+        } else if kind.is_file() && !is_copy(&entry.path()) {
             out.push((format!("{prefix}{name}"), entry.metadata()?.len()));
         }
     }

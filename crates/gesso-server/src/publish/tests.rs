@@ -33,8 +33,18 @@ fn request<'a>(out: &'a Path, data: &Path) -> PublishRequest<'a> {
     }
 }
 
-/// Every file under `dir`, relative, sorted.
+fn is_copy(name: &str) -> bool {
+    name.ends_with(".br") || name.ends_with(".gz")
+}
+
+/// Every file under `dir`, relative, sorted. Compressed copies are left out.
 fn files(dir: &Path) -> Vec<String> {
+    let mut all = all_files(dir);
+    all.retain(|name| !is_copy(name));
+    all
+}
+
+fn all_files(dir: &Path) -> Vec<String> {
     fn rec(root: &Path, dir: &Path, out: &mut Vec<String>) {
         for e in fs::read_dir(dir).unwrap() {
             let p = e.unwrap().path();
@@ -75,7 +85,9 @@ async fn publishes_only_published_content() {
         files(&out),
         [
             ".gesso-publish.json",
+            ".gesso-site.json",
             "404.html",
+            "_headers",
             "about/index.html",
             "index.html",
             "robots.txt",

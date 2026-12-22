@@ -1,0 +1,179 @@
+//! Brotli and gzip copies of text files, written once when a site is built so
+//! that no request has to wait for compression.
+//!
+//! `about/index.html` gets `about/index.html.br` and `about/index.html.gz`.
+//! nginx (`gzip_static`) and Caddy (`precompressed`) use the same names. The
+//! copies follow from the files, so they are not part of the build id.
+
+use super::build::Staging;
+use super::out_dir::{self, Stamp};
+use super::{parallel_by, PublishError};
+use crate::http::encoding::{compress, Coding};
+use crate::site::{beside, compressible};
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+/// Smaller files fit in the first packet either way.
+const MIN_BYTES: usize = 512;
+/// Brotli's last two steps take ten times as long for about 5% less.
+const QUALITY: u32 = 9;
+
+/// Path of each copy in the site, and what it looks like.
+pub(super) type Packed = BTreeMap<String, Stamp>;
+
+/// A file of the new site.
+pub(super) struct Plain {
+    pub rel: String,
+    /// Holds the same bytes as the last publish.
+    pub same: bool,
+}
+
+/// The names copies of `rel` have.
+pub(super) fn names(rel: &str) -> impl Iterator<Item = String> + '_ {
+    let codings = compressible(Path::new(rel)).then_some(Coding::ALL);
+    codings
+        .into_iter()
+        .flatten()
+        .map(move |coding| format!("{rel}.{}", coding.suffix()))
+}
+
+/// Give each file its copies: links to those in `live` where the file is the
+/// same and `before` still describes them, else new ones. Returns the copies
+/// and the files that were written.
+pub(super) fn place(
+    files: &[Plain],
+    live: &Path,
+    before: &Packed,
+    staging: &Staging,
+) -> Result<(Packed, Vec<PathBuf>), PublishError> {
+    let files: Vec<&Plain> = files
+        .iter()
+        .filter(|file| compressible(Path::new(&file.rel)))
+        .collect();
+    let mut packed = Packed::new();
+    let mut written = Vec::new();
+    for done in parallel_by(4, &files, |file| one(file, live, before, staging)) {
+        for (rel, stamp, new) in done? {
+            packed.insert(rel, stamp);
+            written.extend(new);
+        }
+    }
+    Ok((packed, written))
+}
+
+type Placed = (String, Stamp, Option<PathBuf>);
+
+fn one(
+    file: &Plain,
+    live: &Path,
+    before: &Packed,
+    staging: &Staging,
+) -> Result<Vec<Placed>, PublishError> {
+    let path = staging.dir.join(&file.rel);
+    let mut plain = None;
+    let mut placed = Vec::new();
+    for coding in Coding::ALL {
+        let rel = format!("{}.{}", file.rel, coding.suffix());
+        let dest = beside(&path, coding);
+        let kept = staging.kept.contains(&rel);
+        if let Some(stamp) = before.get(&rel).filter(|_| file.same) {
+            if kept || out_dir::reuse(&live.join(&rel), *stamp, &dest) {
+                placed.push((rel, *stamp, None));
+                continue;
+            }
+        }
+        // Never write through a link to the live file.
+        if kept {
+            fs::remove_file(&dest)?;
+        }
+        if plain.is_none() {
+            plain = Some(fs::read(&path)?);
+        }
+        let Some(plain) = plain.as_ref().filter(|plain| plain.len() >= MIN_BYTES) else {
+            continue;
+        };
+        let packed = compress(plain, coding, QUALITY)?;
+        if packed.len() + packed.len() / 16 >= plain.len() {
+            continue;
+        }
+        out_dir::write_new(&dest, &packed)?;
+        let stamp = Stamp::of(&dest)
+            .ok_or_else(|| std::io::Error::other(format!("{rel} disappeared while publishing")))?;
+        placed.push((rel, stamp, Some(dest)));
+    }
+    Ok(placed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::http::encoding::unpacks_to;
+    use std::collections::HashSet;
+
+    fn folder(page: &str) -> (tempfile::TempDir, Staging) {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("about")).unwrap();
+        fs::write(dir.path().join("about/index.html"), page).unwrap();
+        fs::write(dir.path().join("photo.jpg"), page).unwrap();
+        fs::write(dir.path().join("tiny.txt"), "hi").unwrap();
+        let staging = Staging {
+            dir: dir.path().to_owned(),
+            kept: HashSet::new(),
+        };
+        (dir, staging)
+    }
+
+    fn files(same: bool) -> Vec<Plain> {
+        ["about/index.html", "photo.jpg", "tiny.txt"]
+            .map(|rel| Plain {
+                rel: rel.into(),
+                same,
+            })
+            .into()
+    }
+
+    #[test]
+    fn text_gets_copies_and_unchanged_files_reuse_them() {
+        let page = "<p>north studio</p>".repeat(200);
+        let nowhere = Path::new("/nonexistent");
+        let (old, staging) = folder(&page);
+        let (first, written) = place(&files(false), nowhere, &Packed::new(), &staging).unwrap();
+        let expect = ["about/index.html.br", "about/index.html.gz"];
+        assert!(first.keys().eq(expect));
+        assert_eq!(written.len(), 2);
+        for coding in Coding::ALL {
+            let packed = fs::read(beside(&old.path().join("about/index.html"), coding)).unwrap();
+            assert!(unpacks_to(&packed, coding, page.as_bytes()));
+        }
+
+        let (_new, staging) = folder(&page);
+        let (again, written) = place(&files(true), old.path(), &first, &staging).unwrap();
+        assert_eq!(again, first);
+        assert!(written.is_empty(), "{written:?}");
+
+        // A copy someone touched is made again, not taken over.
+        fs::write(old.path().join(expect[0]), "damaged").unwrap();
+        let (new, staging) = folder(&page);
+        let (_, written) = place(&files(true), old.path(), &first, &staging).unwrap();
+        assert_eq!(written, [new.path().join(expect[0])]);
+
+        // A changed page must not inherit the old copy, not even one that is
+        // still in the folder from last time.
+        let changed = page.replace("north", "south");
+        let (third, mut staging) = folder(&changed);
+        for rel in expect {
+            fs::hard_link(new.path().join(rel), third.path().join(rel)).ok();
+            if third.path().join(rel).exists() {
+                staging.kept.insert(rel.into());
+            }
+        }
+        place(&files(false), new.path(), &first, &staging).unwrap();
+        for coding in Coding::ALL {
+            let packed = fs::read(beside(&third.path().join("about/index.html"), coding)).unwrap();
+            assert!(unpacks_to(&packed, coding, changed.as_bytes()));
+        }
+        let live = fs::read(new.path().join(expect[0])).unwrap();
+        assert!(unpacks_to(&live, Coding::Br, page.as_bytes()));
+    }
+}

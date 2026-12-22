@@ -161,12 +161,18 @@ fn parse_http(buf: &[u8], eof: bool) -> Result<Option<HttpReply>, EgressError> {
         if name.eq_ignore_ascii_case("content-length") {
             content_len = value.parse().ok();
         }
-        if name.eq_ignore_ascii_case("transfer-encoding") {
-            chunked = value.eq_ignore_ascii_case("chunked");
-        }
+        chunked |= name.eq_ignore_ascii_case("transfer-encoding")
+            && value.to_ascii_lowercase().contains("chunked");
         headers.push((name.to_owned(), value.to_owned()));
     }
     let body_start = header_end + 4;
+    if chunked {
+        return Ok(dechunk(&buf[body_start..])?.map(|body| HttpReply {
+            status,
+            headers,
+            body,
+        }));
+    }
     let mut body = buf.get(body_start..).unwrap_or(&[]).to_vec();
     if matches!(status, 204 | 304) {
         body.clear();
@@ -194,7 +200,7 @@ fn parse_http(buf: &[u8], eof: bool) -> Result<Option<HttpReply>, EgressError> {
 }
 
 /// How many bytes to collect before parsing again: all of them when the
-/// length is known, else a good part more than now.
+/// length is known, else at least one more.
 fn expected_len(buf: &[u8]) -> usize {
     let Some(head) = buf.windows(4).position(|w| w == b"\r\n\r\n") else {
         return buf.len() + 1;
@@ -214,30 +220,33 @@ fn expected_len(buf: &[u8]) -> usize {
     }
 }
 
-/// Join the pieces of a chunked body; `None` until the last one is there.
+/// Join `Transfer-Encoding: chunked` pieces. `None` until the last one is in.
 fn dechunk(mut rest: &[u8]) -> Result<Option<Vec<u8>>, EgressError> {
     let mut body = Vec::new();
     loop {
-        let Some(end) = rest.windows(2).position(|w| w == b"\r\n") else {
+        let Some(line_end) = rest.windows(2).position(|w| w == b"\r\n") else {
             return Ok(None);
         };
-        let size = std::str::from_utf8(&rest[..end])
+        let size = std::str::from_utf8(&rest[..line_end])
             .ok()
             .and_then(|line| line.split(';').next())
-            .and_then(|size| usize::from_str_radix(size.trim(), 16).ok())
+            .and_then(|hex| usize::from_str_radix(hex.trim(), 16).ok())
             .ok_or(EgressError::Io)?;
         if size == 0 {
             return Ok(Some(body));
         }
-        if body.len().saturating_add(size) > MAX_RESPONSE {
+        if size > MAX_RESPONSE || body.len() + size > MAX_RESPONSE {
             return Err(EgressError::TooLarge);
         }
-        let start = end + 2;
-        let Some(piece) = rest.get(start..start + size) else {
+        let start = line_end + 2;
+        let Some(piece) = rest.get(start..start + size + 2) else {
             return Ok(None);
         };
-        body.extend_from_slice(piece);
-        rest = rest.get(start + size + 2..).unwrap_or(&[]);
+        if !piece.ends_with(b"\r\n") {
+            return Err(EgressError::Io);
+        }
+        body.extend_from_slice(&piece[..size]);
+        rest = &rest[start + size + 2..];
     }
 }
 
@@ -362,9 +371,15 @@ fn build_request(
         return Err(HttpError::Egress(EgressError::Io));
     }
     let mut out = format!(
-        "{method} {path} HTTP/1.1\r\nHost: {host_header}\r\nContent-Length: {}\r\nConnection: close\r\nAccept-Encoding: identity\r\nUser-Agent: GessoCMS/0.0.1\r\n",
+        "{method} {path} HTTP/1.1\r\nHost: {host_header}\r\nContent-Length: {}\r\nConnection: close\r\nAccept-Encoding: identity\r\n",
         body.len()
     );
+    if !headers
+        .iter()
+        .any(|(name, _)| name.eq_ignore_ascii_case("user-agent"))
+    {
+        out.push_str("User-Agent: GessoCMS/0.0.1\r\n");
+    }
     let mut has_type = false;
     for (name, value) in headers {
         if name.eq_ignore_ascii_case("content-type") {
@@ -412,8 +427,10 @@ mod tests {
         }
         let reply = parse_http(raw, false).unwrap().unwrap();
         assert_eq!(reply.body, b"{\"a\":1}\n");
-        let bad = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\n";
-        assert!(parse_http(bad, false).is_err());
+        for body in ["zz\r\n", "2\r\nabcd\r\n0\r\n\r\n"] {
+            let bad = format!("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n{body}");
+            assert!(parse_http(bad.as_bytes(), false).is_err(), "{body:?}");
+        }
     }
 
     #[tokio::test]

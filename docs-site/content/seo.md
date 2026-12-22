@@ -72,10 +72,30 @@ To limit how long you keep personal data, set **Delete responses after (days)** 
 
 **Analytics → Publishing** counts page creation, kept edits, and publishes for 7 / 30 / 90 UTC days. It measures editorial work, not visitors.
 
-Collection of page views and vitals starts **off**. As owner, open **Analytics → Traffic & vitals → Measurement settings** and choose **Enable measurements**. Copy the site-specific module tag into the **public** HTML (not the editor). If you use `gesso publish`, add the tag as a post-export step each time. Serve `/editor/assets/metrics.js` and forward `POST /metrics/{site_id}` to Gesso on the same origin. The page's CSP must allow same-origin scripts and `connect-src`. Honor consent before loading the tag.
+Collection of page views and vitals starts **off**. As owner, open **Analytics → Traffic & vitals → Measurement settings** and choose **Enable measurements**. Gesso adds a small script to the site it serves, with the policy it needs, and rebuilds the site. There is no tag to paste. In a `gesso publish` folder on your own web server, forward `POST /metrics/{site_id}` to Gesso on the same origin, as the [Caddy and nginx examples](@/deploy.md) do. The ZIP download and deploys to static hosts leave the script out, because nothing there can receive the numbers. Turn it on only if your consent rules allow it.
 
 The script sends one view per document load plus LCP, INP, and CLS. A random view id joins readings from that load only. Reloads count again. Browsers with Do Not Track or Global Privacy Control are ignored. No cookies, query strings, fragments, or persistent visitor ids. `data-pages` includes a homepage or simple slug so views can attach to a published page; omit it for site totals only.
 
-Reports show the 75th percentile and sample count, up to 90 UTC days. Older rows are pruned when a new view arrives. **Disable and delete data** clears the site's measurements — also remove the script from public pages.
+Reports show the 75th percentile and sample count, up to 90 UTC days. Older rows are pruned when a new view arrives. **Disable and delete data** clears the site's measurements and takes the script out of the served site.
 
 Treat the numbers as estimates. The collector is a public POST endpoint; rate-limit it at the proxy. Automated traffic can inflate counts; blocked scripts deflate them.
+
+### Other analytics services
+
+As owner, open **Analytics → Services**, choose a service and paste its ID. Gesso writes the tag and allows that service, and nothing else, in the site's security policy.
+
+| Service | ID |
+| --- | --- |
+| Plausible | The domain, or the `pa-…` code from its script address |
+| Fathom | Site ID, such as `ABCDEFGH` |
+| Umami Cloud | Website ID (UUID) |
+| GoatCounter | The first part of `code.goatcounter.com` |
+| Simple Analytics | Empty, or the domain |
+| Google tag | `G-…` or `GT-…`. Tag Manager containers (`GTM-…`) are refused: they can load any script. |
+| Cloudflare Web Analytics | The site token |
+
+Self-hosted copies of these services are not supported. **Custom head HTML** under **Themes** still takes meta and verification tags. After you save, it lists every tag that was left out and why.
+
+## Web fonts
+
+Under **Themes → Webfont**, paste the stylesheet address from Google Fonts, Bunny Fonts, Fontshare or Adobe Fonts. Gesso downloads the font when you save and serves it from your site, so visitors never contact the font service. If the download fails, pages link to the service and the panel says why; **Try again** repeats it. Adobe Fonts are always linked, because their licence does not allow copies.

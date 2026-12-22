@@ -81,6 +81,7 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `extensions`: nine first-party exporters (RSS, llms.txt, JSON-LD, TOC, reading time, home link, and others).
 - `forms`: editor CRUD and public hosted forms.
 - `metrics`: opt-in page views and Core Web Vitals.
+- `site`: serves the published folder (compression, ETags, ranges, per-site policy) and writes what a publish adds to it (fonts, `_headers`, the page-view script).
 - `graphql` / `api_rest`: published content API (`/api/v1`, `/graphql`).
 - `media`: sniff, re-encode, WebP versions, SVG sanitize, usage, replace-in-drafts.
 - `templates`: `templates/*.json`.
@@ -145,4 +146,4 @@ An approval stores a hash of the draft it was given for. Publishing compares it 
 
 ## Security baseline
 
-CSP with no `unsafe-inline` (canvas hashes only), CSRF on editor mutations, origin checks, per-IP rate limits, login lockout, AI egress allowlist, upload sniffing and re-encoding, SVG sanitization, encrypted saved secrets, named permissions, optional approval before publishing, audit log. Import does not fetch remote URLs. Signed releases are still planned. See [SECURITY.md](../SECURITY.md).
+Editor CSP with no `unsafe-inline` (canvas hashes only), a CSP per published site worked out from its content, CSRF on editor mutations, origin checks, per-IP rate limits, login lockout, AI egress allowlist, upload sniffing and re-encoding, SVG sanitization, encrypted saved secrets, named permissions, optional approval before publishing, audit log. Import does not fetch remote URLs. Signed releases are still planned. See [SECURITY.md](../SECURITY.md).

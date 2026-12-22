@@ -29,7 +29,7 @@ pub(crate) fn canvas_policy() -> HeaderValue {
             let script = hash_source(option_env!("GESSO_CANVAS_SCRIPT_HASH"));
             let style = hash_source(option_env!("GESSO_CANVAS_STYLE_HASH"));
             let policy = format!(
-                "default-src 'none'; script-src {script}; style-src {style} https:; img-src 'self' https: http: data:; font-src https: data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-scripts"
+                "default-src 'none'; script-src {script}; style-src {style} 'self' https:; img-src 'self' https: http: data:; font-src 'self' https: data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-scripts"
             );
             HeaderValue::from_str(&policy).expect("content security policy is a valid header")
         })
@@ -56,8 +56,7 @@ const FRAME: HeaderValue = HeaderValue::from_static("DENY");
 const COOP_NAME: HeaderName = HeaderName::from_static("cross-origin-opener-policy");
 const COOP: HeaderValue = HeaderValue::from_static("same-origin");
 const PERMISSIONS_NAME: HeaderName = HeaderName::from_static("permissions-policy");
-const PERMISSIONS: HeaderValue =
-    HeaderValue::from_static("camera=(), microphone=(), geolocation=(), payment=(), usb=()");
+pub(crate) const PERMISSIONS: &str = "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
 const HSTS: HeaderValue = HeaderValue::from_static("max-age=31536000");
 const NO_STORE: HeaderValue = HeaderValue::from_static("no-store");
 
@@ -70,17 +69,15 @@ pub async fn headers(req: Request, next: Next) -> Response {
     let h = res.headers_mut();
     h.entry(header::CONTENT_SECURITY_POLICY).or_insert(CSP);
     h.insert(header::X_CONTENT_TYPE_OPTIONS, NOSNIFF);
-    h.insert(
-        header::REFERRER_POLICY,
-        if hosted_form {
-            HeaderValue::from_static("same-origin")
-        } else {
-            REFERRER
-        },
-    );
+    // Published pages bring their own values; see `site::serve`.
+    h.entry(header::REFERRER_POLICY).or_insert(if hosted_form {
+        HeaderValue::from_static("same-origin")
+    } else {
+        REFERRER
+    });
     h.entry(header::X_FRAME_OPTIONS).or_insert(FRAME);
-    h.insert(COOP_NAME, COOP);
-    h.insert(PERMISSIONS_NAME, PERMISSIONS);
+    h.entry(COOP_NAME).or_insert(COOP);
+    h.insert(PERMISSIONS_NAME, HeaderValue::from_static(PERMISSIONS));
     h.insert(header::STRICT_TRANSPORT_SECURITY, HSTS);
     if is_api {
         h.entry(header::CACHE_CONTROL).or_insert(NO_STORE);

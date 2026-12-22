@@ -1,7 +1,8 @@
 //! Static HTML/CSS renderer for GessoCMS page trees.
 //!
 //! Turns a layout tree into a complete HTML document with inlined atomic CSS.
-//! There is **no executable JavaScript** in the output. Text and attributes are escaped;
+//! There is **no executable JavaScript** in the output unless the site turned
+//! on an analytics provider or Gesso's own page views. Text and attributes are escaped;
 //! rich text is allowlist-sanitized. Images get `width`/`height` (to avoid
 //! layout shift), `srcset` from media variants, and `loading="lazy"` except
 //! the first image (LCP).
@@ -31,6 +32,8 @@
 
 #![forbid(unsafe_code)]
 
+mod analytics;
+mod csp;
 mod css;
 mod embed;
 mod error;
@@ -43,8 +46,11 @@ mod paths;
 mod redirects;
 mod sanitize;
 mod sitemap;
+mod webfont;
 mod writer;
 
+pub use analytics::{AnalyticsProvider, AnalyticsTag, MetricsTag, Sources, MAX_ANALYTICS_TAGS};
+pub use csp::{Outside, SitePolicy, HOST_PLACEHOLDER};
 pub use embed::{parse_embed, EmbedProvider, SafeEmbed};
 pub use error::RenderError;
 pub use ext::{
@@ -52,18 +58,20 @@ pub use ext::{
     Manifest, Permission, CATEGORIES,
 };
 pub use head::{
-    sanitize_favicon, sanitize_head_html, sanitize_webfont_family, sanitize_webfont_href,
-    MAX_HEAD_HTML,
+    check_head_html, sanitize_favicon, sanitize_head_html, HeadCheck, RemovedTag, MAX_HEAD_HTML,
 };
 pub use html::{
     fallback_home, page_extras, render_not_found, render_page, render_page_with, PageExtras,
     RenderOptions, RenderedPage, MAX_TREE_DEPTH,
 };
 pub use model::{
-    Collection, CollectionItem, FieldValue, ImageAsset, ImageVariant, PageMeta, RenderNode,
-    RenderNodeKind, RenderPage, RenderSite, Seo, Style,
+    Collection, CollectionItem, FieldValue, FontAsset, FontCss, HeadAssets, ImageAsset,
+    ImageVariant, PageMeta, RenderNode, RenderNodeKind, RenderPage, RenderSite, Seo, Style,
 };
 pub use redirects::{render_redirect_html, render_redirect_rules, render_robots};
 pub use sanitize::sanitize_rich_text;
 pub use sitemap::render_sitemap;
+pub use webfont::{
+    sanitize_webfont_family, sanitize_webfont_href, webfont_host, WebfontHost, WEBFONT_HOSTS,
+};
 pub use writer::{site_files, write_site, write_site_with, WriteReport};

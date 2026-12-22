@@ -1,6 +1,7 @@
 //! Owner-supplied `<head>` HTML: meta, link, and allowlisted analytics scripts.
 //! Inline JavaScript, event handlers, and unknown tags are dropped.
 
+use crate::analytics::{domain, uuid, AnalyticsProvider, Sources};
 use crate::escape::escape_attr_into;
 use crate::sanitize::{sanitize_url, UrlKind};
 
@@ -43,18 +44,53 @@ const LINK_RELS: &[&str] = &[
     "preload",
 ];
 
-const SCRIPT_HOSTS: &[&str] = &[
-    "analytics.ahrefs.com",
-    "cdn.usefathom.com",
-    "cloud.umami.is",
-    "plausible.io",
-    "static.cloudflareinsights.com",
-    "www.google-analytics.com",
-    "www.googletagmanager.com",
+/// Script hosts allowed in head HTML, and the provider whose hosts the page's
+/// policy has to open for them. `None` is Ahrefs, which has no setting.
+const SCRIPT_HOSTS: &[(&str, Option<AnalyticsProvider>)] = &[
+    ("analytics.ahrefs.com", None),
+    ("cdn.usefathom.com", Some(AnalyticsProvider::Fathom)),
+    ("cloud.umami.is", Some(AnalyticsProvider::Umami)),
+    ("gc.zgo.at", Some(AnalyticsProvider::Goatcounter)),
+    ("plausible.io", Some(AnalyticsProvider::Plausible)),
+    (
+        "scripts.simpleanalyticscdn.com",
+        Some(AnalyticsProvider::SimpleAnalytics),
+    ),
+    (
+        "static.cloudflareinsights.com",
+        Some(AnalyticsProvider::Cloudflare),
+    ),
+    ("www.google-analytics.com", Some(AnalyticsProvider::Google)),
+    ("www.googletagmanager.com", Some(AnalyticsProvider::Google)),
 ];
+
+const USE_ANALYTICS: &str = "Inline JavaScript is not published. For analytics, add the service under Analytics → Services.";
+
+/// Something the author wrote that will not be published.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct RemovedTag {
+    /// The start of the tag, as written.
+    pub tag: String,
+    pub reason: String,
+}
+
+/// Checked head HTML: what is kept, what is not, and what the kept scripts
+/// have to be allowed to reach.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct HeadCheck {
+    pub html: String,
+    pub removed: Vec<RemovedTag>,
+    pub sources: Sources,
+}
 
 /// Sanitize a custom head fragment. Empty input yields an empty string.
 pub fn sanitize_head_html(input: &str) -> Option<String> {
+    check_head_html(input).map(|head| head.html)
+}
+
+/// Sanitize a custom head fragment and list everything that was left out.
+/// `None` when it is too long or has control characters.
+pub fn check_head_html(input: &str) -> Option<HeadCheck> {
     if input.len() > MAX_HEAD_HTML {
         return None;
     }
@@ -64,7 +100,7 @@ pub fn sanitize_head_html(input: &str) -> Option<String> {
     {
         return None;
     }
-    let mut out = String::new();
+    let mut head = HeadCheck::default();
     let mut i = 0;
     let bytes = input.as_bytes();
     while i < bytes.len() {
@@ -76,151 +112,272 @@ pub fn sanitize_head_html(input: &str) -> Option<String> {
         if let Some(comment) = rest.strip_prefix("<!--") {
             match comment.find("-->") {
                 Some(end) => i += 4 + end + 3,
-                None => break,
+                None => {
+                    head.remove(
+                        rest,
+                        "This comment is never closed, so the rest is ignored.",
+                    );
+                    break;
+                }
             }
             continue;
         }
         let Some(end) = find_tag_end(rest) else {
+            head.remove(rest, "This tag is never closed.");
             break;
         };
+        let whole = &rest[..=end];
         let inner = rest[1..end].trim();
         i += end + 1;
         if inner.starts_with('/') || inner.starts_with('!') || inner.starts_with('?') {
             continue;
         }
-        let name = tag_name(inner);
-        match name.as_str() {
-            "meta" => write_meta(&mut out, inner),
-            "link" => write_link(&mut out, inner),
+        let kept = match tag_name(inner).as_str() {
+            "meta" => write_meta(&mut head, inner),
+            "link" => write_link(&mut head, inner),
             "script" => {
                 // Skip the matching close tag if present; the body is never kept.
                 let lower = input[i..].to_ascii_lowercase();
+                let mut has_code = false;
                 if let Some(close) = lower.find("</script") {
+                    has_code = !input[i..i + close].trim().is_empty();
                     if let Some(gt) = input[i + close..].find('>') {
                         i += close + gt + 1;
                     }
                 }
-                write_script(&mut out, inner);
+                write_script(&mut head, whole, inner, has_code)
             }
-            _ => {}
+            name @ ("style" | "title" | "noscript" | "template") => {
+                // Their content is not markup of its own.
+                let lower = input[i..].to_ascii_lowercase();
+                if let Some(close) = lower.find(&format!("</{name}")) {
+                    i += close;
+                }
+                Err("This tag is not allowed in head HTML.".into())
+            }
+            _ => Err("This tag is not allowed in head HTML.".into()),
+        };
+        if let Err(reason) = kept {
+            head.remove(whole, &reason);
         }
     }
-    Some(out)
+    Some(head)
 }
 
-fn write_meta(out: &mut String, spec: &str) {
+type Kept = Result<(), String>;
+
+impl HeadCheck {
+    fn remove(&mut self, tag: &str, reason: &str) {
+        const SHOWN: usize = 120;
+        let mut text = tag.split_whitespace().collect::<Vec<_>>().join(" ");
+        if text.chars().count() > SHOWN {
+            text = text.chars().take(SHOWN).collect::<String>() + "\u{2026}";
+        }
+        self.removed.push(RemovedTag {
+            tag: text,
+            reason: reason.to_owned(),
+        });
+    }
+
+    fn attr(&mut self, name: &str, value: &str) {
+        self.html.push(' ');
+        self.html.push_str(name);
+        self.html.push_str("=\"");
+        escape_attr_into(value, &mut self.html);
+        self.html.push('"');
+    }
+}
+
+fn write_meta(head: &mut HeadCheck, spec: &str) -> Kept {
     let attrs = attrs_of(spec);
     if let Some(cs) = attr(&attrs, "charset") {
         if cs.eq_ignore_ascii_case("utf-8") {
-            out.push_str("<meta charset=\"utf-8\">");
+            head.html.push_str("<meta charset=\"utf-8\">");
+            return Ok(());
         }
-        return;
+        return Err("Pages are always UTF-8.".into());
     }
-    let content = attr(&attrs, "content").filter(|c| content_ok(c));
-    if let Some(n) = attr(&attrs, "name") {
+    let (kind, key, allowed) = if let Some(n) = attr(&attrs, "name") {
         let key = n.to_ascii_lowercase();
-        if META_NAMES.binary_search(&key.as_str()).is_err() && !verification_name(&key) {
-            return;
-        }
-        let Some(content) = content else {
-            return;
-        };
-        out.push_str("<meta name=\"");
-        escape_attr_into(&key, out);
-        out.push_str("\" content=\"");
-        escape_attr_into(content, out);
-        out.push_str("\">");
-        return;
-    }
-    if let Some(p) = attr(&attrs, "property") {
+        let ok = META_NAMES.binary_search(&key.as_str()).is_ok() || verification_name(&key);
+        ("name", key, ok)
+    } else if let Some(p) = attr(&attrs, "property") {
         let key = p.to_ascii_lowercase();
-        if META_PROPERTIES.binary_search(&key.as_str()).is_err() {
-            return;
-        }
-        let Some(content) = content else {
-            return;
-        };
-        out.push_str("<meta property=\"");
-        escape_attr_into(&key, out);
-        out.push_str("\" content=\"");
-        escape_attr_into(content, out);
-        out.push_str("\">");
+        let ok = META_PROPERTIES.binary_search(&key.as_str()).is_ok();
+        ("property", key, ok)
+    } else {
+        return Err("Only meta tags with a name or property are published.".into());
+    };
+    if !allowed {
+        return Err(format!("The meta {kind} \"{key}\" is not supported."));
     }
+    let Some(content) = attr(&attrs, "content").filter(|c| content_ok(c)) else {
+        return Err("The content is empty or longer than 512 characters.".into());
+    };
+    head.html.push_str("<meta");
+    head.attr(kind, &key);
+    head.attr("content", content);
+    head.html.push('>');
+    Ok(())
 }
 
 fn verification_name(name: &str) -> bool {
     name.ends_with("-verification") || name == "msvalidate.01" || name.starts_with("verify-")
 }
 
-fn write_link(out: &mut String, spec: &str) {
+fn write_link(head: &mut HeadCheck, spec: &str) -> Kept {
     let attrs = attrs_of(spec);
-    let Some(rel) = attr(&attrs, "rel").map(|s| s.to_ascii_lowercase()) else {
-        return;
-    };
+    let rel = attr(&attrs, "rel")
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
+    if rel == "stylesheet" {
+        return Err(
+            "Outside stylesheets are not loaded. For fonts, use the web font setting.".into(),
+        );
+    }
     if LINK_RELS.binary_search(&rel.as_str()).is_err() {
-        return;
+        return Err(format!("Links with rel \"{rel}\" are not supported."));
     }
-    let Some(href_raw) = attr(&attrs, "href") else {
-        return;
-    };
-    let Some(href) = sanitize_url(href_raw, UrlKind::Resource) else {
-        return;
-    };
-    if !(href.starts_with("https://") || href.starts_with('/')) {
-        return;
+    let href = attr(&attrs, "href")
+        .and_then(|raw| sanitize_url(raw, UrlKind::Resource))
+        .filter(|href| {
+            href.starts_with("https://") || (href.starts_with('/') && !href.starts_with("//"))
+        })
+        .ok_or("The address must start with https:// or /.")?;
+    head.html.push_str("<link");
+    head.attr("rel", &rel);
+    head.attr("href", &href);
+    for name in ["as", "type", "hreflang", "title"] {
+        if let Some(value) = attr(&attrs, name).filter(|v| content_ok(v)) {
+            head.attr(name, value);
+        }
     }
-    out.push_str("<link rel=\"");
-    escape_attr_into(&rel, out);
-    out.push_str("\" href=\"");
-    escape_attr_into(&href, out);
-    out.push_str("\">");
+    if attr(&attrs, "crossorigin").is_some() {
+        head.html.push_str(" crossorigin");
+    }
+    head.html.push('>');
+    Ok(())
 }
 
-fn write_script(out: &mut String, spec: &str) {
+fn write_script(head: &mut HeadCheck, whole: &str, spec: &str, has_code: bool) -> Kept {
     let attrs = attrs_of(spec);
     let Some(src_raw) = attr(&attrs, "src") else {
-        return;
+        return Err(USE_ANALYTICS.into());
     };
-    let Some(src) = sanitize_url(src_raw, UrlKind::Resource).filter(|s| s.starts_with("https://"))
-    else {
-        return;
-    };
-    let Ok(url) = url::Url::parse(&src) else {
-        return;
-    };
+    let url = sanitize_url(src_raw, UrlKind::Resource)
+        .filter(|s| s.starts_with("https://"))
+        .and_then(|s| url::Url::parse(&s).ok())
+        .ok_or("The script address must start with https://.")?;
     let host = url.host_str().unwrap_or("");
-    if !script_host_ok(host) {
-        return;
-    }
-    out.push_str("<script src=\"");
-    escape_attr_into(&src, out);
-    out.push('"');
-    if attr(&attrs, "async").is_some() {
-        out.push_str(" async");
-    }
-    if attr(&attrs, "defer").is_some() {
-        out.push_str(" defer");
-    }
-    if let Some(id) = attr(&attrs, "data-domain").filter(|s| domain_ok(s)) {
-        out.push_str(" data-domain=\"");
-        escape_attr_into(id, out);
-        out.push('"');
-    }
-    out.push_str("></script>");
-}
-
-fn script_host_ok(host: &str) -> bool {
-    let host = host.trim_start_matches("www.");
-    SCRIPT_HOSTS
+    let Some((_, provider)) = SCRIPT_HOSTS
         .iter()
-        .any(|allowed| allowed.trim_start_matches("www.") == host)
+        .find(|(allowed, _)| *allowed == host && url.port().is_none())
+    else {
+        return Err(format!(
+            "{host} is not one of the supported analytics services."
+        ));
+    };
+    if url.path().ends_with("/gtm.js") {
+        return Err(
+            "Tag Manager containers can load any script, so they are not published.".into(),
+        );
+    }
+    head.html.push_str("<script");
+    head.attr("src", url.as_str());
+    for name in ["async", "defer"] {
+        if attr(&attrs, name).is_some() {
+            head.html.push(' ');
+            head.html.push_str(name);
+        }
+    }
+    let mut dropped = Vec::new();
+    for (name, value) in &attrs {
+        if !name.starts_with("data-") {
+            continue;
+        }
+        match data_value(name, value) {
+            Some(value) => {
+                if name == "data-goatcounter" {
+                    if let Ok(url) = url::Url::parse(&value) {
+                        let origin = url.origin().ascii_serialization();
+                        head.sources.connect.push(origin.clone());
+                        head.sources.img.push(origin);
+                    }
+                }
+                head.attr(name, &value);
+            }
+            None => dropped.push(name.as_str()),
+        }
+    }
+    head.html.push_str("></script>");
+    let sources = provider.map_or_else(
+        || Sources {
+            script: vec!["https://analytics.ahrefs.com".into()],
+            connect: vec!["https://analytics.ahrefs.com".into()],
+            img: Vec::new(),
+        },
+        |p| {
+            let mut sources = p.sources();
+            sources.script = vec![format!("https://{host}")];
+            sources
+        },
+    );
+    head.sources.script.extend(sources.script);
+    head.sources.connect.extend(sources.connect);
+    head.sources.img.extend(sources.img);
+    if !dropped.is_empty() {
+        let reason = format!(
+            "The script is kept, but {} is not supported or not valid.",
+            dropped.join(", ")
+        );
+        head.remove(whole, &reason);
+    }
+    if has_code {
+        head.remove(whole, USE_ANALYTICS);
+    }
+    Ok(())
 }
 
-fn domain_ok(s: &str) -> bool {
-    !s.is_empty()
-        && s.len() <= 253
-        && s.chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-'))
+/// Checked value of a `data-*` attribute an analytics script reads.
+fn data_value(name: &str, value: &str) -> Option<String> {
+    let value = value.trim();
+    let token = |max: usize, extra: &[u8]| {
+        ((1..=max).contains(&value.len())
+            && value
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || extra.contains(&b)))
+        .then(|| value.to_owned())
+    };
+    match name {
+        "data-domain" => value
+            .split(',')
+            .map(domain)
+            .collect::<Option<Vec<_>>>()
+            .map(|all| all.join(",")),
+        "data-hostname" => domain(value),
+        "data-site" => token(16, b""),
+        "data-website-id" => uuid(value),
+        "data-key" => token(64, b"+/=_-"),
+        "data-spa" => matches!(value, "auto" | "history" | "hash").then(|| value.to_owned()),
+        "data-canonical" | "data-auto-track" | "data-collect-dnt" => {
+            matches!(value, "true" | "false").then(|| value.to_owned())
+        }
+        "data-goatcounter" => {
+            let code = value
+                .strip_prefix("https://")?
+                .strip_suffix(".goatcounter.com/count")?;
+            domain(&format!("{code}.goatcounter.com"))
+                .filter(|_| !code.contains('.'))
+                .map(|host| format!("https://{host}/count"))
+        }
+        "data-cf-beacon" => {
+            let beacon: serde_json::Value = serde_json::from_str(value).ok()?;
+            let token = beacon.get("token")?.as_str()?;
+            (token.len() == 32 && token.bytes().all(|b| b.is_ascii_hexdigit()))
+                .then(|| format!("{{\"token\": \"{token}\"}}"))
+        }
+        _ => None,
+    }
 }
 
 fn content_ok(s: &str) -> bool {
@@ -277,10 +434,25 @@ fn attrs_of(spec: &str) -> Vec<(String, String)> {
             String::new()
         };
         if !name.is_empty() {
-            out.push((name, value));
+            out.push((name, unescape(&value)));
         }
     }
     out
+}
+
+/// Undo the entities [`escape_attr_into`] writes, so checking stored HTML
+/// again gives the same HTML.
+fn unescape(value: &str) -> String {
+    if !value.contains('&') {
+        return value.to_owned();
+    }
+    value
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&#x27;", "'")
+        .replace("&amp;", "&")
 }
 
 fn attr<'a>(attrs: &'a [(String, String)], name: &str) -> Option<&'a str> {
@@ -300,24 +472,6 @@ fn parse_attr_value(s: &str) -> (String, &str) {
     }
     let e = s.find(char::is_whitespace).unwrap_or(s.len());
     (s[..e].trim_end_matches('/').to_string(), &s[e..])
-}
-
-/// `https://` stylesheet URL for a webfont CSS file.
-pub fn sanitize_webfont_href(raw: &str) -> Option<String> {
-    let href = sanitize_url(raw.trim(), UrlKind::Resource)?;
-    if !href.starts_with("https://") || href.len() > 2048 {
-        return None;
-    }
-    Some(href)
-}
-
-/// CSS `font-family` token used with a webfont stylesheet.
-pub fn sanitize_webfont_family(raw: &str) -> Option<String> {
-    let s = raw.trim();
-    if s.is_empty() || s.len() > 80 {
-        return None;
-    }
-    gesso_core::css::sanitize_css("font-family", s).map(str::to_string)
 }
 
 /// Media library icon path: `/media/<sha256>.<ext>`.
@@ -374,18 +528,79 @@ mod tests {
     }
 
     #[test]
-    fn favicon_and_font_urls() {
+    fn favicon_urls() {
         let hash = "ab".repeat(32);
         assert!(sanitize_favicon(&format!("/media/{hash}.png")).is_some());
         assert!(sanitize_favicon(&format!("/media/{hash}-480.png")).is_none());
         assert!(sanitize_favicon("https://evil.test/x.ico").is_none());
-        assert!(
-            sanitize_webfont_href("https://fonts.googleapis.com/css2?family=Newsreader").is_some()
+    }
+
+    #[test]
+    fn site_ids_survive_and_saving_twice_changes_nothing() {
+        let html = concat!(
+            r#"<script async src="https://cloud.umami.is/script.js" data-website-id="94db1cb1-74f4-4a40-ad6c-962362670409"></script>"#,
+            r#"<script src="https://cdn.usefathom.com/script.js" data-site="ABCDEFGH" data-spa="auto" defer></script>"#,
+            r#"<script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "0123456789abcdef0123456789abcdef"}'></script>"#,
+            r#"<script data-goatcounter="https://north.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>"#,
+            r#"<script src="https://analytics.ahrefs.com/analytics.js" data-key="aB3+/x==" async></script>"#,
+            r#"<meta name="description" content="Salt & 'stone'">"#,
         );
-        assert!(sanitize_webfont_href("http://fonts.googleapis.com/css2").is_none());
+        let once = check_head_html(html).unwrap();
+        assert_eq!(once.removed, []);
+        for id in [
+            "94db1cb1-74f4-4a40-ad6c-962362670409",
+            "data-site=\"ABCDEFGH\"",
+            "0123456789abcdef0123456789abcdef",
+            "https://north.goatcounter.com/count",
+            "data-key=\"aB3+/x==\"",
+            "Salt &amp; &#39;stone&#39;",
+        ] {
+            assert!(once.html.contains(id), "{id} missing in {}", once.html);
+        }
+        let twice = check_head_html(&once.html).unwrap();
+        assert_eq!(twice, once);
+        assert!(once
+            .sources
+            .connect
+            .contains(&"https://north.goatcounter.com".to_owned()));
+    }
+
+    #[test]
+    fn everything_left_out_is_named_with_a_reason() {
+        let head = check_head_html(
+            r#"<link rel="stylesheet" href="https://a.test/x.css">
+            <style>body { color: red }</style>
+            <script>window.dataLayer = []</script>
+            <script src="https://evil.test/x.js"></script>
+            <script src="https://www.googletagmanager.com/gtm.js?id=GTM-ABC"></script>
+            <script src="https://plausible.io/js/script.js" data-domain="a.com" data-api="https://evil.test"></script>
+            <meta http-equiv="refresh" content="0;url=https://evil.test">
+            <base href="https://evil.test/">"#,
+        )
+        .unwrap();
+        let tags: Vec<&str> = head.removed.iter().map(|r| r.tag.as_str()).collect();
+        assert_eq!(tags.len(), 8, "{tags:?}");
+        for (tag, reason) in [
+            ("stylesheet", "web font"),
+            ("<style>", "not allowed"),
+            ("<script>", "Inline JavaScript"),
+            ("evil.test/x.js", "evil.test is not one of"),
+            ("gtm.js", "Tag Manager"),
+            ("data-api", "data-api is not supported"),
+            ("refresh", "name or property"),
+            ("<base", "not allowed"),
+        ] {
+            assert!(
+                head.removed
+                    .iter()
+                    .any(|r| r.tag.contains(tag) && r.reason.contains(reason)),
+                "{tag}: {:?}",
+                head.removed
+            );
+        }
         assert_eq!(
-            sanitize_webfont_family("Newsreader, serif").as_deref(),
-            Some("Newsreader, serif")
+            head.html,
+            r#"<script src="https://plausible.io/js/script.js" data-domain="a.com"></script>"#
         );
     }
 }

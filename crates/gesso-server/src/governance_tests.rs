@@ -782,7 +782,7 @@ async fn sign_out_and_settings_changes_are_recorded() {
     owner
         .put("/sites/s/metrics", json!({ "enabled": true }))
         .await
-        .expect(204);
+        .expect(200);
     require_approval(&owner).await;
     owner
         .call(Method::POST, "/api/auth/logout", json!({}))

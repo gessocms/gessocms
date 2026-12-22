@@ -6,7 +6,8 @@ use super::store::{self, FileName};
 use super::svg;
 use super::{MediaError, BODY_OVERHEAD, MAX_ALT_CHARS, MAX_NAME_CHARS};
 use crate::auth::AuthUser;
-use crate::http::{ApiError, AppState, ClientIp};
+use crate::http::encoding::none_match;
+use crate::http::{range, ApiError, AppState, ClientIp};
 use axum::body::Body;
 use axum::extract::multipart::{Multipart, MultipartError, MultipartRejection};
 use axum::extract::rejection::QueryRejection;
@@ -40,7 +41,9 @@ pub fn editor_router(state: &AppState) -> Router<AppState> {
 
 /// Public, cacheable file route.
 pub fn public_router() -> Router<AppState> {
-    Router::new().route("/media/{name}", get(serve))
+    Router::new()
+        .route("/media/{name}", get(serve))
+        .route("/media/fonts/{name}", get(serve_font))
 }
 
 // ---------------------------------------------------------------- upload
@@ -1019,49 +1022,16 @@ async fn serve(
     let Some(file) = store::parse_name(&name) else {
         return not_found();
     };
-    let etag = file.etag();
-    let mut res = if headers
-        .get(header::IF_NONE_MATCH)
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|v| etag_matches(v, &etag))
-    {
-        let mut r = Response::new(Body::empty());
-        *r.status_mut() = StatusCode::NOT_MODIFIED;
-        r
-    } else {
-        let Ok(f) = tokio::fs::File::open(file.path(&state.media.dir)).await else {
-            return not_found();
-        };
-        let Ok(meta) = f.metadata().await else {
-            return not_found();
-        };
-        if !meta.is_file() {
-            return not_found();
-        }
-        let mut r = Response::new(Body::from_stream(ReaderStream::new(f)));
-        r.headers_mut()
-            .insert(header::CONTENT_LENGTH, meta.len().into());
-        r
+    let stored = LibraryFile {
+        path: file.path(&state.media.dir),
+        etag: file.etag(),
+        mime: file.kind.mime(),
+        // SVG is text; the other formats are compressed already.
+        text: (file.kind == Kind::Svg).then_some(name),
     };
-    let h = res.headers_mut();
-    if let Ok(v) = HeaderValue::from_str(&etag) {
-        h.insert(header::ETAG, v);
-    }
-    h.insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static(file.kind.mime()),
-    );
-    h.insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static("public, max-age=31536000, immutable"),
-    );
-    h.insert(
-        header::X_CONTENT_TYPE_OPTIONS,
-        HeaderValue::from_static("nosniff"),
-    );
-    // Opaque canvas origin (sandbox without allow-same-origin) can embed these.
-    h.insert(CORP, HeaderValue::from_static("cross-origin"));
-    if file.kind == Kind::Svg {
+    let mut res = send(&state, stored, &headers).await;
+    if file.kind == Kind::Svg && !res.status().is_client_error() {
+        let h = res.headers_mut();
         h.insert(header::CONTENT_SECURITY_POLICY, SVG_CSP);
         // Images embed fine as attachments; opening one directly downloads it.
         if let Ok(v) = HeaderValue::from_str(&format!("attachment; filename=\"{}.svg\"", file.hash))
@@ -1072,9 +1042,103 @@ async fn serve(
     res
 }
 
-fn etag_matches(header: &str, etag: &str) -> bool {
-    header.split(',').any(|part| {
-        let part = part.trim();
-        part == "*" || part == etag || part.strip_prefix("W/").is_some_and(|w| w == etag)
-    })
+/// A stored web font. The public pages and the editor canvas load the same
+/// address, so a new font shows on the canvas before anything is published.
+async fn serve_font(
+    State(state): State<AppState>,
+    Path(name): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    let Some(path) = crate::site::font_file(&state.media.dir, &name) else {
+        return not_found();
+    };
+    let stylesheet = name.ends_with(".css");
+    let stored = LibraryFile {
+        etag: format!("\"{}\"", &name[..32]),
+        mime: crate::site::content_type(&path),
+        path,
+        text: stylesheet.then(|| format!("fonts/{name}")),
+    };
+    let mut res = send(&state, stored, &headers).await;
+    // Browsers fetch fonts with CORS, and the canvas has an opaque origin.
+    res.headers_mut().insert(
+        header::ACCESS_CONTROL_ALLOW_ORIGIN,
+        HeaderValue::from_static("*"),
+    );
+    res
+}
+
+/// A file of the library whose name holds a hash of its content.
+struct LibraryFile {
+    path: std::path::PathBuf,
+    /// Quoted.
+    etag: String,
+    mime: &'static str,
+    /// Set for text: its name under `media/`, where a publish puts compressed
+    /// copies.
+    text: Option<String>,
+}
+
+async fn send(state: &AppState, file: LibraryFile, headers: &HeaderMap) -> Response {
+    let copy = match &file.text {
+        Some(name) => {
+            let published = state.public_dir.join("media").join(name);
+            crate::site::copy_of(state.site_cache.clone(), published, headers).await
+        }
+        None => None,
+    };
+    let mut etag = file.etag;
+    if let Some((coding, ..)) = &copy {
+        etag.insert_str(etag.len() - 1, &format!("-{}", coding.suffix()));
+    }
+    let mut res = if none_match(headers, &etag) {
+        let mut r = Response::new(Body::empty());
+        *r.status_mut() = StatusCode::NOT_MODIFIED;
+        r
+    } else if let Some((coding, f, len)) = copy {
+        let mut r = Response::new(Body::from_stream(ReaderStream::new(f)));
+        r.headers_mut().insert(header::CONTENT_LENGTH, len.into());
+        r.headers_mut().insert(
+            header::CONTENT_ENCODING,
+            HeaderValue::from_static(coding.token()),
+        );
+        r
+    } else {
+        let Ok(f) = tokio::fs::File::open(&file.path).await else {
+            return not_found();
+        };
+        let Ok(meta) = f.metadata().await else {
+            return not_found();
+        };
+        if !meta.is_file() {
+            return not_found();
+        }
+        let span = range::requested(headers, &etag, meta.len());
+        let Ok(body) = span.body(f, meta.len()).await else {
+            return not_found();
+        };
+        let mut r = Response::new(body);
+        *r.status_mut() = span.status();
+        span.write_headers(meta.len(), r.headers_mut());
+        r
+    };
+    let h = res.headers_mut();
+    if file.text.is_some() {
+        h.insert(header::VARY, HeaderValue::from_static("Accept-Encoding"));
+    }
+    if let Ok(v) = HeaderValue::from_str(&etag) {
+        h.insert(header::ETAG, v);
+    }
+    h.insert(header::CONTENT_TYPE, HeaderValue::from_static(file.mime));
+    h.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("public, max-age=31536000, immutable"),
+    );
+    h.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    // Opaque canvas origin (sandbox without allow-same-origin) can embed these.
+    h.insert(CORP, HeaderValue::from_static("cross-origin"));
+    res
 }

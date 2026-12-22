@@ -7,6 +7,8 @@ export class RequestError extends Error {
     message: string,
     readonly status: number,
     readonly code = '',
+    /** The input that the server refused, for example `tags.1`. */
+    readonly field = '',
   ) {
     super(message);
   }
@@ -30,9 +32,8 @@ export async function request<T = unknown>(path: string, options: RequestOptions
   });
   if (res.ok) return res.status === 204 ? (undefined as T) : res.json();
   const problem: unknown = await res.json().catch(() => null);
-  const text = isRecord(problem) && typeof problem.message === 'string' ? problem.message : '';
-  const code = isRecord(problem) && typeof problem.error === 'string' ? problem.error : '';
-  throw new RequestError(text || fallback(res.status), res.status, code);
+  const text = (key: string) => (isRecord(problem) && typeof problem[key] === 'string' ? problem[key] : '');
+  throw new RequestError(text('message') || fallback(res.status), res.status, text('error'), text('field'));
 }
 
 function fallback(status: number): string {

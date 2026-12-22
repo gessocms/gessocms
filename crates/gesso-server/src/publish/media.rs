@@ -15,7 +15,7 @@ use crate::media::store::{file_name, parse_name, FileName};
 use crate::render::MediaSource;
 use gesso_db::DbError;
 use gesso_render::{ImageAsset, ImageVariant};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -25,13 +25,28 @@ const PREFIX: &str = "/media/";
 #[derive(Default)]
 pub(crate) struct MediaFiles {
     assets: HashMap<String, ImageAsset>,
-    files: Vec<FileName>,
+    files: Vec<Source>,
     variant_dimensions: HashMap<String, (u32, u32)>,
 }
 
 impl MediaSource for MediaFiles {
     fn resolve(&self, src: &str) -> Option<ImageAsset> {
         self.assets.get(src).cloned()
+    }
+}
+
+/// A library file, and its path under `media/` in the site.
+struct Source {
+    name: String,
+    path: PathBuf,
+}
+
+impl Source {
+    fn of(media_dir: &Path, file: &FileName) -> Self {
+        Self {
+            name: file_name(&file.hash, file.width, file.kind),
+            path: file.path(media_dir),
+        }
     }
 }
 
@@ -99,6 +114,15 @@ impl MediaFiles {
         Ok(out)
     }
 
+    /// Copy files of the library that no page tree refers to, such as fonts.
+    /// `names` are paths inside it.
+    pub(crate) fn add(&mut self, media_dir: &Path, names: Vec<String>) {
+        self.files.extend(names.into_iter().map(|name| Source {
+            path: media_dir.join(&name),
+            name,
+        }));
+    }
+
     /// The asset for one library row, queuing its files for copying.
     fn asset(&mut self, media_dir: &Path, row: &gesso_db::media::Media) -> Option<ImageAsset> {
         // Rebuild the name from the row and re-parse it: only names the
@@ -132,7 +156,7 @@ impl MediaFiles {
                 self.variant_dimensions.insert(src.clone(), (w, h));
             }
             asset.variants.push(ImageVariant::raster(src, w));
-            self.files.push(variant.clone());
+            self.files.push(Source::of(media_dir, &variant));
             webp.extend(webp_twin(media_dir, &variant, w));
         }
         // Browsers that take WebP look at nothing else. If the largest size
@@ -144,10 +168,10 @@ impl MediaFiles {
                 asset
                     .variants
                     .push(ImageVariant::webp(format!("{PREFIX}{src}"), width));
-                self.files.push(file);
+                self.files.push(Source::of(media_dir, &file));
             }
         }
-        self.files.push(name);
+        self.files.push(Source::of(media_dir, &name));
         Some(asset)
     }
 
@@ -160,13 +184,12 @@ impl MediaFiles {
     }
 
     /// Whether `live` already holds exactly these files, as `before` recorded.
-    pub(crate) fn unchanged(&self, media_dir: &Path, live: &Path, before: &Copies) -> bool {
+    pub(crate) fn unchanged(&self, live: &Path, before: &Copies) -> bool {
         self.files.len() == before.len()
             && super::parallel(&self.files, |f| {
-                let name = file_name(&f.hash, f.width, f.kind);
-                before.get(&name).is_some_and(|b| {
-                    Stamp::of(&f.path(media_dir)) == Some(b.from)
-                        && Stamp::of(&live.join("media").join(&name)) == Some(b.to)
+                before.get(&f.name).is_some_and(|b| {
+                    Stamp::of(&f.path) == Some(b.from)
+                        && Stamp::of(&live.join("media").join(&f.name)) == Some(b.to)
                 })
             })
             .into_iter()
@@ -174,12 +197,11 @@ impl MediaFiles {
     }
 
     /// Files whose published copy is still current, and what that looks like.
-    pub(crate) fn reusable(&self, media_dir: &Path, before: &Copies) -> Vec<(String, Stamp)> {
+    pub(crate) fn reusable(&self, before: &Copies) -> Vec<(String, Stamp)> {
         super::parallel(&self.files, |f| {
-            let name = file_name(&f.hash, f.width, f.kind);
-            let copied = before.get(&name)?;
-            (Stamp::of(&f.path(media_dir)) == Some(copied.from))
-                .then(|| (format!("media/{name}"), copied.to))
+            let copied = before.get(&f.name)?;
+            (Stamp::of(&f.path) == Some(copied.from))
+                .then(|| (format!("media/{}", f.name), copied.to))
         })
         .into_iter()
         .flatten()
@@ -192,7 +214,6 @@ impl MediaFiles {
     /// published folder can damage an original.
     pub(super) fn place(
         &self,
-        media_dir: &Path,
         live: &Path,
         before: &Copies,
         staging: &Staging,
@@ -202,29 +223,37 @@ impl MediaFiles {
         }
         let dest_dir = staging.dir.join("media");
         out_dir::make_dir(&dest_dir)?;
+        let folders: BTreeSet<&Path> = self
+            .files
+            .iter()
+            .filter_map(|f| Path::new(&f.name).parent())
+            .filter(|folder| !folder.as_os_str().is_empty())
+            .collect();
+        for folder in folders {
+            out_dir::make_dir(&dest_dir.join(folder))?;
+        }
         type Place = (String, Copied, Option<PathBuf>);
         let placed = super::parallel(&self.files, |f| -> Result<Place, PublishError> {
-            let name = file_name(&f.hash, f.width, f.kind);
+            let Source { name, path } = f;
             let gone =
                 || std::io::Error::other(format!("media file {name} disappeared while publishing"));
-            let source: PathBuf = f.path(media_dir);
-            let dest = dest_dir.join(&name);
-            let from = Stamp::of(&source).ok_or_else(gone)?;
-            if let Some(b) = before.get(&name).filter(|b| b.from == from) {
-                let published = live.join("media").join(&name);
+            let dest = dest_dir.join(name);
+            let from = Stamp::of(path).ok_or_else(gone)?;
+            if let Some(b) = before.get(name).filter(|b| b.from == from) {
+                let published = live.join("media").join(name);
                 if staging.kept.contains(&format!("media/{name}"))
                     || out_dir::reuse(&published, b.to, &dest)
                 {
-                    return Ok((name, b.clone(), None));
+                    return Ok((name.clone(), b.clone(), None));
                 }
             }
             // Never copy onto a link to the live file.
             if staging.kept.contains(&format!("media/{name}")) {
                 fs::remove_file(&dest)?;
             }
-            fs::copy(&source, &dest)?;
+            fs::copy(path, &dest)?;
             let to = Stamp::of(&dest).ok_or_else(gone)?;
-            Ok((name, Copied { from, to }, Some(dest)))
+            Ok((name.clone(), Copied { from, to }, Some(dest)))
         });
         let mut copies = Copies::new();
         let mut written = Vec::new();

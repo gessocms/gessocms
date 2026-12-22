@@ -27,6 +27,7 @@ Email and password accounts, optional WebAuthn passkeys, CSRF, CSP, rate limits,
 | Sessions, five roles built from named permissions, Argon2id passwords, two-step sign-in. | Editor APIs return 401 until you sign in and 403 without the needed permission. People, mail, webhooks, plugins, deploys, backups, form responses and the audit log are owner-only. |
 | Saved passwords, API keys and signing secrets are encrypted. | A copy of the database or a normal backup does not reveal them. The key is kept apart from both. |
 | CSRF token on editor mutations; CSP with no `unsafe-inline`. | Cross-site POST and injected inline script are the cheap browser paths. |
+| Each published site has its own CSP. | It allows only the players, fonts and analytics services that site uses, by exact host. A site without them allows nothing from outside, and no scripts. |
 | SQLite is created on first start, foreign keys on. | No network database to expose. The file is the data. |
 | Crates are `#![forbid(unsafe_code)]` in release builds. | No `unsafe` in production code. Dependencies still have their own rules. |
 | AGPL-3.0-only, lockfiles committed, CI on every PR. | Builds are reproducible enough to inspect. |
@@ -87,7 +88,7 @@ Use this before anyone except you can reach the editor.
 7. Run the image read-only, `--cap-drop ALL`, `no-new-privileges`, uid 65532, `/data` on a volume. Map the host port to `127.0.0.1` until the proxy is in place.
 8. Rate-limit `POST /forms/{id}` and `POST /metrics/{site}` at the proxy. They are public.
 9. For hosted forms, enable the built-in honeypot and optional Turnstile in form settings. Extra bot controls on the proxy still help.
-10. Do not load the analytics tag in the editor. Honor consent before loading it on public pages.
+10. Serve the public site and the editor on different hostnames if you add a third-party analytics service. On a shared hostname its script runs on the editor's origin; the policy keeps it from calling the editor API, but separate hostnames are stronger. Honor consent before you turn analytics on.
 11. Backup `gesso.db` (and WAL) plus `media/` together. Test a restore. See [Operations](@/operations.md).
 12. If more than one person edits, turn on **Require approval before publishing** and give people the narrowest role that works. See [Roles & review](@/governance.md).
 13. Store the recovery key offline. Turn on two-step sign-in or add a passkey, then require it for owners under **Team**.
@@ -102,7 +103,9 @@ Use this before anyone except you can reach the editor.
 
 **Content-Security-Policy with no inline scripts.** The editor is a static bundle. `unsafe-inline` is not used. The canvas is a separate sandboxed document with its own policy. It may load images and a web font stylesheet from other sites, as your page does, but its one script and one inline style are allowed only by hashes written when the editor is built, so a new inline script still does not run.
 
-**Rate limits per IP and per account, login lockout.** Lockout is for repeated failures on one account, not a global ban on an office NAT without care. Anonymous form posts and Web Vitals ingest use a tighter dedicated bucket, plus a per-IP per-form bucket. Hosted forms keep existing leads: a new response is refused with 507 when the form hits its cap (default 100,000, configurable). A hidden honeypot drops bot posts without storing them. Optional Cloudflare Turnstile is verified server-side when configured.
+**A policy per published site.** Gesso works it out from the published content and sends it with the pages. Scripts are off unless measurements or an analytics service is on; inline scripts run only by hash, and only the fixed snippets Google and Plausible need. The same policy is in `_headers` for other hosts; see [Deploy](@/deploy.md).
+
+**Rate limits per IP and per account, login lockout.** Visitors reading the published site do not use the budget of the editor and sign-in. Lockout is for repeated failures on one account, not a global ban on an office NAT without care. Anonymous form posts and Web Vitals ingest use a tighter dedicated bucket, plus a per-IP per-form bucket. Hosted forms keep existing leads: a new response is refused with 507 when the form hits its cap (default 100,000, configurable). A hidden honeypot drops bot posts without storing them. Optional Cloudflare Turnstile is verified server-side when configured.
 
 **Required approval.** With the site setting on, no single person can change the live site, whichever route they use. An approval is bound to a hash of the reviewed content. Only an owner can skip it, with a reason that is logged. See [Roles & review](@/governance.md).
 
@@ -123,6 +126,8 @@ The server key is `GESSO_SECRET` when you set it. Otherwise Gesso creates `{data
 ### Data in and data out
 
 **Egress allowlist for AI.** In the binary. A prompt is sent only to the official host for the saved provider, or to a configured custom OpenAI-compatible URL, after DNS is resolved. Private, loopback, link-local, and metadata addresses are rejected, including a redirect that would land on one. `--allow-local-ai` / `GESSO_ALLOW_LOCAL_AI` opts a self-hosted process into loopback and RFC1918 LAN for custom endpoints only; metadata and link-local stay blocked. Import does not fetch remote URLs. `GESSO_AI_TEST_BASE_URL` can point tests at a loopback mock; an HTTP request cannot set it.
+
+**Web fonts.** Saving a web font fetches its stylesheet and files from one of three known services, over HTTPS, with the same address checks. Only WOFF2 files and checked `@font-face` values are kept.
 
 **Upload validation by sniffed content type and size; re-encode images.** Do not trust `Content-Type` or the file extension. Re-encoding images strips polyglot payloads that are both a JPEG and HTML. Store by content hash so two uploads of the same bytes collapse.
 

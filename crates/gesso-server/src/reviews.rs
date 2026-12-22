@@ -228,12 +228,7 @@ fn name_of(item: &Item) -> String {
         .collect()
 }
 
-async fn proposal(
-    conn: &mut SqliteConnection,
-    user: &AuthUser,
-    site: &str,
-    input: NewRequest,
-) -> Res<Proposal> {
+async fn proposal(conn: &mut SqliteConnection, site: &str, input: NewRequest) -> Res<Proposal> {
     let target = match input.kind {
         Kind::AppearanceUpdate => site.to_owned(),
         _ => input.target_id.unwrap_or_default(),
@@ -274,10 +269,8 @@ async fn proposal(
             live::snapshot(&item)
         }
         Kind::AppearanceUpdate => {
-            let previous = appearance::load_in(conn, site).await.map_err(Fail::from)?;
-            let mut next: Appearance = parsed(input.change)?;
-            next.clean(&previous, user.can(Permission::ManageSettings))?;
-            json!(next)
+            // `create` has checked it; see there.
+            input.change
         }
         Kind::PageUnpublish => json!({ "live": false }),
         Kind::PageHome if before["slug"] == "" => before.clone(),
@@ -516,7 +509,7 @@ async fn create(
     Extension(user): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
     Path(site): Path<String>,
-    Wire(input): Wire<NewRequest>,
+    Wire(mut input): Wire<NewRequest>,
 ) -> Res<(StatusCode, Json<Value>)> {
     user.require(Permission::Edit)?;
     check_unused(
@@ -532,6 +525,12 @@ async fn create(
         ip: Some(&ip),
     };
     let message = input.message.trim().to_owned();
+    if input.kind == Kind::AppearanceUpdate {
+        // Not in the transaction: this may fetch a web font.
+        let mut next: Appearance = parsed(input.change.take())?;
+        appearance::prepare(&state, &user, &site, &mut next).await?;
+        input.change = json!(next);
+    }
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
     gesso_db::sites::get_in(&mut tx, &site)
         .await?
@@ -549,7 +548,7 @@ async fn create(
         )
         .into());
     }
-    let proposal = proposal(&mut tx, &user, &site, input).await?;
+    let proposal = proposal(&mut tx, &site, input).await?;
     // Try it and take it back, so that a change which cannot work is refused
     // now and not when somebody approves it.
     let mut trial = tx.begin().await.map_err(DbError::from)?;

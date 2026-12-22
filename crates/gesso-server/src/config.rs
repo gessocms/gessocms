@@ -185,6 +185,14 @@ pub struct Config {
     #[command(flatten)]
     pub public_api: crate::api_rest::PublicApiConfig,
 
+    #[command(flatten)]
+    pub site_limits: crate::http::SiteLimits,
+
+    /// Test-only stand-in for the font services. Loopback `http://host:port`;
+    /// `https://fonts.example/x` is then fetched from `<this>/fonts.example/x`.
+    #[arg(long, env = "GESSO_WEBFONT_TEST_BASE_URL", hide = true)]
+    pub webfont_test_base_url: Option<String>,
+
     /// Allow webhook deliveries to loopback. Test-only; never taken from a
     /// request. Hidden so a production `--help` does not advertise it.
     #[arg(long, env = "GESSO_WEBHOOK_TEST_ALLOW_LOOPBACK", hide = true)]
@@ -466,6 +474,8 @@ pub(crate) fn test_config() -> Config {
         media_max_uploads: 4,
         media_memory_mib: 512,
         public_api: Default::default(),
+        site_limits: Default::default(),
+        webfont_test_base_url: None,
         command: None,
         healthcheck: false,
         secret: Some(Secret::new("test-secret-value")),

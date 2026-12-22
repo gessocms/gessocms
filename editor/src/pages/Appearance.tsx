@@ -32,12 +32,25 @@ type Data = {
   webfont_url?: string | null;
   webfont_family?: string | null;
   head_html?: string | null;
+  /** Set by the server when it stores the font. */
+  webfont?: Webfont | null;
+  /** Head tags the last save left out. */
+  removed?: { tag: string; reason: string }[];
 };
+type Webfont = { css?: string; files: number; bytes: number; reason?: string };
 const blank: Data = { revision: 0, components: [], links: [], theme: null };
 
 /** Empty string clears saved custom head HTML; `null` means keep the previous value. */
 export function headHtmlFromInput(value: string): string {
   return value;
+}
+
+/** Where visitors load the saved web font from. */
+export function fontStatus(font: Webfont | null | undefined): string {
+  if (!font) return '';
+  if (font.css)
+    return `Served from your own site: ${font.files} ${font.files === 1 ? 'file' : 'files'}, ${Math.ceil(font.bytes / 1024)} KB. Visitors never contact the font service.`;
+  return `Loaded from the font service. ${font.reason ?? ''}`.trim();
 }
 export function Appearance({ tab, siteId, writer }: { tab: string; siteId: string; writer: boolean }) {
   const [ready, setReady] = useState(false),
@@ -92,24 +105,31 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
     setDraft(d);
     setDirty(true);
   };
-  async function save() {
+  const path = '/sites/' + encodeURIComponent(siteId) + '/appearance';
+  const save = () =>
+    send(() =>
+      withApproval('manageAppearance', { siteId, kind: 'appearance.update', change: draft }, (extra) =>
+        request<Data>(path, { method: 'PUT', headers: extra, body: draft }),
+      ),
+    );
+  // Pages look the same whoever serves the font, so this needs no approval.
+  const fetchFont = () =>
+    send(async () => ({ value: await request<Data>(path + '/webfont', { method: 'POST', body: {} }) }));
+  async function send(change: () => Promise<{ value: Data } | undefined>) {
     setBusy(true);
     setError('');
     try {
-      const saved = await withApproval(
-        'manageAppearance',
-        { siteId, kind: 'appearance.update', change: draft },
-        extra => request<Data>('/sites/' + encodeURIComponent(siteId) + '/appearance', { method: 'PUT', headers: extra, body: draft }),
-      );
+      const saved = await change();
       // Not saved means it was sent for review or given up: keep the edits here.
       if (saved) {
+        setReady(true);
         setDraft(saved.value);
         setDirty(false);
       }
     } catch (e) {
       const status = e instanceof RequestError ? e.status : 0;
       setError(status === 409 ? 'Someone changed these settings. Reload the page to get the latest version.'
-        : status === 400 || status === 422 ? 'Check component names, colors and links. Use /paths or https:// addresses.'
+        : status === 400 ? 'Check component names, colors and links. Use /paths or https:// addresses.'
         : messageOf(e));
     } finally {
       setBusy(false);
@@ -123,7 +143,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
       {tab === 'Components' ? (
         <section>
           <h2>Components</h2>
-          <p>Insert a copy with Build → Add block, or use it as a shared header or footer on the next static export.</p>
+          <p>Insert a copy with Build → Add block, or use it as a shared header or footer on every page.</p>
           <div class="ap-add">
             <Select
               aria-label="Source page"
@@ -195,7 +215,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
       ) : tab === 'Navigation' ? (
         <section>
           <h2>Navigation</h2>
-          <p>Menu changes apply on the next static export.</p>
+          <p>Saved menu changes go live on your published pages.</p>
           {draft.links.map((l, i) => (
             <div class={'ap-row' + (l.depth ? ' nested' : '')} draggable={writer}
               onDragStart={e => e.dataTransfer?.setData('application/x-gesso-link',String(i))}
@@ -276,7 +296,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
       ) : (
         <section>
           <h2>Theme</h2>
-          <p>Theme changes apply on the next static export.</p>
+          <p>Saved theme changes go live on your published pages.</p>
           <label>
             Font{' '}
             <Select
@@ -352,11 +372,15 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
             ) : null}
           </div>
           <h3>Webfont</h3>
-          <p>A HTTPS stylesheet URL (Google Fonts, Fontshare, or your own CSS) and the CSS family name.</p>
+          <p>
+            Paste the stylesheet address from Google Fonts, Bunny Fonts, Fontshare or Adobe Fonts. Gesso copies the
+            font to your site, except Adobe’s, whose licence does not allow it.
+          </p>
           <label>
             Stylesheet URL{' '}
             <Input
               aria-label="Webfont stylesheet URL"
+              style={{ flex: 1 }}
               value={draft.webfont_url ?? ''}
               placeholder="https://fonts.googleapis.com/css2?family=Newsreader"
               onInput={(e) => change({ ...draft, webfont_url: e.currentTarget.value || null })}
@@ -367,14 +391,25 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
             <Input
               aria-label="Webfont family"
               value={draft.webfont_family ?? ''}
-              placeholder="Newsreader, serif"
+              placeholder="Filled in when you save"
               onInput={(e) => change({ ...draft, webfont_family: e.currentTarget.value || null })}
             />
           </label>
+          {draft.webfont_url && draft.webfont && !dirty ? (
+            <p>
+              {fontStatus(draft.webfont)}{' '}
+              {!draft.webfont.css && (
+                <Button onClick={fetchFont}>Try again</Button>
+              )}
+            </p>
+          ) : null}
           {owner ? (
             <>
               <h3>Custom head HTML</h3>
-              <p>Owner only. Meta tags, verification, and allowlisted analytics scripts. Rendered on published pages after sanitizing.</p>
+              <p>
+                Owner only. For meta and verification tags. Add analytics by ID in Analytics → Services instead of
+                pasting a script.
+              </p>
               <label>
                 Head HTML{' '}
                 <textarea
@@ -386,6 +421,18 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
                   onInput={(e) => change({ ...draft, head_html: headHtmlFromInput(e.currentTarget.value) })}
                 />
               </label>
+              {draft.removed?.length && !dirty ? (
+                <div role="status">
+                  <p>These tags were not saved:</p>
+                  <ul>
+                    {draft.removed.map(({ tag, reason }) => (
+                      <li>
+                        <code>{tag}</code> {reason}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
             </>
           ) : null}
           {Picker && (

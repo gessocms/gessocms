@@ -200,11 +200,13 @@ pub(super) async fn deploy<R: Resolve, D: Dial>(
         .map(|(f, hash)| (format!("/{}", f.rel), json!(hash)))
         .collect();
     let mut parts = vec![("manifest", Value::Object(manifest).to_string())];
-    if let Some(file) = site.files.iter().find(|f| f.rel == "_redirects") {
-        parts.push((
-            "_redirects",
-            redirects(&String::from_utf8_lossy(&client.read(file).await?.bytes)),
-        ));
+    for file in site.files.iter().filter(|f| is_config(&f.rel)) {
+        let bytes = client.read(file).await?.bytes;
+        let text = String::from_utf8_lossy(&bytes);
+        parts.push(match file.rel.as_str() {
+            "_redirects" => ("_redirects", redirects(&text)),
+            _ => ("_headers", text.into_owned()),
+        });
     }
     let (kind, body) = form(&parts)?;
     let request = Request {
@@ -217,7 +219,8 @@ pub(super) async fn deploy<R: Resolve, D: Dial>(
     Ok(())
 }
 
-/// Files Cloudflare reads as settings instead of serving them.
+/// Files Cloudflare reads as settings instead of serving them. It applies
+/// them only when they come with the deployment, not as assets.
 fn is_config(rel: &str) -> bool {
     matches!(rel, "_redirects" | "_headers")
 }

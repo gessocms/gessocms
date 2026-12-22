@@ -3,6 +3,7 @@
 //! Assets are staged in `build.rs` from `editor/dist`, or a placeholder when
 //! that folder is missing so `cargo build` never runs Node.
 
+use crate::http::encoding::{negotiate, none_match, Coding};
 use crate::http::ApiError;
 use axum::body::Body;
 use axum::http::header::{self, HeaderMap, HeaderValue};
@@ -12,6 +13,7 @@ use axum::routing::get;
 use axum::Router;
 use rust_embed::Embed;
 use std::borrow::Cow;
+use std::fmt::Write;
 
 #[derive(Embed)]
 #[folder = "$OUT_DIR/editor"]
@@ -65,12 +67,16 @@ fn serve(path: &str, req_headers: &HeaderMap) -> Response {
     let Some(file) = Assets::get(path) else {
         return ApiError::not_found().into_response();
     };
-    let etag = etag_for(&file.metadata.sha256_hash());
-    if not_modified(req_headers, &etag) {
+    let encoded = encoded(path, req_headers);
+    let etag = etag_for(
+        &file.metadata.sha256_hash(),
+        encoded.as_ref().map(|(coding, _)| *coding),
+    );
+    if none_match(req_headers, etag.to_str().unwrap_or("")) {
         return not_modified_response(path, etag);
     }
-    let (encoding, data) = match encoded(path, req_headers) {
-        Some((coding, file)) => (Some(coding), file.data),
+    let (encoding, data) = match encoded {
+        Some((coding, file)) => (Some(coding.token()), file.data),
         None => (None, file.data),
     };
     let body = match data {
@@ -125,57 +131,35 @@ fn not_modified_response(path: &str, etag: HeaderValue) -> Response {
     res
 }
 
-fn encoded(path: &str, headers: &HeaderMap) -> Option<(&'static str, rust_embed::EmbeddedFile)> {
-    if accepts(headers, "br") {
-        if let Some(file) = Assets::get(&format!("{path}.br")) {
-            return Some(("br", file));
-        }
-    }
-    if accepts(headers, "gzip") {
-        if let Some(file) = Assets::get(&format!("{path}.gz")) {
-            return Some(("gzip", file));
-        }
-    }
-    None
+fn encoded(path: &str, headers: &HeaderMap) -> Option<(Coding, rust_embed::EmbeddedFile)> {
+    let copy = |coding: Coding| Assets::get(&format!("{path}.{}", coding.suffix()));
+    let mut have = Coding::ALL.to_vec();
+    have.retain(|coding| copy(*coding).is_some());
+    let coding = negotiate(headers, &have)?;
+    Some((coding, copy(coding)?))
 }
 
-fn accepts(headers: &HeaderMap, coding: &str) -> bool {
-    let Some(value) = headers
-        .get(header::ACCEPT_ENCODING)
-        .and_then(|v| v.to_str().ok())
-    else {
-        return false;
-    };
-    value.split(',').any(|part| {
-        let token = part.split(';').next().unwrap_or("").trim();
-        token.eq_ignore_ascii_case(coding)
-    })
+/// The page-view script visitors run when a site measures its own traffic.
+pub(crate) fn metrics_script() -> Option<Vec<u8>> {
+    let script = Assets::get("assets/metrics.js").map(|file| file.data.into_owned());
+    // Rust tests run without an editor build.
+    #[cfg(test)]
+    let script = script.or_else(|| Some(b"/* page views */".to_vec()));
+    script
 }
 
-fn etag_for(hash: &[u8; 32]) -> HeaderValue {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    let mut buf = [0u8; 66];
-    buf[0] = b'"';
-    buf[65] = b'"';
-    for (i, byte) in hash.iter().enumerate() {
-        buf[1 + i * 2] = HEX[(byte >> 4) as usize];
-        buf[2 + i * 2] = HEX[(byte & 0xf) as usize];
+/// Each coding is its own representation, so it has its own tag.
+fn etag_for(hash: &[u8; 32], coding: Option<Coding>) -> HeaderValue {
+    let mut tag = String::with_capacity(70);
+    tag.push('"');
+    for byte in hash {
+        let _ = write!(tag, "{byte:02x}");
     }
-    HeaderValue::from_bytes(&buf).expect("etag is ascii")
-}
-
-fn not_modified(headers: &HeaderMap, etag: &HeaderValue) -> bool {
-    let Some(value) = headers
-        .get(header::IF_NONE_MATCH)
-        .and_then(|v| v.to_str().ok())
-    else {
-        return false;
-    };
-    let tag = etag.to_str().unwrap_or("");
-    value.split(',').any(|part| {
-        let part = part.trim();
-        part == "*" || part == tag || part.strip_prefix("W/").is_some_and(|w| w.trim() == tag)
-    })
+    if let Some(coding) = coding {
+        let _ = write!(tag, "-{}", coding.suffix());
+    }
+    tag.push('"');
+    HeaderValue::from_str(&tag).expect("etag is ascii")
 }
 
 fn content_type(path: &str) -> &'static str {

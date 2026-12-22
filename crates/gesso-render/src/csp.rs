@@ -1,0 +1,508 @@
+//! Content-Security-Policy for one published site, worked out from what the
+//! site contains. A site without embeds, outside images or analytics gets a
+//! policy that allows none of them.
+
+use crate::analytics::Sources;
+use crate::ext::ExtensionRuntime;
+use crate::model::{
+    FieldValue, FontCss, ImageAsset, PageMeta, RenderNode, RenderNodeKind, RenderSite,
+};
+use crate::sanitize::{sanitize_url, UrlKind};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+
+/// Stands for the `Host` a page is served on in [`SitePolicy::served`].
+pub const HOST_PLACEHOLDER: &str = "{host}";
+
+/// Where the first-party metrics script may report.
+enum Reports<'a> {
+    Nowhere,
+    /// Scheme and host, or just a host, in front of `/metrics/<site>`.
+    To(&'a str),
+}
+
+/// What the content of one page loads from other hosts.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Outside {
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    frames: BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    images: bool,
+}
+
+impl Outside {
+    pub(crate) fn of(tree: &RenderNode) -> Self {
+        let mut out = Self::default();
+        out.node(tree);
+        out
+    }
+
+    fn node(&mut self, node: &RenderNode) {
+        if node.kind == RenderNodeKind::Embed {
+            if let Some(embed) = node.href.as_deref().and_then(crate::parse_embed) {
+                self.frames
+                    .extend(embed.provider.frame_sources().iter().map(|s| (*s).into()));
+            }
+        }
+        self.images |= node.image.as_ref().is_some_and(from_outside);
+        for child in &node.children {
+            self.node(child);
+        }
+    }
+}
+
+fn from_outside(img: &ImageAsset) -> bool {
+    std::iter::once(&img.src)
+        .chain(img.variants.iter().map(|v| &v.src))
+        .filter_map(|src| sanitize_url(src, UrlKind::Resource))
+        .any(|src| src.starts_with("//") || src.contains("://"))
+}
+
+/// What a site needs beyond the closed default.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SitePolicy {
+    frame: BTreeSet<String>,
+    img: BTreeSet<String>,
+    style: BTreeSet<String>,
+    font: BTreeSet<String>,
+    script: BTreeSet<String>,
+    connect: BTreeSet<String>,
+    form: BTreeSet<String>,
+    /// Site ID when Gesso's own page-view script is on.
+    metrics: Option<String>,
+    base_url: String,
+}
+
+impl SitePolicy {
+    /// `pages` are all pages of the site; the ones in `site` are not read, so
+    /// that an incremental publish need not load them.
+    pub fn for_site(site: &RenderSite, pages: &[PageMeta], ext: &ExtensionRuntime) -> Self {
+        let mut p = Self {
+            base_url: site.base_url.trim_end_matches('/').to_owned(),
+            metrics: site.head.metrics.as_ref().map(|m| m.site.clone()),
+            ..Self::default()
+        };
+        for page in pages {
+            p.frame.extend(page.outside.frames.iter().cloned());
+        }
+        let items = site.collections.iter().flat_map(|c| &c.items);
+        let mut fields = items.flat_map(|item| item.data.values());
+        // Image hosts redirect between their own domains, so one host is not
+        // enough; any https image is.
+        if pages.iter().any(|page| page.outside.images)
+            || fields.any(|value| matches!(value, FieldValue::Image(img) if from_outside(img)))
+        {
+            p.img.insert("https:".into());
+        }
+        p.webfont(site);
+        for sources in site
+            .head
+            .analytics
+            .iter()
+            .filter_map(crate::AnalyticsTag::sources)
+            .chain(
+                site.head_html
+                    .as_deref()
+                    .and_then(crate::check_head_html)
+                    .map(|head| head.sources),
+            )
+        {
+            p.scripts(sources);
+        }
+        if let Some(origin) = crate::ext::contact_form_action(ext)
+            .and_then(|action| url::Url::parse(&action).ok())
+            .map(|url| url.origin().ascii_serialization())
+        {
+            p.form.insert(origin);
+        }
+        p
+    }
+
+    /// Policy for pages Gesso serves. May contain [`HOST_PLACEHOLDER`].
+    pub fn served(&self) -> String {
+        self.header(Reports::To(HOST_PLACEHOLDER))
+    }
+
+    /// Policy for a web server that serves the folder and passes
+    /// `/metrics/*` on to Gesso.
+    pub fn hosted(&self) -> String {
+        self.header(Reports::To(&self.base_url))
+    }
+
+    /// Policy for a static host. Nothing there can take page views, so the
+    /// metrics script is left out of what is sent to it.
+    pub fn exported(&self) -> String {
+        self.header(Reports::Nowhere)
+    }
+
+    fn header(&self, reports: Reports) -> String {
+        let site = match reports {
+            Reports::Nowhere => None,
+            Reports::To(_) => self.metrics.as_deref(),
+        };
+        let mut out = String::from("default-src 'self'");
+        let own_script = site.map(|_| "'self'");
+        directive(&mut out, "script-src", own_script, &self.script);
+        directive(&mut out, "style-src", Some("'unsafe-inline'"), &self.style);
+        directive(&mut out, "img-src", Some("'self' data:"), &self.img);
+        directive(&mut out, "font-src", Some("'self'"), &self.font);
+        // Someone else's script runs on this origin, which may also be the
+        // editor's. Without 'self' it cannot call Gesso's own endpoints.
+        if self.script.is_empty() {
+            directive(&mut out, "connect-src", Some("'self'"), &self.connect);
+        } else {
+            let own = match (reports, site) {
+                (Reports::To(origin), Some(site)) => Some(format!("{origin}/metrics/{site}")),
+                _ => None,
+            };
+            directive(&mut out, "connect-src", own.as_deref(), &self.connect);
+        }
+        directive(&mut out, "frame-src", None, &self.frame);
+        out.push_str("; worker-src 'none'; object-src 'none'; base-uri 'self'");
+        directive(&mut out, "form-action", Some("'self'"), &self.form);
+        out.push_str("; frame-ancestors 'none'");
+        out
+    }
+
+    fn webfont(&mut self, site: &RenderSite) {
+        if let Some(font) = &site.head.font {
+            if matches!(font.css, FontCss::File(_)) {
+                self.style.insert("'self'".into());
+            }
+            return;
+        }
+        if let Some(host) = site.webfont_href.as_deref().and_then(crate::webfont_host) {
+            self.style
+                .extend(host.styles.iter().map(|h| format!("https://{h}")));
+            self.font
+                .insert(format!("https://{}", host.files.unwrap_or(host.host)));
+        }
+    }
+
+    fn scripts(&mut self, sources: Sources) {
+        self.script.extend(sources.script);
+        self.connect.extend(sources.connect);
+        self.img.extend(sources.img);
+    }
+}
+
+fn directive(out: &mut String, name: &str, own: Option<&str>, more: &BTreeSet<String>) {
+    out.push_str("; ");
+    out.push_str(name);
+    if own.is_none() && more.is_empty() {
+        out.push_str(" 'none'");
+        return;
+    }
+    for source in own.into_iter().chain(more.iter().map(String::as_str)) {
+        out.push(' ');
+        out.push_str(source);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::analytics::tests::sample;
+    use crate::{
+        AnalyticsProvider, Collection, CollectionItem, EmbedProvider, FontAsset, MetricsTag,
+        RenderPage,
+    };
+    use serde_json::json;
+    use std::collections::BTreeMap;
+
+    const CLOSED: &str = "default-src 'self'; script-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+
+    fn site(node: RenderNode) -> RenderSite {
+        RenderSite::single(RenderPage::new("p", "", "Home", node))
+    }
+
+    fn plain() -> RenderSite {
+        site(RenderNode::new("t", RenderNodeKind::Text).with_text("Hi"))
+    }
+
+    fn policy_of(site: &RenderSite, ext: &ExtensionRuntime) -> SitePolicy {
+        let pages: Vec<PageMeta> = site.pages.iter().map(PageMeta::of).collect();
+        SitePolicy::for_site(site, &pages, ext)
+    }
+
+    fn served(site: &RenderSite) -> String {
+        policy_of(site, &ExtensionRuntime::empty()).served()
+    }
+
+    fn sources<'a>(policy: &'a str, name: &str) -> Vec<&'a str> {
+        policy
+            .split("; ")
+            .find_map(|d| d.strip_prefix(name)?.strip_prefix(' '))
+            .unwrap_or_else(|| panic!("{name} missing in {policy}"))
+            .split(' ')
+            .collect()
+    }
+
+    /// Enough of CSP matching for the exact-host sources used here.
+    fn allows(sources: &[&str], url: &str) -> bool {
+        let url = url::Url::parse(url).unwrap();
+        sources.iter().any(|source| {
+            let Some(rest) = source.strip_prefix("https://") else {
+                return *source == "https:" && url.scheme() == "https";
+            };
+            let (host, path) = rest
+                .split_once('/')
+                .map_or((rest, None), |(h, p)| (h, Some(format!("/{p}"))));
+            let host_ok = match host.strip_prefix("*.") {
+                Some(parent) => url
+                    .host_str()
+                    .unwrap()
+                    .strip_suffix(parent)
+                    .is_some_and(|sub| sub.ends_with('.')),
+                None => url.host_str() == Some(host),
+            };
+            let path_ok = path.is_none_or(|p| {
+                if p.ends_with('/') {
+                    url.path().starts_with(&p)
+                } else {
+                    url.path() == p
+                }
+            });
+            url.scheme() == "https" && host_ok && path_ok
+        })
+    }
+
+    #[test]
+    fn a_plain_site_allows_nothing_from_outside() {
+        assert_eq!(served(&plain()), CLOSED);
+    }
+
+    #[test]
+    fn every_embed_the_block_writes_is_allowed_and_nothing_else_is() {
+        let urls = [
+            ("https://youtu.be/dQw4w9WgXcQ", EmbedProvider::YouTube),
+            ("https://vimeo.com/123456789", EmbedProvider::Vimeo),
+            (
+                "https://www.google.com/maps/embed?pb=!1m18!1m12ok",
+                EmbedProvider::GoogleMaps,
+            ),
+            (
+                "https://maps.google.com/maps?q=Lisbon&output=embed",
+                EmbedProvider::GoogleMaps,
+            ),
+            ("https://calendly.com/maya/intro", EmbedProvider::Calendly),
+        ];
+        for provider in EmbedProvider::ALL {
+            assert!(urls.iter().any(|(_, p)| *p == provider), "{provider:?}");
+        }
+        for (url, provider) in urls {
+            let embed = crate::parse_embed(url).unwrap();
+            assert_eq!(embed.provider, provider);
+            let nested = RenderNode::new("s", RenderNodeKind::Section)
+                .with_child(RenderNode::new("e", RenderNodeKind::Embed).with_href(url));
+            let policy = served(&site(nested));
+            let frames = sources(&policy, "frame-src");
+            assert!(allows(&frames, &embed.src), "{} in {policy}", embed.src);
+            assert_eq!(frames, provider.frame_sources());
+            assert!(!allows(&frames, "https://www.google.com/search?q=x"));
+            assert_eq!(sources(&policy, "script-src"), ["'none'"]);
+        }
+        let refused = RenderNode::new("e", RenderNodeKind::Embed).with_href("https://evil.test/x");
+        assert_eq!(served(&site(refused)), CLOSED);
+    }
+
+    #[test]
+    fn every_analytics_provider_can_load_and_report() {
+        // Script address, then where the provider's script sends its events.
+        let reports = |p| match p {
+            AnalyticsProvider::Plausible => "https://plausible.io/api/event",
+            AnalyticsProvider::Fathom => "https://cdn.usefathom.com/",
+            AnalyticsProvider::Umami => "https://gateway.umami.is/api/send",
+            AnalyticsProvider::Goatcounter => "https://north.goatcounter.com/count",
+            AnalyticsProvider::SimpleAnalytics => "https://queue.simpleanalyticscdn.com/simple.gif",
+            AnalyticsProvider::Google => "https://region1.google-analytics.com/g/collect",
+            AnalyticsProvider::Cloudflare => "https://cloudflareinsights.com/cdn-cgi/rum",
+        };
+        for provider in AnalyticsProvider::ALL {
+            let tag = sample(provider);
+            let html = tag.html().unwrap();
+            let src = html
+                .split("src=\"")
+                .nth(1)
+                .and_then(|s| s.split('"').next())
+                .unwrap();
+            let mut site = plain();
+            site.head.analytics = vec![tag];
+            let policy = served(&site);
+            assert!(allows(&sources(&policy, "script-src"), src), "{policy}");
+            let connect = sources(&policy, "connect-src");
+            assert!(allows(&connect, reports(provider)), "{policy}");
+            assert!(!connect.contains(&"'self'"), "{policy}");
+            assert!(!policy.contains("script-src 'self'"));
+            assert!(!policy.contains("'unsafe-eval'"));
+            assert_eq!(
+                html.contains("<script>"),
+                policy.contains("'sha256-"),
+                "inline code is allowed by hash only"
+            );
+        }
+    }
+
+    #[test]
+    fn the_inline_hash_matches_the_published_code() {
+        use base64::Engine;
+        use sha2::Digest;
+        let mut site = plain();
+        site.head.analytics = vec![sample(AnalyticsProvider::Google)];
+        let html = site.head.analytics[0].html().unwrap();
+        let code = html
+            .strip_prefix("<script>")
+            .and_then(|s| s.split("</script>").next())
+            .unwrap();
+        let hash =
+            base64::engine::general_purpose::STANDARD.encode(sha2::Sha256::digest(code.as_bytes()));
+        assert!(served(&site).contains(&format!("'sha256-{hash}'")));
+    }
+
+    #[test]
+    fn head_html_scripts_open_only_their_own_provider() {
+        let mut site = plain();
+        site.head_html = Some(
+            r#"<script src="https://cdn.usefathom.com/script.js" data-site="ABCDEFGH"></script><script src="https://evil.test/x.js"></script>"#
+                .into(),
+        );
+        let policy = served(&site);
+        assert_eq!(
+            sources(&policy, "script-src"),
+            ["https://cdn.usefathom.com"]
+        );
+        assert!(!policy.contains("evil.test"));
+    }
+
+    #[test]
+    fn outside_images_need_https_and_media_does_not() {
+        let image = |src: &str| {
+            site(RenderNode::new("i", RenderNodeKind::Image).with_image(ImageAsset::new(src, "")))
+        };
+        assert_eq!(served(&image("/media/hero.jpg")), CLOSED);
+        let policy = served(&image("https://images.example.net/a.jpg"));
+        assert_eq!(sources(&policy, "img-src"), ["'self'", "data:", "https:"]);
+
+        let mut listed = plain();
+        listed.collections = vec![Collection {
+            slug: "posts".into(),
+            items: vec![CollectionItem {
+                slug: "i".into(),
+                data: BTreeMap::from([(
+                    "cover".into(),
+                    FieldValue::Image(ImageAsset::new("https://images.example.net/a.jpg", "")),
+                )]),
+            }],
+        }];
+        assert!(served(&listed).contains("data: https:"));
+    }
+
+    #[test]
+    fn linked_fonts_open_their_hosts_and_hosted_fonts_open_none() {
+        for (href, style, font) in [
+            (
+                "https://fonts.googleapis.com/css2?family=Newsreader",
+                vec!["'unsafe-inline'", "https://fonts.googleapis.com"],
+                "https://fonts.gstatic.com",
+            ),
+            (
+                "https://fonts.bunny.net/css?family=inter",
+                vec!["'unsafe-inline'", "https://fonts.bunny.net"],
+                "https://fonts.bunny.net",
+            ),
+            (
+                "https://api.fontshare.com/v2/css?f[]=satoshi@400",
+                vec!["'unsafe-inline'", "https://api.fontshare.com"],
+                "https://cdn.fontshare.com",
+            ),
+            (
+                "https://use.typekit.net/abc1def.css",
+                vec![
+                    "'unsafe-inline'",
+                    "https://p.typekit.net",
+                    "https://use.typekit.net",
+                ],
+                "https://use.typekit.net",
+            ),
+        ] {
+            let mut site = plain();
+            site.webfont_href = Some(href.into());
+            let policy = served(&site);
+            assert_eq!(sources(&policy, "style-src"), style);
+            assert_eq!(sources(&policy, "font-src"), ["'self'", font]);
+        }
+        let mut site = plain();
+        site.head.font = Some(FontAsset {
+            css: FontCss::Inline("@font-face{}".into()),
+            preload: None,
+        });
+        assert_eq!(served(&site), CLOSED);
+        site.head.font = Some(FontAsset {
+            css: FontCss::File("/media/fonts/a.css".into()),
+            preload: None,
+        });
+        assert_eq!(
+            sources(&served(&site), "style-src"),
+            ["'unsafe-inline'", "'self'"]
+        );
+    }
+
+    #[test]
+    fn metrics_may_reach_only_their_own_endpoint_beside_other_scripts() {
+        let mut site = plain();
+        site.head.metrics = Some(MetricsTag {
+            src: "/media/gesso/metrics-ab.js".into(),
+            site: "s1".into(),
+        });
+        let alone = served(&site);
+        assert_eq!(sources(&alone, "script-src"), ["'self'"]);
+        assert_eq!(sources(&alone, "connect-src"), ["'self'"]);
+
+        site.head.analytics = vec![sample(AnalyticsProvider::Plausible)];
+        let policy = policy_of(&site, &ExtensionRuntime::empty());
+        assert_eq!(
+            sources(&policy.served(), "connect-src"),
+            ["{host}/metrics/s1", "https://plausible.io"]
+        );
+        assert_eq!(
+            sources(&policy.hosted(), "connect-src"),
+            ["https://example.com/metrics/s1", "https://plausible.io"]
+        );
+        let exported = policy.exported();
+        assert_eq!(sources(&exported, "script-src"), ["https://plausible.io"]);
+        assert_eq!(sources(&exported, "connect-src"), ["https://plausible.io"]);
+    }
+
+    #[test]
+    fn a_contact_form_opens_only_its_own_origin() {
+        let rt = ExtensionRuntime::load([(
+            "contact-form",
+            &json!({ "action": "https://forms.example.net/f/abc" }),
+        )]);
+        let policy = policy_of(&plain(), &rt).served();
+        assert_eq!(
+            sources(&policy, "form-action"),
+            ["'self'", "https://forms.example.net"]
+        );
+        let off = ExtensionRuntime::load([("contact-form", &json!({ "action": "" }))]);
+        assert_eq!(policy_of(&plain(), &off).served(), CLOSED);
+    }
+
+    #[test]
+    fn everything_at_once_still_fits_a_headers_file_line() {
+        let mut site = plain();
+        site.webfont_href = Some("https://use.typekit.net/abc1def.css".into());
+        site.head.analytics = AnalyticsProvider::ALL.map(sample).to_vec();
+        site.pages[0].tree = RenderNode::new("s", RenderNodeKind::Section).with_children(vec![
+            RenderNode::new("a", RenderNodeKind::Embed).with_href("https://youtu.be/dQw4w9WgXcQ"),
+            RenderNode::new("b", RenderNodeKind::Embed).with_href("https://vimeo.com/123456789"),
+            RenderNode::new("c", RenderNodeKind::Embed)
+                .with_href("https://www.google.com/maps/embed?pb=!1m18!1m12ok"),
+            RenderNode::new("d", RenderNodeKind::Embed)
+                .with_href("https://calendly.com/maya/intro"),
+        ]);
+        let policy = policy_of(&site, &ExtensionRuntime::empty()).hosted();
+        // Cloudflare Pages drops lines over 2,000 characters.
+        assert!(policy.len() < 1900, "{}", policy.len());
+    }
+}

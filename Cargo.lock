@@ -1195,11 +1195,13 @@ dependencies = [
 name = "gesso-render"
 version = "0.0.1"
 dependencies = [
+ "base64 0.23.1",
  "criterion",
  "gesso-core",
  "libc",
  "serde",
  "serde_json",
+ "sha2",
  "tempfile",
  "thiserror",
  "url",

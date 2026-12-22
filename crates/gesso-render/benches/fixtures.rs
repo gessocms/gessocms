@@ -77,6 +77,7 @@ pub fn site_with(pages: Vec<RenderPage>) -> RenderSite {
         webfont_href: None,
         webfont_family: None,
         head_html: None,
+        head: Default::default(),
     }
 }
 

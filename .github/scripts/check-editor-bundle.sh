@@ -74,6 +74,7 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/metadata.js"]="${METADATA_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/seo.js"]="${SEO_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/analytics.js"]="${ANALYTICS_BUDGET_BYTES:-5120}"
+  ["${DIST}/assets/services.js"]="${SERVICES_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/metrics.js"]="${METRICS_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/extensions.js"]="${EXTENSIONS_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/appearance.js"]="${APPEARANCE_BUDGET_BYTES:-6144}"
@@ -113,6 +114,13 @@ declare -A ON_DEMAND=(
 
 if [[ ! -f "$INDEX" ]]; then
   echo "editor/dist/index.html is missing; run 'npm run build' in editor/ first" >&2
+  exit 1
+fi
+
+# TypeScript in the output means an on-demand entry was resolved to its source.
+if source_files="$(find "$DIST" -name '*.ts' -o -name '*.tsx')" && [[ -n "$source_files" ]]; then
+  echo "editor/dist has source files a browser cannot run:" >&2
+  echo "$source_files" >&2
   exit 1
 fi
 

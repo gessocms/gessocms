@@ -954,7 +954,7 @@ async fn canvas_data_is_what_publishing_shows() {
         }],
         "links": [{ "label": "Home", "href": "/", "depth": 0 }],
         "theme": { "font": "serif", "ink": "#111111", "paper": "#fafafa", "spacing": 24 },
-        "webfont_url": "https://fonts.example/a.css", "webfont_family": "Inter"
+        "webfont_url": "https://fonts.bunny.net/css?family=inter", "webfont_family": "Inter"
     });
     sqlx::query("INSERT INTO site_appearance(site_id,revision,document) VALUES(?,1,?)")
         .bind(&env.site_id)
@@ -977,7 +977,7 @@ async fn canvas_data_is_what_publishing_shows() {
         .as_str()
         .unwrap()
         .contains("Inter"));
-    assert_eq!(body["webfont"], "https://fonts.example/a.css");
+    assert_eq!(body["webfont"], "https://fonts.bunny.net/css?family=inter");
     let regions = |key: &str| -> Vec<String> {
         body[key]
             .as_array()

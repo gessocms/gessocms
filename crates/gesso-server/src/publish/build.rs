@@ -6,12 +6,14 @@
 //! the collections it lists, the images it uses, and the gesso binary itself).
 //! A page whose key and published file are both unchanged since the last
 //! publish is taken over from the live site; all others are rendered. The
-//! rest of the site (sitemap, feeds, redirects) is cheap and always rebuilt.
+//! rest of the site (sitemap, feeds, redirects, host rules) is cheap and
+//! always rebuilt.
 //! The result is byte for byte what a full build would write, because a page
 //! is only reused when nothing it is made from differs.
 
 use super::media::{self, Copies, MediaFiles};
 use super::out_dir::{self, Stamp};
+use super::precompress::{self, Packed, Plain};
 use super::{address, parallel, redirects, PublishError, PublishReport, PublishRequest};
 use crate::render;
 use gesso_db::published::{self, PublishedRow, SchemaCollection};
@@ -59,6 +61,25 @@ struct Cache {
     build: String,
     pages: HashMap<String, PageEntry>,
     media: Copies,
+    /// Hash of each file that is neither a page nor media.
+    #[serde(default)]
+    others: HashMap<String, String>,
+    #[serde(default)]
+    packed: Packed,
+}
+
+/// A file besides pages and media.
+struct Other {
+    rel: String,
+    body: Vec<u8>,
+    hash: String,
+}
+
+impl Other {
+    fn new(rel: String, body: Vec<u8>) -> Self {
+        let hash = hash([body.as_slice()]);
+        Self { rel, body, hash }
+    }
 }
 
 impl Cache {
@@ -190,8 +211,8 @@ impl Site {
     }
 
     /// Files besides pages and media: 404, sitemap, robots, feeds, redirects,
-    /// and a front page when no page is the home page.
-    fn other_files(&self, pages: &[PageMeta]) -> Result<Vec<(String, String)>, PublishError> {
+    /// the security policy, and a front page when no page is the home page.
+    fn other_files(&self, pages: &[PageMeta]) -> Result<Vec<Other>, PublishError> {
         let mut files = site_files(&self.render, pages, &self.opts, &self.extensions)?;
         files.extend(redirects::files(&self.redirects));
         if !self.redirects.contains_key("") {
@@ -203,7 +224,17 @@ impl Site {
                 files.push(("index.html".into(), self.html(&home)?));
             }
         }
-        Ok(files)
+        let host = crate::site::host_files(&self.render, pages, &self.extensions);
+        let text = files
+            .into_iter()
+            .map(|(rel, text)| Other::new(rel, text.into_bytes()));
+        Ok(text
+            .chain(
+                host.map_err(gesso_db::DbError::from)?
+                    .into_iter()
+                    .map(|(rel, body)| Other::new(rel, body)),
+            )
+            .collect())
     }
 }
 
@@ -258,10 +289,14 @@ pub async fn publish_site(
         render::image_field_values(&c.fields, items, &mut media_ids);
     }
     let srcs: BTreeSet<&String> = all_uses().flat_map(|u| &u.images).collect();
-    let media = match &req.media_dir {
+    let mut media = match &req.media_dir {
         Some(dir) => MediaFiles::load(pool, dir, srcs, &media_ids).await?,
         None => MediaFiles::default(),
     };
+    let head = crate::site::head(pool, &site_id, &appearance, req.media_dir.as_deref()).await?;
+    if let Some((font, dir)) = head.font.as_ref().zip(req.media_dir.as_deref()) {
+        media.add(dir, crate::site::font_names(font, dir)?);
+    }
     let hops = gesso_db::redirects::list_for_site(pool, &site_id).await?;
     let old_paths = rows
         .iter()
@@ -282,6 +317,7 @@ pub async fn publish_site(
             webfont_href: appearance.webfont_href(),
             webfont_family: appearance.webfont_family(),
             head_html: appearance.head_html(),
+            head,
         },
         opts: if req.pretty {
             RenderOptions::pretty()
@@ -296,7 +332,6 @@ pub async fn publish_site(
         shared: String::new(),
         collections: HashMap::new(),
     };
-    let media_dir = req.media_dir;
     blocking(move || {
         let _lock = lock;
         site.fingerprint(&shared_uses)?;
@@ -304,7 +339,6 @@ pub async fn publish_site(
             incremental: req.incremental,
             site: &site,
             root: &root,
-            media_dir: media_dir.as_deref(),
             before: &cache,
         };
         let (cache, report) = build.run(&rows)?;
@@ -377,7 +411,6 @@ struct Build<'a> {
     incremental: bool,
     site: &'a Site,
     root: &'a Path,
-    media_dir: Option<&'a Path>,
     before: &'a Cache,
 }
 
@@ -426,11 +459,15 @@ impl Build<'_> {
             let entry = self.before.pages.get(&row.row.slug)?;
             (entry.key == *key).then(|| (page_file(&row.row.slug), entry.stamp))
         });
-        let media = self
-            .media_dir
-            .map(|dir| self.site.media.reusable(dir, &self.before.media))
-            .unwrap_or_default();
-        let (dir, kept) = out_dir::stage_spare(self.root, &pages.chain(media).collect())?;
+        let media = self.site.media.reusable(&self.before.media);
+        let mut reuse: HashMap<String, Stamp> = pages.chain(media).collect();
+        let packed: Vec<(String, Stamp)> = reuse
+            .keys()
+            .flat_map(|rel| precompress::names(rel))
+            .filter_map(|rel| self.before.packed.get(&rel).map(|stamp| (rel, *stamp)))
+            .collect();
+        reuse.extend(packed);
+        let (dir, kept) = out_dir::stage_spare(self.root, &reuse)?;
         Ok(Staging { dir, kept })
     }
 
@@ -451,13 +488,7 @@ impl Build<'_> {
                 None => return Ok(None),
             }
         }
-        let same_media = match self.media_dir {
-            Some(dir) => self
-                .site
-                .media
-                .unchanged(dir, self.root, &self.before.media),
-            None => self.before.media.is_empty(),
-        };
+        let same_media = self.site.media.unchanged(self.root, &self.before.media);
         let same_pages = || {
             parallel(&entries, |p| {
                 Stamp::of(&self.root.join(page_file(&p.meta.slug))) == Some(p.stamp)
@@ -465,7 +496,15 @@ impl Build<'_> {
             .into_iter()
             .all(|same| same)
         };
-        if !same_media || !same_pages() {
+        let same_packed = || {
+            let packed: Vec<_> = self.before.packed.iter().collect();
+            parallel(&packed, |(rel, stamp)| {
+                Stamp::of(&self.root.join(rel)) == Some(**stamp)
+            })
+            .into_iter()
+            .all(|same| same)
+        };
+        if !same_media || !same_pages() || !same_packed() {
             return Ok(None);
         }
         let metas: Vec<PageMeta> = entries.iter().map(|p| p.meta.clone()).collect();
@@ -473,9 +512,9 @@ impl Build<'_> {
         let pages = entries.iter().map(|p| (page_file(&p.meta.slug), &p.html));
         let (build, files) = build_id(pages, &self.before.media, &others);
         let same = build == self.before.build
-            && others.iter().all(|(rel, body)| {
-                fs::read(self.root.join(rel)).is_ok_and(|b| b == body.as_bytes())
-            });
+            && others
+                .iter()
+                .all(|o| fs::read(self.root.join(&o.rel)).is_ok_and(|b| b == o.body));
         Ok(same.then_some(files))
     }
 
@@ -490,29 +529,34 @@ impl Build<'_> {
         let placed: Vec<Placed> = parallel(&jobs, |(row, key)| self.place(row, key, staging))
             .into_iter()
             .collect::<Result<_, _>>()?;
-        let (media, mut written) = match self.media_dir {
-            Some(library) => {
-                self.site
-                    .media
-                    .place(library, self.root, &self.before.media, staging)?
-            }
-            None => Default::default(),
-        };
+        let (media, mut written) = self
+            .site
+            .media
+            .place(self.root, &self.before.media, staging)?;
         let metas: Vec<PageMeta> = placed.iter().map(|p| p.entry.meta.clone()).collect();
         let others = self.site.other_files(&metas)?;
-        for (rel, body) in &others {
-            let dest = dir.join(rel);
-            if let Some(parent) = dest.parent().filter(|parent| *parent != dir) {
-                out_dir::make_dir(parent)?;
+        for other in &others {
+            let dest = dir.join(&other.rel);
+            if let Some(parent) = dest.parent() {
+                fs::create_dir_all(parent)?;
             }
-            out_dir::write_new(&dest, body.as_bytes())?;
+            out_dir::write_new(&dest, &other.body)?;
             written.push(dest);
         }
+        let plain = self.plain(&placed, &media, &others);
+        let (packed, new) = precompress::place(&plain, self.root, &self.before.packed, staging)?;
+        written.extend(new);
         let pages = placed
             .iter()
             .map(|p| (page_file(&p.entry.meta.slug), &p.entry.html));
         let (build, files) = build_id(pages, &media, &others);
-        out_dir::write_manifest(dir, &build, &files)?;
+        let mut listed: Vec<&str> = files
+            .iter()
+            .chain(packed.keys())
+            .map(String::as_str)
+            .collect();
+        listed.sort_unstable();
+        out_dir::write_manifest(dir, &build, &listed)?;
         written.push(dir.join(out_dir::MANIFEST));
 
         let pages_before = written.len();
@@ -529,10 +573,36 @@ impl Build<'_> {
                 build,
                 pages,
                 media,
+                others: others.into_iter().map(|o| (o.rel, o.hash)).collect(),
+                packed,
             },
             rendered,
             files,
         ))
+    }
+
+    /// Every file of the new site, and whether the last publish had the same.
+    fn plain(&self, pages: &[Placed], media: &Copies, others: &[Other]) -> Vec<Plain> {
+        let before = self.before;
+        let pages = pages.iter().map(|p| {
+            let slug = &p.entry.meta.slug;
+            Plain {
+                rel: page_file(slug),
+                same: before
+                    .pages
+                    .get(slug)
+                    .is_some_and(|b| b.html == p.entry.html),
+            }
+        });
+        let media = media.iter().map(|(name, copied)| Plain {
+            rel: format!("media/{name}"),
+            same: before.media.get(name) == Some(copied),
+        });
+        let others = others.iter().map(|o| Plain {
+            rel: o.rel.clone(),
+            same: before.others.get(&o.rel) == Some(&o.hash),
+        });
+        pages.chain(media).chain(others).collect()
     }
 
     /// Link the published page if nothing it is made from changed, else render it.
@@ -590,23 +660,21 @@ fn page_file(slug: &str) -> String {
     }
 }
 
-/// Hash of every path and its content, and the sorted file list.
+/// Hash of every path and its content, and the sorted file list without the
+/// files only Gesso reads.
 fn build_id<'a>(
     pages: impl Iterator<Item = (String, &'a String)>,
     media: &Copies,
-    others: &[(String, String)],
+    others: &[Other],
 ) -> (String, Vec<String>) {
     let mut all: Vec<(String, String)> = pages.map(|(rel, html)| (rel, html.clone())).collect();
     all.extend(media::listing(media).map(|(rel, len)| (rel, len.to_string())));
-    all.extend(
-        others
-            .iter()
-            .map(|(rel, body)| (rel.clone(), hash([body.as_bytes()]))),
-    );
+    all.extend(others.iter().map(|o| (o.rel.clone(), o.hash.clone())));
     all.sort();
     let id = hash(
         all.iter()
             .flat_map(|(rel, content)| [rel.as_bytes(), content.as_bytes()]),
     );
-    (id, all.into_iter().map(|(rel, _)| rel).collect())
+    let files = all.into_iter().map(|(rel, _)| rel);
+    (id, files.filter(|rel| !rel.starts_with('.')).collect())
 }

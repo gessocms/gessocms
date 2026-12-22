@@ -4,7 +4,7 @@ mod adapters;
 mod client;
 mod cloudflare;
 pub(crate) mod crypto;
-mod http;
+pub(crate) mod http;
 mod netlify;
 #[cfg(test)]
 mod provider_tests;

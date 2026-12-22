@@ -9,23 +9,34 @@ use crate::policy::Bypass;
 use crate::webhooks::Event;
 use axum::{
     extract::{Path, State},
-    routing::get,
+    routing::{get, post},
     Extension, Json, Router,
 };
 use gesso_core::changes::{apply_mut, looks_like_href, Node, Op};
 use gesso_core::roles::Permission;
 use gesso_db::{approvals, DbError};
 use gesso_render::{
-    sanitize_favicon, sanitize_head_html, sanitize_webfont_family, sanitize_webfont_href,
-    MAX_HEAD_HTML,
+    check_head_html, sanitize_favicon, sanitize_head_html, sanitize_webfont_family,
+    sanitize_webfont_href, webfont_host, AnalyticsProvider, AnalyticsTag, RemovedTag,
+    MAX_ANALYTICS_TAGS, MAX_HEAD_HTML,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sqlx::{SqliteConnection, SqlitePool};
 use std::collections::BTreeMap;
+use std::net::IpAddr;
 
 pub fn router() -> Router<AppState> {
-    Router::new().route("/sites/{site_id}/appearance", get(read).put(save))
+    Router::new()
+        .route("/sites/{site_id}/appearance", get(read).put(save))
+        .route(
+            "/sites/{site_id}/appearance/webfont",
+            post(store_webfont_again),
+        )
+        .route(
+            "/sites/{site_id}/analytics/providers",
+            get(read_analytics).put(save_analytics),
+        )
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -47,6 +58,31 @@ pub(crate) struct Appearance {
     webfont_url: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     webfont_family: Option<String>,
+    /// How the web font reaches visitors. Set by the server; ignored on write.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    webfont: Option<Webfont>,
+    /// Providers from the Analytics page. Absent keeps them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    analytics: Option<Vec<AnalyticsTag>>,
+    /// Head tags the last save left out. In replies only.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    removed: Vec<RemovedTag>,
+}
+
+/// Where the web font's files come from.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Webfont {
+    /// Stylesheet hash when the site serves the font itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    css: Option<String>,
+    #[serde(default)]
+    files: usize,
+    #[serde(default)]
+    bytes: usize,
+    /// Why visitors still load it from the font service.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reason: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -114,11 +150,6 @@ impl Appearance {
         }
         if let Some(html) = self.head_html.as_deref() {
             if html.len() > MAX_HEAD_HTML || sanitize_head_html(html).is_none() {
-                return false;
-            }
-        }
-        if let Some(url) = self.webfont_url.as_deref().filter(|s| !s.is_empty()) {
-            if sanitize_webfont_href(url).is_none() {
                 return false;
             }
         }
@@ -191,6 +222,16 @@ impl Appearance {
             .as_deref()
             .filter(|s| !s.is_empty())
             .and_then(sanitize_webfont_family)
+    }
+
+    /// Hash of the stored stylesheet when the site serves its font itself.
+    pub fn hosted_font(&self) -> Option<&str> {
+        self.webfont_href()?;
+        self.webfont.as_ref()?.css.as_deref()
+    }
+
+    pub fn analytics(&self) -> Vec<AnalyticsTag> {
+        self.analytics.clone().unwrap_or_default()
     }
 
     pub fn head_html(&self) -> Option<String> {
@@ -356,18 +397,19 @@ async fn read(State(s): State<AppState>, Path(id): Path<String>) -> Res<Json<App
 }
 impl Appearance {
     /// Normalize a change before it is stored. `trusted` people may also change
-    /// the custom head HTML and turn on plugins.
-    pub(crate) fn clean(&mut self, previous: &Appearance, trusted: bool) -> Res<()> {
-        apply_head_html(self, previous, trusted)?;
+    /// the custom head HTML and analytics, and turn on plugins. Returns the head
+    /// tags that were left out.
+    fn clean(&mut self, previous: &Appearance, trusted: bool) -> Res<Vec<RemovedTag>> {
+        self.removed.clear();
+        let removed = apply_head_html(self, previous, trusted)?;
+        apply_analytics(self, previous, trusted)?;
         if !self.plugins.is_empty() && !trusted {
             return Err(ApiError::forbidden("Only an owner can turn on plugins.").into());
         }
-        let text = |value: &mut Option<String>| value.take().filter(|s| !s.is_empty());
-        self.favicon = text(&mut self.favicon).and_then(|s| sanitize_favicon(&s));
-        self.webfont_url = text(&mut self.webfont_url).and_then(|s| sanitize_webfont_href(&s));
-        self.webfont_family =
-            text(&mut self.webfont_family).and_then(|s| sanitize_webfont_family(&s));
-        Ok(())
+        let favicon = self.favicon.take().filter(|s| !s.is_empty());
+        self.favicon = favicon.and_then(|s| sanitize_favicon(&s));
+        apply_webfont(self, previous)?;
+        Ok(removed)
     }
 
     /// Names of the parts that differ, for the audit log and webhooks.
@@ -400,7 +442,7 @@ pub(crate) async fn write_in(
         doc.plugins.clear();
     }
     if doc.revision != previous.revision {
-        return Err(ApiError::conflict("Reload to see newer site changes.").into());
+        return Err(stale());
     }
     doc.revision = doc.revision.checked_add(1).ok_or_else(ApiError::internal)?;
     sqlx::query(
@@ -430,6 +472,61 @@ pub(crate) async fn write_in(
     Ok(doc)
 }
 
+/// Check a change to the document of a site, and store the files of a new web
+/// font. That can wait for the font service, so it happens before the
+/// transaction that writes the change; [`write_in`] refuses the change if the
+/// stored document is a newer one by then. Returns the head tags left out.
+pub(crate) async fn prepare(
+    s: &AppState,
+    user: &AuthUser,
+    id: &str,
+    doc: &mut Appearance,
+) -> Res<Vec<RemovedTag>> {
+    let previous = load_site(s, id).await?;
+    let removed = doc.clean(&previous, user.can(Permission::ManageSettings))?;
+    if doc.revision != previous.revision {
+        return Err(stale());
+    }
+    if doc.webfont.is_none() {
+        fetch_webfont(s, doc).await;
+    }
+    Ok(removed)
+}
+
+fn stale() -> Fail {
+    ApiError::conflict("Reload to see newer site changes.").into()
+}
+
+/// Write a checked document in one transaction. With `bypass`, only if the
+/// site asks for no approval or an owner gave a reason to go ahead.
+async fn commit(
+    s: &AppState,
+    user: &AuthUser,
+    ip: IpAddr,
+    bypass: Option<&Bypass>,
+    id: &str,
+    doc: Appearance,
+) -> Res<Appearance> {
+    let mut tx = gesso_db::begin_immediate(&s.pool).await?;
+    if let Some(bypass) = bypass {
+        if approvals::required(&mut tx, id).await? {
+            bypass
+                .admit(&mut tx, user, id, "appearance.update")
+                .await
+                .map_err(Fail::from)?;
+        }
+    }
+    let ip = ip.to_string();
+    let actor = Actor {
+        user: &user.0.user_id,
+        ip: Some(&ip),
+    };
+    let doc = write_in(&mut tx, actor, id, doc).await?;
+    tx.commit().await.map_err(DbError::from)?;
+    crate::webhooks::wake(s);
+    Ok(doc)
+}
+
 async fn save(
     State(s): State<AppState>,
     Path(id): Path<String>,
@@ -439,41 +536,217 @@ async fn save(
     Wire(mut doc): Wire<Appearance>,
 ) -> Res<Json<Appearance>> {
     user.require(Permission::ManageAppearance)?;
-    let mut tx = gesso_db::begin_immediate(&s.pool).await?;
-    gesso_db::sites::get_in(&mut tx, &id)
-        .await?
-        .ok_or_else(ApiError::not_found)?;
-    let previous = load_in(&mut tx, &id).await?;
-    doc.clean(&previous, user.can(Permission::ManageSettings))?;
-    if approvals::required(&mut tx, &id).await? {
-        bypass
-            .admit(&mut tx, &user, &id, "appearance.update")
-            .await
-            .map_err(Fail::from)?;
-    }
-    let ip = ip.to_string();
-    let actor = Actor {
-        user: &user.0.user_id,
-        ip: Some(&ip),
-    };
-    let doc = write_in(&mut tx, actor, &id, doc).await?;
-    tx.commit().await.map_err(DbError::from)?;
-    crate::webhooks::wake(&s);
+    let removed = prepare(&s, &user, &id, &mut doc).await?;
+    let mut doc = commit(&s, &user, ip, Some(&bypass), &id, doc).await?;
     crate::publish::export_and_deploy(&s).await;
+    doc.removed = removed;
     Ok(Json(doc))
 }
 
-fn apply_head_html(doc: &mut Appearance, previous: &Appearance, owner: bool) -> Res<()> {
+/// Returns the tags that were left out.
+fn apply_head_html(
+    doc: &mut Appearance,
+    previous: &Appearance,
+    owner: bool,
+) -> Res<Vec<RemovedTag>> {
     if doc.head_html.is_none() {
         doc.head_html = previous.head_html.clone();
     } else if !owner {
         if doc.head_html != previous.head_html {
             return Err(ApiError::forbidden("only the owner can edit custom head HTML").into());
         }
-    } else if let Some(raw) = doc.head_html.take() {
-        doc.head_html = sanitize_head_html(&raw).filter(|s| !s.is_empty());
+    } else if let Some(head) = doc.head_html.take().and_then(|raw| check_head_html(&raw)) {
+        doc.head_html = Some(head.html).filter(|s| !s.is_empty());
+        return Ok(head.removed);
     }
+    Ok(Vec::new())
+}
+
+fn apply_analytics(doc: &mut Appearance, previous: &Appearance, owner: bool) -> Res<()> {
+    let Some(tags) = doc.analytics.take() else {
+        doc.analytics = previous.analytics.clone();
+        return Ok(());
+    };
+    let tags = checked_tags(&tags)?;
+    if !owner && tags != previous.analytics() {
+        return Err(ApiError::forbidden("only the owner can change analytics").into());
+    }
+    doc.analytics = Some(tags).filter(|t| !t.is_empty());
     Ok(())
+}
+
+fn checked_tags(tags: &[AnalyticsTag]) -> Res<Vec<AnalyticsTag>> {
+    if tags.len() > MAX_ANALYTICS_TAGS {
+        return Err(Fail::field(
+            "tags",
+            "A site can have at most 8 analytics tags.",
+        ));
+    }
+    let mut out: Vec<AnalyticsTag> = Vec::with_capacity(tags.len());
+    for (i, tag) in tags.iter().enumerate() {
+        let tag = tag
+            .normalize()
+            .map_err(|message| Fail::field(format!("tags.{i}"), message))?;
+        if !out.contains(&tag) {
+            out.push(tag);
+        }
+    }
+    Ok(out)
+}
+
+/// Check the font settings. A new address leaves `webfont` empty until
+/// [`fetch_webfont`] has seen to its files.
+fn apply_webfont(doc: &mut Appearance, previous: &Appearance) -> Res<()> {
+    let family = doc.webfont_family.take().filter(|f| !f.trim().is_empty());
+    doc.webfont_family = family.and_then(|f| sanitize_webfont_family(&quote_families(&f)));
+    doc.webfont = None;
+    let Some(raw) = doc.webfont_url.take().filter(|url| !url.trim().is_empty()) else {
+        return Ok(());
+    };
+    let Some(url) = sanitize_webfont_href(&raw) else {
+        // A saved address from before the list existed must not block
+        // unrelated changes, so it is dropped instead of refused.
+        if previous.webfont_url.as_deref() == Some(raw.as_str()) {
+            return Ok(());
+        }
+        return Err(Fail::field("webfont_url", UNSUPPORTED_FONT));
+    };
+    if previous.webfont_url.as_deref() == Some(url.as_str()) {
+        doc.webfont.clone_from(&previous.webfont);
+    }
+    doc.webfont_url = Some(url);
+    Ok(())
+}
+
+const UNSUPPORTED_FONT: &str = "Paste the https:// stylesheet address from Google Fonts, Bunny Fonts, Fontshare or Adobe Fonts.";
+
+/// Store the font's files, or note why the page links to the service.
+async fn fetch_webfont(s: &AppState, doc: &mut Appearance) {
+    let Some(url) = doc.webfont_href() else {
+        return;
+    };
+    let stored = crate::site::store_font(
+        &url,
+        &s.media_dir,
+        s.config.webfont_test_base_url.as_deref(),
+    )
+    .await;
+    let name = match &stored {
+        Ok(font) => Some(font.family.clone()),
+        Err(_) => crate::site::family_in_address(&url),
+    };
+    if doc.webfont_family.is_none() {
+        doc.webfont_family = name.and_then(|name| {
+            let generic = if name.ends_with("Mono") || name.ends_with("Code") {
+                "monospace"
+            } else if name.contains("Serif") && !name.contains("Sans") {
+                "serif"
+            } else {
+                "sans-serif"
+            };
+            sanitize_webfont_family(&format!("\"{name}\", {generic}"))
+        });
+    }
+    doc.webfont = Some(match stored {
+        Ok(font) => Webfont {
+            css: Some(font.css),
+            files: font.files,
+            bytes: font.bytes,
+            reason: None,
+        },
+        Err(reason) => {
+            let host = webfont_host(&url).map_or("", |h| h.host);
+            tracing::warn!(host, reason, "web font is linked, not stored");
+            Webfont {
+                reason: Some(reason),
+                ..Webfont::default()
+            }
+        }
+    });
+}
+
+/// `Source Serif 4, serif` is not valid CSS without quotes: a bare name may
+/// not have a word that starts with a digit. Quote every name with a space.
+fn quote_families(list: &str) -> String {
+    list.split(',')
+        .map(str::trim)
+        .map(|name| {
+            if name.contains(' ') && !name.contains(['"', '\'']) {
+                format!("\"{name}\"")
+            } else {
+                name.to_owned()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// Fetch the saved font again, after the service or the network was down.
+async fn store_webfont_again(
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+) -> Res<Json<Appearance>> {
+    user.require(Permission::ManageAppearance)?;
+    let mut doc = load_site(&s, &id).await?;
+    if doc.webfont_href().is_none() {
+        return Err(ApiError::bad_request("This site has no web font.").into());
+    }
+    fetch_webfont(&s, &mut doc).await;
+    // Pages look the same, so there is nothing to approve.
+    let doc = commit(&s, &user, ip, None, &id, doc).await?;
+    crate::publish::export_and_deploy(&s).await;
+    Ok(Json(doc))
+}
+
+async fn load_site(s: &AppState, id: &str) -> Res<Appearance> {
+    gesso_db::sites::get(&s.pool, id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    Ok(load(&s.pool, id).await?)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Analytics {
+    tags: Vec<AnalyticsTag>,
+}
+
+impl WireBody for Analytics {
+    const MAX_BYTES: usize = 16 * 1024;
+    fn validate(&self) -> Res<()> {
+        checked_tags(&self.tags).map(|_| ())
+    }
+}
+
+fn analytics_json(doc: &Appearance) -> Value {
+    let providers: Vec<Value> = AnalyticsProvider::ALL
+        .iter()
+        .map(|p| json!({ "id": p, "label": p.label() }))
+        .collect();
+    json!({ "tags": doc.analytics(), "providers": providers })
+}
+
+async fn read_analytics(State(s): State<AppState>, Path(id): Path<String>) -> Res<Json<Value>> {
+    Ok(Json(analytics_json(&load_site(&s, &id).await?)))
+}
+
+async fn save_analytics(
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    bypass: Bypass,
+    Wire(body): Wire<Analytics>,
+) -> Res<Json<Value>> {
+    user.require(Permission::ManageSettings)?;
+    let mut doc = load_site(&s, &id).await?;
+    doc.analytics = Some(checked_tags(&body.tags)?).filter(|t| !t.is_empty());
+    let doc = commit(&s, &user, ip, Some(&bypass), &id, doc).await?;
+    let mut reply = analytics_json(&doc);
+    reply["staticExport"] = crate::publish::export_and_deploy(&s).await.into();
+    Ok(Json(reply))
 }
 
 #[cfg(test)]

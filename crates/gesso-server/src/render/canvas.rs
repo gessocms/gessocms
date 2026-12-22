@@ -106,12 +106,27 @@ async fn read(
         root: appearance
             .root_style()
             .or_else(|| has_shell.then(BTreeMap::new)),
-        webfont: appearance.webfont_href(),
+        webfont: webfont(&state, &appearance).await,
         before: regions(&globals.0, "header")?,
         after: regions(&globals.1, "footer")?,
         lists,
         extras,
     }))
+}
+
+/// The stylesheet pages use: the site's own when it has the files, as
+/// published, else the font service's.
+async fn webfont(state: &AppState, appearance: &Appearance) -> Option<String> {
+    if let Some(css) = appearance.hosted_font().map(str::to_owned) {
+        let dir = state.media_dir.clone();
+        let own = tokio::task::spawn_blocking(move || {
+            crate::site::font_asset(&dir, &css).map(|_| crate::site::stylesheet_href(&css))
+        });
+        if let Ok(Some(href)) = own.await {
+            return Some(href);
+        }
+    }
+    appearance.webfont_href()
 }
 
 fn as_published(page: &Page) -> Result<PublishedPage, ApiError> {

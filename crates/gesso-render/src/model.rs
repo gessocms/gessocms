@@ -36,6 +36,39 @@ pub struct RenderSite {
     /// Sanitized owner-supplied `<head>` fragment (meta/link/allowlisted scripts).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub head_html: Option<String>,
+    /// Fonts and scripts Gesso adds itself.
+    #[serde(default)]
+    pub head: HeadAssets,
+}
+
+/// Fonts the site serves itself, analytics tags, and Gesso's page-view script.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeadAssets {
+    /// Replaces [`RenderSite::webfont_href`] when set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub font: Option<FontAsset>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub analytics: Vec<crate::AnalyticsTag>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metrics: Option<crate::MetricsTag>,
+}
+
+/// `@font-face` rules whose files are part of the site.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FontAsset {
+    pub css: FontCss,
+    /// Font file worth fetching before the page is laid out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preload: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FontCss {
+    /// Written into every page.
+    Inline(String),
+    /// Path of a stylesheet, for families too large to repeat on each page.
+    File(String),
 }
 
 impl RenderSite {
@@ -52,6 +85,7 @@ impl RenderSite {
             webfont_href: None,
             webfont_family: None,
             head_html: None,
+            head: HeadAssets::default(),
         }
     }
 }
@@ -107,6 +141,9 @@ pub struct PageMeta {
     pub noindex: bool,
     pub words: u32,
     pub headings: u32,
+    /// For the site's security policy.
+    #[serde(default)]
+    pub outside: crate::Outside,
 }
 
 impl PageMeta {
@@ -121,6 +158,7 @@ impl PageMeta {
             noindex: page.seo.noindex,
             words: crate::ext::count_words(&page.tree),
             headings: crate::ext::heading_count(&page.tree),
+            outside: crate::Outside::of(&page.tree),
         }
     }
 }

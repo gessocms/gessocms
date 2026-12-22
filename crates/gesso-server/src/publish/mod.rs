@@ -19,6 +19,7 @@ mod jobs;
 pub(crate) mod managed;
 pub(crate) mod media;
 mod out_dir;
+mod precompress;
 mod redirects;
 pub(crate) mod schedule;
 #[cfg(test)]
@@ -205,10 +206,13 @@ fn path_of(slug: &str) -> String {
 
 /// Run `work` for every item on several threads, keeping the order.
 pub(crate) fn parallel<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
-    /// Fewer items than this per thread are not worth starting one for.
-    const MIN_PER_THREAD: usize = 32;
+    parallel_by(32, items, work)
+}
+
+/// [`parallel`] for work where `min` items are worth starting a thread for.
+fn parallel_by<T: Sync, R: Send>(min: usize, items: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
     let cores = std::thread::available_parallelism().map_or(1, usize::from);
-    let threads = cores.min(8).min(items.len() / MIN_PER_THREAD);
+    let threads = cores.min(8).min(items.len() / min);
     if threads < 2 {
         return items.iter().map(work).collect();
     }

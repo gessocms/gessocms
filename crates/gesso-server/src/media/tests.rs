@@ -5,6 +5,7 @@ use super::handlers;
 use super::raster::testkit::{encode_as, gradient, png_claiming};
 use super::sniff::Kind;
 use crate::config::{test_config, Config};
+use crate::http::encoding::{compress, Coding};
 use axum::body::Body;
 use axum::http::{header, HeaderMap, Request, StatusCode};
 use axum::Router;
@@ -295,6 +296,69 @@ async fn etag_gives_304_and_head_has_no_body() {
     let r = send(&env.app, head).await;
     assert_eq!(r.status, StatusCode::OK);
     assert!(r.body.is_empty());
+}
+
+#[tokio::test]
+async fn parts_of_a_file_can_be_asked_for() {
+    let env = env().await;
+    let r = upload(&env, &env.owner, "a.png", &png(100, 100)).await;
+    let src = r.json()["src"].as_str().unwrap().to_owned();
+    let whole = send(&env.app, get(&src, None)).await;
+    assert_eq!(whole.header("accept-ranges"), "bytes");
+    let len = whole.body.len();
+    let ask = |range: &str, if_range: &str| {
+        Request::get(&src)
+            .header(header::RANGE, range)
+            .header(header::IF_RANGE, if_range)
+            .body(Body::empty())
+            .unwrap()
+    };
+    let etag = whole.header("etag").to_owned();
+    let part = send(&env.app, ask("bytes=10-19", &etag)).await;
+    assert_eq!(part.status, StatusCode::PARTIAL_CONTENT);
+    assert_eq!(part.body, whole.body[10..20]);
+    assert_eq!(part.header("content-range"), format!("bytes 10-19/{len}"));
+    assert_eq!(part.header("content-length"), "10");
+    // The file changed since the first part: start over.
+    let restart = send(&env.app, ask("bytes=10-19", "\"old\"")).await;
+    assert_eq!(restart.status, StatusCode::OK);
+    assert_eq!(restart.body.len(), len);
+    let beyond = send(&env.app, ask(&format!("bytes={len}-"), &etag)).await;
+    assert_eq!(beyond.status, StatusCode::RANGE_NOT_SATISFIABLE);
+    assert_eq!(beyond.header("content-range"), format!("bytes */{len}"));
+}
+
+#[tokio::test]
+async fn a_published_svg_is_sent_compressed() {
+    let public = tempfile::tempdir().unwrap();
+    let env = env_with(|cfg| cfg.public_dir = Some(public.path().to_owned())).await;
+    let shapes = r#"<rect width="4" height="4" fill="red"/>"#.repeat(60);
+    let svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg">{shapes}</svg>"#);
+    let r = upload(&env, &env.owner, "a.svg", svg.as_bytes()).await;
+    let src = r.json()["src"].as_str().unwrap().to_owned();
+    let ask = || {
+        Request::get(&src)
+            .header(header::ACCEPT_ENCODING, "br")
+            .body(Body::empty())
+            .unwrap()
+    };
+    let plain = send(&env.app, ask()).await;
+    assert!(!plain.headers.contains_key("content-encoding"));
+    assert_eq!(plain.header("vary"), "Accept-Encoding");
+
+    let published = public.path().join(src.trim_start_matches('/'));
+    std::fs::create_dir_all(published.parent().unwrap()).unwrap();
+    std::fs::write(&published, &plain.body).unwrap();
+    let copy = compress(&plain.body, Coding::Br, 9).unwrap();
+    std::fs::write(crate::site::beside(&published, Coding::Br), &copy).unwrap();
+    let packed = send(&env.app, ask()).await;
+    assert_eq!(packed.header("content-encoding"), "br");
+    assert_eq!(packed.body, copy);
+    assert_ne!(packed.header("etag"), plain.header("etag"));
+    assert_eq!(
+        packed.header("content-security-policy"),
+        plain.header("content-security-policy")
+    );
 }
 
 #[tokio::test]

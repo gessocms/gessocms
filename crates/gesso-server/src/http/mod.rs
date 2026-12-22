@@ -3,9 +3,11 @@
 //! Feature modules merge routes into [`editor_api_router`]. Keep `AppState`
 //! and [`app`] additive so #18 and #21 can add fields without rewriting this.
 
+pub(crate) mod encoding;
 mod error;
 mod listen;
 mod prom;
+pub(crate) mod range;
 pub(crate) mod rate_limit;
 mod security;
 mod trace;
@@ -14,9 +16,8 @@ pub(crate) mod wire;
 pub use error::{ApiError, ErrorBody};
 pub(crate) use listen::{listen, serve};
 pub(crate) use rate_limit::ClientIp;
-pub use rate_limit::{FormLimiter, RateLimiter};
-pub(crate) use security::canvas_policy;
-pub(crate) use security::{is_loopback_host, origin_host};
+pub use rate_limit::{FormLimiter, RateLimiter, SiteLimits};
+pub(crate) use security::{canvas_policy, is_loopback_host, origin_host, PERMISSIONS};
 
 use crate::config::Config;
 use axum::extract::DefaultBodyLimit;
@@ -43,6 +44,8 @@ pub struct AppState {
     pub pool: sqlx::SqlitePool,
     pub limiter: Arc<RateLimiter>,
     asset_limiter: Arc<RateLimiter>,
+    /// Published pages, media and hosted forms.
+    site_limiter: Arc<RateLimiter>,
     /// Tighter bucket for anonymous form posts and Web Vitals ingest.
     ingest_limiter: Arc<RateLimiter>,
     /// Extra per-IP, per-form budget so one form cannot exhaust the ingest bucket.
@@ -78,6 +81,8 @@ pub struct AppState {
     pub webhook_test_allow_loopback: bool,
     /// Built static HTML served at `/`.
     pub public_dir: PathBuf,
+    /// Entity tags and policy of the files in `public_dir`.
+    pub(crate) site_cache: Arc<crate::site::Cache>,
     /// Media library folder copied into a static export.
     pub media_dir: PathBuf,
     /// Coalesces concurrent managed static rebuilds.
@@ -95,6 +100,10 @@ impl AppState {
             limiter: Arc::new(RateLimiter::new(
                 config.rate_limit_burst,
                 config.rate_limit_refill_per_sec,
+            )),
+            site_limiter: Arc::new(RateLimiter::new(
+                config.site_limits.site_rate_limit_burst,
+                config.site_limits.site_rate_limit_refill_per_sec,
             )),
             ingest_limiter: Arc::new(RateLimiter::new(40, 8)),
             form_limiter: Arc::new(FormLimiter::new(8, 1)),
@@ -125,6 +134,7 @@ impl AppState {
             ai_limit: Arc::new(crate::ai::AiLimiter::new()),
             webhook_test_allow_loopback: config.webhook_test_allow_loopback,
             public_dir: config.public_dir(),
+            site_cache: Arc::default(),
             media_dir: config.media_dir(),
             rebuild: std::sync::Arc::new(crate::publish::Rebuild::default()),
             deploys: Arc::default(),
@@ -168,7 +178,10 @@ pub(crate) fn app_with_state(state: AppState) -> Router {
         .merge(crate::media::public_router())
         .merge(crate::forms::public_router())
         .merge(crate::metrics::public_router())
-        .merge(crate::api_rest::router(state.public.clone()))
+        .merge(
+            crate::api_rest::router(state.public.clone())
+                .layer(middleware::from_fn(encoding::compress_public_api)),
+        )
         .nest("/api/auth", crate::auth::router(state.clone()))
         // Every route merged into the editor API needs a session; writes need
         // the editor or owner role.
@@ -660,6 +673,41 @@ mod tests {
             let second = send(app.clone(), request()).await;
             assert_eq!(second.status(), StatusCode::TOO_MANY_REQUESTS);
         }
+    }
+
+    #[tokio::test]
+    async fn visitors_and_the_editor_do_not_spend_each_others_budget() {
+        let mut cfg = test_config();
+        cfg.rate_limit_burst = 1;
+        cfg.rate_limit_refill_per_sec = 0;
+        cfg.site_limits.site_rate_limit_burst = 20;
+        cfg.site_limits.site_rate_limit_refill_per_sec = 0;
+        let app = app(&cfg, test_pool().await);
+        let get =
+            |path: &'static str| send(app.clone(), Request::get(path).body(Body::empty()).unwrap());
+        // One page view with its images and fonts.
+        for i in 0..20 {
+            let path = ["/", "/media/x.jpg", "/a.css", "/forms/x"][i % 4];
+            assert_ne!(get(path).await.status(), StatusCode::TOO_MANY_REQUESTS);
+        }
+        let blocked = get("/about/").await;
+        assert_eq!(blocked.status(), StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(
+            blocked.headers()[header::CONTENT_TYPE],
+            "text/html; charset=utf-8"
+        );
+        assert_eq!(blocked.headers()[header::RETRY_AFTER], "5");
+        assert_eq!(blocked.headers()[header::CACHE_CONTROL], "no-store");
+        let body = axum::body::to_bytes(blocked.into_body(), 1 << 16)
+            .await
+            .unwrap();
+        assert!(body.starts_with(b"<!doctype html>"));
+
+        let editor = get("/api/auth/status").await;
+        assert_eq!(editor.status(), StatusCode::OK);
+        let editor = get("/api/auth/status").await;
+        assert_eq!(editor.status(), StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(editor.headers()[header::CONTENT_TYPE], "application/json");
     }
 
     #[tokio::test]

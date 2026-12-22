@@ -537,15 +537,11 @@ pub(crate) fn read_manifest(dir: &Path) -> Option<Manifest> {
 }
 
 /// Record what this publish wrote. Marks the folder as gesso's.
-pub(crate) fn write_manifest(
-    dir: &Path,
-    build: &str,
-    files: &[String],
-) -> Result<(), PublishError> {
+pub(crate) fn write_manifest(dir: &Path, build: &str, files: &[&str]) -> Result<(), PublishError> {
     let body = serde_json::to_vec_pretty(&Manifest {
         version: 1,
         build: build.to_owned(),
-        files: files.to_vec(),
+        files: files.iter().map(|file| (*file).to_owned()).collect(),
     })
     .map_err(|e| PublishError::OutDir(format!("manifest: {e}")))?;
     write_new(&dir.join(MANIFEST), &body)

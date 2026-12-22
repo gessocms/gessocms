@@ -34,7 +34,7 @@ async fn configure(
     Extension(user): Extension<AuthUser>,
     Path(site): Path<String>,
     Json(setting): Json<Setting>,
-) -> Res<StatusCode> {
+) -> Res<Json<Value>> {
     user.require(Permission::ManageSettings)?;
     gesso_db::sites::get(&state.pool, &site)
         .await?
@@ -62,7 +62,12 @@ async fn configure(
         }),
     )
     .await?;
-    Ok(StatusCode::NO_CONTENT)
+    // The script is part of the published pages, so the switch rebuilds them.
+    let exported = crate::publish::export_and_deploy(&state).await;
+    Ok(Json(json!({
+        "enabled": setting.enabled,
+        "staticExport": exported,
+    })))
 }
 
 #[derive(Deserialize)]
