@@ -23,6 +23,7 @@ function General({ site, saved }: { site: SiteRow; saved: (site: SiteRow) => voi
   const [name, setName] = useState(site.name);
   const [url, setUrl] = useState(site.publicUrl ?? '');
   const [lang, setLang] = useState(site.lang);
+  const [search, setSearch] = useState(site.search);
   const [other, custom] = useState(false);
   const [busy, wait] = useState(false);
   const [notice, note] = useState('');
@@ -33,6 +34,7 @@ function General({ site, saved }: { site: SiteRow; saved: (site: SiteRow) => voi
     ...(name.trim() !== site.name && { name: name.trim() }),
     ...(url.trim() !== (site.publicUrl ?? '') && { publicUrl: url.trim() }),
     ...(lang.trim() !== site.lang && { lang: lang.trim() }),
+    ...(search !== site.search && { search }),
   };
   const changed = Object.keys(change).length > 0;
   useUnsaved(changed);
@@ -58,6 +60,7 @@ function General({ site, saved }: { site: SiteRow; saved: (site: SiteRow) => voi
       setName(next.name);
       setUrl(next.publicUrl ?? '');
       setLang(next.lang);
+      setSearch(next.search);
       custom(false);
       saved(next);
       note('Settings saved.');
@@ -98,6 +101,10 @@ function General({ site, saved }: { site: SiteRow; saved: (site: SiteRow) => voi
       <Input required value={lang} disabled={busy} placeholder="For example, ca or sr-Latn" onInput={edit(setLang)} {...errors.at('lang')} />
       {errors.note('lang')}
     </label>}
+    <label class="check"><input type="checkbox" checked={search} disabled={busy} aria-describedby="search-help"
+      onChange={e => { note(''); setSearch(e.currentTarget.checked); }} /> Publish a search file</label>
+    <p id="search-help">Puts the titles and texts of all public pages and items in <code>/search.json</code>, for a search box on
+      this site or another app. Pages hidden from search engines and private collections are left out.</p>
     <div class="settings-actions">
       <Button variant="primary" type="submit" disabled={busy || !name.trim() || !lang.trim() || !changed}>
         {busy ? 'Saving…' : 'Save changes'}
