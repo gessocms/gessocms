@@ -9,7 +9,7 @@ Every path below exists in `crates/gesso-server`. There is no OpenAPI file; this
 
 **Errors** (JSON): `{ "error": "<code>", "message": "<text>" }`. Field problems add `"field"`. Common `error` values: `unauthorized`, `forbidden`, `not_found`, `bad_request`, `validation`, `conflict`, `rate_limited`, `payload_too_large`, `unsupported_media_type`, `busy`, `unavailable`, `internal`, `provider`, `method_not_allowed`, `approval_required`.
 
-**IDs** are ULID text. **Slugs** are `[a-z0-9-]`, max 64 bytes, no leading/trailing hyphen. The home page slug is `""`; public REST uses `index` for that page.
+**IDs** are ULID text. **Slugs** are `[a-z0-9-]`, max 64 bytes, no leading/trailing hyphen. The address of a page is one to six of them, like `docs/setup`, max 200 bytes. The home page slug is `""`; public REST uses `index` for that page.
 
 **CSRF.** Unsafe methods need `Origin` matching `Host` (when `Origin` is sent) and header `x-csrf-token` equal to cookie `gesso_csrf` (64 hex chars), except:
 
@@ -41,7 +41,7 @@ Read-only, unauthenticated, published data only. Drafts never appear. CORS `*`, 
 | Method | Path | Query | Body |
 | --- | --- | --- | --- |
 | `GET`/`HEAD` | `/api/v1/pages` | `limit` (1–100, default 20), `cursor` | `{ "data": [{ "slug", "title", "publishedAt" }], "page": { "limit", "nextCursor" } }` |
-| `GET`/`HEAD` | `/api/v1/pages/{slug}` | none | `{ "data": { "slug", "title", "publishedAt", "seo", "tree" } }`. `{slug}` `index` is the home page. |
+| `GET`/`HEAD` | `/api/v1/pages/{path}` | none | `{ "data": { "slug", "title", "publishedAt", "seo", "tree" } }`. `{path}` is the address, for example `docs/setup`; `index` is the home page. |
 | `GET`/`HEAD` | `/api/v1/collections` | none | `{ "data": [{ "slug", "name", "fields": [{ "key", "name", "type", "required", "filters" }] }] }` |
 | `GET`/`HEAD` | `/api/v1/collections/{slug}/items` | `limit`, `cursor`, `sort`, `filter[…]` | `{ "data": [{ "id", "slug", "updatedAt", "data" }], "page": { "limit", "nextCursor" } }` |
 | `GET`/`HEAD` | `/api/v1/collections/{slug}/items/{item}` | none | `{ "data": { "id", "slug", "updatedAt", "data" } }` |
@@ -184,9 +184,9 @@ Appearance may include `favicon` (`/media/<hash>.<ext>`), `webfont_url`, `webfon
 | Method | Path | Notes |
 | --- | --- | --- |
 | `GET` | `/pages` | `{ "pages": [{ "id", "name", "slug", "updatedAt" }], "next"? }`. Query `site_id`, `after`, `limit` (default/max 200). |
-| `POST` | `/pages` | `{ "title", "slug", "site_id"?, "starter"?, "layout"? }`. Empty slug = home. First page creates site `Site` / `localhost`. `starter` (`blank`\|`north-studio`\|`product-launch`\|`journal`\|`portfolio`\|`changelog`) is only for a new site (no `site_id`, empty slug). `layout` (`blank`\|`article`\|`landing`) is for later pages. Do not send both. **201** editor page JSON. |
-| `GET` | `/pages/{id}` | `{ "id", "name", "siteId", "root", "publishedAt", "hasUnpublishedEdits", "revision" }`. `revision` goes up by one with every draft write. |
-| `PATCH` | `/pages/{id}` | `{ "title"?, "slug"? }`. Leaves the page content alone. |
+| `POST` | `/pages` | `{ "title", "slug"?, "site_id"?, "starter"?, "layout"? }`. Without `slug` the address is made from the title. Empty slug = home. First page creates site `Site` / `localhost`. `starter` (`blank`\|`north-studio`\|`product-launch`\|`journal`\|`portfolio`\|`changelog`) is only for a new site (no `site_id`, empty slug). `layout` (`blank`\|`article`\|`landing`) is for later pages. Do not send both. **201** editor page JSON. |
+| `GET` | `/pages/{id}` | `{ "id", "kind", "name", "slug", "siteId", "root", "publishedAt", "hasUnpublishedEdits", "revision" }`. `revision` goes up by one with every draft write. `kind` is `page` or `item_template`; a template has `collectionId` and its `slug` is `null`. |
+| `PATCH` | `/pages/{id}` | `{ "title"?, "slug"? }`. Leaves the page content alone. An address in use answers [409](#addresses) and says by what. |
 | `GET` | `/pages/{id}/presence` | Query `client` (this tab), `leaving`. Any role. `{ "revision", "editedBy", "editedAt", "people", "user" }`. `people` is everyone else with the page open in the last 75 seconds, as `{ "name", "you" }`. |
 | `GET` | `/pages/{id}/canvas` | What the published page shows besides its own tree: `{ "root", "webfont", "before", "after", "lists", "extras"? }`. `before` and `after` are `[{ "region": "header" \| "nav" \| "footer", "node" }]`. `lists` maps a collection slug to `{ "name", "items" }`, published items only. Query `fields` names what the lists read, for example `posts.title,posts.cover` (default: what the stored draft reads, max 200). |
 | `GET` | `/sites/{site}/pages` | summaries `{ "pages", "next_after" }`, query `after`, `limit` |
@@ -195,29 +195,103 @@ Appearance may include `favicon` (`/media/<hash>.<ext>`), `webfont_url`, `webfon
 | `DELETE` | `/pages/{id}/permanent` | Delete a trashed page for good, with its versions, comments and reviews. Owner-only. **204** |
 | `POST` | `/pages/{id}/publish` | Needs `publish`. Optional body `{ "revision" }`: publish only if the draft is still at that revision, else [409](#versions-and-changes). `{ "id", "slug", "title", "publishedAt", "staticExport", "error", "path", "url" }`. `staticExport`: `ok` (visitors see it), `building` (still being written, poll `/publish/status`), `failed` (`error` says why), `no_site`. `url` is `null` without a public address. |
 | `POST` | `/pages/{id}/unpublish` | Needs `publish`. `{ "id", "publishedAt": null, "staticExport", "error" }` |
+| `GET`/`POST` | `/pages/{id}/bound` | What the nodes connected to a collection show: `{ "item", "nodes", "problems" }`. A template is filled with an item: `?item=` chooses it, drafts included. POST `{ "tree", "item"?, "page"? }` does the same for a tree that is not saved. `problems` maps a node id to the reason its connection does not work. |
 | `GET` | `/pages/{id}/live` | `{ "path", "url", "home", "pages" }`. Where visitors find the page now; `path` is `null` when it is not published. For the home page, `pages` lists `{ "id", "title" }` of others that could replace it. |
 | `POST` | `/pages/{id}/home` | Needs `publish`. Makes a published page the home page. `{ "id", "slug": "", "staticExport", "error" }`. 409 when it is not published. |
 | `POST` | `/publish/rebuild` | Needs `publish`. Updates the live site again and returns the status |
 | `GET` | `/export.zip` | writers; `gesso-site.zip` of the managed public directory, streamed |
 | `GET`/`POST`/`DELETE` | `/pages/{id}/schedule` | GET: `{ "publish_at", "status", "reason" }` or `null`. POST `{ "revision", "publish_at" }` (`…Z` UTC). DELETE 204. Changes need `publish`. `reason` says why a schedule is `stale` or `failed`. Statuses: `pending`, `published`, `stale`, `failed`. |
 | `GET`/`POST` | `/pages/{id}/approval` | GET `{ "status", "revision", "note", "submitted_by", "reviewed_by", "required", "can_submit", "can_approve", "conflict", "can_request_changes", "can_withdraw", "can_bypass", "history": [{ "action", "by", "note", "at", "current" }] }`. `conflict` is why you cannot approve: `submitted` (your own submission) or `edited` (you changed the draft since the last approval). POST `{ "action", "revision", "note" }` with `action` `submit` \| `approve` \| `request_changes` \| `withdraw`. Statuses: `unenrolled`, `draft`, `in_review`, `changes_requested`, `approved`. `submit` needs `edit`; `approve` and `request_changes` need `approve`; `withdraw` is owner-only. |
-| `GET`/`PUT` | `/pages/{id}/seo` | GET `{ "revision", "title", "url", "metadata" }`. PUT `{ "revision", "metadata" }`. Metadata: `title`, `description`, `canonical`, `noindex`, `social_title`, `social_description`, `social_image`, `redirects` (≤25 slugs). Stale revision → 409. |
-| `GET` | `/pages/{id}/link-targets` | `{ "current", "published", "drafts", "redirects" }` |
+| `GET`/`PUT` | `/pages/{id}/seo` | GET `{ "revision", "title", "url", "metadata" }`. PUT `{ "revision", "metadata" }`. Metadata: `title`, `description`, `canonical`, `noindex`, `social_title`, `social_description`, `social_image`, `redirects` (≤25 [old addresses](#addresses)). Stale revision → 409. |
+| `GET` | `/pages/{id}/link-targets` | `{ "current", "published", "drafts", "redirects", "unsupported": [{ "host", "sources" }] }`. `unsupported` lists the old addresses a connected host cannot redirect. |
 | `GET` | `/sites/{site}/seo` | `{ "pages": [{ "id", "slug", "title" }], "next_after" }` |
+
+### Addresses
+
+Pages, items, redirects and the names Gesso keeps for itself share one set of addresses. A write that would take one in use answers **409** and says what is in the way:
+
+```json
+{
+  "error": "conflict",
+  "field": "slug",
+  "message": "/docs/setup/ is already the address of the page \"Setup\".",
+  "inTheWay": { "kind": "page", "id": "01J…", "title": "Setup", "path": "/docs/setup/", "trashed": false }
+}
+```
+
+`kind` is `page`, `item`, `redirect` or `reserved`. Changing the address of something published leaves a redirect behind.
+
+`redirects` also takes addresses from an earlier site: capitals, dots, underscores, other alphabets, up to 512 bytes, and one query that has to match exactly (`/?p=12`). A full link is cut to its path. An exact path with query wins over the path alone, and that over the same path in other capitals. A redirect never hides a page or a file.
 
 ### Collections and items
 
+Changing collections and fields needs `manageSchema`. JSON uses snake_case.
+
 | Method | Path | Body / query |
 | --- | --- | --- |
-| `GET`/`POST` | `/sites/{site}/collections` | POST `{ "name", "slug"? }` → **201** with a required `title` text field |
-| `GET` | `/collections/{id}` | collection + fields |
-| `POST` | `/collections/{id}/fields` | `{ "name", "key"?, "type"?, "required"?, "position"? }`. Types: `text`, `richtext`, `number`, `date`, `image`, `ref`, `bool`. |
-| `PATCH`/`DELETE` | `/fields/{id}` | PATCH any of those keys. Type/key change with items → 409. Cannot delete `title`. |
-| `GET`/`POST` | `/collections/{id}/items` | GET `status`, `after`, `limit` (default 50, max 200). POST `{ "slug", "status"?, "data" }` default status `draft`. |
-| `GET`/`PATCH`/`DELETE` | `/items/{id}` | PATCH `{ "slug"?, "status"?, "data"? }` **or** `{ "patch": [ops] }`, not both. |
-| `POST` | `/items/{id}/duplicate` | `{}` → **201** draft with slug `…-copy` |
+| `GET`/`POST` | `/sites/{site}/collections` | POST `{ "name", "slug"?, … }` → **201** with a required `title` text field. Takes the settings of PATCH too. |
+| `PUT` | `/sites/{site}/collections/order` | `{ "ids" }`. **204** |
+| `GET`/`PATCH` | `/collections/{id}` | `{ "id", "site_id", "name", "slug", "singular_name", "description", "route", "template_page_id", "title_field", "settings", "items", "live", "fields" }`. PATCH any of `name`, `singular_name`, `description`, `route`, `template_page_id`, `title_field`, `settings`. `slug` stays, because pages and the public API use it. |
+| `DELETE` | `/collections/{id}` | **204**. **409** `in_use` with `pages` and `fields` while something else needs it. |
+| `POST` | `/collections/{id}/duplicate` | `{ "name"? }` → **201**. Copies fields and settings, not items. |
+| `POST` | `/collections/{id}/fields` | `{ "name", "key"?, "type"?, "required"?, "position"?, "help"?, "options"? }` → **201** |
+| `PUT` | `/collections/{id}/fields/order` | `{ "ids" }` → the collection |
+| `PATCH`/`DELETE` | `/fields/{id}` | PATCH any of those keys. A new `key` moves the values and every connection along. A new `type` converts the values: when some would be lost it answers **409** `would_lose` with `conversion`, and does it with `"accept_loss": true`. |
+| `GET`/`POST` | `/collections/{id}/templates` | Pages that lay out one item. POST `{ "title"?, "copy_of"? }` → **201**, an editor page. The first one is assigned to the collection. |
+| `GET` | `/collections/{id}/rows` | The table: `{ "rows", "total", "next", "counts", "refs" }`. Query `q`, `state` (`draft`\|`published`\|`changed`\|`trashed`), `sort` (a field, `$title`, `$updated_at`, `$published_at`, `$created_at`, `$slug`, `$position`, `$author`; `-` in front for descending), `filter` (a JSON list as in a [connection](#connecting-a-node-to-a-collection)), `fields`, `after`, `limit`. |
+| `GET`/`POST` | `/collections/{id}/items` | GET whole items, query `status`, `after`, `limit` (default 50, max 200). POST `{ "slug"?, "status"?, "data", "seo"? }`, default status `draft`. Without `slug` the address is made from the title. |
+| `PUT` | `/collections/{id}/items/order` | `{ "ids", "after"? }`. The order by hand. **204** |
+| `POST` | `/collections/{id}/items/bulk` | `{ "action", "ids", "set"?, "unset"?, "detach"? }`, up to 200 ids. `action`: `set`, `publish`, `unpublish`, `trash`, `restore`, `delete`. `{ "done", "failed", "results": [{ "id", "ok", "error"? }] }` |
+| `GET` | `/sites/{site}/items` | To choose a reference: `{ "items": [{ "id", "collectionId", "title", "slug", "state" }], "next" }`. Query `collection`, `q`, `after`, `limit`, or `ids`. |
+| `GET`/`PATCH` | `/items/{id}` | See below. |
+| `DELETE` | `/items/{id}` | To the trash, and off the site. Needs `delete`. **204**. **409** `referenced` with `referrers` when other items point at it; `?detach=true` empties those fields. |
+| `POST` | `/items/{id}/publish`, `unpublish`, `restore`, `duplicate` | As for a page. |
+| `DELETE` | `/items/{id}/permanent` | From the trash for good. Owner-only. **204** |
+| `GET` | `/items/{id}/references` | `{ "referrers" }` |
+| | `/items/{id}/live`, `presence`, `schedule`, `approval`, `comments` | As for a page. |
 
-Max 100 collections per site. An item body can be up to 1 MiB, and one text or rich text value up to 512 KiB.
+Max 100 collections per site, 64 fields per collection. An item body can be up to 1 MiB, and one text or rich text value up to 512 KiB.
+
+`settings`: `sort` (the default order), `feed`, `feed_full`, `public_api` (`false` keeps the collection out of REST and GraphQL), `seo` (`title`, `description`, `image`: the field used when an item sets none).
+
+#### Editing an item
+
+An item has a draft (`slug`, `data`, `seo`) and, once published, `live` with what visitors see. `state` is `draft`, `published`, `changed` (live, with edits that wait) or `trashed`. `problems` lists what has to be fixed before it can be published; a draft may be incomplete.
+
+`PATCH /items/{id}` changes single fields: `{ "set"?, "unset"?, "slug"?, "seo"?, "base"?, "client"?, "batch"?, "accept"? }`. The last four work as for a [page](#versions-and-changes), so two people can edit different fields at the same time, and a clash answers **409** with `overlaps` and the `item` as it is now. It never puts anything online: use `publish`, which checks every field and answers **422** with all `problems` at once:
+
+```json
+{
+  "error": "validation",
+  "field": "published_on",
+  "message": "This field is required.",
+  "problems": [{ "field": "published_on", "code": "required", "message": "This field is required." }]
+}
+```
+
+`code` is `required`, `type`, `format`, `pattern`, `choice`, `too_small`, `too_large`, `too_short`, `too_long`, `too_few`, `too_many`, `duplicate`, `missing_reference`, `missing_media` or `unknown`. The field of a repeater row is named like `sources[0].link`.
+
+The older form `{ "slug"?, "status"?, "data"? }`, which replaces all of `data`, still works. `"status": "published"` publishes.
+
+#### Field types
+
+| Type | Value | Options |
+| --- | --- | --- |
+| `text`, `longtext` | text | `min`, `max` (characters), `pattern` |
+| `richtext` | [HTML](#rich-text) | `min`, `max` (characters of the text) |
+| `number` | number | `min`, `max` |
+| `date` | `2026-12-31` | |
+| `datetime` | `2026-12-31T09:30:00Z` | |
+| `bool` | `true` or `false` | |
+| `select` | a value, or a list with `multiple` | `options`: `[{ "value", "label" }]`, `multiple`, and then `min`, `max` |
+| `image`, `file` | id of a file in the library | |
+| `gallery` | list of ids | `min`, `max` |
+| `url`, `email`, `color` | text; a color is `#1a2b3c` | `url`, `email`: `pattern` |
+| `ref`, `multiref` | id of an item, or a list | `collection`: the slug it points into. `multiref`: `min`, `max` |
+| `repeater` | list of rows | `fields`: `[{ "key", "name", "type", … }]`, `min`, `max` |
+| `json` | any JSON | |
+
+`default` fills a new item; `"$now"` in a date is the day it is made. `unique` refuses a value that another published item has (texts, numbers, dates and `ref`). `placeholder` is shown in an empty field. An option that does not apply to the type is refused.
 
 #### Rich text
 
@@ -242,14 +316,14 @@ A `richtext` value is HTML. The server cleans it when it is written and answers 
 | --- | --- | --- |
 | `GET` | `/media` | Query `q` (≤300 chars), `mime`, `limit` (default 50, max 199), `before` (`{createdAt}.{id}`), `unused`. `{ "items", "next" }`. Items: `id`, `mime`, `bytes`, `name`, `alt`, `width`, `height`, `src`, `variants`, `createdAt`. |
 | `POST` | `/media` | `multipart/form-data`: `file` required, `alt` optional. **201** or **200** if the hash already exists. |
-| `DELETE` | `/media/{id}` | Needs `delete`. **204** |
-| `GET` | `/media/{id}/usage` | `{ "pages": [{ "id", "title", "draft", "published" }], "more" }` |
-| `POST` | `/media/{id}/replace` | `{ "replacementId" }` → `{ "pagesUpdated", "referencesUpdated", "pageIds" }` |
+| `DELETE` | `/media/{id}` | Needs `delete`. **204**. **409** `in_use` with `pages` and `items` while something shows the file; `?force=1` deletes it anyway. |
+| `GET` | `/media/{id}/usage` | `{ "pages": [{ "id", "title", "draft", "published" }], "items": [{ "id", "collection_id", "title", "draft", "published" }], "more" }` |
+| `POST` | `/media/{id}/replace` | `{ "replacementId" }` → `{ "pagesUpdated", "itemsUpdated", "referencesUpdated", "pageIds", "itemIds" }` |
 | `GET` | `/media/{name}` | **Public** file. Cacheable, ETag, byte ranges. SVG served with a tight CSP, compressed once published. |
 
 ### Versions and changes
 
-Prefix: `/sites/{site}/pages/{page}/`
+Prefix: `/sites/{site}/pages/{page}/`, or `/sites/{site}/items/{item}/` for an item. An item has the same history: a version or change carries `item_id` instead of `page_id`, and a restore answers with the item.
 
 | Method | Path | Notes |
 | --- | --- | --- |
@@ -292,9 +366,29 @@ A `patch` is a list of ops, applied together or not at all:
 | `set` / `unset` | `id`, `prop`, `value` (`set` only): text, level, address and so on |
 | `set_style` / `unset_style` | `id`, `prop`, `value` (`set_style` only): a CSS property. `tablet:` in front applies it at 768 px and narrower, `mobile:` at 480 px and narrower, for example `mobile:font-size` |
 | `set_content` | `id`, `content` |
-| `set_binding` | `id`, `binding`: `{ "collection", "field"?, "list"? }`, or `null` to disconnect |
+| `set_binding` | `id`, `binding`: `{ "collection", "field"?, "props"?, "list"? }`, or `null` to disconnect |
 
-A `collection-list` node is bound to a collection, with `"list": { "limit": 3 }` to show only the first items (1 to 1000). A node inside it is bound to a `field` of the same collection. A node in `insert` may carry its `binding`. A refused patch answers **422** with `"field": "patch"` and the reason in `message`.
+A node in `insert` may carry its `binding`. A refused patch answers **422** with `"field": "patch"` or `"binding"` and the reason in `message`.
+
+#### Connecting a node to a collection
+
+A `collection-list` node repeats its children for the items of a collection. A node inside it, or on the template of the collection, shows parts of the current item:
+
+```json
+{ "collection": "posts", "field": "author.title", "props": { "href": "$url" } }
+```
+
+A field is the key of a field, `key.other` for a field of the item a reference points at (one step), or one of `$url`, `$slug`, `$title`, `$published_at`, `$updated_at`, `$author`, `$index`. `props` fills `href`, `src`, `alt`, `label` or `datetime` separately. The node property `format` writes a date as `date:long`, `date:medium` or `date:iso`, and a number as `number:0` or `number:2`, in the language of the site. A node whose value is empty is left out of the page.
+
+`list` says which items:
+
+| Key | Meaning |
+| --- | --- |
+| `sort` | Up to 3 of `{ "field", "dir": "asc" \| "desc" }`. Without it the order set for the collection, else the newest first. |
+| `filter` | Up to 5 of `{ "field", "op", "value" }`; an item has to match all. `op`: `eq`, `ne`, `contains`, `gt`, `gte`, `lt`, `lte`, `empty`, `not_empty`. The value `"$current"` stands for the item a template shows. |
+| `limit`, `offset` | 1 to 1000 items, and how many to leave out first. |
+| `per_page` | 1 to 200 items on each page. One list of a page can have it. |
+| `empty` | Text shown when nothing matches. |
 
 The visual diff in the editor uses GET preview plus the live draft; there is no separate diff endpoint.
 
@@ -302,7 +396,7 @@ The visual diff in the editor uses GET preview plus the live draft; there is no 
 
 | Method | Path | Body / notes |
 | --- | --- | --- |
-| `GET`/`POST` | `/pages/{page}/comments` | GET `{ "threads": [Thread] }`. POST `{ "body", "nodeId"? }` (1–2000 chars) **200** Thread. |
+| `GET`/`POST` | `/pages/{page}/comments`, `/items/{item}/comments` | On an item, `nodeId` is the key of a field. GET `{ "threads": [Thread] }`. POST `{ "body", "nodeId"? }` (1–2000 chars) **200** Thread. |
 | `POST` | `/pages/{page}/comments/{thread}/replies` | `{ "body" }` |
 | `POST` | `/pages/{page}/comments/{thread}` | `{ "action": "resolve" \| "reopen" }` |
 | `GET` | `/sites/{site}/inbox` | Needs `comment`. `{ "comments", "reviews", "requests" }` |
@@ -314,11 +408,11 @@ The visual diff in the editor uses GET preview plus the live draft; there is no 
 | `GET`/`PUT` | `/sites/{site}/mail` | **Owner.** PUT any of `{ "enabled", "from", "smtpHost", "smtpPort", "smtpUsername", "smtpPassword", "resendApiKey", "clearSmtpPassword", "clearResendApiKey" }`. GET never returns secrets: `{ "enabled", "from", "resendConfigured", "smtpHost", "smtpPort", "smtpUsername", "smtpConfigured", "waiting", "failures" }` |
 | `POST` | `/sites/{site}/mail/test` | **Owner.** Sends one mail to you. `{ "sent", "to", "error"? }` |
 
-Thread JSON uses camelCase: `id`, `pageId`, `nodeId`, `status` (`open`\|`resolved`), `createdAt`, `resolvedAt`, `messages`.
+Thread JSON uses camelCase: `id`, `pageId` or `itemId`, `nodeId`, `status` (`open`\|`resolved`), `createdAt`, `resolvedAt`, `messages`.
 
 ### Approval policy
 
-With `requireApproval` on, these need an approval or an owner's bypass: publishing, scheduling and unpublishing a page, moving a published page to the trash, creating, changing or deleting a published item, deleting a collection or field with published items, `PUT` of the appearance, and forcing the deletion of media that is shown live.
+With `requireApproval` on, these need an approval or an owner's bypass: publishing, scheduling and unpublishing a page or an item, moving a published one to the trash, deleting a collection or field with published items, `PUT` of the appearance, and forcing the deletion of media that is shown live.
 
 An owner skips the approval with this header. The value is a percent-encoded reason of 3 to 200 characters. It is written to the audit log. **422** if it is malformed, **403** for everyone else.
 
