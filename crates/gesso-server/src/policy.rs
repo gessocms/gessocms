@@ -15,20 +15,25 @@ use gesso_core::roles::Permission;
 use gesso_db::{approvals, audit, DbError};
 use serde::{Deserialize, Serialize};
 use sqlx::SqliteConnection;
+use std::net::IpAddr;
 
 pub(crate) const BYPASS_HEADER: &str = "x-gesso-approval-bypass";
 
 /// An owner's reason for skipping an approval, percent-encoded in
 /// `X-Gesso-Approval-Bypass`. It has no effect where no approval is needed.
 #[derive(Debug, Default)]
-pub(crate) struct Bypass(Option<String>);
+pub(crate) struct Bypass {
+    reason: Option<String>,
+    ip: Option<IpAddr>,
+}
 
-impl<S: Sync> FromRequestParts<S> for Bypass {
+impl FromRequestParts<AppState> for Bypass {
     type Rejection = ApiError;
 
-    async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, ApiError> {
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, ApiError> {
+        let Ok(ClientIp(ip)) = ClientIp::from_request_parts(parts, state).await;
         let Some(raw) = parts.headers.get(BYPASS_HEADER) else {
-            return Ok(Self(None));
+            return Ok(Self::default());
         };
         let refused = ApiError::unprocessable("Give a reason of 3 to 200 characters.");
         let raw = raw.to_str().map_err(|_| refused)?;
@@ -40,7 +45,10 @@ impl<S: Sync> FromRequestParts<S> for Bypass {
         if !(3..=200).contains(&reason.chars().count()) || reason.chars().any(char::is_control) {
             return Err(refused);
         }
-        Ok(Self(Some(reason)))
+        Ok(Self {
+            reason: Some(reason),
+            ip: Some(ip),
+        })
     }
 }
 
@@ -55,7 +63,7 @@ impl Bypass {
         subject: &str,
         action: &str,
     ) -> Result<(), ApiError> {
-        let Some(reason) = &self.0 else {
+        let Some(reason) = &self.reason else {
             return Err(ApiError::approval_required());
         };
         user.require(Permission::BypassApproval)?;
@@ -64,7 +72,7 @@ impl Bypass {
             "approval.bypass",
             Some(&user.0.user_id),
             Some(subject),
-            None,
+            self.ip.map(|ip| ip.to_string()).as_deref(),
             Some(&format!("{action}: {reason}")),
         )
         .await?;

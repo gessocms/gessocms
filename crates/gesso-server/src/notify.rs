@@ -317,7 +317,7 @@ pub(crate) async fn schedule_cancelled(
     state: &AppState,
     page: (&str, &str, &str),
     schedule: Option<gesso_db::schedules::Cancelled>,
-    actor: &str,
+    (actor, ip): (&str, Option<&str>),
     why: &str,
 ) -> Result<(), DbError> {
     let Some(schedule) = schedule else {
@@ -330,7 +330,7 @@ pub(crate) async fn schedule_cancelled(
         "page.schedule.cancel",
         Some(actor),
         Some(id),
-        None,
+        ip,
         Some(why),
     )
     .await?;

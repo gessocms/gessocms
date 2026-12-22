@@ -437,7 +437,7 @@ async fn publish_page(
         &state,
         (&id, &page.site_id, &page.title),
         schedule,
-        actor,
+        (actor, Some(&ip)),
         "The page was published early.",
     )
     .await?;
@@ -507,7 +507,7 @@ pub(crate) async fn take_down(
         state,
         (id, &page.site_id, &page.title),
         schedule,
-        actor,
+        (actor, ip),
         "The page was unpublished.",
     )
     .await?;

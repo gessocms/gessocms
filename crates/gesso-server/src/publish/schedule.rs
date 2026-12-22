@@ -92,7 +92,7 @@ async fn set(
     if !is_publishable_slug(&page.slug) {
         return Err(ApiError::unprocessable("this slug cannot be published").into());
     }
-    let actor = user.0.user_id.as_str();
+    let (actor, ip) = (user.0.user_id.as_str(), ip.to_string());
     let approval = approval_for(&mut tx, &user, &bypass, &id, "page.schedule").await?;
     let replaced = schedules::cancel_in(&mut tx, &id).await?;
     match approval {
@@ -108,14 +108,15 @@ async fn set(
     {
         let why = format!("It is now set for {}.", notify::readable(&publish_at));
         let page = (id.as_str(), page.site_id.as_str(), page.title.as_str());
-        notify::schedule_cancelled(&mut tx, &state, page, replaced, actor, &why).await?;
+        notify::schedule_cancelled(&mut tx, &state, page, replaced, (actor, Some(&ip)), &why)
+            .await?;
     }
     audit::record(
         &mut *tx,
         "page.schedule",
         Some(actor),
         Some(&id),
-        Some(&ip.to_string()),
+        Some(&ip),
         Some(&publish_at),
     )
     .await?;
@@ -140,6 +141,7 @@ async fn set(
 async fn cancel(
     State(state): State<AppState>,
     user: Option<Extension<AuthUser>>,
+    ClientIp(ip): ClientIp,
     Path(id): Path<String>,
 ) -> Res<StatusCode> {
     let user = require_publisher(user)?;
@@ -154,7 +156,7 @@ async fn cancel(
         &state,
         (&id, &page.site_id, &page.title),
         schedule,
-        &user.0.user_id,
+        (&user.0.user_id, Some(&ip.to_string())),
         "",
     )
     .await?;

@@ -140,7 +140,7 @@ pub(crate) async fn move_to_trash(
         state,
         (id, &page.site_id, &page.title),
         schedule,
-        actor,
+        (actor, ip),
         "The page was moved to the trash.",
     )
     .await?;

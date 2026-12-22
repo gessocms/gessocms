@@ -359,6 +359,12 @@ async fn the_policy_stops_every_way_to_the_live_site() {
         bypassed[0].2.as_deref(),
         Some("page.publish: Legal asked for it")
     );
+    let nowhere: Vec<String> =
+        sqlx::query_scalar("SELECT event FROM audit_log WHERE event LIKE '%.%' AND ip IS NULL")
+            .fetch_all(&app.pool)
+            .await
+            .unwrap();
+    assert!(nowhere.is_empty(), "without an address: {nowhere:?}");
 
     // Drafts need nobody's approval.
     let body = json!({ "slug": "three", "data": { "title": "Three" } });

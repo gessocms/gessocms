@@ -2,7 +2,7 @@
 
 use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
-use crate::http::{ApiError, AppState};
+use crate::http::{ApiError, AppState, ClientIp};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post, put};
@@ -13,6 +13,7 @@ use gesso_db::{extensions, sites};
 use gesso_render::{catalog, manifest, merge_config, Category, Manifest, Permission};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use std::net::IpAddr;
 
 const CONFIG_BODY: usize = 8 * 1024;
 const ID_MAX: usize = 64;
@@ -179,6 +180,7 @@ fn db(err: gesso_db::DbError) -> Fail {
 async fn install(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
     Path((site_id, id)): Path<(String, String)>,
 ) -> Res<(StatusCode, Json<ExtensionOut>)> {
     require_owner(&user)?;
@@ -191,7 +193,7 @@ async fn install(
     let row = extensions::install(&state.pool, &site_id, &m.id, &config)
         .await
         .map_err(db)?;
-    audit(&state, "extension.install", &user, &m.id).await;
+    audit(&state, "extension.install", &user, ip, &m.id).await;
     crate::publish::export_and_deploy(&state).await;
     Ok((StatusCode::CREATED, Json(to_out(m, Some(&row)))))
 }
@@ -199,13 +201,14 @@ async fn install(
 async fn uninstall(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
     Path((site_id, id)): Path<(String, String)>,
 ) -> Res<StatusCode> {
     require_owner(&user)?;
     require_site(&state.pool, &site_id).await?;
     let m = check_ext_id(&id)?;
     extensions::uninstall(&state.pool, &site_id, &m.id).await?;
-    audit(&state, "extension.uninstall", &user, &m.id).await;
+    audit(&state, "extension.uninstall", &user, ip, &m.id).await;
     crate::publish::export_and_deploy(&state).await;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -213,22 +216,24 @@ async fn uninstall(
 async fn enable(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
     Path((site_id, id)): Path<(String, String)>,
 ) -> Res<Json<ExtensionOut>> {
-    set_enabled(state, user, site_id, id, true).await
+    set_enabled(state, (user, ip), site_id, id, true).await
 }
 
 async fn disable(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
     Path((site_id, id)): Path<(String, String)>,
 ) -> Res<Json<ExtensionOut>> {
-    set_enabled(state, user, site_id, id, false).await
+    set_enabled(state, (user, ip), site_id, id, false).await
 }
 
 async fn set_enabled(
     state: AppState,
-    user: AuthUser,
+    (user, ip): (AuthUser, IpAddr),
     site_id: String,
     id: String,
     enabled: bool,
@@ -242,7 +247,7 @@ async fn set_enabled(
     } else {
         "extension.disable"
     };
-    audit(&state, event, &user, &m.id).await;
+    audit(&state, event, &user, ip, &m.id).await;
     crate::publish::export_and_deploy(&state).await;
     Ok(Json(to_out(m, Some(&row))))
 }
@@ -250,6 +255,7 @@ async fn set_enabled(
 async fn put_config(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
     Path((site_id, id)): Path<(String, String)>,
     Wire(body): Wire<ConfigBody>,
 ) -> Res<Json<ExtensionOut>> {
@@ -263,18 +269,18 @@ async fn put_config(
         _ => Map::new(),
     };
     let row = extensions::set_config(&state.pool, &site_id, &m.id, &config).await?;
-    audit(&state, "extension.config", &user, &m.id).await;
+    audit(&state, "extension.config", &user, ip, &m.id).await;
     crate::publish::export_and_deploy(&state).await;
     Ok(Json(to_out(m, Some(&row))))
 }
 
-async fn audit(state: &AppState, event: &str, user: &AuthUser, ext_id: &str) {
+async fn audit(state: &AppState, event: &str, user: &AuthUser, ip: IpAddr, ext_id: &str) {
     if let Err(e) = gesso_db::audit::record(
         &state.pool,
         event,
         Some(&user.0.user_id),
         Some(ext_id),
-        None,
+        Some(&ip.to_string()),
         None,
     )
     .await
