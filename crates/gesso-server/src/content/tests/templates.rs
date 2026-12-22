@@ -74,6 +74,116 @@ async fn a_template_shows_the_item_that_was_chosen() {
 }
 
 #[tokio::test]
+async fn a_template_can_be_tried_with_long_short_and_missing_values() {
+    let desk = Desk::new().await;
+    let posts = posts(&desk).await;
+    let field = json!({ "name": "Note", "key": "note", "type": "text", "required": true });
+    let fields = format!("/collections/{posts}/fields");
+    desk.owner.post(&fields, field).await.expect(201);
+    let path = format!("/collections/{posts}/templates");
+    let made = desk.owner.post(&path, json!({})).await.expect(201).json();
+    let data = json!({ "title": "Good tea", "body": "Made slowly", "note": "New" });
+    desk.live(&posts, data).await;
+    let tree = json!({ "id": "r", "kind": "page", "children": [
+        { "id": "title", "kind": "heading", "binding": { "collection": "posts", "field": "$title" } },
+        { "id": "body", "kind": "text", "binding": { "collection": "posts", "field": "body" } },
+        { "id": "note", "kind": "text", "binding": { "collection": "posts", "field": "note" } },
+    ]});
+    let bound = format!("/pages/{}/bound", id(&made));
+    let shown = async |values: Value| {
+        let ask = json!({ "tree": tree, "values": values });
+        let shown = desk.owner.post(&bound, ask).await.expect(200).json();
+        ["title", "body", "note"].map(|id| shown["nodes"][id].clone())
+    };
+    let [title, body, _] = shown(json!("long")).await;
+    assert!(title["text"].as_str().unwrap().len() > 100, "{title}");
+    assert!(body["text"]
+        .as_str()
+        .unwrap()
+        .starts_with("Made slowly Made"));
+    let [title, body, _] = shown(json!("short")).await;
+    assert_eq!(
+        (&title["text"], &body["text"]),
+        (&json!("Good"), &json!("Made"))
+    );
+    let [title, body, note] = shown(json!("empty")).await;
+    assert_eq!(
+        (&title["text"], &note["text"]),
+        (&json!("Good tea"), &json!("New"))
+    );
+    assert_eq!(body["hidden"], true, "{body}");
+    let [title, ..] = shown(Value::Null).await;
+    assert_eq!(title["text"], "Good tea");
+    let wrong = json!({ "tree": tree, "values": "wide" });
+    let wrong = desk.owner.post(&bound, wrong).await;
+    assert!(wrong.status.is_client_error(), "{}", wrong.text);
+}
+
+#[tokio::test]
+async fn bindings_that_show_nothing_say_why() {
+    let desk = Desk::new().await;
+    let posts = posts(&desk).await;
+    let tag = json!([{ "name": "Color", "key": "tint", "type": "text" }]);
+    let tags = desk.collection("Tags", tag).await;
+    let field = json!({ "name": "Tags", "key": "tags", "type": "multiref", "options": { "collection": "tags" } });
+    let fields = format!("/collections/{posts}/fields");
+    desk.owner.post(&fields, field).await.expect(201);
+    desk.live(&tags, json!({ "title": "Tea" })).await;
+    let page = desk.app.page("home").await;
+    let text = |id: &str, collection: &str, field: &str| json!({ "id": id, "kind": "text", "binding": { "collection": collection, "field": field } });
+    let tree = json!({ "id": "r", "kind": "page", "children": [
+        text("lost", "posts", "body"),
+        { "id": "list", "kind": "collection-list", "binding": { "collection": "posts" }, "children": [
+            text("fine", "posts", "body"),
+            text("other", "tags", "tint"),
+            text("shared", "tags", "$title"),
+            { "id": "link", "kind": "link", "binding":
+                { "collection": "posts", "field": "$title", "props": { "href": "$url" } } },
+            { "id": "inner", "kind": "collection-list", "binding": { "collection": "tags" } },
+            { "id": "own", "kind": "collection-list", "binding": { "collection": "posts", "field": "tags" },
+              "children": [text("tag", "tags", "tint"), text("hop", "posts", "tags.tint")] },
+        ] },
+    ]});
+    let ask = json!({ "tree": tree });
+    let bound = format!("/pages/{page}/bound");
+    let shown = desk.owner.post(&bound, ask).await.expect(200).json();
+    let problems = shown["problems"].as_object().unwrap();
+    let mut found: Vec<&str> = problems.keys().map(String::as_str).collect();
+    found.sort_unstable();
+    assert_eq!(found, ["inner", "link", "lost", "other"], "{problems:?}");
+    let says = |id: &str, words: &str| problems[id].as_str().unwrap().contains(words);
+    assert!(says("lost", "in no list of it"));
+    assert!(says("other", "the item around it is from \"Posts\""));
+    assert!(says("inner", "inside another list"));
+    assert!(says("link", "have no pages yet"));
+
+    let path = format!("/collections/{posts}/templates");
+    let made = desk.owner.post(&path, json!({})).await.expect(201).json();
+    let publish = format!("/pages/{}/publish", id(&made));
+    desk.owner.post(&publish, json!({})).await.expect(200);
+    let ask = json!({ "tree": tree });
+    let shown = desk.owner.post(&bound, ask).await.expect(200).json();
+    assert_eq!(shown["problems"]["link"], Value::Null);
+}
+
+#[tokio::test]
+async fn the_library_lists_the_templates_of_a_site() {
+    let desk = Desk::new().await;
+    let posts = posts(&desk).await;
+    let path = format!("/collections/{posts}/templates");
+    let made = desk.owner.post(&path, json!({})).await.expect(201).json();
+    let all = desk.owner.get(&format!("/sites/{SITE}/templates")).await;
+    let all = all.expect(200).json();
+    let one = &all["templates"][0];
+    assert_eq!(all["templates"].as_array().unwrap().len(), 1);
+    assert_eq!((&one["id"], &one["assigned"]), (&made["id"], &json!(true)));
+    assert_eq!(
+        one["collection"],
+        json!({ "name": "Posts", "route": "blog" })
+    );
+}
+
+#[tokio::test]
 async fn a_bound_date_is_written_in_the_chosen_format() {
     let desk = Desk::new().await;
     let when = json!([{ "name": "Day", "key": "day", "type": "date" }]);

@@ -2,48 +2,33 @@
 //! own tree, for the editor canvas.
 //!
 //! The canvas draws the draft itself. Everything around it (theme, web font,
-//! header, menu, footer, extension output) and the items of its collection
-//! lists come from here, resolved by the same code that publishes. What single
-//! nodes show from an item comes from [`super::bound`].
+//! header, menu, footer, extension output) comes from here, resolved by the
+//! same code that publishes. What the nodes of the page show from the items of
+//! collections comes from [`super::bound`].
 
 use crate::appearance::Appearance;
 use crate::http::wire::Res;
 use crate::http::{ApiError, AppState};
 use crate::import::{convert, EditorNode};
-use crate::publish::media::MediaFiles;
-use axum::extract::{Path, Query, State};
+use axum::extract::{Path, State};
 use axum::routing::get;
 use axum::{Json, Router};
 use gesso_core::changes::{to_content_tree, Node, NodeExtras};
-use gesso_core::content::{validate_id, ListConfig, Page, MAX_LIST_ITEMS};
-use gesso_db::published::{self, PublishedPage};
-use gesso_db::DbError;
+use gesso_core::content::{validate_id, Page};
+use gesso_db::published::PublishedPage;
 use gesso_render::{
-    draw_shell, page_extras, sanitize_rich_text, DrawnShell, ExtensionRuntime, FieldValue,
-    RenderNode, RenderNodeKind, RenderPage, RenderSite, Resolver, SiteShell,
+    draw_shell, page_extras, DrawnShell, ExtensionRuntime, RenderNode, RenderNodeKind, RenderPage,
+    RenderSite, SiteShell, View,
 };
-use serde::{Deserialize, Serialize};
-use serde_json::{json, Map, Value};
-use std::collections::{BTreeMap, BTreeSet, HashSet};
-
-/// Distinct `collection.field` names one page may ask for.
-const MAX_FIELDS: usize = 200;
+use serde::Serialize;
+use serde_json::Value;
+use std::collections::{BTreeMap, HashSet};
 
 pub(crate) fn router() -> Router<AppState> {
     Router::new()
         .route("/pages/{id}/canvas", get(read))
         .merge(super::bound::router())
 }
-
-#[derive(Deserialize)]
-struct Ask {
-    /// `posts.title,posts.cover,people`: what the lists in the open draft use.
-    /// Without it, the lists of the stored draft.
-    fields: Option<String>,
-}
-
-/// Collection slug → field keys its bound nodes read.
-type Wanted = BTreeMap<String, BTreeSet<String>>;
 
 /// Something around the page: a block of the site, or the header or footer
 /// that Gesso draws, as the HTML it publishes.
@@ -54,6 +39,9 @@ struct Region {
     region: &'static str,
     #[serde(flatten)]
     content: Content,
+    /// Node id → what it shows from a collection, as in [`super::bound`].
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    nodes: BTreeMap<String, View>,
 }
 
 #[derive(Serialize)]
@@ -61,15 +49,6 @@ struct Region {
 enum Content {
     Node(Box<EditorNode>),
     Html(String),
-}
-
-#[derive(Serialize)]
-struct List {
-    name: String,
-    /// One object per published item, in list order: field key → value. Text
-    /// and references are a string, rich text `{html}`, an image `{src, alt}`,
-    /// anything else `{text}`, which cannot be the address of a link.
-    items: Vec<Map<String, Value>>,
 }
 
 #[derive(Serialize)]
@@ -88,16 +67,11 @@ struct Canvas {
     webfont: Option<String>,
     before: Vec<Region>,
     after: Vec<Region>,
-    lists: BTreeMap<String, List>,
     /// Theme colours and plugin output.
     extras: Extras,
 }
 
-async fn read(
-    State(state): State<AppState>,
-    Path(id): Path<String>,
-    Query(ask): Query<Ask>,
-) -> Res<Json<Canvas>> {
+async fn read(State(state): State<AppState>, Path(id): Path<String>) -> Res<Json<Canvas>> {
     validate_id(&id).map_err(|_| ApiError::bad_request("invalid id"))?;
     let page = gesso_db::pages::get(&state.pool, &id)
         .await?
@@ -105,18 +79,6 @@ async fn read(
     let draft = as_published(&page)?;
     let appearance = crate::appearance::load(&state.pool, &page.site_id).await?;
     let globals = appearance.globals();
-    let mut wanted = match ask.fields.as_deref() {
-        Some(raw) => parse_fields(raw)?,
-        None => {
-            let mut wanted = Wanted::new();
-            bound_fields(&draft.tree, None, &mut wanted);
-            wanted
-        }
-    };
-    for tree in globals.0.iter().chain(&globals.1) {
-        bound_fields(tree, None, &mut wanted);
-    }
-    let lists = lists(&state, &page.site_id, &wanted).await?;
     let runtime = crate::extensions::runtime_for_site(&state.pool, &draft.site_id).await?;
     // The menu here is complete. What is still a draft is left out on the site.
     let shell = appearance.shell(&HashSet::new());
@@ -126,10 +88,18 @@ async fn read(
     let drawn = drawn(&state, &page.site_id, &page.slug, shell, &runtime).await?;
     let mut before = regions(&globals.0, "header")?;
     let mut after = regions(&globals.1, "footer")?;
+    let trees: Vec<&Value> = globals.0.iter().chain(&globals.1).collect();
+    if trees.iter().any(|tree| is_bound(tree)) {
+        let shown = super::bound::around(&state, &page.site_id, &trees).await?;
+        for (region, nodes) in before.iter_mut().chain(&mut after).zip(shown) {
+            region.nodes = nodes;
+        }
+    }
     let html = |region, html: String| {
         (!html.is_empty()).then_some(Region {
             region,
             content: Content::Html(html),
+            nodes: BTreeMap::new(),
         })
     };
     before.extend(html("site-header", drawn.header));
@@ -142,7 +112,6 @@ async fn read(
         webfont: webfont(&state, &appearance).await,
         before,
         after,
-        lists,
         extras: Extras {
             css: drawn.css + &extras.css,
             start: extras.start,
@@ -207,94 +176,14 @@ pub(super) fn as_published(page: &Page) -> Result<PublishedPage, ApiError> {
     Ok(draft)
 }
 
-fn parse_fields(raw: &str) -> Result<Wanted, ApiError> {
-    let bad = || ApiError::bad_request("invalid fields");
-    let mut out = Wanted::new();
-    let mut count = 0;
-    for part in raw.split(',').filter(|p| !p.is_empty()) {
-        count += 1;
-        let (slug, key) = part.split_once('.').unwrap_or((part, ""));
-        gesso_core::content::validate_slug(slug, false).map_err(|_| bad())?;
-        let keys = out.entry(slug.to_owned()).or_default();
-        if !key.is_empty() {
-            gesso_core::content::validate_field_key(key).map_err(|_| bad())?;
-            keys.insert(key.to_owned());
-        }
-    }
-    if count > MAX_FIELDS {
-        return Err(bad());
-    }
-    Ok(out)
-}
-
-/// The fields read inside each list, by the collection of the list around them
-/// (that is what publishing resolves, whatever the node itself names).
-fn bound_fields(n: &Value, list: Option<&str>, out: &mut Wanted) {
-    let own = super::list_binding(n).map(|b| b.collection);
-    if let Some(slug) = &own {
-        out.entry(slug.clone()).or_default();
-    } else if let Some(keys) = list.and_then(|slug| out.get_mut(slug)) {
-        if let Some(binding) = super::binding(n) {
-            keys.extend(binding.sources().into_iter().map(str::to_owned));
-        }
-    }
-    for child in super::children(n) {
-        bound_fields(child, own.as_deref().or(list), out);
-    }
-}
-
-async fn lists(
-    state: &AppState,
-    site_id: &str,
-    wanted: &Wanted,
-) -> Result<BTreeMap<String, List>, ApiError> {
-    let mut out = BTreeMap::new();
-    if wanted.is_empty() {
-        return Ok(out);
-    }
-    let mut loaded = Vec::new();
-    let schema = published::site_schema(&state.pool, site_id).await?;
-    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
-    for shape in schema {
-        if let Some(keys) = wanted.get(&shape.collection.slug) {
-            let items = published::all_items(&mut conn, &shape.collection.id).await?;
-            loaded.push((shape, keys, items));
-        }
-    }
-    drop(conn);
-    for (shape, keys, items) in loaded {
-        let shown = shape.fields.iter().filter(|f| keys.contains(&f.key));
-        let shown: Vec<_> = shown.cloned().collect();
-        let mut ids = Vec::new();
-        super::image_field_values(&shown, &items, &mut ids);
-        let media = MediaFiles::load(&state.pool, &state.media_dir, &[], &ids).await?;
-        let collections = [super::collection(&shape, &items, false, &media)];
-        let resolver = Resolver::new(&collections, "");
-        let slug = &shape.collection.slug;
-        let most = ListConfig {
-            limit: Some(MAX_LIST_ITEMS),
-            ..ListConfig::default()
-        };
-        let items = resolver.list(slug, &most, None).into_iter().map(|item| {
-            let shown = item.data.iter().filter(|(key, _)| keys.contains(*key));
-            shown.map(|(k, v)| (k.clone(), field_json(v))).collect()
-        });
-        let list = List {
-            name: shape.collection.name.clone(),
-            items: items.collect(),
-        };
-        out.insert(slug.clone(), list);
-    }
-    Ok(out)
-}
-
-fn field_json(value: &FieldValue) -> Value {
-    match value {
-        FieldValue::Image(img) => json!({ "src": img.src, "alt": img.alt }),
-        FieldValue::RichText(html) => json!({ "html": sanitize_rich_text(html) }),
-        FieldValue::Text(s) | FieldValue::Ref(s) => Value::String(s.clone()),
-        other => json!({ "text": other.display() }),
-    }
+fn is_bound(tree: &Value) -> bool {
+    let mut found = false;
+    super::walk(tree, 0, &mut |n| {
+        found |= super::list_binding(n)
+            .or_else(|| super::binding(n))
+            .is_some();
+    });
+    found
 }
 
 fn regions(blocks: &[Value], region: &'static str) -> Result<Vec<Region>, ApiError> {
@@ -308,6 +197,7 @@ fn regions(blocks: &[Value], region: &'static str) -> Result<Vec<Region>, ApiErr
             Ok(Region {
                 region: if node.id == "site-nav" { "nav" } else { region },
                 content: Content::Node(Box::new(convert(&to_content_tree(&node), &extras))),
+                nodes: BTreeMap::new(),
             })
         })
         .collect()
