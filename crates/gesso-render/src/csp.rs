@@ -7,6 +7,7 @@ use crate::ext::ExtensionRuntime;
 use crate::model::{
     FieldValue, FontCss, ImageAsset, PageMeta, RenderNode, RenderNodeKind, RenderSite,
 };
+use crate::paths::plain_origin;
 use crate::sanitize::{sanitize_url, UrlKind};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -70,7 +71,8 @@ pub struct SitePolicy {
     form: BTreeSet<String>,
     /// Site ID when Gesso's own page-view script is on.
     metrics: Option<String>,
-    base_url: String,
+    /// Public address of the site; empty while it is not known.
+    origin: String,
 }
 
 impl SitePolicy {
@@ -78,7 +80,10 @@ impl SitePolicy {
     /// that an incremental publish need not load them.
     pub fn for_site(site: &RenderSite, pages: &[PageMeta], ext: &ExtensionRuntime) -> Self {
         let mut p = Self {
-            base_url: site.base_url.trim_end_matches('/').to_owned(),
+            origin: url::Url::parse(&site.base_url)
+                .ok()
+                .and_then(|url| plain_origin(&url))
+                .unwrap_or_default(),
             metrics: site.head.metrics.as_ref().map(|m| m.site.clone()),
             ..Self::default()
         };
@@ -111,7 +116,7 @@ impl SitePolicy {
         }
         if let Some(origin) = crate::ext::contact_form_action(ext)
             .and_then(|action| url::Url::parse(&action).ok())
-            .map(|url| url.origin().ascii_serialization())
+            .and_then(|url| plain_origin(&url))
         {
             p.form.insert(origin);
         }
@@ -126,7 +131,7 @@ impl SitePolicy {
     /// Policy for a web server that serves the folder and passes
     /// `/metrics/*` on to Gesso.
     pub fn hosted(&self) -> String {
-        self.header(Reports::To(&self.base_url))
+        self.header(Reports::To(&self.origin))
     }
 
     /// Policy for a static host. Nothing there can take page views, so the
@@ -152,7 +157,9 @@ impl SitePolicy {
             directive(&mut out, "connect-src", Some("'self'"), &self.connect);
         } else {
             let own = match (reports, site) {
-                (Reports::To(origin), Some(site)) => Some(format!("{origin}/metrics/{site}")),
+                (Reports::To(origin), Some(site)) if !origin.is_empty() => {
+                    Some(format!("{origin}/metrics/{site}"))
+                }
                 _ => None,
             };
             directive(&mut out, "connect-src", own.as_deref(), &self.connect);
@@ -486,6 +493,32 @@ mod tests {
         );
         let off = ExtensionRuntime::load([("contact-form", &json!({ "action": "" }))]);
         assert_eq!(policy_of(&plain(), &off).served(), CLOSED);
+    }
+
+    #[test]
+    fn an_address_cannot_add_to_the_policy() {
+        let mut site = plain();
+        site.head.metrics = Some(MetricsTag {
+            src: "/media/gesso/metrics-ab.js".into(),
+            site: "s1".into(),
+        });
+        site.head.analytics = vec![sample(AnalyticsProvider::Plausible)];
+        for base in ["https://a.test;script-src", "https://*.test", ""] {
+            site.base_url = base.into();
+            let policy = policy_of(&site, &ExtensionRuntime::empty()).hosted();
+            assert_eq!(sources(&policy, "connect-src"), ["https://plausible.io"]);
+            assert_eq!(policy.matches("script-src").count(), 1, "{policy}");
+        }
+        site.base_url = "https://[2001:db8::1]:8443".into();
+        let policy = policy_of(&site, &ExtensionRuntime::empty()).hosted();
+        assert!(policy.contains("connect-src https://[2001:db8::1]:8443/metrics/s1 "));
+
+        for action in ["https://*/f", "https://a.test;x/f", "https://a.test,b/f"] {
+            let rt = ExtensionRuntime {
+                enabled: BTreeMap::from([("contact-form".into(), json!({ "action": action }))]),
+            };
+            assert_eq!(policy_of(&plain(), &rt).served(), CLOSED, "{action}");
+        }
     }
 
     #[test]

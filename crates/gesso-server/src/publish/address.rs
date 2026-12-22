@@ -73,7 +73,7 @@ pub fn parse_public_url(raw: &str) -> Result<String, &'static str> {
     if private {
         return Err("That address only works on this computer. Enter the one visitors will use.");
     }
-    Ok(url.origin().ascii_serialization())
+    gesso_render::plain_origin(&url).ok_or(SHAPE)
 }
 
 /// A BCP 47 language tag such as `en` or `pt-BR`.
@@ -153,6 +153,9 @@ mod tests {
             "https://example.com/?a=1",
             "https://exa mple.com",
             "https://example.com\nx",
+            "https://example.com;script-src",
+            "https://*.example.com",
+            "https://a,b.example.com",
             "http://localhost:4848",
             "http://127.0.0.1",
             "https://[::1]",

@@ -137,8 +137,9 @@ fn check_https(key: &str, s: &str) -> Result<(), ConfigError> {
     if s.is_empty() {
         return Ok(());
     }
-    let ok =
-        s.starts_with("https://") && !s.chars().any(unsafe_url_char) && s.len() > "https://".len();
+    let ok = s.starts_with("https://")
+        && !s.chars().any(unsafe_url_char)
+        && url::Url::parse(s).is_ok_and(|url| crate::paths::plain_origin(&url).is_some());
     if ok {
         Ok(())
     } else {
@@ -222,6 +223,15 @@ mod tests {
             &json!({"action": "https://x.com/a\\b"})
         )
         .is_err());
+        for bad in ["https://*/f", "https://a.test;x/f", "https://*.test/f"] {
+            assert!(merge_config(&schema(), &default, &json!({ "action": bad })).is_err());
+        }
+        for ok in [
+            "https://a.test/f;v=1?to=a,b",
+            "https://forms_1.example.com:8443/f",
+        ] {
+            assert!(merge_config(&schema(), &default, &json!({ "action": ok })).is_ok());
+        }
         assert!(merge_config(&schema(), &default, &json!({"method": "post"})).is_ok());
         assert!(merge_config(&schema(), &default, &json!({"method": "put"})).is_err());
     }
