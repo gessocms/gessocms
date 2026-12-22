@@ -52,6 +52,8 @@ pub enum ValidationError {
     InvalidChangeSource(String),
     #[error("invalid change status {0:?}")]
     InvalidChangeStatus(String),
+    #[error("invalid patch: {0}")]
+    InvalidPatch(&'static str),
     #[error("item data: {0}")]
     ItemData(&'static str),
     #[error("item data field {field}: {reason}")]

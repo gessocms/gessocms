@@ -191,28 +191,35 @@ pub enum ChangeError {
     InvalidStatus,
 }
 
+impl ChangeError {
+    /// Short reason, safe to show to the person whose edit was refused.
+    pub fn message(&self) -> &'static str {
+        match self {
+            Self::TooManyOps => "patch has too many ops",
+            Self::PatchTooLarge => "patch exceeds size limit",
+            Self::InvalidId => "invalid node id",
+            Self::InvalidKind => "invalid node kind",
+            Self::InvalidProp => "invalid prop name",
+            Self::DuplicateId => "duplicate node id",
+            Self::NodeNotFound => "node not found",
+            Self::ParentNotFound => "parent not found",
+            Self::CannotModifyRoot => "cannot remove or move the root",
+            Self::IndexOutOfRange => "index out of range",
+            Self::Cycle => "cannot move a node into itself",
+            Self::TreeTooDeep => "tree exceeds depth limit",
+            Self::TreeTooLarge => "tree exceeds node limit",
+            Self::TooManyChildren => "node has too many children",
+            Self::ValueTooLarge => "value exceeds size limit",
+            Self::StringTooLong => "string exceeds size limit",
+            Self::InvalidSource => "invalid change source",
+            Self::InvalidStatus => "invalid change status",
+        }
+    }
+}
+
 impl fmt::Display for ChangeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::TooManyOps => write!(f, "patch has too many ops"),
-            Self::PatchTooLarge => write!(f, "patch exceeds size limit"),
-            Self::InvalidId => write!(f, "invalid node id"),
-            Self::InvalidKind => write!(f, "invalid node kind"),
-            Self::InvalidProp => write!(f, "invalid prop name"),
-            Self::DuplicateId => write!(f, "duplicate node id"),
-            Self::NodeNotFound => write!(f, "node not found"),
-            Self::ParentNotFound => write!(f, "parent not found"),
-            Self::CannotModifyRoot => write!(f, "cannot remove or move the root"),
-            Self::IndexOutOfRange => write!(f, "index out of range"),
-            Self::Cycle => write!(f, "cannot move a node into itself"),
-            Self::TreeTooDeep => write!(f, "tree exceeds depth limit"),
-            Self::TreeTooLarge => write!(f, "tree exceeds node limit"),
-            Self::TooManyChildren => write!(f, "node has too many children"),
-            Self::ValueTooLarge => write!(f, "value exceeds size limit"),
-            Self::StringTooLong => write!(f, "string exceeds size limit"),
-            Self::InvalidSource => write!(f, "invalid change source"),
-            Self::InvalidStatus => write!(f, "invalid change status"),
-        }
+        f.write_str(self.message())
     }
 }
 
@@ -380,14 +387,15 @@ fn apply_op(
             check_prop_value(prop, value)?;
             let n = find_mut(tree, id).ok_or(ChangeError::NodeNotFound)?;
             check_field_key(&n.kind, prop)?;
-            n.props.insert(prop.clone(), value.clone());
+            n.props
+                .insert(field_key(&n.kind, prop).to_owned(), value.clone());
             Ok(())
         }
         Op::Unset { id, prop } => {
             check_id(id)?;
             let n = find_mut(tree, id).ok_or(ChangeError::NodeNotFound)?;
             check_field_key(&n.kind, prop)?;
-            n.props.remove(prop);
+            n.props.remove(field_key(&n.kind, prop));
             Ok(())
         }
         Op::SetStyle { id, prop, value } => {
@@ -470,7 +478,7 @@ fn invert_op(tree: &Node, op: &Op) -> Result<Op, ChangeError> {
             check_id(id)?;
             let n = find(tree, id).ok_or(ChangeError::NodeNotFound)?;
             check_field_key(&n.kind, prop)?;
-            Ok(match n.props.get(prop) {
+            Ok(match n.props.get(field_key(&n.kind, prop)) {
                 Some(old) => Op::Set {
                     id: id.clone(),
                     prop: prop.clone(),
@@ -486,7 +494,7 @@ fn invert_op(tree: &Node, op: &Op) -> Result<Op, ChangeError> {
             check_id(id)?;
             let n = find(tree, id).ok_or(ChangeError::NodeNotFound)?;
             check_field_key(&n.kind, prop)?;
-            Ok(match n.props.get(prop) {
+            Ok(match n.props.get(field_key(&n.kind, prop)) {
                 Some(old) => Op::Set {
                     id: id.clone(),
                     prop: prop.clone(),
@@ -568,7 +576,7 @@ fn restore(tree: &mut Node, parent: &str, index: u32, node: Node) {
     }
 }
 
-fn find<'a>(node: &'a Node, id: &str) -> Option<&'a Node> {
+pub(crate) fn find<'a>(node: &'a Node, id: &str) -> Option<&'a Node> {
     if node.id == id {
         return Some(node);
     }
@@ -715,6 +723,15 @@ fn check_field_key(kind: &str, prop: &str) -> Result<(), ChangeError> {
         Ok(())
     } else {
         Err(ChangeError::InvalidProp)
+    }
+}
+
+/// Older proposals write `text` on a button. Both names mean the one stored text.
+fn field_key<'a>(kind: &str, prop: &'a str) -> &'a str {
+    if kind == "button" && prop == "text" {
+        "label"
+    } else {
+        prop
     }
 }
 
@@ -1004,7 +1021,7 @@ pub fn editor_tree(node: &crate::content::Node, seo: &Map<String, Value>) -> Nod
 fn from_content_tree_ex(node: &crate::content::Node, extras: &NodeExtras) -> Node {
     let mut props = BTreeMap::new();
     if let Some(text) = &node.text {
-        props.insert("text".into(), Value::String(text.clone()));
+        props.insert(text_key(&node.kind).into(), Value::String(text.clone()));
     }
     if let Some(extra) = extras.get(&node.id) {
         for (k, v) in extra {
@@ -1048,17 +1065,21 @@ fn collect_bindings<'a>(
     }
 }
 
+/// The prop that holds a node's stored text. The editor calls it `label` on buttons.
+fn text_key(kind: &str) -> &'static str {
+    if kind == "button" {
+        "label"
+    } else {
+        "text"
+    }
+}
+
 fn node_text(node: &Node) -> Option<String> {
-    node.props
-        .get("text")
-        .and_then(Value::as_str)
+    let key = text_key(&node.kind);
+    [key, "text", "label"]
+        .iter()
+        .find_map(|k| node.props.get(*k).and_then(Value::as_str))
         .map(str::to_owned)
-        .or_else(|| {
-            node.props
-                .get("label")
-                .and_then(Value::as_str)
-                .map(str::to_owned)
-        })
         .or_else(|| node.content.clone())
 }
 
@@ -2375,6 +2396,25 @@ mod tests {
                     content: Some(format!("c{}", rng.next() % 100)),
                 }]
             }
+        }
+    }
+
+    #[test]
+    fn button_label_round_trips_through_the_stored_text() {
+        let stored: crate::content::Node = serde_json::from_value(json!({
+            "id": crate::content::new_id(), "kind": "button", "text": "Button", "children": []
+        }))
+        .unwrap();
+        for prop in ["label", "text"] {
+            let patch = vec![Op::Set {
+                id: stored.id.clone(),
+                prop: prop.into(),
+                value: json!("Buy now"),
+            }];
+            let (after, inverse) = apply_to_content(&stored, &patch).unwrap();
+            assert_eq!(after.text.as_deref(), Some("Buy now"));
+            let (back, _) = apply_to_content(&after, &inverse).unwrap();
+            assert_eq!(back.text.as_deref(), Some("Button"));
         }
     }
 }
