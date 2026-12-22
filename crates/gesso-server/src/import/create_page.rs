@@ -163,6 +163,11 @@ async fn insert(
         .iter()
         .position(|p| p.slug.is_empty())
         .ok_or_else(|| Fail::field("starter", "expected a home page"))?;
+    // Without a theme a page falls back to the browser's own serif. Themed sites set the font.
+    if template == "blank" && !crate::appearance::has_font_in(&mut tx, &site_id).await? {
+        let style = &mut instance.pages[home_i].tree.style;
+        style.insert("font-family".into(), "system-ui, sans-serif".into());
+    }
     if starter.is_some() {
         crate::templates::insert_collections(&mut tx, &instance).await?;
         let mut home = None;

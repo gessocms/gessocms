@@ -258,11 +258,13 @@ fn kind_ok(prop: &str, v: &str) -> bool {
         "color" | "background-color" | "border-color" => is_color(v),
         "background" | "background-image" => is_color(v) || is_gradient(v),
         "width" | "height" | "min-width" | "min-height" | "max-width" | "max-height"
-        | "font-size" | "letter-spacing" | "gap" | "row-gap" | "column-gap" | "border-width"
-        | "border-radius" | "top" | "right" | "bottom" | "left" | "flex-basis" | "padding-top"
-        | "padding-right" | "padding-bottom" | "padding-left" | "margin-top" | "margin-right"
-        | "margin-bottom" | "margin-left" => is_length(v),
-        "padding" | "margin" => is_box(v),
+        | "font-size" | "letter-spacing" | "row-gap" | "column-gap" | "top" | "right"
+        | "bottom" | "left" | "flex-basis" | "padding-top" | "padding-right" | "padding-bottom"
+        | "padding-left" | "margin-top" | "margin-right" | "margin-bottom" | "margin-left" => {
+            is_length(v)
+        }
+        "padding" | "margin" | "border-width" | "border-radius" => is_box(v),
+        "gap" => is_box(v) && v.split_whitespace().count() <= 2,
         "line-height" => is_length(v) || is_number(v),
         "opacity" => is_opacity(v),
         "font-weight" => is_weight(v),
@@ -503,6 +505,19 @@ mod tests {
         );
         assert!(sanitize_css("color", "24px").is_none());
         assert!(sanitize_css("display", "url(x)").is_none());
+    }
+
+    #[test]
+    fn accepts_shorthands_of_several_lengths() {
+        assert_eq!(sanitize_css("gap", "4px 24px"), Some("4px 24px"));
+        assert_eq!(sanitize_css("gap", "4px 24px 1px"), None);
+        assert_eq!(sanitize_css("border-width", "1px 0"), Some("1px 0"));
+        assert_eq!(
+            sanitize_css("border-radius", "8px 8px 0 0"),
+            Some("8px 8px 0 0")
+        );
+        assert_eq!(sanitize_css("row-gap", "4px 24px"), None);
+        assert_eq!(sanitize_css("border-radius", "8px solid"), None);
     }
 
     #[test]

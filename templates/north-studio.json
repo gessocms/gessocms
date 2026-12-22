@@ -14,7 +14,8 @@
           "background-color": "#f6f3ee",
           "color": "#1a1916",
           "font-family": "Georgia, serif",
-          "min-height": "100vh"
+          "min-height": "100vh",
+          "mobile:padding": "24px 20px"
         },
         "children": [
           {
@@ -25,7 +26,10 @@
               "justify-content": "space-between",
               "align-items": "center",
               "padding": "8px 0 48px",
-              "border-bottom": "1px solid #ddd4c8"
+              "border-bottom": "1px solid #ddd4c8",
+              "gap": "16px 28px",
+              "mobile:padding": "0 0 24px",
+              "mobile:flex-wrap": "wrap"
             },
             "children": [
               {
@@ -38,11 +42,11 @@
               {
                 "id": "nav-links",
                 "kind": "container",
-                "style": { "display": "flex", "gap": "28px" },
+                "style": { "display": "flex", "gap": "28px", "mobile:gap": "20px" },
                 "children": [
-                  { "id": "n-work", "kind": "link", "text": "Work", "props": { "href": "/work", "text": "Work" }, "style": { "color": "#1a1916" } },
-                  { "id": "n-journal", "kind": "link", "text": "Journal", "props": { "href": "/journal", "text": "Journal" }, "style": { "color": "#1a1916" } },
-                  { "id": "n-studio", "kind": "link", "text": "Studio", "props": { "href": "/studio", "text": "Studio" }, "style": { "color": "#1a1916" } }
+                  { "id": "n-work", "kind": "link", "text": "Work", "props": { "href": "/work", "text": "Work" }, "style": { "color": "#1a1916", "text-decoration": "none" } },
+                  { "id": "n-journal", "kind": "link", "text": "Journal", "props": { "href": "/journal", "text": "Journal" }, "style": { "color": "#1a1916", "text-decoration": "none" } },
+                  { "id": "n-studio", "kind": "link", "text": "Studio", "props": { "href": "/studio", "text": "Studio" }, "style": { "color": "#1a1916", "text-decoration": "none" } }
                 ]
               }
             ]
@@ -50,7 +54,7 @@
           {
             "id": "hero",
             "kind": "container",
-            "style": { "display": "flex", "gap": "48px", "align-items": "flex-end", "padding": "72px 0 56px" },
+            "style": { "display": "flex", "gap": "48px", "align-items": "flex-end", "padding": "72px 0 56px", "tablet:gap": "24px", "mobile:padding": "40px 0 32px" },
             "children": [
               {
                 "id": "hero-copy",
@@ -68,13 +72,13 @@
                     "kind": "heading",
                     "text": "Quiet materials. Clear type.",
                     "props": { "level": 1, "text": "Quiet materials. Clear type." },
-                    "style": { "font-size": "3.25rem", "letter-spacing": "-0.055em", "line-height": "1.05", "margin": "0 0 24px", "font-weight": "400" }
+                    "style": { "font-size": "3.25rem", "letter-spacing": "-0.055em", "line-height": "1.05", "margin": "0 0 24px", "font-weight": "400", "tablet:font-size": "2.75rem", "mobile:font-size": "2.375rem", "mobile:margin": "0 0 16px" }
                   },
                   {
                     "id": "hero-p",
                     "kind": "text",
                     "text": "A studio writing about paper, type, and sites that stay small enough to host as files.",
-                    "style": { "font-size": "1.2rem", "line-height": "1.55", "color": "#4a453e", "max-width": "36rem", "margin": "0 0 32px" }
+                    "style": { "font-size": "1.2rem", "line-height": "1.55", "color": "#4a453e", "max-width": "36rem", "margin": "0 0 32px", "mobile:font-size": "1.0625rem" }
                   },
                   {
                     "id": "hero-cta",
@@ -87,7 +91,9 @@
                       "padding": "14px 22px",
                       "border-radius": "2px",
                       "font-weight": "600",
-                      "letter-spacing": "0.02em"
+                      "letter-spacing": "0.02em",
+                      "display": "inline-block",
+                      "text-decoration": "none"
                     }
                   }
                 ]
@@ -103,7 +109,9 @@
                   "margin": "0",
                   "color": "#ddd4c8",
                   "font-weight": "400",
-                  "letter-spacing": "-0.08em"
+                  "letter-spacing": "-0.08em",
+                  "tablet:font-size": "8rem",
+                  "mobile:display": "none"
                 }
               }
             ]
@@ -111,12 +119,12 @@
           {
             "id": "cards",
             "kind": "container",
-            "style": { "display": "flex", "gap": "24px", "padding": "8px 0 72px" },
+            "style": { "display": "flex", "gap": "24px", "padding": "8px 0 72px", "mobile:flex-direction": "column", "mobile:padding": "0 0 32px" },
             "children": [
               {
                 "id": "c1",
                 "kind": "container",
-                "style": { "flex": "1 1 0", "padding": "24px 0 0", "border-top": "1px solid #1a1916" },
+                "style": { "flex": "1 1 0", "padding": "24px 0 0", "border-top": "1px solid #1a1916", "mobile:padding": "20px 0 0" },
                 "children": [
                   { "id": "c1-d", "kind": "text", "text": "12 Dec", "style": { "font-size": "0.75rem", "letter-spacing": "0.08em", "color": "#6b645a", "margin": "0 0 10px" } },
                   { "id": "c1-h", "kind": "heading", "text": "Field notes", "props": { "level": 3, "text": "Field notes" }, "style": { "font-size": "1.35rem", "margin": "0 0 8px", "font-weight": "400" } },
@@ -126,7 +134,7 @@
               {
                 "id": "c2",
                 "kind": "container",
-                "style": { "flex": "1 1 0", "padding": "24px 0 0", "border-top": "1px solid #1a1916" },
+                "style": { "flex": "1 1 0", "padding": "24px 0 0", "border-top": "1px solid #1a1916", "mobile:padding": "20px 0 0" },
                 "children": [
                   { "id": "c2-d", "kind": "text", "text": "Studio", "style": { "font-size": "0.75rem", "letter-spacing": "0.08em", "color": "#6b645a", "margin": "0 0 10px" } },
                   { "id": "c2-h", "kind": "heading", "text": "Oak workshop", "props": { "level": 3, "text": "Oak workshop" }, "style": { "font-size": "1.35rem", "margin": "0 0 8px", "font-weight": "400" } },
@@ -136,7 +144,7 @@
               {
                 "id": "c3",
                 "kind": "container",
-                "style": { "flex": "1 1 0", "padding": "24px 0 0", "border-top": "1px solid #1a1916" },
+                "style": { "flex": "1 1 0", "padding": "24px 0 0", "border-top": "1px solid #1a1916", "mobile:padding": "20px 0 0" },
                 "children": [
                   { "id": "c3-d", "kind": "text", "text": "Archive", "style": { "font-size": "0.75rem", "letter-spacing": "0.08em", "color": "#6b645a", "margin": "0 0 10px" } },
                   { "id": "c3-h", "kind": "heading", "text": "Twelve sites", "props": { "level": 3, "text": "Twelve sites" }, "style": { "font-size": "1.35rem", "margin": "0 0 8px", "font-weight": "400" } },
@@ -159,7 +167,8 @@
           "background-color": "#f6f3ee",
           "color": "#1a1916",
           "font-family": "Georgia, serif",
-          "min-height": "100vh"
+          "min-height": "100vh",
+          "mobile:padding": "32px 20px"
         },
         "children": [
           {
@@ -167,13 +176,13 @@
             "kind": "heading",
             "text": "The journal",
             "props": { "level": 1, "text": "The journal" },
-            "style": { "font-size": "2.75rem", "letter-spacing": "-0.04em", "margin": "0 0 16px", "font-weight": "400" }
+            "style": { "font-size": "2.75rem", "letter-spacing": "-0.04em", "margin": "0 0 16px", "font-weight": "400", "tablet:font-size": "2.25rem", "mobile:font-size": "2rem" }
           },
           {
             "id": "j-p",
             "kind": "text",
             "text": "Notes on type, paper, and publishing files. New issues when there is something worth setting.",
-            "style": { "font-size": "1.125rem", "color": "#4a453e", "max-width": "36rem", "line-height": "1.6", "margin": "0 0 48px" }
+            "style": { "font-size": "1.125rem", "color": "#4a453e", "max-width": "36rem", "line-height": "1.6", "margin": "0 0 48px", "mobile:margin": "0 0 32px" }
           },
           {
             "id": "j-issue",
@@ -199,10 +208,11 @@
           "background-color": "#f6f3ee",
           "color": "#1a1916",
           "font-family": "Georgia, serif",
-          "min-height": "100vh"
+          "min-height": "100vh",
+          "mobile:padding": "32px 20px"
         },
         "children": [
-          { "id": "w-h", "kind": "heading", "text": "Selected work", "props": { "level": 1, "text": "Selected work" }, "style": { "font-size": "2.75rem", "letter-spacing": "-0.04em", "margin": "0 0 40px", "font-weight": "400" } },
+          { "id": "w-h", "kind": "heading", "text": "Selected work", "props": { "level": 1, "text": "Selected work" }, "style": { "font-size": "2.75rem", "letter-spacing": "-0.04em", "margin": "0 0 40px", "font-weight": "400", "tablet:font-size": "2.25rem", "mobile:font-size": "2rem", "mobile:margin": "0 0 24px" } },
           {
             "id": "w-list",
             "kind": "container",
@@ -211,7 +221,7 @@
               {
                 "id": "w1",
                 "kind": "container",
-                "style": { "display": "flex", "justify-content": "space-between", "padding": "20px 0", "border-top": "1px solid #1a1916" },
+                "style": { "display": "flex", "justify-content": "space-between", "padding": "20px 0", "border-top": "1px solid #1a1916", "align-items": "baseline", "gap": "4px 24px", "mobile:flex-direction": "column" },
                 "children": [
                   { "id": "w1t", "kind": "heading", "text": "Atelier linen", "props": { "level": 2, "text": "Atelier linen" }, "style": { "font-size": "1.25rem", "margin": "0", "font-weight": "400" } },
                   { "id": "w1y", "kind": "text", "text": "Identity · 2026", "style": { "margin": "0", "color": "#6b645a" } }
@@ -220,7 +230,7 @@
               {
                 "id": "w2",
                 "kind": "container",
-                "style": { "display": "flex", "justify-content": "space-between", "padding": "20px 0", "border-top": "1px solid #1a1916" },
+                "style": { "display": "flex", "justify-content": "space-between", "padding": "20px 0", "border-top": "1px solid #1a1916", "align-items": "baseline", "gap": "4px 24px", "mobile:flex-direction": "column" },
                 "children": [
                   { "id": "w2t", "kind": "heading", "text": "Harbour Press", "props": { "level": 2, "text": "Harbour Press" }, "style": { "font-size": "1.25rem", "margin": "0", "font-weight": "400" } },
                   { "id": "w2y", "kind": "text", "text": "Site · 2025", "style": { "margin": "0", "color": "#6b645a" } }
@@ -229,7 +239,7 @@
               {
                 "id": "w3",
                 "kind": "container",
-                "style": { "display": "flex", "justify-content": "space-between", "padding": "20px 0", "border-top": "1px solid #1a1916", "border-bottom": "1px solid #1a1916" },
+                "style": { "display": "flex", "justify-content": "space-between", "padding": "20px 0", "border-top": "1px solid #1a1916", "border-bottom": "1px solid #1a1916", "align-items": "baseline", "gap": "4px 24px", "mobile:flex-direction": "column" },
                 "children": [
                   { "id": "w3t", "kind": "heading", "text": "Field notes archive", "props": { "level": 2, "text": "Field notes archive" }, "style": { "font-size": "1.25rem", "margin": "0", "font-weight": "400" } },
                   { "id": "w3y", "kind": "text", "text": "Editorial · 2025", "style": { "margin": "0", "color": "#6b645a" } }
@@ -251,11 +261,12 @@
           "background-color": "#f6f3ee",
           "color": "#1a1916",
           "font-family": "Georgia, serif",
-          "min-height": "100vh"
+          "min-height": "100vh",
+          "mobile:padding": "32px 20px"
         },
         "children": [
-          { "id": "s-h", "kind": "heading", "text": "The studio", "props": { "level": 1, "text": "The studio" }, "style": { "font-size": "2.75rem", "letter-spacing": "-0.04em", "margin": "0 0 20px", "font-weight": "400" } },
-          { "id": "s-p", "kind": "text", "text": "North Studio is a small practice for publications and sites. We set type, choose paper, and publish HTML you can host anywhere.", "style": { "font-size": "1.2rem", "line-height": "1.6", "max-width": "38rem", "color": "#4a453e", "margin": "0 0 32px" } },
+          { "id": "s-h", "kind": "heading", "text": "The studio", "props": { "level": 1, "text": "The studio" }, "style": { "font-size": "2.75rem", "letter-spacing": "-0.04em", "margin": "0 0 20px", "font-weight": "400", "tablet:font-size": "2.25rem", "mobile:font-size": "2rem" } },
+          { "id": "s-p", "kind": "text", "text": "North Studio is a small practice for publications and sites. We set type, choose paper, and publish HTML you can host anywhere.", "style": { "font-size": "1.2rem", "line-height": "1.6", "max-width": "38rem", "color": "#4a453e", "margin": "0 0 32px", "mobile:font-size": "1.0625rem" } },
           { "id": "s-cta", "kind": "link", "text": "Write to us", "props": { "href": "mailto:studio@north.example", "text": "Write to us" }, "style": { "color": "#1a1916", "font-weight": "600" } }
         ]
       }

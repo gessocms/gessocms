@@ -311,6 +311,20 @@ async fn migrate_legacy_plugins(
     Ok(())
 }
 
+/// Whether the site sets a font for all pages, read inside a transaction.
+pub async fn has_font_in(
+    conn: &mut sqlx::SqliteConnection,
+    id: &str,
+) -> Result<bool, gesso_db::DbError> {
+    let doc: Option<String> =
+        sqlx::query_scalar("SELECT document FROM site_appearance WHERE site_id=?")
+            .bind(id)
+            .fetch_optional(conn)
+            .await?;
+    let appearance: Option<Appearance> = doc.map(|s| serde_json::from_str(&s)).transpose()?;
+    Ok(appearance.is_some_and(|a| a.root_style().is_some()))
+}
+
 pub async fn load(pool: &SqlitePool, id: &str) -> Result<Appearance, gesso_db::DbError> {
     let doc: Option<String> =
         sqlx::query_scalar("SELECT document FROM site_appearance WHERE site_id=?")

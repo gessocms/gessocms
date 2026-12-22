@@ -510,15 +510,9 @@ mod tests {
 
     fn assert_style_keys(node: &TemplateNode) {
         for (key, _) in &node.style {
-            let norm = gesso_core::css::normalize_prop(key)
+            let norm = gesso_core::css::normalize_style_key(key)
                 .unwrap_or_else(|| panic!("style key {key} is not a CSS property"));
             assert_eq!(norm, *key, "style key {key} must already be kebab-case");
-            assert!(
-                gesso_core::css::CSS_PROPS
-                    .binary_search(&key.as_str())
-                    .is_ok(),
-                "style key {key} is not in CSS_PROPS"
-            );
         }
         for child in &node.children {
             assert_style_keys(child);
@@ -583,6 +577,37 @@ mod tests {
                 assert!(!inst.collections[0].1.is_empty());
             } else {
                 assert!(inst.collections.is_empty(), "{}", t.id);
+            }
+        }
+    }
+
+    /// Every starter page is set for phones, and what sits side by side can stack or wrap there.
+    #[test]
+    fn shipped_pages_have_phone_styles() {
+        fn rows<'a>(node: &'a Node, out: &mut Vec<&'a Node>) {
+            if node.style.get("display").and_then(Value::as_str) == Some("flex") {
+                out.push(node);
+            }
+            node.children.iter().for_each(|c| rows(c, out));
+        }
+        for t in list().unwrap() {
+            let inst = instantiate(&t.id, &new_id()).unwrap();
+            for page in &inst.pages {
+                assert!(
+                    page.tree.style.contains_key("mobile:padding"),
+                    "{}/{}",
+                    t.id,
+                    page.slug
+                );
+                let mut found = Vec::new();
+                rows(&page.tree, &mut found);
+                for row in found.iter().filter(|r| r.children.len() > 2) {
+                    let stacks = ["flex-direction", "mobile:flex-direction", "flex-wrap"]
+                        .iter()
+                        .any(|k| row.style.contains_key(*k));
+                    let links = row.children.iter().all(|c| c.kind == "link");
+                    assert!(stacks || links, "{}/{} {}", t.id, page.slug, row.id);
+                }
             }
         }
     }
