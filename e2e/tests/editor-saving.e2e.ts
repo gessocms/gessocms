@@ -32,10 +32,10 @@ async function type(page: Live, from: string, to: string) {
   await page.keyboard.type(to, { delay: 20 });
 }
 
-test('typing on the canvas is saved without Enter, kept offline, and undone in one step', async ({ app, screen }) => {
+test('typing on the canvas is saved without Enter, kept offline, and undone in one step', async ({ app, screen, browser }) => {
   await ensureOwner(app, screen, 'Saving Tester');
   const page = livePage();
-  page.on('dialog', (dialog) => void dialog.accept());
+  await browser.onDialog('accept');
   await newPage(page, 'Autosave', 'autosave-qa');
   let sent = 0;
   page.on('request', (r) => {

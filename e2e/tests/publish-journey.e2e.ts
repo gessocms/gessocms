@@ -57,7 +57,9 @@ test('publish a page and export HTML, SEO tags, sitemap, and redirects', async (
     expect(html).toContain('<title>Launch at North Studio</title>');
     expect(html).toContain('content="The launch page for North Studio."');
     expect(html).toMatch(/<h1[^>]*>Launch<\/h1>/);
-    expect(html).not.toContain('<script');
+    // Another test turns page views on, and this folder is served by Gesso's own server too.
+    const views = /<script type="module" src="\/media\/gesso\/metrics-[0-9a-f]+\.js"[^>]*><\/script>/;
+    expect(html.replace(views, '')).not.toContain('<script');
     const sitemap = readFileSync(join(out, 'sitemap.xml'), 'utf8');
     expect(sitemap).toContain(`<loc>https://north.test/${slug}/</loc>`);
     const rules = readFileSync(join(out, '_redirects'), 'utf8');

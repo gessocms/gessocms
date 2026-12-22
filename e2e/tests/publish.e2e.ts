@@ -172,10 +172,18 @@ test('gesso publish writes a static site with published content only', async ({ 
     const files = allFiles(out).sort();
     expect(files).toEqual([
       '.gesso-publish.json',
+      '.gesso-site.json',
       '404.html',
+      '404.html.br',
+      '404.html.gz',
+      '_headers',
       'about/index.html',
       'ai-media/index.html',
+      'ai-media/index.html.br',
+      'ai-media/index.html.gz',
       'index.html',
+      'index.html.br',
+      'index.html.gz',
       `media/${hash}.png`,
       'robots.txt',
       'sitemap.xml',

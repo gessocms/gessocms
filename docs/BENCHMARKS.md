@@ -111,8 +111,9 @@ on a real regression.
 | initial JS gzip -9 | 15360 bytes |
 | initial CSS gzip -9 | 20480 bytes |
 
-On-demand JS budgets live in `.github/scripts/check-editor-bundle.sh`. Raise a
-budget in the same PR that needs the bytes, and say why.
+On-demand budgets (each entry with the styles it links) live in
+`.github/scripts/check-editor-bundle.sh`. Raise a budget in the same PR that
+needs the bytes, and say why.
 
 ## Measured numbers
 
