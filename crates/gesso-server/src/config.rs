@@ -379,10 +379,19 @@ fn sqlite_file_url(path: &Path) -> String {
 
 #[cfg(test)]
 pub(crate) fn test_config() -> Config {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    // A folder of its own: tests that publish must not see each other's site.
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let public = format!(
+        "{}/../../target/test-public/{}-{}/public",
+        env!("CARGO_MANIFEST_DIR"),
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    );
     Config {
         addr: "127.0.0.1:0".parse().unwrap(),
         data_dir: PathBuf::from("./data"),
-        public_dir: Some(PathBuf::from("./target/gesso-test-absent-public")),
+        public_dir: Some(public.into()),
         site_url: None,
         log_level: "info".into(),
         database_url: Some("sqlite::memory:".into()),
