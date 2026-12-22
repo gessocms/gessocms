@@ -17,10 +17,13 @@ use axum::{Json, Router};
 use gesso_core::changes::{to_content_tree, Node, NodeExtras};
 use gesso_core::content::{validate_id, Page};
 use gesso_db::published::{self, PublishedPage};
-use gesso_render::{page_extras, sanitize_rich_text, FieldValue};
+use gesso_render::{
+    draw_shell, page_extras, sanitize_rich_text, DrawnShell, ExtensionRuntime, FieldValue,
+    RenderNode, RenderNodeKind, RenderPage, RenderSite, SiteShell,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 /// Distinct `collection.field` names one page may ask for.
 const MAX_FIELDS: usize = 200;
@@ -39,11 +42,21 @@ struct Ask {
 /// Collection slug → field keys its bound nodes read.
 type Wanted = BTreeMap<String, BTreeSet<String>>;
 
+/// Something around the page: a block of the site, or the header or footer
+/// that Gesso draws, as the HTML it publishes.
 #[derive(Serialize)]
 struct Region {
-    /// `header`, `nav` or `footer`: where the block is edited.
+    /// `header`, `nav` or `footer`: where it is edited.
     region: &'static str,
-    node: EditorNode,
+    #[serde(flatten)]
+    content: Content,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Content {
+    Node(EditorNode),
+    Html(String),
 }
 
 #[derive(Serialize)]
@@ -72,8 +85,8 @@ struct Canvas {
     before: Vec<Region>,
     after: Vec<Region>,
     lists: BTreeMap<String, List>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    extras: Option<Extras>,
+    /// Theme colours and plugin output.
+    extras: Extras,
 }
 
 async fn read(
@@ -100,18 +113,66 @@ async fn read(
         bound_fields(tree, None, &mut wanted);
     }
     let lists = lists(&state, &page.site_id, &wanted).await?;
-    let extras = extras(&state, &draft, &appearance, &globals).await?;
-    let has_shell = !globals.0.is_empty() || !globals.1.is_empty();
+    let runtime = crate::extensions::runtime_for_site(&state.pool, &draft.site_id).await?;
+    // The menu here is complete. What is still a draft is left out on the site.
+    let shell = appearance.shell(&HashSet::new());
+    let mut whole = super::page(&draft, &super::NoMedia);
+    appearance.decorate(&mut whole, &globals, &shell, &super::NoMedia);
+    let extras = page_extras(&whole, &runtime);
+    let drawn = drawn(&state, &page.site_id, &page.slug, shell, &runtime).await?;
+    let mut before = regions(&globals.0, "header")?;
+    let mut after = regions(&globals.1, "footer")?;
+    let html = |html: String| {
+        (!html.is_empty()).then_some(Region {
+            region: "nav",
+            content: Content::Html(html),
+        })
+    };
+    before.extend(html(drawn.header));
+    after.extend(html(drawn.footer));
+    let has_shell = !before.is_empty() || !after.is_empty();
     Ok(Json(Canvas {
         root: appearance
             .root_style()
             .or_else(|| has_shell.then(BTreeMap::new)),
         webfont: webfont(&state, &appearance).await,
-        before: regions(&globals.0, "header")?,
-        after: regions(&globals.1, "footer")?,
+        before,
+        after,
         lists,
-        extras,
+        extras: Extras {
+            css: drawn.css + &extras.css,
+            start: extras.start,
+            after_heading: extras.after_heading,
+            end: extras.end,
+        },
     }))
+}
+
+/// The header and footer of the site around the page at `slug`, as published.
+async fn drawn(
+    state: &AppState,
+    site_id: &str,
+    slug: &str,
+    shell: SiteShell,
+    runtime: &ExtensionRuntime,
+) -> Result<DrawnShell, ApiError> {
+    let found = gesso_db::sites::get(&state.pool, site_id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    let default_url = state.config.site_url.as_deref();
+    let site = RenderSite {
+        base_url: crate::publish::public_url(&found, None, default_url),
+        lang: crate::publish::language(&found),
+        name: found.name,
+        shell,
+        ..RenderSite::single(RenderPage::new(
+            "",
+            slug,
+            "",
+            RenderNode::new("", RenderNodeKind::Unknown),
+        ))
+    };
+    Ok(draw_shell(&site, slug, runtime))
 }
 
 /// The stylesheet pages use: the site's own when it has the files, as
@@ -242,7 +303,7 @@ fn regions(blocks: &[Value], region: &'static str) -> Result<Vec<Region>, ApiErr
             collect_props(&node, &mut extras);
             Ok(Region {
                 region: if node.id == "site-nav" { "nav" } else { region },
-                node: convert(&to_content_tree(&node), &extras),
+                content: Content::Node(convert(&to_content_tree(&node), &extras)),
             })
         })
         .collect()
@@ -254,25 +315,4 @@ fn collect_props(node: &Node, out: &mut NodeExtras) {
     for child in &node.children {
         collect_props(child, out);
     }
-}
-
-async fn extras(
-    state: &AppState,
-    draft: &PublishedPage,
-    appearance: &Appearance,
-    globals: &(Vec<Value>, Vec<Value>),
-) -> Result<Option<Extras>, ApiError> {
-    let runtime = crate::extensions::runtime_for_site(&state.pool, &draft.site_id).await?;
-    let mut page = super::page(draft, &super::NoMedia);
-    appearance.decorate(&mut page, globals, &super::NoMedia);
-    let out = page_extras(&page, &runtime);
-    if out.start.is_empty() && out.after_heading.is_empty() && out.end.is_empty() {
-        return Ok(None);
-    }
-    Ok(Some(Extras {
-        css: out.css,
-        start: out.start,
-        after_heading: out.after_heading,
-        end: out.end,
-    }))
 }

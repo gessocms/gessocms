@@ -390,3 +390,57 @@ async fn webp_is_offered_only_when_the_full_size_has_it() {
     let set = format!("/media/{image}-480.webp 480w,/media/{image}.webp 1200w");
     assert!(page().contains(&set), "{}", page());
 }
+
+#[tokio::test]
+async fn header_footer_and_the_missing_page_follow_the_theme_menu_and_language() {
+    let mut env = Env::new().await;
+    let doc = json!({ "revision": 1, "look": 1, "components": [],
+        "theme": { "font": "georgia", "ink": "#20304a", "paper": "#fdfaf3", "accent": "#9a3412" },
+        "header": { "line": true, "button": { "label": "Visit", "href": "/visit" } },
+        "footer": { "text": "Lisbon", "menu": true },
+        "links": [
+            { "label": "About", "href": "/about" },
+            { "label": "Guide", "href": "/guide#start" },
+            { "label": "Map", "href": "/about#map", "depth": 1 },
+        ] });
+    sqlx::query("INSERT INTO site_appearance (site_id, revision, document) VALUES (?, 1, ?)")
+        .bind(&env.f.site_id)
+        .bind(doc.to_string())
+        .execute(&env.pool)
+        .await
+        .unwrap();
+    for slug in ["guide", "visit"] {
+        fixture::page(&env.pool, &env.f.site_id, slug, slug, tree(1)).await;
+    }
+    env.check("menu added").await;
+    let read = |env: &Env, file: &str| fs::read_to_string(env.live().join(file)).unwrap();
+
+    let about = read(&env, "about/index.html");
+    assert!(about.contains("<a class=\"site-name\" href=\"/\">Acme</a>"));
+    assert!(about.contains("<a href=\"/about\" aria-current=\"page\">About</a>"));
+    assert!(about.contains("--site-accent:#9a3412"));
+    // Links to drafts wait for the page, and what is under them does not.
+    assert!(!about.contains("/guide") && !about.contains("/visit"));
+    assert!(about.contains("<li><a href=\"/about#map\">Map</a></li>"));
+
+    let missing = read(&env, "404.html");
+    assert!(missing.contains("<title>Page not found</title>"));
+    assert!(missing.contains("Georgia") && missing.contains("html{background:#fdfaf3}"));
+    assert!(missing.contains("site-header") && missing.contains("site-footer"));
+
+    env.sql(
+        "UPDATE sites SET settings_json = '{\"lang\":\"pt-BR\"}' WHERE id = ?",
+        &env.f.site_id.clone(),
+    )
+    .await;
+    let guide: String = sqlx::query_scalar("SELECT id FROM pages WHERE slug = 'guide'")
+        .fetch_one(&env.pool)
+        .await
+        .unwrap();
+    published::publish_page(&env.pool, &guide).await.unwrap();
+    env.check("guide published, in Portuguese").await;
+    let missing = read(&env, "404.html");
+    assert!(missing.contains("<html lang=\"pt-BR\">") && missing.contains("Página não encontrada"));
+    let about = read(&env, "about/index.html");
+    assert!(about.contains("<a href=\"/guide#start\">Guide</a><ul>"));
+}

@@ -18,8 +18,8 @@ use super::{address, parallel, redirects, PublishError, PublishReport, PublishRe
 use crate::render;
 use gesso_db::published::{self, PublishedRow, SchemaCollection};
 use gesso_render::{
-    fallback_home, render_page_with, site_files, ExtensionRuntime, PageMeta, RenderOptions,
-    RenderPage, RenderSite,
+    fallback_home, not_found, not_found_site, render_page_with, site_files, ExtensionRuntime,
+    PageMeta, RenderOptions, RenderPage, RenderSite,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -201,9 +201,21 @@ impl Site {
 
     fn page(&self, row: &PublishedRow) -> Result<RenderPage, PublishError> {
         let mut page = render::page(&row.parse()?, &self.media);
-        self.appearance
-            .decorate(&mut page, &self.globals, &self.media);
+        self.decorate(&mut page);
         Ok(page)
+    }
+
+    fn decorate(&self, page: &mut RenderPage) {
+        let shell = &self.render.shell;
+        self.appearance
+            .decorate(page, &self.globals, shell, &self.media);
+    }
+
+    /// Put a page that Gesso wrote itself into the look of the site.
+    fn dress(&self, page: &mut RenderPage) {
+        self.decorate(page);
+        let font = page.tree.style.props.entry("font-family".into());
+        font.or_insert_with(|| "system-ui".into());
     }
 
     fn html(&self, page: &RenderPage) -> Result<String, PublishError> {
@@ -213,14 +225,17 @@ impl Site {
     /// Files besides pages and media: 404, sitemap, robots, feeds, redirects,
     /// the security policy, and a front page when no page is the home page.
     fn other_files(&self, pages: &[PageMeta]) -> Result<Vec<Other>, PublishError> {
-        let mut files = site_files(&self.render, pages, &self.opts, &self.extensions)?;
+        let mut files = site_files(&self.render, pages, &self.extensions)?;
+        let mut missing = not_found(&self.render);
+        self.dress(&mut missing);
+        let site = not_found_site(&self.render);
+        let none = ExtensionRuntime::empty();
+        let missing = render_page_with(&site, &missing, &self.opts, &none)?;
+        files.push(("404.html".into(), missing.html));
         files.extend(redirects::files(&self.redirects));
         if !self.redirects.contains_key("") {
             if let Some(mut home) = fallback_home(&self.render, pages) {
-                self.appearance
-                    .decorate(&mut home, &self.globals, &self.media);
-                let font = home.tree.style.props.entry("font-family".into());
-                font.or_insert_with(|| "system-ui".into());
+                self.dress(&mut home);
                 files.push(("index.html".into(), self.html(&home)?));
             }
         }
@@ -302,6 +317,7 @@ pub async fn publish_site(
         .iter()
         .map(|r| (r.row.slug.as_str(), r.uses.aliases.as_slice()));
     let redirects = redirects::resolve(old_paths, &hops)?;
+    let offline = offline(pool, &site_id, &rows, &redirects).await?;
 
     let mut site = Site {
         render: RenderSite {
@@ -318,6 +334,7 @@ pub async fn publish_site(
             webfont_family: appearance.webfont_family(),
             head_html: appearance.head_html(),
             head,
+            shell: appearance.shell(&offline),
         },
         opts: if req.pretty {
             RenderOptions::pretty()
@@ -352,6 +369,26 @@ pub async fn publish_site(
         })
     })
     .await
+}
+
+/// Slugs of pages that visitors cannot open: drafts, and pages in the trash.
+/// `/` always answers, with a list of the pages when there is no home page.
+async fn offline(
+    pool: &sqlx::SqlitePool,
+    site_id: &str,
+    published: &[Row],
+    redirects: &BTreeMap<String, String>,
+) -> Result<HashSet<String>, PublishError> {
+    let mut conn = pool.acquire().await.map_err(gesso_db::DbError::from)?;
+    let mut slugs: HashSet<String> = gesso_db::pages::slugs_in(&mut conn, site_id)
+        .await?
+        .into_iter()
+        .filter(|slug| !slug.is_empty() && !redirects.contains_key(slug))
+        .collect();
+    for page in published {
+        slugs.remove(&page.row.slug);
+    }
+    Ok(slugs)
 }
 
 async fn blocking<T: Send + 'static>(

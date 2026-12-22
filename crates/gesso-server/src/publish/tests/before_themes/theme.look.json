@@ -1,0 +1,11 @@
+{
+  "revision": 1,
+  "components": [
+    { "name": "Foot", "placement": "footer", "node": { "id": "f1", "kind": "text", "props": { "text": "Made in Lisbon" }, "style": { "text-align": "center" }, "children": [] } }
+  ],
+  "links": [{ "label": "Home", "href": "/", "depth": 0 }],
+  "theme": { "font": "mono", "ink": "#20304a", "paper": "#fdfaf3", "spacing": 24 },
+  "webfont_url": "https://fonts.bunny.net/css?family=lora:400",
+  "webfont_family": "\"Lora\", serif",
+  "webfont": { "files": 0, "bytes": 0, "reason": "offline" }
+}

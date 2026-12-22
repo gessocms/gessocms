@@ -1,0 +1,10 @@
+{
+  "revision": 1,
+  "components": [],
+  "links": [
+    { "label": "Work", "href": "/work", "depth": 0 },
+    { "label": "Oak & ash", "href": "/oak", "depth": 1 },
+    { "label": "Studio", "href": "/studio", "depth": 0 }
+  ],
+  "theme": null
+}

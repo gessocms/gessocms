@@ -1021,6 +1021,27 @@ async fn canvas_data_is_what_publishing_shows() {
 
     let bare = ed.get(&url).await;
     assert_eq!(bare.body["lists"], json!({}));
+
+    // A site made by this version has its header and footer drawn by Gesso.
+    sqlx::query(
+        "UPDATE site_appearance SET document = json_set(document, '$.look', 1, '$.footer',
+            json('{\"text\":\"Lisbon\"}'))",
+    )
+    .execute(&env.pool)
+    .await
+    .unwrap();
+    let new = ed.get(&url).await.body;
+    let menu = new["before"][1].clone();
+    assert_eq!(
+        (&menu["region"], &menu["node"]),
+        (&json!("nav"), &Value::Null)
+    );
+    let html = menu["html"].as_str().unwrap();
+    assert!(html.starts_with("<header class=\"site-header\">"), "{html}");
+    assert!(html.contains(">Home</a>"), "{html}");
+    assert!(new["after"][1]["html"].as_str().unwrap().contains("Lisbon"));
+    let css = new["extras"]["css"].as_str().unwrap();
+    assert!(css.contains("--site-paper:#fafafa") && css.contains(".site-footer"));
     let bad = ed.get(&format!("{url}?fields=posts.%3Cscript%3E")).await;
     assert_eq!(bad.status, StatusCode::BAD_REQUEST);
     let missing = ed
