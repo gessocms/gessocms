@@ -66,12 +66,19 @@ pub(crate) fn validate_slug(slug: &str) -> Result<(), RenderError> {
 
 /// Origin of a web address whose host is made of the characters host names and
 /// IP addresses have. The URL parser also takes `;`, `*` and `,`, which mean
-/// something else in a Content-Security-Policy.
+/// something else in a Content-Security-Policy, and names with an empty part.
 pub fn plain_origin(url: &url::Url) -> Option<String> {
     let plain = match url.host()? {
-        url::Host::Domain(host) => host
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_')),
+        url::Host::Domain(host) => {
+            // One dot at the end is allowed: it marks a complete name.
+            let mut labels = host.strip_suffix('.').unwrap_or(host).split('.');
+            labels.all(|label| {
+                !label.is_empty()
+                    && label
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+            })
+        }
         url::Host::Ipv4(_) | url::Host::Ipv6(_) => true,
     };
     (plain && matches!(url.scheme(), "http" | "https")).then(|| url.origin().ascii_serialization())

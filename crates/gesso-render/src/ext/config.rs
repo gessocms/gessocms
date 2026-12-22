@@ -137,14 +137,19 @@ fn check_https(key: &str, s: &str) -> Result<(), ConfigError> {
     if s.is_empty() {
         return Ok(());
     }
-    let ok = s.starts_with("https://")
-        && !s.chars().any(unsafe_url_char)
-        && url::Url::parse(s).is_ok_and(|url| crate::paths::plain_origin(&url).is_some());
-    if ok {
-        Ok(())
-    } else {
-        Err(ConfigError::field(key, "must be an https URL"))
+    let url = url::Url::parse(s)
+        .ok()
+        .filter(|_| s.starts_with("https://") && !s.chars().any(unsafe_url_char))
+        .filter(|url| crate::paths::plain_origin(url).is_some())
+        .ok_or_else(|| ConfigError::field(key, "must be an https URL"))?;
+    // The address ends up in the page, where everybody can read it.
+    if !url.username().is_empty() || url.password().is_some() {
+        return Err(ConfigError::field(
+            key,
+            "must not hold a user name or password",
+        ));
     }
+    Ok(())
 }
 
 fn check_href(key: &str, s: &str) -> Result<(), ConfigError> {
@@ -223,8 +228,18 @@ mod tests {
             &json!({"action": "https://x.com/a\\b"})
         )
         .is_err());
-        for bad in ["https://*/f", "https://a.test;x/f", "https://*.test/f"] {
-            assert!(merge_config(&schema(), &default, &json!({ "action": bad })).is_err());
+        for bad in [
+            "https://*/f",
+            "https://a.test;x/f",
+            "https://*.test/f",
+            "https://a..test/f",
+            "https://user:pw@a.test/f",
+            "https://user@a.test/f",
+        ] {
+            for field in ["action", "href"] {
+                let got = merge_config(&schema(), &default, &json!({ field: bad }));
+                assert!(got.is_err(), "{field} {bad}");
+            }
         }
         for ok in [
             "https://a.test/f;v=1?to=a,b",
