@@ -265,6 +265,17 @@ pub struct NewNamed<'a> {
 
 /// Snapshot the current page tree under `name`.
 pub async fn save_named(pool: &SqlitePool, new: NewNamed<'_>) -> Result<Version, DbError> {
+    let mut tx = begin_immediate(pool).await?;
+    let version = save_named_in(&mut tx, new).await?;
+    tx.commit().await?;
+    Ok(version)
+}
+
+/// [`save_named`] as part of a larger write.
+pub async fn save_named_in(
+    conn: &mut SqliteConnection,
+    new: NewNamed<'_>,
+) -> Result<Version, DbError> {
     let name = new.name.trim();
     if name.is_empty() {
         return Err(DbError::Validation(ValidationError::Empty("name")));
@@ -272,15 +283,14 @@ pub async fn save_named(pool: &SqlitePool, new: NewNamed<'_>) -> Result<Version,
     if name.len() > gesso_core::content::MAX_NAME_LEN {
         return Err(DbError::Validation(ValidationError::TooLong("name")));
     }
-    let mut tx = begin_immediate(pool).await?;
-    let page = pages::get_in_site(&mut tx, new.site_id, new.page_id)
+    let page = pages::get_in_site(conn, new.site_id, new.page_id)
         .await?
         .ok_or(DbError::NotFound)?;
     let count = sqlx::query!(
         r#"SELECT COUNT(*) AS "n!: i64" FROM versions WHERE target_kind = 'page' AND target_id = ?"#,
         new.page_id
     )
-    .fetch_one(&mut *tx)
+    .fetch_one(&mut *conn)
     .await?;
     if count.n >= MAX_PER_PAGE {
         return Err(DbError::Validation(ValidationError::TooLong("versions")));
@@ -296,9 +306,9 @@ pub async fn save_named(pool: &SqlitePool, new: NewNamed<'_>) -> Result<Version,
         created_at: now_ms(),
     };
     version.validate()?;
-    insert(&mut tx, &version).await?;
+    insert(conn, &version).await?;
     audit::record(
-        &mut *tx,
+        &mut *conn,
         "version_save",
         new.author_id,
         Some(&page.id),
@@ -306,7 +316,6 @@ pub async fn save_named(pool: &SqlitePool, new: NewNamed<'_>) -> Result<Version,
         Some(&version.name),
     )
     .await?;
-    tx.commit().await?;
     Ok(version)
 }
 

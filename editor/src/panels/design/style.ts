@@ -56,9 +56,28 @@ const RGB = /^rgba?\(\s*[\d.%+\-/\s,]+\)$/i;
 const HSL = /^hsla?\(\s*[\d.%+\-/\s,]+\)$/i;
 const NAMED = /^(inherit|transparent|currentcolor|black|white)$/i;
 
+/** Colors that follow the site theme. People see the label, the page stores the value. */
+export const THEME_COLORS = [
+  ['ink', 'Theme text'],
+  ['paper', 'Theme paper'],
+  ['accent', 'Theme accent'],
+  ['on-accent', 'Text on accent'],
+  ['link', 'Theme link'],
+  ['muted', 'Theme muted text'],
+  ['surface', 'Theme surface'],
+  ['line', 'Theme line'],
+].map(([name, label]) => ({ name, label, value: `var(--site-${name})` }));
+
+export const themeColor = (raw: string) => {
+  const s = raw.trim().toLowerCase();
+  return THEME_COLORS.find((c) => c.value === s || c.label.toLowerCase() === s);
+};
+
 export function parseColor(raw: string): string | null {
   const s = raw.trim();
   if (!s) return null;
+  const theme = themeColor(s);
+  if (theme) return theme.value;
   if (HEX.test(s) || RGB.test(s) || HSL.test(s) || NAMED.test(s)) return s;
   return null;
 }
@@ -141,12 +160,15 @@ export function sidesEqual(s: Sides): boolean {
   return s.top === s.right && s.right === s.bottom && s.bottom === s.left;
 }
 
+/** Parts between spaces, leaving `clamp(1px, 2vw, 3px)` whole. */
+const partsOf = (s: string): string[] => s.match(/(?:[^\s()]|\((?:[^()]|\([^()]*\))*\))+/g) ?? [];
+
 /** Parse a CSS margin/padding shorthand into four sides. */
 export function parseShorthand(raw: string): Sides {
   const empty = emptySides();
   const s = raw.trim();
   if (!s || s === 'auto') return { top: s, right: s, bottom: s, left: s };
-  const parts = s.split(/\s+/).filter(Boolean);
+  const parts = partsOf(s);
   if (parts.length === 1) return { top: parts[0], right: parts[0], bottom: parts[0], left: parts[0] };
   if (parts.length === 2) return { top: parts[0], right: parts[1], bottom: parts[0], left: parts[1] };
   if (parts.length === 3) return { top: parts[0], right: parts[1], bottom: parts[2], left: parts[1] };

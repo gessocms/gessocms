@@ -74,6 +74,23 @@ describe('insertOp / removeOp', () => {
     expect(op?.op === 'insert' && op.node.children).toEqual([node]);
   });
 
+  it('leaves room around a new block where its parent leaves none', () => {
+    const text = makeBlock('text', 'T'.repeat(26));
+    const margin = (style: Record<string, string>, kind: 'button' | 'image' | 'link' | 'text' | 'section', at: string) => {
+      const box = { id: 'box', kind: 'section' as const, props: {}, style, children: [text, { ...text, id: 'last' }] };
+      const root = { id: 'root', kind: 'page' as const, props: {}, children: [box] };
+      return insertOp(root, at, makeBlock(kind))?.node.style?.margin;
+    };
+    expect(margin({}, 'button', 'last')).toBe('16px 12px 0 0');
+    expect(margin({}, 'image', text.id)).toBe('16px 0 16px 0');
+    expect(margin({ display: 'flex' }, 'image', 'last')).toBe('0 0 0 16px');
+    expect(margin({ display: 'flex', 'flex-direction': 'column' }, 'image', 'last')).toBe('16px 0 0 0');
+    expect(margin({ display: 'flex', gap: '8px' }, 'button', 'last')).toBeUndefined();
+    // These bring their own.
+    expect(margin({}, 'text', 'last')).toBeUndefined();
+    expect(margin({}, 'section', 'last')).toBeUndefined();
+  });
+
   it('applyPatch insert then remove is identity', () => {
     const root = fresh();
     const node = makeBlock('button', 'NEWBUTTONBLOCK000000000001');

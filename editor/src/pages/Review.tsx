@@ -5,6 +5,7 @@ import type { Page, Node } from '../state/types';
 import { can } from '../state/role';
 import { Button, Dialog } from '../ui/controls';
 import { AddressPrompt } from './Address';
+import { leftovers, loadLists, openFirst, type Lists } from './leftovers';
 import type { Metadata, Snapshot } from './Metadata';
 
 type LinkTargets = { current: string; published: string[]; drafts: string[]; redirects: string[] };
@@ -98,6 +99,7 @@ export function Review({ page, review, close, publish, saved }: Props) {
   const [data, setData] = useState<Snapshot>();
   const [approval, setApproval] = useState<ApprovalState>();
   const [targets, setTargets] = useState<LinkTargets | null>();
+  const [lists, setLists] = useState<Lists | null>();
   const [retry, refresh] = useState(0);
   const [dirty, mark] = useState(false);
   const [saving, wait] = useState(false);
@@ -122,6 +124,7 @@ export function Review({ page, review, close, publish, saved }: Props) {
       const lookup = fetch(path + '/link-targets', options)
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null);
+      const items = loadLists(page.id, page.root, c.signal);
       const [r, decision] = await Promise.all([
         fetch(path + '/seo', options),
         fetch(path + '/approval', options),
@@ -132,9 +135,11 @@ export function Review({ page, review, close, publish, saved }: Props) {
       const doc = await r.json();
       if (doc.revision !== state.revision) throw Error('The page changed. Check the draft again.');
       const result = await lookup;
+      const shown = await items;
       if (!c.signal.aborted) {
         setApproval(state);
         setTargets(result);
+        setLists(shown);
         setData(doc);
       }
     }
@@ -150,7 +155,7 @@ export function Review({ page, review, close, publish, saved }: Props) {
     else close();
   }
   const ready = can('publish') && !!approval && isReady(approval);
-  const checks = data ? inspectPage(page.root, data, targets) : [];
+  const checks = data ? openFirst([...inspectPage(page.root, data, targets), ...leftovers(page.root, lists)]) : [];
   const warnings = checks.filter(([, message]) => message).length;
   return (
     <Dialog

@@ -64,7 +64,7 @@ Turns a page node tree into static HTML and CSS. No JavaScript by default. CSS i
 
 Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do not collide with `gesso-core`.
 
-`src/base.css` and `src/embed.css` are the only defaults a published page has. The editor canvas imports the same two files, so change defaults there and nowhere else. Styles may carry a `tablet:` (768 px and narrower) or `mobile:` (480 px and narrower) prefix; they become media queries after the plain styles, phone last.
+`src/base.css` and `src/embed.css` are the only defaults a published page has. The editor canvas imports the same two files, so change defaults there and nowhere else. `src/theme.rs` works out the `--site-*` colors from the theme, with a contrast of at least 4.5:1 for text; `editor/src/pages/themeColors.ts` repeats the sum for previews and both are tested against the same values. `src/shell.rs` draws the site header, footer and menu with `src/shell.css`, for published pages, the 404 page and the canvas. Styles may carry a `tablet:` (768 px and narrower) or `mobile:` (480 px and narrower) prefix; they become media queries after the plain styles, phone last.
 
 ### `gesso-server`
 
@@ -78,14 +78,14 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `audit`: owner screen and CSV export. Rows are written with `gesso_db::audit::record` in the transaction of the change; `record_edit` keeps one row per sitting of draft saves, and `changes` words old and new values.
 - `secretbox`: the server key (`GESSO_SECRET` or `{data_dir}/secret.key`), sealing per purpose, and the startup migration of plain values.
 - `seo`: draft metadata, redirects, link targets.
-- `appearance`: theme, nav, header/footer components.
+- `appearance`: theme, menu, site header and footer, shared components. `appearance/overrides` finds pages whose own font or colors hide the theme. A document without `look` is from before the site header and renders as it always did (`publish/tests/before_themes`).
 - `extensions`: nine first-party exporters (RSS, llms.txt, JSON-LD, TOC, reading time, home link, and others).
 - `forms`: editor CRUD and public hosted forms.
 - `metrics`: opt-in page views and Core Web Vitals.
 - `site`: serves the published folder (compression, ETags, ranges, per-site policy) and writes what a publish adds to it (fonts, `_headers`, the page-view script).
 - `graphql` / `api_rest`: published content API (`/api/v1`, `/graphql`).
 - `media`: sniff, re-encode, WebP versions, SVG sanitize, usage, replace-in-drafts.
-- `templates`: `templates/*.json`.
+- `templates`: `templates/*.json`, each with a theme, menu, pages and sample items. `{site}` in a text is the site name and `{today-N}` a date. Their pages use theme variables, never a font or color of their own; tests check it.
 - `publish`: snapshot publish/unpublish, schedule worker, approvals, the managed static export and `gesso publish --out`. `jobs` runs rebuilds one at a time in the background and merges requests that arrive meanwhile. `build` gives each page a key made of everything its HTML depends on and renders only pages whose key changed; the result is the same, byte for byte, as a full build. `out_dir` swaps the finished folder in with one rename. `archive` freezes a copy of the site with hard links for the zip and for deploys. `redirects` answers old slugs with a 301.
 - `site`: serve `{data_dir}/public` (or `--public-dir`) at `/`.
 - `deploy`: owner adapters (Cloudflare Pages, Netlify, S3/R2, webhook) that send only files the host is missing. `deploy_files` remembers what a bucket received.

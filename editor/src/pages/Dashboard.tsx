@@ -5,17 +5,39 @@ import { postCreate } from './api';
 import { NewPageDialog, PageActions } from './entry';
 import { titleError } from './flow';
 
-const starters = [
-  { id: 'north-studio', name: 'North Studio', detail: 'Editorial studio landing: quiet materials, clear type, a small journal of work.' },
-  { id: 'product-launch', name: 'Product Launch', detail: 'A crisp SaaS page with hero, features, pricing, and FAQ.' },
-  { id: 'journal', name: 'Editorial Journal', detail: 'Typography-first publication home with a Posts collection.' },
-  { id: 'portfolio', name: 'Personal Portfolio', detail: 'Restrained work showcase and a booking embed.' },
-  { id: 'changelog', name: 'Changelog & Docs', detail: 'Product updates plus a clean documentation starter.' },
-  { id: 'blank', name: 'Blank page', detail: 'Just a heading. Build the rest your way.' },
+/** The files in `templates/`, in the order people choose from. */
+export const starters = [
+  { id: 'north-studio', name: 'North Studio', detail: 'Architecture or design practice: selected work, the studio, and how to get in touch.' },
+  { id: 'product-launch', name: 'Product launch', detail: 'One page for a product: what it does, what it costs, and answers to the first questions.' },
+  { id: 'journal', name: 'Journal', detail: 'Essays and notes, with a collection of posts to write in.' },
+  { id: 'portfolio', name: 'Portfolio', detail: 'Selected work for one person or a small team, with pages about you and how to reach you.' },
+  { id: 'changelog', name: 'Changelog', detail: 'Release notes and a short guide for software, on a dark page.' },
+  { id: 'blank', name: 'Blank', detail: 'One heading. Nothing else.' },
 ];
+
+/** The home page of a starter with the name typed so far. It is only a picture: the card says what it is. */
+function Sample({ id, name }: { id: string; name: string }) {
+  return (
+    <span class="sample" aria-hidden="true">
+      <iframe
+        src={`/api/editor/templates/${id}/preview?name=${encodeURIComponent(name)}`}
+        sandbox=""
+        tabIndex={-1}
+        scrolling="no"
+        onLoad={(e) => e.currentTarget.classList.add('ready')}
+      />
+    </span>
+  );
+}
 
 function FirstSite() {
   const [name, setName] = useState('');
+  const [shown, show] = useState('');
+  // Six pictures are drawn again, so wait for a pause in typing.
+  useEffect(() => {
+    const timer = setTimeout(show, 400, name.trim());
+    return () => clearTimeout(timer);
+  }, [name]);
   const [selected, select] = useState('north-studio');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -47,9 +69,7 @@ function FirstSite() {
           {starters.map(s => (
             <label key={s.id} class={'starter ' + s.id}>
               <input type="radio" name="starter" checked={selected === s.id} onChange={() => select(s.id)} />
-              <span class="sample" aria-hidden="true">
-                <span><b>{name.trim() || 'North Studio'}</b><i /><i /><i /></span>
-              </span>
+              <Sample id={s.id} name={shown} />
               <strong>{s.name}</strong>
               <small>{s.detail}</small>
             </label>

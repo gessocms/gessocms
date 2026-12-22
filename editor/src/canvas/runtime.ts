@@ -53,7 +53,8 @@ export function bootCanvas(
     content: string;
     children: CanvasNode[];
   };
-  type Region = { region: string; node: CanvasNode };
+  /** `html` is the site header or footer as published, one element. */
+  type Region = { region: string; node: CanvasNode | null; html: string };
   type Site = {
     root: Fields | null;
     before: Region[];
@@ -82,6 +83,8 @@ export function bootCanvas(
     header: ['Site header', 'Edit in Components'],
     nav: ['Site menu', 'Edit in Navigation'],
     footer: ['Site footer', 'Edit in Components'],
+    'site-header': ['Site header', 'Edit in Navigation'],
+    'site-footer': ['Site footer', 'Edit in Navigation'],
     extension: ['Added by a plugin', 'Edit in Plugins'],
   };
   const narrow = matchMedia('(max-width:768px)');
@@ -115,7 +118,8 @@ export function bootCanvas(
     const region = (v: unknown): Region | null => {
       const r = rec(v);
       const node = r && readNode(r.node);
-      return node && { region: str(r.region), node };
+      const html = str(r?.html);
+      return node || html ? { region: str(r?.region), node, html } : null;
     };
     const lists: Site['lists'] = {};
     for (const [slug, v] of Object.entries(rec(s.lists) ?? {})) {
@@ -264,8 +268,16 @@ export function bootCanvas(
     return v;
   }
 
-  function drawRegion({ region, node }: Region): View[] {
-    const v = draw(node, { inList: false, row: null, region }, new Set());
+  /** Our own element for HTML from the server, so that the styles of the site find it where they expect it. */
+  function drawHtml(key: string, html: string): View | null {
+    const holder = document.createElement('template');
+    holder.innerHTML = html;
+    const top = holder.content.firstElementChild;
+    return top && { ...el(key, top.localName, { attrs: { class: top.className } }), text: top.innerHTML, as: 'raw' };
+  }
+
+  function drawRegion({ region, node, html }: Region): View[] {
+    const v = node ? draw(node, { inList: false, row: null, region }, new Set()) : drawHtml(region, html);
     return v ? [{ ...v, key: 'site-' + v.key, attrs: { ...v.attrs, 'data-region': region } }] : [];
   }
 

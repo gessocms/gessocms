@@ -1,7 +1,8 @@
 {
   "id": "blank",
   "name": "Blank",
-  "description": "One empty page.",
+  "description": "One heading. Nothing else.",
+  "look": { "theme": {"font": "system", "ink": "#18181b", "paper": "#ffffff"} },
   "pages": [
     {
       "slug": "",
@@ -9,13 +10,19 @@
       "tree": {
         "id": "root",
         "kind": "section",
-        "style": { "padding": "48px 24px", "mobile:padding": "32px 20px" },
+        "style": { "padding": "96px var(--site-gutter)", "mobile:padding": "60px var(--site-gutter)" },
         "children": [
           {
-            "id": "heading",
+            "id": "title",
             "kind": "heading",
-            "text": "Home",
-            "style": { "font-size": "2rem" }
+            "text": "{site}",
+            "props": { "level": 1 },
+            "style": {
+              "margin": "0",
+              "font-size": "clamp(2.25rem, 5vw, 3.75rem)",
+              "line-height": "1.1",
+              "letter-spacing": "-0.02em"
+            }
           }
         ]
       }

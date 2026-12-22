@@ -81,7 +81,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/services.js"]="${SERVICES_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/metrics.js"]="${METRICS_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/extensions.js"]="${EXTENSIONS_BUDGET_BYTES:-5120}"
-  ["${DIST}/assets/appearance.js"]="${APPEARANCE_BUDGET_BYTES:-6144}"
+  # Themes also lists pages that hide the theme and shows what its colors give; Navigation sets up header and footer.
+  ["${DIST}/assets/appearance.js"]="${APPEARANCE_BUDGET_BYTES:-9216}"
   ["${DIST}/assets/forms.js"]="${FORMS_BUDGET_BYTES:-10240}"
   # The settings screens that Workspace opens one at a time.
   ["${DIST}/assets/webhooks.js"]="${WEBHOOKS_BUDGET_BYTES:-6144}"
@@ -99,7 +100,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/live.js"]="${LIVE_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-5120}"
-  ["${DIST}/assets/design.js"]="${DESIGN_BUDGET_BYTES:-6144}"
+  # Color fields offer the colors of the site theme and work them out for the swatch.
+  ["${DIST}/assets/design.js"]="${DESIGN_BUDGET_BYTES:-7168}"
   ["${DIST}/assets/contentFields.js"]="${CONTENT_FIELDS_BUDGET_BYTES:-8192}"
   ["${DIST}/assets/inspector.js"]="${INSPECTOR_BUDGET_BYTES:-3072}"
   ["${DIST}/assets/quick.js"]="${QUICK_BUDGET_BYTES:-6144}"

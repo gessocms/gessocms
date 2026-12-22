@@ -8,7 +8,7 @@ Target was a usable alpha in about four weeks. That core is on `main`. There is 
 - Email and password accounts, optional WebAuthn passkeys, Argon2id hashes, two-step sign-in with a per-role requirement, single-use recovery keys, reset links, multi-device sessions, five roles built from named permissions, invites, lockout. Owner-only webhooks and extension install/config.
 - Visual editor: canvas, layers, Design / Content / AI tabs, undo, named versions with visual diff.
 - Dashboard: page library, activity, publishing calendar, starter templates (`north-studio`, `product-launch`, `journal`, `portfolio`, `changelog`, `blank`).
-- Collections, fields, items; appearance (theme, nav, header/footer, favicon, webfont, owner-only custom head HTML); nine first-party extensions (RSS, llms.txt, JSON-LD, TOC, reading time, home link, and others).
+- Collections, fields, items; appearance (theme with accent color, site header and footer, menu that folds on phones, shared components, favicon, webfont, owner-only custom head HTML); nine first-party extensions (RSS, llms.txt, JSON-LD, TOC, reading time, home link, and others).
 - Media: sniff, re-encode, SVG sanitize, JPEG/PNG/WebP variants, search, usage, replace-in-drafts, lossless PNG pass.
 - SEO drafts, social cards, canonicals, redirects, pre-publish link check.
 - Editorial review, required approval per site, scheduled publish, contextual comments and mentions, unified inbox, notifications in the dashboard and by email.

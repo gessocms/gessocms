@@ -176,7 +176,7 @@ async function freePort(): Promise<number> {
 }
 
 /** Call the API from the page, with the browser's own session. */
-async function call<T = Json>(page: Page, method: string, path: string, body?: unknown): Promise<T> {
+export async function call<T = Json>(page: Page, method: string, path: string, body?: unknown): Promise<T> {
   const res = await page.evaluate(
     async ([method, path, body]) => {
       const csrf = /gesso_csrf=([^;]+)/.exec(document.cookie)?.[1] ?? '';
@@ -240,7 +240,7 @@ async function makeSite(page: Page, name: (typeof SITES)[number]): Promise<void>
   await call(page, 'PUT', `${site}/appearance`, { ...look, ...SITE_CHROME });
 }
 
-interface Site {
+export interface Site {
   base: string;
   /** Signed in as the owner. */
   editor: Page;
@@ -311,8 +311,10 @@ export function compareSite(browser: Browser, bin: string, name: (typeof SITES)[
     const { base, editor, visitor, pages } = site;
     const problems: string[] = [];
     let compared = 0;
+    // Visitors get no links to drafts, so publish them all before the first one is compared.
+    for (const page of pages) await publishAndVisit(site, page);
     for (const page of pages) {
-      await publishAndVisit(site, page);
+      await visitor.goto(base + (page.slug ? `/${page.slug}/` : '/'));
       await editor.goto(`${base}/editor/?page=${page.id}#design`);
       const handle = await editor.waitForSelector('iframe[title="Page canvas"]');
       const canvas = await handle.contentFrame();
@@ -341,7 +343,7 @@ export function compareSite(browser: Browser, bin: string, name: (typeof SITES)[
 
 /**
  * Build a list of posts by hand: add the block, choose the collection, show one item, bind a link,
- * then undo and redo the lot. Returns the headings and link the canvas and a visitor end up with.
+ * then undo and redo the lot. Returns the headings and links of the page that the canvas and a visitor end up with.
  */
 export function buildList(browser: Browser, bin: string): Promise<Record<'canvas' | 'undone' | 'published', string[]>> {
   return withSite(browser, bin, 'journal', async (site) => {
@@ -365,7 +367,8 @@ export function buildList(browser: Browser, bin: string): Promise<Record<'canvas
     await selected(/^link$/i);
     await editor.getByLabel('Text from').selectOption({ label: 'Title' });
     await canvas.getByRole('link', { name: 'Alpha' }).waitFor();
-    const words = () => canvas.getByRole('heading').or(canvas.getByRole('link')).allTextContents();
+    const own = ':is(h1, h2, h3, a):not(.site-header *, .site-footer *)';
+    const words = () => canvas.locator(own).allTextContents();
     const shown = await words();
     const undo = editor.getByRole('button', { name: 'Undo', exact: true });
     const redo = editor.getByRole('button', { name: 'Redo', exact: true });
@@ -379,7 +382,7 @@ export function buildList(browser: Browser, bin: string): Promise<Record<'canvas
     // Visitors get nothing until the site has a home page.
     await publishAndVisit(site, pages.find((page) => !page.slug)!);
     await publishAndVisit(site, about);
-    const published = await visitor.getByRole('heading').or(visitor.locator('a')).allTextContents();
+    const published = await visitor.locator(own).allTextContents();
     return { canvas: shown, undone, published };
   });
 }

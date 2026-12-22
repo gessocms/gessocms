@@ -1,15 +1,55 @@
 {
   "id": "journal",
-  "name": "Editorial Journal",
-  "description": "A typography-first publication home with a Posts collection and a long-form article layout.",
+  "name": "Journal",
+  "description": "Essays and notes, with a collection of posts to write in.",
+  "look": {
+    "theme": { "font": "transitional", "ink": "#231f1a", "paper": "#fffdf8", "accent": "#a63d1c" },
+    "links": [{"label": "Journal", "href": "/"}, {"label": "About", "href": "/about"}],
+    "header": { "center": true, "line": true },
+    "footer": { "text": "Essays and notes, published when they are ready.", "menu": true }
+  },
   "collections": [
     {
       "name": "Posts",
       "slug": "posts",
       "fields": [
         { "name": "Title", "key": "title", "type": "text", "required": true },
-        { "name": "Body", "key": "body", "type": "richtext", "required": true },
-        { "name": "Published", "key": "published", "type": "date", "required": false }
+        { "name": "Topic", "key": "topic", "type": "text" },
+        { "name": "Summary", "key": "summary", "type": "text" },
+        { "name": "Body", "key": "body", "type": "richtext" },
+        { "name": "Published", "key": "published", "type": "date" }
+      ],
+      "items": [
+        {
+          "slug": "learning-to-prune",
+          "data": {
+            "title": "Learning to prune",
+            "topic": "Garden",
+            "summary": "An old pear tree, a borrowed saw, and what is left when you take away the right third.",
+            "published": "{today-3}",
+            "body": "<p>The tree came with the house. Nobody had touched it for a decade, and it had answered by growing in every direction at once. It gave hundreds of pears, all of them the size of a thumb.</p><p>A neighbour lent me her saw and one rule: never take more than a third in a winter. So I stood there with a cup of coffee going cold and tried to see which third the tree could do without. It took most of a morning to make six cuts.</p><p>I have been thinking about that third ever since. It turns out to be about right for a drawer, a diary and the first version of almost anything I write.</p>"
+          }
+        },
+        {
+          "slug": "the-long-draft",
+          "data": {
+            "title": "The long draft",
+            "topic": "Writing",
+            "summary": "In praise of the version nobody is meant to read.",
+            "published": "{today-17}",
+            "body": "<p>I write everything twice. The first time is for finding out what I think, and it is far too long. It wanders, repeats itself and is wrong about something important by the second page.</p><p>Then I close it, wait a day, and write the piece again from memory. What I can still remember is usually what was worth saying.</p><blockquote><p>The draft is not a bad version of the text. It is the walk you take before you sit down.</p></blockquote><p>People ask if that is slow. It is. It is also the only way I know that ends.</p>"
+          }
+        },
+        {
+          "slug": "walking-the-same-road",
+          "data": {
+            "title": "Walking the same road",
+            "topic": "Notes",
+            "summary": "Forty minutes, every morning, in all weather. A short list of what changed.",
+            "published": "{today-38}",
+            "body": "<p>There is a road behind the station that goes nowhere in particular. I have walked it most mornings this year, and I keep a list.</p><ul><li>The baker opens at six, and the light in the back is on from four.</li><li>One gate has been painted three times, each time a slightly better green.</li><li>The heron is always further away than it looks.</li></ul><p>None of it is news. But I could not have told you any of it in January.</p>"
+          }
+        }
       ]
     }
   ],
@@ -17,41 +57,113 @@
     {
       "slug": "",
       "title": "Home",
+      "seo": { "description": "{site}: essays and notes, published when they are ready." },
       "tree": {
         "id": "root",
-        "kind": "section",
-        "style": {
-          "padding": "64px 10%",
-          "background-color": "#fffaf3",
-          "color": "#2a2118",
-          "font-family": "Georgia, serif",
-          "min-height": "100vh",
-          "tablet:padding": "48px 8%",
-          "mobile:padding": "32px 20px"
-        },
+        "kind": "page",
         "children": [
           {
-            "id": "mast",
-            "kind": "container",
-            "style": { "padding": "0 0 40px", "border-bottom": "1px solid #2a2118", "mobile:padding": "0 0 24px" },
+            "id": "intro",
+            "kind": "section",
+            "style": {
+              "padding": "88px var(--site-gutter) 56px",
+              "mobile:padding": "55px var(--site-gutter) 35px",
+              "text-align": "center"
+            },
             "children": [
-              { "id": "name", "kind": "heading", "text": "The Ledger", "props": { "level": 1, "text": "The Ledger" }, "style": { "font-size": "3rem", "letter-spacing": "-0.04em", "margin": "0 0 8px", "font-weight": "400", "mobile:font-size": "2.25rem" } },
-              { "id": "deck", "kind": "text", "text": "A small journal of type, tools, and the work of making sites.", "style": { "font-size": "1.1rem", "color": "#6a5c4c", "margin": "0", "mobile:font-size": "1rem" } }
+              {
+                "id": "title",
+                "kind": "heading",
+                "text": "Notes on slow work, good tools and paying attention.",
+                "props": { "level": 1 },
+                "style": {
+                  "margin": "0 auto",
+                  "max-width": "17em",
+                  "font-size": "clamp(1.875rem, 4.4vw, 3.125rem)",
+                  "font-weight": "400",
+                  "line-height": "1.18",
+                  "letter-spacing": "-0.01em"
+                }
+              }
             ]
           },
           {
-            "id": "list",
-            "kind": "collection-list",
-            "binding": { "collection": "posts" },
-            "style": { "display": "flex", "flex-direction": "column", "gap": "0", "padding": "8px 0" },
+            "id": "posts",
+            "kind": "section",
+            "style": {
+              "padding": "24px var(--site-gutter) 96px",
+              "mobile:padding": "15px var(--site-gutter) 60px"
+            },
             "children": [
               {
-                "id": "item",
-                "kind": "container",
-                "style": { "padding": "28px 0", "border-bottom": "1px solid #e4d8c8", "mobile:padding": "20px 0" },
+                "id": "post-list",
+                "kind": "collection-list",
+                "binding": { "collection": "posts" },
+                "style": { "width": "100%", "max-width": "40em", "margin": "0 auto" },
                 "children": [
-                  { "id": "item-title", "kind": "heading", "binding": { "collection": "posts", "field": "title" }, "props": { "level": 2 }, "style": { "font-size": "1.5rem", "margin": "0 0 8px", "font-weight": "400", "mobile:font-size": "1.25rem" } },
-                  { "id": "item-date", "kind": "text", "binding": { "collection": "posts", "field": "published" }, "style": { "font-size": "0.875rem", "color": "#6a5c4c", "margin": "0" } }
+                  {
+                    "id": "post",
+                    "kind": "container",
+                    "style": {
+                      "display": "flex",
+                      "flex-direction": "column",
+                      "align-items": "flex-start",
+                      "gap": "14px",
+                      "padding": "56px 0",
+                      "border-top": "1px solid var(--site-line)",
+                      "mobile:padding": "40px 0"
+                    },
+                    "children": [
+                      {
+                        "id": "post-topic",
+                        "kind": "text",
+                        "binding": { "collection": "posts", "field": "topic" },
+                        "style": {
+                          "margin": "0",
+                          "font-size": "0.9375rem",
+                          "line-height": "1.5",
+                          "color": "var(--site-link)"
+                        }
+                      },
+                      {
+                        "id": "post-title",
+                        "kind": "heading",
+                        "props": { "level": 2 },
+                        "binding": { "collection": "posts", "field": "title" },
+                        "style": {
+                          "margin": "0",
+                          "font-size": "clamp(1.75rem, 3.6vw, 2.5rem)",
+                          "font-weight": "600",
+                          "line-height": "1.15",
+                          "letter-spacing": "-0.01em"
+                        }
+                      },
+                      {
+                        "id": "post-summary",
+                        "kind": "text",
+                        "binding": { "collection": "posts", "field": "summary" },
+                        "style": {
+                          "margin": "0",
+                          "max-width": "34em",
+                          "font-size": "1.25rem",
+                          "line-height": "1.55",
+                          "color": "var(--site-muted)",
+                          "mobile:font-size": "1.125rem",
+                          "font-style": "italic"
+                        }
+                      },
+                      {
+                        "id": "post-body",
+                        "kind": "text",
+                        "binding": { "collection": "posts", "field": "body" },
+                        "style": {
+                          "font-size": "1.125rem",
+                          "line-height": "1.7",
+                          "mobile:font-size": "1.0625rem"
+                        }
+                      }
+                    ]
+                  }
                 ]
               }
             ]
@@ -62,22 +174,102 @@
     {
       "slug": "about",
       "title": "About",
+      "seo": { "description": "Who writes {site}, and how to reply." },
       "tree": {
-        "id": "a-root",
-        "kind": "section",
-        "style": {
-          "padding": "72px 12%",
-          "background-color": "#fffaf3",
-          "color": "#2a2118",
-          "font-family": "Georgia, serif",
-          "min-height": "100vh",
-          "tablet:padding": "48px 8%",
-          "mobile:padding": "32px 20px"
-        },
+        "id": "root",
+        "kind": "page",
         "children": [
-          { "id": "a-k", "kind": "text", "text": "Colophon", "style": { "font-size": "0.8rem", "letter-spacing": "0.14em", "color": "#6a5c4c", "margin": "0 0 16px" } },
-          { "id": "a-h", "kind": "heading", "text": "Written slowly.", "props": { "level": 1, "text": "Written slowly." }, "style": { "font-size": "2.5rem", "letter-spacing": "-0.04em", "margin": "0 0 24px", "font-weight": "400", "mobile:font-size": "2rem" } },
-          { "id": "a-p", "kind": "text", "text": "The Ledger is set in Georgia, published as files, and edited on a canvas. Issues appear when there is something to say. There is no newsletter, only the archive.", "style": { "font-size": "1.2rem", "line-height": "1.65", "margin": "0", "color": "#4a3f34", "max-width": "36rem", "mobile:font-size": "1.0625rem" } }
+          {
+            "id": "about",
+            "kind": "section",
+            "style": {
+              "padding": "88px var(--site-gutter) 96px",
+              "mobile:padding": "55px var(--site-gutter) 60px"
+            },
+            "children": [
+              {
+                "id": "about-text",
+                "kind": "container",
+                "style": {
+                  "display": "flex",
+                  "flex-direction": "column",
+                  "align-items": "flex-start",
+                  "gap": "24px",
+                  "width": "100%",
+                  "max-width": "40em",
+                  "margin": "0 auto"
+                },
+                "children": [
+                  {
+                    "id": "title",
+                    "kind": "heading",
+                    "text": "Written slowly.",
+                    "props": { "level": 1 },
+                    "style": {
+                      "margin": "0",
+                      "font-size": "clamp(2.25rem, 5vw, 3.5rem)",
+                      "font-weight": "400",
+                      "line-height": "1.1",
+                      "letter-spacing": "-0.01em"
+                    }
+                  },
+                  {
+                    "id": "about-1",
+                    "kind": "text",
+                    "text": "{site} is a place for pieces that needed more than an afternoon. There is no schedule. Something appears when it is finished, and stays where it is.",
+                    "style": {
+                      "margin": "0",
+                      "max-width": "34em",
+                      "font-size": "1.25rem",
+                      "line-height": "1.55",
+                      "color": "var(--site-muted)",
+                      "mobile:font-size": "1.125rem"
+                    }
+                  },
+                  {
+                    "id": "about-2",
+                    "kind": "text",
+                    "text": "It is written at a kitchen table, mostly before breakfast. Everything here has been read aloud at least once, and shortened afterwards.",
+                    "style": {
+                      "margin": "0",
+                      "max-width": "38em",
+                      "font-size": "1.125rem",
+                      "line-height": "1.65"
+                    }
+                  },
+                  {
+                    "id": "reply-title",
+                    "kind": "heading",
+                    "text": "Write back",
+                    "props": { "level": 2 },
+                    "style": {
+                      "margin": "24px 0 0",
+                      "font-size": "1.5rem",
+                      "font-weight": "600",
+                      "line-height": "1.25"
+                    }
+                  },
+                  {
+                    "id": "reply-text",
+                    "kind": "text",
+                    "text": "Corrections, disagreements and recommendations are all welcome. The best posts here began as an answer to somebody.",
+                    "style": {
+                      "margin": "0",
+                      "max-width": "38em",
+                      "font-size": "1.125rem",
+                      "line-height": "1.65"
+                    }
+                  },
+                  {
+                    "id": "reply-mail",
+                    "kind": "link",
+                    "props": { "text": "hello@example.com", "href": "mailto:hello@example.com" },
+                    "style": { "color": "var(--site-link)", "font-size": "1.125rem" }
+                  }
+                ]
+              }
+            ]
+          }
         ]
       }
     }

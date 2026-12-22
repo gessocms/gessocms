@@ -10,6 +10,8 @@ import { listFields, loadSite } from './site';
 const SECTIONS: Record<string, string> = {
   header: 'Components',
   nav: 'Navigation',
+  'site-header': 'Navigation',
+  'site-footer': 'Navigation',
   footer: 'Components',
   extension: 'Plugins',
 };

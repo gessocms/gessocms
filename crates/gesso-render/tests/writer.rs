@@ -36,7 +36,8 @@ fn writes_pretty_urls_sitemap_and_robots() {
     assert!(report.files.iter().any(|f| f == "robots.txt"));
     assert!(report.files.iter().any(|f| f == "404.html"));
     let not_found = std::fs::read_to_string(dir.path().join("404.html")).unwrap();
-    assert!(not_found.contains("<h1>Page not found</h1>"));
+    assert!(not_found.contains(">Page not found</h1>"));
+    assert!(!not_found.contains("canonical"));
     assert!(not_found.contains("href=\"/\""));
     assert!(not_found.contains("noindex"));
     assert!(!not_found.contains("<script"));

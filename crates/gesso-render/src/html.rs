@@ -10,6 +10,7 @@ use crate::model::{
 };
 use crate::paths::{metadata_url, page_url, validate_base_url};
 use crate::sanitize::{sanitize_rich_text, sanitize_url, UrlKind};
+use crate::{shell, theme};
 use std::fmt::Write as _;
 
 /// Maximum layout-tree depth. Matches `serde_json`'s default nesting limit.
@@ -88,31 +89,6 @@ pub fn render_page_with(
         &mut html, site, page, opts, &intern, &css, ext, &headings, words,
     )?;
     Ok(RenderedPage { html, css })
-}
-
-/// Site-wide 404 page: no JavaScript, escaped text, noindex.
-pub fn render_not_found(site: &RenderSite, opts: &RenderOptions) -> Result<String, RenderError> {
-    let tree = RenderNode::new("root", RenderNodeKind::Section).with_children(vec![
-        RenderNode::new("h", RenderNodeKind::Heading)
-            .with_text("Page not found")
-            .with_level(1),
-        RenderNode::new("p", RenderNodeKind::Text).with_text("That page is not on this site."),
-        RenderNode::new("home", RenderNodeKind::Link)
-            .with_text("Home")
-            .with_href("/"),
-    ]);
-    let page = RenderPage {
-        id: "404".into(),
-        slug: String::new(),
-        title: "Page not found".into(),
-        updated_at: None,
-        seo: Seo {
-            noindex: true,
-            ..Seo::default()
-        },
-        tree,
-    };
-    Ok(render_page_with(site, &page, opts, &ExtensionRuntime::empty())?.html)
 }
 
 /// Languages written right to left, by primary subtag.
@@ -225,9 +201,11 @@ fn write_document(
         out.push('\n');
     }
     ext::write_body_start(out, ext, opts, headings);
+    let slug = (page.id != shell::NOT_FOUND).then_some(page.slug.as_str());
     write_node(
         out,
         site,
+        slug,
         &page.tree,
         intern,
         opts,
@@ -290,7 +268,8 @@ fn write_head(
         .canonical
         .as_deref()
         .and_then(|url| metadata_url(url, &site.base_url))
-        .or_else(|| page_url(&site.base_url, &page.slug));
+        .or_else(|| page_url(&site.base_url, &page.slug))
+        .filter(|_| page.id != shell::NOT_FOUND);
     if let Some(canonical) = canonical.as_deref() {
         out.push_str(indent);
         out.push_str("<link rel=\"canonical\" href=\"");
@@ -343,21 +322,33 @@ fn write_head(
         escape_attr_into(href, out);
         out.push_str("\">");
     }
-    write_webfont(out, site, indent);
+    if let Some(theme) = site.shell.theme.as_ref().filter(|_| site.shell.fill) {
+        write_meta(out, indent, "name", "theme-color", &theme::paper(theme));
+    }
+    write_webfont(out, site, indent, uses_webfont(site, &page.tree));
     ext::write_head_extras(out, site, page, ext, opts);
+    let has = |kind| shell::has(&page.tree, kind);
+    let shell_css = shell::stylesheet(
+        site,
+        site.shell.header.is_some() && has(RenderNodeKind::SiteHeader),
+        site.shell.footer.is_some() && has(RenderNodeKind::SiteFooter),
+        css,
+    );
     let ext_css = ext::stylesheet(ext);
-    let embed_css = if tree_has_embed(&page.tree) {
+    let embed_css = if has(RenderNodeKind::Embed) {
         EMBED_CSS
     } else {
         ""
     };
     if (!css.is_empty() && (opts.include_reset || !intern.is_empty()))
+        || !shell_css.is_empty()
         || !ext_css.is_empty()
         || !embed_css.is_empty()
     {
         out.push_str(indent);
         out.push_str("<style>");
         out.push_str(css);
+        out.push_str(&shell_css);
         out.push_str(&ext_css);
         out.push_str(embed_css);
         out.push_str("</style>");
@@ -380,10 +371,47 @@ fn write_head(
     }
 }
 
+/// Whether any words on the page are set in the web font. Unknown counts as
+/// yes: a font service's address does not always tell the family.
+fn uses_webfont(site: &RenderSite, tree: &RenderNode) -> bool {
+    fn first(list: &str) -> String {
+        let name = list.split(',').next().unwrap_or_default().trim();
+        name.trim_matches(['"', '\'']).to_ascii_lowercase()
+    }
+    fn own(style: &crate::Style, family: &str) -> Option<bool> {
+        style.props.iter().find_map(|(prop, value)| {
+            let prop = gesso_core::css::normalize_prop(prop)?;
+            (prop == "font-family").then(|| value.split(',').any(|name| first(name) == family))
+        })
+    }
+    fn walk(node: &RenderNode, inherited: bool, family: &str) -> bool {
+        let narrow = [&node.style.tablet, &node.style.mobile];
+        let here = own(&node.style, family).unwrap_or(inherited)
+            || narrow
+                .into_iter()
+                .flatten()
+                .any(|s| own(s, family) == Some(true));
+        let words = matches!(
+            node.kind,
+            RenderNodeKind::Heading
+                | RenderNodeKind::Text
+                | RenderNodeKind::Button
+                | RenderNodeKind::Link
+                | RenderNodeKind::SiteHeader
+                | RenderNodeKind::SiteFooter
+        );
+        (here && words) || node.children.iter().any(|c| walk(c, here, family))
+    }
+    let family = site.webfont_family.as_deref().map(first);
+    family.is_none_or(|family| walk(tree, false, &family))
+}
+
 /// The site's webfont: files it hosts itself, or a font service's stylesheet.
-fn write_webfont(out: &mut String, site: &RenderSite, indent: &str) {
+/// A browser fetches a preloaded file even if nothing on the page needs it, so
+/// that is only asked for when the font is `used`.
+fn write_webfont(out: &mut String, site: &RenderSite, indent: &str, used: bool) {
     if let Some(font) = &site.head.font {
-        if let Some(src) = font.preload.as_deref() {
+        if let Some(src) = font.preload.as_deref().filter(|_| used) {
             out.push_str(indent);
             out.push_str("<link rel=\"preload\" as=\"font\" type=\"font/woff2\" href=\"");
             escape_attr_into(src, out);
@@ -412,7 +440,7 @@ fn write_webfont(out: &mut String, site: &RenderSite, indent: &str) {
     let Some(host) = crate::webfont_host(href) else {
         return;
     };
-    if let Some(files) = host.files {
+    if let Some(files) = host.files.filter(|_| used) {
         out.push_str(indent);
         out.push_str("<link rel=\"preconnect\" href=\"https://");
         out.push_str(files);
@@ -427,10 +455,6 @@ fn write_webfont(out: &mut String, site: &RenderSite, indent: &str) {
 /// Shared with the editor canvas, like `base.css`.
 const EMBED_CSS: &str = include_str!("embed.css");
 
-fn tree_has_embed(node: &RenderNode) -> bool {
-    node.kind == RenderNodeKind::Embed || node.children.iter().any(tree_has_embed)
-}
-
 fn write_meta(out: &mut String, indent: &str, attribute: &str, key: &str, value: &str) {
     let _ = write!(out, "{indent}<meta {attribute}=\"{key}\" content=\"");
     escape_attr_into(value, out);
@@ -441,6 +465,7 @@ fn write_meta(out: &mut String, indent: &str, attribute: &str, key: &str, value:
 fn write_node(
     out: &mut String,
     site: &RenderSite,
+    slug: Option<&str>,
     node: &RenderNode,
     intern: &CssIntern,
     opts: &RenderOptions,
@@ -467,10 +492,21 @@ fn write_node(
             write_embed(out, intern, node);
             return Ok(());
         }
+        RenderNodeKind::SiteHeader => {
+            indent(out, opts, depth);
+            shell::write_header(out, site, slug, ext);
+            return Ok(());
+        }
+        RenderNodeKind::SiteFooter => {
+            indent(out, opts, depth);
+            shell::write_footer(out, site, slug, ext);
+            return Ok(());
+        }
         RenderNodeKind::CollectionList => {
             write_collection_list(
                 out,
                 site,
+                slug,
                 node,
                 intern,
                 opts,
@@ -532,6 +568,7 @@ fn write_node(
         write_node(
             out,
             site,
+            slug,
             child,
             intern,
             opts,
@@ -564,6 +601,7 @@ fn write_node(
 fn write_collection_list(
     out: &mut String,
     site: &RenderSite,
+    slug: Option<&str>,
     node: &RenderNode,
     intern: &CssIntern,
     opts: &RenderOptions,
@@ -587,8 +625,8 @@ fn write_collection_list(
     if opts.pretty {
         out.push('\n');
     }
-    let slug = node.collection.as_deref().unwrap_or("");
-    if let Some(ci) = site.collections.iter().position(|c| c.slug == slug) {
+    let listed = node.collection.as_deref().unwrap_or("");
+    if let Some(ci) = site.collections.iter().position(|c| c.slug == listed) {
         let n = site.collections[ci]
             .items
             .len()
@@ -599,6 +637,7 @@ fn write_collection_list(
                 write_node(
                     out,
                     site,
+                    slug,
                     child,
                     intern,
                     opts,
@@ -710,7 +749,7 @@ fn write_embed(out: &mut String, intern: &CssIntern, node: &RenderNode) {
     escape_attr_into(title, out);
     out.push_str("\" loading=\"lazy\" referrerpolicy=\"");
     out.push_str(embed.provider.referrer_policy());
-    out.push_str("\" allow=\"fullscreen\" allowfullscreen></iframe></div>");
+    out.push_str("\" allowfullscreen></iframe></div>");
 }
 
 fn srcset_attr(img: &ImageAsset, webp: bool) -> Option<String> {
@@ -933,6 +972,8 @@ fn semantic_tag(node: &RenderNode, has_href: bool, rich: bool) -> &'static str {
         | RenderNodeKind::Unknown
         | RenderNodeKind::CollectionList
         | RenderNodeKind::Embed => "div",
+        RenderNodeKind::SiteHeader => "header",
+        RenderNodeKind::SiteFooter => "footer",
         RenderNodeKind::Heading => match node.level.unwrap_or(2).clamp(1, 6) {
             1 => "h1",
             2 => "h2",
@@ -1303,6 +1344,8 @@ mod tests {
                 html.contains(&format!(" referrerpolicy=\"{policy}\" ")),
                 "{url}: {html}"
             );
+            // A browser warns when `allow` names it as well.
+            assert_eq!(html.matches("fullscreen").count(), 1, "{html}");
         }
     }
 
@@ -1349,6 +1392,55 @@ mod tests {
         assert!(head.contains(
             "<script type=\"module\" src=\"/media/gesso/metrics-ab.js\" data-site=\"s1\" data-pages></script>"
         ));
+    }
+
+    #[test]
+    fn a_font_is_preloaded_only_where_words_are_set_in_it() {
+        use crate::FontAsset;
+        let words = || RenderNode::new("h", RenderNodeKind::Heading).with_text("Hi");
+        let root = |font: &str| {
+            RenderNode::new("root", RenderNodeKind::Container).with_style_prop("font-family", font)
+        };
+        let section = |font: &str| {
+            RenderNode::new("s", RenderNodeKind::Section)
+                .with_style_prop("font-family", font)
+                .with_child(words())
+        };
+        const FONT: &str = "\"Playfair Display\", serif";
+        let mut narrow = section("Georgia");
+        let mut phone = crate::Style::default();
+        phone.props.insert("font-family".into(), FONT.into());
+        narrow.style.mobile = Some(Box::new(phone));
+        for (tree, used) in [
+            (root(FONT).with_child(words()), true),
+            (root(FONT).with_child(section("Georgia")), false),
+            (root(FONT), false),
+            (
+                root("system-ui").with_child(section("'playfair display'")),
+                true,
+            ),
+            (root(FONT).with_child(narrow), true),
+            (words(), false),
+        ] {
+            let mut site = RenderSite::single(RenderPage::new("p", "", "Home", tree));
+            site.webfont_href = Some("https://fonts.googleapis.com/css2?family=Playfair".into());
+            site.webfont_family = Some(FONT.into());
+            let html = |site: &RenderSite| {
+                render_page(site, &site.pages[0], &RenderOptions::default())
+                    .unwrap()
+                    .html
+            };
+            let linked = html(&site);
+            assert_eq!(linked.contains("preconnect"), used, "{linked}");
+            assert!(linked.contains("rel=\"stylesheet\""));
+            site.head.font = Some(FontAsset {
+                css: FontCss::Inline("@font-face{font-family:Playfair Display}".into()),
+                preload: Some("/media/fonts/ab.woff2".into()),
+            });
+            let hosted = html(&site);
+            assert_eq!(hosted.contains("rel=\"preload\""), used, "{hosted}");
+            assert!(hosted.contains("@font-face"));
+        }
     }
 
     #[test]
