@@ -64,12 +64,83 @@ pub struct Event {
     pub actor: Option<String>,
 }
 
-/// Never expose authentication events, IPs, patch bodies or audit details.
+/// One line of the feed: an event, or a run of edits by one person.
+pub struct Entry {
+    /// Newest event in the run.
+    pub event: Event,
+    pub count: i64,
+    oldest: i64,
+}
+
+pub struct Activity {
+    pub entries: Vec<Entry>,
+    /// Pass as `before` for older entries. `None` at the end.
+    pub next: Option<i64>,
+}
+
+/// An author who pauses for less than this is still at the same piece of work.
+const SAME_SITTING_MS: i64 = 30 * 60 * 1000;
+const ENTRIES: usize = 30;
+const CHUNK: i64 = 200;
+/// Longest stretch of history one request reads.
+const MAX_CHUNKS: usize = 20;
+
+/// Page activity, newest first. Saves arrive every few seconds while someone
+/// types, so edits by one person to one page within a sitting are one entry.
 pub async fn activity(
     pool: &SqlitePool,
     page: Option<&str>,
     before: i64,
-) -> Result<Vec<Event>, DbError> {
+) -> Result<Activity, DbError> {
+    let mut entries: Vec<Entry> = Vec::new();
+    let mut cursor = before;
+    for _ in 0..MAX_CHUNKS {
+        let rows = events(pool, page, cursor).await?;
+        let last = (rows.len() as i64) < CHUNK;
+        for row in rows {
+            // The latest entry for this person and page, unless it is too old.
+            let run = entries.iter().rposition(|e| {
+                e.event.page == row.page
+                    && e.event.actor == row.actor
+                    && e.oldest - row.at < SAME_SITTING_MS
+            });
+            let (id, at) = (row.id, row.at);
+            match run.map(|i| &mut entries[i]) {
+                Some(e) if row.action == "change_keep" && e.event.action == row.action => {
+                    e.count += 1;
+                    e.oldest = at;
+                }
+                _ => {
+                    if entries.len() == ENTRIES {
+                        return Ok(Activity {
+                            entries,
+                            next: Some(cursor),
+                        });
+                    }
+                    entries.push(Entry {
+                        count: 1,
+                        oldest: at,
+                        event: row,
+                    });
+                }
+            }
+            cursor = id;
+        }
+        if last {
+            return Ok(Activity {
+                entries,
+                next: None,
+            });
+        }
+    }
+    Ok(Activity {
+        entries,
+        next: Some(cursor),
+    })
+}
+
+/// Never expose authentication events, IPs, patch bodies or audit details.
+async fn events(pool: &SqlitePool, page: Option<&str>, before: i64) -> Result<Vec<Event>, DbError> {
     Ok(sqlx::query_as!(
         Event,
         r#"
@@ -80,11 +151,12 @@ pub async fn activity(
         WHERE a.id < ? AND (? IS NULL OR p.id = ?)
           AND a.event IN ('page.create','page.publish','page.unpublish',
               'change_keep','change_undo','version_save','version_restore','version_delete')
-        ORDER BY a.id DESC LIMIT 31
+        ORDER BY a.id DESC LIMIT ?
     "#,
         before,
         page,
-        page
+        page,
+        CHUNK
     )
     .fetch_all(pool)
     .await?)
@@ -126,4 +198,118 @@ pub async fn cancel_invite(pool: &SqlitePool, id: &str) -> Result<bool, DbError>
     .await?
     .rows_affected()
         == 1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{audit, pages, sites, test_pool};
+    use gesso_core::content::{new_id, Page, Site};
+    use serde_json::Map;
+
+    #[tokio::test]
+    async fn a_sitting_of_edits_is_one_entry_and_pages_do_not_repeat() {
+        let pool = test_pool().await;
+        let site = sites::create(
+            &pool,
+            Site {
+                id: new_id(),
+                name: "Acme".into(),
+                domain: "acme.test".into(),
+                settings: Map::new(),
+                created_at: 0,
+            },
+        )
+        .await
+        .unwrap();
+        let page = pages::create(
+            &pool,
+            Page {
+                id: new_id(),
+                site_id: site.id,
+                slug: String::new(),
+                title: "Home".into(),
+                tree: pages::sample_tree(),
+                seo: Map::new(),
+                updated_at: 0,
+            },
+        )
+        .await
+        .unwrap();
+        for (id, name) in [("ana", "Ana"), ("bo", "Bo")] {
+            sqlx::query(
+                "INSERT INTO users (id, name, role, created_at) VALUES (?, ?, 'editor', 0)",
+            )
+            .bind(id)
+            .bind(name)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+        // Two people save in turn, 250 times each.
+        for i in 0..500 {
+            let who = if i % 2 == 0 { "ana" } else { "bo" };
+            audit::record(&pool, "change_keep", Some(who), Some(&page.id), None, None)
+                .await
+                .unwrap();
+        }
+        audit::record(
+            &pool,
+            "page.publish",
+            Some("ana"),
+            Some(&page.id),
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+        // An hour earlier, a separate sitting.
+        sqlx::query("UPDATE audit_log SET at = at - 3600000 WHERE id <= 100")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let all = activity(&pool, None, i64::MAX).await.unwrap();
+        let got: Vec<_> = all
+            .entries
+            .iter()
+            .map(|e| {
+                (
+                    e.event.action.as_str(),
+                    e.event.actor.as_deref().unwrap(),
+                    e.count,
+                )
+            })
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("page.publish", "Ana", 1),
+                ("change_keep", "Bo", 200),
+                ("change_keep", "Ana", 200),
+                ("change_keep", "Bo", 50),
+                ("change_keep", "Ana", 50),
+            ]
+        );
+        assert_eq!(all.next, None);
+
+        for _ in 0..35 {
+            audit::record(
+                &pool,
+                "version_save",
+                Some("bo"),
+                Some(&page.id),
+                None,
+                None,
+            )
+            .await
+            .unwrap();
+        }
+        let first = activity(&pool, Some(&page.id), i64::MAX).await.unwrap();
+        assert_eq!(first.entries.len(), 30);
+        let rest = activity(&pool, Some(&page.id), first.next.unwrap())
+            .await
+            .unwrap();
+        assert_eq!(rest.entries.len(), 10);
+        assert!(rest.entries[0].event.id < first.entries[29].event.id);
+    }
 }

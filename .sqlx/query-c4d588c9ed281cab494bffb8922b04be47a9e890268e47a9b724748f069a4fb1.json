@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT revision AS \"revision!\", change_id FROM page_edits WHERE page_id = ? AND batch = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "revision!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "page_edits",
+            "name": "revision"
+          }
+        }
+      },
+      {
+        "name": "change_id",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "page_edits",
+            "name": "change_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      null,
+      true
+    ]
+  },
+  "hash": "c4d588c9ed281cab494bffb8922b04be47a9e890268e47a9b724748f069a4fb1"
+}

@@ -1,5 +1,6 @@
 //! Page aggregate. The layout tree is stored as JSON.
 
+use crate::revisions::{self, Author};
 use crate::{clamp_limit, now_ms, parse_object, DbError};
 use gesso_core::content::{Page, PageSummary};
 use sqlx::{SqliteConnection, SqlitePool};
@@ -212,24 +213,87 @@ pub async fn list_all_summaries(
     Ok(rows)
 }
 
-pub async fn update(pool: &SqlitePool, page: &Page) -> Result<Page, DbError> {
-    let mut conn = pool.acquire().await?;
-    update_in(&mut conn, page).await
+/// A draft as the editor loads it. One read, so the tree, its revision and the
+/// publish state always belong together.
+#[derive(Debug, Clone)]
+pub struct Draft {
+    pub page: Page,
+    pub revision: i64,
+    pub published_at: Option<i64>,
 }
 
+pub async fn draft(pool: &SqlitePool, id: &str) -> Result<Option<Draft>, DbError> {
+    let mut conn = pool.acquire().await?;
+    draft_in(&mut conn, id).await
+}
+
+pub async fn draft_in(conn: &mut SqliteConnection, id: &str) -> Result<Option<Draft>, DbError> {
+    let row = sqlx::query!(
+        r#"
+        SELECT id AS "id!", site_id AS "site_id!", slug AS "slug!", title AS "title!",
+               tree_json AS "tree_json!", seo_json AS "seo_json!", updated_at AS "updated_at!",
+               revision AS "revision!", published_at
+        FROM pages
+        WHERE id = ? AND deleted_at IS NULL
+        "#,
+        id
+    )
+    .fetch_optional(&mut *conn)
+    .await?;
+    row.map(|r| {
+        Ok(Draft {
+            revision: r.revision,
+            published_at: r.published_at,
+            page: to_page(PageRow {
+                id: r.id,
+                site_id: r.site_id,
+                slug: r.slug,
+                title: r.title,
+                tree_json: r.tree_json,
+                seo_json: r.seo_json,
+                updated_at: r.updated_at,
+            })?,
+        })
+    })
+    .transpose()
+}
+
+/// Replace the whole draft in its own transaction. `page` was read before that
+/// transaction, so this can write an old tree over a newer one: for tests and
+/// setup only. Request handlers use [`rename`], or read and [`update_by`]
+/// inside one transaction.
+pub async fn update(pool: &SqlitePool, page: &Page) -> Result<Page, DbError> {
+    let mut tx = crate::begin_immediate(pool).await?;
+    let saved = update_in(&mut tx, page).await?;
+    tx.commit().await?;
+    Ok(saved)
+}
+
+/// [`update_by`] with no known author.
 pub async fn update_in(conn: &mut SqliteConnection, page: &Page) -> Result<Page, DbError> {
+    update_by(conn, page, &Author::default()).await
+}
+
+/// Replace the whole draft and record who did it. `page` must have been read
+/// on `conn` in the same transaction.
+pub async fn update_by(
+    conn: &mut SqliteConnection,
+    page: &Page,
+    by: &Author<'_>,
+) -> Result<Page, DbError> {
     page.validate()?;
+    let before = get_in_site(conn, &page.site_id, &page.id)
+        .await?
+        .ok_or(DbError::NotFound)?;
+    let from = revisions::current_in(conn, &page.id).await?;
     let updated_at = now_ms();
     let tree_json = serde_json::to_string(&page.tree)?;
     let seo_json = serde_json::to_string(&page.seo)?;
-    let row = sqlx::query_as!(
-        PageRow,
+    sqlx::query!(
         r#"
         UPDATE pages
         SET slug = ?, title = ?, tree_json = ?, seo_json = ?, updated_at = ?
         WHERE id = ? AND site_id = ? AND deleted_at IS NULL
-        RETURNING id AS "id!", site_id AS "site_id!", slug AS "slug!", title AS "title!",
-                  tree_json AS "tree_json!", seo_json AS "seo_json!", updated_at AS "updated_at!"
         "#,
         page.slug,
         page.title,
@@ -239,9 +303,67 @@ pub async fn update_in(conn: &mut SqliteConnection, page: &Page) -> Result<Page,
         page.id,
         page.site_id
     )
-    .fetch_optional(&mut *conn)
+    .execute(&mut *conn)
     .await?;
-    to_page(row.ok_or(DbError::NotFound)?)
+    let saved = Page {
+        updated_at,
+        ..page.clone()
+    };
+    sign(conn, from, &before, &saved, by).await?;
+    Ok(saved)
+}
+
+/// Record who wrote and what they touched, if the write changed anything.
+async fn sign(
+    conn: &mut SqliteConnection,
+    from: i64,
+    before: &Page,
+    after: &Page,
+    by: &Author<'_>,
+) -> Result<(), DbError> {
+    let revision = revisions::current_in(conn, &after.id).await?;
+    if revision != from {
+        revisions::sign_in(conn, revision, before, after, by).await?;
+    }
+    Ok(())
+}
+
+/// Change the name and address only. The layout is never read into the write,
+/// so a rename cannot undo an edit that lands at the same moment.
+pub async fn rename(
+    pool: &SqlitePool,
+    id: &str,
+    title: Option<&str>,
+    slug: Option<&str>,
+    by: &Author<'_>,
+) -> Result<Page, DbError> {
+    let mut tx = crate::begin_immediate(pool).await?;
+    let before = get_in(&mut tx, id).await?.ok_or(DbError::NotFound)?;
+    let from = revisions::current_in(&mut tx, id).await?;
+    let mut after = before.clone();
+    if let Some(title) = title {
+        after.title = title.to_owned();
+    }
+    if let Some(slug) = slug {
+        after.slug = slug.to_owned();
+    }
+    after.validate()?;
+    if (&after.title, &after.slug) == (&before.title, &before.slug) {
+        return Ok(before);
+    }
+    after.updated_at = now_ms();
+    sqlx::query!(
+        "UPDATE pages SET slug = ?, title = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL",
+        after.slug,
+        after.title,
+        after.updated_at,
+        id
+    )
+    .execute(&mut *tx)
+    .await?;
+    sign(&mut tx, from, &before, &after, by).await?;
+    tx.commit().await?;
+    Ok(after)
 }
 
 /// Permanently remove a trashed page. Live pages 404 so trash is the only door.

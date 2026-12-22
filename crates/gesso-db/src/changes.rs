@@ -1,6 +1,7 @@
 //! Page change log: patches with inverses, `source` and `status`.
 
 use crate::pages;
+use crate::revisions::{self, Author, Base, Clash};
 use crate::{audit, begin_immediate, clamp_limit, now_ms, DbError};
 use gesso_core::changes::{
     apply_inverse_to_editor_page, apply_to_editor_page, ChangeError, ChangeSource, ChangeStatus,
@@ -109,8 +110,8 @@ fn to_summary(row: ChangeSummaryRow) -> Result<ChangeSummary, DbError> {
     })
 }
 
-fn patch_err(_: ChangeError) -> DbError {
-    DbError::Validation(ValidationError::TooLong("patch"))
+fn patch_err(err: ChangeError) -> DbError {
+    DbError::Validation(ValidationError::InvalidPatch(err.message()))
 }
 
 /// Apply `ops` and dry-run the inverse on the result. A change whose inverse
@@ -153,28 +154,185 @@ pub async fn proposed_cap_reached(
 }
 
 /// Validate `patch` against the current page tree, store it as `proposed`.
+/// With `keep` it is applied right away. Editors use [`save`], which also
+/// checks what other people changed in the meantime.
 pub async fn record(pool: &SqlitePool, new: NewChange<'_>) -> Result<Change, DbError> {
     let mut tx = begin_immediate(pool).await?;
-    let keep = new.keep && new.source == ChangeSource::User;
-    let site_id = new.site_id;
-    let page_id = new.page_id;
-    let actor = new.created_by;
-    let ip = new.ip;
-    let mut out = record_in(&mut tx, new).await?;
-    if keep {
-        out = transition_in(
-            &mut tx,
-            site_id,
-            page_id,
-            &out.id,
-            ChangeStatus::Kept,
-            actor,
-            ip,
-        )
-        .await?;
-    }
+    let out = match new.keep && new.source == ChangeSource::User {
+        true => keep_new_in(&mut tx, new, &Author::default()).await?,
+        false => record_in(&mut tx, new).await?,
+    };
     tx.commit().await?;
     Ok(out)
+}
+
+async fn keep_new_in(
+    conn: &mut SqliteConnection,
+    new: NewChange<'_>,
+    by: &Author<'_>,
+) -> Result<Change, DbError> {
+    let ip = new.ip;
+    let by = Author {
+        user: new.created_by,
+        ..*by
+    };
+    let change = record_in(conn, new).await?;
+    transition_in(conn, change, ChangeStatus::Kept, &by, ip).await
+}
+
+/// What a save did.
+#[derive(Debug)]
+pub struct Saved {
+    /// `None` when nothing was left to apply: someone else had already made the
+    /// same edit, or the batch was saved before and its log row has expired.
+    pub change: Option<Change>,
+    /// The draft revision that holds this save.
+    pub revision: i64,
+    /// Someone else has written since the author last loaded the page, so the
+    /// stored draft holds more than the author's screen shows.
+    pub behind: bool,
+    /// The batch was applied by an earlier request. Nothing was written now.
+    pub repeated: bool,
+}
+
+#[derive(Debug)]
+pub enum SaveError {
+    /// Someone else changed the same thing. Nothing was written.
+    Clash(Clash),
+    Db(DbError),
+}
+
+impl<E: Into<DbError>> From<E> for SaveError {
+    fn from(err: E) -> Self {
+        Self::Db(err.into())
+    }
+}
+
+/// Apply an editor's patch in one transaction: recognise a resend by its batch,
+/// move the patch from the state in `base` onto the current one, apply it.
+pub async fn save(
+    pool: &SqlitePool,
+    mut new: NewChange<'_>,
+    base: Base<'_>,
+) -> Result<Saved, SaveError> {
+    let (site_id, page_id) = (new.site_id, new.page_id);
+    let mut tx = begin_immediate(pool).await?;
+    if let Some(done) = repeated_in(&mut tx, site_id, page_id, &base).await? {
+        return Ok(done);
+    }
+    let page = pages::get_in_site(&mut tx, site_id, page_id)
+        .await?
+        .ok_or(DbError::NotFound)?;
+    check_patch(&new.patch)?;
+    new.patch = revisions::rebase_in(&mut tx, &page, &base, new.patch)
+        .await?
+        .map_err(SaveError::Clash)?;
+    let behind = revisions::behind_in(&mut tx, page_id, &base).await?;
+    let change = if new.patch.is_empty() {
+        None
+    } else {
+        let by = Author {
+            client: base.client,
+            batch: base.batch,
+            ..Author::default()
+        };
+        Some(keep_new_in(&mut tx, new, &by).await?)
+    };
+    let revision = revisions::current_in(&mut tx, page_id).await?;
+    tx.commit().await?;
+    Ok(Saved {
+        change,
+        revision,
+        behind,
+        repeated: false,
+    })
+}
+
+/// [`save`] for a stored proposal. `key` is `[site, page, change]`.
+pub async fn keep(
+    pool: &SqlitePool,
+    key: [&str; 3],
+    base: Base<'_>,
+    actor: Option<&str>,
+    ip: Option<&str>,
+) -> Result<Saved, SaveError> {
+    settle(pool, key, ChangeStatus::Kept, base, actor, ip).await
+}
+
+/// Take a proposal or a kept change back. A kept one only while no later change
+/// builds on it, so its inverse still fits.
+pub async fn undo(
+    pool: &SqlitePool,
+    key: [&str; 3],
+    base: Base<'_>,
+    actor: Option<&str>,
+    ip: Option<&str>,
+) -> Result<Saved, SaveError> {
+    settle(pool, key, ChangeStatus::Undone, base, actor, ip).await
+}
+
+async fn settle(
+    pool: &SqlitePool,
+    [site_id, page_id, id]: [&str; 3],
+    to: ChangeStatus,
+    base: Base<'_>,
+    actor: Option<&str>,
+    ip: Option<&str>,
+) -> Result<Saved, SaveError> {
+    let mut tx = begin_immediate(pool).await?;
+    if let Some(done) = repeated_in(&mut tx, site_id, page_id, &base).await? {
+        return Ok(done);
+    }
+    let mut change = get_in(&mut tx, site_id, page_id, id)
+        .await?
+        .ok_or(DbError::NotFound)?;
+    if to == ChangeStatus::Kept && change.status == ChangeStatus::Proposed {
+        let page = pages::get_in_site(&mut tx, site_id, page_id)
+            .await?
+            .ok_or(DbError::NotFound)?;
+        change.patch = revisions::rebase_in(&mut tx, &page, &base, change.patch)
+            .await?
+            .map_err(SaveError::Clash)?;
+    }
+    let behind = revisions::behind_in(&mut tx, page_id, &base).await?;
+    let by = Author {
+        user: actor,
+        client: base.client,
+        batch: base.batch,
+        change: None,
+    };
+    let change = transition_in(&mut tx, change, to, &by, ip).await?;
+    let revision = revisions::current_in(&mut tx, page_id).await?;
+    tx.commit().await?;
+    Ok(Saved {
+        change: Some(change),
+        revision,
+        behind,
+        repeated: false,
+    })
+}
+
+async fn repeated_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    page_id: &str,
+    base: &Base<'_>,
+) -> Result<Option<Saved>, DbError> {
+    let Some(batch) = base.batch else {
+        return Ok(None);
+    };
+    let Some((revision, change)) = revisions::batch_in(conn, page_id, batch).await? else {
+        return Ok(None);
+    };
+    Ok(Some(Saved {
+        change: match change {
+            Some(id) => get_in(conn, site_id, page_id, &id).await?,
+            None => None,
+        },
+        revision,
+        behind: revisions::behind_in(conn, page_id, base).await?,
+        repeated: true,
+    }))
 }
 
 pub(crate) async fn record_in(
@@ -443,7 +601,14 @@ pub async fn transition(
     ip: Option<&str>,
 ) -> Result<Change, DbError> {
     let mut tx = begin_immediate(pool).await?;
-    let out = transition_in(&mut tx, site_id, page_id, id, to, actor, ip).await?;
+    let change = get_in(&mut tx, site_id, page_id, id)
+        .await?
+        .ok_or(DbError::NotFound)?;
+    let by = Author {
+        user: actor,
+        ..Author::default()
+    };
+    let out = transition_in(&mut tx, change, to, &by, ip).await?;
     tx.commit().await?;
     Ok(out)
 }
@@ -508,16 +673,12 @@ async fn later_kept_exists(
 
 async fn transition_in(
     conn: &mut SqliteConnection,
-    site_id: &str,
-    page_id: &str,
-    id: &str,
+    change: Change,
     to: ChangeStatus,
-    actor: Option<&str>,
+    by: &Author<'_>,
     ip: Option<&str>,
 ) -> Result<Change, DbError> {
-    let change = get_in(conn, site_id, page_id, id)
-        .await?
-        .ok_or(DbError::NotFound)?;
+    let (site_id, page_id, id) = (&*change.site_id, &*change.page_id, &*change.id);
     if !change.status.can_transition(to) {
         return Err(DbError::Conflict);
     }
@@ -547,13 +708,18 @@ async fn transition_in(
         };
         page.tree = tree;
         page.seo = seo;
-        pages::update_in(conn, &page).await?;
+        let by = Author {
+            change: Some(id),
+            ..*by
+        };
+        pages::update_by(conn, &page, &by).await?;
         if to == ChangeStatus::Kept {
             inverse = next_inverse;
         }
     }
     let now = now_ms();
     let status = to.as_str();
+    let patch_json = serde_json::to_string(&change.patch)?;
     let inverse_json = serde_json::to_string(&inverse)?;
     let kept_seq = if to == ChangeStatus::Kept {
         Some(next_kept_seq(conn, site_id, page_id).await?)
@@ -561,8 +727,9 @@ async fn transition_in(
         change.kept_seq
     };
     sqlx::query!(
-        r#"UPDATE changes SET status = ?, inverse_json = ?, updated_at = ?, kept_seq = ? WHERE id = ? AND page_id = ? AND site_id = ?"#,
+        r#"UPDATE changes SET status = ?, patch_json = ?, inverse_json = ?, updated_at = ?, kept_seq = ? WHERE id = ? AND page_id = ? AND site_id = ?"#,
         status,
+        patch_json,
         inverse_json,
         now,
         kept_seq,
@@ -577,7 +744,7 @@ async fn transition_in(
     } else {
         "change_undo"
     };
-    audit::record(&mut *conn, event, actor, Some(page_id), ip, Some(id)).await?;
+    audit::record(&mut *conn, event, by.user, Some(page_id), ip, Some(id)).await?;
     Ok(Change {
         status: to,
         inverse,
@@ -1412,5 +1579,217 @@ mod tests {
         assert!(log
             .iter()
             .any(|e| e.event == "change_record" && e.ip.as_deref() == Some("10.0.0.1")));
+    }
+
+    fn base(revision: i64, client: &str) -> Base<'_> {
+        Base {
+            revision: Some(revision),
+            client: Some(client),
+            ..Base::default()
+        }
+    }
+
+    fn edit<'a>(page: &'a Page, patch: Patch) -> NewChange<'a> {
+        NewChange {
+            site_id: &page.site_id,
+            page_id: &page.id,
+            source: ChangeSource::User,
+            patch,
+            created_by: None,
+            ip: None,
+            keep: true,
+        }
+    }
+
+    async fn heading(pool: &SqlitePool, page: &Page) -> String {
+        let page = pages::get(pool, &page.id).await.unwrap().unwrap();
+        page.tree.children[0].text.clone().unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_resent_batch_is_applied_once() {
+        let pool = test_pool().await;
+        let (_, page) = seed(&pool).await;
+        let node = |id: &str| gesso_core::changes::Node {
+            id: id.into(),
+            kind: "text".into(),
+            props: BTreeMap::new(),
+            style: BTreeMap::new(),
+            content: None,
+            children: vec![],
+        };
+        let id = new_id();
+        let insert = vec![Op::Insert {
+            parent: page.tree.id.clone(),
+            index: 0,
+            node: node(&id),
+        }];
+        let b = Base {
+            batch: Some("batch-1"),
+            ..base(1, "tab-a")
+        };
+        let first = save(&pool, edit(&page, insert.clone()), b).await.unwrap();
+        assert_eq!(
+            (first.revision, first.repeated, first.behind),
+            (2, false, false)
+        );
+        // Someone removes the block; a late resend must not bring it back.
+        let gone = vec![Op::Remove { id: id.clone() }];
+        save(&pool, edit(&page, gone), base(2, "tab-b"))
+            .await
+            .unwrap();
+        let again = save(&pool, edit(&page, insert), b).await.unwrap();
+        assert_eq!(
+            (again.revision, again.repeated, again.behind),
+            (2, true, true)
+        );
+        assert_eq!(again.change.unwrap().id, first.change.unwrap().id);
+        let now = pages::draft(&pool, &page.id).await.unwrap().unwrap();
+        assert_eq!(now.revision, 3);
+        assert_eq!(now.page.tree.children.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn edits_from_two_tabs_combine_or_clash() {
+        let pool = test_pool().await;
+        let (_, page) = seed(&pool).await;
+        let h = page.tree.children[0].id.clone();
+        let style = vec![Op::SetStyle {
+            id: h.clone(),
+            prop: "color".into(),
+            value: json!("#ff0000"),
+        }];
+        save(&pool, edit(&page, set_text(&h, "Theirs")), base(1, "a"))
+            .await
+            .unwrap();
+        // Same starting point, other field: both stay.
+        let mine = save(&pool, edit(&page, style), base(1, "b")).await.unwrap();
+        assert_eq!((mine.revision, mine.behind), (3, true));
+        assert_eq!(heading(&pool, &page).await, "Theirs");
+        // Same field: refused, nothing written.
+        let err = save(&pool, edit(&page, set_text(&h, "Mine")), base(1, "b"))
+            .await
+            .unwrap_err();
+        let SaveError::Clash(clash) = err else {
+            panic!("{err:?}")
+        };
+        assert_eq!(clash.overlaps[0].node, h);
+        assert_eq!(heading(&pool, &page).await, "Theirs");
+        // The author saw that and insists.
+        let force = Base {
+            accept: Some(3),
+            ..base(1, "b")
+        };
+        save(&pool, edit(&page, set_text(&h, "Mine")), force)
+            .await
+            .unwrap();
+        assert_eq!(heading(&pool, &page).await, "Mine");
+        // A tab's own earlier saves never count against it.
+        save(&pool, edit(&page, set_text(&h, "Mine 2")), base(3, "b"))
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_base_the_log_does_not_cover_is_a_clash() {
+        let pool = test_pool().await;
+        let (_, page) = seed(&pool).await;
+        let h = page.tree.children[0].id.clone();
+        for i in 0..3 {
+            save(
+                &pool,
+                edit(&page, set_text(&h, &format!("v{i}"))),
+                Base::default(),
+            )
+            .await
+            .unwrap();
+        }
+        sqlx::query("DELETE FROM page_edits WHERE revision = 2")
+            .execute(&pool)
+            .await
+            .unwrap();
+        // 99 is what an editor sends after the server went back to a backup.
+        for from in [1, 99] {
+            let err = save(&pool, edit(&page, set_text(&h, "x")), base(from, "b")).await;
+            assert!(matches!(err, Err(SaveError::Clash(c)) if c.overlaps.is_empty()));
+        }
+        let force = Base {
+            accept: Some(4),
+            ..base(1, "b")
+        };
+        save(&pool, edit(&page, set_text(&h, "x")), force)
+            .await
+            .unwrap();
+        assert_eq!(heading(&pool, &page).await, "x");
+    }
+
+    #[tokio::test]
+    async fn revision_counts_every_kind_of_draft_write_and_the_log_is_bounded() {
+        let pool = test_pool().await;
+        let (_, page) = seed(&pool).await;
+        let rev = |pool: SqlitePool, id: String| async move {
+            pages::draft(&pool, &id).await.unwrap().unwrap().revision
+        };
+        let by = Author::default();
+        pages::rename(&pool, &page.id, Some("New"), None, &by)
+            .await
+            .unwrap();
+        assert_eq!(rev(pool.clone(), page.id.clone()).await, 2);
+        // Same name again changes nothing.
+        pages::rename(&pool, &page.id, Some("New"), None, &by)
+            .await
+            .unwrap();
+        crate::published::publish_page(&pool, &page.id)
+            .await
+            .unwrap();
+        assert_eq!(rev(pool.clone(), page.id.clone()).await, 2);
+        for i in 0..520 {
+            sqlx::query("UPDATE pages SET title = ? WHERE id = ?")
+                .bind(format!("t{i}"))
+                .bind(&page.id)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        assert_eq!(rev(pool.clone(), page.id.clone()).await, 522);
+        let kept: i64 = sqlx::query_scalar("SELECT count(*) FROM page_edits")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(kept, 500);
+    }
+
+    #[tokio::test]
+    async fn keep_of_a_proposal_follows_the_same_rules() {
+        let pool = test_pool().await;
+        let (site_id, page) = seed(&pool).await;
+        let h = page.tree.children[0].id.clone();
+        let propose = || NewChange {
+            keep: false,
+            source: ChangeSource::Ai,
+            ..edit(&page, set_text(&h, "Idea"))
+        };
+        let a = record(&pool, propose()).await.unwrap();
+        let b = record(&pool, propose()).await.unwrap();
+        save(&pool, edit(&page, set_text(&h, "Theirs")), base(1, "a"))
+            .await
+            .unwrap();
+        let err = super::keep(&pool, [&site_id, &page.id, &a.id], base(1, "b"), None, None).await;
+        assert!(matches!(err, Err(SaveError::Clash(_))));
+        assert_eq!(heading(&pool, &page).await, "Theirs");
+        let named = Base {
+            batch: Some("k1"),
+            ..base(2, "b")
+        };
+        let first = super::keep(&pool, [&site_id, &page.id, &b.id], named, None, None)
+            .await
+            .unwrap();
+        let again = super::keep(&pool, [&site_id, &page.id, &b.id], named, None, None)
+            .await
+            .unwrap();
+        assert_eq!(
+            (first.revision, again.revision, again.repeated),
+            (3, 3, true)
+        );
     }
 }

@@ -1,6 +1,8 @@
 //! Version snapshots of pages and items. Snapshots are immutable.
 
+use crate::changes::SaveError;
 use crate::pages;
+use crate::revisions::{self, Author, Base, Clash};
 use crate::{audit, begin_immediate, clamp_limit, now_ms, DbError};
 use gesso_core::content::{new_id, Page, TargetKind, ValidationError, Version, VersionSummary};
 use serde_json::{Map, Value};
@@ -325,15 +327,30 @@ fn apply_snapshot(page: &mut Page, snapshot: Value) -> Result<(), DbError> {
 }
 
 /// Write a stored snapshot back onto the page after re-validating the tree.
+/// This replaces everything, so it is refused when someone else has written
+/// after the state in `base`.
 pub async fn restore_page(
     pool: &SqlitePool,
     site_id: &str,
     page_id: &str,
     version_id: &str,
+    base: Base<'_>,
     actor: Option<&str>,
     ip: Option<&str>,
-) -> Result<Page, DbError> {
+) -> Result<Page, SaveError> {
     let mut tx = begin_immediate(pool).await?;
+    let seen = Base {
+        revision: base.accept.or(base.revision),
+        ..base
+    };
+    if revisions::behind_in(&mut tx, page_id, &seen).await? {
+        let head = revisions::head_in(&mut tx, page_id).await?;
+        return Err(SaveError::Clash(Clash {
+            overlaps: Vec::new(),
+            by: head.name,
+            by_user: head.user,
+        }));
+    }
     let version = get_for_page(&mut tx, site_id, page_id, version_id)
         .await?
         .ok_or(DbError::NotFound)?;
@@ -341,7 +358,12 @@ pub async fn restore_page(
         .await?
         .ok_or(DbError::NotFound)?;
     apply_snapshot(&mut page, version.snapshot)?;
-    let saved = pages::update_in(&mut tx, &page).await?;
+    let by = Author {
+        user: actor,
+        client: base.client,
+        ..Author::default()
+    };
+    let saved = pages::update_by(&mut tx, &page, &by).await?;
     crate::changes::supersede_open(&mut tx, site_id, page_id).await?;
     audit::record(
         &mut *tx,
@@ -470,6 +492,7 @@ mod tests {
             &site.id,
             &page.id,
             &saved.id,
+            Base::default(),
             None,
             Some("127.0.0.1"),
         )
@@ -512,10 +535,18 @@ mod tests {
         )
         .await
         .unwrap();
-        let err = restore_page(&pool, &site.id, &other.id, &saved.id, None, None)
-            .await
-            .unwrap_err();
-        assert!(matches!(err, DbError::NotFound));
+        let err = restore_page(
+            &pool,
+            &site.id,
+            &other.id,
+            &saved.id,
+            Base::default(),
+            None,
+            None,
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(err, SaveError::Db(DbError::NotFound)));
     }
 
     #[tokio::test]
@@ -543,10 +574,10 @@ mod tests {
         .unwrap();
         let listed = list_page(&pool, &site.id, &page.id, 50).await.unwrap();
         let id = listed[0].id.clone();
-        let err = restore_page(&pool, &site.id, &page.id, &id, None, None)
+        let err = restore_page(&pool, &site.id, &page.id, &id, Base::default(), None, None)
             .await
             .unwrap_err();
-        assert!(matches!(err, DbError::Validation(_)));
+        assert!(matches!(err, SaveError::Db(DbError::Validation(_))));
         let still = pages::get(&pool, &page.id).await.unwrap().unwrap();
         assert_eq!(still.tree, page.tree);
     }
@@ -657,13 +688,65 @@ mod tests {
         )
         .await
         .unwrap();
-        let ra = restore_page(&pool, &site.id, &page.id, &a.id, None, None);
-        let rb = restore_page(&pool, &site.id, &page.id, &a.id, None, None);
+        let ra = restore_page(
+            &pool,
+            &site.id,
+            &page.id,
+            &a.id,
+            Base::default(),
+            None,
+            None,
+        );
+        let rb = restore_page(
+            &pool,
+            &site.id,
+            &page.id,
+            &a.id,
+            Base::default(),
+            None,
+            None,
+        );
         let (x, y) = tokio::join!(ra, rb);
         assert!(x.is_ok());
         assert!(y.is_ok());
         let _ = std::fs::remove_file(&path);
         let _ = std::fs::remove_file(format!("{}-wal", path.display()));
         let _ = std::fs::remove_file(format!("{}-shm", path.display()));
+    }
+
+    #[tokio::test]
+    async fn restore_is_refused_when_someone_else_wrote_since() {
+        let (pool, site, page) = seed().await;
+        let saved = save_named(
+            &pool,
+            NewNamed {
+                site_id: &site.id,
+                page_id: &page.id,
+                name: "a",
+                author_id: None,
+                ip: None,
+            },
+        )
+        .await
+        .unwrap();
+        let mut edited = page.clone();
+        edited.tree.children[0].text = Some("Theirs".into());
+        pages::update(&pool, &edited).await.unwrap();
+        let old = Base {
+            revision: Some(1),
+            client: Some("tab"),
+            ..Base::default()
+        };
+        let err = restore_page(&pool, &site.id, &page.id, &saved.id, old, None, None).await;
+        assert!(matches!(err, Err(SaveError::Clash(_))));
+        let still = pages::get(&pool, &page.id).await.unwrap().unwrap();
+        assert_eq!(still.tree, edited.tree);
+        let seen = Base {
+            accept: Some(2),
+            ..old
+        };
+        restore_page(&pool, &site.id, &page.id, &saved.id, seen, None, None)
+            .await
+            .unwrap();
     }
 }
