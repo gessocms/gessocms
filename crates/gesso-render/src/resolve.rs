@@ -228,6 +228,28 @@ impl<'a> Resolver<'a> {
         })
     }
 
+    /// Items of a collection as a list with these options goes through them,
+    /// over all its pages. Without a limit it is all of them.
+    #[must_use]
+    pub fn list(
+        &self,
+        collection: &str,
+        config: &ListConfig,
+        current: Option<Current<'_>>,
+    ) -> Vec<&'a CollectionItem> {
+        let Some(&c) = self.slugs.get(collection) else {
+            return Vec::new();
+        };
+        let limit = config.limit.map_or(usize::MAX, |n| n as usize);
+        let order = self.order(c, config, current, usize::MAX);
+        order
+            .iter()
+            .skip(config.offset.unwrap_or(0) as usize)
+            .take(limit)
+            .map(|&i| &self.collections[c].items[i as usize])
+            .collect()
+    }
+
     /// The tree a visitor gets.
     ///
     /// # Errors
@@ -423,10 +445,12 @@ impl<'a> Resolver<'a> {
         let default = ListConfig::default();
         let config = binding.list.as_ref().unwrap_or(&default);
         let offset = config.offset.unwrap_or(0) as usize;
-        let (entries, matching) = if let Some(field) = &binding.field {
-            let Some(scope) = pick(scopes, &binding.collection) else {
-                return Some(nothing);
-            };
+        // Lists used to need a field, which meant nothing.
+        let own = binding
+            .field
+            .as_ref()
+            .zip(pick(scopes, &binding.collection));
+        let (entries, matching) = if let Some((field, scope)) = own {
             let mut all = self.entries(scope, field);
             let len = all.len();
             let (from, to) = page_of(config, at.page, len);
@@ -1166,6 +1190,38 @@ mod tests {
             data: data.collect(),
             ..CollectionItem::default()
         }
+    }
+
+    #[test]
+    fn an_old_list_that_names_a_field_repeats_its_collection() {
+        let all = [posts(vec![item("a", &[("title", text("A"))])])];
+        let resolver = Resolver::new(&all, "en");
+        let old = json!({ "collection": "posts", "field": "title" });
+        let tree = node("l", RenderNodeKind::CollectionList, old.clone()).with_child(node(
+            "h",
+            RenderNodeKind::Heading,
+            old,
+        ));
+        let done = resolver.resolve(&tree, At::default()).unwrap();
+        assert_eq!(done.tree.children[0].text.as_deref(), Some("A"));
+    }
+
+    #[test]
+    fn items_can_be_taken_in_the_order_of_a_list() {
+        let mut all = posts(["a", "b", "c"].map(|s| item(s, &[])).into());
+        all.sort = vec![SortKey::desc("$slug")];
+        let all = [all];
+        let resolver = Resolver::new(&all, "en");
+        let slugs = |config: Value| -> Vec<&str> {
+            let config = serde_json::from_value(config).unwrap();
+            let items = resolver.list("posts", &config, None);
+            items.iter().map(|i| i.slug.as_str()).collect()
+        };
+        assert_eq!(slugs(json!({})), ["c", "b", "a"]);
+        assert_eq!(slugs(json!({ "offset": 1, "limit": 1 })), ["b"]);
+        assert!(resolver
+            .list("none", &ListConfig::default(), None)
+            .is_empty());
     }
 
     fn posts(items: Vec<CollectionItem>) -> Collection {
