@@ -121,12 +121,9 @@ function isMediaUsage(v: unknown): v is MediaUsage {
 
 export class MediaInUseError extends Error {
   pages: MediaUsage[];
-  constructor(pages: MediaUsage[]) {
-    super(
-      pages.length
-        ? `This file is still used on ${pages.map((p) => p.title).join(', ')}. Delete it anyway?`
-        : 'This file is still used on a page. Delete it anyway?',
-    );
+  /** `reason` is a sentence of the server that names the places. */
+  constructor(pages: MediaUsage[], reason = 'This file is still in use.') {
+    super(reason + ' Delete it anyway?');
     this.pages = pages;
   }
 }
@@ -151,7 +148,7 @@ export async function deleteMedia(
     }
     const pages =
       isRecord(body) && Array.isArray(body.pages) ? body.pages.filter(isMediaUsage) : [];
-    throw new MediaInUseError(pages);
+    throw new MediaInUseError(pages, isRecord(body) && typeof body.message === 'string' ? body.message : undefined);
   }
   throw await failure(res);
 }

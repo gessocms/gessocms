@@ -27,8 +27,15 @@ const size = (bytes: number) =>
 
 type Usage = {
   pages: { id: string; title: string; draft: boolean; published: boolean }[];
+  /** Uses outside the pages, such as the site header. */
+  places: { kind: string; id: string; name: string; draft: boolean; published: boolean }[];
+  /** Pages with a saved version that shows the file. */
+  versions: number;
   more: boolean;
 };
+
+const shownIn = (use: { draft: boolean; published: boolean }) =>
+  use.published ? (use.draft ? 'Draft and published' : 'Published only') : 'Draft only';
 
 function PageUsage({ id, replace }: { id: string; replace?: () => void }) {
   const [result, setResult] = useState<Usage>();
@@ -43,7 +50,7 @@ function PageUsage({ id, replace }: { id: string; replace?: () => void }) {
         return response.json();
       })
       .then((data) => {
-        if (!Array.isArray(data.pages)) throw Error();
+        if (!Array.isArray(data.pages) || !Array.isArray(data.places)) throw Error();
         if (!request.signal.aborted) setResult(data);
       })
       .catch(() => {
@@ -53,19 +60,19 @@ function PageUsage({ id, replace }: { id: string; replace?: () => void }) {
   }, [id, attempt]);
 
   return (
-    <section class="asset-usage" aria-label="Page references">
-      <h4>Used on pages</h4>
+    <section class="asset-usage" aria-label="Where it is used">
+      <h4>Used in</h4>
       {failed ? (
         <p role="alert">
-          Couldn’t load references.{' '}
+          Couldn’t check where it is used.{' '}
           <button type="button" onClick={() => retry(attempt + 1)}>
             Retry
           </button>
         </p>
       ) : !result ? (
-        <p role="status">Checking pages…</p>
-      ) : result.pages.length === 0 ? (
-        <p>No direct page references found.</p>
+        <p role="status">Checking…</p>
+      ) : result.pages.length + result.places.length === 0 ? (
+        <p>Not used anywhere.</p>
       ) : (
         <ul>
           {result.pages.map((page) => (
@@ -73,14 +80,24 @@ function PageUsage({ id, replace }: { id: string; replace?: () => void }) {
               <a href={'?page=' + encodeURIComponent(page.id)} target="_blank" rel="noopener noreferrer">
                 {page.title || 'Untitled page'} <span aria-hidden="true">↗</span>
               </a>
-              <small>
-                {page.published ? (page.draft ? 'Draft and published' : 'Published only') : 'Draft only'}
-              </small>
+              <small>{shownIn(page)}</small>
+            </li>
+          ))}
+          {result.places.map((place) => (
+            <li key={place.kind + place.id + place.name}>
+              {place.name.charAt(0).toUpperCase() + place.name.slice(1)}
+              <small>{place.published ? 'On the live site' : 'Not on the live site'}</small>
             </li>
           ))}
         </ul>
       )}
-      {result?.more && <p>Showing the first 50 pages.</p>}
+      {result?.more && <p>Showing the first 50 of each kind.</p>}
+      {!!result?.versions && (
+        <p>
+          Also in saved versions of {result.versions} {result.versions === 1 ? 'page' : 'pages'}. Restoring one of them
+          needs this file.
+        </p>
+      )}
       {replace && result && (result.more || result.pages.some((page) => page.draft)) && (
         <button class="asset-action" type="button" onClick={replace}>Replace in drafts</button>
       )}
