@@ -353,6 +353,12 @@ async fn a_backup_the_server_could_not_open_is_refused() {
     let err = restore_yes(&cfg, &archive).await.unwrap_err().to_string();
     assert!(err.contains("newer Gesso"), "{err}");
 
+    let (_, whole) = edited_site(&tmp.path().join("cut")).await;
+    let bytes = fs::read(&whole).unwrap();
+    fs::write(&archive, &bytes[..bytes.len() / 2]).unwrap();
+    let err = restore_yes(&cfg, &archive).await.unwrap_err().to_string();
+    assert!(err.contains("damaged or incomplete"), "{err}");
+
     fs::write(&archive, b"holiday.jpg").unwrap();
     let err = restore_yes(&cfg, &archive).await.unwrap_err().to_string();
     assert!(err.contains("not a Gesso backup"), "{err}");

@@ -250,14 +250,14 @@ async fn locked(
         Kind::Archive => {
             let report = super::unpack(archive, &incoming)
                 .and_then(|()| super::report_staging(&incoming))
-                .map_err(no_room)?;
+                .map_err(unpack_problem)?;
             fs::remove_file(incoming.join(MANIFEST_NAME))?;
             // A backup without media means a site without media.
             fs::create_dir_all(incoming.join(MEDIA_PREFIX))?;
             Some(report.created_at)
         }
         Kind::Database => {
-            copy_synced(archive, &incoming.join(DB_NAME)).map_err(|e| no_room(e.into()))?;
+            copy_synced(archive, &incoming.join(DB_NAME)).map_err(|e| unpack_problem(e.into()))?;
             None
         }
     };
@@ -319,16 +319,21 @@ impl Drop for Cleanup {
     }
 }
 
-fn no_room(e: BackupError) -> BackupError {
+fn unpack_problem(e: BackupError) -> BackupError {
+    use io::ErrorKind as Kind;
     match e {
-        BackupError::Io(e)
-            if matches!(
-                e.kind(),
-                io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded
-            ) =>
-        {
-            message("not enough disk space to unpack the backup. Nothing was changed")
-        }
+        BackupError::Io(e) => match e.kind() {
+            Kind::StorageFull | Kind::QuotaExceeded => {
+                message("not enough disk space to unpack the backup. Nothing was changed")
+            }
+            // How the gzip and tar readers report bytes they cannot read.
+            Kind::UnexpectedEof | Kind::InvalidInput | Kind::InvalidData | Kind::Other => {
+                message(format!(
+                    "the backup is damaged or incomplete ({e}). Copy it again, or use another one. Nothing was changed"
+                ))
+            }
+            _ => e.into(),
+        },
         e => e,
     }
 }
@@ -381,7 +386,7 @@ fn plan(
     } else {
         let staged = super::child_temp(&folder, INCOMING)?;
         cleanup.0.push(staged.clone());
-        copy_synced(&incoming.join(DB_NAME), &staged).map_err(|e| no_room(e.into()))?;
+        copy_synced(&incoming.join(DB_NAME), &staged).map_err(|e| unpack_problem(e.into()))?;
         fs::remove_file(incoming.join(DB_NAME))?;
         (
             staged,
