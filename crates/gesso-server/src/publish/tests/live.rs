@@ -231,6 +231,17 @@ async fn a_renamed_page_redirects_from_its_old_address() {
         assert_eq!(res.location.as_deref(), Some(to), "{from}");
     }
     assert_eq!(live.get("/people/").await.status, StatusCode::OK);
+    // A compressed copy left over from the old page is not sent instead.
+    let old = live.state.public_dir.join("about/index.html");
+    assert!(old.is_file(), "for hosts that know no redirects");
+    std::fs::write(old.with_extension("html.br"), "old page").unwrap();
+    let req = Request::get("/about/")
+        .header(header::ACCEPT_ENCODING, "br")
+        .body(Body::empty())
+        .unwrap();
+    let res = live.env.app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::MOVED_PERMANENTLY);
+    assert!(!res.headers().contains_key(header::CONTENT_ENCODING));
 
     // Renamed back: the first name works again and nothing loops.
     live.rename(&live.f.about_id, "about").await;
