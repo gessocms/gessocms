@@ -9,7 +9,7 @@ Backup before every upgrade. Prefer a tagged GitHub release (or the matching GHC
 
 sqlx runs the files in `crates/gesso-db/migrations/` on process start (`CREATE IF NOT EXISTS` / `ALTER` as each file specifies). Stop the process, replace the binary (or rebuild the image), start it again. Do not skip versions if you maintain a fork that deletes migration files.
 
-Migrations on `main` today: `0001` init through `0025` deploy adapters (passwords, account devices, dashboard, appearance, forms, metrics, schedules, approvals, comments, form settings, AI model and custom endpoint, user email, deploy targets).
+Migrations on `main` today: `0001` init through `0028` publishing (passwords, account devices, dashboard, appearance, forms, metrics, schedules, approvals, comments, form settings, AI model and custom endpoint, user email, deploy targets, files already deployed).
 
 Rebuild the editor before the Rust binary if you compile from source: the server embeds `editor/dist` at compile time.
 
@@ -43,6 +43,7 @@ Everything durable is under the data directory (`./data` or `/data`):
 | `gesso.db` | SQLite (WAL mode, `synchronous=NORMAL`). |
 | `media/` | Content-addressed originals and variants. |
 | `uploads/` | In-flight spool files. Usually empty at rest. |
+| `public/` | The published site. Rebuilt from the database, no backup needed. Beside it `.public.gesso-cache` and, on large sites, `.public.gesso-spare` (as large as the site without its hard-linked images). |
 | `backups/` | Archives created from **Settings → Backups**. Mode `0700` / `0600`. |
 
 `gesso backup` (and **Settings → Backups → Create & Download Backup**) uses SQLite `VACUUM INTO`, so a live WAL database can be snapshotted without stopping the server. The archive is a `.tar.gz` of `gesso.db`, `media/`, and a SHA-256 manifest.
@@ -89,6 +90,8 @@ Rate-limit `POST /metrics/{site}` and `POST /forms/{id}` at the proxy. They are 
 | AI prompt 422 about pending proposals | Keep or undo existing AI proposals on that page. |
 | Publish slug refused | Reserved names (`index`, `media`, `con`, …) or invalid slug. |
 | Scheduled page did not go live | Process was stopped (it publishes on restart if still due); draft changed (schedule becomes `stale`); submitter lost publish permission. |
+| "The live site was not updated" | The reason is in the message and in **Settings → Live site**. Usually a full disk or a folder the process may not write to. Fix it and choose **Try again**. |
+| No sitemap, no canonical links | The site has no public address. Set it under **Settings** or with `GESSO_SITE_URL`. |
 | Static export missing pages | Only **published** snapshots are written. Publish in the editor first. |
 | Public API 404 | No site matches `GESSO_PUBLIC_SITE` / `Host`, or several sites exist and none match. |
 | GraphQL `__schema` empty errors | Introspection is off unless `--graphql-introspection`. |

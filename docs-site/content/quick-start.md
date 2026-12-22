@@ -28,7 +28,7 @@ Open **http://localhost:4848**, not `127.0.0.1`.
 1. Enter your name, email, and a password (at least 15 characters). The first account is the owner. Save the recovery key Gesso shows once.
 2. On the dashboard, name the site, pick **Landing page**, **Blog**, or **Blank page**, and choose **Create site**.
 3. Click text on the homepage to edit it. Choose **Publish**, review the checklist, and confirm.
-4. Publishing rebuilds the static HTML Gesso serves at `/`. Download a zip from **Site settings**, or export a folder:
+4. Publishing rebuilds the static HTML Gesso serves at `/`. Set the public address of the site and download a zip under **Settings**, or export a folder:
 
 ```sh
 gesso publish --out dist --base-url https://example.com

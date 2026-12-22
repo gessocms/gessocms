@@ -154,8 +154,8 @@ Prefix: `/api/editor`. Session required. Writes need CSRF and an editor or owner
 | `GET` | `/dashboard/activity` | `page`, `before` | `{ "events": [{ "id", "at", "action", "page", "title", "actor" }], "more" }` |
 | `GET` | `/dashboard/calendar` | `site`, `start`, `end` (ms, window 1–32 days) | `{ "schedules": [{ "id", "title", "at", "status" }], "approvals": [{ "id", "title" }] }` |
 | `GET` | `/sites/{site}/analytics` | `days` = 7 \| 30 \| 90 | `{ "rows": [[day, creates, keeps, publishes], …] }` |
-| `GET` | `/sites` | — | `{ "sites": [{ "id", "name", "domain", "created_at" }] }` |
-| `PATCH` | `/sites/{id}` | `{ "name" }` | site (owner only) |
+| `GET` | `/sites` | — | `{ "sites": [{ "id", "name", "domain", "created_at", "publicUrl", "effectiveUrl", "lang" }] }`. `publicUrl` is the owner's setting or `null`. `effectiveUrl` is what pages use, or `null`. |
+| `PATCH` | `/sites/{id}` | `{ "name"?, "publicUrl"?, "lang"? }` | site (owner only). `publicUrl: ""` removes the address. 422 names the `field`. |
 | `GET` | `/templates` | — | `{ "templates": [{ "id", "name", "description" }] }` (`blank`, `changelog`, `journal`, `north-studio`, `portfolio`, `product-launch`) |
 | `GET` | `/templates/{id}` | — | full template JSON |
 | `GET` | `/sites/{id}/appearance` | — | appearance document |
@@ -171,9 +171,13 @@ Appearance may include `favicon` (`/media/<hash>.<ext>`), `webfont_url`, `webfon
 | `POST` | `/pages` | `{ "title", "slug", "site_id"?, "starter"?, "layout"? }`. Empty slug = home. First page creates site `Site` / `localhost`. `starter` (`blank`\|`north-studio`\|`product-launch`\|`journal`\|`portfolio`\|`changelog`) is only for a new site (no `site_id`, empty slug). `layout` (`blank`\|`article`\|`landing`) is for later pages. Do not send both. **201** editor page JSON. |
 | `GET` | `/pages/{id}` | `{ "id", "name", "siteId", "root", "publishedAt", "hasUnpublishedEdits" }` |
 | `GET` | `/sites/{site}/pages` | summaries `{ "pages", "next_after" }`, query `after`, `limit` |
-| `POST` | `/pages/{id}/publish` | `{ "id", "slug", "title", "publishedAt", "staticExport" }` (`ok` \| `no_site` \| `busy` \| `failed`) |
-| `POST` | `/pages/{id}/unpublish` | `{ "id", "publishedAt": null, "staticExport" }` |
-| `GET` | `/export.zip` | writers; `gesso-site.zip` of the managed public directory |
+| `POST` | `/pages/{id}/publish` | `{ "id", "slug", "title", "publishedAt", "staticExport", "error", "path", "url" }`. `staticExport`: `ok` (visitors see it), `building` (still being written, poll `/publish/status`), `failed` (`error` says why), `no_site`. `url` is `null` without a public address. |
+| `POST` | `/pages/{id}/unpublish` | `{ "id", "publishedAt": null, "staticExport", "error" }` |
+| `GET` | `/pages/{id}/live` | `{ "path", "url", "home", "pages" }`. Where visitors find the page now; `path` is `null` when it is not published. For the home page, `pages` lists `{ "id", "title" }` of others that could replace it. |
+| `POST` | `/pages/{id}/home` | Makes a published page the home page. `{ "id", "slug": "", "staticExport", "error" }`. 409 when it is not published. |
+| `GET` | `/publish/status` | `{ "state", "error", "startedAt", "finishedAt", "durationMs", "pages", "rendered", "deploy" }`. `state` uses the words of `staticExport`. `deploy`: `null` or `{ "state": "running"\|"failed"\|"outdated"\|"success", "kind", "error"?, "at"?, "progress"?: { "done", "total" } }`. |
+| `POST` | `/publish/rebuild` | writers; updates the live site again and returns the status |
+| `GET` | `/export.zip` | writers; `gesso-site.zip` of the managed public directory, streamed |
 | `GET`/`POST`/`DELETE` | `/pages/{id}/schedule` | GET: `{ "publish_at", "status" }` or `null`. POST `{ "revision", "publish_at" }` (`…Z` UTC). DELETE 204. Statuses: `pending`, `published`, `stale`, `failed`. |
 | `GET`/`POST` | `/pages/{id}/approval` | GET `{ "status", "revision", "note", "submitted_by", "reviewed_by", "can_submit", "can_approve", "can_request_changes", "can_withdraw" }`. POST `{ "action", "revision", "note" }` with `action` `submit` \| `approve` \| `request_changes` \| `withdraw`. Statuses: `unenrolled`, `draft`, `in_review`, `changes_requested`, `approved`. Cannot approve your own submission. Withdraw is owner-only. |
 | `GET`/`PUT` | `/pages/{id}/seo` | GET `{ "revision", "title", "url", "metadata" }`. PUT `{ "revision", "metadata" }`. Metadata: `title`, `description`, `canonical`, `noindex`, `social_title`, `social_description`, `social_image`, `redirects` (≤25 slugs). Stale revision → 409. |
@@ -264,7 +268,7 @@ Owner-only. Secrets are encrypted like AI keys (`GESSO_SECRET`). Remote URLs are
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| `GET` | `/deploy` | `{ "targets", "kinds": ["cloudflare","netlify","s3","webhook"] }` |
+| `GET` | `/deploy` | `{ "targets", "kinds": ["cloudflare","netlify","s3","webhook"] }`. A running target has `progress: { "done", "total" }`. `outdated` is true when the live site changed since the last deploy. |
 | `GET`/`PUT`/`DELETE` | `/deploy/{kind}` | PUT body: adapter fields plus optional `token` / `accessKey` / `secretKey`, `autoDeploy`. Never returns secrets. |
 | `POST` | `/deploy/{kind}/now` | **202**. Records `running`, then success/failed. |
 

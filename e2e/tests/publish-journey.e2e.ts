@@ -38,6 +38,7 @@ test('publish a page and export HTML, SEO tags, sitemap, and redirects', async (
   await browser.locator(':text("SEO draft saved.")').first().waitFor();
   await screen.getByRole('button', 'Back to checklist').tap();
   await browser.locator('.page-review footer .g-button--primary').click();
+  await browser.locator('.live-card:has-text("Launch is live")').waitFor();
   await screen.getByRole('button', 'Menu').tap();
   await expect(screen.getByRole('button', 'Unpublish')).toBeVisible();
 

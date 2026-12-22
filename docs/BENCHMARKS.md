@@ -154,3 +154,21 @@ Editor initial gzip -9: JS **15355** / 15360 bytes; CSS **18112** / 20480 bytes.
 
 Re-run with `scripts/bench.sh --mode ci` and replace this table when the
 hardware or the code changes. Do not invent numbers.
+
+## Publishing a whole site
+
+Time of the publish request, which waits for the live site to be updated. Pages
+have 25 nodes each. Each size starts with a full build, followed by
+edits to one page. Measured on a developer laptop (Apple silicon, macOS, APFS)
+that was busy with other work, release build with LTO off.
+
+| pages | before: full build | before: one-page edit | after: full build | after: first edit | after: next edits |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 4.38 s | 4.69 to 5.02 s | 0.22 s | 0.28 s | 0.12 s |
+| 5,000 | 23.2 s | 22.8 to 24.1 s | 1.28 s | 1.39 s | 0.32 s |
+
+"Before" rendered every page and flushed every file to the disk one by one. On
+macOS each flush waits for the drive itself, which is most of those numbers, so
+expect a smaller difference on Linux. "After" renders pages whose inputs
+changed, flushes the files together, and edits the previous copy of the site
+in place before swapping it in. The first edit creates that copy.
