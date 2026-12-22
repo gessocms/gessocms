@@ -168,6 +168,15 @@ fn bind(qb: &mut QueryBuilder<Sqlite>, value: &Value) -> Result<(), DbError> {
     Ok(())
 }
 
+/// The text that another one has to contain.
+fn part(value: &Value) -> Result<&str, DbError> {
+    match value.as_str() {
+        Some(text) if text.len() > MAX_TEXT => Err(refused("This value is too long.".into())),
+        Some(text) => Ok(text),
+        None => Err(refused("Look for a text.".into())),
+    }
+}
+
 /// Milliseconds of a date or time, for the columns that hold them.
 fn millis(value: &Value) -> Result<Value, DbError> {
     if value.is_i64() {
@@ -211,11 +220,7 @@ fn push_filter(
                 FilterOp::NotEmpty => {
                     qb.push(sql).push(" IS NOT NULL");
                 }
-                FilterOp::Contains => {
-                    qb.push("instr(lower(").push(sql).push("), lower(");
-                    bind(qb, &value)?;
-                    qb.push(")) > 0");
-                }
+                FilterOp::Contains => push_found(qb, sql, part(&value)?),
                 FilterOp::Ne => {
                     qb.push(sql).push(" IS NOT ");
                     bind(qb, &value)?;
@@ -238,11 +243,7 @@ fn push_filter(
                 FilterOp::Empty | FilterOp::NotEmpty => {
                     qb.push("e.value IS NOT NULL AND e.value <> ''");
                 }
-                FilterOp::Contains => {
-                    qb.push("instr(lower(e.value), lower(");
-                    bind(qb, &filter.value)?;
-                    qb.push(")) > 0");
-                }
+                FilterOp::Contains => push_found(qb, "e.value", part(&filter.value)?),
                 _ => {
                     qb.push("e.value").push(compare);
                     bind(qb, &filter.value)?;
@@ -277,16 +278,57 @@ fn push_where(
         if text.len() > MAX_TEXT {
             return Err(refused("This search is too long.".into()));
         }
-        qb.push(" AND (instr(i.slug, lower(")
-            .push_bind(text.to_owned())
-            .push(")) > 0 OR EXISTS (SELECT 1 FROM json_tree(i.data_json) j WHERE j.type = 'text' AND instr(lower(j.atom), lower(")
-            .push_bind(text.to_owned())
-            .push(")) > 0))");
+        for word in words(text) {
+            qb.push(" AND (");
+            push_found(qb, "i.slug", word);
+            qb.push(
+                " OR EXISTS (SELECT 1 FROM json_tree(i.data_json) j WHERE j.type = 'text' AND ",
+            );
+            push_found(qb, "j.atom", word);
+            qb.push("))");
+        }
     }
     for filter in query.filters {
         push_filter(qb, filter, fields)?;
     }
     Ok(())
+}
+
+/// Most words of a search that are looked for.
+const MAX_WORDS: usize = 8;
+
+/// The words of a search. An item has to have all of them, in any order.
+fn words(text: &str) -> impl Iterator<Item = &str> {
+    text.split_whitespace().take(MAX_WORDS)
+}
+
+/// That a text has this word, in capitals or not. `lower()` of SQLite knows
+/// only the letters of ASCII, so a word with others is looked for as it stands
+/// in a sentence, at its start and in capitals.
+fn push_found(qb: &mut QueryBuilder<Sqlite>, text: &str, word: &str) {
+    let small = word.to_lowercase();
+    let mut spellings = vec![small.clone()];
+    if !small.is_ascii() {
+        let mut letters = small.chars();
+        let first = letters.next().map(|c| c.to_uppercase().collect::<String>());
+        let start = first.unwrap_or_default() + letters.as_str();
+        for other in [start, small.to_uppercase()] {
+            let other = other.to_ascii_lowercase();
+            if !spellings.contains(&other) {
+                spellings.push(other);
+            }
+        }
+    }
+    qb.push("(");
+    for (i, spelling) in spellings.into_iter().enumerate() {
+        qb.push(if i == 0 { "" } else { " OR " })
+            .push("instr(lower(")
+            .push(text)
+            .push("), ")
+            .push_bind(spelling)
+            .push(") > 0");
+    }
+    qb.push(")");
 }
 
 /// The value a page is sorted by, never NULL and never long, so that a cursor
@@ -538,15 +580,15 @@ pub struct Found {
     pub updated_at: i64,
 }
 
-/// Items outside the trash whose title or slug has `text`, the ones that start
-/// with it first. Without a text, the last edited.
+/// Items outside the trash whose title or slug has the words of `text`, the
+/// ones that start with it first. Without a text, the last edited.
 pub async fn find_in(
     conn: &mut SqliteConnection,
     site_id: &str,
     text: &str,
     limit: i64,
 ) -> Result<Vec<Found>, DbError> {
-    let text = text.trim().to_lowercase();
+    let text = text.trim();
     if text.len() > MAX_TEXT {
         return Err(refused("This search is too long.".into()));
     }
@@ -560,17 +602,20 @@ pub async fn find_in(
           WHERE i.deleted_at IS NULL AND c.site_id = ",
     );
     qb.push_bind(site_id).push(") f");
-    if !text.is_empty() {
-        qb.push(" WHERE instr(lower(title), ")
-            .push_bind(text.clone())
-            .push(") > 0 OR instr(slug, ")
-            .push_bind(text.clone())
-            .push(") > 0 ORDER BY instr(lower(title), ")
-            .push_bind(text)
-            .push(") <> 1, updated_at DESC, id DESC");
-    } else {
-        qb.push(" ORDER BY updated_at DESC, id DESC");
+    for (i, word) in words(text).enumerate() {
+        qb.push(if i == 0 { " WHERE (" } else { " AND (" });
+        push_found(&mut qb, "title", word);
+        qb.push(" OR ");
+        push_found(&mut qb, "slug", word);
+        qb.push(")");
     }
+    qb.push(" ORDER BY ");
+    if !text.is_empty() {
+        qb.push("instr(lower(title), lower(")
+            .push_bind(text)
+            .push(")) <> 1, ");
+    }
+    qb.push("updated_at DESC, id DESC");
     qb.push(" LIMIT ").push_bind(limit.clamp(1, MAX_LIMIT));
     Ok(qb.build_query_as().fetch_all(conn).await?)
 }
@@ -697,6 +742,35 @@ mod tests {
         assert_eq!(slugs(&posts, search("pie")).await, ["four"]);
         assert_eq!(slugs(&posts, search("THREE")).await, ["three"]);
         assert!(slugs(&posts, search("' OR 1=1 --")).await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_search_finds_all_its_words_in_any_order_and_spelling() {
+        let posts = world().await;
+        posts
+            .add(
+                "menu",
+                ItemStatus::Draft,
+                json!({ "title": "Über den Fluß, ÄPFEL und Brot" }),
+            )
+            .await;
+        let site = posts.collection.site_id.clone();
+        for (text, hits) in [
+            ("brot über", 1),
+            ("ÜBER brot", 1),
+            ("äpfel", 1),
+            ("fluß menu", 1),
+            ("brot birnen", 0),
+        ] {
+            let query = Query {
+                text,
+                ..Query::default()
+            };
+            assert_eq!(slugs(&posts, query).await.len(), hits, "{text}");
+            let mut conn = posts.pool.acquire().await.unwrap();
+            let found = find_in(&mut conn, &site, text, 10).await.unwrap();
+            assert_eq!(found.len(), hits, "{text}");
+        }
     }
 
     #[tokio::test]
