@@ -256,7 +256,8 @@ async fn unpublishing_or_trashing_the_home_page_keeps_the_site_up() {
     let live = Live::new().await;
     let home = live.home_id().await;
     let published = live.page(&live.f.about_id, "publish").await;
-    for (id, answer) in [
+    let front = live.get(&format!("/api/editor/pages/{home}")).await.json()["name"].clone();
+    for (id, mut answer) in [
         (
             &home,
             json!({"path": "/", "url": "https://acme.test/", "home": true,
@@ -271,6 +272,8 @@ async fn unpublishing_or_trashing_the_home_page_keeps_the_site_up() {
             json!({"path": null, "url": null, "home": false, "pages": []}),
         ),
     ] {
+        answer["front"] = front.clone();
+        answer["live"] = json!(2);
         let uri = format!("/api/editor/pages/{id}/live");
         assert_eq!(live.get(&uri).await.json(), answer);
     }
@@ -285,6 +288,9 @@ async fn unpublishing_or_trashing_the_home_page_keeps_the_site_up() {
             live.page(&home, "unpublish").await;
         }
         assert_eq!(live.get("/about/").await.status, StatusCode::OK);
+        let uri = format!("/api/editor/pages/{}/live", live.f.about_id);
+        let now = live.get(&uri).await.json();
+        assert_eq!((&now["front"], &now["live"]), (&Value::Null, &json!(1)));
         let front = live.get("/").await;
         assert_eq!(front.status, StatusCode::OK, "{remove}");
         assert!(front.text.contains("href=\"/about/\""), "{}", front.text);

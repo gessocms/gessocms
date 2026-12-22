@@ -1,7 +1,7 @@
 //! Edit only the SEO keys owned by this panel. Imported node properties share seo_json.
 use crate::auth::AuthUser;
 use crate::http::{
-    wire::{Res, Wire, WireBody},
+    wire::{Fail, Res, Wire, WireBody},
     ApiError, AppState, ClientIp,
 };
 use axum::{
@@ -9,11 +9,11 @@ use axum::{
     routing::get,
     Extension, Json, Router,
 };
-use gesso_core::content::{Page, Site};
+use gesso_core::content::{validate_id, Page, Site};
 use gesso_db::approvals::revision;
-use gesso_db::{pages, revisions::Author, sites, DbError};
+use gesso_db::{pages, published, revisions::Author, sites, DbError};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use std::collections::BTreeSet;
 
 pub fn router() -> Router<AppState> {
@@ -21,6 +21,7 @@ pub fn router() -> Router<AppState> {
         .route("/pages/{id}/seo", get(read).put(save))
         .route("/sites/{site}/seo", get(summaries))
         .route("/pages/{id}/link-targets", get(link_targets))
+        .route("/pages/{id}/comparison", get(comparison))
 }
 
 #[derive(Serialize, Deserialize)]
@@ -114,18 +115,30 @@ impl WireBody for Edit {
     const MAX_BYTES: usize = 32 * 1024;
     fn validate(&self) -> Res<()> {
         let m = &self.metadata;
-        for (v, max) in [
-            (&m.title, 160),
-            (&m.social_title, 160),
-            (&m.description, 500),
-            (&m.social_description, 500),
+        for (field, v, max) in [
+            ("title", &m.title, 160),
+            ("social_title", &m.social_title, 160),
+            ("description", &m.description, 500),
+            ("social_description", &m.social_description, 500),
         ] {
             if v.chars().count() > max || v.contains('\0') {
-                return Err(ApiError::bad_request("Invalid metadata text.").into());
+                return Err(Fail::field(
+                    field,
+                    "This is too long or has characters that are not allowed.",
+                ));
             }
         }
-        if !valid_url(&m.canonical) || !valid_url(&m.social_image) || m.canonical.contains('#') {
-            return Err(ApiError::bad_request("Use absolute HTTP or HTTPS URLs without credentials. Canonicals cannot contain fragments.").into());
+        if !valid_url(&m.canonical) || m.canonical.contains('#') {
+            return Err(Fail::field(
+                "canonical",
+                "Use a complete address that starts with https:// or http://, without a # part.",
+            ));
+        }
+        if !valid_url(&m.social_image) {
+            return Err(Fail::field(
+                "social_image",
+                "Use a complete address that starts with https:// or http://.",
+            ));
         }
         let mut seen = BTreeSet::new();
         if m.redirects.len() > 25
@@ -133,9 +146,10 @@ impl WireBody for Edit {
                 .iter()
                 .any(|s| s.is_empty() || !crate::publish::is_publishable_slug(s) || !seen.insert(s))
         {
-            return Err(
-                ApiError::bad_request("Use up to 25 distinct, valid old page slugs.").into(),
-            );
+            return Err(Fail::field(
+                "redirects",
+                "Use up to 25 distinct, valid old page slugs.",
+            ));
         }
         Ok(())
     }
@@ -166,10 +180,10 @@ async fn save(
         .bind(&page.site_id).bind(&id).bind(slug).bind(slug).bind(slug).bind(slug)
         .fetch_one(&mut *tx).await.map_err(DbError::from)?;
         if used || slug == &page.slug {
-            return Err(ApiError::bad_request(
+            return Err(Fail::field(
+                "redirects",
                 "An old path already belongs to a page or redirect.",
-            )
-            .into());
+            ));
         }
     }
     for (key, value) in [
@@ -251,10 +265,22 @@ async fn link_targets(State(state): State<AppState>, Path(id): Path<String>) -> 
                       '$.gesso_redirects') AS aliases
          FROM pages source JOIN pages p ON source.site_id=p.site_id WHERE source.id=?",
     )
-    .bind(id)
+    .bind(&id)
     .fetch_all(&state.pool)
     .await
     .map_err(DbError::from)?;
+    let items: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT c.slug, (SELECT count(*) FROM items i WHERE i.collection_id = c.id AND i.status = 'published')
+         FROM pages p JOIN collections c ON c.site_id = p.site_id WHERE p.id = ?",
+    )
+    .bind(&id)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(DbError::from)?;
+    let items: Map<String, Value> = items
+        .into_iter()
+        .map(|(slug, n)| (slug, n.into()))
+        .collect();
     let mut current = None;
     let mut published = BTreeSet::new();
     let mut drafts = BTreeSet::new();
@@ -280,6 +306,42 @@ async fn link_targets(State(state): State<AppState>, Path(id): Path<String>) -> 
     drafts
         .retain(|slug| !published.contains(slug) && !redirects.contains(slug) && slug != &current);
     Ok(Json(
-        json!({"current":current,"published":published,"drafts":drafts,"redirects":redirects}),
+        json!({"current":current,"published":published,"drafts":drafts,"redirects":redirects,"items":items}),
     ))
+}
+
+/// The draft beside what visitors see now, both in the form the editor uses.
+/// `live` is `null` while the page is not published. `revision` names the
+/// draft that an approval is about.
+async fn comparison(State(state): State<AppState>, Path(id): Path<String>) -> Res<Json<Value>> {
+    validate_id(&id).map_err(|_| ApiError::not_found())?;
+    let mut tx = state.pool.begin().await.map_err(DbError::from)?;
+    let draft = pages::get_in(&mut tx, &id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    let live = match published::page_in(&mut tx, &id).await? {
+        Some(live) => Some(Page {
+            id: live.id,
+            site_id: live.site_id,
+            slug: live.slug,
+            title: live.title,
+            tree: serde_json::from_value(live.tree).map_err(DbError::from)?,
+            seo: live.seo,
+            updated_at: live.published_at,
+        }),
+        None => None,
+    };
+    let side = |page: &Page| {
+        json!({
+            "title": page.title,
+            "slug": page.slug,
+            "metadata": metadata(page),
+            "root": crate::import::to_editor(page).root,
+        })
+    };
+    Ok(Json(json!({
+        "revision": revision(&draft),
+        "draft": side(&draft),
+        "live": live.as_ref().map(side),
+    })))
 }

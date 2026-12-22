@@ -505,6 +505,17 @@ pub async fn other_live(
     .await?)
 }
 
+/// Title of the front page, as visitors see it, and how many pages are live.
+pub async fn front(pool: &SqlitePool, site_id: &str) -> Result<(Option<String>, i64), DbError> {
+    Ok(sqlx::query_as(
+        "SELECT max(CASE WHEN published_slug = '' THEN published_title END), count(*) FROM pages
+         WHERE site_id = ? AND published_at IS NOT NULL AND deleted_at IS NULL",
+    )
+    .bind(site_id)
+    .fetch_one(pool)
+    .await?)
+}
+
 /// Move a published page to the front page (`""`), in its draft and its
 /// published version. The page that was there goes back to the address it had
 /// before, or gets a free one, and its old addresses keep leading to it.

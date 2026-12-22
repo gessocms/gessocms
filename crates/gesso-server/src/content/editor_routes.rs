@@ -1480,15 +1480,39 @@ mod tests {
             .await;
         assert_eq!(
             result.body,
-            json!({"current":"","published":["live"],"drafts":["new"],"redirects":["former","welcome"]})
+            json!({"current":"","published":["live"],"drafts":["new"],"redirects":["former","welcome"],"items":{"posts":0}})
         );
         let result = editor
             .get(&format!("/api/editor/pages/{}/link-targets", other.id))
             .await;
         assert_eq!(
             result.body,
-            json!({"current":"new","published":[],"drafts":[""],"redirects":[]})
+            json!({"current":"new","published":[],"drafts":[""],"redirects":[],"items":{"posts":0}})
         );
+
+        let both = editor
+            .get(&format!("/api/editor/pages/{}/comparison", other.id))
+            .await
+            .body;
+        let slugs = [&both["live"]["slug"], &both["draft"]["slug"]];
+        assert_eq!(slugs, ["live", "new"]);
+        let redirects = |side: &str| both[side]["metadata"]["redirects"].clone();
+        assert_eq!(redirects("live"), json!(["former"]));
+        assert_eq!(redirects("draft"), json!([]));
+        assert_eq!(both["live"]["root"], both["draft"]["root"]);
+        assert_eq!(both["live"]["root"]["id"], other.id.as_str());
+        let approval = editor
+            .get(&format!("/api/editor/pages/{}/approval", other.id))
+            .await
+            .body;
+        assert_eq!(both["revision"], approval["revision"]);
+        let draft = editor
+            .get(&format!("/api/editor/pages/{home}/comparison"))
+            .await;
+        assert_eq!(draft.status, StatusCode::OK);
+        assert_eq!(draft.body["live"], Value::Null);
+        let nothing = editor.get("/api/editor/pages/nope/comparison").await;
+        assert_eq!(nothing.status, StatusCode::NOT_FOUND);
     }
 
     #[tokio::test]
@@ -1529,10 +1553,9 @@ mod tests {
         ] {
             let mut bad = edit.clone();
             bad["metadata"][field] = value;
-            assert_eq!(
-                editor.call(Method::PUT, &path, Some(bad)).await.status,
-                StatusCode::BAD_REQUEST
-            );
+            let refused = editor.call(Method::PUT, &path, Some(bad)).await;
+            assert_eq!(refused.status, StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(refused.body["field"], field);
         }
         edit["metadata"]["redirects"] = json!(["old"]);
         let saved = editor.call(Method::PUT, &path, Some(edit.clone())).await;

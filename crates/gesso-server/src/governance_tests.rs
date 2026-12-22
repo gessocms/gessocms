@@ -870,6 +870,9 @@ async fn the_inbox_shows_open_work_only() {
     }
     assert_eq!(inbox["requests"][0]["title"], "Move \"here\" to the trash");
     assert_eq!(inbox["requests"][0]["requestedBy"], "cora");
+    let row = &inbox["reviews"][0];
+    assert_eq!(row["by"], "ann");
+    assert!(row["at"].as_i64().unwrap() > 0);
     let people = cora.get("/people").await.expect(200).json();
     assert_eq!(people["people"][0]["name"], "ann");
 }

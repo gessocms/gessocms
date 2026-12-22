@@ -99,6 +99,9 @@ const CATEGORIES: &[(&str, &[&str])] = &[
     ),
 ];
 
+/// One or two rows for every save on the canvas.
+const EDITS: &[&str] = &["change_*"];
+
 pub(crate) fn router() -> Router<AppState> {
     Router::new()
         .route("/audit", get(list))
@@ -116,6 +119,8 @@ struct Wanted {
     /// Unix milliseconds, exclusive.
     until: Option<i64>,
     before: Option<i64>,
+    /// `false` leaves out the single edits of page drafts.
+    edits: Option<bool>,
 }
 
 impl Wanted {
@@ -135,6 +140,11 @@ impl Wanted {
         }
         Ok(Filter {
             events,
+            without: if self.edits == Some(false) {
+                EDITS
+            } else {
+                &[]
+            },
             actor: Some(self.actor.as_str()).filter(|id| !id.is_empty()),
             subject: None,
             text: self.text.trim(),
@@ -368,11 +378,30 @@ mod tests {
         assert_eq!(rest["entries"].as_array().unwrap().len(), 10);
         assert!(rest["nextBefore"].is_null());
 
+        for event in ["change_record", "change_keep"] {
+            audit::record(&app.pool, event, None, Some(&page), None, Some("x"))
+                .await
+                .unwrap();
+        }
+        let top = |reply: crate::testkit::Reply| reply.expect(200).json()["entries"][0].clone();
+        assert_eq!(top(owner.get("/audit").await)["event"], "change_keep");
+        assert_eq!(
+            top(owner.get("/audit?edits=false").await)["event"],
+            "login_failed"
+        );
+        assert_eq!(
+            top(owner.get("/audit?edits=false&category=content").await)["event"],
+            "page.update"
+        );
+
         let found = owner.get("/audit?text=10.0.0.9").await.expect(200).json();
         assert_eq!(found["entries"][0]["event"], "login_failed");
         owner.get("/audit?category=nope").await.expect(400);
 
-        let csv = owner.get("/audit.csv?category=content").await.expect(200);
+        let csv = owner
+            .get("/audit.csv?category=content&edits=false")
+            .await
+            .expect(200);
         assert_eq!(csv.headers["content-type"], "text/csv; charset=utf-8");
         assert_eq!(csv.text.lines().count(), 61);
         assert!(csv.text.contains(",'=cmd 59,"), "formulas are defused");
