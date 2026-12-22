@@ -862,6 +862,7 @@ struct PageUsage {
 #[derive(Serialize)]
 struct Usage {
     pages: Vec<PageUsage>,
+    items: Vec<items::MediaUse>,
     more: bool,
 }
 
@@ -906,9 +907,11 @@ async fn usage(
     .fetch_all(&state.pool)
     .await
     .map_err(gesso_db::DbError::from)?;
-    let more = pages.len() > LIMIT;
+    let mut items = items::media_use(&state.pool, &id, LIMIT as i64 + 1).await?;
+    let more = pages.len() > LIMIT || items.len() > LIMIT;
     pages.truncate(LIMIT);
-    Ok(Json(Usage { pages, more }))
+    items.truncate(LIMIT);
+    Ok(Json(Usage { pages, items, more }))
 }
 
 // ---------------------------------------------------------------- delete
@@ -932,7 +935,7 @@ async fn remove(
         return Err(ApiError::not_found());
     }
     let used_on = pages::referencing(&state.pool, &id).await?;
-    let used_in_items = items::referencing_media(&state.pool, &id).await?;
+    let used_in_items = items::media_use(&state.pool, &id, 50).await?;
     if (!used_on.is_empty() || !used_in_items.is_empty()) && q.force != Some(1) {
         let pages: Vec<Value> = used_on
             .iter()
@@ -948,7 +951,11 @@ async fn remove(
             StatusCode::CONFLICT,
             Json(json!({
                 "error": "in_use",
-                "message": "this file is still used on a page",
+                "message": if used_on.is_empty() {
+                    "this file is still used in an item"
+                } else {
+                    "this file is still used on a page"
+                },
                 "pages": pages,
                 "items": used_in_items,
             })),

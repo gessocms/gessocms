@@ -2,8 +2,13 @@
 //! the webhooks, all in the caller's transaction. The editor routes and an
 //! approved review request share them.
 
+use crate::http::AppState;
 use crate::webhooks::{queue_in, Event, ItemAction};
-use gesso_core::content::Item;
+use gesso_core::changes::{ChangeSource, Patch};
+use gesso_core::content::{Item, ItemStatus, Target};
+use gesso_db::changes::{self, NewChange, SaveError, Saved};
+use gesso_db::published::Approval;
+use gesso_db::revisions::Base;
 use gesso_db::{audit, collections, items, DbError};
 use serde_json::{json, Value};
 use sqlx::SqliteConnection;
@@ -15,8 +20,8 @@ pub(crate) struct Actor<'a> {
     pub ip: Option<&'a str>,
 }
 
-/// Names of the fields that differ, plus `slug` and `status`.
-fn changed(before: Option<&Item>, after: &Item) -> Vec<String> {
+/// Names of the fields that differ, plus `slug`, `status` and `seo`.
+pub(crate) fn changed(before: Option<&Item>, after: &Item) -> Vec<String> {
     let Some(before) = before else {
         return after.data.keys().cloned().collect();
     };
@@ -39,41 +44,53 @@ fn changed(before: Option<&Item>, after: &Item) -> Vec<String> {
     if before.status != after.status {
         names.push("status".into());
     }
+    if before.seo != after.seo {
+        names.push("seo".into());
+    }
     names.sort();
     names
 }
 
-async fn site_of(conn: &mut SqliteConnection, collection: &str) -> Result<String, DbError> {
+/// What differs for visitors between the live version in `before` and the one
+/// in `after`.
+pub(crate) fn changed_live(before: &Item, after: &Item) -> Vec<String> {
+    let old = before.live.as_ref().map(|live| Item {
+        slug: live.slug.clone(),
+        data: live.data.clone(),
+        seo: live.seo.clone(),
+        ..before.clone()
+    });
+    changed(old.as_ref(), after)
+}
+
+pub(crate) fn event(action: ItemAction, item: &Item, site_id: &str, changed: Vec<String>) -> Event {
+    Event::ItemChanged {
+        action,
+        id: item.id.clone(),
+        collection_id: item.collection_id.clone(),
+        site_id: site_id.to_owned(),
+        slug: item.slug.clone(),
+        status: item.status.as_str().into(),
+        changed,
+    }
+}
+
+pub(crate) async fn site_of(
+    conn: &mut SqliteConnection,
+    collection: &str,
+) -> Result<String, DbError> {
     collections::get_in(conn, collection)
         .await?
         .map(|c| c.site_id)
         .ok_or(DbError::NotFound)
 }
 
-async fn tell(
-    conn: &mut SqliteConnection,
-    action: ItemAction,
-    item: &Item,
-    changed: Vec<String>,
-) -> Result<(), DbError> {
-    let site_id = site_of(conn, &item.collection_id).await?;
-    let event = Event::ItemChanged {
-        action,
-        id: item.id.clone(),
-        collection_id: item.collection_id.clone(),
-        site_id,
-        slug: item.slug.clone(),
-        status: item.status.as_str().into(),
-        changed,
-    };
-    queue_in(conn, &event).await
-}
-
 pub(crate) async fn create_item(
     conn: &mut SqliteConnection,
     actor: Actor<'_>,
-    item: Item,
+    mut item: Item,
 ) -> Result<Item, DbError> {
+    item.created_by.get_or_insert_with(|| actor.user.to_owned());
     let item = items::create_in(conn, item).await?;
     audit::record(
         &mut *conn,
@@ -84,60 +101,118 @@ pub(crate) async fn create_item(
         Some(item.status.as_str()),
     )
     .await?;
-    tell(conn, ItemAction::Created, &item, changed(None, &item)).await?;
+    let site_id = site_of(conn, &item.collection_id).await?;
+    let event = event(ItemAction::Created, &item, &site_id, changed(None, &item));
+    queue_in(conn, &event).await?;
     Ok(item)
 }
 
-pub(crate) async fn update_item(
+/// Bring the draft of an item to `next` and record it like any other change,
+/// so it can be compared, merged and undone.
+pub(crate) async fn save_item(
     conn: &mut SqliteConnection,
     actor: Actor<'_>,
-    item: Item,
-) -> Result<Item, DbError> {
-    let before = items::get_in(conn, &item.id)
-        .await?
-        .ok_or(DbError::NotFound)?;
-    let saved = items::update_in(conn, item).await?;
-    let names = changed(Some(&before), &saved);
-    let detail = if before.status == saved.status {
-        names.join(", ")
-    } else {
-        format!(
-            "{} to {}; {}",
-            before.status.as_str(),
-            saved.status.as_str(),
-            names.join(", ")
-        )
-    };
-    audit::record(
-        &mut *conn,
-        "item.update",
-        Some(actor.user),
-        Some(&saved.id),
-        actor.ip,
-        Some(&detail),
-    )
-    .await?;
-    tell(conn, ItemAction::Updated, &saved, names).await?;
-    Ok(saved)
+    before: &Item,
+    patch: Patch,
+    base: Base<'_>,
+) -> Result<(Item, Saved), SaveError> {
+    let (after, saved, names) = store(conn, actor, before, patch, base).await?;
+    if !names.is_empty() {
+        let site_id = site_of(conn, &after.collection_id).await?;
+        let event = event(ItemAction::Updated, &after, &site_id, names);
+        queue_in(conn, &event).await?;
+    }
+    Ok((after, saved))
 }
 
-pub(crate) async fn delete_item(
+/// [`save_item`] without the event. Returns the names of what changed.
+async fn store(
     conn: &mut SqliteConnection,
     actor: Actor<'_>,
-    item: &Item,
-) -> Result<(), DbError> {
-    // Recorded first, while the item can still be named.
-    audit::record(
-        &mut *conn,
-        "item.delete",
-        Some(actor.user),
-        Some(&item.id),
-        actor.ip,
-        Some(item.status.as_str()),
-    )
-    .await?;
-    tell(conn, ItemAction::Deleted, item, Vec::new()).await?;
-    items::delete_in(conn, &item.id).await
+    before: &Item,
+    patch: Patch,
+    base: Base<'_>,
+) -> Result<(Item, Saved, Vec<String>), SaveError> {
+    let site_id = site_of(conn, &before.collection_id).await?;
+    let new = NewChange {
+        site_id: &site_id,
+        target: &Target::item(&before.id),
+        source: ChangeSource::User,
+        patch,
+        created_by: Some(actor.user),
+        ip: actor.ip,
+        keep: true,
+    };
+    let saved = changes::save_in(conn, new, base).await?;
+    let after = items::get_in(conn, &before.id)
+        .await?
+        .ok_or(DbError::NotFound)?;
+    let names = changed(Some(before), &after);
+    if !names.is_empty() {
+        audit::record(
+            &mut *conn,
+            "item.update",
+            Some(actor.user),
+            Some(&after.id),
+            actor.ip,
+            Some(&names.join(", ")),
+        )
+        .await?;
+    }
+    Ok((after, saved, names))
+}
+
+/// Write a whole item as API clients and review requests send it: the draft,
+/// signed by `writer`, and by `status` whether it is live. An item that is live
+/// shows the new content at once. The caller has checked that this is allowed.
+pub(crate) async fn put_item(
+    conn: &mut SqliteConnection,
+    state: &AppState,
+    actor: Actor<'_>,
+    writer: &str,
+    next: &Item,
+    approval: Approval,
+) -> Result<Item, DbError> {
+    let before = items::get_in(conn, &next.id)
+        .await?
+        .ok_or(DbError::NotFound)?;
+    let patch = before.patch_to(next);
+    // One event says it all: a save that goes live, or down, is not told twice.
+    let quiet = next.status == ItemStatus::Published || before.status == ItemStatus::Published;
+    if !patch.is_empty() {
+        let writer = Actor {
+            user: writer,
+            ..actor
+        };
+        let saved = if quiet {
+            store(conn, writer, &before, patch, Base::default())
+                .await
+                .map(drop)
+        } else {
+            save_item(conn, writer, &before, patch, Base::default())
+                .await
+                .map(drop)
+        };
+        match saved {
+            Ok(()) => {}
+            Err(SaveError::Db(err)) => return Err(err),
+            // Without a base there is nothing to compare with.
+            Err(SaveError::Clash(_)) => return Err(DbError::Conflict),
+        }
+    }
+    let target = Target::item(&next.id);
+    match (next.status, before.status) {
+        (ItemStatus::Published, _) => {
+            crate::publish::go_live(conn, state, actor, &target, approval).await?;
+        }
+        (ItemStatus::Draft, ItemStatus::Published) => {
+            crate::publish::take_down(conn, state, actor, &target).await?;
+        }
+        _ => {}
+    }
+    items::get_in(conn, &next.id)
+        .await?
+        .ok_or(DbError::NotFound)
 }
 
 /// Whether the collection holds anything visitors can see.
@@ -196,10 +271,24 @@ pub(crate) async fn delete_field(
 
 /// The parts of an item that a review compares.
 pub(crate) fn snapshot(item: &Item) -> Value {
-    json!({
+    let mut out = json!({
         "collectionId": item.collection_id,
         "slug": item.slug,
         "status": item.status.as_str(),
         "data": item.data,
-    })
+    });
+    // Left out when empty: requests made before items had them stay valid.
+    if !item.seo.is_empty() {
+        out["seo"] = json!(item.seo);
+    }
+    out
+}
+
+/// [`snapshot`] of what visitors see, or of the draft when it is not live.
+pub(crate) fn live_snapshot(item: &Item) -> Value {
+    let mut item = item.clone();
+    if let Some(live) = item.live.take() {
+        (item.slug, item.data, item.seo) = (live.slug, live.data, live.seo);
+    }
+    snapshot(&item)
 }

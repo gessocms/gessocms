@@ -11,7 +11,7 @@ use crate::publish::is_publishable_slug;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::{Extension, Json};
-use gesso_core::content::{new_id, validate_id, Page, Site, MAX_NAME_LEN};
+use gesso_core::content::{address, new_id, validate_id, Page, Site, Target, MAX_NAME_LEN};
 use gesso_core::roles::Permission;
 use gesso_db::approvals;
 use serde::Deserialize;
@@ -48,7 +48,8 @@ enum Layout {
 #[serde(deny_unknown_fields)]
 pub(crate) struct NewPage {
     title: String,
-    slug: String,
+    /// Empty is the home page. Without it the address is made from the title.
+    slug: Option<String>,
     #[serde(default)]
     site_id: Option<String>,
     starter: Option<String>,
@@ -65,7 +66,8 @@ impl WireBody for NewPage {
                 "choose a site starter or a page layout",
             ));
         }
-        if self.starter.is_some() && (self.site_id.is_some() || !self.slug.trim().is_empty()) {
+        let slug = self.slug.as_deref().unwrap_or_default().trim();
+        if self.starter.is_some() && (self.site_id.is_some() || !slug.is_empty()) {
             return Err(Fail::field("starter", "only available for a new site"));
         }
         let title = self.title.trim();
@@ -78,10 +80,9 @@ impl WireBody for NewPage {
         if title_banned(title) {
             return Err(Fail::field("title", "invalid title"));
         }
-        // Publishable slugs are `[a-z0-9-]`, empty for home, and not a
-        // reserved folder name (`media`, `con`, `index`, …). `..` and
-        // slashes fail the same check.
-        if !is_publishable_slug(self.slug.trim()) {
+        // A path like `docs/setup`, empty for home, and not a folder the site
+        // keeps for itself. `..` fails the same check.
+        if !is_publishable_slug(slug) {
             return Err(Fail::field("slug", "invalid slug"));
         }
         if let Some(id) = self.site_id.as_deref() {
@@ -102,15 +103,11 @@ fn writer(user: Option<Extension<AuthUser>>) -> Res<AuthUser> {
     Ok(user)
 }
 
-fn slug_taken() -> Fail {
-    ApiError::conflict("a page with this slug already exists").into()
-}
-
 async fn insert(
     state: &AppState,
     author: &str,
     title: String,
-    slug: String,
+    slug: Option<String>,
     site_id: Option<String>,
     starter: Option<String>,
     layout: Option<Layout>,
@@ -148,10 +145,6 @@ async fn insert(
             }
         },
     };
-    let taken = gesso_db::pages::slugs_in(&mut tx, &site_id).await?;
-    if taken.iter().any(|existing| existing == &slug) {
-        return Err(slug_taken());
-    }
     let article = matches!(layout, Some(Layout::Article));
     let template = starter.as_deref().unwrap_or(match layout {
         Some(Layout::Landing) => "product-launch",
@@ -176,12 +169,8 @@ async fn insert(
             if i == home_i {
                 page.title = title.clone();
             }
-            let created = match gesso_db::pages::create_in(&mut tx, page).await {
-                Ok(page) => page,
-                Err(gesso_db::DbError::Conflict) => return Err(slug_taken()),
-                Err(err) => return Err(err.into()),
-            };
-            approvals::note_editor(&mut tx, &created.id, author).await?;
+            let created = gesso_db::pages::create_in(&mut tx, page).await?;
+            approvals::note_editor(&mut tx, &Target::page(&created.id), author).await?;
             if i == home_i {
                 home = Some(created);
             }
@@ -217,16 +206,18 @@ async fn insert(
         page.tree.children.push(intro);
     }
     page.id = new_id();
+    page.slug = match slug {
+        Some(slug) => slug,
+        None => {
+            let base = address::slug_or(&title, "page");
+            gesso_db::addresses::free_path_in(&mut tx, &site_id, &base).await?
+        }
+    };
     page.site_id = site_id;
-    page.slug = slug;
     page.title = title;
     page.updated_at = 0;
-    let page = match gesso_db::pages::create_in(&mut tx, page).await {
-        Ok(page) => page,
-        Err(gesso_db::DbError::Conflict) => return Err(slug_taken()),
-        Err(err) => return Err(err.into()),
-    };
-    approvals::note_editor(&mut tx, &page.id, author).await?;
+    let page = gesso_db::pages::create_in(&mut tx, page).await?;
+    approvals::note_editor(&mut tx, &Target::page(&page.id), author).await?;
     tx.commit().await.map_err(gesso_db::DbError::from)?;
     Ok(page)
 }
@@ -243,7 +234,10 @@ pub async fn create_page(
         user.require(Permission::ManageSchema)?;
     }
     let title = body.title.trim().to_owned();
-    let slug = body.slug.trim().to_owned();
+    let slug = match body.starter {
+        Some(_) => Some(String::new()),
+        None => body.slug.map(|slug| slug.trim().to_owned()),
+    };
     let site_id = body
         .site_id
         .as_deref()

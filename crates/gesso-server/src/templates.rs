@@ -225,7 +225,7 @@ pub(crate) async fn insert_collections(
 
 fn map_db(err: gesso_db::DbError) -> LoadError {
     match err {
-        gesso_db::DbError::Conflict => LoadError::Conflict,
+        gesso_db::DbError::Conflict | gesso_db::DbError::Address(_) => LoadError::Conflict,
         gesso_db::DbError::NotFound => LoadError::NotFound,
         _ => LoadError::Invalid("db"),
     }

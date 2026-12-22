@@ -8,7 +8,7 @@ use super::zip::{self, Archive, Limits, ZipError};
 use crate::http::{ApiError, AppState};
 use axum::body::Bytes;
 use gesso_core::content::{
-    new_id, validate_id, validate_slug, ItemStatus, Page, Site, MAX_NAME_LEN,
+    new_id, validate_id, validate_slug, ItemStatus, Page, Site, Target, MAX_NAME_LEN,
 };
 use gesso_db::collections::MAX_PER_SITE;
 use serde_json::{json, Map, Value};
@@ -554,7 +554,7 @@ async fn persist(
         gesso_db::pages::create_in(&mut tx, page.clone())
             .await
             .map_err(map_db)?;
-        gesso_db::approvals::note_editor(&mut tx, &page.id, user_id)
+        gesso_db::approvals::note_editor(&mut tx, &Target::page(&page.id), user_id)
             .await
             .map_err(map_db)?;
     }
@@ -564,7 +564,7 @@ async fn persist(
 
 fn map_db(err: gesso_db::DbError) -> ImportError {
     match err {
-        gesso_db::DbError::Conflict => ImportError::Conflict,
+        gesso_db::DbError::Conflict | gesso_db::DbError::Address(_) => ImportError::Conflict,
         gesso_db::DbError::NotFound => ImportError::NotFound,
         _ => ImportError::Invalid,
     }
@@ -599,7 +599,7 @@ fn page_slug(path: &str) -> String {
     if p.is_empty() || p == "index" {
         return String::new();
     }
-    collections::slugify(&p.replace('/', "-"))
+    gesso_core::content::address::slugify(&p.replace('/', "-"))
 }
 
 fn clip_title(title: &str) -> String {

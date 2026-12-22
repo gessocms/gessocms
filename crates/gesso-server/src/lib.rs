@@ -37,6 +37,7 @@ mod secretbox;
 mod seo;
 pub mod site;
 pub mod startup;
+mod subject;
 pub mod templates;
 #[cfg(test)]
 mod testkit;

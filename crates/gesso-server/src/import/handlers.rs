@@ -31,15 +31,12 @@ pub fn router(_state: &AppState) -> Router<AppState> {
             "/pages/{id}",
             get(editor_pages::get_page)
                 .patch(crate::content::pages::patch_page)
-                .delete(crate::content::pages::trash_page),
+                .delete(crate::content::trash::trash),
         )
-        .route(
-            "/pages/{id}/restore",
-            post(crate::content::pages::restore_page),
-        )
+        .route("/pages/{id}/restore", post(crate::content::trash::restore))
         .route(
             "/pages/{id}/permanent",
-            axum::routing::delete(crate::content::pages::purge_page),
+            axum::routing::delete(crate::content::trash::purge),
         )
 }
 

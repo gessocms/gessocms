@@ -15,10 +15,10 @@ use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use gesso_core::changes::{ChangeSource, Patch};
-use gesso_core::content::validate_id;
+use gesso_core::content::{validate_id, Page, Schema, Target};
 use gesso_db::ai::{self, Credential, NewCredential, NewPrompt};
 use gesso_db::changes::NewChange;
-use gesso_db::pages;
+use gesso_db::{pages, DbError};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroize;
 
@@ -471,6 +471,14 @@ async fn list_prompts(
     }))
 }
 
+/// What bindings can name, and the collection when the page is an item template.
+async fn known(pool: &sqlx::SqlitePool, page: &Page) -> Result<(Schema, Option<String>), DbError> {
+    let mut conn = pool.acquire().await?;
+    let schema = gesso_db::bindings::schema_in(&mut conn, &page.site_id).await?;
+    let template = gesso_db::bindings::template_of(&mut conn, &page.id).await?;
+    Ok((schema, template))
+}
+
 async fn create_prompt(
     State(state): State<AppState>,
     Extension(AuthUser(user)): Extension<AuthUser>,
@@ -489,28 +497,29 @@ async fn create_prompt(
     let mut key = open_key(&state, &user.user_id, provider, &stored)?;
     let selection = body.selection.as_deref().filter(|s| !s.is_empty());
     let tree = gesso_core::changes::editor_page_tree(&page.id, &page.tree, &page.seo);
-    let collections = match gesso_db::published::site_schema(&state.pool, &site_id).await {
-        Ok(collections) => collections,
+    let (schema, template) = match known(&state.pool, &page).await {
+        Ok(known) => known,
         Err(err) => {
             key.zeroize();
             return Err(err.into());
         }
     };
-    let built = match prompt::build(&tree, selection, &collections, &body.prompt) {
+    let built = match prompt::build(&tree, selection, &schema.collections, &body.prompt) {
         Ok(built) => built,
         Err(err) => {
             key.zeroize();
             return Err(prompt_fail(err));
         }
     };
-    let at_cap =
-        match gesso_db::changes::proposed_cap_reached(&state.pool, &site_id, &page_id).await {
-            Ok(full) => full,
-            Err(err) => {
-                key.zeroize();
-                return Err(err.into());
-            }
-        };
+    let target = Target::page(&page_id);
+    let at_cap = match gesso_db::changes::proposed_cap_reached(&state.pool, &site_id, &target).await
+    {
+        Ok(full) => full,
+        Err(err) => {
+            key.zeroize();
+            return Err(err.into());
+        }
+    };
     if at_cap {
         key.zeroize();
         return Err(ApiError::unprocessable(PROPOSAL_CAP_MESSAGE).into());
@@ -536,7 +545,7 @@ async fn create_prompt(
             return Err(provider_fail(err));
         }
     };
-    let patch = match validate::parse_and_check(&page, &collections, &model_text) {
+    let patch = match validate::parse_and_check(&page, &schema, template.as_deref(), &model_text) {
         Ok(patch) => patch,
         Err(err) => return Err(proposal_fail(err)),
     };
@@ -546,7 +555,7 @@ async fn create_prompt(
         &state.pool,
         NewChange {
             site_id: &site_id,
-            page_id: &page_id,
+            target: &target,
             source: ChangeSource::Ai,
             patch,
             created_by: Some(&user.user_id),

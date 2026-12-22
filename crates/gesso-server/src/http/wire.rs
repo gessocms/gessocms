@@ -11,9 +11,12 @@ use axum::http::header;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
+use gesso_core::content::value::Problem;
 use gesso_core::content::ValidationError;
+use gesso_db::DbError;
 use serde::de::DeserializeOwned;
 use serde_json::json;
+use std::borrow::Cow;
 
 pub(crate) type Res<T> = Result<T, Fail>;
 
@@ -21,18 +24,35 @@ pub(crate) enum Fail {
     Api(ApiError),
     Field {
         field: String,
-        message: &'static str,
+        message: Cow<'static, str>,
     },
     /// A failure the client needs more than a message to resolve.
     Body(StatusCode, Box<serde_json::Value>),
 }
 
 impl Fail {
-    pub(crate) fn field(field: impl Into<String>, message: &'static str) -> Self {
+    pub(crate) fn field(field: impl Into<String>, message: impl Into<Cow<'static, str>>) -> Self {
         Self::Field {
             field: field.into(),
-            message,
+            message: message.into(),
         }
+    }
+
+    /// Everything that is wrong with an item, at once. The first problem also
+    /// stands where every other refused field does.
+    pub(crate) fn problems(problems: &[Problem]) -> Self {
+        let Some(first) = problems.first() else {
+            return ApiError::unprocessable("validation").into();
+        };
+        Self::Body(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Box::new(json!({
+                "error": "validation",
+                "field": first.field,
+                "message": first.message,
+                "problems": problems,
+            })),
+        )
     }
 }
 
@@ -42,17 +62,58 @@ impl From<ApiError> for Fail {
     }
 }
 
-impl From<gesso_db::DbError> for Fail {
-    fn from(err: gesso_db::DbError) -> Self {
+impl From<DbError> for Fail {
+    fn from(err: DbError) -> Self {
+        let conflict = |body| Self::Body(StatusCode::CONFLICT, Box::new(body));
         match err {
-            gesso_db::DbError::Validation(v) => validation(v),
-            gesso_db::DbError::ProtectedField => {
-                Fail::field("key", "cannot delete or rename the title field")
-            }
-            gesso_db::DbError::RequiredField => {
-                Fail::field("required", "cannot add a required field while items exist")
-            }
+            DbError::Validation(v) => validation(v),
+            DbError::ProtectedField => Fail::field(
+                "key",
+                "This field names the items. It cannot be deleted and has to stay a required text.",
+            ),
+            DbError::SchemaInUse => conflict(json!({
+                "error": "conflict",
+                "field": "type",
+                "message": "The values of this field cannot be converted to that type.",
+            })),
+            DbError::Refused { field, message } => Fail::field(field, message),
+            DbError::Address(found) => conflict(json!({
+                "error": "conflict",
+                "field": "slug",
+                "message": found.message(),
+                "inTheWay": found,
+            })),
+            DbError::Referenced(by) => conflict(json!({
+                "error": "referenced",
+                "message": match by.len() {
+                    1 => "Another item points at this one.".to_owned(),
+                    n => format!("{n} other items point at this one."),
+                },
+                "referrers": by,
+            })),
+            DbError::Loss(change) => conflict(json!({
+                "error": "would_lose",
+                "message": match change.lost {
+                    1 => "One value would be lost.".to_owned(),
+                    n => format!("{n} values would be lost."),
+                },
+                "conversion": change,
+            })),
             other => Self::Api(other.into()),
+        }
+    }
+}
+
+impl Fail {
+    /// The status and body of the answer.
+    pub(crate) fn body(self) -> (StatusCode, serde_json::Value) {
+        match self {
+            Self::Api(e) => e.body(),
+            Self::Body(status, body) => (status, *body),
+            Self::Field { field, message } => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                json!({ "error": "validation", "message": message, "field": field }),
+            ),
         }
     }
 }
@@ -60,17 +121,11 @@ impl From<gesso_db::DbError> for Fail {
 impl IntoResponse for Fail {
     fn into_response(self) -> Response {
         match self {
+            // Adds the headers its status asks for.
             Self::Api(e) => e.into_response(),
-            Self::Body(status, body) => (status, Json(body)).into_response(),
-            Self::Field { field, message } => {
-                let mut res = Json(json!({
-                    "error": "validation",
-                    "message": message,
-                    "field": field,
-                }))
-                .into_response();
-                *res.status_mut() = StatusCode::UNPROCESSABLE_ENTITY;
-                res
+            fail => {
+                let (status, body) = fail.body();
+                (status, Json(body)).into_response()
             }
         }
     }
@@ -86,7 +141,11 @@ fn validation(err: ValidationError) -> Fail {
         ValidationError::TooLong("changes") => Fail::field("changes", "too many"),
         ValidationError::TooLong(name) => Fail::field(name, "too long"),
         ValidationError::InvalidPatch(reason) => Fail::field("patch", reason),
-        ValidationError::ItemDataField { field, reason } => Fail::field(field, reason),
+        ValidationError::Item(problems) => Fail::problems(&problems),
+        ValidationError::FieldOption { option, reason } => {
+            Fail::field(format!("options.{option}"), reason)
+        }
+        ValidationError::Binding(reason) => Fail::field("binding", reason),
         ValidationError::InvalidItemStatus(_) => Fail::field("status", "invalid status"),
         ValidationError::InvalidFieldKey(_) => Fail::field("key", "invalid key"),
         ValidationError::InvalidFieldType(_) => Fail::field("type", "invalid type"),

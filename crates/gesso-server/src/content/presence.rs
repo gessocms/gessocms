@@ -1,4 +1,4 @@
-//! Several people on one page: who has it open, whether the draft moved on, and
+//! Several people on one page or item: who has it open, whether the draft moved on, and
 //! the 409 an editor gets when its edit no longer fits.
 //!
 //! Presence is a hint, so it lives in memory and starts empty after a restart.
@@ -7,12 +7,12 @@
 use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res};
 use crate::http::{ApiError, AppState};
-use crate::import::load_editor_by_id;
-use axum::extract::{Path, Query, State};
+use crate::subject::Subject;
+use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Extension, Json, Router};
-use gesso_core::content::validate_id;
+use gesso_core::content::Target;
 use gesso_db::changes::SaveError;
 use gesso_db::revisions::{self, Clash};
 use serde::{Deserialize, Serialize};
@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 
 /// Browsers let a background tab call home about once a minute.
 const GONE_AFTER: Duration = Duration::from_secs(75);
-/// Tabs remembered per page. More than this only shortens the list of names.
+/// Tabs remembered per page or item. More than this only shortens the list of names.
 const MAX_TABS: usize = 64;
 const MAX_PAGES: usize = 4096;
 
@@ -33,7 +33,7 @@ struct Tab {
     at: Instant,
 }
 
-/// page id -> tab id -> who.
+/// page or item id -> tab id -> who.
 #[derive(Clone, Default)]
 struct Presence(Arc<Mutex<HashMap<String, HashMap<String, Tab>>>>);
 
@@ -91,6 +91,7 @@ impl Presence {
 pub(super) fn router() -> Router<AppState> {
     Router::new()
         .route("/pages/{id}/presence", get(presence))
+        .route("/items/{id}/presence", get(presence))
         .layer(Extension(Presence::default()))
 }
 
@@ -118,7 +119,7 @@ struct Live {
     /// Who made the latest draft write, when known.
     edited_by: Option<Person>,
     edited_at: i64,
-    /// Everyone else with this page open.
+    /// Everyone else who has this open.
     people: Vec<Person>,
 }
 
@@ -126,21 +127,20 @@ async fn presence(
     State(state): State<AppState>,
     Extension(AuthUser(user)): Extension<AuthUser>,
     Extension(presence): Extension<Presence>,
-    Path(id): Path<String>,
+    Subject(target): Subject,
     Query(visit): Query<Visit>,
 ) -> Res<Json<Live>> {
-    validate_id(&id).map_err(|_| ApiError::not_found())?;
     if !valid_token(&visit.client) {
         return Err(ApiError::bad_request("invalid client").into());
     }
-    let head = revisions::head(&state.pool, &id).await?;
+    let head = revisions::head(&state.pool, &target).await?;
     let name = gesso_db::account::display_name(&state.pool, &user.user_id).await?;
     let me = (!visit.leaving).then(|| Tab {
         user: user.user_id.clone(),
         name,
         at: Instant::now(),
     });
-    let people = presence.visit(&id, &visit.client, me, &user.user_id);
+    let people = presence.visit(&target.id, &visit.client, me, &user.user_id);
     Ok(Json(Live {
         revision: head.revision,
         edited_by: head.user.map(|by| Person {
@@ -154,41 +154,40 @@ async fn presence(
 }
 
 /// Turn a refused write into the response the editor resolves: who wrote, what
-/// overlaps, and the page as it is now.
+/// overlaps, and the page or item as it is now.
 pub(crate) async fn save_fail(
     pool: &sqlx::SqlitePool,
-    page_id: &str,
+    target: &Target,
     user_id: &str,
     err: SaveError,
 ) -> Fail {
     match err {
         SaveError::Db(err) => err.into(),
-        SaveError::Clash(clash) => stale(pool, page_id, user_id, clash).await,
+        SaveError::Clash(clash) => stale(pool, target, user_id, clash).await,
     }
 }
 
-async fn stale(pool: &sqlx::SqlitePool, page_id: &str, user_id: &str, clash: Clash) -> Fail {
-    let page = match load_editor_by_id(pool, page_id).await {
-        Ok(page) => page,
-        Err(err) => return err.into(),
+async fn stale(pool: &sqlx::SqlitePool, target: &Target, user_id: &str, clash: Clash) -> Fail {
+    let now = match super::draft_body(pool, target).await {
+        Ok(now) => now,
+        Err(err) => return err,
     };
+    let what = target.kind.as_str();
     let you = clash.by_user.as_deref() == Some(user_id);
     let who = match &clash.by {
-        _ if you => "You changed this page in another tab.".to_owned(),
-        Some(name) => format!("{name} changed this page."),
-        None => "Someone else changed this page.".to_owned(),
+        _ if you => format!("You changed this {what} in another tab."),
+        Some(name) => format!("{name} changed this {what}."),
+        None => format!("Someone else changed this {what}."),
     };
-    Fail::Body(
-        StatusCode::CONFLICT,
-        Box::new(json!({
-            "error": "conflict",
-            "message": who,
-            "by": clash.by.map(|name| Person { name, you }),
-            "revision": page.revision,
-            "overlaps": clash.overlaps,
-            "page": page,
-        })),
-    )
+    let mut body = json!({
+        "error": "conflict",
+        "message": who,
+        "by": clash.by.map(|name| Person { name, you }),
+        "revision": now["revision"],
+        "overlaps": clash.overlaps,
+    });
+    body[what] = now;
+    Fail::Body(StatusCode::CONFLICT, Box::new(body))
 }
 
 #[cfg(test)]

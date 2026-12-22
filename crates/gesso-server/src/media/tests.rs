@@ -439,7 +439,7 @@ async fn usage_finds_draft_and_published_paths_and_caps_results() {
     );
     assert_eq!(
         send(&env.app, get(&path, Some(&env.editor))).await.json(),
-        json!({"pages": [], "more": false})
+        json!({"pages": [], "items": [], "more": false})
     );
     let missing = format!("/api/editor/media/{}/usage", "0".repeat(64));
     assert_eq!(
@@ -501,7 +501,7 @@ async fn usage_finds_draft_and_published_paths_and_caps_results() {
         json!({"pages": [
             {"id": published_id, "title": "Example", "draft": false, "published": true},
             {"id": page.id, "title": "Example", "draft": true, "published": false}
-        ], "more": false})
+        ], "items": [], "more": false})
     );
     for index in 0..49 {
         page.id = new_id();
@@ -1986,7 +1986,7 @@ async fn bulk_replacement_keeps_live_usage_and_matches_the_variant() {
     )
     .await
     .unwrap();
-    sqlx::query("INSERT INTO page_schedules(page_id, publish_at, due_at) VALUES (?, '2099-01-01T00:00:00Z', 4070908800000)")
+    sqlx::query("INSERT INTO schedules(target_kind, target_id, publish_at, due_at) VALUES ('page', ?, '2099-01-01T00:00:00Z', 4070908800000)")
         .bind(&second.id)
         .execute(&env.pool)
         .await
@@ -2019,10 +2019,13 @@ async fn bulk_replacement_keeps_live_usage_and_matches_the_variant() {
     ids.sort();
     assert_eq!(
         result.json(),
-        json!({"pagesUpdated": 2, "referencesUpdated": 2, "pageIds": ids})
+        json!({
+            "pagesUpdated": 2, "itemsUpdated": 0, "referencesUpdated": 2,
+            "pageIds": ids, "itemIds": []
+        })
     );
     assert_eq!(
-        gesso_db::schedules::status(&env.pool, &second.id)
+        gesso_db::schedules::status(&env.pool, &gesso_core::content::Target::page(&second.id))
             .await
             .unwrap()
             .unwrap()
@@ -2049,6 +2052,120 @@ async fn bulk_replacement_keeps_live_usage_and_matches_the_variant() {
     assert_eq!(result["items"], json!([]));
     assert_eq!(
         send(&env.app, request(&env.editor)).await.json(),
-        json!({"pagesUpdated": 0, "referencesUpdated": 0, "pageIds": []})
+        json!({
+            "pagesUpdated": 0, "itemsUpdated": 0, "referencesUpdated": 0,
+            "pageIds": [], "itemIds": []
+        })
+    );
+}
+
+#[tokio::test]
+async fn a_file_in_an_item_is_listed_replaced_and_not_deleted_unasked() {
+    use gesso_core::content::{new_id, Collection, Field, FieldType, Item, Site};
+    use serde_json::json;
+
+    let env = env().await;
+    let source = upload(&env, &env.owner, "a.png", &png(40, 30)).await.json();
+    let target = upload(&env, &env.owner, "b.png", &png(30, 40)).await.json();
+    let site = gesso_db::sites::create(
+        &env.pool,
+        Site {
+            id: new_id(),
+            name: "Example".into(),
+            domain: "example.test".into(),
+            settings: Default::default(),
+            created_at: 0,
+        },
+    )
+    .await
+    .unwrap();
+    let collection = Collection {
+        id: new_id(),
+        site_id: site.id,
+        name: "Works".into(),
+        slug: "works".into(),
+        ..Default::default()
+    };
+    gesso_db::collections::create(&env.pool, collection.clone())
+        .await
+        .unwrap();
+    for (position, (key, field_type)) in [
+        ("title", FieldType::Text),
+        ("cover", FieldType::Image),
+        ("body", FieldType::RichText),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let field = Field {
+            id: new_id(),
+            collection_id: collection.id.clone(),
+            name: key.into(),
+            key: key.into(),
+            field_type,
+            required: key == "title",
+            position: position as i64,
+            ..Default::default()
+        };
+        gesso_db::collections::create_field(&env.pool, field)
+            .await
+            .unwrap();
+    }
+    let src = source["src"].as_str().unwrap();
+    let mut item = Item {
+        id: new_id(),
+        collection_id: collection.id.clone(),
+        slug: "tower".into(),
+        ..Default::default()
+    };
+    item.data = json!({
+        "title": "Tower", "cover": source["id"],
+        "body": format!("<p>Hi</p><figure><img src=\"{src}\" alt=\"x\"></figure>"),
+    })
+    .as_object()
+    .unwrap()
+    .clone();
+    gesso_db::items::create(&env.pool, item.clone())
+        .await
+        .unwrap();
+
+    let id = source["id"].as_str().unwrap();
+    let path = format!("/api/editor/media/{id}");
+    let used = json!([{
+        "id": item.id, "collection_id": collection.id, "title": "Tower",
+        "draft": true, "published": false,
+    }]);
+    let usage = get(&format!("{path}/usage"), Some(&env.viewer));
+    assert_eq!(
+        send(&env.app, usage).await.json(),
+        json!({ "pages": [], "items": used, "more": false })
+    );
+    let refused = send(&env.app, delete(&path, &env.editor)).await;
+    assert_eq!(refused.status, StatusCode::CONFLICT);
+    assert_eq!(refused.json()["items"], used);
+
+    let replace = Request::post(format!("{path}/replace"))
+        .header(header::COOKIE, format!("{}; gesso_csrf={CSRF}", env.editor))
+        .header("x-csrf-token", CSRF)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            json!({ "replacementId": target["id"] }).to_string(),
+        ))
+        .unwrap();
+    assert_eq!(
+        send(&env.app, replace).await.json(),
+        json!({
+            "pagesUpdated": 0, "itemsUpdated": 1, "referencesUpdated": 2,
+            "pageIds": [], "itemIds": [item.id]
+        })
+    );
+    let now = gesso_db::items::get(&env.pool, &item.id).await.unwrap();
+    let now = now.unwrap();
+    assert_eq!(now.data["cover"], target["id"]);
+    let body = now.data["body"].as_str().unwrap();
+    assert!(body.contains(target["src"].as_str().unwrap()), "{body}");
+    assert_eq!(
+        send(&env.app, delete(&path, &env.editor)).await.status,
+        StatusCode::NO_CONTENT
     );
 }

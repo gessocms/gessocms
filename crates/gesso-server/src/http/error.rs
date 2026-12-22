@@ -178,6 +178,14 @@ impl ApiError {
     }
 }
 
+impl ApiError {
+    /// The status and body of the answer, for a part of a larger one.
+    pub(crate) fn body(self) -> (StatusCode, serde_json::Value) {
+        let body = serde_json::json!({ "error": self.error, "message": self.message });
+        (self.status, body)
+    }
+}
+
 impl From<gesso_db::DbError> for ApiError {
     fn from(err: gesso_db::DbError) -> Self {
         match err {
@@ -190,14 +198,15 @@ impl From<gesso_db::DbError> for ApiError {
             gesso_db::DbError::ApprovalRequired => Self::approval_required(),
             gesso_db::DbError::Conflict => Self::conflict("conflict"),
             gesso_db::DbError::SchemaInUse => {
-                Self::conflict("cannot change type or key while items exist")
+                Self::conflict("The values of this field cannot be converted to that type.")
             }
             gesso_db::DbError::ProtectedField => {
                 Self::conflict("cannot delete or rename the title field")
             }
-            gesso_db::DbError::RequiredField => {
-                Self::unprocessable("cannot add a required field while items exist")
-            }
+            gesso_db::DbError::Address(_) => Self::conflict("this address is already in use"),
+            gesso_db::DbError::Refused { .. } => Self::unprocessable("validation"),
+            gesso_db::DbError::Referenced(_) => Self::conflict("other items point at this one"),
+            gesso_db::DbError::Loss(_) => Self::conflict("values would be lost"),
             gesso_db::DbError::LastOwner => Self::conflict("cannot remove the last owner"),
             gesso_db::DbError::ForeignKey => Self::unprocessable("invalid reference"),
             gesso_db::DbError::Validation(_) => Self::unprocessable("validation"),

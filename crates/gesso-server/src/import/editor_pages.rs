@@ -11,7 +11,7 @@ use axum::Json;
 use gesso_core::changes::{
     block_kind, extras_from_seo, looks_like_anchor, looks_like_href, looks_like_img, NodeExtras,
 };
-use gesso_core::content::{validate_id, validate_slug, Binding, Node, Page};
+use gesso_core::content::{validate_id, validate_path, Binding, Node, Page};
 use gesso_core::css::{normalize_style_key, sanitize_style, split_breakpoint};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -45,8 +45,14 @@ pub struct ListQuery {
 #[derive(Serialize)]
 pub struct EditorPage {
     pub id: String,
+    /// `page`, or `item_template` for the layout of the items of a collection.
+    pub kind: &'static str,
     pub name: String,
-    pub slug: String,
+    /// Path of the page. `null` for a template: its items have addresses.
+    pub slug: Option<String>,
+    /// Whose items a template lays out.
+    #[serde(rename = "collectionId", skip_serializing_if = "Option::is_none")]
+    pub collection_id: Option<String>,
     #[serde(rename = "siteId")]
     pub site_id: String,
     pub root: EditorNode,
@@ -138,6 +144,7 @@ pub async fn load_editor_by_id(pool: &sqlx::SqlitePool, id: &str) -> Result<Edit
         .published_at
         .is_some_and(|at| draft.page.updated_at > at);
     editor.revision = Some(draft.revision);
+    editor.collection_id = draft.collection_id;
     Ok(editor)
 }
 
@@ -160,8 +167,14 @@ pub fn to_editor(page: &Page) -> EditorPage {
     };
     EditorPage {
         id: page.id.clone(),
+        kind: if page.is_template() {
+            "item_template"
+        } else {
+            "page"
+        },
         name: page.title.clone(),
-        slug: page.slug.clone(),
+        slug: (!page.is_template()).then(|| page.slug.clone()),
+        collection_id: None,
         site_id: page.site_id.clone(),
         root,
         published_at: None,
@@ -174,7 +187,7 @@ fn parse_after(after: &str) -> Result<(String, String), ApiError> {
     let (slug, id) = after
         .rsplit_once('.')
         .ok_or_else(|| ApiError::bad_request("invalid cursor"))?;
-    validate_slug(slug, true).map_err(|_| ApiError::bad_request("invalid cursor"))?;
+    validate_path(slug, true).map_err(|_| ApiError::bad_request("invalid cursor"))?;
     validate_id(id).map_err(|_| ApiError::bad_request("invalid cursor"))?;
     Ok((slug.to_owned(), id.to_owned()))
 }
@@ -293,6 +306,9 @@ fn props_for(
                 props.insert((*key).into(), v.clone());
             }
         }
+    }
+    if let Some(format) = extra.and_then(|e| e.get("format")) {
+        props.insert("format".into(), format.clone());
     }
     if matches!(kind, "heading" | "text")
         && extra.and_then(|e| e.get("rich")) == Some(&Value::Bool(true))

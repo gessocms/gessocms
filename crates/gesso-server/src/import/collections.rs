@@ -3,8 +3,8 @@
 use super::report::{Warning, Warnings};
 use super::zip::Archive;
 use gesso_core::content::{
-    new_id, validate_field_key, validate_item_data, validate_slug, Collection, Field, FieldType,
-    Item, ItemStatus, MAX_NAME_LEN, MAX_SLUG_LEN,
+    address, new_id, validate_field_key, validate_slug, value, Collection, Field, FieldType, Item,
+    ItemStatus, MAX_NAME_LEN, MAX_SLUG_LEN,
 };
 use serde::de::{Deserializer, IgnoredAny, SeqAccess, Visitor};
 use serde::Deserialize;
@@ -131,7 +131,7 @@ fn from_csv(
     let mut cols = Vec::new();
     let mut seen_keys = HashSet::new();
     for (i, h) in headers.iter().enumerate() {
-        let key = field_key(h);
+        let key = address::field_key(h);
         if validate_field_key(&key).is_err() {
             warnings.push(Warning::collection(
                 path,
@@ -188,7 +188,7 @@ fn from_csv(
                 }
             }
         }
-        if validate_item_data(&data, &fields).is_err() {
+        if !value::check_item(&fields, &data).is_empty() {
             warnings.push(Warning::collection(path, format!("row {n}: skipped")));
             continue;
         }
@@ -278,7 +278,7 @@ fn from_json(
         };
         let mut row_keys = HashSet::new();
         for k in obj.keys() {
-            let key = field_key(k);
+            let key = address::field_key(k);
             if validate_field_key(&key).is_err() {
                 continue;
             }
@@ -342,7 +342,7 @@ fn from_json(
         };
         let mut data = Map::new();
         for (k, v) in obj {
-            let key = field_key(k);
+            let key = address::field_key(k);
             if !key_set.contains(key.as_str()) {
                 continue;
             }
@@ -534,35 +534,6 @@ struct CollectionObject {
     items: Option<CappedArray>,
 }
 
-fn field_key(raw: &str) -> String {
-    let mut out = String::new();
-    for c in raw.chars() {
-        let c = c.to_ascii_lowercase();
-        if c.is_ascii_alphanumeric() {
-            if out.is_empty() && c.is_ascii_digit() {
-                continue;
-            }
-            out.push(c);
-        } else if (c == '_' || c == '-' || c.is_whitespace())
-            && !out.is_empty()
-            && !out.ends_with('_')
-        {
-            out.push('_');
-        }
-        if out.len() >= 64 {
-            break;
-        }
-    }
-    while out.ends_with('_') {
-        out.pop();
-    }
-    if out.is_empty() {
-        "field".into()
-    } else {
-        out
-    }
-}
-
 fn slug_from_path(path: &str) -> String {
     let stem = path
         .rsplit('/')
@@ -571,12 +542,7 @@ fn slug_from_path(path: &str) -> String {
         .rsplit_once('.')
         .map(|(s, _)| s)
         .unwrap_or(path);
-    let s = slugify(stem);
-    if s.is_empty() {
-        "collection".into()
-    } else {
-        s
-    }
+    address::slug_or(stem, "collection")
 }
 
 fn name_from_path(path: &str) -> String {
@@ -599,25 +565,6 @@ fn clip_name(name: &str) -> String {
     }
 }
 
-pub fn slugify(name: &str) -> String {
-    let mut out = String::new();
-    for c in name.chars() {
-        let c = c.to_ascii_lowercase();
-        if c.is_ascii_alphanumeric() {
-            out.push(c);
-        } else if matches!(c, ' ' | '-' | '_') && !out.is_empty() && !out.ends_with('-') {
-            out.push('-');
-        }
-        if out.len() >= MAX_SLUG_LEN {
-            break;
-        }
-    }
-    while out.ends_with('-') {
-        out.pop();
-    }
-    out
-}
-
 fn unique_slug(base: &str, used: &mut HashSet<String>) -> String {
     let base = if base.is_empty() { "item" } else { base };
     if used.insert(base.to_owned()) {
@@ -638,7 +585,7 @@ fn unique_slug(base: &str, used: &mut HashSet<String>) -> String {
 fn item_slug(data: &Map<String, Value>, keys: &[String], n: usize) -> String {
     for key in ["slug", "title", "name"] {
         if let Some(Value::String(s)) = data.get(key) {
-            let slug = slugify(s);
+            let slug = address::slugify(s);
             if validate_slug(&slug, false).is_ok() {
                 return slug;
             }
@@ -646,7 +593,7 @@ fn item_slug(data: &Map<String, Value>, keys: &[String], n: usize) -> String {
     }
     if let Some(key) = keys.first() {
         if let Some(Value::String(s)) = data.get(key) {
-            let slug = slugify(s);
+            let slug = address::slugify(s);
             if validate_slug(&slug, false).is_ok() {
                 return slug;
             }

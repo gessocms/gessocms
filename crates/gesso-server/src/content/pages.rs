@@ -1,29 +1,17 @@
-//! Page rename, re-slug, trash, restore and permanent delete.
+//! Renaming a page and moving it to another address.
 
+use super::trash::allowed;
 use crate::auth::AuthUser;
 use crate::http::wire::{parse_fail, Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use crate::import::{load_editor, EditorPage};
-use crate::policy::Bypass;
 use crate::publish::is_publishable_slug;
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
 use axum::{Extension, Json};
-use gesso_core::content::{validate_id, Page, MAX_NAME_LEN};
+use gesso_core::content::{validate_id, MAX_NAME_LEN};
 use gesso_core::roles::Permission;
-use gesso_db::{approvals, audit, pages, redirects, revisions::Author, DbError};
+use gesso_db::{audit, pages, revisions::Author, DbError};
 use serde::Deserialize;
-use serde_json::json;
-use sqlx::SqliteConnection;
-
-/// The signed-in person, if they hold `permission`.
-fn allowed(user: Option<Extension<AuthUser>>, permission: Permission) -> Res<AuthUser> {
-    let Some(Extension(user)) = user else {
-        return Err(ApiError::unauthorized().into());
-    };
-    user.require(permission)?;
-    Ok(user)
-}
 
 fn title_banned(title: &str) -> bool {
     title.chars().any(|c| {
@@ -77,15 +65,6 @@ impl WireBody for PatchPage {
     }
 }
 
-fn slug_taken(err: gesso_db::DbError) -> Fail {
-    match err {
-        gesso_db::DbError::Conflict => {
-            ApiError::conflict("a page with this slug already exists").into()
-        }
-        other => other.into(),
-    }
-}
-
 pub(crate) async fn patch_page(
     State(state): State<AppState>,
     user: Option<Extension<AuthUser>>,
@@ -99,9 +78,7 @@ pub(crate) async fn patch_page(
     let actor = user.0.user_id.as_str();
     let title = body.title.as_deref().map(str::trim);
     let slug = body.slug.as_deref().map(str::trim);
-    let (before, saved) = pages::rename_in(&mut tx, &id, title, slug, &Author::user(actor))
-        .await
-        .map_err(slug_taken)?;
+    let (before, saved) = pages::rename_in(&mut tx, &id, title, slug, &Author::user(actor)).await?;
     let mut changed = Vec::new();
     if before.title != saved.title {
         changed.push("title");
@@ -122,108 +99,4 @@ pub(crate) async fn patch_page(
     }
     tx.commit().await.map_err(DbError::from)?;
     Ok(Json(load_editor(&state.pool, &saved).await?))
-}
-
-/// Move a page to the trash, tell whoever had scheduled it, and record it.
-pub(crate) async fn move_to_trash(
-    conn: &mut SqliteConnection,
-    state: &AppState,
-    actor: &str,
-    ip: Option<&str>,
-    id: &str,
-) -> Result<Page, DbError> {
-    let (page, schedule) = pages::trash_in(conn, id).await?;
-    redirects::delete_for_page_in(conn, id).await?;
-    audit::record(&mut *conn, "page.trash", Some(actor), Some(id), ip, None).await?;
-    tell(conn, "page.trashed", &page).await?;
-    crate::notify::schedule_cancelled(
-        conn,
-        state,
-        (id, &page.site_id, &page.title),
-        schedule,
-        (actor, ip),
-        "The page was moved to the trash.",
-    )
-    .await?;
-    Ok(page)
-}
-
-async fn tell(conn: &mut SqliteConnection, name: &'static str, page: &Page) -> Result<(), DbError> {
-    let data = json!({
-        "pageId": page.id, "siteId": page.site_id, "slug": page.slug, "title": page.title,
-    });
-    crate::webhooks::queue_in(conn, &crate::webhooks::Event::Named { name, data }).await
-}
-
-pub(crate) async fn trash_page(
-    State(state): State<AppState>,
-    user: Option<Extension<AuthUser>>,
-    ClientIp(ip): ClientIp,
-    bypass: Bypass,
-    Path(id): Path<String>,
-) -> Res<StatusCode> {
-    let user = allowed(user, Permission::Delete)?;
-    validate_id(&id).map_err(|_| ApiError::not_found())?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
-    if approvals::guards_live_page(&mut tx, &id).await? {
-        bypass.admit(&mut tx, &user, &id, "page.trash").await?;
-    }
-    let ip = ip.to_string();
-    move_to_trash(&mut tx, &state, &user.0.user_id, Some(&ip), &id).await?;
-    tx.commit().await.map_err(DbError::from)?;
-    crate::webhooks::wake(&state);
-    crate::publish::export_and_deploy(&state).await;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-pub(crate) async fn restore_page(
-    State(state): State<AppState>,
-    user: Option<Extension<AuthUser>>,
-    ClientIp(ip): ClientIp,
-    Path(id): Path<String>,
-) -> Res<Json<EditorPage>> {
-    let user = allowed(user, Permission::Delete)?;
-    validate_id(&id).map_err(|_| ApiError::not_found())?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
-    let page = pages::restore_in(&mut tx, &id).await?;
-    let (actor, ip) = (Some(user.0.user_id.as_str()), ip.to_string());
-    audit::record(&mut *tx, "page.restore", actor, Some(&id), Some(&ip), None).await?;
-    tell(&mut tx, "page.restored", &page).await?;
-    tx.commit().await.map_err(DbError::from)?;
-    crate::webhooks::wake(&state);
-    Ok(Json(load_editor(&state.pool, &page).await?))
-}
-
-/// Delete a trashed page for good, with its versions, comments and reviews.
-pub(crate) async fn purge_page(
-    State(state): State<AppState>,
-    user: Option<Extension<AuthUser>>,
-    ClientIp(ip): ClientIp,
-    Path(id): Path<String>,
-) -> Res<StatusCode> {
-    let user = allowed(user, Permission::Purge)?;
-    validate_id(&id).map_err(|_| ApiError::not_found())?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
-    let site: Option<String> =
-        sqlx::query_scalar("SELECT site_id FROM pages WHERE id = ? AND deleted_at IS NOT NULL")
-            .bind(&id)
-            .fetch_optional(&mut *tx)
-            .await
-            .map_err(DbError::from)?;
-    let site = site.ok_or_else(ApiError::not_found)?;
-    // Recorded first, while the page can still be named.
-    let (actor, ip) = (Some(user.0.user_id.as_str()), ip.to_string());
-    audit::record(&mut *tx, "page.delete", actor, Some(&id), Some(&ip), None).await?;
-    pages::purge_in(&mut tx, &id).await?;
-    crate::webhooks::queue_in(
-        &mut tx,
-        &crate::webhooks::Event::Named {
-            name: "page.deleted",
-            data: json!({ "pageId": id, "siteId": site }),
-        },
-    )
-    .await?;
-    tx.commit().await.map_err(DbError::from)?;
-    crate::webhooks::wake(&state);
-    Ok(StatusCode::NO_CONTENT)
 }

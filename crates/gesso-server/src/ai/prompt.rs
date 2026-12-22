@@ -2,7 +2,7 @@
 //! shape a change patch addresses), plus the selection when that id exists.
 
 use gesso_core::changes::Node;
-use gesso_db::published::SchemaCollection;
+use gesso_core::content::Shape;
 
 pub const MAX_INSTRUCTION: usize = 4000;
 const MAX_TREE_BYTES: usize = 48 * 1024;
@@ -64,7 +64,7 @@ pub struct BuiltPrompt {
 pub fn build(
     tree: &Node,
     selection: Option<&str>,
-    collections: &[SchemaCollection],
+    collections: &[Shape],
     instruction: &str,
 ) -> Result<BuiltPrompt, PromptError> {
     let instruction = instruction.trim();
@@ -90,7 +90,7 @@ pub fn build(
 }
 
 /// `posts: title (text), cover (image)`, one collection per line.
-fn describe(collections: &[SchemaCollection]) -> String {
+fn describe(collections: &[Shape]) -> String {
     const MAX_BYTES: usize = 8 * 1024;
     let mut out = String::new();
     for c in collections {
@@ -99,7 +99,7 @@ fn describe(collections: &[SchemaCollection]) -> String {
             .iter()
             .map(|f| format!("{} ({})", f.key, f.field_type.as_str()))
             .collect();
-        let line = format!("{}: {}\n", c.slug, fields.join(", "));
+        let line = format!("{}: {}\n", c.collection.slug, fields.join(", "));
         if out.len() + line.len() > MAX_BYTES {
             break;
         }
@@ -118,6 +118,7 @@ fn contains(node: &Node, id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gesso_core::content::{Collection, Field};
     use serde_json::{json, Value};
     use std::collections::BTreeMap;
 
@@ -159,15 +160,15 @@ mod tests {
 
     #[test]
     fn lists_the_collections_a_page_can_show() {
-        let posts = SchemaCollection {
-            id: "c".into(),
-            slug: "posts".into(),
-            name: "Posts".into(),
-            fields: vec![gesso_db::published::SchemaField {
+        let posts = Shape {
+            collection: Collection {
+                slug: "posts".into(),
+                ..Collection::default()
+            },
+            fields: vec![Field {
                 key: "title".into(),
                 name: "Title".into(),
-                field_type: gesso_core::content::FieldType::Text,
-                required: true,
+                ..Field::default()
             }],
         };
         let built = build(&tree(), None, &[posts], "Show the latest posts.").unwrap();

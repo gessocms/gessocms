@@ -1,178 +1,30 @@
-//! Editor CRUD for collections, items and page listings.
+//! Editor routes for sites and lists of pages.
 
-use super::live::{self, Actor};
 use crate::auth::AuthUser;
 use crate::http::wire::{parse_fail, Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
-use crate::policy::Bypass;
 use crate::publish;
-use axum::extract::{DefaultBodyLimit, Path, Query, State};
-use axum::http::StatusCode;
-use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::extract::{Path, Query, State};
+use axum::routing::get;
 use axum::{Extension, Json, Router};
-use gesso_core::changes::{apply_mut, Op, MAX_OPS};
-use gesso_core::content::{
-    new_id, validate_field_key, validate_id, validate_slug, Collection, Field, FieldType, Item,
-    ItemStatus, Site, MAX_NAME_LEN, MAX_SLUG_LEN,
-};
+use gesso_core::content::{validate_id, validate_path, Collection, Site, MAX_NAME_LEN};
 use gesso_core::roles::Permission;
-use gesso_db::{audit, collections, items, pages, sites, DbError};
+use gesso_db::{audit, collections, pages, sites};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Map, Value};
-use std::collections::{HashMap, HashSet};
-use std::str::FromStr;
 
-const BODY_LIMIT: usize = 64 * 1024;
-/// An item can hold more than one long article.
-const ITEM_LIMIT: usize = 1024 * 1024;
-/// Longest value of one field; a book chapter with its markup fits.
-const MAX_VALUE_LEN: usize = 512 * 1024;
-const MAX_DATA_KEYS: usize = 64;
-const MAX_FIELD_KEY_LEN: usize = 64;
-const MAX_COPY_TRIES: u32 = 10_000;
-const COPY_RACE_TRIES: u32 = 20;
 const PAGE_DEFAULT: i64 = 50;
 const PAGE_MAX: i64 = 200;
 
-pub fn router() -> Router<AppState> {
+pub(super) fn router() -> Router<AppState> {
     Router::new()
         .route("/sites", get(list_sites))
         .route("/sites/{site_id}", axum::routing::patch(patch_site))
         .route("/sites/{site_id}/pages", get(list_pages))
         .route("/sites/{site_id}/pages/trashed", get(list_trashed_pages))
-        .route(
-            "/sites/{site_id}/collections",
-            get(list_collections).post(create_collection),
-        )
-        .route(
-            "/collections/{id}",
-            get(get_collection)
-                .patch(patch_collection)
-                .delete(delete_collection),
-        )
-        .route("/collections/{id}/fields", post(create_field))
-        .route(
-            "/fields/{id}",
-            axum::routing::patch(patch_field).delete(delete_field),
-        )
-        .route("/collections/{id}/items", get(list_items).post(create_item))
-        .route(
-            "/items/{id}",
-            get(get_item).patch(patch_item).delete(delete_item),
-        )
-        .route("/items/{id}/duplicate", post(duplicate_item))
-        .layer(DefaultBodyLimit::max(BODY_LIMIT))
 }
 
-fn check_id(id: &str) -> Res<()> {
+pub(super) fn check_id(id: &str) -> Res<()> {
     validate_id(id).map_err(|_| Fail::from(ApiError::bad_request("invalid id")))
-}
-
-fn slug_taken(err: gesso_db::DbError, message: &'static str) -> Fail {
-    match err {
-        gesso_db::DbError::Conflict => ApiError::conflict(message).into(),
-        other => other.into(),
-    }
-}
-
-fn parse_status(raw: &str) -> Res<ItemStatus> {
-    ItemStatus::from_str(raw).map_err(|_| Fail::field("status", "invalid status"))
-}
-
-fn check_data(data: &Map<String, Value>) -> Res<()> {
-    if data.len() > MAX_DATA_KEYS {
-        return Err(ApiError::unprocessable("too many fields").into());
-    }
-    for (key, value) in data {
-        if key.len() > MAX_FIELD_KEY_LEN {
-            return Err(Fail::field(key.clone(), "invalid key"));
-        }
-        match value {
-            Value::String(s) if s.len() > MAX_VALUE_LEN => {
-                return Err(Fail::field(key.clone(), "too long"));
-            }
-            Value::Object(_) | Value::Array(_) => {
-                return Err(Fail::field(key.clone(), "invalid value"));
-            }
-            _ => {}
-        }
-    }
-    Ok(())
-}
-
-fn slugify(name: &str) -> String {
-    let mut out = String::new();
-    for c in name.chars() {
-        let c = c.to_ascii_lowercase();
-        if c.is_ascii_alphanumeric() {
-            out.push(c);
-        } else if matches!(c, ' ' | '-' | '_') && !out.is_empty() && !out.ends_with('-') {
-            out.push('-');
-        }
-        if out.len() >= MAX_SLUG_LEN {
-            break;
-        }
-    }
-    while out.ends_with('-') {
-        out.pop();
-    }
-    out
-}
-
-fn field_keyify(name: &str) -> String {
-    let mut out = String::new();
-    for c in name.chars() {
-        let c = c.to_ascii_lowercase();
-        if c.is_ascii_lowercase() {
-            out.push(c);
-        } else if c.is_ascii_digit() {
-            if !out.is_empty() {
-                out.push(c);
-            }
-        } else if matches!(c, ' ' | '-' | '_') && !out.is_empty() && !out.ends_with('_') {
-            out.push('_');
-        }
-        if out.len() >= MAX_FIELD_KEY_LEN {
-            break;
-        }
-    }
-    while out.ends_with('_') {
-        out.pop();
-    }
-    out
-}
-
-fn copy_slug(base: &str, n: u32) -> String {
-    let suffix = if n <= 1 {
-        "-copy".to_string()
-    } else {
-        format!("-copy-{n}")
-    };
-    // Always trim for the longest suffix (`-copy-10000`) so every copy shares a
-    // prefix and sorts inside `copy_slug_range`. Trimming by the current suffix
-    // lets later copies sort before the range start on a max-length slug.
-    let max = MAX_SLUG_LEN.saturating_sub("-copy-10000".len());
-    let prefix: String = base.chars().take(max).collect();
-    format!("{prefix}{suffix}")
-}
-
-/// Inclusive start and exclusive end for copy slugs: `{base}-copy` .. `{base}-copz`.
-fn copy_slug_range(base: &str) -> (String, String) {
-    let start = copy_slug(base, 1);
-    let end = match start.strip_suffix("copy") {
-        Some(prefix) => format!("{prefix}copz"),
-        None => format!("{start}z"),
-    };
-    (start, end)
-}
-
-fn first_free_copy_n(base: &str, taken: &[String]) -> Option<u32> {
-    let occupied: HashSet<&str> = taken.iter().map(String::as_str).collect();
-    (1..=MAX_COPY_TRIES).find(|&n| {
-        let slug = copy_slug(base, n);
-        !occupied.contains(slug.as_str()) && validate_slug(&slug, false).is_ok()
-    })
 }
 
 fn page_limit(raw: Option<i64>) -> i64 {
@@ -190,7 +42,7 @@ fn next_after(last: Option<&str>, got: usize, limit: i64) -> Option<String> {
     }
 }
 
-async fn require_site(pool: &sqlx::SqlitePool, site_id: &str) -> Res<()> {
+pub(super) async fn require_site(pool: &sqlx::SqlitePool, site_id: &str) -> Res<()> {
     check_id(site_id)?;
     match sites::get(pool, site_id).await? {
         Some(_) => Ok(()),
@@ -198,39 +50,11 @@ async fn require_site(pool: &sqlx::SqlitePool, site_id: &str) -> Res<()> {
     }
 }
 
-async fn require_collection(pool: &sqlx::SqlitePool, id: &str) -> Res<Collection> {
+pub(super) async fn require_collection(pool: &sqlx::SqlitePool, id: &str) -> Res<Collection> {
     check_id(id)?;
     collections::get(pool, id)
         .await?
         .ok_or_else(|| ApiError::not_found().into())
-}
-
-async fn require_field(pool: &sqlx::SqlitePool, id: &str) -> Res<Field> {
-    check_id(id)?;
-    collections::get_field(pool, id)
-        .await?
-        .ok_or_else(|| ApiError::not_found().into())
-}
-
-fn field_out(field: &Field) -> FieldOut {
-    FieldOut {
-        id: field.id.clone(),
-        name: field.name.clone(),
-        key: field.key.clone(),
-        ty: field.field_type.as_str(),
-        required: field.required,
-        position: field.position,
-    }
-}
-
-fn collection_out(collection: Collection, fields: &[Field]) -> CollectionOut {
-    CollectionOut {
-        id: collection.id,
-        site_id: collection.site_id,
-        name: collection.name,
-        slug: collection.slug,
-        fields: fields.iter().map(field_out).collect(),
-    }
 }
 
 #[derive(Serialize)]
@@ -264,26 +88,6 @@ impl SiteOut {
 }
 
 #[derive(Serialize)]
-struct FieldOut {
-    id: String,
-    name: String,
-    key: String,
-    #[serde(rename = "type")]
-    ty: &'static str,
-    required: bool,
-    position: i64,
-}
-
-#[derive(Serialize)]
-struct CollectionOut {
-    id: String,
-    site_id: String,
-    name: String,
-    slug: String,
-    fields: Vec<FieldOut>,
-}
-
-#[derive(Serialize)]
 struct SitesBody {
     sites: Vec<SiteOut>,
 }
@@ -294,287 +98,10 @@ struct PagesBody {
     next_after: Option<String>,
 }
 
-#[derive(Serialize)]
-struct CollectionsBody {
-    collections: Vec<CollectionOut>,
-}
-
-#[derive(Serialize)]
-struct ItemsBody {
-    items: Vec<Item>,
-    next_after: Option<String>,
-}
-
 #[derive(Deserialize)]
 struct ListQuery {
-    status: Option<String>,
     after: Option<String>,
     limit: Option<i64>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct CreateCollection {
-    kit: Option<String>,
-    name: String,
-    slug: Option<String>,
-}
-
-impl WireBody for CreateCollection {
-    const MAX_BYTES: usize = 4 * 1024;
-    fn validate(&self) -> Res<()> {
-        check_collection_name(&self.name)?;
-        if let Some(slug) = &self.slug {
-            validate_slug(slug, false).map_err(|_| Fail::field("slug", "invalid slug"))?;
-        }
-        Ok(())
-    }
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct PatchCollection {
-    name: Option<String>,
-    slug: Option<String>,
-}
-
-impl WireBody for PatchCollection {
-    const MAX_BYTES: usize = 4 * 1024;
-    fn validate(&self) -> Res<()> {
-        if self.slug.is_some() {
-            return Err(Fail::field("slug", "cannot be changed"));
-        }
-        if self.name.is_none() {
-            return Err(parse_fail());
-        }
-        if let Some(name) = &self.name {
-            check_collection_name(name)?;
-        }
-        Ok(())
-    }
-}
-
-fn check_collection_name(name: &str) -> Res<()> {
-    if name.trim().is_empty() {
-        return Err(Fail::field("name", "required"));
-    }
-    if name.len() > MAX_NAME_LEN {
-        return Err(Fail::field("name", "too long"));
-    }
-    Ok(())
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct CreateField {
-    name: String,
-    key: Option<String>,
-    #[serde(rename = "type")]
-    ty: Option<String>,
-    required: Option<bool>,
-    position: Option<i64>,
-}
-
-impl WireBody for CreateField {
-    const MAX_BYTES: usize = 4 * 1024;
-    fn validate(&self) -> Res<()> {
-        if self.name.trim().is_empty() {
-            return Err(Fail::field("name", "required"));
-        }
-        if self.name.len() > MAX_NAME_LEN {
-            return Err(Fail::field("name", "too long"));
-        }
-        if let Some(key) = &self.key {
-            validate_field_key(key).map_err(|_| Fail::field("key", "invalid key"))?;
-        }
-        if let Some(ty) = &self.ty {
-            FieldType::from_str(ty).map_err(|_| Fail::field("type", "invalid type"))?;
-        }
-        if self.position.is_some_and(|p| p < 0) {
-            return Err(Fail::field("position", "invalid position"));
-        }
-        Ok(())
-    }
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct PatchField {
-    name: Option<String>,
-    key: Option<String>,
-    #[serde(rename = "type")]
-    ty: Option<String>,
-    required: Option<bool>,
-    position: Option<i64>,
-}
-
-impl WireBody for PatchField {
-    const MAX_BYTES: usize = 4 * 1024;
-    fn validate(&self) -> Res<()> {
-        if self.name.is_none()
-            && self.key.is_none()
-            && self.ty.is_none()
-            && self.required.is_none()
-            && self.position.is_none()
-        {
-            return Err(parse_fail());
-        }
-        if let Some(name) = &self.name {
-            if name.trim().is_empty() {
-                return Err(Fail::field("name", "required"));
-            }
-            if name.len() > MAX_NAME_LEN {
-                return Err(Fail::field("name", "too long"));
-            }
-        }
-        if let Some(key) = &self.key {
-            validate_field_key(key).map_err(|_| Fail::field("key", "invalid key"))?;
-        }
-        if let Some(ty) = &self.ty {
-            FieldType::from_str(ty).map_err(|_| Fail::field("type", "invalid type"))?;
-        }
-        if self.position.is_some_and(|p| p < 0) {
-            return Err(Fail::field("position", "invalid position"));
-        }
-        Ok(())
-    }
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct CreateItem {
-    slug: String,
-    status: Option<String>,
-    #[serde(default)]
-    data: Map<String, Value>,
-}
-
-impl CreateItem {
-    pub(crate) fn into_item(self, collection_id: String) -> Res<Item> {
-        let status = match self.status.as_deref() {
-            Some(status) => parse_status(status)?,
-            None => ItemStatus::Draft,
-        };
-        Ok(Item {
-            id: new_id(),
-            collection_id,
-            slug: self.slug,
-            data: self.data,
-            status,
-            updated_at: 0,
-            ..Item::default()
-        })
-    }
-}
-
-impl WireBody for CreateItem {
-    const MAX_BYTES: usize = ITEM_LIMIT;
-    fn validate(&self) -> Res<()> {
-        validate_slug(&self.slug, false).map_err(|_| Fail::field("slug", "invalid slug"))?;
-        if let Some(status) = &self.status {
-            parse_status(status)?;
-        }
-        check_data(&self.data)
-    }
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Empty {}
-
-impl WireBody for Empty {
-    const MAX_BYTES: usize = 64;
-    fn validate(&self) -> Res<()> {
-        Ok(())
-    }
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct PatchItem {
-    slug: Option<String>,
-    status: Option<String>,
-    data: Option<Map<String, Value>>,
-    patch: Option<Vec<Op>>,
-}
-
-impl PatchItem {
-    pub(crate) fn apply(self, item: &mut Item) -> Res<()> {
-        if self.slug.is_none()
-            && self.status.is_none()
-            && self.data.is_none()
-            && self.patch.as_ref().is_none_or(|p| p.is_empty())
-        {
-            return Err(parse_fail());
-        }
-        if let Some(slug) = self.slug {
-            item.slug = slug;
-        }
-        if let Some(status) = self.status.as_deref() {
-            item.status = parse_status(status)?;
-        }
-        if let Some(data) = self.data {
-            item.data = data;
-        }
-        if let Some(patch) = self.patch {
-            apply_item_patch(item, &patch)?;
-        }
-        Ok(())
-    }
-}
-
-impl WireBody for PatchItem {
-    const MAX_BYTES: usize = ITEM_LIMIT;
-    fn validate(&self) -> Res<()> {
-        if self.data.is_some() && self.patch.is_some() {
-            return Err(parse_fail());
-        }
-        if let Some(slug) = &self.slug {
-            validate_slug(slug, false).map_err(|_| Fail::field("slug", "invalid slug"))?;
-        }
-        if let Some(status) = &self.status {
-            parse_status(status)?;
-        }
-        if let Some(data) = &self.data {
-            check_data(data)?;
-        }
-        if let Some(patch) = &self.patch {
-            if patch.len() > MAX_OPS {
-                return Err(ApiError::unprocessable("invalid patch").into());
-            }
-        }
-        Ok(())
-    }
-}
-
-fn item_node(item: &Item) -> gesso_core::changes::Node {
-    gesso_core::changes::Node {
-        id: item.id.clone(),
-        kind: "item".into(),
-        props: item
-            .data
-            .iter()
-            .map(|(k, v)| (k.clone(), v.clone()))
-            .collect(),
-        style: std::collections::BTreeMap::new(),
-        content: None,
-        binding: None,
-        children: vec![],
-    }
-}
-
-fn apply_item_patch(item: &mut Item, patch: &[Op]) -> Res<()> {
-    let mut node = item_node(item);
-    apply_mut(&mut node, patch).map_err(|_| ApiError::unprocessable("invalid patch"))?;
-    if node.id != item.id
-        || node.kind != "item"
-        || !node.children.is_empty()
-        || !node.style.is_empty()
-    {
-        return Err(ApiError::unprocessable("invalid patch").into());
-    }
-    item.data = node.props.into_iter().collect();
-    Ok(())
 }
 
 #[derive(Deserialize)]
@@ -661,7 +188,7 @@ async fn patch_site(
 }
 
 /// Record a change that is already committed.
-async fn record(
+pub(super) async fn record(
     state: &AppState,
     event: &str,
     user: &AuthUser,
@@ -695,7 +222,7 @@ async fn list_pages(
 ) -> Res<Json<PagesBody>> {
     require_site(&state.pool, &site_id).await?;
     if let Some(after) = &q.after {
-        validate_slug(after, true).map_err(|_| Fail::from(ApiError::bad_request("invalid id")))?;
+        validate_path(after, true).map_err(|_| Fail::from(ApiError::bad_request("invalid id")))?;
     }
     let limit = page_limit(q.limit);
     let pages = pages::list_summaries(&state.pool, &site_id, q.after.as_deref(), limit).await?;
@@ -715,508 +242,20 @@ async fn list_trashed_pages(
     }))
 }
 
-async fn list_collections(
-    State(state): State<AppState>,
-    Path(site_id): Path<String>,
-) -> Res<Json<CollectionsBody>> {
-    require_site(&state.pool, &site_id).await?;
-    let listed = collections::list(&state.pool, &site_id).await?;
-    let fields = collections::list_fields_for_site(&state.pool, &site_id).await?;
-    let mut by_id: HashMap<String, Vec<Field>> = HashMap::new();
-    for field in fields {
-        by_id
-            .entry(field.collection_id.clone())
-            .or_default()
-            .push(field);
-    }
-    let collections = listed
-        .into_iter()
-        .map(|c| {
-            let fields = by_id.remove(&c.id).unwrap_or_default();
-            collection_out(c, &fields)
-        })
-        .collect();
-    Ok(Json(CollectionsBody { collections }))
-}
-
-async fn create_collection(
-    State(state): State<AppState>,
-    Extension(user): Extension<AuthUser>,
-    ClientIp(ip): ClientIp,
-    Path(site_id): Path<String>,
-    Wire(body): Wire<CreateCollection>,
-) -> Res<(StatusCode, Json<CollectionOut>)> {
-    user.require(Permission::ManageSchema)?;
-    require_site(&state.pool, &site_id).await?;
-    let slug = match body.slug {
-        Some(s) => s,
-        None => {
-            let s = slugify(&body.name);
-            if s.is_empty() {
-                return Err(Fail::field("slug", "invalid slug"));
-            }
-            s
-        }
-    };
-    let id = new_id();
-    let title = Field {
-        id: new_id(),
-        collection_id: id.clone(),
-        name: "Title".into(),
-        key: "title".into(),
-        field_type: FieldType::Text,
-        required: true,
-        position: 0,
-        ..Field::default()
-    };
-    let extras: &[(&str, FieldType)] = match body.kit.as_deref() {
-        None => &[],
-        Some("journal") => &[
-            ("Author", FieldType::Text),
-            ("Excerpt", FieldType::Text),
-            ("Body", FieldType::Text),
-        ],
-        Some("portfolio") => &[
-            ("Client", FieldType::Text),
-            ("Year", FieldType::Number),
-            ("Description", FieldType::Text),
-            ("Website", FieldType::Text),
-        ],
-        Some("directory") => &[
-            ("Role", FieldType::Text),
-            ("Location", FieldType::Text),
-            ("Biography", FieldType::Text),
-        ],
-        _ => return Err(Fail::field("kit", "unknown collection kit")),
-    };
-    let mut fields = vec![title];
-    for (name, ty) in extras {
-        fields.push(Field {
-            id: new_id(),
-            collection_id: id.clone(),
-            name: (*name).into(),
-            key: name.to_ascii_lowercase(),
-            field_type: *ty,
-            required: false,
-            position: fields.len() as i64,
-            ..Field::default()
-        });
-    }
-    let collection = Collection {
-        id,
-        site_id,
-        name: body.name,
-        slug,
-        ..Collection::default()
-    };
-    collections::create_with_fields(&state.pool, &collection, &fields)
-        .await
-        .map_err(|err| slug_taken(err, "A collection with this slug already exists."))?;
-    record(&state, "collection.create", &user, ip, &collection.id, "").await;
-    Ok((
-        StatusCode::CREATED,
-        Json(collection_out(collection, &fields)),
-    ))
-}
-
-async fn get_collection(
-    State(state): State<AppState>,
-    Path(id): Path<String>,
-) -> Res<Json<CollectionOut>> {
-    let collection = require_collection(&state.pool, &id).await?;
-    let fields = collections::list_fields(&state.pool, &id).await?;
-    Ok(Json(collection_out(collection, &fields)))
-}
-
-async fn patch_collection(
-    State(state): State<AppState>,
-    Extension(user): Extension<AuthUser>,
-    ClientIp(ip): ClientIp,
-    Path(id): Path<String>,
-    Wire(body): Wire<PatchCollection>,
-) -> Res<Json<CollectionOut>> {
-    user.require(Permission::ManageSchema)?;
-    let collection = require_collection(&state.pool, &id).await?;
-    let previous = collection.name.clone();
-    let saved = match body.name {
-        Some(name) => collections::rename(&state.pool, &id, name.trim()).await?,
-        None => collection,
-    };
-    if previous != saved.name {
-        record(&state, "collection.update", &user, ip, &saved.id, &previous).await;
-    }
-    let fields = collections::list_fields(&state.pool, &saved.id).await?;
-    Ok(Json(collection_out(saved, &fields)))
-}
-
-/// Pages that would lose their content with this collection.
-pub(crate) async fn pages_using(
-    pool: &sqlx::SqlitePool,
-    collection: &Collection,
-) -> Result<Vec<gesso_core::content::PageSummary>, DbError> {
-    pages::referencing_collection(pool, &collection.site_id, &collection.slug).await
-}
-
-async fn delete_collection(
-    State(state): State<AppState>,
-    Extension(user): Extension<AuthUser>,
-    ClientIp(ip): ClientIp,
-    bypass: Bypass,
-    Path(id): Path<String>,
-) -> Res<Response> {
-    user.require(Permission::ManageSchema)?;
-    let collection = require_collection(&state.pool, &id).await?;
-    let used_on = pages_using(&state.pool, &collection).await?;
-    if !used_on.is_empty() {
-        let pages: Vec<Value> = used_on
-            .iter()
-            .map(|p| {
-                json!({
-                    "id": p.id,
-                    "title": p.title,
-                    "slug": p.slug,
-                })
-            })
-            .collect();
-        return Ok((
-            StatusCode::CONFLICT,
-            Json(json!({
-                "error": "in_use",
-                "message": "this collection is still used on a page",
-                "pages": pages,
-            })),
-        )
-            .into_response());
-    }
-    let ip = ip.to_string();
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
-    if live::has_live_items(&mut tx, &id).await? {
-        bypass
-            .live(
-                &mut tx,
-                &user,
-                &collection.site_id,
-                &id,
-                "collection.delete",
-            )
-            .await?;
-    }
-    live::delete_collection(&mut tx, actor(&user, &ip), &id).await?;
-    tx.commit().await.map_err(DbError::from)?;
-    Ok(StatusCode::NO_CONTENT.into_response())
-}
-
-fn actor<'a>(user: &'a AuthUser, ip: &'a str) -> Actor<'a> {
-    Actor {
-        user: &user.0.user_id,
-        ip: Some(ip),
-    }
-}
-
-async fn create_field(
-    State(state): State<AppState>,
-    Extension(user): Extension<AuthUser>,
-    ClientIp(ip): ClientIp,
-    Path(id): Path<String>,
-    Wire(body): Wire<CreateField>,
-) -> Res<(StatusCode, Json<FieldOut>)> {
-    user.require(Permission::ManageSchema)?;
-    require_collection(&state.pool, &id).await?;
-    let listed = collections::list_fields(&state.pool, &id).await?;
-    let key = match body.key {
-        Some(k) => k,
-        None => {
-            let k = field_keyify(&body.name);
-            if k.is_empty() {
-                return Err(Fail::field("key", "invalid key"));
-            }
-            k
-        }
-    };
-    let field_type = match body.ty.as_deref() {
-        None => FieldType::Text,
-        Some(s) => FieldType::from_str(s).map_err(|_| Fail::field("type", "invalid type"))?,
-    };
-    let position = body.position.unwrap_or_else(|| {
-        listed
-            .last()
-            .map(|f| f.position.saturating_add(1))
-            .unwrap_or(0)
-    });
-    let field = collections::create_field(
-        &state.pool,
-        Field {
-            id: new_id(),
-            collection_id: id,
-            name: body.name,
-            key,
-            field_type,
-            required: body.required.unwrap_or(false),
-            position,
-            ..Field::default()
-        },
-    )
-    .await?;
-    let collection = field.collection_id.as_str();
-    record(&state, "field.create", &user, ip, collection, &field.key).await;
-    Ok((StatusCode::CREATED, Json(field_out(&field))))
-}
-
-async fn patch_field(
-    State(state): State<AppState>,
-    Extension(user): Extension<AuthUser>,
-    ClientIp(ip): ClientIp,
-    Path(id): Path<String>,
-    Wire(body): Wire<PatchField>,
-) -> Res<Json<FieldOut>> {
-    user.require(Permission::ManageSchema)?;
-    check_id(&id)?;
-    let saved = collections::modify_field(&state.pool, &id, |field| -> Res<()> {
-        if field.key == "title" && body.required == Some(false) {
-            return Err(ApiError::bad_request("the title field must stay required").into());
-        }
-        if let Some(name) = body.name {
-            field.name = name;
-        }
-        if let Some(key) = body.key {
-            field.key = key;
-        }
-        if let Some(ty) = body.ty {
-            field.field_type =
-                FieldType::from_str(&ty).map_err(|_| Fail::field("type", "invalid type"))?;
-        }
-        if let Some(required) = body.required {
-            field.required = required;
-        }
-        if let Some(position) = body.position {
-            field.position = position;
-        }
-        Ok(())
-    })
-    .await??;
-    let collection = saved.collection_id.as_str();
-    record(&state, "field.update", &user, ip, collection, &saved.key).await;
-    Ok(Json(field_out(&saved)))
-}
-
-async fn delete_field(
-    State(state): State<AppState>,
-    Extension(user): Extension<AuthUser>,
-    ClientIp(ip): ClientIp,
-    bypass: Bypass,
-    Path(id): Path<String>,
-) -> Res<StatusCode> {
-    user.require(Permission::ManageSchema)?;
-    let field = require_field(&state.pool, &id).await?;
-    let collection = require_collection(&state.pool, &field.collection_id).await?;
-    let ip = ip.to_string();
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
-    let live = live::has_live_items(&mut tx, &collection.id).await?;
-    if live {
-        let (site, subject) = (&collection.site_id, &collection.id);
-        bypass
-            .live(&mut tx, &user, site, subject, "field.delete")
-            .await?;
-    }
-    live::delete_field(&mut tx, actor(&user, &ip), &id).await?;
-    tx.commit().await.map_err(DbError::from)?;
-    if live {
-        crate::publish::export_and_deploy(&state).await;
-    }
-    Ok(StatusCode::NO_CONTENT)
-}
-
-async fn list_items(
-    State(state): State<AppState>,
-    Path(id): Path<String>,
-    Query(q): Query<ListQuery>,
-) -> Res<Json<ItemsBody>> {
-    require_collection(&state.pool, &id).await?;
-    let status = match q.status.as_deref() {
-        Some(s) => Some(parse_status(s)?),
-        None => None,
-    };
-    if let Some(after) = &q.after {
-        validate_slug(after, false).map_err(|_| Fail::from(ApiError::bad_request("invalid id")))?;
-    }
-    let limit = page_limit(q.limit);
-    let items = items::list(&state.pool, &id, status, q.after.as_deref(), limit).await?;
-    let next_after = next_after(items.last().map(|i| i.slug.as_str()), items.len(), limit);
-    Ok(Json(ItemsBody { items, next_after }))
-}
-
-async fn create_item(
-    State(state): State<AppState>,
-    Extension(user): Extension<AuthUser>,
-    ClientIp(ip): ClientIp,
-    bypass: Bypass,
-    Path(id): Path<String>,
-    Wire(body): Wire<CreateItem>,
-) -> Res<(StatusCode, Json<Item>)> {
-    let collection = require_collection(&state.pool, &id).await?;
-    let item = body.into_item(id)?;
-    let ip = ip.to_string();
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
-    if item.status == ItemStatus::Published {
-        let (site, subject) = (&collection.site_id, &item.id);
-        bypass
-            .live(&mut tx, &user, site, subject, "item.create")
-            .await?;
-    }
-    let item = live::create_item(&mut tx, actor(&user, &ip), item)
-        .await
-        .map_err(|err| slug_taken(err, "An item with this slug already exists."))?;
-    tx.commit().await.map_err(DbError::from)?;
-    crate::webhooks::wake(&state);
-    if item.status == ItemStatus::Published {
-        crate::publish::export_and_deploy(&state).await;
-    }
-    Ok((StatusCode::CREATED, Json(item)))
-}
-
-async fn get_item(State(state): State<AppState>, Path(id): Path<String>) -> Res<Json<Item>> {
-    check_id(&id)?;
-    items::get(&state.pool, &id)
-        .await?
-        .map(Json)
-        .ok_or_else(|| ApiError::not_found().into())
-}
-
-async fn site_of(conn: &mut sqlx::SqliteConnection, item: &Item) -> Res<String> {
-    collections::get_in(conn, &item.collection_id)
-        .await?
-        .map(|collection| collection.site_id)
-        .ok_or_else(|| ApiError::not_found().into())
-}
-
-async fn patch_item(
-    State(state): State<AppState>,
-    Extension(user): Extension<AuthUser>,
-    ClientIp(ip): ClientIp,
-    bypass: Bypass,
-    Path(id): Path<String>,
-    Wire(body): Wire<PatchItem>,
-) -> Res<Json<Item>> {
-    check_id(&id)?;
-    let ip = ip.to_string();
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
-    let mut item = items::get_in(&mut tx, &id)
-        .await?
-        .ok_or_else(ApiError::not_found)?;
-    let was_live = item.status == ItemStatus::Published;
-    body.apply(&mut item)?;
-    // An item has no separate draft: an edit to a published one is live at once.
-    let live = was_live || item.status == ItemStatus::Published;
-    if live {
-        let site = site_of(&mut tx, &item).await?;
-        bypass
-            .live(&mut tx, &user, &site, &id, "item.update")
-            .await?;
-    }
-    let item = live::update_item(&mut tx, actor(&user, &ip), item)
-        .await
-        .map_err(|err| slug_taken(err, "An item with this slug already exists."))?;
-    tx.commit().await.map_err(DbError::from)?;
-    crate::webhooks::wake(&state);
-    if live {
-        crate::publish::export_and_deploy(&state).await;
-    }
-    Ok(Json(item))
-}
-
-async fn delete_item(
-    State(state): State<AppState>,
-    Extension(user): Extension<AuthUser>,
-    ClientIp(ip): ClientIp,
-    bypass: Bypass,
-    Path(id): Path<String>,
-) -> Res<StatusCode> {
-    user.require(Permission::Delete)?;
-    check_id(&id)?;
-    let ip = ip.to_string();
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
-    let item = items::get_in(&mut tx, &id)
-        .await?
-        .ok_or_else(ApiError::not_found)?;
-    let live = item.status == ItemStatus::Published;
-    if live {
-        let site = site_of(&mut tx, &item).await?;
-        bypass
-            .live(&mut tx, &user, &site, &id, "item.delete")
-            .await?;
-    }
-    live::delete_item(&mut tx, actor(&user, &ip), &item).await?;
-    tx.commit().await.map_err(DbError::from)?;
-    crate::webhooks::wake(&state);
-    if live {
-        crate::publish::export_and_deploy(&state).await;
-    }
-    Ok(StatusCode::NO_CONTENT)
-}
-
-async fn duplicate_item(
-    State(state): State<AppState>,
-    Extension(user): Extension<AuthUser>,
-    ClientIp(ip): ClientIp,
-    Path(id): Path<String>,
-    Wire(_): Wire<Empty>,
-) -> Res<(StatusCode, Json<Item>)> {
-    check_id(&id)?;
-    let src = items::get(&state.pool, &id)
-        .await?
-        .ok_or(ApiError::not_found())?;
-    let (lo, hi) = copy_slug_range(&src.slug);
-    let mut taken = items::list_slugs_in_range(
-        &state.pool,
-        &src.collection_id,
-        &lo,
-        &hi,
-        i64::from(MAX_COPY_TRIES),
-    )
-    .await?;
-    for _ in 0..COPY_RACE_TRIES {
-        let Some(n) = first_free_copy_n(&src.slug, &taken) else {
-            break;
-        };
-        let slug = copy_slug(&src.slug, n);
-        let copy = Item {
-            id: new_id(),
-            collection_id: src.collection_id.clone(),
-            slug: slug.clone(),
-            data: src.data.clone(),
-            status: ItemStatus::Draft,
-            updated_at: 0,
-            ..Item::default()
-        };
-        let ip = ip.to_string();
-        let mut tx = gesso_db::begin_immediate(&state.pool).await?;
-        match live::create_item(&mut tx, actor(&user, &ip), copy).await {
-            Ok(item) => {
-                tx.commit().await.map_err(DbError::from)?;
-                crate::webhooks::wake(&state);
-                return Ok((StatusCode::CREATED, Json(item)));
-            }
-            Err(gesso_db::DbError::Conflict) => {
-                taken.push(slug);
-                continue;
-            }
-            Err(err) => return Err(err.into()),
-        }
-    }
-    Err(ApiError::conflict("conflict").into())
-}
-
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::super::items::copy_slug;
     use crate::config::test_config;
     use crate::http::app;
     use axum::body::Body;
-    use axum::http::{header, Method, Request};
-    use gesso_core::content::{new_id, Node, Page, Site};
+    use axum::http::{header, Method, Request, StatusCode};
+    use gesso_core::content::{
+        new_id, Collection, Field, FieldType, Item, ItemStatus, Node, Page, Site, MAX_SLUG_LEN,
+    };
     use gesso_core::roles::Role;
     use gesso_db::users::role_str;
-    use serde_json::{json, Value};
+    use gesso_db::{collections, items, pages, sites};
+    use serde_json::{json, Map, Value};
     use sha2::{Digest, Sha256};
     use sqlx::SqlitePool;
     use tower::ServiceExt;
@@ -1492,14 +531,14 @@ mod tests {
             .await;
         assert_eq!(
             result.body,
-            json!({"current":"","published":["live"],"drafts":["new"],"redirects":["former","welcome"]})
+            json!({"current":"","published":["live"],"drafts":["new"],"redirects":["former","welcome"],"unsupported":[]})
         );
         let result = editor
             .get(&format!("/api/editor/pages/{}/link-targets", other.id))
             .await;
         assert_eq!(
             result.body,
-            json!({"current":"new","published":[],"drafts":[""],"redirects":[]})
+            json!({"current":"new","published":[],"drafts":[""],"redirects":[],"unsupported":[]})
         );
     }
 
@@ -1796,7 +835,7 @@ mod tests {
         let saved = ed.patch(&url, json!({ "patch": [op] })).await;
         assert_eq!(saved.body["data"]["title"], "Renamed");
         assert_eq!(saved.body["data"]["body_html"], article.as_str());
-        let data = json!({ "title": "Hello", "body_html": "x".repeat(MAX_VALUE_LEN + 1) });
+        let data = json!({ "title": "Hello", "body_html": "x".repeat(gesso_core::content::value::MAX_TEXT + 1) });
         let refused = ed.patch(&url, json!({ "data": data })).await;
         assert_eq!(refused.status, StatusCode::UNPROCESSABLE_ENTITY);
         assert_eq!(refused.body["field"], "body_html");
@@ -1814,10 +853,12 @@ mod tests {
         assert_eq!(bad_slug.status, StatusCode::UNPROCESSABLE_ENTITY);
         assert_eq!(bad_slug.body["field"], "slug");
 
-        let missing = ed.post(&url, json!({ "slug": "hello", "data": {} })).await;
+        // A draft can wait for its title, something live cannot.
+        let missing = json!({ "slug": "hello", "data": {}, "status": "published" });
+        let missing = ed.post(&url, missing).await;
         assert_eq!(missing.status, StatusCode::UNPROCESSABLE_ENTITY);
         assert_eq!(missing.body["field"], "title");
-        assert_eq!(missing.body["message"], "required");
+        assert_eq!(missing.body["problems"][0]["code"], "required");
 
         let extra = ed
             .post(
@@ -1837,7 +878,7 @@ mod tests {
             .await;
         assert_eq!(not_json.status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
 
-        let huge = "x".repeat(ITEM_LIMIT + 8);
+        let huge = "x".repeat(crate::content::items::ITEM_LIMIT + 8);
         let too_big = ed
             .post(&url, json!({ "slug": "hello", "data": { "title": huge } }))
             .await;
@@ -2024,38 +1065,6 @@ mod tests {
         assert_eq!(dup.body["status"], "draft");
     }
 
-    #[test]
-    fn first_free_copy_n_fills_gaps_and_skips_taken() {
-        assert_eq!(first_free_copy_n("zz", &[]), Some(1));
-        assert_eq!(first_free_copy_n("zz", &["zz-copy".into()]), Some(2));
-        assert_eq!(
-            first_free_copy_n("zz", &["zz-copy".into(), "zz-copy-3".into()]),
-            Some(2)
-        );
-        assert_eq!(
-            first_free_copy_n(
-                "zz",
-                &["zz-copy".into(), "zz-copy-2".into(), "zz-copy-3".into()]
-            ),
-            Some(4)
-        );
-        let (lo, hi) = copy_slug_range("zz");
-        assert_eq!(lo, "zz-copy");
-        assert_eq!(hi, "zz-copz");
-        assert!(lo.as_str() <= "zz-copy-2" && "zz-copy-2" < hi.as_str());
-        assert!("zz-coq" >= hi.as_str());
-        let long = "a".repeat(MAX_SLUG_LEN);
-        let (lo, hi) = copy_slug_range(&long);
-        for n in 1..=30 {
-            let slug = copy_slug(&long, n);
-            assert!(slug.len() <= MAX_SLUG_LEN);
-            assert!(
-                lo.as_str() <= slug.as_str() && slug.as_str() < hi.as_str(),
-                "{n}: {slug} outside {lo}..{hi}"
-            );
-        }
-    }
-
     #[tokio::test]
     async fn duplicate_picks_next_free_after_a_block_of_copies() {
         let env = env().await;
@@ -2152,13 +1161,6 @@ mod tests {
         assert_eq!(denied.body["message"], "too many");
     }
 
-    #[test]
-    fn field_keyify_from_name() {
-        assert_eq!(field_keyify("Published on"), "published_on");
-        assert_eq!(field_keyify("  1Title  "), "title");
-        assert_eq!(field_keyify("!!!"), "");
-    }
-
     #[tokio::test]
     async fn editor_field_crud_schema_rules_and_auth() {
         let env = env().await;
@@ -2221,7 +1223,7 @@ mod tests {
         assert_eq!(type_change.status, StatusCode::CONFLICT);
         assert_eq!(
             type_change.body["message"],
-            "cannot change type or key while items exist"
+            "The values of this field cannot be converted to that type."
         );
 
         let key_change = ed
@@ -2230,7 +1232,11 @@ mod tests {
                 json!({ "key": "excerpt" }),
             )
             .await;
-        assert_eq!(key_change.status, StatusCode::CONFLICT);
+        // The stored values and the bindings move with the key.
+        assert_eq!(key_change.status, StatusCode::OK);
+        assert_eq!(key_change.body["key"], "excerpt");
+        let moved = ed.get(&format!("/api/editor/items/{item_id}")).await;
+        assert_eq!(moved.body["data"], json!({ "title": "Hi", "excerpt": "x" }));
 
         let required = ed
             .patch(
@@ -2253,7 +1259,7 @@ mod tests {
         assert_eq!(title_del.body["field"], "key");
         assert_eq!(
             title_del.body["message"],
-            "cannot delete or rename the title field"
+            "This field names the items. It cannot be deleted and has to stay a required text."
         );
         let title_key = ed
             .patch(
@@ -2261,8 +1267,10 @@ mod tests {
                 json!({ "key": "headline" }),
             )
             .await;
-        assert_eq!(title_key.status, StatusCode::UNPROCESSABLE_ENTITY);
-        assert_eq!(title_key.body["field"], "key");
+        // A new key is fine: the items keep their name.
+        assert_eq!(title_key.status, StatusCode::OK);
+        let named = ed.get(&format!("/api/editor/items/{item_id}")).await;
+        assert_eq!(named.body["title"], "Hi");
 
         let required_new = ed
             .post(
@@ -2270,19 +1278,16 @@ mod tests {
                 json!({ "name": "Subtitle", "type": "text", "required": true }),
             )
             .await;
-        assert_eq!(required_new.status, StatusCode::UNPROCESSABLE_ENTITY);
-        assert_eq!(required_new.body["field"], "required");
-        assert_eq!(
-            required_new.body["message"],
-            "cannot add a required field while items exist"
-        );
+        assert_eq!(required_new.status, StatusCode::CREATED);
+        // The items that exist have it to fill in before they go live again.
+        let got = ed.get(&format!("/api/editor/items/{item_id}")).await;
+        assert_eq!(got.body["problems"][0]["field"], "subtitle");
 
         let gone = ed.delete(&format!("/api/editor/fields/{field_id}")).await;
         assert_eq!(gone.status, StatusCode::NO_CONTENT);
         let got = ed.get(&format!("/api/editor/items/{item_id}")).await;
         assert_eq!(got.status, StatusCode::OK);
-        assert!(got.body["data"].get("summary").is_none());
-        assert_eq!(got.body["data"]["title"], "Hi");
+        assert_eq!(got.body["data"], json!({ "headline": "Hi" }));
 
         let user = insert_user(&env.pool, Role::Editor).await;
         let session = session_cookie(&env.pool, &user).await;
@@ -2322,9 +1327,12 @@ mod tests {
                 json!({ "required": false }),
             )
             .await;
-        assert_eq!(off.status, StatusCode::BAD_REQUEST);
-        assert_eq!(off.body["error"], "bad_request");
-        assert_eq!(off.body["message"], "the title field must stay required");
+        assert_eq!(off.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(off.body["field"], "key");
+        assert_eq!(
+            off.body["message"],
+            "This field names the items. It cannot be deleted and has to stay a required text."
+        );
         let still = collections::get_field(&env.pool, &title_id)
             .await
             .unwrap()

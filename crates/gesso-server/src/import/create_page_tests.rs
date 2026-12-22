@@ -251,7 +251,10 @@ async fn invalid_slug_or_title_is_422_and_writes_nothing() {
     let env = env().await;
     for slug in [
         "../x",
-        "foo/bar",
+        "foo//bar",
+        "media/bar",
+        "foo/page/2",
+        "a/b/c/d/e/f/g",
         "foo\\bar",
         "..",
         "%2e%2e",
@@ -355,6 +358,26 @@ async fn duplicate_slug_is_409() {
     assert_eq!(home.status, StatusCode::CREATED, "{:?}", home.body);
     let home_again = send(&env.app, post(Some(&env.owner), true, page("Other", ""))).await;
     assert_eq!(home_again.status, StatusCode::CONFLICT);
+}
+
+#[tokio::test]
+async fn a_page_without_an_address_gets_one_from_its_title() {
+    let env = env().await;
+    for (title, slug) in [
+        ("Über uns", "uber-uns"),
+        ("Über uns", "uber-uns-2"),
+        ("Наша команда", "nasha-komanda"),
+        ("会社概要", "page-1"),
+        ("Media", "media-1"),
+    ] {
+        let res = send(
+            &env.app,
+            post(Some(&env.owner), true, json!({ "title": title })),
+        )
+        .await;
+        assert_eq!(res.status, StatusCode::CREATED, "{:?}", res.body);
+        assert_eq!(res.body["slug"], slug, "{title}");
+    }
 }
 
 #[tokio::test]
@@ -511,13 +534,13 @@ async fn publishing_calendar_limits_schedules_to_a_site_and_window() {
         .await;
         assert_eq!(created.status, StatusCode::CREATED);
         let id = created.body["id"].as_str().unwrap().to_owned();
-        sqlx::query("INSERT INTO page_schedules (page_id, publish_at, due_at) VALUES (?, '', ?)")
+        sqlx::query("INSERT INTO schedules (target_kind, target_id, publish_at, due_at) VALUES ('page', ?, '', ?)")
             .bind(&id)
             .bind(at)
             .execute(&env.pool)
             .await
             .unwrap();
-        sqlx::query("INSERT INTO page_approvals (page_id, status, revision, note) VALUES (?, 'in_review', 'r', 'private note')")
+        sqlx::query("INSERT INTO approvals (target_kind, target_id, status, revision, note) VALUES ('page', ?, 'in_review', 'r', 'private note')")
             .bind(&id).execute(&env.pool).await.unwrap();
         ids.push(id);
     }
@@ -536,8 +559,14 @@ async fn publishing_calendar_limits_schedules_to_a_site_and_window() {
     assert_eq!(
         response.body,
         json!({
-            "schedules": [{"id": ids[0], "title": "Opening", "at": 100, "status": "pending"}],
-            "approvals": [{"id": ids[1], "title": "Later"}, {"id": ids[0], "title": "Opening"}]
+            "schedules": [{
+                "kind": "page", "id": ids[0], "collectionId": null, "title": "Opening",
+                "at": 100, "status": "pending"
+            }],
+            "approvals": [
+                {"kind": "page", "id": ids[1], "collectionId": null, "title": "Later"},
+                {"kind": "page", "id": ids[0], "collectionId": null, "title": "Opening"}
+            ]
         })
     );
     assert_eq!(

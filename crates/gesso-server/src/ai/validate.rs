@@ -6,9 +6,8 @@
 //! A failure here writes nothing.
 
 use gesso_core::changes::{apply_mut, apply_to_editor_page, Node, Op, Patch, MAX_OPS};
-use gesso_core::content::{new_id, validate_id, Binding, Page};
+use gesso_core::content::{new_id, validate_id, Binding, Page, Schema};
 use gesso_core::css::split_breakpoint;
-use gesso_db::published::SchemaCollection;
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -143,9 +142,11 @@ fn rewrite_ref(id: &mut String, map: &HashMap<String, String>) {
     }
 }
 
+/// `template` is the collection of the item template the page is.
 pub fn parse_and_check(
     page: &Page,
-    collections: &[SchemaCollection],
+    schema: &Schema,
+    template: Option<&str>,
     model_text: &str,
 ) -> Result<Patch, ProposalError> {
     let value = parse_model_text(model_text)?;
@@ -159,7 +160,7 @@ pub fn parse_and_check(
     scan_strings(&value)?;
     remap_inserted_ids(&mut patch);
     let mut sim = gesso_core::changes::editor_page_tree(&page.id, &page.tree, &page.seo);
-    check_ops(&mut sim, &patch, collections)?;
+    check_ops(&mut sim, &patch, schema, template)?;
     apply_to_editor_page(&page.id, &page.tree, &page.seo, &patch)
         .map_err(|_| ProposalError::Rejected)?;
     Ok(patch)
@@ -271,23 +272,20 @@ fn style_ok(key: &str) -> bool {
 fn check_binding(
     kind: &str,
     binding: Option<&Binding>,
-    collections: &[SchemaCollection],
+    schema: &Schema,
+    template: Option<&str>,
 ) -> Result<(), ProposalError> {
     let Some(b) = binding else {
         return Ok(());
     };
-    let collection = collections
-        .iter()
-        .find(|c| c.slug == b.collection)
-        .ok_or(ProposalError::Rejected)?;
-    let known = |key: &String| collection.fields.iter().any(|f| f.key == *key);
     let shape = match kind {
-        "collection-list" => b.field.is_none() && b.href.is_none(),
-        "button" | "link" => b.list.is_none() && (b.field.is_some() || b.href.is_some()),
-        "heading" | "text" | "image" => b.list.is_none() && b.field.is_some() && b.href.is_none(),
+        "collection-list" => b.href.is_none(),
+        "button" | "link" => b.field.is_some() || b.prop("href").is_some(),
+        "image" => b.href.is_none() && (b.field.is_some() || b.prop("src").is_some()),
+        "heading" | "text" => b.href.is_none() && b.field.is_some(),
         _ => false,
     };
-    if shape && b.field.iter().chain(&b.href).all(known) {
+    if shape && b.validate().is_ok() && schema.check(kind, b, template).is_ok() {
         Ok(())
     } else {
         Err(ProposalError::Rejected)
@@ -297,7 +295,8 @@ fn check_binding(
 fn check_ops(
     tree: &mut Node,
     patch: &[Op],
-    collections: &[SchemaCollection],
+    schema: &Schema,
+    template: Option<&str>,
 ) -> Result<(), ProposalError> {
     for op in patch {
         match op {
@@ -318,9 +317,9 @@ fn check_ops(
             }
             Op::SetBinding { id, binding } => {
                 let kind = &find(tree, id).ok_or(ProposalError::Rejected)?.kind;
-                check_binding(kind, binding.as_ref(), collections)?;
+                check_binding(kind, binding.as_ref(), schema, template)?;
             }
-            Op::Insert { node, .. } => check_inserted(node, collections)?,
+            Op::Insert { node, .. } => check_inserted(node, schema, template)?,
             Op::Remove { .. } | Op::Move { .. } | Op::SetContent { .. } => {}
         }
         apply_mut(tree, std::slice::from_ref(op)).map_err(|_| ProposalError::Rejected)?;
@@ -328,7 +327,11 @@ fn check_ops(
     Ok(())
 }
 
-fn check_inserted(node: &Node, collections: &[SchemaCollection]) -> Result<(), ProposalError> {
+fn check_inserted(
+    node: &Node,
+    schema: &Schema,
+    template: Option<&str>,
+) -> Result<(), ProposalError> {
     if !KINDS.contains(&node.kind.as_str()) {
         return Err(ProposalError::Unsafe);
     }
@@ -338,9 +341,9 @@ fn check_inserted(node: &Node, collections: &[SchemaCollection]) -> Result<(), P
     if !node.style.keys().all(|key| style_ok(key)) {
         return Err(ProposalError::Unsafe);
     }
-    check_binding(&node.kind, node.binding.as_ref(), collections)?;
+    check_binding(&node.kind, node.binding.as_ref(), schema, template)?;
     for child in &node.children {
-        check_inserted(child, collections)?;
+        check_inserted(child, schema, template)?;
     }
     Ok(())
 }
@@ -444,6 +447,7 @@ fn find<'a>(node: &'a Node, id: &str) -> Option<&'a Node> {
 mod tests {
     use super::*;
     use gesso_core::content::Node as ContentNode;
+    use gesso_core::content::{Collection, Field, Shape};
     use serde_json::Map;
 
     fn page() -> Page {
@@ -476,34 +480,42 @@ mod tests {
     fn accepts_a_text_change_and_a_fenced_object() {
         let patch = parse_and_check(
             &page(),
-            &[],
+            &Schema::default(),
+            None,
             r#"[{"op":"set","id":"heading1","prop":"text","value":"Hi"}]"#,
         )
         .unwrap();
         assert_eq!(patch.len(), 1);
         let fenced = "```json\n{\"changes\":[{\"op\":\"set_style\",\"id\":\"heading1\",\"prop\":\"font-size\",\"value\":\"24px\"}]}\n```";
-        assert!(parse_and_check(&page(), &[], fenced).is_ok());
+        assert!(parse_and_check(&page(), &Schema::default(), None, fenced).is_ok());
     }
 
     #[test]
     fn rejects_malformed_unsafe_and_unknown_targets() {
         let page = page();
         assert_eq!(
-            parse_and_check(&page, &[], "not json").unwrap_err(),
+            parse_and_check(&page, &Schema::default(), None, "not json").unwrap_err(),
             ProposalError::Malformed
         );
         assert_eq!(
-            parse_and_check(&page, &[], "[]").unwrap_err(),
+            parse_and_check(&page, &Schema::default(), None, "[]").unwrap_err(),
             ProposalError::Empty
         );
         assert_eq!(
-            parse_and_check(&page, &[], r#"[{"op":"eval","id":"heading1"}]"#).unwrap_err(),
+            parse_and_check(
+                &page,
+                &Schema::default(),
+                None,
+                r#"[{"op":"eval","id":"heading1"}]"#
+            )
+            .unwrap_err(),
             ProposalError::Malformed
         );
         assert_eq!(
             parse_and_check(
                 &page,
-                &[],
+                &Schema::default(),
+                None,
                 r#"[{"op":"set","id":"heading1","prop":"text","value":"Hi","extra":1}]"#
             )
             .unwrap_err(),
@@ -512,7 +524,8 @@ mod tests {
         assert_eq!(
             parse_and_check(
                 &page,
-                &[],
+                &Schema::default(),
+                None,
                 r#"[{"op":"set","id":"missing","prop":"text","value":"Hi"}]"#
             )
             .unwrap_err(),
@@ -521,7 +534,8 @@ mod tests {
         assert_eq!(
             parse_and_check(
                 &page,
-                &[],
+                &Schema::default(),
+                None,
                 r#"[{"op":"set","id":"heading1","prop":"href","value":"https://example.com"}]"#
             )
             .unwrap_err(),
@@ -530,47 +544,50 @@ mod tests {
         let script =
             r#"[{"op":"set","id":"heading1","prop":"text","value":"<script>alert(1)</script>"}]"#;
         assert_eq!(
-            parse_and_check(&page, &[], script).unwrap_err(),
+            parse_and_check(&page, &Schema::default(), None, script).unwrap_err(),
             ProposalError::Unsafe
         );
         let js = r#"[{"op":"set","id":"heading1","prop":"text","value":"javascript:alert(1)"}]"#;
         assert_eq!(
-            parse_and_check(&page, &[], js).unwrap_err(),
+            parse_and_check(&page, &Schema::default(), None, js).unwrap_err(),
             ProposalError::Unsafe
         );
         let insert = r#"[{"op":"insert","parent":"section1","index":0,"node":{"id":"bad","kind":"script","props":{},"children":[]}}]"#;
         assert_eq!(
-            parse_and_check(&page, &[], insert).unwrap_err(),
+            parse_and_check(&page, &Schema::default(), None, insert).unwrap_err(),
             ProposalError::Unsafe
         );
         let style = r#"[{"op":"set_style","id":"heading1","prop":"background-image","value":"url(https://evil.example/a.png)"}]"#;
         assert_eq!(
-            parse_and_check(&page, &[], style).unwrap_err(),
+            parse_and_check(&page, &Schema::default(), None, style).unwrap_err(),
             ProposalError::Unsafe
         );
     }
 
     #[test]
     fn a_list_must_name_a_real_collection_and_its_fields() {
-        let posts = [SchemaCollection {
-            id: "c".into(),
-            slug: "posts".into(),
-            name: "Posts".into(),
+        let posts = Shape {
+            collection: Collection {
+                slug: "posts".into(),
+                ..Collection::default()
+            },
             fields: ["title", "link"]
-                .map(|key| gesso_db::published::SchemaField {
+                .map(|key| Field {
                     key: key.into(),
                     name: key.into(),
-                    field_type: gesso_core::content::FieldType::Text,
-                    required: false,
+                    ..Field::default()
                 })
                 .to_vec(),
-        }];
+        };
+        let posts = Schema {
+            collections: vec![posts],
+        };
         let list = |collection: &str, field: &str, own: &str| {
             format!(
                 r#"[{{"op":"insert","parent":"section1","index":1,"node":{{"id":"l","kind":"collection-list","props":{{}},"binding":{{"collection":"{collection}"{own}}},"style":{{"display":"flex","mobile:flex-direction":"column"}},"children":[{{"id":"t","kind":"link","props":{{}},"binding":{{"collection":"{collection}","field":"{field}","href":"link"}},"children":[]}}]}}}}]"#
             )
         };
-        let patch = parse_and_check(&page(), &posts, &list("posts", "title", "")).unwrap();
+        let patch = parse_and_check(&page(), &posts, None, &list("posts", "title", "")).unwrap();
         let Op::Insert { node, .. } = &patch[0] else {
             panic!("expected an insert");
         };
@@ -596,13 +613,13 @@ mod tests {
             ),
         ] {
             assert_eq!(
-                parse_and_check(&page(), &posts, &raw).unwrap_err(),
+                parse_and_check(&page(), &posts, None, &raw).unwrap_err(),
                 want,
                 "{raw}"
             );
         }
         let bind = r#"[{"op":"set_binding","id":"heading1","binding":{"collection":"posts","field":"title"}}]"#;
-        assert!(parse_and_check(&page(), &posts, bind).is_ok());
+        assert!(parse_and_check(&page(), &posts, None, bind).is_ok());
     }
 
     #[test]
@@ -627,7 +644,7 @@ mod tests {
         let raw = format!(
             r#"[{{"op":"insert","parent":"{section}","index":0,"node":{{"id":"n1","kind":"text","props":{{"text":"Hi"}},"children":[{{"id":"new-text-1","kind":"text","props":{{"text":"Nested"}},"children":[]}}]}}}},{{"op":"set","id":"n1","prop":"text","value":"Hello"}}]"#
         );
-        let patch = parse_and_check(&page, &[], &raw).unwrap();
+        let patch = parse_and_check(&page, &Schema::default(), None, &raw).unwrap();
         let json = serde_json::to_string(&patch).unwrap();
         assert!(!json.contains("n1"), "{json}");
         assert!(!json.contains("new-text-1"), "{json}");

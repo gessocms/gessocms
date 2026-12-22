@@ -1,0 +1,1091 @@
+//! Collection items in the editor: the table, one item, and everything that is
+//! done to one or many of them.
+//!
+//! An item has a draft beside its live version. `PATCH` changes single fields
+//! of the draft and says what the writer had on screen; publishing is a step of
+//! its own. Clients from before that send a whole item with a status, which
+//! still puts it live at once.
+
+use super::editor_routes::{check_id, require_collection, require_site};
+use super::live::{self, Actor};
+use super::presence::{save_fail, valid_token};
+use super::trash;
+use crate::auth::AuthUser;
+use crate::http::wire::{parse_fail, Fail, Res, Wire, WireBody};
+use crate::http::{ApiError, AppState, ClientIp};
+use crate::policy::Bypass;
+use crate::publish::{approval_for, export_and_deploy, go_live, take_down};
+use crate::subject::Subject;
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use axum::routing::{get, post, put};
+use axum::{Extension, Json, Router};
+use gesso_core::changes::{apply_mut, Op, MAX_OPS};
+use gesso_core::content::value::{self, Problem};
+use gesso_core::content::{
+    address, new_id, validate_id, validate_slug, Dir, FieldType, Filter, Item, ItemStatus, SortKey,
+    Target, MAX_SLUG_LEN, SEO_KEYS,
+};
+use gesso_core::roles::Permission;
+use gesso_db::changes::SaveError;
+use gesso_db::listing::{self, Choice, Counts, Listed};
+use gesso_db::published::Approval;
+use gesso_db::revisions::Base;
+use gesso_db::{approvals, audit, collections, items, DbError};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Map, Value};
+use sqlx::{Connection, SqliteConnection};
+use std::str::FromStr;
+
+/// An item can hold more than one long article.
+pub(super) const ITEM_LIMIT: usize = 1024 * 1024;
+/// Most items one bulk action takes, which is a full page of the table.
+const MAX_BULK: usize = 200;
+/// Most items that can be put in order by hand.
+const MAX_ORDER: usize = 10_000;
+const PAGE_DEFAULT: i64 = 50;
+const PAGE_MAX: i64 = 200;
+
+pub(super) fn router() -> Router<AppState> {
+    let trashed = post(trash::restore);
+    Router::new()
+        .route("/collections/{id}/items", get(list_items).post(create_item))
+        .route("/collections/{id}/items/order", put(order_items))
+        .route("/collections/{id}/items/bulk", post(bulk))
+        .route("/collections/{id}/rows", get(rows))
+        .route("/sites/{site_id}/items", get(pick))
+        .route(
+            "/items/{id}",
+            get(get_item).patch(patch_item).delete(trash::trash),
+        )
+        .route("/items/{id}/restore", trashed)
+        .route("/items/{id}/permanent", axum::routing::delete(trash::purge))
+        .route("/items/{id}/duplicate", post(duplicate_item))
+        .route("/items/{id}/references", get(references))
+}
+
+/// An item as the editor opens it.
+#[derive(Serialize)]
+pub(crate) struct ItemOut {
+    #[serde(flatten)]
+    item: Item,
+    site_id: String,
+    /// What lists and messages call it.
+    title: String,
+    /// `draft`, `published`, `changed` or `trashed`.
+    state: &'static str,
+    /// Where the draft will be, when its collection has pages for its items.
+    path: Option<String>,
+    /// Everything that keeps the draft from being published.
+    problems: Vec<Problem>,
+    /// The items its references point at.
+    refs: Vec<Choice>,
+}
+
+pub(crate) async fn body_of(conn: &mut SqliteConnection, id: &str) -> Result<ItemOut, DbError> {
+    let item = items::get_any_in(conn, id)
+        .await?
+        .ok_or(DbError::NotFound)?;
+    let collection = collections::get_in(conn, &item.collection_id)
+        .await?
+        .ok_or(DbError::NotFound)?;
+    let fields = collections::list_fields_on(conn, &collection.id).await?;
+    let mut ids: Vec<String> = value::references(&fields, &item.data)
+        .into_iter()
+        .map(|link| link.id.to_owned())
+        .collect();
+    ids.sort();
+    ids.dedup();
+    Ok(ItemOut {
+        title: item.title(&collection),
+        state: listing::State::of(&item).as_str(),
+        path: collection
+            .path_of(&item.slug)
+            .filter(|_| collection.template_page_id.is_some())
+            .map(|path| address::url_path(&path)),
+        problems: items::problems_in(conn, &item).await?,
+        refs: match ids.is_empty() {
+            true => Vec::new(),
+            false => listing::choices_in(conn, &collection.site_id, &ids).await?,
+        },
+        site_id: collection.site_id,
+        item,
+    })
+}
+
+fn parse_status(raw: &str) -> Res<ItemStatus> {
+    ItemStatus::from_str(raw).map_err(|_| Fail::field("status", "invalid status"))
+}
+
+fn check_slug(slug: &str) -> Res<()> {
+    validate_slug(slug, false).map_err(|_| Fail::field("slug", "invalid slug"))
+}
+
+fn check_seo_keys(seo: &Map<String, Value>) -> Res<()> {
+    match seo.keys().find(|key| !SEO_KEYS.contains(&key.as_str())) {
+        Some(key) => Err(Fail::field(
+            format!("$seo.{key}"),
+            "There is no such setting.",
+        )),
+        None => Ok(()),
+    }
+}
+
+fn page_limit(raw: Option<i64>) -> i64 {
+    match raw {
+        Some(n) if n > 0 => n.min(PAGE_MAX),
+        _ => PAGE_DEFAULT,
+    }
+}
+
+#[derive(Serialize)]
+struct ItemsBody {
+    items: Vec<Item>,
+    next_after: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ListQuery {
+    status: Option<String>,
+    after: Option<String>,
+    limit: Option<i64>,
+}
+
+/// Every item with all of its content, by slug. For API clients.
+async fn list_items(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Query(q): Query<ListQuery>,
+) -> Res<Json<ItemsBody>> {
+    require_collection(&state.pool, &id).await?;
+    let status = q.status.as_deref().map(parse_status).transpose()?;
+    if let Some(after) = &q.after {
+        validate_slug(after, false).map_err(|_| Fail::from(ApiError::bad_request("invalid id")))?;
+    }
+    let limit = page_limit(q.limit);
+    let items = items::list(&state.pool, &id, status, q.after.as_deref(), limit).await?;
+    let next_after = items
+        .last()
+        .filter(|_| items.len() as i64 >= limit)
+        .map(|item| item.slug.clone());
+    Ok(Json(ItemsBody { items, next_after }))
+}
+
+#[derive(Deserialize)]
+struct RowsQuery {
+    #[serde(default)]
+    q: String,
+    state: Option<String>,
+    /// A field, or `$title`, `$slug`, … with `-` in front for the other way.
+    sort: Option<String>,
+    /// JSON: `[{ "field", "op", "value" }]`, as in a list on a page.
+    filter: Option<String>,
+    after: Option<String>,
+    limit: Option<i64>,
+    /// Keys of the fields to return, separated by commas.
+    fields: Option<String>,
+}
+
+/// One line of the table.
+#[derive(Serialize)]
+struct Row {
+    id: String,
+    slug: String,
+    title: String,
+    state: String,
+    status: ItemStatus,
+    revision: i64,
+    position: i64,
+    created_at: i64,
+    /// Name of the person who made it.
+    author: Option<String>,
+    updated_at: i64,
+    published_at: Option<i64>,
+    first_published_at: Option<i64>,
+    /// When a waiting schedule publishes it.
+    scheduled_for: Option<String>,
+    /// `in_review`, `changes_requested` or `approved`.
+    review: Option<String>,
+    data: Map<String, Value>,
+}
+
+#[derive(Serialize)]
+struct RowsBody {
+    rows: Vec<Row>,
+    /// Items that match, on all pages.
+    total: i64,
+    /// `after` of the next page.
+    next: Option<String>,
+    counts: Counts,
+    /// The items that references in these rows point at.
+    refs: Vec<Choice>,
+}
+
+fn sort_key(raw: &str) -> SortKey {
+    match raw.strip_prefix('-') {
+        Some(field) => SortKey::desc(field),
+        None => SortKey::asc(raw),
+    }
+}
+
+async fn rows(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Query(q): Query<RowsQuery>,
+) -> Res<Json<RowsBody>> {
+    let collection = require_collection(&state.pool, &id).await?;
+    let wanted = match q.state.as_deref() {
+        None | Some("" | "all") => None,
+        Some(name) => Some(
+            listing::State::parse(name)
+                .ok_or_else(|| Fail::field("state", "There is no such state."))?,
+        ),
+    };
+    let filters: Vec<Filter> = match q.filter.as_deref() {
+        None | Some("") => Vec::new(),
+        Some(raw) => serde_json::from_str(raw)
+            .map_err(|_| Fail::field("filter", "This filter is not valid."))?,
+    };
+    let mut tx = state.pool.begin().await.map_err(DbError::from)?;
+    let fields = collections::list_fields_on(&mut tx, &id).await?;
+    let query = listing::Query {
+        collection_id: &id,
+        state: wanted,
+        text: &q.q,
+        filters: &filters,
+        sort: q.sort.as_deref().filter(|s| !s.is_empty()).map(sort_key),
+        after: q.after.as_deref(),
+        limit: page_limit(q.limit),
+    };
+    let page = listing::list_in(&mut tx, &query, &fields).await?;
+    let shown: Vec<_> = match q.fields.as_deref() {
+        Some(keys) => fields
+            .iter()
+            .filter(|f| keys.split(',').any(|key| key.trim() == f.key))
+            .cloned()
+            .collect(),
+        // Long texts are not for a table.
+        None => fields
+            .into_iter()
+            .filter(|f| {
+                !matches!(
+                    f.field_type,
+                    FieldType::RichText
+                        | FieldType::LongText
+                        | FieldType::Repeater
+                        | FieldType::Json
+                )
+            })
+            .collect(),
+    };
+    let rows: Vec<Row> = page
+        .items
+        .into_iter()
+        .map(|listed| {
+            let mut row = row(listed);
+            row.data
+                .retain(|key, _| shown.iter().any(|f| f.key == *key));
+            row
+        })
+        .collect();
+    let mut ids: Vec<String> = rows
+        .iter()
+        .flat_map(|row| value::references(&shown, &row.data))
+        .map(|link| link.id.to_owned())
+        .collect();
+    ids.sort();
+    ids.dedup();
+    let refs = listing::choices_in(&mut tx, &collection.site_id, &ids).await?;
+    let counts = listing::counts_in(&mut tx, &id).await?;
+    Ok(Json(RowsBody {
+        rows,
+        total: page.total,
+        next: page.next,
+        counts,
+        refs,
+    }))
+}
+
+fn row(listed: Listed) -> Row {
+    let item = listed.item;
+    Row {
+        title: listed.title,
+        state: listed.state,
+        status: item.status,
+        revision: item.revision,
+        position: item.position,
+        created_at: item.created_at,
+        author: listed.author,
+        updated_at: item.updated_at,
+        published_at: item.live.as_ref().map(|live| live.published_at),
+        first_published_at: item.live.as_ref().map(|live| live.first_published_at),
+        scheduled_for: listed.scheduled_for,
+        review: listed.review,
+        id: item.id,
+        slug: item.slug,
+        data: item.data,
+    }
+}
+
+#[derive(Deserialize)]
+struct PickQuery {
+    /// Slug of the collection a reference points into.
+    collection: Option<String>,
+    #[serde(default)]
+    q: String,
+    after: Option<String>,
+    limit: Option<i64>,
+    /// Name these items instead of searching, separated by commas.
+    ids: Option<String>,
+}
+
+#[derive(Serialize)]
+struct Choices {
+    items: Vec<Choice>,
+    next: Option<String>,
+}
+
+/// Items to choose from for a reference, or the names of those already chosen.
+async fn pick(
+    State(state): State<AppState>,
+    Path(site_id): Path<String>,
+    Query(q): Query<PickQuery>,
+) -> Res<Json<Choices>> {
+    require_site(&state.pool, &site_id).await?;
+    let mut tx = state.pool.begin().await.map_err(DbError::from)?;
+    if let Some(ids) = &q.ids {
+        let ids: Vec<String> = ids
+            .split(',')
+            .filter(|id| validate_id(id).is_ok())
+            .take(PAGE_MAX as usize)
+            .map(str::to_owned)
+            .collect();
+        let items = listing::choices_in(&mut tx, &site_id, &ids).await?;
+        return Ok(Json(Choices { items, next: None }));
+    }
+    let slug = q.collection.as_deref().unwrap_or_default();
+    let collection = collections::by_slug_in(&mut tx, &site_id, slug)
+        .await?
+        .ok_or_else(|| Fail::field("collection", "There is no such collection."))?;
+    let fields = collections::list_fields_on(&mut tx, &collection.id).await?;
+    let query = listing::Query {
+        collection_id: &collection.id,
+        text: &q.q,
+        sort: Some(SortKey {
+            field: "$title".into(),
+            dir: Dir::Asc,
+        }),
+        after: q.after.as_deref(),
+        limit: page_limit(q.limit),
+        ..listing::Query::default()
+    };
+    let page = listing::list_in(&mut tx, &query, &fields).await?;
+    let items = page
+        .items
+        .into_iter()
+        .map(|listed| Choice {
+            id: listed.item.id,
+            collection_id: listed.item.collection_id,
+            title: listed.title,
+            slug: listed.item.slug,
+            state: listed.state,
+        })
+        .collect();
+    Ok(Json(Choices {
+        items,
+        next: page.next,
+    }))
+}
+
+async fn get_item(State(state): State<AppState>, Subject(target): Subject) -> Res<Json<ItemOut>> {
+    let mut tx = state.pool.begin().await.map_err(DbError::from)?;
+    if items::get_in(&mut tx, &target.id).await?.is_none() {
+        return Err(ApiError::not_found().into());
+    }
+    Ok(Json(body_of(&mut tx, &target.id).await?))
+}
+
+/// Items that point at this one.
+async fn references(State(state): State<AppState>, Subject(target): Subject) -> Res<Json<Value>> {
+    let mut tx = state.pool.begin().await.map_err(DbError::from)?;
+    if items::get_any_in(&mut tx, &target.id).await?.is_none() {
+        return Err(ApiError::not_found().into());
+    }
+    let referrers = items::referrers_in(&mut tx, &target.id).await?;
+    Ok(Json(json!({ "referrers": referrers })))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct CreateItem {
+    /// Made from the title when left out.
+    slug: Option<String>,
+    status: Option<String>,
+    #[serde(default)]
+    data: Map<String, Value>,
+    #[serde(default)]
+    seo: Map<String, Value>,
+}
+
+impl CreateItem {
+    /// The new item, with the defaults of its fields and an address that is
+    /// free when the client did not choose one.
+    pub(crate) async fn into_item(
+        self,
+        conn: &mut SqliteConnection,
+        collection_id: &str,
+    ) -> Res<Item> {
+        let collection = collections::get_in(conn, collection_id)
+            .await?
+            .ok_or_else(ApiError::not_found)?;
+        let fields = collections::list_fields_on(conn, collection_id).await?;
+        let mut data = self.data;
+        let now = value::utc_from_ms(gesso_db::now_ms());
+        value::defaults(&fields, &mut data, &now);
+        let slug = match self.slug.filter(|slug| !slug.is_empty()) {
+            Some(slug) => slug,
+            None => {
+                let name = value::item_title(collection.title_field.as_deref(), &data, "");
+                let fallback = match collection.singular_name.as_str() {
+                    "" => "item",
+                    name => name,
+                };
+                let base = address::slug_or(&name, fallback);
+                items::free_slug_in(conn, &collection, &base).await?
+            }
+        };
+        Ok(Item {
+            id: new_id(),
+            collection_id: collection_id.to_owned(),
+            slug,
+            data,
+            seo: self.seo,
+            status: match self.status.as_deref() {
+                Some(status) => parse_status(status)?,
+                None => ItemStatus::Draft,
+            },
+            ..Item::default()
+        })
+    }
+}
+
+impl WireBody for CreateItem {
+    const MAX_BYTES: usize = ITEM_LIMIT;
+    fn validate(&self) -> Res<()> {
+        if let Some(slug) = self.slug.as_deref().filter(|slug| !slug.is_empty()) {
+            check_slug(slug)?;
+        }
+        if let Some(status) = &self.status {
+            parse_status(status)?;
+        }
+        check_seo_keys(&self.seo)
+    }
+}
+
+async fn create_item(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    bypass: Bypass,
+    Path(id): Path<String>,
+    Wire(body): Wire<CreateItem>,
+) -> Res<(StatusCode, Json<ItemOut>)> {
+    let collection = require_collection(&state.pool, &id).await?;
+    let ip = ip.to_string();
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let item = body.into_item(&mut tx, &id).await?;
+    let live = item.status == ItemStatus::Published;
+    if live {
+        let (site, subject) = (&collection.site_id, &item.id);
+        bypass
+            .live(&mut tx, &user, site, subject, "item.create")
+            .await?;
+    }
+    let actor = Actor {
+        user: &user.0.user_id,
+        ip: Some(&ip),
+    };
+    let item = live::create_item(&mut tx, actor, item).await?;
+    let body = body_of(&mut tx, &item.id).await?;
+    tx.commit().await.map_err(DbError::from)?;
+    crate::webhooks::wake(&state);
+    if live {
+        export_and_deploy(&state).await;
+    }
+    Ok((StatusCode::CREATED, Json(body)))
+}
+
+/// Single fields to set and clear in the draft, or the whole item as older
+/// clients send it. The two forms do not mix.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct PatchItem {
+    /// New values by field key.
+    set: Option<Map<String, Value>>,
+    /// Keys of the fields to empty.
+    unset: Option<Vec<String>>,
+    /// Search settings to change. `null` removes one.
+    seo: Option<Map<String, Value>>,
+    /// Draft revision the writer had on screen. Without it nothing is compared.
+    base: Option<i64>,
+    /// The tab. Its own earlier writes count as seen.
+    client: Option<String>,
+    /// Names this write, so sending it twice applies it once.
+    batch: Option<String>,
+    /// Revision up to which the writer chose to overwrite what others changed.
+    accept: Option<i64>,
+
+    slug: Option<String>,
+
+    /// Whole-item form.
+    status: Option<String>,
+    data: Option<Map<String, Value>>,
+    patch: Option<Vec<Op>>,
+}
+
+impl PatchItem {
+    /// Whether this is the form older clients send.
+    fn whole(&self) -> bool {
+        self.status.is_some()
+            || self.data.is_some()
+            || self.patch.is_some()
+            || (self.base.is_none()
+                && self.client.is_none()
+                && self.set.is_none()
+                && self.unset.is_none()
+                && self.seo.is_none())
+    }
+
+    fn is_empty(&self) -> bool {
+        self.slug.is_none()
+            && self.status.is_none()
+            && self.data.is_none()
+            && self.patch.as_ref().is_none_or(Vec::is_empty)
+            && self.set.as_ref().is_none_or(Map::is_empty)
+            && self.unset.as_ref().is_none_or(Vec::is_empty)
+            && self.seo.as_ref().is_none_or(Map::is_empty)
+    }
+
+    fn base(&self) -> Base<'_> {
+        Base {
+            revision: self.base,
+            client: self.client.as_deref(),
+            batch: self.batch.as_deref(),
+            accept: self.accept,
+        }
+    }
+
+    /// The change to single fields, as a patch of the item.
+    fn ops(&self, id: &str) -> Vec<Op> {
+        let set = |prop: String, value: &Value| Op::Set {
+            id: id.to_owned(),
+            prop,
+            value: value.clone(),
+        };
+        let unset = |prop: String| Op::Unset {
+            id: id.to_owned(),
+            prop,
+        };
+        let mut ops = Vec::new();
+        if let Some(slug) = &self.slug {
+            ops.push(set("$slug".into(), &json!(slug)));
+        }
+        for (key, value) in self.set.iter().flatten() {
+            ops.push(match value {
+                Value::Null => unset(key.clone()),
+                value => set(key.clone(), value),
+            });
+        }
+        for key in self.unset.iter().flatten() {
+            ops.push(unset(key.clone()));
+        }
+        for (key, value) in self.seo.iter().flatten() {
+            let prop = format!("$seo.{key}");
+            ops.push(match value {
+                Value::Null => unset(prop),
+                value => set(prop, value),
+            });
+        }
+        ops
+    }
+
+    /// Change `item` to what this asks for.
+    pub(crate) fn apply(self, item: &mut Item) -> Res<()> {
+        if self.is_empty() {
+            return Err(parse_fail());
+        }
+        let ops = match self.whole() {
+            true => self.patch.unwrap_or_default(),
+            false => self.ops(&item.id),
+        };
+        if let Some(slug) = self.slug {
+            item.slug = slug;
+        }
+        if let Some(status) = self.status.as_deref() {
+            item.status = parse_status(status)?;
+        }
+        if let Some(data) = self.data {
+            item.data = data;
+        }
+        if !ops.is_empty() {
+            let mut node = item.node();
+            apply_mut(&mut node, &ops).map_err(|_| ApiError::unprocessable("invalid patch"))?;
+            item.set_node(&node);
+        }
+        Ok(())
+    }
+}
+
+impl WireBody for PatchItem {
+    const MAX_BYTES: usize = ITEM_LIMIT;
+    fn validate(&self) -> Res<()> {
+        let fields = self.set.is_some() || self.unset.is_some() || self.seo.is_some();
+        if (self.data.is_some() && self.patch.is_some())
+            || (self.whole() && (fields || self.base.is_some()))
+        {
+            return Err(parse_fail());
+        }
+        if let Some(slug) = &self.slug {
+            check_slug(slug)?;
+        }
+        if let Some(status) = &self.status {
+            parse_status(status)?;
+        }
+        if let Some(seo) = &self.seo {
+            check_seo_keys(seo)?;
+        }
+        if self.patch.as_ref().is_some_and(|p| p.len() > MAX_OPS) {
+            return Err(ApiError::unprocessable("invalid patch").into());
+        }
+        for key in self
+            .set
+            .iter()
+            .flat_map(Map::keys)
+            .chain(self.unset.iter().flatten())
+        {
+            if key.starts_with('$') {
+                return Err(Fail::field(key.clone(), "There is no such field."));
+            }
+        }
+        for (field, value) in [("client", &self.client), ("batch", &self.batch)] {
+            if value.as_ref().is_some_and(|v| !valid_token(v)) {
+                return Err(Fail::field(field, "invalid id"));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// An item after a write to its draft.
+#[derive(Serialize)]
+struct Patched {
+    #[serde(flatten)]
+    item: ItemOut,
+    /// The change in the history, for undo. Absent when nothing was left to do.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    change_id: Option<String>,
+    /// The draft also holds edits by others that the writer has not loaded.
+    behind: bool,
+    /// This batch was already saved by an earlier request.
+    repeated: bool,
+}
+
+async fn patch_item(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    bypass: Bypass,
+    Subject(target): Subject,
+    Wire(body): Wire<PatchItem>,
+) -> Res<Json<Patched>> {
+    if body.is_empty() {
+        return Err(parse_fail());
+    }
+    let ip = ip.to_string();
+    let me = user.0.user_id.as_str();
+    let actor = Actor {
+        user: me,
+        ip: Some(&ip),
+    };
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let item = items::get_in(&mut tx, &target.id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    if body.whole() {
+        return put_whole(&state, tx, &user, &bypass, actor, item, body).await;
+    }
+    let ops = body.ops(&item.id);
+    let saved = match live::save_item(&mut tx, actor, &item, ops, body.base()).await {
+        Ok((_, saved)) => saved,
+        Err(err) => {
+            drop(tx);
+            return Err(save_fail(&state.pool, &target, me, err).await);
+        }
+    };
+    let item = body_of(&mut tx, &target.id).await?;
+    tx.commit().await.map_err(DbError::from)?;
+    crate::webhooks::wake(&state);
+    Ok(Json(Patched {
+        item,
+        change_id: saved.change.map(|change| change.id),
+        behind: saved.behind,
+        repeated: saved.repeated,
+    }))
+}
+
+/// The form older clients send: what it says is live at once when the item is,
+/// or becomes, published.
+async fn put_whole(
+    state: &AppState,
+    mut tx: sqlx::Transaction<'_, sqlx::Sqlite>,
+    user: &AuthUser,
+    bypass: &Bypass,
+    actor: Actor<'_>,
+    mut item: Item,
+    body: PatchItem,
+) -> Res<Json<Patched>> {
+    let was_live = item.live.is_some();
+    // It would put edits online that this client knows nothing about.
+    if was_live && item.has_unpublished_edits() && body.data.is_none() && body.status.is_none() {
+        return Err(ApiError::conflict(
+            "This item has edits that are not published. Publish them, or change single fields with \"set\".",
+        )
+        .into());
+    }
+    body.apply(&mut item)?;
+    let live = was_live || item.status == ItemStatus::Published;
+    let mut approval = Approval::Required;
+    if live {
+        let site = live::site_of(&mut tx, &item.collection_id).await?;
+        bypass
+            .live(&mut tx, user, &site, &item.id, "item.update")
+            .await?;
+        approval = Approval::Bypassed;
+    }
+    let item = live::put_item(&mut tx, state, actor, actor.user, &item, approval).await?;
+    let item = body_of(&mut tx, &item.id).await?;
+    tx.commit().await.map_err(DbError::from)?;
+    crate::webhooks::wake(state);
+    if live {
+        export_and_deploy(state).await;
+    }
+    Ok(Json(Patched {
+        item,
+        change_id: None,
+        behind: false,
+        repeated: false,
+    }))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Empty {}
+
+impl WireBody for Empty {
+    const MAX_BYTES: usize = 64;
+    fn validate(&self) -> Res<()> {
+        Ok(())
+    }
+}
+
+/// `about` gives `about-copy`, `about-copy-2` and so on, within the length of
+/// a slug.
+pub(super) fn copy_slug(base: &str, n: u32) -> String {
+    let suffix = match n {
+        0 | 1 => "-copy".to_owned(),
+        n => format!("-copy-{n}"),
+    };
+    let max = MAX_SLUG_LEN - suffix.len();
+    let head: String = base.chars().take(max).collect();
+    format!("{}{suffix}", head.trim_end_matches('-'))
+}
+
+async fn duplicate_item(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    Subject(target): Subject,
+    Wire(_): Wire<Empty>,
+) -> Res<(StatusCode, Json<ItemOut>)> {
+    let ip = ip.to_string();
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let src = items::get_in(&mut tx, &target.id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    let collection = collections::get_in(&mut tx, &src.collection_id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    let mut n = 1;
+    let slug = loop {
+        let slug = copy_slug(&src.slug, n);
+        if items::slug_in_the_way(&mut tx, &collection, &slug, None)
+            .await?
+            .is_none()
+        {
+            break slug;
+        }
+        n += 1;
+    };
+    let copy = Item {
+        id: new_id(),
+        collection_id: src.collection_id,
+        slug,
+        data: src.data,
+        seo: src.seo,
+        ..Item::default()
+    };
+    let actor = Actor {
+        user: &user.0.user_id,
+        ip: Some(&ip),
+    };
+    let item = live::create_item(&mut tx, actor, copy).await?;
+    let body = body_of(&mut tx, &item.id).await?;
+    tx.commit().await.map_err(DbError::from)?;
+    crate::webhooks::wake(&state);
+    Ok((StatusCode::CREATED, Json(body)))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Order {
+    ids: Vec<String>,
+    /// Put them right behind this item. Without it they come first.
+    after: Option<String>,
+}
+
+impl WireBody for Order {
+    const MAX_BYTES: usize = 512 * 1024;
+    fn validate(&self) -> Res<()> {
+        if self.ids.is_empty() || self.ids.len() > MAX_ORDER {
+            return Err(Fail::field("ids", "Name 1 to 10000 items."));
+        }
+        Ok(())
+    }
+}
+
+/// Put items in order by hand. The order is not part of a draft: lists that
+/// use it show it at once.
+async fn order_items(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    bypass: Bypass,
+    Path(id): Path<String>,
+    Wire(body): Wire<Order>,
+) -> Res<StatusCode> {
+    user.require(Permission::Edit)?;
+    let collection = require_collection(&state.pool, &id).await?;
+    let ip = ip.to_string();
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let live = live::has_live_items(&mut tx, &id).await?;
+    if live {
+        bypass
+            .live(&mut tx, &user, &collection.site_id, &id, "item.order")
+            .await?;
+    }
+    items::order_in(&mut tx, &id, &body.ids, body.after.as_deref()).await?;
+    audit::record(
+        &mut *tx,
+        "item.order",
+        Some(&user.0.user_id),
+        Some(&id),
+        Some(&ip),
+        Some(&format!("{} moved", body.ids.len())),
+    )
+    .await?;
+    tx.commit().await.map_err(DbError::from)?;
+    if live {
+        export_and_deploy(&state).await;
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum BulkAction {
+    /// Set and clear fields of the drafts.
+    Set,
+    Publish,
+    Unpublish,
+    Trash,
+    Restore,
+    /// For good. Only from the trash.
+    Delete,
+}
+
+impl BulkAction {
+    fn permission(self) -> Permission {
+        match self {
+            Self::Set => Permission::Edit,
+            Self::Publish | Self::Unpublish => Permission::Publish,
+            Self::Trash | Self::Restore => Permission::Delete,
+            Self::Delete => Permission::Purge,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Bulk {
+    action: BulkAction,
+    ids: Vec<String>,
+    /// For `set`.
+    #[serde(default)]
+    set: Map<String, Value>,
+    #[serde(default)]
+    unset: Vec<String>,
+    /// For `trash`: take the items out of those that point at them.
+    #[serde(default)]
+    detach: bool,
+}
+
+impl WireBody for Bulk {
+    const MAX_BYTES: usize = 128 * 1024;
+    fn validate(&self) -> Res<()> {
+        if self.ids.is_empty() || self.ids.len() > MAX_BULK {
+            return Err(Fail::field("ids", "Choose 1 to 200 items."));
+        }
+        let changes = !self.set.is_empty() || !self.unset.is_empty();
+        if changes != (self.action == BulkAction::Set) {
+            return Err(parse_fail());
+        }
+        let mut keys = self.set.keys().chain(&self.unset);
+        match keys.find(|key| key.starts_with('$')) {
+            Some(key) => Err(Fail::field(key.clone(), "There is no such field.")),
+            None => Ok(()),
+        }
+    }
+}
+
+/// Do one thing to many items. Each stands or falls alone: the answer lists
+/// what happened to every one of them.
+async fn bulk(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    bypass: Bypass,
+    Path(id): Path<String>,
+    Wire(body): Wire<Bulk>,
+) -> Res<Json<Value>> {
+    user.require(body.action.permission())?;
+    require_collection(&state.pool, &id).await?;
+    let ip = ip.to_string();
+    let actor = Actor {
+        user: &user.0.user_id,
+        ip: Some(&ip),
+    };
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut results = Vec::with_capacity(body.ids.len());
+    let mut done = 0;
+    for item in &body.ids {
+        let mut step = tx.begin().await.map_err(DbError::from)?;
+        match one(&mut step, &state, &user, &bypass, actor, &id, item, &body).await {
+            Ok(()) => {
+                step.commit().await.map_err(DbError::from)?;
+                done += 1;
+                results.push(json!({ "id": item, "ok": true }));
+            }
+            Err(fail) => {
+                step.rollback().await.map_err(DbError::from)?;
+                let (_, error) = fail.body();
+                results.push(json!({ "id": item, "ok": false, "error": error }));
+            }
+        }
+    }
+    tx.commit().await.map_err(DbError::from)?;
+    crate::webhooks::wake(&state);
+    if done > 0 && !matches!(body.action, BulkAction::Set | BulkAction::Restore) {
+        export_and_deploy(&state).await;
+    }
+    let failed = results.len() - done;
+    Ok(Json(
+        json!({ "done": done, "failed": failed, "results": results }),
+    ))
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn one(
+    conn: &mut SqliteConnection,
+    state: &AppState,
+    user: &AuthUser,
+    bypass: &Bypass,
+    actor: Actor<'_>,
+    collection: &str,
+    id: &str,
+    body: &Bulk,
+) -> Res<()> {
+    check_id(id)?;
+    let item = items::get_any_in(conn, id)
+        .await?
+        .filter(|item| item.collection_id == collection)
+        .ok_or_else(ApiError::not_found)?;
+    let target = Target::item(id);
+    match body.action {
+        BulkAction::Set => {
+            let mut next = item.clone();
+            next.data.extend(body.set.clone());
+            next.data
+                .retain(|key, value| !value.is_null() && !body.unset.contains(key));
+            let patch = item.patch_to(&next);
+            if patch.is_empty() {
+                return Ok(());
+            }
+            match live::save_item(conn, actor, &item, patch, Base::default()).await {
+                Ok(_) => {}
+                Err(SaveError::Db(err)) => return Err(err.into()),
+                Err(SaveError::Clash(_)) => return Err(DbError::Conflict.into()),
+            }
+        }
+        BulkAction::Publish => {
+            let approval = approval_for(conn, user, bypass, &target, "publish").await?;
+            go_live(conn, state, actor, &target, approval).await?;
+        }
+        BulkAction::Unpublish => {
+            if approvals::guards_live(conn, &target).await? {
+                bypass.admit(conn, user, id, "item.unpublish").await?;
+            }
+            take_down(conn, state, actor, &target).await?;
+        }
+        BulkAction::Trash => {
+            if approvals::guards_live(conn, &target).await? {
+                bypass.admit(conn, user, id, "item.trash").await?;
+            }
+            trash::move_to_trash(conn, state, actor, &target, body.detach).await?;
+        }
+        BulkAction::Restore => trash::take_out(conn, actor, &target).await?,
+        BulkAction::Delete => trash::delete_for_good(conn, actor, &target).await?,
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn copies_are_named_after_the_original_within_the_length_of_a_slug() {
+        assert_eq!(copy_slug("about", 1), "about-copy");
+        assert_eq!(copy_slug("about", 12), "about-copy-12");
+        let long = "a".repeat(MAX_SLUG_LEN);
+        for n in [1, 2, 10_000] {
+            let slug = copy_slug(&long, n);
+            assert!(slug.len() <= MAX_SLUG_LEN, "{slug}");
+            assert!(validate_slug(&slug, false).is_ok(), "{slug}");
+        }
+    }
+
+    #[test]
+    fn a_bare_slug_is_the_older_form() {
+        let parse = |body: Value| serde_json::from_value::<PatchItem>(body).unwrap();
+        assert!(parse(json!({ "slug": "x" })).whole());
+        assert!(parse(json!({ "status": "draft" })).whole());
+        assert!(!parse(json!({ "slug": "x", "base": 3 })).whole());
+        assert!(!parse(json!({ "set": { "a": 1 } })).whole());
+        assert!(parse(json!({ "set": { "a": 1 }, "data": {} }))
+            .validate()
+            .is_err());
+        assert!(parse(json!({ "set": { "$slug": "x" } }))
+            .validate()
+            .is_err());
+    }
+}

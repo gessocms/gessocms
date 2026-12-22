@@ -783,7 +783,7 @@ async fn proposed_cap_does_not_call_the_provider() {
             &env.pool,
             NewChange {
                 site_id: &env.site_id,
-                page_id: &env.page_id,
+                target: &gesso_core::content::Target::page(&env.page_id),
                 source: ChangeSource::User,
                 patch: vec![Op::Set {
                     id: heading.clone(),
