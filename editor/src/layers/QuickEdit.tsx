@@ -15,6 +15,8 @@ const choices = [
   ['collection-list', 'Collection list', '☰', 'Show the items of a collection'],
 ] as const;
 
+const name = (node: Node) => choices.find(([kind]) => kind === node.kind)![1];
+
 function fields(node: Node): Node[] {
   const own = choices.some(([kind]) => kind === node.kind) ? [node] : [];
   return [...own, ...node.children.flatMap(fields)];
@@ -32,6 +34,8 @@ export function QuickEdit({ root, selection, writer }: Props) {
   const [move, setMove] = useState<typeof import('./move') | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const active = useRef<HTMLDivElement>(null);
+  /** The block that was just added, until somebody writes in it. */
+  const added = useRef<string | null>(null);
   const items = fields(root);
   const selected = items.find(item => item.id === selection);
 
@@ -47,11 +51,24 @@ export function QuickEdit({ root, selection, writer }: Props) {
     if (!item) return;
     // Its fields load after it opens. Later it grows as somebody types, and must stay where it is.
     const watch = new ResizeObserver(() => {
-      if (!item.contains(document.activeElement?.closest('fieldset') ?? null)) item.scrollIntoView({ block: 'nearest' });
+      const writing = item.contains(document.activeElement?.closest('fieldset') ?? null);
+      if (!writing || added.current === selection) item.scrollIntoView({ block: 'nearest' });
     });
     watch.observe(item);
     return () => watch.disconnect();
   }, [selection]);
+
+  // Somebody who adds a block writes in it next.
+  useEffect(() => {
+    if (added.current !== selection) added.current = null;
+    if (!Fields || !added.current) return;
+    active.current?.scrollIntoView({ block: 'nearest' });
+    const field = active.current?.querySelector<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(
+      'input, textarea, select',
+    );
+    field?.focus();
+    if (field && 'select' in field) field.select();
+  }, [selection, Fields]);
 
   useEffect(() => {
     const url = './move.js';
@@ -77,11 +94,11 @@ export function QuickEdit({ root, selection, writer }: Props) {
     if (kind === 'image' && !image) return void choose();
     const node = makeBlock(kind);
     if (node.kind === 'image' && image) node.props = { src: image.src, alt: image.alt };
-    const op = insertOp(root, selection, node);
+    const op = insertOp(root, selection, node, !!selected);
     if (!op) return setError('Choose a different place to insert this block.');
+    added.current = node.id;
     store.apply([op]);
     store.select(node.id);
-    requestAnimationFrame(() => active.current?.querySelector('textarea')?.select());
   };
 
   return <div class="quick">
@@ -95,7 +112,7 @@ export function QuickEdit({ root, selection, writer }: Props) {
     {items.map(node => {
       const [, label, icon] = choices.find(([kind]) => kind === node.kind)!;
       const open = node.id === selection;
-      return <div key={node.id} class="quick-item" ref={open ? active : undefined}>
+      return <div key={node.id} class="quick-item" ref={open ? active : undefined} onInput={() => (added.current = null)}>
         <button class="quick-row" aria-expanded={open} onClick={() => store.select(open ? null : node.id)}>
           <i aria-hidden="true">{icon}</i>
           <span><small>{label}</small><strong>{extraText(node) || label}</strong></span>
@@ -120,7 +137,7 @@ export function QuickEdit({ root, selection, writer }: Props) {
     })}
     <dialog ref={dialog} class="insert-sheet" aria-label="Add content">
       <header><h2>Add content</h2><button aria-label="Close" onClick={() => dialog.current?.close()}>×</button></header>
-      <p>{selected ? 'Insert after “' + (extraText(selected) || selected.kind) + '”' :
+      <p>{selected ? 'Insert after “' + (extraText(selected) || name(selected)) + '”' :
         selection && selection !== root.id ? 'Add to the selected section' : 'Add to the end of the page'}</p>
       {choices.map(([kind, label, icon, detail]) =>
         <button class="quick-row" key={kind} onClick={() => add(kind)}>

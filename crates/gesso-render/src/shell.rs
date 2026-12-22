@@ -158,6 +158,34 @@ fn link(
     out.push_str("</a>");
 }
 
+/// The links of the menu, each with those below it.
+fn write_menu(out: &mut String, site: &RenderSite, slug: Option<&str>, ext: &ExtensionRuntime) {
+    if site.shell.menu.is_empty() {
+        return;
+    }
+    out.push_str("<ul>");
+    for group in &site.shell.menu {
+        let more = !group.children.is_empty();
+        out.push_str(if more {
+            "<li class=\"site-more\">"
+        } else {
+            "<li>"
+        });
+        link(out, site, ext, slug, "", group);
+        if more {
+            out.push_str("<ul>");
+            for child in &group.children {
+                out.push_str("<li>");
+                link(out, site, ext, slug, "", child);
+                out.push_str("</li>");
+            }
+            out.push_str("</ul>");
+        }
+        out.push_str("</li>");
+    }
+    out.push_str("</ul>");
+}
+
 /// `slug` is the page around the header, or `None` on the 404 page.
 pub(crate) fn write_header(
     out: &mut String,
@@ -190,29 +218,7 @@ pub(crate) fn write_header(
             "<a class=\"site-menu-button\" href=\"#site-menu\">{}</a><nav class=\"site-menu\" id=\"site-menu\" tabindex=\"-1\" aria-label=\"{}\"><a class=\"site-menu-button\" href=\"#\">{}</a>",
             words.menu, words.menu, words.close
         );
-        if !menu.is_empty() {
-            out.push_str("<ul>");
-            for group in menu {
-                let more = !group.children.is_empty();
-                out.push_str(if more {
-                    "<li class=\"site-more\">"
-                } else {
-                    "<li>"
-                });
-                link(out, site, ext, slug, "", group);
-                if more {
-                    out.push_str("<ul>");
-                    for child in &group.children {
-                        out.push_str("<li>");
-                        link(out, site, ext, slug, "", child);
-                        out.push_str("</li>");
-                    }
-                    out.push_str("</ul>");
-                }
-                out.push_str("</li>");
-            }
-            out.push_str("</ul>");
-        }
+        write_menu(out, site, slug, ext);
         if let Some(action) = &header.action {
             link(out, site, ext, None, "site-action", action);
         }
@@ -241,13 +247,9 @@ pub(crate) fn write_footer(
     if footer.menu && !site.shell.menu.is_empty() {
         out.push_str("<nav aria-label=\"");
         escape_attr_into(&site.name, out);
-        out.push_str("\"><ul>");
-        for item in &site.shell.menu {
-            out.push_str("<li>");
-            link(out, site, ext, slug, "", item);
-            out.push_str("</li>");
-        }
-        out.push_str("</ul></nav>");
+        out.push_str("\">");
+        write_menu(out, site, slug, ext);
+        out.push_str("</nav>");
     }
     out.push_str("</footer>");
 }
@@ -426,6 +428,19 @@ mod tests {
         assert!(html.contains("<a class=\"site-action\" href=\"https://book.example.com/\">"));
         assert!(html.contains("<p><strong>Casa &lt;Lume&gt;</strong>Lisbon</p>"));
         assert!(!html.contains("<script"), "{html}");
+    }
+
+    #[test]
+    fn the_footer_repeats_every_link_of_the_menu() {
+        let html = html(&site(""));
+        let footer = html.split("<footer").nth(1).unwrap();
+        assert!(footer.contains(
+            "<a href=\"/work\">Work</a><ul><li><a href=\"/oak\">Oak &amp; ash</a></li></ul></li>"
+        ));
+        // The arrow belongs to a menu that opens, and a phone shows none.
+        for css in [CSS, PHONE_CSS] {
+            assert!(css.contains("\n.site-menu .site-more>a::after{"));
+        }
     }
 
     #[test]

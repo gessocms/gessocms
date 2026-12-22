@@ -214,7 +214,8 @@ export function Metadata({
       });
       if (response.status === 409) {
         const detail = await response.json().catch(() => null);
-        setConflict(true);
+        // The page did not change. Signed in as themselves again, they can still save this.
+        setConflict(detail?.error !== 'other_account');
         throw new Error(
           detail?.message || 'The page changed while you were editing. Copy your changes before reloading.',
         );

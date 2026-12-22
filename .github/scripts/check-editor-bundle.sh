@@ -78,16 +78,20 @@ declare -A ON_DEMAND=(
   # Includes editorial decisions with their history, scheduling in the site's
   # time zone, the question for the public address and the approval a change may
   # need. Loaded only when reviewing a page.
-  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-12288}"
+  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-12800}"
   # Links its own styles (0.7 KB), which used to be in the initial CSS.
   ["${DIST}/assets/metadata.js"]="${METADATA_BUDGET_BYTES:-7680}"
+  # Texts that are hard to read on the color behind them, for the checklist and Themes.
+  ["${DIST}/assets/readable.js"]="${READABLE_BUDGET_BYTES:-2048}"
   ["${DIST}/assets/seo.js"]="${SEO_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/analytics.js"]="${ANALYTICS_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/services.js"]="${SERVICES_BUDGET_BYTES:-5632}"
   ["${DIST}/assets/metrics.js"]="${METRICS_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/extensions.js"]="${EXTENSIONS_BUDGET_BYTES:-8704}"
-  # Themes also lists pages that hide the theme and shows what its colors give; Navigation sets up header and footer.
-  ["${DIST}/assets/appearance.js"]="${APPEARANCE_BUDGET_BYTES:-11264}"
+  # Themes also lists pages that hide the theme and shows what its colors give; Navigation sets up header and footer and says when a link leads nowhere.
+  ["${DIST}/assets/appearance.js"]="${APPEARANCE_BUDGET_BYTES:-12288}"
+  # The sections of a page to save for reuse, with a preview.
+  ["${DIST}/assets/components.js"]="${COMPONENTS_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/forms.js"]="${FORMS_BUDGET_BYTES:-10240}"
   # The settings screens that Workspace opens one at a time.
   ["${DIST}/assets/webhooks.js"]="${WEBHOOKS_BUDGET_BYTES:-7680}"
@@ -96,8 +100,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/backups.js"]="${BACKUPS_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/workspace.js"]="${WORKSPACE_BUDGET_BYTES:-6144}"
   # The navigation of every screen, the page list with previews and live state,
-  # and page history.
-  ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-6656}"
+  # page history, and the ways to rename a page and to the trash.
+  ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-7168}"
   # Includes reset links, the two-step sign-in policy and five roles.
   ["${DIST}/assets/team.js"]="${TEAM_BUDGET_BYTES:-7424}"
   # Includes the pages chunk (see pages.js).
@@ -122,6 +126,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-10752}"
   # Renaming a page, a new address, and the choice of the home page.
   ["${DIST}/assets/pageAddress.js"]="${PAGE_ADDRESS_BUDGET_BYTES:-9216}"
+  # Pages in the trash: restore, delete forever, and the way there.
+  ["${DIST}/assets/trash.js"]="${TRASH_BUDGET_BYTES:-5120}"
   # What a page's draft changes, block by block, for the people who review it.
   ["${DIST}/assets/changes.js"]="${CHANGES_BUDGET_BYTES:-6656}"
   # Settings per host, what each host shows now, and the address question.

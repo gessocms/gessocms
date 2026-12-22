@@ -79,9 +79,12 @@ export function clipUtf8(text: string): string {
 
 type Insert = Extract<Op, { op: 'insert' }>;
 
-/** Insert as the next sibling, or inside a selected container. Page / no selection uses the last section. */
-export function insertOp(root: Node, selection: NodeId | null, node: Node): Insert | null {
-  const op = placeOp(root, selection, node);
+/**
+ * Insert as the next sibling, or inside a selected container. Page / no selection uses the last section.
+ * With `after` a selected container keeps its content, and the block goes after it.
+ */
+export function insertOp(root: Node, selection: NodeId | null, node: Node, after = false): Insert | null {
+  const op = placeOp(root, selection, node, after);
   const parent = op && findIn(root, op.parent);
   return parent ? { ...op, node: spaced(parent, op.index, op.node) } : op;
 }
@@ -104,7 +107,7 @@ function spaced(parent: Node, index: number, node: Node): Node {
   return { ...node, style: { ...node.style, ...box, margin } };
 }
 
-function placeOp(root: Node, selection: NodeId | null, node: Node): Insert | null {
+function placeOp(root: Node, selection: NodeId | null, node: Node, after: boolean): Insert | null {
   if (!selection || selection === root.id) {
     return insertAtPage(root, node);
   }
@@ -119,7 +122,7 @@ function placeOp(root: Node, selection: NodeId | null, node: Node): Insert | nul
   if (selected.kind === 'page') {
     return insertAtPage(root, node);
   }
-  if (selected.kind === 'section' || selected.kind === 'container' || selected.kind === 'collection-list') {
+  if (!after && (selected.kind === 'section' || selected.kind === 'container' || selected.kind === 'collection-list')) {
     return { op: 'insert', parent: selection, index: selected.children.length, node };
   }
   const parent = parentOf(root, selection);

@@ -36,6 +36,8 @@ export function bootCanvas(
   let locked: Element | null = null;
   /** The copy of a list item that was clicked, so the outline stays where the pointer is. */
   let picked: Element | null = null;
+  /** Selected in the editor and to be kept in view while images load, until somebody scrolls or clicks. */
+  let follow = false;
   let marks: string[] = [];
   let direct = false;
   let preview = false;
@@ -178,17 +180,17 @@ export function bootCanvas(
 
     if (kind === 'image') {
       const src = publishedUrl(field ? shown?.src : props.src, true);
+      v.style = styleOf(node);
       if (!src) return field ? null : missing(v, 'Choose an image');
       v.tag = 'img';
-      v.style = styleOf(node);
       v.attrs.src = src;
       v.attrs.alt = str(field ? shown?.alt : props.alt);
       return v;
     }
     if (kind === 'embed') {
       const embed = embedOf(props.href);
-      if (!embed) return missing(v, 'Add a YouTube, Vimeo, Google Maps or Calendly address');
       v.style = styleOf(node);
+      if (!embed) return missing(v, 'Add a YouTube, Vimeo, Google Maps or Calendly address');
       v.attrs.class = 'gesso-embed';
       v.children = [
         el('card', 'div', {
@@ -218,7 +220,7 @@ export function bootCanvas(
         return v;
       }
       v.attrs['data-note'] = !slug
-        ? 'Choose a collection for this list in the Design panel'
+        ? `Choose a collection for this list in the ${direct ? 'Page content' : 'Design'} panel`
         : list
           ? `“${list.name}” has no published items yet, so this list is empty on your site`
           : `“${slug}” is not a collection on this site`;
@@ -231,7 +233,7 @@ export function bootCanvas(
     v.as = rich ? 'rich' : 'text';
     // With no item to show, a bound block names its field instead.
     const waits = place.inList && !place.row ? str(binding?.field) : '';
-    const own = (waits && !preview && `{${waits}}`) || str(props.text) || node.content;
+    const own = (waits && !preview && 'Item ' + waits.replace(/[-_]+/g, ' ')) || str(props.text) || node.content;
     if (kind === 'heading') v.tag = 'h' + Math.min(Math.max(num(props.level) ?? 1, 1), 6);
     else if (kind === 'text') v.tag = v.children.length || rich ? 'div' : 'p';
     else if (kind === 'section') v.tag = 'section';
@@ -511,15 +513,27 @@ export function bootCanvas(
     el.focus();
   }
 
+  function reveal(): void {
+    selected()?.scrollIntoView({ block: 'nearest' });
+  }
+
+  /** Select what the editor selected. A click in here has selected and shown it already. */
+  function select(id: unknown): boolean {
+    const was = selId;
+    selId = typeof id === 'string' ? id : null;
+    return selId !== was && (follow = !!selId);
+  }
+
   function setTree(raw: unknown, nextSel: unknown, nextMarks: unknown, nextEdit: unknown): void {
     tree = readNode(raw);
-    selId = typeof nextSel === 'string' ? nextSel : null;
+    const moved = select(nextSel);
     marks = [];
     editable = nextEdit === true;
     if (Array.isArray(nextMarks)) {
       for (const id of nextMarks) if (typeof id === 'string') marks.push(id);
     }
     render();
+    if (moved) reveal();
   }
 
   addEventListener('message', (e: MessageEvent) => {
@@ -544,6 +558,7 @@ export function bootCanvas(
     if (type === 'gesso:mode') {
       direct = d.direct === true;
       page.classList.toggle('direct', direct);
+      if (tree) render();
     }
     if (type === 'gesso:tree') {
       const msg = d as { tree?: unknown; selection?: unknown; marks?: unknown; editable?: unknown; preview?: boolean };
@@ -554,10 +569,7 @@ export function bootCanvas(
       find(d.id)?.scrollIntoView({ block: 'nearest' });
     }
     else if (type === 'gesso:sel') {
-      const was = selId;
-      selId = typeof (d as { id?: unknown }).id === 'string' ? (d as { id: string }).id : null;
-      // Not for a click in here, which selected it already.
-      if (selId !== was) selected()?.scrollIntoView({ block: 'nearest' });
+      if (select((d as { id?: unknown }).id)) reveal();
       paint();
     } else if (type === 'gesso:link') applyLink((d as { href?: unknown }).href);
   });
@@ -676,9 +688,13 @@ export function bootCanvas(
         img.setAttribute('height', '' + img.naturalHeight);
       }
       settle();
+      if (follow) reveal();
     },
     true,
   );
+  for (const name of ['wheel', 'touchmove', 'pointerdown', 'keydown']) {
+    addEventListener(name, () => (follow = false), { capture: true, passive: true });
+  }
   for (const query of [narrow, phone]) query.addEventListener('change', render);
   addEventListener('scroll', paint, { passive: true });
   addEventListener('resize', settle);

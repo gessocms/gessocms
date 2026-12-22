@@ -249,7 +249,7 @@ export function AiPanel({ settingsOnly = false } = {}) {
   };
 
   const removeKey = async () => {
-    if (!editable) return;
+    if (!editable || !confirm('Remove the saved API key? AI stops working until you add one again.')) return;
     setBusy(true);
     setError('');
     setNotice('');

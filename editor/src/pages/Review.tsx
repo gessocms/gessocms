@@ -97,6 +97,19 @@ export function inspectPage(root: Node, { title, metadata }: Snapshot, targets?:
   ];
 }
 
+/** Texts that are lost on the color behind them, in the theme of the site. */
+async function checkColors(page: Page, signal: AbortSignal): Promise<string> {
+  const url = './readable.js';
+  try {
+    const { readingNoteOf }: typeof import('./readable') =
+      import.meta.env.DEV ? await import('./readable') : await import(/* @vite-ignore */ url);
+    const r = await fetch('/api/editor/sites/' + encodeURIComponent(page.siteId ?? '') + '/appearance', { signal });
+    return r.ok ? readingNoteOf(page.root, (await r.json()).theme) : '';
+  } catch {
+    return '';
+  }
+}
+
 /** A check that is listed only when it found something. */
 function only(label: string, found: (string | 0 | undefined)[]): string[][] {
   const text = found.filter(Boolean).join(' ');
@@ -123,8 +136,10 @@ export function Review({ page, review, close, publish, saved }: Props) {
   const [error, fail] = useState('');
   const [data, setData] = useState<Snapshot>();
   const [approval, setApproval] = useState<ApprovalState>();
+  const [decided, decide] = useState(false);
   const [targets, setTargets] = useState<LinkTargets | null>();
   const [lists, setLists] = useState<Lists | null>();
+  const [reading, setReading] = useState('');
   const [retry, refresh] = useState(0);
   const [saving, wait] = useState(false);
   const { mayClose } = useUnsavedInside();
@@ -160,6 +175,7 @@ export function Review({ page, review, close, publish, saved }: Props) {
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null);
       const items = loadLists(page.id, page.root, c.signal);
+      const colors = checkColors(page, c.signal);
       const [r, decision] = await Promise.all([
         fetch(path + '/seo', options),
         fetch(path + '/approval', options),
@@ -171,10 +187,12 @@ export function Review({ page, review, close, publish, saved }: Props) {
       if (doc.revision !== state.revision) throw Error('The page changed. Check the draft again.');
       const result = await lookup;
       const shown = await items;
+      const hard = await colors;
       if (!c.signal.aborted) {
         setApproval(state);
         setTargets(result);
         setLists(shown);
+        setReading(hard);
         setData(doc);
       }
     }
@@ -191,7 +209,13 @@ export function Review({ page, review, close, publish, saved }: Props) {
   const publisher = can('publish');
   const ready = publisher && !!approval && isReady(approval);
   const deciding = !!approval && (approval.can_approve || approval.can_request_changes);
-  const checks = data ? openFirst([...inspectPage(page.root, data, targets), ...leftovers(page.root, lists)]) : [];
+  const checks = data
+    ? openFirst([
+        ...inspectPage(page.root, data, targets),
+        ...only('Readable text', [reading]),
+        ...leftovers(page.root, lists),
+      ])
+    : [];
   const warnings = checks.filter(([, message]) => message).length;
   return (
     <Dialog
@@ -231,7 +255,10 @@ export function Review({ page, review, close, publish, saved }: Props) {
             <Approval
               id={page.id}
               value={approval}
-              update={setApproval}
+              update={(next) => {
+                setApproval(next);
+                decide(true);
+              }}
               busy={saving}
               wait={wait}
               publish={publisher ? publish : undefined}
@@ -259,7 +286,7 @@ export function Review({ page, review, close, publish, saved }: Props) {
       )}
       <footer>
         <Button disabled={saving} onClick={dismiss}>
-          {settings ? (review ? 'Back to checklist' : 'Done') : 'Cancel'}
+          {settings ? (review ? 'Back to checklist' : 'Done') : decided ? 'Close' : 'Cancel'}
         </Button>
         {!settings && data && (
           <>

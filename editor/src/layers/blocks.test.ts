@@ -65,6 +65,17 @@ describe('insertOp / removeOp', () => {
     expect(removeOp(root, 'root')).toBeNull();
   });
 
+  it('goes after a selected list when asked to, and not into it', () => {
+    const list = makeBlock('collection-list', 'L'.repeat(26));
+    const last = makeBlock('text', 'T'.repeat(26));
+    const box = { id: 'box', kind: 'section' as const, props: {}, children: [list, last] };
+    const root = { id: 'root', kind: 'page' as const, props: {}, children: [box] };
+    const node = makeBlock('heading');
+    expect(insertOp(root, list.id, node)).toMatchObject({ parent: list.id, index: 0 });
+    expect(insertOp(root, list.id, node, true)).toMatchObject({ parent: 'box', index: 1 });
+    expect(insertOp(root, last.id, node, true)).toMatchObject({ parent: 'box', index: 2 });
+  });
+
   it('wraps a block in a section when the page has no section', () => {
     const root = { id: 'root', kind: 'page' as const, props: {}, children: [] };
     const node = makeBlock('text', 'NEWTEXTBLOCK00000000000003');

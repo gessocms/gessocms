@@ -382,8 +382,8 @@ export function buildList(browser: Browser, bin: string): Promise<Record<'canvas
     await add('Collection list');
     await editor.getByLabel('Collection', { exact: true }).selectOption({ label: 'Posts' });
     await canvas.getByRole('heading', { name: 'Beta' }).waitFor();
-    await editor.getByLabel('Number of items').fill('1');
-    await editor.getByLabel('Number of items').press('Tab');
+    await editor.getByLabel('Show', { exact: true }).fill('1');
+    await editor.getByLabel('Show', { exact: true }).press('Tab');
     await canvas.getByRole('heading', { name: 'Beta' }).waitFor({ state: 'detached' });
     // A script is faster than the message from the canvas and the redraw, so wait for the panel each time.
     const selected = (kind: RegExp) => editor.locator('.d-kind', { hasText: kind }).waitFor();

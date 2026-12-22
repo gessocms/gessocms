@@ -1,4 +1,4 @@
-import type { ComponentChildren } from 'preact';
+import type { ComponentChildren, JSX } from 'preact';
 import { Button, Input } from '../ui/controls';
 import type { FieldErrors } from '../ui/fieldErrors';
 import type { Data } from './Appearance';
@@ -13,12 +13,14 @@ function Check({ checked, onChange, children }: { checked: boolean; onChange: (o
 }
 
 /** What Gesso draws around every page besides the links: the bar on top and the footer. */
-export function SiteHeader({ draft, current, change, errors }: {
+export function SiteHeader({ draft, current, change, errors, goal }: {
   draft: Data;
   /** False on a site from before, which shows its menu as a plain list of links. */
   current: boolean;
   change: (draft: Data) => void;
   errors: FieldErrors;
+  /** What the field for the address of the button carries, and what is said below it. */
+  goal: { props: JSX.IntrinsicElements['input']; note: ComponentChildren };
 }) {
   if (!current)
     return (
@@ -67,10 +69,10 @@ export function SiteHeader({ draft, current, change, errors }: {
               placeholder="/contact"
               value={button.href}
               onInput={(e) => setButton({ href: e.currentTarget.value.trim() })}
-              {...errors.at('header.href')}
+              {...goal.props}
             />
             {errors.note('header.label')}
-            {errors.note('header.href')}
+            {goal.note}
           </div>
         </>
       )}
