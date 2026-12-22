@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO two_factor_codes (code_hash, user_id) VALUES (?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "cc3c806d8da2c9acca424b1d53045f6db3e1b0af599c0228a5a750195f43f562"
+}

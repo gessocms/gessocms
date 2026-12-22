@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { acceptInvite, createInvite, createOwner, enrollPasskey, fetchStatus, isStatus, passwordLogin, setPassword } from './api';
+import { acceptInvite, createInvite, createOwner, enrollPasskey, fetchStatus, isStatus, passwordLogin, recoverAccount } from './api';
 
 const user = { id: 'u1', name: 'Ann', role: 'editor' };
 
@@ -8,6 +8,7 @@ describe('isStatus', () => {
     expect(isStatus({ setupRequired: true, user: null })).toBe(true);
     expect(isStatus({ setupRequired: true, setupTokenRequired: true, user: null })).toBe(true);
     expect(isStatus({ setupRequired: false, user })).toBe(true);
+    expect(isStatus({ setupRequired: false, user: null, twoFactorSetup: { name: 'Ann' } })).toBe(true);
     for (const role of ['owner', 'editor', 'contributor', 'reviewer', 'viewer']) expect(isStatus({ setupRequired: false, user: { ...user, role } })).toBe(true);
   });
 
@@ -16,6 +17,7 @@ describe('isStatus', () => {
     expect(isStatus([])).toBe(false);
     expect(isStatus({ user: null })).toBe(false); // missing setupRequired
     expect(isStatus({ setupRequired: 'yes', user: null })).toBe(false);
+    expect(isStatus({ setupRequired: false, user: null, twoFactorSetup: true })).toBe(false);
     expect(isStatus({ setupRequired: false })).toBe(false); // user undefined
     expect(isStatus({ setupRequired: false, user: undefined })).toBe(false);
     expect(isStatus({ setupRequired: false, user: { ...user, role: 'admin' } })).toBe(false);
@@ -95,16 +97,28 @@ describe('password access', () => {
     }));
   });
 
+  it('says when the account also needs a code', async () => {
+    vi.stubGlobal('document', { cookie: '' });
+    const post = vi.fn().mockResolvedValueOnce(Response.json({ twoFactorRequired: true }))
+      .mockResolvedValueOnce(Response.json({ ok: true }));
+    vi.stubGlobal('fetch', post);
+    expect(await passwordLogin('ann@example.test', 'a test password')).toBe(false);
+    expect(await passwordLogin('ann@example.test', 'a test password', '123456')).toBe(true);
+    expect(post).toHaveBeenLastCalledWith('/api/auth/password/login', expect.objectContaining({
+      body: JSON.stringify({ email: 'ann@example.test', password: 'a test password', code: '123456' }),
+    }));
+  });
+
   it('requires a replacement key after recovery', async () => {
     vi.stubGlobal('document', { cookie: '' });
-    const post = vi.fn().mockResolvedValueOnce(Response.json({ recoveryKey: 'replacement' }))
+    const post = vi.fn().mockResolvedValueOnce(Response.json({ recoveryKey: 'replacement', signInAs: 'ann@example.test' }))
       .mockResolvedValueOnce(Response.json({}));
     vi.stubGlobal('fetch', post);
-    expect(await setPassword('a test password', 'used')).toBe('replacement');
+    expect(await recoverAccount('used', 'a test password')).toEqual({ recoveryKey: 'replacement', signInAs: 'ann@example.test' });
     expect(post).toHaveBeenCalledWith('/api/auth/password/recover', expect.objectContaining({
       body: JSON.stringify({ key: 'used', password: 'a test password' }),
     }));
-    await expect(setPassword('a test password', 'another')).rejects.toThrow('missing key');
+    await expect(recoverAccount('another', 'a test password')).rejects.toThrow('missing key');
   });
 
   it('creates the owner with email and password', async () => {

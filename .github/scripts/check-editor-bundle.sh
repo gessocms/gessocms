@@ -12,6 +12,7 @@
 # assets/dashboard.js, loaded for the signed-in home route;
 # assets/devices.js, loaded for profile, passkey and device settings;
 # assets/password.js, loaded on demand for password access;
+# assets/twofactor.js, loaded for two-step sign-in settings and enrolment;
 # assets/account.js, loaded by the Account button on first click, and
 # assets/preferences.js from there for email choices;
 # assets/versions.js, loaded by the Versions button on first click;
@@ -52,7 +53,8 @@ MAX_CSS_BYTES="${EDITOR_CSS_BUDGET_BYTES:-20480}"
 INDEX="${DIST}/index.html"
 # On-demand entries and their gzipped budgets (entry + its own static chunks).
 declare -A ON_DEMAND=(
-  ["${DIST}/assets/account.js"]="${ACCOUNT_BUDGET_BYTES:-4096}"
+  # Profile, five invite roles, and the ways into e-mail choices and two-step sign-in.
+  ["${DIST}/assets/account.js"]="${ACCOUNT_BUDGET_BYTES:-4608}"
   ["${DIST}/assets/preferences.js"]="${PREFERENCES_BUDGET_BYTES:-3072}"
   ["${DIST}/assets/ai.js"]="${AI_BUDGET_BYTES:-8192}"
   ["${DIST}/assets/content.js"]="${CONTENT_BUDGET_BYTES:-12288}"
@@ -80,7 +82,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/backups.js"]="${BACKUPS_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/workspace.js"]="${WORKSPACE_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-5120}"
-  ["${DIST}/assets/team.js"]="${TEAM_BUDGET_BYTES:-5120}"
+  # Includes reset links, the two-step sign-in policy and five roles.
+  ["${DIST}/assets/team.js"]="${TEAM_BUDGET_BYTES:-6656}"
   # Includes the pages chunk, which grew for approvals.
   ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-9216}"
   ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-5120}"
@@ -97,7 +100,9 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-7168}"
   ["${DIST}/assets/deploy.js"]="${DEPLOY_BUDGET_BYTES:-6144}"
-  ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-4096}"
+  # Includes the code step, reset links and required two-step enrolment.
+  ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-5120}"
+  ["${DIST}/assets/twofactor.js"]="${TWOFACTOR_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/versions.js"]="${VERSIONS_BUDGET_BYTES:-6144}"
 )
 

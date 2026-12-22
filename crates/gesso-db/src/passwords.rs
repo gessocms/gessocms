@@ -45,26 +45,39 @@ pub async fn hash_for(pool: &SqlitePool, user_id: &str) -> Result<Option<String>
     .await?)
 }
 
+/// A session to start after a password was verified.
+pub struct NewSession<'a> {
+    pub token: &'a [u8],
+    pub device: &'a str,
+    /// A second step was verified too.
+    pub strong: bool,
+    pub now: i64,
+    pub expires: i64,
+}
+
 /// Recheck the hash in the same statement that issues the session. A reset
 /// racing a successful verification must never leave an old password usable.
+/// The same goes for two-step sign-in: if it is on, a session without the
+/// second step is refused here, whatever the caller checked before.
 pub async fn issue(
     pool: &SqlitePool,
     id: &str,
     hash: &str,
-    token: &[u8],
-    device: &str,
-    now: i64,
-    expires: i64,
+    session: NewSession<'_>,
 ) -> Result<bool, DbError> {
     let result = sqlx::query!(
-        "INSERT INTO sessions (token_hash,user_id,created_at,expires_at,device)
-        SELECT ?,user_id,?,?,? FROM passwords WHERE user_id=? AND password_hash=?",
-        token,
-        now,
-        expires,
-        device,
+        "INSERT INTO sessions (token_hash,user_id,created_at,expires_at,device,strong)
+        SELECT ?,user_id,?,?,?,? FROM passwords p WHERE user_id=? AND password_hash=?
+        AND (? OR NOT EXISTS (SELECT 1 FROM two_factor t
+            WHERE t.user_id=p.user_id AND t.enabled_at IS NOT NULL))",
+        session.token,
+        session.now,
+        session.expires,
+        session.device,
+        session.strong,
         id,
-        hash
+        hash,
+        session.strong
     )
     .execute(pool)
     .await?;
@@ -116,28 +129,205 @@ pub async fn configure(
     Ok(true)
 }
 
-/// Rotate the key and password and invalidate all existing sessions atomically.
+/// Create a one-time key for choosing a new password. It replaces an earlier
+/// one for the same account.
+pub async fn create_reset(
+    pool: &SqlitePool,
+    user: &str,
+    token: &[u8],
+    remove_two_factor: bool,
+    now: i64,
+    expires: i64,
+) -> Result<(), DbError> {
+    sqlx::query!(
+        "INSERT INTO password_resets
+             (token_hash, user_id, remove_two_factor, created_at, expires_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (user_id) DO UPDATE
+         SET token_hash = excluded.token_hash, created_at = excluded.created_at,
+             remove_two_factor = excluded.remove_two_factor, expires_at = excluded.expires_at",
+        token,
+        user,
+        remove_two_factor,
+        now,
+        expires
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// What a recovery did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Recovered {
+    pub user_id: String,
+    /// The email address or name that goes with the new password.
+    pub sign_in_as: String,
+    /// The key was a one-time key and not the account's own recovery key.
+    pub by_reset: bool,
+    pub two_factor_removed: bool,
+}
+
+/// Set a new password with the account's recovery key or a one-time key, and
+/// sign out every session. Both keys stop working; `next` is the new recovery
+/// key. An account that only had passkeys gets its first password.
 pub async fn recover(
     pool: &SqlitePool,
-    old: &[u8],
+    key: &[u8],
     password: &str,
     next: &[u8],
-) -> Result<Option<String>, DbError> {
+    now: i64,
+) -> Result<Option<Recovered>, DbError> {
     let mut tx = crate::begin_immediate(pool).await?;
-    let id = sqlx::query_scalar!(
-        r#"UPDATE passwords SET password_hash=?, recovery_hash=?
-        WHERE recovery_hash=? RETURNING user_id AS "user_id!""#,
-        password,
-        next,
-        old
+    let own = sqlx::query_scalar!(
+        r#"SELECT user_id AS "user_id!" FROM passwords WHERE recovery_hash = ?"#,
+        key
     )
     .fetch_optional(&mut *tx)
     .await?;
-    if let Some(ref user) = id {
-        sqlx::query!("DELETE FROM sessions WHERE user_id = ?", user)
-            .execute(&mut *tx)
+    let (user_id, by_reset, remove) = match own {
+        Some(user) => (user, false, false),
+        None => {
+            let reset = sqlx::query!(
+                r#"SELECT user_id AS "user_id!", remove_two_factor AS "remove!: bool"
+                   FROM password_resets WHERE token_hash = ? AND expires_at > ?"#,
+                key,
+                now
+            )
+            .fetch_optional(&mut *tx)
             .await?;
-    }
+            match reset {
+                Some(r) => (r.user_id, true, r.remove),
+                None => return Ok(None),
+            }
+        }
+    };
+    sqlx::query!(
+        "INSERT INTO passwords (user_id, password_hash, recovery_hash) VALUES (?, ?, ?)
+         ON CONFLICT (user_id) DO UPDATE
+         SET password_hash = excluded.password_hash, recovery_hash = excluded.recovery_hash",
+        user_id,
+        password,
+        next
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query!("DELETE FROM password_resets WHERE user_id = ?", user_id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query!("DELETE FROM sessions WHERE user_id = ?", user_id)
+        .execute(&mut *tx)
+        .await?;
+    let two_factor_removed = remove
+        && sqlx::query!("DELETE FROM two_factor WHERE user_id = ?", user_id)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected()
+            > 0;
+    let sign_in_as = sqlx::query_scalar!(
+        r#"SELECT COALESCE(email, name) AS "who!: String" FROM users WHERE id = ?"#,
+        user_id
+    )
+    .fetch_one(&mut *tx)
+    .await?;
     tx.commit().await?;
-    Ok(id)
+    Ok(Some(Recovered {
+        user_id,
+        sign_in_as,
+        by_reset,
+        two_factor_removed,
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::users::{create_owner_if_empty, NewAccount};
+    use crate::{sessions, two_factor};
+    use gesso_core::roles::Role;
+
+    /// An owner who has a passkey and no password.
+    async fn passkey_owner() -> SqlitePool {
+        let pool = crate::test_pool().await;
+        let ann = NewAccount {
+            id: "u1",
+            name: "Ann",
+            role: Role::Owner,
+            credential_id: "c1",
+            public_key: &[4u8; 65],
+            sign_count: 0,
+            now: 1,
+        };
+        create_owner_if_empty(&pool, &ann, None).await.unwrap();
+        pool
+    }
+
+    #[tokio::test]
+    async fn a_reset_works_once_until_it_expires_and_replaces_the_last_one() {
+        let pool = passkey_owner().await;
+        sessions::create(&pool, &[9; 32], "u1", 0, 1000)
+            .await
+            .unwrap();
+        create_reset(&pool, "u1", &[1; 32], false, 10, 100)
+            .await
+            .unwrap();
+        create_reset(&pool, "u1", &[2; 32], false, 10, 100)
+            .await
+            .unwrap();
+        let try_key = |key: u8, now: i64| {
+            let pool = pool.clone();
+            async move {
+                recover(&pool, &[key; 32], "hash", &[7; 32], now)
+                    .await
+                    .unwrap()
+            }
+        };
+        assert!(try_key(1, 50).await.is_none(), "replaced");
+        assert!(try_key(2, 100).await.is_none(), "expired");
+        assert!(!enabled(&pool, "u1").await.unwrap());
+        let done = try_key(2, 99).await.unwrap();
+        assert_eq!(done.sign_in_as, "Ann");
+        assert!(done.by_reset && !done.two_factor_removed);
+        assert!(try_key(2, 99).await.is_none(), "used");
+        assert!(enabled(&pool, "u1").await.unwrap());
+        assert!(sessions::lookup(&pool, &[9; 32], 50)
+            .await
+            .unwrap()
+            .is_none());
+        // The new recovery key works, and an unused reset dies with it.
+        create_reset(&pool, "u1", &[3; 32], false, 10, 1000)
+            .await
+            .unwrap();
+        assert!(!try_key(7, 200).await.unwrap().by_reset);
+        assert!(try_key(3, 200).await.is_none());
+    }
+
+    #[tokio::test]
+    async fn two_step_sign_in_survives_a_reset_unless_asked() {
+        let pool = passkey_owner().await;
+        two_factor::begin(&pool, "u1", &[1; 12], &[0; 40], 1)
+            .await
+            .unwrap();
+        two_factor::enable(&pool, "u1", &[1; 12], &[0; 32], 1, &[], 1)
+            .await
+            .unwrap();
+        for (key, remove) in [(1u8, false), (2, true)] {
+            create_reset(&pool, "u1", &[key; 32], remove, 0, 100)
+                .await
+                .unwrap();
+            let done = recover(&pool, &[key; 32], "hash", &[key + 100; 32], 1)
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(done.two_factor_removed, remove);
+            let session = NewSession {
+                token: &[key + 50; 32],
+                device: "Browser",
+                strong: false,
+                now: 1,
+                expires: 100,
+            };
+            assert_eq!(issue(&pool, "u1", "hash", session).await.unwrap(), remove);
+        }
+    }
 }

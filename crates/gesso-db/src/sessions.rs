@@ -13,6 +13,11 @@ pub struct SessionUser {
     pub user_id: String,
     pub name: String,
     pub role: Role,
+    /// Signed in with a passkey, or with a password and a second step.
+    pub strong: bool,
+    /// The role requires that, and this session was started without it. Such
+    /// a session may only set up two-step sign-in.
+    pub needs_two_factor: bool,
 }
 
 pub async fn create(
@@ -41,7 +46,9 @@ pub async fn lookup(
     now: i64,
 ) -> Result<Option<SessionUser>, DbError> {
     let row = sqlx::query!(
-        r#"SELECT u.id AS "id!", u.name AS "name!", u.role AS "role!"
+        r#"SELECT u.id AS "id!", u.name AS "name!", u.role AS "role!",
+                  s.strong AS "strong!: bool",
+                  (SELECT value FROM meta WHERE key = 'two_factor_roles') AS "policy?: String"
            FROM sessions s JOIN users u ON u.id = s.user_id
            WHERE s.token_hash = ? AND s.expires_at > ?"#,
         token_hash,
@@ -50,10 +57,13 @@ pub async fn lookup(
     .fetch_optional(pool)
     .await?;
     Ok(row.and_then(|r| {
+        let role = parse_role(&r.role)?;
         Some(SessionUser {
             user_id: r.id,
             name: r.name,
-            role: parse_role(&r.role)?,
+            role,
+            strong: r.strong,
+            needs_two_factor: !r.strong && crate::two_factor::covers(r.policy.as_deref(), role),
         })
     }))
 }
@@ -93,12 +103,15 @@ pub async fn count_unexpired(pool: &SqlitePool, now: i64) -> Result<i64, DbError
     .await?)
 }
 
-/// Drop expired sessions, challenges and used or expired invites.
+/// Drop expired sessions, challenges and resets, and used or expired invites.
 pub async fn purge_expired(pool: &SqlitePool, now: i64) -> Result<(), DbError> {
     sqlx::query!("DELETE FROM sessions WHERE expires_at <= ?", now)
         .execute(pool)
         .await?;
     sqlx::query!("DELETE FROM challenges WHERE expires_at <= ?", now)
+        .execute(pool)
+        .await?;
+    sqlx::query!("DELETE FROM password_resets WHERE expires_at <= ?", now)
         .execute(pool)
         .await?;
     sqlx::query!(

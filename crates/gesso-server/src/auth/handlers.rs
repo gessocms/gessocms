@@ -5,9 +5,11 @@
 
 mod devices;
 mod password;
+mod two_factor;
 
 use super::guard::{self, AuthUser};
 use super::session;
+use super::setup::Requester;
 use super::webauthn::{self, b64url, b64url_decode, sha256, Expect};
 use crate::http::{ApiError, AppState, ClientIp};
 use axum::body::to_bytes;
@@ -57,22 +59,38 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/keys/finish", post(devices::finish))
         .route("/password/begin", post(password::begin))
         .route("/password", get(password::status).post(password::configure))
+        .route("/two-factor/disable", post(two_factor::disable))
+        .route("/two-factor/codes", post(two_factor::codes))
         .route("/me", get(me))
         .route("/logout/others", post(logout_others))
-        .route("/logout", post(logout))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             guard::any_user,
+        ));
+    let enrolling = Router::new()
+        .route("/two-factor", get(two_factor::status))
+        .route("/two-factor/begin", post(two_factor::begin))
+        .route("/two-factor/enable", post(two_factor::enable))
+        .route("/logout", post(logout))
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            guard::enrolling,
         ));
     let owner = Router::new()
         .route("/invites", get(list_invites).post(create_invite))
         .route("/invites/{id}", axum::routing::delete(cancel_invite))
         .route("/users", get(list_users))
         .route("/users/{id}", patch(set_role).delete(remove_user))
+        .route("/users/{id}/reset", post(password::issue_reset))
+        .route(
+            "/two-factor/policy",
+            get(two_factor::policy).put(two_factor::set_policy),
+        )
         .route_layer(middleware::from_fn_with_state(state, guard::owner));
     Router::new()
         .merge(public)
         .merge(signed_in)
+        .merge(enrolling)
         .merge(owner)
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
 }
@@ -388,14 +406,25 @@ async fn fail_sign_in(
 
 // ----------------------------------------------------------------- status
 
-async fn status(State(state): State<AppState>, headers: axum::http::HeaderMap) -> Res<Json<Value>> {
+async fn status(
+    State(state): State<AppState>,
+    from: Requester,
+    headers: axum::http::HeaderMap,
+) -> Res<Json<Value>> {
     let setup_required = users::count(&state.pool).await? == 0;
-    let user = guard::current_user(&state, &headers).await;
-    Ok(Json(json!({
+    let user = guard::session_user(&state, &headers).await;
+    let mut body = json!({
         "setupRequired": setup_required,
-        "setupTokenRequired": setup_required && state.auth.setup_token_hash.is_some(),
-        "user": user.map(|u| me_json(&u)),
-    })))
+        "setupTokenRequired": setup_required && state.auth.setup.needs_token(from),
+        "user": null,
+    });
+    match user {
+        // Signed in only as far as setting up the second step.
+        Some(u) if u.needs_two_factor => body["twoFactorSetup"] = json!({ "name": u.name }),
+        Some(u) => body["user"] = me_json(&u),
+        None => {}
+    }
+    Ok(Json(body))
 }
 
 async fn me(Extension(AuthUser(u)): Extension<AuthUser>) -> Json<Value> {
@@ -602,14 +631,19 @@ fn presented_setup_token<'a>(
         })
 }
 
-async fn require_setup_token(state: &AppState, ip: IpAddr, presented: Option<&str>) -> Res<()> {
-    let Some(expected) = state.auth.setup_token_hash.as_ref() else {
+async fn require_setup_token(
+    state: &AppState,
+    from: Requester,
+    ip: IpAddr,
+    presented: Option<&str>,
+) -> Res<()> {
+    if !state.auth.setup.needs_token(from) {
         return Ok(());
-    };
+    }
     let Some(raw) = presented else {
         return Err(ApiError::forbidden("setup token required").into());
     };
-    if !webauthn::ct_eq(&sha256(raw.as_bytes()), expected) {
+    if !state.auth.setup.accepts(raw) {
         return Err(fail_sign_in(state, ip, None, "setup_failed", "setup_token").await);
     }
     Ok(())
@@ -617,6 +651,7 @@ async fn require_setup_token(state: &AppState, ip: IpAddr, presented: Option<&st
 
 async fn setup_begin(
     State(state): State<AppState>,
+    from: Requester,
     ClientIp(ip): ClientIp,
     headers: axum::http::HeaderMap,
     Wire(body): Wire<NameBody>,
@@ -624,6 +659,7 @@ async fn setup_begin(
     check_ip(&state, ip)?;
     require_setup_token(
         &state,
+        from,
         ip,
         presented_setup_token(&headers, body.setup_token.as_deref()),
     )
@@ -645,6 +681,7 @@ async fn setup_begin(
 
 async fn setup_finish(
     State(state): State<AppState>,
+    from: Requester,
     ClientIp(ip): ClientIp,
     headers: axum::http::HeaderMap,
     Wire(body): Wire<RegisterBody>,
@@ -652,6 +689,7 @@ async fn setup_finish(
     check_ip(&state, ip)?;
     require_setup_token(
         &state,
+        from,
         ip,
         presented_setup_token(&headers, body.setup_token.as_deref()),
     )
@@ -908,9 +946,20 @@ async fn invite_finish(
 
 async fn list_users(State(state): State<AppState>) -> Res<Json<Value>> {
     let all = users::list(&state.pool).await?;
-    Ok(Json(
-        json!({ "users": all.iter().map(user_json).collect::<Vec<_>>() }),
-    ))
+    let methods = gesso_db::two_factor::methods(&state.pool).await?;
+    let list = all
+        .iter()
+        .map(|user| {
+            let mut out = user_json(user);
+            if let Some(m) = methods.iter().find(|m| m.user_id == user.id) {
+                out["email"] = json!(m.email);
+                out["twoFactor"] = json!(m.two_factor);
+                out["passkeys"] = json!(m.passkeys);
+            }
+            out
+        })
+        .collect::<Vec<_>>();
+    Ok(Json(json!({ "users": list })))
 }
 
 #[derive(Deserialize)]

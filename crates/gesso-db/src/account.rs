@@ -89,8 +89,8 @@ pub async fn issue(
     expires: i64,
 ) -> Result<bool, DbError> {
     Ok(sqlx::query!(
-        "INSERT INTO sessions (token_hash,user_id,created_at,expires_at,device)
-        SELECT ?,user_id,?,?,? FROM passkeys WHERE user_id=? AND credential_id=?",
+        "INSERT INTO sessions (token_hash,user_id,created_at,expires_at,device,strong)
+        SELECT ?,user_id,?,?,?,1 FROM passkeys WHERE user_id=? AND credential_id=?",
         token,
         now,
         expires,

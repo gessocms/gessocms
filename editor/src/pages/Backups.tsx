@@ -45,7 +45,7 @@ export function Backups() {
 
   return <section class="settings-panel">
     <header class="settings-toolbar">
-      <p>Download a consistent SQLite snapshot plus media. Restore from the command line after stopping Gesso.</p>
+      <p>Download the database and media library in one file. The newest backups also stay on this server.</p>
       <Button variant="primary" disabled={busy} onClick={() => void run(async () => {
         const created = await createBackup();
         setRows((current) => keepRecent(current, created));

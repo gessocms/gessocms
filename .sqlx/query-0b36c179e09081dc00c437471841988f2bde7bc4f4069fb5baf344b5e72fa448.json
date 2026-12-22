@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM two_factor_codes WHERE code_hash = ? AND user_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "0b36c179e09081dc00c437471841988f2bde7bc4f4069fb5baf344b5e72fa448"
+}

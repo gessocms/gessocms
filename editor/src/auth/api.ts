@@ -5,6 +5,8 @@ export interface Status {
   setupRequired: boolean;
   setupTokenRequired?: boolean;
   user: { id: string; name: string; role: Role } | null;
+  /** Signed in, but the role must set up two-step sign-in first. `user` is null then. */
+  twoFactorSetup?: { name: string };
 }
 
 const ROLES: readonly unknown[] = ['owner', 'editor', 'contributor', 'reviewer', 'viewer'] satisfies Role[];
@@ -12,6 +14,7 @@ const ROLES: readonly unknown[] = ['owner', 'editor', 'contributor', 'reviewer',
 export function isStatus(v: unknown): v is Status {
   if (!isRecord(v) || typeof v.setupRequired !== 'boolean') return false;
   if ('setupTokenRequired' in v && typeof v.setupTokenRequired !== 'boolean') return false;
+  if ('twoFactorSetup' in v && !isRecord(v.twoFactorSetup)) return false;
   const u = v.user;
   return (
     u === null ||
@@ -93,7 +96,11 @@ export async function passwordEnabled(): Promise<boolean> {
   return (await passwordStatus()).enabled;
 }
 
-export const passwordLogin = (email: string, password: string) => call('/password/login', { email, password });
+/** `false` when the account also needs a code from its authenticator app. */
+export async function passwordLogin(email: string, password: string, code?: string): Promise<boolean> {
+  const data = await call('/password/login', { email, password, code });
+  return !(isRecord(data) && data.twoFactorRequired === true);
+}
 
 export interface CreatedAccount {
   recoveryKey: string;
@@ -123,14 +130,21 @@ export async function acceptInvite(body: {
   return call('/invite/accept', body, isCreatedAccount);
 }
 
-export async function setPassword(password: string, key?: string, currentPassword?: string): Promise<string> {
-  const data = key === undefined
-    ? currentPassword
-      ? await call('/password', { currentPassword, password, disable: false })
-      : await call('/password', { assertion: await assertion('/password/begin'), password, disable: false })
-    : await call('/password/recover', { key, password });
+const recoveryKey = (data: unknown): string => {
   if (!isRecord(data) || typeof data.recoveryKey !== 'string' || !data.recoveryKey) throw new Error('missing key');
   return data.recoveryKey;
+};
+
+export async function setPassword(password: string, currentPassword?: string): Promise<string> {
+  return recoveryKey(await call('/password', currentPassword
+    ? { currentPassword, password, disable: false }
+    : { assertion: await assertion('/password/begin'), password, disable: false }));
+}
+
+/** Choose a new password with a recovery key or the key from a reset link. */
+export async function recoverAccount(key: string, password: string): Promise<{ recoveryKey: string; signInAs: string }> {
+  const data = await call('/password/recover', { key, password });
+  return { recoveryKey: recoveryKey(data), signInAs: isRecord(data) && typeof data.signInAs === 'string' ? data.signInAs : '' };
 }
 
 export async function disablePassword() {

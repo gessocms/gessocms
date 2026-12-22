@@ -2,26 +2,25 @@
 //!
 //! Backup uses SQLite `VACUUM INTO` so a live WAL database can be snapshotted
 //! without stopping the server, then packs that file with `media/` and a
-//! SHA-256 manifest into a `.tar.gz`. Restore verifies checksums, refuses
-//! path traversal and symlinks, and stages inside `--data-dir` so a read-only
-//! parent (Docker `/` with a writable `/data` volume) still works. Failure
-//! never replaces existing files. The restored directory is mode `0700` on
-//! Unix; backup archives are `0600`. The key that encrypts saved credentials
-//! (`secret.key`) is packed only with `--include-key`, and a restore keeps the
-//! key already in the directory when the archive has none.
+//! SHA-256 manifest into a `.tar.gz`. Archives are `0600` on Unix. The key
+//! that encrypts saved credentials (`secret.key`) is packed only with
+//! `--include-key`. Unpacking verifies checksums and refuses path traversal and
+//! symlinks. Installing an archive is in [`restore`].
 
 #[cfg(test)]
 mod http_tests;
+pub(crate) mod restore;
 mod routes;
 #[cfg(test)]
 mod tests;
 
+pub use restore::RestoreArgs;
 pub use routes::router;
 
 use crate::config::Config;
+use crate::datadir::{create_private_file, restrict_dir, restrict_file};
 use crate::secretbox::KEY_FILE;
 use sha2::{Digest, Sha256};
-use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
@@ -47,13 +46,6 @@ pub struct BackupArgs {
     /// the database. Anyone who gets such an archive can read them.
     #[arg(long)]
     pub include_key: bool,
-}
-
-/// Flags for `gesso restore`.
-#[derive(Debug, Clone, clap::Args)]
-pub struct RestoreArgs {
-    /// Archive produced by `gesso backup`.
-    pub archive: PathBuf,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -98,13 +90,6 @@ pub async fn run_cli(config: &Config, args: BackupArgs) -> Result<(), Box<dyn st
     Ok(())
 }
 
-/// `gesso restore`: verify and install an archive into `--data-dir`.
-pub fn run_restore(config: &Config, args: RestoreArgs) -> Result<(), Box<dyn std::error::Error>> {
-    restore(&args.archive, &config.data_dir)?;
-    println!("restored into {}", config.data_dir.display());
-    Ok(())
-}
-
 /// Directory where the editor stores downloadable archives.
 pub fn backups_dir(config: &Config) -> PathBuf {
     config.data_dir.join(BACKUPS_SUBDIR)
@@ -137,7 +122,8 @@ async fn write_backup(config: &Config, out: &Path, include_key: bool) -> Result<
     if out.as_os_str().is_empty() {
         return Err(BackupError::Message("--out must not be empty".into()));
     }
-    let db_file = sqlite_file(&config.database_url()).ok_or_else(|| {
+    let database = config.database();
+    let db_file = database.file().ok_or_else(|| {
         BackupError::Message("backup needs a SQLite file (not an in-memory database)".into())
     })?;
     if !db_file.is_file() {
@@ -146,6 +132,7 @@ async fn write_backup(config: &Config, out: &Path, include_key: bool) -> Result<
             db_file.display()
         )));
     }
+    restore::refuse_if_interrupted(&config.data_dir)?;
     config.ensure_data_dirs().map_err(BackupError::Io)?;
     let parent = out.parent().filter(|p| !p.as_os_str().is_empty());
     if let Some(parent) = parent {
@@ -164,22 +151,13 @@ async fn write_backup(config: &Config, out: &Path, include_key: bool) -> Result<
         )));
     }
     let key = include_key.then_some(key);
-    backup_into(config, &staging_db, &archive_tmp, out, key).await
-}
-
-async fn backup_into(
-    config: &Config,
-    staging_db: &Path,
-    archive_tmp: &Path,
-    out: &Path,
-    key: Option<PathBuf>,
-) -> Result<(), BackupError> {
-    let pool = gesso_db::connect(&config.database_url()).await?;
-    vacuum_into(&pool, staging_db).await?;
+    // Copy the database as it is. Migrating here would let the backup command
+    // of a new version upgrade the data it is meant to protect.
+    let pool = gesso_db::open::open(&database, false).await?;
+    let copied = gesso_db::open::copy_into(&pool, &staging_db).await;
     pool.close().await;
+    copied?;
 
-    let staging_db = staging_db.to_path_buf();
-    let archive_tmp = archive_tmp.to_path_buf();
     let out = out.to_path_buf();
     let media_dir = config.media_dir();
     tokio::task::spawn_blocking(move || {
@@ -255,34 +233,6 @@ fn pack_snapshot(
     Ok(())
 }
 
-async fn vacuum_into(pool: &sqlx::SqlitePool, dest: &Path) -> Result<(), BackupError> {
-    if dest.exists() {
-        return Err(BackupError::Message(
-            "backup staging file already exists".into(),
-        ));
-    }
-    let path = dest
-        .to_str()
-        .ok_or_else(|| BackupError::Message("database path is not valid UTF-8".into()))?;
-    if path.contains('\0') {
-        return Err(BackupError::Message("database path is not valid".into()));
-    }
-    let literal = path.replace('\'', "''");
-    // Path is validated (UTF-8, no NUL). Quotes are escaped. SQLite does not
-    // bind `VACUUM INTO` filenames, so the literal is audited here.
-    let sql = format!("VACUUM INTO '{literal}'");
-    sqlx::query(sqlx::AssertSqlSafe(sql))
-        .execute(pool)
-        .await
-        .map_err(|e| BackupError::Db(e.into()))?;
-    if !dest.is_file() {
-        return Err(BackupError::Message(
-            "VACUUM INTO did not create a database file".into(),
-        ));
-    }
-    Ok(())
-}
-
 /// Extract `archive` into a temp directory, check the manifest, then delete it.
 pub fn verify_archive(archive: &Path) -> Result<VerifyReport, BackupError> {
     let parent = archive
@@ -292,7 +242,7 @@ pub fn verify_archive(archive: &Path) -> Result<VerifyReport, BackupError> {
     let staging = child_temp(parent, "verify")?;
     fs::create_dir(&staging)?;
     restrict_dir(&staging)?;
-    let result = restore_into(archive, &staging).and_then(|()| report_staging(&staging));
+    let result = unpack(archive, &staging).and_then(|()| report_staging(&staging));
     let _ = fs::remove_dir_all(&staging);
     result
 }
@@ -373,38 +323,9 @@ pub fn prune_stored(dir: &Path, keep: usize) -> Result<(), BackupError> {
     Ok(())
 }
 
-/// Verify `archive` and install it at `data_dir` without clobbering on failure.
-pub fn restore(archive: &Path, data_dir: &Path) -> Result<(), BackupError> {
-    if data_dir.as_os_str().is_empty() {
-        return Err(BackupError::Message("--data-dir must not be empty".into()));
-    }
-    let dest = resolve_dest(data_dir)?;
-    if dest.parent().is_none() {
-        return Err(BackupError::Message(
-            "refusing to restore into a filesystem root".into(),
-        ));
-    }
-    check_dest(&dest)?;
-    // Stage inside dest so a read-only parent (Docker `/` + writable `/data`)
-    // can still restore. dest itself may be a mount point, so we never rename it.
-    if fs::symlink_metadata(&dest).is_err() {
-        fs::create_dir_all(&dest)?;
-        restrict_dir(&dest)?;
-    }
-    let staging = child_temp(&dest, "restore")?;
-    fs::create_dir(&staging)?;
-    restrict_dir(&staging)?;
-    let result = restore_into(archive, &staging).and_then(|()| {
-        fs::remove_file(staging.join(MANIFEST_NAME))?;
-        commit(&dest, &staging)
-    });
-    if result.is_err() {
-        let _ = fs::remove_dir_all(&staging);
-    }
-    result
-}
-
-fn restore_into(archive: &Path, staging: &Path) -> Result<(), BackupError> {
+/// Unpack `archive` into the empty folder `staging` and check every file
+/// against the manifest.
+fn unpack(archive: &Path, staging: &Path) -> Result<(), BackupError> {
     let file = File::open(archive)?;
     let dec = flate2::read::GzDecoder::new(file);
     let mut tar = tar::Archive::new(dec);
@@ -493,83 +414,9 @@ fn verify_staging(staging: &Path) -> Result<(), BackupError> {
     Ok(())
 }
 
-fn commit(dest: &Path, staging: &Path) -> Result<(), BackupError> {
-    let old = child_temp(dest, "old")?;
-    fs::create_dir(&old)?;
-    restrict_dir(&old)?;
-    let staging_name = staging
-        .file_name()
-        .ok_or_else(|| BackupError::Message("invalid restore staging path".into()))?;
-    let old_name = old
-        .file_name()
-        .ok_or_else(|| BackupError::Message("invalid restore backup path".into()))?;
-
-    let mut aside = Vec::new();
-    let stash = (|| -> Result<(), BackupError> {
-        for entry in fs::read_dir(dest)? {
-            let entry = entry?;
-            let name = entry.file_name();
-            if name == staging_name || name == old_name {
-                continue;
-            }
-            // The key is not in a normal archive. Losing it here would lose
-            // every saved password and API key the archive holds.
-            if name == KEY_FILE && !staging.join(KEY_FILE).exists() {
-                continue;
-            }
-            fs::rename(entry.path(), old.join(&name))?;
-            aside.push(name);
-        }
-        Ok(())
-    })();
-    if let Err(e) = stash {
-        put_back(dest, &old, &aside);
-        let _ = fs::remove_dir_all(&old);
-        return Err(e);
-    }
-
-    let mut installed = Vec::new();
-    let install = (|| -> Result<(), BackupError> {
-        for entry in fs::read_dir(staging)? {
-            let entry = entry?;
-            let name = entry.file_name();
-            fs::rename(entry.path(), dest.join(&name))?;
-            installed.push(name);
-        }
-        Ok(())
-    })();
-    if let Err(e) = install {
-        for name in &installed {
-            let path = dest.join(name);
-            let _ = fs::remove_dir_all(&path);
-            let _ = fs::remove_file(&path);
-        }
-        put_back(dest, &old, &aside);
-        let _ = fs::remove_dir_all(&old);
-        return Err(e);
-    }
-
-    let _ = fs::remove_dir_all(staging);
-    let _ = fs::remove_dir_all(&old);
-    restrict_dir(dest)?;
-    for name in [DB_NAME, KEY_FILE] {
-        let file = dest.join(name);
-        if file.is_file() {
-            restrict_file(&file)?;
-        }
-    }
-    Ok(())
-}
-
-fn put_back(dest: &Path, old: &Path, names: &[OsString]) {
-    for name in names {
-        let _ = fs::rename(old.join(name), dest.join(name));
-    }
-}
-
 /// Deletes `path` when dropped. Used for VACUUM/tar staging and verify uploads
 /// so a cancelled request cannot leave those files behind.
-pub(super) struct RemoveOnDrop(pub PathBuf);
+pub(crate) struct RemoveOnDrop(pub PathBuf);
 
 impl Drop for RemoveOnDrop {
     fn drop(&mut self) {
@@ -577,42 +424,11 @@ impl Drop for RemoveOnDrop {
     }
 }
 
-pub(super) fn child_temp(dir: &Path, tag: &str) -> Result<PathBuf, BackupError> {
+pub(crate) fn child_temp(dir: &Path, tag: &str) -> Result<PathBuf, BackupError> {
     let mut raw = [0u8; 8];
     getrandom::fill(&mut raw).map_err(|_| BackupError::Message("no entropy".into()))?;
     let suffix: String = raw.iter().map(|b| format!("{b:02x}")).collect();
     Ok(dir.join(format!(".gesso-{tag}-{suffix}")))
-}
-
-fn create_private_file(path: &Path) -> io::Result<File> {
-    let mut opts = fs::OpenOptions::new();
-    opts.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        opts.mode(0o600);
-    }
-    opts.open(path)
-}
-
-pub(super) fn restrict_dir(path: &Path) -> io::Result<()> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
-    }
-    let _ = path;
-    Ok(())
-}
-
-fn restrict_file(path: &Path) -> io::Result<()> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
-    }
-    let _ = path;
-    Ok(())
 }
 
 fn check_dest(dest: &Path) -> Result<(), BackupError> {
@@ -847,15 +663,6 @@ fn sibling_temp(path: &Path, tag: &str) -> Result<PathBuf, BackupError> {
         Some(parent) => parent.join(file),
         None => PathBuf::from(file),
     })
-}
-
-pub(crate) fn sqlite_file(url: &str) -> Option<PathBuf> {
-    let rest = url.strip_prefix("sqlite://")?;
-    let path = rest.split('?').next()?;
-    if path.is_empty() || path.contains(":memory:") {
-        return None;
-    }
-    Some(PathBuf::from(path))
 }
 
 fn hex(bytes: &[u8]) -> String {

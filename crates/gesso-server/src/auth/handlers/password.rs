@@ -7,7 +7,8 @@ use tokio::sync::Semaphore;
 use zeroize::Zeroizing;
 
 // Argon2id uses 19 MiB per operation. Bound both memory and blocking workers.
-static SLOTS: Semaphore = Semaphore::const_new(4);
+// Tests of unrelated servers share this process.
+static SLOTS: Semaphore = Semaphore::const_new(if cfg!(test) { 64 } else { 4 });
 
 fn dummy_hash() -> &'static str {
     static HASH: OnceLock<String> = OnceLock::new();
@@ -80,6 +81,9 @@ pub(super) struct Credentials {
     #[serde(default)]
     name: Option<String>,
     password: String,
+    /// Second step: a code from the authenticator app, or a recovery code.
+    #[serde(default)]
+    code: Option<String>,
 }
 
 impl Credentials {
@@ -105,6 +109,9 @@ impl WireBody for Credentials {
         }
         if let Some(name) = &self.name {
             check_len(name, NAME_FIELD_MAX)?;
+        }
+        if let Some(code) = &self.code {
+            check_len(code, 64)?;
         }
         check_len(&self.password, 512)
     }
@@ -138,30 +145,31 @@ pub(super) async fn login(
         state.auth.account_lock.record_failure(&bucket, now_u64());
         return Err(fail_sign_in(&state, ip, None, "login_failed", "password").await);
     };
-    let token = session::new_token().map_err(internal)?;
-    let t = now();
-    sessions::purge_expired(&state.pool, t).await?;
-    if !passwords::issue(
-        &state.pool,
-        &id,
-        &hash,
-        &session::hash_token(&token),
-        &super::devices::label(&headers),
-        t,
-        t + session::TTL_MS,
-    )
-    .await?
-    {
-        return Err(ApiError::unauthorized().into());
+    let two_factor = gesso_db::two_factor::get(&state.pool, &id)
+        .await?
+        .is_some_and(|e| e.enabled_at.is_some());
+    let mut detail = None;
+    if two_factor {
+        let Some(code) = body.code.as_deref().filter(|c| !c.trim().is_empty()) else {
+            return Ok(Json(json!({ "twoFactorRequired": true })).into_response());
+        };
+        detail = match super::two_factor::verify(&state, &id, code).await? {
+            Some(super::two_factor::Step::App) => Some("two_factor"),
+            Some(super::two_factor::Step::RecoveryCode) => Some("recovery_code"),
+            None => {
+                return Err(fail_sign_in(&state, ip, Some(&id), "login_failed", "code").await);
+            }
+        };
     }
+    let cookie = password_cookie(&state, &id, &hash, two_factor, &headers).await?;
     state.auth.account_lock.record_success(&bucket);
-    audit_event(&state, "password_login", Some(&id), ip, None).await;
+    audit_event(&state, "password_login", Some(&id), ip, detail).await;
     let user = users::get(&state.pool, &id)
         .await?
         .ok_or_else(ApiError::unauthorized)?;
     Ok(with_cookie(
         Json(json!({ "user": user_json(&user) })).into_response(),
-        &session::set_cookie(&token),
+        &cookie,
     ))
 }
 
@@ -323,20 +331,96 @@ pub(super) async fn recover(
         .await?
         .ok_or_else(ApiError::internal)?;
     let key = session::new_token().map_err(internal)?;
-    let id = passwords::recover(
+    let done = passwords::recover(
         &state.pool,
         &session::hash_token(&body.key),
         &password,
         &session::hash_token(&key),
+        now(),
     )
     .await?;
-    let Some(id) = id else {
+    let Some(done) = done else {
         state.auth.account_lock.record_failure(&bucket, now_u64());
         return Err(fail_sign_in(&state, ip, None, "recovery_failed", "invalid_key").await);
     };
     state.auth.account_lock.record_success(&bucket);
-    audit_event(&state, "password_recovered", Some(&id), ip, None).await;
-    Ok(secret_response(Some(key)))
+    let detail = match (done.by_reset, done.two_factor_removed) {
+        (false, _) => None,
+        (true, false) => Some("one-time key"),
+        (true, true) => Some("one-time key, two-step sign-in removed"),
+    };
+    audit_event(
+        &state,
+        "password_recovered",
+        Some(&done.user_id),
+        ip,
+        detail,
+    )
+    .await;
+    Ok((
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(json!({ "recoveryKey": key, "signInAs": done.sign_in_as })),
+    )
+        .into_response())
+}
+
+const RESET_TTL_MS: i64 = 24 * 3_600_000;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct IssueReset {
+    #[serde(default)]
+    remove_two_factor: bool,
+}
+
+impl WireBody for IssueReset {
+    const MAX_BYTES: usize = 256;
+    fn validate(&self) -> Res<()> {
+        Ok(())
+    }
+}
+
+/// An owner makes a one-time link for a member who lost their password. The
+/// member's current password keeps working until the link is used.
+pub(super) async fn issue_reset(
+    State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
+    Extension(AuthUser(me)): Extension<AuthUser>,
+    Path(id): Path<String>,
+    Wire(body): Wire<IssueReset>,
+) -> Res<Response> {
+    if id == me.user_id {
+        return Err(ApiError::conflict("Change your own password under Account.").into());
+    }
+    let user = users::get(&state.pool, &id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    let token = session::new_token().map_err(internal)?;
+    let expires = now() + RESET_TTL_MS;
+    passwords::create_reset(
+        &state.pool,
+        &user.id,
+        &session::hash_token(&token),
+        body.remove_two_factor,
+        now(),
+        expires,
+    )
+    .await?;
+    let ip = ip.to_string();
+    audit::record(
+        &state.pool,
+        "reset_link_created",
+        Some(&me.user_id),
+        Some(&user.id),
+        Some(&ip),
+        body.remove_two_factor.then_some("removes two-step sign-in"),
+    )
+    .await?;
+    Ok((
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(json!({ "token": token, "expiresAt": expires })),
+    )
+        .into_response())
 }
 
 #[derive(Deserialize)]
@@ -380,10 +464,13 @@ impl WireBody for InviteAccept {
     }
 }
 
+/// Start a session after a password was verified. `strong` when a second step
+/// was verified as well.
 async fn password_cookie(
     state: &AppState,
     user_id: &str,
     hash: &str,
+    strong: bool,
     headers: &axum::http::HeaderMap,
 ) -> Res<String> {
     let token = session::new_token().map_err(internal)?;
@@ -393,10 +480,13 @@ async fn password_cookie(
         &state.pool,
         user_id,
         hash,
-        &session::hash_token(&token),
-        &super::devices::label(headers),
-        t,
-        t + session::TTL_MS,
+        passwords::NewSession {
+            token: &session::hash_token(&token),
+            device: &super::devices::label(headers),
+            strong,
+            now: t,
+            expires: t + session::TTL_MS,
+        },
     )
     .await?
     {
@@ -418,6 +508,7 @@ fn created_account(user: Value, recovery: String, cookie: String) -> Response {
 
 pub(super) async fn setup(
     State(state): State<AppState>,
+    from: Requester,
     ClientIp(ip): ClientIp,
     headers: axum::http::HeaderMap,
     Wire(body): Wire<PasswordSetup>,
@@ -425,6 +516,7 @@ pub(super) async fn setup(
     check_ip(&state, ip)?;
     require_setup_token(
         &state,
+        from,
         ip,
         presented_setup_token(&headers, body.setup_token.as_deref()),
     )
@@ -454,7 +546,7 @@ pub(super) async fn setup(
         Some(&ip_s),
     )
     .await?;
-    let cookie = password_cookie(&state, &user_id, &password_hash, &headers).await?;
+    let cookie = password_cookie(&state, &user_id, &password_hash, false, &headers).await?;
     let user = json!({ "id": user_id, "name": name, "role": Role::Owner });
     Ok(created_account(user, recovery, cookie))
 }
@@ -494,6 +586,6 @@ pub(super) async fn invite_accept(
         Some(&ip_s),
     )
     .await?;
-    let cookie = password_cookie(&state, &user.id, &password_hash, &headers).await?;
+    let cookie = password_cookie(&state, &user.id, &password_hash, false, &headers).await?;
     Ok(created_account(user_json(&user), recovery, cookie))
 }

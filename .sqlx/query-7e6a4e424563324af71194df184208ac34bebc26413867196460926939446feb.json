@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT nonce AS \"nonce!\", ciphertext AS \"ciphertext!\", enabled_at\n           FROM two_factor WHERE user_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "nonce!",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "two_factor",
+            "name": "nonce"
+          }
+        }
+      },
+      {
+        "name": "ciphertext!",
+        "ordinal": 1,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "two_factor",
+            "name": "ciphertext"
+          }
+        }
+      },
+      {
+        "name": "enabled_at",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "two_factor",
+            "name": "enabled_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "7e6a4e424563324af71194df184208ac34bebc26413867196460926939446feb"
+}

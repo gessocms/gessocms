@@ -1,0 +1,52 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT u.id AS \"user_id!\", u.email AS \"email?\",\n                  EXISTS (SELECT 1 FROM two_factor t\n                          WHERE t.user_id = u.id AND t.enabled_at IS NOT NULL)\n                      AS \"two_factor!: bool\",\n                  (SELECT COUNT(*) FROM passkeys k WHERE k.user_id = u.id)\n                      AS \"passkeys!: i64\"\n           FROM users u",
+  "describe": {
+    "columns": [
+      {
+        "name": "user_id!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "email?",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "name": "two_factor!: bool",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "passkeys!: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "4ba035f834ea15dcd36ea84c3edbf4217fb4feea1091fb9435f3b12102ad86d2"
+}

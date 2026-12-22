@@ -52,6 +52,7 @@ const ENTRIES = {
   pages: 'src/pages/entry.tsx',
   deploy: 'src/pages/Deploy.tsx',
   signin: 'src/auth/AuthGate.tsx',
+  twofactor: 'src/auth/TwoFactor.tsx',
   versions: 'src/versions/VersionsDialog.tsx',
 } satisfies Record<string, string>;
 

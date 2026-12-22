@@ -63,10 +63,9 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT INT HUP
 
 curl -fsSL "$sums_url" -o "$tmp/SHA256SUMS" || err "could not download SHA256SUMS for ${tag}"
-curl -fsSL "$bin_url" -o "$tmp/$asset" || err "could not download ${asset} for ${tag}"
-
 expected=$(awk -v name="$asset" '$2 == name { print $1; exit }' "$tmp/SHA256SUMS")
-[ -n "$expected" ] || err "${asset} is not listed in SHA256SUMS for ${tag}"
+[ -n "$expected" ] || err "release ${tag} has no build for this computer (${asset}). Set GESSO_VERSION to an older release from ${BASE}, or build from source: https://github.com/${REPO}#run-locally"
+curl -fsSL "$bin_url" -o "$tmp/$asset" || err "could not download ${asset} for ${tag}"
 
 if command -v sha256sum >/dev/null 2>&1; then
   actual=$(sha256sum "$tmp/$asset" | awk '{ print $1 }')
@@ -78,8 +77,14 @@ fi
 
 [ "$actual" = "$expected" ] || err "SHA-256 mismatch for ${asset} (got ${actual}, expected ${expected})"
 
+# Try it before it replaces a working one.
+chmod 755 "$tmp/$asset"
+"$tmp/$asset" --version >/dev/null || err "the downloaded ${asset} does not run on this computer; nothing was installed"
+
 mkdir -p "$DEST"
-install -m 755 "$tmp/$asset" "$DEST/gesso"
+# Rename, so that a running gesso keeps its file and the swap is all or nothing.
+install -m 755 "$tmp/$asset" "$DEST/.gesso.new"
+mv -f "$DEST/.gesso.new" "$DEST/gesso"
 
 printf 'Installed %s (%s) to %s/gesso\n' "$tag" "$asset" "$DEST"
 if ! command -v gesso >/dev/null 2>&1; then

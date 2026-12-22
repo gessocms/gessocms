@@ -259,6 +259,28 @@ pub async fn page_published_slug(
     Ok(row.and_then(|r| r.published_slug))
 }
 
+/// How many pages are published, and when the last one was. Together they
+/// change with every publish and unpublish.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Extent {
+    pub pages: i64,
+    pub last: i64,
+}
+
+/// [`Extent`] over every site.
+pub async fn extent(pool: &SqlitePool) -> Result<Extent, DbError> {
+    Ok(sqlx::query_as!(
+        Extent,
+        r#"
+        SELECT COUNT(*) AS "pages!: i64", COALESCE(MAX(published_at), 0) AS "last!: i64"
+        FROM pages
+        WHERE published_at IS NOT NULL AND deleted_at IS NULL
+        "#
+    )
+    .fetch_one(pool)
+    .await?)
+}
+
 /// Every published page of a site, for `gesso publish`.
 pub async fn list_pages(pool: &SqlitePool, site_id: &str) -> Result<Vec<PublishedPage>, DbError> {
     let rows = sqlx::query_as!(

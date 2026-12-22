@@ -23,14 +23,16 @@ services:
     environment:
       GESSO_ADDR: "0.0.0.0:4848"
       GESSO_DATA_DIR: /data
-      GESSO_DATABASE_URL: sqlite:///data/gesso.db
       GESSO_ORIGIN: "https://cms.example.com"
       GESSO_RP_ID: example.com
       # Peer addresses allowed to set X-Forwarded-For. IPs and CIDR ranges.
       GESSO_TRUSTED_PROXY: "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.1"
-      GESSO_SECRET: "${GESSO_SECRET}"
-      GESSO_SETUP_TOKEN: "${GESSO_SETUP_TOKEN}"
-      GESSO_METRICS_TOKEN: "${GESSO_METRICS_TOKEN}"
+      # Encrypts stored keys and two-step sign-in. Keep a copy: without it they
+      # cannot be read again.
+      GESSO_SECRET: "${GESSO_SECRET:?set it as shown at the top of this file}"
+      # Optional. Left empty, Gesso prints a setup token in its log on first start.
+      GESSO_SETUP_TOKEN: "${GESSO_SETUP_TOKEN:-}"
+      GESSO_METRICS_TOKEN: "${GESSO_METRICS_TOKEN:-}"
     volumes:
       - gesso-data:/data
     restart: unless-stopped

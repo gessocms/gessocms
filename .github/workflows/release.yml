@@ -1,9 +1,12 @@
 name: release
 
+# A pushed tag publishes. A manual run builds and checks everything the same
+# way and publishes nothing, so a release can be rehearsed first.
 on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -16,41 +19,87 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
   SQLX_OFFLINE: "true"
+  IMAGE: ghcr.io/gessocms/gessocms
 
 jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The tag must name the version in Cargo.toml
+        id: version
+        run: |
+          set -euo pipefail
+          version="$(awk -F'"' '/^\[/ { section = $0 } section == "[workspace.package]" && /^version/ { print $2 }' Cargo.toml)"
+          test -n "$version"
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" != "v${version}" ]]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match version ${version} in Cargo.toml. Change the version first, then tag that commit."
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+  # Built once, on a case-sensitive file system, and used by every binary.
+  # On macOS the bundler can take ./seo.js for the source file Seo.tsx.
+  editor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: editor/package-lock.json
+      - name: Build editor
+        working-directory: editor
+        run: |
+          npm ci
+          npm run build
+      - name: No source files among the assets
+        run: |
+          found="$(find editor/dist -name '*.ts' -o -name '*.tsx')"
+          if [[ -n "$found" ]]; then
+            echo "::error::The editor build contains source files: ${found}"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: editor-dist
+          path: editor/dist
+          if-no-files-found: error
+          retention-days: 7
+
   binaries:
     name: binary (${{ matrix.target }})
+    needs: [preflight, editor]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
+      # One failing target must not take the others with it.
       fail-fast: false
       matrix:
         include:
           - os: ubuntu-latest
             target: x86_64-unknown-linux-musl
-            artifact: gesso-x86_64-unknown-linux-musl
-            musl: true
-            windows: false
           - os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-musl
-            artifact: gesso-aarch64-unknown-linux-musl
-            musl: true
-            windows: false
           - os: macos-latest
             target: aarch64-apple-darwin
-            artifact: gesso-aarch64-apple-darwin
-            musl: false
-            windows: false
           - os: macos-latest
             target: x86_64-apple-darwin
-            artifact: gesso-x86_64-apple-darwin
-            musl: false
-            windows: false
           - os: windows-latest
             target: x86_64-pc-windows-msvc
-            artifact: gesso-x86_64-pc-windows-msvc.exe
-            musl: false
-            windows: true
+            ext: .exe
+    env:
+      TARGET: ${{ matrix.target }}
+      ARTIFACT: gesso-${{ matrix.target }}${{ matrix.ext }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -62,23 +111,17 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: release-${{ matrix.target }}
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: editor/package-lock.json
-      - name: Build editor
-        working-directory: editor
-        run: |
-          npm ci
-          npm run build
+          name: editor-dist
+          path: editor/dist
       - name: Install musl toolchain
-        if: matrix.musl
+        if: contains(matrix.target, 'musl')
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends musl-tools musl-dev
           mkdir -p .cargo
-          printf '[target.%s]\nlinker = "musl-gcc"\nrustflags = ["-C", "target-feature=+crt-static", "-C", "relocation-model=static"]\n' "${{ matrix.target }}" > .cargo/config.toml
+          printf '[target.%s]\nlinker = "musl-gcc"\nrustflags = ["-C", "target-feature=+crt-static", "-C", "relocation-model=static"]\n' "$TARGET" > .cargo/config.toml
       - name: Build gesso
         run: cargo build --release --locked --target ${{ matrix.target }} -p gesso-server
       - name: Package
@@ -86,33 +129,32 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          if [ "${{ matrix.windows }}" = "true" ]; then
-            bin="target/${{ matrix.target }}/release/gesso.exe"
-          else
-            bin="target/${{ matrix.target }}/release/gesso"
-          fi
-          test -f "$bin"
-          cp "$bin" "dist/${{ matrix.artifact }}"
-          if [ "${{ matrix.windows }}" != "true" ]; then
-            chmod 755 "dist/${{ matrix.artifact }}"
-          fi
+          cp "target/${TARGET}/release/gesso${{ matrix.ext }}" "dist/${ARTIFACT}"
+          chmod 755 "dist/${ARTIFACT}"
+          cd dist
           if command -v sha256sum >/dev/null; then
-            (cd dist && sha256sum "${{ matrix.artifact }}" > "${{ matrix.artifact }}.sha256")
-          elif command -v shasum >/dev/null; then
-            (cd dist && shasum -a 256 "${{ matrix.artifact }}" > "${{ matrix.artifact }}.sha256")
+            sha256sum --text "$ARTIFACT" > "${ARTIFACT}.sha256"
           else
-            hash=$(powershell -NoProfile -Command "(Get-FileHash -Algorithm SHA256 -Path 'dist/${{ matrix.artifact }}').Hash.ToLower()")
-            printf '%s  %s\n' "$hash" "${{ matrix.artifact }}" > "dist/${{ matrix.artifact }}.sha256"
+            shasum -a 256 "$ARTIFACT" > "${ARTIFACT}.sha256"
           fi
+          cat "${ARTIFACT}.sha256"
+      - name: Allow Intel programs on this Mac
+        if: matrix.target == 'x86_64-apple-darwin'
+        run: arch -x86_64 /usr/bin/true || sudo softwareupdate --install-rosetta --agree-to-license
+      - name: Start it
+        shell: bash
+        run: bash .github/scripts/smoke-binary.sh "dist/${ARTIFACT}" "${{ needs.preflight.outputs.version }}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ matrix.artifact }}
+          name: gesso-${{ matrix.target }}
           path: dist/*
           if-no-files-found: error
           retention-days: 7
 
   github-release:
-    needs: binaries
+    needs: [preflight, binaries]
+    # Runs with whatever was built. "Re-run failed jobs" adds the rest later.
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.preflight.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -123,62 +165,137 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
+          pattern: gesso-*
           path: dist
           merge-multiple: true
       - name: Combined checksums
-        run: |
-          cd dist
-          cat *.sha256 | sort > SHA256SUMS
-          sha256sum -c SHA256SUMS
-          ls -l
-      - name: Create GitHub Release
+        run: bash .github/scripts/release-files.sh dist
+      - name: Publish
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          tag="${GITHUB_REF_NAME}"
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" dist/* --clobber
+            exit 0
+          fi
+          # Semver prereleases contain a hyphen (v1.2.0-rc.1). The installer
+          # follows "latest", which skips prereleases.
+          kind=()
+          [[ "$tag" != *-* ]] || kind=(--prerelease)
           gh release create "$tag" dist/* \
             --title "$tag" \
             --generate-notes \
-            --verify-tag
+            --verify-tag \
+            "${kind[@]}"
 
+  # One native job per architecture. Emulating arm64 takes about as long as
+  # the job may run.
   image:
-    needs: binaries
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
+    name: image (${{ matrix.arch }})
+    needs: preflight
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     permissions:
       contents: read
       packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            arch: amd64
+          - os: ubuntu-24.04-arm
+            arch: arm64
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          tags: gesso:release
+          cache-from: type=gha,scope=release-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=release-${{ matrix.arch }}
+      - name: Start it
+        run: |
+          set -euo pipefail
+          trap 'docker logs gesso-smoke; docker rm -f gesso-smoke' EXIT
+          docker run -d --name gesso-smoke --read-only --cap-drop ALL \
+            --security-opt no-new-privileges \
+            --mount type=volume,src=gesso-smoke,dst=/data \
+            -p 127.0.0.1:4848:4848 gesso:release
+          for _ in $(seq 30); do
+            if curl -fsS http://127.0.0.1:4848/healthz 2>/dev/null | grep -qx ok; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+      - uses: docker/login-action@5e57cd118135c172c3672efd75eb46360885c0ef # v3.6.0
+        if: github.event_name == 'push'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        id: push
+        if: github.event_name == 'push'
+        with:
+          context: .
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=release-${{ matrix.arch }}
+      - name: Note the digest
+        if: github.event_name == 'push'
+        run: |
+          mkdir -p digests
+          printf '%s\n' "${{ steps.push.outputs.digest }}" > "digests/${{ matrix.arch }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push'
+        with:
+          name: digest-${{ matrix.arch }}
+          path: digests/*
+          if-no-files-found: error
+          retention-days: 7
+
+  image-tags:
+    needs: [preflight, image]
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.preflight.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: digest-*
+          path: digests
+          merge-multiple: true
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@5e57cd118135c172c3672efd75eb46360885c0ef # v3.6.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Docker tags
-        id: docker_tags
+      - name: Tag what was pushed
         run: |
           set -euo pipefail
-          tags="ghcr.io/gessocms/gessocms:${GITHUB_REF_NAME}"
-          # Semver prereleases contain a hyphen (v1.2.0-rc.1). Only stable
-          # tags also publish :latest.
-          if [[ "${GITHUB_REF_NAME}" != *-* ]]; then
-            tags="${tags}"$'\n'"ghcr.io/gessocms/gessocms:latest"
+          images=()
+          for arch in amd64 arm64; do
+            if [[ -s "digests/${arch}" ]]; then
+              images+=("${IMAGE}@$(cat "digests/${arch}")")
+            else
+              echo "::warning::No ${arch} image was built."
+            fi
+          done
+          if ((${#images[@]} == 0)); then
+            echo "::error::No image was built."
+            exit 1
           fi
-          {
-            echo "tags<<EOF"
-            echo "${tags}"
-            echo "EOF"
-          } >> "${GITHUB_OUTPUT}"
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          push: true
-          platforms: linux/amd64,linux/arm64
-          tags: ${{ steps.docker_tags.outputs.tags }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          tags=(--tag "${IMAGE}:${GITHUB_REF_NAME}")
+          # "latest" only moves to a stable version that has every architecture.
+          if [[ "$GITHUB_REF_NAME" != *-* ]] && ((${#images[@]} == 2)); then
+            tags+=(--tag "${IMAGE}:latest")
+          fi
+          docker buildx imagetools create "${tags[@]}" "${images[@]}"

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE sessions SET strong = 1 WHERE user_id = ? AND token_hash = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "dbddff4cb140e1ba6c078f73f1a7cc49bf4ec16e0d9d61b9951615cc9be0f4d9"
+}

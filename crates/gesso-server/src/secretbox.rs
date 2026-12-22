@@ -1,5 +1,6 @@
-//! Secrets kept in the database: mail passwords, Turnstile keys and webhook
-//! signing secrets, plus the server key that encrypts them.
+//! Secrets kept in the database: mail passwords, Turnstile keys, webhook
+//! signing secrets, API keys and authenticator secrets, plus the server key that
+//! encrypts them.
 //!
 //! The server key is `GESSO_SECRET`, or a random one generated into
 //! `{data_dir}/secret.key` on first start. Each purpose derives its own key
@@ -7,11 +8,12 @@
 //! bound to the row and field it belongs to, so it cannot be moved to another.
 
 use crate::config::{Config, Secret};
+use crate::datadir;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use sha2::{Digest, Sha256};
 use std::io::{ErrorKind, Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use zeroize::{Zeroize, Zeroizing};
 
 pub const NONCE_LEN: usize = 12;
@@ -41,6 +43,8 @@ pub enum Purpose {
     Mail,
     Ai,
     Deploy,
+    /// Shared secret of an authenticator app.
+    TwoFactor,
 }
 
 impl Purpose {
@@ -50,6 +54,7 @@ impl Purpose {
             Purpose::Mail => (b"gesso-mail-v1", b"secret"),
             Purpose::Ai => (b"gesso-ai-v1", b"api-key"),
             Purpose::Deploy => (b"gesso-deploy-v1", b"secret"),
+            Purpose::TwoFactor => (b"gesso-totp-v1", b"secret"),
         }
     }
 }
@@ -203,7 +208,7 @@ pub fn load(config: &Config) -> std::io::Result<Keyring> {
 fn read_key(path: &Path) -> std::io::Result<Secret> {
     let mut text = Zeroizing::new(String::new());
     std::fs::File::open(path)?.read_to_string(&mut text)?;
-    restrict(path)?;
+    datadir::restrict_file(path)?;
     let key = text.trim();
     if key.len() < 32 || !key.bytes().all(|b| b.is_ascii_graphic()) {
         return Err(std::io::Error::other(format!(
@@ -220,14 +225,7 @@ fn create_key(path: &Path) -> std::io::Result<Secret> {
     getrandom::fill(raw.as_mut_slice())
         .map_err(|_| std::io::Error::other("no entropy for the encryption key"))?;
     let text = Zeroizing::new(raw.iter().map(|b| format!("{b:02x}")).collect::<String>());
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    match options.open(path) {
+    match datadir::create_private_file(path) {
         Ok(mut file) => {
             file.write_all(text.as_bytes())?;
             file.write_all(b"\n")?;
@@ -245,45 +243,6 @@ fn create_key(path: &Path) -> std::io::Result<Secret> {
     }
 }
 
-/// Owner-only access for a file that holds or protects private data.
-pub fn restrict(path: &Path) -> std::io::Result<()> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mode = std::fs::metadata(path)?.permissions().mode();
-        if mode & 0o077 != 0 {
-            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
-        }
-    }
-    let _ = path;
-    Ok(())
-}
-
-/// Create the database file with owner-only access before SQLite does, and
-/// tighten one that an older version left readable. SQLite gives the `-wal` and
-/// `-shm` files the mode of the database.
-pub fn protect_database(file: &Path) -> std::io::Result<()> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        std::fs::OpenOptions::new()
-            .append(true)
-            .create(true)
-            .mode(0o600)
-            .open(file)?;
-        for suffix in ["", "-wal", "-shm"] {
-            let mut path = file.as_os_str().to_owned();
-            path.push(suffix);
-            match restrict(&PathBuf::from(path)) {
-                Err(err) if err.kind() == ErrorKind::NotFound => {}
-                other => other?,
-            }
-        }
-    }
-    let _ = file;
-    Ok(())
-}
-
 /// Seal values an older version stored as plain text, and reseal values that
 /// still use the generated key after `GESSO_SECRET` was set. Runs on every start
 /// and changes nothing once done.
@@ -298,6 +257,7 @@ pub async fn migrate(pool: &sqlx::SqlitePool, keys: &Keyring) -> Result<(), gess
     for (table, id, purpose) in [
         ("webhooks", "id", Purpose::Webhook),
         ("deploy_targets", "kind", Purpose::Deploy),
+        ("two_factor", "user_id", Purpose::TwoFactor),
     ] {
         reseal_table(&mut tx, keys, table, id, purpose, &mut tally).await?;
     }
@@ -625,8 +585,30 @@ mod tests {
         .await
         .unwrap();
 
+        let (nonce, app) =
+            seal_parts(OTHER, Purpose::TwoFactor, b"u", b"JBSWY3DPEHPK3PXP").unwrap();
+        gesso_db::two_factor::begin(&pool, "u", &nonce, &app, 0)
+            .await
+            .unwrap();
+
         migrate(&pool, &keyring(SERVER, Some(OTHER))).await.unwrap();
 
+        let app = gesso_db::two_factor::get(&pool, "u")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            open_parts(
+                SERVER,
+                Purpose::TwoFactor,
+                b"u",
+                &app.nonce,
+                &app.ciphertext
+            )
+            .unwrap()
+            .as_slice(),
+            b"JBSWY3DPEHPK3PXP"
+        );
         let (nonce, sealed): (Vec<u8>, Vec<u8>) =
             sqlx::query_as("SELECT nonce, ciphertext FROM webhooks WHERE id = 'w1'")
                 .fetch_one(&pool)

@@ -69,8 +69,8 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 ### `gesso-server`
 
 - `http`: router, CSP, CSRF, rate limits, errors, graceful shutdown.
-- `auth`: email and password accounts, optional passkeys, recovery keys, sessions, invites, lockout.
-- `content`: editor REST for sites, collections, fields, items. `content::live`: who has a page open and the 409 for edits that collide.
+- `auth`: email and password accounts, two-step sign-in (`totp`), optional passkeys, recovery keys, reset links and `gesso reset-owner`, sessions, invites, lockout, first-run setup token.
+- `content`: editor REST for sites, collections, fields, items. `content::presence`: who has a page open and the 409 for edits that collide.
 - `dashboard`: page library, activity, calendar, publishing analytics.
 - `collaboration`: comments, inbox, mentions. `notify` tells people, `mail` sends the email queue.
 - `policy` / `reviews`: required approval, the audited bypass, and requests for changes that have no draft.

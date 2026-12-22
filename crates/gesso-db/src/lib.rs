@@ -16,6 +16,8 @@ pub mod deploy;
 pub mod extensions;
 pub mod items;
 pub mod media;
+pub mod meta;
+pub mod open;
 pub mod pages;
 pub mod passwords;
 pub mod published;
@@ -24,14 +26,14 @@ pub mod revisions;
 pub mod schedules;
 pub mod sessions;
 pub mod sites;
+pub mod two_factor;
 pub mod users;
 pub mod versions;
 pub mod webhooks;
 
-use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
+pub use open::Database;
 use sqlx::SqlitePool;
-use std::str::FromStr;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, thiserror::Error)]
 pub enum DbError {
@@ -119,25 +121,11 @@ pub async fn begin_immediate(
 
 /// Open the database, creating the file if it is missing, and run migrations.
 ///
-/// `url` looks like `sqlite://gesso.db` or `sqlite::memory:`.
-///
-/// WAL + `NORMAL` is the usual SQLite fast path: readers don't block the writer.
-/// A crash can lose the last transaction; `FULL` would fsync every commit.
+/// `url` looks like `sqlite://gesso.db` or `sqlite::memory:`. The server goes
+/// through [`open`] instead, which also takes plain paths.
 pub async fn connect(url: &str) -> Result<SqlitePool, DbError> {
-    let options = SqliteConnectOptions::from_str(url)?
-        .create_if_missing(true)
-        .foreign_keys(true)
-        .journal_mode(SqliteJournalMode::Wal)
-        .synchronous(SqliteSynchronous::Normal)
-        .busy_timeout(Duration::from_secs(5));
-    // One connection for in-memory DBs so every query sees the same catalog.
-    let in_memory = url.contains(":memory:") || url.contains("mode=memory");
-    let max_connections = if in_memory { 1 } else { 5 };
-    let pool = SqlitePoolOptions::new()
-        .max_connections(max_connections)
-        .connect_with(options)
-        .await?;
-    sqlx::migrate!("./migrations").run(&pool).await?;
+    let pool = open::open(&open::Database::Url(url.to_owned()), true).await?;
+    open::migrate(&pool).await?;
     Ok(pool)
 }
 
@@ -181,15 +169,8 @@ mod tests {
 
     #[tokio::test]
     async fn the_governance_migrations_keep_what_was_there() {
-        let pool = SqlitePoolOptions::new()
-            .max_connections(1)
-            .connect_with(
-                SqliteConnectOptions::from_str("sqlite::memory:")
-                    .unwrap()
-                    .foreign_keys(true),
-            )
-            .await
-            .unwrap();
+        let memory = Database::Url("sqlite::memory:".into());
+        let pool = open::open(&memory, true).await.unwrap();
         let mut before = sqlx::migrate!("./migrations");
         before.migrations = before
             .iter()
@@ -201,8 +182,10 @@ mod tests {
             r#"
             INSERT INTO users (id, name, role, created_at)
                 VALUES ('u1', 'Ann', 'owner', 1), ('u2', 'Bo', 'editor', 1), ('u3', 'Cy', 'viewer', 1);
-            INSERT INTO sessions (token_hash, user_id, created_at, expires_at)
-                VALUES (zeroblob(32), 'u2', 1, 2);
+            INSERT INTO sessions (token_hash, user_id, created_at, expires_at, strong)
+                VALUES (zeroblob(32), 'u2', 1, 2, 1);
+            INSERT INTO two_factor (user_id, nonce, ciphertext, enabled_at, created_at)
+                VALUES ('u2', zeroblob(12), zeroblob(48), 1, 1);
             INSERT INTO invites (token_hash, role, created_by, created_at, expires_at)
                 VALUES (zeroblob(32), 'editor', 'u1', 1, 2);
             INSERT INTO sites (id, name, domain, created_at) VALUES ('s', 'S', 's.test', 1);
@@ -244,7 +227,8 @@ mod tests {
                 "SELECT id || role FROM users ORDER BY id",
                 &["u1owner", "u2editor", "u3viewer"][..],
             ),
-            ("SELECT user_id FROM sessions", &["u2"]),
+            ("SELECT user_id || strong FROM sessions", &["u21"]),
+            ("SELECT user_id FROM two_factor", &["u2"]),
             ("SELECT role || created_by FROM invites", &["editoru1"]),
             (
                 "SELECT status || reported || bypass FROM page_schedules ORDER BY page_id",

@@ -12,9 +12,11 @@ mod trace;
 pub(crate) mod wire;
 
 pub use error::{ApiError, ErrorBody};
+pub(crate) use listen::{listen, serve};
 pub(crate) use rate_limit::ClientIp;
 pub use rate_limit::{FormLimiter, RateLimiter};
 pub(crate) use security::canvas_policy;
+pub(crate) use security::{is_loopback_host, origin_host};
 
 use crate::config::Config;
 use axum::extract::DefaultBodyLimit;
@@ -199,6 +201,10 @@ pub(crate) fn app_with_state(state: AppState) -> Router {
         .layer(middleware::from_fn(security::csrf))
         .layer(middleware::from_fn_with_state(
             state.clone(),
+            security::known_host,
+        ))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
             rate_limit::check,
         ))
         .layer(middleware::from_fn(security::headers))
@@ -279,13 +285,6 @@ pub fn probe_health(addr: std::net::SocketAddr) -> Result<(), std::io::Error> {
     } else {
         Err(std::io::Error::other("unhealthy"))
     }
-}
-
-pub(crate) async fn bind(
-    addr: std::net::SocketAddr,
-    router: Router,
-) -> Result<(), Box<dyn std::error::Error>> {
-    listen::bind(addr, router).await
 }
 
 #[cfg(test)]
@@ -498,6 +497,55 @@ mod tests {
         )
         .await;
         assert_eq!(res.status(), StatusCode::FORBIDDEN);
+    }
+
+    #[tokio::test]
+    async fn the_editor_answers_only_to_its_own_names() {
+        let cfg = crate::config::Config {
+            origin: "https://cms.example.com".into(),
+            rp_id: "cms.example.com".into(),
+            ..test_config()
+        };
+        let app = app(&cfg, test_pool().await);
+        let get = |host: Option<&'static str>, uri: &'static str| {
+            let mut req = Request::get(uri);
+            if let Some(host) = host {
+                req = req.header(header::HOST, host);
+            }
+            send(app.clone(), req.body(Body::empty()).unwrap())
+        };
+        for host in [
+            "cms.example.com",
+            "CMS.Example.com.:443",
+            "localhost:4848",
+            "127.0.0.1:4848",
+            "[::1]:4848",
+        ] {
+            let res = get(Some(host), "/api/auth/status").await;
+            assert_eq!(res.status(), StatusCode::OK, "{host}");
+        }
+        assert_eq!(get(None, "/api/auth/status").await.status(), StatusCode::OK);
+        for host in [
+            "evil.test:4848",
+            "example.com",
+            "cms.example.com.evil.test",
+            "localhost.evil.test",
+            "192.168.1.5:4848",
+            "",
+        ] {
+            for uri in ["/api/auth/status", "/api/editor/pages", "/editor/"] {
+                let res = get(Some(host), uri).await;
+                assert_eq!(res.status(), StatusCode::MISDIRECTED_REQUEST, "{host}{uri}");
+                assert!(res.headers().get(header::SET_COOKIE).is_none());
+            }
+            // The published site and its probes serve every domain.
+            assert_eq!(get(Some(host), "/healthz").await.status(), StatusCode::OK);
+            let site = get(Some(host), "/").await;
+            assert_eq!(site.status(), StatusCode::TEMPORARY_REDIRECT);
+        }
+        // HTTP/2 carries the name in the URI.
+        let res = get(None, "http://evil.test/api/auth/status").await;
+        assert_eq!(res.status(), StatusCode::MISDIRECTED_REQUEST);
     }
 
     #[tokio::test]

@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { acceptInvite, createOwner, fetchStatus, login, passwordLogin, type Status } from './api';
+import { acceptInvite, call, createOwner, fetchStatus, login, passwordLogin, type Status } from './api';
 
 /** Invite tokens arrive as `?invite=...`; drop them from the URL once read. */
 function takeInvite(): string | null {
@@ -13,13 +13,23 @@ function takeInvite(): string | null {
   return token;
 }
 
+/** Reset links carry their key after `#`, which never reaches a server log. */
+function takeReset(): string {
+  if (!location.search.startsWith('?reset')) return '';
+  const key = location.hash.slice(1);
+  history.replaceState(null, '', location.pathname);
+  return key;
+}
+
 const MIN_PASSWORD = 15;
 
 /** Renders `children` only for a signed-in user; otherwise the sign-in page. */
 export function AuthGate({ children }: { children: ComponentChildren }) {
   const [status, setStatus] = useState<Status | null>(null);
   const [passkey, setPasskey] = useState(false);
-  const [recover, setRecover] = useState(false);
+  const [resetKey, setResetKey] = useState(takeReset);
+  const [recover, setRecover] = useState(!!resetKey);
+  const [code, setCode] = useState<string>();
   const [invite] = useState(takeInvite);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -31,6 +41,7 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [RecoverForm, setRecoverForm] = useState<typeof import('./Password').Password | null>(null);
+  const [TwoStep, setTwoStep] = useState<typeof import('./TwoFactor').TwoFactor | null>(null);
 
   const refresh = async () => {
     setError('');
@@ -50,8 +61,17 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
       () => setError("Couldn’t load recovery. Reload and try again."),
     );
   }, [recover]);
+  const mustEnrol = !!status?.twoFactorSetup && !recoveryKey && !recover;
+  useEffect(() => {
+    if (!mustEnrol) return;
+    const url = './twofactor.js?v=2';
+    void (import.meta.env.DEV ? import('./TwoFactor') : import(/* @vite-ignore */ url)).then(
+      (m) => setTwoStep(() => m.TwoFactor),
+      () => setError('Couldn’t load two-step sign-in. Reload and try again.'),
+    );
+  }, [mustEnrol]);
 
-  if (status?.user && !recoveryKey) return <>{children}</>;
+  if (status?.user && !recoveryKey && !resetKey) return <>{children}</>;
   if (!status) return (
     <main class="signin">
       {error ? <section><p role="alert">{error}</p><button onClick={refresh}>Try again</button></section>
@@ -80,6 +100,17 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
         }}>{copied ? 'Copied' : 'Copy recovery key'}</button>
         {error && <p role="alert">{error}</p>}
         <button class="secondary" onClick={() => { setRecoveryKey(''); void refresh(); }}>I’ve saved my key</button>
+      </section>
+    </main>
+  );
+
+  if (mustEnrol) return (
+    <main class="signin">
+      <section>
+        <span class="wordmark" aria-label="Gesso">gesso<i /></span>
+        {TwoStep ? <TwoStep done={refresh} /> : <p role="status">Loading…</p>}
+        {error && <p role="alert">{error}</p>}
+        <button class="secondary" onClick={() => void call('/logout', {}).then(refresh, () => setError('Couldn’t sign out. Try again.'))}>Sign out</button>
       </section>
     </main>
   );
@@ -113,7 +144,14 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
             <button type="button" class="secondary" disabled={busy} onClick={() => { setPasskey(false); setError(''); }}>Use email and password</button>
           </>
         ) : RecoverForm ? (
-          <RecoverForm mode="login" recover back={() => { setRecover(false); setError(''); }} signedIn={refresh} />
+          <RecoverForm mode="recover" resetKey={resetKey} back={(as) => {
+            setRecover(false);
+            setResetKey('');
+            setError('');
+            setPassword('');
+            if (as) setEmail(as);
+            void refresh();
+          }} />
         ) : (
           <p role="status">Loading…</p>
         )}
@@ -154,8 +192,8 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
         });
         setRecoveryKey(data.recoveryKey);
       } else {
-        await passwordLogin(email.trim(), password);
-        await refresh();
+        if (await passwordLogin(email.trim(), password, code)) await refresh();
+        else setCode('');
       }
     } catch (err) {
       if (err instanceof Error && err.message === '429') {
@@ -164,6 +202,9 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
         setError('Couldn’t join. Try again or ask the owner for a new invitation.');
       } else if (setup) {
         setError('Couldn’t create your account. Check the site address and try again.');
+      } else if (code) {
+        setCode('');
+        setError('That code didn’t work. Wait for the next one, or use a recovery code.');
       } else {
         setError('Couldn’t sign in. Check your email and password.');
       }
@@ -174,12 +215,19 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
 
   return (
     <main class="signin">
-      <form onSubmit={run}>
+      {/* Accounts made before emails were asked for sign in with their name. */}
+      <form onSubmit={run} noValidate={!create}>
         <span class="wordmark" aria-label="Gesso">gesso<i /></span>
         <h1>{setup ? 'Create the owner account' : invite ? 'Join this site' : 'Welcome back'}</h1>
         <p>{setup ? 'You’ll manage this site and invite your team. Sign in later with this email and password.'
           : invite ? 'Choose a name, email, and password to accept your invitation.'
+          : code !== undefined ? 'Enter the six digits your authenticator app shows for this site. A recovery code works too.'
           : 'Sign in with the email and password for this site.'}</p>
+        {code !== undefined ? <label>
+          Code
+          <input key="code" autoComplete="one-time-code" autoCapitalize="none" spellcheck={false} value={code} maxLength={64} required autoFocus
+            disabled={busy} onInput={(e) => setCode(e.currentTarget.value)} />
+        </label> : <>
         {create && (
           <label>
             Your name
@@ -198,6 +246,7 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
             value={password} required disabled={busy}
             onInput={(e) => setPassword(e.currentTarget.value)} />
         </label>
+        </>}
         {create && (
           <>
             <small>Use at least 15 characters.</small>
@@ -216,10 +265,13 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
           </label>
         )}
         <button type="submit" disabled={busy || (create && !name.trim()) || !email.trim() || !password
-          || (needsSetupToken && !setupToken.trim())}>
+          || (needsSetupToken && !setupToken.trim()) || code?.trim() === ''}>
           {busy ? 'Please wait…' : create ? 'Create account' : 'Sign in'}
         </button>
-        {!create && (
+        {code !== undefined ? (
+          <button type="button" class="secondary" disabled={busy}
+            onClick={() => { setError(''); setCode(undefined); }}>Back</button>
+        ) : !create && (
           <>
             <button type="button" class="secondary" disabled={busy}
               onClick={() => { setError(''); setPasskey(true); }}>Sign in with a passkey</button>
@@ -230,6 +282,7 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
         {error && <p role="alert">{error}</p>}
         <p class="auth-note">{create
           ? 'You can add a passkey later from Account settings. You’ll get a single-use recovery key after this step.'
+          : code !== undefined ? 'Lost your phone and your recovery codes? Ask an owner of this site for a reset link.'
           : 'New here? Ask the site owner for an invitation link.'}</p>
       </form>
     </main>

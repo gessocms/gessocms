@@ -34,6 +34,39 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
 
+  # The other systems a release is built for. A binary that builds but cannot
+  # start there must be found before a tag, not after.
+  platforms:
+    name: platforms (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: 1.100.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo build -p gesso-server --locked
+      - name: Start the binary, back up, restore
+        shell: bash
+        env:
+          SMOKE_NO_EDITOR: "1"
+        run: |
+          bin=target/debug/gesso
+          [[ "$RUNNER_OS" != Windows ]] || bin="${bin}.exe"
+          bash .github/scripts/smoke-binary.sh "$bin"
+      # What touches files, paths and locks. The rest is the same everywhere
+      # and runs on Linux.
+      - run: cargo test -p gesso-db --locked
+      - run: cargo test -p gesso-server --test operations --locked
+      - run: "cargo test -p gesso-server --lib --locked -- backup:: config:: datadir:: startup:: publish::"
+
   editor:
     runs-on: ubuntu-latest
     timeout-minutes: 10

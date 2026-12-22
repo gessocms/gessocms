@@ -38,7 +38,8 @@ export function WithRole({ get, children }: { get: typeof fetch; children: Compo
  * re-checks the status itself and reports errors. Signed-in loads never fetch it.
  */
 export async function boot(app: VNode, show: (v: VNode) => void, load: () => Promise<Signin>, get: typeof fetch = fetch) {
-  if (await readRole(get)) return show(app);
+  // A reset link is for the sign-in page, whoever is signed in here.
+  if ((await readRole(get)) && !globalThis.location?.search.startsWith('?reset')) return show(app);
   const { AuthGate } = await load();
   show(
     <AuthGate>

@@ -68,8 +68,8 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 ### `gesso-server`
 
 - `http`: router, CSP, CSRF, rate limits, errors, graceful shutdown.
-- `auth`: email and password accounts, optional passkeys, recovery keys, sessions, invites, lockout.
-- `content`: editor REST for sites, collections, fields, items. `content::live`: who has a page open and the 409 for edits that collide.
+- `auth`: email and password accounts, two-step sign-in (`totp`), optional passkeys, recovery keys, reset links and `gesso reset-owner`, sessions, invites, lockout, first-run setup token.
+- `content`: editor REST for sites, collections, fields, items. `content::presence`: who has a page open and the 409 for edits that collide.
 - `dashboard`: page library, activity, calendar, publishing analytics.
 - `collaboration`: comments, mentions, inbox. `notify` stores notifications and queues mail; `mail` owns site mail settings, preferences and the outbox worker.
 - `policy`: the site approval rule and `Bypass`, the extractor for an owner's audited exception. Every handler that changes live content calls `Bypass::live` or `Bypass::admit`.
@@ -92,7 +92,9 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `import`: zip of HTML and CSS. No remote fetches. Also hosts `GET`/`POST /api/editor/pages`.
 - `editor_assets`: `/editor`.
 - `webhooks`: `/api/editor/webhooks` and a stored queue of HMAC-signed deliveries. `queue_in` writes a delivery in the transaction of the change; a worker sends, retries and logs it.
-- `backup`: `gesso backup` / `gesso restore`, plus Owner-only `/api/editor/backups`.
+- `backup`: `gesso backup` / `gesso restore`, plus Owner-only `/api/editor/backups`. Restore keeps what it replaces and finishes after a crash from a journal.
+- `datadir`: the lock that keeps one process per data directory, file modes, and flushing.
+- `startup`: opens and upgrades the database (with a copy first), and turns startup errors into one line of advice.
 - Later: `plugins` (wasmtime).
 
 `GET /` serves the published site when `index.html` exists in the public directory; otherwise it redirects to `/editor/`. `/healthz` returns `ok`. A schedule worker runs beside the HTTP server and publishes due pages, then rebuilds the public directory.

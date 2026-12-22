@@ -22,6 +22,7 @@ export function Account({ close }: { close: () => void }) {
   const [Preferences, setPreferences] = useState<typeof import('../pages/Preferences').Preferences | null>(null);
   const [view, setView] = useState<'profile' | 'keys' | 'devices'>('profile');
   const [settings, setSettings] = useState(false);
+  const [TwoStep, setTwoStep] = useState<typeof import('./TwoFactor').TwoFactor | null>(null);
   const [user, setUser] = useState<AccountInfo | null>(null);
   const [role, setRole] = useState<InviteRole>('viewer');
   const [link, setLink] = useState('');
@@ -52,7 +53,7 @@ export function Account({ close }: { close: () => void }) {
     const mod = import.meta.env.DEV ? await import('../pages/Preferences') : await import(/* @vite-ignore */ url);
     setPreferences(() => mod.Preferences);
   }, 'Couldn’t open settings. Try again.');
-  const home = !Panel && !Preferences && !settings;
+  const home = !Panel && !Preferences && !TwoStep && !settings;
 
   async function run(action: () => Promise<void>, message: string) {
     setBusy(true);
@@ -80,6 +81,7 @@ export function Account({ close }: { close: () => void }) {
         </div>
         {Panel ? <Panel view={view} user={user} refresh={refresh} back={() => setPanel(null)} /> :
           Preferences ? <Preferences back={() => setPreferences(null)} /> :
+          TwoStep ? <TwoStep back={() => setTwoStep(null)} /> :
           settings ? <>
             <p>Account name · <strong>{user.name}</strong></p>
             <PasswordAccess mode="settings" back={() => {
@@ -90,6 +92,11 @@ export function Account({ close }: { close: () => void }) {
             <button class="security-link" disabled={busy} onClick={() => open('keys')}>Passkeys <span>{user.keys.length} ›</span></button>
             <button class="security-link" disabled={busy} onClick={() => open('devices')}>Devices <span>{user.devices.length} ›</span></button>
             <button class="security-link" onClick={() => setSettings(true)}>Password and recovery →</button>
+            <button class="security-link" disabled={busy} onClick={() => run(async () => {
+              const url = './twofactor.js?v=2';
+              const mod = await (import.meta.env.DEV ? import('./TwoFactor') : import(/* @vite-ignore */ url));
+              setTwoStep(() => mod.TwoFactor);
+            }, 'Couldn’t open settings. Try again.')}>Two-step sign-in →</button>
             <button class="security-link" disabled={busy} onClick={openPreferences}>Email notifications →</button>
           </>}
         {home && can('manageTeam') && <section>

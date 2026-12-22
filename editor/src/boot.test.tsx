@@ -41,6 +41,14 @@ describe('boot', () => {
     expect(can('manageTeam')).toBe(false);
   });
 
+  it('opens a reset link on the sign-in page even when signed in', async () => {
+    vi.stubGlobal('location', { search: '?reset', hash: '#key' });
+    const { app, shown, load } = await run(() => json({ setupRequired: false, user }));
+    vi.unstubAllGlobals();
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(shown).not.toEqual([app]);
+  });
+
   it('allows a viewer nothing, so the Design tab stays read-only', async () => {
     const get = vi.fn<typeof fetch>(() => json({ setupRequired: false, user: viewer }));
     await run(get);

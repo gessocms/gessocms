@@ -30,6 +30,8 @@ const CATEGORIES: &[(&str, &[&str])] = &[
             "passkey_*",
             "session_*",
             "recovery_*",
+            "reset_*",
+            "two_factor_*",
             "bootstrap*",
         ],
     ),

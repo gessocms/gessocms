@@ -203,6 +203,7 @@ fn bench_config(data_dir: &std::path::Path, db_url: String) -> Config {
         data_dir: data_dir.to_path_buf(),
         public_dir: None,
         log_level: "error".into(),
+        log_format: gesso_server::config::LogFormat::Text,
         database_url: Some(db_url),
         rate_limit_burst: 100_000,
         rate_limit_refill_per_sec: 100_000,

@@ -1,0 +1,106 @@
+import { useEffect, useState } from 'preact/hooks';
+import { csrfFromCookie, isRecord } from '../auth/webauthn';
+import { Button, Dialog, Input } from '../ui/controls';
+
+const ROLES = [['owner', 'Owners'], ['editor', 'Editors'], ['contributor', 'Contributors'], ['reviewer', 'Reviewers'], ['viewer', 'Viewers']] as const;
+const POLICY = 'two-factor/policy';
+
+/** Errors keep the server's own words when it says what to do. */
+async function request(path: string, method = 'GET', body?: object): Promise<unknown> {
+  const res = await fetch('/api/auth/' + path, {
+    method, headers: { 'content-type': 'application/json', 'x-csrf-token': csrfFromCookie(document.cookie) },
+    body: body && JSON.stringify(body),
+  });
+  const data: unknown = await res.json().catch(() => null);
+  if (res.ok) return data;
+  const said = (res.status === 409 || res.status === 422) && isRecord(data) ? data.message : '';
+  throw new Error(typeof said === 'string' && said ? said : 'That didn’t work. Reload and try again.');
+}
+
+/** The key sits after `#`, so it never reaches a server log. The query makes the browser load the page anew. */
+export const resetLink = (origin: string, token: string) => `${origin}/editor/?reset#${token}`;
+
+export const withRole = (roles: string[], role: string, on: boolean) =>
+  on ? [...roles.filter((r) => r !== role), role] : roles.filter((r) => r !== role);
+
+export function ResetLink({ id, name, twoFactor, close }: { id: string; name: string; twoFactor: boolean; close: () => void }) {
+  const [both, setBoth] = useState(false);
+  const [link, setLink] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+
+  async function create() {
+    setBusy(true);
+    setError('');
+    try {
+      const data = await request(`users/${encodeURIComponent(id)}/reset`, 'POST', { removeTwoFactor: both });
+      if (!isRecord(data) || typeof data.token !== 'string') throw new Error('Unexpected response from the server.');
+      setLink(resetLink(location.origin, data.token));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'That didn’t work. Reload and try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <Dialog title="Reset sign-in" onDismiss={close}>
+    {link ? <>
+      <p>Give this link to {name} privately. It works once and expires in 24 hours.</p>
+      <Input readOnly aria-label="Reset link" value={link} onFocus={e => e.currentTarget.select()} />
+    </> : <>
+      <p>Make a one-time link that lets {name} choose a new password. Nothing changes until it is used. Then every device of this account is signed out.</p>
+      {twoFactor && <label class="access-choice"><input type="checkbox" checked={both} disabled={busy}
+        onChange={e => setBoth(e.currentTarget.checked)} /> Also turn off two-step sign-in, for a lost phone</label>}
+    </>}
+    {error && <p role="alert">{error}</p>}
+    {notice && <p role="status">{notice}</p>}
+    <div class="confirm-actions">
+      <Button disabled={busy} onClick={close}>{link ? 'Done' : 'Cancel'}</Button>
+      {link ? <Button variant="primary" onClick={async () => {
+        try { await navigator.clipboard.writeText(link); setNotice('Link copied.'); }
+        catch { setNotice('Select the link and copy it manually.'); }
+      }}>Copy link</Button>
+        : <Button variant="primary" disabled={busy} onClick={() => void create()}>Create link</Button>}
+    </div>
+  </Dialog>;
+}
+
+export function TwoStepPolicy() {
+  const [roles, setRoles] = useState<string[]>();
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+
+  async function run(next?: string[]) {
+    setBusy(true);
+    setNotice('');
+    setError('');
+    try {
+      const data = await request(POLICY, next ? 'PUT' : 'GET', next && { roles: next });
+      if (!isRecord(data) || !Array.isArray(data.roles)) throw new Error('Unexpected response from the server.');
+      setRoles(data.roles.map(String));
+      if (next) setNotice('Saved.');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'That didn’t work. Reload and try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  useEffect(() => void run(), []);
+
+  return <fieldset class="access-policy">
+    <legend>Require two-step sign-in</legend>
+    <p>People with these roles need a passkey, or a password and a code from an app on their phone. Anyone without it sets it up the next time they open Gesso.</p>
+    {roles && ROLES.map(([role, label]) => <label class="access-choice" key={role}>
+      <input type="checkbox" checked={roles.includes(role)} disabled={busy} onChange={e => {
+        const on = e.currentTarget.checked;
+        // The server decides; show its answer, not the click.
+        e.currentTarget.checked = !on;
+        void run(withRole(roles, role, on));
+      }} /> {label}
+    </label>)}
+    {error && <p role="alert">{error}</p>}
+    {notice && <p role="status">{notice}</p>}
+  </fieldset>;
+}

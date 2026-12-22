@@ -32,11 +32,29 @@ impl ApiError {
         }
     }
 
+    /// The request names a host this server does not answer for.
+    pub const fn misdirected(message: &'static str) -> Self {
+        Self {
+            status: StatusCode::MISDIRECTED_REQUEST,
+            error: "wrong_host",
+            message,
+        }
+    }
+
     pub const fn unauthorized() -> Self {
         Self {
             status: StatusCode::UNAUTHORIZED,
             error: "unauthorized",
             message: "sign in required",
+        }
+    }
+
+    /// Signed in, but the role needs a second step that is not set up yet.
+    pub const fn two_factor_required() -> Self {
+        Self {
+            status: StatusCode::FORBIDDEN,
+            error: "two_factor_required",
+            message: "set up two-step sign-in to continue",
         }
     }
 

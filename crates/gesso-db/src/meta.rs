@@ -1,0 +1,50 @@
+//! Small facts about this database that are not content, in the `meta` table.
+
+use crate::DbError;
+use sqlx::SqlitePool;
+
+pub async fn get(pool: &SqlitePool, key: &str) -> Result<Option<String>, DbError> {
+    Ok(
+        sqlx::query_scalar!("SELECT value FROM meta WHERE key = ?", key)
+            .fetch_optional(pool)
+            .await?,
+    )
+}
+
+/// Store `value`, or forget the key when it is `None`.
+pub async fn set(pool: &SqlitePool, key: &str, value: Option<&str>) -> Result<(), DbError> {
+    match value {
+        Some(value) => {
+            sqlx::query!(
+                "INSERT INTO meta (key, value) VALUES (?, ?)
+                 ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+                key,
+                value
+            )
+            .execute(pool)
+            .await?
+        }
+        None => {
+            sqlx::query!("DELETE FROM meta WHERE key = ?", key)
+                .execute(pool)
+                .await?
+        }
+    };
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn values_are_replaced_and_removed() {
+        let pool = crate::test_pool().await;
+        assert_eq!(get(&pool, "k").await.unwrap(), None);
+        set(&pool, "k", Some("1")).await.unwrap();
+        set(&pool, "k", Some("2")).await.unwrap();
+        assert_eq!(get(&pool, "k").await.unwrap().as_deref(), Some("2"));
+        set(&pool, "k", None).await.unwrap();
+        assert_eq!(get(&pool, "k").await.unwrap(), None);
+    }
+}

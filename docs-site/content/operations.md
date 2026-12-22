@@ -3,13 +3,25 @@ title = "Operations"
 description = "Upgrades, health checks, backups, performance, and troubleshooting."
 +++
 
-Backup before every upgrade. Prefer a tagged GitHub release (or the matching GHCR image) over an arbitrary `main` commit.
+Back up before every upgrade. Prefer a tagged GitHub release (or the matching GHCR image) over an arbitrary `main` commit.
 
 ## Upgrades and migrations
 
 sqlx runs the files in `crates/gesso-db/migrations/` on process start (`CREATE IF NOT EXISTS` / `ALTER` as each file specifies). Stop the process, replace the binary (or rebuild the image), start it again. Do not skip versions if you maintain a fork that deletes migration files.
 
-Migrations on `main` today: `0001` init through `0026` page revisions (passwords, account devices, dashboard, appearance, forms, metrics, schedules, approvals, comments, form settings, AI model and custom endpoint, user email, deploy targets, draft revisions).
+Migrations on `main` today: `0001` init through `0030` delivery (passwords, account devices, dashboard, appearance, forms, metrics, schedules, approvals, comments, form settings, AI model and custom endpoint, user email, deploy targets, draft revisions, account recovery, governance, delivery).
+
+Before it changes an existing database, Gesso copies it to `backups/pre-upgrade-<date>-schema<N>.db` and keeps the last three copies. If the copy cannot be written, the upgrade does not start.
+
+To go back to the older version, install it and restore that copy:
+
+```sh
+gesso restore --data-dir ./data ./data/backups/pre-upgrade-20260301-091500-schema25.db
+```
+
+A copy like this replaces only the database. An older Gesso refuses to open a database that a newer one has upgraded, and says which copy to restore.
+
+The public site in `public/` is built from the database. At startup, before it accepts visitors, Gesso rebuilds that folder when it is missing, incomplete, or built by another version. The log says why.
 
 Rebuild the editor before the Rust binary if you compile from source: the server embeds `editor/dist` at compile time.
 
@@ -44,7 +56,12 @@ Everything durable is under the data directory (`./data` or `/data`):
 | `secret.key` | The key that encrypts saved passwords and API keys, when `GESSO_SECRET` is not set. Mode `0600`. **Not in backups.** |
 | `media/` | Content-addressed originals and variants. |
 | `uploads/` | In-flight spool files. Usually empty at rest. |
-| `backups/` | Archives created from **Settings → Backups**. Mode `0700` / `0600`. |
+| `backups/` | Archives created from **Settings → Backups**, and database copies from before upgrades. |
+| `public/` | The built public site. Not in backups: Gesso builds it again from the database. |
+| `pre-restore-<date>/` | What a restore replaced. Delete it once you are happy with the result. |
+| `gesso.lock` | Held while Gesso runs. |
+
+On Linux and macOS, Gesso gives the data directory mode `0700` and the database files `0600`. If another program reads the published files directly, such as Nginx with its own user, point `--public-dir` at a folder outside the data directory. Two servers cannot use one data directory: the second one stops and says so.
 
 `gesso backup` (and **Settings → Backups → Create & Download Backup**) uses SQLite `VACUUM INTO`, so a live WAL database can be snapshotted without stopping the server. The archive is a `.tar.gz` of `gesso.db`, `media/`, and a SHA-256 manifest.
 
@@ -53,19 +70,41 @@ gesso backup --out gesso-snapshot.tar.gz
 gesso restore --data-dir ./data ./gesso-snapshot.tar.gz
 ```
 
-Stop Gesso before `gesso restore`. Restore verifies checksums, refuses path traversal and symlinks, and never replaces existing files on failure. The editor can verify an archive without restoring it.
+Stop Gesso before `gesso restore`; it refuses while a server is using the data directory. What it does:
+
+1. Unpacks the archive next to your data and checks everything: checksums, paths, symlinks, and that the database opens. Nothing of yours has changed yet.
+2. Shows what the backup contains and asks. Pass `--yes` in scripts.
+3. Moves the current database and `media/` to `pre-restore-<date>/` and puts the backup in their place. It does not touch `backups/` or any other file.
+
+If the computer loses power in the middle, the next start finishes the job. If a step fails, the finished steps are undone. The public site is rebuilt at the next start.
+
+Restore also reads backups made with an older version; the database is upgraded at the next start. The editor can verify an archive without restoring it.
+
+With Docker, stop the container and run the same image once with the same volume:
+
+```sh
+docker compose stop gesso
+docker compose run --rm gesso restore --yes /data/backups/<file>
+docker compose start gesso
+```
 
 The database is not a substitute for the media folder. Rows without files are broken images.
 
-Mail passwords, webhook secrets, deploy credentials and AI keys are encrypted in the database with `GESSO_SECRET`, or with `secret.key` when that is unset. A backup leaves the key out, because an archive with both is as good as plain text. Keep a copy of the key in a password manager or a secret store.
+Mail passwords, webhook secrets, deploy credentials, AI keys and two-step sign-in secrets are encrypted in the database with `GESSO_SECRET`, or with `secret.key` when that is unset. A backup leaves the key out, because an archive with both is as good as plain text. Keep a copy of the key in a password manager or a secret store.
 
 | Restoring | What to do |
 | --- | --- |
 | On the same data directory | Nothing. `gesso restore` keeps the `secret.key` that is there. |
 | On a new machine | Start with the same `GESSO_SECRET`, or put your copy of `secret.key` in the data directory before the first start. |
-| Without the key | Content, people and settings work. Enter the saved passwords and API keys again. |
+| Without the key | Content, people and settings work. Enter the saved passwords and API keys again. People with two-step sign-in use a recovery code, or a [reset](@/auth.md#lost-access) that also turns it off. |
 
 For a self-contained archive, for example one that goes straight into encrypted storage, run `gesso backup --include-key`. Backups made in the editor never contain the key.
+
+## Logs
+
+Logs go to stderr. They have colours only in a terminal, and `NO_COLOR` turns those off. For a log collector, `--log-format json` (`GESSO_LOG_FORMAT=json`) writes one JSON object per line. Commands such as `gesso backup` print their result on stdout.
+
+If Gesso cannot start, it prints one line that begins with `gesso:` and exits with status 1.
 
 ## Performance
 
@@ -87,6 +126,12 @@ Rate-limit `POST /metrics/{site}` and `POST /forms/{id}` at the proxy. They are 
 
 | Symptom | Likely cause |
 | --- | --- |
+| `another Gesso … is already using …` | A server already runs on this data directory. Stop it, or give this one its own `--data-dir`. |
+| `this data was last used by a newer Gesso` | The database was upgraded. Install the newer version again, or restore the `pre-upgrade` copy named in the message. |
+| Public site is not rebuilt, or `--public-dir` is refused | The folder must be writable and either empty or made by Gesso. Gesso does not write into a folder with other files. |
+| 421 on `/editor/` | The host name is not the one in `--origin`. Set `GESSO_ORIGIN` to the address in your browser. |
+| Nobody can sign in as owner | `gesso reset-owner` on the server. See [Lost access](@/auth.md#lost-access). |
+| Two-step codes are refused | The clock of the phone or of the server is wrong. Codes from the previous and the next 30 seconds are accepted. |
 | Passkey ceremony fails | Origin is `127.0.0.1` or does not match `--origin` / `--rp-id`. Use `localhost` locally. Password sign-in does not need this. |
 | Signed in, then immediately signed out | Cookie is `__Host-` and `Secure`. Serve HTTPS, or localhost. |
 | 403 `csrf token missing or invalid` | Writes need `x-csrf-token` equal to the `gesso_csrf` cookie (64 hex chars) and `Origin` matching `Host`. |
