@@ -320,13 +320,14 @@ A `richtext` value is HTML. The server cleans it when it is written and answers 
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| `GET` | `/media` | Query `q` (≤300 chars), `mime`, `limit` (default 50, max 199), `before` (`{createdAt}.{id}`), `unused`. `{ "items", "next" }`. Items: `id`, `mime`, `bytes`, `name`, `alt`, `width`, `height`, `src`, `variants`, `createdAt`. |
-| `POST` | `/media` | `multipart/form-data`: `file` required, `alt` optional. **201** or **200** if the hash already exists. |
-| `PATCH` | `/media/{id}` | `{ "alt" }`. Changes the alt text in the library and returns the item. With `requireApproval` on it needs an owner's bypass while the live site shows that image. |
+| `GET` | `/media` | Query `q` (≤300 chars), `kind` (`image`, `video`, `audio`, `document`), `mime`, `limit` (default 50, max 199), `before` (`{createdAt}.{id}`), `unused`. `{ "items", "next", "limits" }`; `limits` has the largest size of each kind in bytes. Items: `id`, `kind`, `mime`, `bytes`, `name`, `alt`, `width` and `height` (0 without a picture), `durationMs` (or `null`), `src`, `variants`, `captions`, `createdAt`. |
+| `GET` | `/media/{id}` | One item. |
+| `POST` | `/media` | `multipart/form-data`: `file` required, `alt` optional. **201** or **200** if the hash already exists. The kind comes from the content: **415** for a file the library does not take, **422** for a damaged one, **413** above the limit of its kind. An upload can take up to an hour and is cut off after 30 seconds of silence. |
+| `PATCH` | `/media/{id}` | `{ "alt"?, "name"?, "captions"? }`. Returns the item. `captions` is the whole list for a video: `[{ "mediaId", "language", "label", "default" }]`, each a WebVTT file of the library and one per language. With `requireApproval` on it needs an owner's bypass while the live site shows that image. |
 | `DELETE` | `/media/{id}` | Needs `delete`. **204**. **409** `in_use` with `message`, `pages`, `items` and `places` while something uses the file; `?force=1` deletes it anyway and updates the live site. |
-| `GET` | `/media/{id}/usage` | `{ "pages": [{ "id", "title", "draft", "published" }], "places": [{ "kind", "id", "title", "name", "draft", "published", "trashed", "collection_id" }], "versions", "more" }`. `kind` is `item`, `field`, `header`, `footer`, `component`, `favicon`, `appearance`, `form`, `plugin`, `site` or `review`. `versions` counts the pages and items with a saved version that uses the file. |
-| `POST` | `/media/{id}/replace` | `{ "replacementId" }` → `{ "pagesUpdated", "itemsUpdated", "referencesUpdated", "pageIds", "itemIds" }` |
-| `GET` | `/media/{name}` | **Public** file. Cacheable, ETag, byte ranges. SVG served with a tight CSP, compressed once published. |
+| `GET` | `/media/{id}/usage` | `{ "pages": [{ "id", "title", "draft", "published" }], "places": [{ "kind", "id", "title", "name", "draft", "published", "trashed", "collection_id" }], "versions", "more" }`. `kind` is `item`, `field`, `header`, `footer`, `component`, `favicon`, `appearance`, `form`, `plugin`, `site`, `review` or `captions` (of a video, whose id is in `id`). `versions` counts the pages and items with a saved version that uses the file. |
+| `POST` | `/media/{id}/replace` | `{ "replacementId" }`, a file of the same kind → `{ "pagesUpdated", "itemsUpdated", "referencesUpdated", "pageIds", "itemIds" }` |
+| `GET` | `/media/{name}` | **Public** file. Cacheable, ETag, byte ranges. Everything but photos is sent with a sandboxing CSP. PDF, audio and video open in the browser; other documents are downloads under their name in the library. |
 
 ### Versions and changes
 

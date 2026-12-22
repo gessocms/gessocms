@@ -75,6 +75,10 @@ Visitors get HTML, CSS, and images from the managed public directory (`/` on the
 
 Do not expose `/editor/` as the public site without a proxy you control. The published files at `/` are static.
 
+## Uploaded files
+
+The media library decides by what is in a file. Web pages, scripts, XML, archives, programs and Office files with macros are refused whatever their name says. SVG images are rebuilt from a list of allowed elements, and photos are encoded again. Every other file is stored as it is and is never treated as part of a page: it is sent with its exact type, `nosniff`, and a policy that gives it an origin of its own without scripts or network access. PDF, audio and video open in the browser's own viewer. Text, CSV, captions and Office documents are only offered as downloads. Office documents and PDF files can still carry something that their own program would open, so take them from people you trust.
+
 ## Production hardening checklist
 
 Use this before anyone except you can reach the editor.

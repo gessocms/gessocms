@@ -38,19 +38,19 @@ Renaming a published page redirects its old address by itself. You can also ente
 
 ## Media library
 
-**Menu → Media**. JPEG, PNG, GIF, WebP, and SVG. The server sniffs magic bytes (it ignores filename and `Content-Type`), re-encodes rasters so EXIF / XMP / ICC do not survive, and writes 480 / 960 / 1600 px variants when the original is wider. SVGs go through an allow-list sanitizer.
+**Menu → Media**. Images, documents, audio and video; [Editor](@/editor.md#media) lists the formats and limits. For images the server sniffs magic bytes (it ignores filename and `Content-Type`), re-encodes rasters so EXIF / XMP / ICC do not survive, and writes 480 / 960 / 1600 px variants when the original is wider. SVGs go through an allow-list sanitizer.
 
 Search by filename or alt text; combine with a format filter. **Unused only** finds files that no page, item, saved version, shared component, form, plugin or site setting uses. External sites can still depend on them. The filter never deletes.
 
 Select an asset for dimensions, size, alt text, generated widths, and a full-size download. **Used in** lists the pages, items, shared components, forms and plugins that use the original or a variant, and whether visitors see it.
 
-**Replace in drafts** swaps the image in the blocks and collection fields of saved drafts. Original files, per-block alt text, and published snapshots stay. Social preview images and custom markup are unchanged. Review and publish those pages and items again.
+**Replace in drafts** swaps the file in the blocks, links, text, collection fields and social preview images of saved drafts. Original files, per-block alt text, and published snapshots stay. Review and publish those pages and items again.
 
 New PNG uploads and imports get a second lossless compression pass on each full-size image and responsive size (up to 4 megapixels, baseline encoding up to 4 MiB). The smaller encoding is kept. WebP is re-encoded losslessly. JPEG uses quality 85.
 
 Every JPEG and PNG also gets a WebP version in each size, which published pages offer to browsers next to the original format. Photos are compressed at quality 80, typically to well under half the size of the JPEG. Drawings, logos, screenshots and transparent images stay lossless. A WebP version that is not smaller is dropped. Images uploaded before Gesso did this are converted in the background after an update, and the site is published again when they are done. Gesso does not write AVIF: with the encoders available in Rust, one 1600 px image takes about five times as long as WebP and saves about a quarter more.
 
-Default upload cap is 10 MiB (`--media-max-bytes`). Viewers can list; they cannot upload, replace, or delete. Public URLs: `/media/<hash>.png`.
+Viewers can list; they cannot upload, replace, or delete. Public URLs: `/media/<hash>.png`.
 
 ## Hosted forms
 

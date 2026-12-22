@@ -88,7 +88,7 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `metrics`: opt-in page views and Core Web Vitals.
 - `site`: serves the published folder (compression, ETags, ranges, per-site policy) and writes what a publish adds to it (fonts, `_headers`, the page-view script).
 - `graphql` / `api_rest`: published content API (`/api/v1`, `/graphql`).
-- `media`: sniff, re-encode, WebP versions, SVG sanitize, usage, replace-in-drafts.
+- `media`: `sniff` names a file by its first bytes and `inspect` checks the whole of a document, recording or video; `upload` spools to disk and commits the row and the file together (`ingest_file` and `ingest_bytes` do the same inside a transaction of the caller); re-encode, WebP versions, SVG sanitize, `serve` with a policy per kind, usage, replace-in-drafts.
 - `templates`: `templates/*.json`, each with a theme, menu, pages and sample items. `{site}` in a text is the site name and `{today-N}` a date. Their pages use theme variables, never a font or color of their own; tests check it.
 - `publish`: snapshot publish/unpublish, schedule worker, approvals, the managed static export and `gesso publish --out`. `jobs` runs rebuilds one at a time in the background and merges requests that arrive meanwhile. `build` gives each page a key made of everything its HTML depends on and renders only pages whose key changed; the result is the same, byte for byte, as a full build. `out_dir` swaps the finished folder in with one rename. `archive` freezes a copy of the site with hard links for the zip and for deploys. `redirects` answers old addresses with a 301.
 - `site`: serve `{data_dir}/public` (or `--public-dir`) at `/`.
