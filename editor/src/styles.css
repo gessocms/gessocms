@@ -212,33 +212,12 @@ dialog.account { width: min(92vw, 400px); padding: 26px; }
 .starter input { position: absolute; right: 14px; top: 14px; width: 18px; height: 18px; accent-color: var(--ink); }
 .starter strong, .starter small { display: block; margin: 14px 10px 0; font-size: var(--text-lead); letter-spacing: -.02em; }
 .starter small { font-size: var(--text-ui); color: #626271; margin-top: 4px; letter-spacing: 0; }
-.sample {
-  display: grid; place-items: end center; height: clamp(142px, 17vw, 192px); border-radius: 2px;
-  background: #d2d4cc; overflow: hidden;
+.sample { display: block; height: clamp(168px, 19vw, 230px); border: 1px solid #e6e6ec; border-radius: 3px; background: var(--wash); overflow: hidden; }
+.sample iframe {
+  width: 400%; height: 400%; border: 0; transform: scale(.25); transform-origin: 0 0; pointer-events: none;
+  opacity: 0; transition: opacity .2s;
 }
-.sample > span {
-  width: 80%; min-width: 0; height: 77%; padding: 11% 8% 0; background: #171815; color: white;
-  box-shadow: 0 6px 24px #22104120; border-radius: 6px 6px 0 0;
-}
-.sample b { display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; font-size: 21px; letter-spacing: -.05em; }
-.sample i { display: block; height: 3px; background: currentColor; opacity: .32; margin-top: 8px; }
-.sample i + i { width: 72%; }
-.north-studio .sample { background: #ddd4c8; }
-.north-studio .sample > span { background: #f6f3ee; color: #1a1916; }
-.north-studio .sample b { font: 22px Georgia, serif; letter-spacing: -.04em; }
-.product-launch .sample i:last-child { width: 40%; height: 14px; background: var(--ink); opacity: 1; border-radius: 4px; margin-top: 16px; }
-.journal .sample { background: #e4dacc; }
-.journal .sample > span { color: #2a2118; background: #fffaf3; padding-top: 6%; }
-.journal .sample b { font: 24px Georgia, serif; }
-.journal .sample i { width: 100%; height: 17px; border-top: 1px solid; background: linear-gradient(currentColor,currentColor) left 8px / 65% 3px no-repeat; }
-.portfolio .sample { background: #d8d8d2; }
-.portfolio .sample > span { background: #f4f4f2; color: #1c1c1a; }
-.changelog .sample { background: #d8d8d2; }
-.changelog .sample > span { background: #161615; color: #f7f7f5; font-family: ui-monospace, monospace; }
-.changelog .sample b { font-size: 16px; letter-spacing: -.04em; }
-.blank .sample { background: radial-gradient(#c5c6cd 1px, transparent 1px) 0 0 / 10px 10px, #ebedf1; }
-.blank .sample > span { background: white; color: #24252c; }
-.blank .sample i { display: none; }
+.sample iframe.ready { opacity: 1; }
 .dashboard footer { padding-top: 24px; border-top: 1px solid var(--line); color: #626271; font-size: var(--text-body); }
 .dashboard footer button, .dash-bar > button[aria-label="New page"] {
   background: var(--ink); color: white; cursor: pointer; border: none; border-radius: 9px; padding: 10px 16px; white-space: nowrap;
@@ -248,10 +227,9 @@ dialog.account { width: min(92vw, 400px); padding: 26px; }
 .dashboard footer button:hover, .dash-bar > button[aria-label="New page"]:hover:not(:disabled) { background: var(--ink); color: white; }
 @media (max-width: 700px) {
   .starters { grid-template-columns: 1fr; }
-  .starter { display: grid; grid-template-columns: 30% 1fr; padding: 8px; }
+  .starter { display: grid; grid-template: auto 1fr / 34% 1fr; padding: 8px; }
   .starter input { right: 6px; top: 6px; }
-  .sample { height: 88px; grid-row: span 2; }
-  .sample b, .journal .sample b, .north-studio .sample b { font-size: var(--text-caption); }
+  .sample { height: 120px; grid-row: span 2; }
   .starter strong { margin: 6px 30px 0 10px; }
   .dashboard footer { flex-direction: column; align-items: stretch; }
   .dash-bar { flex-wrap: wrap; gap: 10px; }
