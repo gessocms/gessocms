@@ -5,11 +5,11 @@ export interface AuditFilter {
   /** Days as `YYYY-MM-DD` in local time. Both are included. */
   from: string;
   until: string;
-  /** Also show every single edit of a page draft. */
-  edits: boolean;
+  /** Also show suggested changes and undone edits of page drafts. */
+  steps: boolean;
 }
 
-export const NO_FILTER: AuditFilter = { category: '', actor: '', text: '', from: '', until: '', edits: false };
+export const NO_FILTER: AuditFilter = { category: '', actor: '', text: '', from: '', until: '', steps: false };
 
 function dayStart(day: string, plus = 0): number | undefined {
   const [year, month, date] = day.split('-').map(Number);
@@ -23,7 +23,7 @@ export function auditQuery(filter: AuditFilter, before?: number): string {
   if (filter.category) query.set('category', filter.category);
   if (filter.actor) query.set('actor', filter.actor);
   if (filter.text.trim()) query.set('text', filter.text.trim());
-  if (!filter.edits) query.set('edits', 'false');
+  if (!filter.steps) query.set('steps', 'false');
   const from = dayStart(filter.from);
   // The end of the range is exclusive, so it is the next day's start.
   const until = dayStart(filter.until, 1);
@@ -52,6 +52,7 @@ const NAMES: Record<string, string> = {
   change_keep: 'Draft edited',
   change_undo: 'Edit undone',
   form_cap_reached: 'Form is full',
+  'appearance.follow_theme': 'Pages set to follow the theme',
   'approval.bypass': 'Approval skipped',
   'media.update': 'Image description changed',
   'page.approval.approve': 'Page approved',
@@ -59,22 +60,29 @@ const NAMES: Record<string, string> = {
   'page.approval.submit': 'Page sent for review',
   'page.approval.withdraw': 'Page review withdrawn',
   'page.schedule': 'Page scheduled',
+  'page.schedule.failed': 'Scheduled publish failed',
+  'page.schedule.stale': 'Scheduled publish stopped',
   'page.seo': 'Search settings changed',
   'page.trash': 'Page moved to trash',
   'page.unpublish': 'Page taken offline',
   'page.update': 'Page renamed or moved',
+  'review.approve': 'Change approved',
+  'review.decline': 'Change declined',
+  'review.submit': 'Change sent for review',
   'site.rename': 'Site renamed',
   'page.home': 'Home page changed',
   'site.metrics': 'Page view counting changed',
   'site.policy': 'Approval rule changed',
   'site.settings': 'Site address or language changed',
+  'webhook.redeliver': 'Webhook sent again',
   'webhook.test': 'Webhook test sent',
   ai_prompt: 'AI asked',
 };
 /** The last word of an event that has no name of its own. */
 const DONE: Record<string, string> = {
   approve: 'approved', cancel: 'cancelled', close: 'closed', config: 'settings changed', configure: 'settings changed',
-  create: 'created', decline: 'declined', delete: 'deleted', disable: 'turned off', enable: 'turned on', expire: 'expired',
+  create: 'created', decline: 'declined', delete: 'deleted', disable: 'turned off', download: 'downloaded',
+  enable: 'turned on', expire: 'expired',
   export: 'exported', import: 'imported', install: 'installed', mail: 'mail settings changed', open: 'opened',
   publish: 'published', replace: 'replaced', restore: 'restored', run: 'started', save: 'saved', settings: 'settings changed',
   submit: 'sent for review', success: 'finished', uninstall: 'removed', update: 'changed', upload: 'uploaded', withdraw: 'withdrawn',

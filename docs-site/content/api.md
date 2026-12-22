@@ -343,7 +343,7 @@ Owner-only.
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| `GET` | `/audit` | Query `category`, `actor`, `text`, `from` and `until` (Unix ms), `before`, `edits` (`false` leaves out the single edits of page drafts). `{ "entries": [{ "id", "at", "since", "edits", "event", "actorId", "actorName", "subject", "label", "ip", "detail" }], "nextBefore", "categories" }`, 50 per page |
+| `GET` | `/audit` | Query `category`, `actor`, `text`, `from` and `until` (Unix ms), `before`, `steps` (`false` leaves out `change_record` and `change_undo`, the suggested changes and undone edits of page drafts). `{ "entries": [{ "id", "at", "since", "edits", "event", "actorId", "actorName", "subject", "label", "ip", "detail" }], "nextBefore", "categories" }`, 50 per page |
 | `GET` | `/audit.csv` | Same filters. CSV of up to 50,000 rows. |
 
 A `change_keep` entry without `detail` stands for all draft saves of one sitting: `edits` counts them, `at` is the last one and `since` the first (`null` for a single save). It gets a new `id` when it grows. For every other event `edits` is 1.

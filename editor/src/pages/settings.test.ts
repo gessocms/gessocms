@@ -7,8 +7,8 @@ import { keepsPassword, mailDraft, mailPayload, type MailView } from './mailLogi
 
 describe('audit log', () => {
   it('sends only the filters that are set', () => {
-    expect(auditQuery(NO_FILTER)).toBe('?edits=false');
-    const every = { ...NO_FILTER, edits: true };
+    expect(auditQuery(NO_FILTER)).toBe('?steps=false');
+    const every = { ...NO_FILTER, steps: true };
     expect(auditQuery(every)).toBe('');
     expect(auditQuery({ ...every, category: 'forms', text: ' a&b ' }, 9)).toBe('?category=forms&text=a%26b&before=9');
   });
@@ -26,6 +26,8 @@ describe('audit log', () => {
     expect(eventName('ai_key_save')).toBe('AI key saved');
     expect(eventName('extension.uninstall')).toBe('Extension removed');
     expect(eventName('logout')).toBe('Signed out');
+    expect(eventName('appearance.follow_theme')).toBe('Pages set to follow the theme');
+    expect(eventName('backup.download')).toBe('Backup downloaded');
     expect(eventName('something')).toBe('Something');
   });
 

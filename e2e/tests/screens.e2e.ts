@@ -71,7 +71,7 @@ test('alt text is edited in the media library and the audit log says so', { time
     close: [['confirm'], 'A lamp on a desk'],
     saved: [],
     kept: 'A lamp on a desk',
-    edits: 0,
+    edits: ['2 saves'],
     ids: [],
   });
 });

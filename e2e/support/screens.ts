@@ -265,10 +265,12 @@ export function describeImage(browser: Browser, bin: string): Promise<Record<str
     await upload(editor);
     const home = pages.find((page) => !page.slug)!;
     const { sites } = await call<{ sites: { id: string }[] }>(editor, 'GET', '/api/editor/sites');
-    await call(editor, 'POST', `/api/editor/sites/${sites[0].id}/pages/${home.id}/changes`, {
-      keep: true,
-      patch: [{ op: 'set_style', id: home.id, prop: 'color', value: '#222222' }],
-    });
+    for (const value of ['#222222', '#333333']) {
+      await call(editor, 'POST', `/api/editor/sites/${sites[0].id}/pages/${home.id}/changes`, {
+        keep: true,
+        patch: [{ op: 'set_style', id: home.id, prop: 'color', value }],
+      });
+    }
     const { asked } = questions(editor);
     const steps: Record<string, unknown> = {};
     await editor.goto(`${base}/editor/?tab=Pages`);
@@ -294,9 +296,7 @@ export function describeImage(browser: Browser, bin: string): Promise<Record<str
     const rows = editor.locator('table tbody tr');
     await rows.filter({ hasText: 'A lamp on a desk' }).waitFor();
     const edits = rows.filter({ has: editor.locator('[title^="change_"]') });
-    steps.edits = await edits.count();
-    await editor.getByLabel('Show every edit of a page draft').check();
-    await edits.first().waitFor();
+    steps.edits = (await edits.allInnerTexts()).map((row) => /\d+ saves/.exec(row)?.[0]);
     steps.ids = (await rows.allInnerTexts()).filter((row) => /\b[0-9A-HJKMNP-TV-Z]{26}\b/.test(row));
     return steps;
   });

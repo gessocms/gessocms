@@ -133,10 +133,10 @@ export function Audit() {
         <label class="check">
           <input
             type="checkbox"
-            checked={filter.edits}
-            onChange={(event) => set({ edits: event.currentTarget.checked })}
+            checked={filter.steps}
+            onChange={(event) => set({ steps: event.currentTarget.checked })}
           />
-          Show every edit of a page draft
+          Show undone edits and AI suggestions
         </label>
         {filtered && <Button onClick={() => setFilter(NO_FILTER)}>Clear filters</Button>}
       </form>

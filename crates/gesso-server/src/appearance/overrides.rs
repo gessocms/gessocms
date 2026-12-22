@@ -438,7 +438,7 @@ async fn follow_theme(
         changed += 1;
     }
     if changed > 0 {
-        let detail = format!("{changed}");
+        let detail = gesso_db::audit::counted(changed, "page");
         gesso_db::audit::record(
             &mut *tx,
             "appearance.follow_theme",
@@ -612,7 +612,9 @@ mod tests {
         save_theme(&owner).await;
         let done = owner.post(PATH, ask.clone()).await.expect(200).json();
         assert_eq!(done, json!({ "changed": 1, "pages": [] }));
-        assert_eq!(app.audit("appearance.follow_theme").await.len(), 1);
+        let logged = app.audit("appearance.follow_theme").await;
+        assert_eq!(logged.len(), 1);
+        assert_eq!(logged[0].2.as_deref(), Some("1 page"));
 
         let read = || async { gesso_db::pages::get(&app.pool, &id).await.unwrap().unwrap() };
         assert!(!read().await.tree.style.contains_key("font-family"));
