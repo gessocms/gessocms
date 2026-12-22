@@ -92,19 +92,21 @@ pub struct AppState {
 
 impl AppState {
     pub fn new(config: &Config, pool: sqlx::SqlitePool) -> Self {
+        let site_limiter = || {
+            Arc::new(RateLimiter::new(
+                config.site_limits.site_rate_limit_burst,
+                config.site_limits.site_rate_limit_refill_per_sec,
+            ))
+        };
         let this = Self {
-            asset_limiter: Arc::new(RateLimiter::new(
-                config.rate_limit_burst,
-                config.rate_limit_refill_per_sec,
-            )),
+            // As cheap as a published file, and as many people can share an
+            // address: one screen is some forty files, checked on every load.
+            asset_limiter: site_limiter(),
             limiter: Arc::new(RateLimiter::new(
                 config.rate_limit_burst,
                 config.rate_limit_refill_per_sec,
             )),
-            site_limiter: Arc::new(RateLimiter::new(
-                config.site_limits.site_rate_limit_burst,
-                config.site_limits.site_rate_limit_refill_per_sec,
-            )),
+            site_limiter: site_limiter(),
             ingest_limiter: Arc::new(RateLimiter::new(40, 8)),
             form_limiter: Arc::new(FormLimiter::new(8, 1)),
             origin: config.origin.clone(),
@@ -664,14 +666,25 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn static_assets_and_editor_requests_have_independent_limits() {
-        let app = app_with_burst(1).await;
-        for path in ["/editor/assets/test.js", "/api/auth/status"] {
-            let request = || Request::get(path).body(Body::empty()).unwrap();
-            let first = send(app.clone(), request()).await;
-            assert_ne!(first.status(), StatusCode::TOO_MANY_REQUESTS);
-            let second = send(app.clone(), request()).await;
-            assert_eq!(second.status(), StatusCode::TOO_MANY_REQUESTS);
+    async fn opening_the_editor_often_does_not_use_up_its_files() {
+        let mut cfg = test_config();
+        cfg.rate_limit_burst = 1;
+        cfg.rate_limit_refill_per_sec = 0;
+        cfg.site_limits.site_rate_limit_burst = 200;
+        cfg.site_limits.site_rate_limit_refill_per_sec = 0;
+        let app = app(&cfg, test_pool().await);
+        let get =
+            |path: &'static str| send(app.clone(), Request::get(path).body(Body::empty()).unwrap());
+        // Five people behind one address open a page of forty files.
+        for _ in 0..200 {
+            let file = get("/editor/assets/test.js").await;
+            assert_ne!(file.status(), StatusCode::TOO_MANY_REQUESTS);
+        }
+        let blocked = get("/editor/assets/test.js").await;
+        assert_eq!(blocked.status(), StatusCode::TOO_MANY_REQUESTS);
+        for path in ["/", "/api/auth/status"] {
+            let other = get(path).await;
+            assert_ne!(other.status(), StatusCode::TOO_MANY_REQUESTS, "{path}");
         }
     }
 

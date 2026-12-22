@@ -95,7 +95,8 @@ pub struct Config {
     #[arg(long, env = "GESSO_DATABASE_URL", global = true)]
     pub database_url: Option<String>,
 
-    /// Per-IP burst per bucket. Embedded editor assets have a separate bucket.
+    /// Requests one IP address may make at once to the editor's API and
+    /// sign-in. The editor's own files follow the limits of the published site.
     #[arg(long, env = "GESSO_RATE_LIMIT_BURST", default_value_t = 120)]
     pub rate_limit_burst: u32,
 

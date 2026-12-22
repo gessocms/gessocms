@@ -263,7 +263,7 @@ Flags and env vars are equivalent unless noted. The Docker image sets the first 
 | `--database-url` | `GESSO_DATABASE_URL` | `{data_dir}/gesso.db` | Only for a database outside the data directory. |
 | `--log-level` | `GESSO_LOG_LEVEL` | `info` | Used when `RUST_LOG` is unset. Example: `gesso_server=debug`. |
 | `--log-format` | `GESSO_LOG_FORMAT` | `text` | `json` writes one object per line. Logs go to stderr. |
-| `--rate-limit-burst` | `GESSO_RATE_LIMIT_BURST` | `120` | Requests an IP can make at once to the editor and sign-in. The editor's own scripts use a separate bucket with the same numbers. |
+| `--rate-limit-burst` | `GESSO_RATE_LIMIT_BURST` | `120` | Requests an IP can make at once to the editor and sign-in. The editor's own files have a separate bucket with the site's numbers below. |
 | `--rate-limit-refill` | `GESSO_RATE_LIMIT_REFILL` | `30` | Tokens added per IP per second. |
 | `--site-rate-limit-burst` | `GESSO_SITE_RATE_LIMIT_BURST` | `4000` | Published pages, media and hosted forms, per IP. Separate from the editor. |
 | `--site-rate-limit-refill` | `GESSO_SITE_RATE_LIMIT_REFILL` | `1000` | Tokens added per IP per second for the published site. |
