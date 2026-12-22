@@ -12,14 +12,11 @@ use axum::body::{to_bytes, Body};
 use axum::http::header::{self, HeaderMap};
 use axum::http::{Method, Request, StatusCode};
 use axum::Router;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use base64::Engine;
 use gesso_core::content::new_id;
 use gesso_core::roles::Role;
 use gesso_db::published;
 use gesso_db::users::role_str;
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::PathBuf;
 use tower::ServiceExt;
@@ -122,30 +119,14 @@ impl Env {
 
     /// An editor API call by a new user with `role`.
     async fn call(&self, role: Role, method: Method, path: &str, body: Value) -> Reply {
-        let id = new_id();
-        sqlx::query("INSERT INTO users (id, name, role, created_at) VALUES (?, ?, ?, 1)")
-            .bind(&id)
-            .bind(&id)
-            .bind(role_str(role))
-            .execute(&self.state.pool)
-            .await
-            .unwrap();
-        let session = URL_SAFE_NO_PAD.encode(Sha256::digest(&id));
-        let hash: [u8; 32] = Sha256::digest(session.as_bytes()).into();
-        let now = gesso_db::now_ms();
-        gesso_db::sessions::create(&self.state.pool, &hash, &id, now, now + 60_000)
-            .await
-            .unwrap();
+        let session = crate::auth::test_session(&self.state.pool, &new_id(), role_str(role)).await;
         let token = "a".repeat(64);
         self.send(
             Request::builder()
                 .method(method)
                 .uri(format!("/api/editor/sites/{}{path}", self.site))
                 .header(header::HOST, "localhost")
-                .header(
-                    header::COOKIE,
-                    format!("__Host-gesso_session={session}; gesso_csrf={token}"),
-                )
+                .header(header::COOKIE, format!("{session}; gesso_csrf={token}"))
                 .header("x-csrf-token", token)
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(body.to_string()))
