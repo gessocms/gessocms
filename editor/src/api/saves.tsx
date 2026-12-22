@@ -180,7 +180,10 @@ function start(host: GessoHost): Saves {
   addEventListener('message', (e: MessageEvent) => {
     const frame = document.querySelector<HTMLIFrameElement>('.canvas-frame');
     const data: unknown = e.data;
-    if (!frame || e.source !== frame.contentWindow || !host.isRecord(data) || data.type !== 'gesso:editing') return;
+    if (!frame || e.source !== frame.contentWindow || !host.isRecord(data)) return;
+    // After a pause, what is typed next can be undone alone.
+    if (data.type === 'gesso:step' && typing) typing.gesture = name('type');
+    if (data.type !== 'gesso:editing') return;
     typing = typeof data.id === 'string' ? { id: data.id, gesture: name('type') } : undefined;
     if (!typing) catchUp();
   });
@@ -365,9 +368,15 @@ function start(host: GessoHost): Saves {
     await pull();
   };
   host.applyPatch = applyPatch;
-  host.applyTextEdit = (id, text) => {
+  host.applyTextEdit = (id, text, whole = false) => {
     const { page } = store.getState();
     const node = page && findNode(page.root, id);
+    // The writing editor sends clean text, which cannot be cut: it would end inside a table or link.
+    if (whole) {
+      if (node?.kind !== 'text' || node.props.text === text) return;
+      if (clipUtf8(text) !== text) return say('This block is full. Move part of the text to another block.');
+      return store.apply([{ op: 'set', id, prop: 'text', value: text }]);
+    }
     const patch = node && textEditPatch(node, text);
     if (patch) store.apply(patch);
     if (node && clipUtf8(text) !== text) say('Block full, the rest isn’t kept');

@@ -2,7 +2,8 @@
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { RichTextField, unwrap, wrap } from './RichTextField';
+import { unwrap, wrap } from './bare';
+import { RichTextField } from './RichTextField';
 
 const host = document.createElement('div');
 document.body.append(host);

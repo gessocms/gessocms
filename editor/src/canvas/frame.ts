@@ -19,8 +19,9 @@ const CHROME = [
   '.direct [data-text]{cursor:text}',
   // Room for the label when a selected block is scrolled into view.
   '[data-node-id]{scroll-margin:32px}',
+  '.waiting *{cursor:progress}',
   '[contenteditable]{user-select:text;cursor:text;outline:none}',
-  '.direct [contenteditable]{outline:2px solid #e44a25;outline-offset:4px}',
+  '.direct [data-node-id][contenteditable]{outline:2px solid #e44a25;outline-offset:4px}',
   '[data-proposed]{outline:1px dashed #c4b8ff;outline-offset:3px}',
   // Shown only where the published page has nothing, or a box without height.
   '[data-empty]{display:block;min-height:48px;outline:1px dashed #918f86;outline-offset:-1px}',
@@ -72,6 +73,6 @@ export const FRAME_HTML =
   '<div id="sel" hidden><div id="sel-bar"><span id="sel-label" role="status"></span><button id="plug" type="button" title="Choose what this block shows from an item" hidden>' +
   '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M6 1v4M10 1v4M3 5h10v2a5 5 0 0 1-10 0zM8 12v3"/></svg>' +
   '<span id="plug-text"></span></button></div></div>' +
-  '<div id="lock" hidden><button id="lock-open" type="button"></button></div></div><script>' +
+  '<div id="lock" hidden><button id="lock-open" type="button"></button></div><div id="tools"></div></div><script>' +
   FRAME_SCRIPT +
   '</script></body></html>';

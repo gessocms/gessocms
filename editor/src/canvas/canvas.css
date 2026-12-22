@@ -16,3 +16,21 @@
   box-shadow: 0 0 0 1px var(--line);
   transform-origin: 0 0;
 }
+.canvas-note {
+  position: fixed;
+  z-index: 5;
+  bottom: 24px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  margin: 0;
+  padding: 8px 8px 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 6px 24px #0000001f;
+  transform: translateX(-50%);
+}

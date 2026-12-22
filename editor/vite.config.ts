@@ -51,6 +51,8 @@ const ENTRIES = {
   inspector: 'src/shell/BuildInspector.tsx',
   quick: 'src/layers/QuickEdit.tsx',
   canvas: 'src/canvas/Canvas.tsx',
+  asks: 'src/canvas/Asks.tsx',
+  write: 'src/richtext/inPlace.tsx',
   saves: 'src/api/saves.tsx',
   frame: 'src/canvas/frame.ts',
   media: 'src/media/MediaPicker.tsx',

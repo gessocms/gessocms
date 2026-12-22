@@ -104,7 +104,7 @@ export function richNodes(
     box.setAttribute('type', 'checkbox');
     box.setAttribute('disabled', '');
     if (item.getAttribute('data-checked') === 'true') box.setAttribute('checked', '');
-    label.append(box, ' ', ...(end < 0 ? parts : parts.slice(0, end)));
+    label.append(box, ...(end < 0 ? parts : parts.slice(0, end)));
     line.prepend(label);
   }
   for (const figure of all('figure[data-embed]')) {

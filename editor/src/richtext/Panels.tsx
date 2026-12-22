@@ -47,7 +47,7 @@ function useAway(close: () => void) {
   useEffect(() => {
     const away = (e: Event) => {
       // A dialog opened from here is still part of it.
-      if (!box.current?.contains(e.target as Node) && !(e.target as Element).closest?.('dialog.rt-picker')) latest.current();
+      if (!e.composedPath().includes(box.current!) && !(e.target as Element).closest?.('dialog.rt-picker')) latest.current();
     };
     document.addEventListener('pointerdown', away, true);
     return () => document.removeEventListener('pointerdown', away, true);

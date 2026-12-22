@@ -1,0 +1,219 @@
+// @vitest-environment jsdom
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Place, Writing } from '../richtext/inPlace';
+import { FRAME_HTML } from './frame';
+
+type Message = Record<string, unknown> & { type: string };
+
+const node = (id: string, kind: string, props: object, children: unknown[] = []) => ({ id, kind, props, children, styles: {} });
+let title = 'Hello';
+let body = '<p>One</p><p>Two</p>';
+const tree = () =>
+  node('page', 'section', {}, [node('h', 'heading', { text: title }), node('t', 'text', { text: body, rich: true }), node('u', 'text', { text: 'Other', rich: true })]);
+
+let sent: Message[] = [];
+const said = (type: string) => sent.filter((m) => m.type === type);
+const tell = (data: Message) => window.dispatchEvent(new MessageEvent('message', { data, source: window }));
+/** The tree as the editor posts it: what it has heard so far comes with it. */
+const draw = (selection: string | null, more: object = {}) =>
+  tell({ type: 'gesso:tree', tree: tree(), selection, marks: [], editable: true, bound: { nodes: {}, problems: {} }, plug: '', heard: said('gesso:edit').length + before.edits, picks: said('gesso:select').length + before.picks, echo: false, ...more });
+const at = (id: string) => document.querySelector<HTMLElement>(`[data-node-id="${id}"]`)!;
+const double = (el: Element) => el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+const press = (key: string, init: KeyboardEventInit = {}, on: EventTarget = document.body) => {
+  const e = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
+  on.dispatchEvent(e);
+  return e;
+};
+/** The canvas counts for as long as it is open, which is this whole file. */
+const before = { edits: 0, picks: 0 };
+
+let place: Place | null = null;
+const writing = { show: vi.fn(), busy: vi.fn(() => false), stop: vi.fn() } satisfies Writing;
+
+beforeAll(() => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {} }));
+  vi.stubGlobal('CSS', { escape: (id: string) => id });
+  vi.stubGlobal('ResizeObserver', class { observe() {} });
+  document.hasFocus = () => true;
+  Element.prototype.scrollIntoView ??= () => {};
+  Range.prototype.getBoundingClientRect ??= () => new DOMRect();
+  vi.spyOn(window, 'postMessage').mockImplementation(((m: Message) => void sent.push(m)) as typeof window.postMessage);
+  const [, html, script] = /<body>([\s\S]*)<script>([\s\S]*)<\/script>/.exec(FRAME_HTML)!;
+  document.body.innerHTML = html;
+  // Exactly what the frame runs.
+  new Function(script)();
+  Object.assign(globalThis, {
+    gessoWrite: (options: Place) => {
+      place = options;
+      options.block.setAttribute('contenteditable', 'true');
+      return writing;
+    },
+  });
+});
+beforeEach(() => {
+  tell({ type: 'gesso:tree', tree: null, selection: null, marks: [], editable: true });
+  before.edits += said('gesso:edit').length;
+  before.picks += said('gesso:select').length;
+  sent = [];
+  title = 'Hello';
+  body = '<p>One</p><p>Two</p>';
+  place = null;
+  vi.clearAllMocks();
+  writing.busy.mockReturnValue(false);
+  draw(null);
+});
+
+/** Open the formatted text, with the writing editor loaded. */
+async function write() {
+  double(at('t'));
+  // Loaded once for the whole canvas. This document does not load scripts itself.
+  document.querySelector<HTMLScriptElement>('script[src$="assets/write.js"]')?.onload?.(new Event('load'));
+  await vi.waitFor(() => expect(place).not.toBeNull());
+}
+
+describe('undo from the canvas', () => {
+  it('takes the keys to the history of the page, wherever the focus is', () => {
+    expect(press('z', { metaKey: true }).defaultPrevented).toBe(true);
+    press('Z', { ctrlKey: true, shiftKey: true });
+    press('y', { ctrlKey: true });
+    expect(said('gesso:undo').map((m) => m.redo)).toEqual([false, true, true]);
+    press('z');
+    press('z', { ctrlKey: true, altKey: true });
+    expect(said('gesso:undo')).toHaveLength(3);
+  });
+
+  it('keeps the browser from undoing on its own, as from its menu', () => {
+    double(at('h'));
+    const e = new InputEvent('beforeinput', { inputType: 'historyUndo', bubbles: true, cancelable: true });
+    at('h').dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(true);
+    expect(said('gesso:undo')).toHaveLength(1);
+  });
+});
+
+describe('text that is being typed', () => {
+  const type = (text: string) => {
+    at('h').textContent = text;
+    at('h').dispatchEvent(new InputEvent('input', { bubbles: true }));
+  };
+
+  it('stays as typed when the page comes back with it, and changes with an undo', () => {
+    double(at('h'));
+    type('Hello you');
+    title = 'Hello you';
+    const words = at('h').firstChild;
+    draw('h', { echo: true });
+    expect(at('h').firstChild).toBe(words);
+    title = 'Hello';
+    draw('h');
+    expect(at('h').textContent).toBe('Hello');
+    // What is typed next goes on from there.
+    type('Hello all');
+    expect(said('gesso:edit').at(-1)).toMatchObject({ id: 'h', text: 'Hello all' });
+  });
+
+  it('is not replaced by a page that was sent before the last letters', () => {
+    double(at('h'));
+    type('Hello y');
+    type('Hello yo');
+    title = 'Hello y';
+    draw('h', { heard: before.edits + 1 });
+    expect(at('h').textContent).toBe('Hello yo');
+  });
+
+  it('starts another undo step after a pause and when letters are taken away', () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1e6);
+    double(at('h'));
+    type('Hello y');
+    now.mockReturnValue(1e6 + 200);
+    type('Hello yo');
+    expect(said('gesso:step')).toHaveLength(1);
+    now.mockReturnValue(1e6 + 2000);
+    type('Hello you');
+    expect(said('gesso:step')).toHaveLength(2);
+    type('Hello yo');
+    expect(said('gesso:step')).toHaveLength(3);
+    now.mockRestore();
+  });
+});
+
+describe('formatted text on the canvas', () => {
+  // First: once they are there, they stay.
+  it('says when its tools did not load, and tries again', async () => {
+    const script = () => document.querySelector<HTMLScriptElement>('script[src$="assets/write.js"]');
+    double(at('t'));
+    script()!.onerror?.(new Event('error'));
+    await vi.waitFor(() => expect(said('gesso:unwritable')).toHaveLength(1));
+    expect(script()).toBeNull();
+    double(at('t'));
+    expect(script()).not.toBeNull();
+  });
+
+  it('is written with the writing editor, in its own place', async () => {
+    await write();
+    expect(place).toMatchObject({ html: '<p>One</p><p>Two</p>', block: at('t') });
+    expect(said('gesso:editing')).toEqual([{ type: 'gesso:editing', id: 't' }]);
+    place!.change('<p>One</p><p>Two!</p>', 7);
+    expect(said('gesso:edit')).toEqual([{ type: 'gesso:edit', id: 't', text: '<p>One</p><p>Two!</p>', whole: true, n: before.edits + 1 }]);
+    body = '<p>One</p><p>Two!</p>';
+    draw('t', { echo: true });
+    expect(writing.show).not.toHaveBeenCalled();
+    // Undo.
+    body = '<p>One</p><p>Two</p>';
+    draw('t');
+    expect(writing.show).toHaveBeenCalledWith('<p>One</p><p>Two</p>');
+  });
+
+  it('is left with Escape, and then drawn as it is stored', async () => {
+    await write();
+    const block = at('t');
+    place!.leave();
+    expect(writing.stop).toHaveBeenCalled();
+    expect(said('gesso:editing').at(-1)).toEqual({ type: 'gesso:editing' });
+    expect(at('t')).not.toBe(block);
+    expect(at('t').innerHTML).toBe('<p>One</p><p>Two</p>');
+  });
+
+  it('is left when another block is picked, but not for a selection from before', async () => {
+    await write();
+    draw('h', { picks: before.picks });
+    expect(writing.stop).not.toHaveBeenCalled();
+    tell({ type: 'gesso:sel', id: 'h', picks: before.picks + said('gesso:select').length });
+    expect(writing.stop).toHaveBeenCalledOnce();
+  });
+
+  it('stays open while a picture is going up', async () => {
+    await write();
+    writing.busy.mockReturnValue(true);
+    draw('h');
+    expect(writing.stop).not.toHaveBeenCalled();
+    writing.busy.mockReturnValue(false);
+    place!.settled();
+    await vi.waitFor(() => expect(writing.stop).toHaveBeenCalled());
+  });
+
+  it('is left when the page may no longer be changed, and when its block is gone', async () => {
+    await write();
+    draw('t', { editable: false });
+    expect(writing.stop).toHaveBeenCalledOnce();
+    draw('t');
+    place = null;
+    await write();
+    tell({ type: 'gesso:tree', tree: node('page', 'section', {}, []), selection: 't', marks: [], editable: true, picks: before.picks + said('gesso:select').length });
+    expect(writing.stop).toHaveBeenCalledTimes(2);
+  });
+
+  it('gets its pictures and pages from the editor around the canvas', async () => {
+    await write();
+    const link = place!.ask('link');
+    const file = new File(['x'], 'x.png');
+    const up = place!.upload(file);
+    const [first, second] = said('gesso:ask');
+    expect(first).toMatchObject({ what: 'link' });
+    expect(second).toMatchObject({ what: 'upload', file });
+    tell({ type: 'gesso:answer', n: second.n, error: 'Too large.' });
+    await expect(up).rejects.toThrow('Too large.');
+    tell({ type: 'gesso:answer', n: first.n, value: { href: '/about', label: 'About' } });
+    await expect(link).resolves.toEqual({ href: '/about', label: 'About' });
+  });
+});

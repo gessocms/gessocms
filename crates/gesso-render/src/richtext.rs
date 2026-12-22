@@ -1085,7 +1085,7 @@ impl Publisher<'_> {
         if el.attr("data-checked") == Some("true") {
             out.push_str(" checked");
         }
-        out.push_str("> ");
+        out.push('>');
         self.pieces(label, "li", out);
         out.push_str("</label>");
         if paragraph.is_some() {
@@ -1617,7 +1617,7 @@ mod tests {
                 "<ul><li data-checked=\"true\">a <b>b</b><ul><li>c</li></ul></li><li data-checked=\"false\"><p>d</p><p>e</p></li></ul>",
                 &none
             ),
-            "<ul><li data-checked=\"true\"><label><input type=\"checkbox\" disabled checked> a <b>b</b></label><ul><li>c</li></ul></li><li data-checked=\"false\"><p><label><input type=\"checkbox\" disabled> d</label></p><p>e</p></li></ul>"
+            "<ul><li data-checked=\"true\"><label><input type=\"checkbox\" disabled checked>a <b>b</b></label><ul><li>c</li></ul></li><li data-checked=\"false\"><p><label><input type=\"checkbox\" disabled>d</label></p><p>e</p></li></ul>"
         );
         assert_eq!(
             publish("<table><thead><tr><th>a</th></tr></thead><tbody><tr><th colspan=\"2\">b</th><td>c</td></tr></tbody></table>", &none),

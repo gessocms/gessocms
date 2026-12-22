@@ -123,7 +123,7 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
       {(showsText || showText || showLabel) && (
         <Plug {...plug} part="text">
           {rich && (
-            <RichTextField key={id} label="Text" value={node.props.text} bare disabled={!canEdit} error={full}
+            <RichTextField key={id} label="Text" value={node.props.text} bare disabled={!canEdit} error={full} onUndo={(redo) => (redo ? host().store.redo() : host().store.undo())}
               onChange={(html) => setFull(applyRich(id, html))} />
           )}
           {showText && !rich && (

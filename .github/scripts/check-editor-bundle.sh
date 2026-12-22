@@ -30,7 +30,10 @@
 # assets/listFields.js for the settings of a collection list; assets/edit.js, loaded by
 # the layers add/remove tools; assets/move.js, loaded with the layers tree for
 # drag-and-drop; assets/canvas.js, loaded with the editor shell;
-# assets/richtext.js, loaded with the first rich text field;
+# assets/richtext.js, loaded with the first rich text field, and
+# assets/write.js, the same editor for text that is written on the canvas, which
+# loads it into its sandbox; assets/asks.js, loaded when that text wants a
+# picture, a page or an upload;
 # assets/markdown.js, loaded when Markdown is pasted into one) each
 # have their own budget, counting the entry plus any chunk it imports statically
 # that the initial load does not already have, and the stylesheets those files
@@ -134,10 +137,14 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/move.js"]="${MOVE_BUDGET_BYTES:-2048}"
   # Undo, the save queue, its status and conflict panel, and presence. Loads with every page.
   ["${DIST}/assets/saves.js"]="${SAVES_BUDGET_BYTES:-15360}"
-  # Asks what bindings show, holds the first paint until it is known, and opens the menu of fields.
+  # Asks what bindings show, holds the first paint until it is known, opens the menu of fields, and
+  # answers what the text that is written on the canvas needs from outside its sandbox.
   ["${DIST}/assets/canvas.js"]="${CANVAS_BUDGET_BYTES:-4096}"
+  ["${DIST}/assets/asks.js"]="${ASKS_BUDGET_BYTES:-6656}"
   # The writing editor: ProseMirror, its menus and the paste cleaner. Loads with the first rich text field.
-  ["${DIST}/assets/richtext.js"]="${RICHTEXT_BUDGET_BYTES:-118784}"
+  # On the canvas it comes once more, with its styles: the sandbox shares nothing with the page around it.
+  ["${DIST}/assets/richtext.js"]="${RICHTEXT_BUDGET_BYTES:-119808}"
+  ["${DIST}/assets/write.js"]="${WRITE_BUDGET_BYTES:-116736}"
   # Turns pasted Markdown into HTML. Loads when Markdown is pasted.
   ["${DIST}/assets/markdown.js"]="${MARKDOWN_BUDGET_BYTES:-22528}"
   # Asks for approval of a change, and shares its uploads with the writing editor.
@@ -358,9 +365,10 @@ done
 # The sandboxed document each canvas and page preview opens. It draws the page
 # the way gesso-render publishes it, rich text with its styles included, and
 # carries its own style and script. It also marks what is bound, hidden or
-# repeated, and has the button that opens the menu of fields.
+# repeated, has the button that opens the menu of fields, and keeps the text
+# that is being written in step with the undo history of the page.
 CANVAS_DOC="${DIST}/canvas.html"
-MAX_CANVAS_BYTES="${CANVAS_DOC_BUDGET_BYTES:-11264}"
+MAX_CANVAS_BYTES="${CANVAS_DOC_BUDGET_BYTES:-12288}"
 if [[ ! -f "$CANVAS_DOC" ]]; then
   echo "editor/dist/canvas.html is missing" >&2
   exit 1

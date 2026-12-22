@@ -1,13 +1,13 @@
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
-import { BLOCKS } from '../canvas/rich';
 import { uploadMedia, toPicked, type PickedImage } from '../media/api';
+import { unwrap, wrap } from './bare';
 import { LinkPicker } from './LinkPicker';
 import { RichText, type RichTextProps } from './RichText';
 
 type Picker = typeof import('../media/MediaPicker')['MediaPicker'];
 type Ask<T> = (answer: T | null) => void;
 
-export type RichTextFieldProps = Pick<RichTextProps, 'label' | 'value' | 'onChange' | 'onUploading' | 'placeholder' | 'required' | 'mode' | 'onDone'> & {
+export type RichTextFieldProps = Pick<RichTextProps, 'label' | 'value' | 'onChange' | 'onUploading' | 'placeholder' | 'required' | 'mode' | 'onDone' | 'onUndo'> & {
   disabled?: boolean;
   error?: string | null;
   /**
@@ -16,12 +16,6 @@ export type RichTextFieldProps = Pick<RichTextProps, 'label' | 'value' | 'onChan
    */
   bare?: boolean;
 };
-
-export const wrap = (html: string) => (html && !BLOCKS.test(html) ? `<p>${html}</p>` : html);
-export function unwrap(html: string): string {
-  const line = /^<p>([^]*)<\/p>$/.exec(html)?.[1];
-  return line === undefined || BLOCKS.test(line) ? html : line;
-}
 
 /** The writing editor, connected to this site's media library and pages. */
 export function RichTextField({ disabled = false, error, label, bare, ...props }: RichTextFieldProps) {

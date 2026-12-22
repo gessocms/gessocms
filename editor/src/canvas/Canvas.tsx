@@ -1,4 +1,4 @@
-import type { ComponentType } from 'preact';
+import type { ComponentChildren, ComponentType } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { building } from '../pages/mode';
 import { canvasWidth } from '../state/device';
@@ -56,6 +56,11 @@ function loadMenu(): Promise<{ BindMenu: Menu }> {
   return import.meta.env.DEV ? import('../panels/design/BindMenu') : import(/* @vite-ignore */ url);
 }
 
+function loadAsks(): Promise<typeof import('./Asks')> {
+  const url = './asks.js';
+  return import.meta.env.DEV ? import('./Asks') : import(/* @vite-ignore */ url);
+}
+
 function loadBar(): Promise<typeof import('./TemplateBar')> {
   const url = './templateBar.js';
   return import.meta.env.DEV ? import('./TemplateBar') : import(/* @vite-ignore */ url);
@@ -65,6 +70,7 @@ export function Canvas() {
   const { store, useDoc, findNode } = host();
   const device = useDoc((s) => s.device);
   const template = useDoc((s) => (s.page?.kind === 'item_template' ? s.page.id : ''));
+  const [asked, setAsked] = useState<ComponentChildren>(null);
   const [Bar, setBar] = useState<ComponentType | null>(null);
   const slotRef = useRef<HTMLDivElement>(null);
   const fitRef = useRef<HTMLDivElement>(null);
@@ -120,6 +126,10 @@ export function Canvas() {
     let boundKey = '';
     let asking = new AbortController();
     let ask: ReturnType<typeof setTimeout> | undefined;
+    /** The last edit and the last selection made on the canvas that have arrived here. */
+    let heard = 0;
+    let picks = 0;
+    let echo = false;
     /** What the first paint of a page still waits for. */
     let waits = 0;
 
@@ -236,7 +246,7 @@ export function Canvas() {
         lastSel = selection;
         lastGen = generation;
         lastBound = bound;
-        post({ type: 'gesso:tree', tree, selection, marks, editable: canEdit(), bound, plug });
+        post({ type: 'gesso:tree', tree, selection, marks, editable: canEdit(), bound, plug, heard, echo, picks });
         // Plugin output, such as a table of contents, is built from the saved page.
         if (page && edited && tree && site?.extras) {
           clearTimeout(refresh);
@@ -246,7 +256,7 @@ export function Canvas() {
       }
       if (selection !== lastSel) {
         lastSel = selection;
-        post({ type: 'gesso:sel', id: selection, plug });
+        post({ type: 'gesso:sel', id: selection, plug, picks });
       }
     };
 
@@ -260,6 +270,7 @@ export function Canvas() {
       if (type === 'gesso:ready') {
         mode();
         postScale();
+        heard = picks = 0;
         ready = true;
         lastTree = undefined;
         if (site) post({ type: 'gesso:site', site });
@@ -267,14 +278,43 @@ export function Canvas() {
         return;
       }
       if (type === 'gesso:select') {
-        const id = (data as { id?: unknown }).id;
+        const { id, n } = data as { id?: unknown; n?: unknown };
+        picks = typeof n === 'number' ? n : 0;
         if (typeof id === 'string') store.select(id);
         return;
       }
       if (type === 'gesso:edit') {
-        const id = (data as { id?: unknown }).id;
-        const text = (data as { text?: unknown }).text;
-        if (typeof id === 'string' && typeof text === 'string') globalThis.__gesso?.applyTextEdit?.(id, text);
+        const { id, text, whole, n } = data as { id?: unknown; text?: unknown; whole?: unknown; n?: unknown };
+        heard = typeof n === 'number' ? n : 0;
+        echo = true;
+        if (typeof id === 'string' && typeof text === 'string') globalThis.__gesso?.applyTextEdit?.(id, text, whole === true);
+        echo = false;
+        return;
+      }
+      if (type === 'gesso:unwritable') {
+        setAsked(
+          <p class="canvas-note" role="alert">
+            The tools for formatted text did not load. Select the text again, or edit it in the panel.
+            <button type="button" class="g-btn g-btn--quiet" onClick={() => setAsked(null)}>Close</button>
+          </p>,
+        );
+        return;
+      }
+      if (type === 'gesso:undo') {
+        if ((data as { redo?: unknown }).redo === true) store.redo();
+        else store.undo();
+        return;
+      }
+      if (type === 'gesso:ask') {
+        const { n, ...ask } = data as { n?: unknown; what?: unknown; file?: unknown };
+        const answer = (reply: object) => {
+          if (ask.what !== 'upload') setAsked(null);
+          post({ type: 'gesso:answer', n, ...reply });
+        };
+        loadAsks().then(
+          (m) => m.answer(ask, setAsked, answer),
+          () => answer({ error: 'This could not be opened. Check your connection and try again.' }),
+        );
         return;
       }
       if (type === 'gesso:editing' && typeof (data as { id?: unknown }).id !== 'string') {
@@ -351,6 +391,7 @@ export function Canvas() {
           />
         </div>
         {menu && <menu.View {...menu.props} />}
+        {asked}
       </div>
     </>
   );
