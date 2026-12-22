@@ -1,9 +1,10 @@
 //! Security headers and CSRF for unsafe methods.
 
 use super::error::ApiError;
-use axum::extract::Request;
+use super::AppState;
+use axum::extract::{Request, State};
 use axum::http::header::{self, HeaderMap, HeaderName, HeaderValue};
-use axum::http::Method;
+use axum::http::{Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 
@@ -82,6 +83,77 @@ pub async fn headers(req: Request, next: Next) -> Response {
         h.entry(header::CACHE_CONTROL).or_insert(NO_STORE);
     }
     res
+}
+
+/// The editor and its API answer only to the configured name and to this
+/// computer's own names. Without this, a website whose DNS points at a local
+/// Gesso (DNS rebinding) is "same origin" with it in a visitor's browser.
+pub async fn known_host(State(state): State<AppState>, req: Request, next: Next) -> Response {
+    let path = req.uri().path();
+    let page = path == "/editor" || path.starts_with("/editor/");
+    let guarded = page
+        || path.starts_with("/api/editor/")
+        || path.starts_with("/api/auth/")
+        || path == "/api/editor"
+        || path == "/api/auth";
+    if !guarded || host_allowed(&req, &state.origin) {
+        return next.run(req).await;
+    }
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        tracing::warn!(
+            origin = %state.origin,
+            "refused an editor request for another host name; if this is your address, set GESSO_ORIGIN to it"
+        );
+    });
+    let message = "This is not the address Gesso is set up for. If you run this site, set GESSO_ORIGIN to the address in your browser and restart.";
+    if page {
+        (StatusCode::MISDIRECTED_REQUEST, message).into_response()
+    } else {
+        ApiError::misdirected(message).into_response()
+    }
+}
+
+/// HTTP/2 puts the name in the URI and HTTP/1 in `Host`. A request with
+/// neither does not come from a browser.
+fn host_allowed(req: &Request, origin: &str) -> bool {
+    let own = origin_host(origin);
+    let allowed = |host: &str| {
+        let host = host.strip_suffix('.').unwrap_or(host);
+        is_loopback_host(host) || own.is_some_and(|own| own.eq_ignore_ascii_case(host))
+    };
+    let header = match req.headers().get(header::HOST) {
+        None => true,
+        Some(value) => value.to_str().is_ok_and(|v| allowed(without_port(v))),
+    };
+    header && req.uri().host().is_none_or(allowed)
+}
+
+/// Host name of `scheme://host[:port]`.
+pub(crate) fn origin_host(origin: &str) -> Option<&str> {
+    origin
+        .strip_prefix("https://")
+        .or_else(|| origin.strip_prefix("http://"))
+        .map(without_port)
+}
+
+fn without_port(authority: &str) -> &str {
+    match authority.rsplit_once(':') {
+        Some((host, port)) if port.bytes().all(|b| b.is_ascii_digit()) => host,
+        _ => authority,
+    }
+}
+
+/// `localhost`, or a loopback address with or without IPv6 brackets.
+pub(crate) fn is_loopback_host(host: &str) -> bool {
+    let host = host
+        .strip_prefix('[')
+        .and_then(|h| h.strip_suffix(']'))
+        .unwrap_or(host);
+    host.eq_ignore_ascii_case("localhost")
+        || host
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.to_canonical().is_loopback())
 }
 
 pub async fn csrf(req: Request, next: Next) -> Response {

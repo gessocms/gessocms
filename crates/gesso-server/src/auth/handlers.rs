@@ -8,6 +8,7 @@ mod password;
 
 use super::guard::{self, AuthUser};
 use super::session;
+use super::setup::Requester;
 use super::webauthn::{self, b64url, b64url_decode, sha256, Expect};
 use crate::http::{ApiError, AppState, ClientIp};
 use axum::body::to_bytes;
@@ -388,12 +389,16 @@ async fn fail_sign_in(
 
 // ----------------------------------------------------------------- status
 
-async fn status(State(state): State<AppState>, headers: axum::http::HeaderMap) -> Res<Json<Value>> {
+async fn status(
+    State(state): State<AppState>,
+    from: Requester,
+    headers: axum::http::HeaderMap,
+) -> Res<Json<Value>> {
     let setup_required = users::count(&state.pool).await? == 0;
     let user = guard::current_user(&state, &headers).await;
     Ok(Json(json!({
         "setupRequired": setup_required,
-        "setupTokenRequired": setup_required && state.auth.setup_token_hash.is_some(),
+        "setupTokenRequired": setup_required && state.auth.setup.needs_token(from),
         "user": user.map(|u| json!({ "id": u.user_id, "name": u.name, "role": u.role })),
     })))
 }
@@ -586,14 +591,19 @@ fn presented_setup_token<'a>(
         })
 }
 
-async fn require_setup_token(state: &AppState, ip: IpAddr, presented: Option<&str>) -> Res<()> {
-    let Some(expected) = state.auth.setup_token_hash.as_ref() else {
+async fn require_setup_token(
+    state: &AppState,
+    from: Requester,
+    ip: IpAddr,
+    presented: Option<&str>,
+) -> Res<()> {
+    if !state.auth.setup.needs_token(from) {
         return Ok(());
-    };
+    }
     let Some(raw) = presented else {
         return Err(ApiError::forbidden("setup token required").into());
     };
-    if !webauthn::ct_eq(&sha256(raw.as_bytes()), expected) {
+    if !state.auth.setup.accepts(raw) {
         return Err(fail_sign_in(state, ip, None, "setup_failed", "setup_token").await);
     }
     Ok(())
@@ -601,6 +611,7 @@ async fn require_setup_token(state: &AppState, ip: IpAddr, presented: Option<&st
 
 async fn setup_begin(
     State(state): State<AppState>,
+    from: Requester,
     ClientIp(ip): ClientIp,
     headers: axum::http::HeaderMap,
     Wire(body): Wire<NameBody>,
@@ -608,6 +619,7 @@ async fn setup_begin(
     check_ip(&state, ip)?;
     require_setup_token(
         &state,
+        from,
         ip,
         presented_setup_token(&headers, body.setup_token.as_deref()),
     )
@@ -629,6 +641,7 @@ async fn setup_begin(
 
 async fn setup_finish(
     State(state): State<AppState>,
+    from: Requester,
     ClientIp(ip): ClientIp,
     headers: axum::http::HeaderMap,
     Wire(body): Wire<RegisterBody>,
@@ -636,6 +649,7 @@ async fn setup_finish(
     check_ip(&state, ip)?;
     require_setup_token(
         &state,
+        from,
         ip,
         presented_setup_token(&headers, body.setup_token.as_deref()),
     )

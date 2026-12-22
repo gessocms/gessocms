@@ -51,6 +51,8 @@ struct Client {
     cookie: Option<String>,
     /// Peer address presented to the server (none = unspecified).
     ip: Option<IpAddr>,
+    /// One extra request header.
+    header: Option<(&'static str, &'static str)>,
 }
 
 struct Reply {
@@ -65,6 +67,7 @@ impl Client {
             app: env.app.clone(),
             cookie: None,
             ip: None,
+            header: None,
         }
     }
 
@@ -83,6 +86,9 @@ impl Client {
             .header(header::ORIGIN, ORIGIN);
         if let Some(c) = &self.cookie {
             req = req.header(header::COOKIE, c);
+        }
+        if let Some((name, value)) = self.header {
+            req = req.header(name, value);
         }
         let body = match body {
             Some(b) => {
@@ -500,6 +506,37 @@ async fn setup_token_blocks_unauthenticated_owner_bootstrap() {
 }
 
 #[tokio::test]
+async fn only_a_browser_on_this_computer_sets_up_without_a_token() {
+    let env = env().await;
+    let needed = "setupTokenRequired";
+    for ip in ["127.0.0.1", "::1", "::ffff:127.0.0.1"] {
+        let status = Client::from_ip(&env, ip).get("/api/auth/status").await;
+        assert_eq!(status.body[needed], false, "{ip}");
+    }
+    let mut remote = Client::from_ip(&env, "192.168.1.20");
+    assert_eq!(remote.get("/api/auth/status").await.body[needed], true);
+    let refused = remote
+        .password_setup("Mallory", "m@example.com", &test_secret())
+        .await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+
+    // A proxy on this computer connects from loopback, whoever is behind it.
+    let mut proxied = Client::from_ip(&env, "127.0.0.1");
+    proxied.header = Some(("x-forwarded-for", "192.168.1.20"));
+    assert_eq!(proxied.get("/api/auth/status").await.body[needed], true);
+
+    // The token from the terminal opens it for them.
+    let (token, _) = env.state.auth.setup.announce().unwrap();
+    let ok = remote
+        .post(
+            "/api/auth/setup/begin",
+            json!({ "name": "Owner", "setupToken": token }),
+        )
+        .await;
+    assert_eq!(ok.status, StatusCode::OK, "{:?}", ok.body);
+}
+
+#[tokio::test]
 async fn non_loopback_bind_requires_a_setup_token() {
     let mut cfg = test_config();
     cfg.addr = "0.0.0.0:4848".parse().unwrap();
@@ -535,16 +572,6 @@ async fn loopback_bind_with_public_origin_requires_a_setup_token() {
             .status,
         StatusCode::FORBIDDEN
     );
-}
-
-#[test]
-fn origin_is_localhost_accepts_loopback_hosts() {
-    assert!(super::origin_is_localhost("http://localhost"));
-    assert!(super::origin_is_localhost("http://localhost:4848"));
-    assert!(super::origin_is_localhost("https://127.0.0.1"));
-    assert!(super::origin_is_localhost("https://[::1]:443"));
-    assert!(!super::origin_is_localhost("https://cms.example.com"));
-    assert!(!super::origin_is_localhost("https://example.com:443"));
 }
 
 #[tokio::test]
@@ -689,10 +716,9 @@ async fn account_lockout_blocks_even_a_valid_login() {
 #[tokio::test]
 async fn account_lock_is_per_ip_so_a_stranger_cannot_lock_out_the_owner() {
     let env = env().await;
-    let mut owner_client = Client::from_ip(&env, "203.0.113.7");
     let owner = Authenticator::new(1);
-    owner_client.setup(&owner).await;
-    owner_client.cookie = None;
+    Client::new(&env).setup(&owner).await;
+    let mut owner_client = Client::from_ip(&env, "203.0.113.7");
 
     // An attacker at address A knows the credential ID and fails repeatedly.
     let mut attacker = Client::from_ip(&env, "198.51.100.1");
@@ -792,6 +818,7 @@ async fn invites_roles_and_guards() {
             assert_eq!(inv.status, StatusCode::OK, "{:?}", inv.body);
             let token = inv.body["token"].as_str().unwrap().to_owned();
             let mut guest = Client {
+                header: None,
                 app: env_app,
                 cookie: None,
                 ip: None,

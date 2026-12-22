@@ -7,7 +7,8 @@ use tokio::sync::Semaphore;
 use zeroize::Zeroizing;
 
 // Argon2id uses 19 MiB per operation. Bound both memory and blocking workers.
-static SLOTS: Semaphore = Semaphore::const_new(4);
+// Tests of unrelated servers share this process.
+static SLOTS: Semaphore = Semaphore::const_new(if cfg!(test) { 64 } else { 4 });
 
 fn dummy_hash() -> &'static str {
     static HASH: OnceLock<String> = OnceLock::new();
@@ -418,6 +419,7 @@ fn created_account(user: Value, recovery: String, cookie: String) -> Response {
 
 pub(super) async fn setup(
     State(state): State<AppState>,
+    from: Requester,
     ClientIp(ip): ClientIp,
     headers: axum::http::HeaderMap,
     Wire(body): Wire<PasswordSetup>,
@@ -425,6 +427,7 @@ pub(super) async fn setup(
     check_ip(&state, ip)?;
     require_setup_token(
         &state,
+        from,
         ip,
         presented_setup_token(&headers, body.setup_token.as_deref()),
     )

@@ -32,6 +32,15 @@ impl ApiError {
         }
     }
 
+    /// The request names a host this server does not answer for.
+    pub const fn misdirected(message: &'static str) -> Self {
+        Self {
+            status: StatusCode::MISDIRECTED_REQUEST,
+            error: "wrong_host",
+            message,
+        }
+    }
+
     pub const fn unauthorized() -> Self {
         Self {
             status: StatusCode::UNAUTHORIZED,
