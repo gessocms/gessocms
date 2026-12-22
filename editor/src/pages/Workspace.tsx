@@ -161,9 +161,10 @@ function PolicyPanel({ siteId }: { siteId: string }) {
   const change = async (requireApproval: boolean) => {
     wait(true);
     fail('');
+    setRequired(requireApproval);
     try {
       setRequired((await request<{ requireApproval: boolean }>(path, { method: 'PUT', body: { requireApproval } })).requireApproval);
-    } catch (e) { fail(messageOf(e)); }
+    } catch (e) { setRequired(!requireApproval); fail(messageOf(e)); }
     finally { wait(false); }
   };
   return <section class="settings-card">

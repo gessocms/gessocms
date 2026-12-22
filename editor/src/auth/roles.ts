@@ -5,8 +5,8 @@ export type InviteRole = Exclude<Role, 'owner'>;
 
 export const INVITE_ROLES: readonly { role: InviteRole; label: string; detail: string }[] = [
   { role: 'viewer', label: 'Viewer', detail: 'Read only' },
-  { role: 'reviewer', label: 'Reviewer', detail: 'Comment and approve, cannot edit' },
-  { role: 'contributor', label: 'Contributor', detail: 'Edit drafts and send them for review' },
+  { role: 'reviewer', label: 'Reviewer', detail: 'Comment and approve' },
+  { role: 'contributor', label: 'Contributor', detail: 'Edit and submit for review' },
   { role: 'editor', label: 'Editor', detail: 'Edit, publish and approve' },
 ];
 

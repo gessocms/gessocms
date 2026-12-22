@@ -100,7 +100,7 @@ export function Comments({
   }, []);
   useEffect(() => {
     list.current?.scrollTo({ top: 0 });
-    heading.current?.focus();
+    (composer ? field : heading).current?.focus();
   }, [activeId, composer]);
   useEffect(() => {
     const controller = new AbortController();

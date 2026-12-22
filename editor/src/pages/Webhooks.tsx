@@ -139,7 +139,7 @@ export function Webhooks() {
     setLogs(await listDeliveries(id));
   }
 
-  return <section class="settings-panel">
+  return <section class="settings-panel settings-wide">
     {pending && <Dialog title={pending.title} onDismiss={() => setPending(undefined)}>
       <p>{pending.message}</p>
       <div class="confirm-actions">
