@@ -78,6 +78,7 @@ pub struct AppState {
     pub media_dir: PathBuf,
     /// Coalesces concurrent managed static rebuilds.
     pub(crate) rebuild: std::sync::Arc<crate::publish::Rebuild>,
+    pub(crate) deploys: Arc<crate::deploy::Deploys>,
 }
 
 impl AppState {
@@ -123,6 +124,7 @@ impl AppState {
             public_dir: config.public_dir(),
             media_dir: config.media_dir(),
             rebuild: std::sync::Arc::new(crate::publish::Rebuild::default()),
+            deploys: Arc::default(),
         };
         crate::webhooks::spawn_worker(this.clone(), webhook_rx);
         this

@@ -127,6 +127,70 @@ pub async fn get(pool: &SqlitePool, id: &str) -> Result<Option<Media>, DbError> 
     }))
 }
 
+/// The rows for `ids` that exist, keyed by id: two queries however many ids.
+pub async fn get_many(pool: &SqlitePool, ids: &[&str]) -> Result<HashMap<String, Media>, DbError> {
+    #[derive(sqlx::FromRow)]
+    struct Row {
+        id: String,
+        mime: String,
+        ext: String,
+        bytes: i64,
+        width: i64,
+        height: i64,
+        original_name: String,
+        alt: String,
+        uploaded_by: Option<String>,
+        created_at: i64,
+    }
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let ids = serde_json::to_string(ids)?;
+    let rows: Vec<Row> = sqlx::query_as(
+        "SELECT id,mime,ext,bytes,width,height,original_name,alt,uploaded_by,created_at
+         FROM media WHERE id IN (SELECT value FROM json_each(?))",
+    )
+    .bind(&ids)
+    .fetch_all(pool)
+    .await?;
+    let variants: Vec<(String, i64, i64, i64)> = sqlx::query_as(
+        "SELECT media_id,width,height,bytes FROM media_variants
+         WHERE media_id IN (SELECT value FROM json_each(?)) ORDER BY media_id,width",
+    )
+    .bind(&ids)
+    .fetch_all(pool)
+    .await?;
+    let mut out: HashMap<String, Media> = rows
+        .into_iter()
+        .map(|r| {
+            let media = Media {
+                id: r.id.clone(),
+                mime: r.mime,
+                ext: r.ext,
+                bytes: r.bytes,
+                width: r.width,
+                height: r.height,
+                original_name: r.original_name,
+                alt: r.alt,
+                uploaded_by: r.uploaded_by,
+                created_at: r.created_at,
+                variants: Vec::new(),
+            };
+            (r.id, media)
+        })
+        .collect();
+    for (id, width, height, bytes) in variants {
+        if let Some(media) = out.get_mut(&id) {
+            media.variants.push(Variant {
+                width,
+                height,
+                bytes,
+            });
+        }
+    }
+    Ok(out)
+}
+
 async fn variants_of(pool: &SqlitePool, id: &str) -> Result<Vec<Variant>, DbError> {
     let rows = sqlx::query!(
         "SELECT width, height, bytes FROM media_variants WHERE media_id = ? ORDER BY width",

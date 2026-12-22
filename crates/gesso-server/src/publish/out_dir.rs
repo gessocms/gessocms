@@ -28,7 +28,7 @@ pub(crate) const MANIFEST: &str = ".gesso-publish.json";
 /// Validate `out` and return the absolute path the site will live at.
 pub(crate) fn plan(out: &Path, protected: &[PathBuf]) -> Result<PathBuf, PublishError> {
     if out.as_os_str().is_empty() {
-        return Err(PublishError::OutDir("--out must not be empty".into()));
+        return Err(PublishError::OutDir("the output folder has no name".into()));
     }
     let root = resolve(out)?;
     if root.parent().is_none() {
@@ -40,7 +40,8 @@ pub(crate) fn plan(out: &Path, protected: &[PathBuf]) -> Result<PathBuf, Publish
         let Ok(p) = resolve(p) else { continue };
         if root == p || root.starts_with(&p) || p.starts_with(&root) {
             return Err(PublishError::OutDir(format!(
-                "--out must not be, contain, or be inside {}",
+                "{} must not be, contain, or be inside {}",
+                root.display(),
                 p.display()
             )));
         }
@@ -192,6 +193,15 @@ pub(crate) fn lock(root: &Path) -> Result<PublishLock, PublishError> {
     }
 }
 
+/// Where an incremental publish remembers what is in `root`.
+pub(crate) fn cache_file(root: &Path) -> Result<PathBuf, PublishError> {
+    let name = root
+        .file_name()
+        .ok_or_else(|| PublishError::OutDir("no folder name".into()))?
+        .to_string_lossy();
+    Ok(root.with_file_name(format!(".{name}.gesso-cache")))
+}
+
 fn sibling(root: &Path, tag: &str) -> Result<PathBuf, PublishError> {
     let name = root
         .file_name()
@@ -208,9 +218,11 @@ pub(crate) fn commit(root: &Path, staging: &Path) -> Result<(), PublishError> {
     check_replaceable(root)?;
     if fs::symlink_metadata(root).is_err() {
         fs::rename(staging, root)?;
+        sync_parent(root);
         return Ok(());
     }
     if exchange(staging, root)? {
+        sync_parent(root);
         // `staging` now holds the previous site.
         discard(staging);
         return Ok(());
@@ -223,11 +235,23 @@ pub(crate) fn commit(root: &Path, staging: &Path) -> Result<(), PublishError> {
         }
         return Err(e.into());
     }
+    sync_parent(root);
     // remove_dir_all does not follow symlinks.
     if let Err(e) = fs::remove_dir_all(&old) {
         tracing::warn!(error = %e, old = %old.display(), "could not remove previous output");
     }
     Ok(())
+}
+
+/// Make the swap itself durable. Either site is complete, so a failure here
+/// only means a power cut may bring the previous one back.
+fn sync_parent(root: &Path) {
+    let synced = root
+        .parent()
+        .map_or(Ok(()), |dir| fs::File::open(dir).and_then(|d| flush(&d)));
+    if let Err(e) = synced {
+        tracing::warn!(error = %e, "could not flush the publish folder");
+    }
 }
 
 /// Atomically swap two folders. `Ok(false)` when the OS or filesystem does
@@ -250,6 +274,110 @@ fn exchange(_a: &Path, _b: &Path) -> Result<bool, PublishError> {
     Ok(false)
 }
 
+/// Flush a finished staging folder to disk, so a power cut after the swap
+/// cannot leave empty files behind. One flush for the whole batch: a full
+/// device flush per file is what used to make large sites take minutes.
+pub(crate) fn sync(staging: &Path, written: &[PathBuf]) -> Result<(), PublishError> {
+    /// Above this many files one filesystem-wide flush is cheaper.
+    #[cfg(target_os = "linux")]
+    const FSYNC_EACH: usize = 64;
+    #[cfg(target_os = "linux")]
+    if written.len() > FSYNC_EACH {
+        match rustix::fs::syncfs(fs::File::open(staging)?) {
+            Ok(()) => return Ok(()),
+            Err(rustix::io::Errno::NOSYS) => {}
+            Err(e) => return Err(std::io::Error::from(e).into()),
+        }
+    }
+    for done in super::parallel(written, |path| flush(&fs::File::open(path)?)) {
+        done?;
+    }
+    // On macOS `fsync` only reaches the drive's cache; this last full flush
+    // makes everything handed over above durable too.
+    fs::File::open(staging)?.sync_all()?;
+    Ok(())
+}
+
+#[cfg(unix)]
+fn flush(file: &fs::File) -> std::io::Result<()> {
+    rustix::fs::fsync(file).map_err(Into::into)
+}
+
+#[cfg(not(unix))]
+fn flush(file: &fs::File) -> std::io::Result<()> {
+    file.sync_all()
+}
+
+/// Remove folders an interrupted publish left next to `root`, and put the
+/// previous site back if the crash happened between the two fallback renames.
+/// Returns how many were removed. Call with the [`lock`] held.
+pub(crate) fn clean_stale(root: &Path) -> std::io::Result<usize> {
+    let (Some(parent), Some(name)) = (root.parent(), root.file_name()) else {
+        return Ok(0);
+    };
+    let name = name.to_string_lossy();
+    let (new, old) = (format!(".{name}.gesso-new-"), format!(".{name}.gesso-old-"));
+    let mut stale = Vec::new();
+    for entry in fs::read_dir(parent)? {
+        let entry = entry?;
+        let file = entry.file_name().to_string_lossy().into_owned();
+        let ours = [&new, &old].into_iter().any(|tag| {
+            file.strip_prefix(tag.as_str())
+                .is_some_and(|s| s.len() == 16 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+        });
+        if ours && entry.file_type()?.is_dir() {
+            stale.push((file.starts_with(&old), entry.path()));
+        }
+    }
+    if fs::symlink_metadata(root).is_err() {
+        if let Some(i) = stale
+            .iter()
+            .position(|(is_old, path)| *is_old && path.join(MANIFEST).is_file())
+        {
+            let (_, previous) = stale.swap_remove(i);
+            fs::rename(previous, root)?;
+        }
+    }
+    let count = stale.len();
+    for (_, path) in stale {
+        fs::remove_dir_all(path)?;
+    }
+    Ok(count)
+}
+
+/// Size and modification time of a regular file: enough to notice that
+/// someone changed a published file since we wrote it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct Stamp(u64, u64, u32);
+
+impl Stamp {
+    /// `None` for anything but a regular file (symlinks are not followed).
+    pub(crate) fn of(path: &Path) -> Option<Self> {
+        let meta = fs::symlink_metadata(path).ok().filter(|m| m.is_file())?;
+        let at = meta.modified().ok()?;
+        let at = at.duration_since(std::time::UNIX_EPOCH).ok()?;
+        Some(Self(meta.len(), at.as_secs(), at.subsec_nanos()))
+    }
+
+    pub(crate) fn len(self) -> u64 {
+        self.0
+    }
+}
+
+/// Hard-link an already published file into the new site if it is still the
+/// file `stamp` describes. `false` means the caller has to write it again.
+pub(crate) fn reuse(published: &Path, stamp: Stamp, dest: &Path) -> bool {
+    if Stamp::of(published) != Some(stamp) || fs::hard_link(published, dest).is_err() {
+        return false;
+    }
+    // Checked on the link itself: `published` may have been replaced meanwhile.
+    if Stamp::of(dest) == Some(stamp) {
+        return true;
+    }
+    let _ = fs::remove_file(dest);
+    false
+}
+
 /// Best-effort cleanup after a failed publish.
 pub(crate) fn discard(staging: &Path) {
     if let Err(e) = fs::remove_dir_all(staging) {
@@ -257,26 +385,45 @@ pub(crate) fn discard(staging: &Path) {
     }
 }
 
-#[derive(serde::Serialize)]
-struct Manifest<'a> {
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Manifest {
     version: u32,
-    files: &'a [String],
+    /// Hash of every file's path and content, so two publishes of the same
+    /// site can be told to be the same.
+    #[serde(default)]
+    build: String,
+    files: Vec<String>,
 }
 
 /// Record what this publish wrote. Marks the folder as gesso's.
-pub(crate) fn write_manifest(dir: &Path, files: &[String]) -> Result<(), PublishError> {
-    let body = serde_json::to_vec_pretty(&Manifest { version: 1, files })
-        .map_err(|e| PublishError::OutDir(format!("manifest: {e}")))?;
+pub(crate) fn write_manifest(
+    dir: &Path,
+    build: &str,
+    files: &[String],
+) -> Result<(), PublishError> {
+    let body = serde_json::to_vec_pretty(&Manifest {
+        version: 1,
+        build: build.to_owned(),
+        files: files.to_vec(),
+    })
+    .map_err(|e| PublishError::OutDir(format!("manifest: {e}")))?;
     write_new(&dir.join(MANIFEST), &body)
 }
 
+/// Build id of the site in `dir`, if gesso published one there.
+pub(crate) fn live_build(dir: &Path) -> Option<String> {
+    let body = fs::read(dir.join(MANIFEST)).ok()?;
+    let manifest: Manifest = serde_json::from_slice(&body).ok()?;
+    (!manifest.build.is_empty()).then_some(manifest.build)
+}
+
 /// Create a new file (O_CREAT|O_EXCL: never opens an existing path or link).
+/// Not flushed; [`sync`] does that once for the whole site.
 pub(crate) fn write_new(path: &Path, bytes: &[u8]) -> Result<(), PublishError> {
     let mut f = fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(path)?;
     f.write_all(bytes)?;
-    f.sync_all()?;
     Ok(())
 }

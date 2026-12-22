@@ -70,15 +70,21 @@ pub(crate) fn revision(p: &Page) -> String {
     ))
 }
 
-fn response(p: &Page, site: &Site) -> Json<Value> {
-    let base = crate::publish::base_url(site, None);
+fn response(state: &AppState, p: &Page, site: &Site) -> Json<Value> {
+    // Until the site has a public address, pages are only reachable here.
+    let public = crate::publish::public_url(site, None, state.config.site_url.as_deref());
+    let base = if public.is_empty() {
+        state.origin.as_str()
+    } else {
+        public.as_str()
+    };
     let path = if p.slug.is_empty() {
         "/".to_owned()
     } else {
         format!("/{}/", p.slug)
     };
     Json(
-        json!({"revision":revision(p),"title":p.title,"url":format!("{base}{path}"),"metadata":metadata(p)}),
+        json!({"revision":revision(p),"title":p.title,"url":format!("{base}{path}"),"public_url":!public.is_empty(),"metadata":metadata(p)}),
     )
 }
 
@@ -89,7 +95,7 @@ async fn read(State(state): State<AppState>, Path(id): Path<String>) -> Res<Json
     let site = sites::get(&state.pool, &page.site_id)
         .await?
         .ok_or_else(ApiError::not_found)?;
-    Ok(response(&page, &site))
+    Ok(response(&state, &page, &site))
 }
 
 #[derive(Deserialize)]
@@ -190,7 +196,7 @@ async fn save(
         .insert("gesso_redirects".into(), json!(m.redirects));
     let saved = pages::update_in(&mut tx, &page).await?;
     tx.commit().await.map_err(DbError::from)?;
-    Ok(response(&saved, &site))
+    Ok(response(&state, &saved, &site))
 }
 
 #[derive(Deserialize)]

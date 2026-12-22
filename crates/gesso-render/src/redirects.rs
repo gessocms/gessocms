@@ -18,6 +18,8 @@ pub fn render_robots(site: &RenderSite) -> String {
 }
 
 /// Netlify-style `_redirects` body: both `/slug` and `/slug/` to `target`.
+/// An empty source is the front page. That redirect is temporary, because the
+/// front page of a site is never gone for good.
 #[must_use]
 pub fn render_redirect_rules<'a, I>(pairs: I) -> String
 where
@@ -25,6 +27,12 @@ where
 {
     let mut rules = String::new();
     for (source, target) in pairs {
+        if source.is_empty() {
+            rules.push_str("/ ");
+            rules.push_str(target);
+            rules.push_str(" 302!\n");
+            continue;
+        }
         rules.push('/');
         rules.push_str(source);
         rules.push(' ');

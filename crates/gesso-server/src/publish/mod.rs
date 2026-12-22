@@ -11,9 +11,13 @@
 //!
 //! Also the editor routes that publish and unpublish a page.
 
+mod address;
 mod approval;
+mod build;
+mod jobs;
 mod media;
 mod out_dir;
+mod redirects;
 pub(crate) mod schedule;
 #[cfg(test)]
 mod tests;
@@ -21,21 +25,20 @@ mod tests;
 use crate::auth::AuthUser;
 use crate::config::Config;
 use crate::http::{ApiError, AppState};
-use crate::render;
 use axum::extract::{Path as UrlPath, State};
 use axum::routing::post;
 use axum::{Extension, Json, Router};
 use gesso_core::content::{validate_id, validate_slug, Site};
 use gesso_db::published;
-use gesso_render::{render_redirect_html, render_redirect_rules, RenderOptions, RenderSite};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
-use std::time::Duration;
 
-/// Most items one collection list renders.
-pub const MAX_LIST_ITEMS: i64 = 1000;
+pub use address::parse_public_url;
+pub(crate) use address::{configured, language, parse_language, public_url, LANG_KEY, URL_KEY};
+pub use build::{publish_site, MAX_LIST_ITEMS};
+pub use jobs::Rebuild;
+pub(crate) use jobs::{export_and_deploy, start};
+pub(crate) use redirects::redirect;
 
 /// Flags for `gesso publish`.
 #[derive(Debug, Clone, clap::Args)]
@@ -50,9 +53,10 @@ pub struct PublishArgs {
     pub site: Option<String>,
 
     /// Public origin for canonical URLs, sitemap.xml and robots.txt, like
-    /// `https://example.com`. Default: the site's `base_url` setting, else
-    /// `https://{domain}`.
-    #[arg(long, env = "GESSO_SITE_URL")]
+    /// `https://example.com`. Default: the Public URL in the site's settings,
+    /// else `GESSO_SITE_URL`, else the site's domain. While none of them is
+    /// set, canonical links and the sitemap are left out.
+    #[arg(long)]
     pub base_url: Option<String>,
 
     /// Indent the HTML (bigger files; easier to read and diff).
@@ -91,7 +95,11 @@ pub struct PublishReport {
     pub site_id: String,
     pub out: PathBuf,
     pub pages: usize,
-    /// Written files, relative to `out`, sorted.
+    /// Pages that had to be rendered; the others were reused as they are.
+    pub rendered: usize,
+    /// `false` when the output was already exactly this site.
+    pub changed: bool,
+    /// Files of the site, relative to `out`, sorted.
     pub files: Vec<String>,
 }
 
@@ -100,11 +108,16 @@ pub struct PublishRequest<'a> {
     pub out: &'a Path,
     pub site: Option<&'a str>,
     pub base_url: Option<&'a str>,
+    /// Public address when neither `base_url` nor the site's settings have one.
+    pub default_url: Option<&'a str>,
     pub pretty: bool,
     /// Paths `out` must not overlap (data folder, database file).
     pub protected: Vec<PathBuf>,
     /// Media library folder; `None` renders images without `srcset`.
     pub media_dir: Option<PathBuf>,
+    /// Reuse unchanged pages of the last publish. Keeps a small cache file
+    /// next to `out`.
+    pub incremental: bool,
 }
 
 /// `gesso publish`: open the database, publish, print a summary.
@@ -123,9 +136,11 @@ pub async fn run_cli(config: &Config, args: PublishArgs) -> Result<(), Box<dyn s
             out: &args.out,
             site: args.site.as_deref(),
             base_url: args.base_url.as_deref(),
+            default_url: config.site_url.as_deref(),
             pretty: args.pretty,
             protected,
             media_dir: Some(config.media_dir()),
+            incremental: false,
         },
     )
     .await?;
@@ -150,148 +165,6 @@ fn sqlite_file(url: &str) -> Option<PathBuf> {
     Some(PathBuf::from(path))
 }
 
-/// Render and write a site. See the module docs for the guarantees.
-pub async fn publish_site(
-    pool: &sqlx::SqlitePool,
-    req: PublishRequest<'_>,
-) -> Result<PublishReport, PublishError> {
-    // Check the destination before reading anything.
-    let root = out_dir::plan(req.out, &req.protected)?;
-    // Held until the new site is swapped in (moved into the blocking task).
-    let lock = out_dir::lock(&root)?;
-    let site = resolve_site(pool, req.site).await?;
-    let pages = published::list_pages(pool, &site.id).await?;
-    for p in &pages {
-        if !is_publishable_slug(&p.slug) {
-            return Err(PublishError::Slug(p.slug.clone()));
-        }
-    }
-
-    let redirects = redirects_for(&pages)?;
-    let mut srcs = Vec::new();
-    let mut wanted = Vec::new();
-    let appearance = crate::appearance::load(pool, &site.id).await?;
-    let globals = appearance.globals();
-    for tree in globals.0.iter().chain(&globals.1) {
-        render::image_srcs(tree, &mut srcs);
-        render::listed_collections(tree, &mut wanted);
-    }
-    for p in &pages {
-        let tree = render::tree_with_props(p);
-        render::image_srcs(&tree, &mut srcs);
-        render::listed_collections(&tree, &mut wanted);
-    }
-    // Published items of listed collections, and the media ids in their
-    // image fields.
-    let mut listed = Vec::new();
-    let mut media_ids = Vec::new();
-    if !wanted.is_empty() {
-        for c in published::site_schema(pool, &site.id).await? {
-            if wanted.contains(&c.slug) {
-                let items = published::all_items(pool, &c.id, MAX_LIST_ITEMS).await?;
-                render::image_field_values(&c.fields, &items, &mut media_ids);
-                listed.push((c, items));
-            }
-        }
-    }
-    let media = match &req.media_dir {
-        Some(dir) => media::MediaFiles::load(pool, dir, &srcs, &media_ids).await?,
-        None => media::MediaFiles::default(),
-    };
-    let collections = listed
-        .iter()
-        .map(|(c, items)| render::collection(&c.slug, &c.fields, items, &media))
-        .collect();
-
-    let render_site = RenderSite {
-        name: site.name.clone(),
-        base_url: base_url(&site, req.base_url),
-        lang: site
-            .settings
-            .get("lang")
-            .and_then(Value::as_str)
-            .filter(|l| l.len() <= 35 && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
-            .unwrap_or("en")
-            .to_owned(),
-        pages: pages
-            .iter()
-            .map(|p| {
-                let mut page = render::page(p, &media);
-                appearance.decorate(&mut page, &globals, &media);
-                page
-            })
-            .collect(),
-        collections,
-        favicon: appearance.favicon(),
-        webfont_href: appearance.webfont_href(),
-        webfont_family: appearance.webfont_family(),
-        head_html: appearance.head_html(),
-    };
-    let opts = if req.pretty {
-        RenderOptions::pretty()
-    } else {
-        RenderOptions::default()
-    };
-    let extensions = crate::extensions::runtime_for_site(pool, &site.id).await?;
-    let page_count = pages.len();
-    let site_id = site.id.clone();
-    let media_dir = req.media_dir.clone();
-    let hops = gesso_db::redirects::list_for_site(pool, &site.id).await?;
-    let live: std::collections::HashSet<String> = pages.iter().map(|p| p.slug.clone()).collect();
-    let redirects_file = redirects_body(&hops, &live);
-    tokio::task::spawn_blocking(move || {
-        let _lock = lock;
-        let staging = out_dir::stage(&root)?;
-        let built = (|| {
-            let mut files =
-                gesso_render::write_site_with(&render_site, &staging, &opts, &extensions)?.files;
-            if let Some(dir) = &media_dir {
-                files.extend(media.copy_into(dir, &staging)?);
-            }
-            let mut rules = String::new();
-            if !redirects.is_empty() {
-                rules.push_str(&render_redirect_rules(
-                    redirects
-                        .iter()
-                        .map(|(source, target)| (source.as_str(), target.as_str())),
-                ));
-                for (source, target) in &redirects {
-                    // Both values use the strict, one-segment publish slug grammar.
-                    std::fs::create_dir(staging.join(source))?;
-                    let file = format!("{source}/index.html");
-                    std::fs::write(staging.join(&file), render_redirect_html(target))?;
-                    files.push(file);
-                }
-            }
-            if !redirects_file.is_empty() {
-                rules.push_str(&redirects_file);
-            }
-            if !rules.is_empty() {
-                std::fs::write(staging.join("_redirects"), rules)?;
-                files.push("_redirects".into());
-            }
-            files.sort();
-            out_dir::write_manifest(&staging, &files)?;
-            out_dir::commit(&root, &staging)?;
-            Ok(files)
-        })();
-        match built {
-            Ok(files) => Ok(PublishReport {
-                site_id,
-                out: root,
-                pages: page_count,
-                files,
-            }),
-            Err(e) => {
-                out_dir::discard(&staging);
-                Err(e)
-            }
-        }
-    })
-    .await
-    .map_err(|e| PublishError::OutDir(format!("publish task failed: {e}")))?
-}
-
 async fn resolve_site(pool: &sqlx::SqlitePool, wanted: Option<&str>) -> Result<Site, PublishError> {
     let sites = gesso_db::sites::list(pool).await?;
     match wanted {
@@ -308,19 +181,6 @@ async fn resolve_site(pool: &sqlx::SqlitePool, wanted: Option<&str>) -> Result<S
             }
         }
     }
-}
-
-pub(crate) fn base_url(site: &Site, flag: Option<&str>) -> String {
-    flag.map(str::to_owned)
-        .or_else(|| {
-            site.settings
-                .get("base_url")
-                .and_then(Value::as_str)
-                .map(str::to_owned)
-        })
-        .unwrap_or_else(|| format!("https://{}", site.domain))
-        .trim_end_matches('/')
-        .to_owned()
 }
 
 /// Device names some filesystems and sync tools refuse as folder names.
@@ -340,30 +200,35 @@ pub fn is_publishable_slug(slug: &str) -> bool {
     validate_slug(slug, true).is_ok() && !RESERVED.contains(&slug)
 }
 
+/// Path of a page on the live site.
 fn path_of(slug: &str) -> String {
     if slug.is_empty() {
         "/".into()
     } else {
-        format!("/{slug}")
+        format!("/{slug}/")
     }
 }
 
-/// Netlify / Cloudflare Pages `_redirects` lines for hops whose target is live.
-fn redirects_body(
-    hops: &[gesso_db::redirects::Redirect],
-    live: &std::collections::HashSet<String>,
-) -> String {
-    let mut lines: Vec<String> = hops
-        .iter()
-        .filter(|h| live.contains(&h.to_slug) && !live.contains(&h.from_slug))
-        .map(|h| format!("{} {} 301", path_of(&h.from_slug), path_of(&h.to_slug)))
-        .collect();
-    lines.sort();
-    if lines.is_empty() {
-        String::new()
-    } else {
-        lines.join("\n") + "\n"
+/// Run `work` for every item on several threads, keeping the order.
+pub(crate) fn parallel<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    /// Fewer items than this per thread are not worth starting one for.
+    const MIN_PER_THREAD: usize = 32;
+    let cores = std::thread::available_parallelism().map_or(1, usize::from);
+    let threads = cores.min(8).min(items.len() / MIN_PER_THREAD);
+    if threads < 2 {
+        return items.iter().map(work).collect();
     }
+    let work = &work;
+    std::thread::scope(|scope| {
+        let running: Vec<_> = items
+            .chunks(items.len().div_ceil(threads))
+            .map(|chunk| scope.spawn(move || chunk.iter().map(work).collect::<Vec<R>>()))
+            .collect();
+        running
+            .into_iter()
+            .flat_map(|t| t.join().unwrap_or_else(|p| std::panic::resume_unwind(p)))
+            .collect()
+    })
 }
 
 /// Editor routes: `POST /pages/{id}/publish` and `/unpublish`, merged under
@@ -372,6 +237,8 @@ pub fn editor_routes() -> Router<AppState> {
     Router::new()
         .route("/pages/{id}/publish", post(publish_page))
         .route("/pages/{id}/unpublish", post(unpublish_page))
+        .route("/pages/{id}/home", post(make_home))
+        .merge(jobs::routes())
         .merge(schedule::routes())
         .merge(approval::routes())
 }
@@ -424,13 +291,21 @@ async fn publish_page(
             title: page.title.clone(),
         },
     );
-    let exported = export_and_deploy(&state).await;
+    let (exported, error) = jobs::update(&state).await;
+    let site = gesso_db::sites::get(&state.pool, &page.site_id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    let path = path_of(&page.slug);
+    let address = public_url(&site, None, state.config.site_url.as_deref());
     Ok(Json(json!({
         "id": page.id,
         "slug": page.slug,
         "title": page.title,
         "publishedAt": page.published_at,
         "staticExport": exported,
+        "error": error,
+        "path": path,
+        "url": (!address.is_empty()).then(|| format!("{address}{path}")),
     })))
 }
 
@@ -453,141 +328,42 @@ async fn unpublish_page(
             site_id: draft.site_id,
         },
     );
-    let exported = export_and_deploy(&state).await;
+    let (exported, error) = jobs::update(&state).await;
     Ok(Json(json!({
         "id": id,
         "publishedAt": null,
         "staticExport": exported,
+        "error": error,
     })))
 }
 
-/// Coalesces concurrent managed rebuilds. One extra pass runs after the lock
-/// frees so a publish that landed mid-rebuild is never dropped.
-#[derive(Default)]
-pub struct Rebuild {
-    pending: AtomicBool,
-    running: AtomicBool,
-    /// Written before `running` is cleared so waiters see the leader's result.
-    last: Mutex<Option<&'static str>>,
-}
-
-impl Rebuild {
-    fn request(&self) {
-        self.pending.store(true, Ordering::SeqCst);
+/// Make a published page the front page of the live site.
+async fn make_home(
+    State(state): State<AppState>,
+    user: Option<Extension<AuthUser>>,
+    UrlPath(id): UrlPath<String>,
+) -> Result<Json<Value>, ApiError> {
+    let user = require_writer(user)?;
+    validate_id(&id).map_err(|_| ApiError::not_found())?;
+    if gesso_db::pages::get(&state.pool, &id).await?.is_none() {
+        return Err(ApiError::not_found());
     }
-
-    fn try_begin(&self) -> bool {
-        self.running
-            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-            .is_ok()
-    }
-
-    fn take_pending(&self) -> bool {
-        self.pending.swap(false, Ordering::SeqCst)
-    }
-
-    fn pending(&self) -> bool {
-        self.pending.load(Ordering::SeqCst)
-    }
-
-    fn running(&self) -> bool {
-        self.running.load(Ordering::SeqCst)
-    }
-
-    fn set_last(&self, result: &'static str) {
-        *self.last.lock().unwrap_or_else(|e| e.into_inner()) = Some(result);
-    }
-
-    fn last(&self) -> Option<&'static str> {
-        *self.last.lock().unwrap_or_else(|e| e.into_inner())
-    }
-
-    fn end(&self) {
-        self.running.store(false, Ordering::SeqCst);
-    }
-}
-
-struct Running<'a>(&'a Rebuild);
-
-impl Drop for Running<'_> {
-    fn drop(&mut self) {
-        self.0.end();
-    }
-}
-
-/// Rebuild the public directory and, on success, fire auto-deploy adapters.
-pub(crate) async fn export_and_deploy(state: &AppState) -> &'static str {
-    let exported = export_managed(state).await;
-    if exported == "ok" {
-        crate::deploy::auto_deploy(state);
-    }
-    exported
-}
-
-/// Rebuild the managed public directory from published snapshots.
-pub(crate) async fn export_managed(state: &AppState) -> &'static str {
-    state.rebuild.request();
-    loop {
-        if !state.rebuild.try_begin() {
-            tokio::time::sleep(Duration::from_millis(20)).await;
-            if !state.rebuild.running() && !state.rebuild.pending() {
-                return state.rebuild.last().unwrap_or("ok");
+    gesso_db::pages::make_home(&state.pool, &id)
+        .await
+        .map_err(|e| match e {
+            gesso_db::DbError::NotFound => {
+                ApiError::conflict("Publish this page before making it the home page.")
             }
-            continue;
-        }
-        let last = {
-            let _guard = Running(&state.rebuild);
-            let mut last = "ok";
-            while state.rebuild.take_pending() {
-                last = export_once(state).await;
-                if last == "failed" {
-                    break;
-                }
-                if last == "busy" {
-                    state.rebuild.request();
-                    tokio::time::sleep(Duration::from_millis(25)).await;
-                }
-            }
-            state.rebuild.set_last(last);
-            last
-        };
-        if state.rebuild.pending() && last != "failed" {
-            continue;
-        }
-        return last;
-    }
-}
-
-async fn export_once(state: &AppState) -> &'static str {
-    let mut protected = vec![state.media_dir.clone()];
-    if let Some(parent) = state.public_dir.parent() {
-        protected.push(parent.join("uploads"));
-        protected.push(parent.join("gesso.db"));
-    }
-    match publish_site(
-        &state.pool,
-        PublishRequest {
-            out: &state.public_dir,
-            site: None,
-            base_url: None,
-            pretty: false,
-            protected,
-            media_dir: Some(state.media_dir.clone()),
-        },
-    )
-    .await
-    {
-        Ok(_) => "ok",
-        Err(PublishError::NoSite) => "no_site",
-        Err(PublishError::Busy(_)) => {
-            tracing::warn!("static export waiting: publish already running");
-            "busy"
-        }
-        Err(e) => {
-            tracing::error!(error = %e, "managed static export failed");
-            "failed"
-        }
-    }
+            e => e.into(),
+        })?;
+    audit(&state, "page.home", &user, &id).await;
+    let (exported, error) = jobs::update(&state).await;
+    Ok(Json(json!({
+        "id": id,
+        "slug": "",
+        "staticExport": exported,
+        "error": error,
+    })))
 }
 
 async fn audit(state: &AppState, event: &str, user: &AuthUser, page_id: &str) {
@@ -603,36 +379,4 @@ async fn audit(state: &AppState, event: &str, user: &AuthUser, page_id: &str) {
     {
         tracing::error!(error = %e, "audit write failed");
     }
-}
-
-fn redirects_for(
-    pages: &[published::PublishedPage],
-) -> Result<std::collections::BTreeMap<String, String>, PublishError> {
-    let mut aliases = std::collections::BTreeMap::new();
-    let paths: std::collections::BTreeSet<_> = pages.iter().map(|p| p.slug.as_str()).collect();
-    for page in pages {
-        let Some(raw) = page.seo.get("gesso_redirects") else {
-            continue;
-        };
-        let sources = raw
-            .as_array()
-            .filter(|list| list.len() <= 25)
-            .ok_or_else(|| PublishError::Redirect(page.slug.clone()))?;
-        let target = if page.slug.is_empty() {
-            "/".into()
-        } else {
-            format!("/{}/", page.slug)
-        };
-        for value in sources {
-            let source = value.as_str().unwrap_or_default();
-            if source.is_empty()
-                || !is_publishable_slug(source)
-                || paths.contains(source)
-                || aliases.insert(source.to_owned(), target.clone()).is_some()
-            {
-                return Err(PublishError::Redirect(source.to_owned()));
-            }
-        }
-    }
-    Ok(aliases)
 }

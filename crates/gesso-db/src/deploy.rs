@@ -158,6 +158,18 @@ pub async fn delete(pool: &SqlitePool, kind: &str) -> Result<bool, DbError> {
     Ok(res.rows_affected() == 1)
 }
 
+/// A deploy still marked as running when the server starts was cut off.
+pub async fn fail_interrupted(pool: &SqlitePool) -> Result<(), DbError> {
+    sqlx::query(
+        "UPDATE deploy_targets SET last_status = 'failed',
+         last_error = 'The server stopped during this deploy.'
+         WHERE last_status = 'running'",
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
 pub async fn record_result(
     pool: &SqlitePool,
     kind: &str,

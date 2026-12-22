@@ -6,10 +6,11 @@
 
 use crate::auth::AuthUser;
 use crate::http::{ApiError, AppState};
+use crate::publish::redirect;
 use axum::body::Body;
 use axum::extract::{Request, State};
 use axum::http::header::{self, HeaderMap, HeaderValue};
-use axum::http::{Method, StatusCode};
+use axum::http::{Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::Extension;
 use sha2::{Digest, Sha256};
@@ -31,9 +32,12 @@ fn is_regular_file(path: &Path) -> bool {
 }
 
 /// `GET /`: live homepage, or the editor while nothing is published.
-pub async fn root(State(state): State<AppState>, headers: HeaderMap) -> Response {
+pub async fn root(State(state): State<AppState>, uri: Uri, headers: HeaderMap) -> Response {
     if !has_published_site(&state.public_dir) {
         return Redirect::temporary("/editor/").into_response();
+    }
+    if let Some(moved) = redirect(&state.rebuild.rules, &state.public_dir, &uri) {
+        return moved;
     }
     match contained_file(&state.public_dir, Path::new("index.html")) {
         Some(abs) => serve_abs(&abs, &headers, false),
@@ -57,6 +61,10 @@ pub async fn fallback(State(state): State<AppState>, req: Request) -> Response {
     let Some(rel) = safe_rel(path) else {
         return not_found_page(&state.public_dir, req.headers());
     };
+    // Before files: an old address also has an HTML page for hosts without rules.
+    if let Some(moved) = redirect(&state.rebuild.rules, &state.public_dir, req.uri()) {
+        return moved;
+    }
     let headers = req.headers().clone();
     if let Some(abs) = resolve_file(&state.public_dir, &rel) {
         return serve_abs(&abs, &headers, false);

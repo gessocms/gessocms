@@ -13,6 +13,9 @@ use sqlx::SqlitePool;
 use std::fs;
 use tower::ServiceExt;
 
+mod incremental;
+mod live;
+
 async fn pool() -> SqlitePool {
     crate::http::test_pool().await
 }
@@ -22,9 +25,11 @@ fn request<'a>(out: &'a Path, data: &Path) -> PublishRequest<'a> {
         out,
         site: None,
         base_url: Some("https://acme.test"),
+        default_url: None,
         pretty: false,
         protected: vec![data.to_path_buf()],
         media_dir: None,
+        incremental: false,
     }
 }
 
@@ -356,7 +361,7 @@ async fn a_held_lock_fails_fast_with_a_clear_error() {
 }
 
 #[tokio::test]
-async fn export_managed_retries_after_a_busy_lock() {
+async fn a_rebuild_retries_after_a_busy_lock() {
     let pool = pool().await;
     fixture::seed(&pool).await;
     let tmp = tempfile::tempdir().unwrap();
@@ -374,7 +379,7 @@ async fn export_managed_retries_after_a_busy_lock() {
     let held = out_dir::lock(&root).unwrap();
     let export = {
         let state = state.clone();
-        tokio::spawn(async move { export_managed(&state).await })
+        tokio::spawn(async move { export_and_deploy(&state).await })
     };
     tokio::time::sleep(std::time::Duration::from_millis(80)).await;
     assert!(
@@ -384,14 +389,14 @@ async fn export_managed_retries_after_a_busy_lock() {
     drop(held);
     let result = tokio::time::timeout(std::time::Duration::from_secs(10), export)
         .await
-        .expect("export_managed should finish after the lock frees")
+        .expect("the rebuild should finish after the lock frees")
         .unwrap();
     assert_eq!(result, "ok");
     assert!(state.public_dir.join("index.html").is_file());
 }
 
 #[tokio::test]
-async fn export_managed_waiter_sees_leader_no_site() {
+async fn a_rebuild_waiter_sees_leader_no_site() {
     let pool = pool().await;
     let tmp = tempfile::tempdir().unwrap();
     let mut cfg = test_config();
@@ -408,12 +413,12 @@ async fn export_managed_waiter_sees_leader_no_site() {
     let held = out_dir::lock(&root).unwrap();
     let leader = {
         let state = state.clone();
-        tokio::spawn(async move { export_managed(&state).await })
+        tokio::spawn(async move { export_and_deploy(&state).await })
     };
     tokio::time::sleep(std::time::Duration::from_millis(80)).await;
     let waiter = {
         let state = state.clone();
-        tokio::spawn(async move { export_managed(&state).await })
+        tokio::spawn(async move { export_and_deploy(&state).await })
     };
     tokio::time::sleep(std::time::Duration::from_millis(80)).await;
     drop(held);
@@ -1057,7 +1062,7 @@ async fn republish_after_slug_change_writes_redirects() {
         report.files
     );
     let body = fs::read_to_string(out.join("_redirects")).unwrap();
-    assert_eq!(body, "/about /team 301\n");
+    assert_eq!(body, "/about /team/ 301!\n/about/ /team/ 301!\n");
 }
 
 #[tokio::test]
@@ -1115,7 +1120,7 @@ async fn scheduled_publish_records_slug_redirect() {
         .await
         .unwrap();
     let body = fs::read_to_string(out.join("_redirects")).unwrap();
-    assert_eq!(body, "/about /team 301\n");
+    assert_eq!(body, "/about /team/ 301!\n/about/ /team/ 301!\n");
 }
 
 #[tokio::test]
