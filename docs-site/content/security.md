@@ -42,7 +42,7 @@ Two-step sign-in adds a TOTP code to the password, with ten one-time recovery co
 
 A recovery key contains 256 random bits. The database stores its SHA-256 digest. Resetting the password replaces the key and revokes all sessions in one transaction.
 
-Owners can make a one-time reset link for a member, and `gesso reset-owner` makes one for an owner on the server. The database stores the SHA-256 digest of the link's key. The key is in the part of the address after `#`, which browsers do not send, so it does not appear in proxy logs.
+Owners can make a one-time reset link for a member, and `gesso reset-owner` makes one for an owner on the server. The database stores the SHA-256 digest of the link's key. The key is in the part of the address after `#`, which browsers do not send, so it does not appear in proxy logs. Any change of the password ends a link that was not used.
 
 WebAuthn passkeys are optional under **Account → Security**. The first passkey on a password account requires the current password (or a fresh assertion); a session cookie alone is not enough. Adding or removing extra keys requires a fresh passkey assertion bound to the current session. You cannot disable the password with zero passkeys remaining. Removing a key revokes other sessions. If you enroll passkeys, set `GESSO_ORIGIN` and `GESSO_RP_ID` before the first one; changing them later invalidates those credentials.
 
@@ -125,7 +125,7 @@ The server key is `GESSO_SECRET` when you set it. Otherwise Gesso creates `{data
 
 ### Data in and data out
 
-**Egress allowlist for AI.** In the binary. A prompt is sent only to the official host for the saved provider, or to a configured custom OpenAI-compatible URL, after DNS is resolved. Private, loopback, link-local, and metadata addresses are rejected, including a redirect that would land on one. `--allow-local-ai` / `GESSO_ALLOW_LOCAL_AI` opts a self-hosted process into loopback and RFC1918 LAN for custom endpoints only; metadata and link-local stay blocked. Import does not fetch remote URLs. `GESSO_AI_TEST_BASE_URL` can point tests at a loopback mock; an HTTP request cannot set it.
+**Egress allowlist for AI.** In the binary. A prompt is sent only to the official host for the saved provider, or to a configured custom OpenAI-compatible URL, after DNS is resolved. Private, loopback, link-local, metadata and other special-purpose addresses are rejected, including a redirect that would land on one. `--allow-local-ai` / `GESSO_ALLOW_LOCAL_AI` opts a self-hosted process into loopback and RFC1918 LAN for custom endpoints only; metadata and link-local stay blocked. Import does not fetch remote URLs. `GESSO_AI_TEST_BASE_URL` can point tests at a loopback mock; an HTTP request cannot set it.
 
 **Web fonts.** Saving a web font fetches its stylesheet and files from one of three known services, over HTTPS, with the same address checks. Only WOFF2 files and checked `@font-face` values are kept.
 
