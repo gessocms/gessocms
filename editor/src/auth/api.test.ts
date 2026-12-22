@@ -8,7 +8,7 @@ describe('isStatus', () => {
     expect(isStatus({ setupRequired: true, user: null })).toBe(true);
     expect(isStatus({ setupRequired: true, setupTokenRequired: true, user: null })).toBe(true);
     expect(isStatus({ setupRequired: false, user })).toBe(true);
-    for (const role of ['owner', 'editor', 'viewer']) expect(isStatus({ setupRequired: false, user: { ...user, role } })).toBe(true);
+    for (const role of ['owner', 'editor', 'contributor', 'reviewer', 'viewer']) expect(isStatus({ setupRequired: false, user: { ...user, role } })).toBe(true);
   });
 
   it('rejects bad shapes', () => {

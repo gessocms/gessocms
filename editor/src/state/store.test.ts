@@ -202,7 +202,7 @@ describe('applyPatch', () => {
 });
 
 describe('viewer gate', () => {
-  it('defaults to a viewer so apply is blocked until a role is confirmed', () => {
+  it('allows nothing until the permissions are known, so apply is blocked', () => {
     expect(canEdit()).toBe(false);
     store.load(fresh());
     store.apply([{ op: 'set', id: 'hero-title', prop: 'text', value: 'nope' }]);
@@ -215,9 +215,9 @@ describe('viewer gate', () => {
     const host = globalThis.__gesso;
     expect(host).toBeTruthy();
     if (!host) return;
-    const prev = host.role;
+    const prev = host.permissions;
     try {
-      host.role = 'viewer';
+      host.permissions = ['comment'];
       expect(canEdit()).toBe(false);
       store.load(fresh());
       store.apply([{ op: 'set', id: 'hero-title', prop: 'text', value: 'nope' }]);
@@ -227,7 +227,7 @@ describe('viewer gate', () => {
       expect(store.canUndo()).toBe(false);
       expect(store.canRedo()).toBe(false);
     } finally {
-      host.role = prev;
+      host.permissions = prev;
     }
   });
 

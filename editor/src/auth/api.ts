@@ -1,10 +1,13 @@
+import type { InviteRole, Role } from './roles';
 import { creationOptions, csrfFromCookie, isRecord, requestOptions, responseBody } from './webauthn';
 
 export interface Status {
   setupRequired: boolean;
   setupTokenRequired?: boolean;
-  user: { id: string; name: string; role: 'owner' | 'editor' | 'viewer' } | null;
+  user: { id: string; name: string; role: Role } | null;
 }
+
+const ROLES: readonly unknown[] = ['owner', 'editor', 'contributor', 'reviewer', 'viewer'] satisfies Role[];
 
 export function isStatus(v: unknown): v is Status {
   if (!isRecord(v) || typeof v.setupRequired !== 'boolean') return false;
@@ -15,7 +18,7 @@ export function isStatus(v: unknown): v is Status {
     (isRecord(u) &&
       typeof u.id === 'string' &&
       typeof u.name === 'string' &&
-      (u.role === 'owner' || u.role === 'editor' || u.role === 'viewer'))
+      ROLES.includes(u.role))
   );
 }
 
@@ -69,7 +72,7 @@ export async function login(): Promise<void> {
 
 export const logoutOthers = () => call('/logout/others', {});
 
-export async function createInvite(role: 'viewer' | 'editor'): Promise<string> {
+export async function createInvite(role: InviteRole): Promise<string> {
   const data = await call('/invites', { role });
   if (!isRecord(data) || typeof data.token !== 'string' || !data.token || data.role !== role) {
     throw new Error('unexpected invite');

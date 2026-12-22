@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { can } from '../../state/role';
 import type { Node, StyleName } from '../../state';
 import { applyStyle, applyStyles } from './apply';
 import { host } from './host';
@@ -109,7 +110,7 @@ export function DesignPanel() {
   const selection = useDoc((s) => s.selection);
   const root = useDoc((s) => s.page?.root);
   const node = root && selection ? findNode(root, selection) : undefined;
-  const canEdit = host().role === 'owner' || host().role === 'editor';
+  const canEdit = can('edit');
   const [padLink, setPadLink] = useState(true);
   const [marLink, setMarLink] = useState(true);
   const [Fields, setFields] = useState<Fields | null>(null);
