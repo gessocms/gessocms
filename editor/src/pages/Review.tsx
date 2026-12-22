@@ -2,12 +2,21 @@ import { Approval, isReady, type ApprovalState } from './Approval';
 import { Schedule } from './Schedule';
 import { useEffect, useState } from 'preact/hooks';
 import type { Page, Node } from '../state/types';
+import { embedOf } from '../canvas/embed';
 import { can } from '../state/role';
 import { Button, Dialog } from '../ui/controls';
+import { mayLeave } from '../ui/unsaved';
 import { AddressPrompt } from './Address';
 import type { Metadata, Snapshot } from './Metadata';
 
-type LinkTargets = { current: string; published: string[]; drafts: string[]; redirects: string[] };
+type LinkTargets = {
+  current: string;
+  published: string[];
+  drafts: string[];
+  redirects: string[];
+  /** How many published items each collection has. */
+  items: Record<string, number>;
+};
 
 export function inspectPage(root: Node, { title, metadata }: Snapshot, targets?: LinkTargets | null) {
   const live = new Set(targets && [targets.current, ...targets.published, ...targets.redirects]);
@@ -18,15 +27,23 @@ export function inspectPage(root: Node, { title, metadata }: Snapshot, targets?:
     missing = 0,
     alt = 0,
     links = 0,
-    embeds = 0;
+    embeds = 0,
+    refused = 0;
+  const emptyLists = new Set<string>();
   function visit(n: Node) {
     if (n.kind === 'heading' && n.props.level === 1 && n.props.text.trim()) headings++;
     if (n.kind === 'image') {
-      if (!n.props.src?.trim()) missing++;
-      else if (!n.props.alt?.trim()) alt++;
+      // An image from a collection gets its source and description from each item.
+      if (!n.binding?.field && !n.props.src?.trim()) missing++;
+      else if (!n.binding?.field && !n.props.alt?.trim()) alt++;
     }
-    if (n.kind === 'embed' && !n.props.href?.trim()) embeds++;
-    if (n.kind === 'link' || n.kind === 'button') {
+    if (n.kind === 'embed') {
+      if (!n.props.href?.trim()) embeds++;
+      else if (!embedOf(n.props.href)) refused++;
+    }
+    const list = n.kind === 'collection-list' && n.binding?.collection;
+    if (list && targets && !targets.items[list]) emptyLists.add(list);
+    if ((n.kind === 'link' || n.kind === 'button') && !n.binding?.href) {
       const href = n.props.href?.trim();
       if (!href || href === '#') links++;
       else if (targets) {
@@ -70,12 +87,23 @@ export function inspectPage(root: Node, { title, metadata }: Snapshot, targets?:
         .filter(Boolean)
         .join(' '),
     ],
-    ...embedsLeft(embeds),
+    ...only('Embeds', [
+      embeds && `${embeds} ${embeds === 1 ? 'embed has' : 'embeds have'} no link yet and will not be published.`,
+      refused &&
+        `${refused} ${refused === 1 ? 'embed has a link' : 'embeds have links'} that cannot be shown and will not be published. Use a YouTube, Vimeo, Google Maps or Calendly link.`,
+    ]),
+    ...only('Collection lists', [
+      emptyLists.size &&
+        `Nothing is published in ${[...emptyLists].join(', ')} yet, so visitors see an empty space there.`,
+    ]),
   ];
 }
 
-const embedsLeft = (n: number) =>
-  n ? [['Embeds', `${n} ${n === 1 ? 'embed has' : 'embeds have'} no link yet and will not be published.`]] : [];
+/** A check that is listed only when it found something. */
+function only(label: string, found: (string | 0)[]): string[][] {
+  const text = found.filter(Boolean).join(' ');
+  return text ? [[label, text]] : [];
+}
 
 function missingSources(count: number) {
   return `${count} ${count === 1 ? 'image needs' : 'images need'} a source.`;
@@ -99,8 +127,17 @@ export function Review({ page, review, close, publish, saved }: Props) {
   const [approval, setApproval] = useState<ApprovalState>();
   const [targets, setTargets] = useState<LinkTargets | null>();
   const [retry, refresh] = useState(0);
-  const [dirty, mark] = useState(false);
   const [saving, wait] = useState(false);
+  const [Compare, setCompare] = useState<typeof import('./Changes').Changes>();
+  useEffect(() => {
+    if (settings || Compare) return;
+    const url = './changes.js';
+    // The checklist works without the comparison, which says so itself when it is late.
+    void (import.meta.env.DEV ? import('./Changes') : import(/* @vite-ignore */ url)).then(
+      (m) => setCompare(() => m.Changes),
+      () => {},
+    );
+  }, [settings, Compare]);
   useEffect(() => {
     const c = new AbortController();
     document.querySelector('.page-review')?.scrollTo(0, 0);
@@ -144,12 +181,13 @@ export function Review({ page, review, close, publish, saved }: Props) {
     return () => c.abort();
   }, [page.id, settings, retry]);
   function dismiss() {
-    if (saving || (dirty && !confirm('Discard unsaved SEO changes?'))) return;
-    mark(false);
+    if (saving || !mayLeave()) return;
     if (review && settings) showSettings(false);
     else close();
   }
-  const ready = can('publish') && !!approval && isReady(approval);
+  const publisher = can('publish');
+  const ready = publisher && !!approval && isReady(approval);
+  const deciding = !!approval && (approval.can_approve || approval.can_request_changes);
   const checks = data ? inspectPage(page.root, data, targets) : [];
   const warnings = checks.filter(([, message]) => message).length;
   return (
@@ -168,10 +206,7 @@ export function Review({ page, review, close, publish, saved }: Props) {
             id={page.id}
             writer={writer}
             onSaved={saved}
-            onStatus={(changed, busy) => {
-              mark(changed);
-              wait(busy);
-            }}
+            onBusy={wait}
           />
         ) : (
           <p>Loading settings…</p>
@@ -184,6 +219,11 @@ export function Review({ page, review, close, publish, saved }: Props) {
           {data.public_url ? <p>{data.url}</p> : (
             <AddressPrompt siteId={page.siteId} owner={can('manageSettings')} saved={() => refresh((n) => n + 1)} />
           )}
+          {Compare ? (
+            <Compare id={page.id} revision={data.revision} open={deciding} />
+          ) : (
+            <p role="status">Comparing with the live page…</p>
+          )}
           {(writer || can('approve')) && approval && (
             <Approval
               id={page.id}
@@ -191,7 +231,7 @@ export function Review({ page, review, close, publish, saved }: Props) {
               update={setApproval}
               busy={saving}
               wait={wait}
-              publish={can('publish') ? publish : undefined}
+              publish={publisher ? publish : undefined}
             />
           )}
           <ul>
@@ -207,7 +247,9 @@ export function Review({ page, review, close, publish, saved }: Props) {
           </ul>
           <p role="status">
             {warnings ? 'These recommendations are optional.' : targets ? 'All checks passed.' : ''}{' '}
-            Publishing replaces what visitors see on this page. Other pages stay as they are.
+            {publisher
+              ? 'Publishing replaces what visitors see on this page. Other pages stay as they are.'
+              : 'Visitors see the live page until an editor or owner publishes this draft.'}
           </p>
           {ready && <Schedule id={page.id} revision={data.revision} busy={saving} wait={wait} />}
         </>
@@ -218,9 +260,11 @@ export function Review({ page, review, close, publish, saved }: Props) {
         </Button>
         {!settings && data && (
           <>
-            <Button disabled={saving} onClick={() => showSettings(true)}>
-              Edit SEO
-            </Button>
+            {writer && (
+              <Button disabled={saving} onClick={() => mayLeave() && showSettings(true)}>
+                Edit SEO
+              </Button>
+            )}
             {ready && (
               <Button variant="primary" disabled={saving} onClick={() => publish()}>
                 {warnings ? 'Publish anyway' : 'Publish now'}

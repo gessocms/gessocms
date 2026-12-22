@@ -19,14 +19,20 @@ function sameBinding(a: Binding | undefined, b: Binding | undefined) {
   return !a || !b ? a === b : sameFields({ ...a, list: a.list?.limit }, { ...b, list: b.list?.limit });
 }
 
-/** Count changes from the saved version to the current draft by stable element ID. */
-export function compareTrees(saved: Node, draft: Node) {
+/** One element that is not the same in both trees. An edited element may have moved too. */
+export interface Difference {
+  kind: 'added' | 'removed' | 'edited' | 'moved';
+  before?: Node;
+  after?: Node;
+  /** The element inside which it was added or from which it was removed or moved. */
+  parent: string | null;
+}
+
+/** Find changes from the saved version to the current draft by stable element ID. */
+export function diffTrees(saved: Node, draft: Node): Difference[] {
   const before = indexTree(saved);
   const after = indexTree(draft);
-  const counts = { added: 0, removed: 0, edited: 0, moved: 0 };
-  for (const id of before.keys()) {
-    if (!after.has(id)) counts.removed++;
-  }
+  const found: Difference[] = [];
   const beforeOrder = new Map<string, number>();
   const afterOrder = new Map<string, number>();
   for (const [left, right, order] of [[before, after, beforeOrder], [after, before, afterOrder]] as const) {
@@ -40,7 +46,7 @@ export function compareTrees(saved: Node, draft: Node) {
   for (const [id, current] of after) {
     const previous = before.get(id);
     if (!previous) {
-      counts.added++;
+      found.push({ kind: 'added', after: current.node, parent: current.parent });
       continue;
     }
     const a = previous.node;
@@ -51,8 +57,19 @@ export function compareTrees(saved: Node, draft: Node) {
       !sameFields(a.props, b.props) ||
       !sameFields(a.style ?? {}, b.style ?? {}) ||
       !sameBinding(a.binding, b.binding)
-    ) counts.edited++;
-    if (previous.parent !== current.parent || beforeOrder.get(id) !== afterOrder.get(id)) counts.moved++;
+    ) found.push({ kind: 'edited', before: a, after: b, parent: current.parent });
+    if (previous.parent !== current.parent || beforeOrder.get(id) !== afterOrder.get(id)) {
+      found.push({ kind: 'moved', before: a, after: b, parent: current.parent });
+    }
   }
+  for (const [id, { node, parent }] of before) {
+    if (!after.has(id)) found.push({ kind: 'removed', before: node, parent });
+  }
+  return found;
+}
+
+export function compareTrees(saved: Node, draft: Node) {
+  const counts = { added: 0, removed: 0, edited: 0, moved: 0 };
+  for (const { kind } of diffTrees(saved, draft)) counts[kind]++;
   return counts;
 }

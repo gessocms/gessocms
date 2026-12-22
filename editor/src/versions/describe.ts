@@ -1,0 +1,198 @@
+import { nodeLabel } from '../layers/label';
+import type { Node } from '../state/types';
+import { diffTrees } from './compareTrees';
+
+/** One thing that differs, as a reader sees it. An empty side means there was nothing. */
+export interface Detail {
+  what: string;
+  before: string;
+  after: string;
+  /** Both sides are addresses of images. */
+  image?: boolean;
+}
+/** Everything that differs about one block. */
+export interface BlockChange {
+  id: string;
+  title: string;
+  kind: 'added' | 'removed' | 'edited' | 'moved';
+  details: Detail[];
+}
+export interface PageSettings {
+  title: string;
+  slug: string;
+  metadata: Record<string, unknown>;
+}
+
+const PROPS: Record<string, string> = {
+  text: 'Text',
+  label: 'Label',
+  alt: 'Alt text',
+  src: 'Image',
+  href: 'Link',
+  level: 'Heading level',
+  anchor: 'Anchor',
+  padding: 'Padding',
+  gap: 'Gap',
+};
+const SETTINGS: Record<string, string> = {
+  title: 'Search title',
+  description: 'Meta description',
+  canonical: 'Canonical URL',
+  noindex: 'Hidden from search engines',
+  social_title: 'Social title',
+  social_description: 'Social description',
+  social_image: 'Social image',
+  redirects: 'Old addresses that lead here',
+};
+const WIDTHS: Record<string, string> = { tablet: ' on tablets', mobile: ' on phones' };
+
+const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+/** The full words are shown below the title. */
+const short = (text: string) => (text.length > 60 ? text.slice(0, 60).replace(/\W*\s\S*$/, '') + '…' : text);
+
+/** `tablet:font-size` reads as `Font size on tablets`. */
+export function styleName(key: string): string {
+  const [width, name] = key.includes(':') ? key.split(':', 2) : ['', key];
+  return sentence(name.replace(/-/g, ' ')) + (WIDTHS[width] ?? '');
+}
+
+const plain = (html: string) =>
+  html
+    .replace(/<br\s*\/?>|<\/(p|li|div|h\d)>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&')
+    .replace(/[^\S\n]+/g, ' ')
+    .trim();
+
+function shown(value: unknown): string {
+  if (value === undefined || value === null || value === '') return '';
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (Array.isArray(value)) return value.map((slug) => '/' + String(slug)).join(', ');
+  return String(value);
+}
+
+/** Text of a node, whichever way it is stored. */
+function wording(node: Node): string {
+  const props: Record<string, unknown> = node.props;
+  const text = node.kind === 'button' ? props.label : props.text;
+  return plain(node.content ?? (typeof text === 'string' ? text : ''));
+}
+
+/** All the text inside a block, to say what came or went with it. */
+function allText(node: Node): string {
+  return [wording(node), ...node.children.map(allText)].filter(Boolean).join('\n');
+}
+
+const size = (node: Node): number => node.children.reduce((sum, child) => sum + 1 + size(child), 0);
+
+const bindingText = (node: Node, key: 'collection' | 'field' | 'href' | 'limit') =>
+  shown(key === 'limit' ? node.binding?.list?.limit : node.binding?.[key]);
+
+function details(before: Node, after: Node): Detail[] {
+  const out: Detail[] = [];
+  const add = (what: string, a: unknown, b: unknown, image = false) => {
+    const [left, right] = [shown(a), shown(b)];
+    if (left !== right) out.push({ what, before: left, after: right, ...(image && { image }) });
+  };
+  if (before.kind !== after.kind) add('Kind of block', before.kind, after.kind);
+  const [a, b]: Record<string, unknown>[] = [before.props, after.props];
+  const words = before.kind === 'button' ? 'label' : 'text';
+  add(PROPS[words], wording(before), wording(after));
+  if (!out.length && (before.content !== after.content || a[words] !== b[words] || a.rich !== b.rich)) {
+    out.push({ what: 'Text formatting', before: 'As it was', after: 'Changed, with the same words' });
+  }
+  for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    if (key === words || key === 'rich') continue;
+    add(PROPS[key] ?? styleName(key), a[key], b[key], key === 'src');
+  }
+  const [from, to]: Record<string, string | undefined>[] = [before.style ?? {}, after.style ?? {}];
+  for (const key of new Set([...Object.keys(from), ...Object.keys(to)])) add(styleName(key), from[key], to[key]);
+  add('Collection', bindingText(before, 'collection'), bindingText(after, 'collection'));
+  add('Shows field', bindingText(before, 'field'), bindingText(after, 'field'));
+  add('Links to field', bindingText(before, 'href'), bindingText(after, 'href'));
+  add('Items shown', bindingText(before, 'limit') || 'All', bindingText(after, 'limit') || 'All');
+  return out;
+}
+
+const more = (node: Node) => {
+  const count = size(node);
+  return count ? `, with ${count} ${count === 1 ? 'block' : 'blocks'} inside` : '';
+};
+
+/**
+ * What a visitor, or the next editor, would notice between two trees. A block
+ * that came or went stands for everything inside it.
+ */
+export function describeBlocks(live: Node, draft: Node): BlockChange[] {
+  const found = diffTrees(live, draft);
+  const whole = new Set(
+    found.filter(({ kind }) => kind === 'added' || kind === 'removed').map(({ before, after }) => (after ?? before)!.id),
+  );
+  const blocks = new Map<string, BlockChange>();
+  for (const { kind, before, after, parent } of found) {
+    const node = (after ?? before)!;
+    const title = node.kind === 'page' ? 'The whole page' : sentence(short(nodeLabel(node)));
+    if (kind === 'added' || kind === 'removed') {
+      if (parent !== null && whole.has(parent)) continue;
+      const text = allText(node);
+      const props: Record<string, unknown> = node.props;
+      const picture = node.kind === 'image' && shown(props.src);
+      const one = (what: string, value: string, image = false): Detail => ({
+        what,
+        before: kind === 'removed' ? value : '',
+        after: kind === 'added' ? value : '',
+        ...(image && { image }),
+      });
+      blocks.set(node.id, {
+        id: node.id,
+        kind,
+        title: title + more(node),
+        details: [...(picture ? [one('Image', picture, true)] : []), ...(text ? [one('Text', text)] : [])],
+      });
+      continue;
+    }
+    const known = blocks.get(node.id);
+    if (kind === 'edited') {
+      const list = details(before!, after!);
+      if (list.length) blocks.set(node.id, { id: node.id, kind, title, details: list });
+    } else if (known) {
+      known.details.push({ what: 'Position', before: 'As it was', after: 'Moved' });
+    } else {
+      blocks.set(node.id, { id: node.id, kind, title, details: [] });
+    }
+  }
+  return [...blocks.values()];
+}
+
+/** Title, address and search settings that differ. */
+export function describeSettings(live: PageSettings, draft: PageSettings): Detail[] {
+  const out: Detail[] = [];
+  const add = (what: string, a: unknown, b: unknown) => {
+    const [before, after] = [shown(a), shown(b)];
+    if (before !== after) out.push({ what, before, after });
+  };
+  add('Page title', live.title, draft.title);
+  add('Address', `/${live.slug}`, `/${draft.slug}`);
+  for (const [key, what] of Object.entries(SETTINGS)) add(what, live.metadata[key], draft.metadata[key]);
+  return out;
+}
+
+/** Split two texts into what they share at both ends and what differs between, at word borders. */
+export function wordDiff(before: string, after: string): { start: string; was: string; now: string; end: string } {
+  const [a, b] = [before.split(/(\s+)/), after.split(/(\s+)/)];
+  let head = 0;
+  while (head < a.length && head < b.length && a[head] === b[head]) head++;
+  let tail = 0;
+  while (tail < a.length - head && tail < b.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
+  return {
+    start: a.slice(0, head).join(''),
+    was: a.slice(head, a.length - tail).join(''),
+    now: b.slice(head, b.length - tail).join(''),
+    end: a.slice(a.length - tail).join(''),
+  };
+}

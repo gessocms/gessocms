@@ -8,6 +8,7 @@
 # only when nobody is signed in; assets/media.js, loaded by the Media button on
 # first click; assets/pages.js, loaded for Publish and New page;
 # assets/pageAddress.js, loaded to rename a page or make it the home page;
+# assets/changes.js, loaded by a page's review to show what its draft changes;
 # assets/saves.js, loaded before a page opens (undo, saving, presence);
 # assets/library.js and assets/team.js, loaded by the dashboard;
 # assets/live.js, loaded with pages.js to say whether the live site is current;
@@ -118,6 +119,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-10752}"
   # Renaming a page, a new address, and the choice of the home page.
   ["${DIST}/assets/pageAddress.js"]="${PAGE_ADDRESS_BUDGET_BYTES:-9216}"
+  # What a page's draft changes, block by block, for the people who review it.
+  ["${DIST}/assets/changes.js"]="${CHANGES_BUDGET_BYTES:-6656}"
   # Settings per host, what each host shows now, and the address question.
   ["${DIST}/assets/deploy.js"]="${DEPLOY_BUDGET_BYTES:-8704}"
   # Includes the code step, reset links and required two-step enrolment.
