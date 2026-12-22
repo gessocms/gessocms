@@ -167,6 +167,12 @@ export function Canvas() {
         if (typeof id === 'string' && typeof text === 'string') globalThis.__gesso?.applyTextEdit?.(id, text);
         return;
       }
+      if (type === 'gesso:editing' && typeof (data as { id?: unknown }).id !== 'string') {
+        // The element still shows what was typed. Draw what was stored, or undone meanwhile.
+        lastTree = undefined;
+        send();
+        return;
+      }
       if (type === 'gesso:open') {
         const section = SECTIONS[String((data as { region?: unknown }).region)];
         if (!section) return;

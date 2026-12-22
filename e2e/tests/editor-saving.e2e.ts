@@ -100,3 +100,30 @@ test('two tabs combine their edits and ask when they clash', async ({ app, scree
     await two.close();
   }
 });
+
+test('text typed just before the tab goes away is kept', async ({ app, screen, browser }) => {
+  await ensureOwner(app, screen, 'Leaving Tester');
+  const page = livePage();
+  await browser.onDialog('accept');
+  await newPage(page, 'Leaving', 'leaving-qa');
+  const { href } = new URL(page.url());
+
+  // Steady typing, and gone with the last key.
+  await type(page, 'Leaving', 'Typed and then reloaded at once');
+  await page.reload();
+  await heading(page, 'Typed and then reloaded at once');
+  await status(page, 'Saved');
+
+  // A tab that is killed gets no chance to say or send anything.
+  await page.route('**/changes', (route) => route.abort());
+  await type(page, 'Typed and then reloaded at once', 'Typed in a tab that was killed');
+  const next = await page.context().newPage();
+  try {
+    await page.close();
+    await next.goto(href);
+    await heading(next, 'Typed in a tab that was killed');
+    await status(next, 'Saved');
+  } finally {
+    await next.close();
+  }
+});

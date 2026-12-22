@@ -258,7 +258,7 @@ export class SaveQueue {
     return { kind: this.idle ? 'saved' : 'saving' };
   }
 
-  push(patch: Patch, pause = PAUSE_MS): void {
+  push(patch: Patch): void {
     const last = this.items.at(-1);
     const open = last && !last.tried && last.base === this.base && last.accept === this.accept;
     const merged = open ? squash([...last.patch, ...patch]) : null;
@@ -269,7 +269,7 @@ export class SaveQueue {
       }
     }
     this.editedAt = Date.now();
-    this.pause = pause;
+    this.pause = PAUSE_MS;
     this.moved();
     this.plan();
   }

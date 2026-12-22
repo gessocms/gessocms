@@ -116,7 +116,7 @@ The canvas is a document of its own, `/editor/canvas.html`, in a sandboxed ifram
 
 ### Saving edits
 
-`store.apply` changes the document at once and hands the patch to the save queue of that page. The queue joins patches, writes itself to `localStorage` (`gesso:q:<page>:<client>`), and sends one batch after a pause of 500 ms or when a gesture ends. A batch leaves the queue only when the server acknowledged it. Network errors, 408, 429 and 5xx are sent again with the same batch id; only a refusal or a conflict stops the queue, and then the user decides. A tab holds a Web Lock named after its client id, so the next tab can tell which journals were left behind and send them.
+`store.apply` changes the document at once and hands the patch to the save queue of that page. The queue joins patches, writes itself to `localStorage` (`gesso:q:<page>:<client>`), and sends one batch after a pause of 500 ms or when a gesture ends. The canvas frame reports every keystroke at once (`gesso:edit`), so only the network waits for the pause, never the journal. A batch leaves the queue only when the server acknowledged it. Network errors, 408, 429 and 5xx are sent again with the same batch id; only a refusal or a conflict stops the queue, and then the user decides. A tab holds a Web Lock named after its client id, so the next tab can tell which journals were left behind and send them.
 
 Code that writes to the open page in another way (AI keep, version restore) goes through `host.enqueuePersist`, which runs it after waiting edits and passes the revision to send. Code that only needs the saved draft (publish, preview, comments) awaits `host.flushPersist`.
 

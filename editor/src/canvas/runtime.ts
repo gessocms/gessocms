@@ -41,8 +41,6 @@ export function bootCanvas(
   let preview = false;
   let editable = false;
   let editing: { el: HTMLElement; id: string; start: string; sent: string; rich: boolean } | null = null;
-  let typed = 0;
-  let typedFrom = 0;
   let linkR: Range | 1 | null = null;
 
   type Fields = Record<string, unknown>;
@@ -244,6 +242,8 @@ export function bootCanvas(
     else if (kind === 'button') v.text = (!waits && str(props.label)) || own || 'Button';
     else if (kind === 'link') v.text = own || str(props.href);
     else v.text = own;
+    // A tag that changes while somebody types, as when they make a word bold, would replace the element.
+    if (editing?.id === node.id && !place.region) v.tag = editing.el.tagName.toLowerCase();
     const words = /^(heading|text|button|link)$/.test(kind);
     if (words && !field && !waits && !v.children.length && !place.region && !v.attrs['data-copy']) v.attrs['data-text'] = '';
     if (!v.children.length && !v.text && !field) v.hollow = words ? 'Empty ' + kind : 'Empty ' + kind.replace('-', ' ');
@@ -301,6 +301,8 @@ export function bootCanvas(
   function update(node: HTMLElement, v: View): void {
     const old = drawn.get(node);
     const { children, ...own } = v;
+    // Text being typed is left alone. It is compared, and drawn as it was stored, once that is over.
+    if (editing?.el === node) own.text = '';
     const sig = JSON.stringify(own);
     drawn.set(node, { view: v, sig });
     if (old?.sig === sig) return;
@@ -461,8 +463,6 @@ export function bootCanvas(
 
   /** Tell the editor about new text. The element keeps the caret and its own undo. */
   function sendText(): void {
-    clearTimeout(typed);
-    typed = 0;
     if (!editing) return;
     const { el, id, rich, sent } = editing;
     const text = rich ? el.innerHTML : (el.textContent ?? '');
@@ -612,12 +612,8 @@ export function bootCanvas(
     },
     true,
   );
-  // Save while typing: at a pause, and every few seconds without one.
-  page.addEventListener('input', () => {
-    if (!typed) typedFrom = Date.now();
-    clearTimeout(typed);
-    typed = setTimeout(sendText, Date.now() - typedFrom > 3000 ? 0 : 400);
-  });
+  // At once: what the editor does not know about is lost when the tab goes away.
+  page.addEventListener('input', sendText);
   addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && !event.defaultPrevented && !preview) {
       parent.postMessage({ type: 'gesso:exit-focus' }, '*');

@@ -11,14 +11,14 @@ import { canEdit } from '../state/role';
 import { treeStamp } from '../state/history';
 import { applyPatch } from '../state/patch';
 import type { Page, Patch } from '../state/types';
-import { JOURNAL, newId, overlay, PAUSE_MS, readJournals, SaveQueue, type Journal, type Problem } from './persist';
+import { clipUtf8 } from '../layers/blocks';
+import { textEditPatch } from '../layers/inlineEdit';
+import { JOURNAL, newId, overlay, readJournals, SaveQueue, type Journal, type Problem } from './persist';
 import { SaveStatus, type Person } from './SaveStatus';
 
 const POLL_MS = 5000;
 /** Keeps a background tab on the list of people. The server forgets it after 75 s. */
 const HIDDEN_POLL_MS = 60_000;
-/** The canvas already waited for a pause before it sent the text. */
-const TYPED_PAUSE_MS = 100;
 /** Longest a page waits to open while edits left on this device are sent. */
 const RECOVER_MS = 6000;
 const NOTE_MS = 4000;
@@ -54,12 +54,6 @@ async function abandoned(journal: Journal): Promise<boolean> {
   if (journal.closed) return true;
   if (!navigator.locks) return Date.now() - journal.at > HIDDEN_POLL_MS;
   return navigator.locks.request(LOCK + journal.client, { ifAvailable: true }, (lock) => lock !== null);
-}
-
-/** Some fields save when you leave them. Closing the tab counts as leaving. */
-function commitField(): void {
-  const field = document.activeElement;
-  if (field?.matches('[data-doc-input]')) field.dispatchEvent(new FocusEvent('blur'));
 }
 
 let started: Saves | undefined;
@@ -326,7 +320,7 @@ function start(host: GessoHost): Saves {
     guarded: true,
     history: sessionStore(),
     open,
-    save: (patch) => queue?.push(patch, isTyping(patch) ? TYPED_PAUSE_MS : PAUSE_MS),
+    save: (patch) => queue?.push(patch),
     gesture: (patch) => (isTyping(patch) ? typing?.gesture : pointer),
     later(write) {
       writeHistory = write;
@@ -345,16 +339,21 @@ function start(host: GessoHost): Saves {
     await pull();
   };
   host.applyPatch = applyPatch;
+  host.applyTextEdit = (id, text) => {
+    const { page } = store.getState();
+    const node = page && findNode(page.root, id);
+    const patch = node && textEditPatch(node, text);
+    if (patch) store.apply(patch);
+    if (node && clipUtf8(text) !== text) say('Block full, the rest isn’t kept');
+  };
 
   // --- leaving --------------------------------------------------------------
 
   addEventListener('beforeunload', (e) => {
-    commitField();
     queues.forEach((q) => void q.flush().catch(() => {}));
     if (!host.leaving && [...queues.values()].some((q) => q.waiting.length)) e.preventDefault();
   });
   addEventListener('pagehide', () => {
-    commitField();
     rememberNow();
     queues.forEach((q) => q.close());
     if (queue) void fetch(presence(queue.target.page) + '&leaving=true', { keepalive: true }).catch(() => {});
