@@ -1,0 +1,791 @@
+//! Who may put something on the live site, across every route that can.
+
+use crate::testkit::{App, Person, Reply, SITE};
+use axum::http::Method;
+use serde_json::{json, Value};
+
+const BYPASS: (&str, &str) = (crate::policy::BYPASS_HEADER, "Legal%20asked%20for%20it");
+
+async fn revision(person: &Person, page: &str) -> String {
+    let approval = person.get(&format!("/pages/{page}/approval")).await;
+    approval.expect(200).json()["revision"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+/// Submit, approve, request changes or withdraw the current draft.
+async fn review(person: &Person, page: &str, action: &str) -> Reply {
+    let body = json!({ "action": action, "revision": revision(person, page).await });
+    person.post(&format!("/pages/{page}/approval"), body).await
+}
+
+async fn rename(person: &Person, page: &str, title: &str) -> Reply {
+    let body = json!({ "title": title });
+    person.patch(&format!("/pages/{page}"), body).await
+}
+
+/// A collection with one published item.
+async fn posts(owner: &Person) -> (String, String) {
+    let body = json!({ "name": "Posts", "slug": "posts" });
+    let made = owner.post("/sites/s/collections", body).await.expect(201);
+    let collection = made.json()["id"].as_str().unwrap().to_owned();
+    let field = json!({ "name": "Author", "key": "author", "type": "text" });
+    owner
+        .post(&format!("/collections/{collection}/fields"), field)
+        .await
+        .expect(201);
+    let item = json!({ "slug": "one", "status": "published", "data": { "title": "One" } });
+    let made = owner
+        .post(&format!("/collections/{collection}/items"), item)
+        .await
+        .expect(201);
+    let item = made.json()["id"].as_str().unwrap().to_owned();
+    (collection, item)
+}
+
+async fn require_approval(owner: &Person) {
+    let on = json!({ "requireApproval": true });
+    owner.put("/sites/s/policy", on).await.expect(200);
+}
+
+fn appearance(revision: u32, label: &str) -> Value {
+    json!({
+        "revision": revision, "components": [], "theme": null,
+        "links": [{ "label": label, "href": "/", "depth": 0 }],
+    })
+}
+
+async fn notices(person: &Person) -> Vec<(String, String)> {
+    let list = person.get("/notifications").await.expect(200).json();
+    list["notifications"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| {
+            let text = |key: &str| n[key].as_str().unwrap_or_default().to_owned();
+            (text("kind"), text("detail"))
+        })
+        .collect()
+}
+
+async fn later(person: &Person, page: &str) -> Value {
+    json!({ "publish_at": "2099-01-01T12:30:00.000Z", "revision": revision(person, page).await })
+}
+
+#[tokio::test]
+async fn a_contributor_edits_and_submits_but_puts_nothing_live() {
+    let app = App::new().await;
+    let owner = app.person("olga", "owner").await;
+    let cora = app.person("cora", "contributor").await;
+    let (collection, item) = posts(&owner).await;
+    owner
+        .post(
+            &format!("/pages/{}/publish", app.page("live").await),
+            json!({}),
+        )
+        .await
+        .expect(200);
+
+    let page = cora
+        .post(
+            "/pages",
+            json!({ "title": "News", "slug": "news", "site_id": SITE }),
+        )
+        .await
+        .expect(201)
+        .json()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    rename(&cora, &page, "News!").await.expect(200);
+    let draft = json!({ "slug": "two", "data": { "title": "Two" } });
+    let draft = cora
+        .post(&format!("/collections/{collection}/items"), draft)
+        .await
+        .expect(201)
+        .json();
+    let draft = draft["id"].as_str().unwrap();
+
+    let publish = json!({ "status": "published" });
+    let live = json!({ "slug": "three", "status": "published", "data": { "title": "Three" } });
+    let schedule = later(&cora, &page).await;
+    for (method, path, body) in [
+        (Method::POST, format!("/pages/{page}/publish"), json!({})),
+        (Method::POST, format!("/pages/{page}/unpublish"), json!({})),
+        (Method::POST, format!("/pages/{page}/schedule"), schedule),
+        (
+            Method::DELETE,
+            format!("/pages/{page}/schedule"),
+            Value::Null,
+        ),
+        (Method::DELETE, format!("/pages/{page}"), Value::Null),
+        (
+            Method::DELETE,
+            format!("/pages/{page}/permanent"),
+            Value::Null,
+        ),
+        (Method::PATCH, format!("/items/{draft}"), publish),
+        (
+            Method::PATCH,
+            format!("/items/{item}"),
+            json!({ "slug": "uno" }),
+        ),
+        (Method::DELETE, format!("/items/{item}"), Value::Null),
+        (Method::DELETE, format!("/items/{draft}"), Value::Null),
+        (
+            Method::POST,
+            format!("/collections/{collection}/items"),
+            live,
+        ),
+        (
+            Method::PATCH,
+            format!("/collections/{collection}"),
+            json!({ "name": "X" }),
+        ),
+        (
+            Method::DELETE,
+            format!("/collections/{collection}"),
+            Value::Null,
+        ),
+        (
+            Method::PUT,
+            "/sites/s/appearance".into(),
+            appearance(0, "Home"),
+        ),
+        (
+            Method::PUT,
+            "/sites/s/policy".into(),
+            json!({ "requireApproval": false }),
+        ),
+        (Method::GET, "/sites/s/mail".into(), Value::Null),
+        (Method::GET, "/audit".into(), Value::Null),
+        (Method::GET, "/backups".into(), Value::Null),
+        (Method::GET, "/webhooks".into(), Value::Null),
+        (Method::GET, "/deploy".into(), Value::Null),
+        (
+            Method::DELETE,
+            format!("/media/{}", "a".repeat(64)),
+            Value::Null,
+        ),
+    ] {
+        let reply = cora.call(method.clone(), &path, body).await;
+        assert_eq!(
+            reply.status.as_u16(),
+            403,
+            "{method} {path}: {}",
+            reply.text
+        );
+    }
+    review(&cora, &page, "submit").await.expect(200);
+    review(&cora, &page, "approve").await.expect(403);
+}
+
+#[tokio::test]
+async fn a_reviewer_comments_and_decides_but_changes_nothing() {
+    let app = App::new().await;
+    let editor = app.person("eddie", "editor").await;
+    let rita = app.person("rita", "reviewer").await;
+    let page = app.page("about").await;
+    rename(&editor, &page, "About us").await.expect(200);
+
+    let comments = format!("/pages/{page}/comments");
+    let thread = rita
+        .post(&comments, json!({ "body": "Too long" }))
+        .await
+        .expect(200)
+        .json();
+    let thread = format!("{comments}/{}", thread["id"].as_str().unwrap());
+    rita.post(&thread, json!({ "action": "resolve" }))
+        .await
+        .expect(200);
+    rita.get("/sites/s/inbox").await.expect(200);
+
+    rename(&rita, &page, "Mine").await.expect(403);
+    review(&rita, &page, "submit").await.expect(403);
+    let publish = format!("/pages/{page}/publish");
+    rita.post(&publish, json!({})).await.expect(403);
+    review(&editor, &page, "submit").await.expect(200);
+    review(&rita, &page, "approve").await.expect(200);
+    rita.post(&publish, json!({})).await.expect(403);
+    editor.post(&publish, json!({})).await.expect(200);
+
+    let viewer = app.person("vera", "viewer").await;
+    let body = json!({ "body": "Hi" });
+    viewer.post(&comments, body).await.expect(403);
+    viewer.get("/sites/s/inbox").await.expect(403);
+    viewer.get("/sites/s/reviews").await.expect(403);
+}
+
+#[tokio::test]
+async fn nobody_approves_a_draft_they_changed_themselves() {
+    let app = App::new().await;
+    let ann = app.person("ann", "editor").await;
+    let ben = app.person("ben", "editor").await;
+    let cat = app.person("cat", "editor").await;
+    let page = app.page("prices").await;
+
+    // Ben writes the draft and lets Ann send it, so that he can approve it.
+    rename(&ben, &page, "Half price").await.expect(200);
+    review(&ann, &page, "submit").await.expect(200);
+    let seen = ben.get(&format!("/pages/{page}/approval")).await.json();
+    assert_eq!(seen["can_approve"], false);
+    assert_eq!(seen["conflict"], "edited");
+    assert_eq!(seen["can_request_changes"], true);
+    let refused = review(&ben, &page, "approve").await.expect(403);
+    assert!(refused.text.contains("Someone else must review it"));
+    review(&ann, &page, "approve").await.expect(403);
+    review(&cat, &page, "approve").await.expect(200);
+
+    // The approval covers that draft and no other.
+    let publish = format!("/pages/{page}/publish");
+    rename(&ben, &page, "Free").await.expect(200);
+    let late = ben.post(&publish, json!({})).await.expect(409);
+    assert_eq!(late.json()["error"], "approval_required");
+    review(&ben, &page, "submit").await.expect(200);
+    review(&cat, &page, "approve").await.expect(200);
+    ben.post(&publish, json!({})).await.expect(200);
+
+    let seen = ann.get(&format!("/pages/{page}/approval")).await.json();
+    let steps: Vec<_> = seen["history"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|step| {
+            (
+                step["action"].as_str().unwrap(),
+                step["by"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        steps,
+        [
+            ("approved", "cat"),
+            ("submitted", "ben"),
+            ("approved", "cat"),
+            ("submitted", "ann")
+        ]
+    );
+}
+
+#[tokio::test]
+async fn the_policy_stops_every_way_to_the_live_site() {
+    let app = App::new().await;
+    let owner = app.person("olga", "owner").await;
+    let editor = app.person("eddie", "editor").await;
+    let (collection, item) = posts(&owner).await;
+    let live = app.page("live").await;
+    let draft = app.page("draft").await;
+    owner
+        .post(&format!("/pages/{live}/publish"), json!({}))
+        .await
+        .expect(200);
+    editor
+        .put("/sites/s/policy", json!({ "requireApproval": true }))
+        .await
+        .expect(403);
+    require_approval(&owner).await;
+
+    let field: String = sqlx::query_scalar("SELECT id FROM fields WHERE key = 'author'")
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    let new_item = json!({ "slug": "two", "status": "published", "data": { "title": "Two" } });
+    let ways = [
+        (Method::POST, format!("/pages/{draft}/publish"), json!({})),
+        (
+            Method::POST,
+            format!("/pages/{draft}/schedule"),
+            later(&owner, &draft).await,
+        ),
+        (
+            Method::PUT,
+            "/sites/s/appearance".into(),
+            appearance(0, "Home"),
+        ),
+        (
+            Method::PATCH,
+            format!("/items/{item}"),
+            json!({ "slug": "uno" }),
+        ),
+        (
+            Method::POST,
+            format!("/collections/{collection}/items"),
+            new_item,
+        ),
+        (Method::POST, format!("/pages/{live}/unpublish"), json!({})),
+        (Method::DELETE, format!("/fields/{field}"), Value::Null),
+        (Method::DELETE, format!("/items/{item}"), Value::Null),
+    ];
+    for person in [&editor, &owner] {
+        for (method, path, body) in &ways {
+            let reply = person.call(method.clone(), path, body.clone()).await;
+            assert_eq!(
+                reply.status.as_u16(),
+                409,
+                "{method} {path}: {}",
+                reply.text
+            );
+            assert_eq!(reply.json()["error"], "approval_required", "{path}");
+        }
+        person.delete(&format!("/pages/{live}")).await.expect(409);
+    }
+    // A reason only helps an owner.
+    for (method, path, body) in &ways {
+        editor
+            .call_with(method.clone(), path, body.clone(), &[BYPASS])
+            .await
+            .expect(403);
+    }
+    assert!(app.audit("approval.bypass").await.is_empty());
+    let (method, path, body) = &ways[0];
+    let short = (crate::policy::BYPASS_HEADER, "%20%20x");
+    owner
+        .call_with(method.clone(), path, body.clone(), &[short])
+        .await
+        .expect(422);
+
+    for (method, path, body) in &ways {
+        let reply = owner
+            .call_with(method.clone(), path, body.clone(), &[BYPASS])
+            .await;
+        assert!(reply.status.is_success(), "{method} {path}: {}", reply.text);
+    }
+    let bypassed = app.audit("approval.bypass").await;
+    assert_eq!(bypassed.len(), ways.len());
+    assert_eq!(bypassed[0].1.as_deref(), Some("olga"));
+    assert_eq!(
+        bypassed[0].2.as_deref(),
+        Some("page.publish: Legal asked for it")
+    );
+    let nowhere: Vec<String> =
+        sqlx::query_scalar("SELECT event FROM audit_log WHERE event LIKE '%.%' AND ip IS NULL")
+            .fetch_all(&app.pool)
+            .await
+            .unwrap();
+    assert!(nowhere.is_empty(), "without an address: {nowhere:?}");
+
+    // Drafts need nobody's approval.
+    let body = json!({ "slug": "three", "data": { "title": "Three" } });
+    editor
+        .post(&format!("/collections/{collection}/items"), body)
+        .await
+        .expect(201);
+    rename(&editor, &draft, "Draft 2").await.expect(200);
+}
+
+#[tokio::test]
+async fn a_request_goes_live_as_approved_or_not_at_all() {
+    let app = App::new().await;
+    let owner = app.person("olga", "owner").await;
+    let cora = app.person("cora", "contributor").await;
+    let rita = app.person("rita", "reviewer").await;
+    let eddie = app.person("eddie", "editor").await;
+    let (_, item) = posts(&owner).await;
+    require_approval(&owner).await;
+    let slug = || async {
+        sqlx::query_scalar::<_, String>("SELECT slug FROM items")
+            .fetch_one(&app.pool)
+            .await
+            .unwrap()
+    };
+    let ask = |change: Value| json!({ "kind": "item.update", "targetId": item, "change": change, "message": "Typo" });
+    let made = cora
+        .post("/sites/s/reviews", ask(json!({ "slug": "uno" })))
+        .await
+        .expect(201)
+        .json();
+    assert_eq!(slug().await, "one", "nothing is live yet");
+    assert_eq!(
+        made["changes"],
+        json!([{ "path": "slug", "before": "one", "after": "uno" }])
+    );
+    let path = format!("/reviews/{}", made["id"].as_str().unwrap());
+    let decide = |action: &str| json!({ "action": action, "digest": made["digest"] });
+    cora.post(&path, decide("approve")).await.expect(403);
+    // Neither a contributor nor a reviewer may publish, so not together either.
+    let seen = rita.get(&path).await.expect(200).json();
+    assert_eq!(seen["conflict"], "permission");
+    rita.post(&path, decide("approve")).await.expect(403);
+    let other = json!({ "action": "approve", "digest": "something else" });
+    eddie.post(&path, other).await.expect(409);
+    eddie.post(&path, decide("approve")).await.expect(200);
+    assert_eq!(slug().await, "uno");
+    eddie.post(&path, decide("approve")).await.expect(409);
+    assert_eq!(notices(&cora).await[0].0, "request_approved");
+    assert_eq!(
+        app.events("review.%").await,
+        ["review.submit", "review.approve"]
+    );
+
+    // Somebody else changes the item while a request waits.
+    let made = eddie
+        .post("/sites/s/reviews", ask(json!({ "slug": "eins" })))
+        .await
+        .expect(201)
+        .json();
+    let path = format!("/reviews/{}", made["id"].as_str().unwrap());
+    let body = json!({ "data": { "title": "Other" } });
+    owner
+        .call_with(Method::PATCH, &format!("/items/{item}"), body, &[BYPASS])
+        .await
+        .expect(200);
+    assert_eq!(rita.get(&path).await.json()["outdated"], true);
+    let decide = json!({ "action": "approve", "digest": made["digest"] });
+    rita.post(&path, decide).await.expect(409);
+    assert_eq!(slug().await, "uno");
+    assert_eq!(rita.get(&path).await.json()["status"], "stale");
+    assert_eq!(notices(&eddie).await[0].0, "request_stale");
+
+    // A change that cannot work is refused when it is asked for.
+    let clash = json!({ "kind": "item.update", "targetId": item, "change": { "data": {} } });
+    cora.post("/sites/s/reviews", clash).await.expect(422);
+}
+
+#[tokio::test]
+async fn each_kind_of_request_can_be_carried_out() {
+    let app = App::new().await;
+    let owner = app.person("olga", "owner").await;
+    let eddie = app.person("eddie", "editor").await;
+    let rita = app.person("rita", "reviewer").await;
+    let (collection, item) = posts(&owner).await;
+    let (first, second) = (app.page("first").await, app.page("second").await);
+    for page in [&first, &second] {
+        owner
+            .post(&format!("/pages/{page}/publish"), json!({}))
+            .await
+            .expect(200);
+    }
+    require_approval(&owner).await;
+    let field: String = sqlx::query_scalar("SELECT id FROM fields WHERE key = 'author'")
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    let two = json!({ "slug": "two", "data": { "title": "Two" } });
+    for (kind, target, change) in [
+        ("item.create", collection.as_str(), two),
+        ("item.delete", &item, Value::Null),
+        ("appearance.update", SITE, appearance(0, "Home")),
+        ("page.unpublish", &first, Value::Null),
+        ("page.trash", &second, Value::Null),
+        ("field.delete", &field, Value::Null),
+        ("collection.delete", &collection, Value::Null),
+    ] {
+        let ask = json!({ "kind": kind, "targetId": target, "change": change });
+        let made = eddie.post("/sites/s/reviews", ask).await;
+        assert_eq!(made.status.as_u16(), 201, "{kind}: {}", made.text);
+        let made = made.json();
+        let path = format!("/reviews/{}", made["id"].as_str().unwrap());
+        assert_ne!(made["changes"], json!([]), "{kind}");
+        let decide = json!({ "action": "approve", "digest": made["digest"] });
+        rita.post(&path, decide).await.expect(200);
+    }
+    for (query, left) in [
+        ("SELECT count(*) FROM collections", 0),
+        (
+            "SELECT count(*) FROM pages WHERE published_at IS NOT NULL AND deleted_at IS NULL",
+            0,
+        ),
+        ("SELECT count(*) FROM site_appearance WHERE revision = 1", 1),
+    ] {
+        let count: i64 = sqlx::query_scalar(query)
+            .fetch_one(&app.pool)
+            .await
+            .unwrap();
+        assert_eq!(count, left, "{query}");
+    }
+    assert_eq!(
+        app.events("item.%").await,
+        ["item.create", "item.create", "item.delete"],
+        "the change itself is recorded under the approver"
+    );
+}
+
+#[tokio::test]
+async fn an_owner_may_not_be_asked_to_trust_an_editors_head_html() {
+    let app = App::new().await;
+    let eddie = app.person("eddie", "editor").await;
+    let mut change = appearance(0, "Home");
+    change["head_html"] = json!("<meta name=\"google-site-verification\" content=\"x\">");
+    let ask = json!({ "kind": "appearance.update", "change": change });
+    eddie.post("/sites/s/reviews", ask).await.expect(403);
+    let mut plugins = appearance(0, "Home");
+    plugins["plugins"] = json!(["reading-time"]);
+    eddie.put("/sites/s/appearance", plugins).await.expect(403);
+}
+
+#[tokio::test]
+async fn whoever_scheduled_a_page_hears_how_it_ended() {
+    let app = App::new().await;
+    let ann = app.person("ann", "editor").await;
+    let ben = app.person("ben", "editor").await;
+    let page = app.page("launch").await;
+    let schedule = format!("/pages/{page}/schedule");
+
+    let body = later(&ann, &page).await;
+    ann.post(&schedule, body.clone()).await.expect(200);
+    // Moving your own schedule is not news.
+    ann.post(&schedule, body.clone()).await.expect(200);
+    assert!(notices(&ann).await.is_empty());
+    ben.delete(&schedule).await.expect(204);
+    let told = notices(&ann).await;
+    assert_eq!(told[0].0, "schedule_cancelled");
+    assert!(told[0].1.contains("2099-01-01 12:30 UTC"), "{}", told[0].1);
+    assert_eq!(app.events("page.schedule.cancel").await.len(), 1);
+
+    ann.post(&schedule, body).await.expect(200);
+    rename(&ben, &page, "Launch!").await.expect(200);
+    crate::publish::schedule::fire_due(&app.state, 0)
+        .await
+        .unwrap();
+    let told = notices(&ann).await;
+    assert_eq!(told[0].0, "schedule_stale");
+    assert!(told[0].1.contains("changed after it was scheduled"));
+    assert_eq!(app.events("page.schedule.stale").await.len(), 1);
+    crate::publish::schedule::fire_due(&app.state, 0)
+        .await
+        .unwrap();
+    assert_eq!(notices(&ann).await.len(), 2, "said once");
+
+    ann.post(&schedule, later(&ann, &page).await)
+        .await
+        .expect(200);
+    sqlx::query("UPDATE users SET role = 'viewer' WHERE name = 'ann'")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    crate::publish::schedule::fire_due(&app.state, i64::MAX)
+        .await
+        .unwrap();
+    assert_eq!(notices(&ann).await[0].0, "schedule_failed");
+    let failed = app.audit("page.schedule.failed").await;
+    assert!(failed[0].2.as_deref().unwrap().contains("can no longer"));
+
+    ben.post(&schedule, later(&ben, &page).await)
+        .await
+        .expect(200);
+    crate::publish::schedule::fire_due(&app.state, i64::MAX)
+        .await
+        .unwrap();
+    assert_eq!(notices(&ben).await[0].0, "schedule_published");
+}
+
+#[tokio::test]
+async fn a_policy_switched_on_later_still_binds_a_waiting_schedule() {
+    let app = App::new().await;
+    let owner = app.person("olga", "owner").await;
+    let ann = app.person("ann", "editor").await;
+    let page = app.page("launch").await;
+    let schedule = format!("/pages/{page}/schedule");
+    ann.post(&schedule, later(&ann, &page).await)
+        .await
+        .expect(200);
+    require_approval(&owner).await;
+    crate::publish::schedule::fire_due(&app.state, i64::MAX)
+        .await
+        .unwrap();
+    let live: Option<i64> = sqlx::query_scalar("SELECT published_at FROM pages")
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    assert!(live.is_none());
+    let told = notices(&ann).await;
+    assert_eq!(told[0].0, "schedule_stale");
+    assert!(told[0].1.contains("not approved"));
+}
+
+async fn outbox(app: &App) -> Vec<(String, String, String)> {
+    sqlx::query_as("SELECT recipient, subject, body FROM mail_outbox ORDER BY id")
+        .fetch_all(&app.pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn mail_follows_the_site_setting_and_each_persons_choice() {
+    let app = App::new().await;
+    let owner = app.person("olga", "owner").await;
+    let ann = app.person("ann", "editor").await;
+    let ben = app.person("ben", "editor").await;
+    sqlx::query("UPDATE users SET email = name || '@studio.test'")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    let comments = format!("/pages/{}/comments", app.page("about").await);
+    let say = |text: &str| json!({ "body": text });
+    ann.post(&comments, say("One")).await.expect(200);
+    assert!(
+        outbox(&app).await.is_empty(),
+        "off until an owner sets it up"
+    );
+
+    let mail = json!({ "enabled": true });
+    owner.put("/sites/s/mail", mail).await.expect(422);
+    let mail = json!({
+        "enabled": true, "from": "site@studio.test", "smtpHost": "mail.studio.test",
+        "smtpUsername": "site", "smtpPassword": "S3cr3t-SMTP",
+    });
+    ann.put("/sites/s/mail", mail.clone()).await.expect(403);
+    let saved = owner.put("/sites/s/mail", mail).await.expect(200);
+    assert!(!saved.text.contains("S3cr3t") && saved.json()["smtpConfigured"] == true);
+    let stored: String = sqlx::query_scalar("SELECT settings FROM site_mail")
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    assert!(!stored.contains("S3cr3t"), "sealed in the database");
+    // Pointing the settings at another server must not send it the password.
+    let moved = json!({ "smtpHost": "mail.evil.test" });
+    let moved = owner.put("/sites/s/mail", moved).await.expect(200);
+    assert_eq!(moved.json()["smtpConfigured"], false);
+    let detail = &app.audit("site.mail").await[1].2;
+    assert_eq!(detail.as_deref(), Some("smtpHost, smtpPassword"));
+
+    let mut wants = json!({
+        "mentions": true, "comments": false, "reviews": true, "schedules": true, "forms": false,
+    });
+    ben.put("/notifications/preferences", wants.clone())
+        .await
+        .expect(200);
+    ann.post(&comments, say("Two")).await.expect(200);
+    ann.post(&comments, say("@ben see <this>"))
+        .await
+        .expect(200);
+    let sent = outbox(&app).await;
+    let to: Vec<_> = sent.iter().map(|m| (m.0.as_str(), m.1.as_str())).collect();
+    assert_eq!(
+        to,
+        [
+            ("olga@studio.test", "ann commented on \"about\""),
+            ("ben@studio.test", "ann mentioned you on \"about\""),
+            ("olga@studio.test", "ann commented on \"about\""),
+        ]
+    );
+    assert!(sent[1].2.contains("> @ben see <this>"));
+    assert!(sent[1].2.contains("http://localhost:4848/editor/?page="));
+    assert_eq!(notices(&ben).await[0].0, "mention");
+
+    // Responses are mailed only on request, only to owners, and without answers.
+    let fields = json!([{ "label": "Email", "kind": "text", "required": false }]);
+    let form = json!({ "title": "Contact", "fields": fields, "settings": {} });
+    let form = owner.post("/sites/s/forms", form).await.expect(201).json();
+    let form = format!("/forms/{}", form["id"].as_str().unwrap());
+    app.submit(&form, "field0=private%40person.test").await;
+    assert_eq!(outbox(&app).await.len(), 3);
+    wants["forms"] = json!(true);
+    for person in [&owner, &ben] {
+        person
+            .put("/notifications/preferences", wants.clone())
+            .await
+            .expect(200);
+    }
+    app.submit(&form, "field0=private%40person.test").await;
+    let sent = outbox(&app).await;
+    assert_eq!(sent.len(), 4);
+    assert_eq!(sent[3].0, "olga@studio.test");
+    assert!(!sent[3].2.contains("private"));
+
+    owner
+        .put("/sites/s/mail", json!({ "enabled": false }))
+        .await
+        .expect(200);
+    assert!(outbox(&app).await.is_empty(), "nothing old goes out later");
+}
+
+#[tokio::test]
+async fn mail_that_cannot_be_sent_is_retried_and_then_listed() {
+    let app = App::new().await;
+    let owner = app.person("olga", "owner").await;
+    // Port 25 of a name that does not resolve: every attempt fails.
+    let mail = json!({
+        "enabled": true, "from": "site@studio.test", "smtpHost": "mail.invalid",
+    });
+    owner.put("/sites/s/mail", mail).await.expect(200);
+    let mut conn = app.pool.acquire().await.unwrap();
+    crate::mail::queue_in(&mut conn, SITE, "a@studio.test", "Hi\r\nBcc: x@y.z", "Text")
+        .await
+        .unwrap();
+    drop(conn);
+    assert_eq!(outbox(&app).await[0].1, "HiBcc: x@y.z", "one header only");
+    let mut now = gesso_db::now_ms();
+    for attempt in 1..=6 {
+        crate::mail::send_due(&app.state, now).await.unwrap();
+        let (status, attempts): (String, i64) =
+            sqlx::query_as("SELECT status, attempts FROM mail_outbox")
+                .fetch_one(&app.pool)
+                .await
+                .unwrap();
+        assert_eq!(attempts, attempt);
+        assert_eq!(status, if attempt < 6 { "pending" } else { "failed" });
+        now += 7 * 3_600_000;
+    }
+    let seen = owner.get("/sites/s/mail").await.expect(200).json();
+    assert_eq!(seen["waiting"], 0);
+    assert_eq!(seen["failures"][0]["recipient"], "a@studio.test");
+}
+
+#[tokio::test]
+async fn the_inbox_shows_open_work_only() {
+    let app = App::new().await;
+    let ann = app.person("ann", "editor").await;
+    let cora = app.person("cora", "contributor").await;
+    let (gone, page) = (app.page("gone").await, app.page("here").await);
+    for page in [&gone, &page] {
+        let body = json!({ "body": "Look" });
+        ann.post(&format!("/pages/{page}/comments"), body)
+            .await
+            .expect(200);
+        review(&ann, page, "submit").await.expect(200);
+    }
+    ann.delete(&format!("/pages/{gone}")).await.expect(204);
+    let ask = json!({ "kind": "page.trash", "targetId": page });
+    cora.post("/sites/s/reviews", ask).await.expect(201);
+    let inbox = ann.get("/sites/s/inbox").await.expect(200).json();
+    for list in ["comments", "reviews"] {
+        assert_eq!(inbox[list].as_array().unwrap().len(), 1, "{list}");
+        assert_eq!(inbox[list][0]["pageId"], page.as_str());
+    }
+    assert_eq!(inbox["requests"][0]["title"], "Move \"here\" to the trash");
+    assert_eq!(inbox["requests"][0]["requestedBy"], "cora");
+    let people = cora.get("/people").await.expect(200).json();
+    assert_eq!(people["people"][0]["name"], "ann");
+}
+
+#[tokio::test]
+async fn sign_out_and_settings_changes_are_recorded() {
+    let app = App::new().await;
+    let owner = app.person("olga", "owner").await;
+    owner
+        .call(
+            Method::PATCH,
+            &format!("/api/editor/sites/{SITE}"),
+            json!({ "name": "Studio 2" }),
+        )
+        .await
+        .expect(200);
+    owner
+        .put("/sites/s/appearance", appearance(0, "Home"))
+        .await
+        .expect(200);
+    owner
+        .put("/sites/s/metrics", json!({ "enabled": true }))
+        .await
+        .expect(204);
+    require_approval(&owner).await;
+    owner
+        .call(Method::POST, "/api/auth/logout", json!({}))
+        .await
+        .expect(200);
+    for (event, detail) in [
+        ("site.rename", Some("Studio")),
+        ("appearance.update", Some("links")),
+        ("site.metrics", Some("enabled")),
+        ("site.policy", Some("approval required")),
+        ("logout", None),
+    ] {
+        let rows = app.audit(event).await;
+        assert_eq!(rows.len(), 1, "{event}");
+        assert_eq!(rows[0].1.as_deref(), Some("olga"), "{event}");
+        assert_eq!(rows[0].2.as_deref(), detail, "{event}");
+    }
+}

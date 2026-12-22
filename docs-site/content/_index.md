@@ -14,13 +14,14 @@ Visual builders are pleasant to design in, but you rent them. Self-hosted CMSs l
 ## What it does
 
 - **Visual editor.** Click an element. Design, Content, and AI tabs sit on the right. Layers, undo, named versions, and a visual version comparison sit in the chrome. A dashboard holds pages, a publishing calendar, forms, analytics, and team settings.
-- **Email and password accounts.** Owner, editor, and viewer roles. Sign up and sign in with email and password. Optional WebAuthn passkeys under **Account → Security**, a single-use recovery key, and multi-device session management. Owners invite teammates.
+- **Email and password accounts.** Owner, editor, contributor, reviewer, and viewer roles. Sign up and sign in with email and password. Optional WebAuthn passkeys under **Account → Security**, a single-use recovery key, and multi-device session management. Owners invite teammates.
+- **Review before publishing.** A site can require that a second person approves every change to the live site. Reviews, scheduled releases and mentions reach people in the dashboard and by email, and owners get an audit log.
 - **Nine first-party extensions.** RSS, llms.txt, JSON-LD, table of contents, reading time, home link, safer external links, a contact form hook, and publish stats. They ship in the binary. There is no plugin store.
 - **Publish static HTML.** Visitors hit files Gesso serves at `/` after you publish (and the same files from `gesso publish --out` or a zip download). Draft SEO, social cards, canonicals, redirects, and a pre-publish link check ship with the page.
 - **Headless API.** REST at `/api/v1/…` and GraphQL at `/graphql`, published pages and collections only.
 - **Media.** Searchable library, lossless PNG recompression, usage tracking, and draft image replacement. Uploads are sniffed and re-encoded; SVGs are sanitized.
 - **Forms and analytics.** Hosted forms on the running server. Opt-in page views and Core Web Vitals. Nothing is collected until an owner enables it.
-- **Bring your own AI key.** Prompts go to the provider you configure. The server needs `--secret` (at least 16 characters).
+- **Bring your own AI key.** Prompts go to the provider you configure. It is encrypted on your server.
 - **One binary.** Download, run `gesso`, open a browser. SQLite is the default. Postgres comes later.
 
 Later: WASM plugins in a sandbox, Postgres, and multi-site.
@@ -44,6 +45,7 @@ Later: WASM plugins in a sandbox, Postgres, and multi-site.
 - [Editor](@/editor.md) — canvas, layers, review, calendar, comments.
 - [SEO, media & forms](@/seo.md) — metadata, library, hosted forms, traffic.
 - [Auth & team](@/auth.md) — email and password, optional passkeys, recovery, RBAC.
+- [Roles & review](@/governance.md) — permissions, approval, notifications, audit log.
 - [API](@/api.md) — REST, GraphQL, editor, forms, and analytics.
 - [Operations](@/operations.md) — upgrades, health, backups, troubleshooting.
 - [Security](@/security.md) — threat model and production checklist.

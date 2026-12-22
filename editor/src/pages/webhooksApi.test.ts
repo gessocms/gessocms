@@ -3,11 +3,13 @@ import {
   createWebhook,
   deliveryLabel,
   eventLabel,
+  getDelivery,
   isDelivery,
   isWebhook,
   listDeliveries,
   listWebhooks,
   patchWebhook,
+  redeliver,
   testWebhook,
   WEBHOOK_EVENTS,
 } from './webhooksApi';
@@ -30,6 +32,9 @@ const delivery = {
   attempts: 1,
   createdAt: 3,
   completedAt: 4,
+  nextAttemptAt: null,
+  canRedeliver: true,
+  redeliveryOf: null,
 };
 
 describe('webhook shapes', () => {
@@ -50,8 +55,10 @@ describe('webhook shapes', () => {
     expect(eventLabel('page.published')).toBe('Page published');
     expect(eventLabel('webhook.test')).toBe('Test ping');
     expect(eventLabel('mystery')).toBe('mystery');
-    expect(deliveryLabel('success')).toBe('Delivered');
-    expect(deliveryLabel('failed')).toBe('Failed');
+    expect(deliveryLabel({ status: 'success', attempts: 1 })).toBe('Delivered');
+    expect(deliveryLabel({ status: 'failed', attempts: 9 })).toBe('Failed');
+    expect(deliveryLabel({ status: 'pending', attempts: 0 })).toBe('Pending');
+    expect(deliveryLabel({ status: 'pending', attempts: 2 })).toBe('Will retry');
   });
 });
 
@@ -91,6 +98,28 @@ describe('webhook client', () => {
     expect(await listDeliveries('w1')).toEqual([delivery]);
     expect((await testWebhook('w1')).event).toBe('webhook.test');
     expect(calls.some((c) => c.startsWith('POST ') && c.endsWith('/test'))).toBe(true);
+    vi.unstubAllGlobals();
+  });
+
+  it('reads one delivery with its body and queues it again', async () => {
+    const calls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        calls.push((init?.method ?? 'GET') + ' ' + String(input));
+        if (init?.method === 'POST') {
+          return new Response(JSON.stringify({ ...delivery, id: 'd2', status: 'pending', redeliveryOf: 'd1' }), { status: 202 });
+        }
+        return new Response(JSON.stringify({ ...delivery, payload: { event: 'page.published' } }));
+      }),
+    );
+    vi.stubGlobal('document', { cookie: 'gesso_csrf=tok' });
+    expect((await getDelivery('w1', 'd1')).payload).toEqual({ event: 'page.published' });
+    expect((await redeliver('w1', 'd1')).redeliveryOf).toBe('d1');
+    expect(calls).toEqual([
+      'GET /api/editor/webhooks/w1/deliveries/d1',
+      'POST /api/editor/webhooks/w1/deliveries/d1/redeliver',
+    ]);
     vi.unstubAllGlobals();
   });
 });

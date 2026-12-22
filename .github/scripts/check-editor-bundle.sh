@@ -12,7 +12,8 @@
 # assets/dashboard.js, loaded for the signed-in home route;
 # assets/devices.js, loaded for profile, passkey and device settings;
 # assets/password.js, loaded on demand for password access;
-# assets/account.js, loaded by the Account button on first click;
+# assets/account.js, loaded by the Account button on first click, and
+# assets/preferences.js from there for email choices;
 # assets/versions.js, loaded by the Versions button on first click;
 # assets/ai.js, loaded by the AI tab; assets/content.js, loaded by the Content
 # tab; assets/design.js, loaded by the Design tab; assets/contentFields.js,
@@ -52,11 +53,16 @@ INDEX="${DIST}/index.html"
 # On-demand entries and their gzipped budgets (entry + its own static chunks).
 declare -A ON_DEMAND=(
   ["${DIST}/assets/account.js"]="${ACCOUNT_BUDGET_BYTES:-4096}"
+  ["${DIST}/assets/preferences.js"]="${PREFERENCES_BUDGET_BYTES:-3072}"
   ["${DIST}/assets/ai.js"]="${AI_BUDGET_BYTES:-8192}"
   ["${DIST}/assets/content.js"]="${CONTENT_BUDGET_BYTES:-12288}"
   ["${DIST}/assets/overview.js"]="${OVERVIEW_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/comments.js"]="${COMMENTS_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/inbox.js"]="${INBOX_BUDGET_BYTES:-4096}"
+  # One review request, and the list of decided ones.
+  ["${DIST}/assets/requests.js"]="${REQUESTS_BUDGET_BYTES:-4096}"
+  # Shown when a change needs somebody's approval first.
+  ["${DIST}/assets/approval.js"]="${APPROVAL_BUDGET_BYTES:-3072}"
   ["${DIST}/assets/calendar.js"]="${CALENDAR_BUDGET_BYTES:-4096}"
   # Includes editorial decisions and scheduling, loaded only when reviewing a page.
   ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-6144}"
@@ -67,9 +73,15 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/extensions.js"]="${EXTENSIONS_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/appearance.js"]="${APPEARANCE_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/forms.js"]="${FORMS_BUDGET_BYTES:-10240}"
-  ["${DIST}/assets/workspace.js"]="${WORKSPACE_BUDGET_BYTES:-4096}"
+  # The settings screens that Workspace opens one at a time.
+  ["${DIST}/assets/webhooks.js"]="${WEBHOOKS_BUDGET_BYTES:-6144}"
+  ["${DIST}/assets/mail.js"]="${MAIL_BUDGET_BYTES:-4096}"
+  ["${DIST}/assets/audit.js"]="${AUDIT_BUDGET_BYTES:-4096}"
+  ["${DIST}/assets/backups.js"]="${BACKUPS_BUDGET_BYTES:-4096}"
+  ["${DIST}/assets/workspace.js"]="${WORKSPACE_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/team.js"]="${TEAM_BUDGET_BYTES:-5120}"
+  # Includes the pages chunk, which grew for approvals.
   ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-9216}"
   ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/design.js"]="${DESIGN_BUDGET_BYTES:-6144}"

@@ -43,9 +43,6 @@ export function createMockContent(seed?: {
   const items = seed ? seed.items.map((i) => ({ ...i, data: { ...i.data } })) : [];
 
   return {
-    async canEdit() {
-      return true;
-    },
     async listSites() {
       return sites.map((s) => ({ ...s }));
     },

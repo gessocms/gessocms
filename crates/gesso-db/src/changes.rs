@@ -715,6 +715,10 @@ async fn transition_in(
         pages::update_by(conn, &page, &by).await?;
         if to == ChangeStatus::Kept {
             inverse = next_inverse;
+            // Keeping someone's proposal makes both of them its authors.
+            if let Some(author) = &change.created_by {
+                crate::approvals::note_editor(conn, page_id, author).await?;
+            }
         }
     }
     let now = now_ms();

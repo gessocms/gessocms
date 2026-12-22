@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { PasswordAccess } from './PasswordAccess';
 import { call, createInvite } from './api';
+import { INVITE_ROLES, isInviteRole, roleLabel, type InviteRole } from './roles';
 import type { AccountInfo } from './Devices';
+import { can } from '../state/role';
 import { isRecord } from './webauthn';
 
 function isAccount(data: unknown): data is AccountInfo {
@@ -17,10 +19,11 @@ function isAccount(data: unknown): data is AccountInfo {
 export function Account({ close }: { close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [Panel, setPanel] = useState<typeof import('./Devices').Devices | null>(null);
+  const [Preferences, setPreferences] = useState<typeof import('../pages/Preferences').Preferences | null>(null);
   const [view, setView] = useState<'profile' | 'keys' | 'devices'>('profile');
   const [settings, setSettings] = useState(false);
   const [user, setUser] = useState<AccountInfo | null>(null);
-  const [role, setRole] = useState<'viewer' | 'editor'>('viewer');
+  const [role, setRole] = useState<InviteRole>('viewer');
   const [link, setLink] = useState('');
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -44,6 +47,13 @@ export function Account({ close }: { close: () => void }) {
     setPanel(() => mod.Devices);
   }, 'Couldn’t open settings. Try again.');
 
+  const openPreferences = () => run(async () => {
+    const url = './preferences.js';
+    const mod = import.meta.env.DEV ? await import('../pages/Preferences') : await import(/* @vite-ignore */ url);
+    setPreferences(() => mod.Preferences);
+  }, 'Couldn’t open settings. Try again.');
+  const home = !Panel && !Preferences && !settings;
+
   async function run(action: () => Promise<void>, message: string) {
     setBusy(true);
     setError('');
@@ -65,10 +75,11 @@ export function Account({ close }: { close: () => void }) {
       {user ? <>
         <div class="identity">
           <span aria-hidden="true">{Array.from(user.displayName)[0]}</span>
-          <p><strong>{user.displayName}</strong><small>{user.role}</small></p>
-          {!Panel && !settings && <button disabled={busy} onClick={() => open('profile')}>Edit profile</button>}
+          <p><strong>{user.displayName}</strong><small>{roleLabel(user.role)}</small></p>
+          {home && <button disabled={busy} onClick={() => open('profile')}>Edit profile</button>}
         </div>
         {Panel ? <Panel view={view} user={user} refresh={refresh} back={() => setPanel(null)} /> :
+          Preferences ? <Preferences back={() => setPreferences(null)} /> :
           settings ? <>
             <p>Account name · <strong>{user.name}</strong></p>
             <PasswordAccess mode="settings" back={() => {
@@ -79,11 +90,12 @@ export function Account({ close }: { close: () => void }) {
             <button class="security-link" disabled={busy} onClick={() => open('keys')}>Passkeys <span>{user.keys.length} ›</span></button>
             <button class="security-link" disabled={busy} onClick={() => open('devices')}>Devices <span>{user.devices.length} ›</span></button>
             <button class="security-link" onClick={() => setSettings(true)}>Password and recovery →</button>
+            <button class="security-link" disabled={busy} onClick={openPreferences}>Email notifications →</button>
           </>}
-        {!Panel && !settings && user.role === 'owner' && <section>
+        {home && can('manageTeam') && <section>
           <h3>Invite a teammate</h3>
           {link ? <>
-            <p>Share this {role} link privately. It works once and expires in 72 hours.</p>
+            <p>Share this {roleLabel(role).toLowerCase()} link privately. It works once and expires in 72 hours.</p>
             <input aria-label="Invitation link" readOnly value={link} onFocus={e => e.currentTarget.select()} />
             <button disabled={busy} onClick={() => run(async () => {
               await navigator.clipboard.writeText(link);
@@ -91,9 +103,10 @@ export function Account({ close }: { close: () => void }) {
             }, 'Select the link above and copy it manually.')}>{copied ? 'Copied' : 'Copy link'}</button>
           </> : <>
             <label>Access
-              <select value={role} disabled={busy} onChange={e => setRole(e.currentTarget.value === 'editor' ? 'editor' : 'viewer')}>
-                <option value="viewer">Viewer · Read only</option>
-                <option value="editor">Editor · Edit and publish</option>
+              <select value={role} disabled={busy} onChange={e => {
+                if (isInviteRole(e.currentTarget.value)) setRole(e.currentTarget.value);
+              }}>
+                {INVITE_ROLES.map(r => <option key={r.role} value={r.role}>{r.label} · {r.detail}</option>)}
               </select>
             </label>
             <button disabled={busy} onClick={() => run(async () => setLink(await createInvite(role)),

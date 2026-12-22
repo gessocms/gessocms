@@ -7,6 +7,7 @@ import { render } from 'preact';
 import type { GessoHost } from '../state';
 import { enableEditing, sessionStore } from '../state/edits';
 import { findNode } from '../state/find';
+import { canEdit } from '../state/role';
 import { treeStamp } from '../state/history';
 import { applyPatch } from '../state/patch';
 import type { Page, Patch } from '../state/types';
@@ -99,7 +100,7 @@ function start(host: GessoHost): Saves {
                 ? { kind: 'stopped', problem: SIGNED_OUT }
                 : status,
             offline,
-            editable: host.role === 'owner' || host.role === 'editor',
+            editable: canEdit(),
             people: live?.people ?? [],
             note,
             waiting: q.waiting,

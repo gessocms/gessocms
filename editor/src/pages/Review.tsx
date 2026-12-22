@@ -1,7 +1,8 @@
-import { Approval, type ApprovalState } from './Approval';
+import { Approval, isReady, type ApprovalState } from './Approval';
 import { Schedule } from './Schedule';
 import { useEffect, useState } from 'preact/hooks';
 import type { Page, Node } from '../state/types';
+import { can } from '../state/role';
 import { Button, Dialog } from '../ui/controls';
 import type { Metadata, Snapshot } from './Metadata';
 
@@ -75,14 +76,15 @@ function missingSources(count: number) {
 
 type Props = {
   page: Page;
-  writer: boolean;
   review: boolean;
   close: () => void;
-  publish: () => void;
+  /** `headers` come with an owner's decision to skip the approval. */
+  publish: (headers?: Record<string, string>) => void;
   saved: () => void;
 };
 
-export function Review({ page, writer, review, close, publish, saved }: Props) {
+export function Review({ page, review, close, publish, saved }: Props) {
+  const writer = can('edit');
   const [settings, showSettings] = useState(!review);
   const [Panel, mount] = useState<typeof Metadata>();
   const [error, fail] = useState('');
@@ -140,7 +142,7 @@ export function Review({ page, writer, review, close, publish, saved }: Props) {
     if (review && settings) showSettings(false);
     else close();
   }
-  const ready = writer && (approval?.status === 'unenrolled' || approval?.status === 'approved');
+  const ready = can('publish') && !!approval && isReady(approval);
   const checks = data ? inspectPage(page.root, data, targets) : [];
   const warnings = checks.filter(([, message]) => message).length;
   return (
@@ -173,8 +175,15 @@ export function Review({ page, writer, review, close, publish, saved }: Props) {
         <>
           <h3>{page.name}</h3>
           <p>{data.url}</p>
-          {writer && approval && (
-            <Approval id={page.id} value={approval} update={setApproval} busy={saving} wait={wait} />
+          {(writer || can('approve')) && approval && (
+            <Approval
+              id={page.id}
+              value={approval}
+              update={setApproval}
+              busy={saving}
+              wait={wait}
+              publish={can('publish') ? publish : undefined}
+            />
           )}
           <ul>
             {checks.map(([label, message]) => (
@@ -204,7 +213,7 @@ export function Review({ page, writer, review, close, publish, saved }: Props) {
               Edit SEO
             </Button>
             {ready && (
-              <Button variant="primary" disabled={saving} onClick={publish}>
+              <Button variant="primary" disabled={saving} onClick={() => publish()}>
                 {warnings ? 'Publish anyway' : 'Publish now'}
               </Button>
             )}

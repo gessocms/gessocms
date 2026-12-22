@@ -1,4 +1,5 @@
 import type { Node } from '../state/types';
+import { can } from '../state/role';
 import { useBuildMode } from '../pages/mode';
 import { useEffect, useState } from 'preact/hooks';
 import type { GessoHost } from '../state';
@@ -29,7 +30,7 @@ export function EditTools() {
   const h = host();
   const page = h.useDoc((s) => s.page);
   const selection = h.useDoc((s) => s.selection);
-  const writer = h.role === 'owner' || h.role === 'editor';
+  const writer = can('edit');
   const [kind, setKind] = useState('');
   const build = useBuildMode();
   const [blocks,setBlocks] = useState<{name:string;node:Node}[]>([]);

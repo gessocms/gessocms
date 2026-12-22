@@ -1,9 +1,9 @@
 +++
 title = "Integrations"
-description = "Nine first-party extensions, zip import, the public content API tester, and AI."
+description = "Nine first-party extensions, signed webhooks, zip import, the public content API tester, and AI."
 +++
 
-Gesso talks to the outside world in four places: a static export, a public content API, optional AI providers you bring a key for, and hosted forms. There is no WASM plugin host yet. Native `.so` plugins will not be added.
+Gesso talks to the outside world in five places: a static export, a public content API, optional AI providers you bring a key for, hosted forms, and webhooks. There is no WASM plugin host yet. Native `.so` plugins will not be added.
 
 ## First-party extensions
 
@@ -21,11 +21,82 @@ Gesso talks to the outside world in four places: a static export, a public conte
 | `contact-form` | Contact form | Static HTML form that posts to your HTTPS endpoint. No JavaScript. |
 | `publish-stats` | Publish stats | Writes `/analytics.json` with per-page word and heading counts. |
 
-Owners and editors install, enable, disable, and configure them (`GET /api/editor/sites/{id}/extensions` and the install / enable / config routes). Viewers can read the catalog.
+Owners install, enable, disable, and configure them (`GET /api/editor/sites/{id}/extensions` and the install / enable / config routes). Everyone else can read the catalog.
 
 The appearance document still holds global **header/footer** components, **navigation** links, and a **theme**. Those also take effect on the next export. See [First site](@/first-site.md#reuse-content-and-style-your-site).
 
 WASM plugins via wasmtime remain <span class="planned">planned</span>. There is no store and no third-party download.
+
+## Webhooks
+
+Owners add endpoints under **Settings → Webhooks** and choose the events each one receives.
+
+| Group | Events |
+| --- | --- |
+| Pages | `page.published`, `page.unpublished`, `page.trashed`, `page.restored`, `page.deleted` |
+| Items | `item.created`, `item.updated`, `item.deleted` |
+| Drafts and design | `content.updated`, `appearance.updated` |
+| Forms | `form.submitted` |
+| Reviews | `review.submitted`, `review.approved`, `review.changes_requested`, `review.declined`, `review.withdrawn` |
+| Comments | `comment.created`, `comment.resolved`, `comment.reopened` |
+| Schedule | `schedule.created`, `schedule.cancelled`, `schedule.stale`, `schedule.failed` |
+
+`content.updated` still covers item changes for a webhook that does not subscribe to the matching `item.*` event. A webhook receives each change once.
+
+### What is sent
+
+A `POST` with a JSON body. `data` says what changed; for an item it lists the changed fields:
+
+```json
+{
+  "id": "01JZ8Q6M3V9W2D5T7K1R4B8N0C",
+  "event": "item.updated",
+  "at": 1797949441527,
+  "data": {
+    "action": "updated",
+    "kind": "item",
+    "id": "01JZ8Q4F0H6S9X2C5V8B1N3M7K",
+    "collectionId": "01JZ8Q2A7D4G1J8L5P2S9V6Y3B",
+    "siteId": "01JZ8Q0N5R2T9W6Z3C0F7H4K1M",
+    "slug": "opening-hours",
+    "status": "published",
+    "changed": ["title", "body"]
+  }
+}
+```
+
+| Header | Value |
+| --- | --- |
+| `X-Gesso-Event` | The event name. |
+| `X-Gesso-Delivery` | The `id` of the body. It stays the same when a delivery is retried or sent again, so use it to ignore duplicates. |
+| `X-Gesso-Timestamp` | Unix seconds of this attempt. |
+| `X-Gesso-Signature` | `t=<timestamp>,v1=<hex>`. HMAC-SHA256 of `<timestamp>.<raw body>` with the signing secret. |
+| `X-Gesso-Signature-256` | `sha256=<hex>` over the body alone, for receivers written before the timestamp existed. |
+
+### Check the signature
+
+Compute the HMAC over the raw bytes, compare in constant time, and refuse old timestamps so that a captured request cannot be sent again later:
+
+```js
+import { createHmac, timingSafeEqual } from 'node:crypto';
+
+export function verified(header, rawBody, secret) {
+  const [, time, given] = /^t=(\d+),v1=([0-9a-f]{64})$/.exec(header ?? '') ?? [];
+  if (!time || Math.abs(Date.now() / 1000 - Number(time)) > 300) return false;
+  const wanted = createHmac('sha256', secret).update(`${time}.`).update(rawBody).digest();
+  return timingSafeEqual(wanted, Buffer.from(given, 'hex'));
+}
+```
+
+The secret is shown once, when you create the webhook. **Replace secret** makes a new one, and the old one stops working at once.
+
+### Retries and the delivery log
+
+Deliveries are stored in the database, in the same step as the change that caused them, and wait there until they are sent. A restart of Gesso or an outage on your side does not lose them. The one exception is `content.updated` for a page draft, which is stored right after the change. Any `2xx` answer within 10 seconds counts as delivered. Redirects are not followed. Otherwise Gesso tries again after 10 seconds, 1 minute, 5 minutes, 15 minutes, 1 hour, 2 hours, 4 hours and 8 hours, and then marks the delivery as failed. An endpoint that answers `410 Gone` is not tried again. One slow endpoint does not hold up the others. While a webhook is paused, waiting deliveries stay stored.
+
+**Deliveries** shows the last 100 finished deliveries and everything still waiting, with the status, the response code or error, the number of attempts, the next attempt and the body. **Send again** repeats a finished delivery with the same body.
+
+URLs must use `http` or `https` and resolve to a public address. Private, loopback, link-local and metadata addresses are refused on every attempt.
 
 ## API testing
 
@@ -45,7 +116,7 @@ The JSON report lists created `pages`, `collections`, `media`, and `warnings` (`
 
 ## AI
 
-The AI tab is a bring-your-own-key prompt box. See [AI](@/ai.md). Start the server with `--secret` / `GESSO_SECRET` (at least 16 characters). Keys are encrypted at rest (ChaCha20-Poly1305, HKDF-SHA256 of the secret). Outbound calls go only to the official host for `openai`, `anthropic`, `google`, `mistral`, `groq`, or `xai`, after DNS is checked against an allowlist. Proposals are never applied until you keep them.
+The AI tab is a bring-your-own-key prompt box. See [AI](@/ai.md). Keys are [encrypted at rest](@/security.md#secrets-at-rest). Outbound calls go only to the official host for `openai`, `anthropic`, `google`, `mistral`, `groq`, or `xai`, after DNS is checked against an allowlist. Proposals are never applied until you keep them.
 
 ## Headless consumers
 

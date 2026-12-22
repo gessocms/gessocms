@@ -58,6 +58,7 @@ links = [
 title = "Security"
 links = [
   { title = "Auth & team", path = "/auth/" },
+  { title = "Roles & review", path = "/governance/" },
   { title = "Security", path = "/security/" },
 ]
 

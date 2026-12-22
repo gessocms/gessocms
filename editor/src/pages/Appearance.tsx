@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
+import { messageOf, request, RequestError } from '../api/request';
+import { can } from '../state/role';
 import { Button, Input, Select } from '../ui/controls';
-import { headers } from './api';
+import { withApproval } from './approvals';
 import type { PickedImage } from '../media/api';
 import type { Node } from '../state/types';
 
@@ -51,7 +53,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
     [block, setBlock] = useState(''),
     [name, setName] = useState(''),
     [Picker, setPicker] = useState<Picker | null>(null);
-  const owner = globalThis.__gesso?.role === 'owner';
+  const owner = can('manageSettings');
   const api = `/api/editor/sites/${encodeURIComponent(siteId)}/appearance`;
   useEffect(() => {
     fetch(api)
@@ -94,20 +96,21 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
     setBusy(true);
     setError('');
     try {
-      const r = await fetch(api, {
-        method: 'PUT',
-        headers: headers(document.cookie),
-        body: JSON.stringify(draft),
-      });
-      if (r.status === 409)
-        throw Error('Someone changed these settings. Reload the page to get the latest version.');
-      if (!r.ok) throw Error('Check component names, colors and links. Use /paths or https:// addresses.');
-      const d = await r.json();
-      setReady(true);
-      setDraft(d);
-      setDirty(false);
+      const saved = await withApproval(
+        'manageAppearance',
+        { siteId, kind: 'appearance.update', change: draft },
+        extra => request<Data>('/sites/' + encodeURIComponent(siteId) + '/appearance', { method: 'PUT', headers: extra, body: draft }),
+      );
+      // Not saved means it was sent for review or given up: keep the edits here.
+      if (saved) {
+        setDraft(saved.value);
+        setDirty(false);
+      }
     } catch (e) {
-      setError((e as Error).message);
+      const status = e instanceof RequestError ? e.status : 0;
+      setError(status === 409 ? 'Someone changed these settings. Reload the page to get the latest version.'
+        : status === 400 || status === 422 ? 'Check component names, colors and links. Use /paths or https:// addresses.'
+        : messageOf(e));
     } finally {
       setBusy(false);
     }

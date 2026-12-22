@@ -46,14 +46,14 @@ gesso-server ──▶ gesso-db ──▶ gesso-core
 ### `gesso-core`
 
 - `content`: sites, pages, the layout tree (nodes), collections, fields, collection items.
-- `roles`: owner, editor, viewer and what each can do.
+- `roles`: named permissions and the roles that hold them (owner, editor, contributor, reviewer, viewer). Handlers call `user.require(Permission::…)`; nothing compares roles.
 - `changes`: the patch format used by undo, named versions, and AI proposals.
 - `merge`: move a patch onto a tree that others changed, or list where the two collide.
 
 ### `gesso-db`
 
 - Connection and migrations (`migrations/NNNN_name.sql`). WAL, foreign keys on, pool of 5 (1 for in-memory).
-- Repositories: `sites`, `pages`, `collections`, `items`, `users`, `sessions`, `media`, `versions`, `changes`, plus `passwords`, `account`, `dashboard`, `published`, `schedules`, `ai`, `audit`, `deploy`.
+- Repositories: `sites`, `pages`, `collections`, `items`, `users`, `sessions`, `media`, `versions`, `changes`, plus `passwords`, `account`, `dashboard`, `published`, `schedules`, `ai`, `audit`, `deploy`, `approvals`, `webhooks`.
 - sqlx macros with checked-in `.sqlx/` offline data.
 - Rule: **one migration file per issue**, numbered so files never collide. Current tree: `0001` init through `0026` page revisions.
 
@@ -71,7 +71,11 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `auth`: email and password accounts, optional passkeys, recovery keys, sessions, invites, lockout.
 - `content`: editor REST for sites, collections, fields, items. `content::live`: who has a page open and the 409 for edits that collide.
 - `dashboard`: page library, activity, calendar, publishing analytics.
-- `collaboration`: comments, inbox, notifications.
+- `collaboration`: comments, mentions, inbox. `notify` stores notifications and queues mail; `mail` owns site mail settings, preferences and the outbox worker.
+- `policy`: the site approval rule and `Bypass`, the extractor for an owner's audited exception. Every handler that changes live content calls `Bypass::live` or `Bypass::admit`.
+- `reviews`: requests for changes that have no draft (items, appearance, unpublish, trash, collection and field deletion). Approving applies the stored change.
+- `audit`: owner screen and CSV export. Rows are written with `gesso_db::audit::record` in the transaction of the change.
+- `secretbox`: the server key (`GESSO_SECRET` or `{data_dir}/secret.key`), sealing per purpose, and the startup migration of plain values.
 - `seo`: draft metadata, redirects, link targets.
 - `appearance`: theme, nav, header/footer components.
 - `extensions`: nine first-party exporters (RSS, llms.txt, JSON-LD, TOC, reading time, home link, and others).
@@ -82,12 +86,12 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `templates`: `templates/*.json`.
 - `publish`: snapshot publish/unpublish, schedule worker, approvals, managed static export, `gesso publish --out`.
 - `site`: serve `{data_dir}/public` (or `--public-dir`) at `/`, zip download.
-- `deploy`: owner adapters (Cloudflare Pages, Netlify, S3/R2, webhook). Needs `--secret`.
-- `ai`: bring-your-own-key proposals. Needs `--secret` except a custom local endpoint with no key. `--allow-local-ai` opts in loopback/LAN for custom OpenAI-compatible servers.
+- `deploy`: owner adapters (Cloudflare Pages, Netlify, S3/R2, webhook).
+- `ai`: bring-your-own-key proposals. `--allow-local-ai` opts in loopback/LAN for custom OpenAI-compatible servers.
 - `versions`: change log and named versions (including GET preview).
 - `import`: zip of HTML and CSS. No remote fetches. Also hosts `GET`/`POST /api/editor/pages`.
 - `editor_assets`: `/editor`.
-- `webhooks`: outbound HMAC-signed deliveries and `/api/editor/webhooks`.
+- `webhooks`: `/api/editor/webhooks` and a stored queue of HMAC-signed deliveries. `queue_in` writes a delivery in the transaction of the change; a worker sends, retries and logs it.
 - `backup`: `gesso backup` / `gesso restore`, plus Owner-only `/api/editor/backups`.
 - Later: `plugins` (wasmtime).
 
@@ -96,7 +100,7 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 ### `editor/`
 
 - `src/shell`, `src/canvas`, `src/layers`, `src/panels/{design,content,ai}`.
-- `src/pages`: dashboard, calendar, comments, inbox, forms, analytics, SEO, team, extensions, review, settings (deploy, webhooks, backups).
+- `src/pages`: dashboard, calendar, comments, inbox, forms, analytics, SEO, team, extensions, review, settings (mail, deploy, webhooks, audit log, backups).
 - `src/state`: document store. `store.ts` can only show a page; `edits.ts` adds editing and undo.
 - `src/api`: `persist.ts` is the save queue, `saves.tsx` connects it to the page, the status in the top bar and presence. Both load as `assets/saves.js` before a page opens, not with the first paint.
 - `src/auth`: sign-in gate, account, password, optional passkeys.
@@ -119,7 +123,9 @@ IDs are ULIDs stored as text. A page layout is a JSON tree of nodes (`section`, 
 
 Each draft has a `revision` that a trigger raises on every write, whatever code made it. `page_edits` keeps the last 500 writes per page: who, which editor tab, the batch id, and which fields changed. A save names the revision it was made on. `changes::save` checks and writes in one transaction: it moves the patch past writes by others that touch other fields, or stops with a conflict. A batch id is applied once, so a retry after a lost reply is safe. Code that changes a tree outside this path must use `pages::update_by` inside `begin_immediate`, with the page read in that same transaction.
 
-Users have a unique `name`, an optional unique `email` (password sign-in), and a display name. Secrets (session tokens, invite tokens, recovery keys, WebAuthn challenges) are stored as SHA-256 only. Media rows are keyed by content hash. AI provider keys are sealed with `GESSO_SECRET`.
+Users have a unique `name`, an optional unique `email` (password sign-in), and a display name. Secrets (session tokens, invite tokens, recovery keys, WebAuthn challenges) are stored as SHA-256 only. Media rows are keyed by content hash. Saved credentials (mail, Turnstile, webhooks, deploy, AI) are sealed by `secretbox`.
+
+An approval stores a hash of the draft it was given for. Publishing compares it with the current draft, so no code path has to remember to invalidate it.
 
 ## Requests
 
@@ -137,4 +143,4 @@ Users have a unique `name`, an optional unique `email` (password sign-in), and a
 
 ## Security baseline
 
-CSP with no `unsafe-inline` (canvas hashes only), CSRF on editor mutations, origin checks, per-IP rate limits, login lockout, AI egress allowlist, upload sniffing and re-encoding, SVG sanitization, encrypted AI keys, audit log. Import does not fetch remote URLs. Signed releases are still planned. See [SECURITY.md](../SECURITY.md).
+CSP with no `unsafe-inline` (canvas hashes only), CSRF on editor mutations, origin checks, per-IP rate limits, login lockout, AI egress allowlist, upload sniffing and re-encoding, SVG sanitization, encrypted saved secrets, named permissions, optional approval before publishing, audit log. Import does not fetch remote URLs. Signed releases are still planned. See [SECURITY.md](../SECURITY.md).

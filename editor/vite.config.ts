@@ -12,10 +12,13 @@ function load<T>(spec: string): Promise<T> {
 
 const ENTRIES = {
   account: 'src/auth/Account.tsx',
+  preferences: 'src/pages/Preferences.tsx',
   ai: 'src/panels/ai/AiPanel.tsx',
   calendar: 'src/pages/Calendar.tsx',
   comments: 'src/pages/Comments.tsx',
   inbox: 'src/pages/Inbox.tsx',
+  requests: 'src/pages/Requests.tsx',
+  approval: 'src/pages/ApprovalDialog.tsx',
   content: 'src/panels/content/ContentPanel.tsx',
   overview: 'src/pages/Overview.tsx',
   review: 'src/pages/Review.tsx',
@@ -27,6 +30,8 @@ const ENTRIES = {
   appearance: 'src/pages/Appearance.tsx',
   forms: 'src/pages/Forms.tsx',
   webhooks: 'src/pages/Webhooks.tsx',
+  mail: 'src/pages/Mail.tsx',
+  audit: 'src/pages/Audit.tsx',
   backups: 'src/pages/Backups.tsx',
   workspace: 'src/pages/Workspace.tsx',
   library: 'src/pages/Library.tsx',

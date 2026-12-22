@@ -1,18 +1,22 @@
 //! Editor CRUD for collections, items and page listings.
 
+use super::live::{self, Actor};
+use crate::auth::AuthUser;
 use crate::http::wire::{parse_fail, Fail, Res, Wire, WireBody};
-use crate::http::{ApiError, AppState};
+use crate::http::{ApiError, AppState, ClientIp};
+use crate::policy::Bypass;
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use axum::{Json, Router};
+use axum::{Extension, Json, Router};
 use gesso_core::changes::{apply_mut, Op, MAX_OPS, MAX_STRING_LEN};
 use gesso_core::content::{
     new_id, validate_field_key, validate_id, validate_slug, Collection, Field, FieldType, Item,
     ItemStatus, MAX_NAME_LEN, MAX_SLUG_LEN,
 };
-use gesso_db::{collections, items, pages, sites};
+use gesso_core::roles::Permission;
+use gesso_db::{audit, collections, items, pages, sites, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet};
@@ -192,6 +196,13 @@ async fn require_site(pool: &sqlx::SqlitePool, site_id: &str) -> Res<()> {
 async fn require_collection(pool: &sqlx::SqlitePool, id: &str) -> Res<Collection> {
     check_id(id)?;
     collections::get(pool, id)
+        .await?
+        .ok_or_else(|| ApiError::not_found().into())
+}
+
+async fn require_field(pool: &sqlx::SqlitePool, id: &str) -> Res<Field> {
+    check_id(id)?;
+    collections::get_field(pool, id)
         .await?
         .ok_or_else(|| ApiError::not_found().into())
 }
@@ -404,11 +415,28 @@ impl WireBody for PatchField {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct CreateItem {
+pub(crate) struct CreateItem {
     slug: String,
     status: Option<String>,
     #[serde(default)]
     data: Map<String, Value>,
+}
+
+impl CreateItem {
+    pub(crate) fn into_item(self, collection_id: String) -> Res<Item> {
+        let status = match self.status.as_deref() {
+            Some(status) => parse_status(status)?,
+            None => ItemStatus::Draft,
+        };
+        Ok(Item {
+            id: new_id(),
+            collection_id,
+            slug: self.slug,
+            data: self.data,
+            status,
+            updated_at: 0,
+        })
+    }
 }
 
 impl WireBody for CreateItem {
@@ -435,11 +463,36 @@ impl WireBody for Empty {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct PatchItem {
+pub(crate) struct PatchItem {
     slug: Option<String>,
     status: Option<String>,
     data: Option<Map<String, Value>>,
     patch: Option<Vec<Op>>,
+}
+
+impl PatchItem {
+    pub(crate) fn apply(self, item: &mut Item) -> Res<()> {
+        if self.slug.is_none()
+            && self.status.is_none()
+            && self.data.is_none()
+            && self.patch.as_ref().is_none_or(|p| p.is_empty())
+        {
+            return Err(parse_fail());
+        }
+        if let Some(slug) = self.slug {
+            item.slug = slug;
+        }
+        if let Some(status) = self.status.as_deref() {
+            item.status = parse_status(status)?;
+        }
+        if let Some(data) = self.data {
+            item.data = data;
+        }
+        if let Some(patch) = self.patch {
+            apply_item_patch(item, &patch)?;
+        }
+        Ok(())
+    }
 }
 
 impl WireBody for PatchItem {
@@ -517,21 +570,46 @@ impl WireBody for RenameSite {
 
 async fn rename_site(
     State(state): State<AppState>,
-    axum::Extension(crate::auth::AuthUser(user)): axum::Extension<crate::auth::AuthUser>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
     Path(id): Path<String>,
     Wire(body): Wire<RenameSite>,
 ) -> Res<Json<SiteOut>> {
-    if user.role != gesso_core::roles::Role::Owner {
-        return Err(ApiError::forbidden("owner required").into());
-    }
+    user.require(Permission::ManageSettings)?;
     check_id(&id)?;
+    let previous = sites::get(&state.pool, &id)
+        .await?
+        .ok_or_else(ApiError::not_found)?
+        .name;
     let site = sites::rename(&state.pool, &id, body.name.trim()).await?;
+    if previous != site.name {
+        record(&state, "site.rename", &user, ip, &site.id, &previous).await;
+    }
     Ok(Json(SiteOut {
         id: site.id,
         name: site.name,
         domain: site.domain,
         created_at: site.created_at,
     }))
+}
+
+/// Record a change that is already committed.
+async fn record(
+    state: &AppState,
+    event: &str,
+    user: &AuthUser,
+    ip: std::net::IpAddr,
+    subject: &str,
+    detail: &str,
+) {
+    let ip = ip.to_string();
+    let detail = (!detail.is_empty()).then_some(detail);
+    let actor = Some(user.0.user_id.as_str());
+    if let Err(error) =
+        audit::record(&state.pool, event, actor, Some(subject), Some(&ip), detail).await
+    {
+        tracing::error!(%error, "audit write failed");
+    }
 }
 
 async fn list_sites(State(state): State<AppState>) -> Res<Json<SitesBody>> {
@@ -601,9 +679,12 @@ async fn list_collections(
 
 async fn create_collection(
     State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
     Path(site_id): Path<String>,
     Wire(body): Wire<CreateCollection>,
 ) -> Res<(StatusCode, Json<CollectionOut>)> {
+    user.require(Permission::ManageSchema)?;
     require_site(&state.pool, &site_id).await?;
     let slug = match body.slug {
         Some(s) => s,
@@ -666,6 +747,7 @@ async fn create_collection(
     collections::create_with_fields(&state.pool, &collection, &fields)
         .await
         .map_err(|err| slug_taken(err, "A collection with this slug already exists."))?;
+    record(&state, "collection.create", &user, ip, &collection.id, "").await;
     Ok((
         StatusCode::CREATED,
         Json(collection_out(collection, &fields)),
@@ -683,22 +765,43 @@ async fn get_collection(
 
 async fn patch_collection(
     State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
     Path(id): Path<String>,
     Wire(body): Wire<PatchCollection>,
 ) -> Res<Json<CollectionOut>> {
+    user.require(Permission::ManageSchema)?;
     let collection = require_collection(&state.pool, &id).await?;
+    let previous = collection.name.clone();
     let saved = match body.name {
         Some(name) => collections::rename(&state.pool, &id, name.trim()).await?,
         None => collection,
     };
+    if previous != saved.name {
+        record(&state, "collection.update", &user, ip, &saved.id, &previous).await;
+    }
     let fields = collections::list_fields(&state.pool, &saved.id).await?;
     Ok(Json(collection_out(saved, &fields)))
 }
 
-async fn delete_collection(State(state): State<AppState>, Path(id): Path<String>) -> Res<Response> {
+/// Pages that would lose their content with this collection.
+pub(crate) async fn pages_using(
+    pool: &sqlx::SqlitePool,
+    collection: &Collection,
+) -> Result<Vec<gesso_core::content::PageSummary>, DbError> {
+    pages::referencing_collection(pool, &collection.site_id, &collection.slug).await
+}
+
+async fn delete_collection(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    bypass: Bypass,
+    Path(id): Path<String>,
+) -> Res<Response> {
+    user.require(Permission::ManageSchema)?;
     let collection = require_collection(&state.pool, &id).await?;
-    let used_on =
-        pages::referencing_collection(&state.pool, &collection.site_id, &collection.slug).await?;
+    let used_on = pages_using(&state.pool, &collection).await?;
     if !used_on.is_empty() {
         let pages: Vec<Value> = used_on
             .iter()
@@ -720,15 +823,39 @@ async fn delete_collection(State(state): State<AppState>, Path(id): Path<String>
         )
             .into_response());
     }
-    collections::delete(&state.pool, &id).await?;
+    let ip = ip.to_string();
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    if live::has_live_items(&mut tx, &id).await? {
+        bypass
+            .live(
+                &mut tx,
+                &user,
+                &collection.site_id,
+                &id,
+                "collection.delete",
+            )
+            .await?;
+    }
+    live::delete_collection(&mut tx, actor(&user, &ip), &id).await?;
+    tx.commit().await.map_err(DbError::from)?;
     Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+fn actor<'a>(user: &'a AuthUser, ip: &'a str) -> Actor<'a> {
+    Actor {
+        user: &user.0.user_id,
+        ip: Some(ip),
+    }
 }
 
 async fn create_field(
     State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
     Path(id): Path<String>,
     Wire(body): Wire<CreateField>,
 ) -> Res<(StatusCode, Json<FieldOut>)> {
+    user.require(Permission::ManageSchema)?;
     require_collection(&state.pool, &id).await?;
     let listed = collections::list_fields(&state.pool, &id).await?;
     let key = match body.key {
@@ -764,14 +891,19 @@ async fn create_field(
         },
     )
     .await?;
+    let collection = field.collection_id.as_str();
+    record(&state, "field.create", &user, ip, collection, &field.key).await;
     Ok((StatusCode::CREATED, Json(field_out(&field))))
 }
 
 async fn patch_field(
     State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
     Path(id): Path<String>,
     Wire(body): Wire<PatchField>,
 ) -> Res<Json<FieldOut>> {
+    user.require(Permission::ManageSchema)?;
     check_id(&id)?;
     let saved = collections::modify_field(&state.pool, &id, |field| -> Res<()> {
         if field.key == "title" && body.required == Some(false) {
@@ -796,12 +928,35 @@ async fn patch_field(
         Ok(())
     })
     .await??;
+    let collection = saved.collection_id.as_str();
+    record(&state, "field.update", &user, ip, collection, &saved.key).await;
     Ok(Json(field_out(&saved)))
 }
 
-async fn delete_field(State(state): State<AppState>, Path(id): Path<String>) -> Res<StatusCode> {
-    check_id(&id)?;
-    collections::delete_field(&state.pool, &id).await?;
+async fn delete_field(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    bypass: Bypass,
+    Path(id): Path<String>,
+) -> Res<StatusCode> {
+    user.require(Permission::ManageSchema)?;
+    let field = require_field(&state.pool, &id).await?;
+    let collection = require_collection(&state.pool, &field.collection_id).await?;
+    let ip = ip.to_string();
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let live = live::has_live_items(&mut tx, &collection.id).await?;
+    if live {
+        let (site, subject) = (&collection.site_id, &collection.id);
+        bypass
+            .live(&mut tx, &user, site, subject, "field.delete")
+            .await?;
+    }
+    live::delete_field(&mut tx, actor(&user, &ip), &id).await?;
+    tx.commit().await.map_err(DbError::from)?;
+    if live {
+        crate::publish::export_and_deploy(&state).await;
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -826,39 +981,27 @@ async fn list_items(
 
 async fn create_item(
     State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    bypass: Bypass,
     Path(id): Path<String>,
     Wire(body): Wire<CreateItem>,
 ) -> Res<(StatusCode, Json<Item>)> {
-    require_collection(&state.pool, &id).await?;
-    let status = match body.status.as_deref() {
-        Some(s) => parse_status(s)?,
-        None => ItemStatus::Draft,
-    };
-    let item = match items::create(
-        &state.pool,
-        Item {
-            id: new_id(),
-            collection_id: id,
-            slug: body.slug,
-            data: body.data,
-            status,
-            updated_at: 0,
-        },
-    )
-    .await
-    {
-        Ok(item) => item,
-        Err(err) => return Err(slug_taken(err, "An item with this slug already exists.")),
-    };
-    crate::webhooks::emit(
-        &state,
-        crate::webhooks::Event::ContentUpdated {
-            kind: "item".into(),
-            id: item.id.clone(),
-            collection_id: Some(item.collection_id.clone()),
-            site_id: None,
-        },
-    );
+    let collection = require_collection(&state.pool, &id).await?;
+    let item = body.into_item(id)?;
+    let ip = ip.to_string();
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    if item.status == ItemStatus::Published {
+        let (site, subject) = (&collection.site_id, &item.id);
+        bypass
+            .live(&mut tx, &user, site, subject, "item.create")
+            .await?;
+    }
+    let item = live::create_item(&mut tx, actor(&user, &ip), item)
+        .await
+        .map_err(|err| slug_taken(err, "An item with this slug already exists."))?;
+    tx.commit().await.map_err(DbError::from)?;
+    crate::webhooks::wake(&state);
     if item.status == ItemStatus::Published {
         crate::publish::export_and_deploy(&state).await;
     }
@@ -873,72 +1016,82 @@ async fn get_item(State(state): State<AppState>, Path(id): Path<String>) -> Res<
         .ok_or_else(|| ApiError::not_found().into())
 }
 
+async fn site_of(conn: &mut sqlx::SqliteConnection, item: &Item) -> Res<String> {
+    collections::get_in(conn, &item.collection_id)
+        .await?
+        .map(|collection| collection.site_id)
+        .ok_or_else(|| ApiError::not_found().into())
+}
+
 async fn patch_item(
     State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    bypass: Bypass,
     Path(id): Path<String>,
     Wire(body): Wire<PatchItem>,
 ) -> Res<Json<Item>> {
     check_id(&id)?;
-    if body.slug.is_none()
-        && body.status.is_none()
-        && body.data.is_none()
-        && body.patch.as_ref().is_none_or(|p| p.is_empty())
-    {
-        return Err(parse_fail());
+    let ip = ip.to_string();
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut item = items::get_in(&mut tx, &id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    let was_live = item.status == ItemStatus::Published;
+    body.apply(&mut item)?;
+    // An item has no separate draft: an edit to a published one is live at once.
+    let live = was_live || item.status == ItemStatus::Published;
+    if live {
+        let site = site_of(&mut tx, &item).await?;
+        bypass
+            .live(&mut tx, &user, &site, &id, "item.update")
+            .await?;
     }
-    let saved = items::modify(&state.pool, &id, |item| -> Res<()> {
-        if let Some(slug) = body.slug {
-            item.slug = slug;
-        }
-        if let Some(status) = body.status.as_deref() {
-            item.status = parse_status(status)?;
-        }
-        if let Some(data) = body.data {
-            item.data = data;
-        }
-        if let Some(patch) = body.patch {
-            apply_item_patch(item, &patch)?;
-        }
-        Ok(())
-    })
-    .await;
-    match saved {
-        Ok(item) => {
-            let item = item?;
-            crate::webhooks::emit(
-                &state,
-                crate::webhooks::Event::ContentUpdated {
-                    kind: "item".into(),
-                    id: item.id.clone(),
-                    collection_id: Some(item.collection_id.clone()),
-                    site_id: None,
-                },
-            );
-            crate::publish::export_and_deploy(&state).await;
-            Ok(Json(item))
-        }
-        Err(err) => Err(slug_taken(err, "An item with this slug already exists.")),
+    let item = live::update_item(&mut tx, actor(&user, &ip), item)
+        .await
+        .map_err(|err| slug_taken(err, "An item with this slug already exists."))?;
+    tx.commit().await.map_err(DbError::from)?;
+    crate::webhooks::wake(&state);
+    if live {
+        crate::publish::export_and_deploy(&state).await;
     }
+    Ok(Json(item))
 }
 
-async fn delete_item(State(state): State<AppState>, Path(id): Path<String>) -> Res<StatusCode> {
+async fn delete_item(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    bypass: Bypass,
+    Path(id): Path<String>,
+) -> Res<StatusCode> {
+    user.require(Permission::Delete)?;
     check_id(&id)?;
-    items::delete(&state.pool, &id).await?;
-    crate::webhooks::emit(
-        &state,
-        crate::webhooks::Event::ContentUpdated {
-            kind: "item".into(),
-            id,
-            collection_id: None,
-            site_id: None,
-        },
-    );
-    crate::publish::export_and_deploy(&state).await;
+    let ip = ip.to_string();
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let item = items::get_in(&mut tx, &id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    let live = item.status == ItemStatus::Published;
+    if live {
+        let site = site_of(&mut tx, &item).await?;
+        bypass
+            .live(&mut tx, &user, &site, &id, "item.delete")
+            .await?;
+    }
+    live::delete_item(&mut tx, actor(&user, &ip), &item).await?;
+    tx.commit().await.map_err(DbError::from)?;
+    crate::webhooks::wake(&state);
+    if live {
+        crate::publish::export_and_deploy(&state).await;
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
 async fn duplicate_item(
     State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
     Path(id): Path<String>,
     Wire(_): Wire<Empty>,
 ) -> Res<(StatusCode, Json<Item>)> {
@@ -960,20 +1113,22 @@ async fn duplicate_item(
             break;
         };
         let slug = copy_slug(&src.slug, n);
-        match items::create(
-            &state.pool,
-            Item {
-                id: new_id(),
-                collection_id: src.collection_id.clone(),
-                slug: slug.clone(),
-                data: src.data.clone(),
-                status: ItemStatus::Draft,
-                updated_at: 0,
-            },
-        )
-        .await
-        {
-            Ok(item) => return Ok((StatusCode::CREATED, Json(item))),
+        let copy = Item {
+            id: new_id(),
+            collection_id: src.collection_id.clone(),
+            slug: slug.clone(),
+            data: src.data.clone(),
+            status: ItemStatus::Draft,
+            updated_at: 0,
+        };
+        let ip = ip.to_string();
+        let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+        match live::create_item(&mut tx, actor(&user, &ip), copy).await {
+            Ok(item) => {
+                tx.commit().await.map_err(DbError::from)?;
+                crate::webhooks::wake(&state);
+                return Ok((StatusCode::CREATED, Json(item)));
+            }
             Err(gesso_db::DbError::Conflict) => {
                 taken.push(slug);
                 continue;
@@ -2180,7 +2335,8 @@ mod tests {
         assert_eq!(still.status, StatusCode::CONFLICT);
         assert_eq!(still.body["pages"][0]["id"], page.id);
 
-        let purge = ed
+        let owner = env.authed(Role::Owner).await;
+        let purge = owner
             .delete(&format!("/api/editor/pages/{}/permanent", page.id))
             .await;
         assert_eq!(purge.status, StatusCode::NO_CONTENT);
@@ -2266,7 +2422,12 @@ mod tests {
             .is_empty());
 
         ed.delete(&format!("/api/editor/pages/{id}")).await;
-        let purge = ed
+        let refused = ed
+            .delete(&format!("/api/editor/pages/{id}/permanent"))
+            .await;
+        assert_eq!(refused.status, StatusCode::FORBIDDEN, "owners only");
+        let owner = env.authed(Role::Owner).await;
+        let purge = owner
             .delete(&format!("/api/editor/pages/{id}/permanent"))
             .await;
         assert_eq!(purge.status, StatusCode::NO_CONTENT);
@@ -2276,7 +2437,7 @@ mod tests {
         assert!(gone.body["pages"].as_array().unwrap().is_empty());
         let live_home = ed.get(&format!("/api/editor/pages/{home_id}")).await;
         assert_eq!(live_home.status, StatusCode::OK);
-        let purge_live = ed
+        let purge_live = owner
             .delete(&format!("/api/editor/pages/{home_id}/permanent"))
             .await;
         assert_eq!(purge_live.status, StatusCode::NOT_FOUND);

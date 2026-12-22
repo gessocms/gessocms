@@ -55,15 +55,15 @@ Choose **SEO** in the top bar or **Menu → Page SEO** on a narrow screen. Revie
 
 ### Comments and inbox
 
-Open **Comments** in the editor toolbar to start a page discussion. To discuss a particular block, select it on the canvas or in the layer tree, then choose **Comment on block**. Use the block link in the thread to find it again. A removed block leaves its conversation available under **All on page**. Owners and editors can reply, resolve and reopen discussions. Viewers can read them. Comments stay in the editor and do not change the draft or its approval status.
+Open **Comments** in the editor toolbar to start a page discussion. To discuss a particular block, select it on the canvas or in the layer tree, then choose **Comment on block**. Use the block link in the thread to find it again. A removed block leaves its conversation available under **All on page**. Everyone except viewers can reply, resolve and reopen discussions. Write `@` and a name to mention someone. Viewers can read them. Comments stay in the editor and do not change the draft or its approval status.
 
-On the dashboard, **Inbox** brings open discussions, review requests and requested changes together for owners and editors. Filter by **Comments** or **Approvals**, then follow a page title to the conversation or checklist. Resolving a discussion takes it out of the inbox. Reopening it brings it back.
+On the dashboard, **Inbox** brings open discussions, review requests and requested changes together for everyone who can comment. Filter by **Comments** or **Approvals**, then follow a page title to the conversation or checklist. Resolving a discussion takes it out of the inbox. Reopening it brings it back.
 
-The dashboard bell shows your latest 100 notifications. Other editors and owners receive notices for comment activity and new review submissions. Review decisions go to the submitter. Your own actions do not notify you. Mark individual notifications or all of them as read without affecting anyone else’s inbox. The bell refreshes when you open it, return to the tab or spend a minute on the dashboard.
+The dashboard bell shows your latest 100 notifications. People who can comment receive notices for comment activity, and people who can approve receive new review submissions. Review decisions go to the submitter. Your own actions do not notify you. Mark individual notifications or all of them as read without affecting anyone else’s inbox. The bell refreshes when you open it, return to the tab or spend a minute on the dashboard.
 
 ### Editorial review
 
-Open **Request editorial review** in the checklist, add context and select **Submit for review**. This enrolls the page in review and stops any pending release. A different editor or owner can **Approve draft** or **Request changes** with a note. Approval lets an editor publish or schedule the reviewed draft. Changes to an approved or submitted draft require another submission. Only an owner can choose **Remove requirement** to return to direct publishing. If you work alone, leave review off.
+Open **Request editorial review** in the checklist, add context and select **Submit for review**. This enrolls the page in review and stops any pending release. Someone else with the approve permission can **Approve draft** or **Request changes** with a note. A person who edited the draft since it was last approved cannot approve it. Approval lets an editor publish or schedule the reviewed draft. Changes to an approved or submitted draft require another submission. Only an owner can choose **Remove requirement** to return to direct publishing. If you work alone, leave review off. To require approval for the whole site, see [Roles & review](@/governance.md#require-approval-before-publishing).
 
 ### Publishing calendar
 
@@ -71,9 +71,9 @@ Open **Calendar** in the dashboard to see scheduled releases in your local time 
 
 For a future release, open **Schedule publishing** in the checklist, choose a date and time in the displayed time zone, and select **Schedule**. You can close the checklist. Reopen it and choose **Manage schedule** to change the time or cancel. Publishing immediately clears the schedule.
 
-The server stores the schedule and checks for due pages while running. If it was offline, eligible overdue pages publish after restart. Changes to the draft, including SEO edits and image replacements, stop the schedule. Review the new draft and schedule it again. The person who scheduled the release must still have publishing permission. Scheduled releases update the live snapshot and rebuild the static site Gesso serves at `/`.
+The server stores the schedule and checks for due pages while running. If it was offline, eligible overdue pages publish after restart. Changes to the draft, including SEO edits and image replacements, stop the schedule. The person who scheduled the page is told why. Review the new draft and schedule it again. The person who scheduled the release must still have publishing permission. Scheduled releases update the live snapshot and rebuild the static site Gesso serves at `/`.
 
-**Publish now** updates the live snapshot and rebuilds the static HTML at `/`. When there are recommendations, **Publish anyway** lets you proceed. For example, an intentionally excluded page can still be published. Failed saves block publication. **Menu → Unpublish** removes the published snapshot while keeping the draft. Only editors and owners can publish. Download a zip or configure deploys under **Site settings**.
+**Publish now** updates the live snapshot and rebuilds the static HTML at `/`. When there are recommendations, **Publish anyway** lets you proceed. For example, an intentionally excluded page can still be published. Failed saves block publication. **Menu → Unpublish** removes the published snapshot while keeping the draft. Only editors and owners can publish; contributors see **Submit for review** instead. Download a zip or configure deploys under **Site settings**.
 
 ## Versions
 

@@ -1,0 +1,241 @@
+//! A whole application over an in-memory database, for tests that act as
+//! several people.
+
+use crate::http::AppState;
+use axum::body::Body;
+use axum::http::{header, HeaderMap, Method, Request, StatusCode};
+use axum::Router;
+use gesso_core::content::new_id;
+use serde_json::{json, Value};
+use tower::ServiceExt;
+
+/// Id of the one site every [`App`] starts with.
+pub const SITE: &str = "01HSTVD10AAAAAAAAAAAAAAAAA";
+
+pub struct App {
+    pub pool: sqlx::SqlitePool,
+    pub state: AppState,
+    router: Router,
+    csrf: String,
+}
+
+/// One signed-in person.
+pub struct Person {
+    pub id: String,
+    cookie: String,
+    csrf: String,
+    router: Router,
+}
+
+pub struct Reply {
+    pub status: StatusCode,
+    pub headers: HeaderMap,
+    pub text: String,
+}
+
+impl Reply {
+    pub fn json(&self) -> Value {
+        serde_json::from_str(&self.text).unwrap_or(Value::Null)
+    }
+
+    /// Fail with the response body when the status is not the expected one.
+    #[track_caller]
+    pub fn expect(self, status: u16) -> Self {
+        assert_eq!(self.status.as_u16(), status, "{}", self.text);
+        self
+    }
+}
+
+impl App {
+    /// One site, [`SITE`], and nobody signed in.
+    pub async fn new() -> Self {
+        Self::with(|_| {}).await
+    }
+
+    pub async fn with(change: impl FnOnce(&mut crate::config::Config)) -> Self {
+        let pool = crate::http::test_pool().await;
+        sqlx::query(
+            "INSERT INTO sites (id, name, domain, created_at) VALUES (?, 'Studio', 'studio.test', 0)",
+        )
+        .bind(SITE)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let mut config = crate::config::test_config();
+        // Exports write here. Tests must not share the folder.
+        config.data_dir = std::env::temp_dir().join(format!("gesso-app-{}", new_id()));
+        config.public_dir = None;
+        change(&mut config);
+        let state = AppState::new(&config, pool.clone());
+        let router = crate::http::app_for_test(state.clone());
+        let page = router
+            .clone()
+            .oneshot(Request::get("/editor/").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let csrf = page
+            .headers()
+            .get_all(header::SET_COOKIE)
+            .iter()
+            .filter_map(|value| value.to_str().ok())
+            .find_map(|value| value.strip_prefix("gesso_csrf="))
+            .and_then(|value| value.split(';').next())
+            .unwrap()
+            .to_owned();
+        Self {
+            pool,
+            state,
+            router,
+            csrf,
+        }
+    }
+
+    /// A second server over the same database, as after a restart.
+    pub fn restart(&self) -> AppState {
+        AppState::new(&self.state.config, self.pool.clone())
+    }
+
+    /// A visitor's POST of a form body.
+    pub async fn submit(&self, path: &str, body: &str) -> StatusCode {
+        let request = Request::post(path)
+            .header(header::HOST, "localhost:4848")
+            .header(header::ORIGIN, "http://localhost:4848")
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .body(Body::from(body.to_owned()))
+            .unwrap();
+        self.router.clone().oneshot(request).await.unwrap().status()
+    }
+
+    /// Add someone named `name` and sign them in.
+    pub async fn person(&self, name: &str, role: &str) -> Person {
+        let session = crate::auth::test_session(&self.pool, name, role).await;
+        let id = sqlx::query_scalar("SELECT id FROM users WHERE name = ?")
+            .bind(name)
+            .fetch_one(&self.pool)
+            .await
+            .unwrap();
+        Person {
+            id,
+            cookie: format!("{session}; gesso_csrf={}", self.csrf),
+            csrf: self.csrf.clone(),
+            router: self.router.clone(),
+        }
+    }
+
+    /// A draft page nobody has edited yet.
+    pub async fn page(&self, slug: &str) -> String {
+        let id = new_id();
+        let tree = json!({"id": new_id(), "kind": "root", "children": []});
+        sqlx::query(
+            "INSERT INTO pages (id, site_id, slug, title, tree_json, seo_json, updated_at)
+             VALUES (?, ?, ?, ?, ?, '{}', 1)",
+        )
+        .bind(&id)
+        .bind(SITE)
+        .bind(slug)
+        .bind(slug)
+        .bind(tree.to_string())
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        id
+    }
+
+    /// Audit rows whose event matches a `LIKE` pattern, oldest first, as
+    /// `event`, actor name and detail.
+    pub async fn audit(&self, like: &str) -> Vec<(String, Option<String>, Option<String>)> {
+        sqlx::query_as(
+            "SELECT a.event, u.name, a.detail FROM audit_log a
+             LEFT JOIN users u ON u.id = a.actor WHERE a.event LIKE ? ORDER BY a.id",
+        )
+        .bind(like)
+        .fetch_all(&self.pool)
+        .await
+        .unwrap()
+    }
+
+    pub async fn events(&self, like: &str) -> Vec<String> {
+        self.audit(like)
+            .await
+            .into_iter()
+            .map(|row| row.0)
+            .collect()
+    }
+}
+
+impl Drop for App {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.state.config.data_dir);
+    }
+}
+
+impl Person {
+    /// `path` is below `/api/editor` unless it names another API. In it,
+    /// `/sites/s` stands for the test site.
+    pub async fn call(&self, method: Method, path: &str, body: Value) -> Reply {
+        self.call_with(method, path, body, &[]).await
+    }
+
+    pub async fn call_with(
+        &self,
+        method: Method,
+        path: &str,
+        body: Value,
+        extra: &[(&'static str, &str)],
+    ) -> Reply {
+        let uri = if path.starts_with("/api/") {
+            path.to_owned()
+        } else {
+            format!("/api/editor{path}").replace("/sites/s/", &format!("/sites/{SITE}/"))
+        };
+        let mut request = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header(header::HOST, "localhost:4848")
+            .header(header::ORIGIN, "http://localhost:4848")
+            .header(header::COOKIE, &self.cookie)
+            .header("x-csrf-token", &self.csrf);
+        for (name, value) in extra {
+            request = request.header(*name, *value);
+        }
+        let body = if body.is_null() {
+            Body::empty()
+        } else {
+            request = request.header(header::CONTENT_TYPE, "application/json");
+            Body::from(body.to_string())
+        };
+        let response = self
+            .router
+            .clone()
+            .oneshot(request.body(body).unwrap())
+            .await
+            .unwrap();
+        let (parts, body) = response.into_parts();
+        let bytes = axum::body::to_bytes(body, 8 << 20).await.unwrap();
+        Reply {
+            status: parts.status,
+            headers: parts.headers,
+            text: String::from_utf8_lossy(&bytes).into_owned(),
+        }
+    }
+
+    pub async fn get(&self, path: &str) -> Reply {
+        self.call(Method::GET, path, Value::Null).await
+    }
+
+    pub async fn post(&self, path: &str, body: Value) -> Reply {
+        self.call(Method::POST, path, body).await
+    }
+
+    pub async fn patch(&self, path: &str, body: Value) -> Reply {
+        self.call(Method::PATCH, path, body).await
+    }
+
+    pub async fn put(&self, path: &str, body: Value) -> Reply {
+        self.call(Method::PUT, path, body).await
+    }
+
+    pub async fn delete(&self, path: &str) -> Reply {
+        self.call(Method::DELETE, path, Value::Null).await
+    }
+}

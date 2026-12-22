@@ -385,6 +385,38 @@ async fn test_delivery_records_a_ping() {
 }
 
 #[tokio::test]
+async fn a_replaced_secret_is_shown_once_and_signs_from_then_on() {
+    let (port, rec) = spawn_receiver().await;
+    let env = env(true).await;
+    let owner = env.authed(Role::Owner).await;
+    let url = format!("http://127.0.0.1:{port}/hook");
+    let created = owner
+        .post(
+            "/api/editor/webhooks",
+            json!({"url": url, "events": ["page.published"]}),
+        )
+        .await;
+    let path = format!(
+        "/api/editor/webhooks/{}",
+        created.body["id"].as_str().unwrap()
+    );
+    let replaced = owner
+        .call(Method::PATCH, &path, Some(json!({"rotateSecret": true})))
+        .await;
+    assert_eq!(replaced.status, StatusCode::OK, "{:?}", replaced.body);
+    let secret = replaced.body["secret"].as_str().unwrap().to_owned();
+    assert_ne!(created.body["secret"], replaced.body["secret"]);
+    assert!(owner.get(&path).await.body["secret"].is_null());
+
+    owner.post(&format!("{path}/test"), json!({})).await;
+    let captured = rec.lock().unwrap();
+    assert_eq!(
+        header(&captured[0], "X-Gesso-Signature-256").unwrap(),
+        crypto::signature_header(&secret, &captured[0].body)
+    );
+}
+
+#[tokio::test]
 async fn csrf_is_required_to_create() {
     let env = env(false).await;
     let user = insert_user(&env.pool, Role::Owner).await;
@@ -425,7 +457,11 @@ async fn form_submitted_is_delivered() {
         &state,
         Event::FormSubmitted {
             form_id: "contact".into(),
-            data: json!({"email": "a@b.test"}),
+            site_id: "site1".into(),
+            title: "Contact".into(),
+            submission_id: 1,
+            data: json!(["a@b.test"]),
+            fields: json!([{"label": "Email", "value": "a@b.test"}]),
         },
     );
     let log = wait_delivery(&ed, &hook_id).await;
@@ -509,19 +545,6 @@ fn emit_state(pool: &SqlitePool) -> AppState {
     let mut cfg = test_config();
     cfg.webhook_test_allow_loopback = true;
     AppState::new(&cfg, pool.clone())
-}
-
-#[tokio::test]
-async fn enqueue_fails_when_the_channel_is_full() {
-    let (tx, _rx) = tokio::sync::mpsc::channel(1);
-    let event = || Event::ContentUpdated {
-        kind: "page".into(),
-        id: "p".into(),
-        collection_id: None,
-        site_id: None,
-    };
-    assert!(try_enqueue(&tx, event()));
-    assert!(!try_enqueue(&tx, event()));
 }
 
 #[tokio::test]
@@ -615,4 +638,280 @@ async fn undo_and_restore_emit_content_updated() {
         events.iter().filter(|e| **e == "content.updated").count() >= 3,
         "{logs:?}"
     );
+}
+
+mod queue {
+    use super::*;
+    use crate::testkit::{App, Person};
+    use std::sync::{Arc, Mutex};
+
+    /// A receiver that answers with `statuses` in turn, then with 200.
+    async fn receiver(statuses: Vec<u16>) -> (String, Arc<Mutex<Vec<Captured>>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/hook", listener.local_addr().unwrap());
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let (log, mut statuses) = (seen.clone(), statuses.into_iter());
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                let mut buffer = Vec::new();
+                let request = loop {
+                    let mut part = [0u8; 2048];
+                    let read = socket.read(&mut part).await.unwrap_or(0);
+                    buffer.extend_from_slice(&part[..read]);
+                    if let Some(request) = parse_http(&buffer) {
+                        break Some(request);
+                    }
+                    if read == 0 {
+                        break None;
+                    }
+                };
+                log.lock().unwrap().extend(request);
+                let status = statuses.next().unwrap_or(200);
+                let reply = format!(
+                    "HTTP/1.1 {status} X\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                );
+                let _ = socket.write_all(reply.as_bytes()).await;
+            }
+        });
+        (url, seen)
+    }
+
+    async fn app() -> (App, Person) {
+        let app = App::with(|config| config.webhook_test_allow_loopback = true).await;
+        let owner = app.person("olive", "owner").await;
+        (app, owner)
+    }
+
+    async fn hook(owner: &Person, url: &str, events: &[&str]) -> (String, String) {
+        let made = owner
+            .post("/webhooks", json!({"url": url, "events": events}))
+            .await
+            .expect(201)
+            .json();
+        let text = |key: &str| made[key].as_str().unwrap().to_owned();
+        (text("id"), text("secret"))
+    }
+
+    fn published(page: &str) -> Event {
+        Event::PagePublished {
+            page_id: page.into(),
+            site_id: crate::testkit::SITE.into(),
+            slug: page.into(),
+            title: page.into(),
+        }
+    }
+
+    async fn queue(app: &App, event: Event) {
+        let mut tx = gesso_db::begin_immediate(&app.pool).await.unwrap();
+        queue_in(&mut tx, &event).await.unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    /// The log once `done` accepts its newest entry.
+    async fn log(owner: &Person, hook: &str, done: impl Fn(&Value) -> bool) -> Vec<Value> {
+        for _ in 0..100 {
+            let got = owner
+                .get(&format!("/webhooks/{hook}/deliveries"))
+                .await
+                .expect(200)
+                .json();
+            let rows = got["deliveries"].as_array().unwrap().clone();
+            if rows.first().is_some_and(&done) {
+                return rows;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("the delivery did not reach the expected state");
+    }
+
+    #[tokio::test]
+    async fn an_event_stored_before_a_restart_is_still_delivered() {
+        let (app, owner) = app().await;
+        let (url, seen) = receiver(vec![]).await;
+        let (id, _) = hook(&owner, &url, &["page.published"]).await;
+        // Stored as if the process died right after the commit.
+        sqlx::query("UPDATE webhooks SET enabled = 0")
+            .execute(&app.pool)
+            .await
+            .unwrap();
+        let mut conn = app.pool.acquire().await.unwrap();
+        gesso_db::webhooks::enqueue(
+            &mut conn,
+            gesso_db::webhooks::NewDelivery {
+                id: "d",
+                webhook_id: &id,
+                event: "page.published",
+                payload: r#"{"id":"d"}"#,
+                due: 1,
+                redelivery_of: None,
+            },
+        )
+        .await
+        .unwrap();
+        drop(conn);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(seen.lock().unwrap().is_empty(), "a paused hook sent");
+
+        let _restarted = app.restart();
+        sqlx::query("UPDATE webhooks SET enabled = 1")
+            .execute(&app.pool)
+            .await
+            .unwrap();
+        let rows = log(&owner, &id, |row| row["status"] == "success").await;
+        assert_eq!(rows.len(), 1);
+        assert_eq!(seen.lock().unwrap().len(), 1, "sent once, not per server");
+    }
+
+    #[tokio::test]
+    async fn a_failing_receiver_is_retried_later_and_can_be_redelivered() {
+        let (app, owner) = app().await;
+        let (url, seen) = receiver(vec![503, 410]).await;
+        let (id, secret) = hook(&owner, &url, &["page.published"]).await;
+        queue(&app, published("home")).await;
+        wake(&app.state);
+        let rows = log(&owner, &id, |row| {
+            row["attempts"] == 1 && row["responseCode"] == 503
+        })
+        .await;
+        assert_eq!(rows[0]["status"], "pending");
+        assert_eq!(rows[0]["canRedeliver"], false);
+        let next = rows[0]["nextAttemptAt"].as_i64().unwrap() - gesso_db::now_ms();
+        assert!((1..=10_000).contains(&next), "{next}");
+        let delivery = rows[0]["id"].as_str().unwrap().to_owned();
+        let path = format!("/webhooks/{id}/deliveries/{delivery}");
+        owner
+            .post(&format!("{path}/redeliver"), json!({}))
+            .await
+            .expect(409);
+
+        sqlx::query("UPDATE webhook_deliveries SET next_attempt_at = 1")
+            .execute(&app.pool)
+            .await
+            .unwrap();
+        wake(&app.state);
+        // 410 means the receiver wants no more of these.
+        let rows = log(&owner, &id, |row| row["status"] == "failed").await;
+        assert_eq!(
+            (&rows[0]["attempts"], &rows[0]["responseCode"]),
+            (&json!(2), &json!(410))
+        );
+
+        let again = owner
+            .post(&format!("{path}/redeliver"), json!({}))
+            .await
+            .expect(202)
+            .json();
+        assert_eq!(again["redeliveryOf"], delivery.as_str());
+        log(&owner, &id, |row| row["status"] == "success").await;
+        let detail = owner.get(&path).await.expect(200).json();
+        assert_eq!(detail["payload"]["data"]["pageId"], "home");
+        assert_eq!(app.events("webhook.redeliver").await.len(), 1);
+
+        let editor = app.person("eddie", "editor").await;
+        editor.get(&path).await.expect(403);
+        editor
+            .post(&format!("{path}/redeliver"), json!({}))
+            .await
+            .expect(403);
+
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), 3);
+        assert!(seen.iter().all(|request| request.body == seen[0].body));
+        let body: Value = serde_json::from_slice(&seen[0].body).unwrap();
+        assert_eq!(body["id"], delivery.as_str());
+        for request in seen.iter() {
+            let at: i64 = header(request, "X-Gesso-Timestamp")
+                .unwrap()
+                .parse()
+                .unwrap();
+            assert_eq!(
+                header(request, "X-Gesso-Signature").unwrap(),
+                crypto::timestamped_signature(&secret, at, &request.body)
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_dead_receiver_does_not_hold_up_another() {
+        let (app, owner) = app().await;
+        // Accepts connections and never answers.
+        let silent = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let dead = format!("http://{}/", silent.local_addr().unwrap());
+        hook(&owner, &dead, &["page.published"]).await;
+        let (url, seen) = receiver(vec![]).await;
+        let (alive, _) = hook(&owner, &url, &["page.published"]).await;
+        for page in ["one", "two", "three"] {
+            queue(&app, published(page)).await;
+        }
+        wake(&app.state);
+        for _ in 0..100 {
+            if seen.lock().unwrap().len() == 3 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        let pages: Vec<Value> = seen
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|request| serde_json::from_slice::<Value>(&request.body).unwrap())
+            .map(|body| body["data"]["slug"].clone())
+            .collect();
+        assert_eq!(pages, ["one", "two", "three"], "in the order they happened");
+        log(&owner, &alive, |row| row["status"] == "success").await;
+    }
+
+    #[tokio::test]
+    async fn a_visitors_response_reaches_the_receiver_with_its_labels() {
+        let (app, owner) = app().await;
+        let (url, seen) = receiver(vec![]).await;
+        let (id, _) = hook(&owner, &url, &["form.submitted"]).await;
+        let form = owner
+            .post(
+                "/sites/s/forms",
+                json!({"title": "Contact",
+                       "fields": [{"label": "Email", "kind": "text", "required": true}]}),
+            )
+            .await
+            .expect(201)
+            .json();
+        let form = form["id"].as_str().unwrap();
+        let status = app
+            .submit(&format!("/forms/{form}"), "field0=a%40b.test")
+            .await;
+        assert!(status.is_success() || status.is_redirection(), "{status}");
+        log(&owner, &id, |row| row["status"] == "success").await;
+        let body: Value = serde_json::from_slice(&seen.lock().unwrap()[0].body).unwrap();
+        assert_eq!(body["event"], "form.submitted");
+        assert_eq!(
+            body["data"]["fields"],
+            json!([{"label": "Email", "value": "a@b.test"}])
+        );
+        assert!(body["data"]["submissionId"].is_i64());
+    }
+
+    #[test]
+    fn older_subscriptions_still_hear_about_items() {
+        let event = Event::ItemChanged {
+            action: ItemAction::Deleted,
+            id: "i".into(),
+            collection_id: "c".into(),
+            site_id: "s".into(),
+            slug: "post".into(),
+            status: "published".into(),
+            changed: vec![],
+        };
+        let name = |events: &[&str]| {
+            let events: Vec<String> = events.iter().map(|e| (*e).to_owned()).collect();
+            event.name_for(&events)
+        };
+        assert_eq!(name(&["item.deleted"]), Some("item.deleted"));
+        assert_eq!(name(&["content.updated"]), Some("content.updated"));
+        assert_eq!(
+            name(&["content.updated", "item.deleted"]),
+            Some("item.deleted")
+        );
+        assert_eq!(name(&["item.created"]), None);
+        assert_eq!(event.data()["action"], "deleted");
+    }
 }

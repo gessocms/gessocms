@@ -12,6 +12,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
+use gesso_core::roles::Permission;
 use serde_json::json;
 use std::time::Duration;
 
@@ -49,6 +50,10 @@ async fn import(
     headers: HeaderMap,
     multipart: Result<Multipart, MultipartRejection>,
 ) -> Result<Response, ApiError> {
+    // An archive also creates collections.
+    if !user.role.can(Permission::ManageSchema) {
+        return Err(ApiError::forbidden("not allowed"));
+    }
     let declared = headers
         .get(header::CONTENT_LENGTH)
         .and_then(|v| v.to_str().ok())

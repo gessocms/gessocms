@@ -3,7 +3,7 @@ import { findNode } from './find';
 import { isCssValue, isNode, isRecord } from './guards';
 import { useDoc } from './hooks';
 import type { applyPatch } from './patch';
-import type { Role } from './role';
+import type { Permission } from './role';
 import { store, type DocStore } from './store';
 import type { Node, NodeId, Page } from './types';
 
@@ -11,7 +11,7 @@ export * from './types';
 export { DEVICES, canvasWidth, type DeviceId } from './device';
 export { isStyleName } from '../canvas/css';
 export { hasValidProps, isCssValue, isNode, isRecord, MAX_STRING_LEN } from './guards';
-export { canEdit, isRole, type Role } from './role';
+export { can, canEdit, type Permission } from './role';
 export { findNode } from './find';
 export { store, type DocState, type DocStore } from './store';
 // Not from patch.ts, history.ts or edits.ts: those load with assets/saves.js, and a re-export here
@@ -48,7 +48,7 @@ export interface GessoHost {
   setPreview: (root: Node, marks: string[]) => void;
   clearPreview: () => void;
   replacePage: (raw: unknown) => boolean;
-  role: Role;
+  permissions: Permission[];
   openPage?: (id: string | null, mode?: 'push' | 'replace' | 'none') => Promise<Page | null>;
   showPage?: (page: Page, mode?: 'push' | 'replace' | 'none') => Promise<void>;
   applyTextEdit?: (id: string, text: string) => void;
@@ -86,5 +86,5 @@ globalThis.__gesso = {
     store.load(page);
     return true;
   },
-  role: 'viewer',
+  permissions: [],
 };

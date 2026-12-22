@@ -1,0 +1,980 @@
+//! Changes that have no draft of their own, waiting for somebody's approval.
+//!
+//! A page has a draft to review. A collection item, the site appearance, an
+//! unpublish or a deletion takes effect at once, so the whole change is stored
+//! as a request instead and carried out when another person approves it. What
+//! they approve is exactly what they saw: the approval names the digest of the
+//! request, and the request is void once its target has changed.
+
+use crate::appearance::{self, Appearance};
+use crate::auth::AuthUser;
+use crate::content::live::{self, Actor};
+use crate::content::{pages_using, CreateItem, PatchItem};
+use crate::http::wire::{Fail, Res, Wire, WireBody};
+use crate::http::{ApiError, AppState, ClientIp};
+use crate::notify::{self, About, Notice, To};
+use crate::webhooks::Event;
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use axum::routing::get;
+use axum::{Extension, Json, Router};
+use gesso_core::content::{new_id, validate_id, Item, ItemStatus};
+use gesso_core::roles::{Permission, Role};
+use gesso_db::{approvals, audit, collections, items, DbError};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Map, Value};
+use sqlx::{Connection, SqliteConnection};
+
+/// Most requests that may wait for one site.
+const MAX_PENDING: i64 = 500;
+const PAGE: i64 = 100;
+/// Most single differences listed for one request.
+const MAX_DIFF: usize = 500;
+
+/// Reviewers decide requests but cannot edit, so these sit outside the editor
+/// guard and check their own permissions.
+pub(crate) fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/sites/{site}/reviews", get(list).post(create))
+        .route("/reviews/{id}", get(read).post(decide))
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+enum Kind {
+    #[serde(rename = "item.create")]
+    ItemCreate,
+    #[serde(rename = "item.update")]
+    ItemUpdate,
+    #[serde(rename = "item.delete")]
+    ItemDelete,
+    #[serde(rename = "appearance.update")]
+    AppearanceUpdate,
+    #[serde(rename = "page.unpublish")]
+    PageUnpublish,
+    #[serde(rename = "page.trash")]
+    PageTrash,
+    #[serde(rename = "collection.delete")]
+    CollectionDelete,
+    #[serde(rename = "field.delete")]
+    FieldDelete,
+}
+
+impl Kind {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::ItemCreate => "item.create",
+            Self::ItemUpdate => "item.update",
+            Self::ItemDelete => "item.delete",
+            Self::AppearanceUpdate => "appearance.update",
+            Self::PageUnpublish => "page.unpublish",
+            Self::PageTrash => "page.trash",
+            Self::CollectionDelete => "collection.delete",
+            Self::FieldDelete => "field.delete",
+        }
+    }
+
+    fn parse(name: &str) -> Result<Self, DbError> {
+        Ok(serde_json::from_value(json!(name))?)
+    }
+
+    /// What someone needs to make this change without asking.
+    fn permission(self) -> Permission {
+        match self {
+            Self::ItemCreate | Self::ItemUpdate | Self::PageUnpublish => Permission::Publish,
+            Self::ItemDelete | Self::PageTrash => Permission::Delete,
+            Self::AppearanceUpdate => Permission::ManageAppearance,
+            Self::CollectionDelete | Self::FieldDelete => Permission::ManageSchema,
+        }
+    }
+}
+
+/// Which requests a list shows.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Status {
+    #[default]
+    Pending,
+    Decided,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Summary {
+    id: String,
+    site_id: String,
+    kind: String,
+    target_id: String,
+    title: String,
+    status: String,
+    message: String,
+    note: String,
+    requested_by: Option<String>,
+    requested_at: i64,
+    reviewed_by: Option<String>,
+    reviewed_at: Option<i64>,
+}
+
+const SUMMARY: &str = "SELECT r.id, r.site_id, r.kind, r.target_id, r.title, r.status, r.message,
+      r.note, coalesce(q.display_name, q.name) AS requested_by, r.requested_at,
+      coalesce(v.display_name, v.name) AS reviewed_by, r.reviewed_at
+     FROM review_requests r
+     LEFT JOIN users q ON q.id = r.requested_by LEFT JOIN users v ON v.id = r.reviewed_by";
+
+/// Newest first.
+pub(crate) async fn list_in(
+    conn: &mut SqliteConnection,
+    site: &str,
+    status: Status,
+    before: Option<&str>,
+) -> Result<Vec<Summary>, DbError> {
+    let compare = match status {
+        Status::Pending => "=",
+        Status::Decided => "<>",
+    };
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{SUMMARY} WHERE r.site_id = ?1 AND r.status {compare} 'pending'
+           AND (?2 IS NULL OR r.id < ?2) ORDER BY r.id DESC LIMIT ?3"
+    )))
+    .bind(site)
+    .bind(before)
+    .bind(PAGE)
+    .fetch_all(conn)
+    .await?)
+}
+
+#[derive(Deserialize)]
+struct ListQuery {
+    #[serde(default)]
+    status: Status,
+    before: Option<String>,
+}
+
+async fn list(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    Path(site): Path<String>,
+    Query(query): Query<ListQuery>,
+) -> Res<Json<Value>> {
+    user.require(Permission::Comment)?;
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    gesso_db::sites::get_in(&mut conn, &site)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    let requests = list_in(&mut conn, &site, query.status, query.before.as_deref()).await?;
+    let next = (requests.len() as i64 == PAGE)
+        .then(|| requests.last().map(|last| last.id.clone()))
+        .flatten();
+    Ok(Json(json!({ "requests": requests, "nextBefore": next })))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct NewRequest {
+    kind: Kind,
+    /// The item, page, field or collection. For a new item, its collection.
+    target_id: Option<String>,
+    /// The body that the direct route takes.
+    #[serde(default)]
+    change: Value,
+    #[serde(default)]
+    message: String,
+}
+
+impl WireBody for NewRequest {
+    const MAX_BYTES: usize = 272 * 1024;
+
+    fn validate(&self) -> Res<()> {
+        check_note("message", &self.message)
+    }
+}
+
+fn check_note(field: &'static str, note: &str) -> Res<()> {
+    if note.chars().count() > 1000 || note.contains('\0') {
+        return Err(Fail::field(field, "Use at most 1000 characters."));
+    }
+    Ok(())
+}
+
+/// A change with everything needed to show it, check it and carry it out.
+struct Proposal {
+    kind: Kind,
+    site: String,
+    target: String,
+    title: String,
+    before: Value,
+    after: Value,
+}
+
+fn parsed<T: serde::de::DeserializeOwned + WireBody>(change: Value) -> Res<T> {
+    let body: T = serde_json::from_value(change)
+        .map_err(|_| Fail::field("change", "This change is not valid."))?;
+    body.validate()?;
+    Ok(body)
+}
+
+fn name_of(item: &Item) -> String {
+    ["title", "name"]
+        .iter()
+        .find_map(|key| item.data.get(*key)?.as_str())
+        .filter(|name| !name.trim().is_empty())
+        .unwrap_or(&item.slug)
+        .chars()
+        .take(120)
+        .collect()
+}
+
+async fn proposal(
+    conn: &mut SqliteConnection,
+    user: &AuthUser,
+    site: &str,
+    input: NewRequest,
+) -> Res<Proposal> {
+    let target = match input.kind {
+        Kind::AppearanceUpdate => site.to_owned(),
+        _ => input.target_id.unwrap_or_default(),
+    };
+    validate_id(&target).map_err(|_| ApiError::not_found())?;
+    if input.kind == Kind::ItemCreate {
+        let collection = collections::get_in(conn, &target)
+            .await?
+            .filter(|collection| collection.site_id == site)
+            .ok_or_else(ApiError::not_found)?;
+        let mut item = parsed::<CreateItem>(input.change)?.into_item(target)?;
+        item.status = ItemStatus::Published;
+        return Ok(Proposal {
+            kind: input.kind,
+            site: site.to_owned(),
+            title: format!("Publish \"{}\" in {}", name_of(&item), collection.name),
+            before: Value::Null,
+            after: live::snapshot(&item),
+            target: item.id,
+        });
+    }
+    let (title, before) = current(conn, input.kind, site, &target)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    let after = match input.kind {
+        Kind::ItemUpdate => {
+            let mut item = items::get_in(conn, &target)
+                .await?
+                .ok_or_else(ApiError::not_found)?;
+            let was_live = item.status == ItemStatus::Published;
+            parsed::<PatchItem>(input.change)?.apply(&mut item)?;
+            if !was_live && item.status != ItemStatus::Published {
+                return Err(ApiError::unprocessable(
+                    "This item is a draft. Save it without a review.",
+                )
+                .into());
+            }
+            live::snapshot(&item)
+        }
+        Kind::AppearanceUpdate => {
+            let previous = appearance::load_in(conn, site).await.map_err(Fail::from)?;
+            let mut next: Appearance = parsed(input.change)?;
+            next.clean(&previous, user.can(Permission::ManageSettings))?;
+            json!(next)
+        }
+        Kind::PageUnpublish => json!({ "live": false }),
+        Kind::PageTrash => json!({ "live": false, "trashed": true }),
+        _ => Value::Null,
+    };
+    if before == after {
+        return Err(ApiError::unprocessable("This change does not change anything.").into());
+    }
+    Ok(Proposal {
+        kind: input.kind,
+        site: site.to_owned(),
+        target,
+        title,
+        before,
+        after,
+    })
+}
+
+/// The target as visitors have it now, with a title for the request. `None`
+/// when it is gone.
+async fn current(
+    conn: &mut SqliteConnection,
+    kind: Kind,
+    site: &str,
+    target: &str,
+) -> Result<Option<(String, Value)>, DbError> {
+    match kind {
+        // A new item has nothing before it.
+        Kind::ItemCreate => Ok(Some((String::new(), Value::Null))),
+        Kind::ItemUpdate | Kind::ItemDelete => {
+            let Some(item) = items::get_in(conn, target).await? else {
+                return Ok(None);
+            };
+            let collection = collections::get_in(conn, &item.collection_id)
+                .await?
+                .filter(|collection| collection.site_id == site);
+            Ok(collection.map(|collection| {
+                let (name, list) = (name_of(&item), collection.name);
+                let title = if kind == Kind::ItemDelete {
+                    format!("Delete \"{name}\" from {list}")
+                } else {
+                    format!("Change \"{name}\" in {list}")
+                };
+                (title, live::snapshot(&item))
+            }))
+        }
+        Kind::AppearanceUpdate => {
+            let doc = appearance::load_in(conn, target).await?;
+            Ok(Some(("Change the site appearance".into(), json!(doc))))
+        }
+        Kind::PageUnpublish | Kind::PageTrash => {
+            let row: Option<(String, String, Option<String>, Option<i64>)> = sqlx::query_as(
+                "SELECT title, slug, published_slug, published_at FROM pages
+                 WHERE id = ? AND site_id = ? AND deleted_at IS NULL",
+            )
+            .bind(target)
+            .bind(site)
+            .fetch_optional(conn)
+            .await?;
+            let row = row.filter(|row| kind == Kind::PageTrash || row.3.is_some());
+            Ok(row.map(|(name, slug, live_slug, published_at)| {
+                let title = if kind == Kind::PageTrash {
+                    format!("Move \"{name}\" to the trash")
+                } else {
+                    format!("Unpublish \"{name}\"")
+                };
+                let page = json!({
+                    "title": name, "slug": live_slug.unwrap_or(slug),
+                    "live": published_at.is_some(), "publishedAt": published_at,
+                });
+                (title, page)
+            }))
+        }
+        Kind::CollectionDelete => {
+            let Some(collection) = collections::get_in(conn, target)
+                .await?
+                .filter(|collection| collection.site_id == site)
+            else {
+                return Ok(None);
+            };
+            let (items, live, changed): (i64, i64, Option<i64>) = sqlx::query_as(
+                "SELECT count(*), coalesce(sum(status = 'published'), 0), max(updated_at)
+                 FROM items WHERE collection_id = ?",
+            )
+            .bind(target)
+            .fetch_one(conn)
+            .await?;
+            let before = json!({
+                "name": collection.name, "slug": collection.slug,
+                "items": items, "publishedItems": live, "lastChange": changed,
+            });
+            let title = format!("Delete the collection \"{}\"", collection.name);
+            Ok(Some((title, before)))
+        }
+        Kind::FieldDelete => {
+            let Some(field) = collections::get_field_in(conn, target).await? else {
+                return Ok(None);
+            };
+            let collection = collections::get_in(conn, &field.collection_id)
+                .await?
+                .filter(|collection| collection.site_id == site);
+            Ok(collection.map(|collection| {
+                let title = format!(
+                    "Delete the field \"{}\" from {}",
+                    field.name, collection.name
+                );
+                let before = json!({
+                    "collection": collection.name, "name": field.name, "key": field.key,
+                    "type": field.field_type,
+                });
+                (title, before)
+            }))
+        }
+    }
+}
+
+/// Carry the change out. The caller has checked that the target still is what
+/// it was.
+async fn apply(
+    conn: &mut SqliteConnection,
+    state: &AppState,
+    actor: Actor<'_>,
+    proposal: &Proposal,
+) -> Res<()> {
+    let taken = |err| match err {
+        DbError::Conflict => ApiError::conflict("An item with this slug already exists.").into(),
+        err => Fail::from(err),
+    };
+    let target = proposal.target.as_str();
+    match proposal.kind {
+        Kind::ItemCreate => {
+            let item = restored(&proposal.after, target)?;
+            live::create_item(conn, actor, item).await.map_err(taken)?;
+        }
+        Kind::ItemUpdate => {
+            let item = restored(&proposal.after, target)?;
+            live::update_item(conn, actor, item).await.map_err(taken)?;
+        }
+        Kind::ItemDelete => {
+            let item = items::get_in(conn, target)
+                .await?
+                .ok_or(DbError::NotFound)?;
+            live::delete_item(conn, actor, &item).await?;
+        }
+        Kind::AppearanceUpdate => {
+            let next: Appearance =
+                serde_json::from_value(proposal.after.clone()).map_err(DbError::from)?;
+            appearance::write_in(conn, actor, target, next).await?;
+        }
+        Kind::PageUnpublish => {
+            crate::publish::take_down(conn, state, actor.user, actor.ip, target).await?;
+        }
+        Kind::PageTrash => {
+            crate::content::pages::move_to_trash(conn, state, actor.user, actor.ip, target).await?;
+        }
+        Kind::CollectionDelete => live::delete_collection(conn, actor, target).await?,
+        Kind::FieldDelete => live::delete_field(conn, actor, target).await?,
+    }
+    Ok(())
+}
+
+fn restored(snapshot: &Value, id: &str) -> Res<Item> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Stored {
+        collection_id: String,
+        slug: String,
+        status: ItemStatus,
+        data: Map<String, Value>,
+    }
+    let stored: Stored = serde_json::from_value(snapshot.clone()).map_err(DbError::from)?;
+    Ok(Item {
+        id: id.to_owned(),
+        collection_id: stored.collection_id,
+        slug: stored.slug,
+        data: stored.data,
+        status: stored.status,
+        updated_at: 0,
+    })
+}
+
+/// A collection that pages still show cannot go. This reads outside the
+/// caller's transaction, so call it before that begins.
+async fn check_unused(state: &AppState, kind: Kind, target: &str) -> Res<()> {
+    if kind != Kind::CollectionDelete || validate_id(target).is_err() {
+        return Ok(());
+    }
+    let Some(collection) = collections::get(&state.pool, target).await? else {
+        return Ok(());
+    };
+    if pages_using(&state.pool, &collection).await?.is_empty() {
+        return Ok(());
+    }
+    Err(ApiError::conflict("This collection is used on a page. Remove it there first.").into())
+}
+
+fn digest_of(proposal: &Proposal, base: &str) -> String {
+    approvals::digest(&json!([
+        proposal.kind.as_str(),
+        proposal.site,
+        proposal.target,
+        base,
+        proposal.after,
+    ]))
+}
+
+async fn create(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    Path(site): Path<String>,
+    Wire(input): Wire<NewRequest>,
+) -> Res<(StatusCode, Json<Value>)> {
+    user.require(Permission::Edit)?;
+    check_unused(
+        &state,
+        input.kind,
+        input.target_id.as_deref().unwrap_or_default(),
+    )
+    .await?;
+    let me = user.0.user_id.as_str();
+    let ip = ip.to_string();
+    let actor = Actor {
+        user: me,
+        ip: Some(&ip),
+    };
+    let message = input.message.trim().to_owned();
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    gesso_db::sites::get_in(&mut tx, &site)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    let waiting: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM review_requests WHERE site_id = ? AND status = 'pending'",
+    )
+    .bind(&site)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(DbError::from)?;
+    if waiting >= MAX_PENDING {
+        return Err(ApiError::conflict(
+            "Too many requests are waiting. Decide some of them first.",
+        )
+        .into());
+    }
+    let proposal = proposal(&mut tx, &user, &site, input).await?;
+    // Try it and take it back, so that a change which cannot work is refused
+    // now and not when somebody approves it.
+    let mut trial = tx.begin().await.map_err(DbError::from)?;
+    apply(&mut trial, &state, actor, &proposal).await?;
+    trial.rollback().await.map_err(DbError::from)?;
+
+    // A second request by the same person for the same thing replaces the first.
+    sqlx::query(
+        "UPDATE review_requests SET status = 'withdrawn', note = 'Replaced by a newer request.',
+            reviewed_at = ?
+         WHERE target_id = ? AND kind = ? AND requested_by = ? AND status = 'pending'",
+    )
+    .bind(gesso_db::now_ms())
+    .bind(&proposal.target)
+    .bind(proposal.kind.as_str())
+    .bind(me)
+    .execute(&mut *tx)
+    .await
+    .map_err(DbError::from)?;
+    let id = new_id();
+    let base = approvals::digest(&proposal.before);
+    let payload = json!({ "before": proposal.before, "after": proposal.after });
+    sqlx::query(
+        "INSERT INTO review_requests
+            (id, site_id, kind, target_id, title, payload, base, digest, message,
+             requested_by, requested_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(&id)
+    .bind(&site)
+    .bind(proposal.kind.as_str())
+    .bind(&proposal.target)
+    .bind(&proposal.title)
+    .bind(payload.to_string())
+    .bind(&base)
+    .bind(digest_of(&proposal, &base))
+    .bind(&message)
+    .bind(me)
+    .bind(gesso_db::now_ms())
+    .execute(&mut *tx)
+    .await
+    .map_err(DbError::from)?;
+    let step = Step {
+        event: "review.submit",
+        hook: "review.submitted",
+        kind: notify::Kind::RequestSubmitted,
+        note: &message,
+    };
+    let to = To::Holding(Permission::Approve, &[]);
+    announce(&mut tx, &state, actor, &id, &proposal, &step, to).await?;
+    let view = view(&mut tx, &id, &user).await?;
+    tx.commit().await.map_err(DbError::from)?;
+    crate::webhooks::wake(&state);
+    Ok((StatusCode::CREATED, Json(view)))
+}
+
+struct Step<'a> {
+    event: &'static str,
+    hook: &'static str,
+    kind: notify::Kind,
+    note: &'a str,
+}
+
+/// Record a step, pass it to the webhooks, and tell `to`.
+async fn announce(
+    conn: &mut SqliteConnection,
+    state: &AppState,
+    actor: Actor<'_>,
+    id: &str,
+    proposal: &Proposal,
+    step: &Step<'_>,
+    to: To<'_>,
+) -> Res<()> {
+    audit::record(
+        &mut *conn,
+        step.event,
+        Some(actor.user),
+        Some(id),
+        actor.ip,
+        Some(proposal.kind.as_str()),
+    )
+    .await?;
+    let by = notify::name_of(conn, actor.user).await?;
+    let event = Event::Named {
+        name: step.hook,
+        data: json!({
+            "type": "request", "requestId": id, "kind": proposal.kind.as_str(),
+            "targetId": proposal.target, "siteId": proposal.site, "title": proposal.title,
+            "by": by, "note": step.note,
+        }),
+    };
+    crate::webhooks::queue_in(conn, &event).await?;
+    let notice = Notice {
+        kind: step.kind,
+        site: &proposal.site,
+        title: &proposal.title,
+        about: About::Request(id),
+        actor: Some(actor.user),
+        detail: "",
+        quote: step.note,
+    };
+    notify::send(conn, state, &notice, to).await?;
+    Ok(())
+}
+
+struct Stored {
+    proposal: Proposal,
+    base: String,
+    digest: String,
+    status: String,
+    requested_by: Option<String>,
+    /// Role of the requester today.
+    requester: Option<Role>,
+}
+
+async fn stored(conn: &mut SqliteConnection, id: &str) -> Res<Stored> {
+    #[derive(sqlx::FromRow)]
+    struct Row {
+        site_id: String,
+        kind: String,
+        target_id: String,
+        title: String,
+        payload: String,
+        base: String,
+        digest: String,
+        status: String,
+        requested_by: Option<String>,
+        role: Option<String>,
+    }
+    #[derive(Deserialize)]
+    struct Payload {
+        before: Value,
+        after: Value,
+    }
+    validate_id(id).map_err(|_| ApiError::not_found())?;
+    let row: Row = sqlx::query_as(
+        "SELECT r.site_id, r.kind, r.target_id, r.title, r.payload, r.base, r.digest, r.status,
+                r.requested_by, u.role
+         FROM review_requests r LEFT JOIN users u ON u.id = r.requested_by WHERE r.id = ?",
+    )
+    .bind(id)
+    .fetch_optional(conn)
+    .await
+    .map_err(DbError::from)?
+    .ok_or_else(ApiError::not_found)?;
+    let payload: Payload = serde_json::from_str(&row.payload).map_err(DbError::from)?;
+    Ok(Stored {
+        proposal: Proposal {
+            kind: Kind::parse(&row.kind)?,
+            site: row.site_id,
+            target: row.target_id,
+            title: row.title,
+            before: payload.before,
+            after: payload.after,
+        },
+        base: row.base,
+        digest: row.digest,
+        status: row.status,
+        requested_by: row.requested_by,
+        requester: row.role.as_deref().and_then(Role::parse),
+    })
+}
+
+impl Stored {
+    /// Why this person cannot approve it. Nobody approves their own request,
+    /// and one of the two must be allowed to make the change.
+    fn conflict(&self, user: &AuthUser) -> Option<&'static str> {
+        let needed = self.proposal.kind.permission();
+        if self.requested_by.as_deref() == Some(user.0.user_id.as_str()) {
+            Some("submitted")
+        } else if !user.can(needed) && !self.requester.is_some_and(|role| role.can(needed)) {
+            Some("permission")
+        } else {
+            None
+        }
+    }
+
+    /// Whether the target is no longer what it was when this was proposed.
+    async fn outdated(&self, conn: &mut SqliteConnection) -> Result<bool, DbError> {
+        let proposal = &self.proposal;
+        let now = current(conn, proposal.kind, &proposal.site, &proposal.target).await?;
+        Ok(now.is_none_or(|(_, now)| approvals::digest(&now) != self.base))
+    }
+}
+
+async fn view(conn: &mut SqliteConnection, id: &str, user: &AuthUser) -> Res<Value> {
+    let stored = stored(conn, id).await?;
+    let summary: Summary = sqlx::query_as(sqlx::AssertSqlSafe(format!("{SUMMARY} WHERE r.id = ?")))
+        .bind(id)
+        .fetch_one(&mut *conn)
+        .await
+        .map_err(DbError::from)?;
+    let pending = stored.status == "pending";
+    let decides = pending && user.can(Permission::Approve);
+    let conflict = decides.then(|| stored.conflict(user)).flatten();
+    let mine = stored.requested_by.as_deref() == Some(user.0.user_id.as_str());
+    let mut changes = Vec::new();
+    let (before, after) = (&stored.proposal.before, &stored.proposal.after);
+    diff("", before, after, &mut changes);
+    let more = changes.len().saturating_sub(MAX_DIFF);
+    changes.truncate(MAX_DIFF);
+    let mut view = json!(summary);
+    view["digest"] = json!(stored.digest);
+    view["changes"] = json!(changes);
+    view["moreChanges"] = json!(more);
+    view["outdated"] = json!(pending && stored.outdated(conn).await?);
+    view["canApprove"] = json!(decides && conflict.is_none());
+    view["conflict"] = json!(conflict);
+    view["canDecline"] = json!(decides && !mine);
+    view["canWithdraw"] = json!(pending && (mine || user.can(Permission::BypassApproval)));
+    Ok(view)
+}
+
+/// List every value that differs, by path.
+fn diff(path: &str, before: &Value, after: &Value, out: &mut Vec<Value>) {
+    let join = |key: &str| {
+        if path.is_empty() {
+            key.to_owned()
+        } else {
+            format!("{path}.{key}")
+        }
+    };
+    if before == after {
+        return;
+    }
+    let absent = Value::Null;
+    match (before, after) {
+        (Value::Object(old), Value::Object(new)) => {
+            for (key, value) in old {
+                diff(&join(key), value, new.get(key).unwrap_or(&absent), out);
+            }
+            for (key, value) in new.iter().filter(|(key, _)| !old.contains_key(*key)) {
+                diff(&join(key), &absent, value, out);
+            }
+        }
+        (Value::Array(old), Value::Array(new)) => {
+            for index in 0..old.len().max(new.len()) {
+                let (old, new) = (old.get(index), new.get(index));
+                let path = join(&(index + 1).to_string());
+                diff(&path, old.unwrap_or(&absent), new.unwrap_or(&absent), out);
+            }
+        }
+        (Value::Object(old), _) if after.is_null() && !old.is_empty() => {
+            for (key, value) in old {
+                diff(&join(key), value, &absent, out);
+            }
+        }
+        (_, Value::Object(new)) if before.is_null() && !new.is_empty() => {
+            for (key, value) in new {
+                diff(&join(key), &absent, value, out);
+            }
+        }
+        _ => out.push(json!({ "path": path, "before": before, "after": after })),
+    }
+}
+
+async fn read(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    Path(id): Path<String>,
+) -> Res<Json<Value>> {
+    user.require(Permission::Comment)?;
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    Ok(Json(view(&mut conn, &id, &user).await?))
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Action {
+    Approve,
+    Decline,
+    Withdraw,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Decision {
+    action: Action,
+    /// The digest of the request as it was shown.
+    digest: String,
+    #[serde(default)]
+    note: String,
+}
+
+impl WireBody for Decision {
+    const MAX_BYTES: usize = 8 * 1024;
+
+    fn validate(&self) -> Res<()> {
+        check_note("note", &self.note)
+    }
+}
+
+async fn decide(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    Path(id): Path<String>,
+    Wire(input): Wire<Decision>,
+) -> Res<Json<Value>> {
+    user.require(match input.action {
+        Action::Withdraw => Permission::Comment,
+        Action::Approve | Action::Decline => Permission::Approve,
+    })?;
+    if input.action == Action::Approve {
+        let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+        let proposal = stored(&mut conn, &id).await?.proposal;
+        drop(conn);
+        check_unused(&state, proposal.kind, &proposal.target).await?;
+    }
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let request = stored(&mut tx, &id).await?;
+    if request.status != "pending" {
+        return Err(ApiError::conflict("This request was already decided.").into());
+    }
+    if request.digest != input.digest {
+        return Err(ApiError::conflict("Reload the request before deciding.").into());
+    }
+    let me = user.0.user_id.as_str();
+    let mine = request.requested_by.as_deref() == Some(me);
+    let ip = ip.to_string();
+    let actor = Actor {
+        user: me,
+        ip: Some(&ip),
+    };
+    let note = input.note.trim();
+    let (status, step) = match input.action {
+        Action::Approve => {
+            match request.conflict(&user) {
+                Some("submitted") => {
+                    return Err(
+                        ApiError::forbidden("Someone else must approve your request.").into(),
+                    )
+                }
+                Some(_) => {
+                    return Err(ApiError::forbidden(
+                        "Neither of you may make this change. An editor must approve it.",
+                    )
+                    .into())
+                }
+                None => {}
+            }
+            if request.outdated(&mut tx).await? {
+                return void(tx, &state, &id, &request).await;
+            }
+            apply(&mut tx, &state, actor, &request.proposal).await?;
+            let step = Step {
+                event: "review.approve",
+                hook: "review.approved",
+                kind: notify::Kind::RequestApproved,
+                note,
+            };
+            ("approved", Some(step))
+        }
+        Action::Decline => {
+            if mine {
+                return Err(ApiError::forbidden("Withdraw your own request instead.").into());
+            }
+            let step = Step {
+                event: "review.decline",
+                hook: "review.declined",
+                kind: notify::Kind::RequestDeclined,
+                note,
+            };
+            ("declined", Some(step))
+        }
+        Action::Withdraw => {
+            if !mine {
+                user.require(Permission::BypassApproval)?;
+            }
+            ("withdrawn", None)
+        }
+    };
+    settle(&mut tx, &id, status, Some(me), note).await?;
+    match &step {
+        Some(step) => {
+            let to: Vec<String> = request.requested_by.iter().cloned().collect();
+            let to = To::People(&to);
+            announce(&mut tx, &state, actor, &id, &request.proposal, step, to).await?;
+        }
+        None => {
+            let kind = Some(request.proposal.kind.as_str());
+            let (who, address) = (Some(me), actor.ip);
+            audit::record(&mut *tx, "review.withdraw", who, Some(&id), address, kind).await?;
+        }
+    }
+    let result = view(&mut tx, &id, &user).await?;
+    tx.commit().await.map_err(DbError::from)?;
+    crate::webhooks::wake(&state);
+    if status == "approved" {
+        crate::publish::export_and_deploy(&state).await;
+    }
+    Ok(Json(result))
+}
+
+async fn settle(
+    conn: &mut SqliteConnection,
+    id: &str,
+    status: &str,
+    by: Option<&str>,
+    note: &str,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "UPDATE review_requests SET status = ?, reviewed_by = ?, reviewed_at = ?, note = ?
+         WHERE id = ? AND status = 'pending'",
+    )
+    .bind(status)
+    .bind(by)
+    .bind(gesso_db::now_ms())
+    .bind(note)
+    .bind(id)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// The target changed after this was proposed. Close it, tell the requester,
+/// and report the conflict.
+async fn void(
+    mut tx: sqlx::Transaction<'_, sqlx::Sqlite>,
+    state: &AppState,
+    id: &str,
+    request: &Stored,
+) -> Res<Json<Value>> {
+    const WHY: &str = "It changed on the site after this was requested.";
+    settle(&mut tx, id, "stale", None, WHY).await?;
+    if let Some(requester) = &request.requested_by {
+        let notice = Notice {
+            kind: notify::Kind::RequestStale,
+            site: &request.proposal.site,
+            title: &request.proposal.title,
+            about: About::Request(id),
+            actor: None,
+            detail: WHY,
+            quote: "",
+        };
+        let to = To::People(std::slice::from_ref(requester));
+        notify::send(&mut tx, state, &notice, to).await?;
+    }
+    tx.commit().await.map_err(DbError::from)?;
+    Err(ApiError::conflict(
+        "The site changed after this was requested. It has to be requested again.",
+    )
+    .into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_diff_lists_each_value_that_differs() {
+        let mut out = Vec::new();
+        let before = json!({ "a": 1, "b": { "c": "x", "d": [1, 2] }, "gone": true });
+        let after = json!({ "a": 1, "b": { "c": "y", "d": [1, 3, 4] }, "new": { "e": 5 } });
+        diff("", &before, &after, &mut out);
+        let paths: Vec<&str> = out.iter().filter_map(|c| c["path"].as_str()).collect();
+        assert_eq!(paths, ["b.c", "b.d.2", "b.d.3", "gone", "new.e"]);
+        assert_eq!(out[1], json!({ "path": "b.d.2", "before": 2, "after": 3 }));
+    }
+}

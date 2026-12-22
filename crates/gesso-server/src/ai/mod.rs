@@ -4,7 +4,7 @@
 //! the egress allowlist, validates the returned change list, and stores it as
 //! `source = ai`, `status = proposed`. The page is unchanged until keep.
 
-mod crypto;
+pub(crate) mod crypto;
 pub(crate) mod egress;
 mod limit;
 mod prompt;

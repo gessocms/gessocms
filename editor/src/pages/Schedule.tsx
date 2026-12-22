@@ -1,8 +1,14 @@
 import { useEffect, useState } from 'preact/hooks';
+import { isRecord } from '../state/guards';
 import { Button, Input } from '../ui/controls';
 import { headers } from './api';
 
-type Plan = { publish_at: string; status: 'pending' | 'failed' | 'stale' | 'published' };
+type Plan = {
+  publish_at: string;
+  status: 'pending' | 'failed' | 'stale' | 'published';
+  /** Why it did not go out. */
+  reason: string | null;
+};
 
 export function Schedule({
   id,
@@ -49,9 +55,13 @@ export function Schedule({
         headers: headers(document.cookie),
         body: cancel ? undefined : JSON.stringify({ publish_at: at.toISOString(), revision }),
       });
-      if (!r.ok)
-        throw Error(r.status === 409 ? 'Draft changed. Reopen the checklist.' : 'Could not update schedule.');
-      set(cancel ? null : await r.json());
+      const result: unknown = r.status === 204 ? null : await r.json().catch(() => null);
+      if (!r.ok) {
+        throw Error(
+          isRecord(result) && typeof result.message === 'string' ? result.message : 'Could not update schedule.',
+        );
+      }
+      set(cancel ? null : (result as Plan));
       change('');
     } catch (e) {
       fail((e as Error).message);
@@ -67,11 +77,12 @@ export function Schedule({
           {pending
             ? 'Scheduled for '
             : plan.status === 'stale'
-              ? 'Draft changed. Schedule stopped · '
+              ? 'Schedule stopped · '
               : plan.status === 'failed'
                 ? 'Publishing failed · '
                 : 'Published · Scheduled for '}
           {new Date(plan.publish_at).toLocaleString()}
+          {plan.reason ? ' · ' + plan.reason : plan.status === 'stale' && ' · the draft changed'}
         </p>
       )}
       {plan !== undefined && (

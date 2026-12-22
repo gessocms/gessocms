@@ -2,6 +2,7 @@ import { Button, Dialog, Input, Select } from '../ui/controls';
 import { useEffect, useState } from 'preact/hooks';
 import { csrfFromCookie } from '../auth/webauthn';
 import { createInvite, fetchStatus } from '../auth/api';
+import { INVITE_ROLES, isInviteRole, roleLabel, type InviteRole } from '../auth/roles';
 
 interface Member { id: string; name: string; role: string; createdAt: number }
 interface Invite { id: string; role: string; createdAt: number; expiresAt: number; usedAt: number | null; sender: string | null }
@@ -24,7 +25,7 @@ export function Team() {
   const [invites, setInvites] = useState<Invite[]>([]);
   const [more, setMore] = useState(false);
   const [me, setMe] = useState('');
-  const [role, setRole] = useState<'viewer' | 'editor'>('viewer');
+  const [role, setRole] = useState<InviteRole>('viewer');
   const [link, setLink] = useState('');
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
@@ -68,7 +69,7 @@ export function Team() {
     <aside class="invite-box">
       <h2>Invite a teammate</h2>
       {link ? <>
-        <p>Share this {role} link privately. It works once and expires in 72 hours.</p>
+        <p>Share this {roleLabel(role).toLowerCase()} link privately. It works once and expires in 72 hours.</p>
         <Input readOnly aria-label="Invitation link" value={link} onFocus={e => e.currentTarget.select()} />
         <Button variant="primary" onClick={async () => {
           try { await navigator.clipboard.writeText(link); setNotice('Link copied.'); }
@@ -78,9 +79,8 @@ export function Team() {
       </> : <>
         <p>Choose what they can do on this site.</p>
         <Select aria-label="Invite role" disabled={busy} value={role}
-          onChange={e => setRole(e.currentTarget.value === 'editor' ? 'editor' : 'viewer')}>
-          <option value="viewer">Viewer · Read only</option>
-          <option value="editor">Editor · Edit and publish</option>
+          onChange={e => { if (isInviteRole(e.currentTarget.value)) setRole(e.currentTarget.value); }}>
+          {INVITE_ROLES.map(r => <option key={r.role} value={r.role}>{r.label} · {r.detail}</option>)}
         </Select>
         <Button variant="primary" disabled={busy} onClick={() => run(async () => setLink(await createInvite(role)))}>Create invite link</Button>
       </>}
@@ -99,11 +99,13 @@ export function Team() {
             e.currentTarget.value = m.role;
             if (next !== m.role) setPending({
               title: 'Change role',
-              message: 'Change ' + m.name + ' to ' + next + '?' + (next === 'owner' ? ' Owners have full administrative access.' : ''),
+              message: 'Change ' + m.name + ' to ' + roleLabel(next).toLowerCase() + '? ' + (next === 'owner'
+                ? 'Owners have full administrative access.'
+                : INVITE_ROLES.find(r => r.role === next)?.detail + '.'),
               action: () => void run(() => request('users/' + encodeURIComponent(m.id), 'PATCH', next), 'Role updated.'),
             });
           }}>
-            <option value="viewer">Viewer</option><option value="editor">Editor</option><option value="owner">Owner</option>
+            {INVITE_ROLES.map(r => <option key={r.role} value={r.role}>{r.label}</option>)}<option value="owner">Owner</option>
           </Select>
           <Button variant="danger" disabled={busy} onClick={() => {
             setPending({
@@ -120,7 +122,7 @@ export function Team() {
       {invites.map(i => {
         const state = i.usedAt ? 'Accepted' : i.expiresAt <= Date.now() ? 'Expired' : 'Pending';
         return <div class="member" key={i.id}>
-          <span><strong>{i.role === 'editor' ? 'Editor' : i.role === 'viewer' ? 'Viewer' : 'Owner'} invitation</strong>
+          <span><strong>{roleLabel(i.role)} invitation</strong>
             <small>Created by {i.sender || 'former member'} · {date(i.createdAt)}</small>
             <small>{i.usedAt ? 'Accepted ' + date(i.usedAt) : (state === 'Expired' ? 'Expired ' : 'Expires ') + date(i.expiresAt)}</small>
           </span>

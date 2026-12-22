@@ -52,13 +52,19 @@ Default upload cap is 10 MiB (`--media-max-bytes`). Viewers can list; they canno
 
 ## Hosted forms
 
-**Forms → New form**. Up to 30 fields (`text`, `email`, `textarea`, `select`, `checkbox`, `tel`, `url`, `number`), 100 forms per site. Share the public link from the **running** Gesso process (`GET /forms/{id}`). Anyone with the link can POST while the form is active. Closing a form stops submissions and keeps existing rows.
+**Forms → New form**. Up to 30 fields (`text`, `email`, `textarea`, `select`, `checkbox`, `tel`, `url`, `number`), 100 forms per site. Share the public link from the **running** Gesso process (`GET /forms/{id}`). Anyone with the link can POST while the form is active. Closing a form stops submissions and keeps existing rows. Owners and editors can create and close forms.
 
 Only the **owner** can read submissions and **Export CSV**. A static export cannot receive responses; keep Gesso reachable (behind your proxy) if you need the inbox.
 
 Field limits: text 500 characters, email 254, textarea 1000, select option 80, tel 32, URL 2048, number 40. Public POST is `application/x-www-form-urlencoded` with `field0`…`fieldN`. CSRF tokens are not required. `Origin` (or `Referer` if Origin is absent) must match `GESSO_ORIGIN`, this Host, the site domain, or origins listed in form settings.
 
-Each form includes a hidden honeypot. Optional Cloudflare Turnstile and email notices (Resend or SMTP) are per-form under **Settings**. Submissions are never deleted to make room: a form stops accepting responses at its cap (default 100,000) with HTTP 507. Per-IP and per-form rate limits return 429.
+Each form includes a hidden honeypot. Optional Cloudflare Turnstile, allowed origins and email notices (Resend or SMTP) are per form under **Settings**. Only an owner sees or changes them. Changing the SMTP host, port or username clears the saved password; enter it again for the new server. Submissions are never deleted to make room: a form stops accepting responses at its cap (default 100,000) with HTTP 507. Per-IP and per-form rate limits return 429.
+
+### Read, export and delete responses
+
+**View submissions** is owner-only. It shows 25 responses at a time, exports CSV, and deletes one response, the selected ones, or all of them. A deleted response is also removed from webhook deliveries that Gesso still stores. **Delete form** removes the form with its responses. Exports and deletions are in the audit log.
+
+To limit how long you keep personal data, set **Delete responses after (days)** in the form settings, from 1 to 3650. Gesso checks every hour. Leave it empty to keep responses until you delete them. Copies that already left the server, by email, webhook or export, are not affected, and neither are older backups.
 
 ## Analytics and Core Web Vitals
 

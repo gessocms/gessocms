@@ -1,11 +1,12 @@
 import type { VNode } from 'preact';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { boot, readRole, WithRole, type Signin } from './boot';
-import { canEdit } from './state';
+import { can, canEdit } from './state';
 import './state';
 
 const json = (body: unknown, init?: ResponseInit) => Promise.resolve(new Response(JSON.stringify(body), init));
-const user = { id: 'u1', name: 'Ann', role: 'owner' };
+const user = { id: 'u1', name: 'Ann', role: 'owner', permissions: ['edit', 'publish'] };
+const viewer = { ...user, role: 'viewer', permissions: [] };
 
 function isVNode(v: unknown): v is VNode {
   return !!v && typeof v === 'object' && 'type' in v && 'props' in v;
@@ -22,11 +23,10 @@ function run(get: typeof fetch) {
 describe('boot', () => {
   beforeEach(() => {
     const host = globalThis.__gesso;
-    if (host) host.role = 'viewer';
+    if (host) host.permissions = [];
   });
 
-  it('starts as a viewer until a role is confirmed', () => {
-    expect(globalThis.__gesso?.role).toBe('viewer');
+  it('allows nothing until the server says what this person may do', () => {
     expect(canEdit()).toBe(false);
   });
 
@@ -37,13 +37,14 @@ describe('boot', () => {
     expect(shown).toEqual([app]);
     expect(get).toHaveBeenCalledTimes(1);
     expect(get.mock.calls[0]?.[0]).toBe('/api/auth/status');
-    expect(globalThis.__gesso?.role).toBe('owner');
+    expect(can('publish')).toBe(true);
+    expect(can('manageTeam')).toBe(false);
   });
 
-  it('records a viewer role so the Design tab stays read-only', async () => {
-    const get = vi.fn<typeof fetch>(() => json({ setupRequired: false, user: { ...user, role: 'viewer' } }));
+  it('allows a viewer nothing, so the Design tab stays read-only', async () => {
+    const get = vi.fn<typeof fetch>(() => json({ setupRequired: false, user: viewer }));
     await run(get);
-    expect(globalThis.__gesso?.role).toBe('viewer');
+    expect(canEdit()).toBe(false);
   });
 
   const gated: [string, typeof fetch][] = [
@@ -68,22 +69,25 @@ describe('boot', () => {
     expect(canEdit()).toBe(false);
   });
 
+  it('does not trust a status whose permissions are not a list', async () => {
+    await readRole(() => json({ setupRequired: false, user: { ...user, permissions: 'edit' } }));
+    expect(canEdit()).toBe(false);
+  });
+
   it('keeps canEdit false after the sign-in path reads a viewer status', async () => {
     await run(() => json({ setupRequired: false, user: null }));
     expect(canEdit()).toBe(false);
     const viewerGet = vi.fn<typeof fetch>(() =>
-      json({ setupRequired: false, user: { ...user, role: 'viewer' } }),
+      json({ setupRequired: false, user: viewer }),
     );
     await readRole(viewerGet);
-    expect(globalThis.__gesso?.role).toBe('viewer');
     expect(canEdit()).toBe(false);
   });
 
-  it('treats a failed status read after sign-in as viewer', async () => {
+  it('allows nothing after a failed status read', async () => {
     const host = globalThis.__gesso;
-    if (host) host.role = 'editor';
+    if (host) host.permissions = ['edit'];
     await readRole(() => Promise.reject(new TypeError('offline')));
-    expect(globalThis.__gesso?.role).toBe('viewer');
     expect(canEdit()).toBe(false);
   });
 });

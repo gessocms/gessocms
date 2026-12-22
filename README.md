@@ -23,12 +23,13 @@ Visual site builders are great to design in, but you rent them. Self-hosted CMSs
 - **Visual editor.** Click the canvas. **Edit** for writing; **Build** for layers, Design, Content, and AI. Named versions include a visual comparison of the saved snapshot against the draft.
 - **Dashboard.** Page library, activity, publishing calendar, starter templates (`north-studio`, `product-launch`, `journal`, `portfolio`, `changelog`, `blank`), collections, appearance, forms, analytics, team, and a unified inbox.
 - **Email and password accounts.** Create an owner account with your email and a password. Optional WebAuthn passkeys live under **Account → Security**. Argon2id password hashes, a single-use recovery key, and multi-device session management. Owners invite teammates. First-run setup is open only on a loopback bind with a localhost origin; any other bind or origin (including `127.0.0.1` behind a reverse proxy), or `GESSO_SETUP_TOKEN`, requires a setup token.
+- **Review before publishing.** Owner, editor, contributor, reviewer, and viewer roles. A site can require a second person to approve every change to the live site. Dashboard and email notifications, signed webhooks with retries, and an audit log with CSV export.
 - **Nine first-party extensions.** RSS, llms.txt, JSON-LD Article, table of contents, reading time, home link, safer external links, a contact form hook, and publish stats. They ship in the binary. There is no store and no third-party plugin code.
 - **Publish static HTML.** Publish a snapshot in the editor (checklist, SEO, link check, optional review and schedule), then `gesso publish --out dist` writes the folder. Visitors hit files, not the app server.
 - **Headless too.** Published pages and collections on `GET /api/v1/…` and `GET`/`POST /graphql`. Drafts stay out.
 - **Media.** Searchable library, sniffed uploads, re-encoded rasters with WebP variants, sanitized SVGs, lossless PNG recompression, usage tracking, and replace-in-drafts.
 - **Forms and analytics.** Hosted forms on the running process. Opt-in page views and Core Web Vitals. Nothing is collected until an owner enables it.
-- **Bring your own AI key.** Prompts go to the provider you configure (OpenAI, Anthropic, Google, Mistral, Groq, xAI). Start the server with `--secret` (or `GESSO_SECRET`, at least 16 characters) and save the key in the AI tab.
+- **Bring your own AI key.** Prompts go to the provider you configure (OpenAI, Anthropic, Google, Mistral, Groq, xAI). Save the key in the AI tab; it is encrypted on your server.
 - **One binary.** Run `gesso`, open a browser. SQLite by default. Postgres comes later.
 
 Later: WASM plugins in a sandbox, Postgres, and multi-site for franchises and agencies.
@@ -75,7 +76,7 @@ Open [Gesso](http://localhost:4848), enter your name and email, choose a passwor
 
 Save the single-use recovery key somewhere safe when you set a password. See the [account recovery guide](docs-site/content/first-site.md#password-access-and-recovery).
 
-Passkeys, if you enroll one, are bound to `localhost`, not `127.0.0.1`. For stored AI keys and deploy tokens, pass `--secret` with at least 16 characters (or set `GESSO_SECRET`). You can still export with `gesso publish --out dist`.
+Passkeys, if you enroll one, are bound to `localhost`, not `127.0.0.1`. Saved passwords and API keys are encrypted with `GESSO_SECRET` (`--secret`, at least 16 characters), or with a key generated at `data/secret.key`. Backups leave that file out, so keep a copy. You can still export with `gesso publish --out dist`.
 
 ## Docs
 

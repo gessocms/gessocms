@@ -1,23 +1,27 @@
 //! Versioned site presentation. Library copies stay private until explicitly placed.
 use crate::auth::AuthUser;
+use crate::content::live::Actor;
 use crate::http::{
-    wire::{Res, Wire, WireBody},
-    ApiError, AppState,
+    wire::{Fail, Res, Wire, WireBody},
+    ApiError, AppState, ClientIp,
 };
+use crate::policy::Bypass;
+use crate::webhooks::Event;
 use axum::{
     extract::{Path, State},
     routing::get,
     Extension, Json, Router,
 };
 use gesso_core::changes::{apply_mut, looks_like_href, Node, Op};
-use gesso_core::roles::Role;
+use gesso_core::roles::Permission;
+use gesso_db::{approvals, DbError};
 use gesso_render::{
     sanitize_favicon, sanitize_head_html, sanitize_webfont_family, sanitize_webfont_href,
     MAX_HEAD_HTML,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
-use sqlx::SqlitePool;
+use sqlx::{SqliteConnection, SqlitePool};
 use std::collections::BTreeMap;
 
 pub fn router() -> Router<AppState> {
@@ -272,7 +276,7 @@ impl Appearance {
 }
 
 async fn migrate_legacy_plugins(
-    pool: &SqlitePool,
+    conn: &mut SqliteConnection,
     site_id: &str,
     plugins: &[String],
 ) -> Result<(), gesso_db::DbError> {
@@ -305,44 +309,41 @@ async fn migrate_legacy_plugins(
         .bind(extension_id)
         .bind(config_json)
         .bind(now)
-        .execute(pool)
+        .execute(&mut *conn)
         .await?;
     }
     Ok(())
 }
 
 /// Whether the site sets a font for all pages, read inside a transaction.
-pub async fn has_font_in(
-    conn: &mut sqlx::SqliteConnection,
-    id: &str,
-) -> Result<bool, gesso_db::DbError> {
-    let doc: Option<String> =
-        sqlx::query_scalar("SELECT document FROM site_appearance WHERE site_id=?")
-            .bind(id)
-            .fetch_optional(conn)
-            .await?;
-    let appearance: Option<Appearance> = doc.map(|s| serde_json::from_str(&s)).transpose()?;
-    Ok(appearance.is_some_and(|a| a.root_style().is_some()))
+pub async fn has_font_in(conn: &mut SqliteConnection, id: &str) -> Result<bool, DbError> {
+    let appearance = load_in(conn, id).await?;
+    Ok(appearance.root_style().is_some())
 }
 
-pub async fn load(pool: &SqlitePool, id: &str) -> Result<Appearance, gesso_db::DbError> {
+pub async fn load(pool: &SqlitePool, id: &str) -> Result<Appearance, DbError> {
+    let mut conn = pool.acquire().await?;
+    load_in(&mut conn, id).await
+}
+
+pub(crate) async fn load_in(conn: &mut SqliteConnection, id: &str) -> Result<Appearance, DbError> {
     let doc: Option<String> =
         sqlx::query_scalar("SELECT document FROM site_appearance WHERE site_id=?")
             .bind(id)
-            .fetch_optional(pool)
+            .fetch_optional(&mut *conn)
             .await?;
     let mut appearance: Appearance = doc
         .map(|s| serde_json::from_str(&s))
         .transpose()?
         .unwrap_or_default();
     if !appearance.plugins.is_empty() {
-        migrate_legacy_plugins(pool, id, &appearance.plugins).await?;
+        migrate_legacy_plugins(conn, id, &appearance.plugins).await?;
         appearance.plugins.clear();
         let body = serde_json::to_string(&appearance)?;
         sqlx::query("UPDATE site_appearance SET document=? WHERE site_id=?")
             .bind(body)
             .bind(id)
-            .execute(pool)
+            .execute(conn)
             .await?;
     }
     Ok(appearance)
@@ -353,50 +354,111 @@ async fn read(State(s): State<AppState>, Path(id): Path<String>) -> Res<Json<App
         .ok_or_else(ApiError::not_found)?;
     Ok(Json(load(&s.pool, &id).await?))
 }
+impl Appearance {
+    /// Normalize a change before it is stored. `trusted` people may also change
+    /// the custom head HTML and turn on plugins.
+    pub(crate) fn clean(&mut self, previous: &Appearance, trusted: bool) -> Res<()> {
+        apply_head_html(self, previous, trusted)?;
+        if !self.plugins.is_empty() && !trusted {
+            return Err(ApiError::forbidden("Only an owner can turn on plugins.").into());
+        }
+        let text = |value: &mut Option<String>| value.take().filter(|s| !s.is_empty());
+        self.favicon = text(&mut self.favicon).and_then(|s| sanitize_favicon(&s));
+        self.webfont_url = text(&mut self.webfont_url).and_then(|s| sanitize_webfont_href(&s));
+        self.webfont_family =
+            text(&mut self.webfont_family).and_then(|s| sanitize_webfont_family(&s));
+        Ok(())
+    }
+
+    /// Names of the parts that differ, for the audit log and webhooks.
+    fn changed(&self, next: &Appearance) -> Vec<String> {
+        let parts = |doc: &Appearance| json!(doc).as_object().cloned().unwrap_or_default();
+        let (old, new) = (parts(self), parts(next));
+        let mut names: Vec<String> = old
+            .keys()
+            .chain(new.keys())
+            .filter(|key| *key != "revision" && old.get(*key) != new.get(*key))
+            .cloned()
+            .collect();
+        names.sort();
+        names.dedup();
+        names
+    }
+}
+
+/// Store a cleaned document, record it, and tell the webhooks. Its `revision`
+/// must be the current one.
+pub(crate) async fn write_in(
+    conn: &mut SqliteConnection,
+    actor: Actor<'_>,
+    id: &str,
+    mut doc: Appearance,
+) -> Res<Appearance> {
+    let previous = load_in(conn, id).await?;
+    if !doc.plugins.is_empty() {
+        migrate_legacy_plugins(conn, id, &doc.plugins).await?;
+        doc.plugins.clear();
+    }
+    if doc.revision != previous.revision {
+        return Err(ApiError::conflict("Reload to see newer site changes.").into());
+    }
+    doc.revision = doc.revision.checked_add(1).ok_or_else(ApiError::internal)?;
+    sqlx::query(
+        "INSERT INTO site_appearance (site_id, revision, document) VALUES (?, ?, ?)
+         ON CONFLICT(site_id) DO UPDATE SET revision = excluded.revision,
+            document = excluded.document",
+    )
+    .bind(id)
+    .bind(doc.revision)
+    .bind(serde_json::to_string(&doc).map_err(DbError::from)?)
+    .execute(&mut *conn)
+    .await
+    .map_err(DbError::from)?;
+    let changed = previous.changed(&doc);
+    gesso_db::audit::record(
+        &mut *conn,
+        "appearance.update",
+        Some(actor.user),
+        Some(id),
+        actor.ip,
+        Some(&changed.join(", ")),
+    )
+    .await?;
+    let data = json!({ "siteId": id, "revision": doc.revision, "changed": changed });
+    let name = "appearance.updated";
+    crate::webhooks::queue_in(conn, &Event::Named { name, data }).await?;
+    Ok(doc)
+}
+
 async fn save(
     State(s): State<AppState>,
     Path(id): Path<String>,
-    user: Option<Extension<AuthUser>>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    bypass: Bypass,
     Wire(mut doc): Wire<Appearance>,
 ) -> Res<Json<Appearance>> {
-    gesso_db::sites::get(&s.pool, &id)
+    user.require(Permission::ManageAppearance)?;
+    let mut tx = gesso_db::begin_immediate(&s.pool).await?;
+    gesso_db::sites::get_in(&mut tx, &id)
         .await?
         .ok_or_else(ApiError::not_found)?;
-    let previous = load(&s.pool, &id).await?;
-    let owner = user
-        .as_ref()
-        .is_some_and(|Extension(u)| u.0.role == Role::Owner);
-    apply_head_html(&mut doc, &previous, owner)?;
-    doc.favicon = doc
-        .favicon
-        .take()
-        .filter(|s| !s.is_empty())
-        .and_then(|s| sanitize_favicon(&s));
-    doc.webfont_url = doc
-        .webfont_url
-        .take()
-        .filter(|s| !s.is_empty())
-        .and_then(|s| sanitize_webfont_href(&s));
-    doc.webfont_family = doc
-        .webfont_family
-        .take()
-        .filter(|s| !s.is_empty())
-        .and_then(|s| sanitize_webfont_family(&s));
-    if !doc.plugins.is_empty() {
-        migrate_legacy_plugins(&s.pool, &id, &doc.plugins).await?;
-        doc.plugins.clear();
+    let previous = load_in(&mut tx, &id).await?;
+    doc.clean(&previous, user.can(Permission::ManageSettings))?;
+    if approvals::required(&mut tx, &id).await? {
+        bypass
+            .admit(&mut tx, &user, &id, "appearance.update")
+            .await
+            .map_err(Fail::from)?;
     }
-    let previous_rev = doc.revision;
-    doc.revision = previous_rev.checked_add(1).ok_or_else(ApiError::internal)?;
-    let body = serde_json::to_string(&doc).map_err(|_| ApiError::internal())?;
-    let result=if previous_rev==0{
-        sqlx::query("INSERT INTO site_appearance(site_id,revision,document) VALUES(?,1,?) ON CONFLICT(site_id) DO NOTHING").bind(id).bind(body).execute(&s.pool).await
-    }else{
-        sqlx::query("UPDATE site_appearance SET revision=revision+1,document=? WHERE site_id=? AND revision=?").bind(body).bind(id).bind(previous_rev).execute(&s.pool).await
-    }.map_err(gesso_db::DbError::from)?;
-    if result.rows_affected() != 1 {
-        return Err(ApiError::conflict("Reload to see newer site changes.").into());
-    }
+    let ip = ip.to_string();
+    let actor = Actor {
+        user: &user.0.user_id,
+        ip: Some(&ip),
+    };
+    let doc = write_in(&mut tx, actor, &id, doc).await?;
+    tx.commit().await.map_err(DbError::from)?;
+    crate::webhooks::wake(&s);
     crate::publish::export_and_deploy(&s).await;
     Ok(Json(doc))
 }

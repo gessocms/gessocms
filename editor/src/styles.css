@@ -297,6 +297,8 @@ dialog.account { width: min(92vw, 400px); padding: 26px; }
 .account .access-panel .secondary { width: 100%; margin: 12px 0 0; }
 .account .access-row button:hover, .account .access-panel .secondary:hover { background: var(--wash); }
 .account .access-panel [role=status] { color: #087755; }
+.account .account-choice { display: flex; align-items: center; gap: 10px; margin: 0; padding: 7px 0; }
+.account .account-choice input { flex: none; width: 18px; height: 18px; min-height: 0; margin: 0; }
 
 #app:not(:empty) + .startup { display: none; }
 .startup { margin: 20vh auto; text-align: center; color: #343346; }

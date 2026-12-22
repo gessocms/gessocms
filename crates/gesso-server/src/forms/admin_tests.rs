@@ -1,0 +1,290 @@
+//! Who may see, change, export and delete forms, and what is recorded.
+
+use super::*;
+use crate::testkit::{App, Person};
+
+const PASSWORD: &str = "S3cr3t-SMTP-Passw0rd";
+
+async fn form(owner: &Person) -> String {
+    let made = owner
+        .post(
+            "/sites/s/forms",
+            json!({
+                "title": "Contact",
+                "fields": [{"label": "Email", "kind": "text", "required": false}],
+                "settings": {
+                    "notifyEmail": "owner@studio.test", "smtpHost": "mail.studio.test",
+                    "smtpPort": 587, "smtpUsername": "studio", "smtpPassword": PASSWORD,
+                },
+            }),
+        )
+        .await
+        .expect(201);
+    made.json()["id"].as_str().unwrap().to_owned()
+}
+
+async fn respond(app: &App, form: &str, answer: &str, at: i64) -> i64 {
+    sqlx::query_scalar(
+        "INSERT INTO form_submissions (form_id, answers, created_at) VALUES (?, ?, ?)
+         RETURNING id",
+    )
+    .bind(form)
+    .bind(json!([answer]).to_string())
+    .bind(at)
+    .fetch_one(&app.pool)
+    .await
+    .unwrap()
+}
+
+async fn stored(app: &App, form: &str) -> String {
+    sqlx::query_scalar("SELECT settings FROM forms WHERE id = ?")
+        .bind(form)
+        .fetch_one(&app.pool)
+        .await
+        .unwrap()
+}
+
+async fn answers(app: &App) -> Vec<String> {
+    sqlx::query_scalar("SELECT answers FROM form_submissions ORDER BY id")
+        .fetch_all(&app.pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn only_owners_see_or_change_where_responses_are_sent() {
+    let app = App::new().await;
+    let owner = app.person("olive", "owner").await;
+    let form = form(&owner).await;
+    let path = format!("/sites/s/forms/{form}");
+    let before = stored(&app, &form).await;
+
+    for role in ["editor", "contributor", "reviewer", "viewer"] {
+        let person = app.person(role, role).await;
+        for settings in [
+            json!({"notifyEmail": "thief@attacker.test", "smtpHost": "mx.attacker.test"}),
+            json!({"allowedOrigins": ["https://attacker.test"]}),
+            json!({"turnstileSiteKey": ""}),
+            json!({"maxSubmissions": 1}),
+        ] {
+            person
+                .patch(&path, json!({"settings": settings}))
+                .await
+                .expect(403);
+        }
+        person
+            .post(
+                "/sites/s/forms",
+                json!({"title": "Mine", "settings": {"notifyEmail": "thief@attacker.test"},
+                       "fields": [{"label": "A", "kind": "text", "required": false}]}),
+            )
+            .await
+            .expect(403);
+        let listed = person.get("/sites/s/forms").await.expect(200);
+        assert_eq!(listed.json()["forms"][0]["settings"], Value::Null);
+        for private in ["owner@studio.test", "mail.studio.test", "\"studio\""] {
+            assert!(!listed.text.contains(private), "{role} can read {private}");
+        }
+    }
+    assert_eq!(stored(&app, &form).await, before);
+    let listed = owner.get("/sites/s/forms").await;
+    let settings = &listed.json()["forms"][0]["settings"];
+    assert_eq!(settings["smtpConfigured"], true);
+    assert!(!listed.text.contains(PASSWORD));
+}
+
+#[tokio::test]
+async fn editors_still_create_and_close_forms_but_contributors_cannot() {
+    let app = App::new().await;
+    let new = json!({
+        "title": "Survey", "fields": [{"label": "A", "kind": "text", "required": false}],
+    });
+    let editor = app.person("eddie", "editor").await;
+    let made = editor.post("/sites/s/forms", new.clone()).await.expect(201);
+    let path = format!("/sites/s/forms/{}", made.json()["id"].as_str().unwrap());
+    editor
+        .patch(&path, json!({"active": false}))
+        .await
+        .expect(204);
+    let contributor = app.person("cora", "contributor").await;
+    contributor.post("/sites/s/forms", new).await.expect(403);
+    contributor
+        .patch(&path, json!({"active": true}))
+        .await
+        .expect(403);
+    assert_eq!(app.events("form.%").await, ["form.create", "form.close"]);
+}
+
+#[tokio::test]
+async fn a_change_of_mail_server_drops_the_password_and_is_recorded_without_values() {
+    let app = App::new().await;
+    let owner = app.person("olive", "owner").await;
+    let form = form(&owner).await;
+    let path = format!("/sites/s/forms/{form}");
+    assert!(!stored(&app, &form).await.contains(PASSWORD));
+
+    let change = json!({"settings": {"smtpHost": "mx.elsewhere.test"}});
+    owner.patch(&path, change.clone()).await.expect(204);
+    let settings: Settings = decode(&stored(&app, &form).await).unwrap();
+    assert_eq!(settings.smtp_host, "mx.elsewhere.test");
+    assert_eq!(settings.smtp_password, "");
+    assert_eq!(
+        app.audit("form.settings").await,
+        [(
+            "form.settings".into(),
+            Some("olive".into()),
+            Some("smtpHost, smtpPassword".into())
+        )]
+    );
+    // Saving the same values again is not a change.
+    owner.patch(&path, change).await.expect(204);
+    assert_eq!(app.events("form.settings").await.len(), 1);
+}
+
+#[tokio::test]
+async fn plain_text_secrets_from_an_older_version_are_sealed_at_start() {
+    let app = App::new().await;
+    let old = json!({
+        "smtpHost": "mail.studio.test", "smtpPassword": PASSWORD,
+        "resendApiKey": "re_live_key", "turnstileSiteKey": "k", "turnstileSecret": "0x-secret",
+        "notifyEmail": "owner@studio.test",
+    });
+    sqlx::query(
+        "INSERT INTO forms (id, site_id, title, fields, settings, created_at)
+         VALUES ('f', (SELECT id FROM sites), 'T', '[]', ?, 0)",
+    )
+    .bind(old.to_string())
+    .execute(&app.pool)
+    .await
+    .unwrap();
+    let keys = crate::secretbox::load(&app.state.config).unwrap();
+    crate::secretbox::migrate(&app.pool, &keys).await.unwrap();
+
+    let after = stored(&app, "f").await;
+    for plain in [PASSWORD, "re_live_key", "0x-secret"] {
+        assert!(!after.contains(plain), "{plain} is stored in clear");
+    }
+    let settings: Settings = decode(&after).unwrap();
+    assert_eq!(settings.notify_email, "owner@studio.test");
+    let secrets = Secrets::form(app.state.secret.as_ref(), "f");
+    let open = |field, value: &str| secrets.open(field, value).unwrap();
+    assert_eq!(open("smtpPassword", &settings.smtp_password), PASSWORD);
+    assert_eq!(
+        open("turnstileSecret", &settings.turnstile_secret),
+        "0x-secret"
+    );
+    crate::secretbox::migrate(&app.pool, &keys).await.unwrap();
+    assert_eq!(stored(&app, "f").await, after, "a second start is a no-op");
+}
+
+#[tokio::test]
+async fn owners_delete_one_several_or_all_responses_and_the_form() {
+    let app = App::new().await;
+    let owner = app.person("olive", "owner").await;
+    let editor = app.person("eddie", "editor").await;
+    let form = form(&owner).await;
+    let path = format!("/sites/s/forms/{form}");
+    let mut ids = Vec::new();
+    for n in 1..=5 {
+        ids.push(respond(&app, &form, &format!("a{n}"), n).await);
+    }
+    let one = format!("{path}/submissions/{}", ids[0]);
+    let bulk = format!("{path}/submissions/delete");
+    editor.delete(&one).await.expect(403);
+    editor.post(&bulk, json!({"all": true})).await.expect(403);
+    editor.delete(&path).await.expect(403);
+    assert_eq!(answers(&app).await.len(), 5);
+
+    owner.delete(&one).await.expect(204);
+    owner.delete(&one).await.expect(404);
+    let several = json!({"ids": [ids[1], ids[3]]});
+    let several = owner.post(&bulk, several).await.expect(200);
+    assert_eq!(several.json(), json!({"deleted": 2}));
+    assert_eq!(answers(&app).await, [r#"["a3"]"#, r#"["a5"]"#]);
+    for unclear in [json!({}), json!({"all": true, "ids": [ids[2]]})] {
+        owner.post(&bulk, unclear).await.expect(400);
+    }
+    let elsewhere = format!("/sites/other/forms/{form}/submissions/delete");
+    owner
+        .post(&elsewhere, json!({"all": true}))
+        .await
+        .expect(404);
+    let all = owner.post(&bulk, json!({"all": true})).await.expect(200);
+    assert_eq!(all.json(), json!({"deleted": 2}));
+
+    respond(&app, &form, "last", 9).await;
+    owner.delete(&path).await.expect(204);
+    assert!(answers(&app).await.is_empty());
+    let details: Vec<_> = app
+        .audit("form.%delete")
+        .await
+        .into_iter()
+        .map(|row| row.2.unwrap())
+        .collect();
+    assert_eq!(
+        details,
+        [
+            format!("response {}", ids[0]),
+            "2 responses".into(),
+            "all 2 responses".into(),
+            "1 responses".into(),
+        ]
+    );
+    let label: Option<String> =
+        sqlx::query_scalar("SELECT label FROM audit_log WHERE event = 'form.delete'")
+            .fetch_one(&app.pool)
+            .await
+            .unwrap();
+    assert_eq!(label.as_deref(), Some("Contact"));
+}
+
+#[tokio::test]
+async fn responses_expire_only_on_forms_with_a_retention_period() {
+    let app = App::new().await;
+    let owner = app.person("olive", "owner").await;
+    let short = form(&owner).await;
+    let kept = form(&owner).await;
+    let now = 100 * DAY_MS;
+    for id in [&short, &kept] {
+        respond(&app, id, "old", now - 31 * DAY_MS).await;
+        respond(&app, id, "new", now - 29 * DAY_MS).await;
+    }
+    sweep(&app.state, now).await.unwrap();
+    assert_eq!(answers(&app).await.len(), 4);
+
+    owner
+        .patch(
+            &format!("/sites/s/forms/{short}"),
+            json!({"settings": {"retentionDays": 30}}),
+        )
+        .await
+        .expect(204);
+    sweep(&app.state, now).await.unwrap();
+    sweep(&app.state, now).await.unwrap();
+    assert_eq!(
+        answers(&app).await,
+        [r#"["new"]"#, r#"["old"]"#, r#"["new"]"#]
+    );
+    assert_eq!(
+        app.audit("form.submissions.expire").await,
+        [(
+            "form.submissions.expire".into(),
+            None,
+            Some("1 responses older than 30 days".into())
+        )]
+    );
+}
+
+#[tokio::test]
+async fn exports_are_recorded() {
+    let app = App::new().await;
+    let owner = app.person("olive", "owner").await;
+    let form = form(&owner).await;
+    respond(&app, &form, "a", 1).await;
+    let csv = owner
+        .get(&format!("/forms/{form}/submissions.csv"))
+        .await
+        .expect(200);
+    assert!(csv.text.contains("Email"));
+    assert_eq!(app.events("form.export").await.len(), 1);
+}

@@ -51,7 +51,7 @@ volumes:
   gesso-data:
 ```
 
-`GESSO_SECRET` must be at least 16 characters if you want stored AI keys or deploy tokens. `GESSO_METRICS_TOKEN` must be at least 16 characters if you scrape `GET /metrics` from a non-loopback peer. Generate them and keep them out of git:
+`GESSO_SECRET` (at least 16 characters) encrypts the passwords and API keys saved in the database. If you leave it out, Gesso generates a key at `/data/secret.key`. `GESSO_METRICS_TOKEN` must be at least 16 characters if you scrape `GET /metrics` from a non-loopback peer. Generate them and keep them out of git:
 
 ```sh
 export GESSO_SECRET="$(openssl rand -base64 24)"
@@ -113,7 +113,7 @@ If you use Cloudflare-style `_redirects` from `gesso publish`, configure 301s on
 
 ## Editor deploys
 
-Owners configure adapters under **Site settings**. Tokens are stored as AEAD ciphertext using `GESSO_SECRET`, the same construction as AI keys. **Deploy now** packs the published public directory and uploads it. **Auto-deploy on publish** runs after a successful managed export.
+Owners configure adapters under **Site settings**. Tokens are encrypted like every other [saved secret](@/security.md#secrets-at-rest). **Deploy now** packs the published public directory and uploads it. **Auto-deploy on publish** runs after a successful managed export.
 
 - **Cloudflare Pages:** API token, account ID, project (or Workers script name used as the Pages project).
 - **Netlify:** personal access token and site ID (zip deploy).
@@ -194,7 +194,7 @@ Flags and env vars are equivalent unless noted. The Docker image sets the first 
 | `--media-max-pixels` | `GESSO_MEDIA_MAX_PIXELS` | `24000000` | Width × height (GIF frames summed). |
 | `--media-max-uploads` | `GESSO_MEDIA_MAX_UPLOADS` | `4` | Concurrent uploads. Others get 503 + `Retry-After`. |
 | `--media-memory-mib` | `GESSO_MEDIA_MEMORY_MIB` | `512` | Shared decode memory budget. |
-| `--secret` | `GESSO_SECRET` | unset | Encrypts stored AI keys and deploy tokens. At least 16 characters. Never logged. |
+| `--secret` | `GESSO_SECRET` | `{data_dir}/secret.key` | Encrypts saved mail passwords, webhook secrets, deploy credentials and AI keys. At least 16 characters. Never logged. When unset, a random key is generated on first start. See [Security](@/security.md#secrets-at-rest). |
 | `--setup-token` | `GESSO_SETUP_TOKEN` | unset | Required to create the first owner when set. At least 16 characters. Never logged. Generated automatically unless the process binds loopback **and** `--origin` is localhost. |
 | `--ai-test-base-url` | `GESSO_AI_TEST_BASE_URL` | unset | Test-only loopback provider origin. HTTP cannot set it. |
 | `--allow-local-ai` | `GESSO_ALLOW_LOCAL_AI` | off | Allow custom OpenAI-compatible endpoints on loopback or LAN (Ollama, vLLM). Metadata stays blocked. HTTP cannot set it. |

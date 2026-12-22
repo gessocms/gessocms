@@ -1,7 +1,7 @@
 //! List/record/transition changes and list/save/restore named page versions.
 
 use crate::auth::AuthUser;
-use crate::content::live::{save_fail, valid_token};
+use crate::content::presence::{save_fail, valid_token};
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use axum::extract::{Path, Query, State};
@@ -11,6 +11,7 @@ use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use gesso_core::changes::{ChangeSource, Patch, MAX_OPS};
 use gesso_core::content::{validate_id, MAX_NAME_LEN};
+use gesso_core::roles::Permission;
 use gesso_db::changes::{self, Change, ChangeSummary, NewChange, Saved};
 use gesso_db::pages;
 use gesso_db::revisions::Base;
@@ -511,6 +512,9 @@ async fn delete_version(
     ClientIp(ip): ClientIp,
     Path((site_id, page_id, version_id)): Path<(String, String, String)>,
 ) -> Res<StatusCode> {
+    if !user.role.can(Permission::Delete) {
+        return Err(ApiError::forbidden("not allowed").into());
+    }
     check_id(&version_id)?;
     require_page(&state.pool, &site_id, &page_id).await?;
     let ip = ip.to_string();

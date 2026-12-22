@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { can } from '../../state/role';
 import { csrfFromCookie } from '../../api/csrf';
 import type { GessoHost, Node, Patch } from '../../state';
 import { isRecord } from '../../state/guards';
@@ -101,7 +102,7 @@ function payloadOf(provider: string, model: string, secret: string, baseUrl: str
 export function AiPanel({ settingsOnly = false } = {}) {
   const page = host().useDoc((s) => s.page);
   const selection = host().useDoc((s) => s.selection);
-  const editable = host().role === 'owner' || host().role === 'editor';
+  const editable = can('edit');
   const [key, setKey] = useState<KeyStatus>({ configured: false });
   const [catalog, setCatalog] = useState<ProviderInfo[]>(PROVIDERS);
   const [editing, setEditing] = useState(false);

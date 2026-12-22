@@ -101,6 +101,15 @@ impl ApiError {
         }
     }
 
+    /// 409: the change is fine, but somebody else has to approve it first.
+    pub const fn approval_required() -> Self {
+        Self {
+            status: StatusCode::CONFLICT,
+            error: "approval_required",
+            message: "This change needs approval before it goes live.",
+        }
+    }
+
     pub const fn unprocessable(message: &'static str) -> Self {
         Self {
             status: StatusCode::UNPROCESSABLE_ENTITY,
@@ -160,9 +169,7 @@ impl From<gesso_db::DbError> for ApiError {
             gesso_db::DbError::Sqlx(sqlx::Error::Database(ref db)) if db.is_unique_violation() => {
                 Self::conflict("conflict")
             }
-            gesso_db::DbError::ApprovalRequired => {
-                Self::conflict("This draft must be approved before publishing.")
-            }
+            gesso_db::DbError::ApprovalRequired => Self::approval_required(),
             gesso_db::DbError::Conflict => Self::conflict("conflict"),
             gesso_db::DbError::SchemaInUse => {
                 Self::conflict("cannot change type or key while items exist")

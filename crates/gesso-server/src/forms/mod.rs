@@ -1,9 +1,9 @@
 //! Site forms and their public submission pages.
-mod csv;
+pub(crate) mod csv;
 mod fields;
-mod mail;
+pub(crate) mod mail;
 mod protect;
-mod settings;
+pub(crate) mod settings;
 mod turnstile;
 
 use crate::auth::AuthUser;
@@ -12,18 +12,18 @@ use crate::http::{ApiError, AppState, ClientIp};
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{delete, get, post};
 use axum::{Extension, Form, Json, Router};
 use fields::{validate_answers, Field, Kind, MAX_FIELDS};
-use gesso_core::{content::new_id, roles::Role};
-use gesso_db::audit;
+use gesso_core::{content::new_id, roles::Permission};
+use gesso_db::{audit, DbError};
 use protect::{
     allowed_origins, honeypot_filled, origin_allowed, request_origin, reserved_field, HONEYPOT,
     TURNSTILE_FIELD,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
-use settings::SettingsPatch;
+use settings::{Secrets, Settings, SettingsPatch};
 use std::collections::BTreeMap;
 use std::net::IpAddr;
 
@@ -32,19 +32,31 @@ const BODY_LIMIT: usize = 320 * 1024;
 const MAX_FORMS: i64 = 100;
 const SUBMISSION_BATCH: usize = 25;
 const CSV_BATCH: i64 = 500;
-
-pub(crate) use settings::Settings;
+/// Most submissions one bulk delete may name.
+const MAX_BULK_DELETE: usize = 500;
+/// Rows one retention statement removes, so a sweep never holds the write lock
+/// for long.
+const SWEEP_BATCH: i64 = 1000;
+const DAY_MS: i64 = 86_400_000;
 
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/sites/{site_id}/forms", get(list).post(create))
         .route(
             "/sites/{site_id}/forms/{form_id}",
-            axum::routing::patch(update),
+            axum::routing::patch(update).delete(remove),
         )
         .route(
             "/sites/{site_id}/forms/{form_id}/submissions",
             get(submissions),
+        )
+        .route(
+            "/sites/{site_id}/forms/{form_id}/submissions/delete",
+            post(remove_submissions),
+        )
+        .route(
+            "/sites/{site_id}/forms/{form_id}/submissions/{submission_id}",
+            delete(remove_submission),
         )
         .route(
             "/sites/{site_id}/forms/{form_id}/submissions.csv",
@@ -88,21 +100,32 @@ impl WireBody for Draft {
     }
 }
 
-fn decode<T: serde::de::DeserializeOwned>(stored: &str) -> Result<T, gesso_db::DbError> {
-    serde_json::from_str(stored).map_err(gesso_db::DbError::Json)
+fn decode<T: serde::de::DeserializeOwned>(stored: &str) -> Result<T, DbError> {
+    serde_json::from_str(stored).map_err(DbError::Json)
 }
 
-fn form_json(id: &str, title: &str, active: bool, fields: &[Field], settings: &Settings) -> Value {
+/// Mail, Turnstile and origin settings are shown only to people who manage them.
+fn form_json(
+    id: &str,
+    title: &str,
+    active: bool,
+    fields: &[Field],
+    settings: Option<&Settings>,
+) -> Value {
     json!({
         "id": id,
         "title": title,
         "active": active,
         "fields": fields,
-        "settings": settings.public(),
+        "settings": settings.map(Settings::public),
     })
 }
 
-async fn list(State(state): State<AppState>, Path(site): Path<String>) -> Res<Json<Value>> {
+async fn list(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    Path(site): Path<String>,
+) -> Res<Json<Value>> {
     gesso_db::sites::get(&state.pool, &site)
         .await?
         .ok_or_else(ApiError::not_found)?;
@@ -114,21 +137,35 @@ async fn list(State(state): State<AppState>, Path(site): Path<String>) -> Res<Js
     .bind(MAX_FORMS)
     .fetch_all(&state.pool)
     .await
-    .map_err(gesso_db::DbError::from)?;
+    .map_err(DbError::from)?;
+    let manage = user.can(Permission::ManageSettings);
     let mut forms = Vec::with_capacity(rows.len());
     for (id, title, fields, active, settings) in rows {
         let fields = decode::<Vec<Field>>(&fields)?;
         let settings = decode::<Settings>(&settings)?;
-        forms.push(form_json(&id, &title, active, &fields, &settings));
+        forms.push(form_json(
+            &id,
+            &title,
+            active,
+            &fields,
+            manage.then_some(&settings),
+        ));
     }
     Ok(Json(json!({ "forms": forms })))
 }
 
 async fn create(
     State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
     Path(site): Path<String>,
     Wire(mut body): Wire<Draft>,
 ) -> Res<(StatusCode, Json<Value>)> {
+    // A form accepts public responses as soon as it exists.
+    user.require(Permission::Publish)?;
+    if body.settings.is_some() {
+        user.require(Permission::ManageSettings)?;
+    }
     body.title = body.title.trim().to_owned();
     for field in &mut body.fields {
         field.label = field.label.trim().to_owned();
@@ -136,13 +173,17 @@ async fn create(
             *option = option.trim().to_owned();
         }
     }
+    let id = new_id();
     let settings = Settings::default()
-        .merge(body.settings.unwrap_or_default())
-        .map_err(ApiError::bad_request)?;
+        .merge(
+            body.settings.unwrap_or_default(),
+            &Secrets::form(state.secret.as_ref(), &id),
+        )
+        .map_err(ApiError::from)?;
     gesso_db::sites::get(&state.pool, &site)
         .await?
         .ok_or_else(ApiError::not_found)?;
-    let id = new_id();
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
     let changed = sqlx::query(
         "INSERT INTO forms (id, site_id, title, fields, settings, created_at)
          SELECT ?, ?, ?, ?, ?, ? WHERE (SELECT count(*) FROM forms WHERE site_id = ?) < ?",
@@ -155,15 +196,18 @@ async fn create(
     .bind(gesso_db::now_ms())
     .bind(site)
     .bind(MAX_FORMS)
-    .execute(&state.pool)
+    .execute(&mut *tx)
     .await
-    .map_err(gesso_db::DbError::from)?;
+    .map_err(DbError::from)?;
     if changed.rows_affected() == 0 {
         return Err(ApiError::bad_request("This site has reached its limit of 100 forms.").into());
     }
+    log(&mut tx, "form.create", &user, ip, &id, None).await?;
+    tx.commit().await.map_err(DbError::from)?;
+    let shown = user.can(Permission::ManageSettings).then_some(&settings);
     Ok((
         StatusCode::CREATED,
-        Json(form_json(&id, &body.title, true, &body.fields, &settings)),
+        Json(form_json(&id, &body.title, true, &body.fields, shown)),
     ))
 }
 
@@ -189,40 +233,324 @@ impl WireBody for Update {
 
 async fn update(
     State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
     Path((site, form)): Path<(String, String)>,
     Wire(body): Wire<Update>,
 ) -> Res<StatusCode> {
+    user.require(Permission::Publish)?;
+    if body.settings.is_some() {
+        user.require(Permission::ManageSettings)?;
+    }
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
     let row: Option<(bool, String)> =
         sqlx::query_as("SELECT active, settings FROM forms WHERE id = ? AND site_id = ?")
             .bind(&form)
             .bind(&site)
-            .fetch_optional(&state.pool)
+            .fetch_optional(&mut *tx)
             .await
-            .map_err(gesso_db::DbError::from)?;
-    let Some((active, stored)) = row else {
+            .map_err(DbError::from)?;
+    let Some((was_active, stored)) = row else {
         return Err(ApiError::not_found().into());
     };
-    let settings = if let Some(patch) = body.settings {
-        decode::<Settings>(&stored)?
-            .merge(patch)
-            .map_err(ApiError::bad_request)?
-    } else {
-        decode(&stored)?
-    };
-    let active = body.active.unwrap_or(active);
-    let result =
-        sqlx::query("UPDATE forms SET active = ?, settings = ? WHERE id = ? AND site_id = ?")
+    let before = decode::<Settings>(&stored)?;
+    if let Some(patch) = body.settings {
+        let next = before
+            .merge(patch, &Secrets::form(state.secret.as_ref(), &form))
+            .map_err(ApiError::from)?;
+        let changed = before.changed(&next);
+        if !changed.is_empty() {
+            sqlx::query("UPDATE forms SET settings = ? WHERE id = ?")
+                .bind(json!(next).to_string())
+                .bind(&form)
+                .execute(&mut *tx)
+                .await
+                .map_err(DbError::from)?;
+            log(&mut tx, "form.settings", &user, ip, &form, Some(&changed)).await?;
+        }
+    }
+    if let Some(active) = body.active.filter(|active| *active != was_active) {
+        sqlx::query("UPDATE forms SET active = ? WHERE id = ?")
             .bind(active)
-            .bind(json!(settings).to_string())
+            .bind(&form)
+            .execute(&mut *tx)
+            .await
+            .map_err(DbError::from)?;
+        let event = if active { "form.open" } else { "form.close" };
+        log(&mut tx, event, &user, ip, &form, None).await?;
+    }
+    tx.commit().await.map_err(DbError::from)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn log(
+    conn: &mut sqlx::SqliteConnection,
+    event: &str,
+    user: &AuthUser,
+    ip: IpAddr,
+    form: &str,
+    detail: Option<&str>,
+) -> Result<(), DbError> {
+    audit::record(
+        conn,
+        event,
+        Some(&user.0.user_id),
+        Some(form),
+        Some(&ip.to_string()),
+        detail,
+    )
+    .await
+}
+
+/// Erase on disk as well: a freed page otherwise keeps its old text.
+async fn begin_erase(
+    state: &AppState,
+) -> Result<sqlx::Transaction<'static, sqlx::Sqlite>, DbError> {
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    sqlx::query("PRAGMA secure_delete = ON")
+        .execute(&mut *tx)
+        .await?;
+    Ok(tx)
+}
+
+async fn require_form(conn: &mut sqlx::SqliteConnection, site: &str, form: &str) -> Res<()> {
+    let exists: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM forms WHERE id = ? AND site_id = ?)")
             .bind(form)
             .bind(site)
-            .execute(&state.pool)
+            .fetch_one(conn)
             .await
-            .map_err(gesso_db::DbError::from)?;
-    if result.rows_affected() == 0 {
+            .map_err(DbError::from)?;
+    if exists {
+        Ok(())
+    } else {
+        Err(ApiError::not_found().into())
+    }
+}
+
+/// Delete a form with every response to it.
+async fn remove(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    Path((site, form)): Path<(String, String)>,
+) -> Res<StatusCode> {
+    user.require(Permission::ManageSettings)?;
+    let mut tx = begin_erase(&state).await?;
+    require_form(&mut tx, &site, &form).await?;
+    let gone = sqlx::query("DELETE FROM form_submissions WHERE form_id = ?")
+        .bind(&form)
+        .execute(&mut *tx)
+        .await
+        .map_err(DbError::from)?
+        .rows_affected();
+    gesso_db::webhooks::forget_deleted_submissions(&mut tx).await?;
+    let detail = format!("{gone} responses");
+    log(&mut tx, "form.delete", &user, ip, &form, Some(&detail)).await?;
+    sqlx::query("DELETE FROM forms WHERE id = ?")
+        .bind(&form)
+        .execute(&mut *tx)
+        .await
+        .map_err(DbError::from)?;
+    tx.commit().await.map_err(DbError::from)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn remove_submission(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    Path((site, form, submission)): Path<(String, String, i64)>,
+) -> Res<StatusCode> {
+    user.require(Permission::ManageSettings)?;
+    if erase(
+        &state,
+        &user,
+        ip,
+        (&site, &form),
+        &Erase::Ids(vec![submission]),
+    )
+    .await?
+        == 0
+    {
         return Err(ApiError::not_found().into());
     }
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// `{"ids": [1, 2]}` or `{"all": true}`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BulkDelete {
+    #[serde(default)]
+    ids: Vec<i64>,
+    #[serde(default)]
+    all: bool,
+}
+
+impl WireBody for BulkDelete {
+    const MAX_BYTES: usize = 16 * 1024;
+
+    fn validate(&self) -> Res<()> {
+        if self.all != self.ids.is_empty() {
+            return Err(ApiError::bad_request("Choose the responses to delete.").into());
+        }
+        if self.ids.len() > MAX_BULK_DELETE {
+            return Err(ApiError::bad_request("Delete up to 500 responses at a time.").into());
+        }
+        Ok(())
+    }
+}
+
+async fn remove_submissions(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    Path((site, form)): Path<(String, String)>,
+    Wire(body): Wire<BulkDelete>,
+) -> Res<Json<Value>> {
+    user.require(Permission::ManageSettings)?;
+    let which = if body.all {
+        Erase::All
+    } else {
+        Erase::Ids(body.ids)
+    };
+    let deleted = erase(&state, &user, ip, (&site, &form), &which).await?;
+    Ok(Json(json!({ "deleted": deleted })))
+}
+
+enum Erase {
+    Ids(Vec<i64>),
+    All,
+}
+
+async fn erase(
+    state: &AppState,
+    user: &AuthUser,
+    ip: IpAddr,
+    (site, form): (&str, &str),
+    which: &Erase,
+) -> Res<u64> {
+    let mut tx = begin_erase(state).await?;
+    require_form(&mut tx, site, form).await?;
+    let query = match which {
+        Erase::All => sqlx::query("DELETE FROM form_submissions WHERE form_id = ?").bind(form),
+        Erase::Ids(ids) => sqlx::query(
+            "DELETE FROM form_submissions
+             WHERE form_id = ? AND id IN (SELECT value FROM json_each(?))",
+        )
+        .bind(form)
+        .bind(json!(ids).to_string()),
+    };
+    let deleted = query
+        .execute(&mut *tx)
+        .await
+        .map_err(DbError::from)?
+        .rows_affected();
+    if deleted > 0 {
+        gesso_db::webhooks::forget_deleted_submissions(&mut tx).await?;
+        let detail = match which {
+            Erase::All => format!("all {deleted} responses"),
+            Erase::Ids(ids) if ids.len() == 1 => format!("response {}", ids[0]),
+            Erase::Ids(_) => format!("{deleted} responses"),
+        };
+        let event = "form.submissions.delete";
+        log(&mut tx, event, user, ip, form, Some(&detail)).await?;
+    }
+    tx.commit().await.map_err(DbError::from)?;
+    Ok(deleted)
+}
+
+/// Apply retention periods at start and then every hour.
+pub(crate) async fn run_retention(state: AppState) {
+    let mut ticks = tokio::time::interval(std::time::Duration::from_secs(3600));
+    ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        ticks.tick().await;
+        if let Err(error) = sweep(&state, gesso_db::now_ms()).await {
+            tracing::error!(%error, "deleting expired form responses failed");
+        }
+    }
+}
+
+/// Delete responses past their form's retention period.
+async fn sweep(state: &AppState, now: i64) -> Result<(), DbError> {
+    let forms: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT id, json_extract(settings, '$.retentionDays') FROM forms
+         WHERE json_extract(settings, '$.retentionDays') > 0",
+    )
+    .fetch_all(&state.pool)
+    .await?;
+    for (form, days) in forms {
+        let cutoff = now - days.saturating_mul(DAY_MS);
+        loop {
+            let mut tx = begin_erase(state).await?;
+            let gone = sqlx::query(
+                "DELETE FROM form_submissions WHERE id IN (
+                    SELECT id FROM form_submissions WHERE form_id = ? AND created_at < ? LIMIT ?)",
+            )
+            .bind(&form)
+            .bind(cutoff)
+            .bind(SWEEP_BATCH)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+            if gone > 0 {
+                gesso_db::webhooks::forget_deleted_submissions(&mut tx).await?;
+                let detail = format!("{gone} responses older than {days} days");
+                audit::record(
+                    &mut *tx,
+                    "form.submissions.expire",
+                    None,
+                    Some(&form),
+                    None,
+                    Some(&detail),
+                )
+                .await?;
+            }
+            tx.commit().await?;
+            if gone < SWEEP_BATCH as u64 {
+                break;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Seal form and site mail secrets stored by an older version. See
+/// [`crate::secretbox::migrate`].
+pub(crate) async fn migrate_secrets(
+    conn: &mut sqlx::SqliteConnection,
+    keys: &crate::secretbox::Keyring,
+    tally: &mut crate::secretbox::Tally,
+) -> Result<(), DbError> {
+    let forms: Vec<(String, String)> = sqlx::query_as("SELECT id, settings FROM forms")
+        .fetch_all(&mut *conn)
+        .await?;
+    for (id, stored) in forms {
+        let mut settings = decode::<Settings>(&stored)?;
+        if settings.refresh(keys, &Secrets::form(None, &id), tally) {
+            sqlx::query("UPDATE forms SET settings = ? WHERE id = ?")
+                .bind(json!(settings).to_string())
+                .bind(&id)
+                .execute(&mut *conn)
+                .await?;
+        }
+    }
+    let sites: Vec<(String, String)> = sqlx::query_as("SELECT site_id, settings FROM site_mail")
+        .fetch_all(&mut *conn)
+        .await?;
+    for (id, stored) in sites {
+        let mut settings = decode::<Settings>(&stored)?;
+        if settings.refresh(keys, &Secrets::site(None, &id), tally) {
+            sqlx::query("UPDATE site_mail SET settings = ? WHERE site_id = ?")
+                .bind(json!(settings).to_string())
+                .bind(&id)
+                .execute(&mut *conn)
+                .await?;
+        }
+    }
+    Ok(())
 }
 
 #[derive(Deserialize)]
@@ -233,18 +561,18 @@ struct Cursor {
 
 async fn submissions(
     State(state): State<AppState>,
-    Extension(AuthUser(user)): Extension<AuthUser>,
+    Extension(user): Extension<AuthUser>,
     Path((site, form)): Path<(String, String)>,
     Query(cursor): Query<Cursor>,
 ) -> Res<Json<Value>> {
-    require_owner(&user)?;
+    user.require(Permission::ManageSettings)?;
     let exists: bool =
         sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM forms WHERE id = ? AND site_id = ?)")
             .bind(&form)
             .bind(site)
             .fetch_one(&state.pool)
             .await
-            .map_err(gesso_db::DbError::from)?;
+            .map_err(DbError::from)?;
     if !exists {
         return Err(ApiError::not_found().into());
     }
@@ -257,7 +585,7 @@ async fn submissions(
     .bind(SUBMISSION_BATCH as i64 + 1)
     .fetch_all(&state.pool)
     .await
-    .map_err(gesso_db::DbError::from)?;
+    .map_err(DbError::from)?;
     let next = (rows.len() > SUBMISSION_BATCH).then(|| rows[SUBMISSION_BATCH - 1].0);
     let mut entries = Vec::new();
     for (id, at, answers) in rows.into_iter().take(SUBMISSION_BATCH) {
@@ -266,13 +594,6 @@ async fn submissions(
         );
     }
     Ok(Json(json!({ "submissions": entries, "nextBefore": next })))
-}
-
-fn require_owner(user: &gesso_db::sessions::SessionUser) -> Res<()> {
-    if user.role != Role::Owner {
-        return Err(ApiError::forbidden("owner required").into());
-    }
-    Ok(())
 }
 
 async fn form_for_export(
@@ -286,13 +607,13 @@ async fn form_for_export(
             .bind(site)
             .fetch_optional(&state.pool)
             .await
-            .map_err(gesso_db::DbError::from)?
+            .map_err(DbError::from)?
     } else {
         sqlx::query_as("SELECT fields, site_id FROM forms WHERE id = ?")
             .bind(form_id)
             .fetch_optional(&state.pool)
             .await
-            .map_err(gesso_db::DbError::from)?
+            .map_err(DbError::from)?
     };
     let (fields, _) = row.ok_or_else(ApiError::not_found)?;
     Ok((decode(&fields)?, form_id.to_owned()))
@@ -311,7 +632,7 @@ async fn write_csv(state: &AppState, form_id: &str, fields: &[Field]) -> Res<Res
         .bind(CSV_BATCH)
         .fetch_all(&state.pool)
         .await
-        .map_err(gesso_db::DbError::from)?;
+        .map_err(DbError::from)?;
         if rows.is_empty() {
             break;
         }
@@ -344,22 +665,35 @@ async fn write_csv(state: &AppState, form_id: &str, fields: &[Field]) -> Res<Res
 
 async fn export_csv(
     State(state): State<AppState>,
-    Extension(AuthUser(user)): Extension<AuthUser>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
     Path(form): Path<String>,
 ) -> Res<Response> {
-    require_owner(&user)?;
-    let (fields, id) = form_for_export(&state, &form, None).await?;
-    write_csv(&state, &id, &fields).await
+    export(&state, &user, ip, &form, None).await
+}
+
+async fn export(
+    state: &AppState,
+    user: &AuthUser,
+    ip: IpAddr,
+    form: &str,
+    site: Option<&str>,
+) -> Res<Response> {
+    user.require(Permission::ManageSettings)?;
+    let (fields, id) = form_for_export(state, form, site).await?;
+    let csv = write_csv(state, &id, &fields).await?;
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    log(&mut conn, "form.export", user, ip, &id, None).await?;
+    Ok(csv)
 }
 
 async fn export_csv_nested(
     State(state): State<AppState>,
-    Extension(AuthUser(user)): Extension<AuthUser>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
     Path((site, form)): Path<(String, String)>,
 ) -> Res<Response> {
-    require_owner(&user)?;
-    let (fields, id) = form_for_export(&state, &form, Some(&site)).await?;
-    write_csv(&state, &id, &fields).await
+    export(&state, &user, ip, &form, Some(&site)).await
 }
 
 struct ActiveForm {
@@ -379,7 +713,7 @@ async fn load_active(state: &AppState, id: &str) -> Res<ActiveForm> {
     .bind(id)
     .fetch_optional(&state.pool)
     .await
-    .map_err(gesso_db::DbError::from)?;
+    .map_err(DbError::from)?;
     let (title, fields, settings, site_id, site_domain) = row.ok_or_else(ApiError::not_found)?;
     Ok(ActiveForm {
         title,
@@ -594,13 +928,14 @@ async fn submit(
     }
     if form.settings.turnstile_enabled() {
         let token = values.get(TURNSTILE_FIELD).map_or("", String::as_str);
-        match turnstile::verify(
-            &form.settings.turnstile_secret,
-            token,
-            Some(&ip.to_string()),
-        )
-        .await
-        {
+        // A secret that cannot be opened refuses the post, like a failed check.
+        let secret = Secrets::form(state.secret.as_ref(), &id)
+            .open("turnstileSecret", &form.settings.turnstile_secret)
+            .unwrap_or_else(|_| {
+                tracing::error!(form_id = %id, "the saved Turnstile secret cannot be opened");
+                String::new()
+            });
+        match turnstile::verify(&secret, token, Some(&ip.to_string())).await {
             Ok(true) => {}
             _ => {
                 return Ok(render_form(
@@ -631,7 +966,7 @@ async fn submit(
             .bind(&id)
             .fetch_one(&mut *tx)
             .await
-            .map_err(gesso_db::DbError::from)?;
+            .map_err(DbError::from)?;
     if !active {
         return Err(ApiError::not_found().into());
     }
@@ -639,13 +974,24 @@ async fn submit(
         .bind(&id)
         .fetch_one(&mut *tx)
         .await
-        .map_err(gesso_db::DbError::from)?;
+        .map_err(DbError::from)?;
     let cap = form.settings.cap();
     if count >= cap {
         let first = mark_cap_alert(&mut tx, &id, &form.site_id, ip).await?;
-        tx.commit().await.map_err(gesso_db::DbError::from)?;
+        tx.commit().await.map_err(DbError::from)?;
         if first {
-            notify_cap(&form);
+            let text = format!(
+                "The form \"{}\" is full and is not accepting new responses.\n",
+                form.title
+            );
+            tracing::warn!(site_id = %form.site_id, "form submission cap reached");
+            notify(
+                &state,
+                &id,
+                &form.settings,
+                format!("{} is full", form.title),
+                text,
+            );
         }
         return Ok(public_page(
             StatusCode::INSUFFICIENT_STORAGE,
@@ -654,37 +1000,37 @@ async fn submit(
             "<p role=\"alert\">This form is not accepting new responses.</p>".into(),
         ));
     }
-    let result = sqlx::query(
+    let submission: Option<i64> = sqlx::query_scalar(
         "INSERT INTO form_submissions (form_id, answers, created_at)
-         SELECT id, ?, ? FROM forms WHERE id = ? AND active = 1",
+         SELECT id, ?, ? FROM forms WHERE id = ? AND active = 1 RETURNING id",
     )
     .bind(json!(answers).to_string())
     .bind(gesso_db::now_ms())
     .bind(&id)
-    .execute(&mut *tx)
+    .fetch_optional(&mut *tx)
     .await
-    .map_err(gesso_db::DbError::from)?;
-    if result.rows_affected() == 0 {
-        return Err(ApiError::not_found().into());
-    }
-    tx.commit().await.map_err(gesso_db::DbError::from)?;
-    crate::webhooks::emit(
-        &state,
-        crate::webhooks::Event::FormSubmitted {
-            form_id: id.clone(),
-            data: json!(answers),
-        },
-    );
-    if mail::enabled(&form.settings) {
-        let settings = form.settings.clone();
-        let title = form.title.clone();
-        let fields = form.fields.clone();
-        tokio::spawn(async move {
-            if let Err(err) = mail::send(&settings, &title, &fields, &answers).await {
-                tracing::warn!(error = %err, "form notification failed");
-            }
-        });
-    }
+    .map_err(DbError::from)?;
+    let submission_id = submission.ok_or_else(ApiError::not_found)?;
+    let fields: Vec<Value> = form
+        .fields
+        .iter()
+        .zip(&answers)
+        .map(|(field, answer)| json!({ "label": field.label, "value": answer }))
+        .collect();
+    let event = crate::webhooks::Event::FormSubmitted {
+        form_id: id.clone(),
+        site_id: form.site_id.clone(),
+        title: form.title.clone(),
+        submission_id,
+        data: json!(answers),
+        fields: json!(fields),
+    };
+    crate::webhooks::queue_in(&mut tx, &event).await?;
+    crate::notify::form_response(&mut tx, &state, &form.site_id, &form.title).await?;
+    tx.commit().await.map_err(DbError::from)?;
+    crate::webhooks::wake(&state);
+    let (subject, text) = mail::build_body(&form.title, &form.fields, &answers);
+    notify(&state, &id, &form.settings, subject, text);
     Ok(thanks())
 }
 
@@ -708,7 +1054,7 @@ async fn mark_cap_alert(
     .bind(form_id)
     .fetch_one(&mut **tx)
     .await
-    .map_err(gesso_db::DbError::from)?;
+    .map_err(DbError::from)?;
     if already {
         return Ok(false);
     }
@@ -725,31 +1071,27 @@ async fn mark_cap_alert(
     Ok(true)
 }
 
-fn notify_cap(form: &ActiveForm) {
-    tracing::warn!(site_id = %form.site_id, "form submission cap reached");
-    if !mail::enabled(&form.settings) {
+/// Mail this form's own notification address in the background.
+fn notify(state: &AppState, form: &str, settings: &Settings, subject: String, text: String) {
+    if !settings.notifies() {
         return;
     }
-    let settings = form.settings.clone();
-    let title = form.title.clone();
+    let mailer = mail::Mailer::open(settings, &Secrets::form(state.secret.as_ref(), form));
+    let to = settings.notify_email.trim().to_owned();
     tokio::spawn(async move {
-        let fields = [Field {
-            label: "Notice".into(),
-            kind: Kind::Text,
-            required: false,
-            options: vec![],
-        }];
-        let answers = [format!(
-            "The form \"{title}\" is full and is not accepting new responses."
-        )];
-        if let Err(err) =
-            mail::send(&settings, &format!("{title} is full"), &fields, &answers).await
-        {
-            tracing::warn!(error = %err, "form cap notification failed");
+        let sent = match mailer {
+            Ok(Some(mailer)) => mailer.send(&to, &subject, &text).await,
+            Ok(None) => return,
+            Err(err) => Err(err),
+        };
+        if let Err(err) = sent {
+            tracing::warn!(error = %err, "form notification failed");
         }
     });
 }
 
+#[cfg(test)]
+mod admin_tests;
 #[cfg(test)]
 mod tests {
     use super::*;

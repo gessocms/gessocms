@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { StyleName } from '../../state';
+import { can } from '../../state/role';
 import { applyStyles } from './apply';
 import { allSides, atDevice, isLinked, narrower, oneSide, overrides, sideNames, styleAt } from './breakpoints';
 import { host } from './host';
@@ -85,7 +86,7 @@ export function DesignPanel() {
   const root = useDoc((s) => s.page?.root);
   const at = atDevice(useDoc((s) => s.device));
   const node = root && selection ? findNode(root, selection) : undefined;
-  const canEdit = host().role === 'owner' || host().role === 'editor';
+  const canEdit = can('edit');
   const [linked, setLinked] = useState({ padding: true, margin: true });
   const [Fields, setFields] = useState<Fields | null>(null);
 

@@ -7,7 +7,7 @@ use axum::{
     routing::{get, post},
     Extension, Json, Router,
 };
-use gesso_core::roles::Role;
+use gesso_core::roles::Permission;
 use gesso_db::DbError;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -31,13 +31,11 @@ struct Setting {
 
 async fn configure(
     State(state): State<AppState>,
-    Extension(AuthUser(user)): Extension<AuthUser>,
+    Extension(user): Extension<AuthUser>,
     Path(site): Path<String>,
     Json(setting): Json<Setting>,
 ) -> Res<StatusCode> {
-    if user.role != Role::Owner {
-        return Err(ApiError::forbidden("owner required").into());
-    }
+    user.require(Permission::ManageSettings)?;
     gesso_db::sites::get(&state.pool, &site)
         .await?
         .ok_or_else(ApiError::not_found)?;
@@ -47,10 +45,23 @@ async fn configure(
         "DELETE FROM metric_sites WHERE site_id=?"
     };
     sqlx::query(sql)
-        .bind(site)
+        .bind(&site)
         .execute(&state.pool)
         .await
         .map_err(DbError::from)?;
+    gesso_db::audit::record(
+        &state.pool,
+        "site.metrics",
+        Some(&user.0.user_id),
+        Some(&site),
+        None,
+        Some(if setting.enabled {
+            "enabled"
+        } else {
+            "disabled"
+        }),
+    )
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -185,7 +196,7 @@ async fn report(
         vitals[name] = json!({"n":n,"p75":p75});
     }
     Ok(Json(
-        json!({"owner":user.role==Role::Owner,"enabled":enabled,"today":today,"pages":pages,"days":days,"vitals":vitals}),
+        json!({"owner":user.role.can(Permission::ManageSettings),"enabled":enabled,"today":today,"pages":pages,"days":days,"vitals":vitals}),
     ))
 }
 

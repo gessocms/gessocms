@@ -1,18 +1,31 @@
-//! Asynchronous HMAC-signed delivery with timeout and bounded retries.
+//! The delivery worker: signed requests with a timeout, retried with growing
+//! delays until the receiver accepts them.
 
 use super::crypto::{self, Sealed};
 use super::ssrf::{self, SsrfError};
 use super::Event;
 use crate::ai::egress::{Dial, LiveDial, Resolve, SystemResolver};
+use crate::config::Secret;
 use crate::http::AppState;
-use gesso_db::webhooks::{self, Webhook};
-use serde_json::{json, Value};
+use gesso_db::webhooks::{self, Delivery, NewDelivery, Outcome, Webhook};
+use std::collections::HashMap;
+use std::sync::{Arc, Weak};
 use std::time::Duration;
+use tokio::sync::Notify;
+use tokio::task::JoinSet;
 use url::Url;
 
-const MAX_ATTEMPTS: i64 = 3;
 const ATTEMPT_TIMEOUT: Duration = Duration::from_secs(10);
-const BACKOFF_MS: [u64; 2] = [200, 800];
+/// DNS plus one attempt. The lease outlasts it, so a send is never repeated
+/// while it still runs.
+const SEND_TIMEOUT: Duration = Duration::from_secs(30);
+const LEASE_MS: i64 = 120_000;
+/// Wait before each retry: nine attempts over about fifteen hours.
+const RETRY_AFTER_SECS: [i64; 8] = [10, 60, 300, 900, 3600, 7200, 14_400, 28_800];
+/// Webhooks served at the same time.
+const MAX_PARALLEL: usize = 8;
+/// How soon a stored delivery or a due retry is noticed without a wake.
+const POLL: Duration = Duration::from_secs(1);
 
 #[derive(Debug)]
 pub enum DeliverError {
@@ -34,8 +47,19 @@ impl std::fmt::Display for DeliverError {
             Self::Io => "webhook request failed",
             Self::Tls => "webhook TLS handshake failed",
             Self::Timeout => "webhook request timed out",
-            Self::TooLarge => "webhook payload is too large",
+            Self::TooLarge => "webhook reply is too large",
         })
+    }
+}
+
+impl DeliverError {
+    /// Trouble that another attempt cannot fix.
+    fn permanent(&self) -> bool {
+        match self {
+            Self::Ssrf(e) => !matches!(e, SsrfError::Dns | SsrfError::Timeout),
+            Self::Crypto => true,
+            _ => false,
+        }
     }
 }
 
@@ -51,183 +75,212 @@ impl From<gesso_db::DbError> for DeliverError {
     }
 }
 
-pub async fn dispatch(state: &AppState, event: Event) -> Result<(), DeliverError> {
-    let name = event.name();
-    let hooks = webhooks::list_enabled(&state.pool).await?;
-    for hook in hooks {
-        if !subscribes(&hook.events, name) {
-            continue;
-        }
-        if let Err(err) = deliver_one(state, &hook, &event, MAX_ATTEMPTS).await {
-            tracing::warn!(
-                error = %err,
-                webhook_id = %hook.id,
-                event = name,
-                "webhook delivery failed"
-            );
+/// What a send needs. It does not hold [`AppState`], which owns the signal that
+/// tells the worker to stop.
+struct Sender {
+    pool: sqlx::SqlitePool,
+    secret: Option<Secret>,
+    allow_loopback: bool,
+}
+
+impl Sender {
+    fn new(state: &AppState) -> Self {
+        Self {
+            pool: state.pool.clone(),
+            secret: state.secret.clone(),
+            allow_loopback: state.webhook_test_allow_loopback,
         }
     }
-    Ok(())
 }
 
-fn subscribes(events_json: &str, name: &str) -> bool {
-    serde_json::from_str::<Vec<String>>(events_json)
-        .ok()
-        .is_some_and(|ev| ev.iter().any(|e| e == name))
+/// Send queued deliveries until the last [`AppState`] is dropped.
+pub(crate) fn spawn_worker(state: &AppState) {
+    let sender = Arc::new(Sender::new(state));
+    tokio::spawn(run(sender, Arc::downgrade(&state.webhook_wake)));
 }
 
-/// Send one signed ping even if the webhook is paused. One attempt, no backoff.
-pub async fn deliver_test(
-    state: &AppState,
-    hook: &Webhook,
-) -> Result<gesso_db::webhooks::Delivery, DeliverError> {
-    deliver_one(state, hook, &Event::Test, 1).await?;
-    webhooks::list_deliveries(&state.pool, &hook.id)
+async fn run(sender: Arc<Sender>, wake: Weak<Notify>) {
+    let mut sends = JoinSet::new();
+    let mut busy = HashMap::new();
+    loop {
+        let Some(signal) = wake.upgrade() else { return };
+        // This is the only handle left: the server is gone.
+        if Arc::strong_count(&signal) == 1 {
+            return;
+        }
+        while busy.len() < MAX_PARALLEL {
+            let hooks: Vec<String> = busy.values().cloned().collect();
+            match webhooks::claim(&sender.pool, &hooks, gesso_db::now_ms(), LEASE_MS).await {
+                Ok(Some(delivery)) => {
+                    let hook = delivery.webhook_id.clone();
+                    let sender = sender.clone();
+                    let task = sends.spawn(async move {
+                        if let Err(error) = sender.attempt(&delivery, false).await {
+                            tracing::warn!(
+                                %error,
+                                webhook_id = %delivery.webhook_id,
+                                event = %delivery.event,
+                                "webhook delivery failed"
+                            );
+                        }
+                    });
+                    busy.insert(task.id(), hook);
+                }
+                Ok(None) => break,
+                Err(error) => {
+                    tracing::error!(%error, "reading the webhook queue failed");
+                    break;
+                }
+            }
+        }
+        tokio::select! {
+            Some(done) = sends.join_next_with_id() => {
+                let task = match done {
+                    Ok((task, ())) => task,
+                    Err(error) => error.id(),
+                };
+                busy.remove(&task);
+            }
+            () = signal.notified() => {}
+            () = tokio::time::sleep(POLL) => {}
+        }
+    }
+}
+
+/// Send one signed ping even if the webhook is paused. One attempt, no retry.
+pub async fn deliver_test(state: &AppState, hook: &Webhook) -> Result<Delivery, DeliverError> {
+    let id = gesso_core::content::new_id();
+    let payload = Event::Test.payload(&id, Event::Test.name());
+    // Due only after a lease, so the worker leaves this one alone.
+    let due = gesso_db::now_ms() + LEASE_MS;
+    let mut conn = state
+        .pool
+        .acquire()
+        .await
+        .map_err(gesso_db::DbError::from)?;
+    webhooks::enqueue(
+        &mut conn,
+        NewDelivery {
+            id: &id,
+            webhook_id: &hook.id,
+            event: Event::Test.name(),
+            payload: &payload,
+            due,
+            redelivery_of: None,
+        },
+    )
+    .await?;
+    drop(conn);
+    if let Some(delivery) = webhooks::claim_one(&state.pool, &id, due, LEASE_MS).await? {
+        Sender::new(state).attempt(&delivery, true).await?;
+    }
+    webhooks::delivery(&state.pool, &hook.id, &id)
         .await?
-        .into_iter()
-        .next()
         .ok_or(DeliverError::Db)
 }
 
-async fn deliver_one(
-    state: &AppState,
-    hook: &Webhook,
-    event: &Event,
-    attempts_cap: i64,
-) -> Result<(), DeliverError> {
-    let delivery = webhooks::insert_delivery(&state.pool, &hook.id, event.name()).await?;
-    let body = payload(event, &delivery.id);
-    let raw = serde_json::to_vec(&body).map_err(|_| DeliverError::Io)?;
-    if raw.len() > 64 * 1024 {
-        return Err(DeliverError::TooLarge);
-    }
-    let secret = open_secret(state, hook)?;
-    let signature = crypto::signature_header(&secret, &raw);
-    let allow_loopback = state.webhook_test_allow_loopback;
-    let url = ssrf::parse_url(&hook.url, allow_loopback)?;
-    let mut last_code: Option<i64> = None;
-    let mut last_err: Option<String> = None;
-    let mut attempts = 0i64;
-    let cap = attempts_cap.clamp(1, MAX_ATTEMPTS);
-    for attempt in 1..=cap {
-        attempts = attempt;
-        match post_once(&url, event.name(), &signature, &raw, allow_loopback).await {
-            Ok(code) => {
-                last_code = Some(i64::from(code));
-                if (200..300).contains(&code) {
-                    finish(
-                        state,
-                        hook,
-                        &delivery.id,
-                        "success",
-                        last_code,
-                        None,
-                        attempts,
-                    )
-                    .await?;
-                    return Ok(());
-                }
-                last_err = Some(format!("status {code}"));
-                if !retryable_status(code) {
-                    break;
-                }
+/// What to do after attempt number `attempts`, or `None` to stop.
+fn next_attempt(attempts: i64, now: i64) -> Option<i64> {
+    let index = usize::try_from(attempts.saturating_sub(1)).ok()?;
+    RETRY_AFTER_SECS.get(index).map(|secs| now + secs * 1000)
+}
+
+impl Sender {
+    /// Make one attempt and store how it ended. An error means the request was
+    /// refused before it left this server.
+    async fn attempt(&self, delivery: &Delivery, last: bool) -> Result<(), DeliverError> {
+        let Some(hook) = webhooks::get(&self.pool, &delivery.webhook_id).await? else {
+            return Ok(());
+        };
+        let sent = tokio::time::timeout(SEND_TIMEOUT, self.send(&hook, delivery))
+            .await
+            .unwrap_or(Err(DeliverError::Timeout));
+        let retry = || {
+            next_attempt(delivery.attempts, gesso_db::now_ms())
+                .filter(|_| !last)
+                .map_or(Outcome::GaveUp, Outcome::Retry)
+        };
+        let (outcome, code, error) = match &sent {
+            Ok(code) if (200..300).contains(code) => {
+                (Outcome::Delivered, Some(i64::from(*code)), None)
             }
-            Err(DeliverError::Ssrf(e)) => {
-                last_err = Some(e.to_string());
-                finish(
-                    state,
-                    hook,
-                    &delivery.id,
-                    "failed",
-                    None,
-                    last_err.as_deref(),
-                    attempts,
-                )
-                .await?;
-                return Err(DeliverError::Ssrf(e));
-            }
-            Err(err) => {
-                last_err = Some(err.to_string());
-                if attempt == cap {
-                    break;
-                }
-            }
-        }
-        if attempt < cap {
-            if let Some(&ms) = BACKOFF_MS.get((attempt as usize).saturating_sub(1)) {
-                tokio::time::sleep(Duration::from_millis(ms)).await;
-            }
+            // 410 Gone is how a receiver asks us to stop.
+            Ok(410) => (Outcome::GaveUp, Some(410), Some("status 410".to_owned())),
+            Ok(code) => (
+                retry(),
+                Some(i64::from(*code)),
+                Some(format!("status {code}")),
+            ),
+            Err(err) if err.permanent() => (Outcome::GaveUp, None, Some(err.to_string())),
+            Err(err) => (retry(), None, Some(err.to_string())),
+        };
+        webhooks::finish(&self.pool, delivery, outcome, code, error.as_deref()).await?;
+        match sent {
+            Err(err) if err.permanent() => Err(err),
+            _ => Ok(()),
         }
     }
-    finish(
-        state,
-        hook,
-        &delivery.id,
-        "failed",
-        last_code,
-        last_err.as_deref(),
-        attempts,
-    )
-    .await?;
-    Ok(())
+
+    async fn send(&self, hook: &Webhook, delivery: &Delivery) -> Result<u16, DeliverError> {
+        let body = delivery.payload.as_deref().ok_or(DeliverError::Io)?;
+        let secret = self.open_secret(hook)?;
+        let url = ssrf::parse_url(&hook.url, self.allow_loopback)?;
+        let request = Signed::new(&secret, delivery, body, gesso_db::now_ms() / 1000);
+        let resolver = &SystemResolver;
+        post_once_with(&url, &request, self.allow_loopback, resolver, &LiveDial).await
+    }
+
+    fn open_secret(&self, hook: &Webhook) -> Result<String, DeliverError> {
+        let server = self
+            .secret
+            .as_ref()
+            .and_then(|s| s.expose())
+            .ok_or(DeliverError::Crypto)?;
+        let sealed = Sealed::from_stored(&hook.nonce, hook.ciphertext.clone())
+            .map_err(|_| DeliverError::Crypto)?;
+        crypto::open(server, &hook.id, &sealed).map_err(|_| DeliverError::Crypto)
+    }
 }
 
-async fn finish(
-    state: &AppState,
-    hook: &Webhook,
-    id: &str,
-    status: &str,
-    code: Option<i64>,
-    error: Option<&str>,
-    attempts: i64,
-) -> Result<(), DeliverError> {
-    webhooks::finish_delivery(&state.pool, id, status, code, error, attempts).await?;
-    webhooks::prune_deliveries(&state.pool, &hook.id).await?;
-    Ok(())
+/// A body with the headers that identify and sign it.
+pub(crate) struct Signed<'a> {
+    body: &'a str,
+    headers: [(&'static str, String); 5],
 }
 
-fn open_secret(state: &AppState, hook: &Webhook) -> Result<String, DeliverError> {
-    let server = state
-        .secret
-        .as_ref()
-        .and_then(|s| s.expose())
-        .filter(|s| s.len() >= 16)
-        .ok_or(DeliverError::Crypto)?;
-    let sealed = Sealed::from_stored(&hook.nonce, hook.ciphertext.clone())
-        .map_err(|_| DeliverError::Crypto)?;
-    crypto::open(server, &hook.id, &sealed).map_err(|_| DeliverError::Crypto)
-}
-
-async fn post_once(
-    url: &Url,
-    event: &str,
-    signature: &str,
-    body: &[u8],
-    allow_loopback: bool,
-) -> Result<u16, DeliverError> {
-    post_once_with(
-        url,
-        event,
-        signature,
-        body,
-        allow_loopback,
-        &SystemResolver,
-        &LiveDial,
-    )
-    .await
+impl<'a> Signed<'a> {
+    /// `X-Gesso-Signature` covers the time as well as the body, so a captured
+    /// request cannot be replayed later. `X-Gesso-Signature-256` covers only the
+    /// body and stays for receivers written before the timestamp existed.
+    pub(crate) fn new(secret: &str, delivery: &Delivery, body: &'a str, now: i64) -> Self {
+        Self {
+            body,
+            headers: [
+                ("X-Gesso-Event", delivery.event.clone()),
+                ("X-Gesso-Delivery", delivery.id.clone()),
+                ("X-Gesso-Timestamp", now.to_string()),
+                (
+                    "X-Gesso-Signature",
+                    crypto::timestamped_signature(secret, now, body.as_bytes()),
+                ),
+                (
+                    "X-Gesso-Signature-256",
+                    crypto::signature_header(secret, body.as_bytes()),
+                ),
+            ],
+        }
+    }
 }
 
 pub(crate) async fn post_once_with<R: Resolve, D: Dial>(
     url: &Url,
-    event: &str,
-    signature: &str,
-    body: &[u8],
+    signed: &Signed<'_>,
     allow_loopback: bool,
     resolver: &R,
     dial: &D,
 ) -> Result<u16, DeliverError> {
     let dest = ssrf::resolve_dest(url, resolver, allow_loopback).await?;
-    let request = build_request(url, event, signature, body)?;
+    let request = build_request(url, signed)?;
     let reply = tokio::time::timeout(ATTEMPT_TIMEOUT, dial.exchange(&dest, &request))
         .await
         .map_err(|_| DeliverError::Timeout)?
@@ -241,17 +294,15 @@ pub(crate) async fn post_once_with<R: Resolve, D: Dial>(
     Ok(reply.status)
 }
 
-fn build_request(
-    url: &Url,
-    event: &str,
-    signature: &str,
-    body: &[u8],
-) -> Result<Vec<u8>, DeliverError> {
-    for value in [event, signature] {
+fn build_request(url: &Url, signed: &Signed<'_>) -> Result<Vec<u8>, DeliverError> {
+    let mut extra = String::new();
+    for (name, value) in &signed.headers {
         if value.bytes().any(|c| c == b'\r' || c == b'\n') {
             return Err(DeliverError::Io);
         }
+        extra.push_str(&format!("{name}: {value}\r\n"));
     }
+    let body = signed.body.as_bytes();
     let host = url.host_str().ok_or(DeliverError::Io)?;
     let port = url.port_or_known_default().ok_or(DeliverError::Io)?;
     let default_port = if url.scheme() == "https" { 443 } else { 80 };
@@ -274,7 +325,7 @@ fn build_request(
         return Err(DeliverError::Io);
     }
     let mut out = format!(
-        "POST {path} HTTP/1.1\r\nHost: {host_header}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\nAccept-Encoding: identity\r\nUser-Agent: GessoCMS/0.0.1\r\nX-Gesso-Signature-256: {signature}\r\nX-Gesso-Event: {event}\r\n\r\n",
+        "POST {path} HTTP/1.1\r\nHost: {host_header}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\nAccept-Encoding: identity\r\nUser-Agent: GessoCMS/0.0.1\r\n{extra}\r\n",
         body.len()
     )
     .into_bytes();
@@ -282,15 +333,42 @@ fn build_request(
     Ok(out)
 }
 
-fn retryable_status(code: u16) -> bool {
-    matches!(code, 408 | 429) || (500..600).contains(&code)
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-fn payload(event: &Event, delivery_id: &str) -> Value {
-    json!({
-        "id": delivery_id,
-        "event": event.name(),
-        "at": gesso_db::now_ms(),
-        "data": event.data(),
-    })
+    #[test]
+    fn retries_grow_and_last_for_hours() {
+        let mut at = 0;
+        let mut waits = Vec::new();
+        for attempt in 1.. {
+            let Some(next) = next_attempt(attempt, at) else {
+                break;
+            };
+            waits.push(next - at);
+            at = next;
+        }
+        assert_eq!(waits.len(), 8);
+        assert!(waits.windows(2).all(|pair| pair[0] < pair[1]));
+        assert!(at > 12 * 3_600_000, "an outage of half a day loses nothing");
+    }
+
+    #[test]
+    fn only_refusals_by_this_server_are_final() {
+        for err in [
+            DeliverError::Ssrf(SsrfError::Blocked),
+            DeliverError::Ssrf(SsrfError::Host),
+            DeliverError::Crypto,
+        ] {
+            assert!(err.permanent());
+        }
+        for err in [
+            DeliverError::Ssrf(SsrfError::Dns),
+            DeliverError::Timeout,
+            DeliverError::Tls,
+            DeliverError::Io,
+        ] {
+            assert!(!err.permanent());
+        }
+    }
 }

@@ -1,11 +1,20 @@
-export type Role = 'owner' | 'editor' | 'viewer';
+/** What the server lets an account do. The rules live in `gesso-core/src/roles.rs`. */
+export type Permission =
+  | 'edit'
+  | 'comment'
+  | 'publish'
+  | 'approve'
+  | 'manageSchema'
+  | 'manageAppearance'
+  | 'delete'
+  | 'purge'
+  | 'manageTeam'
+  | 'manageSettings'
+  | 'bypassApproval';
 
-export function isRole(v: unknown): v is Role {
-  return v === 'owner' || v === 'editor' || v === 'viewer';
+/** Ask for a permission, never for a role. Unknown accounts may do nothing. */
+export function can(permission: Permission): boolean {
+  return !!globalThis.__gesso?.permissions.includes(permission);
 }
 
-/** Viewers cannot change the document. Missing/unknown role fails closed. */
-export function canEdit(): boolean {
-  const r = globalThis.__gesso?.role;
-  return r === 'owner' || r === 'editor';
-}
+export const canEdit = () => can('edit');

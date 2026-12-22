@@ -9,9 +9,9 @@ Use `http://localhost:4848` locally. Password login works on that URL. If you la
 
 ## Create an account
 
-On first run, enter a display name, email, and a password of at least 15 characters. That owner can invite editors and viewers. Teammates who open an invite link choose their own name, email, and password.
+On first run, enter a display name, email, and a password of at least 15 characters. That owner can invite teammates. Teammates who open an invite link choose their own name, email, and password.
 
-Passwords are stored as salted Argon2id hashes. The process runs at most four hash jobs at once. Gesso does not send email and has no email-reset flow.
+Passwords are stored as salted Argon2id hashes. The process runs at most four hash jobs at once. There is no email-reset flow.
 
 ## Sign in
 
@@ -47,15 +47,17 @@ The session cookie is `__Host-gesso_session`: 256-bit token, SHA-256 stored, `Se
 
 | Role | Can |
 | --- | --- |
-| **Owner** | Everything editors can, plus users, invites, renaming the site, reading form submissions, enabling or disabling traffic measurement, outbound webhooks, and installing or configuring extensions. |
-| **Editor** | Edit content and design, publish, schedule, comment, and manage media. Cannot change other users, webhooks, or extension install/config. |
-| **Viewer** | Read the editor, comments, media library, and public-looking dashboards. Cannot write. Can mark their own notifications read. |
+| **Owner** | Everything, including people, site settings, form responses, mail, webhooks, plugins, deploys, backups, the audit log and permanent deletion. |
+| **Editor** | Edit content and design, publish, schedule, review, comment, and manage media and collections. |
+| **Contributor** | Edit drafts, upload media, comment, and send changes for review. Cannot publish or delete. |
+| **Reviewer** | Comment and decide reviews. Cannot edit. |
+| **Viewer** | Read the editor, comments, the media library and the dashboard. Can mark their own notifications read. |
 
-The role is read from the database on every request, so a demotion takes effect immediately. You cannot demote or remove the last owner. Webhook management and extension install, enable, disable, and config return **403** for editor and viewer.
+[Roles & review](@/governance.md) has the full permission table. The role is read from the database on every request, so a demotion takes effect immediately. You cannot demote or remove the last owner. A request without the needed permission returns **403**.
 
 ## Team invites
 
-Owners open **Team**, pick **Viewer** or **Editor**, and choose **Create invite link**. Copy the link and share it privately. Each token works once. Default lifetime is 72 hours (API: `ttl_hours` 1–336). Open the link while signed out (`/editor/?invite=<token>`), enter a name, email, and password.
+Owners open **Team**, pick a role, and choose **Create invite link**. Copy the link and share it privately. Each token works once. Default lifetime is 72 hours (API: `ttl_hours` 1–336). Open the link while signed out (`/editor/?invite=<token>`), enter a name, email, and password.
 
 A localhost invite only works on the machine running Gesso. For remote teammates, host the editor at a shared HTTPS origin first.
 

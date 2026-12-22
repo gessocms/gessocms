@@ -1,0 +1,384 @@
+//! The audit log for owners: filter it, page through it, export it.
+
+use crate::auth::AuthUser;
+use crate::forms::csv::escape_cell;
+use crate::http::wire::Res;
+use crate::http::{ApiError, AppState, ClientIp};
+use axum::extract::{Query, State};
+use axum::http::{header, HeaderValue};
+use axum::response::{IntoResponse, Response};
+use axum::routing::get;
+use axum::{Extension, Json, Router};
+use gesso_core::roles::Permission;
+use gesso_db::audit::{self, AuditEntry, Filter};
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+const PAGE: i64 = 50;
+/// Most rows in one CSV file.
+const MAX_EXPORT: usize = 50_000;
+
+/// Categories of the screen, as `GLOB` patterns over event names. Every event
+/// belongs to at least one; a test holds the list to that.
+const CATEGORIES: &[(&str, &[&str])] = &[
+    (
+        "access",
+        &[
+            "login*",
+            "logout*",
+            "password_*",
+            "passkey_*",
+            "session_*",
+            "recovery_*",
+            "bootstrap*",
+        ],
+    ),
+    (
+        "people",
+        &["invite_*", "role_*", "user_*", "profile_*", "owner_*"],
+    ),
+    (
+        "content",
+        &[
+            "page.create",
+            "page.update",
+            "page.seo",
+            "page.trash",
+            "page.restore",
+            "page.delete",
+            "change_*",
+            "version_*",
+            "item.*",
+            "collection.*",
+            "field.*",
+            "media.*",
+            "site.import",
+        ],
+    ),
+    (
+        "publishing",
+        &[
+            "page.publish",
+            "page.unpublish",
+            "page.schedule*",
+            "deploy.*",
+            "approval.bypass",
+        ],
+    ),
+    ("reviews", &["page.approval.*", "review.*", "approval.*"]),
+    (
+        "settings",
+        &[
+            "site.rename",
+            "site.policy",
+            "site.mail",
+            "site.metrics",
+            "appearance.*",
+            "extension.*",
+            "webhook.*",
+            "form.*",
+            "form_*",
+            "deploy.configure",
+            "deploy.delete",
+            "ai_*",
+        ],
+    ),
+    (
+        "data",
+        &[
+            "site.export",
+            "form.export",
+            "form.submissions.*",
+            "backup.*",
+            "audit.export",
+        ],
+    ),
+];
+
+pub(crate) fn router() -> Router<AppState> {
+    Router::new()
+        .route("/audit", get(list))
+        .route("/audit.csv", get(export))
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Wanted {
+    category: String,
+    actor: String,
+    text: String,
+    /// Unix milliseconds, inclusive.
+    from: Option<i64>,
+    /// Unix milliseconds, exclusive.
+    until: Option<i64>,
+    before: Option<i64>,
+}
+
+impl Wanted {
+    fn filter(&self) -> Res<Filter<'_>> {
+        let events: &[&str] = match self.category.as_str() {
+            "" => &[],
+            name => {
+                CATEGORIES
+                    .iter()
+                    .find(|(known, _)| *known == name)
+                    .ok_or_else(|| ApiError::bad_request("unknown category"))?
+                    .1
+            }
+        };
+        if self.text.chars().count() > 200 {
+            return Err(ApiError::bad_request("search text is too long").into());
+        }
+        Ok(Filter {
+            events,
+            actor: Some(self.actor.as_str()).filter(|id| !id.is_empty()),
+            subject: None,
+            text: self.text.trim(),
+            from: self.from,
+            until: self.until,
+        })
+    }
+}
+
+fn row(entry: &AuditEntry) -> Value {
+    json!({
+        "id": entry.id,
+        "at": entry.at,
+        "event": entry.event,
+        "actorId": entry.actor,
+        "actorName": entry.actor_name,
+        "subject": entry.subject,
+        "label": entry.label,
+        "ip": entry.ip,
+        "detail": entry.detail,
+    })
+}
+
+async fn list(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    Query(wanted): Query<Wanted>,
+) -> Res<Json<Value>> {
+    user.require(Permission::ManageSettings)?;
+    let before = wanted.before.unwrap_or(i64::MAX);
+    let mut entries = audit::list(&state.pool, &wanted.filter()?, before, PAGE + 1).await?;
+    let more = entries.len() as i64 > PAGE;
+    entries.truncate(PAGE as usize);
+    let next = more.then(|| entries.last().map(|last| last.id)).flatten();
+    Ok(Json(json!({
+        "entries": entries.iter().map(row).collect::<Vec<_>>(),
+        "nextBefore": next,
+        "categories": CATEGORIES.iter().map(|(name, _)| *name).collect::<Vec<_>>(),
+    })))
+}
+
+/// `2030-01-02T03:04:05Z`, which spreadsheets read as a date.
+fn timestamp(ms: i64) -> String {
+    let second = ms.div_euclid(1000).rem_euclid(86_400);
+    format!(
+        "{}T{:02}:{:02}:{:02}Z",
+        crate::render::iso_date(ms),
+        second / 3600,
+        second / 60 % 60,
+        second % 60
+    )
+}
+
+async fn export(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    Query(wanted): Query<Wanted>,
+) -> Res<Response> {
+    user.require(Permission::ManageSettings)?;
+    let filter = wanted.filter()?;
+    let mut csv = String::from("Time,Event,Person,Subject,Detail,Address\n");
+    let mut before = i64::MAX;
+    let mut rows = 0;
+    while rows < MAX_EXPORT {
+        let page = audit::list(&state.pool, &filter, before, audit::MAX_PAGE).await?;
+        let Some(last) = page.last() else { break };
+        before = last.id;
+        rows += page.len();
+        for entry in &page {
+            let person = entry.actor_name.as_deref().or(entry.actor.as_deref());
+            let subject = entry.label.as_deref().or(entry.subject.as_deref());
+            let cells = [
+                timestamp(entry.at),
+                entry.event.clone(),
+                person.unwrap_or_default().to_owned(),
+                subject.unwrap_or_default().to_owned(),
+                entry.detail.clone().unwrap_or_default(),
+                entry.ip.clone().unwrap_or_default(),
+            ];
+            csv.push_str(&cells.map(|cell| escape_cell(&cell)).join(","));
+            csv.push('\n');
+        }
+    }
+    audit::record(
+        &state.pool,
+        "audit.export",
+        Some(&user.0.user_id),
+        None,
+        Some(&ip.to_string()),
+        Some(&format!("{rows} rows")),
+    )
+    .await?;
+    let headers = [
+        (
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("text/csv; charset=utf-8"),
+        ),
+        (
+            header::CONTENT_DISPOSITION,
+            HeaderValue::from_static("attachment; filename=\"audit-log.csv\""),
+        ),
+    ];
+    Ok((headers, csv).into_response())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testkit::App;
+
+    #[test]
+    fn times_are_written_for_spreadsheets() {
+        for (ms, text) in [
+            (0, "1970-01-01T00:00:00Z"),
+            (951_782_399_999, "2000-02-28T23:59:59Z"),
+            (951_782_400_000, "2000-02-29T00:00:00Z"),
+            (951_868_800_000, "2000-03-01T00:00:00Z"),
+            (1_893_456_000_000, "2030-01-01T00:00:00Z"),
+            (-1, "1969-12-31T23:59:59Z"),
+        ] {
+            assert_eq!(timestamp(ms), text);
+        }
+    }
+
+    /// Read the sources, so that a new event cannot be left out of the filters.
+    #[test]
+    fn every_recorded_event_has_a_category() {
+        fn sources(dir: &std::path::Path, out: &mut String) {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    sources(&path, out);
+                } else if path.extension().is_some_and(|ext| ext == "rs")
+                    && !path.ends_with("audit.rs")
+                    && !path.ends_with("tests.rs")
+                {
+                    let text = std::fs::read_to_string(&path).unwrap();
+                    out.push_str(text.split("#[cfg(test)]\nmod tests {").next().unwrap());
+                }
+            }
+        }
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut text = String::new();
+        sources(&root.join("src"), &mut text);
+        sources(&root.join("../gesso-db/src"), &mut text);
+        // The event is the first literal after the call that records it.
+        let mut seen = 0;
+        for call in [
+            "audit::record(",
+            "audit_event(",
+            "audit(&",
+            "record(&state, ",
+        ] {
+            for (at, _) in text.match_indices(call) {
+                let rest = &text[at + call.len()..];
+                let mut depth = 1;
+                let end = rest.find(|c| {
+                    depth += i32::from(c == '(') - i32::from(c == ')');
+                    depth == 0
+                });
+                let Some(event) = rest[..end.unwrap_or(0)].split('"').nth(1) else {
+                    continue;
+                };
+                if !event.contains(['.', '_']) || event.contains(' ') {
+                    continue;
+                }
+                seen += 1;
+                assert!(
+                    CATEGORIES
+                        .iter()
+                        .any(|(_, patterns)| patterns.iter().any(|pattern| pattern
+                            .strip_suffix('*')
+                            .map_or(*pattern == event, |start| event.starts_with(start)))),
+                    "{event} is in no category"
+                );
+            }
+        }
+        assert!(seen > 40, "only {seen} events were found");
+    }
+
+    #[tokio::test]
+    async fn only_owners_read_filter_and_export_the_log() {
+        let app = App::new().await;
+        let owner = app.person("olga", "owner").await;
+        for role in ["editor", "contributor", "reviewer", "viewer"] {
+            let person = app.person(role, role).await;
+            person.get("/audit").await.expect(403);
+            person.get("/audit.csv").await.expect(403);
+        }
+        let page = app.page("about").await;
+        for n in 0..60 {
+            let detail = format!("=cmd {n}");
+            let actor = Some(owner.id.as_str());
+            audit::record(
+                &app.pool,
+                "page.update",
+                actor,
+                Some(&page),
+                None,
+                Some(&detail),
+            )
+            .await
+            .unwrap();
+        }
+        audit::record(
+            &app.pool,
+            "login_failed",
+            None,
+            None,
+            Some("10.0.0.9"),
+            None,
+        )
+        .await
+        .unwrap();
+
+        let first = owner
+            .get("/audit?category=content")
+            .await
+            .expect(200)
+            .json();
+        assert_eq!(first["entries"].as_array().unwrap().len(), 50);
+        assert_eq!(first["entries"][0]["label"], "about");
+        assert_eq!(first["entries"][0]["actorName"], "olga");
+        let next = first["nextBefore"].as_i64().unwrap();
+        let rest = owner
+            .get(&format!("/audit?category=content&before={next}"))
+            .await
+            .expect(200)
+            .json();
+        assert_eq!(rest["entries"].as_array().unwrap().len(), 10);
+        assert!(rest["nextBefore"].is_null());
+
+        let found = owner.get("/audit?text=10.0.0.9").await.expect(200).json();
+        assert_eq!(found["entries"][0]["event"], "login_failed");
+        owner.get("/audit?category=nope").await.expect(400);
+
+        let csv = owner.get("/audit.csv?category=content").await.expect(200);
+        assert_eq!(csv.headers["content-type"], "text/csv; charset=utf-8");
+        assert_eq!(csv.text.lines().count(), 61);
+        assert!(csv.text.contains(",'=cmd 59,"), "formulas are defused");
+        assert_eq!(
+            app.audit("audit.export").await,
+            [(
+                "audit.export".into(),
+                Some("olga".into()),
+                Some("60 rows".into())
+            )]
+        );
+    }
+}

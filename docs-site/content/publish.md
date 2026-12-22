@@ -5,7 +5,7 @@ description = "Publish a page in the editor, then write a static folder with ges
 
 Publishing a page copies its current draft (slug, title, tree, SEO) into a snapshot. Later edits stay on the draft until you publish again. Visitors and the public API only see the snapshot. Unpublishing clears it. The draft is kept.
 
-In the editor, select **Publish**, review the checklist and confirm publication for the open page. Owners and editors can use it. Viewers see it disabled. The button waits until pending saves have finished, and it refuses to publish while the last save failed. A published page keeps **Publish changes** (publish the draft again) and **Unpublish**.
+In the editor, select **Publish**, review the checklist and confirm publication for the open page. Owners and editors can use it. Contributors see **Submit for review** instead, and viewers see it disabled. If the site [requires approval](@/governance.md#require-approval-before-publishing), the draft must be approved first. The button waits until pending saves have finished, and it refuses to publish while the last save failed. A published page keeps **Publish changes** (publish the draft again) and **Unpublish**.
 
 Publishing a page (and due scheduled publishes) also rebuilds the managed public directory (`{data_dir}/public`, or `--public-dir`). Gesso serves that folder at `/` while `/editor/` and `/api/` stay available. Until `index.html` exists, `/` redirects to `/editor/`. Owners and editors can download the same files as **Download static site (.zip)** under **Site settings**.
 

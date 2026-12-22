@@ -1,14 +1,54 @@
 import { csrfFromCookie } from '../api/csrf';
 import { isRecord } from '../state/guards';
 
-export const WEBHOOK_EVENTS = [
-  { id: 'page.published', label: 'Page published' },
-  { id: 'page.unpublished', label: 'Page unpublished' },
-  { id: 'form.submitted', label: 'Form submitted' },
-  { id: 'content.updated', label: 'Content updated' },
-] as const;
+/** What the server can send, in the order it is offered. */
+export const EVENT_GROUPS: readonly { title: string; events: readonly (readonly [id: string, label: string])[] }[] = [
+  {
+    title: 'Pages',
+    events: [
+      ['page.published', 'Page published'],
+      ['page.unpublished', 'Page unpublished'],
+      ['page.trashed', 'Page moved to trash'],
+      ['page.restored', 'Page restored'],
+      ['page.deleted', 'Page permanently deleted'],
+    ],
+  },
+  {
+    title: 'Content and design',
+    events: [
+      ['content.updated', 'Content updated'],
+      ['item.created', 'Collection item created'],
+      ['item.updated', 'Collection item updated'],
+      ['item.deleted', 'Collection item deleted'],
+      ['appearance.updated', 'Appearance updated'],
+    ],
+  },
+  { title: 'Forms', events: [['form.submitted', 'Form submitted']] },
+  {
+    title: 'Reviews and comments',
+    events: [
+      ['review.submitted', 'Review requested'],
+      ['review.approved', 'Review approved'],
+      ['review.changes_requested', 'Changes requested'],
+      ['review.declined', 'Review declined'],
+      ['review.withdrawn', 'Review withdrawn'],
+      ['comment.created', 'Comment added'],
+      ['comment.resolved', 'Comment resolved'],
+      ['comment.reopened', 'Comment reopened'],
+    ],
+  },
+  {
+    title: 'Schedules',
+    events: [
+      ['schedule.created', 'Page scheduled'],
+      ['schedule.cancelled', 'Schedule cancelled'],
+      ['schedule.stale', 'Schedule stopped'],
+      ['schedule.failed', 'Scheduled publishing failed'],
+    ],
+  },
+];
 
-export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number]['id'];
+export const WEBHOOK_EVENTS = EVENT_GROUPS.flatMap((group) => group.events.map(([id, label]) => ({ id, label })));
 
 export interface Webhook {
   id: string;
@@ -29,10 +69,16 @@ export interface Delivery {
   attempts: number;
   createdAt: number;
   completedAt: number | null;
+  /** When a waiting delivery is tried next. */
+  nextAttemptAt: number | null;
+  canRedeliver: boolean;
+  /** Set on a delivery that repeats an earlier one. */
+  redeliveryOf: string | null;
 }
 
-function isEvent(v: unknown): v is string {
-  return typeof v === 'string' && WEBHOOK_EVENTS.some((event) => event.id === v);
+export interface DeliveryDetail extends Delivery {
+  /** The body as sent, or null when it is no longer kept. */
+  payload: unknown;
 }
 
 export function isWebhook(v: unknown): v is Webhook {
@@ -50,6 +96,9 @@ export function isDelivery(v: unknown): v is Delivery {
   if (v.responseCode !== null && typeof v.responseCode !== 'number') return false;
   if (v.error !== null && typeof v.error !== 'string') return false;
   if (v.completedAt !== null && typeof v.completedAt !== 'number') return false;
+  if (v.nextAttemptAt !== null && typeof v.nextAttemptAt !== 'number') return false;
+  if (typeof v.canRedeliver !== 'boolean') return false;
+  if (v.redeliveryOf !== null && typeof v.redeliveryOf !== 'string') return false;
   return true;
 }
 
@@ -58,9 +107,9 @@ export function eventLabel(id: string): string {
   return WEBHOOK_EVENTS.find((event) => event.id === id)?.label ?? id;
 }
 
-export function deliveryLabel(status: string): string {
-  if (status === 'success') return 'Delivered';
-  if (status === 'pending') return 'Pending';
+export function deliveryLabel(delivery: Pick<Delivery, 'status' | 'attempts'>): string {
+  if (delivery.status === 'success') return 'Delivered';
+  if (delivery.status === 'pending') return delivery.attempts > 0 ? 'Will retry' : 'Pending';
   return 'Failed';
 }
 
@@ -99,8 +148,7 @@ export async function createWebhook(
   cookie = document.cookie,
   post: typeof fetch = fetch,
 ): Promise<Webhook> {
-  const events = body.events.filter(isEvent);
-  const data: unknown = await send('', { method: 'POST', body: JSON.stringify({ ...body, events }) }, cookie, post);
+  const data: unknown = await send('', { method: 'POST', body: JSON.stringify(body) }, cookie, post);
   if (!isWebhook(data)) throw new Error('Unexpected response from the server.');
   return data;
 }
@@ -111,12 +159,7 @@ export async function patchWebhook(
   cookie = document.cookie,
   post: typeof fetch = fetch,
 ): Promise<Webhook> {
-  const payload: Record<string, unknown> = {};
-  if (body.url !== undefined) payload.url = body.url;
-  if (body.events) payload.events = body.events.filter(isEvent);
-  if (body.enabled !== undefined) payload.enabled = body.enabled;
-  if (body.rotateSecret) payload.rotateSecret = true;
-  const data: unknown = await send('/' + encodeURIComponent(id), { method: 'PATCH', body: JSON.stringify(payload) }, cookie, post);
+  const data: unknown = await send('/' + encodeURIComponent(id), { method: 'PATCH', body: JSON.stringify(body) }, cookie, post);
   if (!isWebhook(data)) throw new Error('Unexpected response from the server.');
   return data;
 }
@@ -139,6 +182,20 @@ export async function listDeliveries(
 
 export async function testWebhook(id: string, cookie = document.cookie, post: typeof fetch = fetch): Promise<Delivery> {
   const data: unknown = await send('/' + encodeURIComponent(id) + '/test', { method: 'POST', body: '{}' }, cookie, post);
+  if (!isDelivery(data)) throw new Error('Unexpected response from the server.');
+  return data;
+}
+
+export async function getDelivery(id: string, delivery: string): Promise<DeliveryDetail> {
+  const data: unknown = await send('/' + encodeURIComponent(id) + '/deliveries/' + encodeURIComponent(delivery));
+  if (!isDelivery(data) || !('payload' in data)) throw new Error('Unexpected response from the server.');
+  return data as DeliveryDetail;
+}
+
+/** Queue the same body again. It gets an id of its own. */
+export async function redeliver(id: string, delivery: string): Promise<Delivery> {
+  const path = '/' + encodeURIComponent(id) + '/deliveries/' + encodeURIComponent(delivery) + '/redeliver';
+  const data: unknown = await send(path, { method: 'POST', body: '{}' });
   if (!isDelivery(data)) throw new Error('Unexpected response from the server.');
   return data;
 }

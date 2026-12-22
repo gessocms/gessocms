@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { withApproval } from '../pages/approvals';
+import { can } from '../state/role';
 import {
   deleteMedia,
   listMedia,
@@ -201,8 +203,8 @@ export function MediaPicker({
   const timer = useRef<number | undefined>(undefined);
   const uploaded = useRef<MediaItem | undefined>(undefined);
   const needle = query.trim();
-  const role = globalThis.__gesso?.role;
-  const canUpload = role === 'owner' || role === 'editor';
+  const canUpload = can('edit');
+  const canDelete = can('delete');
 
   const cancelLoad = () => {
     window.clearTimeout(timer.current);
@@ -307,7 +309,10 @@ export function MediaPicker({
     setError('');
     setWarning('');
     try {
-      await deleteMedia(item.id, document.cookie, fetch, force);
+      const done = await withApproval('delete', null, (extra) =>
+        deleteMedia(item.id, document.cookie, fetch, force, extra),
+      );
+      if (!done) return;
       setItems((old) => old.filter((x) => x.id !== item.id));
       if (selected?.id === item.id) select(undefined);
       setNotice(`Deleted ${item.name}.`);
@@ -545,7 +550,7 @@ export function MediaPicker({
             item={selected}
             revision={revision}
             replace={canUpload ? () => startReplacement(selected) : undefined}
-            onDelete={canUpload ? (force) => void remove(selected, force) : undefined}
+            onDelete={canDelete ? (force) => void remove(selected, force) : undefined}
             deleting={busy}
             warning={warning}
             close={() => {

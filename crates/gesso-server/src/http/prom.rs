@@ -10,7 +10,7 @@ use axum::extract::{ConnectInfo, Request, State};
 use axum::http::header::{self, HeaderMap};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use gesso_core::roles::Role;
+use gesso_core::roles::Permission;
 use std::net::SocketAddr;
 
 const CONTENT_TYPE: &str = "text/plain; version=0.0.4; charset=utf-8";
@@ -53,7 +53,7 @@ async fn authorize(
         return Ok(());
     }
     match crate::auth::current_user(state, headers).await {
-        Some(user) if user.role == Role::Owner => Ok(()),
+        Some(user) if user.role.can(Permission::ManageSettings) => Ok(()),
         Some(_) => Err(ApiError::forbidden("not allowed")),
         None => Err(ApiError::unauthorized()),
     }

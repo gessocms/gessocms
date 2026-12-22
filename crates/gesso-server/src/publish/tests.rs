@@ -789,7 +789,8 @@ async fn scheduled_publish_requires_revision_and_skips_changed_drafts() {
         )
     };
     let page = gesso_db::pages::get(&env.pool, &id).await.unwrap().unwrap();
-    let payload = json!({"publish_at": publish_at, "revision": crate::seo::revision(&page)});
+    let payload =
+        json!({"publish_at": publish_at, "revision": gesso_db::approvals::revision(&page)});
     assert_eq!(
         request(Method::POST, &viewer, payload.to_string())
             .await
@@ -834,7 +835,7 @@ async fn scheduled_publish_requires_revision_and_skips_changed_drafts() {
         .unwrap();
     assert_eq!(
         serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
-        json!({"publish_at": publish_at, "status": "stale"})
+        json!({"publish_at": publish_at, "status": "stale", "reason": null})
     );
     schedules::run_due(&env.pool, i64::MAX).await.unwrap();
     assert!(published::page_published_at(&env.pool, &id)
@@ -843,7 +844,8 @@ async fn scheduled_publish_requires_revision_and_skips_changed_drafts() {
         .is_none());
 
     let page = gesso_db::pages::get(&env.pool, &id).await.unwrap().unwrap();
-    let payload = json!({"publish_at": publish_at, "revision": crate::seo::revision(&page)});
+    let payload =
+        json!({"publish_at": publish_at, "revision": gesso_db::approvals::revision(&page)});
     assert_eq!(
         request(Method::POST, &editor, payload.to_string())
             .await
@@ -1229,7 +1231,7 @@ async fn editorial_approval_guards_publish_and_schedule_until_reviewed() {
         )
     };
     let page = gesso_db::pages::get(&env.pool, &id).await.unwrap().unwrap();
-    let revision = crate::seo::revision(&page);
+    let revision = gesso_db::approvals::revision(&page);
     let action =
         |name: &str, note: &str| json!({"action": name, "revision": revision, "note": note});
     let schedule = || json!({"publish_at":"2099-01-01T12:30:00.000Z","revision":revision});
@@ -1358,7 +1360,8 @@ async fn editorial_approval_guards_publish_and_schedule_until_reviewed() {
     );
 
     let revised_page = gesso_db::pages::get(&env.pool, &id).await.unwrap().unwrap();
-    let withdraw = json!({"action":"withdraw", "revision":crate::seo::revision(&revised_page)});
+    let withdraw =
+        json!({"action":"withdraw", "revision":gesso_db::approvals::revision(&revised_page)});
     assert_eq!(
         request("approval", &owner, withdraw)
             .await
@@ -1495,7 +1498,7 @@ async fn editorial_collaboration_persists_threads_inbox_and_personal_notificatio
     let (_, reopened) = send(&thread_path, &writer, Some(json!({"action":"reopen"}))).await;
     assert_eq!(reopened["status"], "open");
 
-    let revision = crate::seo::revision(&page);
+    let revision = gesso_db::approvals::revision(&page);
     let submit = || json!({"action":"submit","revision":revision,"note":"Ready"});
     assert_eq!(
         send(&approvals, &writer, Some(submit())).await.0,

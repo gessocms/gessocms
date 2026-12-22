@@ -2,7 +2,7 @@
 .site-forms-heading, .site-forms-row, .site-forms-actions { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
 .site-forms-heading, .site-forms-row { justify-content: space-between; }
 .studio .site-forms-heading h1 { margin: 0; font-size: var(--text-title); letter-spacing: var(--tracking-title); }
-.site-forms-panel { border: 1px solid var(--line); border-radius: var(--radius-panel); padding: var(--space-5); display: grid; gap: var(--space-4); min-width: 0; }
+.site-forms-panel { border: 1px solid var(--line); border-radius: var(--radius-panel); padding: var(--space-6); display: grid; gap: var(--space-4); min-width: 0; }
 .site-forms-panel h2, .site-forms-panel p { margin: 0; overflow-wrap: anywhere; }
 .site-forms-panel h2 { font-size: var(--text-lead); }
 .site-forms-row { display: flex; }

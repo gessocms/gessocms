@@ -1,4 +1,3 @@
-export type Role = 'owner' | 'editor' | 'viewer';
 export type FieldType = 'text' | 'richtext' | 'number' | 'date' | 'image' | 'ref' | 'bool';
 export type ItemStatus = 'draft' | 'published';
 export type DataValue = string | number | boolean | null;
@@ -49,6 +48,8 @@ export interface FieldError {
   status: number;
   message: string;
   field: string | null;
+  /** Set when the change needs somebody's approval first. */
+  code?: 'approval_required';
 }
 
 export interface PageList {
@@ -88,7 +89,6 @@ export interface CollectionPatch {
 }
 
 export interface ContentApi {
-  canEdit(): Promise<boolean>;
   listSites(): Promise<Site[]>;
   listPages(siteId: string, after?: string): Promise<PageList>;
   listTrashed(siteId: string): Promise<PageList>;
@@ -122,7 +122,6 @@ export interface PatchOp {
 
 export const FIELD_TYPES: readonly FieldType[] = ['text', 'richtext', 'number', 'date', 'image', 'ref', 'bool'];
 const STATUSES: readonly ItemStatus[] = ['draft', 'published'];
-const ROLES: readonly Role[] = ['owner', 'editor', 'viewer'];
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const FIELD_KEY = /^[a-z][a-z0-9_]*$/;
 const MAX_STRING = 32 * 1024;
@@ -322,31 +321,27 @@ function csrf(): string {
 
 function parseError(status: number, data: unknown): FieldError {
   if (isRecord(data) && typeof data.message === 'string') {
-    return fieldError(status, data.message, typeof data.field === 'string' ? data.field : null);
+    const error = fieldError(status, data.message, typeof data.field === 'string' ? data.field : null);
+    return data.error === 'approval_required' ? { ...error, code: data.error } : error;
   }
   if (status === 401) return fieldError(status, 'sign in required', null);
   if (status === 403) return fieldError(status, 'not allowed', null);
   return fieldError(status, 'request failed', null);
 }
 
-async function send(path: string, init?: RequestInit): Promise<unknown> {
+async function sendWith(extra: Record<string, string> | undefined, path: string, init?: RequestInit): Promise<unknown> {
   const res = await fetch('/api/editor' + path, {
     ...init,
     headers: {
       'content-type': 'application/json',
       'x-csrf-token': csrf(),
+      ...extra,
       ...init?.headers,
     },
   });
   if (res.status === 204) return null;
   const data: unknown = await res.json().catch(() => null);
   if (!res.ok) throw parseError(res.status, data);
-  return data;
-}
-
-async function req<T>(path: string, guard: (v: unknown) => v is T, init?: RequestInit): Promise<T> {
-  const data = await send(path, init);
-  if (!guard(data)) throw fieldError(500, 'invalid response', null);
   return data;
 }
 
@@ -357,15 +352,15 @@ function query(after?: string, limit?: number): string {
   return parts.length ? '?' + parts.join('&') : '';
 }
 
-export function createHttpContent(): ContentApi {
+/** `extra` headers go with every call, such as an owner's reason to skip an approval. */
+export function createHttpContent(extra?: Record<string, string>): ContentApi {
+  const send = (path: string, init?: RequestInit) => sendWith(extra, path, init);
+  async function req<T>(path: string, guard: (v: unknown) => v is T, init?: RequestInit): Promise<T> {
+    const data = await send(path, init);
+    if (!guard(data)) throw fieldError(500, 'invalid response', null);
+    return data;
+  }
   return {
-    async canEdit() {
-      const res = await fetch('/api/auth/status');
-      const data: unknown = await res.json().catch(() => null);
-      if (!isRecord(data) || !isRecord(data.user)) return false;
-      const role = data.user.role;
-      return typeof role === 'string' && ROLES.some((r) => r === role) && role !== 'viewer';
-    },
     async listSites() {
       return (await req('/sites', isSiteList)).sites;
     },

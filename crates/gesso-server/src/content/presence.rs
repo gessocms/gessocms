@@ -1,0 +1,239 @@
+//! Several people on one page: who has it open, whether the draft moved on, and
+//! the 409 an editor gets when its edit no longer fits.
+//!
+//! Presence is a hint, so it lives in memory and starts empty after a restart.
+//! What protects the draft is the revision check in `gesso_db::changes::save`.
+
+use crate::auth::AuthUser;
+use crate::http::wire::{Fail, Res};
+use crate::http::{ApiError, AppState};
+use crate::import::load_editor_by_id;
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use axum::routing::get;
+use axum::{Extension, Json, Router};
+use gesso_core::content::validate_id;
+use gesso_db::changes::SaveError;
+use gesso_db::revisions::{self, Clash};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+/// Browsers let a background tab call home about once a minute.
+const GONE_AFTER: Duration = Duration::from_secs(75);
+/// Tabs remembered per page. More than this only shortens the list of names.
+const MAX_TABS: usize = 64;
+const MAX_PAGES: usize = 4096;
+
+struct Tab {
+    user: String,
+    name: String,
+    at: Instant,
+}
+
+/// page id -> tab id -> who.
+#[derive(Clone, Default)]
+struct Presence(Arc<Mutex<HashMap<String, HashMap<String, Tab>>>>);
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+struct Person {
+    name: String,
+    /// The same account in another tab or on another device.
+    you: bool,
+}
+
+impl Presence {
+    /// Note that `tab` is on `page` (or left it) and list everyone else there.
+    fn visit(&self, page: &str, tab: &str, me: Option<Tab>, user: &str) -> Vec<Person> {
+        let now = Instant::now();
+        let mut pages = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if pages.len() >= MAX_PAGES && !pages.contains_key(page) {
+            pages.retain(|_, tabs| tabs.values().any(|t| now - t.at < GONE_AFTER));
+            if pages.len() >= MAX_PAGES {
+                return Vec::new();
+            }
+        }
+        let tabs = pages.entry(page.to_owned()).or_default();
+        tabs.retain(|_, t| now.saturating_duration_since(t.at) < GONE_AFTER);
+        match me {
+            Some(me) if tabs.len() < MAX_TABS || tabs.contains_key(tab) => {
+                tabs.insert(tab.to_owned(), me);
+            }
+            Some(_) => {}
+            None => {
+                tabs.remove(tab);
+            }
+        }
+        // One entry per person, however many tabs they have.
+        let mut people: Vec<(&str, Person)> = Vec::new();
+        for (id, t) in tabs.iter() {
+            if id != tab && !people.iter().any(|(u, _)| *u == t.user) {
+                people.push((
+                    &t.user,
+                    Person {
+                        name: t.name.clone(),
+                        you: t.user == user,
+                    },
+                ));
+            }
+        }
+        let mut people: Vec<Person> = people.into_iter().map(|(_, p)| p).collect();
+        people.sort_by(|a, b| a.name.cmp(&b.name));
+        if tabs.is_empty() {
+            pages.remove(page);
+        }
+        people
+    }
+}
+
+pub(super) fn router() -> Router<AppState> {
+    Router::new()
+        .route("/pages/{id}/presence", get(presence))
+        .layer(Extension(Presence::default()))
+}
+
+/// A short id an editor made up: a tab or one save.
+pub(crate) fn valid_token(s: &str) -> bool {
+    (1..=64).contains(&s.len())
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Visit {
+    client: String,
+    #[serde(default)]
+    leaving: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Live {
+    revision: i64,
+    /// Signed-in user, so a tab can tell whose unsent edits it may resend.
+    user: String,
+    /// Who made the latest draft write, when known.
+    edited_by: Option<Person>,
+    edited_at: i64,
+    /// Everyone else with this page open.
+    people: Vec<Person>,
+}
+
+async fn presence(
+    State(state): State<AppState>,
+    Extension(AuthUser(user)): Extension<AuthUser>,
+    Extension(presence): Extension<Presence>,
+    Path(id): Path<String>,
+    Query(visit): Query<Visit>,
+) -> Res<Json<Live>> {
+    validate_id(&id).map_err(|_| ApiError::not_found())?;
+    if !valid_token(&visit.client) {
+        return Err(ApiError::bad_request("invalid client").into());
+    }
+    let head = revisions::head(&state.pool, &id).await?;
+    let name = gesso_db::account::display_name(&state.pool, &user.user_id).await?;
+    let me = (!visit.leaving).then(|| Tab {
+        user: user.user_id.clone(),
+        name,
+        at: Instant::now(),
+    });
+    let people = presence.visit(&id, &visit.client, me, &user.user_id);
+    Ok(Json(Live {
+        revision: head.revision,
+        edited_by: head.user.map(|by| Person {
+            you: by == user.user_id,
+            name: head.name.unwrap_or_else(|| "Former member".into()),
+        }),
+        user: user.user_id,
+        edited_at: head.at,
+        people,
+    }))
+}
+
+/// Turn a refused write into the response the editor resolves: who wrote, what
+/// overlaps, and the page as it is now.
+pub(crate) async fn save_fail(
+    pool: &sqlx::SqlitePool,
+    page_id: &str,
+    user_id: &str,
+    err: SaveError,
+) -> Fail {
+    match err {
+        SaveError::Db(err) => err.into(),
+        SaveError::Clash(clash) => stale(pool, page_id, user_id, clash).await,
+    }
+}
+
+async fn stale(pool: &sqlx::SqlitePool, page_id: &str, user_id: &str, clash: Clash) -> Fail {
+    let page = match load_editor_by_id(pool, page_id).await {
+        Ok(page) => page,
+        Err(err) => return err.into(),
+    };
+    let you = clash.by_user.as_deref() == Some(user_id);
+    let who = match &clash.by {
+        _ if you => "You changed this page in another tab.".to_owned(),
+        Some(name) => format!("{name} changed this page."),
+        None => "Someone else changed this page.".to_owned(),
+    };
+    Fail::Body(
+        StatusCode::CONFLICT,
+        Box::new(json!({
+            "error": "conflict",
+            "message": who,
+            "by": clash.by.map(|name| Person { name, you }),
+            "revision": page.revision,
+            "overlaps": clash.overlaps,
+            "page": page,
+        })),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tab(user: &str) -> Option<Tab> {
+        Some(Tab {
+            user: user.into(),
+            name: user.to_uppercase(),
+            at: Instant::now(),
+        })
+    }
+
+    #[test]
+    fn presence_lists_each_other_person_once_and_forgets_who_left() {
+        let p = Presence::default();
+        assert!(p.visit("page", "t1", tab("ana"), "ana").is_empty());
+        p.visit("page", "t2", tab("ana"), "ana");
+        p.visit("page", "t3", tab("bo"), "bo");
+        p.visit("page", "t4", tab("bo"), "bo");
+        p.visit("other", "t5", tab("cy"), "cy");
+        let seen = p.visit("page", "t1", tab("ana"), "ana");
+        let seen: Vec<_> = seen.iter().map(|s| (s.name.as_str(), s.you)).collect();
+        assert_eq!(seen, [("ANA", true), ("BO", false)]);
+        p.visit("page", "t3", None, "bo");
+        p.visit("page", "t4", None, "bo");
+        assert_eq!(p.visit("page", "t1", tab("ana"), "ana").len(), 1);
+    }
+
+    #[test]
+    fn presence_drops_silent_tabs() {
+        let p = Presence::default();
+        let Some(old) = Instant::now().checked_sub(GONE_AFTER * 2) else {
+            return;
+        };
+        p.visit(
+            "page",
+            "t1",
+            Some(Tab {
+                at: old,
+                ..tab("ana").unwrap()
+            }),
+            "ana",
+        );
+        assert!(p.visit("page", "t2", tab("bo"), "bo").is_empty());
+    }
+}

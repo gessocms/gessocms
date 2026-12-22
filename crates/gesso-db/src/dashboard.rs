@@ -24,7 +24,7 @@ pub async fn pages(
               CASE WHEN published_at IS NULL THEN 'draft'
                    WHEN updated_at > published_at THEN 'changed'
                    ELSE 'published' END AS state
-            FROM pages
+            FROM pages WHERE deleted_at IS NULL
         )
         SELECT id AS "id!", title AS "name!", slug AS "slug!", updated_at AS "updated!",
                state AS "state!: String"
@@ -43,18 +43,20 @@ pub async fn pages(
     .await?)
 }
 
-/// Counts are mutually exclusive and cover all pages, including those beyond the first page.
+/// Counts are mutually exclusive and cover every page outside the trash,
+/// including those beyond the first page.
 pub async fn summary(pool: &SqlitePool) -> Result<(i64, i64, i64), DbError> {
     Ok(sqlx::query_as(
         "SELECT count(*) FILTER (WHERE published_at IS NULL),
                 count(*) FILTER (WHERE updated_at <= published_at),
                 count(*) FILTER (WHERE updated_at > published_at)
-         FROM pages",
+         FROM pages WHERE deleted_at IS NULL",
     )
     .fetch_one(pool)
     .await?)
 }
 
+#[derive(sqlx::FromRow)]
 pub struct Event {
     pub id: i64,
     pub at: i64,
@@ -62,6 +64,8 @@ pub struct Event {
     pub page: String,
     pub title: String,
     pub actor: Option<String>,
+    /// The page still exists outside the trash, so it can be opened.
+    pub open: bool,
 }
 
 /// One line of the feed: an event, or a run of edits by one person.
@@ -139,25 +143,29 @@ pub async fn activity(
     })
 }
 
-/// Never expose authentication events, IPs, patch bodies or audit details.
+/// Purged pages keep their rows under the title they had. Never expose
+/// authentication events, IPs, patch bodies or audit details.
 async fn events(pool: &SqlitePool, page: Option<&str>, before: i64) -> Result<Vec<Event>, DbError> {
-    Ok(sqlx::query_as!(
-        Event,
-        r#"
-        SELECT a.id AS "id!", a.at AS "at!", a.event AS "action!",
-               p.id AS "page!", p.title AS "title!",
-               coalesce(u.display_name, u.name) AS "actor?: String"
-        FROM audit_log a JOIN pages p ON p.id=a.subject LEFT JOIN users u ON u.id=a.actor
-        WHERE a.id < ? AND (? IS NULL OR p.id = ?)
-          AND a.event IN ('page.create','page.publish','page.unpublish',
-              'change_keep','change_undo','version_save','version_restore','version_delete')
-        ORDER BY a.id DESC LIMIT ?
-    "#,
-        before,
-        page,
-        page,
-        CHUNK
+    Ok(sqlx::query_as(
+        "SELECT a.id, a.at, a.event AS action, a.subject AS page,
+                COALESCE(p.title, a.label, 'Deleted page') AS title,
+                COALESCE(u.display_name, u.name) AS actor,
+                p.id IS NOT NULL AND p.deleted_at IS NULL AS open
+         FROM audit_log a LEFT JOIN pages p ON p.id = a.subject
+              LEFT JOIN users u ON u.id = a.actor
+         WHERE a.id < ?1 AND a.subject IS NOT NULL AND (?2 IS NULL OR a.subject = ?2)
+           AND a.event IN ('page.create', 'page.publish', 'page.unpublish', 'page.update',
+               'page.trash', 'page.restore', 'page.delete', 'page.schedule',
+               'page.schedule.cancel', 'page.schedule.stale', 'page.schedule.failed',
+               'page.approval.submit', 'page.approval.approve',
+               'page.approval.request_changes', 'page.approval.withdraw',
+               'change_keep', 'change_undo', 'version_save', 'version_restore',
+               'version_delete')
+         ORDER BY a.id DESC LIMIT ?3",
     )
+    .bind(before)
+    .bind(page)
+    .bind(CHUNK)
     .fetch_all(pool)
     .await?)
 }
@@ -311,5 +319,60 @@ mod tests {
             .unwrap();
         assert_eq!(rest.entries.len(), 10);
         assert!(rest.entries[0].event.id < first.entries[29].event.id);
+    }
+
+    #[tokio::test]
+    async fn trashed_pages_are_neither_counted_nor_listed() {
+        let pool = crate::test_pool().await;
+        sqlx::raw_sql(
+            "INSERT INTO sites (id, name, domain, created_at) VALUES ('s', 'S', '', 0);
+             INSERT INTO pages (id, site_id, slug, title, tree_json, updated_at, deleted_at)
+                VALUES ('kept', 's', 'kept', 'Kept', '{}', 1, NULL),
+                       ('gone', 's', 'gone', 'Gone', '{}', 1, 5);",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        assert_eq!(summary(&pool).await.unwrap(), (1, 0, 0));
+        let listed = pages(&pool, "", "", 0).await.unwrap();
+        assert_eq!(
+            listed.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(),
+            ["kept"]
+        );
+        assert!(pages(&pool, "gone", "draft", 0).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn activity_still_names_a_page_after_it_is_purged() {
+        let pool = crate::test_pool().await;
+        sqlx::raw_sql(
+            "INSERT INTO sites (id, name, domain, created_at) VALUES ('s', 'S', '', 0);
+             INSERT INTO pages (id, site_id, slug, title, tree_json, updated_at)
+                VALUES ('p', 's', 'p', 'Pricing', '{}', 1);",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        for event in ["page.create", "page.publish", "page.delete", "login"] {
+            crate::audit::record(&pool, event, None, Some("p"), None, None)
+                .await
+                .unwrap();
+        }
+        let before = activity(&pool, Some("p"), i64::MAX).await.unwrap();
+        assert!(before.entries[0].event.open);
+        sqlx::query("DELETE FROM pages WHERE id = 'p'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let rows = activity(&pool, Some("p"), i64::MAX).await.unwrap().entries;
+        assert_eq!(
+            rows.iter()
+                .map(|e| e.event.action.as_str())
+                .collect::<Vec<_>>(),
+            ["page.delete", "page.publish", "page.create"]
+        );
+        assert!(rows
+            .iter()
+            .all(|e| e.event.title == "Pricing" && !e.event.open));
     }
 }

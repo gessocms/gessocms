@@ -62,6 +62,7 @@
   line-height: 1;
 }
 .comments-close:hover { background: var(--wash); }
+.comment-people { display: flex; flex-wrap: wrap; gap: 6px; }
 .comments-context,
 .comments-filters { border-bottom: 1px solid var(--line); padding: 10px 16px; }
 .comment-target,
