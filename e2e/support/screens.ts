@@ -110,6 +110,17 @@ export function leaveScreens(browser: Browser, bin: string): Promise<Record<stri
     await button(editor, 'Site settings').click();
     const name = editor.getByLabel('Site name');
     await name.fill('Half a name');
+    // Dialogs over the form leave it as it is, so closing them asks nothing.
+    await button(editor, 'Media').click();
+    await editor.getByRole('dialog', { name: 'Media library' }).waitFor();
+    await editor.keyboard.press('Escape');
+    await editor.getByRole('dialog').waitFor({ state: 'detached' });
+    await button(editor, 'Menu').click();
+    await editor.locator('.account-trigger').click();
+    await editor.getByRole('dialog').getByText('Parity').first().waitFor();
+    await editor.keyboard.press('Escape');
+    await editor.getByRole('dialog').waitFor({ state: 'detached' });
+    steps.dialogs = asked();
     await button(editor, 'Pages').click();
     steps.byButton = [asked(), await name.inputValue()];
     await editor.goBack();
@@ -245,7 +256,8 @@ export function reviewDraft(browser: Browser, bin: string): Promise<Record<strin
     steps.inbox = (await row.innerText()).replace(/\s+/g, ' ');
     await row.getByRole('link').first().click();
     const changes = reviewer.locator('.page-changes');
-    await changes.locator('ins', { hasText: 'A new first line' }).waitFor();
+    // Only the words that differ are marked.
+    await changes.locator('ins', { hasText: 'new first line' }).waitFor();
     steps.before = await changes.locator('.change-row').first().locator('div').first().innerText();
     steps.after = await changes.locator('.change-row').first().locator('div').nth(1).innerText();
     await button(changes, 'Show both pages').click();

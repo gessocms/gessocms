@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { askBeforeBack } from './back';
 
 export const LEAVE = 'Leave without saving? What you entered here will be lost.';
@@ -70,6 +70,22 @@ export function useUnsaved(dirty: boolean, question = LEAVE): Unsaved {
   return {
     mayClose: () => !waiting.has(form) || confirm(question),
     done: () => release(form),
+  };
+}
+
+/**
+ * For a dialog with several forms. It can open over a form with typed input,
+ * which stays where it is, so only what was typed since then counts.
+ */
+export function useUnsavedInside(): Unsaved {
+  const [below] = useState(() => new Set(waiting.keys()));
+  const inside = () => [...waiting.keys()].filter((form) => !below.has(form));
+  return {
+    mayClose: () => {
+      const [first] = inside();
+      return !first || confirm(waiting.get(first));
+    },
+    done: () => inside().forEach(release),
   };
 }
 

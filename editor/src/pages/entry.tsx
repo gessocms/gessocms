@@ -1,7 +1,7 @@
 import { useBuildMode, switchMode } from './mode';
 import { MediaButton } from '../media/Trigger';
 import { VersionsButton } from '../versions/Trigger';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { csrfFromCookie } from '../api/csrf';
 import type { GessoHost } from '../state';
 import { DEVICES } from '../state/device';
@@ -283,10 +283,11 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
             <path d={tools ? 'M4 4l12 12M4 16L16 4' : 'M2 5h16M2 10h16M2 15h16'} />
           </svg>
         </button>
-        <div id="workspace-actions" class="action-list" onClick={e => {
+        <div id="workspace-actions" class="action-list" onClickCapture={e => {
           if (!(e.target as Element).closest('.action-list > button')) return;
           setTools(false);
-          // What was chosen is hidden now. A dialog that it opens returns focus here.
+          // What was chosen is hidden now. A dialog that it opens returns focus here,
+          // so this comes before the button's own handler, which may open it at once.
           toMenu();
         }}>
           {!dashboard && <>
@@ -366,9 +367,12 @@ export function NewPageDialog({ onClose, dashboard, initialLayout = 'blank' }: {
   const shown = edited ? slug : suggestSlug(title);
   const slugProblem = edited ? slugError(shown.trim()) : null;
 
-  useEffect(() => {
-    dialog.current?.showModal();
-    dialog.current?.querySelector('input')?.focus();
+  useLayoutEffect(() => {
+    const open = dialog.current!;
+    open.showModal();
+    open.querySelector('input')?.focus();
+    // Closed, and not only removed, it gives the focus back.
+    return () => open.close();
   }, []);
 
   const dismiss = () => {
@@ -413,8 +417,9 @@ export function NewPageDialog({ onClose, dashboard, initialLayout = 'blank' }: {
     <dialog ref={dialog} class="media-picker page-dialog" aria-label="New page"
       onCancel={e => { e.preventDefault(); dismiss(); }}
       onClose={() => {
+        if (!dialog.current) return;
         // Escape pressed twice closes it without asking.
-        dialog.current?.showModal();
+        dialog.current.showModal();
         dismiss();
       }}>
         <header>

@@ -5,7 +5,7 @@ import type { Page, Node } from '../state/types';
 import { embedOf } from '../canvas/embed';
 import { can } from '../state/role';
 import { Button, Dialog } from '../ui/controls';
-import { mayLeave } from '../ui/unsaved';
+import { useUnsavedInside } from '../ui/unsaved';
 import { AddressPrompt } from './Address';
 import { leftovers, loadLists, openFirst, type Lists } from './leftovers';
 import type { Metadata, Snapshot } from './Metadata';
@@ -121,6 +121,7 @@ export function Review({ page, review, close, publish, saved }: Props) {
   const [lists, setLists] = useState<Lists | null>();
   const [retry, refresh] = useState(0);
   const [saving, wait] = useState(false);
+  const { mayClose } = useUnsavedInside();
   const [Compare, setCompare] = useState<typeof import('./Changes').Changes>();
   useEffect(() => {
     if (settings || Compare) return;
@@ -177,7 +178,7 @@ export function Review({ page, review, close, publish, saved }: Props) {
     return () => c.abort();
   }, [page.id, settings, retry]);
   function dismiss() {
-    if (saving || !mayLeave()) return;
+    if (saving || !mayClose()) return;
     if (review && settings) showSettings(false);
     else close();
   }
@@ -257,7 +258,7 @@ export function Review({ page, review, close, publish, saved }: Props) {
         {!settings && data && (
           <>
             {writer && (
-              <Button disabled={saving} onClick={() => mayLeave() && showSettings(true)}>
+              <Button disabled={saving} onClick={() => mayClose() && showSettings(true)}>
                 Edit SEO
               </Button>
             )}

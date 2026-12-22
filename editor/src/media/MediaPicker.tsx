@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { withApproval } from '../pages/approvals';
 import { can } from '../state/role';
 import { useFieldErrors } from '../ui/fieldErrors';
-import { mayLeave, useUnsaved } from '../ui/unsaved';
+import { useUnsaved, useUnsavedInside } from '../ui/unsaved';
 import {
   deleteMedia,
   describeMedia,
@@ -280,6 +280,7 @@ export function MediaPicker({
   const canUpload = can('edit');
   const canDelete = can('delete');
   useUnsaved(!!alt.trim() || !!fileName);
+  const { mayClose } = useUnsavedInside();
   const [description, describe] = useState('');
   const details = useUnsaved(!!selected && description.trim() !== selected.alt);
   /** Show one image, or none, unless that would lose what was typed about the present one. */
@@ -291,7 +292,7 @@ export function MediaPicker({
   };
   const leaving = useRef(false);
   const dismiss = () => {
-    if (replacing || !mayLeave()) return;
+    if (replacing || !mayClose()) return;
     leaving.current = true;
     dialog.current?.close();
   };
@@ -342,8 +343,11 @@ export function MediaPicker({
     filter(mime);
   };
 
-  useEffect(() => {
-    dialog.current?.showModal();
+  useLayoutEffect(() => {
+    const open = dialog.current!;
+    open.showModal();
+    // Closed, and not only removed, it gives the focus back.
+    return () => open.close();
   }, []);
 
   useEffect(() => {
@@ -469,9 +473,10 @@ export function MediaPicker({
       aria-label={onPick ? 'Choose an image' : 'Media library'}
       ref={dialog}
       onClose={() => {
+        if (!dialog.current) return;
         if (leaving.current) return onClose();
         // Escape pressed twice closes it without asking.
-        dialog.current?.showModal();
+        dialog.current.showModal();
         dismiss();
       }}
       onKeyDown={(event) => event.stopPropagation()}

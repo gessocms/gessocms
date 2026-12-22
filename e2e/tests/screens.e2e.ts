@@ -25,6 +25,7 @@ test('every dashboard and settings screen is readable and named at 390, 768 and 
 test('Back and Forward go through the screens and ask before typed input is lost', { timeout: 120_000 }, async ({ app }) => {
   await app.open('/healthz');
   expect(await leaveScreens(browser(), BIN)).toEqual({
+    dialogs: [],
     byButton: [['confirm'], 'Half a name'],
     byBack: [['confirm'], 'Half a name'],
     agreed: ['confirm'],

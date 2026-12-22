@@ -4,7 +4,7 @@ import { call, createInvite } from './api';
 import { INVITE_ROLES, isInviteRole, roleLabel, type InviteRole } from './roles';
 import type { AccountInfo } from './Devices';
 import { can } from '../state/role';
-import { forgetUnsaved, mayLeave, SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
+import { SHOWN_ONCE, useUnsaved, useUnsavedInside } from '../ui/unsaved';
 import { isRecord } from './webauthn';
 
 function isAccount(data: unknown): data is AccountInfo {
@@ -29,6 +29,7 @@ export function Account({ close }: { close: () => void }) {
   const [link, setLink] = useState('');
   const [copied, setCopied] = useState(false);
   useUnsaved(!!link && !copied, SHOWN_ONCE);
+  const { mayClose, done } = useUnsavedInside();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -71,8 +72,8 @@ export function Account({ close }: { close: () => void }) {
 
   return (
     <dialog class="account" ref={dialog} aria-labelledby="account-title" onClose={() => {
-      if (!mayLeave()) return dialog.current?.showModal();
-      forgetUnsaved();
+      if (!mayClose()) return dialog.current?.showModal();
+      done();
       close();
     }}>
       <header>
