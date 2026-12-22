@@ -483,14 +483,27 @@ mod tests {
         assert!(cfg.healthcheck);
     }
 
+    fn parsed(args: &[&str]) -> Config {
+        let matches = <Config as clap::CommandFactory>::command()
+            .try_get_matches_from(args)
+            .unwrap();
+        Config::from_matches(&matches).unwrap()
+    }
+
+    #[test]
+    fn an_empty_secret_is_an_unset_one() {
+        // Compose files and service panels pass an unset variable as "".
+        let cfg = parsed(&["gesso", "--secret=", "--setup-token=", "--metrics-token="]);
+        assert_eq!(cfg.auth_problem(), None);
+        for secret in [cfg.secret, cfg.setup_token, cfg.metrics_token] {
+            assert!(secret.is_none_or(|s| s.expose().is_none()));
+        }
+        assert!(parsed(&["gesso", "--secret= "]).auth_problem().is_some());
+    }
+
     #[test]
     fn an_unset_origin_follows_a_loopback_port() {
-        let origin = |args: &[&str]| {
-            let matches = <Config as clap::CommandFactory>::command()
-                .try_get_matches_from(args)
-                .unwrap();
-            Config::from_matches(&matches).unwrap().origin
-        };
+        let origin = |args: &[&str]| parsed(args).origin;
         assert_eq!(origin(&["gesso"]), DEFAULT_ORIGIN);
         assert_eq!(
             origin(&["gesso", "--addr", "127.0.0.1:5000"]),

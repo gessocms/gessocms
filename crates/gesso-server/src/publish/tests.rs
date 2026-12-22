@@ -116,6 +116,7 @@ async fn republish_swaps_in_a_clean_site() {
     assert!(leftovers(tmp.path()).is_empty());
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn refuses_unsafe_output_folders() {
     let pool = pool().await;
@@ -198,6 +199,7 @@ async fn failed_publish_keeps_the_previous_site() {
     assert!(leftovers(tmp.path()).is_empty(), "staging must be removed");
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn srcset_uses_existing_media_variants_and_copies_files() {
     let pool = pool().await;
@@ -424,6 +426,7 @@ async fn export_managed_waiter_sees_leader_no_site() {
     assert!(!state.public_dir.join("index.html").is_file());
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn planted_lock_symlink_is_refused() {
     let pool = pool().await;

@@ -109,7 +109,6 @@ COPY --from=builder --chown=65532:65532 /data /data
 
 ENV GESSO_ADDR=0.0.0.0:4848 \
     GESSO_DATA_DIR=/data \
-    GESSO_DATABASE_URL=sqlite:///data/gesso.db \
     HOME=/data \
     TMPDIR=/data \
     SQLITE_TMPDIR=/data
