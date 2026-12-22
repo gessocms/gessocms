@@ -1,5 +1,6 @@
 //! Whole exports, through the public functions.
 
+mod fetch;
 mod ghost;
 mod markdown;
 mod plan;

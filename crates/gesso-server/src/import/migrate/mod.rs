@@ -13,6 +13,7 @@ mod csv;
 mod dates;
 mod decode;
 mod feed;
+mod fetch;
 mod ghost;
 mod infer;
 mod json;
@@ -28,6 +29,10 @@ mod wordpress;
 mod xml;
 
 pub use bundle::*;
+pub use fetch::{
+    downloads, fetch, unpack, Download, FetchError, FetchOptions, FileResult, OnProgress, Progress,
+    Stored,
+};
 pub use notes::{Note, NoteKind, Origin};
 pub use plan::*;
 pub use richtext::{rewrite, Change};
