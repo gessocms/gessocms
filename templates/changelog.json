@@ -1,59 +1,220 @@
 {
   "id": "changelog",
-  "name": "Changelog & Docs",
-  "description": "Product updates on the home page and a clean documentation starter beside them.",
+  "name": "Changelog",
+  "description": "Release notes and a short guide for software, on a dark page.",
+  "look": {
+    "theme": { "font": "code", "ink": "#e8ebe9", "paper": "#0f1312", "accent": "#7fe0b0" },
+    "links": [{"label": "Releases", "href": "/"}, {"label": "Guide", "href": "/docs"}],
+    "header": { "line": true },
+    "footer": { "text": "Release notes, newest first.", "menu": true }
+  },
+  "collections": [
+    {
+      "name": "Releases",
+      "slug": "releases",
+      "fields": [
+        { "name": "Title", "key": "title", "type": "text", "required": true },
+        { "name": "Version", "key": "version", "type": "text", "required": true },
+        { "name": "Date", "key": "date", "type": "date" },
+        { "name": "Notes", "key": "notes", "type": "richtext" }
+      ],
+      "items": [
+        {
+          "slug": "a-calmer-command-line",
+          "data": {
+            "title": "A calmer command line",
+            "version": "2.4",
+            "date": "{today-5}",
+            "notes": "<p>Commands now say what they are about to do, do it, and stop talking.</p><ul><li>Progress stays on one line instead of filling the window.</li><li>Errors name the file and the line, and suggest one thing to try.</li><li><code>--quiet</code> is finally quiet.</li></ul>"
+          }
+        },
+        {
+          "slug": "faster-first-run",
+          "data": {
+            "title": "Faster first run",
+            "version": "2.3",
+            "date": "{today-26}",
+            "notes": "<p>The first build of a large project takes about a third of the time it did before.</p><ul><li>Files are read in parallel, and only once.</li><li>The cache survives an upgrade.</li></ul>"
+          }
+        },
+        {
+          "slug": "import-from-a-folder",
+          "data": {
+            "title": "Import from a folder",
+            "version": "2.2",
+            "date": "{today-61}",
+            "notes": "<p>Point it at a folder and it works out the rest. Nothing in the folder is changed.</p><ul><li>Reads Markdown, CSV and plain text.</li><li>Shows what it found before it imports anything.</li></ul>"
+          }
+        }
+      ]
+    }
+  ],
   "pages": [
     {
       "slug": "",
-      "title": "Home",
+      "title": "Releases",
+      "seo": { "description": "What changed in each release of {site}." },
       "tree": {
         "id": "root",
-        "kind": "section",
-        "style": {
-          "padding": "40px 8%",
-          "background-color": "#f7f7f5",
-          "color": "#161615",
-          "font-family": "ui-monospace, monospace",
-          "min-height": "100vh",
-          "mobile:padding": "24px 20px"
-        },
+        "kind": "page",
         "children": [
           {
-            "id": "nav",
-            "kind": "container",
-            "style": { "display": "flex", "justify-content": "space-between", "align-items": "center", "padding": "8px 0 40px", "gap": "16px", "mobile:padding": "0 0 24px" },
+            "id": "intro",
+            "kind": "section",
+            "style": {
+              "padding": "80px var(--site-gutter) 56px",
+              "mobile:padding": "50px var(--site-gutter) 35px"
+            },
             "children": [
-              { "id": "mark", "kind": "heading", "text": "lumen", "props": { "level": 2, "text": "lumen" }, "style": { "font-size": "1rem", "margin": "0", "font-weight": "600", "letter-spacing": "-0.04em" } },
-              { "id": "docs", "kind": "link", "text": "Docs", "props": { "href": "/docs", "text": "Docs" }, "style": { "color": "#161615" } }
+              {
+                "id": "intro-text",
+                "kind": "container",
+                "style": {
+                  "display": "flex",
+                  "flex-direction": "column",
+                  "align-items": "flex-start",
+                  "gap": "20px"
+                },
+                "children": [
+                  {
+                    "id": "title",
+                    "kind": "heading",
+                    "text": "What’s new in {site}",
+                    "props": { "level": 1 },
+                    "style": {
+                      "margin": "0",
+                      "max-width": "16em",
+                      "font-size": "clamp(1.875rem, 4.6vw, 3.25rem)",
+                      "font-weight": "600",
+                      "line-height": "1.15",
+                      "letter-spacing": "-0.03em"
+                    }
+                  },
+                  {
+                    "id": "lead",
+                    "kind": "text",
+                    "text": "Every release, in plain words. New here? The guide takes about five minutes.",
+                    "style": {
+                      "margin": "0",
+                      "max-width": "34em",
+                      "font-size": "1.0625rem",
+                      "line-height": "1.55",
+                      "color": "var(--site-muted)",
+                      "mobile:font-size": "1rem"
+                    }
+                  },
+                  {
+                    "id": "to-guide",
+                    "kind": "link",
+                    "props": { "text": "Read the guide", "href": "/docs" },
+                    "style": { "color": "var(--site-link)" }
+                  }
+                ]
+              }
             ]
           },
-          { "id": "h", "kind": "heading", "text": "Changelog", "props": { "level": 1, "text": "Changelog" }, "style": { "font-size": "2.25rem", "letter-spacing": "-0.05em", "margin": "0 0 8px", "font-weight": "600", "mobile:font-size": "1.875rem" } },
-          { "id": "lead", "kind": "text", "text": "What shipped. Newest first.", "style": { "color": "#5c5c56", "margin": "0 0 40px", "mobile:margin": "0 0 24px" } },
           {
-            "id": "e1",
-            "kind": "container",
-            "style": { "padding": "24px 0", "border-top": "1px solid #161615" },
+            "id": "releases",
+            "kind": "section",
+            "style": {
+              "padding": "0px var(--site-gutter) 96px",
+              "mobile:padding": "0px var(--site-gutter) 60px"
+            },
             "children": [
-              { "id": "e1v", "kind": "heading", "text": "0.4.0 · 18 Dec 2026", "props": { "level": 2, "text": "0.4.0 · 18 Dec 2026" }, "style": { "font-size": "1rem", "margin": "0 0 10px", "font-weight": "600" } },
-              { "id": "e1p", "kind": "text", "text": "WebP variants on publish. Favicon, webfonts, and owner-only custom head HTML. Five editorial starters.", "style": { "margin": "0", "line-height": "1.55", "color": "#3a3a36", "max-width": "44rem" } }
-            ]
-          },
-          {
-            "id": "e2",
-            "kind": "container",
-            "style": { "padding": "24px 0", "border-top": "1px solid #d8d8d2" },
-            "children": [
-              { "id": "e2v", "kind": "heading", "text": "0.3.0 · 2 Dec 2026", "props": { "level": 2, "text": "0.3.0 · 2 Dec 2026" }, "style": { "font-size": "1rem", "margin": "0 0 10px", "font-weight": "600" } },
-              { "id": "e2p", "kind": "text", "text": "First-party extensions marketplace. Reading time, home link, RSS, and JSON-LD as installable add-ons.", "style": { "margin": "0", "line-height": "1.55", "color": "#3a3a36", "max-width": "44rem" } }
-            ]
-          },
-          {
-            "id": "e3",
-            "kind": "container",
-            "style": { "padding": "24px 0", "border-top": "1px solid #d8d8d2", "border-bottom": "1px solid #161615" },
-            "children": [
-              { "id": "e3v", "kind": "heading", "text": "0.2.0 · 14 Nov 2026", "props": { "level": 2, "text": "0.2.0 · 14 Nov 2026" }, "style": { "font-size": "1rem", "margin": "0 0 10px", "font-weight": "600" } },
-              { "id": "e3p", "kind": "text", "text": "Media library with EXIF stripping and resized JPEG/PNG variants.", "style": { "margin": "0", "line-height": "1.55", "color": "#3a3a36", "max-width": "44rem" } }
+              {
+                "id": "release-list",
+                "kind": "collection-list",
+                "binding": { "collection": "releases" },
+                "children": [
+                  {
+                    "id": "release",
+                    "kind": "container",
+                    "style": {
+                      "display": "grid",
+                      "grid-template-columns": "220px 1fr",
+                      "gap": "16px 48px",
+                      "tablet:grid-template-columns": "1fr",
+                      "padding": "44px 0",
+                      "border-top": "1px solid var(--site-line)",
+                      "mobile:padding": "32px 0"
+                    },
+                    "children": [
+                      {
+                        "id": "release-facts",
+                        "kind": "container",
+                        "style": {
+                          "display": "flex",
+                          "flex-direction": "column",
+                          "align-items": "flex-start",
+                          "gap": "10px",
+                          "tablet:flex-direction": "row",
+                          "tablet:align-items": "center",
+                          "tablet:gap": "16px"
+                        },
+                        "children": [
+                          {
+                            "id": "release-version",
+                            "kind": "text",
+                            "binding": { "collection": "releases", "field": "version" },
+                            "style": {
+                              "margin": "0",
+                              "padding": "3px 10px",
+                              "border-radius": "999px",
+                              "background-color": "var(--site-accent)",
+                              "color": "var(--site-on-accent)",
+                              "font-size": "0.9375rem",
+                              "font-weight": "600",
+                              "line-height": "1.5"
+                            }
+                          },
+                          {
+                            "id": "release-date",
+                            "kind": "text",
+                            "binding": { "collection": "releases", "field": "date" },
+                            "style": {
+                              "margin": "0",
+                              "font-size": "0.9375rem",
+                              "line-height": "1.5",
+                              "color": "var(--site-muted)"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "release-body",
+                        "kind": "container",
+                        "style": {
+                          "display": "flex",
+                          "flex-direction": "column",
+                          "gap": "8px",
+                          "min-width": "0"
+                        },
+                        "children": [
+                          {
+                            "id": "release-title",
+                            "kind": "heading",
+                            "props": { "level": 2 },
+                            "binding": { "collection": "releases", "field": "title" },
+                            "style": {
+                              "margin": "0",
+                              "font-size": "1.5rem",
+                              "font-weight": "600",
+                              "line-height": "1.3",
+                              "letter-spacing": "-0.02em"
+                            }
+                          },
+                          {
+                            "id": "release-notes",
+                            "kind": "text",
+                            "binding": { "collection": "releases", "field": "notes" },
+                            "style": { "max-width": "42em", "font-size": "1rem", "line-height": "1.7" }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
             ]
           }
         ]
@@ -61,26 +222,244 @@
     },
     {
       "slug": "docs",
-      "title": "Docs",
+      "title": "Guide",
+      "seo": { "description": "Install {site}, set it up, and find help." },
       "tree": {
-        "id": "d-root",
-        "kind": "section",
-        "style": {
-          "padding": "40px 8%",
-          "background-color": "#f7f7f5",
-          "color": "#161615",
-          "font-family": "ui-monospace, monospace",
-          "min-height": "100vh",
-          "mobile:padding": "24px 20px"
-        },
+        "id": "root",
+        "kind": "page",
         "children": [
-          { "id": "d-h", "kind": "heading", "text": "Documentation", "props": { "level": 1, "text": "Documentation" }, "style": { "font-size": "2rem", "letter-spacing": "-0.04em", "margin": "0 0 24px", "font-weight": "600", "mobile:font-size": "1.75rem" } },
-          { "id": "d-h2", "kind": "heading", "text": "Install", "props": { "level": 2, "text": "Install" }, "style": { "font-size": "1.15rem", "margin": "32px 0 8px", "font-weight": "600" } },
-          { "id": "d-p1", "kind": "text", "text": "Download the binary for your OS. Point it at a data directory. Open the editor at localhost:4848.", "style": { "margin": "0", "line-height": "1.6", "color": "#3a3a36", "max-width": "44rem" } },
-          { "id": "d-h3", "kind": "heading", "text": "Publish", "props": { "level": 2, "text": "Publish" }, "style": { "font-size": "1.15rem", "margin": "32px 0 8px", "font-weight": "600" } },
-          { "id": "d-p2", "kind": "text", "text": "Publish writes a folder of HTML, CSS, and media. Copy that folder to any static host. Redirects and a sitemap are included.", "style": { "margin": "0", "line-height": "1.6", "color": "#3a3a36", "max-width": "44rem" } },
-          { "id": "d-h4", "kind": "heading", "text": "Collections", "props": { "level": 2, "text": "Collections" }, "style": { "font-size": "1.15rem", "margin": "32px 0 8px", "font-weight": "600" } },
-          { "id": "d-p3", "kind": "text", "text": "Define fields, then add a Collection list block to a page and choose which field each block shows. Only published items appear on the site.", "style": { "margin": "0", "line-height": "1.6", "color": "#3a3a36", "max-width": "44rem" } }
+          {
+            "id": "intro",
+            "kind": "section",
+            "style": {
+              "padding": "80px var(--site-gutter) 56px",
+              "mobile:padding": "50px var(--site-gutter) 35px"
+            },
+            "children": [
+              {
+                "id": "title",
+                "kind": "heading",
+                "text": "Up and running in five minutes",
+                "props": { "level": 1 },
+                "style": {
+                  "margin": "0 0 20px",
+                  "max-width": "16em",
+                  "font-size": "clamp(1.875rem, 4.6vw, 3.25rem)",
+                  "font-weight": "600",
+                  "line-height": "1.15",
+                  "letter-spacing": "-0.03em"
+                }
+              },
+              {
+                "id": "lead",
+                "kind": "text",
+                "text": "You need a terminal and a folder to work in. Replace the commands below with your own.",
+                "style": {
+                  "margin": "0",
+                  "max-width": "34em",
+                  "font-size": "1.0625rem",
+                  "line-height": "1.55",
+                  "color": "var(--site-muted)",
+                  "mobile:font-size": "1rem"
+                }
+              }
+            ]
+          },
+          {
+            "id": "steps",
+            "kind": "section",
+            "style": {
+              "padding": "0px var(--site-gutter) 96px",
+              "mobile:padding": "0px var(--site-gutter) 60px"
+            },
+            "children": [
+              {
+                "id": "step-1",
+                "kind": "container",
+                "style": {
+                  "display": "grid",
+                  "grid-template-columns": "220px 1fr",
+                  "gap": "12px 48px",
+                  "tablet:grid-template-columns": "1fr",
+                  "padding": "44px 0",
+                  "border-top": "1px solid var(--site-line)",
+                  "mobile:padding": "32px 0"
+                },
+                "children": [
+                  {
+                    "id": "step-1-title",
+                    "kind": "heading",
+                    "text": "Install",
+                    "props": { "level": 2 },
+                    "style": { "margin": "0", "font-size": "1.375rem", "line-height": "1.35" }
+                  },
+                  {
+                    "id": "step-1-body",
+                    "kind": "container",
+                    "style": {
+                      "display": "flex",
+                      "flex-direction": "column",
+                      "align-items": "flex-start",
+                      "gap": "18px",
+                      "min-width": "0"
+                    },
+                    "children": [
+                      {
+                        "id": "step-1-text",
+                        "kind": "text",
+                        "text": "Download it for your system, or install it with the package manager you already use.",
+                        "style": {
+                          "margin": "0",
+                          "max-width": "38em",
+                          "font-size": "1.0625rem",
+                          "line-height": "1.65",
+                          "color": "var(--site-muted)"
+                        }
+                      },
+                      {
+                        "id": "step-1-code",
+                        "kind": "text",
+                        "text": "example install",
+                        "style": {
+                          "margin": "0",
+                          "width": "100%",
+                          "max-width": "42em",
+                          "padding": "18px 20px",
+                          "overflow-x": "auto",
+                          "border": "1px solid var(--site-line)",
+                          "border-radius": "8px",
+                          "background-color": "var(--site-surface)",
+                          "font-family": "ui-monospace, Menlo, Consolas, monospace",
+                          "font-size": "0.9375rem",
+                          "line-height": "1.7",
+                          "white-space": "pre"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "step-2",
+                "kind": "container",
+                "style": {
+                  "display": "grid",
+                  "grid-template-columns": "220px 1fr",
+                  "gap": "12px 48px",
+                  "tablet:grid-template-columns": "1fr",
+                  "padding": "44px 0",
+                  "border-top": "1px solid var(--site-line)",
+                  "mobile:padding": "32px 0"
+                },
+                "children": [
+                  {
+                    "id": "step-2-title",
+                    "kind": "heading",
+                    "text": "Start a project",
+                    "props": { "level": 2 },
+                    "style": { "margin": "0", "font-size": "1.375rem", "line-height": "1.35" }
+                  },
+                  {
+                    "id": "step-2-body",
+                    "kind": "container",
+                    "style": {
+                      "display": "flex",
+                      "flex-direction": "column",
+                      "align-items": "flex-start",
+                      "gap": "18px",
+                      "min-width": "0"
+                    },
+                    "children": [
+                      {
+                        "id": "step-2-text",
+                        "kind": "text",
+                        "text": "This makes a folder with one settings file. Everything in it is plain text.",
+                        "style": {
+                          "margin": "0",
+                          "max-width": "38em",
+                          "font-size": "1.0625rem",
+                          "line-height": "1.65",
+                          "color": "var(--site-muted)"
+                        }
+                      },
+                      {
+                        "id": "step-2-code",
+                        "kind": "text",
+                        "text": "example new my-project\ncd my-project\nexample run",
+                        "style": {
+                          "margin": "0",
+                          "width": "100%",
+                          "max-width": "42em",
+                          "padding": "18px 20px",
+                          "overflow-x": "auto",
+                          "border": "1px solid var(--site-line)",
+                          "border-radius": "8px",
+                          "background-color": "var(--site-surface)",
+                          "font-family": "ui-monospace, Menlo, Consolas, monospace",
+                          "font-size": "0.9375rem",
+                          "line-height": "1.7",
+                          "white-space": "pre"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "step-3",
+                "kind": "container",
+                "style": {
+                  "display": "grid",
+                  "grid-template-columns": "220px 1fr",
+                  "gap": "12px 48px",
+                  "tablet:grid-template-columns": "1fr",
+                  "padding": "44px 0",
+                  "border-top": "1px solid var(--site-line)",
+                  "mobile:padding": "32px 0"
+                },
+                "children": [
+                  {
+                    "id": "step-3-title",
+                    "kind": "heading",
+                    "text": "Get help",
+                    "props": { "level": 2 },
+                    "style": { "margin": "0", "font-size": "1.375rem", "line-height": "1.35" }
+                  },
+                  {
+                    "id": "step-3-body",
+                    "kind": "container",
+                    "style": {
+                      "display": "flex",
+                      "flex-direction": "column",
+                      "align-items": "flex-start",
+                      "gap": "18px",
+                      "min-width": "0"
+                    },
+                    "children": [
+                      {
+                        "id": "step-3-text",
+                        "kind": "text",
+                        "text": "Ask us anything that is not answered here. A short description and the exact message you see help most.",
+                        "style": {
+                          "margin": "0",
+                          "max-width": "38em",
+                          "font-size": "1.0625rem",
+                          "line-height": "1.65",
+                          "color": "var(--site-muted)"
+                        }
+                      },
+                      {
+                        "id": "step-3-mail",
+                        "kind": "link",
+                        "props": { "text": "hello@example.com", "href": "mailto:hello@example.com" },
+                        "style": { "color": "var(--site-link)" }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
         ]
       }
     }

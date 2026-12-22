@@ -1,117 +1,787 @@
 {
   "id": "product-launch",
-  "name": "Product Launch",
-  "description": "A crisp SaaS landing page: hero, features, pricing, FAQ, and a closing call to action.",
+  "name": "Product launch",
+  "description": "One page for a product: what it does, what it costs, and answers to the first questions.",
+  "look": {
+    "theme": { "font": "system", "ink": "#10201a", "paper": "#fcfdfa", "accent": "#0c6b4d" },
+    "links": [
+      { "label": "Features", "href": "/#features" },
+      { "label": "Pricing", "href": "/#pricing" },
+      { "label": "Questions", "href": "/#faq" }
+    ],
+    "header": { "button": {"label": "Get started", "href": "/#pricing"} },
+    "footer": { "text": "The week, planned on one page.", "menu": true }
+  },
   "pages": [
     {
       "slug": "",
       "title": "Home",
+      "seo": { "description": "{site} is a calm weekly planner for small teams." },
       "tree": {
         "id": "root",
-        "kind": "section",
-        "style": {
-          "padding": "32px 8%",
-          "background-color": "#fafafa",
-          "color": "#111111",
-          "font-family": "system-ui",
-          "min-height": "100vh",
-          "mobile:padding": "20px"
-        },
+        "kind": "page",
         "children": [
           {
-            "id": "nav",
-            "kind": "container",
-            "style": { "display": "flex", "justify-content": "space-between", "align-items": "center", "padding": "12px 0 48px", "gap": "16px", "mobile:padding": "0 0 24px" },
-            "children": [
-              { "id": "logo", "kind": "heading", "text": "Lumen", "props": { "level": 2, "text": "Lumen" }, "style": { "font-size": "1rem", "letter-spacing": "-0.03em", "margin": "0", "font-weight": "700" } },
-              { "id": "nav-cta", "kind": "button", "text": "Get started", "props": { "label": "Get started", "href": "#pricing" }, "style": { "background-color": "#111111", "color": "#ffffff", "padding": "10px 16px", "border-radius": "999px", "font-weight": "600", "font-size": "0.875rem", "display": "inline-block", "text-decoration": "none" } }
-            ]
-          },
-          {
             "id": "hero",
-            "kind": "container",
-            "style": { "max-width": "40rem", "padding": "24px 0 64px", "mobile:padding": "16px 0 40px" },
+            "kind": "section",
+            "style": {
+              "padding": "88px var(--site-gutter) 96px",
+              "mobile:padding": "55px var(--site-gutter) 60px"
+            },
             "children": [
-              { "id": "kicker", "kind": "text", "text": "Now in public beta", "style": { "font-size": "0.8125rem", "letter-spacing": "0.08em", "color": "#666666", "margin": "0 0 16px" } },
-              { "id": "h", "kind": "heading", "text": "Ship the page. Host the files.", "props": { "level": 1, "text": "Ship the page. Host the files." }, "style": { "font-size": "3.5rem", "letter-spacing": "-0.06em", "line-height": "1.05", "margin": "0 0 20px", "font-weight": "600", "tablet:font-size": "3rem", "mobile:font-size": "2.5rem" } },
-              { "id": "lead", "kind": "text", "text": "Lumen is a visual CMS that publishes static HTML. Edit on a canvas, then put the output on any host.", "style": { "font-size": "1.2rem", "line-height": "1.55", "color": "#444444", "margin": "0 0 28px", "mobile:font-size": "1.0625rem" } },
               {
-                "id": "actions",
+                "id": "hero-grid",
                 "kind": "container",
-                "style": { "display": "flex", "gap": "12px", "flex-wrap": "wrap" },
+                "style": {
+                  "display": "grid",
+                  "grid-template-columns": "11fr 10fr",
+                  "gap": "56px",
+                  "tablet:grid-template-columns": "1fr",
+                  "align-items": "center"
+                },
                 "children": [
-                  { "id": "cta", "kind": "button", "text": "Start free", "props": { "label": "Start free", "href": "#pricing" }, "style": { "background-color": "#111111", "color": "#ffffff", "padding": "14px 22px", "border-radius": "8px", "font-weight": "600", "display": "inline-block", "text-decoration": "none" } },
-                  { "id": "docs", "kind": "link", "text": "Read the FAQ", "props": { "href": "#faq", "text": "Read the FAQ" }, "style": { "color": "#111111", "padding": "14px 8px", "display": "inline-block" } }
+                  {
+                    "id": "hero-text",
+                    "kind": "container",
+                    "style": {
+                      "display": "flex",
+                      "flex-direction": "column",
+                      "align-items": "flex-start",
+                      "gap": "24px"
+                    },
+                    "children": [
+                      {
+                        "id": "hero-title",
+                        "kind": "heading",
+                        "text": "The week, planned on one page.",
+                        "props": { "level": 1 },
+                        "style": {
+                          "margin": "0",
+                          "max-width": "10em",
+                          "font-size": "clamp(2.5rem, 5.6vw, 4.5rem)",
+                          "font-weight": "700",
+                          "line-height": "1.04",
+                          "letter-spacing": "-0.035em"
+                        }
+                      },
+                      {
+                        "id": "hero-lead",
+                        "kind": "text",
+                        "text": "{site} shows a small team who is doing what, and when. No boards to maintain, no points to count, and nothing that rings after six.",
+                        "style": {
+                          "margin": "0",
+                          "max-width": "34em",
+                          "font-size": "1.25rem",
+                          "line-height": "1.55",
+                          "color": "var(--site-muted)",
+                          "mobile:font-size": "1.125rem"
+                        }
+                      },
+                      {
+                        "id": "hero-actions",
+                        "kind": "container",
+                        "style": {
+                          "display": "flex",
+                          "flex-wrap": "wrap",
+                          "align-items": "center",
+                          "gap": "16px 24px",
+                          "padding-top": "8px"
+                        },
+                        "children": [
+                          {
+                            "id": "hero-start",
+                            "kind": "button",
+                            "props": { "label": "See the plans", "href": "#pricing" },
+                            "style": {
+                              "display": "inline-block",
+                              "padding": "14px 24px",
+                              "border-radius": "6px",
+                              "background-color": "var(--site-accent)",
+                              "color": "var(--site-on-accent)",
+                              "font-weight": "600",
+                              "line-height": "1.25",
+                              "text-decoration": "none"
+                            }
+                          },
+                          {
+                            "id": "hero-more",
+                            "kind": "link",
+                            "props": { "text": "What is in it", "href": "#features" },
+                            "style": { "color": "var(--site-link)" }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "planner",
+                    "kind": "container",
+                    "style": {
+                      "display": "flex",
+                      "flex-direction": "column",
+                      "gap": "10px",
+                      "padding": "24px",
+                      "border-radius": "18px",
+                      "background-color": "var(--site-surface)",
+                      "border": "1px solid var(--site-line)",
+                      "mobile:padding": "16px"
+                    },
+                    "children": [
+                      {
+                        "id": "planner-head",
+                        "kind": "container",
+                        "style": {
+                          "display": "flex",
+                          "justify-content": "space-between",
+                          "align-items": "baseline",
+                          "gap": "16px",
+                          "padding": "0 4px 8px"
+                        },
+                        "children": [
+                          {
+                            "id": "planner-day",
+                            "kind": "text",
+                            "text": "Tuesday",
+                            "style": {
+                              "margin": "0",
+                              "font-size": "1.25rem",
+                              "font-weight": "700",
+                              "line-height": "1.3"
+                            }
+                          },
+                          {
+                            "id": "planner-count",
+                            "kind": "text",
+                            "text": "1 of 4 done",
+                            "style": {
+                              "margin": "0",
+                              "font-size": "0.9375rem",
+                              "line-height": "1.5",
+                              "color": "var(--site-muted)"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "task-1",
+                        "kind": "container",
+                        "style": {
+                          "display": "flex",
+                          "gap": "14px",
+                          "align-items": "baseline",
+                          "padding": "12px 14px",
+                          "border-radius": "8px",
+                          "background-color": "var(--site-paper)",
+                          "border": "1px solid var(--site-line)"
+                        },
+                        "children": [
+                          {
+                            "id": "task-1-time",
+                            "kind": "text",
+                            "text": "09:00",
+                            "style": {
+                              "margin": "0",
+                              "min-width": "44px",
+                              "font-size": "0.875rem",
+                              "line-height": "1.4",
+                              "color": "var(--site-muted)"
+                            }
+                          },
+                          {
+                            "id": "task-1-what",
+                            "kind": "text",
+                            "text": "Read the survey answers",
+                            "style": {
+                              "margin": "0",
+                              "font-size": "1rem",
+                              "font-weight": "600",
+                              "line-height": "1.4"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "task-2",
+                        "kind": "container",
+                        "style": {
+                          "display": "flex",
+                          "gap": "14px",
+                          "align-items": "baseline",
+                          "padding": "12px 14px",
+                          "border-radius": "8px",
+                          "background-color": "var(--site-accent)",
+                          "border": "1px solid var(--site-accent)",
+                          "color": "var(--site-on-accent)"
+                        },
+                        "children": [
+                          {
+                            "id": "task-2-time",
+                            "kind": "text",
+                            "text": "10:30",
+                            "style": {
+                              "margin": "0",
+                              "min-width": "44px",
+                              "font-size": "0.875rem",
+                              "line-height": "1.4",
+                              "color": "inherit"
+                            }
+                          },
+                          {
+                            "id": "task-2-what",
+                            "kind": "text",
+                            "text": "Sketch the new packaging",
+                            "style": {
+                              "margin": "0",
+                              "font-size": "1rem",
+                              "font-weight": "600",
+                              "line-height": "1.4"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "task-3",
+                        "kind": "container",
+                        "style": {
+                          "display": "flex",
+                          "gap": "14px",
+                          "align-items": "baseline",
+                          "padding": "12px 14px",
+                          "border-radius": "8px",
+                          "background-color": "var(--site-paper)",
+                          "border": "1px solid var(--site-line)"
+                        },
+                        "children": [
+                          {
+                            "id": "task-3-time",
+                            "kind": "text",
+                            "text": "13:00",
+                            "style": {
+                              "margin": "0",
+                              "min-width": "44px",
+                              "font-size": "0.875rem",
+                              "line-height": "1.4",
+                              "color": "var(--site-muted)"
+                            }
+                          },
+                          {
+                            "id": "task-3-what",
+                            "kind": "text",
+                            "text": "Call the printer",
+                            "style": {
+                              "margin": "0",
+                              "font-size": "1rem",
+                              "font-weight": "600",
+                              "line-height": "1.4"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "task-4",
+                        "kind": "container",
+                        "style": {
+                          "display": "flex",
+                          "gap": "14px",
+                          "align-items": "baseline",
+                          "padding": "12px 14px",
+                          "border-radius": "8px",
+                          "background-color": "var(--site-paper)",
+                          "border": "1px solid var(--site-line)"
+                        },
+                        "children": [
+                          {
+                            "id": "task-4-time",
+                            "kind": "text",
+                            "text": "15:00",
+                            "style": {
+                              "margin": "0",
+                              "min-width": "44px",
+                              "font-size": "0.875rem",
+                              "line-height": "1.4",
+                              "color": "var(--site-muted)"
+                            }
+                          },
+                          {
+                            "id": "task-4-what",
+                            "kind": "text",
+                            "text": "Nothing. Keep it free.",
+                            "style": {
+                              "margin": "0",
+                              "font-size": "1rem",
+                              "font-weight": "600",
+                              "line-height": "1.4"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
                 ]
               }
             ]
           },
           {
             "id": "features",
-            "kind": "container",
-            "style": { "display": "flex", "gap": "32px", "padding": "8px 0 72px", "tablet:gap": "24px", "mobile:flex-direction": "column", "mobile:padding": "0 0 40px" },
+            "kind": "section",
+            "props": { "anchor": "features" },
+            "style": {
+              "padding": "88px var(--site-gutter)",
+              "mobile:padding": "55px var(--site-gutter)",
+              "border-top": "1px solid var(--site-line)"
+            },
             "children": [
               {
-                "id": "f1",
-                "kind": "container",
-                "style": { "flex": "1 1 0" },
-                "children": [
-                  { "id": "f1h", "kind": "heading", "text": "Canvas first", "props": { "level": 2, "text": "Canvas first" }, "style": { "font-size": "1.15rem", "margin": "0 0 8px", "font-weight": "600" } },
-                  { "id": "f1p", "kind": "text", "text": "Click the page. That is the editor. Headings, buttons, and images stay in one tree.", "style": { "margin": "0", "color": "#555555", "line-height": "1.5" } }
-                ]
+                "id": "features-title",
+                "kind": "heading",
+                "text": "Everything a week needs, and nothing a week does not.",
+                "props": { "level": 2 },
+                "style": {
+                  "margin": "0",
+                  "max-width": "16em",
+                  "font-size": "clamp(1.875rem, 4vw, 2.875rem)",
+                  "font-weight": "700",
+                  "line-height": "1.12",
+                  "letter-spacing": "-0.025em"
+                }
               },
               {
-                "id": "f2",
+                "id": "features-grid",
                 "kind": "container",
-                "style": { "flex": "1 1 0" },
+                "style": {
+                  "display": "grid",
+                  "grid-template-columns": "1fr 1fr 1fr",
+                  "gap": "40px",
+                  "tablet:grid-template-columns": "1fr",
+                  "margin-top": "48px",
+                  "mobile:margin-top": "36px"
+                },
                 "children": [
-                  { "id": "f2h", "kind": "heading", "text": "Static output", "props": { "level": 2, "text": "Static output" }, "style": { "font-size": "1.15rem", "margin": "0 0 8px", "font-weight": "600" } },
-                  { "id": "f2p", "kind": "text", "text": "Publish HTML, CSS, and images. No runtime to patch, no database on the public site.", "style": { "margin": "0", "color": "#555555", "line-height": "1.5" } }
-                ]
-              },
-              {
-                "id": "f3",
-                "kind": "container",
-                "style": { "flex": "1 1 0" },
-                "children": [
-                  { "id": "f3h", "kind": "heading", "text": "One binary", "props": { "level": 2, "text": "One binary" }, "style": { "font-size": "1.15rem", "margin": "0 0 8px", "font-weight": "600" } },
-                  { "id": "f3p", "kind": "text", "text": "Rust server, SQLite, and the editor in a single process. Passkeys for the team.", "style": { "margin": "0", "color": "#555555", "line-height": "1.5" } }
+                  {
+                    "id": "feature-1",
+                    "kind": "container",
+                    "style": {
+                      "display": "flex",
+                      "flex-direction": "column",
+                      "align-items": "flex-start",
+                      "gap": "10px"
+                    },
+                    "children": [
+                      {
+                        "id": "feature-1-mark",
+                        "kind": "container",
+                        "style": {
+                          "width": "36px",
+                          "height": "36px",
+                          "margin-bottom": "8px",
+                          "border-radius": "9px",
+                          "background-color": "var(--site-accent)"
+                        }
+                      },
+                      {
+                        "id": "feature-1-title",
+                        "kind": "heading",
+                        "text": "One shared page",
+                        "props": { "level": 3 },
+                        "style": { "margin": "0", "font-size": "1.25rem", "line-height": "1.3" }
+                      },
+                      {
+                        "id": "feature-1-text",
+                        "kind": "text",
+                        "text": "The whole team on a single screen, from Monday to Friday. You see a full day before you add to it.",
+                        "style": {
+                          "margin": "0",
+                          "max-width": "38em",
+                          "font-size": "1.0625rem",
+                          "line-height": "1.65",
+                          "color": "var(--site-muted)"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "feature-2",
+                    "kind": "container",
+                    "style": {
+                      "display": "flex",
+                      "flex-direction": "column",
+                      "align-items": "flex-start",
+                      "gap": "10px"
+                    },
+                    "children": [
+                      {
+                        "id": "feature-2-mark",
+                        "kind": "container",
+                        "style": {
+                          "width": "36px",
+                          "height": "36px",
+                          "margin-bottom": "8px",
+                          "border-radius": "50%",
+                          "border": "5px solid var(--site-accent)"
+                        }
+                      },
+                      {
+                        "id": "feature-2-title",
+                        "kind": "heading",
+                        "text": "Room to think",
+                        "props": { "level": 3 },
+                        "style": { "margin": "0", "font-size": "1.25rem", "line-height": "1.3" }
+                      },
+                      {
+                        "id": "feature-2-text",
+                        "kind": "text",
+                        "text": "Mark hours as free and they stay free. Meetings that want them have to ask first.",
+                        "style": {
+                          "margin": "0",
+                          "max-width": "38em",
+                          "font-size": "1.0625rem",
+                          "line-height": "1.65",
+                          "color": "var(--site-muted)"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "feature-3",
+                    "kind": "container",
+                    "style": {
+                      "display": "flex",
+                      "flex-direction": "column",
+                      "align-items": "flex-start",
+                      "gap": "10px"
+                    },
+                    "children": [
+                      {
+                        "id": "feature-3-mark",
+                        "kind": "container",
+                        "style": {
+                          "width": "36px",
+                          "height": "36px",
+                          "margin-bottom": "8px",
+                          "border-radius": "9px 9px 50% 50%",
+                          "background": "linear-gradient(180deg, var(--site-accent) 50%, var(--site-line) 50%)"
+                        }
+                      },
+                      {
+                        "id": "feature-3-title",
+                        "kind": "heading",
+                        "text": "Friday summary",
+                        "props": { "level": 3 },
+                        "style": { "margin": "0", "font-size": "1.25rem", "line-height": "1.3" }
+                      },
+                      {
+                        "id": "feature-3-text",
+                        "kind": "text",
+                        "text": "A short note of what got done, ready to send to whoever asks for one.",
+                        "style": {
+                          "margin": "0",
+                          "max-width": "38em",
+                          "font-size": "1.0625rem",
+                          "line-height": "1.65",
+                          "color": "var(--site-muted)"
+                        }
+                      }
+                    ]
+                  }
                 ]
               }
             ]
           },
           {
             "id": "pricing",
-            "kind": "container",
+            "kind": "section",
             "props": { "anchor": "pricing" },
-            "style": { "padding": "24px 0 64px", "mobile:padding": "16px 0 40px" },
+            "style": {
+              "padding": "96px var(--site-gutter)",
+              "mobile:padding": "60px var(--site-gutter)",
+              "background-color": "var(--site-surface)"
+            },
             "children": [
-              { "id": "ph", "kind": "heading", "text": "Simple pricing", "props": { "level": 2, "text": "Simple pricing" }, "style": { "font-size": "2rem", "letter-spacing": "-0.04em", "margin": "0 0 32px", "font-weight": "600", "mobile:font-size": "1.75rem", "mobile:margin": "0 0 24px" } },
+              {
+                "id": "pricing-title",
+                "kind": "heading",
+                "text": "Pay for the team, not for every feature.",
+                "props": { "level": 2 },
+                "style": {
+                  "margin": "0",
+                  "max-width": "16em",
+                  "font-size": "clamp(1.875rem, 4vw, 2.875rem)",
+                  "font-weight": "700",
+                  "line-height": "1.12",
+                  "letter-spacing": "-0.025em"
+                }
+              },
               {
                 "id": "plans",
                 "kind": "container",
-                "style": { "display": "flex", "gap": "24px", "mobile:flex-direction": "column" },
+                "style": {
+                  "display": "grid",
+                  "grid-template-columns": "1fr 1fr",
+                  "gap": "24px",
+                  "tablet:grid-template-columns": "1fr 1fr",
+                  "max-width": "820px",
+                  "margin-top": "44px",
+                  "mobile:grid-template-columns": "1fr",
+                  "mobile:margin-top": "32px"
+                },
                 "children": [
                   {
-                    "id": "p1",
+                    "id": "plan-small",
                     "kind": "container",
-                    "style": { "flex": "1 1 0", "padding": "28px", "border": "1px solid #e5e5e5", "border-radius": "12px", "background-color": "#ffffff", "mobile:padding": "24px" },
+                    "style": {
+                      "display": "flex",
+                      "flex-direction": "column",
+                      "padding": "32px",
+                      "border-radius": "14px",
+                      "border": "1px solid var(--site-line)",
+                      "background-color": "var(--site-paper)",
+                      "mobile:padding": "24px"
+                    },
                     "children": [
-                      { "id": "p1n", "kind": "heading", "text": "Studio", "props": { "level": 3, "text": "Studio" }, "style": { "font-size": "1rem", "margin": "0 0 8px", "font-weight": "600" } },
-                      { "id": "p1pr", "kind": "text", "text": "Free", "style": { "font-size": "2rem", "font-weight": "700", "margin": "0 0 12px" } },
-                      { "id": "p1d", "kind": "text", "text": "One site, unlimited drafts, static export.", "style": { "margin": "0 0 20px", "color": "#555555" } },
-                      { "id": "p1c", "kind": "button", "text": "Start", "props": { "label": "Start", "href": "#pricing" }, "style": { "background-color": "#111111", "color": "#ffffff", "padding": "12px 18px", "border-radius": "8px", "font-weight": "600", "display": "inline-block", "text-decoration": "none" } }
+                      {
+                        "id": "plan-small-name",
+                        "kind": "heading",
+                        "text": "Small",
+                        "props": { "level": 3 },
+                        "style": { "margin": "0", "font-size": "1.25rem", "line-height": "1.3" }
+                      },
+                      {
+                        "id": "plan-small-cost",
+                        "kind": "container",
+                        "style": {
+                          "display": "flex",
+                          "flex-wrap": "wrap",
+                          "align-items": "baseline",
+                          "gap": "0 10px",
+                          "margin": "10px 0 24px"
+                        },
+                        "children": [
+                          {
+                            "id": "plan-small-price",
+                            "kind": "text",
+                            "text": "Free",
+                            "style": {
+                              "margin": "0",
+                              "font-size": "2.75rem",
+                              "font-weight": "700",
+                              "line-height": "1.1",
+                              "letter-spacing": "-0.03em"
+                            }
+                          },
+                          {
+                            "id": "plan-small-per",
+                            "kind": "text",
+                            "text": "for up to three people",
+                            "style": {
+                              "margin": "0",
+                              "font-size": "0.9375rem",
+                              "line-height": "1.5",
+                              "color": "var(--site-muted)"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "plan-small-list",
+                        "kind": "container",
+                        "style": {
+                          "display": "flex",
+                          "flex-direction": "column",
+                          "flex-grow": "1",
+                          "margin-bottom": "28px",
+                          "border-bottom": "1px solid var(--site-line)"
+                        },
+                        "children": [
+                          {
+                            "id": "plan-small-1",
+                            "kind": "text",
+                            "text": "One shared week",
+                            "style": {
+                              "margin": "0",
+                              "padding": "10px 0",
+                              "border-top": "1px solid var(--site-line)",
+                              "font-size": "1rem",
+                              "line-height": "1.45"
+                            }
+                          },
+                          {
+                            "id": "plan-small-2",
+                            "kind": "text",
+                            "text": "Four weeks of history",
+                            "style": {
+                              "margin": "0",
+                              "padding": "10px 0",
+                              "border-top": "1px solid var(--site-line)",
+                              "font-size": "1rem",
+                              "line-height": "1.45"
+                            }
+                          },
+                          {
+                            "id": "plan-small-3",
+                            "kind": "text",
+                            "text": "Works on every device",
+                            "style": {
+                              "margin": "0",
+                              "padding": "10px 0",
+                              "border-top": "1px solid var(--site-line)",
+                              "font-size": "1rem",
+                              "line-height": "1.45"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "plan-small-cta",
+                        "kind": "button",
+                        "props": { "label": "Start with Small", "href": "mailto:hello@example.com" },
+                        "style": {
+                          "display": "inline-block",
+                          "padding": "14px 24px",
+                          "border-radius": "6px",
+                          "background-color": "var(--site-surface)",
+                          "color": "var(--site-ink)",
+                          "font-weight": "600",
+                          "line-height": "1.25",
+                          "text-decoration": "none",
+                          "text-align": "center",
+                          "border": "1px solid var(--site-line)"
+                        }
+                      }
                     ]
                   },
                   {
-                    "id": "p2",
+                    "id": "plan-team",
                     "kind": "container",
-                    "style": { "flex": "1 1 0", "padding": "28px", "border": "1px solid #111111", "border-radius": "12px", "background-color": "#111111", "color": "#ffffff", "mobile:padding": "24px" },
+                    "style": {
+                      "display": "flex",
+                      "flex-direction": "column",
+                      "padding": "32px",
+                      "border-radius": "14px",
+                      "border": "2px solid var(--site-accent)",
+                      "background-color": "var(--site-paper)",
+                      "mobile:padding": "24px"
+                    },
                     "children": [
-                      { "id": "p2n", "kind": "heading", "text": "Team", "props": { "level": 3, "text": "Team" }, "style": { "font-size": "1rem", "margin": "0 0 8px", "font-weight": "600", "color": "#ffffff" } },
-                      { "id": "p2pr", "kind": "text", "text": "$29 / mo", "style": { "font-size": "2rem", "font-weight": "700", "margin": "0 0 12px", "color": "#ffffff" } },
-                      { "id": "p2d", "kind": "text", "text": "Roles, review, and a shared media library.", "style": { "margin": "0 0 20px", "color": "#cccccc" } },
-                      { "id": "p2c", "kind": "button", "text": "Talk to us", "props": { "label": "Talk to us", "href": "#faq" }, "style": { "background-color": "#ffffff", "color": "#111111", "padding": "12px 18px", "border-radius": "8px", "font-weight": "600", "display": "inline-block", "text-decoration": "none" } }
+                      {
+                        "id": "plan-team-name",
+                        "kind": "heading",
+                        "text": "Team",
+                        "props": { "level": 3 },
+                        "style": { "margin": "0", "font-size": "1.25rem", "line-height": "1.3" }
+                      },
+                      {
+                        "id": "plan-team-cost",
+                        "kind": "container",
+                        "style": {
+                          "display": "flex",
+                          "flex-wrap": "wrap",
+                          "align-items": "baseline",
+                          "gap": "0 10px",
+                          "margin": "10px 0 24px"
+                        },
+                        "children": [
+                          {
+                            "id": "plan-team-price",
+                            "kind": "text",
+                            "text": "$8",
+                            "style": {
+                              "margin": "0",
+                              "font-size": "2.75rem",
+                              "font-weight": "700",
+                              "line-height": "1.1",
+                              "letter-spacing": "-0.03em"
+                            }
+                          },
+                          {
+                            "id": "plan-team-per",
+                            "kind": "text",
+                            "text": "per person each month",
+                            "style": {
+                              "margin": "0",
+                              "font-size": "0.9375rem",
+                              "line-height": "1.5",
+                              "color": "var(--site-muted)"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "plan-team-list",
+                        "kind": "container",
+                        "style": {
+                          "display": "flex",
+                          "flex-direction": "column",
+                          "flex-grow": "1",
+                          "margin-bottom": "28px",
+                          "border-bottom": "1px solid var(--site-line)"
+                        },
+                        "children": [
+                          {
+                            "id": "plan-team-1",
+                            "kind": "text",
+                            "text": "Everything in Small",
+                            "style": {
+                              "margin": "0",
+                              "padding": "10px 0",
+                              "border-top": "1px solid var(--site-line)",
+                              "font-size": "1rem",
+                              "line-height": "1.45"
+                            }
+                          },
+                          {
+                            "id": "plan-team-2",
+                            "kind": "text",
+                            "text": "Unlimited history",
+                            "style": {
+                              "margin": "0",
+                              "padding": "10px 0",
+                              "border-top": "1px solid var(--site-line)",
+                              "font-size": "1rem",
+                              "line-height": "1.45"
+                            }
+                          },
+                          {
+                            "id": "plan-team-3",
+                            "kind": "text",
+                            "text": "Friday summary",
+                            "style": {
+                              "margin": "0",
+                              "padding": "10px 0",
+                              "border-top": "1px solid var(--site-line)",
+                              "font-size": "1rem",
+                              "line-height": "1.45"
+                            }
+                          },
+                          {
+                            "id": "plan-team-4",
+                            "kind": "text",
+                            "text": "Help from a person",
+                            "style": {
+                              "margin": "0",
+                              "padding": "10px 0",
+                              "border-top": "1px solid var(--site-line)",
+                              "font-size": "1rem",
+                              "line-height": "1.45"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "plan-team-cta",
+                        "kind": "button",
+                        "props": { "label": "Start with Team", "href": "mailto:hello@example.com" },
+                        "style": {
+                          "display": "inline-block",
+                          "padding": "14px 24px",
+                          "border-radius": "6px",
+                          "background-color": "var(--site-accent)",
+                          "color": "var(--site-on-accent)",
+                          "font-weight": "600",
+                          "line-height": "1.25",
+                          "text-decoration": "none",
+                          "text-align": "center"
+                        }
+                      }
                     ]
                   }
                 ]
@@ -120,24 +790,194 @@
           },
           {
             "id": "faq",
-            "kind": "container",
+            "kind": "section",
             "props": { "anchor": "faq" },
-            "style": { "padding": "8px 0 72px", "max-width": "40rem", "mobile:padding": "0 0 40px" },
+            "style": { "padding": "96px var(--site-gutter)", "mobile:padding": "60px var(--site-gutter)" },
             "children": [
-              { "id": "fh", "kind": "heading", "text": "Questions", "props": { "level": 2, "text": "Questions" }, "style": { "font-size": "2rem", "letter-spacing": "-0.04em", "margin": "0 0 28px", "font-weight": "600", "mobile:font-size": "1.75rem" } },
-              { "id": "q1", "kind": "heading", "text": "Where does the site run?", "props": { "level": 3, "text": "Where does the site run?" }, "style": { "font-size": "1.05rem", "margin": "0 0 8px", "font-weight": "600" } },
-              { "id": "a1", "kind": "text", "text": "Anywhere that serves files. Nginx, S3, Netlify, a $5 VPS. The editor stays on your server.", "style": { "margin": "0 0 20px", "color": "#555555", "line-height": "1.5" } },
-              { "id": "q2", "kind": "heading", "text": "Can I keep the CMS private?", "props": { "level": 3, "text": "Can I keep the CMS private?" }, "style": { "font-size": "1.05rem", "margin": "0 0 8px", "font-weight": "600" } },
-              { "id": "a2", "kind": "text", "text": "Yes. Publish copies the files out. Visitors never touch the editor.", "style": { "margin": "0", "color": "#555555", "line-height": "1.5" } }
+              {
+                "id": "faq-title",
+                "kind": "heading",
+                "text": "Good questions",
+                "props": { "level": 2 },
+                "style": {
+                  "margin": "0",
+                  "max-width": "16em",
+                  "font-size": "clamp(1.875rem, 4vw, 2.875rem)",
+                  "font-weight": "700",
+                  "line-height": "1.12",
+                  "letter-spacing": "-0.025em"
+                }
+              },
+              {
+                "id": "faq-grid",
+                "kind": "container",
+                "style": {
+                  "display": "grid",
+                  "grid-template-columns": "1fr 1fr",
+                  "gap": "32px 56px",
+                  "tablet:grid-template-columns": "1fr",
+                  "margin-top": "40px"
+                },
+                "children": [
+                  {
+                    "id": "faq-1",
+                    "kind": "container",
+                    "style": { "padding-top": "20px", "border-top": "1px solid var(--site-line)" },
+                    "children": [
+                      {
+                        "id": "faq-1-q",
+                        "kind": "heading",
+                        "text": "Do we have to move our calendars?",
+                        "props": { "level": 3 },
+                        "style": { "margin": "0 0 8px", "font-size": "1.1875rem", "line-height": "1.35" }
+                      },
+                      {
+                        "id": "faq-1-a",
+                        "kind": "text",
+                        "text": "No. {site} reads the calendar you already use, and only writes to it when you ask.",
+                        "style": {
+                          "margin": "0",
+                          "max-width": "38em",
+                          "font-size": "1.0625rem",
+                          "line-height": "1.65",
+                          "color": "var(--site-muted)"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "faq-2",
+                    "kind": "container",
+                    "style": { "padding-top": "20px", "border-top": "1px solid var(--site-line)" },
+                    "children": [
+                      {
+                        "id": "faq-2-q",
+                        "kind": "heading",
+                        "text": "What happens after the trial?",
+                        "props": { "level": 3 },
+                        "style": { "margin": "0 0 8px", "font-size": "1.1875rem", "line-height": "1.35" }
+                      },
+                      {
+                        "id": "faq-2-a",
+                        "kind": "text",
+                        "text": "There is no trial. Small is free for as long as three of you are enough.",
+                        "style": {
+                          "margin": "0",
+                          "max-width": "38em",
+                          "font-size": "1.0625rem",
+                          "line-height": "1.65",
+                          "color": "var(--site-muted)"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "faq-3",
+                    "kind": "container",
+                    "style": { "padding-top": "20px", "border-top": "1px solid var(--site-line)" },
+                    "children": [
+                      {
+                        "id": "faq-3-q",
+                        "kind": "heading",
+                        "text": "Can we take our data with us?",
+                        "props": { "level": 3 },
+                        "style": { "margin": "0 0 8px", "font-size": "1.1875rem", "line-height": "1.35" }
+                      },
+                      {
+                        "id": "faq-3-a",
+                        "kind": "text",
+                        "text": "Yes. Every week exports as a plain file that opens in any spreadsheet.",
+                        "style": {
+                          "margin": "0",
+                          "max-width": "38em",
+                          "font-size": "1.0625rem",
+                          "line-height": "1.65",
+                          "color": "var(--site-muted)"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "faq-4",
+                    "kind": "container",
+                    "style": { "padding-top": "20px", "border-top": "1px solid var(--site-line)" },
+                    "children": [
+                      {
+                        "id": "faq-4-q",
+                        "kind": "heading",
+                        "text": "Who is behind it?",
+                        "props": { "level": 3 },
+                        "style": { "margin": "0 0 8px", "font-size": "1.1875rem", "line-height": "1.35" }
+                      },
+                      {
+                        "id": "faq-4-a",
+                        "kind": "text",
+                        "text": "A small team that got tired of its own planning tool. Write to us and one of us answers.",
+                        "style": {
+                          "margin": "0",
+                          "max-width": "38em",
+                          "font-size": "1.0625rem",
+                          "line-height": "1.65",
+                          "color": "var(--site-muted)"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
             ]
           },
           {
             "id": "close",
-            "kind": "container",
-            "style": { "padding": "48px 0", "text-align": "center", "border-top": "1px solid #e5e5e5", "mobile:padding": "32px 0" },
+            "kind": "section",
+            "style": {
+              "padding": "96px var(--site-gutter)",
+              "mobile:padding": "60px var(--site-gutter)",
+              "background-color": "var(--site-accent)",
+              "color": "var(--site-on-accent)"
+            },
             "children": [
-              { "id": "ch", "kind": "heading", "text": "Ready when you are.", "props": { "level": 2, "text": "Ready when you are." }, "style": { "font-size": "2rem", "letter-spacing": "-0.04em", "margin": "0 0 16px", "font-weight": "600", "mobile:font-size": "1.75rem" } },
-              { "id": "cc", "kind": "button", "text": "Create a site", "props": { "label": "Create a site", "href": "#pricing" }, "style": { "background-color": "#111111", "color": "#ffffff", "padding": "14px 24px", "border-radius": "8px", "font-weight": "600", "display": "inline-block", "text-decoration": "none" } }
+              {
+                "id": "close-text",
+                "kind": "container",
+                "style": {
+                  "display": "flex",
+                  "flex-direction": "column",
+                  "align-items": "flex-start",
+                  "gap": "28px"
+                },
+                "children": [
+                  {
+                    "id": "close-title",
+                    "kind": "heading",
+                    "text": "Plan next week in ten minutes.",
+                    "props": { "level": 2 },
+                    "style": {
+                      "margin": "0",
+                      "max-width": "16em",
+                      "font-size": "clamp(2rem, 5vw, 3.5rem)",
+                      "font-weight": "700",
+                      "line-height": "1.12",
+                      "letter-spacing": "-0.025em"
+                    }
+                  },
+                  {
+                    "id": "close-cta",
+                    "kind": "button",
+                    "props": { "label": "Choose a plan", "href": "#pricing" },
+                    "style": {
+                      "display": "inline-block",
+                      "padding": "14px 24px",
+                      "border-radius": "6px",
+                      "background-color": "var(--site-paper)",
+                      "color": "var(--site-ink)",
+                      "font-weight": "600",
+                      "line-height": "1.25",
+                      "text-decoration": "none"
+                    }
+                  }
+                ]
+              }
             ]
           }
         ]

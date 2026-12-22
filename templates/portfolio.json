@@ -1,64 +1,656 @@
 {
   "id": "portfolio",
-  "name": "Personal Portfolio",
-  "description": "A restrained designer or engineer portfolio: selected work, a short bio, and a booking embed.",
+  "name": "Portfolio",
+  "description": "Selected work for one person or a small team, with pages about you and how to reach you.",
+  "look": {
+    "theme": { "font": "grotesque", "ink": "#131313", "paper": "#f2f1ec", "accent": "#2743d2" },
+    "links": [
+      { "label": "Work", "href": "/#work" },
+      { "label": "About", "href": "/about" },
+      { "label": "Contact", "href": "/contact" }
+    ],
+    "header": {},
+    "footer": { "text": "Identities, books and websites.", "menu": true }
+  },
   "pages": [
     {
       "slug": "",
       "title": "Home",
+      "seo": { "description": "{site} designs identities, books and websites for people who make things." },
       "tree": {
         "id": "root",
-        "kind": "section",
-        "style": {
-          "padding": "48px 8%",
-          "background-color": "#f4f4f2",
-          "color": "#1c1c1a",
-          "font-family": "system-ui",
-          "min-height": "100vh",
-          "mobile:padding": "32px 20px"
-        },
+        "kind": "page",
         "children": [
           {
-            "id": "intro",
-            "kind": "container",
-            "style": { "max-width": "36rem", "padding": "24px 0 56px", "mobile:padding": "8px 0 40px" },
+            "id": "hero",
+            "kind": "section",
+            "style": {
+              "padding": "104px var(--site-gutter) 88px",
+              "mobile:padding": "64px var(--site-gutter) 55px"
+            },
             "children": [
-              { "id": "name", "kind": "heading", "text": "Maya Chen", "props": { "level": 1, "text": "Maya Chen" }, "style": { "font-size": "2.75rem", "letter-spacing": "-0.05em", "margin": "0 0 12px", "font-weight": "500", "tablet:font-size": "2.25rem", "mobile:font-size": "2rem" } },
-              { "id": "role", "kind": "text", "text": "Product designer. I make interfaces that stay out of the way.", "style": { "font-size": "1.2rem", "line-height": "1.5", "color": "#4a4a46", "margin": "0 0 24px", "mobile:font-size": "1.0625rem" } },
-              { "id": "cta", "kind": "button", "text": "Book a call", "props": { "label": "Book a call", "href": "/contact" }, "style": { "background-color": "#1c1c1a", "color": "#f4f4f2", "padding": "12px 20px", "border-radius": "4px", "font-weight": "600", "display": "inline-block", "text-decoration": "none" } }
+              {
+                "id": "hero-title",
+                "kind": "heading",
+                "text": "I design identities, books and websites for people who make things.",
+                "props": { "level": 1 },
+                "style": {
+                  "margin": "0",
+                  "max-width": "13em",
+                  "font-size": "clamp(2.25rem, 6vw, 5rem)",
+                  "line-height": "1.04",
+                  "font-weight": "600",
+                  "letter-spacing": "-0.03em"
+                }
+              }
             ]
           },
           {
             "id": "work",
-            "kind": "container",
-            "style": { "padding": "8px 0 48px" },
+            "kind": "section",
+            "props": { "anchor": "work" },
+            "style": {
+              "padding": "0px var(--site-gutter) 96px",
+              "mobile:padding": "0px var(--site-gutter) 60px"
+            },
             "children": [
-              { "id": "wh", "kind": "heading", "text": "Selected work", "props": { "level": 2, "text": "Selected work" }, "style": { "font-size": "0.8rem", "letter-spacing": "0.12em", "margin": "0 0 24px", "font-weight": "600", "color": "#6a6a64" } },
               {
-                "id": "w1",
+                "id": "work-grid",
                 "kind": "container",
-                "style": { "display": "flex", "justify-content": "space-between", "align-items": "baseline", "padding": "20px 0", "border-top": "1px solid #1c1c1a", "gap": "4px 24px", "mobile:flex-direction": "column", "mobile:padding": "16px 0" },
+                "style": {
+                  "display": "grid",
+                  "grid-template-columns": "1fr 1fr",
+                  "gap": "64px 32px",
+                  "tablet:grid-template-columns": "1fr 1fr",
+                  "mobile:grid-template-columns": "1fr",
+                  "mobile:gap": "40px"
+                },
                 "children": [
-                  { "id": "w1t", "kind": "heading", "text": "North Studio site", "props": { "level": 3, "text": "North Studio site" }, "style": { "font-size": "1.35rem", "margin": "0", "font-weight": "500" } },
-                  { "id": "w1m", "kind": "text", "text": "Editorial · 2026", "style": { "margin": "0", "color": "#6a6a64" } }
+                  {
+                    "id": "bakery",
+                    "kind": "container",
+                    "style": { "display": "flex", "flex-direction": "column", "gap": "8px" },
+                    "children": [
+                      {
+                        "id": "bakery-art",
+                        "kind": "container",
+                        "style": {
+                          "position": "relative",
+                          "width": "100%",
+                          "aspect-ratio": "4 / 3",
+                          "overflow": "hidden",
+                          "background-color": "var(--site-accent)"
+                        },
+                        "children": [
+                          {
+                            "id": "bakery-sun",
+                            "kind": "container",
+                            "style": {
+                              "position": "absolute",
+                              "left": "22%",
+                              "top": "16%",
+                              "width": "56%",
+                              "height": "74%",
+                              "border-radius": "50%",
+                              "background-color": "var(--site-paper)"
+                            }
+                          },
+                          {
+                            "id": "bakery-line",
+                            "kind": "container",
+                            "style": {
+                              "position": "absolute",
+                              "left": "0",
+                              "right": "0",
+                              "bottom": "0",
+                              "height": "34%",
+                              "background-color": "var(--site-ink)"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "bakery-title",
+                        "kind": "heading",
+                        "text": "A bakery that opens at five",
+                        "props": { "level": 3 },
+                        "style": {
+                          "margin": "14px 0 0",
+                          "font-size": "1.375rem",
+                          "line-height": "1.25",
+                          "font-weight": "600",
+                          "letter-spacing": "-0.015em"
+                        }
+                      },
+                      {
+                        "id": "bakery-text",
+                        "kind": "text",
+                        "text": "Name, sign, bags and a price list the baker can set herself.",
+                        "style": {
+                          "margin": "0",
+                          "font-size": "1rem",
+                          "line-height": "1.5",
+                          "color": "var(--site-muted)"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "atlas",
+                    "kind": "container",
+                    "style": { "display": "flex", "flex-direction": "column", "gap": "8px" },
+                    "children": [
+                      {
+                        "id": "atlas-art",
+                        "kind": "container",
+                        "style": {
+                          "position": "relative",
+                          "width": "100%",
+                          "aspect-ratio": "4 / 3",
+                          "overflow": "hidden",
+                          "background-color": "var(--site-ink)"
+                        },
+                        "children": [
+                          {
+                            "id": "atlas-1",
+                            "kind": "container",
+                            "style": {
+                              "position": "absolute",
+                              "left": "12%",
+                              "top": "18%",
+                              "width": "58%",
+                              "height": "9%",
+                              "background-color": "var(--site-paper)"
+                            }
+                          },
+                          {
+                            "id": "atlas-2",
+                            "kind": "container",
+                            "style": {
+                              "position": "absolute",
+                              "left": "12%",
+                              "top": "34%",
+                              "width": "74%",
+                              "height": "9%",
+                              "background-color": "var(--site-paper)"
+                            }
+                          },
+                          {
+                            "id": "atlas-3",
+                            "kind": "container",
+                            "style": {
+                              "position": "absolute",
+                              "left": "12%",
+                              "top": "50%",
+                              "width": "40%",
+                              "height": "9%",
+                              "background-color": "var(--site-accent)"
+                            }
+                          },
+                          {
+                            "id": "atlas-4",
+                            "kind": "container",
+                            "style": {
+                              "position": "absolute",
+                              "left": "12%",
+                              "top": "66%",
+                              "width": "64%",
+                              "height": "9%",
+                              "background-color": "var(--site-paper)"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "atlas-title",
+                        "kind": "heading",
+                        "text": "An atlas of small rivers",
+                        "props": { "level": 3 },
+                        "style": {
+                          "margin": "14px 0 0",
+                          "font-size": "1.375rem",
+                          "line-height": "1.25",
+                          "font-weight": "600",
+                          "letter-spacing": "-0.015em"
+                        }
+                      },
+                      {
+                        "id": "atlas-text",
+                        "kind": "text",
+                        "text": "A 320-page book, set in two sizes and printed in two inks.",
+                        "style": {
+                          "margin": "0",
+                          "font-size": "1rem",
+                          "line-height": "1.5",
+                          "color": "var(--site-muted)"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "radio",
+                    "kind": "container",
+                    "style": { "display": "flex", "flex-direction": "column", "gap": "8px" },
+                    "children": [
+                      {
+                        "id": "radio-art",
+                        "kind": "container",
+                        "style": {
+                          "position": "relative",
+                          "width": "100%",
+                          "aspect-ratio": "4 / 3",
+                          "overflow": "hidden",
+                          "background-color": "var(--site-line)"
+                        },
+                        "children": [
+                          {
+                            "id": "radio-1",
+                            "kind": "container",
+                            "style": {
+                              "position": "absolute",
+                              "left": "0",
+                              "top": "0",
+                              "width": "50%",
+                              "height": "66%",
+                              "border-radius": "0 0 100% 0",
+                              "background-color": "var(--site-ink)"
+                            }
+                          },
+                          {
+                            "id": "radio-2",
+                            "kind": "container",
+                            "style": {
+                              "position": "absolute",
+                              "right": "0",
+                              "bottom": "0",
+                              "width": "50%",
+                              "height": "66%",
+                              "border-radius": "100% 0 0 0",
+                              "background-color": "var(--site-accent)"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "radio-title",
+                        "kind": "heading",
+                        "text": "Local radio, new schedule",
+                        "props": { "level": 3 },
+                        "style": {
+                          "margin": "14px 0 0",
+                          "font-size": "1.375rem",
+                          "line-height": "1.25",
+                          "font-weight": "600",
+                          "letter-spacing": "-0.015em"
+                        }
+                      },
+                      {
+                        "id": "radio-text",
+                        "kind": "text",
+                        "text": "A website that always knows what is on, and what was on last night.",
+                        "style": {
+                          "margin": "0",
+                          "font-size": "1rem",
+                          "line-height": "1.5",
+                          "color": "var(--site-muted)"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "chairs",
+                    "kind": "container",
+                    "style": { "display": "flex", "flex-direction": "column", "gap": "8px" },
+                    "children": [
+                      {
+                        "id": "chairs-art",
+                        "kind": "container",
+                        "style": {
+                          "position": "relative",
+                          "width": "100%",
+                          "aspect-ratio": "4 / 3",
+                          "overflow": "hidden",
+                          "background": "linear-gradient(160deg, var(--site-accent), var(--site-line) 78%)"
+                        },
+                        "children": [
+                          {
+                            "id": "chairs-seat",
+                            "kind": "container",
+                            "style": {
+                              "position": "absolute",
+                              "left": "30%",
+                              "top": "52%",
+                              "width": "40%",
+                              "height": "7%",
+                              "background-color": "var(--site-ink)"
+                            }
+                          },
+                          {
+                            "id": "chairs-back",
+                            "kind": "container",
+                            "style": {
+                              "position": "absolute",
+                              "left": "30%",
+                              "top": "18%",
+                              "width": "5%",
+                              "height": "62%",
+                              "background-color": "var(--site-ink)"
+                            }
+                          },
+                          {
+                            "id": "chairs-leg",
+                            "kind": "container",
+                            "style": {
+                              "position": "absolute",
+                              "left": "65%",
+                              "top": "52%",
+                              "width": "5%",
+                              "height": "28%",
+                              "background-color": "var(--site-ink)"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "chairs-title",
+                        "kind": "heading",
+                        "text": "Twelve chairs",
+                        "props": { "level": 3 },
+                        "style": {
+                          "margin": "14px 0 0",
+                          "font-size": "1.375rem",
+                          "line-height": "1.25",
+                          "font-weight": "600",
+                          "letter-spacing": "-0.015em"
+                        }
+                      },
+                      {
+                        "id": "chairs-text",
+                        "kind": "text",
+                        "text": "A catalogue and exhibition for a furniture workshop’s first show.",
+                        "style": {
+                          "margin": "0",
+                          "font-size": "1rem",
+                          "line-height": "1.5",
+                          "color": "var(--site-muted)"
+                        }
+                      }
+                    ]
+                  }
                 ]
-              },
+              }
+            ]
+          },
+          {
+            "id": "ask",
+            "kind": "section",
+            "style": {
+              "padding": "104px var(--site-gutter)",
+              "mobile:padding": "64px var(--site-gutter)",
+              "background-color": "var(--site-ink)",
+              "color": "var(--site-paper)"
+            },
+            "children": [
               {
-                "id": "w2",
+                "id": "ask-text",
                 "kind": "container",
-                "style": { "display": "flex", "justify-content": "space-between", "align-items": "baseline", "padding": "20px 0", "border-top": "1px solid #d8d8d2", "gap": "4px 24px", "mobile:flex-direction": "column", "mobile:padding": "16px 0" },
+                "style": {
+                  "display": "flex",
+                  "flex-direction": "column",
+                  "align-items": "flex-start",
+                  "gap": "32px"
+                },
                 "children": [
-                  { "id": "w2t", "kind": "heading", "text": "Lumen launch", "props": { "level": 3, "text": "Lumen launch" }, "style": { "font-size": "1.35rem", "margin": "0", "font-weight": "500" } },
-                  { "id": "w2m", "kind": "text", "text": "Product · 2025", "style": { "margin": "0", "color": "#6a6a64" } }
+                  {
+                    "id": "ask-title",
+                    "kind": "heading",
+                    "text": "Is there something you would like to make?",
+                    "props": { "level": 2 },
+                    "style": {
+                      "margin": "0",
+                      "max-width": "14em",
+                      "font-size": "clamp(2rem, 4.6vw, 3.75rem)",
+                      "line-height": "1.08",
+                      "font-weight": "600",
+                      "letter-spacing": "-0.03em"
+                    }
+                  },
+                  {
+                    "id": "ask-button",
+                    "kind": "button",
+                    "props": { "label": "Get in touch", "href": "/contact" },
+                    "style": {
+                      "display": "inline-block",
+                      "padding": "14px 24px",
+                      "border-radius": "999px",
+                      "background-color": "var(--site-accent)",
+                      "color": "var(--site-on-accent)",
+                      "font-weight": "600",
+                      "line-height": "1.25",
+                      "text-decoration": "none"
+                    }
+                  }
                 ]
-              },
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "about",
+      "title": "About",
+      "seo": { "description": "About {site}: what I do and how a project goes." },
+      "tree": {
+        "id": "root",
+        "kind": "page",
+        "children": [
+          {
+            "id": "about",
+            "kind": "section",
+            "style": { "padding": "96px var(--site-gutter)", "mobile:padding": "60px var(--site-gutter)" },
+            "children": [
               {
-                "id": "w3",
+                "id": "about-grid",
                 "kind": "container",
-                "style": { "display": "flex", "justify-content": "space-between", "align-items": "baseline", "padding": "20px 0", "border-top": "1px solid #d8d8d2", "border-bottom": "1px solid #1c1c1a", "gap": "4px 24px", "mobile:flex-direction": "column", "mobile:padding": "16px 0" },
+                "style": {
+                  "display": "grid",
+                  "grid-template-columns": "1fr 1fr",
+                  "gap": "32px 64px",
+                  "tablet:grid-template-columns": "1fr"
+                },
                 "children": [
-                  { "id": "w3t", "kind": "heading", "text": "Harbour Press", "props": { "level": 3, "text": "Harbour Press" }, "style": { "font-size": "1.35rem", "margin": "0", "font-weight": "500" } },
-                  { "id": "w3m", "kind": "text", "text": "Identity · 2025", "style": { "margin": "0", "color": "#6a6a64" } }
+                  {
+                    "id": "title",
+                    "kind": "heading",
+                    "text": "Clear things, carefully made.",
+                    "props": { "level": 1 },
+                    "style": {
+                      "margin": "0",
+                      "max-width": "9em",
+                      "font-size": "clamp(2.25rem, 5.4vw, 4.25rem)",
+                      "line-height": "1.05",
+                      "font-weight": "600",
+                      "letter-spacing": "-0.03em"
+                    }
+                  },
+                  {
+                    "id": "about-text",
+                    "kind": "container",
+                    "style": {
+                      "display": "flex",
+                      "flex-direction": "column",
+                      "align-items": "flex-start",
+                      "gap": "20px"
+                    },
+                    "children": [
+                      {
+                        "id": "about-1",
+                        "kind": "text",
+                        "text": "I work alone, and with printers, photographers and developers I trust. Most of my clients run something small and good: a shop, a workshop, a festival, a press.",
+                        "style": {
+                          "margin": "0",
+                          "max-width": "34em",
+                          "font-size": "1.25rem",
+                          "line-height": "1.55",
+                          "color": "inherit",
+                          "mobile:font-size": "1.125rem"
+                        }
+                      },
+                      {
+                        "id": "about-2",
+                        "kind": "text",
+                        "text": "I like projects with a real constraint. A tight budget, a strange building, a text that is too long. They tend to answer the first few questions for us.",
+                        "style": {
+                          "margin": "0",
+                          "max-width": "38em",
+                          "font-size": "1.0625rem",
+                          "line-height": "1.65",
+                          "color": "var(--site-muted)"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "services",
+            "kind": "section",
+            "style": {
+              "padding": "88px var(--site-gutter)",
+              "mobile:padding": "55px var(--site-gutter)",
+              "background-color": "var(--site-surface)"
+            },
+            "children": [
+              {
+                "id": "services-grid",
+                "kind": "container",
+                "style": {
+                  "display": "grid",
+                  "grid-template-columns": "1fr 1fr 1fr",
+                  "gap": "40px",
+                  "tablet:grid-template-columns": "1fr"
+                },
+                "children": [
+                  {
+                    "id": "service-1",
+                    "kind": "container",
+                    "style": {
+                      "display": "flex",
+                      "flex-direction": "column",
+                      "align-items": "flex-start",
+                      "gap": "10px",
+                      "padding-top": "18px",
+                      "border-top": "2px solid var(--site-ink)"
+                    },
+                    "children": [
+                      {
+                        "id": "service-1-title",
+                        "kind": "heading",
+                        "text": "Identities",
+                        "props": { "level": 2 },
+                        "style": {
+                          "margin": "0",
+                          "font-size": "1.375rem",
+                          "line-height": "1.25",
+                          "font-weight": "600",
+                          "letter-spacing": "-0.015em"
+                        }
+                      },
+                      {
+                        "id": "service-1-text",
+                        "kind": "text",
+                        "text": "A name, a mark and a few rules that still work when somebody else applies them.",
+                        "style": {
+                          "margin": "0",
+                          "max-width": "38em",
+                          "font-size": "1.0625rem",
+                          "line-height": "1.65",
+                          "color": "var(--site-muted)"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "service-2",
+                    "kind": "container",
+                    "style": {
+                      "display": "flex",
+                      "flex-direction": "column",
+                      "align-items": "flex-start",
+                      "gap": "10px",
+                      "padding-top": "18px",
+                      "border-top": "2px solid var(--site-ink)"
+                    },
+                    "children": [
+                      {
+                        "id": "service-2-title",
+                        "kind": "heading",
+                        "text": "Books and print",
+                        "props": { "level": 2 },
+                        "style": {
+                          "margin": "0",
+                          "font-size": "1.375rem",
+                          "line-height": "1.25",
+                          "font-weight": "600",
+                          "letter-spacing": "-0.015em"
+                        }
+                      },
+                      {
+                        "id": "service-2-text",
+                        "kind": "text",
+                        "text": "From the first dummy to the last proof, including the afternoon at the printer.",
+                        "style": {
+                          "margin": "0",
+                          "max-width": "38em",
+                          "font-size": "1.0625rem",
+                          "line-height": "1.65",
+                          "color": "var(--site-muted)"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "service-3",
+                    "kind": "container",
+                    "style": {
+                      "display": "flex",
+                      "flex-direction": "column",
+                      "align-items": "flex-start",
+                      "gap": "10px",
+                      "padding-top": "18px",
+                      "border-top": "2px solid var(--site-ink)"
+                    },
+                    "children": [
+                      {
+                        "id": "service-3-title",
+                        "kind": "heading",
+                        "text": "Websites",
+                        "props": { "level": 2 },
+                        "style": {
+                          "margin": "0",
+                          "font-size": "1.375rem",
+                          "line-height": "1.25",
+                          "font-weight": "600",
+                          "letter-spacing": "-0.015em"
+                        }
+                      },
+                      {
+                        "id": "service-3-text",
+                        "kind": "text",
+                        "text": "Designed with your real words and pictures, and handed over so that you can change them.",
+                        "style": {
+                          "margin": "0",
+                          "max-width": "38em",
+                          "font-size": "1.0625rem",
+                          "line-height": "1.65",
+                          "color": "var(--site-muted)"
+                        }
+                      }
+                    ]
+                  }
                 ]
               }
             ]
@@ -69,22 +661,71 @@
     {
       "slug": "contact",
       "title": "Contact",
+      "seo": { "description": "How to reach {site}." },
       "tree": {
-        "id": "c-root",
-        "kind": "section",
-        "style": {
-          "padding": "48px 8%",
-          "background-color": "#f4f4f2",
-          "color": "#1c1c1a",
-          "font-family": "system-ui",
-          "min-height": "100vh",
-          "mobile:padding": "32px 20px"
-        },
+        "id": "root",
+        "kind": "page",
         "children": [
-          { "id": "c-h", "kind": "heading", "text": "A short call.", "props": { "level": 1, "text": "A short call." }, "style": { "font-size": "2.5rem", "letter-spacing": "-0.04em", "margin": "0 0 12px", "font-weight": "500", "tablet:font-size": "2.25rem", "mobile:font-size": "2rem" } },
-          { "id": "c-p", "kind": "text", "text": "Thirty minutes. New projects, not speculative decks. Use the scheduler or write directly.", "style": { "font-size": "1.1rem", "color": "#4a4a46", "max-width": "32rem", "margin": "0 0 32px", "line-height": "1.5" } },
-          { "id": "c-mail", "kind": "link", "text": "maya@studio.example", "props": { "href": "mailto:maya@studio.example", "text": "maya@studio.example" }, "style": { "color": "#1c1c1a", "font-weight": "600", "margin": "0 0 32px", "display": "inline-block" } },
-          { "id": "c-embed", "kind": "embed", "props": { "href": "https://calendly.com/studio-maya/intro" }, "style": { "max-width": "40rem", "aspect-ratio": "auto", "height": "44rem" } }
+          {
+            "id": "contact",
+            "kind": "section",
+            "style": {
+              "padding": "96px var(--site-gutter) 120px",
+              "mobile:padding": "60px var(--site-gutter) 74px"
+            },
+            "children": [
+              {
+                "id": "contact-text",
+                "kind": "container",
+                "style": {
+                  "display": "flex",
+                  "flex-direction": "column",
+                  "align-items": "flex-start",
+                  "gap": "28px"
+                },
+                "children": [
+                  {
+                    "id": "title",
+                    "kind": "heading",
+                    "text": "Say hello.",
+                    "props": { "level": 1 },
+                    "style": {
+                      "margin": "0",
+                      "font-size": "clamp(2.75rem, 8vw, 6.5rem)",
+                      "line-height": "1",
+                      "font-weight": "600",
+                      "letter-spacing": "-0.03em"
+                    }
+                  },
+                  {
+                    "id": "contact-lead",
+                    "kind": "text",
+                    "text": "Tell me what you are making, who it is for, and when it has to be ready. I answer within two working days.",
+                    "style": {
+                      "margin": "0",
+                      "max-width": "34em",
+                      "font-size": "1.25rem",
+                      "line-height": "1.55",
+                      "color": "var(--site-muted)",
+                      "mobile:font-size": "1.125rem"
+                    }
+                  },
+                  {
+                    "id": "contact-mail",
+                    "kind": "link",
+                    "props": { "text": "hello@example.com", "href": "mailto:hello@example.com" },
+                    "style": {
+                      "color": "var(--site-link)",
+                      "font-size": "clamp(1.375rem, 4vw, 2.25rem)",
+                      "font-weight": "600",
+                      "line-height": "1.2",
+                      "letter-spacing": "-0.02em"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
         ]
       }
     }
