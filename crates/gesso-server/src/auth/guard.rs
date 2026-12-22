@@ -46,7 +46,17 @@ pub fn permits(role: Role, need: Need) -> bool {
     }
 }
 
+/// The signed-in user. A session that still lacks a required second step
+/// counts as signed out.
 pub async fn current_user(state: &AppState, headers: &HeaderMap) -> Option<SessionUser> {
+    session_user(state, headers)
+        .await
+        .filter(|u| !u.needs_two_factor)
+}
+
+/// Like [`current_user`], but includes sessions that may only set up two-step
+/// sign-in. Check `needs_two_factor` before allowing anything else.
+pub(super) async fn session_user(state: &AppState, headers: &HeaderMap) -> Option<SessionUser> {
     let token = session::token_from_headers(headers)?;
     let hash = session::hash_token(token);
     gesso_db::sessions::lookup(&state.pool, &hash, gesso_db::now_ms())
@@ -56,9 +66,12 @@ pub async fn current_user(state: &AppState, headers: &HeaderMap) -> Option<Sessi
 }
 
 async fn run(state: AppState, need: Option<Need>, mut req: Request, next: Next) -> Response {
-    let Some(user) = current_user(&state, req.headers()).await else {
+    let Some(user) = session_user(&state, req.headers()).await else {
         return ApiError::unauthorized().into_response();
     };
+    if user.needs_two_factor {
+        return ApiError::two_factor_required().into_response();
+    }
     let need = need.unwrap_or_else(|| need_for_method(req.method()));
     if !permits(user.role, need) {
         return ApiError::forbidden("not allowed").into_response();
@@ -74,6 +87,20 @@ pub async fn editor_api(State(state): State<AppState>, req: Request, next: Next)
 
 pub async fn any_user(State(state): State<AppState>, req: Request, next: Next) -> Response {
     run(state, Some(Need::Any), req, next).await
+}
+
+/// Any session, also one that must set up two-step sign-in first. Only for
+/// the routes that do that.
+pub(super) async fn enrolling(
+    State(state): State<AppState>,
+    mut req: Request,
+    next: Next,
+) -> Response {
+    let Some(user) = session_user(&state, req.headers()).await else {
+        return ApiError::unauthorized().into_response();
+    };
+    req.extensions_mut().insert(AuthUser(user));
+    next.run(req).await
 }
 
 pub async fn owner(State(state): State<AppState>, req: Request, next: Next) -> Response {

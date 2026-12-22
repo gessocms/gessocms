@@ -1,7 +1,7 @@
 //! Owner-configured static deploy adapters.
 
 mod adapters;
-mod crypto;
+pub(crate) mod crypto;
 mod http;
 mod s3;
 #[cfg(test)]

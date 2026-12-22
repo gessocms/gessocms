@@ -18,6 +18,8 @@ async fn ok() -> &'static str {
     "ok"
 }
 
+mod two_factor;
+
 struct Env {
     app: Router,
     state: AppState,

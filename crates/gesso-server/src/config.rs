@@ -191,6 +191,9 @@ pub enum Command {
     /// Replace the database and media in `--data-dir` with a backup. The
     /// replaced data is kept in a dated folder.
     Restore(crate::backup::RestoreArgs),
+    /// Print a one-time link that lets an owner choose a new password. Works
+    /// while Gesso is running.
+    ResetOwner(crate::auth::ResetOwnerArgs),
 }
 
 /// One IP or CIDR that may set `X-Forwarded-For`.

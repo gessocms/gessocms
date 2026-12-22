@@ -24,6 +24,7 @@ pub mod redirects;
 pub mod schedules;
 pub mod sessions;
 pub mod sites;
+pub mod two_factor;
 pub mod users;
 pub mod versions;
 pub mod webhooks;

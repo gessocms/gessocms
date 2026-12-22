@@ -5,13 +5,17 @@
 //! - `session`: token generation, hashing and the cookie.
 //! - `guard`: 401/403 middleware.
 //! - `setup`: who may create the first owner.
+//! - `reset`: `gesso reset-owner`.
+//! - `totp`: authenticator app and recovery codes.
 //! - `handlers`: the `/api/auth/*` routes.
 
 mod guard;
 mod handlers;
 mod lockout;
+mod reset;
 mod session;
 mod setup;
+mod totp;
 mod webauthn;
 
 #[cfg(test)]
@@ -21,6 +25,7 @@ pub(crate) use guard::any_user as signed_in_guard;
 pub(crate) use guard::current_user;
 pub use guard::{editor_api as editor_guard, AuthUser, Need};
 pub use handlers::router;
+pub use reset::{run_cli as reset_owner, ResetOwnerArgs};
 pub(crate) use webauthn::ct_eq;
 
 pub(crate) fn hash_secret(raw: &str) -> [u8; 32] {

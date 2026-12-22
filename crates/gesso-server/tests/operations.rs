@@ -2,6 +2,7 @@
 //! restoring, and what it says when something is wrong.
 
 use serde_json::Value;
+use sha2::Digest;
 use sqlx::SqlitePool;
 use std::fs;
 use std::io::{Read, Write};
@@ -223,6 +224,50 @@ async fn a_current_public_folder_is_not_built_again() {
         repaired.log()
     );
     assert_eq!(repaired.get("/robots.txt").0, 200);
+}
+
+#[tokio::test]
+async fn reset_owner_prints_a_one_time_link_beside_a_running_server() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("data");
+    let dir = data.to_str().unwrap();
+    let missing = problem(&["reset-owner", "--data-dir", dir]);
+    assert!(missing.contains("no database"), "{missing}");
+    assert!(!data.exists());
+
+    let server = Server::start(tmp.path(), &["--data-dir", dir]);
+    let nobody = problem(&["reset-owner", "--data-dir", dir]);
+    assert!(nobody.contains("nobody owns"), "{nobody}");
+    let pool = open(&data).await;
+    for (id, role) in [("ada", "owner"), ("bob", "editor")] {
+        sqlx::query("INSERT INTO users (id, name, role, created_at) VALUES (?, ?, ?, 0)")
+            .bind(id)
+            .bind(id)
+            .bind(role)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    let refused = problem(&["reset-owner", "--data-dir", dir, "--user", "bob"]);
+    assert!(refused.contains("no owner is called"), "{refused}");
+
+    let out = run(&["reset-owner", "--data-dir", dir]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let text = String::from_utf8(out.stdout).unwrap();
+    let token = text
+        .split("/editor/#reset=")
+        .nth(1)
+        .and_then(|t| t.split_whitespace().next())
+        .unwrap_or_else(|| panic!("{text}"));
+    assert_eq!(token.len(), 43, "{text}");
+    let stored: Vec<u8> =
+        sqlx::query_scalar("SELECT token_hash FROM password_resets WHERE user_id = 'ada'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(stored, sha2::Sha256::digest(token.as_bytes()).to_vec());
+    pool.close().await;
+    assert_eq!(server.get("/healthz").0, 200);
 }
 
 /// Bring a database to the state an older Gesso left it in.

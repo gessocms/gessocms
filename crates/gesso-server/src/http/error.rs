@@ -49,6 +49,15 @@ impl ApiError {
         }
     }
 
+    /// Signed in, but the role needs a second step that is not set up yet.
+    pub const fn two_factor_required() -> Self {
+        Self {
+            status: StatusCode::FORBIDDEN,
+            error: "two_factor_required",
+            message: "set up two-step sign-in to continue",
+        }
+    }
+
     pub const fn bad_request(message: &'static str) -> Self {
         Self {
             status: StatusCode::BAD_REQUEST,

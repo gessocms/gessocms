@@ -5,6 +5,7 @@
 
 mod devices;
 mod password;
+mod two_factor;
 
 use super::guard::{self, AuthUser};
 use super::session;
@@ -58,22 +59,38 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/keys/finish", post(devices::finish))
         .route("/password/begin", post(password::begin))
         .route("/password", get(password::status).post(password::configure))
+        .route("/two-factor/disable", post(two_factor::disable))
+        .route("/two-factor/codes", post(two_factor::codes))
         .route("/me", get(me))
         .route("/logout/others", post(logout_others))
-        .route("/logout", post(logout))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             guard::any_user,
+        ));
+    let enrolling = Router::new()
+        .route("/two-factor", get(two_factor::status))
+        .route("/two-factor/begin", post(two_factor::begin))
+        .route("/two-factor/enable", post(two_factor::enable))
+        .route("/logout", post(logout))
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            guard::enrolling,
         ));
     let owner = Router::new()
         .route("/invites", get(list_invites).post(create_invite))
         .route("/invites/{id}", axum::routing::delete(cancel_invite))
         .route("/users", get(list_users))
         .route("/users/{id}", patch(set_role).delete(remove_user))
+        .route("/users/{id}/reset", post(password::issue_reset))
+        .route(
+            "/two-factor/policy",
+            get(two_factor::policy).put(two_factor::set_policy),
+        )
         .route_layer(middleware::from_fn_with_state(state, guard::owner));
     Router::new()
         .merge(public)
         .merge(signed_in)
+        .merge(enrolling)
         .merge(owner)
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
 }
@@ -395,12 +412,19 @@ async fn status(
     headers: axum::http::HeaderMap,
 ) -> Res<Json<Value>> {
     let setup_required = users::count(&state.pool).await? == 0;
-    let user = guard::current_user(&state, &headers).await;
-    Ok(Json(json!({
+    let user = guard::session_user(&state, &headers).await;
+    let mut body = json!({
         "setupRequired": setup_required,
         "setupTokenRequired": setup_required && state.auth.setup.needs_token(from),
-        "user": user.map(|u| json!({ "id": u.user_id, "name": u.name, "role": u.role })),
-    })))
+        "user": null,
+    });
+    match user {
+        // Signed in only as far as setting up the second step.
+        Some(u) if u.needs_two_factor => body["twoFactorSetup"] = json!({ "name": u.name }),
+        Some(u) => body["user"] = json!({ "id": u.user_id, "name": u.name, "role": u.role }),
+        None => {}
+    }
+    Ok(Json(body))
 }
 
 async fn me(Extension(AuthUser(u)): Extension<AuthUser>) -> Json<Value> {
@@ -906,9 +930,20 @@ async fn invite_finish(
 
 async fn list_users(State(state): State<AppState>) -> Res<Json<Value>> {
     let all = users::list(&state.pool).await?;
-    Ok(Json(
-        json!({ "users": all.iter().map(user_json).collect::<Vec<_>>() }),
-    ))
+    let methods = gesso_db::two_factor::methods(&state.pool).await?;
+    let list = all
+        .iter()
+        .map(|user| {
+            let mut out = user_json(user);
+            if let Some(m) = methods.iter().find(|m| m.user_id == user.id) {
+                out["email"] = json!(m.email);
+                out["twoFactor"] = json!(m.two_factor);
+                out["passkeys"] = json!(m.passkeys);
+            }
+            out
+        })
+        .collect::<Vec<_>>();
+    Ok(Json(json!({ "users": list })))
 }
 
 #[derive(Deserialize)]
