@@ -25,7 +25,7 @@ test('select a heading, change font size and padding, canvas updates', async ({ 
     .poll(() => heading.getAttribute('style'))
     .toMatch(/padding:\s*24px/);
 
-  await expect(screen.getByRole('textbox', 'Text color')).toBeVisible();
+  await expect(screen.getByRole('combobox', 'Text color')).toBeVisible();
 });
 
 test('a phone style changes phones only, says so, and can be reset', async ({ app, screen, browser }) => {
