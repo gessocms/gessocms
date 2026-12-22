@@ -1,4 +1,4 @@
-//! Slug → URL path and output file helpers.
+//! Page path → URL path and output file helpers.
 
 use crate::error::RenderError;
 use std::path::{Component, Path, PathBuf};
@@ -33,35 +33,14 @@ pub(crate) fn rel_file(slug: &str) -> String {
     }
 }
 
-/// Same cap as #18's `gesso_core::content::MAX_SLUG_LEN` (`13da63b`).
-pub(crate) const MAX_SLUG_LEN: usize = 64;
-
-/// Same rule as #18's `gesso_core::content::validate_slug(slug, allow_empty)`:
-/// one `[a-z0-9-]+` segment, no leading or trailing hyphen, at most
-/// [`MAX_SLUG_LEN`] bytes. Empty / `/` / `index` are the home page.
-///
-/// TODO(#18): call the core function and delete this copy once that PR merges.
+/// Empty, `/` and `index` are the home page. Anything else has to be a path a
+/// page can have.
 pub(crate) fn validate_slug(slug: &str) -> Result<(), RenderError> {
     if is_home(slug) {
         return Ok(());
     }
-    let s = slug.trim_matches('/');
-    if s.len() > MAX_SLUG_LEN
-        || s.contains('/')
-        || s.starts_with('-')
-        || s.ends_with('-')
-        || s == "."
-        || s == ".."
-    {
-        return Err(RenderError::InvalidSlug(slug.into()));
-    }
-    if !s
-        .chars()
-        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
-    {
-        return Err(RenderError::InvalidSlug(slug.into()));
-    }
-    Ok(())
+    gesso_core::content::validate_path(slug.trim_matches('/'), false)
+        .map_err(|_| RenderError::InvalidSlug(slug.into()))
 }
 
 /// `http://` or `https://` origin with no whitespace or control characters.
@@ -173,14 +152,15 @@ mod tests {
     }
 
     #[test]
-    fn slug_matches_core_one_segment_rule() {
-        assert!(validate_slug("about").is_ok());
-        assert!(validate_slug("a/b").is_err());
-        assert!(validate_slug("-a-").is_err());
-        assert!(validate_slug("a-").is_err());
-        assert!(validate_slug("-a").is_err());
-        assert!(validate_slug(&"a".repeat(MAX_SLUG_LEN)).is_ok());
-        assert!(validate_slug(&"a".repeat(MAX_SLUG_LEN + 1)).is_err());
+    fn page_paths_follow_the_rules_of_the_core() {
+        for ok in ["about", "a/b", "/docs/guide/first-steps/"] {
+            assert!(validate_slug(ok).is_ok(), "{ok}");
+        }
+        for bad in ["-a-", "a-", "a//b", "A", "a/b/c/d/e/f/g"] {
+            assert!(validate_slug(bad).is_err(), "{bad}");
+        }
+        assert_eq!(url_path("docs/guide"), "/docs/guide/");
+        assert_eq!(rel_file("docs/guide"), "docs/guide/index.html");
     }
 
     #[test]

@@ -56,7 +56,9 @@ pub struct RenderedPage {
 
 /// Render one page of `site` to a complete HTML document.
 ///
-/// Bindings and collection lists are resolved from `site.collections`.
+/// Bindings and collection lists are resolved from `site.collections`. To
+/// render many pages, or an item template, resolve them with one shared
+/// [`Resolver`](crate::Resolver) first.
 /// Output contains no executable `<script>` tags unless the site turned on
 /// analytics. JSON-LD data blocks are emitted only when the `json-ld-article`
 /// extension is enabled.
@@ -76,18 +78,19 @@ pub fn render_page_with(
     ext: &ExtensionRuntime,
 ) -> Result<RenderedPage, RenderError> {
     validate_base_url(&site.base_url)?;
+    let tree = &*crate::resolve::resolved(site, &page.tree);
     let mut intern = CssIntern::default();
-    intern_tree(&page.tree, &mut intern, 0)?;
+    intern_tree(tree, &mut intern, 0)?;
     let css = intern.emit(opts.include_reset);
-    let headings = ext::collect_headings(&page.tree, ext);
+    let headings = ext::collect_headings(tree, ext);
     let words = if ext.is_enabled("reading-time") {
-        ext::count_words(&page.tree)
+        ext::count_words(tree)
     } else {
         0
     };
     let mut html = String::with_capacity(estimate(page, &css));
     write_document(
-        &mut html, site, page, opts, &intern, &css, ext, &headings, words,
+        &mut html, site, page, tree, opts, &intern, &css, ext, &headings, words,
     )?;
     Ok(RenderedPage { html, css })
 }
@@ -191,6 +194,7 @@ fn write_document(
     out: &mut String,
     site: &RenderSite,
     page: &RenderPage,
+    tree: &RenderNode,
     opts: &RenderOptions,
     intern: &CssIntern,
     css: &str,
@@ -214,14 +218,13 @@ fn write_document(
     out.push('>');
     nl(out, opts);
     out.push_str("<head>");
-    write_head(out, site, page, opts, intern, css, ext);
+    write_head(out, site, page, tree, opts, intern, css, ext);
     nl(out, opts);
     out.push_str("</head>");
     nl(out, opts);
     out.push_str("<body>");
     let mut first_image = true;
     let mut reading_time_done = false;
-    let mut stack: Vec<(usize, usize)> = Vec::new();
     let depth = usize::from(opts.pretty);
     if opts.pretty {
         out.push('\n');
@@ -230,13 +233,12 @@ fn write_document(
     write_node(
         out,
         site,
-        &page.tree,
+        tree,
         intern,
         opts,
         depth,
         0,
         &mut first_image,
-        &mut stack,
         ext,
         headings,
         words,
@@ -258,10 +260,12 @@ fn write_document(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn write_head(
     out: &mut String,
     site: &RenderSite,
     page: &RenderPage,
+    tree: &RenderNode,
     opts: &RenderOptions,
     intern: &CssIntern,
     css: &str,
@@ -348,7 +352,7 @@ fn write_head(
     write_webfont(out, site, indent);
     ext::write_head_extras(out, site, page, ext, opts);
     let ext_css = ext::stylesheet(ext);
-    let used = Styles::of(site, &page.tree);
+    let used = Styles::of(tree);
     let embed_css = if used.embeds { EMBED_CSS } else { "" };
     let rich_css = if used.rich {
         richtext::stylesheet()
@@ -449,7 +453,6 @@ fn write_node(
     depth: usize,
     level: usize,
     first_image: &mut bool,
-    stack: &mut Vec<(usize, usize)>,
     ext: &ExtensionRuntime,
     headings: &[Heading],
     words: u32,
@@ -461,7 +464,7 @@ fn write_node(
     match node.kind {
         RenderNodeKind::Image => {
             indent(out, opts, depth);
-            write_image(out, site, node, intern, first_image, stack);
+            write_image(out, node, intern, first_image);
             return Ok(());
         }
         RenderNodeKind::Embed => {
@@ -469,38 +472,19 @@ fn write_node(
             write_embed(out, intern, node);
             return Ok(());
         }
-        RenderNodeKind::CollectionList => {
-            write_collection_list(
-                out,
-                site,
-                node,
-                intern,
-                opts,
-                depth,
-                level,
-                first_image,
-                stack,
-                ext,
-                headings,
-                words,
-                reading_time_done,
-            )?;
-            return Ok(());
-        }
         _ => {}
     }
 
-    let href = if matches!(node.kind, RenderNodeKind::Link | RenderNodeKind::Button) {
-        node_href(site, node, stack)
-    } else {
-        None
-    };
-    let rich = is_rich_text(site, node, stack);
-    let tag = semantic_tag(node, href.is_some(), rich);
+    let href = node
+        .href
+        .as_deref()
+        .filter(|_| matches!(node.kind, RenderNodeKind::Link | RenderNodeKind::Button))
+        .and_then(|h| sanitize_url(h, UrlKind::Link));
+    let tag = semantic_tag(node, href.is_some());
     indent(out, opts, depth);
     out.push('<');
     out.push_str(tag);
-    let styled = rich && rich_html(site, node, stack).is_some_and(richtext::has_blocks);
+    let styled = rich_html(node).is_some_and(richtext::has_blocks);
     write_class(out, intern, node, if styled { richtext::CLASS } else { "" });
     if let Some(id) = html_id(node, headings) {
         out.push_str(" id=\"");
@@ -530,7 +514,7 @@ fn write_node(
     if has_block_children && opts.pretty {
         out.push('\n');
     }
-    write_inner_text(out, site, node, first_image, stack);
+    write_inner_text(out, node, first_image);
     for child in &node.children {
         write_node(
             out,
@@ -541,7 +525,6 @@ fn write_node(
             inner_depth,
             level + 1,
             first_image,
-            stack,
             ext,
             headings,
             words,
@@ -563,73 +546,8 @@ fn write_node(
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
-fn write_collection_list(
-    out: &mut String,
-    site: &RenderSite,
-    node: &RenderNode,
-    intern: &CssIntern,
-    opts: &RenderOptions,
-    depth: usize,
-    level: usize,
-    first_image: &mut bool,
-    stack: &mut Vec<(usize, usize)>,
-    ext: &ExtensionRuntime,
-    headings: &[Heading],
-    words: u32,
-    reading_time_done: &mut bool,
-) -> Result<(), RenderError> {
-    if !stack.is_empty() {
-        return Ok(());
-    }
-    indent(out, opts, depth);
-    out.push_str("<div");
-    write_class(out, intern, node, "");
-    out.push('>');
-    let inner_depth = depth.saturating_add(usize::from(opts.pretty));
-    if opts.pretty {
-        out.push('\n');
-    }
-    if let Some((ci, items)) = listed(site, node) {
-        for item_i in 0..items {
-            stack.push((ci, item_i));
-            for child in &node.children {
-                write_node(
-                    out,
-                    site,
-                    child,
-                    intern,
-                    opts,
-                    inner_depth,
-                    level + 1,
-                    first_image,
-                    stack,
-                    ext,
-                    headings,
-                    words,
-                    reading_time_done,
-                )?;
-                if opts.pretty {
-                    out.push('\n');
-                }
-            }
-            stack.pop();
-        }
-    }
-    indent(out, opts, depth);
-    out.push_str("</div>");
-    Ok(())
-}
-
-fn write_image(
-    out: &mut String,
-    site: &RenderSite,
-    node: &RenderNode,
-    intern: &CssIntern,
-    first_image: &mut bool,
-    stack: &[(usize, usize)],
-) {
-    let Some(img) = resolve_image(site, node, stack) else {
+fn write_image(out: &mut String, node: &RenderNode, intern: &CssIntern, first_image: &mut bool) {
+    let Some(img) = &node.image else {
         return;
     };
     let Some(src) = sanitize_url(&img.src, UrlKind::Resource) else {
@@ -836,62 +754,23 @@ fn write_class(out: &mut String, intern: &CssIntern, node: &RenderNode, extra: &
     out.push('"');
 }
 
-fn node_href(site: &RenderSite, node: &RenderNode, stack: &[(usize, usize)]) -> Option<String> {
-    if !stack.is_empty() {
-        // Without its own address, a bound link points at the value it shows.
-        let field = node
-            .bind_href
-            .as_deref()
-            .or_else(|| node.bind.as_deref().filter(|_| node.href.is_none()));
-        if let Some(field) = field {
-            return match lookup(site, stack, field) {
-                Some(FieldValue::Ref(r) | FieldValue::Text(r)) => sanitize_url(r, UrlKind::Link),
-                _ => None,
-            };
-        }
-    }
-    node.href
-        .as_deref()
-        .and_then(|h| sanitize_url(h, UrlKind::Link))
-}
-
-/// The field a node shows while an item is being rendered. Outside a list a
-/// binding has no item, and the node keeps its own content.
-fn bound_field<'a>(node: &'a RenderNode, stack: &[(usize, usize)]) -> Option<&'a str> {
-    node.bind.as_deref().filter(|_| !stack.is_empty())
-}
-
-fn write_inner_text(
-    out: &mut String,
-    site: &RenderSite,
-    node: &RenderNode,
-    first_image: &mut bool,
-    stack: &[(usize, usize)],
-) {
-    if let Some(field) = bound_field(node, stack) {
-        // An item without this field shows nothing, never the placeholder text.
-        if let Some(value) = lookup(site, stack, field) {
-            write_field(out, value, node.rich, first_image);
-        }
-        return;
-    }
+fn write_inner_text(out: &mut String, node: &RenderNode, first_image: &mut bool) {
     let Some(text) = node.text.as_deref() else {
         return;
     };
+    let datetime = node.datetime.as_deref().filter(|_| !text.is_empty());
+    if let Some(at) = datetime {
+        out.push_str("<time datetime=\"");
+        escape_attr_into(at, out);
+        out.push_str("\">");
+    }
     if node.rich {
         write_rich_text(out, text, &node.text_images, first_image);
     } else {
         escape_text_into(text, out);
     }
-}
-
-fn write_field(out: &mut String, value: &FieldValue, rich: bool, first_image: &mut bool) {
-    match value {
-        FieldValue::RichText(s) => write_rich_text(out, s, &s.images, first_image),
-        FieldValue::Text(s) | FieldValue::Date(s) | FieldValue::Ref(s) if rich => {
-            write_rich_text(out, s, &BTreeMap::new(), first_image);
-        }
-        _ => escape_text_into(&value.display(), out),
+    if datetime.is_some() {
+        out.push_str("</time>");
     }
 }
 
@@ -900,8 +779,18 @@ impl FieldValue {
     #[must_use]
     pub fn display(&self) -> String {
         match self {
-            Self::Text(s) | Self::Date(s) | Self::Ref(s) => s.clone(),
+            Self::Text(s) | Self::LongText(s) | Self::Email(s) | Self::Date(s) | Self::Ref(s) => {
+                s.clone()
+            }
             Self::RichText(s) => s.html.clone(),
+            // To the minute, without the letters between date and time.
+            Self::Time(s) => s.get(..16).unwrap_or(s).replace('T', " "),
+            Self::File(file) => file.name.clone(),
+            Self::Choices(picked) => {
+                let labels: Vec<&str> = picked.iter().map(|p| p.label.as_str()).collect();
+                labels.join(", ")
+            }
+            Self::Refs(_) | Self::Rows(_) | Self::Images(_) => String::new(),
             Self::Number(n) if n.fract().abs() < f64::EPSILON && n.abs() < 1e15 => {
                 format!("{n:.0}")
             }
@@ -952,80 +841,32 @@ fn write_rich_text(
 }
 
 /// The HTML `node` shows, if it is rich text.
-fn rich_html<'a>(
-    site: &'a RenderSite,
-    node: &'a RenderNode,
-    stack: &[(usize, usize)],
-) -> Option<&'a str> {
-    let Some(field) = bound_field(node, stack) else {
-        return node.text.as_deref().filter(|_| node.rich);
-    };
-    match lookup(site, stack, field)? {
-        FieldValue::RichText(s) => Some(s),
-        FieldValue::Text(s) | FieldValue::Date(s) | FieldValue::Ref(s) if node.rich => Some(s),
-        _ => None,
-    }
+fn rich_html(node: &RenderNode) -> Option<&str> {
+    node.text.as_deref().filter(|_| node.rich)
 }
 
-/// The collection a list shows, by position, and how many of its items.
-fn listed(site: &RenderSite, node: &RenderNode) -> Option<(usize, usize)> {
-    let slug = node.collection.as_deref().unwrap_or("");
-    let at = site.collections.iter().position(|c| c.slug == slug)?;
-    let most = node.limit.map_or(usize::MAX, |l| l as usize);
-    Some((at, site.collections[at].items.len().min(most)))
-}
-
-/// Something a page shows, with bindings already resolved.
+/// Something a page shows.
 pub(crate) enum Shown<'a> {
     Rich(&'a str),
     Image(&'a ImageAsset),
     Embed(&'a str),
 }
 
-/// Visit what a page shows as often as it is shown: a list repeats its
-/// children for every item. This has to follow the same rules as `write_node`.
-pub(crate) fn each_shown<'a>(
-    site: &'a RenderSite,
-    node: &'a RenderNode,
-    visit: &mut dyn FnMut(Shown<'a>),
-) {
-    walk_shown(site, node, &[], visit);
-}
-
-fn walk_shown<'a>(
-    site: &'a RenderSite,
-    node: &'a RenderNode,
-    stack: &[(usize, usize)],
-    visit: &mut dyn FnMut(Shown<'a>),
-) {
+/// Visit what a tree without bindings shows. This has to follow the same rules
+/// as `write_node`.
+pub(crate) fn each_shown<'a>(node: &'a RenderNode, visit: &mut dyn FnMut(Shown<'a>)) {
     match node.kind {
-        RenderNodeKind::Image => {
-            if let Some(img) = resolve_image(site, node, stack) {
-                visit(Shown::Image(img));
-            }
-        }
+        RenderNodeKind::Image => node.image.iter().for_each(|img| visit(Shown::Image(img))),
         RenderNodeKind::Embed => {
-            if let Some(href) = node.href.as_deref() {
-                visit(Shown::Embed(href));
-            }
-        }
-        RenderNodeKind::CollectionList => {
-            if !stack.is_empty() {
-                return;
-            }
-            let (list, items) = listed(site, node).unwrap_or_default();
-            for item in 0..items {
-                for child in &node.children {
-                    walk_shown(site, child, &[(list, item)], visit);
-                }
-            }
+            let href = node.href.as_deref();
+            href.into_iter().for_each(|href| visit(Shown::Embed(href)));
         }
         _ => {
-            if let Some(html) = rich_html(site, node, stack) {
+            if let Some(html) = rich_html(node) {
                 visit(Shown::Rich(html));
             }
             for child in &node.children {
-                walk_shown(site, child, stack, visit);
+                each_shown(child, visit);
             }
         }
     }
@@ -1039,9 +880,9 @@ struct Styles {
 }
 
 impl Styles {
-    fn of(site: &RenderSite, tree: &RenderNode) -> Self {
+    fn of(tree: &RenderNode) -> Self {
         let mut used = Self::default();
-        each_shown(site, tree, &mut |shown| match shown {
+        each_shown(tree, &mut |shown| match shown {
             Shown::Rich(html) => {
                 used.rich = used.rich || richtext::has_blocks(html);
                 used.embeds = used.embeds || !richtext::rich_text_embeds(html).is_empty();
@@ -1053,40 +894,7 @@ impl Styles {
     }
 }
 
-fn lookup<'a>(
-    site: &'a RenderSite,
-    stack: &[(usize, usize)],
-    field: &str,
-) -> Option<&'a FieldValue> {
-    let (ci, ii) = *stack.last()?;
-    site.collections.get(ci)?.items.get(ii)?.data.get(field)
-}
-
-fn resolve_image<'a>(
-    site: &'a RenderSite,
-    node: &'a RenderNode,
-    stack: &[(usize, usize)],
-) -> Option<&'a ImageAsset> {
-    if let Some(field) = bound_field(node, stack) {
-        return match lookup(site, stack, field) {
-            Some(FieldValue::Image(img)) => Some(img),
-            _ => None,
-        };
-    }
-    node.image.as_ref()
-}
-
-fn is_rich_text(site: &RenderSite, node: &RenderNode, stack: &[(usize, usize)]) -> bool {
-    if node.rich {
-        return true;
-    }
-    matches!(
-        node.bind.as_deref().and_then(|f| lookup(site, stack, f)),
-        Some(FieldValue::RichText(_))
-    )
-}
-
-fn semantic_tag(node: &RenderNode, has_href: bool, rich: bool) -> &'static str {
+fn semantic_tag(node: &RenderNode, has_href: bool) -> &'static str {
     match node.kind {
         RenderNodeKind::Section => "section",
         RenderNodeKind::Container
@@ -1102,7 +910,7 @@ fn semantic_tag(node: &RenderNode, has_href: bool, rich: bool) -> &'static str {
             _ => "h6",
         },
         RenderNodeKind::Text => {
-            if node.children.is_empty() && !rich {
+            if node.children.is_empty() && !node.rich {
                 "p"
             } else {
                 "div"
@@ -1258,12 +1066,15 @@ mod tests {
                 crate::model::CollectionItem {
                     slug: "a".into(),
                     data: data.clone(),
+                    ..crate::model::CollectionItem::default()
                 },
                 crate::model::CollectionItem {
                     slug: "b".into(),
                     data,
+                    ..crate::model::CollectionItem::default()
                 },
             ],
+            ..crate::model::Collection::default()
         });
         let html = render_page(&site, &site.pages[0], &RenderOptions::default())
             .unwrap()
@@ -1272,69 +1083,6 @@ mod tests {
             !html.contains("Hello"),
             "nested lists must not expand items: {html}"
         );
-    }
-
-    #[test]
-    fn list_items_bind_text_address_and_image_separately() {
-        let item = |slug: &str, data: &[(&str, FieldValue)]| crate::model::CollectionItem {
-            slug: slug.into(),
-            data: data
-                .iter()
-                .map(|(k, v)| ((*k).to_owned(), v.clone()))
-                .collect(),
-        };
-        let text = |s: &str| FieldValue::Text(s.into());
-        let mut link = RenderNode::new("l", RenderNodeKind::Link).with_text("Read more");
-        link.bind_href = Some("url".into());
-        let mut titled = RenderNode::new("t", RenderNodeKind::Link).with_bind("title");
-        titled.bind_href = Some("url".into());
-        let fixed = RenderNode::new("f", RenderNodeKind::Button)
-            .with_bind("title")
-            .with_href("/fixed");
-        let mut list = RenderNode::new("list", RenderNodeKind::CollectionList)
-            .with_collection("work")
-            .with_children(vec![
-                link,
-                titled,
-                fixed,
-                RenderNode::new("d", RenderNodeKind::Text)
-                    .with_bind("date")
-                    .with_text("Placeholder"),
-                RenderNode::new("i", RenderNodeKind::Image)
-                    .with_bind("cover")
-                    .with_image(ImageAsset::new("/placeholder.png", "")),
-            ]);
-        list.limit = Some(2);
-        let mut site = RenderSite::single(RenderPage::new("p", "", "Home", list));
-        site.collections.push(crate::model::Collection {
-            slug: "work".into(),
-            items: vec![
-                item(
-                    "a",
-                    &[
-                        ("title", text("Alpha")),
-                        ("url", text("https://a.test/")),
-                        ("date", FieldValue::Date("2026-01-02".into())),
-                        ("cover", FieldValue::Image(ImageAsset::new("/a.png", "A"))),
-                    ],
-                ),
-                item("b", &[("title", text("Beta"))]),
-                item("c", &[("title", text("Gamma"))]),
-            ],
-        });
-        let html = render_page(&site, &site.pages[0], &RenderOptions::default())
-            .unwrap()
-            .html;
-        assert!(html.contains("<a href=\"https://a.test/\">Read more</a>"));
-        assert!(html.contains("<a href=\"https://a.test/\">Alpha</a>"));
-        assert!(html.contains("<a href=\"/fixed\">Alpha</a>"));
-        assert!(html.contains("<p>2026-01-02</p>"));
-        assert!(html.contains("src=\"/a.png\""));
-        // The second item has no address, date or cover: nothing stands in.
-        assert!(html.contains("<a>Beta</a>"));
-        assert!(!html.contains("Placeholder"));
-        assert!(!html.contains("/placeholder.png"));
-        assert!(!html.contains("Gamma"), "limit is ignored: {html}");
     }
 
     #[test]

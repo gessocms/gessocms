@@ -1,0 +1,1788 @@
+//! Bindings and collection lists turned into plain content.
+//!
+//! [`Resolver::resolve`] takes a tree with bindings and gives back the tree a
+//! visitor gets: lists repeated, texts and addresses filled in, nodes whose
+//! value is empty left out. [`Resolver::view`] gives the same values by node
+//! id for the editor canvas. Nothing here reads or writes anything else.
+
+use crate::error::RenderError;
+use crate::format::Formats;
+use crate::html::MAX_TREE_DEPTH;
+use crate::model::{
+    Collection, CollectionItem, FieldValue, ImageAsset, RenderNode, RenderNodeKind, RenderSite,
+};
+use crate::sanitize::{sanitize_url, UrlKind};
+use gesso_core::content::address::sort_text;
+use gesso_core::content::binding::{Source, CURRENT, POSITION};
+use gesso_core::content::{
+    validate_id, value, Dir, Filter, FilterOp, ListConfig, SortKey, MAX_LIST_ITEMS,
+};
+use serde::Serialize;
+use serde_json::Value;
+use std::borrow::Cow;
+use std::cmp::Ordering;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::{Arc, Mutex, PoisonError};
+
+/// Most nodes one page can grow to. A list that would pass it ends early and
+/// is reported in [`Resolved::cut`].
+pub const MAX_RESOLVED_NODES: usize = 100_000;
+
+/// Published items of a site, ready to be looked up. Building it reads every
+/// item once; share one between the pages of a publish.
+pub struct Resolver<'a> {
+    collections: &'a [Collection],
+    slugs: HashMap<&'a str, usize>,
+    ids: HashMap<&'a str, (usize, usize)>,
+    formats: Formats,
+    /// Items of a collection in a wanted order, by collection, sort and
+    /// filter, so that pages with the same list share the work.
+    orders: Mutex<HashMap<(usize, String), Order>>,
+}
+
+/// Positions in [`Collection::items`].
+type Order = Arc<[u32]>;
+
+/// The item an item template shows. It need not be one of the published ones.
+#[derive(Debug, Clone, Copy)]
+pub struct Current<'v> {
+    pub collection: &'v str,
+    pub item: &'v CollectionItem,
+}
+
+/// What a tree is shown for.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct At<'v> {
+    pub item: Option<Current<'v>>,
+    /// Page of the list that is spread over pages. 0 and 1 are the first.
+    pub page: u32,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Resolved {
+    /// Has no bindings left. The children of a list are its items.
+    pub tree: RenderNode,
+    /// The list that is spread over pages, when there is one.
+    pub paging: Option<Paging>,
+    pub cut: Vec<CutOff>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Paging {
+    /// Node id of the list.
+    pub node: String,
+    pub collection: String,
+    pub per_page: u32,
+    pub total: usize,
+    /// From 1. Past the end when the list has no such page.
+    pub page: u32,
+    /// At least 1, also for an empty list.
+    pub pages: u32,
+}
+
+/// A list that has more items than it can show, and does not say so itself
+/// with a limit or pages.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CutOff {
+    pub node: String,
+    pub collection: String,
+    pub shown: usize,
+    pub total: usize,
+}
+
+/// What the binding of one node gives it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct Bound {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// `text` is HTML. It has not been cleaned yet.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub rich: bool,
+    /// Images that rich `text` shows, by address.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub text_images: BTreeMap<String, ImageAsset>,
+    /// Line breaks in `text` are shown.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub lines: bool,
+    /// Safe to follow, or not here at all.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub href: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image: Option<ImageAsset>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub datetime: Option<String>,
+    /// There is nothing to show, so the published page leaves the node out.
+    pub hidden: bool,
+}
+
+/// One node of a tree as the editor canvas needs it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum View {
+    Node(Bound),
+    List {
+        /// One map per entry the list shows: the nodes inside it, by id.
+        rows: Vec<BTreeMap<String, View>>,
+        /// Entries that match, before pages and the limits of a list.
+        total: usize,
+    },
+}
+
+/// One value on its way into a node.
+#[derive(Clone, Copy)]
+enum Val<'v> {
+    Text(&'v str),
+    Address(&'v str),
+    Time(&'v str),
+    Count(usize),
+    Field(&'v FieldValue),
+    Image(&'v ImageAsset),
+}
+
+#[derive(Clone, Copy)]
+enum Entry<'v> {
+    Row(&'v BTreeMap<String, FieldValue>),
+    Image(&'v ImageAsset),
+    Item(&'v CollectionItem),
+}
+
+/// An item that nodes further down can read.
+#[derive(Clone, Copy)]
+struct Scope<'v> {
+    collection: &'v str,
+    item: &'v CollectionItem,
+    /// The value a list over one field of the item is at.
+    entry: Option<(&'v str, Entry<'v>)>,
+    /// Place in the list, from 1. `None` for the item of a template.
+    index: Option<usize>,
+}
+
+/// What a list shows. Each entry puts one or two scopes around the children.
+struct Listed<'v> {
+    entries: Vec<Vec<Scope<'v>>>,
+    total: usize,
+    paging: Option<Paging>,
+    cut: bool,
+}
+
+struct Walk<'v> {
+    at: At<'v>,
+    nodes: usize,
+    paging: Option<Paging>,
+    cut: Vec<CutOff>,
+}
+
+/// `tree` with the items of `site` in place, unless there is nothing to fill
+/// in or it is too deep to walk; the writer refuses such a tree by itself.
+pub(crate) fn resolved<'t>(site: &RenderSite, tree: &'t RenderNode) -> Cow<'t, RenderNode> {
+    if !tree.is_bound() {
+        return Cow::Borrowed(tree);
+    }
+    match Resolver::new(&site.collections, &site.lang).resolve(tree, At::default()) {
+        Ok(done) => Cow::Owned(done.tree),
+        Err(_) => Cow::Borrowed(tree),
+    }
+}
+
+impl RenderNode {
+    /// Whether a binding is left anywhere in this tree.
+    #[must_use]
+    pub fn is_bound(&self) -> bool {
+        fn any(node: &RenderNode, level: usize) -> bool {
+            node.binding.is_some()
+                || (level < MAX_TREE_DEPTH && node.children.iter().any(|c| any(c, level + 1)))
+        }
+        any(self, 0)
+    }
+}
+
+impl<'a> Resolver<'a> {
+    #[must_use]
+    pub fn new(collections: &'a [Collection], lang: &str) -> Self {
+        let mut ids = HashMap::new();
+        let mut slugs = HashMap::new();
+        for (c, collection) in collections.iter().enumerate() {
+            slugs.insert(collection.slug.as_str(), c);
+            for (i, item) in collection.items.iter().enumerate() {
+                ids.insert(item.id.as_str(), (c, i));
+            }
+        }
+        Self {
+            collections,
+            slugs,
+            ids,
+            formats: Formats::new(lang),
+            orders: Mutex::default(),
+        }
+    }
+
+    /// A published item by its id.
+    #[must_use]
+    pub fn item(&self, id: &str) -> Option<Current<'a>> {
+        let (c, i) = *self.ids.get(id)?;
+        let collection = &self.collections[c];
+        Some(Current {
+            collection: &collection.slug,
+            item: &collection.items[i],
+        })
+    }
+
+    /// The tree a visitor gets.
+    ///
+    /// # Errors
+    ///
+    /// When the tree is deeper than a page can be.
+    pub fn resolve<'v>(
+        &'v self,
+        tree: &'v RenderNode,
+        at: At<'v>,
+    ) -> Result<Resolved, RenderError> {
+        let mut walk = Walk {
+            at,
+            nodes: 0,
+            paging: None,
+            cut: Vec::new(),
+        };
+        let scopes = around(at);
+        let tree = self
+            .node(tree, &scopes, 0, &mut walk)?
+            .unwrap_or_else(|| RenderNode {
+                binding: None,
+                text: None,
+                children: Vec::new(),
+                ..tree.clone()
+            });
+        Ok(Resolved {
+            tree,
+            paging: walk.paging,
+            cut: walk.cut,
+        })
+    }
+
+    /// The values of every bound node that has an item, by node id.
+    pub fn view<'v>(&'v self, tree: &'v RenderNode, at: At<'v>) -> BTreeMap<String, View> {
+        let mut out = BTreeMap::new();
+        let mut budget = MAX_RESOLVED_NODES;
+        self.look(tree, &around(at), at, 0, &mut budget, &mut out);
+        out
+    }
+
+    fn look<'v>(
+        &'v self,
+        node: &'v RenderNode,
+        scopes: &[Scope<'v>],
+        at: At<'v>,
+        level: usize,
+        budget: &mut usize,
+        out: &mut BTreeMap<String, View>,
+    ) {
+        if level >= MAX_TREE_DEPTH || *budget == 0 {
+            return;
+        }
+        *budget -= 1;
+        if node.kind == RenderNodeKind::CollectionList {
+            let Some(listed) = self.listed(node, scopes, at) else {
+                return;
+            };
+            let mut rows = Vec::with_capacity(listed.entries.len());
+            for entry in &listed.entries {
+                let inner = [scopes, entry].concat();
+                let mut row = BTreeMap::new();
+                for child in &node.children {
+                    self.look(child, &inner, at, level + 1, budget, &mut row);
+                }
+                rows.push(row);
+            }
+            let total = listed.total;
+            out.insert(node.id.clone(), View::List { rows, total });
+            return;
+        }
+        if let Some(bound) = self.bound(node, scopes) {
+            out.insert(node.id.clone(), View::Node(bound));
+        }
+        for child in &node.children {
+            self.look(child, scopes, at, level + 1, budget, out);
+        }
+    }
+
+    /// `None` for a node that is left out.
+    fn node<'v>(
+        &'v self,
+        node: &'v RenderNode,
+        scopes: &[Scope<'v>],
+        level: usize,
+        walk: &mut Walk<'v>,
+    ) -> Result<Option<RenderNode>, RenderError> {
+        if level >= MAX_TREE_DEPTH {
+            return Err(RenderError::MaxDepth);
+        }
+        walk.nodes += 1;
+        let list = node.kind == RenderNodeKind::CollectionList && node.binding.is_some();
+        let bound = if list { None } else { self.bound(node, scopes) };
+        if bound.as_ref().is_some_and(|b| b.hidden) {
+            return Ok(None);
+        }
+        // Everything but the children and the binding.
+        let mut out = RenderNode {
+            id: node.id.clone(),
+            kind: node.kind,
+            style: node.style.clone(),
+            text: node.text.clone(),
+            rich: node.rich,
+            binding: None,
+            format: None,
+            datetime: node.datetime.clone(),
+            href: node.href.clone(),
+            anchor: node.anchor.clone(),
+            level: node.level,
+            image: node.image.clone(),
+            text_images: node.text_images.clone(),
+            children: Vec::with_capacity(node.children.len()),
+        };
+        if list {
+            let Some(listed) = self.listed(node, scopes, walk.at) else {
+                return Ok(None);
+            };
+            self.repeat(node, &listed, scopes, level, walk, &mut out)?;
+            return Ok(Some(out));
+        }
+        if let Some(bound) = bound {
+            bound.put_into(node, &mut out);
+        }
+        for child in &node.children {
+            out.children
+                .extend(self.node(child, scopes, level + 1, walk)?);
+        }
+        Ok(Some(out))
+    }
+
+    fn repeat<'v>(
+        &'v self,
+        node: &'v RenderNode,
+        listed: &Listed<'v>,
+        scopes: &[Scope<'v>],
+        level: usize,
+        walk: &mut Walk<'v>,
+        out: &mut RenderNode,
+    ) -> Result<(), RenderError> {
+        let mut shown = 0;
+        for entry in &listed.entries {
+            if walk.nodes >= MAX_RESOLVED_NODES {
+                break;
+            }
+            let inner = [scopes, entry].concat();
+            for child in &node.children {
+                out.children
+                    .extend(self.node(child, &inner, level + 1, walk)?);
+            }
+            shown += 1;
+        }
+        let binding = node.binding.as_ref();
+        if shown < listed.entries.len() || listed.cut {
+            walk.cut.push(CutOff {
+                node: node.id.clone(),
+                collection: binding.map_or_else(String::new, |b| b.collection.clone()),
+                shown,
+                total: listed.total,
+            });
+        }
+        if listed.entries.is_empty() {
+            let empty = binding
+                .and_then(|b| b.list.as_ref())
+                .and_then(|l| l.empty.as_deref());
+            if let Some(text) = empty.filter(|t| !t.trim().is_empty()) {
+                let id = format!("{}-empty", node.id);
+                out.children
+                    .push(RenderNode::new(id, RenderNodeKind::Text).with_text(text));
+            }
+        }
+        if walk.paging.is_none() {
+            walk.paging.clone_from(&listed.paging);
+        }
+        Ok(())
+    }
+
+    /// The entries of a list node. `None` when it cannot be shown here: a list
+    /// of a collection inside another list, where it would multiply.
+    fn listed<'v>(
+        &'v self,
+        node: &'v RenderNode,
+        scopes: &[Scope<'v>],
+        at: At<'v>,
+    ) -> Option<Listed<'v>> {
+        let nothing = Listed {
+            entries: Vec::new(),
+            total: 0,
+            paging: None,
+            cut: false,
+        };
+        let Some(binding) = &node.binding else {
+            return Some(nothing);
+        };
+        let default = ListConfig::default();
+        let config = binding.list.as_ref().unwrap_or(&default);
+        let offset = config.offset.unwrap_or(0) as usize;
+        let (entries, matching) = if let Some(field) = &binding.field {
+            let Some(scope) = pick(scopes, &binding.collection) else {
+                return Some(nothing);
+            };
+            let mut all = self.entries(scope, field);
+            let len = all.len();
+            let (from, to) = page_of(config, at.page, len);
+            all.truncate(to);
+            (all.split_off(from), len)
+        } else {
+            if scopes.iter().any(|s| s.index.is_some()) {
+                return None;
+            }
+            let Some(&c) = self.slugs.get(binding.collection.as_str()) else {
+                return Some(nothing);
+            };
+            let collection = &self.collections[c];
+            // Only pages and lists without a limit have to know how many match.
+            let enough = match (config.limit, config.per_page) {
+                (Some(limit), None) => offset + limit as usize,
+                _ => usize::MAX,
+            };
+            let order = self.order(c, config, at.item, enough);
+            let (from, to) = page_of(config, at.page, order.len());
+            let shown = order[from..to].iter().enumerate().map(|(n, &i)| {
+                vec![Scope {
+                    collection: &collection.slug,
+                    item: &collection.items[i as usize],
+                    entry: None,
+                    index: Some(from - offset + n + 1),
+                }]
+            });
+            (shown.collect(), order.len())
+        };
+        let left = matching.saturating_sub(offset);
+        let total = config.limit.map_or(left, |limit| left.min(limit as usize));
+        let paging = config.per_page.map(|per_page| Paging {
+            node: node.id.clone(),
+            collection: binding.collection.clone(),
+            per_page,
+            total,
+            page: at.page.max(1),
+            pages: u32::try_from(total.div_ceil(per_page.max(1) as usize))
+                .unwrap_or(u32::MAX)
+                .max(1),
+        });
+        Some(Listed {
+            cut: paging.is_none() && total > entries.len(),
+            entries,
+            total,
+            paging,
+        })
+    }
+
+    /// The values of one field that holds several.
+    fn entries<'v>(&'v self, scope: Scope<'v>, field: &'v str) -> Vec<Vec<Scope<'v>>> {
+        let own = |entry, index| Scope {
+            entry: Some((field, entry)),
+            index: Some(index),
+            ..scope
+        };
+        match scope.item.data.get(field) {
+            Some(FieldValue::Rows(rows)) => (rows.iter().enumerate())
+                .map(|(i, row)| vec![own(Entry::Row(row), i + 1)])
+                .collect(),
+            Some(FieldValue::Images(images)) => (images.iter().enumerate())
+                .map(|(i, image)| vec![own(Entry::Image(image), i + 1)])
+                .collect(),
+            Some(FieldValue::Refs(ids)) => {
+                let found = ids.iter().filter_map(|id| self.item(id));
+                let entry = |(i, target): (usize, Current<'v>)| {
+                    vec![
+                        own(Entry::Item(target.item), i + 1),
+                        Scope {
+                            collection: target.collection,
+                            item: target.item,
+                            entry: None,
+                            index: Some(i + 1),
+                        },
+                    ]
+                };
+                found.enumerate().map(entry).collect()
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// Positions of the items a list is about, in order. It may stop after
+    /// `enough` of them.
+    fn order(
+        &self,
+        c: usize,
+        config: &ListConfig,
+        current: Option<Current<'_>>,
+        enough: usize,
+    ) -> Order {
+        let collection = &self.collections[c];
+        let sort = if config.sort.is_empty() {
+            &collection.sort
+        } else {
+            &config.sort
+        };
+        let sorted = self.cached(c, &serde_json::json!([sort]), || self.sorted(c, sort));
+        if config.filter.is_empty() {
+            return sorted;
+        }
+        let keep = |enough: usize| -> Order {
+            let matching = sorted.iter().copied().filter(|i| {
+                let item = &collection.items[*i as usize];
+                let scope = Scope {
+                    collection: &collection.slug,
+                    item,
+                    entry: None,
+                    index: None,
+                };
+                config
+                    .filter
+                    .iter()
+                    .all(|f| self.matches(scope, f, current))
+            });
+            matching.take(enough).collect()
+        };
+        if config
+            .filter
+            .iter()
+            .any(|f| f.value.as_str() == Some(CURRENT))
+        {
+            return keep(enough);
+        }
+        self.cached(c, &serde_json::json!([sort, config.filter]), || {
+            keep(usize::MAX)
+        })
+    }
+
+    fn cached(&self, c: usize, key: &Value, make: impl FnOnce() -> Order) -> Order {
+        let key = (c, key.to_string());
+        let found = |orders: &HashMap<_, Order>| orders.get(&key).cloned();
+        let lock = || self.orders.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(order) = found(&lock()) {
+            return order;
+        }
+        let order = make();
+        lock().insert(key, Arc::clone(&order));
+        order
+    }
+
+    fn sorted(&self, c: usize, sort: &[SortKey]) -> Order {
+        let collection = &self.collections[c];
+        let items = &collection.items;
+        let keys: Vec<Vec<Rank>> = items
+            .iter()
+            .map(|item| {
+                let scope = Scope {
+                    collection: &collection.slug,
+                    item,
+                    entry: None,
+                    index: None,
+                };
+                sort.iter().map(|k| self.rank(scope, &k.field)).collect()
+            })
+            .collect();
+        let mut order: Vec<u32> = (0..items.len() as u32).collect();
+        order.sort_by(|a, b| {
+            let (a, b) = (*a as usize, *b as usize);
+            for (at, key) in sort.iter().enumerate() {
+                let by = keys[a][at].compare(&keys[b][at], key.dir);
+                if by != Ordering::Equal {
+                    return by;
+                }
+            }
+            let newest = items[b].published_at.cmp(&items[a].published_at);
+            newest
+                .then_with(|| items[a].slug.cmp(&items[b].slug))
+                .then_with(|| items[a].id.cmp(&items[b].id))
+        });
+        order.into()
+    }
+
+    fn rank(&self, scope: Scope<'_>, raw: &str) -> Rank {
+        if raw == POSITION {
+            return Rank::Number(scope.item.position as f64);
+        }
+        let mut out = Rank::Nothing;
+        self.read(&[scope], scope, raw, &mut |val| {
+            out = match val {
+                Val::Text(s) | Val::Address(s) => Rank::text(s),
+                Val::Time(s) => Rank::text(s),
+                Val::Count(n) => Rank::Number(n as f64),
+                Val::Field(FieldValue::Number(n)) => Rank::Number(*n),
+                Val::Field(FieldValue::Boolean(b)) => Rank::Number(f64::from(u8::from(*b))),
+                Val::Field(FieldValue::Ref(id)) => match self.item(id) {
+                    Some(target) => Rank::text(&target.item.title),
+                    None => Rank::Nothing,
+                },
+                Val::Field(value) => Rank::text(&value.display()),
+                Val::Image(_) => Rank::Nothing,
+            };
+            true
+        });
+        out
+    }
+
+    fn matches(&self, scope: Scope<'_>, f: &Filter, current: Option<Current<'_>>) -> bool {
+        let is_current = f.value.as_str() == Some(CURRENT);
+        let mut filled = false;
+        let mut hit = false;
+        self.read(&[scope], scope, &f.field, &mut |val| {
+            if val.is_empty() {
+                return false;
+            }
+            filled = true;
+            hit = f.op.takes_value()
+                && if is_current {
+                    current.is_some_and(|c| self.is_item(&f.field, val, c.item))
+                } else {
+                    self.compares(val, f)
+                };
+            hit
+        });
+        match f.op {
+            FilterOp::Empty => !filled,
+            FilterOp::NotEmpty => filled,
+            // A box nobody ticked is not ticked.
+            _ if !filled && f.value.is_boolean() => {
+                (f.value.as_bool() == Some(false)) == (f.op != FilterOp::Ne)
+            }
+            FilterOp::Ne => !hit,
+            _ => hit,
+        }
+    }
+
+    fn is_item(&self, field: &str, val: Val<'_>, item: &CollectionItem) -> bool {
+        match val {
+            Val::Text(slug) => field == "$slug" && slug == item.slug,
+            Val::Field(FieldValue::Ref(id)) => *id == item.id,
+            Val::Field(FieldValue::Refs(ids)) => ids.contains(&item.id),
+            _ => false,
+        }
+    }
+
+    /// Whether a filled value passes the filter. For `ne` it is the opposite
+    /// question: whether it is equal.
+    fn compares(&self, val: Val<'_>, f: &Filter) -> bool {
+        let text = f.value.as_str().unwrap_or_default();
+        let names = |id: &str| {
+            let slug = self.item(id).map(|c| c.item.slug.as_str());
+            id == text || slug == Some(text)
+        };
+        let ordered = |by: Ordering| match f.op {
+            FilterOp::Gt => by == Ordering::Greater,
+            FilterOp::Gte => by != Ordering::Less,
+            FilterOp::Lt => by == Ordering::Less,
+            FilterOp::Lte => by != Ordering::Greater,
+            _ => by == Ordering::Equal,
+        };
+        let number = |n: f64| {
+            f.value
+                .as_f64()
+                .and_then(|v| n.partial_cmp(&v))
+                .is_some_and(ordered)
+        };
+        let plain = |s: &str| {
+            if f.op == FilterOp::Contains {
+                sort_text(s).contains(&sort_text(text))
+            } else {
+                s == text
+            }
+        };
+        let moment = |s: &str| {
+            if f.op == FilterOp::Contains {
+                return s.contains(text);
+            }
+            // A day stands for all of it.
+            if value::is_date(text) {
+                return s.get(..10).is_some_and(|day| ordered(day.cmp(text)));
+            }
+            value::to_utc(text).is_some_and(|at| match s.len() {
+                10 => ordered(s.cmp(&at[..10])),
+                _ => ordered(s.cmp(&at)),
+            })
+        };
+        match val {
+            Val::Text(s) | Val::Address(s) => plain(s),
+            Val::Time(s) => moment(s),
+            Val::Count(n) => number(n as f64),
+            Val::Image(_) => false,
+            Val::Field(value) => match value {
+                FieldValue::Text(s) | FieldValue::LongText(s) | FieldValue::Email(s) => plain(s),
+                FieldValue::RichText(s) => plain(&crate::rich_text_plain(&s.html)),
+                FieldValue::Number(n) => number(*n),
+                FieldValue::Boolean(b) => f.value.as_bool() == Some(*b),
+                FieldValue::Date(s) | FieldValue::Time(s) => moment(s),
+                FieldValue::Choices(picked) => picked.iter().any(|p| p.value == text),
+                FieldValue::Ref(id) => names(id),
+                FieldValue::Refs(ids) => ids.iter().any(|id| names(id)),
+                FieldValue::File(file) => plain(&file.name),
+                FieldValue::Image(_) | FieldValue::Images(_) | FieldValue::Rows(_) => false,
+            },
+        }
+    }
+
+    /// Hand each value of `raw` to `take` until it returns true. A field with
+    /// several rows or references behind a hop has several values.
+    fn read<'v>(
+        &'v self,
+        scopes: &[Scope<'v>],
+        scope: Scope<'v>,
+        raw: &str,
+        take: &mut dyn FnMut(Val<'v>) -> bool,
+    ) -> bool {
+        let item = scope.item;
+        let entry = |key: &str| scope.entry.filter(|(k, _)| *k == key).map(|(_, e)| e);
+        match Source::parse(raw) {
+            Some(Source::System("$index")) => {
+                match scopes.last().and_then(|innermost| innermost.index) {
+                    Some(n) => take(Val::Count(n)),
+                    None => false,
+                }
+            }
+            Some(Source::System(name)) => system(item, name).is_some_and(take),
+            Some(Source::Field(key)) => match entry(key) {
+                Some(Entry::Image(image)) => take(Val::Image(image)),
+                Some(Entry::Item(target)) => take(Val::Text(&target.title)),
+                Some(Entry::Row(_)) => false,
+                None => item.data.get(key).is_some_and(|v| take(Val::Field(v))),
+            },
+            Some(Source::Hop(key, sub)) => {
+                let mut hop = |target: &'v CollectionItem| match sub.starts_with('$') {
+                    true => system(target, sub).is_some_and(&mut *take),
+                    false => target.data.get(sub).is_some_and(|v| take(Val::Field(v))),
+                };
+                match (entry(key), item.data.get(key)) {
+                    (Some(Entry::Item(target)), _) => hop(target),
+                    (Some(Entry::Row(row)), _) => row.get(sub).is_some_and(|v| take(Val::Field(v))),
+                    (Some(Entry::Image(_)), _) => false,
+                    (None, Some(FieldValue::Ref(id))) => {
+                        self.item(id).is_some_and(|target| hop(target.item))
+                    }
+                    (None, Some(FieldValue::Refs(ids))) => ids
+                        .iter()
+                        .filter_map(|id| self.item(id))
+                        .any(|target| hop(target.item)),
+                    (None, Some(FieldValue::Rows(rows))) => rows
+                        .iter()
+                        .filter_map(|row| row.get(sub))
+                        .any(|v| take(Val::Field(v))),
+                    _ => false,
+                }
+            }
+            None => false,
+        }
+    }
+
+    fn all<'v>(&'v self, scopes: &[Scope<'v>], scope: Scope<'v>, raw: &str) -> Vec<Val<'v>> {
+        let mut out = Vec::new();
+        self.read(scopes, scope, raw, &mut |val| {
+            if !val.is_empty() {
+                out.push(val);
+            }
+            false
+        });
+        out
+    }
+
+    /// What `node` shows. `None` when it has no binding or no item.
+    fn bound(&self, node: &RenderNode, scopes: &[Scope<'_>]) -> Option<Bound> {
+        let binding = node.binding.as_ref()?;
+        if node.kind == RenderNodeKind::CollectionList {
+            return None;
+        }
+        let scope = pick(scopes, &binding.collection)?;
+        let values = |raw: &str| self.all(scopes, scope, raw);
+        let format = node.format.as_deref();
+        let texts = |raw: &str| self.texts(&values(raw), format);
+        let mut out = Bound::default();
+        let mut hidden = false;
+        let field = binding.field.as_deref();
+        let own_href = binding.prop("href");
+        match node.kind {
+            RenderNodeKind::Image => {
+                if let Some(raw) = binding.prop("src").or(field) {
+                    out.image = values(raw).iter().find_map(|v| self.image(*v));
+                    hidden = out.image.is_none();
+                }
+                if let Some(raw) = binding.prop("alt") {
+                    let alt = texts(raw);
+                    let image = out.image.get_or_insert_with(|| {
+                        node.image
+                            .clone()
+                            .unwrap_or_else(|| ImageAsset::new("", ""))
+                    });
+                    image.alt = alt;
+                }
+            }
+            RenderNodeKind::Embed => {
+                if let Some(raw) = own_href.or(binding.prop("src")).or(field) {
+                    out.href = values(raw).iter().find_map(|v| self.address(*v));
+                    hidden = out.href.is_none();
+                }
+                out.text = binding.prop("label").map(texts).filter(|s| !s.is_empty());
+            }
+            _ => {
+                if let Some(raw) = binding.prop("label").or(field) {
+                    let shown = values(raw);
+                    self.write(node, &shown, format, &mut out);
+                    let empty = if out.rich {
+                        value::is_empty(
+                            gesso_core::content::FieldType::RichText,
+                            &Value::String(out.text.clone().unwrap_or_default()),
+                        )
+                    } else {
+                        out.text.as_deref().is_none_or(|s| s.trim().is_empty())
+                    };
+                    hidden = empty && node.children.is_empty();
+                }
+            }
+        }
+        if let RenderNodeKind::Link | RenderNodeKind::Button = node.kind {
+            // Without its own address, a bound link points at what it shows.
+            let raw = own_href.or(field.filter(|_| node.href.is_none()));
+            if let Some(raw) = raw {
+                out.href = values(raw).iter().find_map(|v| self.address(*v));
+            }
+            let says_nothing = binding.prop("label").or(field).is_none();
+            if own_href.is_some() && out.href.is_none() && says_nothing {
+                hidden = node.children.is_empty();
+            }
+        }
+        if let Some(raw) = binding.prop("datetime") {
+            out.datetime = values(raw).iter().find_map(|v| v.moment());
+        }
+        out.hidden = hidden;
+        Some(out)
+    }
+
+    fn write(&self, node: &RenderNode, shown: &[Val<'_>], format: Option<&str>, out: &mut Bound) {
+        let rich = shown.iter().find_map(|v| match v {
+            Val::Field(FieldValue::RichText(text)) => Some(text),
+            _ => None,
+        });
+        if let Some(text) = rich {
+            out.rich = true;
+            out.text = Some(text.html.clone());
+            out.text_images.clone_from(&text.images);
+            return;
+        }
+        let text = self.texts(shown, format);
+        out.lines = !node.rich
+            && text.contains('\n')
+            && shown
+                .iter()
+                .any(|v| matches!(v, Val::Field(FieldValue::LongText(_))));
+        // A rich text node takes plain text as HTML, but not other values.
+        let is_html = shown.iter().all(|v| {
+            matches!(
+                v,
+                Val::Text(_) | Val::Field(FieldValue::Text(_) | FieldValue::LongText(_))
+            )
+        });
+        out.rich = node.rich;
+        out.text = Some(if node.rich && !is_html {
+            let mut escaped = String::with_capacity(text.len());
+            crate::escape::escape_text_into(&text, &mut escaped);
+            escaped
+        } else {
+            text
+        });
+    }
+
+    fn texts(&self, values: &[Val<'_>], format: Option<&str>) -> String {
+        let each = values.iter().map(|v| self.text(*v, format));
+        let mut out = String::new();
+        for text in each.filter(|t| !t.is_empty()) {
+            if !out.is_empty() {
+                out.push_str(", ");
+            }
+            out.push_str(&text);
+        }
+        out
+    }
+
+    fn text(&self, val: Val<'_>, format: Option<&str>) -> String {
+        let date = |s: &str| format.and_then(|f| self.formats.date(f, s));
+        let number = |n: f64| format.and_then(|f| self.formats.number(f, n));
+        // An id of an item that is not online means nothing to a visitor.
+        let name = |id: &str| match self.item(id) {
+            Some(target) => target.item.title.clone(),
+            None if validate_id(id).is_ok() => String::new(),
+            None => id.to_owned(),
+        };
+        match val {
+            Val::Text(s) | Val::Address(s) => s.to_owned(),
+            Val::Time(s) => date(s).unwrap_or_else(|| s.get(..10).unwrap_or(s).to_owned()),
+            Val::Count(n) => n.to_string(),
+            Val::Image(image) => image.alt.clone(),
+            Val::Field(value) => match value {
+                FieldValue::Date(s) | FieldValue::Time(s) => {
+                    date(s).unwrap_or_else(|| value.display())
+                }
+                FieldValue::Number(n) => number(*n).unwrap_or_else(|| value.display()),
+                FieldValue::Ref(id) => name(id),
+                FieldValue::Refs(ids) => {
+                    let names: Vec<String> = ids.iter().map(|id| name(id)).collect();
+                    let filled: Vec<&str> = names
+                        .iter()
+                        .map(String::as_str)
+                        .filter(|n| !n.is_empty())
+                        .collect();
+                    filled.join(", ")
+                }
+                other => other.display(),
+            },
+        }
+    }
+
+    fn image(&self, val: Val<'_>) -> Option<ImageAsset> {
+        match val {
+            Val::Image(image) | Val::Field(FieldValue::Image(image)) => Some(image.clone()),
+            Val::Field(FieldValue::Images(images)) => images.first().cloned(),
+            Val::Field(FieldValue::File(file)) => Some(ImageAsset::new(&*file.src, "")),
+            Val::Field(FieldValue::Text(src)) => Some(ImageAsset::new(&**src, "")),
+            _ => None,
+        }
+        .filter(|image| sanitize_url(&image.src, UrlKind::Resource).is_some())
+    }
+
+    fn address(&self, val: Val<'_>) -> Option<String> {
+        let page = |id: &str| match self.item(id) {
+            Some(target) => target.item.url.clone(),
+            None if validate_id(id).is_ok() => None,
+            None => Some(id.to_owned()),
+        };
+        let raw = match val {
+            Val::Text(s) | Val::Address(s) => s.to_owned(),
+            Val::Image(image) => image.src.clone(),
+            Val::Time(_) | Val::Count(_) => return None,
+            Val::Field(value) => match value {
+                FieldValue::Text(s) | FieldValue::LongText(s) => s.clone(),
+                FieldValue::Email(s) => format!("mailto:{s}"),
+                FieldValue::File(file) => file.src.clone(),
+                FieldValue::Image(image) => image.src.clone(),
+                FieldValue::Images(images) => images.first()?.src.clone(),
+                FieldValue::Ref(id) => page(id)?,
+                FieldValue::Refs(ids) => ids.iter().find_map(|id| page(id))?,
+                _ => return None,
+            },
+        };
+        sanitize_url(&raw, UrlKind::Link)
+    }
+}
+
+/// The scope of the item a template shows.
+fn around(at: At<'_>) -> Vec<Scope<'_>> {
+    at.item
+        .map(|current| Scope {
+            collection: current.collection,
+            item: current.item,
+            entry: None,
+            index: None,
+        })
+        .into_iter()
+        .collect()
+}
+
+/// The item a binding reads: the nearest one of its collection, else the
+/// nearest one.
+fn pick<'v>(scopes: &[Scope<'v>], collection: &str) -> Option<Scope<'v>> {
+    let own = scopes.iter().rev().find(|s| s.collection == collection);
+    own.or(scopes.last()).copied()
+}
+
+fn system<'v>(item: &'v CollectionItem, name: &str) -> Option<Val<'v>> {
+    Some(match name {
+        "$url" => Val::Address(item.url.as_deref()?),
+        "$slug" => Val::Text(&item.slug),
+        "$title" => Val::Text(&item.title),
+        "$author" => Val::Text(&item.author),
+        "$published_at" => Val::Time(&item.published_at),
+        "$updated_at" => Val::Time(&item.updated_at),
+        _ => return None,
+    })
+}
+
+/// The part of `len` items that a page shows.
+fn page_of(config: &ListConfig, page: u32, len: usize) -> (usize, usize) {
+    let limit = match (config.limit, config.per_page) {
+        (Some(limit), _) => limit,
+        (None, None) => MAX_LIST_ITEMS,
+        (None, Some(_)) => u32::MAX,
+    };
+    let from = (config.offset.unwrap_or(0) as usize).min(len);
+    let to = from.saturating_add(limit as usize).min(len);
+    match config.per_page {
+        Some(per_page) => {
+            let per_page = per_page.max(1) as usize;
+            let start = from
+                .saturating_add(per_page.saturating_mul(page.max(1) as usize - 1))
+                .min(to);
+            (start, start.saturating_add(per_page).min(to))
+        }
+        None => (from, to),
+    }
+}
+
+/// Place of an item in one sort key. Nothing always comes last.
+#[derive(Debug, PartialEq)]
+enum Rank {
+    Number(f64),
+    Text(String),
+    Nothing,
+}
+
+impl Rank {
+    fn text(s: &str) -> Self {
+        match sort_text(s) {
+            s if s.is_empty() => Self::Nothing,
+            s => Self::Text(s),
+        }
+    }
+
+    fn compare(&self, other: &Self, dir: Dir) -> Ordering {
+        let by = match (self, other) {
+            (Self::Nothing, Self::Nothing) => return Ordering::Equal,
+            (Self::Nothing, _) => return Ordering::Greater,
+            (_, Self::Nothing) => return Ordering::Less,
+            (Self::Number(a), Self::Number(b)) => a.total_cmp(b),
+            (Self::Text(a), Self::Text(b)) => a.cmp(b),
+            (Self::Number(_), Self::Text(_)) => Ordering::Less,
+            (Self::Text(_), Self::Number(_)) => Ordering::Greater,
+        };
+        match dir {
+            Dir::Asc => by,
+            Dir::Desc => by.reverse(),
+        }
+    }
+}
+
+impl Val<'_> {
+    fn is_empty(self) -> bool {
+        match self {
+            Self::Text(s) | Self::Address(s) | Self::Time(s) => s.trim().is_empty(),
+            Self::Count(_) => false,
+            Self::Image(image) => image.src.is_empty(),
+            Self::Field(value) => value.is_empty(),
+        }
+    }
+
+    /// The form the `datetime` attribute takes.
+    fn moment(self) -> Option<String> {
+        let raw = match self {
+            Self::Time(s) => s,
+            Self::Field(FieldValue::Date(s) | FieldValue::Time(s)) => s,
+            _ => return None,
+        };
+        (value::is_date(raw) || value::to_utc(raw).is_some()).then(|| raw.to_owned())
+    }
+}
+
+impl FieldValue {
+    fn is_empty(&self) -> bool {
+        match self {
+            Self::Text(s)
+            | Self::LongText(s)
+            | Self::Email(s)
+            | Self::Date(s)
+            | Self::Time(s)
+            | Self::Ref(s) => s.trim().is_empty(),
+            Self::RichText(s) => {
+                let text = |s: &str| Value::String(s.to_owned());
+                value::is_empty(gesso_core::content::FieldType::RichText, &text(&s.html))
+            }
+            Self::Number(_) | Self::Boolean(_) => false,
+            Self::Image(image) => image.src.is_empty(),
+            Self::File(file) => file.src.is_empty(),
+            Self::Images(list) => list.is_empty(),
+            Self::Choices(list) => list.is_empty(),
+            Self::Refs(list) => list.is_empty(),
+            Self::Rows(list) => list.is_empty(),
+        }
+    }
+}
+
+impl Bound {
+    /// Put the values into `out`, a copy of `node`.
+    fn put_into(self, node: &RenderNode, out: &mut RenderNode) {
+        let Some(binding) = &node.binding else {
+            return;
+        };
+        let has_text = match node.kind {
+            RenderNodeKind::Image => false,
+            RenderNodeKind::Embed => binding.prop("label").is_some(),
+            _ => binding.prop("label").is_some() || binding.field.is_some(),
+        };
+        if has_text {
+            out.text = self.text;
+            out.rich = self.rich;
+            out.text_images = self.text_images;
+            if self.lines {
+                let space = out.style.props.entry("white-space".into());
+                space.or_insert_with(|| "pre-line".into());
+            }
+        }
+        if self.image.is_some() {
+            out.image = self.image;
+        }
+        let takes_href = match node.kind {
+            RenderNodeKind::Link | RenderNodeKind::Button => {
+                binding.prop("href").is_some() || (binding.field.is_some() && node.href.is_none())
+            }
+            RenderNodeKind::Embed => self.href.is_some(),
+            _ => false,
+        };
+        if takes_href {
+            out.href = self.href;
+        }
+        if self.datetime.is_some() {
+            out.datetime = self.datetime;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{FileAsset, Picked};
+    use crate::{render_page, RenderOptions, RenderPage};
+    use gesso_core::content::Binding;
+    use serde_json::json;
+
+    fn text(s: &str) -> FieldValue {
+        FieldValue::Text(s.into())
+    }
+
+    fn item(slug: &str, data: &[(&str, FieldValue)]) -> CollectionItem {
+        let data = data.iter().map(|(k, v)| ((*k).to_owned(), v.clone()));
+        CollectionItem {
+            id: format!("id-{slug}"),
+            slug: slug.into(),
+            title: slug.to_uppercase(),
+            url: Some(format!("/blog/{slug}/")),
+            data: data.collect(),
+            ..CollectionItem::default()
+        }
+    }
+
+    fn posts(items: Vec<CollectionItem>) -> Collection {
+        Collection {
+            slug: "posts".into(),
+            items,
+            ..Collection::default()
+        }
+    }
+
+    fn node(id: &str, kind: RenderNodeKind, binding: Value) -> RenderNode {
+        let mut binding = binding;
+        if binding["collection"].is_null() {
+            binding["collection"] = "posts".into();
+        }
+        let binding: Binding = serde_json::from_value(binding).unwrap();
+        binding.validate().unwrap();
+        RenderNode::new(id, kind).with_binding(binding)
+    }
+
+    fn label(field: &str) -> RenderNode {
+        node("t", RenderNodeKind::Text, json!({ "field": field }))
+    }
+
+    fn list(config: Value, child: RenderNode) -> RenderNode {
+        let binding = json!({ "collection": "posts", "list": config });
+        node("list", RenderNodeKind::CollectionList, binding).with_child(child)
+    }
+
+    fn resolve(collections: &[Collection], tree: &RenderNode, at: At<'_>) -> Resolved {
+        Resolver::new(collections, "en").resolve(tree, at).unwrap()
+    }
+
+    /// The texts of a resolved list, in order.
+    fn shown(tree: &RenderNode) -> Vec<&str> {
+        let texts = tree.children.iter().filter_map(|c| c.text.as_deref());
+        texts.collect()
+    }
+
+    fn slugs(collections: &[Collection], config: Value, at: At<'_>) -> String {
+        shown(&resolve(collections, &list(config, label("$slug")), at).tree).join(" ")
+    }
+
+    #[test]
+    fn list_items_give_text_address_and_image() {
+        let link = node(
+            "l",
+            RenderNodeKind::Link,
+            json!({ "props": { "href": "url" } }),
+        )
+        .with_text("Read more");
+        let titled = node(
+            "n",
+            RenderNodeKind::Link,
+            json!({ "field": "title", "props": { "href": "url" } }),
+        );
+        let fixed = node("f", RenderNodeKind::Button, json!({ "field": "title" }))
+            .with_text("Button")
+            .with_href("/fixed");
+        let mut tree = list(json!({ "limit": 2 }), link);
+        tree.children.extend([
+            titled,
+            fixed,
+            label("date").with_text("Placeholder"),
+            node(
+                "i",
+                RenderNodeKind::Image,
+                json!({ "field": "cover", "props": { "alt": "title" } }),
+            )
+            .with_image(ImageAsset::new("/placeholder.png", "")),
+        ]);
+        let mut site = RenderSite::single(RenderPage::new("p", "", "Home", tree));
+        site.collections.push(posts(vec![
+            item(
+                "a",
+                &[
+                    ("title", text("Alpha")),
+                    ("url", text("https://a.test/")),
+                    ("date", FieldValue::Date("2026-01-02".into())),
+                    ("cover", FieldValue::Image(ImageAsset::new("/a.png", "A"))),
+                ],
+            ),
+            item(
+                "b",
+                &[("title", text("Beta")), ("url", text("javascript:x()"))],
+            ),
+            item("c", &[("title", text("Gamma"))]),
+        ]));
+        let page = render_page(&site, &site.pages[0], &RenderOptions::default());
+        let html = page.unwrap().html;
+        assert!(html.contains("<a href=\"https://a.test/\">Read more</a>"));
+        assert!(html.contains("<a href=\"https://a.test/\">Alpha</a>"));
+        assert!(html.contains("<a href=\"/fixed\">Alpha</a>"));
+        assert!(html.contains("<p>2026-01-02</p>"));
+        assert!(html.contains("src=\"/a.png\" alt=\"Alpha\""));
+        // The second item has no safe address, no date and no cover. Nothing
+        // stands in for them.
+        assert!(html.contains("</p><img"));
+        assert!(html.contains("<a>Beta</a><a href=\"/fixed\">Beta</a></div>"));
+        assert!(!html.contains("Placeholder") && !html.contains("/placeholder.png"));
+        assert!(!html.contains("Gamma"), "limit is ignored: {html}");
+    }
+
+    #[test]
+    fn items_come_in_the_order_asked_for() {
+        let number = |n| ("rank", FieldValue::Number(n));
+        let mut items = vec![
+            item("a", &[number(2.0), ("name", text("éclair"))]),
+            item("b", &[number(10.0), ("name", text("Zoo"))]),
+            item("c", &[("name", text("Egg"))]),
+            item("d", &[number(2.0), ("name", text("apple"))]),
+        ];
+        for (i, (item, day)) in items.iter_mut().zip(["03", "01", "04", "02"]).enumerate() {
+            item.published_at = format!("2026-01-{day}T00:00:00Z");
+            item.position = [3, 1, 2, 4][i];
+        }
+        let mut all = [posts(items)];
+        let by = |fields: Value| json!({ "sort": fields });
+        for (config, wanted) in [
+            (json!({}), "c a d b"),
+            (by(json!([{ "field": "name" }])), "d a c b"),
+            (by(json!([{ "field": "name", "dir": "desc" }])), "b c a d"),
+            // Nothing comes last in both directions; equals are newest first.
+            (by(json!([{ "field": "rank" }])), "a d b c"),
+            (by(json!([{ "field": "rank", "dir": "desc" }])), "b a d c"),
+            (
+                by(json!([{ "field": "rank" }, { "field": "$published_at" }])),
+                "d a b c",
+            ),
+            (by(json!([{ "field": "$position" }])), "b c a d"),
+        ] {
+            assert_eq!(
+                slugs(&all, config.clone(), At::default()),
+                wanted,
+                "{config}"
+            );
+        }
+        all[0].sort = vec![SortKey::desc("$slug")];
+        assert_eq!(slugs(&all, json!({}), At::default()), "d c b a");
+    }
+
+    #[test]
+    fn filters_keep_what_matches_all_of_them() {
+        let picked = |values: &[&str]| {
+            let each = values.iter().map(|v| Picked {
+                value: (*v).into(),
+                label: v.to_uppercase(),
+            });
+            ("tags", FieldValue::Choices(each.collect()))
+        };
+        let mut a = item(
+            "a",
+            &[
+                ("name", text("Red shoe")),
+                ("price", FieldValue::Number(10.0)),
+                picked(&["new", "sale"]),
+                ("hot", FieldValue::Boolean(true)),
+                ("day", FieldValue::Date("2026-03-01".into())),
+                (
+                    "body",
+                    FieldValue::RichText("<p>Soft <b>le</b>ather</p>".into()),
+                ),
+            ],
+        );
+        a.published_at = "2026-05-05T10:00:00Z".into();
+        let mut b = item(
+            "b",
+            &[
+                ("name", text("Blue Shoe")),
+                ("price", FieldValue::Number(0.0)),
+                picked(&["sale"]),
+                ("hot", FieldValue::Boolean(false)),
+                ("by", FieldValue::Ref("id-ann".into())),
+            ],
+        );
+        b.published_at = "2026-04-04T10:00:00Z".into();
+        let c = item("c", &[("name", text("  "))]);
+        let people = Collection {
+            slug: "people".into(),
+            items: vec![item("ann", &[("city", text("Oslo"))])],
+            ..Collection::default()
+        };
+        let all = [posts(vec![a, b, c]), people];
+        for (field, op, value, wanted) in [
+            ("name", "eq", json!("Red shoe"), "a"),
+            ("name", "eq", json!("red shoe"), ""),
+            ("name", "contains", json!("SHOE"), "a b"),
+            ("name", "ne", json!("Red shoe"), "b c"),
+            ("name", "empty", Value::Null, "c"),
+            ("name", "not_empty", Value::Null, "a b"),
+            ("price", "gte", json!(0), "a b"),
+            ("price", "lt", json!(10), "b"),
+            ("price", "not_empty", Value::Null, "a b"),
+            ("tags", "eq", json!("sale"), "a b"),
+            ("tags", "contains", json!("new"), "a"),
+            ("tags", "ne", json!("new"), "b c"),
+            ("hot", "eq", json!(true), "a"),
+            ("hot", "eq", json!(false), "b c"),
+            ("hot", "ne", json!(true), "b c"),
+            ("day", "lte", json!("2026-03-01"), "a"),
+            ("day", "gt", json!("2026-02-28T12:00:00Z"), "a"),
+            ("body", "contains", json!("leather"), "a"),
+            ("by", "eq", json!("ann"), "b"),
+            ("by", "eq", json!("id-ann"), "b"),
+            ("by.city", "eq", json!("Oslo"), "b"),
+            ("$slug", "ne", json!("a"), "b c"),
+            ("$published_at", "eq", json!("2026-05-05"), "a"),
+            ("$published_at", "gt", json!("2026-05-05"), ""),
+            ("$published_at", "lt", json!("2026-05-05T09:00:00Z"), "b"),
+        ] {
+            let filter = json!({ "field": field, "op": op, "value": value });
+            let config = json!({ "filter": [filter], "sort": [{ "field": "$slug" }] });
+            let got = slugs(&all, config, At::default());
+            assert_eq!(got, wanted, "{field} {op} {value}");
+        }
+        let both = json!({ "filter": [
+            { "field": "tags", "op": "eq", "value": "sale" },
+            { "field": "price", "op": "gt", "value": 5 },
+        ] });
+        assert_eq!(slugs(&all, both, At::default()), "a");
+    }
+
+    #[test]
+    fn a_template_shows_its_item_and_what_belongs_to_it() {
+        let topic = |slug: &str, ids: &[&str]| {
+            let ids = ids.iter().map(|id| format!("id-{id}")).collect();
+            item(
+                slug,
+                &[("topics", FieldValue::Refs(ids)), ("title", text(slug))],
+            )
+        };
+        let topics = Collection {
+            slug: "topics".into(),
+            items: vec![item("art", &[]), item("bees", &[])],
+            ..Collection::default()
+        };
+        let all = [
+            posts(vec![
+                topic("one", &["art"]),
+                topic("two", &["art", "bees"]),
+                topic("three", &["bees"]),
+            ]),
+            topics,
+        ];
+        let resolver = Resolver::new(&all, "en");
+        let config = |field: &str, op: &str| {
+            json!({
+                "filter": [{ "field": field, "op": op, "value": "$current" }],
+                "sort": [{ "field": "$slug" }],
+            })
+        };
+        let at = |id: &str| At {
+            item: resolver.item(id),
+            page: 0,
+        };
+        let related = config("topics", "eq");
+        assert_eq!(slugs(&all, related.clone(), at("id-art")), "one two");
+        assert_eq!(slugs(&all, related.clone(), at("id-bees")), "three two");
+        assert_eq!(
+            slugs(&all, config("$slug", "ne"), at("id-two")),
+            "one three"
+        );
+        // Without an item there is nothing to compare with.
+        assert_eq!(slugs(&all, related, At::default()), "");
+        // A limit ends the search early and finds the same.
+        let mut first = config("$slug", "ne");
+        first["limit"] = 1.into();
+        assert_eq!(slugs(&all, first, at("id-one")), "three");
+
+        // Around a list the item is the template's, in it the list's, and a
+        // node can still name the other collection.
+        let mut inner = list(json!({ "sort": [{ "field": "$slug" }] }), label("title"));
+        let other = json!({ "collection": "topics", "field": "$title" });
+        inner
+            .children
+            .push(node("o", RenderNodeKind::Text, other.clone()));
+        let page = RenderNode::new("root", RenderNodeKind::Section)
+            .with_child(node("h", RenderNodeKind::Heading, other))
+            .with_child(inner);
+        let done = resolve(&all, &page, at("id-art"));
+        assert_eq!(done.tree.children[0].text.as_deref(), Some("ART"));
+        assert_eq!(
+            shown(&done.tree.children[1]),
+            ["one", "ART", "three", "ART", "two", "ART"]
+        );
+        // A draft can be shown too.
+        let draft = item("draft", &[("title", text("Not yet"))]);
+        let at = At {
+            item: Some(Current {
+                collection: "posts",
+                item: &draft,
+            }),
+            page: 0,
+        };
+        let done = resolve(&all, &label("title"), at);
+        assert_eq!(done.tree.text.as_deref(), Some("Not yet"));
+        // Without an item a node keeps its own text.
+        let alone = label("title").with_text("Placeholder");
+        let done = resolve(&all, &alone, At::default());
+        assert_eq!(done.tree.text.as_deref(), Some("Placeholder"));
+        assert!(!done.tree.is_bound());
+    }
+
+    #[test]
+    fn a_list_is_spread_over_pages() {
+        let items = |n: usize| (0..n).map(|i| item(&format!("p{i:02}"), &[])).collect();
+        let all = [posts(items(12))];
+        let config = json!({ "per_page": 5, "offset": 1, "sort": [{ "field": "$slug" }] });
+        let tree = list(config, label("$slug"));
+        let on = |page| At { item: None, page };
+        for (page, first, len) in [(0, "p01", 5), (1, "p01", 5), (2, "p06", 5), (3, "p11", 1)] {
+            let done = resolve(&all, &tree, on(page));
+            let texts = shown(&done.tree);
+            assert_eq!((texts[0], texts.len()), (first, len));
+            assert_eq!(
+                done.paging,
+                Some(Paging {
+                    node: "list".into(),
+                    collection: "posts".into(),
+                    per_page: 5,
+                    total: 11,
+                    page: page.max(1),
+                    pages: 3,
+                })
+            );
+            assert!(done.cut.is_empty());
+        }
+        assert!(shown(&resolve(&all, &tree, on(4)).tree).is_empty());
+        assert!(shown(&resolve(&all, &tree, on(u32::MAX)).tree).is_empty());
+        // Numbers go on over the pages, and a limit counts for all of them.
+        let config = json!({ "per_page": 5, "limit": 7, "offset": 2 });
+        let done = resolve(&all, &list(config, label("$index")), on(2));
+        assert_eq!(shown(&done.tree), ["6", "7"]);
+        assert_eq!(done.paging.unwrap().pages, 2);
+        let done = resolve(&[posts(vec![])], &tree, on(1));
+        assert_eq!(done.paging.map(|p| (p.total, p.pages)), Some((0, 1)));
+    }
+
+    #[test]
+    fn a_list_that_is_cut_off_says_so() {
+        let all = [posts(
+            (0..1005).map(|i| item(&i.to_string(), &[])).collect(),
+        )];
+        let done = resolve(&all, &list(json!({}), label("$slug")), At::default());
+        assert_eq!(done.tree.children.len(), 1000);
+        assert_eq!(
+            done.cut,
+            [CutOff {
+                node: "list".into(),
+                collection: "posts".into(),
+                shown: 1000,
+                total: 1005,
+            }]
+        );
+        let limited = resolve(
+            &all,
+            &list(json!({ "limit": 3 }), label("$slug")),
+            At::default(),
+        );
+        assert!(limited.cut.is_empty(), "a limit is a choice");
+        // A page cannot grow without end either.
+        let row = RenderNode::new("row", RenderNodeKind::Container)
+            .with_children(vec![RenderNode::new("x", RenderNodeKind::Container); 999]);
+        let done = resolve(&all, &list(json!({}), row), At::default());
+        assert_eq!(done.cut[0].shown, 100);
+    }
+
+    #[test]
+    fn empty_lists_say_what_they_were_told_to() {
+        let all = [posts(vec![])];
+        let config = json!({ "empty": "Nothing yet." });
+        let done = resolve(&all, &list(config, label("$slug")), At::default());
+        assert_eq!(shown(&done.tree), ["Nothing yet."]);
+        for collections in [&all[..], &[]] {
+            let tree = list(json!({}), label("$slug"));
+            let done = resolve(collections, &tree, At::default());
+            assert!(done.tree.children.is_empty());
+        }
+    }
+
+    #[test]
+    fn values_with_several_parts_can_be_repeated_in_place() {
+        let row = |q: &str| [("q".to_owned(), text(q))].into_iter().collect();
+        let people = Collection {
+            slug: "people".into(),
+            items: vec![
+                item("ann", &[("job", text("Editor"))]),
+                item("bo", &[("job", text("Cook"))]),
+            ],
+            ..Collection::default()
+        };
+        let gone = "01MAFBXSM8Z8RPHQB0YX3WWY50".to_owned();
+        let refs = vec!["id-bo".into(), gone.clone(), "id-ann".into()];
+        let photos = ["/1.jpg", "/2.jpg"].map(|src| ImageAsset::new(src, ""));
+        let post = item(
+            "a",
+            &[
+                ("title", text("Post")),
+                ("faq", FieldValue::Rows(vec![row("Why?"), row("How?")])),
+                ("photos", FieldValue::Images(photos.to_vec())),
+                ("by", FieldValue::Refs(refs)),
+                ("lost", FieldValue::Ref(gone)),
+            ],
+        );
+        let all = [posts(vec![post]), people];
+        let repeat = |field: &str, children: Vec<RenderNode>| {
+            let inner = node(
+                "inner",
+                RenderNodeKind::CollectionList,
+                json!({ "field": field }),
+            );
+            list(json!({}), inner.with_children(children))
+        };
+        let inner = |tree: &RenderNode| {
+            let done = resolve(&all, tree, At::default()).tree;
+            done.children[0].children.clone()
+        };
+        let texts = |nodes: Vec<RenderNode>| -> Vec<String> {
+            nodes.into_iter().filter_map(|n| n.text).collect()
+        };
+        let got = inner(&repeat(
+            "faq",
+            vec![label("$index"), label("faq.q"), label("title")],
+        ));
+        assert_eq!(texts(got), ["1", "Why?", "Post", "2", "How?", "Post"]);
+        let image = node("i", RenderNodeKind::Image, json!({ "field": "photos" }));
+        let got = inner(&repeat("photos", vec![image.clone()]));
+        let sources: Vec<_> = got.into_iter().map(|n| n.image.unwrap().src).collect();
+        assert_eq!(sources, ["/1.jpg", "/2.jpg"]);
+        // People can be read as items of their own or through the post.
+        let own = json!({ "collection": "people", "field": "job" });
+        let got = inner(&repeat(
+            "by",
+            vec![node("j", RenderNodeKind::Text, own), label("by.$title")],
+        ));
+        assert_eq!(texts(got), ["Cook", "BO", "Editor", "ANN"]);
+
+        // Without a list the parts stand next to each other.
+        for (field, wanted) in [
+            ("by", Some("BO, ANN")),
+            ("by.job", Some("Cook, Editor")),
+            ("faq.q", Some("Why?, How?")),
+            ("lost", None),
+            ("lost.job", None),
+        ] {
+            let done = resolve(&all, &list(json!({}), label(field)), At::default());
+            assert_eq!(shown(&done.tree).first().copied(), wanted, "{field}");
+        }
+        let done = resolve(&all, &list(json!({}), image), At::default());
+        let first = done.tree.children[0].image.as_ref().unwrap();
+        assert_eq!(first.src, "/1.jpg");
+        // A list of a collection inside another list would multiply.
+        let nested = list(json!({}), list(json!({}), label("$slug")));
+        let done = resolve(&all, &nested, At::default());
+        assert!(done.tree.children.is_empty());
+    }
+
+    #[test]
+    fn every_kind_of_value_has_a_text_and_maybe_an_address() {
+        let picked = ["Red", "Blue"].map(|l| Picked {
+            value: l.to_lowercase(),
+            label: l.into(),
+        });
+        let file = FileAsset {
+            src: "/media/x.pdf".into(),
+            name: "Price list.pdf".into(),
+        };
+        let mut post = item(
+            "a",
+            &[
+                ("long", FieldValue::LongText("One\nTwo".into())),
+                ("n", FieldValue::Number(1234.5)),
+                ("on", FieldValue::Boolean(false)),
+                ("at", FieldValue::Time("2026-12-31T09:30:00Z".into())),
+                ("mail", FieldValue::Email("a@b.test".into())),
+                ("file", FieldValue::File(file)),
+                ("tags", FieldValue::Choices(picked.to_vec())),
+                ("next", FieldValue::Ref("id-b".into())),
+            ],
+        );
+        post.published_at = "2026-05-06T07:08:09Z".into();
+        let all = [posts(vec![post, item("b", &[])])];
+        let resolver = Resolver::new(&all, "en-GB");
+        let at = At {
+            item: resolver.item("id-a"),
+            page: 0,
+        };
+        for (field, format, text, href) in [
+            ("long", None, "One\nTwo", Some("One\nTwo")),
+            ("n", None, "1234.5", None),
+            ("n", Some("number:2"), "1,234.50", None),
+            ("on", None, "false", None),
+            ("at", None, "2026-12-31 09:30", None),
+            ("at", Some("date:long"), "31 December 2026", None),
+            ("mail", None, "a@b.test", Some("mailto:a@b.test")),
+            ("file", None, "Price list.pdf", Some("/media/x.pdf")),
+            ("tags", None, "Red, Blue", None),
+            ("next", None, "B", Some("/blog/b/")),
+            ("next.$slug", None, "b", Some("b")),
+            ("$url", None, "/blog/a/", Some("/blog/a/")),
+            ("$published_at", None, "2026-05-06", None),
+            ("$published_at", Some("date:medium"), "6 May 2026", None),
+            // A format for something else changes nothing.
+            ("tags", Some("date:long"), "Red, Blue", None),
+        ] {
+            let binding = json!({ "field": field, "props": { "href": field } });
+            let mut link = node("l", RenderNodeKind::Link, binding);
+            link.format = format.map(Into::into);
+            let done = resolver.resolve(&link, at).unwrap().tree;
+            assert_eq!(done.text.as_deref(), Some(text), "{field}");
+            if field != "long" {
+                assert_eq!(done.href.as_deref(), href, "{field}");
+            }
+            assert!(!done.is_bound());
+        }
+        let done = resolver.resolve(&label("long"), at).unwrap().tree;
+        assert_eq!(done.style.props["white-space"], "pre-line");
+        let when = node(
+            "w",
+            RenderNodeKind::Text,
+            json!({ "field": "at", "props": { "datetime": "at" } }),
+        );
+        let page = RenderPage::new(
+            "p",
+            "",
+            "Home",
+            resolver
+                .resolve(&when.with_format("date:long"), at)
+                .unwrap()
+                .tree,
+        );
+        let site = RenderSite::single(page);
+        let html = render_page(&site, &site.pages[0], &RenderOptions::default());
+        let html = html.unwrap().html;
+        let time = "<p><time datetime=\"2026-12-31T09:30:00Z\">31 December 2026</time></p>";
+        assert!(html.contains(time), "{html}");
+    }
+
+    #[test]
+    fn the_canvas_gets_the_same_values_by_node() {
+        let all = [posts(vec![
+            item("a", &[("title", text("Alpha"))]),
+            item("b", &[]),
+        ])];
+        let resolver = Resolver::new(&all, "en");
+        let tree = RenderNode::new("root", RenderNodeKind::Section)
+            .with_child(node(
+                "h",
+                RenderNodeKind::Heading,
+                json!({ "field": "title" }),
+            ))
+            .with_child(list(
+                json!({ "sort": [{ "field": "$slug" }] }),
+                label("title"),
+            ));
+        let at = At {
+            item: resolver.item("id-a"),
+            page: 0,
+        };
+        assert_eq!(
+            serde_json::to_value(resolver.view(&tree, at)).unwrap(),
+            json!({
+                "h": { "text": "Alpha", "hidden": false },
+                "list": { "total": 2, "rows": [
+                    { "t": { "text": "Alpha", "hidden": false } },
+                    { "t": { "text": "", "hidden": true } },
+                ] },
+            })
+        );
+        // Outside a list, without an item, there is nothing to say.
+        let view = resolver.view(&tree, At::default());
+        assert!(!view.contains_key("h") && view.contains_key("list"));
+    }
+
+    #[test]
+    #[ignore = "measurement: run in release with --ignored --nocapture"]
+    fn five_thousand_items() {
+        let body = "<p>Some words about it.</p>".repeat(40);
+        let items = (0..5000).map(|i| {
+            let mut item = item(
+                &format!("post-{i}"),
+                &[
+                    ("title", text(&format!("Post {}", (i * 7919) % 5000))),
+                    ("body", FieldValue::RichText(body.as_str().into())),
+                    ("rank", FieldValue::Number(f64::from(i % 17))),
+                ],
+            );
+            item.published_at = format!("2026-01-{:02}T00:00:00Z", i % 28 + 1);
+            item
+        });
+        let all = [posts(items.collect())];
+        let mut tree = list(
+            json!({
+                "limit": 20,
+                "sort": [{ "field": "title" }],
+                "filter": [{ "field": "rank", "op": "gt", "value": 3 }],
+            }),
+            label("title"),
+        );
+        tree.children.push(label("body"));
+        let start = std::time::Instant::now();
+        let resolver = Resolver::new(&all, "en");
+        let built = start.elapsed();
+        let first = resolver.resolve(&tree, At::default()).unwrap();
+        let cold = start.elapsed();
+        let start = std::time::Instant::now();
+        let fresh = Resolver::new(&all, "en");
+        fresh.resolve(&tree, At::default()).unwrap();
+        println!("again {:?}", start.elapsed());
+        assert_eq!(first.tree.children.len(), 40);
+        let start = std::time::Instant::now();
+        for _ in 0..1000 {
+            resolver.resolve(&tree, At::default()).unwrap();
+        }
+        println!(
+            "index {built:?}, first page {cold:?}, another page {:?}",
+            start.elapsed() / 1000
+        );
+    }
+}

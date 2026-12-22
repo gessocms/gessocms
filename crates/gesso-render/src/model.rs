@@ -1,13 +1,10 @@
 //! Render input types. Names are prefixed so they do not collide with
-//! `gesso_core::content::{Node, Page, Site}` while #18 is still open.
-//!
-//! TODO(#18): replace this adapter with `gesso_core::content` types (and call
-//! `gesso_core::content::validate_slug`) once that PR merges. Do not depend on
-//! `gesso-core` until then; other agents own that crate.
+//! `gesso_core::content::{Node, Page, Site}`.
 //!
 //! Node kinds match the alpha set from the canvas issue: section, container,
 //! heading, text, image, button, link, collection list.
 
+use gesso_core::content::{Binding, ListConfig, SortKey};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -94,7 +91,8 @@ impl RenderSite {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RenderPage {
     pub id: String,
-    /// Empty, `/` or `index` is the home page. Otherwise one `[a-z0-9-]+` segment.
+    /// Empty, `/` or `index` is the home page. Otherwise `[a-z0-9-]+` segments
+    /// with a slash between them.
     pub slug: String,
     pub title: String,
     /// ISO-8601 timestamp for sitemap `<lastmod>`, if known.
@@ -149,6 +147,7 @@ pub struct PageMeta {
 impl PageMeta {
     #[must_use]
     pub fn of(site: &RenderSite, page: &RenderPage) -> Self {
+        let tree = crate::resolve::resolved(site, &page.tree);
         Self {
             slug: page.slug.clone(),
             title: page.title.clone(),
@@ -156,9 +155,9 @@ impl PageMeta {
             description: page.seo.description.clone().filter(|d| !d.is_empty()),
             canonical: page.seo.canonical.clone(),
             noindex: page.seo.noindex,
-            words: crate::ext::count_words(&page.tree),
-            headings: crate::ext::heading_count(&page.tree),
-            outside: crate::Outside::of(site, &page.tree),
+            words: crate::ext::count_words(&tree),
+            headings: crate::ext::heading_count(&tree),
+            outside: crate::Outside::of(&tree),
         }
     }
 }
@@ -193,18 +192,22 @@ pub struct RenderNode {
     pub kind: RenderNodeKind,
     #[serde(default)]
     pub style: Style,
-    /// Literal text. Ignored when a binding resolves.
+    /// Literal text. A binding takes its place.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
     /// Treat `text` (or a bound rich-text field) as HTML and sanitize it.
     #[serde(default)]
     pub rich: bool,
-    /// Collection field key to resolve when this node is inside a list item.
+    /// What the node shows from an item. [`Resolver`](crate::Resolver) puts the
+    /// values in its place; a node without an item keeps its own content.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub bind: Option<String>,
-    /// Collection field key that gives a button or link its address.
+    pub binding: Option<Binding>,
+    /// How a bound date or number is written, like `date:long`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub bind_href: Option<String>,
+    pub format: Option<String>,
+    /// Machine-readable date behind `text`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub datetime: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub href: Option<String>,
     /// Stable HTML `id` from extras (`anchor`). Survives template instantiate.
@@ -218,12 +221,6 @@ pub struct RenderNode {
     /// Media library images that rich `text` shows, by address.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub text_images: BTreeMap<String, ImageAsset>,
-    /// Collection slug for [`RenderNodeKind::CollectionList`].
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub collection: Option<String>,
-    /// Most items a list shows. `None` shows all of them.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub limit: Option<u32>,
     #[serde(default)]
     pub children: Vec<RenderNode>,
 }
@@ -237,15 +234,14 @@ impl RenderNode {
             style: Style::default(),
             text: None,
             rich: false,
-            bind: None,
-            bind_href: None,
+            binding: None,
+            format: None,
+            datetime: None,
             href: None,
             anchor: None,
             level: None,
             image: None,
             text_images: BTreeMap::new(),
-            collection: None,
-            limit: None,
             children: Vec::new(),
         }
     }
@@ -264,8 +260,23 @@ impl RenderNode {
     }
 
     #[must_use]
-    pub fn with_bind(mut self, field: impl Into<String>) -> Self {
-        self.bind = Some(field.into());
+    pub fn with_binding(mut self, binding: Binding) -> Self {
+        self.binding = Some(binding);
+        self
+    }
+
+    /// Show this field of the item around the node.
+    #[must_use]
+    pub fn with_bind(self, field: impl Into<String>) -> Self {
+        self.with_binding(Binding {
+            field: Some(field.into()),
+            ..Binding::default()
+        })
+    }
+
+    #[must_use]
+    pub fn with_format(mut self, format: impl Into<String>) -> Self {
+        self.format = Some(format.into());
         self
     }
 
@@ -293,10 +304,19 @@ impl RenderNode {
         self
     }
 
+    /// Repeat the children for the items of a collection.
     #[must_use]
-    pub fn with_collection(mut self, slug: impl Into<String>) -> Self {
-        self.collection = Some(slug.into());
-        self
+    pub fn with_collection(self, slug: impl Into<String>) -> Self {
+        self.with_list(slug, ListConfig::default())
+    }
+
+    #[must_use]
+    pub fn with_list(self, slug: impl Into<String>, list: ListConfig) -> Self {
+        self.with_binding(Binding {
+            collection: slug.into(),
+            list: Some(list),
+            ..Binding::default()
+        })
     }
 
     #[must_use]
@@ -425,16 +445,34 @@ impl ImageVariant {
 }
 
 /// A collection whose published items can fill a list node.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Collection {
     pub slug: String,
+    /// Order of a list that sets none. Empty: newest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sort: Vec<SortKey>,
     pub items: Vec<CollectionItem>,
 }
 
 /// One published item. The renderer does not see drafts; the caller filters.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct CollectionItem {
+    pub id: String,
     pub slug: String,
+    pub title: String,
+    /// Address of the item's own page, when it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// When it first went online, in UTC.
+    #[serde(default)]
+    pub published_at: String,
+    #[serde(default)]
+    pub updated_at: String,
+    #[serde(default)]
+    pub author: String,
+    /// Place in the order made by hand.
+    #[serde(default)]
+    pub position: i64,
     pub data: BTreeMap<String, FieldValue>,
 }
 
@@ -470,15 +508,40 @@ impl From<&str> for RichText {
     }
 }
 
-/// Field types from the architecture draft.
+/// A file to download.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileAsset {
+    pub src: String,
+    pub name: String,
+}
+
+/// One choice of a select field.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Picked {
+    pub value: String,
+    pub label: String,
+}
+
+/// The value of one field of an item.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", content = "value", rename_all = "lowercase")]
 pub enum FieldValue {
     Text(String),
+    /// Text whose line breaks count.
+    LongText(String),
     RichText(RichText),
     Number(f64),
     Date(String),
+    /// A moment in UTC, `2026-12-31T09:30:00Z`.
+    Time(String),
     Image(ImageAsset),
+    Images(Vec<ImageAsset>),
+    File(FileAsset),
     Boolean(bool),
+    Email(String),
+    Choices(Vec<Picked>),
+    /// Id of an item.
     Ref(String),
+    Refs(Vec<String>),
+    Rows(Vec<BTreeMap<String, FieldValue>>),
 }

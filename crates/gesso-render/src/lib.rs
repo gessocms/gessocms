@@ -8,8 +8,8 @@
 //! the first image (LCP).
 //!
 //! Input types are a thin adapter (`RenderNode`, `RenderPage`, `RenderSite`)
-//! so they do not collide with `gesso_core::content`.
-//! TODO(#18): switch to `gesso_core::content` types once that PR merges.
+//! so they do not collide with `gesso_core::content`. [`Resolver`] turns the
+//! bindings of a tree into plain content; the HTML is written from the result.
 //!
 //! ```
 //! use gesso_render::{
@@ -39,11 +39,13 @@ mod embed;
 mod error;
 mod escape;
 mod ext;
+mod format;
 mod head;
 mod html;
 mod model;
 mod paths;
 mod redirects;
+mod resolve;
 mod richtext;
 mod sanitize;
 mod sitemap;
@@ -58,6 +60,7 @@ pub use ext::{
     catalog, extra_files, manifest, merge_config, Category, ConfigError, ExtensionRuntime,
     Manifest, Permission, CATEGORIES,
 };
+pub use format::Formats;
 pub use head::{
     check_head_html, sanitize_favicon, sanitize_head_html, HeadCheck, RemovedTag, MAX_HEAD_HTML,
 };
@@ -66,11 +69,14 @@ pub use html::{
     RenderOptions, RenderedPage, MAX_TREE_DEPTH,
 };
 pub use model::{
-    Collection, CollectionItem, FieldValue, FontAsset, FontCss, HeadAssets, ImageAsset,
-    ImageVariant, PageMeta, RenderNode, RenderNodeKind, RenderPage, RenderSite, RichText, Seo,
-    Style,
+    Collection, CollectionItem, FieldValue, FileAsset, FontAsset, FontCss, HeadAssets, ImageAsset,
+    ImageVariant, PageMeta, Picked, RenderNode, RenderNodeKind, RenderPage, RenderSite, RichText,
+    Seo, Style,
 };
 pub use redirects::{render_redirect_html, render_redirect_rules, render_robots};
+pub use resolve::{
+    At, Bound, Current, CutOff, Paging, Resolved, Resolver, View, MAX_RESOLVED_NODES,
+};
 pub use richtext::{rich_text_embeds, rich_text_images, rich_text_plain};
 pub use sanitize::sanitize_rich_text;
 pub use sitemap::render_sitemap;

@@ -252,6 +252,19 @@ pub fn slugify(name: &str) -> String {
     clip(&out, MAX_SLUG_LEN).to_owned()
 }
 
+/// Text for putting names in order: capitals and accents make no difference.
+pub fn sort_text(name: &str) -> String {
+    let mut out = String::with_capacity(name.len());
+    for c in name.trim().chars() {
+        match latin(c).filter(|_| matches!(c, '\u{c0}'..='\u{24f}' | '\u{1e00}'..='\u{1eff}')) {
+            Some(plain) => out.extend(plain.chars().map(|c| c.to_ascii_lowercase())),
+            None if ('\u{300}'..='\u{36f}').contains(&c) => {}
+            None => out.extend(c.to_lowercase()),
+        }
+    }
+    out
+}
+
 /// [`slugify`], or `fallback` for a name in a script it cannot spell. The
 /// result is never empty and never reserved.
 pub fn slug_or(name: &str, fallback: &str) -> String {
@@ -562,5 +575,12 @@ mod tests {
         assert!(slug.ends_with("wonderful"), "{slug}");
         assert_eq!(slugify(&"a".repeat(500)).len(), MAX_SLUG_LEN);
         assert!(validate_slug(&slugify(&"щ".repeat(500)), false).is_ok());
+    }
+
+    #[test]
+    fn names_sort_without_regard_to_accents() {
+        assert_eq!(sort_text(" Éclair Straße "), "eclair strasse");
+        assert_eq!(sort_text("e\u{301}t"), "et");
+        assert_eq!(sort_text("Жук"), "жук", "other scripts keep their order");
     }
 }

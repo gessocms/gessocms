@@ -31,9 +31,10 @@ pub struct Outside {
 }
 
 impl Outside {
-    pub(crate) fn of(site: &RenderSite, tree: &RenderNode) -> Self {
+    /// `tree` has no bindings left.
+    pub(crate) fn of(tree: &RenderNode) -> Self {
         let mut out = Self::default();
-        each_shown(site, tree, &mut |shown| match shown {
+        each_shown(tree, &mut |shown| match shown {
             Shown::Embed(url) => out.frame(crate::parse_embed(url).map(|e| e.provider)),
             Shown::Rich(html) => out.frame(crate::rich_text_embeds(html)),
             Shown::Image(img) => out.images |= from_outside(img),
@@ -383,20 +384,24 @@ mod tests {
     /// A page with a list of the collection `posts`, which holds three items
     /// and has `value` in the second.
     fn listed(child: RenderNode, field: &str, value: FieldValue) -> RenderSite {
-        let mut list = RenderNode::new("l", RenderNodeKind::CollectionList).with_child(child);
-        list.collection = Some("posts".into());
+        let list = RenderNode::new("l", RenderNodeKind::CollectionList)
+            .with_collection("posts")
+            .with_child(child);
         let mut site = site(list);
         let mut values = [None, Some(value), None].into_iter();
         site.collections = vec![Collection {
             slug: "posts".into(),
             items: ["a", "b", "c"]
                 .map(|slug| CollectionItem {
+                    id: slug.into(),
                     slug: slug.into(),
                     data: (values.next().flatten().into_iter())
                         .map(|value| (field.to_owned(), value))
                         .collect(),
+                    ..CollectionItem::default()
                 })
                 .to_vec(),
+            ..Collection::default()
         }];
         site
     }
@@ -423,9 +428,13 @@ mod tests {
         let film = || FieldValue::RichText(FILM.into());
         let mut shown = listed(body().with_bind("body"), "body", film());
         assert_eq!(frames(&shown), youtube);
-        shown.pages[0].tree.limit = Some(1);
+        let limit = |site: &mut RenderSite, n| {
+            let binding = site.pages[0].tree.binding.as_mut().unwrap();
+            binding.list.as_mut().unwrap().limit = Some(n);
+        };
+        limit(&mut shown, 1);
         assert_eq!(frames(&shown), None, "the list ends before the film");
-        shown.pages[0].tree.limit = Some(2);
+        limit(&mut shown, 2);
         assert_eq!(frames(&shown), youtube);
 
         // The item has a film, but no page shows that field.

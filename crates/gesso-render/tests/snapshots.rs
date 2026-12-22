@@ -156,8 +156,10 @@ fn snapshot_collection_list() {
         data.insert("title".into(), FieldValue::Text(title.into()));
         data.insert("body".into(), FieldValue::RichText(body.into()));
         CollectionItem {
+            id: slug.into(),
             slug: slug.into(),
             data,
+            ..CollectionItem::default()
         }
     };
 
@@ -168,6 +170,7 @@ fn snapshot_collection_list() {
             item("hello", "Hello", "<p>First <strong>post</strong>.</p>"),
             item("next", "Next", "<p>Second post.</p>"),
         ],
+        ..Collection::default()
     });
     let html = render_page(&site, &site.pages[0], &pretty()).unwrap().html;
     snap("collection_list.html", &html);
