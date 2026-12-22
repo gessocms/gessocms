@@ -131,7 +131,7 @@ where
     S: AsyncReadExt + Unpin,
 {
     let mut buf = Vec::new();
-    let mut tmp = [0u8; 2048];
+    let mut tmp = vec![0u8; 16 * 1024];
     loop {
         if let Some(reply) = parse_http(&buf, false)? {
             return Ok(reply);
@@ -164,6 +164,7 @@ fn parse_http(buf: &[u8], eof: bool) -> Result<Option<HttpReply>, EgressError> {
         .ok_or(EgressError::Io)?;
     let mut headers = Vec::new();
     let mut content_len = None;
+    let mut chunked = false;
     for line in lines {
         let Some((name, value)) = line.split_once(':') else {
             continue;
@@ -173,9 +174,18 @@ fn parse_http(buf: &[u8], eof: bool) -> Result<Option<HttpReply>, EgressError> {
         if name.eq_ignore_ascii_case("content-length") {
             content_len = value.parse().ok();
         }
+        chunked |= name.eq_ignore_ascii_case("transfer-encoding")
+            && value.to_ascii_lowercase().contains("chunked");
         headers.push((name.to_owned(), value.to_owned()));
     }
     let body_start = header_end + 4;
+    if chunked {
+        return Ok(dechunk(&buf[body_start..])?.map(|body| HttpReply {
+            status,
+            headers,
+            body,
+        }));
+    }
     let mut body = buf.get(body_start..).unwrap_or(&[]).to_vec();
     if let Some(n) = content_len {
         if body.len() < n {
@@ -193,6 +203,36 @@ fn parse_http(buf: &[u8], eof: bool) -> Result<Option<HttpReply>, EgressError> {
         headers,
         body,
     }))
+}
+
+/// Join `Transfer-Encoding: chunked` pieces. `None` until the last one is in.
+fn dechunk(mut rest: &[u8]) -> Result<Option<Vec<u8>>, EgressError> {
+    let mut body = Vec::new();
+    loop {
+        let Some(line_end) = rest.windows(2).position(|w| w == b"\r\n") else {
+            return Ok(None);
+        };
+        let size = std::str::from_utf8(&rest[..line_end])
+            .ok()
+            .and_then(|line| line.split(';').next())
+            .and_then(|hex| usize::from_str_radix(hex.trim(), 16).ok())
+            .ok_or(EgressError::Io)?;
+        if size == 0 {
+            return Ok(Some(body));
+        }
+        if size > MAX_RESPONSE || body.len() + size > MAX_RESPONSE {
+            return Err(EgressError::TooLarge);
+        }
+        let start = line_end + 2;
+        let Some(piece) = rest.get(start..start + size + 2) else {
+            return Ok(None);
+        };
+        if !piece.ends_with(b"\r\n") {
+            return Err(EgressError::Io);
+        }
+        body.extend_from_slice(&piece[..size]);
+        rest = &rest[start + size + 2..];
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -355,9 +395,15 @@ fn build_request(
         return Err(HttpError::Egress(EgressError::Io));
     }
     let mut out = format!(
-        "{method} {path} HTTP/1.1\r\nHost: {host_header}\r\nContent-Length: {}\r\nConnection: close\r\nAccept-Encoding: identity\r\nUser-Agent: GessoCMS/0.0.1\r\n",
+        "{method} {path} HTTP/1.1\r\nHost: {host_header}\r\nContent-Length: {}\r\nConnection: close\r\nAccept-Encoding: identity\r\n",
         body.len()
     );
+    if !headers
+        .iter()
+        .any(|(name, _)| name.eq_ignore_ascii_case("user-agent"))
+    {
+        out.push_str("User-Agent: GessoCMS/0.0.1\r\n");
+    }
     let mut has_type = false;
     for (name, value) in headers {
         if name.eq_ignore_ascii_case("content-type") {
@@ -386,6 +432,18 @@ mod tests {
 
     fn ip(s: &str) -> IpAddr {
         s.parse().unwrap()
+    }
+
+    #[test]
+    fn chunked_replies_are_joined() {
+        let raw = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5;x=1\r\nhello\r\n6\r\n world\r\n0\r\n\r\n";
+        let reply = parse_http(raw, false).unwrap().unwrap();
+        assert_eq!(reply.body, b"hello world");
+        for cut in 48..raw.len() - 4 {
+            assert!(parse_http(&raw[..cut], false).unwrap().is_none(), "{cut}");
+        }
+        let bad = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\n";
+        assert!(parse_http(bad, false).is_err());
     }
 
     #[test]
