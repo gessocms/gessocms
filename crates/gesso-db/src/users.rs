@@ -26,20 +26,11 @@ pub struct Passkey {
 }
 
 pub fn role_str(role: Role) -> &'static str {
-    match role {
-        Role::Owner => "owner",
-        Role::Editor => "editor",
-        Role::Viewer => "viewer",
-    }
+    role.as_str()
 }
 
 pub fn parse_role(s: &str) -> Option<Role> {
-    match s {
-        "owner" => Some(Role::Owner),
-        "editor" => Some(Role::Editor),
-        "viewer" => Some(Role::Viewer),
-        _ => None,
-    }
+    Role::parse(s)
 }
 
 fn role_from_db(s: &str) -> Result<Role, DbError> {
@@ -441,10 +432,11 @@ pub async fn remove(pool: &SqlitePool, id: &str, by: Audit<'_>) -> Result<(), Db
         return Err(DbError::LastOwner);
     }
     revoke_pending_invites(&mut tx, id).await?;
+    // Before the delete, so the row keeps the name.
+    audit::record(&mut *tx, "user_removed", by.actor, Some(id), by.ip, None).await?;
     sqlx::query!("DELETE FROM users WHERE id = ?", id)
         .execute(&mut *tx)
         .await?;
-    audit::record(&mut *tx, "user_removed", by.actor, Some(id), by.ip, None).await?;
     tx.commit().await?;
     Ok(())
 }

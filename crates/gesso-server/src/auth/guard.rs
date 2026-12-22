@@ -10,19 +10,35 @@ use axum::extract::{Request, State};
 use axum::http::{HeaderMap, Method};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use gesso_core::roles::Role;
+use gesso_core::roles::{Permission, Role};
 use gesso_db::sessions::SessionUser;
 
 /// The signed-in user, stored as a request extension by the guards.
 #[derive(Debug, Clone)]
 pub struct AuthUser(pub SessionUser);
 
+impl AuthUser {
+    pub fn can(&self, permission: Permission) -> bool {
+        self.0.role.can(permission)
+    }
+
+    /// 403 unless this person holds `permission`.
+    pub fn require(&self, permission: Permission) -> Result<(), ApiError> {
+        if self.can(permission) {
+            Ok(())
+        } else {
+            Err(ApiError::forbidden("not allowed"))
+        }
+    }
+}
+
 /// What a route requires.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Need {
     /// Any signed-in user.
     Any,
-    /// Someone who may change content or design.
+    /// Someone who may change drafts. Routes that do more than that (publish,
+    /// delete, change the design) check their own permission as well.
     Write,
     /// Owners only.
     Owner,
@@ -41,8 +57,8 @@ pub fn need_for_method(method: &Method) -> Need {
 pub fn permits(role: Role, need: Need) -> bool {
     match need {
         Need::Any => true,
-        Need::Write => role.can_edit(),
-        Need::Owner => role == Role::Owner,
+        Need::Write => role.can(Permission::Edit),
+        Need::Owner => role.can(Permission::ManageTeam),
     }
 }
 
@@ -67,7 +83,7 @@ async fn run(state: AppState, need: Option<Need>, mut req: Request, next: Next) 
     next.run(req).await
 }
 
-/// Editor API: reads for any role, writes for owner and editor.
+/// Editor API: reads for any role, writes for roles that edit.
 pub async fn editor_api(State(state): State<AppState>, req: Request, next: Next) -> Response {
     run(state, None, req, next).await
 }
@@ -95,6 +111,14 @@ mod tests {
     fn editors_write_but_do_not_own() {
         assert!(permits(Role::Editor, Need::Write));
         assert!(!permits(Role::Editor, Need::Owner));
+    }
+
+    #[test]
+    fn contributors_write_drafts_and_reviewers_do_not() {
+        assert!(permits(Role::Contributor, Need::Write));
+        assert!(!permits(Role::Contributor, Need::Owner));
+        assert!(!permits(Role::Reviewer, Need::Write));
+        assert!(!permits(Role::Reviewer, Need::Owner));
     }
 
     #[test]
