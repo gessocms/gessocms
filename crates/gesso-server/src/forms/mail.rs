@@ -1,13 +1,14 @@
-//! Asynchronous submission mail via Resend or SMTP.
+//! Outgoing mail via Resend or SMTP, for form responses and site notifications.
 
 use super::fields::Field;
-use super::Settings;
+use super::settings::{Secrets, Settings};
 use crate::ai::egress::{self, is_blocked_ip, LiveDial, Policy, SystemResolver};
 use std::net::SocketAddr;
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
+use zeroize::Zeroizing;
 
 const RESEND_URL: &str = "https://api.resend.com/emails";
 const RESEND_HOSTS: &[&str] = &["api.resend.com"];
@@ -16,6 +17,8 @@ const SMTP_TIMEOUT: Duration = Duration::from_secs(10);
 #[derive(Debug)]
 pub enum MailError {
     Config,
+    /// A saved credential cannot be opened with the current server key.
+    Locked,
     Blocked,
     Network,
     Smtp(&'static str),
@@ -25,6 +28,7 @@ impl std::fmt::Display for MailError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
             Self::Config => "mail is not configured",
+            Self::Locked => "the saved mail password cannot be opened, enter it again",
             Self::Blocked => "mail host is not allowed",
             Self::Network => "mail request failed",
             Self::Smtp(msg) => msg,
@@ -32,9 +36,88 @@ impl std::fmt::Display for MailError {
     }
 }
 
-pub fn enabled(settings: &Settings) -> bool {
-    !settings.notify_email.trim().is_empty()
-        && (!settings.resend_api_key.is_empty() || !settings.smtp_host.trim().is_empty())
+/// One configured mail server, with its credentials opened. Never logged.
+pub struct Mailer {
+    from: String,
+    transport: Transport,
+}
+
+enum Transport {
+    Resend {
+        key: Zeroizing<String>,
+    },
+    Smtp {
+        host: String,
+        port: u16,
+        username: String,
+        password: Zeroizing<String>,
+    },
+}
+
+impl Mailer {
+    /// `None` when no mail server is set up.
+    pub fn open(settings: &Settings, secrets: &Secrets<'_>) -> Result<Option<Self>, MailError> {
+        if !settings.has_mail_server() {
+            return Ok(None);
+        }
+        let open = |field, stored: &str| {
+            secrets
+                .open(field, stored)
+                .map(Zeroizing::new)
+                .map_err(|_| MailError::Locked)
+        };
+        let host = settings.smtp_host.trim();
+        let transport = if host.is_empty() {
+            Transport::Resend {
+                key: open("resendApiKey", &settings.resend_api_key)?,
+            }
+        } else {
+            Transport::Smtp {
+                host: host.to_owned(),
+                port: settings.smtp_port.unwrap_or(587),
+                username: settings.smtp_username.trim().to_owned(),
+                password: open("smtpPassword", &settings.smtp_password)?,
+            }
+        };
+        let from = settings.notify_from.trim();
+        Ok(Some(Self {
+            from: if super::fields::valid_email(from) {
+                from.to_owned()
+            } else {
+                "forms@localhost".into()
+            },
+            transport,
+        }))
+    }
+
+    pub async fn send(&self, to: &str, subject: &str, text: &str) -> Result<(), MailError> {
+        if !super::fields::valid_email(to) || to.contains(['<', '>']) {
+            return Err(MailError::Config);
+        }
+        match &self.transport {
+            Transport::Resend { key } => send_resend(key, &self.from, to, subject, text).await,
+            Transport::Smtp {
+                host,
+                port,
+                username,
+                password,
+            } => {
+                let login = (username.as_str(), password.as_str());
+                let mail = Envelope {
+                    from: &self.from,
+                    to,
+                    message: &rfc822(&self.from, to, subject, text),
+                };
+                send_smtp(host, *port, login, &mail).await
+            }
+        }
+    }
+}
+
+struct Envelope<'a> {
+    from: &'a str,
+    to: &'a str,
+    message: &'a str,
 }
 
 pub fn build_body(title: &str, fields: &[Field], answers: &[String]) -> (String, String) {
@@ -49,46 +132,20 @@ pub fn build_body(title: &str, fields: &[Field], answers: &[String]) -> (String,
     (subject, text)
 }
 
-pub async fn send(
-    settings: &Settings,
-    title: &str,
-    fields: &[Field],
-    answers: &[String],
-) -> Result<(), MailError> {
-    if !enabled(settings) {
-        return Err(MailError::Config);
-    }
-    let (subject, text) = build_body(title, fields, answers);
-    let from = from_address(settings);
-    if !settings.smtp_host.trim().is_empty() {
-        send_smtp(settings, &from, &subject, &text).await
-    } else {
-        send_resend(settings, &from, &subject, &text).await
-    }
-}
-
-fn from_address(settings: &Settings) -> String {
-    let from = settings.notify_from.trim();
-    if super::fields::valid_email(from) {
-        from.to_owned()
-    } else {
-        "forms@localhost".into()
-    }
-}
-
 async fn send_resend(
-    settings: &Settings,
+    key: &str,
     from: &str,
+    to: &str,
     subject: &str,
     text: &str,
 ) -> Result<(), MailError> {
-    let key = settings.resend_api_key.trim();
+    let key = key.trim();
     if key.is_empty() || key.bytes().any(|b| b == b'\r' || b == b'\n') {
         return Err(MailError::Config);
     }
     let payload = serde_json::json!({
         "from": from,
-        "to": [settings.notify_email.trim()],
+        "to": [to],
         "subject": subject,
         "text": text,
     });
@@ -108,17 +165,12 @@ async fn send_resend(
 }
 
 async fn send_smtp(
-    settings: &Settings,
-    from: &str,
-    subject: &str,
-    text: &str,
+    host: &str,
+    port: u16,
+    login: (&str, &str),
+    mail: &Envelope<'_>,
 ) -> Result<(), MailError> {
-    let host = settings.smtp_host.trim();
-    if host.is_empty() || host.contains(['/', ' ', '\r', '\n']) {
-        return Err(MailError::Config);
-    }
-    let port = settings.smtp_port.unwrap_or(587);
-    if port == 0 {
+    if host.is_empty() || host.contains(['/', ' ', '\r', '\n']) || port == 0 {
         return Err(MailError::Config);
     }
     let looked = tokio::time::timeout(SMTP_TIMEOUT, tokio::net::lookup_host((host, port)))
@@ -137,12 +189,11 @@ async fn send_smtp(
     .map_err(|_| MailError::Network)?
     .map_err(|_| MailError::Network)?;
     let _ = stream.set_nodelay(true);
-    let message = rfc822(from, settings.notify_email.trim(), subject, text);
     if port == 465 {
         let tls = wrap_tls(host, stream).await?;
-        smtp_session(tls, settings, from, &message, true).await
+        smtp_session(tls, host, login, mail, true).await
     } else {
-        smtp_starttls(stream, host, settings, from, &message).await
+        smtp_starttls(stream, host, login, mail).await
     }
 }
 
@@ -165,9 +216,8 @@ async fn wrap_tls(
 async fn smtp_starttls(
     stream: TcpStream,
     host: &str,
-    settings: &Settings,
-    from: &str,
-    message: &str,
+    login: (&str, &str),
+    mail: &Envelope<'_>,
 ) -> Result<(), MailError> {
     let mut stream = BufReader::new(stream);
     expect(&mut stream, 220).await?;
@@ -177,28 +227,25 @@ async fn smtp_starttls(
     expect(&mut stream, 220).await?;
     let tcp = stream.into_inner();
     let tls = wrap_tls(host, tcp).await?;
-    smtp_session(tls, settings, from, message, false).await
+    smtp_session(tls, host, login, mail, false).await
 }
 
 async fn smtp_session<S>(
     stream: S,
-    settings: &Settings,
-    from: &str,
-    message: &str,
+    host: &str,
+    (user, pass): (&str, &str),
+    mail: &Envelope<'_>,
     read_banner: bool,
 ) -> Result<(), MailError>
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
-    let host = settings.smtp_host.trim();
     let mut stream = BufReader::new(stream);
     if read_banner {
         expect(&mut stream, 220).await?;
     }
     write_line(&mut stream, &format!("EHLO {host}")).await?;
     expect(&mut stream, 250).await?;
-    let user = settings.smtp_username.trim();
-    let pass = settings.smtp_password.as_str();
     if !user.is_empty() {
         write_line(&mut stream, "AUTH LOGIN").await?;
         expect(&mut stream, 334).await?;
@@ -207,20 +254,16 @@ where
         write_line(&mut stream, &b64(pass)).await?;
         expect(&mut stream, 235).await?;
     }
-    write_line(&mut stream, &format!("MAIL FROM:<{from}>")).await?;
+    write_line(&mut stream, &format!("MAIL FROM:<{}>", mail.from)).await?;
     expect(&mut stream, 250).await?;
-    write_line(
-        &mut stream,
-        &format!("RCPT TO:<{}>", settings.notify_email.trim()),
-    )
-    .await?;
+    write_line(&mut stream, &format!("RCPT TO:<{}>", mail.to)).await?;
     expect(&mut stream, 250).await?;
     write_line(&mut stream, "DATA").await?;
     expect(&mut stream, 354).await?;
     tokio::time::timeout(SMTP_TIMEOUT, async {
         stream
             .get_mut()
-            .write_all(message.as_bytes())
+            .write_all(mail.message.as_bytes())
             .await
             .map_err(|_| MailError::Network)?;
         stream
@@ -306,13 +349,39 @@ fn b64(value: &str) -> String {
 }
 
 fn rfc822(from: &str, to: &str, subject: &str, text: &str) -> String {
-    let subject = subject.replace(['\r', '\n'], " ");
+    let subject = header_text(subject);
     let mut body = text.replace('\n', "\r\n");
     if !body.ends_with("\r\n") {
         body.push_str("\r\n");
     }
     body = body.replace("\r\n.", "\r\n..");
-    format!("From: {from}\r\nTo: {to}\r\nSubject: {subject}\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{body}")
+    format!("From: {from}\r\nTo: {to}\r\nSubject: {subject}\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n{body}")
+}
+
+/// Header values are ASCII. Other text is sent as RFC 2047 encoded words, each
+/// short enough for the 75-character limit.
+fn header_text(value: &str) -> String {
+    let value = value.replace(['\r', '\n'], " ");
+    if value.is_ascii() {
+        return value;
+    }
+    let mut words = vec![String::new()];
+    for c in value.chars() {
+        if words
+            .last()
+            .is_some_and(|word| word.len() + c.len_utf8() > 42)
+        {
+            words.push(String::new());
+        }
+        if let Some(word) = words.last_mut() {
+            word.push(c);
+        }
+    }
+    words
+        .iter()
+        .map(|word| format!("=?UTF-8?B?{}?=", b64(word)))
+        .collect::<Vec<_>>()
+        .join("\r\n ")
 }
 
 #[cfg(test)]
@@ -337,5 +406,61 @@ mod tests {
     fn dots_at_line_start_are_stuffed() {
         let msg = rfc822("a@b.test", "c@d.test", "Hi", "hello\n.\nthere");
         assert!(msg.contains("\r\n..\r\n"));
+    }
+
+    #[test]
+    fn subjects_cannot_add_headers_and_keep_other_languages() {
+        let msg = rfc822("a@b.test", "c@d.test", "Hi\r\nBcc: x@y.test", "t");
+        assert!(msg.contains("Subject: Hi  Bcc: x@y.test\r\n"));
+        let msg = rfc822("a@b.test", "c@d.test", "Revis\u{e3}o", "t");
+        assert!(msg.contains("Subject: =?UTF-8?B?UmV2aXPDo28=?=\r\n"));
+    }
+
+    #[tokio::test]
+    async fn smtp_signs_in_and_addresses_only_the_recipient() {
+        let (client, server) = tokio::io::duplex(8192);
+        let fake = tokio::spawn(async move {
+            let mut io = BufReader::new(server);
+            let mut seen = Vec::new();
+            for reply in [
+                "250 hi", "334 u", "334 p", "235 ok", "250 ok", "250 ok", "354 go",
+            ] {
+                let mut line = String::new();
+                io.read_line(&mut line).await.unwrap();
+                seen.push(line.trim_end().to_owned());
+                let reply = format!("{reply}\r\n");
+                io.get_mut().write_all(reply.as_bytes()).await.unwrap();
+            }
+            loop {
+                let mut line = String::new();
+                io.read_line(&mut line).await.unwrap();
+                if line == ".\r\n" {
+                    break;
+                }
+                seen.push(line.trim_end().to_owned());
+            }
+            io.get_mut().write_all(b"250 queued\r\n").await.unwrap();
+            seen
+        });
+        let mail = Envelope {
+            from: "site@studio.test",
+            to: "ann@studio.test",
+            message: &rfc822("site@studio.test", "ann@studio.test", "Review", "Body"),
+        };
+        smtp_session(
+            client,
+            "mail.studio.test",
+            ("user", "pass word"),
+            &mail,
+            false,
+        )
+        .await
+        .unwrap();
+        let seen = fake.await.unwrap();
+        assert_eq!(seen[2], b64("user"));
+        assert_eq!(seen[3], b64("pass word"));
+        assert_eq!(seen[4], "MAIL FROM:<site@studio.test>");
+        assert_eq!(seen[5], "RCPT TO:<ann@studio.test>");
+        assert!(seen.contains(&"Body".to_owned()));
     }
 }
