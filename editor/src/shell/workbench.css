@@ -41,7 +41,7 @@ div.shell {
 .shell .d-empty strong { font-size: var(--text-lead); color: #262638; letter-spacing: -.02em; }
 .shell .d-sec > summary { font-size: var(--text-ui); text-transform: none; font-weight: var(--medium); letter-spacing: -.01em; color: #323242; padding: 14px 0; }
 .shell .d-row { margin-bottom: 8px; }
-.shell .d input, .shell .d select { background: var(--paper); border-radius: var(--radius-sm); padding-block: 6px; }
+.shell .d input, .shell .d select, .shell .d textarea { padding-block: 6px; }
 .shell .media-picker, .shell dialog { white-space: normal; }
 @media (max-width: 1210px) {
   .shell .edit-status { display: none; }
@@ -82,9 +82,6 @@ div.shell {
   .shell .topbar > .publish { padding-inline: 10px; font-size: var(--text-caption); }
 }
 
-.shell .copy-field { margin: 14px 0; gap: 6px; color: #383749; font-size: var(--text-ui); font-weight: var(--medium); }
-.shell .copy-field textarea { font-size: var(--text-body); resize: vertical; background: var(--paper); padding: 9px; font-weight: var(--regular); }
-.shell .copy-field small { color: #a42730; }
 .shell .d-space .d-link { color: var(--ink); padding: 4px; }
 dialog.page-dialog { width: min(480px, 92vw); display: block; border: none; border-radius: var(--radius-control); padding: 26px; box-shadow: 0 20px 90px #17132b20; }
 dialog.page-dialog::backdrop { background: #19142e59; }

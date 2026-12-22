@@ -28,13 +28,10 @@
 .quick-row[aria-expanded=true]::after { transform: rotate(225deg); }
 .quick-item:last-of-type { border-bottom: 1px solid var(--line); }
 .quick .quick-item small:not([role]) { font: 10px/1.6 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
-.quick .quick-item .copy-field { margin-top: 0; }
-.quick .quick-item .copy-field textarea { background: #fff; border-radius: 4px; }
 .quick .insert-sheet .quick-row { padding: 12px; }
 .quick-item fieldset { min-width: 0; border: 0; margin: 0; padding: 0 0 18px; }
-.quick-item .field textarea { width: 100%; min-height: 40px; padding: 10px; border-radius: var(--radius-control); border: 1px solid var(--line); font: 14px/1.5 system-ui; }
 .quick-item fieldset button { padding: 8px 6px; border-radius: var(--radius-sm); font-size: var(--text-caption); color: var(--ink); background: var(--wash); }
-.quick-order { display: flex; gap: 5px; }
+.quick-order { display: flex; gap: 5px; margin-top: 12px; }
 .quick-order button:last-child { color: #af3647; background: #fff4f5; margin-left: auto; }
 .insert-sheet { width: min(420px,92vw); padding: 22px; border-radius: var(--radius-control); border: 0; color: #232335; max-height: 88dvh; }
 .insert-sheet::backdrop { background: #1f1b3c60; }
@@ -44,7 +41,6 @@
   .shell.writing:has([data-panel="Page content"][aria-pressed=true]) .layers { display: block; }
   .shell .editor-mode { margin-left: auto; }
   .editor-mode button { padding: 7px 10px; }
-  .quick-item .field textarea { font-size: var(--text-lead); }
 }
 @media (max-width: 620px) {
   .shell .editor-mode { position: fixed; bottom: 58px; right: 12px; z-index: 3; border: 1px solid var(--line); box-shadow: 0 3px 14px #24153d14; }

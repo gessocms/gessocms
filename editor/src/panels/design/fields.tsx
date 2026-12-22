@@ -34,6 +34,7 @@ export function SelectField({
     <label class="d-row">
       <span>{label}</span>
       <select
+        class="g-select"
         aria-label={label}
         data-doc-input
         value={value}

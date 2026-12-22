@@ -141,6 +141,7 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
             <label class="d-row">
               <span>Show</span>
               <input
+                class="g-input"
                 type="number"
                 min={1}
                 max={1000}
@@ -168,6 +169,7 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
         <label class="d-row">
           <span>Text</span>
           <textarea
+            class="g-input"
             data-doc-input
             aria-label="Text"
             rows={3}
@@ -181,6 +183,7 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
         <label class="d-row">
           <span>Label</span>
           <input
+            class="g-input"
             data-doc-input
             aria-label="Button label"
             value={node.props.label ?? ''}
@@ -220,6 +223,7 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
           <label class="d-row">
             <span>Alt</span>
             <input
+              class="g-input"
               data-doc-input
               aria-label="Alt text"
               value={node.props.alt ?? ''}
@@ -237,6 +241,7 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
           <label class="d-row">
             <span>URL</span>
             <input
+              class="g-input"
               data-doc-input
               aria-label={
                 node.kind === 'button' ? 'Button URL' : node.kind === 'embed' ? 'Embed URL' : 'Link URL'
