@@ -16,6 +16,9 @@ use std::path::{Path, PathBuf};
 
 /// Smaller files fit in the first packet either way.
 const MIN_BYTES: usize = 512;
+/// Larger ones, such as a text file from the media library, are not read into
+/// memory for this.
+const MAX_BYTES: u64 = 8 * 1024 * 1024;
 /// Brotli's last two steps take ten times as long for about 5% less.
 const QUALITY: u32 = 9;
 
@@ -88,6 +91,9 @@ fn one(
             fs::remove_file(&dest)?;
         }
         if plain.is_none() {
+            if fs::metadata(&path)?.len() > MAX_BYTES {
+                break;
+            }
             plain = Some(fs::read(&path)?);
         }
         let Some(plain) = plain.as_ref().filter(|plain| plain.len() >= MIN_BYTES) else {

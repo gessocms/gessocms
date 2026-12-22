@@ -222,8 +222,9 @@ fn media_in(
             ids.iter().filter_map(Value::as_str).for_each(add);
         }
         (FieldType::RichText, Value::String(html)) => {
-            for (_, id) in gesso_render::rich_text_images(html) {
-                add(&id);
+            let files = gesso_render::rich_text_files(html);
+            for (_, id) in gesso_render::rich_text_images(html).iter().chain(&files) {
+                add(id);
             }
         }
         (FieldType::Repeater, Value::Array(rows)) => {
@@ -237,17 +238,24 @@ fn media_in(
     }
 }
 
-/// Every image `src` in `tree`, those in rich text included.
+/// The address of every library file `tree` shows or links to, those in rich
+/// text included.
 pub fn image_srcs(tree: &Value, out: &mut Vec<String>) {
     walk(tree, 0, &mut |n| {
+        if let Some(href) = super::attr_str(n, "href") {
+            if gesso_render::media_file_id(href).is_some() {
+                push_new(out, href.split(['?', '#']).next().unwrap_or(href));
+            }
+        }
         if super::kind_of(n) == gesso_render::RenderNodeKind::Image {
             if let Some(src) = super::attr_str(n, "src") {
                 push_new(out, src);
             }
         }
         if let Some(html) = super::text_of(n).filter(|_| is_rich(n)) {
-            for (src, _) in gesso_render::rich_text_images(html) {
-                push_new(out, &src);
+            let files = gesso_render::rich_text_files(html);
+            for (src, _) in gesso_render::rich_text_images(html).iter().chain(&files) {
+                push_new(out, src);
             }
         }
     });

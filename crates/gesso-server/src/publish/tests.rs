@@ -14,6 +14,7 @@ use std::fs;
 use tower::ServiceExt;
 
 mod incremental;
+mod linked_files;
 mod live;
 
 async fn pool() -> SqlitePool {

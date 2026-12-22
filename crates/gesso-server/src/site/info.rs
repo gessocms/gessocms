@@ -46,7 +46,15 @@ impl Export {
     /// it gets the same.
     pub(crate) fn replaces(&self, root: &Path, rel: &str) -> std::io::Result<Option<Vec<u8>>> {
         if rel == super::HEADERS {
-            return Ok(Some(self.headers.clone().into_bytes()));
+            // The rules for downloads come after the ones that are replaced.
+            let own = self.headers.lines().count();
+            let hosted = fs::read_to_string(root.join(rel))?;
+            let mut headers = self.headers.clone();
+            for line in hosted.lines().skip(own) {
+                headers.push_str(line);
+                headers.push('\n');
+            }
+            return Ok(Some(headers.into_bytes()));
         }
         if !rel.ends_with(".html") {
             return Ok(None);

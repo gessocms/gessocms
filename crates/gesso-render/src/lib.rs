@@ -81,7 +81,9 @@ pub use redirects::{render_redirect_html, render_redirect_rules, render_robots};
 pub use resolve::{
     At, Bound, Current, CutOff, Paging, Resolved, Resolver, View, MAX_RESOLVED_NODES,
 };
-pub use richtext::{rich_text_embeds, rich_text_images, rich_text_plain};
+pub use richtext::{
+    media_file_id, rich_text_embeds, rich_text_files, rich_text_images, rich_text_plain,
+};
 pub use sanitize::sanitize_rich_text;
 pub use shell::{
     draw_shell, not_found, not_found_site, DrawnShell, MenuLink, SiteFooter, SiteHeader, SiteShell,

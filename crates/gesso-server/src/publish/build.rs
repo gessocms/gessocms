@@ -263,13 +263,15 @@ impl Site {
         let text = files
             .into_iter()
             .map(|(rel, text)| Other::new(rel, text.into_bytes()));
-        Ok(text
-            .chain(
-                host.map_err(gesso_db::DbError::from)?
-                    .into_iter()
-                    .map(|(rel, body)| Other::new(rel, body)),
-            )
-            .collect())
+        let downloads = self.media.download_rules();
+        let host = host.map_err(gesso_db::DbError::from)?;
+        let host = host.into_iter().map(|(rel, mut body)| {
+            if rel == crate::site::HEADERS {
+                body.extend_from_slice(downloads.as_bytes());
+            }
+            Other::new(rel, body)
+        });
+        Ok(text.chain(host).collect())
     }
 }
 
