@@ -78,10 +78,6 @@ impl Column {
         }
     }
 
-    pub fn filled(&self) -> usize {
-        self.filled
-    }
-
     pub fn guess(&self) -> Guess {
         let all = |n: usize| self.filled > 0 && n == self.filled;
         let known_order = self.first_is_day != self.second_is_day;

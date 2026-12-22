@@ -141,20 +141,19 @@ impl<R: Read> Utf8Reader<R> {
     }
 
     fn utf16(&mut self, big: bool) -> usize {
-        let unit = |pair: &[u8]| {
-            let pair = [pair[0], pair[1]];
-            if big {
-                u16::from_be_bytes(pair)
-            } else {
-                u16::from_le_bytes(pair)
-            }
+        let unit = |pair: &[u8; 2]| match big {
+            true => u16::from_be_bytes(*pair),
+            false => u16::from_le_bytes(*pair),
         };
-        let mut used = self.raw.len() & !1;
+        let (mut pairs, _) = self.raw.as_chunks::<2>();
         // Keep the first half of a surrogate pair for the next chunk.
-        if used >= 2 && !self.done && unit(&self.raw[used - 2..]) & 0xFC00 == 0xD800 {
-            used -= 2;
+        if let Some((last, rest)) = pairs.split_last() {
+            if !self.done && unit(last) & 0xFC00 == 0xD800 {
+                pairs = rest;
+            }
         }
-        let units = self.raw[..used].chunks_exact(2).map(unit);
+        let used = 2 * pairs.len();
+        let units = pairs.iter().map(unit);
         for c in char::decode_utf16(units) {
             self.repaired |= c.is_err();
             self.out.push(c.unwrap_or(char::REPLACEMENT_CHARACTER));

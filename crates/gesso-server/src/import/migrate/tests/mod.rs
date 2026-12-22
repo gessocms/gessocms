@@ -1,5 +1,8 @@
 //! Whole exports, through the public functions.
 
+mod ghost;
+mod markdown;
+mod tables;
 mod wordpress;
 
 use super::*;
@@ -11,6 +14,50 @@ fn fixture(name: &str) -> Vec<u8> {
         .join("tests/fixtures/import")
         .join(name);
     std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+fn zip(files: &[(&str, &[u8])]) -> Vec<u8> {
+    use std::io::Write;
+    let mut out = ::zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for (name, bytes) in files {
+        out.start_file(*name, ::zip::write::SimpleFileOptions::default())
+            .unwrap();
+        out.write_all(bytes).unwrap();
+    }
+    out.finish().unwrap().into_inner()
+}
+
+/// A folder of `tests/fixtures/import` as an archive.
+fn folder(name: &str) -> Vec<u8> {
+    nested("", name)
+}
+
+fn nested(prefix: &str, name: &str) -> Vec<u8> {
+    fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            match path.is_dir() {
+                true => walk(&path, out),
+                false => out.push(path),
+            }
+        }
+    }
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/import")
+        .join(name);
+    let mut paths = Vec::new();
+    walk(&root, &mut paths);
+    paths.sort();
+    let files: Vec<(String, Vec<u8>)> = paths
+        .iter()
+        .map(|p| {
+            let name = p.strip_prefix(&root).unwrap().to_str().unwrap();
+            let name = name.replace(std::path::MAIN_SEPARATOR, "/");
+            (format!("{prefix}{name}"), std::fs::read(p).unwrap())
+        })
+        .collect();
+    let files: Vec<(&str, &[u8])> = files.iter().map(|(n, b)| (n.as_str(), &b[..])).collect();
+    zip(&files)
 }
 
 fn read(name: &str, bytes: &[u8]) -> Result<ImportBundle, ParseError> {

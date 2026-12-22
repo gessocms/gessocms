@@ -14,6 +14,7 @@ use crate::import::migrate::richtext::{self, Options};
 use crate::import::migrate::slug::{is_path, percent_decode, slugify, Taken};
 use crate::import::migrate::{Limits, ParseError};
 use serde_json::Value;
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use url::Url;
 
@@ -566,9 +567,9 @@ fn authors(export: &Export) -> (Vec<Author>, BTreeMap<String, String>) {
             ..RawAuthor::default()
         });
     for raw in export.authors.iter().cloned().chain(unnamed) {
-        if !slugs.contains_key(&raw.login) {
+        if let Entry::Vacant(slot) = slugs.entry(raw.login.clone()) {
             let author = author(&raw, &mut taken);
-            slugs.insert(raw.login, author.slug.clone());
+            slot.insert(author.slug.clone());
             authors.push(author);
         }
     }

@@ -11,6 +11,8 @@ use std::collections::BTreeMap;
 use url::Url;
 
 const MAX_URL: usize = 2048;
+/// Stands for the old site while its address is unknown.
+const UNKNOWN: &str = "https://unknown.invalid";
 const MAX_INLINE: usize = 5 * 1024 * 1024;
 const MAX_INLINE_TOTAL: usize = 50 * 1024 * 1024;
 
@@ -62,6 +64,10 @@ impl Assets {
         &mut self.files
     }
 
+    pub fn site(&self) -> Option<&Url> {
+        self.site.as_ref()
+    }
+
     pub fn set_site(&mut self, site: Option<Url>) {
         self.site = site;
     }
@@ -71,7 +77,7 @@ impl Assets {
         self.origin = origin;
         self.base = match (address, &self.site) {
             (Some(address), Some(site)) => site.join(address).ok(),
-            (Some(address), None) => Url::parse(address).ok(),
+            (Some(address), None) => Url::parse(UNKNOWN).and_then(|u| u.join(address)).ok(),
             (None, site) => site.clone(),
         };
     }
@@ -90,9 +96,10 @@ impl Assets {
             u.host_str()
                 .map(|h| h.trim_start_matches("www.").to_ascii_lowercase())
         };
-        self.site
-            .as_ref()
-            .is_some_and(|site| bare(site) == bare(url) && site.port() == url.port())
+        match &self.site {
+            Some(site) => bare(site) == bare(url) && site.port() == url.port(),
+            None => is_unknown(url),
+        }
     }
 
     /// The address to store for a link, or `None` when the link must go.
@@ -134,7 +141,7 @@ impl Assets {
             Some(url) if self.is_internal(&url) => clean_url(&root_relative(&url)),
             Some(url) => clean_url(url.as_str()),
             None if href.starts_with('/') && !href.starts_with("//") => {
-                let url = Url::parse("https://site.invalid").ok()?.join(href).ok()?;
+                let url = Url::parse(UNKNOWN).ok()?.join(href).ok()?;
                 clean_url(&root_relative(&url))
             }
             None => {
@@ -205,7 +212,7 @@ impl Assets {
             let key = format!("archive:{path}");
             return self.insert(key, MediaSource::Archive(path));
         }
-        let Some(url) = self.absolute(src) else {
+        let Some(url) = self.absolute(src).filter(|u| !is_unknown(u)) else {
             let detail = if self.files.paths.is_empty() {
                 "The address of the old site is needed to find this file."
             } else {
@@ -381,6 +388,10 @@ impl Assets {
     }
 }
 
+fn is_unknown(url: &Url) -> bool {
+    UNKNOWN.strip_prefix("https://") == url.host_str()
+}
+
 /// `dir/path` without `.` and `..`. `None` when it leaves the archive.
 pub fn join(dir: &str, path: &str) -> Option<String> {
     let mut parts: Vec<&str> = dir.split('/').filter(|p| !p.is_empty()).collect();
@@ -544,6 +555,10 @@ mod tests {
         let mut a = assets(None);
         assert_eq!(a.link("/about/"), Some("/about/".into()));
         assert_eq!(a.link("about/"), None, "no base to resolve it");
+        let origin = a.origin.clone();
+        a.begin(origin, Some("/blog/one/"));
+        assert_eq!(a.link("../two/#x"), Some("/blog/two/#x".into()));
+        assert_eq!(a.media("/img/a.png", "", ""), None, "nowhere to fetch it");
         assert_eq!(
             a.link("https://x.example/a"),
             Some("https://x.example/a".into())

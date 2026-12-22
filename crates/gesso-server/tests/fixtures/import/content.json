@@ -1,0 +1,68 @@
+{
+ "data": {
+  "articles": [
+   {
+    "id": 1,
+    "title": {
+     "rendered": "Tides &amp; time"
+    },
+    "slug": "tides",
+    "status": "published",
+    "publishedAt": "2024-05-01T08:00:00Z",
+    "body": "# Tides & time\n\nThe **sea** waits.\n\n- high\n- low\n",
+    "author": {
+     "name": "Mara Lind"
+    },
+    "cover": {
+     "url": "https://sea.example/tides.jpg",
+     "alt": "A shore"
+    },
+    "tags": [
+     "sea",
+     "time"
+    ],
+    "rating": 4,
+    "levels": [
+     "easy",
+     "short"
+    ],
+    "extra": {
+     "a": [
+      1,
+      2
+     ]
+    }
+   },
+   {
+    "id": 2,
+    "title": "Low water",
+    "slug": "low-water",
+    "status": "draft",
+    "body": "Plain text.\n\nTwo parts.",
+    "author": "Mara Lind",
+    "tags": [
+     "sea"
+    ],
+    "rating": 3.5,
+    "levels": [
+     "easy"
+    ],
+    "related": [
+     "tides"
+    ]
+   }
+  ],
+  "places": [
+   {
+    "name": "Pier",
+    "lat": 59.32,
+    "article": "tides"
+   },
+   {
+    "name": "Cove",
+    "lat": -1.5,
+    "article": "low-water"
+   }
+  ]
+ }
+}

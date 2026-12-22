@@ -9,13 +9,20 @@
 mod assets;
 mod build;
 mod bundle;
+mod csv;
 mod dates;
 mod decode;
+mod feed;
+mod ghost;
 mod infer;
+mod json;
+mod markdown;
 mod markup;
 mod notes;
 mod richtext;
 mod slug;
+mod table;
+mod tables;
 mod wordpress;
 mod xml;
 
@@ -24,9 +31,13 @@ pub use notes::{Note, NoteKind, Origin};
 pub use richtext::{rewrite, Change};
 pub use slug::{is_path, AddressProblem};
 
-use super::zip::{self, ZipError};
+use super::zip::{self, Index, ZipError};
+use assets::Assets;
 use build::Budget;
+use std::collections::BTreeMap;
 use std::io::{Read, Seek, SeekFrom};
+use tables::Tables;
+use url::Url;
 
 /// Caps on what one import may take. Reading stops with an error at a cap that
 /// would lose content silently, and with a note where it would not.
@@ -79,6 +90,8 @@ impl Limits {
 pub enum ParseError {
     /// None of the known formats.
     Unknown,
+    /// The address given for the old site is not one.
+    Address,
     /// A zip of web pages, which the page importer takes.
     Html,
     /// Known, but without any content.
@@ -96,6 +109,17 @@ pub enum ParseError {
 }
 
 impl ParseError {
+    /// Say which file of an archive it was.
+    fn in_file(self, name: &str) -> Self {
+        match self {
+            Self::Syntax { at, message } => Self::Syntax {
+                at: format!("{name}, {at}"),
+                message,
+            },
+            other => other,
+        }
+    }
+
     fn from_io(e: &std::io::Error) -> Self {
         if decode::is_too_large(e) {
             Self::TooLarge("file")
@@ -111,6 +135,7 @@ impl std::fmt::Display for ParseError {
             Self::Unknown => f.write_str(
                 "This is not an export Gesso knows. WordPress, Ghost, Webflow, Markdown, RSS, Atom, CSV and JSON work.",
             ),
+            Self::Address => f.write_str("The address of the old site is not a web address."),
             Self::Html => f.write_str("This archive holds web pages, not an export of content."),
             Self::Empty => f.write_str("The export has no pages, articles or rows."),
             Self::Doctype => f.write_str("The XML declares a document type, which is not allowed."),
@@ -134,33 +159,81 @@ pub struct ParseOptions {
     pub limits: Limits,
 }
 
+impl ParseOptions {
+    fn site(&self) -> Result<Option<Url>, ParseError> {
+        let Some(site) = &self.site_url else {
+            return Ok(None);
+        };
+        let text = site.trim();
+        let full = match text.contains("://") {
+            true => text.to_owned(),
+            false => format!("https://{text}"),
+        };
+        Url::parse(&full)
+            .ok()
+            .filter(|u| matches!(u.scheme(), "http" | "https") && u.has_host())
+            .map(Some)
+            .ok_or(ParseError::Address)
+    }
+}
+
 /// Formats told apart by the start of a file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Kind {
     Zip,
     WordPress,
+    Feed,
+    Ghost,
+    Json,
+    Csv,
+    Markdown,
 }
 
 /// Bytes looked at to tell formats apart. WordPress starts its exports with a
 /// long comment.
 const HEAD: u64 = 64 * 1024;
 
+/// The start of a file as text, however it is encoded.
+fn head_text(head: &[u8]) -> String {
+    let mut text = Vec::new();
+    // An error can only be the cut at the end.
+    let _ = decode::Utf8Reader::new(head, 2 * HEAD).read_to_end(&mut text);
+    String::from_utf8_lossy(&text).into_owned()
+}
+
 fn detect(name: &str, head: &[u8]) -> Option<Kind> {
     if head.starts_with(b"PK\x03\x04") || head.starts_with(b"PK\x05\x06") {
         return Some(Kind::Zip);
     }
-    let mut text = String::new();
-    // A read error can only be the cut at the end.
-    let _ = decode::Utf8Reader::new(head, HEAD).read_to_string(&mut text);
-    let text = text.trim_start();
-    let _ = name;
-    if text.starts_with('<') {
-        if text.contains("wordpress.org/export/") {
-            return Some(Kind::WordPress);
-        }
+    if head.contains(&0) && !head.starts_with(b"\xff\xfe") && !head.starts_with(b"\xfe\xff") {
         return None;
     }
-    None
+    let text = head_text(head);
+    let start = text.trim_start();
+    let ext = name.rsplit_once('.').map_or("", |(_, e)| e).to_lowercase();
+    if markdown::is_markdown(name) {
+        return Some(Kind::Markdown);
+    }
+    if start.starts_with('<') {
+        let has = |s: &str| start.contains(s);
+        return if has("wordpress.org/export/") {
+            Some(Kind::WordPress)
+        } else if has("<rss") || has("<feed") || has("<rdf:RDF") {
+            Some(Kind::Feed)
+        } else {
+            None
+        };
+    }
+    if start.starts_with(['{', '[']) && ext != "csv" {
+        let is_ghost = start.contains("\"exported_on\"") || start.contains("\"mobiledoc\"");
+        return Some(if is_ghost { Kind::Ghost } else { Kind::Json });
+    }
+    let line = start.lines().next().unwrap_or("");
+    match ext.as_str() {
+        "csv" | "tsv" => Some(Kind::Csv),
+        "" | "txt" if line.contains([',', ';', '\t']) => Some(Kind::Csv),
+        _ => None,
+    }
 }
 
 /// Read an export. The format is found from the content; `name` only helps
@@ -171,6 +244,37 @@ pub fn parse<R: Read + Seek>(
     options: &ParseOptions,
 ) -> Result<ImportBundle, ParseError> {
     let limits = &options.limits;
+    let head = read_head(&mut input)?;
+    let mut budget = Budget::new(limits);
+    let mut assets = Assets::new(options.site()?, limits);
+    match detect(name, &head).ok_or(ParseError::Unknown)? {
+        Kind::Zip => {
+            let index = Index::open(input, limits.archive()).map_err(ParseError::Zip)?;
+            parse_archive(index, limits, &mut budget, assets)
+        }
+        Kind::WordPress => {
+            let mut export = wordpress::Export::default();
+            export.read(input, limits, &mut budget)?;
+            wordpress::convert(export, limits)
+        }
+        Kind::Feed => feed::read(input, limits, &mut budget, assets),
+        Kind::Ghost => ghost::read(input, limits, &mut budget, assets),
+        Kind::Markdown => markdown::read_file(name, input, limits, &mut budget, assets),
+        Kind::Json => {
+            let mut tables = Tables::default();
+            tables.read_json(name, input, limits, &mut budget)?;
+            tables.convert(limits, &mut budget, assets)
+        }
+        Kind::Csv => {
+            let mut tables = Tables::default();
+            let head = head_text(&head);
+            tables.read_csv(name, &head, input, limits, &mut budget, &mut assets)?;
+            tables.convert(limits, &mut budget, assets)
+        }
+    }
+}
+
+fn read_head<R: Read + Seek>(input: &mut R) -> Result<Vec<u8>, ParseError> {
     let mut head = Vec::new();
     input
         .by_ref()
@@ -178,18 +282,118 @@ pub fn parse<R: Read + Seek>(
         .read_to_end(&mut head)
         .and_then(|_| input.seek(SeekFrom::Start(0)))
         .map_err(|e| ParseError::from_io(&e))?;
-    let mut budget = Budget::new(limits);
-    match detect(name, &head).ok_or(ParseError::Unknown)? {
-        Kind::Zip => {
-            let _index = zip::Index::open(input, limits.archive()).map_err(ParseError::Zip)?;
-            Err(ParseError::Unknown)
-        }
-        Kind::WordPress => {
-            let mut export = wordpress::Export::default();
-            export.read(input, limits, &mut budget)?;
-            wordpress::convert(export, limits)
+    Ok(head)
+}
+
+/// An archive is read as the richest format in it. Files of the same format
+/// belong together: WordPress splits large sites, Webflow has a file for each
+/// collection.
+fn parse_archive<R: Read + Seek>(
+    mut index: Index<R>,
+    limits: &Limits,
+    budget: &mut Budget,
+    mut assets: Assets,
+) -> Result<ImportBundle, ParseError> {
+    let mut found: BTreeMap<Kind, Vec<usize>> = BTreeMap::new();
+    let names: Vec<String> = index.entries().iter().map(|e| e.path.clone()).collect();
+    for (i, path) in names.iter().enumerate() {
+        let ext = path.rsplit_once('.').map_or("", |(_, e)| e).to_lowercase();
+        let kind = match ext.as_str() {
+            "xml" | "rss" | "atom" | "json" | "ndjson" | "jsonl" | "csv" | "tsv" => {
+                let mut head = Vec::new();
+                index
+                    .reader(i)
+                    .map_err(ParseError::Zip)?
+                    .take(HEAD)
+                    .read_to_end(&mut head)
+                    .map_err(|_| ParseError::Zip(ZipError::Invalid))?;
+                detect(path, &head)
+            }
+            _ if markdown::is_markdown(path) => Some(Kind::Markdown),
+            _ => None,
+        };
+        if let Some(kind) = kind {
+            found.entry(kind).or_default().push(i);
         }
     }
+    let mut take = |kind: Kind| found.remove(&kind);
+    if let Some(files) = take(Kind::WordPress) {
+        let mut export = wordpress::Export::default();
+        for i in files {
+            let input = index.reader(i).map_err(ParseError::Zip)?;
+            export
+                .read(input, limits, budget)
+                .map_err(|e| e.in_file(&names[i]))?;
+        }
+        return wordpress::convert(export, limits);
+    }
+    if let Some(i) = take(Kind::Ghost).and_then(|f| f.first().copied()) {
+        // Pictures are next to the file, under the paths the site used.
+        let root = names[i].rsplit_once('/').map_or("", |(dir, _)| dir);
+        let prefix = if root.is_empty() {
+            String::new()
+        } else {
+            format!("{root}/")
+        };
+        let files = assets.files();
+        files.paths = names
+            .iter()
+            .filter_map(|n| Some((n.strip_prefix(&prefix)?.to_lowercase(), n.clone())))
+            .collect();
+        files.roots = vec![String::new()];
+        let input = index.reader(i).map_err(ParseError::Zip)?;
+        return ghost::read(input, limits, budget, assets).map_err(|e| e.in_file(&names[i]));
+    }
+    if let Some(files) = take(Kind::Markdown) {
+        let is_content = |i: &usize| {
+            let name = names[*i].rsplit('/').next().unwrap_or("").to_lowercase();
+            !name.starts_with("readme.") && !name.starts_with("license.")
+        };
+        if files.iter().any(is_content) {
+            return markdown::read_folder(&mut index, limits, budget, assets);
+        }
+    }
+    let is_site = names.iter().any(|n| {
+        let n = n.to_lowercase();
+        n.ends_with(".html") || n.ends_with(".htm")
+    });
+    if let Some(i) = take(Kind::Feed)
+        .and_then(|f| f.first().copied())
+        .filter(|_| !is_site)
+    {
+        let input = index.reader(i).map_err(ParseError::Zip)?;
+        return feed::read(input, limits, budget, assets).map_err(|e| e.in_file(&names[i]));
+    }
+    if is_site {
+        return Err(ParseError::Html);
+    }
+    let mut tables = Tables::default();
+    let csv = take(Kind::Csv).unwrap_or_default();
+    let json = take(Kind::Json).unwrap_or_default();
+    if csv.is_empty() && json.is_empty() {
+        return Err(ParseError::Unknown);
+    }
+    for i in csv {
+        let mut head = Vec::new();
+        index
+            .reader(i)
+            .map_err(ParseError::Zip)?
+            .take(HEAD)
+            .read_to_end(&mut head)
+            .map_err(|_| ParseError::Zip(ZipError::Invalid))?;
+        let head = head_text(&head);
+        let input = index.reader(i).map_err(ParseError::Zip)?;
+        tables
+            .read_csv(&names[i], &head, input, limits, budget, &mut assets)
+            .map_err(|e| e.in_file(&names[i]))?;
+    }
+    for i in json {
+        let input = index.reader(i).map_err(ParseError::Zip)?;
+        tables
+            .read_json(&names[i], input, limits, budget)
+            .map_err(|e| e.in_file(&names[i]))?;
+    }
+    tables.convert(limits, budget, assets)
 }
 
 #[cfg(test)]

@@ -64,10 +64,6 @@ impl Taken {
         self.names.insert(name.to_owned())
     }
 
-    pub fn contains(&self, name: &str) -> bool {
-        self.names.contains(name)
-    }
-
     /// `base`, or `base-2`, `base-3`, … when it is taken. The result is used
     /// from then on.
     pub fn unique(&mut self, base: &str) -> String {
@@ -89,6 +85,8 @@ fn numbered(base: &str, n: u32) -> String {
     let suffix = format!("-{n}");
     let head = base.rsplit('/').next().unwrap_or(base);
     let parent = &base[..base.len() - head.len()];
+    // A second start page.
+    let head = if head.is_empty() { "home" } else { head };
     let head = clip(head, MAX_SLUG_LEN - suffix.len());
     format!("{parent}{head}{suffix}")
 }
@@ -330,7 +328,7 @@ mod tests {
         for _ in 0..50_000 {
             taken.unique("same");
         }
-        assert!(taken.contains("same-50000"));
+        assert!(!taken.reserve("same-50000"));
     }
 
     #[test]

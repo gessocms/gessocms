@@ -1,0 +1,7 @@
+﻿Title;SKU;Price;In stock;Size;Released;Checked;Contact;Description;Tags;Photo
+Oak bowl;00123;24.5;yes;small;13/02/2024;03/04/2024;shop@oak.example;"Turned by hand;
+no two alike.";bowls, oak;https://oak.example/img/bowl.jpg
+Ash spoon;00124;9;no;small;01/03/2024;05/06/2024;shop@oak.example;Light and strong.;spoons;https://oak.example/img/spoon.jpg
+Oak bowl;00125;39;yes;large;28/03/2024;07/08/2024;shop@oak.example;;bowls, oak;
+;;;;;;;;;;
+Board;00126;;yes;large;02/04/2024;;shop@oak.example;"Says ""hello"".";boards;not a picture

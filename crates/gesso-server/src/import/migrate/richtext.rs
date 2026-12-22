@@ -24,7 +24,8 @@ pub fn clean(html: &str, options: Options, assets: &mut Assets) -> String {
     clean_nodes(&markup::parse(html), html.len(), options, assets)
 }
 
-fn clean_nodes(nodes: &[Node], size: usize, options: Options, assets: &mut Assets) -> String {
+/// [`clean`] for HTML that is parsed already. `size` is its length.
+pub fn clean_nodes(nodes: &[Node], size: usize, options: Options, assets: &mut Assets) -> String {
     let mut cleaner = Cleaner {
         assets,
         autop: options.autop,
@@ -88,7 +89,10 @@ impl Line {
                 continue;
             }
             self.sync(repeat);
-            self.visible |= !c.is_whitespace();
+            // Joiners and direction marks are part of words, but Webflow writes
+            // one alone for an empty line.
+            let is_joiner = matches!(c, '\u{200c}'..='\u{200f}' | '\u{ad}' | '\u{2060}');
+            self.visible |= !c.is_whitespace() && !is_joiner;
             push_escaped(&mut self.html, c);
         }
     }
@@ -1164,7 +1168,7 @@ mod tests {
             "<p><strong>a</strong></p><p><strong>b</strong></p>"
         );
         assert_eq!(
-            html("<p>R&amp;D &lt;b&gt; &eacute; <q>said</q></p><p>&nbsp;</p><p> </p>"),
+            html("<p>R&amp;D &lt;b&gt; &eacute; <q>said</q></p><p>&nbsp;</p><p>&zwj;</p><p> </p>"),
             "<p>R&amp;D &lt;b&gt; é “said”</p>"
         );
     }

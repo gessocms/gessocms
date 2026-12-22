@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">
+<channel>
+  <title>Harbour &amp; Oak</title>
+  <atom:link href="https://oak.example/feed.xml" rel="self" type="application/rss+xml"/>
+  <link>https://oak.example</link>
+  <description>Things made of wood</description>
+  <language>en-GB</language>
+  <image><url>https://oak.example/logo.png</url><title>Logo</title><link>https://oak.example</link></image>
+  <item>
+    <title>Oak &amp;amp; ash</title>
+    <link>https://oak.example/2024/03/oak-and-ash.html</link>
+    <guid isPermaLink="false">tag:oak.example,2024:1</guid>
+    <pubDate>Wed, 06 Mar 2024 10:15:00 +0100</pubDate>
+    <dc:creator><![CDATA[Mara Lind]]></dc:creator>
+    <category>Wood</category><category><![CDATA[Care]]></category>
+    <description>Short.</description>
+    <content:encoded><![CDATA[<p>Long <b>text</b>. <a href="/2024/02/oil.html">Oil</a></p><img src="/img/oak.jpg" alt="Oak"><script>x()</script>]]></content:encoded>
+    <enclosure url="https://oak.example/img/cover.jpg" length="100" type="image/jpeg"/>
+  </item>
+  <item>
+    <title>Oil</title>
+    <link>https://oak.example/2024/02/oil.html</link>
+    <pubDate>Thu, 01 Feb 2024 08:00:00 GMT</pubDate>
+    <author>tom@oak.example (Tom Åberg)</author>
+    <description>&lt;p&gt;Only a summary.&lt;/p&gt;</description>
+  </item>
+</channel>
+</rss>
