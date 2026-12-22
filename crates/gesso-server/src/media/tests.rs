@@ -1813,7 +1813,9 @@ async fn a_dropped_delete_request_still_finishes_and_is_audited() {
     wait_for_audit(&env, "media.delete", 1).await;
     assert_eq!(audit_count(&env, "media.delete").await, 1);
     assert_eq!(media_rows(&env).await, 0);
-    assert!(files_under(&env.dir.path().join("media")).is_empty());
+    // The entry is part of the transaction, the files go right after it.
+    let folder = env.dir.path().join("media");
+    wait_for("the files to go", || files_under(&folder).is_empty()).await;
 }
 
 #[tokio::test]
