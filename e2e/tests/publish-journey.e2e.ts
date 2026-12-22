@@ -19,13 +19,13 @@ function dataDir(): string {
   return dir;
 }
 
-test('publish a page and export HTML, SEO tags, sitemap, and redirects', async ({
+test('publish a nested page and export HTML, SEO tags, sitemap, and redirects', async ({
   app,
   screen,
   browser,
 }) => {
   await ensureWorkspace(app, screen, 'Publish Journey');
-  const slug = uniqueSlug('launch');
+  const slug = `work/${uniqueSlug('launch')}`;
   const alias = uniqueSlug('old-launch');
   await createPage(screen, 'Launch', slug);
   await screen.getByRole('button', 'Publish').tap();
@@ -33,7 +33,7 @@ test('publish a page and export HTML, SEO tags, sitemap, and redirects', async (
   await screen.getByRole('button', 'Edit SEO').tap();
   await screen.getByLabel('SEO title').fill('Launch at North Studio');
   await screen.getByLabel('Meta description').fill('The launch page for North Studio.');
-  await screen.getByLabel('Old addresses').fill(alias);
+  await screen.getByLabel('Old addresses').fill(`${alias}\n/2019/${alias}/My_Launch.html`);
   await screen.getByRole('button', 'Save SEO draft').tap();
   await browser.locator(':text("SEO draft saved.")').first().waitFor();
   await screen.getByRole('button', 'Back to checklist').tap();
@@ -64,6 +64,7 @@ test('publish a page and export HTML, SEO tags, sitemap, and redirects', async (
     expect(sitemap).toContain(`<loc>https://north.test/${slug}/</loc>`);
     const rules = readFileSync(join(out, '_redirects'), 'utf8');
     expect(rules).toContain(`/${alias}/ /${slug}/ 301!`);
+    expect(rules).toContain(`/2019/${alias}/My_Launch.html /${slug}/ 301!`);
     const bounce = readFileSync(join(out, alias, 'index.html'), 'utf8');
     expect(bounce).toContain(`0;url=/${slug}/`);
   } finally {
