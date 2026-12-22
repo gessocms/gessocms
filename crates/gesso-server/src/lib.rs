@@ -64,6 +64,7 @@ pub async fn serve(config: Config) -> Result<(), Box<dyn std::error::Error>> {
     let listener = http::listen(config.addr).await?;
     publish::managed::check_folder(&config)?;
     let pool = startup::open_database(&config).await?;
+    startup::remember_origin(&config, &pool).await;
     let state = AppState::new(&config, pool);
     publish::managed::ensure_current(&state).await;
     startup::greet_first_owner(&config, &state).await;

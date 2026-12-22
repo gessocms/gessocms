@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO two_factor (user_id, nonce, ciphertext, created_at) VALUES (?, ?, ?, ?)\n         ON CONFLICT (user_id) DO UPDATE\n         SET nonce = excluded.nonce, ciphertext = excluded.ciphertext, last_step = 0,\n             created_at = excluded.created_at\n         WHERE enabled_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "6fd84fa52805ab4aa45d1051113e515031dd367bb46df979f8a34343879cf870"
+}

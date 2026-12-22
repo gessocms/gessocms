@@ -2,7 +2,7 @@
 //! wording of everything that can go wrong on the way.
 
 use crate::backup;
-use crate::config::{Config, LogFormat};
+use crate::config::{Config, LogFormat, DEFAULT_ORIGIN};
 use crate::datadir::{self, DataLock, LockError};
 use crate::http::AppState;
 use gesso_db::DbError;
@@ -95,6 +95,30 @@ pub fn one_line(e: &dyn std::error::Error) -> String {
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+/// `meta` key: the origin of the last start, for commands run in a shell that
+/// does not have the service's settings.
+const ORIGIN: &str = "origin";
+
+pub async fn remember_origin(config: &Config, pool: &SqlitePool) {
+    let known = gesso_db::meta::get(pool, ORIGIN).await.ok().flatten();
+    if known.as_deref() != Some(&config.origin) {
+        if let Err(e) = gesso_db::meta::set(pool, ORIGIN, Some(&config.origin)).await {
+            tracing::warn!("could not store the site address: {e}");
+        }
+    }
+}
+
+/// What people type to reach this install: the configured origin, else the
+/// one the server last ran with.
+pub async fn known_origin(config: &Config, pool: &SqlitePool) -> String {
+    let stored = match config.origin == DEFAULT_ORIGIN {
+        true => gesso_db::meta::get(pool, ORIGIN).await.ok().flatten(),
+        false => None,
+    };
+    let origin = stored.as_deref().unwrap_or(&config.origin);
+    origin.trim_end_matches('/').to_owned()
 }
 
 /// While nobody owns this install, say where to go and which token to use.

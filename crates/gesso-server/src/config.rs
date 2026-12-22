@@ -109,7 +109,8 @@ pub struct Config {
 
     /// Exact origin browsers use to reach the editor (scheme://host[:port]).
     /// Must be https, except for localhost. Never taken from request headers.
-    #[arg(long, env = "GESSO_ORIGIN", default_value = "http://localhost:4848")]
+    /// When unset and `--addr` is on loopback, the port follows `--addr`.
+    #[arg(long, env = "GESSO_ORIGIN", default_value = DEFAULT_ORIGIN)]
     pub origin: String,
 
     /// Largest accepted media upload, in bytes. Enforced while streaming.
@@ -283,7 +284,27 @@ impl FromStr for TrustedProxies {
     }
 }
 
+/// Where a fresh install is opened, and the sign of an origin nobody set.
+pub const DEFAULT_ORIGIN: &str = "http://localhost:4848";
+
 impl Config {
+    /// Parse the command line, or print why it is wrong and exit.
+    pub fn from_command_line() -> Self {
+        let matches = <Self as clap::CommandFactory>::command().get_matches();
+        Self::from_matches(&matches).unwrap_or_else(|e| e.exit())
+    }
+
+    fn from_matches(matches: &clap::ArgMatches) -> Result<Self, clap::Error> {
+        let mut config = <Self as clap::FromArgMatches>::from_arg_matches(matches)?;
+        // Behind a container port map the browser's port can differ, so only
+        // a loopback address says what it is.
+        let unset = matches.value_source("origin") == Some(clap::parser::ValueSource::DefaultValue);
+        if unset && config.addr.ip().is_loopback() && config.addr.port() != 0 {
+            config.origin = format!("http://localhost:{}", config.addr.port());
+        }
+        Ok(config)
+    }
+
     /// Media files (originals and variants) live under the data directory.
     pub fn media_dir(&self) -> PathBuf {
         self.data_dir.join("media")
@@ -460,6 +481,31 @@ mod tests {
     fn healthcheck_is_a_flag() {
         let cfg = Config::try_parse_from(["gesso", "--healthcheck"]).unwrap();
         assert!(cfg.healthcheck);
+    }
+
+    #[test]
+    fn an_unset_origin_follows_a_loopback_port() {
+        let origin = |args: &[&str]| {
+            let matches = <Config as clap::CommandFactory>::command()
+                .try_get_matches_from(args)
+                .unwrap();
+            Config::from_matches(&matches).unwrap().origin
+        };
+        assert_eq!(origin(&["gesso"]), DEFAULT_ORIGIN);
+        assert_eq!(
+            origin(&["gesso", "--addr", "127.0.0.1:5000"]),
+            "http://localhost:5000"
+        );
+        // A published container port, and an origin someone chose.
+        assert_eq!(origin(&["gesso", "--addr", "0.0.0.0:8080"]), DEFAULT_ORIGIN);
+        let chosen = [
+            "gesso",
+            "--addr",
+            "127.0.0.1:5000",
+            "--origin",
+            DEFAULT_ORIGIN,
+        ];
+        assert_eq!(origin(&chosen), DEFAULT_ORIGIN);
     }
 
     #[test]

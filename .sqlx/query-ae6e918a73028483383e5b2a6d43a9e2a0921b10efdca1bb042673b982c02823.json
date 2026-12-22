@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT COALESCE(email, name) AS \"who!: String\" FROM users WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "who!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ae6e918a73028483383e5b2a6d43a9e2a0921b10efdca1bb042673b982c02823"
+}

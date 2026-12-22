@@ -66,16 +66,14 @@ pub async fn run_cli(
         }),
     )
     .await?;
+    let origin = startup::known_origin(config, &pool).await;
     pool.close().await;
 
     println!(
         "One-time link for {}, valid for one hour:\n",
         label(user, how)
     );
-    println!(
-        "  {}/editor/#reset={token}\n",
-        config.origin.trim_end_matches('/')
-    );
+    println!("  {origin}/editor/?reset#{token}\n");
     println!("Open it to choose a new password. All devices of this account are signed out then.");
     if how.two_factor {
         println!(

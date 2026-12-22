@@ -1,11 +1,10 @@
-use clap::Parser;
 use gesso_server::config::{Config, LogFormat};
 use std::io::IsTerminal;
 use std::process::ExitCode;
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    let config = Config::parse();
+    let config = Config::from_command_line();
     if config.healthcheck {
         return match gesso_server::http::probe_health(config.addr) {
             Ok(()) => {

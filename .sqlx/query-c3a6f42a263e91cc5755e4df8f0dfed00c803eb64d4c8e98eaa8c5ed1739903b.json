@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE two_factor SET enabled_at = ?, last_step = ?\n         WHERE user_id = ? AND nonce = ? AND enabled_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "c3a6f42a263e91cc5755e4df8f0dfed00c803eb64d4c8e98eaa8c5ed1739903b"
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO sessions (token_hash,user_id,created_at,expires_at,device,strong)\n        SELECT ?,user_id,?,?,?,? FROM passwords p WHERE user_id=? AND password_hash=?\n        AND (? OR NOT EXISTS (SELECT 1 FROM two_factor t\n            WHERE t.user_id=p.user_id AND t.enabled_at IS NOT NULL))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 8
+    },
+    "nullable": []
+  },
+  "hash": "c4a77ab9c54ab213194f0f3c76763b603535e6da504db22e102a6c8c0b2ff265"
+}

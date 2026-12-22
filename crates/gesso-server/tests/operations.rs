@@ -235,7 +235,10 @@ async fn reset_owner_prints_a_one_time_link_beside_a_running_server() {
     assert!(missing.contains("no database"), "{missing}");
     assert!(!data.exists());
 
-    let server = Server::start(tmp.path(), &["--data-dir", dir]);
+    let server = Server::start(
+        tmp.path(),
+        &["--data-dir", dir, "--origin", "http://localhost:7000"],
+    );
     let nobody = problem(&["reset-owner", "--data-dir", dir]);
     assert!(nobody.contains("nobody owns"), "{nobody}");
     let pool = open(&data).await;
@@ -255,7 +258,8 @@ async fn reset_owner_prints_a_one_time_link_beside_a_running_server() {
     assert!(out.status.success(), "{}", stderr(&out));
     let text = String::from_utf8(out.stdout).unwrap();
     let token = text
-        .split("/editor/#reset=")
+        // The address of the server, not this command's default.
+        .split("http://localhost:7000/editor/?reset#")
         .nth(1)
         .and_then(|t| t.split_whitespace().next())
         .unwrap_or_else(|| panic!("{text}"));
