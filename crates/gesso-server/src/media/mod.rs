@@ -30,7 +30,7 @@
 mod handlers;
 #[cfg(test)]
 #[allow(unsafe_code)]
-mod memtest;
+pub(crate) mod memtest;
 mod raster;
 mod replace;
 pub(crate) mod sniff;

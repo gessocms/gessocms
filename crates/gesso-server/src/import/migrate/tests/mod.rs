@@ -1,9 +1,11 @@
 //! Whole exports, through the public functions.
 
 mod fetch;
+mod fuzz;
 mod ghost;
 mod markdown;
 mod plan;
+mod scale;
 mod tables;
 mod wordpress;
 

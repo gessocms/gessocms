@@ -50,7 +50,7 @@ fn of<'a>(plan: &'a ImportPlan, key: &str) -> &'a CollectionPlan {
 
 /// What holds for every plan: no address is given twice, nothing leads to
 /// something that will not exist, and redirects do not hide anything.
-fn check_plan(plan: &ImportPlan, site: &SiteSnapshot) {
+pub(super) fn check_plan(plan: &ImportPlan, site: &SiteSnapshot) {
     let mut taken: BTreeSet<String> = site.pages.clone();
     for c in &site.collections {
         for slug in &c.slugs {
