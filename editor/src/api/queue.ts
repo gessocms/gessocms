@@ -378,6 +378,15 @@ export class Queue<O, D, T extends Target = Target> {
     this.settle();
   }
 
+  /** The document is gone, and nobody wants what was still to be saved. */
+  forget(): void {
+    this.items = [];
+    this.behind = false;
+    this.problem = undefined;
+    this.moved();
+    this.next();
+  }
+
   /** The tab is going away. What the browser still sends may be lost, so the journal stays. */
   close(): void {
     this.closed = true;

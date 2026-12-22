@@ -258,9 +258,12 @@ function AssetDetails({
 export function MediaPicker({
   onPick,
   onClose,
+  chosen,
 }: {
-  onPick?: (image: PickedImage) => void;
+  onPick?: (image: PickedImage, item: MediaItem) => void;
   onClose: () => void;
+  /** Ids of several images that are picked one by one while the library stays open. */
+  chosen?: string[];
 }) {
   const [items, setItems] = useState<MediaItem[]>([]);
   const [next, setNext] = useState<string | null>(null);
@@ -289,6 +292,7 @@ export function MediaPicker({
   const timer = useRef<number | undefined>(undefined);
   const uploaded = useRef<MediaItem | undefined>(undefined);
   const needle = query.trim();
+  const title = chosen ? 'Choose images' : onPick ? 'Choose an image' : 'Media library';
   const canUpload = can('edit');
   const canDelete = can('delete');
   useUnsaved(!!alt.trim() || !!fileName);
@@ -482,7 +486,7 @@ export function MediaPicker({
   return (
     <dialog
       class="media-picker asset-library"
-      aria-label={onPick ? 'Choose an image' : 'Media library'}
+      aria-label={title}
       ref={dialog}
       onClose={() => {
         if (!dialog.current) return;
@@ -495,15 +499,15 @@ export function MediaPicker({
       onCancel={(e) => { e.preventDefault(); dismiss(); }}
     >
       <header class="asset-header">
-        <h2>{onPick ? 'Choose an image' : 'Media library'}</h2>
+        <h2>{title}</h2>
         <button
           type="button"
-          class="icon-btn"
-          aria-label="Close media library"
+          class={chosen ? 'asset-action' : 'icon-btn'}
+          aria-label={chosen ? undefined : 'Close media library'}
           disabled={replacing}
           onClick={dismiss}
         >
-          ×
+          {chosen ? 'Done' : '×'}
         </button>
       </header>
       {canUpload && !source && (
@@ -609,9 +613,9 @@ export function MediaPicker({
                   title={item.name}
                   aria-label={item.name}
                   disabled={replacing}
-                  aria-pressed={onPick ? undefined : (source ? replacement : selected)?.id === item.id}
+                  aria-pressed={onPick ? chosen?.includes(item.id) : (source ? replacement : selected)?.id === item.id}
                   onClick={(e) => {
-                    if (onPick) return onPick(toPicked(item));
+                    if (onPick) return onPick(toPicked(item), item);
                     if (source) {
                       setReplacement(item);
                       setReplaceError('');
