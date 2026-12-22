@@ -75,6 +75,8 @@ div.shell {
 @media (max-width: 540px) {
   .shell .topbar { gap: 3px; padding-inline: 7px; }
   .shell .page-name { display: none; }
+  .shell .topbar > .saves { order: 5; flex-basis: 100%; min-height: 24px; justify-content: center; }
+  .shell .save-panel { top: 90px; }
   .shell .topbar > .wordmark { margin-right: auto; font-size: 18px; }
   .shell .history { border: 0; padding: 0; }
   .shell .topbar > .publish { padding-inline: 10px; font-size: var(--text-caption); }
@@ -169,6 +171,21 @@ dialog.page-dialog .content-muted { margin-top: -6px; overflow-wrap: anywhere; }
 
 .focus-toggle { display: none; }
 .shell .edit-status[data-live=yes]::before { background: #168454; }
+.shell .saves { display: inline-flex; align-items: center; gap: 8px; }
+.save-state { min-width: 6ch; color: var(--muted); font: 12px var(--mono); }
+button.save-state { padding: 5px 8px; border: 1px solid var(--line); border-radius: 4px; background: #fff; cursor: pointer; }
+.save-state[data-state=waiting] { color: #7a4b00; }
+.save-state[data-state=stopped] { color: #a12618; border-color: #e6b8b1; }
+.people { display: inline-flex; }
+.people i { width: 24px; height: 24px; margin-left: -6px; border: 2px solid var(--paper); border-radius: 50%; background: #dfe7d6; font: 600 11px/20px var(--mono); text-align: center; }
+.save-panel { position: fixed; z-index: 9; top: 68px; left: 14px; width: min(400px, calc(100vw - 28px)); max-height: calc(100vh - 140px); overflow: auto; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: #fff; box-shadow: 0 16px 48px #0002; white-space: normal; font-size: var(--text-body); }
+.save-panel h2 { margin: 0 0 6px; font-size: var(--text-lead); }
+.save-panel ul { margin: 0 0 12px; padding: 0; list-style: none; }
+.save-panel li { padding-top: 10px; }
+.save-panel dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 4px 0; }
+.save-panel dt { color: var(--muted); }
+.save-panel dd { margin: 0; max-height: 7.5em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.save-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 @media(min-width: 1121px) {
   .shell .focus-toggle {
     display: flex; gap: 8px; padding: 9px 12px; align-items: center; color: #4f504b;

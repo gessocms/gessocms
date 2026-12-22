@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fixturePage } from './api/fixtures';
-import { resetPersist } from './api/persist';
 import { openPage, pageIdFromSearch, showPage, syncPageUrl } from './nav';
 import { store } from './state';
+
+const recover = vi.fn(async (_page: string) => {});
+vi.mock('./api/saves', () => ({ startSaves: () => ({ recover }) }));
 
 describe('pageIdFromSearch', () => {
   it('reads a page id and ignores empty', () => {
@@ -51,7 +53,7 @@ describe('syncPageUrl', () => {
 
 describe('openPage', () => {
   afterEach(() => {
-    resetPersist();
+    recover.mockClear();
     vi.unstubAllGlobals();
   });
 
@@ -81,6 +83,31 @@ describe('openPage', () => {
     expect(pushed).toEqual(['/editor/?page=page_about']);
   });
 
+  it('sends edits left on this device before it reads the page', async () => {
+    stubUrl();
+    store.load(structuredClone(fixturePage));
+    recover.mockImplementationOnce(async (page) => {
+      expect(page).toBe('page_about');
+      expect(store.getState().page?.id).toBe('page_home');
+    });
+    await openPage('page_about', 'push');
+    expect(recover).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays on the page when its edits cannot be saved', async () => {
+    stubUrl();
+    store.load(structuredClone(fixturePage));
+    const h = globalThis.__gesso!;
+    const { flushPersist } = h;
+    h.flushPersist = () => Promise.reject(new Error('Your edits aren’t saved yet.'));
+    try {
+      await expect(openPage('page_about', 'push')).rejects.toThrow('aren’t saved');
+      expect(store.getState().page?.id).toBe('page_home');
+    } finally {
+      h.flushPersist = flushPersist;
+    }
+  });
+
   it('skips a fetch when that page is already loaded', async () => {
     stubUrl('?page=page_home');
     store.load(structuredClone(fixturePage));
@@ -92,9 +119,9 @@ describe('openPage', () => {
     expect(get).not.toHaveBeenCalled();
   });
 
-  it('showPage loads through the host', () => {
+  it('showPage loads through the host', async () => {
     stubUrl();
-    showPage(structuredClone(fixturePage), 'replace');
+    await showPage(structuredClone(fixturePage), 'replace');
     expect(store.getState().page?.id).toBe('page_home');
     expect(globalThis.__gesso?.showPage).toBe(showPage);
   });

@@ -36,11 +36,13 @@ export function TopBar({ pageName }: { pageName: string }) {
         try {
           await globalThis.__gesso?.flushPersist();
           location.assign(location.pathname);
-        } catch {
-          alert('Couldn’t save your edits. Check your connection before leaving.');
+        } catch (e) {
+          alert(e instanceof Error ? e.message : e);
         }
       }}>gesso<i /></button>
       <span class="page-name">{pageName}</span>
+      {/* assets/saves.js draws the save status and who else is here. */}
+      <span id="saves" class="saves" />
       <div class="history" role="group" aria-label="History">
         <button
           type="button"

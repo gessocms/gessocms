@@ -6,6 +6,8 @@ import { csrfFromCookie } from '../api/csrf';
 import type { GessoHost } from '../state';
 import { createAndSwitch, pageFormAlert, runPublish, showPublishButton, slugError, suggestSlug, titleError, type PublishAction } from './flow';
 
+import { showPage } from '../nav';
+
 export { openPage, showPage } from '../nav';
 
 function host(): GessoHost {
@@ -112,7 +114,8 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
       try {
         await h.flushPersist();
       } catch {
-        if (!confirm('Some edits have not been saved. Sign out and lose those changes?')) return;
+        if (!confirm('Some edits aren’t saved yet. They stay in this browser and are sent when you sign in here again. Sign out anyway?')) return;
+        h.leaving = true;
       }
       const response = await fetch('/api/auth/logout', {
         method: 'POST',
@@ -198,7 +201,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
         initialThread={comments.thread} onClose={() => { setComments(undefined); commentsButton.current?.focus(); }}
         onReveal={() => setSection('Canvas')} />}
       {panel && page && page.id === panel.id && (
-        <panel.View page={page} review={panel.review} writer={writer} saved={() => mark(page.id)}
+        <panel.View page={page} review={panel.review} writer={writer} saved={() => { mark(page.id); void h.pullPage?.(); }}
           close={() => show(undefined)} publish={() => { show(undefined); publish('publish'); }} />
       )}
       {canPublish && (
@@ -275,6 +278,12 @@ export function publishCurrent(action: PublishAction): Promise<void> {
     cookie: document.cookie,
     post: fetch,
     setPublished: (id, at) => h.store.setPublished(id, at),
+    revision: () => h.pageRevision?.(),
+    pull: async () => {
+      const before = h.store.getState().page?.root;
+      await h.pullPage?.();
+      return h.store.getState().page?.root === before;
+    },
   });
 }
 
@@ -315,9 +324,7 @@ export function NewPageDialog({ onClose, dashboard, initialLayout = 'blank' }: {
               location.assign('?page=' + encodeURIComponent(next.id));
               return;
             }
-            const show = host().showPage;
-            if (show) show(next, 'push');
-            else host().store.load(next);
+            return showPage(next, 'push');
           },
         },
       );

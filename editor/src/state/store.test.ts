@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixturePage } from '../api/fixtures';
 import { applyPatch, findNode, subtreeIds } from './patch';
-import { createStore, store } from './store';
+import { createStore, enableEditing } from './edits';
+import { createDoc, store, type DocStore } from './store';
 import { canEdit } from './role';
 import './index';
-import type { Node } from './types';
+import type { Node, Patch } from './types';
 
 beforeEach(() => {
   try {
@@ -16,6 +17,7 @@ beforeEach(() => {
 
 const fresh = () => structuredClone(fixturePage);
 const ids = (n: { children: { id: string }[] }) => n.children.map((c) => c.id);
+const title = (s: DocStore) => (findNode(s.getState().page!.root, 'hero-title')?.props as { text: string }).text;
 
 describe('store', () => {
   it('records publish state without clearing undo', () => {
@@ -83,33 +85,143 @@ describe('store', () => {
     expect(() => createStore().apply([])).toThrow();
   });
 
-  it('keeps a patch as one undo step without persisting or clearing earlier edits', async () => {
-    const calls: string[] = [];
-    vi.stubGlobal('fetch', async (input: string) => {
-      calls.push(String(input));
-      return { ok: true };
-    });
+  it('keeps a patch as one undo step without saving it again or clearing earlier edits', () => {
+    const save = vi.fn();
+    const s = enableEditing(createDoc(), { save });
+    s.load({ ...fresh(), siteId: 'site_1' });
+    s.apply([{ op: 'set', id: 'hero-title', prop: 'text', value: 'User edit' }]);
+    expect(save).toHaveBeenCalledTimes(1);
+    s.applyKept([{ op: 'set', id: 'hero-title', prop: 'text', value: 'Kept heading' }]);
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(title(s)).toBe('Kept heading');
+    s.undo();
+    expect(title(s)).toBe('User edit');
+    expect(save).toHaveBeenLastCalledWith([{ op: 'set', id: 'hero-title', prop: 'text', value: 'User edit' }]);
+    s.undo();
+    expect(title(s)).toBe('Make something quiet.');
+    expect(s.canUndo()).toBe(false);
+  });
+
+  it('cannot be edited before saving is ready', () => {
+    const s = createDoc();
+    s.load(fresh());
+    s.apply([{ op: 'set', id: 'hero-title', prop: 'text', value: 'Lost?' }]);
+    expect(title(s)).toBe('Make something quiet.');
+    expect(s.canUndo()).toBe(false);
+  });
+});
+
+describe('gestures', () => {
+  let gesture: string | undefined;
+  const start = () => {
+    gesture = undefined;
+    const s = enableEditing(createDoc(), { gesture: () => gesture });
+    s.load(fresh());
+    return s;
+  };
+  const size = (value: string): Patch => [{ op: 'set_style', id: 'hero-title', prop: 'font-size', value }];
+  const read = (s: DocStore) => findNode(s.getState().page!.root, 'hero-title')?.style?.['font-size'];
+
+  it('makes a long drag one undo step and leaves earlier steps alone', () => {
+    const s = start();
+    s.apply([{ op: 'set', id: 'hero-title', prop: 'text', value: 'Before' }]);
+    vi.useFakeTimers();
     try {
-      const s = createStore();
-      s.load({ ...fresh(), siteId: 'site_1' });
-      s.apply([{ op: 'set', id: 'hero-title', prop: 'text', value: 'User edit' }]);
-      await Promise.resolve();
-      expect(calls).toHaveLength(1);
-      s.applyKept([{ op: 'set', id: 'hero-title', prop: 'text', value: 'Kept heading' }]);
-      expect(calls).toHaveLength(1);
-      expect(findNode(s.getState().page!.root, 'hero-title')?.props).toMatchObject({ text: 'Kept heading' });
-      expect(s.canUndo()).toBe(true);
-      s.undo();
-      expect(findNode(s.getState().page!.root, 'hero-title')?.props).toMatchObject({ text: 'User edit' });
-      await vi.waitFor(() => expect(calls).toHaveLength(2));
-      s.undo();
-      expect(findNode(s.getState().page!.root, 'hero-title')?.props).toMatchObject({
-        text: 'Make something quiet.',
-      });
-      expect(s.canUndo()).toBe(false);
+      gesture = 'drag1';
+      for (let i = 0; i < 400; i++) {
+        s.apply(size(`${i}px`));
+        vi.advanceTimersByTime(100);
+      }
+      gesture = 'drag2';
+      s.apply(size('5px'));
     } finally {
-      vi.unstubAllGlobals();
+      vi.useRealTimers();
     }
+    s.undo();
+    expect(read(s)).toBe('399px');
+    s.undo();
+    expect(read(s)).toBeUndefined();
+    s.undo();
+    expect(title(s)).toBe('Make something quiet.');
+    s.redo();
+    s.redo();
+    expect(read(s)).toBe('399px');
+  });
+
+  it('restores every field a gesture touched', () => {
+    const s = start();
+    s.apply(size('20px'));
+    gesture = 'drag1';
+    s.apply([...size('30px'), { op: 'set_style', id: 'hero-title', prop: 'color', value: '#111111' }]);
+    s.apply(size('40px'));
+    s.undo();
+    expect(findNode(s.getState().page!.root, 'hero-title')?.style).toEqual({ 'font-size': '20px' });
+  });
+
+  it('leaves no step when a drag ends where it began', () => {
+    const s = start();
+    gesture = 'drag1';
+    s.apply(size('30px'));
+    s.apply([{ op: 'unset_style', id: 'hero-title', prop: 'font-size' }]);
+    expect(s.canUndo()).toBe(false);
+  });
+
+  it('never folds adding or moving a block into another step', () => {
+    const s = start();
+    gesture = 'drag1';
+    s.apply(size('30px'));
+    s.apply([{ op: 'move', id: 'hero-cta', parent: 'hero', index: 0 }]);
+    s.apply(size('31px'));
+    s.undo();
+    expect(read(s)).toBe('30px');
+    s.undo();
+    expect(ids(findNode(s.getState().page!.root, 'hero')!)[0]).toBe('hero-title');
+  });
+});
+
+describe('refresh', () => {
+  it('keeps the selection and the undo steps that others did not write over', () => {
+    const s = createStore(false, null);
+    s.load(fresh());
+    s.apply([{ op: 'set', id: 'hero-title', prop: 'text', value: 'Mine' }]);
+    s.select('hero-sub');
+    s.apply([{ op: 'set', id: 'hero-sub', prop: 'text', value: 'Mine too' }]);
+    const theirs = applyPatch(s.getState().page!.root, [
+      { op: 'set', id: 'hero-sub', prop: 'text', value: 'Theirs' },
+      { op: 'insert', parent: 'root', index: 0, node: { id: 'n1', kind: 'text', props: { text: 'New' }, children: [] } },
+    ]);
+    s.refresh({ ...s.getState().page!, root: theirs, revision: 9 });
+    expect(s.getState()).toMatchObject({ selection: 'hero-sub', page: { revision: 9 } });
+    s.undo();
+    expect(title(s)).toBe('Make something quiet.');
+    expect(findNode(s.getState().page!.root, 'hero-sub')?.props).toEqual({ text: 'Theirs' });
+    expect(s.canUndo()).toBe(false);
+    s.redo();
+    expect(title(s)).toBe('Mine');
+  });
+
+  it('can still undo adding and removing blocks', () => {
+    const s = createStore(false, null);
+    s.load(fresh());
+    s.apply([{ op: 'insert', parent: 'hero', index: 0, node: { id: 'n1', kind: 'text', props: { text: 'x' }, children: [] } }]);
+    s.apply([{ op: 'remove', id: 'footer' }]);
+    // The server sends keys in another order and always has a style.
+    const root = JSON.parse(
+      JSON.stringify(s.getState().page!.root).replace('{"id":"n1","kind":"text"', '{"style":{},"kind":"text","id":"n1"'),
+    ) as Node;
+    s.refresh({ ...s.getState().page!, root: applyPatch(root, [{ op: 'move', id: 'n1', parent: 'hero', index: 2 }]) });
+    s.undo();
+    s.undo();
+    expect(subtreeIds(s.getState().page!.root)).toEqual(subtreeIds(fresh().root));
+  });
+
+  it('drops the selection with its block', () => {
+    const s = createStore(false, null);
+    s.load(fresh());
+    s.select('hero-cta');
+    const root = applyPatch(fresh().root, [{ op: 'remove', id: 'hero' }]);
+    s.refresh({ ...fresh(), root });
+    expect(s.getState().selection).toBeNull();
   });
 });
 
@@ -216,7 +328,13 @@ describe('viewer gate', () => {
     expect(host).toBeTruthy();
     if (!host) return;
     const prev = host.role;
+    enableEditing(store, { guarded: true });
     try {
+      host.role = 'editor';
+      store.load(fresh());
+      store.apply([{ op: 'set', id: 'hero-title', prop: 'text', value: 'yes' }]);
+      expect(title(store)).toBe('yes');
+      expect(store.canUndo()).toBe(true);
       host.role = 'viewer';
       expect(canEdit()).toBe(false);
       store.load(fresh());

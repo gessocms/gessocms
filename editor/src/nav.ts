@@ -1,6 +1,8 @@
+import type { Saves } from './api/saves';
+import type { GessoHost } from './state';
 import type { Page } from './state/types';
 
-function host() {
+function host(): GessoHost {
   const h = globalThis.__gesso;
   if (!h) throw new Error('no host');
   h.openPage = openPage;
@@ -22,9 +24,20 @@ export function syncPageUrl(id: string, mode: HistoryMode): void {
   history[mode === 'replace' ? 'replaceState' : 'pushState'](null, '', url.pathname + url.search + url.hash);
 }
 
-export function showPage(page: Page, mode: HistoryMode = 'push'): void {
-  host().store.load(page);
+export async function showPage(page: Page, mode: HistoryMode = 'push'): Promise<void> {
+  const h = host();
+  await loadSaves(h);
+  h.store.load(page);
   syncPageUrl(page.id, mode);
+}
+
+/** Editing, undo and saving. A page is never on screen without them, so no edit can go nowhere. */
+async function loadSaves(h: GessoHost): Promise<Saves> {
+  const url = './saves.js';
+  const m: typeof import('./api/saves') = import.meta.env.DEV
+    ? await import('./api/saves')
+    : await import(/* @vite-ignore */ url);
+  return m.startSaves(h);
 }
 
 async function loadRaw(id: string | null): Promise<unknown> {
@@ -57,9 +70,9 @@ export async function openPage(id: string | null, mode: HistoryMode = 'push'): P
     syncPageUrl(id, mode === 'push' ? 'replace' : mode);
     return cur;
   }
-  const blocked = h.saveError();
-  if (blocked && cur) throw new Error(blocked);
   if (cur) await h.flushPersist();
+  const saves = await loadSaves(h);
+  if (id) await saves.recover(id);
   const raw = await loadRaw(id);
   if (raw == null) return null;
   if (!h.replacePage(raw)) return null;

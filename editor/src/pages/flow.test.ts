@@ -1,12 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { flushPersist, persistPatch, resetPersist, saveError } from '../api/persist';
 import { isNode } from '../state';
 import type { Node, Page } from '../state/types';
 import { postCreate, postPublish } from './api';
 import { createAndSwitch, pageFormAlert, publishAfterFlush, runPatchPage, runPublish, runTrashPage, showPublishButton, slugError, suggestSlug, titleError } from './flow';
 
-const patch = [{ op: 'set' as const, id: 'h1', prop: 'text' as const, value: 'Hi' }];
-const sticky = "Couldn't save. Reload.";
+const sticky = 'The server refused this edit.';
 
 const root: Node = {
   id: 'page',
@@ -66,31 +64,48 @@ describe('publish button', () => {
     });
   });
 
-  it('aborts when a sticky save error is active and does not publish', async () => {
-    resetPersist();
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => new Response('nope', { status: 500 })),
+  const stale = (you: boolean) =>
+    json(
+      { error: 'conflict', message: 'Ana changed this page.', by: { name: 'Ana', you }, revision: 9, page: { id: 'p' } },
+      409,
     );
-    await expect(persistPatch('s', 'p', patch, 'gesso_csrf=tok')).rejects.toThrow();
-    const post = vi.fn();
-    const setPublished = vi.fn();
-    await expect(
-      runPublish({
-        role: 'owner',
-        action: 'publish',
-        page: { id: 'p' },
-        flush: flushPersist,
-        sticky: saveError,
-        cookie: 'gesso_csrf=tok',
-        post,
-        setPublished,
-      }),
-    ).rejects.toThrow(sticky);
-    expect(post).not.toHaveBeenCalled();
-    expect(setPublished).not.toHaveBeenCalled();
-    vi.unstubAllGlobals();
-    resetPersist();
+  const publishAt = (post: typeof fetch, same: boolean) => {
+    let revision = 7;
+    return runPublish({
+      role: 'editor',
+      action: 'publish',
+      page: { id: 'p' },
+      flush: async () => {},
+      sticky: () => null,
+      cookie: '',
+      post,
+      setPublished: () => {},
+      revision: () => revision,
+      pull: async () => {
+        revision = 9;
+        return same;
+      },
+    });
+  };
+  const bodies = (post: { mock: { calls: unknown[][] } }) =>
+    post.mock.calls.map((call) => JSON.parse(String((call[1] as RequestInit).body)));
+
+  it('publishes the revision on screen, or shows what someone else changed instead', async () => {
+    const post = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => stale(false));
+    await expect(publishAt(post, false)).rejects.toThrow(/^Ana changed this page\. .*Check it, then publish again\.$/);
+    expect(bodies(post)).toEqual([{ revision: 7 }]);
+    // Someone else's change needs a look even when it does not show on the canvas.
+    const again = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => stale(false));
+    await expect(publishAt(again, true)).rejects.toThrow(/publish again/);
+    expect(again).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not ask twice when only this user changed something off the canvas', async () => {
+    const post = vi
+      .fn(async (_url: RequestInfo | URL, _init?: RequestInit) => json({ id: 'p', publishedAt: 3 }))
+      .mockImplementationOnce(async () => stale(true));
+    await publishAt(post, true);
+    expect(bodies(post)).toEqual([{ revision: 7 }, { revision: 9 }]);
   });
 
   it('does not publish when flushPersist rejects', async () => {
@@ -200,7 +215,7 @@ describe('new page', () => {
         load,
       },
     );
-    expect(order).toEqual(['flush', 'post', 'flush', 'load']);
+    expect(order).toEqual(['flush', 'post', 'load']);
     expect(JSON.parse(String(post.mock.calls[0]?.[1]?.body))).toEqual({
       title: 'About',
       slug: 'about',
@@ -216,7 +231,7 @@ describe('new page', () => {
         { title: 'About', slug: 'about' },
         {
           hasPage: true,
-          flush: flushPersist,
+          flush: async () => {},
           sticky: () => sticky,
           cookie: '',
           post,
@@ -246,31 +261,6 @@ describe('new page', () => {
     );
     expect(flush).not.toHaveBeenCalled();
     expect(load).toHaveBeenCalled();
-  });
-
-  it('does not open the new page when a save error lands while create is in flight', async () => {
-    let flushes = 0;
-    const load = vi.fn();
-    const post = vi.fn(async () => json(created, 201));
-    await expect(
-      createAndSwitch(
-        { title: 'About', slug: 'about' },
-        {
-          hasPage: true,
-          flush: async () => {
-            flushes += 1;
-          },
-          sticky: () => (flushes >= 2 ? sticky : null),
-          cookie: 'gesso_csrf=tok',
-          post,
-          nodeOk: isNode,
-          load,
-        },
-      ),
-    ).rejects.toThrow(sticky);
-    expect(post).toHaveBeenCalled();
-    expect(load).not.toHaveBeenCalled();
-    expect(flushes).toBe(2);
   });
 
   it('rejects a traversal slug before posting', async () => {

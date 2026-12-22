@@ -4,12 +4,18 @@ import { isRecord, isRole } from './state';
 
 export type Signin = typeof import('./auth/AuthGate');
 
+/** Missing or unknown roles become viewer. */
+function signIn({ id, role }: Record<string, unknown>): void {
+  const host = globalThis.__gesso;
+  if (!host) return;
+  host.role = isRole(role) ? role : 'viewer';
+  host.user = typeof id === 'string' ? id : '';
+}
+
 /** Read `/api/auth/status` and write the host role. Missing/invalid status is viewer. */
 export async function readRole(get: typeof fetch): Promise<void> {
   const s = await get('/api/auth/status').then((r) => (r.ok ? r.json() : null)).catch(() => null);
-  const role = isRecord(s) && isRecord(s.user) ? s.user.role : null;
-  const host = globalThis.__gesso;
-  if (host) host.role = isRole(role) ? role : 'viewer';
+  signIn(isRecord(s) && isRecord(s.user) ? s.user : {});
 }
 
 /** Waits for a role before showing the editor. Fail-closed: errors become viewer. */
@@ -29,9 +35,7 @@ export function WithRole({ get, children }: { get: typeof fetch; children: Compo
 export async function boot(app: VNode, show: (v: VNode) => void, load: () => Promise<Signin>, get: typeof fetch = fetch) {
   const s = await get('/api/auth/status').then((r) => (r.ok ? r.json() : null)).catch(() => null);
   if (isRecord(s) && isRecord(s.user)) {
-    const role = s.user.role;
-    const host = globalThis.__gesso;
-    if (host) host.role = isRole(role) ? role : 'viewer';
+    signIn(s.user);
     return show(app);
   }
   const { AuthGate } = await load();

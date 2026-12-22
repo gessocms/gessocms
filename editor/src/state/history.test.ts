@@ -13,7 +13,7 @@ import {
   type HistoryStore,
 } from './history';
 import { applyPatch, findNode, validateNode, MAX_OPS, MAX_NODES, MAX_STRING_LEN } from './patch';
-import { createStore } from './store';
+import { createStore } from './edits';
 import type { Node, Op, Patch } from './types';
 
 beforeEach(() => {

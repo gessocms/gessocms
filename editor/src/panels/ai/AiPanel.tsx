@@ -190,19 +190,16 @@ export function AiPanel({ settingsOnly = false } = {}) {
   useEffect(() => {
     setProposal(null);
     setConflict(false);
-    host().clearPreview();
   }, [pageId]);
 
   useEffect(() => {
     if (!proposal || !pageRoot || proposal.pageId !== pageId) return;
     const outcome = previewOutcome(pageRoot, proposal.patch, (root, patch) => host().applyPatch(root, patch));
-    if (outcome.ok) {
-      host().setPreview(outcome.root, marksFor(proposal.patch));
-      setConflict(false);
-    } else {
-      host().clearPreview();
-      setConflict(true);
-    }
+    setConflict(!outcome.ok);
+    if (!outcome.ok) return;
+    host().setPreview(outcome.root, marksFor(proposal.patch));
+    // Runs when the proposal is settled, whatever order that and a page update arrive in.
+    return () => host().clearPreview();
   }, [proposal, pageRoot, pageId]);
 
   const saveKey = async (e: Event) => {
@@ -268,6 +265,8 @@ export function AiPanel({ settingsOnly = false } = {}) {
     setBusy(true);
     setError('');
     try {
+      // The model reads the saved draft.
+      await host().flushPersist();
       const path = `/api/editor/sites/${encodeURIComponent(siteId)}/pages/${encodeURIComponent(pageId)}/ai/prompts`;
       const data = await send(path, 'POST', { prompt: text, selection });
       if (!isRecord(data) || !isRecord(data.change)) throw new Error('Unexpected response from the server.');
@@ -302,12 +301,17 @@ export function AiPanel({ settingsOnly = false } = {}) {
     try {
       const path = `/api/editor/sites/${encodeURIComponent(siteId)}/pages/${encodeURIComponent(pageId)}/changes/${encodeURIComponent(proposal.id)}/${action}`;
       if (action === 'keep') {
-        await host().enqueuePersist(() => send(path, 'POST', {}));
-        try {
-          host().store.applyKept(proposal.patch);
-        } catch {
-          throw new Error('The change was kept, but the page did not update.');
-        }
+        await host().enqueuePersist(async (seen) => {
+          const saved = await send(path, 'POST', seen);
+          // The server may have moved the change past someone else's edit.
+          const patch = isRecord(saved) && isPatch(saved.patch) ? saved.patch : proposal.patch;
+          try {
+            host().store.applyKept(patch);
+          } catch {
+            throw new Error('The change was kept, but the page did not update.');
+          }
+          return saved;
+        });
       } else {
         await host().flushPersist();
         await send(path, 'POST', {});
@@ -317,6 +321,8 @@ export function AiPanel({ settingsOnly = false } = {}) {
       setConflict(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not update the proposal.');
+      // If someone changed the page, show the proposal on what it is now.
+      void host().pullPage?.().catch(() => {});
     } finally {
       setBusy(false);
     }

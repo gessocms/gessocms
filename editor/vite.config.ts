@@ -39,6 +39,7 @@ const ENTRIES = {
   move: 'src/layers/move.ts',
   inspector: 'src/shell/BuildInspector.tsx',
   quick: 'src/layers/QuickEdit.tsx',
+  saves: 'src/api/saves.tsx',
   frame: 'src/canvas/frame.ts',
   media: 'src/media/MediaPicker.tsx',
   password: 'src/auth/Password.tsx',

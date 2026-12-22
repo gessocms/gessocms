@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { cssOk } from '../canvas/css';
-import { applyPatch, createStore, findNode, hasValidProps, isCssValue, isStyleName } from './index';
+import { createStore } from './edits';
+import { findNode, hasValidProps, isCssValue, isStyleName } from './index';
+import { applyPatch } from './patch';
 import { fixturePage } from '../api/fixtures';
 import data from '../../../crates/gesso-core/src/css_reject.json';
 

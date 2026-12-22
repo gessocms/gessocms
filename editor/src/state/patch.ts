@@ -1,8 +1,9 @@
 import { cssOk } from '../canvas/css';
+import { findNode } from './find';
 import { hasValidProps, isNode, MAX_STRING_LEN } from './guards';
 import type { Node, NodeId, Op, Patch } from './types';
 
-export { MAX_STRING_LEN };
+export { findNode, MAX_STRING_LEN };
 
 export const MAX_OPS = 256;
 export const MAX_NODES = 4096;
@@ -13,15 +14,6 @@ export const MAX_PROP_LEN = 64;
 export const MAX_VALUE_WEIGHT = 32 * 1024;
 
 const TOKEN = /^[A-Za-z0-9_-]+$/;
-
-export function findNode(root: Node, id: NodeId): Node | undefined {
-  if (root.id === id) return root;
-  for (const c of root.children) {
-    const f = findNode(c, id);
-    if (f) return f;
-  }
-  return undefined;
-}
 
 export function subtreeIds(node: Node): NodeId[] {
   return [node.id, ...node.children.flatMap(subtreeIds)];
