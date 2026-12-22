@@ -55,7 +55,7 @@
 .address-prompt p { margin: 0; color: var(--muted); line-height: 1.5; }
 .address-prompt [role=alert] { color: #a43024; }
 .leave-home label { display: grid; gap: var(--space-2); margin-block: var(--space-4); }
-:is(.leave-home, .address-dialog) .confirm-actions { margin-top: var(--space-6); }
+:is(.leave-home, .address-dialog, .confirm-dialog) .confirm-actions { margin-top: var(--space-6); }
 
 .live-card {
   position: fixed; z-index: 40; right: var(--space-4); bottom: var(--space-4); width: min(400px, calc(100vw - 32px));
