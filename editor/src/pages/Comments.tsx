@@ -3,6 +3,7 @@ import { can } from '../state/role';
 import { headers } from './api';
 import { insertMention, matching, mentionAt } from './mentions';
 import type { Node } from '../state/types';
+import './comments.css';
 
 interface Message {
   id: string;

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { Button, Select } from '../ui/controls';
 
 import type { Node } from '../state/types';
+import './seo.css';
 
 type Page = { id: string; slug: string; title: string };
 type Batch = { pages: Page[]; next_after: string | null };

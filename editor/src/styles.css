@@ -1,18 +1,13 @@
 @import './foundation.css';
 @import './shell/writing.css';
 @import './pages/dashboard.css';
-@import './pages/overview.css';
 @import './pages/navigation.css';
 @import './shell/workbench.css';
 @import './layers/layers.css';
 @import './pages/appearance.css';
-@import './pages/seo.css';
-@import './pages/metadata.css';
-@import './pages/forms.css';
 @import './pages/settings.css';
 @import './ui/controls.css';
 @import './pages/review.css';
-@import './pages/comments.css';
 @import './media/media.css';
 
 :root { --canvas-width: 1280px; }

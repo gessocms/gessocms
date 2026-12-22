@@ -73,6 +73,53 @@ function leaveRuntimeChunks(): Plugin {
   };
 }
 
+type Chunk = {
+  type: 'chunk';
+  fileName: string;
+  facadeModuleId: string | null;
+  imports: string[];
+  code: string;
+  viteMetadata?: { importedCss: Set<string> };
+};
+
+// Vite links the styles of index.html and leaves those of the entries loaded by
+// URL to nobody. Let each such file bring its own: its exports are ready once
+// the styles are, so a screen never shows without them.
+function linkOwnStyles(): Plugin {
+  let base = '/';
+  return {
+    name: 'link-own-styles',
+    apply: 'build',
+    enforce: 'post',
+    configResolved(config) {
+      base = config.base;
+    },
+    generateBundle: {
+      order: 'post',
+      handler(_, bundle) {
+        const chunks = Object.values(bundle).filter((file) => file.type === 'chunk') as unknown as Chunk[];
+        const initial = new Set<string>();
+        const visit = (name: string) => {
+          const chunk = chunks.find((item) => item.fileName === name);
+          if (!chunk || initial.has(name)) return;
+          initial.add(name);
+          chunk.imports.forEach(visit);
+        };
+        for (const chunk of chunks) if (chunk.facadeModuleId?.endsWith('/index.html')) visit(chunk.fileName);
+        if (!initial.size) this.error('index.html has no script');
+        for (const chunk of chunks) {
+          const styles = initial.has(chunk.fileName) ? [] : [...(chunk.viteMetadata?.importedCss ?? [])];
+          for (const file of styles) {
+            chunk.code +=
+              `\nawait new Promise(r=>document.head.append(Object.assign(document.createElement("link"),` +
+              `{rel:"stylesheet",href:${JSON.stringify(base + file)},onload:r,onerror:r})));`;
+          }
+        }
+      },
+    },
+  };
+}
+
 // `new URL('./seo.js', import.meta.url)` finds Seo.tsx on a disk that ignores
 // case, and Vite then ships it as a file no browser can run. Stop the build.
 function refuseSourceFiles(): Plugin {
@@ -124,7 +171,7 @@ function canvasDocument(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [preact(), leaveRuntimeChunks(), refuseSourceFiles(), canvasDocument()],
+  plugins: [preact(), leaveRuntimeChunks(), refuseSourceFiles(), linkOwnStyles(), canvasDocument()],
   // Embedded under /editor/ in the gesso binary (see crates/gesso-server/build.rs).
   base: '/editor/',
   build: {

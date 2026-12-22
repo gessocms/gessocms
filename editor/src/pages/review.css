@@ -5,7 +5,7 @@
 .page-review .g-dialog__body { overflow: visible; padding: var(--pad); }
 .page-review .seo-metadata { border: 0; padding: 0; }
 .page-review .seo-metadata > header h2 { display: none; }
-.page-review h3 { margin: 0; font-size: var(--text-lead); }
+.page-review h3, .page-review .seo-preview h3 { margin: 0; font-size: var(--text-lead); }
 .page-review p { margin: 4px 0; color: var(--muted); line-height: 1.5; }
 .page-review h3 + p { margin-bottom: var(--space-4); }
 .page-review ul { list-style: none; padding: 0; margin: var(--space-4) 0; }

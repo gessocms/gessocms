@@ -63,7 +63,6 @@ div.shell {
   }
   .shell .layers { left: 0; }
   .shell .panel { right: 0; }
-  .shell .comments-trigger { display: none; }
   .shell:has([data-panel=Layers][aria-pressed=true]) .layers,
   .shell:has([data-panel=Inspector][aria-pressed=true]) .panel { display: block; }
   .shell:has(.editor-switch [aria-pressed=true]:not([data-panel=Canvas])) .canvas::after {
@@ -200,3 +199,17 @@ button.save-state { padding: 5px 8px; border: 1px solid var(--line); border-radi
   .shell:has(.focus-toggle[aria-pressed=true]) > aside { display: none; }
   .shell:has(.focus-toggle[aria-pressed=true]) .slot-canvas { padding: 0; }
 }
+.shell .comments-trigger {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 40px;
+  block-size: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+.shell .comments-trigger[aria-expanded=true] { background: var(--wash); }

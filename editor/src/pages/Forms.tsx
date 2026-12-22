@@ -8,6 +8,7 @@ import {
   type Field, type FormSettings, type Kind,
 } from './formsLogic';
 import { Submissions } from './Submissions';
+import './forms.css';
 
 interface DraftField extends Field { key: number; optionsText: string }
 /** `settings` are for owners. Everyone else gets null. */

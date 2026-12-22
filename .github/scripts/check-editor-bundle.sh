@@ -24,7 +24,8 @@
 # the layers add/remove tools; assets/move.js, loaded with the layers tree for
 # drag-and-drop; assets/canvas.js, loaded with the editor shell) each
 # have their own budget, counting the entry plus any chunk it imports statically
-# that the initial load does not already have.
+# that the initial load does not already have, and the stylesheets those files
+# link themselves (see linkOwnStyles in editor/vite.config.ts).
 # They are the ONLY assets an initial file may load at runtime. To add one,
 # list it in ON_DEMAND with a budget; nothing else about the checks relaxes.
 #
@@ -61,17 +62,20 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/ai.js"]="${AI_BUDGET_BYTES:-8192}"
   ["${DIST}/assets/content.js"]="${CONTENT_BUDGET_BYTES:-12288}"
   ["${DIST}/assets/overview.js"]="${OVERVIEW_BUDGET_BYTES:-5120}"
-  ["${DIST}/assets/comments.js"]="${COMMENTS_BUDGET_BYTES:-4096}"
+  # Links its own styles (1.3 KB), which used to be in the initial CSS.
+  ["${DIST}/assets/comments.js"]="${COMMENTS_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/inbox.js"]="${INBOX_BUDGET_BYTES:-4096}"
   # One review request, and the list of decided ones.
   ["${DIST}/assets/requests.js"]="${REQUESTS_BUDGET_BYTES:-4096}"
   # Shown when a change needs somebody's approval first.
   ["${DIST}/assets/approval.js"]="${APPROVAL_BUDGET_BYTES:-3072}"
   ["${DIST}/assets/calendar.js"]="${CALENDAR_BUDGET_BYTES:-4096}"
-  # Includes editorial decisions, scheduling and the question for the public
-  # address, loaded only when reviewing a page.
-  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-7168}"
-  ["${DIST}/assets/metadata.js"]="${METADATA_BUDGET_BYTES:-4096}"
+  # Includes editorial decisions with their history, scheduling in the site's
+  # time zone, the question for the public address and the approval a change may
+  # need. Loaded only when reviewing a page.
+  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-9216}"
+  # Links its own styles (0.7 KB), which used to be in the initial CSS.
+  ["${DIST}/assets/metadata.js"]="${METADATA_BUDGET_BYTES:-5632}"
   ["${DIST}/assets/seo.js"]="${SEO_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/analytics.js"]="${ANALYTICS_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/services.js"]="${SERVICES_BUDGET_BYTES:-4096}"
@@ -85,11 +89,13 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/audit.js"]="${AUDIT_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/backups.js"]="${BACKUPS_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/workspace.js"]="${WORKSPACE_BUDGET_BYTES:-5120}"
-  ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-5120}"
+  # The navigation of every screen, the page list with previews and live state,
+  # and page history.
+  ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-6144}"
   # Includes reset links, the two-step sign-in policy and five roles.
   ["${DIST}/assets/team.js"]="${TEAM_BUDGET_BYTES:-6656}"
-  # Includes the pages chunk, which grew for approvals.
-  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-9216}"
+  # Includes the pages chunk (see pages.js).
+  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-10240}"
   ["${DIST}/assets/live.js"]="${LIVE_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-5120}"
@@ -104,8 +110,10 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/canvas.js"]="${CANVAS_BUDGET_BYTES:-3072}"
   ["${DIST}/assets/media.js"]="${MEDIA_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-5120}"
-  ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-7168}"
-  ["${DIST}/assets/deploy.js"]="${DEPLOY_BUDGET_BYTES:-6144}"
+  # Publishing asks for approval or a reason, and says when the draft changed.
+  ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-8192}"
+  # Settings per host, what each host shows now, and the address question.
+  ["${DIST}/assets/deploy.js"]="${DEPLOY_BUDGET_BYTES:-7168}"
   # Includes the code step, reset links and required two-step enrolment.
   ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/twofactor.js"]="${TWOFACTOR_BUDGET_BYTES:-4096}"
@@ -123,6 +131,14 @@ if source_files="$(find "$DIST" -name '*.ts' -o -name '*.tsx')" && [[ -n "$sourc
   echo "$source_files" >&2
   exit 1
 fi
+
+# A stylesheet nobody links means a screen without its styles.
+for f in "${DIST}"/assets/*.css; do
+  if ! grep -qF "/assets/$(basename "$f")" "$INDEX" "${DIST}"/assets/*.js; then
+    echo "${f#"$ROOT"/} is built but nothing loads it" >&2
+    exit 1
+  fi
+done
 
 # Map a URL found in a file to a path under dist (the app is served at /editor/).
 to_path() { # <url> <dir of the referencing file>
@@ -289,6 +305,10 @@ for entry in $(printf '%s\n' "${!ON_DEMAND[@]}" | sort); do
   size=0
   for f in "${!own[@]}"; do
     size=$((size + $(gzip -c -9 "$f" | wc -c)))
+    while IFS= read -r css; do
+      [[ -n "$css" ]] || continue
+      size=$((size + $(gzip -c -9 "${DIST}/assets/${css}" | wc -c)))
+    done < <(grep -oE '/assets/[A-Za-z0-9_.-]+\.css"' "$f" | sed -E 's|^/assets/||; s/"$//' || true)
   done
   unset own
   printf '  %8d  %s (loaded on demand; budget %d)\n' "$size" "${rel#editor/dist/}" "$budget"

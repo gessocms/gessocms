@@ -1,17 +1,3 @@
-.shell .comments-trigger {
-  display: grid;
-  place-items: center;
-  flex: none;
-  inline-size: 40px;
-  block-size: 40px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--ink);
-  cursor: pointer;
-}
-.shell .comments-trigger[aria-expanded=true] { background: var(--wash); }
 .comments-panel {
   position: fixed;
   z-index: 18;

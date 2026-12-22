@@ -2,6 +2,7 @@ import { Button, Dialog } from '../ui/controls';
 import { can } from '../state/role';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { activityLine } from './activity';
+import './overview.css';
 
 type Page = { id: string; name: string; status: string; updatedAt: number };
 type Batch = { pages: Page[]; more: boolean };

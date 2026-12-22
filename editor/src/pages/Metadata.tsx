@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Button, Input } from '../ui/controls';
 import { headers } from './api';
+import './metadata.css';
 
 type MetadataValues = {
   title: string;
