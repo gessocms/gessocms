@@ -1,0 +1,329 @@
+//! Opening, upgrading and copying the SQLite file.
+//!
+//! [`crate::connect`] does all of it in one step for tests and tools. The
+//! server uses the pieces, so it can copy the database before an upgrade and
+//! say plainly when the file belongs to a newer version.
+
+use crate::DbError;
+use sqlx::sqlite::{
+    SqliteConnectOptions, SqliteJournalMode, SqliteLockingMode, SqlitePoolOptions,
+    SqliteSynchronous,
+};
+use sqlx::{ConnectOptions, Connection, SqlitePool};
+use std::path::{Path, PathBuf};
+use std::str::FromStr;
+use std::time::Duration;
+
+static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
+
+/// Where the database lives. A path is handed to SQLite as it is and never
+/// formatted into a URL, so `C:\sites\data`, `\\server\share`, spaces, `?`
+/// and `%` all work.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Database {
+    File(PathBuf),
+    /// `sqlite://path`, `sqlite://path?mode=…` or `sqlite::memory:`.
+    Url(String),
+}
+
+impl Database {
+    fn options(&self) -> Result<SqliteConnectOptions, DbError> {
+        Ok(match self {
+            Self::File(path) => SqliteConnectOptions::new().filename(path),
+            Self::Url(url) => SqliteConnectOptions::from_str(url)?,
+        })
+    }
+
+    pub fn in_memory(&self) -> bool {
+        match self {
+            Self::File(_) => false,
+            Self::Url(url) => url.contains(":memory:") || url.contains("mode=memory"),
+        }
+    }
+
+    /// The database file, or `None` for an in-memory database or a URL that
+    /// does not parse.
+    pub fn file(&self) -> Option<PathBuf> {
+        if self.in_memory() {
+            return None;
+        }
+        let path = match self {
+            Self::File(path) => path.clone(),
+            Self::Url(_) => self.options().ok()?.get_filename().to_path_buf(),
+        };
+        (!path.as_os_str().is_empty()).then_some(path)
+    }
+}
+
+/// Open the database without changing its schema.
+///
+/// WAL + `NORMAL` is the usual SQLite fast path: readers don't block the writer.
+/// A crash can lose the last transaction; `FULL` would fsync every commit.
+pub async fn open(db: &Database, create: bool) -> Result<SqlitePool, DbError> {
+    let options = db
+        .options()?
+        .create_if_missing(create)
+        .foreign_keys(true)
+        .journal_mode(SqliteJournalMode::Wal)
+        .synchronous(SqliteSynchronous::Normal)
+        .busy_timeout(Duration::from_secs(5));
+    // One connection for in-memory DBs so every query sees the same catalog.
+    let max_connections = if db.in_memory() { 1 } else { 5 };
+    Ok(SqlitePoolOptions::new()
+        .max_connections(max_connections)
+        .connect_with(options)
+        .await?)
+}
+
+/// Apply every migration this build has and the database does not.
+pub async fn migrate(pool: &SqlitePool) -> Result<(), DbError> {
+    MIGRATOR.run(pool).await?;
+    Ok(())
+}
+
+/// The newest migration in this build.
+pub fn latest_schema() -> i64 {
+    MIGRATOR.iter().map(|m| m.version).max().unwrap_or(0)
+}
+
+/// How a database compares with the migrations in this build.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Schema {
+    /// Newest migration already applied; 0 for a new, empty database.
+    pub applied: i64,
+    /// Migrations in this build that are not applied yet.
+    pub pending: usize,
+    /// Newest applied migration this build does not have. Set when a newer
+    /// (or otherwise different) build opened the database.
+    pub unknown: Option<i64>,
+}
+
+pub async fn schema(pool: &SqlitePool) -> Result<Schema, DbError> {
+    let table: Option<i64> = sqlx::query_scalar(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '_sqlx_migrations'",
+    )
+    .fetch_optional(pool)
+    .await?;
+    let applied: Vec<i64> = if table.is_some() {
+        sqlx::query_scalar("SELECT version FROM _sqlx_migrations")
+            .fetch_all(pool)
+            .await?
+    } else {
+        Vec::new()
+    };
+    Ok(Schema {
+        applied: applied.iter().copied().max().unwrap_or(0),
+        pending: MIGRATOR
+            .iter()
+            .filter(|m| !applied.contains(&m.version))
+            .count(),
+        unknown: applied
+            .iter()
+            .copied()
+            .filter(|v| !MIGRATOR.version_exists(*v))
+            .max(),
+    })
+}
+
+/// Write a consistent copy of the database to `dest`, which must not exist.
+/// Works while other connections read and write.
+pub async fn copy_into(pool: &SqlitePool, dest: &Path) -> Result<(), DbError> {
+    let path = dest
+        .to_str()
+        .filter(|p| !p.contains('\0'))
+        .ok_or_else(|| sqlx::Error::Protocol("database path is not valid UTF-8".into()))?;
+    // SQLite does not bind `VACUUM INTO` filenames. The path is valid UTF-8
+    // without NUL, and quotes are escaped.
+    let sql = format!("VACUUM INTO '{}'", path.replace('\'', "''"));
+    sqlx::query(sqlx::AssertSqlSafe(sql)).execute(pool).await?;
+    Ok(())
+}
+
+/// Read a database file nobody else uses and report its schema. Fails when
+/// the file is not a SQLite database or is damaged.
+pub async fn inspect(file: &Path) -> Result<Schema, DbError> {
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect_with(
+            SqliteConnectOptions::new()
+                .filename(file)
+                .immutable(true)
+                .read_only(true),
+        )
+        .await?;
+    let verdict: String = sqlx::query_scalar("PRAGMA quick_check(1)")
+        .fetch_one(&pool)
+        .await?;
+    if verdict != "ok" {
+        return Err(sqlx::Error::Protocol(verdict).into());
+    }
+    let schema = schema(&pool).await?;
+    pool.close().await;
+    Ok(schema)
+}
+
+/// Whether another connection has the database file open. A connection in WAL
+/// mode keeps a shared lock for as long as it lives, so an exclusive lock can
+/// only be taken when there is none. A file SQLite cannot read counts as not
+/// in use.
+pub async fn in_use(file: &Path) -> bool {
+    let opened = SqliteConnectOptions::new()
+        .filename(file)
+        .locking_mode(SqliteLockingMode::Exclusive)
+        .busy_timeout(Duration::from_millis(200))
+        .disable_statement_logging()
+        .connect()
+        .await;
+    let result = match opened {
+        Ok(mut conn) => {
+            let read = sqlx::query("SELECT COUNT(*) FROM sqlite_master")
+                .execute(&mut conn)
+                .await;
+            let _ = conn.close().await;
+            read.map(|_| ())
+        }
+        Err(e) => Err(e),
+    };
+    matches!(result, Err(sqlx::Error::Database(e)) if is_busy(e.code().as_deref()))
+}
+
+/// `SQLITE_BUSY` (5) or `SQLITE_LOCKED` (6), extended codes included.
+fn is_busy(code: Option<&str>) -> bool {
+    code.and_then(|c| c.parse::<i64>().ok())
+        .is_some_and(|c| matches!(c & 0xff, 5 | 6))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct TempDir(PathBuf);
+
+    impl TempDir {
+        fn new(tag: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!(
+                "gesso-open-{tag}-{}",
+                gesso_core::content::new_id()
+            ));
+            std::fs::create_dir_all(&dir).unwrap();
+            Self(dir)
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn windows_paths_are_not_read_as_urls() {
+        // `canonicalize` on Windows returns this form. As part of a URL the
+        // text after `?` would be taken for connection parameters.
+        for path in [
+            r"\\?\C:\Users\ada\data\gesso.db",
+            r"C:\Users\Ada Lovelace\100% data\gesso.db",
+            r"\\server\share\gesso.db",
+            "/srv/what?/data#1/gesso.db",
+        ] {
+            let db = Database::File(PathBuf::from(path));
+            assert_eq!(db.options().unwrap().get_filename(), Path::new(path));
+            assert_eq!(db.file().as_deref(), Some(Path::new(path)));
+            assert!(!db.in_memory());
+        }
+    }
+
+    #[test]
+    fn urls_keep_working() {
+        let url = |s: &str| Database::Url(s.into());
+        assert_eq!(
+            url("sqlite:///srv/gesso/gesso.db?mode=rwc").file(),
+            Some(PathBuf::from("/srv/gesso/gesso.db"))
+        );
+        assert_eq!(
+            url("sqlite://gesso.db").file(),
+            Some(PathBuf::from("gesso.db"))
+        );
+        assert_eq!(url("sqlite::memory:").file(), None);
+        assert_eq!(url("sqlite://x?mode=memory").file(), None);
+    }
+
+    #[tokio::test]
+    async fn opens_a_file_whose_folder_contains_url_characters() {
+        let tmp = TempDir::new("chars");
+        let dir = tmp.0.join("what?/100% #1");
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("gesso.db");
+        let pool = open(&Database::File(file.clone()), true).await.unwrap();
+        migrate(&pool).await.unwrap();
+        pool.close().await;
+        assert!(file.is_file());
+    }
+
+    #[tokio::test]
+    async fn schema_tells_new_current_old_and_newer_apart() {
+        let tmp = TempDir::new("schema");
+        let db = Database::File(tmp.0.join("gesso.db"));
+        assert!(open(&db, false).await.is_err(), "must not create the file");
+        let pool = open(&db, true).await.unwrap();
+        let fresh = schema(&pool).await.unwrap();
+        assert_eq!((fresh.applied, fresh.unknown), (0, None));
+        assert_eq!(fresh.pending, MIGRATOR.iter().count());
+
+        migrate(&pool).await.unwrap();
+        let current = schema(&pool).await.unwrap();
+        assert_eq!(
+            current,
+            Schema {
+                applied: latest_schema(),
+                pending: 0,
+                unknown: None
+            }
+        );
+
+        sqlx::query("DELETE FROM _sqlx_migrations WHERE version = ?")
+            .bind(latest_schema())
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(schema(&pool).await.unwrap().pending, 1);
+
+        sqlx::query(
+            "INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time)
+             VALUES (9999, 'future', 1, x'00', 0)",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        assert_eq!(schema(&pool).await.unwrap().unknown, Some(9999));
+    }
+
+    #[tokio::test]
+    async fn copy_is_a_complete_database_and_inspect_reads_it() {
+        let tmp = TempDir::new("copy");
+        let pool = open(&Database::File(tmp.0.join("gesso.db")), true)
+            .await
+            .unwrap();
+        migrate(&pool).await.unwrap();
+        let copy = tmp.0.join("it's a copy.db");
+        copy_into(&pool, &copy).await.unwrap();
+        assert_eq!(inspect(&copy).await.unwrap().applied, latest_schema());
+        assert!(copy_into(&pool, &copy).await.is_err(), "never overwrites");
+
+        std::fs::write(tmp.0.join("junk.db"), b"not a database, just some text").unwrap();
+        assert!(inspect(&tmp.0.join("junk.db")).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn an_open_database_is_in_use_until_it_is_closed() {
+        let tmp = TempDir::new("use");
+        let file = tmp.0.join("gesso.db");
+        let pool = open(&Database::File(file.clone()), true).await.unwrap();
+        migrate(&pool).await.unwrap();
+        assert!(in_use(&file).await);
+        pool.close().await;
+        assert!(!in_use(&file).await);
+        std::fs::write(&file, b"garbage").unwrap();
+        assert!(!in_use(&file).await, "a damaged file can still be replaced");
+    }
+}

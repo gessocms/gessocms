@@ -15,6 +15,8 @@ pub mod deploy;
 pub mod extensions;
 pub mod items;
 pub mod media;
+pub mod meta;
+pub mod open;
 pub mod pages;
 pub mod passwords;
 pub mod published;
@@ -26,10 +28,9 @@ pub mod users;
 pub mod versions;
 pub mod webhooks;
 
-use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
+pub use open::Database;
 use sqlx::SqlitePool;
-use std::str::FromStr;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, thiserror::Error)]
 pub enum DbError {
@@ -117,25 +118,11 @@ pub async fn begin_immediate(
 
 /// Open the database, creating the file if it is missing, and run migrations.
 ///
-/// `url` looks like `sqlite://gesso.db` or `sqlite::memory:`.
-///
-/// WAL + `NORMAL` is the usual SQLite fast path: readers don't block the writer.
-/// A crash can lose the last transaction; `FULL` would fsync every commit.
+/// `url` looks like `sqlite://gesso.db` or `sqlite::memory:`. The server goes
+/// through [`open`] instead, which also takes plain paths.
 pub async fn connect(url: &str) -> Result<SqlitePool, DbError> {
-    let options = SqliteConnectOptions::from_str(url)?
-        .create_if_missing(true)
-        .foreign_keys(true)
-        .journal_mode(SqliteJournalMode::Wal)
-        .synchronous(SqliteSynchronous::Normal)
-        .busy_timeout(Duration::from_secs(5));
-    // One connection for in-memory DBs so every query sees the same catalog.
-    let in_memory = url.contains(":memory:") || url.contains("mode=memory");
-    let max_connections = if in_memory { 1 } else { 5 };
-    let pool = SqlitePoolOptions::new()
-        .max_connections(max_connections)
-        .connect_with(options)
-        .await?;
-    sqlx::migrate!("./migrations").run(&pool).await?;
+    let pool = open::open(&open::Database::Url(url.to_owned()), true).await?;
+    open::migrate(&pool).await?;
     Ok(pool)
 }
 
