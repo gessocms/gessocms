@@ -284,6 +284,18 @@ describe('SaveQueue', () => {
     expect(q.idle).toBe(true);
   });
 
+  it('sends nothing while someone else is signed in here', async () => {
+    const q = make();
+    q.push([text('One')]);
+    q.stop({ reason: 'signin', message: 'You’re signed out.' });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(sent).toHaveLength(0);
+    await expect(q.flush()).rejects.toThrow('signed out');
+    q.wake();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(q.idle).toBe(true);
+  });
+
   it('asks for the page when others changed it', async () => {
     const q = make();
     answers = [() => ok(3, { behind: true })];

@@ -10,7 +10,7 @@ import { findNode } from '../state/find';
 import { treeStamp } from '../state/history';
 import { applyPatch } from '../state/patch';
 import type { Page, Patch } from '../state/types';
-import { JOURNAL, newId, overlay, PAUSE_MS, readJournals, SaveQueue, type Journal } from './persist';
+import { JOURNAL, newId, overlay, PAUSE_MS, readJournals, SaveQueue, type Journal, type Problem } from './persist';
 import { SaveStatus, type Person } from './SaveStatus';
 
 const POLL_MS = 5000;
@@ -23,6 +23,7 @@ const RECOVER_MS = 6000;
 const NOTE_MS = 4000;
 const HISTORY_MS = 300;
 const LOCK = 'gesso:tab:';
+const SIGNED_OUT: Problem = { reason: 'signin', message: 'You’re signed out. Sign in again to keep editing.' };
 
 interface Live {
   revision: number;
@@ -95,7 +96,7 @@ function start(host: GessoHost): Saves {
           view={{
             status:
               signedOut && status.kind === 'saved'
-                ? { kind: 'stopped', problem: { reason: 'signin', message: 'You’re signed out. Sign in again to keep editing.' } }
+                ? { kind: 'stopped', problem: SIGNED_OUT }
                 : status,
             offline,
             editable: host.role === 'owner' || host.role === 'editor',
@@ -106,7 +107,8 @@ function start(host: GessoHost): Saves {
           }}
           act={{
             retry: () => {
-              q.retry();
+              // First find out who is signed in. The answer wakes the queue.
+              if (q.problem?.reason !== 'signin') q.retry();
               void poll();
             },
             keepMine: () => q.keepMine(),
@@ -231,9 +233,13 @@ function start(host: GessoHost): Saves {
     try {
       const res = await fetch(presence(q.target.page), { signal: AbortSignal.timeout(10_000) });
       offline = false;
-      signedOut = res.status === 401;
       const body: unknown = res.ok ? await res.json() : null;
-      if (q === queue && host.isRecord(body) && typeof body.revision === 'number') {
+      const known = host.isRecord(body) && typeof body.revision === 'number';
+      // Tabs share one sign-in. Edits made by one person must not be saved in the name of another.
+      const other = known && !!host.user && body.user !== host.user;
+      signedOut = res.status === 401 || other;
+      if (other) queues.forEach((each) => each.stop(SIGNED_OUT));
+      else if (q === queue && known) {
         live = body as unknown as Live;
         queues.forEach((each) => each.wake());
         if (q.ticks === ticks) q.notice(live.revision);
@@ -360,10 +366,7 @@ function start(host: GessoHost): Saves {
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) void poll();
   });
-  addEventListener('online', () => {
-    queues.forEach((q) => q.wake());
-    void poll();
-  });
+  addEventListener('online', () => void poll());
   addEventListener('offline', () => {
     offline = true;
     draw();

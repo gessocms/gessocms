@@ -319,6 +319,14 @@ export class SaveQueue {
     if (this.problem ? this.problem.reason === 'signin' : this.retryAt && this.offline) this.retry();
   }
 
+  /** Do not send anything until the user acts or `wake` finds that it can go on. */
+  stop(problem: Problem): void {
+    if (this.problem) return;
+    this.problem = problem;
+    this.fail(problem.message);
+    this.moved();
+  }
+
   /** The document on screen is now `revision`, plus the waiting edits as far as they fit. */
   synced(revision: number | undefined): void {
     this.base = revision;
