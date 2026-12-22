@@ -267,6 +267,7 @@ async fn compressed_copies_are_made_once_and_again_when_damaged() {
         .filter(|name| is_copy(name))
         .collect();
     assert!(copies.len() >= 2 * PAGES, "{}", copies.len());
+    assert!(copies.iter().all(|name| !name.starts_with('.')));
     let inode = |name: &str| {
         fs::metadata(env.tmp.path().join("live").join(name))
             .unwrap()

@@ -140,9 +140,13 @@ pub(crate) fn beside(path: &Path, coding: Coding) -> PathBuf {
     name.into()
 }
 
-/// Formats that shrink. Images and fonts are compressed already.
+/// Formats that shrink. Images and fonts are compressed already, and nobody is
+/// sent the files Gesso keeps for itself (`.gesso-site.json`).
 pub(crate) fn compressible(path: &Path) -> bool {
-    matches!(
+    let own = path
+        .file_name()
+        .is_some_and(|name| name.as_encoded_bytes().starts_with(b"."));
+    !own && matches!(
         extension(path).as_str(),
         "html" | "htm" | "css" | "js" | "mjs" | "json" | "map" | "svg" | "txt" | "xml"
     )
