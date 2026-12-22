@@ -18,7 +18,9 @@
 # tab; assets/design.js, loaded by the Design tab; assets/contentFields.js,
 # loaded by Design and Quick Edit for inspector content controls; assets/edit.js, loaded by
 # the layers add/remove tools; assets/move.js, loaded with the layers tree for
-# drag-and-drop; assets/frame.js, loaded by the canvas iframe) each
+# drag-and-drop; assets/frame.js, loaded by the canvas iframe;
+# assets/richtext.js, loaded with the first rich text field;
+# assets/markdown.js, loaded when Markdown is pasted into one) each
 # have their own budget, counting the entry plus any chunk it imports statically
 # that the initial load does not already have.
 # They are the ONLY assets an initial file may load at runtime. To add one,
@@ -81,6 +83,10 @@ declare -A ON_DEMAND=(
   # Undo, the save queue, its status and conflict panel, and presence. Loads with every page.
   ["${DIST}/assets/saves.js"]="${SAVES_BUDGET_BYTES:-14336}"
   ["${DIST}/assets/frame.js"]="${FRAME_BUDGET_BYTES:-5120}"
+  # The writing editor: ProseMirror, its menus and the paste cleaner. Loads with the first rich text field.
+  ["${DIST}/assets/richtext.js"]="${RICHTEXT_BUDGET_BYTES:-118784}"
+  # Turns pasted Markdown into HTML. Loads when Markdown is pasted.
+  ["${DIST}/assets/markdown.js"]="${MARKDOWN_BUDGET_BYTES:-22528}"
   ["${DIST}/assets/media.js"]="${MEDIA_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-7168}"

@@ -2,6 +2,7 @@ import { Table } from '../../ui/controls';
 import { Component } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import '../../nav';
+import { RichTextField } from '../../richtext/Lazy';
 import type { GessoHost } from '../../state';
 import {
   appendById,
@@ -69,12 +70,14 @@ function FieldInput({
   disabled,
   error,
   onChange,
+  onUploading,
 }: {
   field: Field;
   value: DataValue | undefined;
   disabled: boolean;
   error: string | null;
   onChange: (v: DataValue) => void;
+  onUploading: (count: number) => void;
 }) {
   const name = field.name;
   const invalid = error ? true : undefined;
@@ -133,17 +136,7 @@ function FieldInput({
   const text = typeof value === 'string' ? value : '';
   if (field.type === 'richtext') {
     return (
-      <label class="field">
-        {name}
-        <textarea
-          value={text}
-          disabled={disabled}
-          required={field.required}
-          aria-invalid={invalid}
-          onInput={(e) => onChange(e.currentTarget.value)}
-        />
-        {error && <span role="alert">{error}</span>}
-      </label>
+      <RichTextField label={name} value={text} disabled={disabled} required={field.required} error={error} onChange={onChange} onUploading={onUploading} />
     );
   }
   return (
@@ -299,6 +292,7 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState<Record<string, number>>({});
   const [newName, setNewName] = useState('');
   const [addingCollection, setAddingCollection] = useState(false);
   const [fieldForm, setFieldForm] = useState<FieldForm | null>(null);
@@ -692,12 +686,14 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
         {errors._ && <p role="alert">{errors._}</p>}
         {fields.map((f) => (
           <FieldInput
-            key={f.id}
+            // Another item starts with its own undo history.
+            key={`${sheet.mode === 'edit' ? sheet.item.id : ''}-${f.id}`}
             field={f}
             value={dataValue(data, f.key)}
             disabled={!canEdit}
             error={errors[f.key] ?? null}
             onChange={(v) => setData(f.key, v)}
+            onUploading={(n) => setUploading((all) => ({ ...all, [f.key]: n }))}
           />
         ))}
         <label class="field">
@@ -727,7 +723,7 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
         </label>
         {canEdit && (
           <div class="content-actions">
-            <button type="button" class="btn-ai" disabled={busy} onClick={submitSheet}>
+            <button type="button" class="btn-ai" disabled={busy || Object.values(uploading).some(Boolean)} onClick={submitSheet}>
               {sheet.mode === 'create' ? 'Create' : 'Save'}
             </button>
             {sheet.mode === 'edit' && (

@@ -21,6 +21,8 @@ WORKDIR /src/editor
 COPY editor/package.json editor/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts
 COPY editor/ ./
+# The editor shares the renderer's rich text allowlist and published look.
+COPY crates/gesso-render/src/richtext.json crates/gesso-render/src/richtext.css /src/crates/gesso-render/src/
 RUN npm run build
 
 # -----------------------------------------------------------------------------
