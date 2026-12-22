@@ -258,7 +258,6 @@ pub async fn item_paths(pool: &SqlitePool, site_id: &str) -> Result<Vec<(String,
          UNION ALL
          SELECT c.route || '/' || i.published_slug, 1
          FROM items i JOIN collections c ON c.id = i.collection_id
-              JOIN pages t ON t.id = c.template_page_id AND t.published_at IS NOT NULL
          WHERE c.site_id = ?1 AND c.route IS NOT NULL AND i.published_at IS NOT NULL
            AND i.deleted_at IS NULL",
     )
@@ -332,7 +331,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn items_have_pages_once_their_template_is_online() {
+    async fn items_have_pages_as_soon_as_their_collection_has_a_route() {
         let posts = blog().await;
         let (pool, site) = (&posts.pool, posts.collection.site_id.as_str());
         let draft = posts.add("next", ItemStatus::Draft, json!({ "title": "Next" }));
@@ -342,32 +341,17 @@ mod tests {
             paths.sort();
             paths
         };
-        let drafts = [
+        let all = [
             ("blog/hello".to_owned(), false),
+            ("blog/hello".into(), true),
             ("blog/next".into(), false),
         ];
-        assert_eq!(paths().await, drafts);
-
+        assert_eq!(paths().await, all);
         let mut conn = pool.acquire().await.unwrap();
-        let template = Page {
-            id: new_id(),
-            site_id: site.into(),
-            slug: String::new(),
-            title: "Post".into(),
-            tree: pages::sample_tree(),
-            seo: Map::new(),
-            updated_at: 0,
-        };
-        let template = pages::create_template_in(&mut conn, &posts.collection.id, template);
-        let template = template.await.unwrap();
         // One that is online is the better example.
         let sample = items::sample_in(&mut conn, &posts.collection.id).await;
         assert_ne!(sample.unwrap().unwrap(), draft.id);
         drop(conn);
-        assert_eq!(paths().await, drafts, "nobody can open them yet");
-        published::publish_page(pool, &template.id).await.unwrap();
-        let [hello, next] = drafts;
-        assert_eq!(paths().await, [hello.clone(), (hello.0, true), next]);
 
         let shapes = published::public_schema(pool, site).await.unwrap();
         assert_eq!(shapes.len(), 1);

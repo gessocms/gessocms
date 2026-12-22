@@ -264,65 +264,66 @@ pub(crate) fn stage_spare(
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => fs::create_dir(&spare)?,
         Err(e) => return Err(e.into()),
     }
-    let entries: Vec<PathBuf> = fs::read_dir(&spare)?
-        .map(|e| e.map(|e| e.path()))
-        .collect::<Result<_, _>>()?;
-    let mut kept = HashSet::new();
-    for swept in super::parallel(&entries, |path| {
-        let mut kept = Vec::new();
-        sweep(path, &spare, root, reuse, &mut kept).map(|_| kept)
-    }) {
-        kept.extend(swept?);
-    }
-    Ok((spare, kept))
+    let kept = sweep_in(&spare, &spare, root, reuse)?;
+    Ok((spare, kept.into_iter().collect()))
 }
 
-/// Remove `path` unless it is, or contains, a reusable file. Returns whether
-/// it stays. Links are removed, never followed.
+/// Remove `path` unless it is, or contains, a reusable file. Returns the files
+/// that stay. Links are removed, never followed.
 fn sweep(
     path: &Path,
     spare: &Path,
     root: &Path,
     reuse: &HashMap<String, Stamp>,
-    kept: &mut Vec<String>,
-) -> std::io::Result<bool> {
-    if !fs::symlink_metadata(path)?.is_dir() {
+) -> std::io::Result<Vec<String>> {
+    let found = fs::symlink_metadata(path)?;
+    if !found.is_dir() {
         let rel = path.strip_prefix(spare).ok().and_then(Path::to_str);
-        if let Some(rel) = rel.filter(|rel| {
-            reuse.get(*rel).is_some_and(|stamp| {
-                Stamp::of(path) == Some(*stamp) && same_file(path, &root.join(rel))
-            })
-        }) {
-            kept.push(rel.to_owned());
-            return Ok(true);
+        let same = |rel: &&str| {
+            let stamp = reuse.get(*rel);
+            stamp.is_some_and(|stamp| Stamp::in_meta(&found) == Some(*stamp))
+                && same_file(&found, &root.join(rel))
+        };
+        if let Some(rel) = rel.filter(same) {
+            return Ok(vec![rel.to_owned()]);
         }
         fs::remove_file(path)?;
-        return Ok(false);
+        return Ok(Vec::new());
     }
-    let mut used = false;
-    for entry in fs::read_dir(path)? {
-        used |= sweep(&entry?.path(), spare, root, reuse, kept)?;
-    }
-    if !used {
+    let kept = sweep_in(path, spare, root, reuse)?;
+    if kept.is_empty() {
         fs::remove_dir(path)?;
     }
-    Ok(used)
+    Ok(kept)
+}
+
+/// [`sweep`] everything in a folder. The items of a collection share one, so
+/// its entries are what is worth several threads.
+fn sweep_in(
+    dir: &Path,
+    spare: &Path,
+    root: &Path,
+    reuse: &HashMap<String, Stamp>,
+) -> std::io::Result<Vec<String>> {
+    let entries: Vec<PathBuf> = fs::read_dir(dir)?
+        .map(|e| e.map(|e| e.path()))
+        .collect::<Result<_, _>>()?;
+    let mut kept = Vec::new();
+    for swept in super::parallel(&entries, |path| sweep(path, spare, root, reuse)) {
+        kept.extend(swept?);
+    }
+    Ok(kept)
 }
 
 #[cfg(unix)]
-fn same_file(a: &Path, b: &Path) -> bool {
+fn same_file(a: &fs::Metadata, b: &Path) -> bool {
     use std::os::unix::fs::MetadataExt;
-    let id = |p| {
-        fs::symlink_metadata(p)
-            .ok()
-            .map(|m: fs::Metadata| (m.dev(), m.ino()))
-    };
-    id(a).is_some() && id(a) == id(b)
+    fs::symlink_metadata(b).is_ok_and(|b| (a.dev(), a.ino()) == (b.dev(), b.ino()))
 }
 
 /// Without file identities nothing is kept, and unchanged files are linked.
 #[cfg(not(unix))]
-fn same_file(_a: &Path, _b: &Path) -> bool {
+fn same_file(_a: &fs::Metadata, _b: &Path) -> bool {
     false
 }
 
@@ -499,8 +500,11 @@ pub(crate) struct Stamp(u64, u64, u32);
 impl Stamp {
     /// `None` for anything but a regular file (symlinks are not followed).
     pub(crate) fn of(path: &Path) -> Option<Self> {
-        let meta = fs::symlink_metadata(path).ok().filter(|m| m.is_file())?;
-        let at = meta.modified().ok()?;
+        Self::in_meta(&fs::symlink_metadata(path).ok()?)
+    }
+
+    fn in_meta(meta: &fs::Metadata) -> Option<Self> {
+        let at = Some(meta).filter(|m| m.is_file())?.modified().ok()?;
         let at = at.duration_since(std::time::UNIX_EPOCH).ok()?;
         Some(Self(meta.len(), at.as_secs(), at.subsec_nanos()))
     }

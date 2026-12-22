@@ -7,7 +7,7 @@
 
 use super::build::Staging;
 use super::out_dir::{self, Stamp};
-use super::{parallel_by, PublishError};
+use super::{parallel, parallel_by, PublishError};
 use crate::http::encoding::{compress, Coding};
 use crate::site::{beside, compressible};
 use std::collections::BTreeMap;
@@ -47,13 +47,14 @@ pub(super) fn place(
     before: &Packed,
     staging: &Staging,
 ) -> Result<(Packed, Vec<PathBuf>), PublishError> {
-    let files: Vec<&Plain> = files
-        .iter()
-        .filter(|file| compressible(Path::new(&file.rel)))
-        .collect();
+    let files = files.iter().filter(|f| compressible(Path::new(&f.rel)));
+    let (same, new): (Vec<&Plain>, Vec<_>) = files.partition(|file| file.same);
     let mut packed = Packed::new();
     let mut written = Vec::new();
-    for done in parallel_by(4, &files, |file| one(file, live, before, staging)) {
+    // One large new file is worth a thread of its own.
+    let one = |file: &&Plain| one(file, live, before, staging);
+    let placed = parallel(&same, one).into_iter();
+    for done in placed.chain(parallel_by(1, &new, one)) {
         for (rel, stamp, new) in done? {
             packed.insert(rel, stamp);
             written.extend(new);

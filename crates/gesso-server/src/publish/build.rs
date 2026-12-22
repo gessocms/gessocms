@@ -1,51 +1,46 @@
 //! Building a site: which pages have to be rendered, and putting the new site
 //! together in a staging folder.
 //!
-//! Every page has a key: a hash of its stored row and of everything outside
-//! the page that shows up in its HTML (site settings, appearance, extensions,
-//! the collections it lists, the images it uses, and the gesso binary itself).
-//! A page whose key and published file are both unchanged since the last
-//! publish is taken over from the live site; all others are rendered. The
-//! rest of the site (sitemap, feeds, redirects, host rules) is cheap and
-//! always rebuilt.
+//! Every page has a key: a hash of its stored row, or of its item and the
+//! template, and of everything outside it that every binding shares (site
+//! settings, appearance, extensions, the images it uses, and the gesso binary
+//! itself). What its bindings read is kept too: which items were looked up, and
+//! which part of which list was shown. A page whose key, readings and published
+//! file are all unchanged since the last publish is taken over from the live
+//! site; all others are rendered. So an edit to an item renders its own page and
+//! the pages that show it, and nothing else. The rest of the site (sitemap,
+//! feeds, redirects, host rules) is cheap and always rebuilt.
 //! The result is byte for byte what a full build would write, because a page
 //! is only reused when nothing it is made from differs.
 
-use super::media::{self, Copies, MediaFiles};
+use super::media::{self, Copies};
 use super::out_dir::{self, Stamp};
 use super::precompress::{self, Packed, Plain};
-use super::{origin, parallel, redirects, PublishError, PublishReport, PublishRequest};
-use crate::render;
-use gesso_core::content::address::Source;
-use gesso_core::content::{is_template_slug, Shape};
-use gesso_db::published::{self, PublishedItem, PublishedRow};
-use gesso_render::{
-    fallback_home, not_found, not_found_site, render_page_with, site_files, At, ExtensionRuntime,
-    PageMeta, RenderOptions, RenderPage, RenderSite, Resolver,
-};
+use super::site::{hash, Ask, Hashes, Row, Site, Source, Uses, What};
+use super::{parallel, PublishError, PublishReport, PublishRequest};
+use gesso_db::published::{self, PublishedRow};
+use gesso_render::{page_path, PageMeta, Reads, Resolver};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-
-/// What a page refers to, read from its tree and SEO settings.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-struct Uses {
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    collections: Vec<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    images: Vec<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    aliases: Vec<String>,
-}
 
 /// One page of the last publish.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct PageEntry {
-    /// Hash of the stored row; `uses` holds for exactly this row.
+    /// Hash of the stored row; `uses` holds for exactly this row. Both are
+    /// empty for the page of an item.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     row: String,
+    #[serde(default)]
     uses: Uses,
+    /// [`Source::key`].
     key: String,
+    /// What its bindings read, and a hash of what they got.
+    reads: Reads,
+    got: String,
+    /// How many pages its list takes. They have entries of their own.
+    pages: u32,
     meta: PageMeta,
     /// Hash of the rendered HTML.
     html: String,
@@ -102,191 +97,6 @@ impl Cache {
     }
 }
 
-/// Length-prefixed parts, so no two different inputs hash alike.
-fn hash<'a>(parts: impl IntoIterator<Item = &'a [u8]>) -> String {
-    let mut h = blake3::Hasher::new();
-    for part in parts {
-        h.update(&(part.len() as u64).to_le_bytes());
-        h.update(part);
-    }
-    h.finalize().to_hex().to_string()
-}
-
-fn row_hash(row: &PublishedRow) -> String {
-    hash([
-        row.id.as_bytes(),
-        row.slug.as_bytes(),
-        row.title.as_bytes(),
-        &row.published_at.to_le_bytes(),
-        row.seo_json.as_bytes(),
-        row.tree_json.as_bytes(),
-    ])
-}
-
-/// Changes with the gesso binary: another version may render differently.
-fn binary_stamp() -> String {
-    std::env::current_exe()
-        .ok()
-        .and_then(|exe| Stamp::of(&exe.canonicalize().ok()?))
-        .map_or_else(
-            // Unknown binary: never equal to what an earlier process saved.
-            || format!("{}-{}", std::process::id(), gesso_db::now_ms()),
-            |stamp| format!("{stamp:?}"),
-        )
-}
-
-fn uses_of(row: &PublishedRow) -> Result<Uses, PublishError> {
-    let page = row.parse()?;
-    let tree = render::tree_with_props(&page);
-    let mut uses = Uses {
-        aliases: redirects::aliases(&page.slug, &page.seo)?,
-        ..Uses::default()
-    };
-    render::listed_collections(&tree, &mut uses.collections);
-    render::image_srcs(&tree, &mut uses.images);
-    Ok(uses)
-}
-
-/// Everything read from the database for one build.
-struct Site {
-    render: RenderSite,
-    opts: RenderOptions,
-    extensions: ExtensionRuntime,
-    appearance: crate::appearance::Appearance,
-    globals: (Vec<serde_json::Value>, Vec<serde_json::Value>),
-    media: MediaFiles,
-    redirects: redirects::Map,
-    /// Hash of what every page shares.
-    shared: String,
-    /// Hash of each listed collection and of all it refers to, by slug.
-    collections: HashMap<String, String>,
-}
-
-impl Site {
-    /// Hash what every page shares, including what the header and footer use.
-    fn fingerprint(&mut self, schema: &[Shape], globals: &Uses) -> Result<(), PublishError> {
-        let json = |v: Result<Vec<u8>, serde_json::Error>| v.map_err(gesso_db::DbError::from);
-        let mut own = BTreeMap::new();
-        for c in &self.render.collections {
-            let hash = hash([json(serde_json::to_vec(c))?.as_slice()]);
-            own.insert(c.slug.as_str(), hash);
-        }
-        for slug in own.keys() {
-            let reached = render::reached(schema, [*slug]);
-            let parts = reached.iter().filter_map(|slug| own.get(slug));
-            let hash = hash(parts.map(String::as_bytes));
-            self.collections.insert((*slug).to_owned(), hash);
-        }
-        let settings = RenderSite {
-            collections: Vec::new(),
-            ..self.render.clone()
-        };
-        self.shared = hash([
-            binary_stamp().as_bytes(),
-            &json(serde_json::to_vec(&settings))?,
-            &json(serde_json::to_vec(&self.appearance))?,
-            format!("{:?}", self.opts).as_bytes(),
-            format!("{:?}", self.extensions).as_bytes(),
-        ]);
-        self.shared = self.key("", globals);
-        Ok(())
-    }
-
-    fn key(&self, row: &str, uses: &Uses) -> String {
-        let mut parts = vec![self.shared.clone(), row.to_owned()];
-        for slug in &uses.collections {
-            parts.push(slug.clone());
-            parts.push(self.collections.get(slug).cloned().unwrap_or_default());
-        }
-        for src in &uses.images {
-            parts.push(src.clone());
-            parts.push(self.media.describe(src));
-        }
-        hash(parts.iter().map(String::as_bytes))
-    }
-
-    fn page(
-        &self,
-        row: &PublishedRow,
-        resolver: &Resolver<'_>,
-    ) -> Result<RenderPage, PublishError> {
-        let mut page = render::page(&row.parse()?, &self.media);
-        self.decorate(&mut page);
-        fill(&mut page, resolver)?;
-        Ok(page)
-    }
-
-    fn decorate(&self, page: &mut RenderPage) {
-        let shell = &self.render.shell;
-        self.appearance
-            .decorate(page, &self.globals, shell, &self.media);
-    }
-
-    /// Put a page that Gesso wrote itself into the look of the site.
-    fn dress(&self, page: &mut RenderPage) {
-        self.decorate(page);
-        let font = page.tree.style.props.entry("font-family".into());
-        font.or_insert_with(|| "system-ui".into());
-    }
-
-    fn html(&self, page: &RenderPage) -> Result<String, PublishError> {
-        Ok(render_page_with(&self.render, page, &self.opts, &self.extensions)?.html)
-    }
-
-    /// Files besides pages and media: 404, sitemap, robots, feeds, redirects,
-    /// the security policy, and a front page when no page is the home page.
-    fn other_files(
-        &self,
-        pages: &[PageMeta],
-        resolver: &Resolver<'_>,
-    ) -> Result<Vec<Other>, PublishError> {
-        let mut files = site_files(&self.render, pages, &self.extensions)?;
-        let mut missing = not_found(&self.render);
-        self.dress(&mut missing);
-        fill(&mut missing, resolver)?;
-        let site = not_found_site(&self.render);
-        let none = ExtensionRuntime::empty();
-        let missing = render_page_with(&site, &missing, &self.opts, &none)?;
-        files.push(("404.html".into(), missing.html));
-        let live = pages.iter().map(|p| p.slug.as_str()).collect();
-        let moved = redirects::files(&self.redirects, &live);
-        let home_moved = moved.iter().any(|(rel, _)| rel == "index.html");
-        files.extend(moved);
-        if !home_moved {
-            if let Some(mut home) = fallback_home(&self.render, pages) {
-                self.dress(&mut home);
-                fill(&mut home, resolver)?;
-                files.push(("index.html".into(), self.html(&home)?));
-            }
-        }
-        let host = crate::site::host_files(&self.render, pages, &self.extensions);
-        let text = files
-            .into_iter()
-            .map(|(rel, text)| Other::new(rel, text.into_bytes()));
-        Ok(text
-            .chain(
-                host.map_err(gesso_db::DbError::from)?
-                    .into_iter()
-                    .map(|(rel, body)| Other::new(rel, body)),
-            )
-            .collect())
-    }
-}
-
-/// Put items into the lists of a page.
-fn fill(page: &mut RenderPage, resolver: &Resolver<'_>) -> Result<(), PublishError> {
-    if page.tree.is_bound() {
-        page.tree = resolver.resolve(&page.tree, At::default())?.tree;
-    }
-    Ok(())
-}
-
-struct Row {
-    row: PublishedRow,
-    hash: String,
-    uses: Uses,
-}
-
 /// Render and write a site. See the module docs of [`super`] for the guarantees.
 pub async fn publish_site(
     pool: &sqlx::SqlitePool,
@@ -302,100 +112,45 @@ pub async fn publish_site(
     if let Some(bad) = rows.iter().find(|p| !super::is_publishable_slug(&p.slug)) {
         return Err(PublishError::Slug(bad.slug.clone()));
     }
+    let templates = published::template_rows(pool, &site_id).await?;
 
     let cache_file = req
         .incremental
         .then(|| out_dir::cache_file(&root))
         .transpose()?;
     let (live, cached) = (root.clone(), cache_file.clone());
-    let (cache, rows) = blocking(move || {
+    let (cache, rows, templates) = super::blocking(move || {
         let cache = Cache::load(cached.as_deref(), &live);
         let rows = scan(rows, &cache)?;
-        Ok((cache, rows))
+        let templates = templates
+            .into_iter()
+            .map(|(collection, row)| Ok((collection, Row::new(row)?)));
+        let templates: Result<Vec<_>, PublishError> = templates.collect();
+        Ok((cache, rows, templates?))
     })
     .await?;
-
-    let appearance = crate::appearance::load(pool, &site_id).await?;
-    let globals = appearance.globals();
-    let mut shared_uses = Uses::default();
-    for tree in globals.0.iter().chain(&globals.1) {
-        render::image_srcs(tree, &mut shared_uses.images);
-        render::listed_collections(tree, &mut shared_uses.collections);
-    }
-    let all_uses = || rows.iter().map(|r| &r.uses).chain([&shared_uses]);
-    let wanted: BTreeSet<&str> = all_uses()
-        .flat_map(|u| u.collections.iter().map(String::as_str))
-        .collect();
-    let schema = if wanted.is_empty() {
-        Vec::new()
-    } else {
-        published::site_schema(pool, &site_id).await?
+    let ask = Ask {
+        base_url: req.base_url,
+        default_url: req.default_url,
+        pretty: req.pretty,
+        media_dir: req.media_dir.as_deref(),
+        only: None,
     };
-    let listed = listed_items(pool, &schema, &wanted).await?;
-    // Published items of listed collections put the images in their image
-    // fields on the page too.
-    let mut media_ids = Vec::new();
-    for list in &listed {
-        render::image_field_values(&list.shape.fields, &list.items, &mut media_ids);
-    }
-    let srcs: BTreeSet<&String> = all_uses().flat_map(|u| &u.images).collect();
-    let mut media = match &req.media_dir {
-        Some(dir) => MediaFiles::load(pool, dir, srcs, &media_ids).await?,
-        None => MediaFiles::default(),
-    };
-    let head = crate::site::head(pool, &site_id, &appearance, req.media_dir.as_deref()).await?;
-    if let Some((font, dir)) = head.font.as_ref().zip(req.media_dir.as_deref()) {
-        media.add(dir, crate::site::font_names(font, dir)?);
-    }
-    let hops = gesso_db::redirects::list_for_site(pool, &site_id).await?;
-    let old_paths = rows
-        .iter()
-        .map(|r| (r.row.slug.as_str(), r.uses.aliases.as_slice()));
-    let paths = rows.iter().map(|r| r.row.slug.as_str()).collect();
-    let redirects = redirects::resolve(old_paths, &hops, &paths)?;
-    let offline = offline(pool, &site_id, &rows, &redirects).await?;
-
-    let mut site = Site {
-        render: RenderSite {
-            base_url: origin::public_url(&found, req.base_url, req.default_url),
-            lang: origin::language(&found),
-            name: found.name,
-            pages: Vec::new(),
-            collections: listed
-                .iter()
-                .map(|l| render::collection(l.shape, &l.items, l.pages, &media))
-                .collect(),
-            favicon: appearance.favicon(),
-            webfont_href: appearance.webfont_href(),
-            webfont_family: appearance.webfont_family(),
-            head_html: appearance.head_html(),
-            head,
-            shell: appearance.shell(&offline),
-        },
-        opts: if req.pretty {
-            RenderOptions::pretty()
-        } else {
-            RenderOptions::default()
-        },
-        extensions: crate::extensions::runtime_for_site(pool, &site_id).await?,
-        appearance,
-        globals,
-        media,
-        redirects,
-        shared: String::new(),
-        collections: HashMap::new(),
-    };
-    blocking(move || {
+    let site = Site::load(pool, found, &rows, &templates, ask).await?;
+    super::blocking(move || {
         let _lock = lock;
-        site.fingerprint(&schema, &shared_uses)?;
+        let resolver = Resolver::new(&site.render.collections, &site.render.lang);
+        let hashes = Hashes::of_site(&site);
         let build = Build {
             incremental: req.incremental,
             site: &site,
-            resolver: &Resolver::new(&site.render.collections, &site.render.lang),
+            resolver: &resolver,
+            sources: site.sources(&rows, &hashes),
+            hashes,
             root: &root,
             before: &cache,
         };
-        let (cache, report) = build.run(&rows)?;
+        let (cache, report) = build.run()?;
         if let (Some(cache), Some(path)) = (cache, &cache_file) {
             cache.save(path);
         }
@@ -408,44 +163,15 @@ pub async fn publish_site(
     .await
 }
 
-/// Slugs of pages that visitors cannot open: drafts, and pages in the trash.
-/// `/` always answers, with a list of the pages when there is no home page.
-async fn offline(
-    pool: &sqlx::SqlitePool,
-    site_id: &str,
-    published: &[Row],
-    redirects: &redirects::Map,
-) -> Result<HashSet<String>, PublishError> {
-    let mut conn = pool.acquire().await.map_err(gesso_db::DbError::from)?;
-    let moved: HashSet<String> = redirects.keys().map(Source::text).collect();
-    let mut slugs: HashSet<String> = gesso_db::pages::slugs_in(&mut conn, site_id)
-        .await?
-        .into_iter()
-        .filter(|slug| !slug.is_empty() && !is_template_slug(slug) && !moved.contains(slug))
-        .collect();
-    for page in published {
-        slugs.remove(&page.row.slug);
-    }
-    Ok(slugs)
-}
-
-async fn blocking<T: Send + 'static>(
-    work: impl FnOnce() -> Result<T, PublishError> + Send + 'static,
-) -> Result<T, PublishError> {
-    tokio::task::spawn_blocking(work)
-        .await
-        .map_err(|e| std::io::Error::other(format!("publish task failed: {e}")))?
-}
-
 /// Hash every row, and read what a page uses unless the last publish already
 /// did so for the same row.
 fn scan(rows: Vec<PublishedRow>, cache: &Cache) -> Result<Vec<Row>, PublishError> {
     let read = parallel(&rows, |row| {
-        let hash = row_hash(row);
+        let hash = Row::hash_of(row);
         let known = cache.pages.get(&row.slug).filter(|p| p.row == hash);
         let uses = match known {
             Some(page) => page.uses.clone(),
-            None => uses_of(row)?,
+            None => Uses::of(row)?,
         };
         Ok::<_, PublishError>((hash, uses))
     });
@@ -453,35 +179,6 @@ fn scan(rows: Vec<PublishedRow>, cache: &Cache) -> Result<Vec<Row>, PublishError
         .zip(read)
         .map(|(row, read)| read.map(|(hash, uses)| Row { row, hash, uses }))
         .collect()
-}
-
-struct Listed<'a> {
-    shape: &'a Shape,
-    /// Each item has a page of its own.
-    pages: bool,
-    items: Vec<PublishedItem>,
-}
-
-/// All published items of the collections in `wanted`, and of those they
-/// refer to.
-async fn listed_items<'a>(
-    pool: &sqlx::SqlitePool,
-    schema: &'a [Shape],
-    wanted: &BTreeSet<&str>,
-) -> Result<Vec<Listed<'a>>, PublishError> {
-    let mut listed = Vec::new();
-    let reached = render::reached(schema, wanted.iter().copied());
-    let mut conn = pool.acquire().await.map_err(gesso_db::DbError::from)?;
-    for shape in schema {
-        if reached.contains(shape.collection.slug.as_str()) {
-            listed.push(Listed {
-                shape,
-                pages: published::has_item_pages(&mut conn, &shape.collection).await?,
-                items: published::all_items(&mut conn, &shape.collection.id).await?,
-            });
-        }
-    }
-    Ok(listed)
 }
 
 /// The folder the new site is put together in.
@@ -495,6 +192,8 @@ struct Build<'a> {
     incremental: bool,
     site: &'a Site,
     resolver: &'a Resolver<'a>,
+    sources: Vec<Source<'a>>,
+    hashes: Hashes<'a>,
     root: &'a Path,
     before: &'a Cache,
 }
@@ -506,25 +205,31 @@ struct Placed {
     written: Option<PathBuf>,
 }
 
-impl Build<'_> {
+/// The entries of one source that a build would reproduce, by page number
+/// from 1. `None` for a page that has to be rendered again.
+type Known<'a> = Vec<Option<&'a PageEntry>>;
+
+impl<'a> Build<'a> {
     /// Returns the report, and the cache to save when anything was written.
-    fn run(&self, rows: &[Row]) -> Result<(Option<Cache>, PublishReport), PublishError> {
-        let keys = parallel(rows, |r| self.site.key(&r.hash, &r.uses));
-        if let Some(files) = self.already_live(rows, &keys)? {
-            return Ok((None, report(rows.len(), 0, false, files)));
+    fn run(&self) -> Result<(Option<Cache>, PublishReport), PublishError> {
+        let known = parallel(&self.sources, |source| self.known(source));
+        let same_input = known.iter().map(Vec::len).sum::<usize>() == self.before.pages.len()
+            && known.iter().all(|k| !k.is_empty())
+            && known.iter().flatten().all(Option::is_some);
+        if same_input {
+            let entries = in_order(&known);
+            if let Some(files) = self.already_live(&entries)? {
+                return Ok((None, report(entries.len(), 0, false, files)));
+            }
         }
-        let staging = self.stage(rows, &keys)?;
-        match self.write(rows, &keys, &staging) {
+        let staging = self.stage(&known)?;
+        match self.write(&known, &staging) {
             Ok((cache, rendered, files)) => {
                 // A page published again without edits gives the same files. With
                 // the same input, the live folder itself was damaged and repaired.
-                let same_input = self.before.pages.len() == rows.len()
-                    && rows.iter().zip(&keys).all(|(row, key)| {
-                        let before = self.before.pages.get(&row.row.slug);
-                        before.is_some_and(|p| p.key == *key)
-                    });
                 let changed = same_input || cache.build != self.before.build;
-                Ok((Some(cache), report(rows.len(), rendered, changed, files)))
+                let report = report(cache.pages.len(), rendered, changed, files);
+                Ok((Some(cache), report))
             }
             Err(e) => {
                 out_dir::discard(&staging.dir);
@@ -533,17 +238,32 @@ impl Build<'_> {
         }
     }
 
-    fn stage(&self, rows: &[Row], keys: &[String]) -> Result<Staging, PublishError> {
+    fn known(&self, source: &Source<'_>) -> Known<'a> {
+        let Some(first) = self.before.pages.get(&source.path) else {
+            return Vec::new();
+        };
+        let current = source.what.current();
+        let still = |entry: &&PageEntry| {
+            entry.key == source.key
+                && entry.got == self.hashes.digest(&entry.reads, current, self.resolver)
+        };
+        (1..=first.pages.max(1))
+            .map(|n| {
+                let entry = self.before.pages.get(&page_path(&source.path, n));
+                entry.filter(still)
+            })
+            .collect()
+    }
+
+    fn stage(&self, known: &[Known<'_>]) -> Result<Staging, PublishError> {
         if !self.incremental {
             return Ok(Staging {
                 dir: out_dir::stage(self.root)?,
                 kept: HashSet::new(),
             });
         }
-        let pages = rows.iter().zip(keys).filter_map(|(row, key)| {
-            let entry = self.before.pages.get(&row.row.slug)?;
-            (entry.key == *key).then(|| (page_file(&row.row.slug), entry.stamp))
-        });
+        let entries = known.iter().flatten().flatten();
+        let pages = entries.map(|entry| (page_file(&entry.meta.slug), entry.stamp));
         let media = self.site.media.reusable(&self.before.media);
         let mut reuse: HashMap<String, Stamp> = pages.chain(media).collect();
         let packed: Vec<(String, Stamp)> = reuse
@@ -557,25 +277,14 @@ impl Build<'_> {
     }
 
     /// The file list of the live site if a build would reproduce it exactly.
-    fn already_live(
-        &self,
-        rows: &[Row],
-        keys: &[String],
-    ) -> Result<Option<Vec<String>>, PublishError> {
-        let before = &self.before.pages;
-        if self.before.build.is_empty() || before.len() != rows.len() {
+    /// `entries` are all of its pages.
+    fn already_live(&self, entries: &[&PageEntry]) -> Result<Option<Vec<String>>, PublishError> {
+        if self.before.build.is_empty() {
             return Ok(None);
-        }
-        let mut entries = Vec::with_capacity(rows.len());
-        for (row, key) in rows.iter().zip(keys) {
-            match before.get(&row.row.slug).filter(|p| p.key == *key) {
-                Some(entry) => entries.push(entry),
-                None => return Ok(None),
-            }
         }
         let same_media = self.site.media.unchanged(self.root, &self.before.media);
         let same_pages = || {
-            parallel(&entries, |p| {
+            parallel(entries, |p| {
                 Stamp::of(&self.root.join(page_file(&p.meta.slug))) == Some(p.stamp)
             })
             .into_iter()
@@ -593,7 +302,7 @@ impl Build<'_> {
             return Ok(None);
         }
         let metas: Vec<PageMeta> = entries.iter().map(|p| p.meta.clone()).collect();
-        let others = self.site.other_files(&metas, self.resolver)?;
+        let others = self.others(&metas)?;
         let pages = entries.iter().map(|p| (page_file(&p.meta.slug), &p.html));
         let (build, files) = build_id(pages, &self.before.media, &others);
         let same = build == self.before.build
@@ -603,23 +312,38 @@ impl Build<'_> {
         Ok(same.then_some(files))
     }
 
+    fn others(&self, metas: &[PageMeta]) -> Result<Vec<Other>, PublishError> {
+        let files = self.site.other_files(metas, self.resolver)?;
+        let files = files.into_iter().map(|(rel, body)| Other::new(rel, body));
+        Ok(files.collect())
+    }
+
     fn write(
         &self,
-        rows: &[Row],
-        keys: &[String],
+        known: &[Known<'_>],
         staging: &Staging,
     ) -> Result<(Cache, usize, Vec<String>), PublishError> {
         let dir = staging.dir.as_path();
-        let jobs: Vec<(&Row, &String)> = rows.iter().zip(keys).collect();
-        let placed: Vec<Placed> = parallel(&jobs, |(row, key)| self.place(row, key, staging))
-            .into_iter()
-            .collect::<Result<_, _>>()?;
+        let place = |source: usize, page: u32| {
+            let known = known[source].get(page as usize - 1).copied().flatten();
+            self.place(&self.sources[source], page, known, staging)
+        };
+        // How many pages a list takes is known once its first one is there.
+        let first: Vec<usize> = (0..self.sources.len()).collect();
+        let first = parallel(&first, |&source| place(source, 1));
+        let mut placed: Vec<Placed> = first.into_iter().collect::<Result<_, _>>()?;
+        let more = placed.iter().enumerate();
+        let more = more.flat_map(|(at, p)| (2..=p.entry.pages).map(move |page| (at, page)));
+        let more: Vec<(usize, u32)> = more.collect();
+        for page in parallel(&more, |&(source, page)| place(source, page)) {
+            placed.push(page?);
+        }
         let (media, mut written) = self
             .site
             .media
             .place(self.root, &self.before.media, staging)?;
         let metas: Vec<PageMeta> = placed.iter().map(|p| p.entry.meta.clone()).collect();
-        let others = self.site.other_files(&metas, self.resolver)?;
+        let others = self.others(&metas)?;
         for other in &others {
             let dest = dir.join(&other.rel);
             if let Some(parent) = dest.parent() {
@@ -691,15 +415,21 @@ impl Build<'_> {
     }
 
     /// Link the published page if nothing it is made from changed, else render it.
-    fn place(&self, row: &Row, key: &str, staging: &Staging) -> Result<Placed, PublishError> {
-        let slug = &row.row.slug;
-        let rel = page_file(slug);
+    fn place(
+        &self,
+        source: &Source<'_>,
+        number: u32,
+        known: Option<&PageEntry>,
+        staging: &Staging,
+    ) -> Result<Placed, PublishError> {
+        let path = page_path(&source.path, number);
+        let rel = page_file(&path);
         let kept = staging.kept.contains(&rel);
         let dest = staging.dir.join(&rel);
-        if !slug.is_empty() && !kept {
-            out_dir::make_dirs(&staging.dir, slug)?;
+        if !path.is_empty() && !kept {
+            out_dir::make_dirs(&staging.dir, &path)?;
         }
-        if let Some(entry) = self.before.pages.get(slug).filter(|p| p.key == key) {
+        if let Some(entry) = known {
             if kept || out_dir::reuse(&self.root.join(&rel), entry.stamp, &dest) {
                 return Ok(Placed {
                     entry: entry.clone(),
@@ -707,23 +437,43 @@ impl Build<'_> {
                 });
             }
         }
-        let page = self.site.page(&row.row, self.resolver)?;
-        let html = self.site.html(&page)?;
+        let filled = self
+            .site
+            .page(&source.what, &source.path, number, self.resolver)?;
+        let html = self.site.html(&filled.page)?;
         out_dir::write_new(&dest, html.as_bytes())?;
         let stamp = Stamp::of(&dest)
             .ok_or_else(|| std::io::Error::other(format!("{rel} disappeared while publishing")))?;
+        let (row, uses) = match &source.what {
+            What::Page(row) => (row.hash.clone(), row.uses.clone()),
+            What::Item(_) => Default::default(),
+        };
+        let current = source.what.current();
         Ok(Placed {
             entry: PageEntry {
-                row: row.hash.clone(),
-                uses: row.uses.clone(),
-                key: key.to_owned(),
-                meta: PageMeta::of(&self.site.render, &page),
+                row,
+                uses,
+                key: source.key.clone(),
+                got: self.hashes.digest(&filled.reads, current, self.resolver),
+                reads: filled.reads,
+                pages: filled.pages,
+                meta: PageMeta::of(&self.site.render, &filled.page),
                 html: hash([html.as_bytes()]),
                 stamp,
             },
             written: Some(dest),
         })
     }
+}
+
+/// First pages in the order of the sources, then the later ones: the order in
+/// which a build places them.
+fn in_order<'k>(known: &[Known<'k>]) -> Vec<&'k PageEntry> {
+    let first = known.iter().filter_map(|k| k.first().copied().flatten());
+    let more = known
+        .iter()
+        .flat_map(|k| k.iter().skip(1).copied().flatten());
+    first.chain(more).collect()
 }
 
 fn report(pages: usize, rendered: usize, changed: bool, files: Vec<String>) -> PublishReport {

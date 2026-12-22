@@ -1,0 +1,722 @@
+//! A site as it is read for a build: its settings, its published pages and
+//! items, and how each page of the new site is put together from them.
+
+use super::media::MediaFiles;
+use super::{origin, parallel, redirects, PublishError};
+use crate::render::{self, Subject, Template};
+use gesso_core::content::address::Source as Address;
+use gesso_core::content::{is_template_slug, Shape};
+use gesso_db::published::{self, PublishedRow};
+use gesso_db::DbError;
+use gesso_render::{
+    fallback_home, not_found, not_found_site, render_page_with, site_files, At, CollectionItem,
+    Crumb, Current, ExtensionRuntime, Feed, FeedEntry, FeedLink, PageLinks, PageMeta, Reads,
+    RenderNode, RenderOptions, RenderPage, RenderSite, Resolver, FEED_ENTRIES,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::path::Path;
+
+/// What a page refers to, read from its tree and SEO settings.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub(super) struct Uses {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub collections: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aliases: Vec<String>,
+}
+
+impl Uses {
+    pub(super) fn of(row: &PublishedRow) -> Result<Self, PublishError> {
+        let page = row.parse()?;
+        let tree = render::tree_with_props(&page);
+        let mut uses = Self {
+            aliases: redirects::aliases(&page.slug, &page.seo)?,
+            ..Self::default()
+        };
+        render::listed_collections(&tree, &mut uses.collections);
+        render::image_srcs(&tree, &mut uses.images);
+        Ok(uses)
+    }
+}
+
+/// A published page or template as stored.
+pub(super) struct Row {
+    pub row: PublishedRow,
+    /// Hash of all of it.
+    pub hash: String,
+    pub uses: Uses,
+}
+
+impl Row {
+    pub(super) fn new(row: PublishedRow) -> Result<Self, PublishError> {
+        Ok(Self {
+            hash: Self::hash_of(&row),
+            uses: Uses::of(&row)?,
+            row,
+        })
+    }
+
+    pub(super) fn hash_of(row: &PublishedRow) -> String {
+        hash([
+            row.id.as_bytes(),
+            row.slug.as_bytes(),
+            row.title.as_bytes(),
+            &row.published_at.to_le_bytes(),
+            row.seo_json.as_bytes(),
+            row.tree_json.as_bytes(),
+        ])
+    }
+}
+
+/// Length-prefixed parts, so no two different inputs hash alike.
+pub(super) fn hash<'a>(parts: impl IntoIterator<Item = &'a [u8]>) -> String {
+    let mut h = blake3::Hasher::new();
+    for part in parts {
+        h.update(&(part.len() as u64).to_le_bytes());
+        h.update(part);
+    }
+    h.finalize().to_hex().to_string()
+}
+
+/// How a site is read.
+pub(super) struct Ask<'a> {
+    pub base_url: Option<&'a str>,
+    /// Public address when neither `base_url` nor the site's settings have one.
+    pub default_url: Option<&'a str>,
+    pub pretty: bool,
+    pub media_dir: Option<&'a Path>,
+    /// Only what these show, for a single page. Otherwise everything.
+    pub only: Option<&'a [&'a Uses]>,
+}
+
+/// Items of one collection, next to `RenderSite::collections`.
+struct Loaded {
+    /// Place in `Site::schema`.
+    shape: usize,
+    /// The search settings of each item.
+    seo: Vec<Map<String, Value>>,
+}
+
+/// Everything read from the database for one build.
+pub(super) struct Site {
+    pub render: RenderSite,
+    opts: RenderOptions,
+    extensions: ExtensionRuntime,
+    appearance: crate::appearance::Appearance,
+    globals: (Vec<Value>, Vec<Value>),
+    pub media: MediaFiles,
+    redirects: redirects::Map,
+    pub schema: Vec<Shape>,
+    loaded: Vec<Loaded>,
+    /// By id of the collection: a key of everything a template brings along,
+    /// and the template.
+    templates: HashMap<String, (String, Template)>,
+    /// Path of every published page, and its title.
+    titles: HashMap<String, String>,
+    /// Hash of what every page shares.
+    shared: String,
+}
+
+/// Something with a page of its own on the new site.
+pub(super) struct Source<'a> {
+    /// Path of its first page.
+    pub path: String,
+    /// Changes with everything the page is made from, except what its
+    /// bindings read.
+    pub key: String,
+    pub what: What<'a>,
+}
+
+pub(super) enum What<'a> {
+    Page(&'a Row),
+    Item(Subject<'a>),
+}
+
+impl<'a> What<'a> {
+    /// The item that bindings outside a list read.
+    pub(super) fn current(&self) -> Option<Current<'a>> {
+        match self {
+            Self::Page(_) => None,
+            Self::Item(subject) => Some(Current {
+                collection: &subject.shape.collection.slug,
+                item: subject.item,
+            }),
+        }
+    }
+}
+
+/// A page ready to be written.
+pub(super) struct Filled {
+    pub page: RenderPage,
+    pub reads: Reads,
+    /// How many pages its list takes.
+    pub pages: u32,
+    pub cut: Vec<gesso_render::CutOff>,
+}
+
+impl Site {
+    pub(super) async fn load(
+        pool: &sqlx::SqlitePool,
+        found: gesso_core::content::Site,
+        rows: &[Row],
+        templates: &[(String, Row)],
+        ask: Ask<'_>,
+    ) -> Result<Self, PublishError> {
+        let site_id = found.id.clone();
+        let appearance = crate::appearance::load(pool, &site_id).await?;
+        let globals = appearance.globals();
+        let mut shared_uses = Uses::default();
+        for tree in globals.0.iter().chain(&globals.1) {
+            render::image_srcs(tree, &mut shared_uses.images);
+            render::listed_collections(tree, &mut shared_uses.collections);
+        }
+        let all: Vec<&Uses> = match ask.only {
+            Some(only) => only.iter().copied().chain([&shared_uses]).collect(),
+            None => rows
+                .iter()
+                .chain(templates.iter().map(|(_, row)| row))
+                .map(|row| &row.uses)
+                .chain([&shared_uses])
+                .collect(),
+        };
+        let schema = published::site_schema(pool, &site_id).await?;
+        let mut wanted: BTreeSet<&str> = all
+            .iter()
+            .flat_map(|u| u.collections.iter().map(String::as_str))
+            .collect();
+        if ask.only.is_none() {
+            let paged = schema.iter().filter(|s| s.collection.route.is_some());
+            wanted.extend(paged.map(|s| s.collection.slug.as_str()));
+        }
+        let reached = render::reached(&schema, wanted.iter().copied());
+        let mut listed = Vec::new();
+        let mut conn = pool.acquire().await.map_err(DbError::from)?;
+        for (at, shape) in schema.iter().enumerate() {
+            if reached.contains(shape.collection.slug.as_str()) {
+                let rows = published::all_rows(&mut conn, &shape.collection.id).await?;
+                listed.push((at, rows));
+            }
+        }
+        drop(conn);
+        let listed = super::blocking(move || {
+            let read = listed.into_iter().map(|(at, rows)| {
+                let items = parallel(&rows, published::LiveRow::parse);
+                let items: Result<Vec<_>, DbError> = items.into_iter().collect();
+                Ok((at, items?))
+            });
+            read.collect::<Result<Vec<_>, PublishError>>()
+        })
+        .await?;
+        // Published items put the images of their fields on the page too.
+        let mut media_ids = Vec::new();
+        for (at, items) in &listed {
+            render::image_field_values(&schema[*at].fields, items, &mut media_ids);
+        }
+        let srcs: BTreeSet<&String> = all.iter().flat_map(|u| &u.images).collect();
+        let mut media = match ask.media_dir {
+            Some(dir) => MediaFiles::load(pool, dir, srcs, &media_ids).await?,
+            None => MediaFiles::default(),
+        };
+        let head = crate::site::head(pool, &site_id, &appearance, ask.media_dir).await?;
+        if let Some((font, dir)) = head.font.as_ref().zip(ask.media_dir) {
+            media.add(dir, crate::site::font_names(font, dir)?);
+        }
+        let hops = gesso_db::redirects::list_for_site(pool, &site_id).await?;
+        let old_paths = rows
+            .iter()
+            .map(|r| (r.row.slug.as_str(), r.uses.aliases.as_slice()));
+        let paged = schema.iter().any(|s| s.collection.route.is_some());
+        let known = match paged {
+            true => gesso_db::addresses::item_paths(pool, &site_id).await?,
+            false => Vec::new(),
+        };
+        let mut paths: HashSet<&str> = rows.iter().map(|r| r.row.slug.as_str()).collect();
+        paths.extend(known.iter().filter(|(_, live)| *live).map(|(p, _)| &**p));
+        let redirects = redirects::resolve(old_paths, &hops, &paths)?;
+        let hidden = known.iter().filter(|(_, live)| !live).map(|(p, _)| &**p);
+        let offline = offline(pool, &site_id, hidden, &paths, &redirects).await?;
+        let titles = rows
+            .iter()
+            .map(|r| (r.row.slug.clone(), r.row.title.clone()))
+            .collect();
+        let extensions = crate::extensions::runtime_for_site(pool, &site_id).await?;
+        let made: Vec<(String, String, gesso_db::published::PublishedPage)> = templates
+            .iter()
+            .map(|(id, row)| {
+                let images = row.uses.images.iter().map(|src| media.describe(src));
+                let parts: Vec<String> = images.chain([row.hash.clone()]).collect();
+                let key = hash(parts.iter().map(String::as_bytes));
+                Ok((id.clone(), key, row.row.parse()?))
+            })
+            .collect::<Result<_, DbError>>()?;
+        let templates = made
+            .into_iter()
+            .map(|(id, key, page)| (id, (key, Template::of(&page, &media))))
+            .collect();
+        let base_url = origin::public_url(&found, ask.base_url, ask.default_url);
+        let mut site = Self {
+            render: RenderSite {
+                feeds: feed_links(&schema, &found.name, &base_url),
+                search: origin::searchable(&found),
+                base_url,
+                lang: origin::language(&found),
+                name: found.name,
+                pages: Vec::new(),
+                collections: Vec::new(),
+                favicon: appearance.favicon(),
+                webfont_href: appearance.webfont_href(),
+                webfont_family: appearance.webfont_family(),
+                head_html: appearance.head_html(),
+                head,
+                shell: appearance.shell(&offline),
+            },
+            opts: if ask.pretty {
+                RenderOptions::pretty()
+            } else {
+                RenderOptions::default()
+            },
+            extensions,
+            appearance,
+            globals,
+            media,
+            redirects,
+            schema,
+            loaded: Vec::new(),
+            templates,
+            titles,
+            shared: String::new(),
+        };
+        site.fingerprint(&shared_uses)?;
+        super::blocking(move || {
+            for (at, items) in listed {
+                let shape = &site.schema[at];
+                let made = parallel(&items, |item| render::item(shape, item, &site.media));
+                site.render.collections.push(gesso_render::Collection {
+                    slug: shape.collection.slug.clone(),
+                    sort: shape.collection.settings.sort.clone(),
+                    items: made,
+                });
+                let seo = items.into_iter().map(|item| item.seo).collect();
+                site.loaded.push(Loaded { shape: at, seo });
+            }
+            Ok(site)
+        })
+        .await
+    }
+
+    /// Hash what every page shares, without the collections.
+    fn fingerprint(&mut self, globals: &Uses) -> Result<(), PublishError> {
+        let json = |v: Result<Vec<u8>, serde_json::Error>| v.map_err(DbError::from);
+        let mut parts = vec![
+            binary_stamp().into_bytes(),
+            json(serde_json::to_vec(&self.render))?,
+            json(serde_json::to_vec(&self.appearance))?,
+            format!("{:?}", self.opts).into_bytes(),
+            format!("{:?}", self.extensions).into_bytes(),
+        ];
+        for src in &globals.images {
+            parts.push(self.media.describe(src).into_bytes());
+        }
+        self.shared = hash(parts.iter().map(Vec::as_slice));
+        Ok(())
+    }
+
+    /// Everything that gets a page, pages first.
+    pub(super) fn sources<'s>(&'s self, rows: &'s [Row], hashes: &Hashes<'s>) -> Vec<Source<'s>> {
+        let mut out: Vec<Source<'s>> = parallel(rows, |row| Source {
+            path: row.row.slug.clone(),
+            key: self.page_key(row),
+            what: What::Page(row),
+        });
+        for (loaded, collection) in self.loaded.iter().zip(&self.render.collections) {
+            let shape = &self.schema[loaded.shape];
+            let Some(route) = &shape.collection.route else {
+                continue;
+            };
+            let key = self.shape_key(shape);
+            let crumbs = self.crumbs_key(&self.crumbs(&format!("{route}/x")));
+            let pairs: Vec<_> = collection.items.iter().zip(&loaded.seo).collect();
+            let items = parallel(&pairs, |(item, seo)| {
+                let seo_json = Value::Object((*seo).clone()).to_string();
+                Source {
+                    path: format!("{route}/{}", item.slug),
+                    key: hash([
+                        self.shared.as_bytes(),
+                        key.as_bytes(),
+                        crumbs.as_bytes(),
+                        &hashes.of(&item.id),
+                        seo_json.as_bytes(),
+                    ]),
+                    what: What::Item(self.subject(shape, item, seo)),
+                }
+            });
+            // Publishing refuses an address that is taken, so this only
+            // happens when the database was edited by hand.
+            let free = |s: &Source<'_>| !self.titles.contains_key(&s.path);
+            out.extend(items.into_iter().filter(free));
+        }
+        out
+    }
+
+    /// `item` need not be one of the published ones.
+    pub(super) fn subject<'s>(
+        &'s self,
+        shape: &'s Shape,
+        item: &'s CollectionItem,
+        seo: &'s Map<String, Value>,
+    ) -> Subject<'s> {
+        let template = self.templates.get(&shape.collection.id);
+        Subject {
+            schema: &self.schema,
+            shape,
+            item,
+            seo,
+            template: template.map(|(_, template)| template),
+        }
+    }
+
+    fn page_key(&self, row: &Row) -> String {
+        let mut parts = vec![self.shared.clone(), row.hash.clone()];
+        for src in &row.uses.images {
+            parts.push(src.clone());
+            parts.push(self.media.describe(src));
+        }
+        parts.push(self.crumbs_key(&self.crumbs(&row.row.slug)));
+        hash(parts.iter().map(String::as_bytes))
+    }
+
+    /// What an item page takes from its collection and its template.
+    fn shape_key(&self, shape: &Shape) -> String {
+        if let Some((key, _)) = self.templates.get(&shape.collection.id) {
+            return hash([key.as_bytes(), describe(shape).as_bytes()]);
+        }
+        // The built-in layout also asks whether what a field refers to has pages.
+        let mut parts = vec![describe(shape)];
+        for slug in shape.fields.iter().filter_map(|f| f.refers_to()) {
+            let target = self.schema.iter().find(|s| s.collection.slug == slug);
+            let pages = target.is_some_and(|s| s.collection.route.is_some());
+            parts.push(format!("{slug} {pages}"));
+        }
+        hash(parts.iter().map(String::as_bytes))
+    }
+
+    /// The published pages above `path`, the front page first.
+    fn crumbs(&self, path: &str) -> Vec<Crumb> {
+        if path.is_empty() {
+            return Vec::new();
+        }
+        let front = Crumb {
+            title: self.render.name.clone(),
+            slug: String::new(),
+        };
+        let above = path.match_indices('/').filter_map(|(at, _)| {
+            let slug = &path[..at];
+            Some(Crumb {
+                title: self.titles.get(slug)?.clone(),
+                slug: slug.to_owned(),
+            })
+        });
+        [front].into_iter().chain(above).collect()
+    }
+
+    fn crumbs_key(&self, crumbs: &[Crumb]) -> String {
+        let parts = crumbs.iter().flat_map(|c| [&c.title, &c.slug]);
+        hash(parts.map(String::as_bytes))
+    }
+
+    /// Page `number` of `what` at `path`, with everything in place.
+    pub(super) fn page(
+        &self,
+        what: &What<'_>,
+        path: &str,
+        number: u32,
+        resolver: &Resolver<'_>,
+    ) -> Result<Filled, PublishError> {
+        let mut page = match what {
+            What::Page(row) => render::page(&row.row.parse()?, &self.media),
+            What::Item(subject) => subject.page(path.to_owned(), resolver),
+        };
+        page.crumbs = self.crumbs(path);
+        self.decorate(&mut page);
+        let at = At {
+            item: what.current(),
+            page: number,
+        };
+        let mut filled = fill(page, at, resolver)?;
+        if let What::Item(subject) = what {
+            let ids = subject.author_ids().iter().cloned();
+            filled.reads.items.extend(ids);
+        }
+        Ok(filled)
+    }
+
+    fn decorate(&self, page: &mut RenderPage) {
+        let own = page.tree.id.clone();
+        let shell = &self.render.shell;
+        self.appearance
+            .decorate(page, &self.globals, shell, &self.media);
+        if page.tree.id == "site-root" {
+            // The page itself goes on at other addresses, not what is around it.
+            let around = page.tree.children.iter_mut().filter(|c| c.id != own);
+            around.for_each(one_page);
+            page.main = Some(own);
+        }
+    }
+
+    /// Put a page that Gesso wrote itself into the look of the site.
+    fn dress(
+        &self,
+        mut page: RenderPage,
+        resolver: &Resolver<'_>,
+    ) -> Result<RenderPage, PublishError> {
+        self.decorate(&mut page);
+        let font = page.tree.style.props.entry("font-family".into());
+        font.or_insert_with(|| "system-ui".into());
+        Ok(fill(page, At::default(), resolver)?.page)
+    }
+
+    pub(super) fn html(&self, page: &RenderPage) -> Result<String, PublishError> {
+        Ok(render_page_with(&self.render, page, &self.opts, &self.extensions)?.html)
+    }
+
+    /// Files besides pages and media: 404, sitemap, robots, feeds, search,
+    /// redirects, the security policy, and a front page when no page is the
+    /// home page.
+    pub(super) fn other_files(
+        &self,
+        pages: &[PageMeta],
+        resolver: &Resolver<'_>,
+    ) -> Result<Vec<(String, Vec<u8>)>, PublishError> {
+        let mut files = site_files(&self.render, pages, &self.extensions)?;
+        for feed in self.feeds(resolver) {
+            files.extend(feed.files(&self.render));
+        }
+        let missing = self.dress(not_found(&self.render), resolver)?;
+        let site = not_found_site(&self.render);
+        let none = ExtensionRuntime::empty();
+        let missing = render_page_with(&site, &missing, &self.opts, &none)?;
+        files.push(("404.html".into(), missing.html));
+        let live = pages.iter().map(|p| p.slug.as_str()).collect();
+        let moved = redirects::files(&self.redirects, &live);
+        let home_moved = moved.iter().any(|(rel, _)| rel == "index.html");
+        files.extend(moved);
+        if !home_moved {
+            if let Some(home) = fallback_home(&self.render, pages) {
+                let home = self.dress(home, resolver)?;
+                files.push(("index.html".into(), self.html(&home)?));
+            }
+        }
+        let host = crate::site::host_files(&self.render, pages, &self.extensions);
+        let host = host.map_err(DbError::from)?;
+        let text = files.into_iter().map(|(rel, s)| (rel, s.into_bytes()));
+        Ok(text.chain(host).collect())
+    }
+
+    fn feeds(&self, resolver: &Resolver<'_>) -> Vec<Feed> {
+        let loaded = self.loaded.iter().zip(&self.render.collections);
+        let fed = loaded.filter_map(|(loaded, items)| {
+            let shape = &self.schema[loaded.shape];
+            let link = feed_link(shape, &self.render.name)?;
+            let mut entries: Vec<_> = items.items.iter().zip(&loaded.seo).collect();
+            entries.sort_by(|(a, _), (b, _)| {
+                let newest = b.published_at.cmp(&a.published_at);
+                newest.then_with(|| a.slug.cmp(&b.slug))
+            });
+            let entries = entries.into_iter().filter_map(|(item, seo)| {
+                self.feed_entry(self.subject(shape, item, seo), resolver)
+            });
+            let page = self.titles.get_key_value(&link.route);
+            Some(Feed {
+                title: link.title,
+                description: shape.collection.description.clone(),
+                page: page.map(|(path, _)| path.clone()).unwrap_or_default(),
+                route: link.route,
+                entries: entries.take(FEED_ENTRIES).collect(),
+            })
+        });
+        match self.render.base_url.is_empty() {
+            true => Vec::new(),
+            false => fed.collect(),
+        }
+    }
+
+    /// `None` for an item that asks not to be found.
+    fn feed_entry(&self, subject: Subject<'_>, resolver: &Resolver<'_>) -> Option<FeedEntry> {
+        let seo = subject.seo();
+        if seo.noindex {
+            return None;
+        }
+        let collection = &subject.shape.collection;
+        let text = collection.settings.feed_full.then(|| subject.full_text());
+        Some(FeedEntry {
+            path: collection.path_of(&subject.item.slug)?,
+            title: subject.item.title.clone(),
+            published_at: subject.item.published_at.clone(),
+            updated_at: subject.item.updated_at.clone(),
+            authors: subject.authors(resolver),
+            summary: subject.summary(&seo),
+            text: text.flatten(),
+            image: Subject::picture(&seo),
+        })
+    }
+}
+
+/// The part of a collection that shows on the pages of its items.
+fn describe(shape: &Shape) -> String {
+    let c = &shape.collection;
+    let own = (&c.slug, &c.name, &c.title_field, &c.settings.seo);
+    let rest = (c.settings.feed, c.settings.public_api, &shape.fields);
+    serde_json::json!([own, rest]).to_string()
+}
+
+/// The feed of a collection whose settings ask for one. A collection that is
+/// kept out of the public API has none.
+fn feed_link(shape: &Shape, site: &str) -> Option<FeedLink> {
+    let c = &shape.collection;
+    let route = c.route.clone()?;
+    (c.settings.feed && c.settings.public_api).then(|| FeedLink {
+        title: format!("{site} - {}", c.name),
+        route,
+    })
+}
+
+fn feed_links(schema: &[Shape], site: &str, base_url: &str) -> Vec<FeedLink> {
+    match base_url.is_empty() {
+        true => Vec::new(),
+        false => schema.iter().filter_map(|s| feed_link(s, site)).collect(),
+    }
+}
+
+/// Fill in the bindings of a page.
+fn fill(mut page: RenderPage, at: At<'_>, resolver: &Resolver<'_>) -> Result<Filled, PublishError> {
+    if !page.tree.is_bound() {
+        return Ok(Filled {
+            page,
+            reads: Reads::default(),
+            pages: 1,
+            cut: Vec::new(),
+        });
+    }
+    let done = resolver.resolve(&page.tree, at)?;
+    page.tree = done.tree;
+    let pages = done.paging.as_ref().map_or(1, |p| p.pages);
+    page.paging = done.paging.map(|p| PageLinks {
+        node: p.node,
+        page: p.page,
+        pages: p.pages,
+    });
+    Ok(Filled {
+        page,
+        reads: done.reads,
+        pages,
+        cut: done.cut,
+    })
+}
+
+/// Show only the first page of the lists in `node`.
+fn one_page(node: &mut RenderNode) {
+    if let Some(list) = node.binding.as_mut().and_then(|b| b.list.as_mut()) {
+        if let Some(per_page) = list.per_page.take() {
+            list.limit = Some(list.limit.map_or(per_page, |limit| limit.min(per_page)));
+        }
+    }
+    node.children.iter_mut().for_each(one_page);
+}
+
+/// Hash of what each published item shows, by its id.
+pub(super) struct Hashes<'a>(HashMap<&'a str, [u8; 32]>);
+
+impl<'a> Hashes<'a> {
+    pub(super) fn of_site(site: &'a Site) -> Self {
+        let items: Vec<&CollectionItem> = site
+            .render
+            .collections
+            .iter()
+            .flat_map(|c| &c.items)
+            .collect();
+        let hashes = parallel(&items, |item| (item.id.as_str(), item_hash(item)));
+        Self(hashes.into_iter().collect())
+    }
+
+    fn of(&self, id: &str) -> [u8; 32] {
+        self.0.get(id).copied().unwrap_or_default()
+    }
+
+    /// Changes when one of `reads` gives something else than before.
+    pub(super) fn digest(
+        &self,
+        reads: &Reads,
+        current: Option<Current<'_>>,
+        resolver: &Resolver<'_>,
+    ) -> String {
+        let mut h = blake3::Hasher::new();
+        for id in &reads.items {
+            h.update(&self.of(id));
+        }
+        for list in &reads.lists {
+            let (shown, total) = resolver.shown(list, current);
+            h.update(&(total as u64).to_le_bytes());
+            h.update(&(shown.len() as u64).to_le_bytes());
+            for item in shown {
+                h.update(&self.of(&item.id));
+            }
+        }
+        h.finalize().to_hex().to_string()
+    }
+}
+
+/// Without the position: it decides about the order of a list, which counts
+/// by itself, and moving one item renumbers others.
+fn item_hash(item: &CollectionItem) -> [u8; 32] {
+    let mut h = blake3::Hasher::new();
+    let shown = (
+        &item.id,
+        &item.slug,
+        &item.title,
+        &item.url,
+        &item.published_at,
+        &item.updated_at,
+        &item.author,
+        &item.data,
+    );
+    // Hashing cannot fail, and the values are plain data.
+    if serde_json::to_writer(&mut h, &shown).is_err() {
+        h.update(&gesso_db::now_ms().to_le_bytes());
+    }
+    h.finalize().into()
+}
+
+/// Changes with the gesso binary: another version may render differently.
+fn binary_stamp() -> String {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| super::out_dir::Stamp::of(&exe.canonicalize().ok()?))
+        .map_or_else(
+            // Unknown binary: never equal to what an earlier process saved.
+            || format!("{}-{}", std::process::id(), gesso_db::now_ms()),
+            |stamp| format!("{stamp:?}"),
+        )
+}
+
+/// Paths that visitors cannot open: drafts, and pages in the trash. `/` always
+/// answers, with a list of the pages when there is no home page.
+async fn offline<'a>(
+    pool: &sqlx::SqlitePool,
+    site_id: &str,
+    items: impl Iterator<Item = &'a str>,
+    live: &HashSet<&str>,
+    redirects: &redirects::Map,
+) -> Result<HashSet<String>, PublishError> {
+    let mut conn = pool.acquire().await.map_err(DbError::from)?;
+    let moved: HashSet<String> = redirects.keys().map(Address::text).collect();
+    let pages = gesso_db::pages::slugs_in(&mut conn, site_id).await?;
+    let pages = pages.into_iter().filter(|slug| !is_template_slug(slug));
+    Ok(pages
+        .chain(items.map(str::to_owned))
+        .filter(|slug| !slug.is_empty() && !moved.contains(slug) && !live.contains(&**slug))
+        .collect())
+}

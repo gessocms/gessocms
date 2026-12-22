@@ -12,6 +12,7 @@ use std::net::{Ipv4Addr, Ipv6Addr};
 /// Keys in `sites.settings_json`.
 pub(crate) const URL_KEY: &str = "base_url";
 pub(crate) const LANG_KEY: &str = "lang";
+pub(crate) const SEARCH_KEY: &str = "search";
 const DEFAULT_LANG: &str = "en";
 
 /// Origin for absolute URLs, without a trailing slash; empty when unknown.
@@ -38,6 +39,11 @@ pub(crate) fn language(site: &Site) -> String {
         .and_then(Value::as_str)
         .and_then(parse_language)
         .unwrap_or_else(|| DEFAULT_LANG.into())
+}
+
+/// Whether the site publishes `search.json`.
+pub(crate) fn searchable(site: &Site) -> bool {
+    site.settings.get(SEARCH_KEY) == Some(&Value::Bool(true))
 }
 
 /// An `https://` or `http://` origin other people can reach. A missing scheme

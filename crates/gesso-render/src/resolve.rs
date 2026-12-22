@@ -1298,7 +1298,9 @@ impl Val<'_> {
 }
 
 impl FieldValue {
-    fn is_empty(&self) -> bool {
+    /// Nothing a visitor would see.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
         match self {
             Self::Text(s)
             | Self::LongText(s)

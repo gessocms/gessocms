@@ -9,17 +9,18 @@ use crate::http::{ApiError, AppState, ClientIp};
 use crate::import::{load_editor_by_id, EditorPage};
 use crate::policy::Bypass;
 use crate::publish::export_and_deploy;
+use crate::render::layout::{self, Layout};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::{get, patch, post, put};
 use axum::{Extension, Json, Router};
-use gesso_core::changes::{extras_into_seo, NodeExtras};
+use gesso_core::changes::extras_into_seo;
 use gesso_core::content::{
-    address, new_id, validate_field_key, validate_route, validate_slug, Binding, Collection, Field,
-    FieldOptions, FieldType, Node, Page, Settings, MAX_NAME_LEN,
+    address, new_id, validate_field_key, validate_route, validate_slug, Collection, Field,
+    FieldOptions, FieldType, Page, Settings, MAX_NAME_LEN,
 };
 use gesso_core::roles::Permission;
-use gesso_db::{audit, collections, pages, DbError};
+use gesso_db::{audit, collections, pages, published, DbError};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
@@ -931,8 +932,17 @@ async fn create_template(
             (page.tree, page.seo)
         }
         None => {
-            let fields = collections::list_fields_on(&mut tx, &id).await?;
-            plain_layout(&collection, &fields)
+            let schema = published::site_schema_in(&mut tx, &collection.site_id).await?;
+            let shape = schema.iter().find(|s| s.collection.id == id);
+            let layout = Layout {
+                schema: &schema,
+                shape: shape.ok_or_else(ApiError::not_found)?,
+                item: None,
+            };
+            let (tree, extras) = layout::stored(&layout.tree(&mut new_id));
+            let mut seo = Map::new();
+            extras_into_seo(&mut seo, &extras);
+            (tree, seo)
         }
     };
     seo.remove("canonical");
@@ -962,75 +972,4 @@ async fn create_template(
     tx.commit().await.map_err(DbError::from)?;
     let page = load_editor_by_id(&state.pool, &page.id).await?;
     Ok((StatusCode::CREATED, Json(page)))
-}
-
-/// A page that shows every field with something to read or look at, in order.
-fn plain_layout(collection: &Collection, fields: &[Field]) -> (Node, Map<String, Value>) {
-    let mut extras = NodeExtras::new();
-    let mut style = Map::new();
-    let bound = |field: Option<&str>, props: &[(&str, &str)]| Binding {
-        collection: collection.slug.clone(),
-        field: field.map(str::to_owned),
-        props: props
-            .iter()
-            .map(|(name, key)| ((*name).to_owned(), (*key).to_owned()))
-            .collect(),
-        ..Binding::default()
-    };
-    let node = |kind: &str, binding| Node {
-        id: new_id(),
-        kind: kind.into(),
-        style: Map::new(),
-        text: None,
-        binding,
-        children: Vec::new(),
-    };
-    let heading = node("heading", Some(bound(Some("$title"), &[])));
-    extras.insert(
-        heading.id.clone(),
-        Map::from_iter([("level".to_owned(), json!(1))]),
-    );
-    let mut children = vec![heading];
-    for field in fields {
-        if collection.title_field.as_ref() == Some(&field.key) {
-            continue;
-        }
-        let key = field.key.as_str();
-        let child = match field.field_type {
-            FieldType::Image => {
-                let mut image = node(
-                    "image",
-                    Some(bound(None, &[("src", key), ("alt", "$title")])),
-                );
-                image.style.insert("max-width".into(), json!("100%"));
-                image
-            }
-            FieldType::Text
-            | FieldType::LongText
-            | FieldType::RichText
-            | FieldType::Number
-            | FieldType::Date
-            | FieldType::DateTime
-            | FieldType::Select
-            | FieldType::Reference => node("text", Some(bound(Some(key), &[]))),
-            FieldType::Url | FieldType::Email => {
-                let mut link = node("link", Some(bound(None, &[("href", key)])));
-                link.text = Some(field.name.clone());
-                link
-            }
-            _ => continue,
-        };
-        children.push(child);
-    }
-    style.insert("padding".into(), json!("64px 24px"));
-    let mut inner = node("container", None);
-    inner.style.insert("max-width".into(), json!("720px"));
-    inner.style.insert("margin".into(), json!("0 auto"));
-    inner.children = children;
-    let mut root = node("section", None);
-    root.style = style;
-    root.children = vec![inner];
-    let mut seo = Map::new();
-    extras_into_seo(&mut seo, &extras);
-    (root, seo)
 }

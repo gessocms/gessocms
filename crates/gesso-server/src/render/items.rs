@@ -9,29 +9,19 @@ use gesso_render::{Collection, CollectionItem, FieldValue, ImageAsset, Picked, R
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Items of one collection for the renderer. `pages`: visitors can open each
-/// item at its own address. Only values of known fields are kept.
-pub fn collection(
-    shape: &Shape,
-    items: &[PublishedItem],
-    pages: bool,
-    media: &dyn MediaSource,
-) -> Collection {
+/// Items of one collection for the renderer. Only values of known fields are
+/// kept.
+pub fn collection(shape: &Shape, items: &[PublishedItem], media: &dyn MediaSource) -> Collection {
     Collection {
         slug: shape.collection.slug.clone(),
         sort: shape.collection.settings.sort.clone(),
-        items: items.iter().map(|i| item(shape, i, pages, media)).collect(),
+        items: items.iter().map(|i| item(shape, i, media)).collect(),
     }
 }
 
-pub(crate) fn item(
-    shape: &Shape,
-    item: &PublishedItem,
-    pages: bool,
-    media: &dyn MediaSource,
-) -> CollectionItem {
+pub(crate) fn item(shape: &Shape, item: &PublishedItem, media: &dyn MediaSource) -> CollectionItem {
     let collection = &shape.collection;
-    let path = collection.path_of(&item.slug).filter(|_| pages);
+    let path = collection.path_of(&item.slug);
     CollectionItem {
         id: item.id.clone(),
         slug: item.slug.clone(),

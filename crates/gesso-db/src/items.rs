@@ -730,7 +730,6 @@ pub async fn live_path_in(
         TargetKind::Item => {
             "SELECT c.route || '/' || i.published_slug
              FROM items i JOIN collections c ON c.id = i.collection_id
-             JOIN pages t ON t.id = c.template_page_id AND t.published_at IS NOT NULL
              WHERE i.id = ? AND i.published_at IS NOT NULL AND i.deleted_at IS NULL"
         }
     };

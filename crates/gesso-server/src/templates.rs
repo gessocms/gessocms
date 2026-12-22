@@ -697,7 +697,7 @@ fn preview(id: &str, name: &str) -> Result<String, LoadError> {
                 .filter(|item| item.collection_id == collection.id)
                 .map(published_item)
                 .collect();
-            crate::render::collection(&shape, &items, false, media)
+            crate::render::collection(&shape, &items, media)
         })
         .collect();
     let rendered = render_page(&site, &site.pages[0], &RenderOptions::default());

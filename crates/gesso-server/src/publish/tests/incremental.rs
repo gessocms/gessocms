@@ -5,11 +5,11 @@ use super::*;
 use gesso_core::content::ItemStatus;
 use serde_json::Value;
 
-struct Env {
-    pool: SqlitePool,
-    f: fixture::Fixture,
-    tmp: tempfile::TempDir,
-    media_dir: PathBuf,
+pub(super) struct Env {
+    pub pool: SqlitePool,
+    pub f: fixture::Fixture,
+    pub tmp: tempfile::TempDir,
+    pub media_dir: PathBuf,
     full_builds: usize,
 }
 
@@ -17,6 +17,10 @@ const PAGES: usize = 80;
 
 impl Env {
     async fn new() -> Self {
+        Self::with(PAGES).await
+    }
+
+    pub(super) async fn with(pages: usize) -> Self {
         let pool = pool().await;
         let f = fixture::seed(&pool).await;
         let tmp = tempfile::tempdir().unwrap();
@@ -24,7 +28,7 @@ impl Env {
         media(&pool, &media_dir, &"a".repeat(64), "First").await;
         media(&pool, &media_dir, &"b".repeat(64), "Second").await;
         // Enough pages to be rendered on several threads.
-        for n in 0..PAGES {
+        for n in 0..pages {
             let id = fixture::page(&pool, &f.site_id, &format!("page-{n}"), "Page", tree(n)).await;
             published::publish_page(&pool, &id).await.unwrap();
         }
@@ -37,11 +41,11 @@ impl Env {
         }
     }
 
-    fn live(&self) -> PathBuf {
+    pub(super) fn live(&self) -> PathBuf {
         self.tmp.path().join("live")
     }
 
-    async fn publish(&self, out: &Path, incremental: bool) -> PublishReport {
+    pub(super) async fn publish(&self, out: &Path, incremental: bool) -> PublishReport {
         let data = self.tmp.path().join("data");
         let mut req = request(out, &data);
         req.base_url = None;
@@ -52,7 +56,7 @@ impl Env {
 
     /// Publish incrementally, then build the same site from nothing and
     /// compare every byte. Returns how many pages were rendered.
-    async fn check(&mut self, what: &str) -> PublishReport {
+    pub(super) async fn check(&mut self, what: &str) -> PublishReport {
         let report = self.publish(&self.live(), true).await;
         self.full_builds += 1;
         let fresh = self.tmp.path().join(format!("full-{}", self.full_builds));
@@ -69,7 +73,7 @@ impl Env {
         report
     }
 
-    async fn sql(&self, sql: &'static str, id: &str) {
+    pub(super) async fn sql(&self, sql: &'static str, id: &str) {
         let done = sqlx::query(sql).bind(id).execute(&self.pool).await.unwrap();
         assert!(done.rows_affected() > 0, "{sql}");
     }

@@ -134,10 +134,9 @@ async fn show(state: &AppState, id: &str, tree: Option<Value>, ask: Ask) -> Res<
     let is_file = |ty| ty == FieldType::File;
     for shape in &schema {
         if reached.contains(shape.collection.slug.as_str()) {
-            let pages = published::has_item_pages(&mut conn, &shape.collection).await?;
             let items = published::all_items(&mut conn, &shape.collection.id).await?;
             super::media_field_values(&shape.fields, &items, is_file, &mut files);
-            loaded.push((shape, pages, items));
+            loaded.push((shape, items));
         }
     }
     if let Some((shape, (item, _))) = template.zip(sample.as_ref()) {
@@ -153,14 +152,12 @@ async fn show(state: &AppState, id: &str, tree: Option<Value>, ask: Ask) -> Res<
     };
     let collections: Vec<_> = loaded
         .iter()
-        .map(|(shape, pages, items)| super::collection(shape, items, *pages, &media))
+        .map(|(shape, items)| super::collection(shape, items, &media))
         .collect();
     let resolver = Resolver::new(&collections, &lang);
-    let current: Option<(&Shape, CollectionItem)> =
-        template.zip(sample.as_ref()).map(|(shape, (item, _))| {
-            let pages = shape.collection.route.is_some();
-            (shape, super::item(shape, item, pages, &media))
-        });
+    let current: Option<(&Shape, CollectionItem)> = template
+        .zip(sample.as_ref())
+        .map(|(shape, (item, _))| (shape, super::item(shape, item, &media)));
     let at = At {
         item: current.as_ref().map(|(shape, item)| Current {
             collection: &shape.collection.slug,

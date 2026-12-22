@@ -102,7 +102,6 @@ pub(crate) async fn body_of(conn: &mut SqliteConnection, id: &str) -> Result<Ite
         state: listing::State::of(&item).as_str(),
         path: collection
             .path_of(&item.slug)
-            .filter(|_| collection.template_page_id.is_some())
             .map(|path| address::url_path(&path)),
         problems: items::problems_in(conn, &item).await?,
         refs: match ids.is_empty() {
