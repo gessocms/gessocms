@@ -127,6 +127,23 @@ pub async fn get(pool: &SqlitePool, id: &str) -> Result<Option<Media>, DbError> 
     }))
 }
 
+/// An image still waiting for its WebP versions.
+pub async fn next_without_webp(pool: &SqlitePool) -> Result<Option<String>, DbError> {
+    Ok(
+        sqlx::query_scalar("SELECT media_id FROM media_without_webp LIMIT 1")
+            .fetch_optional(pool)
+            .await?,
+    )
+}
+
+pub async fn webp_done(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
+    sqlx::query("DELETE FROM media_without_webp WHERE media_id = ?")
+        .bind(id)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
 /// The rows for `ids` that exist, keyed by id: two queries however many ids.
 pub async fn get_many(pool: &SqlitePool, ids: &[&str]) -> Result<HashMap<String, Media>, DbError> {
     #[derive(sqlx::FromRow)]

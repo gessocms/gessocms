@@ -236,3 +236,24 @@ async fn published_images_never_share_storage_with_the_library() {
     assert_ne!(library.ino(), live.ino());
     assert_eq!(library.nlink(), 1);
 }
+
+#[tokio::test]
+async fn webp_is_offered_only_when_the_full_size_has_it() {
+    let env = Env::new().await;
+    let shard = env.media_dir.join("aa");
+    let image = "a".repeat(64);
+    let page = || fs::read_to_string(env.live().join("page-0/index.html")).unwrap();
+
+    fs::write(shard.join(format!("{image}-480.webp")), b"webp").unwrap();
+    env.publish(&env.live(), true).await;
+    assert!(page().contains("srcset"));
+    assert!(
+        !page().contains("webp"),
+        "a 480 px copy would be shown enlarged"
+    );
+
+    fs::write(shard.join(format!("{image}.webp")), b"webp").unwrap();
+    env.publish(&env.live(), true).await;
+    let set = format!("/media/{image}-480.webp 480w,/media/{image}.webp 1200w");
+    assert!(page().contains(&set), "{}", page());
+}

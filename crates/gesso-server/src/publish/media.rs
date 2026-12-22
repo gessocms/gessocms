@@ -109,6 +109,7 @@ impl MediaFiles {
         }
         let src = format!("{PREFIX}{}", file_name(&name.hash, None, name.kind));
         let mut asset = ImageAsset::new(src, row.alt.clone());
+        let mut webp = Vec::new();
         if row.width > 0 && row.height > 0 {
             asset.width = u32::try_from(row.width).ok();
             asset.height = u32::try_from(row.height).ok();
@@ -131,41 +132,23 @@ impl MediaFiles {
                 self.variant_dimensions.insert(src.clone(), (w, h));
             }
             asset.variants.push(ImageVariant::raster(src, w));
-            self.files.push(variant);
-            if name.kind != Kind::Webp {
-                self.add_webp(media_dir, &name.hash, Some(w), w, &mut asset);
-            }
+            self.files.push(variant.clone());
+            webp.extend(webp_twin(media_dir, &variant, w));
         }
-        if name.kind != Kind::Webp {
-            let width = asset.width.unwrap_or(0);
-            self.add_webp(media_dir, &name.hash, None, width, &mut asset);
+        // Browsers that take WebP look at nothing else. If the largest size
+        // is missing there, they would show a small one enlarged.
+        if let Some(full) = webp_twin(media_dir, &name, asset.width.unwrap_or(0)) {
+            webp.push(full);
+            for (file, width) in webp {
+                let src = file_name(&file.hash, file.width, file.kind);
+                asset
+                    .variants
+                    .push(ImageVariant::webp(format!("{PREFIX}{src}"), width));
+                self.files.push(file);
+            }
         }
         self.files.push(name);
         Some(asset)
-    }
-
-    /// Offer the WebP twin of a file, when the library has one.
-    fn add_webp(
-        &mut self,
-        media_dir: &Path,
-        hash: &str,
-        width: Option<u32>,
-        shown_width: u32,
-        asset: &mut ImageAsset,
-    ) {
-        let webp = FileName {
-            hash: hash.to_owned(),
-            width,
-            kind: Kind::Webp,
-        };
-        let file = file_name(hash, width, Kind::Webp);
-        if shown_width == 0 || parse_name(&file).is_none() || !is_file(&webp.path(media_dir)) {
-            return;
-        }
-        asset
-            .variants
-            .push(ImageVariant::webp(format!("{PREFIX}{file}"), shown_width));
-        self.files.push(webp);
     }
 
     /// Everything a page shows of the image at `src`.
@@ -260,6 +243,20 @@ pub(crate) fn listing(copies: &Copies) -> impl Iterator<Item = (String, u64)> + 
     copies
         .iter()
         .map(|(name, c)| (format!("media/{name}"), c.to.len()))
+}
+
+/// The WebP version of a JPEG or PNG in the library, with its width.
+fn webp_twin(media_dir: &Path, file: &FileName, width: u32) -> Option<(FileName, u32)> {
+    let twin = FileName {
+        kind: Kind::Webp,
+        ..file.clone()
+    };
+    let name = file_name(&twin.hash, twin.width, twin.kind);
+    let usable = file.kind != Kind::Webp
+        && width > 0
+        && parse_name(&name).is_some()
+        && is_file(&twin.path(media_dir));
+    usable.then_some((twin, width))
 }
 
 /// A regular file, not followed through a symlink.

@@ -227,6 +227,12 @@ pub(super) struct Stored {
     webp: Vec<(Option<u32>, Vec<u8>)>,
 }
 
+impl Stored {
+    pub(super) fn into_webp(self) -> Vec<(Option<u32>, Vec<u8>)> {
+        self.webp
+    }
+}
+
 /// CPU-heavy part: runs on the blocking pool behind the semaphore.
 pub(super) fn transform(
     kind: Kind,

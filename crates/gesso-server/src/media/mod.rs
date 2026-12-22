@@ -36,6 +36,7 @@ mod replace;
 pub(crate) mod sniff;
 pub(crate) mod store;
 mod svg;
+pub(crate) mod webp;
 
 #[cfg(test)]
 mod tests;

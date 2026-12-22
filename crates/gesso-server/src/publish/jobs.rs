@@ -306,6 +306,14 @@ pub(crate) async fn start(state: &AppState) {
     }
     crate::deploy::recover(state).await;
     request(state);
+    let state = state.clone();
+    tokio::spawn(async move {
+        let images = crate::media::webp::catch_up(&state).await;
+        if images > 0 {
+            tracing::info!(images, "made WebP versions of images uploaded earlier");
+            request(&state);
+        }
+    });
 }
 
 #[derive(Serialize)]
