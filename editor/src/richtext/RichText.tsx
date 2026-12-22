@@ -154,8 +154,8 @@ export function RichText(props: RichTextProps) {
       replace: latest.current.pickMedia ? (pos) => void library(pos) : null,
       tell: setNotice,
       onKey: (e) => latestShortcuts.current(e),
-      onUpdate: (now, tr) => {
-        if (tr.docChanged) {
+      onUpdate: (now, tr, written) => {
+        if (written) {
           const html = serialize(now.state.doc);
           if (html !== shown.current && tr.getMeta('fromOutside') !== true) {
             shown.current = html;

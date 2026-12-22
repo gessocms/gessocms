@@ -63,7 +63,8 @@ export type ViewOptions = {
   tell: (message: string) => void;
   /** Shortcuts that belong to what is around the text. */
   onKey: (event: KeyboardEvent) => boolean;
-  onUpdate: (view: EditorView, tr: Transaction) => void;
+  /** After every change of the text or the selection. `written` says that the text itself is another one. */
+  onUpdate: (view: EditorView, tr: Transaction, written: boolean) => void;
 };
 
 export function createView(options: ViewOptions): EditorView {
@@ -117,8 +118,10 @@ export function createView(options: ViewOptions): EditorView {
     attributes: () => ({ class: 'rt-text gesso-rich', ...options.attributes() }),
     nodeViews: nodeViews({ uploads, readOnly, replace: options.replace }),
     dispatchTransaction(tr) {
+      const before = view.state.doc;
       view.updateState(view.state.apply(tr));
-      options.onUpdate(view, tr);
+      // A plugin can change the text after a transaction that did not, as when an upload finishes.
+      options.onUpdate(view, tr, view.state.doc !== before);
     },
   });
   return view;

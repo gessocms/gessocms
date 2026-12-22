@@ -134,10 +134,10 @@ describe('RichText', () => {
     expect(onChange).toHaveBeenLastCalledWith('<p>a</p>');
   });
 
-  it('counts pictures that are still going up', async () => {
+  it('counts pictures that are still going up, and reports them when they are there', async () => {
     const onUploading = vi.fn();
     let done = (_: { src: string; alt: string; width: number; height: number }) => {};
-    show({ onUploading, onUploadImage: () => new Promise((resolve) => (done = resolve)) });
+    const onChange = show({ onUploading, onUploadImage: () => new Promise((resolve) => (done = resolve)) });
     const input = host.querySelector<HTMLInputElement>('input[type=file]')!;
     Object.defineProperty(input, 'files', { value: [new File(['x'], 'a.png', { type: 'image/png' })] });
     void act(() => void input.dispatchEvent(new Event('change', { bubbles: true })));
@@ -145,6 +145,8 @@ describe('RichText', () => {
     expect(host.textContent).toContain('Uploading a picture');
     await act(async () => done({ src: `/media/${'a'.repeat(64)}.png`, alt: '', width: 1, height: 1 }));
     await vi.waitFor(() => expect(onUploading).toHaveBeenLastCalledWith(0));
+    // The finished picture is part of the value without another keystroke.
+    expect(onChange).toHaveBeenLastCalledWith(`<figure><img src="/media/${'a'.repeat(64)}.png" alt="" width="1" height="1"></figure>`);
   });
 });
 
