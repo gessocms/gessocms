@@ -240,25 +240,29 @@ async function makeSite(page: Page, name: (typeof SITES)[number]): Promise<void>
   await call(page, 'PUT', `${site}/appearance`, { ...look, ...SITE_CHROME });
 }
 
-/**
- * Make a site on a server of its own, publish it, and compare each page with the canvas at phone,
- * tablet and desktop width. Returns what differs, and any published page wider than its window.
- */
-export async function compareSite(browser: Browser, bin: string, name: (typeof SITES)[number]): Promise<{ compared: number; problems: string[] }> {
+interface Site {
+  base: string;
+  /** Signed in as the owner. */
+  editor: Page;
+  /** Anyone else. */
+  visitor: Page;
+  pages: { id: string; slug: string }[];
+}
+
+/** Run `use` against a new site on a server of its own, which is gone afterwards. */
+export async function withSite<T>(browser: Browser, bin: string, name: (typeof SITES)[number], use: (site: Site) => Promise<T>): Promise<T> {
   const dir = mkdtempSync(join(tmpdir(), 'gesso-parity-'));
   const port = await freePort();
   const base = `http://localhost:${port}`;
   const limits = ['--rate-limit-burst', '5000', '--rate-limit-refill', '1000'];
   const server = spawn(bin, ['--data-dir', dir, '--addr', `127.0.0.1:${port}`, '--origin', base, ...limits], { stdio: 'ignore' });
-  const context = await browser.newContext({ viewport: { width: 2000, height: 1000 } });
+  const inside = await browser.newContext({ viewport: { width: 2000, height: 1000 } });
   // The published files are compared as any host would serve them. The canvas keeps its own policy.
   const outside = await browser.newContext({ bypassCSP: true });
-  const problems: string[] = [];
-  let compared = 0;
   try {
     // Nothing leaves the machine. The web font answers with a font whose letters are all one width,
     // so a canvas that ignored it would measure differently.
-    for (const each of [context, outside]) {
+    for (const each of [inside, outside]) {
       await each.route(
         (url) => url.hostname !== 'localhost',
         (route) =>
@@ -272,19 +276,43 @@ export async function compareSite(browser: Browser, bin: string, name: (typeof S
       if (i > 300) throw new Error('the server did not start');
       await new Promise((done) => setTimeout(done, 100));
     }
-    const editor = await context.newPage();
+    const editor = await inside.newPage();
     const visitor = await outside.newPage();
     await editor.goto(`${base}/editor/`);
     await makeSite(editor, name);
-    const { pages } = await call<{ pages: { id: string; slug: string }[] }>(editor, 'GET', '/api/editor/pages');
-    for (const page of pages) await call(editor, 'POST', `/api/editor/pages/${page.id}/publish`);
+    const { pages } = await call<Pick<Site, 'pages'>>(editor, 'GET', '/api/editor/pages');
+    return await use({ base, editor, visitor, pages });
+  } finally {
+    await inside.close();
+    await outside.close();
+    server.kill('SIGTERM');
+    await new Promise((done) => (server.exitCode === null ? server.once('exit', done) : done(null)));
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** Publish pages and open one as a visitor. */
+export async function publishAndVisit({ base, editor, visitor }: Site, page: Site['pages'][number]): Promise<void> {
+  await call(editor, 'POST', `/api/editor/pages/${page.id}/publish`);
+  const path = page.slug ? `/${page.slug}/` : '/';
+  const live = async () => (await visitor.goto(base + path))?.status() === 200 && new URL(visitor.url()).pathname === path;
+  for (let i = 0; !(await live()); i++) {
+    if (i > 50) throw new Error(`${path} was not published`);
+    await visitor.waitForTimeout(100);
+  }
+}
+
+/**
+ * Publish every page of a site and compare it with the canvas at phone, tablet and desktop width.
+ * Returns what differs, and any published page wider than its window.
+ */
+export function compareSite(browser: Browser, bin: string, name: (typeof SITES)[number]): Promise<{ compared: number; problems: string[] }> {
+  return withSite(browser, bin, name, async (site) => {
+    const { base, editor, visitor, pages } = site;
+    const problems: string[] = [];
+    let compared = 0;
     for (const page of pages) {
-      const path = page.slug ? `/${page.slug}/` : '/';
-      const live = async () => (await visitor.goto(base + path))?.status() === 200 && new URL(visitor.url()).pathname === path;
-      for (let i = 0; !(await live()); i++) {
-        if (i > 50) throw new Error(`${path} was not published`);
-        await visitor.waitForTimeout(100);
-      }
+      await publishAndVisit(site, page);
       await editor.goto(`${base}/editor/?page=${page.id}#design`);
       const handle = await editor.waitForSelector('iframe[title="Page canvas"]');
       const canvas = await handle.contentFrame();
@@ -299,7 +327,7 @@ export async function compareSite(browser: Browser, bin: string, name: (typeof S
         await visitor.setViewportSize({ width, height });
         await canvas.waitForFunction((w) => innerWidth === w, width);
         const published = await drawn(visitor, 'body');
-        const at = `${path} at ${width}px`;
+        const at = `/${page.slug} at ${width}px`;
         compared += published.length;
         if (!published.length) problems.push(`${at}: nothing was published`);
         problems.push(...differences(published, await drawn(canvas, '#page')).map((line) => `${at}: ${line}`));
@@ -308,11 +336,50 @@ export async function compareSite(browser: Browser, bin: string, name: (typeof S
       }
     }
     return { compared, problems };
-  } finally {
-    await context.close();
-    await outside.close();
-    server.kill('SIGTERM');
-    await new Promise((done) => (server.exitCode === null ? server.once('exit', done) : done(null)));
-    rmSync(dir, { recursive: true, force: true });
-  }
+  });
+}
+
+/**
+ * Build a list of posts by hand: add the block, choose the collection, show one item, bind a link,
+ * then undo and redo the lot. Returns the headings and link the canvas and a visitor end up with.
+ */
+export function buildList(browser: Browser, bin: string): Promise<Record<'canvas' | 'undone' | 'published', string[]>> {
+  return withSite(browser, bin, 'journal', async (site) => {
+    const { base, editor, visitor, pages } = site;
+    const about = pages.find((page) => page.slug === 'about')!;
+    await editor.goto(`${base}/editor/?page=${about.id}#design`);
+    const canvas = editor.frameLocator('iframe[title="Page canvas"]');
+    await canvas.getByRole('heading', { name: 'Written slowly.' }).waitFor();
+    const add = (label: string) => editor.locator('select[aria-label="Add block"]').selectOption({ label });
+    await add('Collection list');
+    await editor.getByLabel('Collection', { exact: true }).selectOption({ label: 'Posts' });
+    await canvas.getByRole('heading', { name: 'Beta' }).waitFor();
+    await editor.getByLabel('Number of items').fill('1');
+    await editor.getByLabel('Number of items').press('Tab');
+    await canvas.getByRole('heading', { name: 'Beta' }).waitFor({ state: 'detached' });
+    // A script is faster than the message from the canvas and the redraw, so wait for the panel each time.
+    const selected = (kind: RegExp) => editor.locator('.d-kind', { hasText: kind }).waitFor();
+    await canvas.getByRole('heading', { name: 'Alpha' }).click();
+    await selected(/^heading$/i);
+    await add('Link');
+    await selected(/^link$/i);
+    await editor.getByLabel('Text from').selectOption({ label: 'Title' });
+    await canvas.getByRole('link', { name: 'Alpha' }).waitFor();
+    const words = () => canvas.getByRole('heading').or(canvas.getByRole('link')).allTextContents();
+    const shown = await words();
+    const undo = editor.getByRole('button', { name: 'Undo', exact: true });
+    const redo = editor.getByRole('button', { name: 'Redo', exact: true });
+    let steps = 0;
+    for (; await undo.isEnabled(); steps++) await undo.click();
+    await canvas.getByRole('heading', { name: 'Alpha' }).waitFor({ state: 'detached' });
+    const undone = await words();
+    for (; steps > 0; steps--) await redo.click();
+    await canvas.getByRole('link', { name: 'Alpha' }).waitFor();
+    await editor.evaluate(() => (globalThis as unknown as { __gesso: { flushPersist(): Promise<void> } }).__gesso.flushPersist());
+    // Visitors get nothing until the site has a home page.
+    await publishAndVisit(site, pages.find((page) => !page.slug)!);
+    await publishAndVisit(site, about);
+    const published = await visitor.getByRole('heading').or(visitor.locator('a')).allTextContents();
+    return { canvas: shown, undone, published };
+  });
 }
