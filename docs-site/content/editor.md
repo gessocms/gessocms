@@ -22,7 +22,7 @@ Switch to **Build** for the full layer tree, design controls, collections and AI
 There is no save button. The top bar shows where your edits are:
 
 - **Saving…** and **Saved**: on their way to the server, or stored there.
-- **Offline, will retry** or **Not saved, will retry**: the server cannot be reached or is busy. Keep working. Your edits are stored in this browser and are sent again until they arrive, even after you close the tab or the browser stops. Select the status to try at once.
+- **Offline, will retry** or **Not saved, will retry**: the server cannot be reached or is busy. Keep working. Your edits are stored in this browser from the first letter you type and are sent again until they arrive, even after you close the tab or the browser stops. Select the status to try at once.
 - **Needs attention**: Gesso needs a decision from you. A panel says why and offers the choices that apply, such as **Retry**, **Discard this edit** or **Sign in**. **Copy mine** puts your unsaved wording on the clipboard. Nothing is dropped until you choose.
 
 Edits wait in the browser where you made them. Clearing that browser's site data removes the ones that are not saved yet. Closing the tab while edits are waiting asks you first. If someone else signs in in the same browser, your waiting edits stay there until you sign in again. They are never saved under another name.
@@ -55,7 +55,7 @@ Choose **SEO** in the top bar or **Menu → Page SEO** on a narrow screen. Revie
 
 ### Comments and inbox
 
-Open **Comments** in the editor toolbar to start a page discussion. To discuss a particular block, select it on the canvas or in the layer tree, then choose **Comment on block**. Use the block link in the thread to find it again. A removed block leaves its conversation available under **All on page**. Everyone except viewers can reply, resolve and reopen discussions. Write `@` and a name to mention someone. Viewers can read them. Comments stay in the editor and do not change the draft or its approval status.
+Open **Comments** in the editor toolbar, or in the **Menu** on a phone, to start a page discussion. To discuss a particular block, select it on the canvas or in the layer tree, then choose **Comment on block**. Use the block link in the thread to find it again. A removed block leaves its conversation available under **All on page**. Everyone except viewers can reply, resolve and reopen discussions. Write `@` and a name to mention someone. Viewers can read them. Comments stay in the editor and do not change the draft or its approval status.
 
 On the dashboard, **Inbox** brings open discussions, review requests and requested changes together for everyone who can comment. Filter by **Comments** or **Approvals**, then follow a page title to the conversation or checklist. Resolving a discussion takes it out of the inbox. Reopening it brings it back.
 
@@ -89,7 +89,7 @@ The canvas uses the stylesheet of the published site, so what you see is what vi
 
 ### Tablet and phone styles
 
-The device buttons in the top bar choose which screens a style change applies to:
+The device buttons choose which screens a style change applies to. They are in the top bar, or in the **Menu** on a narrow screen:
 
 | Device | Applies to |
 | --- | --- |

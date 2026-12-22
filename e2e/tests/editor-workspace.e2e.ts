@@ -129,6 +129,55 @@ test('versions open from the keyboard, say when and by whom, and give focus back
   }
 });
 
+test('the editor bar keeps its shape on a phone, and its buttons keep their place', async ({ app, screen }) => {
+  await ensureOwner(app, screen, 'Bar Tester');
+  const page = livePage();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await newPage(page, 'Bar', 'bar-qa');
+  await page.locator('.save-state').getByText('Saved', { exact: true }).waitFor();
+  const places = () => page.locator('.topbar .history button, .topbar > .devices button').evaluateAll((all) => all.map((b) => b.getBoundingClientRect().x));
+  const before = await places();
+  expect(before.length).toBe(5);
+
+  // An edit that is not saved, on a page with a published version: the longest texts there are.
+  await button(page, 'Publish').click();
+  await page.locator('.page-review footer .g-button--primary').click();
+  await page.locator('.edit-status[data-live="yes"]').waitFor();
+  expect(await places()).toEqual(before);
+  const done = page.getByRole('button', { name: 'Close dialog' });
+  if (await done.isVisible()) await done.click();
+  await page.route('**/changes', (route) => route.abort());
+  await button(page, 'Build').click();
+  await page.getByLabel('Add block').selectOption('button');
+  await page.locator('.save-state').getByText('Offline, will retry', { exact: true }).waitFor();
+  await button(page, 'Publish changes').waitFor();
+  expect(await places()).toEqual(before);
+
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    const names = ['Dashboard', 'Undo', 'Edit', 'Build', 'Publish', 'Menu'];
+    const boxes = await Promise.all(names.map((n) => button(page, n).boundingBox()));
+    const middles = boxes.map((b) => b!.y + b!.height / 2);
+    expect(Math.max(...middles) - Math.min(...middles) < 8).toBe(true);
+    expect(Math.max(...boxes.map((b) => b!.x + b!.width)) <= width).toBe(true);
+  }
+
+  await page.setViewportSize({ width: 390, height: 800 });
+  await button(page, 'Menu').click();
+  const tablet = page.locator('.action-list').getByRole('button', { name: 'Tablet (768px)', exact: true });
+  await tablet.click();
+  expect(await tablet.getAttribute('aria-pressed')).toBe('true');
+  expect(await page.locator('.action-list').getByRole('button', { name: 'Comments', exact: true }).isVisible()).toBe(true);
+  await page.keyboard.press('Escape');
+
+  // The panels start below the bar.
+  await button(page, 'Inspector').click();
+  await page.getByRole('tab', { name: 'AI', exact: true }).click();
+  await page.getByRole('tab', { name: 'Design', exact: true }).click();
+  await page.unroute('**/changes');
+  await page.locator('.save-state').getByText('Saved', { exact: true }).waitFor();
+});
+
 test('the fields of a block look the same in Edit and Build', async ({ app, screen }) => {
   await ensureOwner(app, screen, 'Field Tester');
   const page = livePage();

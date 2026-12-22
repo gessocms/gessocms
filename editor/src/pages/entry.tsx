@@ -4,6 +4,7 @@ import { VersionsButton } from '../versions/Trigger';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { csrfFromCookie } from '../api/csrf';
 import type { GessoHost } from '../state';
+import { DEVICES } from '../state/device';
 import { can } from '../state/role';
 import type { Outcome } from './api';
 import { withApproval, type Send } from './approvals';
@@ -99,11 +100,11 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
   const [tools, setTools] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
   const toMenu = () => menu.current?.querySelector('button')?.focus();
+  const device = h.useDoc((s) => s.device);
   useEffect(() => {
     if (!tools) return;
     const dismiss = (e: Event) => {
-      const target = e.target as Element;
-      if (!menu.current?.contains(target) && !target.closest('.topbar > .devices')) setTools(false);
+      if (!menu.current?.contains(e.target as Element)) setTools(false);
     };
     const escape = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -182,8 +183,9 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
       (e: unknown) => setNote(message(e)),
     );
   };
-  const publishLabel = !publisher && writer ? 'Submit for review' : !publisher && approver ? 'Review'
-    : published ? 'Publish changes' : 'Publish';
+  // The second part has no room on a phone.
+  const [verb, rest] = !publisher && writer ? ['Submit', ' for review'] : !publisher && approver ? ['Review', '']
+    : ['Publish', published ? ' changes' : ''];
   const publishing = busy && note === 'publish';
   const unpublishing = busy && note === 'unpublish';
   return (
@@ -224,7 +226,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
         </svg>
       </button>}
       {comments && page?.id === comments.id && <comments.View key={page.id} pageId={page.id}
-        initialThread={comments.thread} onClose={() => { setComments(undefined); commentsButton.current?.focus(); }}
+        initialThread={comments.thread} onClose={() => { setComments(undefined); if (commentsButton.current?.offsetParent) commentsButton.current.focus(); else toMenu(); }}
         onReveal={() => setSection('Canvas')} />}
       {panel && page && page.id === panel.id && (
         <panel.View page={page} review={panel.review} saved={() => { mark(page.id); void h.pullPage?.(); }}
@@ -238,10 +240,10 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
           aria-pressed={published}
           aria-busy={publishing}
           data-err={err ? '1' : undefined}
-          title={err || publishLabel}
+          title={err || verb + rest}
           onClick={() => inspect(true)}
         >
-          {publishing ? 'Publishing…' : publishLabel}
+          {publishing ? 'Publishing…' : <>{verb}<span class="wide">{rest}</span></>}
         </button>
       )}
       {err && (
@@ -263,6 +265,12 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
           toMenu();
         }}>
           {!dashboard && <>
+            <div class="devices" role="group" aria-label="Canvas width">
+              {DEVICES.map(d => <button key={d.id} type="button" class="icon-btn" aria-label={`${d.label} (${d.w}px)`}
+                title={`${d.label} ${d.w}px`} aria-pressed={device === d.id} onClick={() => h.store.setDevice(d.id)}>
+                <svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d={d.d} /></svg>
+              </button>)}
+            </div>
             <button disabled={!writer} onClick={() => setOpen(true)}>New page</button>
             {page && <button class="seo-menu" onClick={()=>inspect(false)}>Page SEO</button>}
             {page && <button type="button" onClick={() => comments?.id === page.id ? setComments(undefined) : void openComments()}>Comments</button>}
