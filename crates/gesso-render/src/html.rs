@@ -8,7 +8,9 @@ use crate::model::{
     FieldValue, ImageAsset, RenderNode, RenderNodeKind, RenderPage, RenderSite, Seo,
 };
 use crate::paths::{metadata_url, page_url, validate_base_url};
-use crate::sanitize::{sanitize_rich_text, sanitize_url, UrlKind};
+use crate::richtext;
+use crate::sanitize::{sanitize_url, UrlKind};
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 /// Maximum layout-tree depth. Matches `serde_json`'s default nesting limit.
@@ -287,20 +289,28 @@ fn write_head(
     }
     ext::write_head_extras(out, site, page, ext, opts);
     let ext_css = ext::stylesheet(ext);
-    let embed_css = if tree_has_embed(&page.tree) {
+    let rich = RichUse::of(site, &page.tree);
+    let embed_css = if tree_has_embed(&page.tree) || rich.embeds {
         EMBED_CSS
+    } else {
+        ""
+    };
+    let rich_css = if rich.blocks {
+        richtext::stylesheet()
     } else {
         ""
     };
     if (!css.is_empty() && (opts.include_reset || !intern.is_empty()))
         || !ext_css.is_empty()
         || !embed_css.is_empty()
+        || !rich_css.is_empty()
     {
         out.push_str(indent);
         out.push_str("<style>");
         out.push_str(css);
         out.push_str(&ext_css);
         out.push_str(embed_css);
+        out.push_str(rich_css);
         out.push_str("</style>");
     }
     if let Some(raw) = site.head_html.as_deref().filter(|s| !s.is_empty()) {
@@ -384,7 +394,8 @@ fn write_node(
     indent(out, opts, depth);
     out.push('<');
     out.push_str(tag);
-    write_class(out, intern, node);
+    let styled = rich && rich_html(site, node, stack).is_some_and(richtext::has_blocks);
+    write_class(out, intern, node, if styled { richtext::CLASS } else { "" });
     if let Some(id) = html_id(node, headings) {
         out.push_str(" id=\"");
         escape_attr_into(id, out);
@@ -413,7 +424,7 @@ fn write_node(
     if has_block_children && opts.pretty {
         out.push('\n');
     }
-    write_inner_text(out, site, node, stack);
+    write_inner_text(out, site, node, first_image, stack);
     for child in &node.children {
         write_node(
             out,
@@ -467,7 +478,7 @@ fn write_collection_list(
     }
     indent(out, opts, depth);
     out.push_str("<div");
-    write_class(out, intern, node);
+    write_class(out, intern, node, "");
     out.push('>');
     let inner_depth = depth.saturating_add(usize::from(opts.pretty));
     if opts.pretty {
@@ -520,40 +531,75 @@ fn write_image(
     let Some(src) = sanitize_url(&img.src, UrlKind::Resource) else {
         return;
     };
+    let sizes = sizes_attr(node, img);
+    let mut alt = String::with_capacity(img.alt.len());
+    escape_attr_into(&img.alt, &mut alt);
+    let view = ImageView {
+        class: &intern.class_attr(&node.style),
+        sizes: &sizes,
+        width: img.width,
+        height: img.height,
+        alt: &alt,
+    };
+    write_picture(out, img, &src, &view, first_image);
+}
+
+/// How one `<img>` shows its image.
+pub(crate) struct ImageView<'a> {
+    pub class: &'a str,
+    pub sizes: &'a str,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    /// Already escaped.
+    pub alt: &'a str,
+}
+
+/// `src` is a sanitized address. The first image of a page loads at once, the
+/// others when they come near the screen.
+pub(crate) fn write_picture(
+    out: &mut String,
+    img: &ImageAsset,
+    src: &str,
+    view: &ImageView<'_>,
+    first_image: &mut bool,
+) {
     let webp = srcset_attr(img, true);
     let raster = srcset_attr(img, false);
-    let sizes = sizes_attr(node, img);
     if webp.is_some() {
         out.push_str("<picture>");
         if let Some(srcset) = webp.as_deref() {
             out.push_str("<source type=\"image/webp\" srcset=\"");
             escape_attr_into(srcset, out);
             out.push_str("\" sizes=\"");
-            escape_attr_into(&sizes, out);
+            escape_attr_into(view.sizes, out);
             out.push_str("\">");
         }
     }
     out.push_str("<img");
-    write_class(out, intern, node);
+    if !view.class.is_empty() {
+        out.push_str(" class=\"");
+        out.push_str(view.class);
+        out.push('"');
+    }
     out.push_str(" src=\"");
-    escape_attr_into(&src, out);
+    escape_attr_into(src, out);
     out.push('"');
     if let Some(srcset) = raster.as_deref() {
         out.push_str(" srcset=\"");
         escape_attr_into(srcset, out);
         out.push('"');
         out.push_str(" sizes=\"");
-        escape_attr_into(&sizes, out);
+        escape_attr_into(view.sizes, out);
         out.push('"');
     }
-    if let Some(w) = img.width.filter(|w| *w > 0) {
+    if let Some(w) = view.width.filter(|w| *w > 0) {
         let _ = write!(out, " width=\"{w}\"");
     }
-    if let Some(h) = img.height.filter(|h| *h > 0) {
+    if let Some(h) = view.height.filter(|h| *h > 0) {
         let _ = write!(out, " height=\"{h}\"");
     }
     out.push_str(" alt=\"");
-    escape_attr_into(&img.alt, out);
+    out.push_str(view.alt);
     out.push('"');
     if *first_image {
         out.push_str(" loading=\"eager\" fetchpriority=\"high\" decoding=\"async\"");
@@ -574,10 +620,20 @@ fn write_embed(out: &mut String, intern: &CssIntern, node: &RenderNode) {
     let Some(embed) = crate::parse_embed(raw) else {
         return;
     };
+    let classes = intern.class_attr(&node.style);
+    write_frame(out, &embed, &classes, node.text.as_deref());
+}
+
+/// The frame of an embed. Without a title it is named after its provider.
+pub(crate) fn write_frame(
+    out: &mut String,
+    embed: &crate::SafeEmbed,
+    classes: &str,
+    title: Option<&str>,
+) {
     out.push_str("<div class=\"");
-    let interned = intern.class_attr(&node.style);
-    if !interned.is_empty() {
-        out.push_str(&interned);
+    if !classes.is_empty() {
+        out.push_str(classes);
         out.push(' ');
     }
     out.push_str("gesso-embed\" data-provider=\"");
@@ -585,9 +641,7 @@ fn write_embed(out: &mut String, intern: &CssIntern, node: &RenderNode) {
     out.push_str("\"><iframe src=\"");
     escape_attr_into(&embed.src, out);
     out.push_str("\" title=\"");
-    let title = node
-        .text
-        .as_deref()
+    let title = title
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| crate::embed::default_title(embed.provider));
     escape_attr_into(title, out);
@@ -660,8 +714,14 @@ fn looks_like_html_id(s: &str) -> bool {
         && b.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'-')
 }
 
-fn write_class(out: &mut String, intern: &CssIntern, node: &RenderNode) {
-    let classes = intern.class_attr(&node.style);
+fn write_class(out: &mut String, intern: &CssIntern, node: &RenderNode, extra: &str) {
+    let mut classes = intern.class_attr(&node.style);
+    if !extra.is_empty() {
+        if !classes.is_empty() {
+            classes.push(' ');
+        }
+        classes.push_str(extra);
+    }
     if classes.is_empty() {
         return;
     }
@@ -685,11 +745,12 @@ fn write_inner_text(
     out: &mut String,
     site: &RenderSite,
     node: &RenderNode,
+    first_image: &mut bool,
     stack: &[(usize, usize)],
 ) {
     if let Some(field) = node.bind.as_deref() {
         if let Some(value) = lookup(site, stack, field) {
-            write_field(out, value, node.rich);
+            write_field(out, value, node.rich, first_image);
             return;
         }
     }
@@ -697,22 +758,22 @@ fn write_inner_text(
         return;
     };
     if node.rich {
-        out.push_str(&sanitize_rich_text(text));
+        write_rich_text(out, text, &node.text_images, first_image);
     } else {
         escape_text_into(text, out);
     }
 }
 
-fn write_field(out: &mut String, value: &FieldValue, rich: bool) {
+fn write_field(out: &mut String, value: &FieldValue, rich: bool, first_image: &mut bool) {
     match value {
         FieldValue::Text(s) | FieldValue::Date(s) | FieldValue::Ref(s) => {
             if rich {
-                out.push_str(&sanitize_rich_text(s));
+                write_rich_text(out, s, &BTreeMap::new(), first_image);
             } else {
                 escape_text_into(s, out);
             }
         }
-        FieldValue::RichText(s) => out.push_str(&sanitize_rich_text(s)),
+        FieldValue::RichText(s) => write_rich_text(out, s, &s.images, first_image),
         FieldValue::Number(n) => write_number(*n, out),
         FieldValue::Boolean(b) => {
             if *b {
@@ -722,6 +783,77 @@ fn write_field(out: &mut String, value: &FieldValue, rich: bool) {
             }
         }
         FieldValue::Image(img) => escape_text_into(&img.alt, out),
+    }
+}
+
+fn write_rich_text(
+    out: &mut String,
+    html: &str,
+    images: &BTreeMap<String, ImageAsset>,
+    first_image: &mut bool,
+) {
+    richtext::Publisher {
+        images,
+        first_image,
+    }
+    .write(html, out);
+}
+
+/// The HTML `node` shows, if it is rich text.
+fn rich_html<'a>(
+    site: &'a RenderSite,
+    node: &'a RenderNode,
+    stack: &[(usize, usize)],
+) -> Option<&'a str> {
+    match node.bind.as_deref().and_then(|f| lookup(site, stack, f)) {
+        Some(FieldValue::RichText(s)) => Some(s),
+        Some(FieldValue::Text(s) | FieldValue::Date(s) | FieldValue::Ref(s)) if node.rich => {
+            Some(s)
+        }
+        Some(_) => None,
+        None => node.text.as_deref().filter(|_| node.rich),
+    }
+}
+
+/// What the rich text on a page needs in its stylesheet.
+#[derive(Default)]
+struct RichUse {
+    blocks: bool,
+    embeds: bool,
+}
+
+impl RichUse {
+    fn of(site: &RenderSite, tree: &RenderNode) -> Self {
+        let mut found = Self::default();
+        found.node(site, tree, &[]);
+        found
+    }
+
+    fn node(&mut self, site: &RenderSite, node: &RenderNode, stack: &[(usize, usize)]) {
+        if self.blocks && self.embeds {
+            return;
+        }
+        if let Some(html) = rich_html(site, node, stack) {
+            self.blocks = self.blocks || richtext::has_blocks(html);
+            self.embeds = self.embeds || !richtext::rich_text_embeds(html).is_empty();
+        }
+        if node.kind != RenderNodeKind::CollectionList {
+            for child in &node.children {
+                self.node(site, child, stack);
+            }
+            return;
+        }
+        let slug = node.collection.as_deref().unwrap_or("");
+        if let Some(ci) = site.collections.iter().position(|c| c.slug == slug) {
+            // Lists inside a list are not rendered.
+            if stack.is_empty() {
+                for item in 0..site.collections[ci].items.len() {
+                    for child in &node.children {
+                        self.node(site, child, &[(ci, item)]);
+                    }
+                }
+            }
+        }
     }
 }
 

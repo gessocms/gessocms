@@ -1,0 +1,52 @@
+{
+  "about": "What rich text may contain. gesso-render publishes and stores nothing else, and the editor (editor/src/richtext) reads this same file. Attributes are listed in the order they are written, each with the check its value must pass.",
+  "elements": {
+    "p": [],
+    "h2": [],
+    "h3": [],
+    "h4": [],
+    "h5": [],
+    "h6": [],
+    "blockquote": [],
+    "pre": [["class", "language"]],
+    "ul": [],
+    "ol": [["start", "number"]],
+    "li": [["data-checked", "bool"]],
+    "figure": [["data-embed", "embed"], ["data-size", "size"]],
+    "figcaption": [],
+    "img": [["src", "media"], ["alt", "text"], ["width", "pixels"], ["height", "pixels"]],
+    "table": [],
+    "thead": [],
+    "tbody": [],
+    "tr": [],
+    "th": [["colspan", "span"], ["rowspan", "span"]],
+    "td": [["colspan", "span"], ["rowspan", "span"]],
+    "hr": [],
+    "br": [],
+    "a": [["href", "link"], ["rel", "rel"], ["target", "blank"]],
+    "strong": [],
+    "b": [],
+    "em": [],
+    "i": [],
+    "u": [],
+    "s": [],
+    "mark": [],
+    "sub": [],
+    "sup": [],
+    "code": [["class", "language"]]
+  },
+  "rename": {
+    "h1": "h2",
+    "strike": "s",
+    "del": "s",
+    "ins": "u",
+    "tfoot": "tbody"
+  },
+  "drop": [
+    "audio", "canvas", "datalist", "head", "iframe", "math", "noembed", "noframes", "noscript",
+    "object", "script", "select", "style", "svg", "template", "textarea", "title", "video", "xmp"
+  ],
+  "sizes": ["small", "medium", "full"],
+  "rel": ["nofollow", "noopener", "noreferrer", "sponsored", "ugc"],
+  "maxDepth": 64
+}

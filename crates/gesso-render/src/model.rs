@@ -137,6 +137,9 @@ pub struct RenderNode {
     pub level: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image: Option<ImageAsset>,
+    /// Media library images that rich `text` shows, by address.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub text_images: BTreeMap<String, ImageAsset>,
     /// Collection slug for [`RenderNodeKind::CollectionList`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub collection: Option<String>,
@@ -158,6 +161,7 @@ impl RenderNode {
             anchor: None,
             level: None,
             image: None,
+            text_images: BTreeMap::new(),
             collection: None,
             children: Vec::new(),
         }
@@ -351,12 +355,44 @@ pub struct CollectionItem {
     pub data: BTreeMap<String, FieldValue>,
 }
 
+/// Rich text as stored, and what the media library knows about the images in
+/// it, by address. It is cleaned when it is written, whatever it holds.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct RichText {
+    pub html: String,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub images: BTreeMap<String, ImageAsset>,
+}
+
+impl std::ops::Deref for RichText {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.html
+    }
+}
+
+impl From<String> for RichText {
+    fn from(html: String) -> Self {
+        Self {
+            html,
+            images: BTreeMap::new(),
+        }
+    }
+}
+
+impl From<&str> for RichText {
+    fn from(html: &str) -> Self {
+        html.to_owned().into()
+    }
+}
+
 /// Field types from the architecture draft.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", content = "value", rename_all = "lowercase")]
 pub enum FieldValue {
     Text(String),
-    RichText(String),
+    RichText(RichText),
     Number(f64),
     Date(String),
     Image(ImageAsset),
