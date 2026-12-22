@@ -74,7 +74,7 @@ function SiteForms({ siteId, writer }: { siteId: string; writer: boolean }) {
       setNotice('Form created.');
     }} />}
     {!forms && busy && <p role="status">Loading forms…</p>}
-    {forms?.length === 0 && <p>No forms yet.</p>}
+    {forms?.length === 0 && !creating && <p>No forms yet.</p>}
     {forms && forms.length > 0 && <ul class="site-forms-list">
       {forms.map(form => <li class="site-forms-panel site-forms-row" key={form.id}>
         <div><h2>{form.title}</h2><p>{form.active ? 'Accepting responses' : 'Closed'} · {form.fields.length} {form.fields.length === 1 ? 'field' : 'fields'}</p></div>

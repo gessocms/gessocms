@@ -112,7 +112,7 @@
 .phone-preview { max-width: 390px; margin: auto; }
 @media (max-width: 440px) { .draft-preview .view-toggle { display: none; } }
 .dashboard { --gutter: max(5vw, (100% - 1400px)/2); }
-.nav-media > button::before { content: ''; width: 15px; height: 13px; border: 1.5px solid; border-radius: 2px; background: radial-gradient(circle at 30% 30%,currentColor 1px,transparent 1.5px),linear-gradient(135deg,transparent 56%,currentColor 57% 64%,transparent 65%); }
+.nav-media > button::before { content: ''; flex: none; box-sizing: border-box; width: 13px; height: 11px; margin: 0 1.5px; border: 1px solid; border-radius: 1px; background: radial-gradient(circle at 30% 30%,currentColor 1px,transparent 1.5px),linear-gradient(135deg,transparent 56%,currentColor 57% 64%,transparent 65%); }
 .workspace .library-tools { gap: 9px; margin: -8px 0 18px; flex-wrap: nowrap; }
 .library-tools .search-icon { flex: none; }
 .workspace .library-tools :is(input, select, .view-toggle) { background: transparent; border: 0; border-radius: 0; padding: 0; min-width: 0; font-size: var(--text-body); }

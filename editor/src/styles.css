@@ -85,7 +85,8 @@ button, textarea, select, input { font: inherit; color: inherit; }
   width: 100%; resize: vertical; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface);
 }
 .ai-form textarea:focus-visible { outline: 0; border-color: var(--accent); }
-.btn-ai { align-self: flex-end; padding: 5px 14px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--surface); color: var(--accent); cursor: pointer; }
+.btn-ai { align-self: flex-end; padding: 5px 14px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); cursor: pointer; }
+.btn-ai[type=submit] { border-color: var(--ink); background: var(--ink); color: #fff; }
 .btn-ai:disabled { opacity: 0.45; cursor: not-allowed; }
 .ai-panel { display: flex; flex-direction: column; gap: 16px; }
 .ai-setup { display: flex; flex-direction: column; gap: 12px; }
@@ -176,8 +177,8 @@ button, textarea, select, input { font: inherit; color: inherit; }
 .signin [role=alert], .account [role=alert] { color: #a42730; }
 .account-trigger, .account button { background: white; border: 1px solid var(--line); border-radius: var(--radius-control); padding: 6px 10px; cursor: pointer; }
 .account-trigger:hover, .account button:hover { background: #f3f2fa; }
-dialog.account { width: min(92vw, 400px); padding: 26px; }
 .account :is(section, form) > button:not([class]):hover { background: #393a36; }
+dialog.account { width: min(92vw, 400px); padding: 26px; }
 .account::backdrop { background: #16132255; }
 .account header { display: flex; align-items: center; justify-content: space-between; }
 .account header button { font-size: 20px; line-height: 1; border: none; }
@@ -193,7 +194,7 @@ dialog.account { width: min(92vw, 400px); padding: 26px; }
 .dash-bar .wordmark { margin-right: auto; font-size: 23px; }
 .dash-bar .icon-btn { width: auto; }
 .dash-bar > button { font-size: var(--text-body); color: #494953; }
-.dashboard main { width: min(92%, 960px); margin: clamp(32px, 7vh, 90px) auto; }
+.dashboard main { width: min(92%, 960px); margin: 0 auto; padding-block: clamp(32px, 7vh, 90px); }
 .dashboard h1 { font-size: clamp(32px, 5vw, 46px); letter-spacing: -.055em; line-height: 1.1; margin: 0; overflow-wrap: anywhere; }
 .dashboard main p { color: #60606b; font-size: var(--text-lead); margin: 12px 0 24px; }
 .dashboard main [role=alert] { color: #a42730; }
