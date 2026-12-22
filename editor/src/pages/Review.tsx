@@ -255,7 +255,7 @@ export function Review({ page, review, close, publish, saved }: Props) {
           {data.public_url ? <p>{data.url}</p> : (
             <AddressPrompt siteId={page.siteId} owner={can('manageSettings')} saved={() => refresh((n) => n + 1)} />
           )}
-          <p>
+          <p class="finished-page">
             <a href={`/api/editor/pages/${encodeURIComponent(page.id)}/preview`} target="_blank" rel="noopener">
               Preview the finished page
             </a>
