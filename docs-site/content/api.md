@@ -230,7 +230,7 @@ Max 100 collections per site.
 | --- | --- | --- |
 | `GET` | `/media` | Query `q` (≤300 chars), `mime`, `limit` (default 50, max 199), `before` (`{createdAt}.{id}`), `unused`. `{ "items", "next" }`. Items: `id`, `mime`, `bytes`, `name`, `alt`, `width`, `height`, `src`, `variants`, `createdAt`. |
 | `POST` | `/media` | `multipart/form-data`: `file` required, `alt` optional. **201** or **200** if the hash already exists. |
-| `PATCH` | `/media/{id}` | `{ "alt" }`. Changes the alt text in the library and returns the item. With `requireApproval` on it needs an owner's bypass while the live site shows that text. |
+| `PATCH` | `/media/{id}` | `{ "alt" }`. Changes the alt text in the library and returns the item. With `requireApproval` on it needs an owner's bypass while the live site shows that image. |
 | `DELETE` | `/media/{id}` | Needs `delete`. **204**. **409** `in_use` with `message`, `pages`, `items` and `places` while something uses the file; `?force=1` deletes it anyway and updates the live site. |
 | `GET` | `/media/{id}/usage` | `{ "pages": [{ "id", "title", "draft", "published" }], "places": [{ "kind", "id", "title", "name", "draft", "published" }], "versions", "more" }`. `kind` is `item`, `header`, `footer`, `component`, `favicon`, `appearance`, `form`, `plugin`, `site` or `review`. `versions` counts the pages with a saved version that uses the file. |
 | `POST` | `/media/{id}/replace` | `{ "replacementId" }` → `{ "pagesUpdated", "referencesUpdated", "pageIds" }` |

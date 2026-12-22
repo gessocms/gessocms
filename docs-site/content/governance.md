@@ -43,6 +43,7 @@ Some changes are open to owners only, so there is nobody to ask. While the setti
 - installing, enabling, disabling and removing a plugin, and the settings of an enabled one
 - the bot check, the response limit and the allowed origins of an open form, and deleting an open form
 - the analytics services, and page view counting
+- the alt text of an image in the media library, while the live site shows that image
 
 These stay free, because visitors do not notice them: drafts, uploads, comments, saved versions, the name of a collection or of a field (pages do not show it; the content API lists it), the mail and retention settings of a form, people and roles, webhooks, deploy hosts, backups, and updating the live site with what is already published. Owners can also switch the setting itself off. The audit log records that.
 
