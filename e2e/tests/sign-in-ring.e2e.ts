@@ -1,4 +1,4 @@
-// Setup, a wrong password, sign-in and reduced motion, with the ring beside the form.
+// Setup, a wrong password, sign-in, two-step enrolment and reduced motion, with the ring beside the form.
 // Needs the editor embedded in the server, like the canvas test.
 import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
@@ -14,7 +14,7 @@ test('the ring hears that something happened, and never what was typed', { timeo
   await app.open('/healthz');
   const browser = surfaceOf(engine)?.context().browser();
   if (!browser) throw new Error('no live browser');
-  const { setup, status, refused, entered, calm, errors } = await ringJourney(browser, BIN);
+  const { setup, status, refused, entered, enrol, calm, errors } = await ringJourney(browser, BIN);
 
   // Setup: no site, so no shape. One pulse for each letter of the name and the email, none for the password.
   expect(setup[0]).toEqual(['start', { intro: true, secret: false }]);
@@ -38,8 +38,14 @@ test('the ring hears that something happened, and never what was typed', { timeo
   expect(entered.heard.filter(([event]) => event === 'done')).toEqual([['done', 'a function', 'a function']]);
   expect(entered.heard.filter(([event]) => event === 'start').length).toBe(1);
   expect(entered.ms).toBeLessThan(600);
+  // A double click on the button must not open what is still hidden below it.
+  expect(entered.hit.length).toBeGreaterThan(0);
+  expect(entered.hit.filter((tag) => tag && tag !== 'HTML')).toEqual([]);
 
-  const told = JSON.stringify([setup, refused.heard, entered.heard]);
+  // The password field is gone with its screen, so the ring opens again.
+  expect(enrol.filter(([event]) => event === 'secret')).toEqual([['secret', true], ['secret', false]]);
+
+  const told = JSON.stringify([setup, refused.heard, entered.heard, enrol]);
   for (const text of TYPED) expect(told).not.toContain(text);
   const allowed = ['start', 'typed', 'secret', 'refused', 'shape', 'done', 'stop'];
   expect([...setup, ...entered.heard].filter(([event]) => !allowed.includes(event))).toEqual([]);

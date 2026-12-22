@@ -30,7 +30,10 @@ export interface Journey {
   /** The status answer of a site nobody published. */
   status: Record<string, unknown>;
   refused: { heard: Heard; message: string; focus: string };
-  entered: { heard: Heard; ms: number };
+  /** `hit` is what a click would reach while the picture still covers the workspace. */
+  entered: { heard: Heard; ms: number; hit: string[] };
+  /** What the picture heard up to the screen that asks a member to set up two-step sign-in. */
+  enrol: Heard;
   calm: { requests: string[]; lines: number; pictureAfter: number };
   errors: string[];
 }
@@ -57,6 +60,14 @@ export async function ringJourney(browser: Browser, bin: string): Promise<Journe
     return page;
   };
   const heard = (page: Page) => page.evaluate(() => (window as unknown as { heard: Heard }).heard);
+  const post = (page: Page, path: string, body: object, method = 'POST') =>
+    page.evaluate(async ([path, body, method]) => {
+      const csrf = /gesso_csrf=([^;]+)/.exec(document.cookie)?.[1] ?? '';
+      const headers = { 'content-type': 'application/json', 'x-csrf-token': csrf };
+      const res = await fetch('/api/auth' + path, { method, headers, body });
+      if (!res.ok) throw new Error(`${path}: ${res.status}`);
+      return (await res.json()) as Record<string, unknown>;
+    }, [path, JSON.stringify(body), method]);
   const type = (page: Page, label: string, text: string) => page.getByLabel(label).pressSequentially(text);
   const [owner, email, password, wrong, site] = TYPED;
   try {
@@ -82,6 +93,22 @@ export async function ringJourney(browser: Browser, bin: string): Promise<Journe
     await first.getByRole('button', { name: 'Create site' }).click();
     await first.locator('iframe[title="Page canvas"]').waitFor();
 
+    const { token } = await post(first, '/invites', { role: 'editor' });
+    await post(first, '/two-factor/policy', { roles: ['editor'] }, 'PUT');
+    const member = await visit();
+    await member.goto(`${base}/editor/`);
+    await member.locator('.ring.live').waitFor();
+    await post(member, '/invite/accept', { token, name: 'Eve', email: 'eve@gesso.test', password });
+    await member.context().clearCookies();
+    await member.reload();
+    await member.locator('.ring.live').waitFor();
+    await type(member, 'Email', 'eve@gesso.test');
+    await type(member, 'Password', password);
+    await member.keyboard.press('Enter');
+    await member.getByLabel('Current password').waitFor();
+    await member.waitForTimeout(300);
+    const enrol = await heard(member);
+
     const second = await visit();
     await second.goto(`${base}/editor/`);
     await second.locator('.ring.live').waitFor();
@@ -96,9 +123,14 @@ export async function ringJourney(browser: Browser, bin: string): Promise<Journe
     await second.getByLabel('Password').fill('');
     await type(second, 'Password', password);
     await second.evaluate(() => {
-      const at = window as unknown as { extra?: number };
+      const at = window as unknown as { extra?: number; hit: string[] };
+      const { left, top, width, height } = document.querySelector('.signin form button')!.getBoundingClientRect();
+      at.hit = [];
       let open = 0;
       const look = () => {
+        if (document.querySelector('.leaving')) {
+          at.hit.push(document.elementFromPoint(left + width / 2, top + height / 2)?.tagName ?? '');
+        }
         if (!open && document.querySelector('.dashboard h1')) open = performance.now();
         if (open && !document.querySelector('.signin')) at.extra = performance.now() - open;
         else requestAnimationFrame(look);
@@ -107,8 +139,11 @@ export async function ringJourney(browser: Browser, bin: string): Promise<Journe
     });
     await second.keyboard.press('Enter');
     await second.waitForFunction(() => 'extra' in window);
-    const ms = await second.evaluate(() => (window as unknown as { extra: number }).extra);
-    const entered = { heard: await heard(second), ms };
+    const { ms, hit } = await second.evaluate(() => {
+      const { extra, hit } = window as unknown as { extra: number; hit: string[] };
+      return { ms: extra, hit };
+    });
+    const entered = { heard: await heard(second), ms, hit };
 
     const third = await visit({ reducedMotion: 'reduce' });
     const requests: string[] = [];
@@ -122,7 +157,7 @@ export async function ringJourney(browser: Browser, bin: string): Promise<Journe
     await third.keyboard.press('Enter');
     await third.locator('.dashboard h1').waitFor();
     const pictureAfter = await third.locator('.signin').count();
-    return { setup, status, refused, entered, calm: { requests, lines, pictureAfter }, errors };
+    return { setup, status, refused, entered, enrol, calm: { requests, lines, pictureAfter }, errors };
   } finally {
     await Promise.all(contexts.map((context) => context.close()));
     const gone = new Promise((done) => server.once('exit', done));
