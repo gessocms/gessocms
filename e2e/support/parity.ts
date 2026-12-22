@@ -163,7 +163,30 @@ function everything(image: string): Block {
         block('link', { text: 'Read more' }, {}, [], posts(undefined, { href: 'url' })),
       ]),
     ], posts(undefined, { list: { limit: 2 } })),
+    // Every setting of a list, with each way to write a date.
+    block('collection-list', {}, {}, [
+      block('container', {}, {}, [
+        block('heading', { level: 3 }, {}, [], posts('$title')),
+        ...['date:long', 'date:medium', 'date:iso'].map((format) => block('text', { format }, {}, [], posts('published', { props: { datetime: 'published' } }))),
+        block('button', {}, {}, [], posts(undefined, { props: { label: '$title', href: 'url' } })),
+      ]),
+    ], posts(undefined, { list: { sort: [{ field: 'title', dir: 'desc' }], filter: [{ field: 'published', op: 'not_empty' }], per_page: 1 } })),
+    block('collection-list', {}, {}, [block('text', {}, {}, [], posts('$title'))],
+      posts(undefined, { list: { filter: [{ field: 'title', op: 'eq', value: 'Nobody' }], empty: 'Nothing to read yet' } })),
   ]);
+}
+
+/** What an item page can have besides its fields: text of its own, and the other items. */
+function besides(image: string): Block {
+  const own = everything(image);
+  const list = own.children.filter((n) => n.kind === 'collection-list')[0];
+  return {
+    ...own,
+    children: [
+      own.children.find((n) => String(n.props.text).startsWith('<h2>'))!,
+      { ...list, binding: { collection: 'posts', list: { filter: [{ field: '$slug', op: 'ne', value: '$current' }], empty: 'No others' } } },
+    ],
+  };
 }
 
 /** Header, menu, footer, theme and web font around every page. */
@@ -234,8 +257,10 @@ async function makeSite(page: Page, name: (typeof SITES)[number]): Promise<void>
   if (!every && name !== 'journal') return;
   const { sites } = await call<{ sites: { id: string }[] }>(page, 'GET', '/api/editor/sites');
   const site = `/api/editor/sites/${sites[0].id}`;
-  const { collections } = await call<{ collections: { id: string }[] }>(page, 'GET', `${site}/collections`);
-  const posts = `/api/editor/collections/${collections[0].id}`;
+  const { collections } = await call<{ collections: { id: string; slug: string }[] }>(page, 'GET', `${site}/collections`);
+  const posts = `/api/editor/collections/${collections.find((c) => c.slug === 'posts')!.id}`;
+  const { fields } = await call<{ fields: { key: string }[] }>(page, 'GET', posts);
+  if (!fields.some((f) => f.key === 'published')) await call(page, 'POST', `${posts}/fields`, { name: 'Published', key: 'published', type: 'date', required: false });
   const photo = every ? await upload(page) : null;
   if (photo) {
     await call(page, 'POST', `${posts}/fields`, { name: 'Cover', key: 'cover', type: 'image', required: false });
@@ -325,38 +350,84 @@ export async function publishAndVisit({ base, editor, visitor }: Site, page: Sit
  * Publish every page of a site and compare it with the canvas at phone, tablet and desktop width.
  * Returns what differs, and any published page wider than its window.
  */
-export function compareSite(browser: Browser, bin: string, name: (typeof SITES)[number]): Promise<{ compared: number; problems: string[] }> {
+export function compareSite(browser: Browser, bin: string, name: (typeof SITES)[number]): Promise<Found> {
   return withSite(browser, bin, name, async (site) => {
     const { base, editor, visitor, pages } = site;
-    const problems: string[] = [];
-    let compared = 0;
+    const found: Found = { compared: 0, problems: [] };
     // Visitors get no links to drafts, so publish them all before the first one is compared.
     for (const page of pages) await publishAndVisit(site, page);
     for (const page of pages) {
       await visitor.goto(base + (page.slug ? `/${page.slug}/` : '/'));
       await editor.goto(`${base}/editor/?page=${page.id}#design`);
-      const handle = await editor.waitForSelector('iframe[title="Page canvas"]');
-      const canvas = await handle.contentFrame();
-      if (!canvas) throw new Error('the canvas did not open');
-      // The page is drawn once the theme, menu and items around it are known.
-      await canvas.waitForSelector('#page [data-node-id]', { state: 'attached' });
-      for (const width of WIDTHS) {
-        const height = await handle.evaluate((frame: HTMLElement, width) => {
-          document.documentElement.style.setProperty('--canvas-width', `${width}px`);
-          return frame.clientHeight;
-        }, width);
-        await visitor.setViewportSize({ width, height });
-        await canvas.waitForFunction((w) => innerWidth === w, width);
-        const published = await drawn(visitor, 'body');
-        const at = `/${page.slug} at ${width}px`;
-        compared += published.length;
-        if (!published.length) problems.push(`${at}: nothing was published`);
-        problems.push(...differences(published, await drawn(canvas, '#page')).map((line) => `${at}: ${line}`));
-        const wide = await visitor.evaluate(() => document.documentElement.scrollWidth);
-        if (wide > width) problems.push(`${at}: the published page is ${wide}px wide`);
-      }
+      await compareOpen(site, `/${page.slug}`, found);
     }
-    return { compared, problems };
+    return found;
+  });
+}
+
+interface Found {
+  compared: number;
+  problems: string[];
+}
+
+/** Compare what a visitor and the editor have open. */
+async function compareOpen({ editor, visitor }: Site, path: string, found: Found): Promise<void> {
+  const { problems } = found;
+  const handle = await editor.waitForSelector('iframe[title="Page canvas"]');
+  const canvas = await handle.contentFrame();
+  if (!canvas) throw new Error('the canvas did not open');
+  // The page is drawn once the theme, menu and items around it are known.
+  await canvas.waitForSelector('#page [data-node-id]', { state: 'attached' });
+  for (const width of WIDTHS) {
+    const height = await handle.evaluate((frame: HTMLElement, width) => {
+      document.documentElement.style.setProperty('--canvas-width', `${width}px`);
+      return frame.clientHeight;
+    }, width);
+    await visitor.setViewportSize({ width, height });
+    await canvas.waitForFunction((w) => innerWidth === w, width);
+    const published = await drawn(visitor, 'body');
+    const at = `${path} at ${width}px`;
+    found.compared += published.length;
+    if (!published.length) problems.push(`${at}: nothing was published`);
+    problems.push(...differences(published, await drawn(canvas, '#page')).map((line) => `${at}: ${line}`));
+    const wide = await visitor.evaluate(() => document.documentElement.scrollWidth);
+    if (wide > width) problems.push(`${at}: the published page is ${wide}px wide`);
+  }
+}
+
+/**
+ * Design the page of an item, add text and a list of the other items to it, and compare it with what
+ * visitors get, for an item with a picture and one without.
+ */
+export function compareTemplate(browser: Browser, bin: string): Promise<Found> {
+  return withSite(browser, bin, 'every block', async (site) => {
+    const { base, editor, visitor, pages } = site;
+    const { sites } = await call<{ sites: { id: string }[] }>(editor, 'GET', '/api/editor/sites');
+    const here = `/api/editor/sites/${sites[0].id}`;
+    const { collections } = await call<{ collections: { id: string; slug: string }[] }>(editor, 'GET', `${here}/collections`);
+    const posts = `/api/editor/collections/${collections.find((c) => c.slug === 'posts')!.id}`;
+    await call(editor, 'PATCH', posts, { route: 'notes' });
+    const template = await call<{ id: string; root: Block }>(editor, 'POST', `${posts}/templates`, {});
+    await call(editor, 'PATCH', posts, { template_page_id: template.id });
+    const photo = await upload(editor);
+    await call(editor, 'POST', `${here}/pages/${template.id}/changes`, {
+      keep: true,
+      patch: [{ op: 'insert', parent: template.root.id, index: template.root.children.length, node: besides(photo.src) }],
+    });
+    await publishAndVisit(site, pages.find((page) => !page.slug)!);
+    await call(editor, 'POST', `/api/editor/pages/${template.id}/publish`);
+    const { items } = await call<{ items: { id: string; slug: string }[] }>(editor, 'GET', `${posts}/items`);
+    const found: Found = { compared: 0, problems: [] };
+    for (const slug of ['alpha', 'beta']) {
+      const path = `/notes/${slug}/`;
+      for (let i = 0; (await visitor.goto(base + path))?.status() !== 200; i++) {
+        if (i > 50) throw new Error(`${path} was not published`);
+        await visitor.waitForTimeout(100);
+      }
+      await editor.goto(`${base}/editor/?page=${template.id}&as=${items.find((item) => item.slug === slug)!.id}#design`);
+      await compareOpen(site, path, found);
+    }
+    return found;
   });
 }
 
@@ -374,6 +445,7 @@ export function buildList(browser: Browser, bin: string): Promise<Record<'canvas
     const add = (label: string) => editor.locator('select[aria-label="Add block"]').selectOption({ label });
     await add('Collection list');
     await editor.getByLabel('Collection', { exact: true }).selectOption({ label: 'Posts' });
+    // It starts with a layout made from the fields.
     await canvas.getByRole('heading', { name: 'Beta' }).waitFor();
     await editor.getByLabel('Number of items').fill('1');
     await editor.getByLabel('Number of items').press('Tab');
@@ -384,8 +456,10 @@ export function buildList(browser: Browser, bin: string): Promise<Record<'canvas
     await selected(/^heading$/i);
     await add('Link');
     await selected(/^link$/i);
-    await editor.getByLabel('Text from').selectOption({ label: 'Title' });
-    await canvas.getByRole('link', { name: 'Alpha' }).waitFor();
+    await canvas.getByRole('button', { name: 'Connect' }).click();
+    const menu = editor.getByRole('dialog', { name: 'Show a field' });
+    await menu.getByRole('button', { name: /^Title/ }).first().click();
+    await canvas.locator('a', { hasText: 'Alpha' }).first().waitFor();
     const own = ':is(h1, h2, h3, a):not(.site-header *, .site-footer *)';
     const words = () => canvas.locator(own).allTextContents();
     const shown = await words();
@@ -396,7 +470,7 @@ export function buildList(browser: Browser, bin: string): Promise<Record<'canvas
     await canvas.getByRole('heading', { name: 'Alpha' }).waitFor({ state: 'detached' });
     const undone = await words();
     for (; steps > 0; steps--) await redo.click();
-    await canvas.getByRole('link', { name: 'Alpha' }).waitFor();
+    await canvas.locator('a', { hasText: 'Alpha' }).first().waitFor();
     await editor.evaluate(() => (globalThis as unknown as { __gesso: { flushPersist(): Promise<void> } }).__gesso.flushPersist());
     // Visitors get nothing until the site has a home page.
     await publishAndVisit(site, pages.find((page) => !page.slug)!);
@@ -407,8 +481,9 @@ export function buildList(browser: Browser, bin: string): Promise<Record<'canvas
 }
 
 /**
- * Write a formatted text block by hand: format a plain paragraph, add a list and a film to it in the
- * writing editor, publish. Returns what the canvas and a visitor with the site's own policy get.
+ * Write a formatted text block by hand, in its place on the canvas: format a plain paragraph, add a list
+ * and a film to it, undo from the keyboard, publish. Returns what the canvas and a visitor with the
+ * site's own policy get.
  */
 export function writeOnPage(browser: Browser, bin: string) {
   return withSite(browser, bin, 'journal', async (site) => {
@@ -420,12 +495,25 @@ export function writeOnPage(browser: Browser, bin: string) {
     await editor.locator('select[aria-label="Add block"]').selectOption({ label: 'Paragraph' });
     await editor.locator('textarea[aria-label="Text"]').fill('Fish & chips');
     await editor.getByRole('button', { name: 'Add formatting' }).click();
-    const text = editor.getByRole('textbox', { name: 'Text', exact: true });
-    await text.getByText('Fish & chips').click();
+    await editor.getByRole('textbox', { name: 'Text', exact: true }).waitFor();
+    await canvas.getByText('Fish & chips').dblclick();
+    const text = canvas.getByRole('textbox', { name: 'Text of this block' });
+    await text.waitFor();
     await editor.keyboard.press('ControlOrMeta+a');
     await editor.keyboard.press('ArrowRight');
     await editor.keyboard.press('Enter');
     await editor.keyboard.type('- Salt');
+    // The history of the page counts a pause as the end of a step.
+    await editor.waitForTimeout(1000);
+    await editor.keyboard.type(' and sand');
+    const line = text.locator('li');
+    const typed = await line.innerText();
+    await editor.keyboard.press('ControlOrMeta+z');
+    await line.getByText('Salt', { exact: true }).waitFor();
+    await editor.keyboard.press('Shift+ControlOrMeta+z');
+    await line.getByText(typed).waitFor();
+    await editor.keyboard.press('ControlOrMeta+z');
+    await line.getByText('Salt', { exact: true }).waitFor();
     await editor.keyboard.press('Enter');
     await editor.keyboard.press('Enter');
     await text.evaluate((el) => {
@@ -434,11 +522,11 @@ export function writeOnPage(browser: Browser, bin: string) {
       el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
     });
     const block = canvas.locator('.gesso-rich', { hasText: 'Fish & chips' });
+    await block.locator('[data-card]').waitFor();
+    await editor.keyboard.press('Escape');
+    await text.waitFor({ state: 'detached' });
     const card = await block.locator('[data-card]').innerText();
     const shown = await block.locator('p, li').first().innerText();
-    // Text with blocks is not edited in place, where it would lose them.
-    await block.locator('li').dblclick();
-    const inPlace = await canvas.locator('[contenteditable]').count();
     await editor.evaluate(() => (globalThis as unknown as { __gesso: { flushPersist(): Promise<void> } }).__gesso.flushPersist());
     await publishAndVisit(site, home);
     const reader = await browser.newContext();
@@ -456,7 +544,7 @@ export function writeOnPage(browser: Browser, bin: string) {
       const article = page.locator('.gesso-rich', { hasText: 'Fish & chips' });
       await article.locator('iframe').scrollIntoViewIfNeeded();
       const film = await article.frameLocator('iframe').locator('p').innerText();
-      return { card, shown, inPlace, film, list: await article.locator('li').allInnerTexts() };
+      return { typed, card, shown, film, list: await article.locator('li').allInnerTexts() };
     } finally {
       await reader.close();
     }

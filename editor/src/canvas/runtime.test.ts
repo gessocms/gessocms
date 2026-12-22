@@ -91,6 +91,32 @@ describe('undo from the canvas', () => {
   });
 });
 
+describe('a list without items', () => {
+  const list = (empty?: string) =>
+    node('page', 'section', {}, [
+      { ...node('l', 'collection-list', {}, [{ ...node('p', 'heading', {}), binding: { collection: 'posts', field: '$title' } }]), binding: { collection: 'posts', list: { empty } } },
+    ]);
+  const show = (empty: string | undefined, selection: string | null) =>
+    draw(selection, { tree: list(empty), bound: { nodes: { l: { rows: [], total: 0 } }, problems: {} } });
+
+  it('reads as it is published until somebody works on it', () => {
+    show('Nothing yet', null);
+    expect(at('l').querySelector('p')!.textContent).toBe('Nothing yet');
+    for (const id of ['l', 'p']) {
+      tell({ type: 'gesso:sel', id, picks: before.picks });
+      expect(at('p').textContent).toBe('{title}');
+      expect(at('l').dataset.note).toContain('visitors read “Nothing yet”');
+      tell({ type: 'gesso:sel', id: null, picks: before.picks });
+      expect(at('l').textContent).toBe('Nothing yet');
+    }
+  });
+
+  it('keeps its blocks in view where it says nothing', () => {
+    show(undefined, null);
+    expect(at('p').textContent).toBe('{title}');
+  });
+});
+
 describe('text that is being typed', () => {
   const type = (text: string) => {
     at('h').textContent = text;

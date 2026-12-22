@@ -42,6 +42,8 @@ export function bootCanvas(
   /** Bound nodes that this item leaves out. One that is selected is shown as a placeholder. */
   let veiled = new Set<string>();
   let reveal = '';
+  /** Lists without items that show their text for that, and the blocks in them. */
+  let closed = new Set<string>();
   let selId: string | null = null;
   let hovered: Element | null = null;
   let locked: Element | null = null;
@@ -202,6 +204,15 @@ export function bootCanvas(
     };
   }
 
+  const within = (node: CanvasNode, id: string): boolean => node.id === id || node.children.some((c) => within(c, id));
+
+  /** A list without items reads as published. Its blocks come back when it, or one of them, is selected. */
+  function shut(node: CanvasNode): void {
+    closed.add(node.id);
+    veiled.add(node.id);
+    node.children.forEach(shut);
+  }
+
   function draw(node: CanvasNode, place: Place, seen: Set<string>): View | null {
     const { kind, props, binding } = node;
     const v = el(node.id, 'div', { kind });
@@ -245,25 +256,26 @@ export function bootCanvas(
       const list = rec(place.values[node.id]);
       if (place.inList && !list && problem) return missing(v, problem);
       const rows = readAll(list?.rows, rec);
+      const empty = str(rec(binding?.list)?.empty);
+      const quiet = !rows.length && !preview && !!list && !problem && (!!place.region || (!!empty.trim() && !within(node, reveal)));
+      if (quiet && !place.region) shut(node);
       v.style = styleOf(node);
-      if (rows.length || preview) {
+      if (rows.length || preview || quiet) {
         v.children = rows.flatMap((values, i) =>
           node.children.flatMap((c) => {
             const child = draw(c, { ...place, inList: true, values }, seen);
             return child ? [{ ...child, key: i + ':' + child.key }] : [];
           }),
         );
-        const empty = str(rec(binding?.list)?.empty);
         if (!rows.length && list && empty.trim()) v.children = [el(node.id + '-empty', 'p', { text: empty })];
-        v.hollow = 'Add blocks to show for each item';
+        if (!place.region) v.hollow = 'Add blocks to show for each item';
         return v;
       }
-      const empty = str(rec(binding?.list)?.empty).trim();
       if (!binding) v.attrs['data-note'] = 'Choose a collection for this list in the Design panel';
       else if (problem) v.attrs['data-note'] = problem;
       else if (list) {
         v.attrs['data-note'] =
-          'No published item fits this list yet, so ' + (empty ? `visitors read “${empty}”` : 'it is empty on your site');
+          'No published item fits this list yet, so ' + (empty.trim() ? `visitors read “${empty.trim()}”` : 'it is empty on your site');
       }
     }
 
@@ -314,9 +326,10 @@ export function bootCanvas(
     const seen = new Set<string>();
     const pass = () => draw(root, { inList: false, values: bound.nodes, region: '' }, seen);
     veiled = new Set();
+    closed = new Set();
     reveal = '';
     let v = pass();
-    if (selId && veiled.has(selId) && !seen.has(selId)) {
+    if (selId && (closed.has(selId) || (veiled.has(selId) && !seen.has(selId)))) {
       reveal = selId;
       seen.clear();
       v = pass();
