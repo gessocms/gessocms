@@ -10,7 +10,7 @@
 .site-menu li{position:relative}
 .site-menu li a{display:block;padding-block:8px}
 .site-menu .site-action{display:block;padding:9px 18px;border-radius:6px;font-weight:600;color:var(--site-on-accent);background:var(--site-accent)}
-.site-more>a::after{content:"";display:inline-block;width:.4em;height:.4em;margin-inline-start:.5em;border:solid;border-width:0 1.5px 1.5px 0;transform:translateY(-.2em) rotate(45deg)}
+.site-menu .site-more>a::after{content:"";display:inline-block;width:.4em;height:.4em;margin-inline-start:.5em;border:solid;border-width:0 1.5px 1.5px 0;transform:translateY(-.2em) rotate(45deg)}
 .site-menu li ul{display:none;position:absolute;top:100%;inset-inline-start:-16px;width:max-content;min-width:180px;max-width:280px;padding:8px 0;border:1px solid var(--site-line);border-radius:8px;background:var(--site-paper);box-shadow:0 8px 24px rgb(0 0 0/.12)}
 .site-menu li:last-child>ul{inset-inline:auto -16px}
 .site-menu li:hover>ul,.site-menu li:focus-within>ul{display:block}
@@ -26,3 +26,4 @@
 .site-footer p{margin:0;max-width:36em;overflow-wrap:anywhere}
 .site-footer strong{display:block;font-weight:600;color:var(--site-ink)}
 .site-footer ul{display:flex;flex-wrap:wrap;gap:0 24px;margin:0;padding:0;list-style:none}
+.site-footer li ul{display:block;padding-block:4px}
