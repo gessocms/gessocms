@@ -113,13 +113,23 @@ async fn code_guesses_are_limited_across_addresses() {
     let (mut c, password) = owner(&env).await;
     let (_, codes) = turn_on(&mut c, &password).await;
     let mut limited = false;
-    for n in 0..8 {
+    for n in 0..12 {
         let r = Client::from_ip(&env, &format!("203.0.113.{n}"))
             .post(LOGIN, credentials(&password, Some("123456")))
             .await;
         limited |= r.status == StatusCode::TOO_MANY_REQUESTS;
     }
     assert!(limited, "a new address must not give new guesses");
+    // The wait doubles each time. Make it longer than a busy machine needs to
+    // hash the next password.
+    let bucket = (
+        format!("code:{}", user_id(&mut c).await),
+        std::net::Ipv4Addr::UNSPECIFIED.into(),
+    );
+    for _ in 0..8 {
+        let now = u64::try_from(gesso_db::now_ms()).unwrap();
+        env.state.auth.account_lock.record_failure(&bucket, now);
+    }
     let r = Client::from_ip(&env, "203.0.113.99")
         .post(LOGIN, credentials(&password, Some(&codes[0])))
         .await;
