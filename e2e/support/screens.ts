@@ -313,3 +313,37 @@ export function describeImage(browser: Browser, bin: string): Promise<Record<str
     return steps;
   });
 }
+
+/** On a site that asks for approval, close that question on two forms and look at what is left. */
+export function giveUpApproval(browser: Browser, bin: string): Promise<Record<string, unknown>> {
+  return withSite(browser, bin, 'north-studio', async ({ base, editor }) => {
+    await editor.setViewportSize({ width: 1440, height: 900 });
+    const { sites } = await call<{ sites: { id: string }[] }>(editor, 'GET', '/api/editor/sites');
+    const site = `/api/editor/sites/${sites[0].id}`;
+    const form = { title: 'Ask us', fields: [{ label: 'Your question', kind: 'textarea', required: true, options: [] }] };
+    await call(editor, 'POST', `${site}/forms`, form);
+    await call(editor, 'PUT', `${site}/policy`, { requireApproval: true });
+    const steps: Record<string, unknown> = {};
+    const giveUp = async (save: Locator, field: Locator) => {
+      await save.click();
+      const question = editor.getByRole('dialog', { name: 'Approval required' });
+      await question.waitFor();
+      await editor.keyboard.press('Escape');
+      await question.waitFor({ state: 'detached' });
+      return [await field.inputValue(), await save.isEnabled()];
+    };
+    await editor.goto(`${base}/editor/?tab=Forms`);
+    await button(editor, 'Settings').click();
+    const limit = editor.getByLabel('Maximum submissions');
+    await limit.fill('20');
+    steps.settings = await giveUp(button(editor, 'Save settings'), limit);
+    questions(editor).answers.push(true);
+    await button(editor, 'Cancel').click();
+    await button(editor, 'New form').click();
+    const name = editor.getByLabel('Form name');
+    await name.fill('Bookings');
+    await editor.getByLabel('Label').fill('Date');
+    steps.newForm = await giveUp(button(editor, 'Create form'), name);
+    return steps;
+  });
+}

@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
-import { checkScreens, choosePages, describeImage, leaveScreens, refusedFields, reviewDraft } from '../support/screens.ts';
+import { checkScreens, choosePages, describeImage, giveUpApproval, leaveScreens, refusedFields, reviewDraft } from '../support/screens.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const BIN =
@@ -75,4 +75,9 @@ test('alt text is edited in the media library and the audit log says so', { time
     edits: ['2 saves'],
     ids: [],
   });
+});
+
+test('a form stays usable when the question about an approval is closed', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  expect(await giveUpApproval(browser(), BIN)).toEqual({ settings: ['20', true], newForm: ['Bookings', true] });
 });
