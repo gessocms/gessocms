@@ -276,7 +276,7 @@ async function makeSite(page: Page, name: (typeof SITES)[number]): Promise<void>
   await call(page, 'POST', `${site}/pages/${home.id}/changes`, {
     keep: true,
     patch: [
-      { op: 'remove', id: root.children[0].id },
+      ...root.children.map(({ id }) => ({ op: 'remove', id })),
       { op: 'insert', parent: root.id, index: 0, node: everything(photo.src) },
     ],
   });
@@ -414,7 +414,8 @@ export function compareTemplate(browser: Browser, bin: string): Promise<Found> {
       keep: true,
       patch: [{ op: 'insert', parent: template.root.id, index: template.root.children.length, node: besides(photo.src) }],
     });
-    await publishAndVisit(site, pages.find((page) => !page.slug)!);
+    // The menu leaves out what is not published.
+    for (const page of pages) await publishAndVisit(site, page);
     await call(editor, 'POST', `/api/editor/pages/${template.id}/publish`);
     const { items } = await call<{ items: { id: string; slug: string }[] }>(editor, 'GET', `${posts}/items`);
     const found: Found = { compared: 0, problems: [] };

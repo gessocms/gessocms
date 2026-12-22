@@ -124,7 +124,8 @@ async fn a_template_can_be_tried_with_long_short_and_missing_values() {
 #[tokio::test]
 async fn bindings_that_show_nothing_say_why() {
     let desk = Desk::new().await;
-    let posts = posts(&desk).await;
+    let body = json!([{ "name": "Body", "key": "body", "type": "longtext" }]);
+    let posts = desk.collection("Posts", body).await;
     let tag = json!([{ "name": "Color", "key": "tint", "type": "text" }]);
     let tags = desk.collection("Tags", tag).await;
     let field = json!({ "name": "Tags", "key": "tags", "type": "multiref", "options": { "collection": "tags" } });
@@ -157,8 +158,13 @@ async fn bindings_that_show_nothing_say_why() {
     assert!(says("lost", "in no list of it"));
     assert!(says("other", "the item around it is from \"Posts\""));
     assert!(says("inner", "inside another list"));
-    assert!(says("link", "have no pages yet"));
+    assert!(says("link", "have no pages"));
 
+    let address = json!({ "route": "blog" });
+    desk.owner
+        .patch(&format!("/collections/{posts}"), address)
+        .await
+        .expect(200);
     let path = format!("/collections/{posts}/templates");
     let made = desk.owner.post(&path, json!({})).await.expect(201).json();
     let publish = format!("/pages/{}/publish", id(&made));
