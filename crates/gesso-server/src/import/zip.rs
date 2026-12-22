@@ -1,7 +1,7 @@
 //! Zip open with zip-slip, zip-bomb and size checks before any file is kept.
 
 use std::collections::HashSet;
-use std::io::{Cursor, Read};
+use std::io::{Cursor, Read, Seek, SeekFrom};
 
 const MAX_ENTRIES: usize = 256;
 const MAX_UNCOMPRESSED: u64 = 32 * 1024 * 1024;
@@ -66,105 +66,184 @@ impl Archive {
 
 /// Open `bytes` as a zip. Every entry is checked before its body is read.
 pub fn open(bytes: &[u8], limits: Limits) -> Result<Archive, ZipError> {
-    if bytes.len() as u64 > limits.max_compressed {
-        return Err(ZipError::TooLarge);
-    }
-    check_unique_central_names(bytes)?;
-    let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(map_zip)?;
-    if zip.len() > limits.max_entries {
-        return Err(ZipError::TooManyEntries);
-    }
-    let mut claimed_total = 0u64;
+    let mut index = Index::open(Cursor::new(bytes), limits)?;
     let mut read_total = 0u64;
-    let mut seen = HashSet::new();
     let mut files = Vec::new();
-    for i in 0..zip.len() {
-        let entry = zip.by_index(i).map_err(map_zip)?;
-        if entry.is_dir() {
-            continue;
-        }
-        let name = entry.name().map_err(map_zip)?;
-        let path = normalize_entry(&name)?;
-        if skip_path(&path) {
-            continue;
-        }
-        if !seen.insert(path.clone()) {
-            return Err(ZipError::Path);
-        }
-        let claimed = entry.size();
-        if claimed > limits.max_entry {
-            return Err(ZipError::TooLarge);
-        }
-        claimed_total = claimed_total.saturating_add(claimed);
-        if claimed_total > limits.max_uncompressed {
-            return Err(ZipError::TooLarge);
-        }
-        let compressed = entry.compressed_size().max(1);
-        if claimed / compressed > limits.max_ratio {
-            return Err(ZipError::Bomb);
-        }
+    for i in 0..index.entries.len() {
         let remaining = limits.max_uncompressed.saturating_sub(read_total);
-        let cap = remaining.min(limits.max_entry);
-        let mut buf = Vec::new();
-        let mut limited = entry.take(cap.saturating_add(1));
-        limited
-            .read_to_end(&mut buf)
-            .map_err(|_| ZipError::Invalid)?;
-        if buf.len() as u64 > limits.max_entry || buf.len() as u64 > remaining {
-            return Err(ZipError::TooLarge);
-        }
-        if buf.len() as u64 > claimed
-            && buf.len() as u64 > compressed.saturating_mul(limits.max_ratio)
-        {
-            return Err(ZipError::Bomb);
-        }
-        read_total = read_total.saturating_add(buf.len() as u64);
-        if read_total > limits.max_uncompressed {
-            return Err(ZipError::TooLarge);
-        }
-        files.push((path, buf));
+        let body = index.read(i, remaining)?;
+        read_total = read_total.saturating_add(body.len() as u64);
+        files.push((index.entries[i].path.to_ascii_lowercase(), body));
     }
     Ok(Archive { files })
 }
 
-fn find_eocd(bytes: &[u8]) -> Option<usize> {
-    if bytes.len() < 22 {
-        return None;
-    }
-    let start = bytes.len().saturating_sub(65_535 + 22);
-    let mut i = bytes.len() - 22;
-    loop {
-        if bytes[i..i + 4] == [0x50, 0x4b, 0x05, 0x06] {
-            let comment = u16::from_le_bytes([bytes[i + 20], bytes[i + 21]]) as usize;
-            if i + 22 + comment == bytes.len() {
-                return Some(i);
+/// A file in an archive that was checked but not read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entry {
+    /// Relative, with `/` separators, in the letters it was stored with. No
+    /// two entries differ only in case.
+    pub path: String,
+    /// Bytes it claims to unpack to.
+    pub size: u64,
+    compressed: u64,
+    at: usize,
+}
+
+/// The list of files in a zip. Bodies are read one at a time, on demand.
+pub struct Index<R> {
+    zip: zip::ZipArchive<R>,
+    entries: Vec<Entry>,
+    limits: Limits,
+}
+
+impl<R: Read + Seek> Index<R> {
+    pub fn open(mut input: R, limits: Limits) -> Result<Self, ZipError> {
+        let len = input
+            .seek(SeekFrom::End(0))
+            .map_err(|_| ZipError::Invalid)?;
+        if len > limits.max_compressed {
+            return Err(ZipError::TooLarge);
+        }
+        check_unique_central_names(&mut input, len, &limits)?;
+        let zip = zip::ZipArchive::new(input).map_err(map_zip)?;
+        if zip.len() > limits.max_entries {
+            return Err(ZipError::TooManyEntries);
+        }
+        let mut claimed_total = 0u64;
+        let mut seen = HashSet::new();
+        let mut entries = Vec::new();
+        for at in 0..zip.len() {
+            let entry = zip.by_index_data(at).map_err(map_zip)?;
+            if entry.is_dir() {
+                continue;
             }
+            let path = normalize_entry(&entry.name().map_err(map_zip)?)?;
+            let lower = path.to_ascii_lowercase();
+            if skip_path(&lower) {
+                continue;
+            }
+            if !seen.insert(lower) {
+                return Err(ZipError::Path);
+            }
+            let size = entry.size();
+            if size > limits.max_entry {
+                return Err(ZipError::TooLarge);
+            }
+            claimed_total = claimed_total.saturating_add(size);
+            if claimed_total > limits.max_uncompressed {
+                return Err(ZipError::TooLarge);
+            }
+            let compressed = entry.compressed_size().max(1);
+            if size / compressed > limits.max_ratio {
+                return Err(ZipError::Bomb);
+            }
+            entries.push(Entry {
+                path,
+                size,
+                compressed,
+                at,
+            });
         }
-        if i == start {
-            return None;
+        Ok(Self {
+            zip,
+            entries,
+            limits,
+        })
+    }
+
+    pub fn entries(&self) -> &[Entry] {
+        &self.entries
+    }
+
+    /// Unpack one file of at most `max` bytes. What the entry claims about its
+    /// size is not trusted.
+    pub fn read(&mut self, i: usize, max: u64) -> Result<Vec<u8>, ZipError> {
+        let max = max.min(self.limits.max_entry);
+        let (size, compressed) = self
+            .entries
+            .get(i)
+            .map(|e| (e.size, e.compressed))
+            .ok_or(ZipError::Invalid)?;
+        let mut body = Vec::new();
+        self.reader(i)?
+            .take(max.saturating_add(1))
+            .read_to_end(&mut body)
+            .map_err(|_| ZipError::Invalid)?;
+        let len = body.len() as u64;
+        if len > max {
+            return Err(ZipError::TooLarge);
         }
-        i -= 1;
+        if len > size && len > compressed.saturating_mul(self.limits.max_ratio) {
+            return Err(ZipError::Bomb);
+        }
+        Ok(body)
+    }
+
+    /// Unpack one file as a stream. The caller caps how much it reads.
+    pub fn reader(&mut self, i: usize) -> Result<impl Read + '_, ZipError> {
+        let at = self.entries.get(i).ok_or(ZipError::Invalid)?.at;
+        self.zip.by_index(at).map_err(map_zip)
     }
 }
 
-fn check_unique_central_names(bytes: &[u8]) -> Result<(), ZipError> {
-    let eocd = find_eocd(bytes).ok_or(ZipError::Invalid)?;
-    let n = u16::from_le_bytes([bytes[eocd + 8], bytes[eocd + 9]]) as usize;
-    let cd_off = u32::from_le_bytes([
-        bytes[eocd + 16],
-        bytes[eocd + 17],
-        bytes[eocd + 18],
-        bytes[eocd + 19],
-    ]) as usize;
-    let mut i = cd_off;
+const EOCD_LEN: usize = 22;
+
+fn find_eocd(tail: &[u8]) -> Option<usize> {
+    if tail.len() < EOCD_LEN {
+        return None;
+    }
+    (0..=tail.len() - EOCD_LEN).rev().find(|&i| {
+        tail[i..i + 4] == [0x50, 0x4b, 0x05, 0x06]
+            && i + EOCD_LEN + usize::from(u16::from_le_bytes([tail[i + 20], tail[i + 21]]))
+                == tail.len()
+    })
+}
+
+/// Compare names in the archive's directory, where the `zip` crate only shows
+/// the last of two equal ones.
+fn check_unique_central_names<R: Read + Seek>(
+    input: &mut R,
+    len: u64,
+    limits: &Limits,
+) -> Result<(), ZipError> {
+    let mut read_at = |from: u64, n: usize| -> Result<Vec<u8>, ZipError> {
+        let mut buf = vec![0; n];
+        input
+            .seek(SeekFrom::Start(from))
+            .and_then(|_| input.read_exact(&mut buf))
+            .map_err(|_| ZipError::Invalid)?;
+        Ok(buf)
+    };
+    let tail_len = len.min(65_535 + EOCD_LEN as u64);
+    let tail = read_at(len - tail_len, tail_len as usize)?;
+    let eocd = find_eocd(&tail).ok_or(ZipError::Invalid)?;
+    let n = usize::from(u16::from_le_bytes([tail[eocd + 8], tail[eocd + 9]]));
+    let word = |at: usize| {
+        u64::from(u32::from_le_bytes([
+            tail[at],
+            tail[at + 1],
+            tail[at + 2],
+            tail[at + 3],
+        ]))
+    };
+    let (size, offset) = (word(eocd + 12), word(eocd + 16));
+    if offset.saturating_add(size) > len {
+        return Err(ZipError::Invalid);
+    }
+    // The directory is read whole, so its size has to fit the entry cap.
+    if size > limits.max_entries as u64 * 4096 {
+        return Err(ZipError::TooManyEntries);
+    }
+    let bytes = read_at(offset, size as usize)?;
+    let mut i = 0usize;
     let mut seen = HashSet::new();
     for _ in 0..n {
         if i + 46 > bytes.len() || bytes[i..i + 4] != [0x50, 0x4b, 0x01, 0x02] {
             return Err(ZipError::Invalid);
         }
-        let name_len = u16::from_le_bytes([bytes[i + 28], bytes[i + 29]]) as usize;
-        let extra_len = u16::from_le_bytes([bytes[i + 30], bytes[i + 31]]) as usize;
-        let comment_len = u16::from_le_bytes([bytes[i + 32], bytes[i + 33]]) as usize;
+        let short = |at: usize| usize::from(u16::from_le_bytes([bytes[at], bytes[at + 1]]));
+        let name_len = short(i + 28);
         let name_at = i + 46;
         let name_end = name_at.saturating_add(name_len);
         if name_end > bytes.len() {
@@ -172,15 +251,14 @@ fn check_unique_central_names(bytes: &[u8]) -> Result<(), ZipError> {
         }
         let name = std::str::from_utf8(&bytes[name_at..name_end]).map_err(|_| ZipError::Invalid)?;
         if let Ok(path) = normalize_entry(name) {
+            let path = path.to_ascii_lowercase();
             if !skip_path(&path) && !seen.insert(path) {
                 return Err(ZipError::Path);
             }
         }
-        i = i
-            .saturating_add(46)
-            .saturating_add(name_len)
-            .saturating_add(extra_len)
-            .saturating_add(comment_len);
+        i = name_end
+            .saturating_add(short(i + 30))
+            .saturating_add(short(i + 32));
     }
     Ok(())
 }
@@ -201,7 +279,7 @@ fn skip_path(path: &str) -> bool {
         || path.contains("/node_modules/")
 }
 
-/// Reject absolute paths, `..`, NULs and empty names. Lowercase for lookup.
+/// Reject absolute paths, `..`, NULs and empty names.
 fn normalize_entry(name: &str) -> Result<String, ZipError> {
     if name.is_empty() || name.contains('\0') {
         return Err(ZipError::Path);
@@ -223,7 +301,7 @@ fn normalize_entry(name: &str) -> Result<String, ZipError> {
     if parts.is_empty() {
         return Err(ZipError::Path);
     }
-    Ok(parts.join("/").to_ascii_lowercase())
+    Ok(parts.join("/"))
 }
 
 fn normalize_lookup(path: &str) -> String {
@@ -359,6 +437,41 @@ mod tests {
         let ar = open(&bytes, Limits::default()).unwrap();
         assert_eq!(ar.get("index.html"), Some(b"<h1>Hi</h1>".as_slice()));
         assert_eq!(ar.get("CSS/A.CSS"), Some(b"h1{color:red}".as_slice()));
+    }
+
+    #[test]
+    fn an_index_lists_files_and_reads_them_one_by_one() {
+        let noise: Vec<u8> = (0..5000u32).map(|i| (i * i % 251) as u8).collect();
+        let bytes = pack(&[
+            ("Posts/First Post.md", b"# Hi"),
+            (".git/config", b"x"),
+            ("img/A.png", &noise),
+        ]);
+        let mut index = Index::open(Cursor::new(&bytes), Limits::default()).unwrap();
+        let paths: Vec<&str> = index.entries().iter().map(|e| e.path.as_str()).collect();
+        assert_eq!(paths, ["Posts/First Post.md", "img/A.png"]);
+        assert_eq!(index.read(0, 100).unwrap(), b"# Hi");
+        assert_eq!(index.read(1, 100).unwrap_err(), ZipError::TooLarge);
+        assert_eq!(index.read(2, 100).unwrap_err(), ZipError::Invalid);
+        let mut lying = bytes;
+        lie_uncompressed(&mut lying, 1);
+        let mut index = Index::open(Cursor::new(&lying), Limits::default()).unwrap();
+        assert!(index.read(1, 100).is_err());
+    }
+
+    #[test]
+    fn a_directory_past_the_end_is_rejected() {
+        let mut bytes = pack(&[("a.html", b"x")]);
+        let eocd = bytes.len() - EOCD_LEN;
+        bytes[eocd + 16..eocd + 20].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert_eq!(
+            open(&bytes, Limits::default()).unwrap_err(),
+            ZipError::Invalid
+        );
+        assert_eq!(
+            open(b"PK", Limits::default()).unwrap_err(),
+            ZipError::Invalid
+        );
     }
 
     #[test]
