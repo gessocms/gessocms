@@ -1,63 +1,20 @@
 //! Adapter so the editor can load imported (and other) stored pages.
 //!
 //! The editor's `GET /api/editor/pages` client expects `{ pages: [{id, name}], next? }`
-//! and a page whose `root` uses `props` (not the stored `text` field). Style
-//! keys are filtered to the Design tab allowlist so `isNode` accepts the tree.
+//! and a page whose `root` uses `props` (not the stored `text` field). Every
+//! style the publisher would keep is sent, so the canvas shows the same page.
 
 use crate::http::wire::Res;
 use crate::http::{ApiError, AppState};
 use axum::extract::{Path, Query, State};
 use axum::Json;
-use gesso_core::changes::{looks_like_anchor, looks_like_href, looks_like_img};
-use gesso_core::content::{validate_id, validate_slug, Node, Page};
+use gesso_core::changes::{
+    extras_from_seo, looks_like_anchor, looks_like_href, looks_like_img, NodeExtras,
+};
+use gesso_core::content::{validate_id, validate_slug, Binding, Node, Page};
+use gesso_core::css::{normalize_style_key, sanitize_style, split_breakpoint};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use std::collections::BTreeMap;
-
-const EDITOR_STYLE: &[&str] = &[
-    "align-items",
-    "background-color",
-    "border",
-    "border-bottom",
-    "border-color",
-    "border-radius",
-    "border-style",
-    "border-top",
-    "border-width",
-    "box-shadow",
-    "color",
-    "column-gap",
-    "display",
-    "flex",
-    "flex-direction",
-    "flex-wrap",
-    "font-family",
-    "font-size",
-    "font-weight",
-    "gap",
-    "height",
-    "justify-content",
-    "letter-spacing",
-    "line-height",
-    "margin",
-    "margin-bottom",
-    "margin-left",
-    "margin-right",
-    "margin-top",
-    "max-height",
-    "max-width",
-    "min-height",
-    "min-width",
-    "opacity",
-    "padding",
-    "padding-bottom",
-    "padding-left",
-    "padding-right",
-    "padding-top",
-    "row-gap",
-    "text-align",
-    "width",
-];
 
 const LIST_DEFAULT: i64 = 200;
 const LIST_MAX: i64 = 200;
@@ -108,6 +65,8 @@ pub struct EditorNode {
     pub props: Map<String, Value>,
     #[serde(skip_serializing_if = "Map::is_empty")]
     pub style: Map<String, Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub binding: Option<Binding>,
     pub children: Vec<EditorNode>,
 }
 
@@ -172,7 +131,7 @@ pub async fn load_editor(pool: &sqlx::SqlitePool, page: &Page) -> Result<EditorP
 }
 
 pub fn to_editor(page: &Page) -> EditorPage {
-    let extras = extras_of(&page.seo);
+    let extras = extras_from_seo(&page.seo);
     let root = if page.tree.kind == "page" {
         let mut n = convert(&page.tree, &extras);
         n.id = page.id.clone();
@@ -184,6 +143,7 @@ pub fn to_editor(page: &Page) -> EditorPage {
             kind: "page".into(),
             props: Map::new(),
             style: Map::new(),
+            binding: None,
             children: vec![convert(&page.tree, &extras)],
         }
     };
@@ -211,23 +171,7 @@ fn encode_after(slug: &str, id: &str) -> String {
     format!("{slug}.{id}")
 }
 
-fn extras_of(seo: &Map<String, Value>) -> BTreeMap<String, Map<String, Value>> {
-    let mut out = BTreeMap::new();
-    let Some(Value::Object(import)) = seo.get("import") else {
-        return out;
-    };
-    let Some(Value::Object(nodes)) = import.get("nodes") else {
-        return out;
-    };
-    for (id, value) in nodes {
-        if let Value::Object(props) = value {
-            out.insert(id.clone(), props.clone());
-        }
-    }
-    out
-}
-
-fn convert(node: &Node, extras: &BTreeMap<String, Map<String, Value>>) -> EditorNode {
+pub(crate) fn convert(node: &Node, extras: &NodeExtras) -> EditorNode {
     let extra = extras.get(&node.id);
     let props = props_for(&node.kind, node.text.as_deref(), extra);
     EditorNode {
@@ -235,6 +179,7 @@ fn convert(node: &Node, extras: &BTreeMap<String, Map<String, Value>>) -> Editor
         kind: editor_kind(&node.kind),
         props,
         style: filter_style(&node.style),
+        binding: node.binding.clone(),
         children: node.children.iter().map(|c| convert(c, extras)).collect(),
     }
 }
@@ -269,12 +214,14 @@ fn props_for(
         }
         "button" => {
             props.insert("label".into(), Value::String(text.into()));
-            let href = extra
+            // Without an address this publishes as a plain button, not a link.
+            if let Some(href) = extra
                 .and_then(|e| e.get("href"))
                 .and_then(Value::as_str)
                 .filter(|s| looks_like_href(s))
-                .unwrap_or("#");
-            props.insert("href".into(), Value::String(href.into()));
+            {
+                props.insert("href".into(), Value::String(href.into()));
+            }
         }
         "link" => {
             props.insert("text".into(), Value::String(text.into()));
@@ -320,21 +267,36 @@ fn props_for(
         {
             props.insert("anchor".into(), Value::String(anchor.into()));
         }
+        let lengths: &[&str] = if kind == "container" {
+            &["padding", "gap"]
+        } else {
+            &["padding"]
+        };
+        for key in lengths {
+            if let Some(v) = extra.and_then(|e| e.get(*key)).filter(|v| v.is_number()) {
+                props.insert((*key).into(), v.clone());
+            }
+        }
+    }
+    if matches!(kind, "heading" | "text")
+        && extra.and_then(|e| e.get("rich")) == Some(&Value::Bool(true))
+    {
+        props.insert("rich".into(), Value::Bool(true));
     }
     props
 }
 
-fn filter_style(style: &Map<String, Value>) -> Map<String, Value> {
+/// Styles as the publisher reads them: one spelling per property, bare numbers
+/// as lengths, and nothing its allowlist drops.
+pub(crate) fn filter_style(style: &Map<String, Value>) -> Map<String, Value> {
     style
         .iter()
-        .filter(|(k, v)| {
-            EDITOR_STYLE.binary_search(&k.as_str()).is_ok()
-                && v.as_str().is_some_and(|s| {
-                    gesso_core::css::normalize_prop(k)
-                        .is_some_and(|p| gesso_core::css::sanitize_css(&p, s).is_some())
-                })
+        .filter_map(|(k, v)| {
+            let key = normalize_style_key(k)?;
+            let value = crate::render::css_value(split_breakpoint(&key).1, v)?;
+            sanitize_style(&key, &value)?;
+            Some((key, Value::String(value)))
         })
-        .map(|(k, v)| (k.clone(), v.clone()))
         .collect()
 }
 
@@ -342,13 +304,6 @@ fn filter_style(style: &Map<String, Value>) -> Map<String, Value> {
 mod tests {
     use super::*;
     use gesso_core::content::new_id;
-
-    #[test]
-    fn editor_style_keys_are_sorted() {
-        let mut sorted = EDITOR_STYLE.to_vec();
-        sorted.sort_unstable();
-        assert_eq!(EDITOR_STYLE, sorted.as_slice());
-    }
 
     #[test]
     fn heading_gets_text_and_level() {

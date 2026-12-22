@@ -95,7 +95,7 @@ const DROP_WITH_CONTENT: &[&str] = &[
 
 /// Sanitize a rich-text HTML fragment. Text is escaped; only the allowlist of
 /// tags survives. Malformed markup is escaped as text (fail closed).
-pub(crate) fn sanitize_rich_text(input: &str) -> String {
+pub fn sanitize_rich_text(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     let mut stack: Vec<String> = Vec::new();
     let mut i = 0;

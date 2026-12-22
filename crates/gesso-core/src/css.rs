@@ -115,6 +115,32 @@ const NAMED_COLOR: &[&str] = &[
     "white",
 ];
 
+/// A style key without a prefix applies at every width. `tablet:` and `mobile:`
+/// keys apply at or below these viewport widths, mobile over tablet over base.
+pub const TABLET_MAX_PX: u32 = 768;
+pub const MOBILE_MAX_PX: u32 = 480;
+
+/// Split `tablet:font-size` into its prefix (colon included) and property.
+pub fn split_breakpoint(key: &str) -> (&'static str, &str) {
+    for prefix in ["tablet:", "mobile:"] {
+        if let Some(prop) = key.strip_prefix(prefix) {
+            return (prefix, prop);
+        }
+    }
+    ("", key)
+}
+
+/// [`normalize_prop`] for a style-map key, keeping its breakpoint prefix.
+pub fn normalize_style_key(raw: &str) -> Option<String> {
+    let (prefix, prop) = split_breakpoint(raw);
+    normalize_prop(prop).map(|prop| format!("{prefix}{prop}"))
+}
+
+/// [`sanitize_css`] for a style-map key that may carry a breakpoint prefix.
+pub fn sanitize_style<'a>(key: &str, raw: &'a str) -> Option<&'a str> {
+    sanitize_css(&normalize_prop(split_breakpoint(key).1)?, raw)
+}
+
 /// True when `prop` is a CSS property the Design tab (or a stored page style
 /// map) may set. Content props like `text` are not CSS.
 pub fn is_css_prop(prop: &str) -> bool {
@@ -525,6 +551,32 @@ mod tests {
         assert!(normalize_prop("text").is_none());
         assert!(normalize_prop("aria-label").is_none());
         assert!(normalize_prop("NOT-A-PROP").is_none());
+    }
+
+    #[test]
+    fn breakpoint_keys_normalize_and_keep_their_prefix() {
+        assert_eq!(
+            normalize_style_key("mobile:fontSize").as_deref(),
+            Some("mobile:font-size")
+        );
+        assert_eq!(
+            normalize_style_key("tablet:flex-direction").as_deref(),
+            Some("tablet:flex-direction")
+        );
+        assert_eq!(normalize_style_key("color").as_deref(), Some("color"));
+        for bad in [
+            "print:color",
+            "mobile:",
+            "mobile:text",
+            "mobile:tablet:color",
+            "Mobile:color",
+            ":color",
+        ] {
+            assert!(normalize_style_key(bad).is_none(), "{bad}");
+        }
+        assert_eq!(sanitize_style("mobile:color", "#fff"), Some("#fff"));
+        assert!(sanitize_style("mobile:color", "url(x)").is_none());
+        assert!(sanitize_style("mobile:onclick", "x").is_none());
     }
 
     #[test]

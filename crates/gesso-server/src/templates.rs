@@ -311,7 +311,7 @@ fn check_tree(
         return Err(LoadError::Invalid("props"));
     }
     for key in node.style.keys() {
-        match gesso_core::css::normalize_prop(key) {
+        match gesso_core::css::normalize_style_key(key) {
             Some(norm) if norm == *key => {}
             _ => return Err(LoadError::Invalid("style")),
         }

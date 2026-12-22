@@ -489,7 +489,14 @@ async fn create_prompt(
     let mut key = open_key(&state, &user.user_id, provider, &stored)?;
     let selection = body.selection.as_deref().filter(|s| !s.is_empty());
     let tree = gesso_core::changes::editor_page_tree(&page.id, &page.tree, &page.seo);
-    let built = match prompt::build(&tree, selection, &body.prompt) {
+    let collections = match gesso_db::published::site_schema(&state.pool, &site_id).await {
+        Ok(collections) => collections,
+        Err(err) => {
+            key.zeroize();
+            return Err(err.into());
+        }
+    };
+    let built = match prompt::build(&tree, selection, &collections, &body.prompt) {
         Ok(built) => built,
         Err(err) => {
             key.zeroize();
@@ -529,7 +536,7 @@ async fn create_prompt(
             return Err(provider_fail(err));
         }
     };
-    let patch = match validate::parse_and_check(&page, &model_text) {
+    let patch = match validate::parse_and_check(&page, &collections, &model_text) {
         Ok(patch) => patch,
         Err(err) => return Err(proposal_fail(err)),
     };

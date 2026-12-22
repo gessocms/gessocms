@@ -628,7 +628,8 @@ mod tests {
         let mut tree = sample_tree();
         tree.children[0].binding = Some(gesso_core::content::Binding {
             collection: "posts".into(),
-            field: "title".into(),
+            field: Some("title".into()),
+            ..Default::default()
         });
         let page = create(&pool, sample_page(site.id.clone(), "blog", tree))
             .await

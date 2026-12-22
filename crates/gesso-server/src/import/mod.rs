@@ -19,5 +19,6 @@ mod create_page_tests;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use editor_pages::{convert, EditorNode};
 pub use editor_pages::{load_editor, to_editor, EditorPage};
 pub use handlers::router;

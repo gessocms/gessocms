@@ -648,6 +648,7 @@ mod tests {
             props,
             style: BTreeMap::new(),
             content: None,
+            binding: None,
             children: vec![],
         };
         let original = page.tree.clone();
@@ -1277,6 +1278,7 @@ mod tests {
                     .collect(),
                     style: Default::default(),
                     content: None,
+                    binding: None,
                     children: vec![],
                 },
             }],

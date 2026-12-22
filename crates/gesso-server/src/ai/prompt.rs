@@ -2,6 +2,7 @@
 //! shape a change patch addresses), plus the selection when that id exists.
 
 use gesso_core::changes::Node;
+use gesso_db::published::SchemaCollection;
 
 pub const MAX_INSTRUCTION: usize = 4000;
 const MAX_TREE_BYTES: usize = 48 * 1024;
@@ -19,6 +20,7 @@ Operations use an \"op\" field:
 - {\"op\":\"insert\",\"parent\":\"...\",\"index\":0,\"node\":{\"id\":\"n1\",\"kind\":\"text\",\"props\":{\"text\":\"...\"},\"children\":[]}}
 - {\"op\":\"remove\",\"id\":\"...\"}
 - {\"op\":\"move\",\"id\":\"...\",\"parent\":\"...\",\"index\":0}
+- {\"op\":\"set_binding\",\"id\":\"...\",\"binding\":{\"collection\":\"posts\",\"field\":\"title\"}}
 
 Kinds: section, container, heading, text, image, button, link, embed, collection-list.
 Props by kind: heading text and level (1 through 6); text text; image src and alt; \
@@ -30,6 +32,16 @@ font-family, font-size, font-weight, gap, height, justify-content, letter-spacin
 line-height, margin, margin-bottom, margin-left, margin-right, margin-top, max-height, \
 max-width, min-height, min-width, opacity, padding, padding-bottom, padding-left, \
 padding-right, padding-top, row-gap, text-align, width.
+A style prop applies at every width. Prefix it with tablet: (768px and narrower) or mobile: \
+(480px and narrower) to override it on small screens, for example mobile:flex-direction. \
+Rows of columns need a mobile:flex-direction of column or a flex-wrap of wrap.
+
+A collection-list repeats its children once per published item. Give it a \"binding\" of \
+{\"collection\":\"slug\"}, optionally with \"list\":{\"limit\":6}. Inside it, a heading, text, \
+image, button or link shows a field with {\"collection\":\"slug\",\"field\":\"key\"}; a button or \
+link takes its address from \"href\":\"key\". Use only the collections and field keys listed below. \
+Lists cannot be nested.
+
 Use only ids that exist in the tree, except ids on nodes you insert. \
 A new node's id may be a short placeholder of letters, digits, hyphens, or underscores. \
 The server replaces every placeholder with a real id, including references to it in this array. \
@@ -52,6 +64,7 @@ pub struct BuiltPrompt {
 pub fn build(
     tree: &Node,
     selection: Option<&str>,
+    collections: &[SchemaCollection],
     instruction: &str,
 ) -> Result<BuiltPrompt, PromptError> {
     let instruction = instruction.trim();
@@ -66,12 +79,36 @@ pub fn build(
         return Err(PromptError::PageTooLarge);
     }
     let selected = selection.filter(|id| contains(tree, id)).unwrap_or("none");
-    let user =
-        format!("Selection: {selected}\n\nInstruction:\n{instruction}\n\nPage tree:\n{tree_json}");
+    let collections = describe(collections);
+    let user = format!(
+        "Selection: {selected}\n\nInstruction:\n{instruction}\n\nCollections:\n{collections}\n\nPage tree:\n{tree_json}"
+    );
     Ok(BuiltPrompt {
         system: SYSTEM.to_owned(),
         user,
     })
+}
+
+/// `posts: title (text), cover (image)`, one collection per line.
+fn describe(collections: &[SchemaCollection]) -> String {
+    const MAX_BYTES: usize = 8 * 1024;
+    let mut out = String::new();
+    for c in collections {
+        let fields: Vec<String> = c
+            .fields
+            .iter()
+            .map(|f| format!("{} ({})", f.key, f.field_type.as_str()))
+            .collect();
+        let line = format!("{}: {}\n", c.slug, fields.join(", "));
+        if out.len() + line.len() > MAX_BYTES {
+            break;
+        }
+        out.push_str(&line);
+    }
+    if out.is_empty() {
+        out.push_str("none");
+    }
+    out
 }
 
 fn contains(node: &Node, id: &str) -> bool {
@@ -91,6 +128,7 @@ mod tests {
             props: BTreeMap::from([("text".into(), json!("Hello")), ("level".into(), json!(1))]),
             style: BTreeMap::new(),
             content: None,
+            binding: None,
             children: vec![],
         }
     }
@@ -102,13 +140,14 @@ mod tests {
             props: BTreeMap::new(),
             style: BTreeMap::new(),
             content: None,
+            binding: None,
             children: vec![heading()],
         }
     }
 
     #[test]
     fn includes_tree_and_known_selection() {
-        let built = build(&tree(), Some("heading1"), "  Make it shorter.  ").unwrap();
+        let built = build(&tree(), Some("heading1"), &[], "  Make it shorter.  ").unwrap();
         assert!(built.system.contains("\"op\":\"set\""));
         assert!(built.user.contains("Selection: heading1"));
         assert!(built.user.contains("Make it shorter."));
@@ -119,17 +158,43 @@ mod tests {
     }
 
     #[test]
+    fn lists_the_collections_a_page_can_show() {
+        let posts = SchemaCollection {
+            id: "c".into(),
+            slug: "posts".into(),
+            name: "Posts".into(),
+            fields: vec![gesso_db::published::SchemaField {
+                key: "title".into(),
+                name: "Title".into(),
+                field_type: gesso_core::content::FieldType::Text,
+                required: true,
+            }],
+        };
+        let built = build(&tree(), None, &[posts], "Show the latest posts.").unwrap();
+        assert!(
+            built.user.contains("posts: title (text)\n"),
+            "{}",
+            built.user
+        );
+        let none = build(&tree(), None, &[], "Show the latest posts.").unwrap();
+        assert!(none.user.contains("Collections:\nnone\n"));
+    }
+
+    #[test]
     fn unknown_selection_is_none() {
-        let built = build(&tree(), Some("missing"), "Change the heading.").unwrap();
+        let built = build(&tree(), Some("missing"), &[], "Change the heading.").unwrap();
         assert!(built.user.contains("Selection: none"));
     }
 
     #[test]
     fn rejects_empty_and_huge_instructions() {
-        assert_eq!(build(&tree(), None, "   ").unwrap_err(), PromptError::Empty);
+        assert_eq!(
+            build(&tree(), None, &[], "   ").unwrap_err(),
+            PromptError::Empty
+        );
         let huge = "a".repeat(MAX_INSTRUCTION + 1);
         assert_eq!(
-            build(&tree(), None, &huge).unwrap_err(),
+            build(&tree(), None, &[], &huge).unwrap_err(),
             PromptError::TooLong
         );
     }
