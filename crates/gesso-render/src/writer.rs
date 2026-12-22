@@ -77,7 +77,7 @@ pub fn write_site_with(
             render_page_with(site, page, opts, ext)?.html,
         ));
     }
-    let meta: Vec<PageMeta> = site.pages.iter().map(PageMeta::of).collect();
+    let meta: Vec<PageMeta> = site.pages.iter().map(|p| PageMeta::of(site, p)).collect();
     if let Some(home) = fallback_home(site, &meta) {
         let html = render_page_with(site, &home, opts, &ExtensionRuntime::empty())?.html;
         rendered_pages.push((rel_file(&home.slug), html));

@@ -7,7 +7,7 @@ use crate::paths::{site_href, url_path};
 
 /// Relative path and UTF-8 body for each extra file.
 pub fn extra_files(site: &RenderSite, ext: &ExtensionRuntime) -> Vec<(String, String)> {
-    let pages: Vec<PageMeta> = site.pages.iter().map(PageMeta::of).collect();
+    let pages: Vec<PageMeta> = site.pages.iter().map(|p| PageMeta::of(site, p)).collect();
     extra_files_for(site, &pages, ext)
 }
 

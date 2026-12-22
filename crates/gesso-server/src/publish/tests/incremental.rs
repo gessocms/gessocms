@@ -256,6 +256,72 @@ async fn head_and_policy_follow_the_whole_site_not_only_new_pages() {
     assert!(host_rules(&env).contains("frame-src 'none'"));
 }
 
+/// A film in an article plays: the frame, its styles and the policy that lets
+/// it load arrive together, and leave together.
+#[tokio::test]
+async fn the_policy_follows_embeds_in_rich_text() {
+    let film = |url: &str| format!("<p>Watch</p><figure data-embed=\"{url}\"></figure>");
+    let frames = |env: &Env| {
+        let rules = host_rules(env);
+        let all = rules.split("frame-src ").skip(1);
+        let mut all: Vec<String> = all.map(|s| s.split(';').next().unwrap().into()).collect();
+        // The server and other hosts are told the same.
+        assert!(all.len() > 1 && all.iter().all(|s| *s == all[0]), "{all:?}");
+        all.remove(0)
+    };
+    let mut env = Env::new().await;
+    let posts = gesso_db::collections::list(&env.pool, &env.f.site_id)
+        .await
+        .unwrap()
+        .remove(0);
+    let list = json!({ "id": "root", "kind": "page", "children": [
+        { "id": "l", "kind": "collection-list",
+          "binding": { "collection": posts.slug, "field": "title" }, "children": [
+            { "id": "b", "kind": "text", "binding": { "collection": posts.slug, "field": "body" } }
+        ]}
+    ]});
+    let blog = fixture::page(&env.pool, &env.f.site_id, "blog", "Blog", list).await;
+    published::publish_page(&env.pool, &blog).await.unwrap();
+    env.check("first publish").await;
+    assert_eq!(frames(&env), "'none'");
+
+    fixture::item(&env.pool, &posts.id, "film", "Film", 9, ItemStatus::Draft).await;
+    let youtube = film("https://youtu.be/dQw4w9WgXcQ");
+    sqlx::query(
+        "UPDATE items SET data_json = json_set(data_json, '$.body', ?) WHERE slug = 'film'",
+    )
+    .bind(&youtube)
+    .execute(&env.pool)
+    .await
+    .unwrap();
+    assert!(!env.check("a draft with a film").await.changed);
+    env.sql(
+        "UPDATE items SET status = 'published' WHERE slug = ?",
+        "film",
+    )
+    .await;
+    env.check("the film is published").await;
+    assert_eq!(frames(&env), "https://www.youtube-nocookie.com");
+    let html = fs::read_to_string(env.live().join("blog/index.html")).unwrap();
+    assert!(html.contains("<iframe src=\"https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ\""));
+    assert!(html.contains(":where(.gesso-embed)"));
+
+    // Rich text of the page itself. The list is taken over as it is.
+    let block = json!({ "id": "root", "kind": "page", "children": [
+        { "id": "r", "kind": "rich-text", "props": { "text": film("https://vimeo.com/123456789") } }
+    ]});
+    let about = env.f.about_id.clone();
+    fixture::edit_draft(&env.pool, &about, "Video", block).await;
+    published::publish_page(&env.pool, &about).await.unwrap();
+    assert_eq!(env.check("a film on a page").await.rendered, 1);
+    let both = "https://player.vimeo.com https://www.youtube-nocookie.com";
+    assert_eq!(frames(&env), both);
+
+    env.sql("DELETE FROM items WHERE slug = ?", "film").await;
+    env.check("the article is gone").await;
+    assert_eq!(frames(&env), "https://player.vimeo.com");
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn compressed_copies_are_made_once_and_again_when_damaged() {

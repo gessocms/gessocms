@@ -3,10 +3,10 @@
 //! policy that allows none of them.
 
 use crate::analytics::Sources;
+use crate::embed::EmbedProvider;
 use crate::ext::ExtensionRuntime;
-use crate::model::{
-    FieldValue, FontCss, ImageAsset, PageMeta, RenderNode, RenderNodeKind, RenderSite,
-};
+use crate::html::{each_shown, Shown};
+use crate::model::{FontCss, ImageAsset, PageMeta, RenderNode, RenderSite};
 use crate::sanitize::{sanitize_url, UrlKind};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -31,23 +31,19 @@ pub struct Outside {
 }
 
 impl Outside {
-    pub(crate) fn of(tree: &RenderNode) -> Self {
+    pub(crate) fn of(site: &RenderSite, tree: &RenderNode) -> Self {
         let mut out = Self::default();
-        out.node(tree);
+        each_shown(site, tree, &mut |shown| match shown {
+            Shown::Embed(url) => out.frame(crate::parse_embed(url).map(|e| e.provider)),
+            Shown::Rich(html) => out.frame(crate::rich_text_embeds(html)),
+            Shown::Image(img) => out.images |= from_outside(img),
+        });
         out
     }
 
-    fn node(&mut self, node: &RenderNode) {
-        if node.kind == RenderNodeKind::Embed {
-            if let Some(embed) = node.href.as_deref().and_then(crate::parse_embed) {
-                self.frames
-                    .extend(embed.provider.frame_sources().iter().map(|s| (*s).into()));
-            }
-        }
-        self.images |= node.image.as_ref().is_some_and(from_outside);
-        for child in &node.children {
-            self.node(child);
-        }
+    fn frame(&mut self, providers: impl IntoIterator<Item = EmbedProvider>) {
+        let sources = providers.into_iter().flat_map(EmbedProvider::frame_sources);
+        self.frames.extend(sources.map(|s| (*s).to_owned()));
     }
 }
 
@@ -85,13 +81,9 @@ impl SitePolicy {
         for page in pages {
             p.frame.extend(page.outside.frames.iter().cloned());
         }
-        let items = site.collections.iter().flat_map(|c| &c.items);
-        let mut fields = items.flat_map(|item| item.data.values());
         // Image hosts redirect between their own domains, so one host is not
         // enough; any https image is.
-        if pages.iter().any(|page| page.outside.images)
-            || fields.any(|value| matches!(value, FieldValue::Image(img) if from_outside(img)))
-        {
+        if pages.iter().any(|page| page.outside.images) {
             p.img.insert("https:".into());
         }
         p.webfont(site);
@@ -204,11 +196,10 @@ mod tests {
     use super::*;
     use crate::analytics::tests::sample;
     use crate::{
-        AnalyticsProvider, Collection, CollectionItem, EmbedProvider, FontAsset, MetricsTag,
-        RenderPage,
+        AnalyticsProvider, Collection, CollectionItem, FieldValue, FontAsset, MetricsTag,
+        RenderNodeKind, RenderPage,
     };
     use serde_json::json;
-    use std::collections::BTreeMap;
 
     const CLOSED: &str = "default-src 'self'; script-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 
@@ -221,7 +212,7 @@ mod tests {
     }
 
     fn policy_of(site: &RenderSite, ext: &ExtensionRuntime) -> SitePolicy {
-        let pages: Vec<PageMeta> = site.pages.iter().map(PageMeta::of).collect();
+        let pages: Vec<PageMeta> = site.pages.iter().map(|p| PageMeta::of(site, p)).collect();
         SitePolicy::for_site(site, &pages, ext)
     }
 
@@ -383,18 +374,72 @@ mod tests {
         let policy = served(&image("https://images.example.net/a.jpg"));
         assert_eq!(sources(&policy, "img-src"), ["'self'", "data:", "https:"]);
 
-        let mut listed = plain();
-        listed.collections = vec![Collection {
+        let cover = RenderNode::new("i", RenderNodeKind::Image).with_bind("cover");
+        let far = ImageAsset::new("https://images.example.net/a.jpg", "");
+        let policy = served(&listed(cover, "cover", FieldValue::Image(far)));
+        assert!(policy.contains("data: https:"));
+    }
+
+    /// A page with a list of the collection `posts`, which holds three items
+    /// and has `value` in the second.
+    fn listed(child: RenderNode, field: &str, value: FieldValue) -> RenderSite {
+        let mut list = RenderNode::new("l", RenderNodeKind::CollectionList).with_child(child);
+        list.collection = Some("posts".into());
+        let mut site = site(list);
+        let mut values = [None, Some(value), None].into_iter();
+        site.collections = vec![Collection {
             slug: "posts".into(),
-            items: vec![CollectionItem {
-                slug: "i".into(),
-                data: BTreeMap::from([(
-                    "cover".into(),
-                    FieldValue::Image(ImageAsset::new("https://images.example.net/a.jpg", "")),
-                )]),
-            }],
+            items: ["a", "b", "c"]
+                .map(|slug| CollectionItem {
+                    slug: slug.into(),
+                    data: (values.next().flatten().into_iter())
+                        .map(|value| (field.to_owned(), value))
+                        .collect(),
+                })
+                .to_vec(),
         }];
-        assert!(served(&listed).contains("data: https:"));
+        site
+    }
+
+    #[test]
+    fn embeds_in_rich_text_are_allowed_where_a_page_shows_them() {
+        const FILM: &str = "<p>Watch</p><figure data-embed=\"https://youtu.be/dQw4w9WgXcQ\"><figcaption>Film</figcaption></figure>";
+        let body = || RenderNode::new("t", RenderNodeKind::Text);
+        let frames = |site: &RenderSite| {
+            // Frames and their styles come together or not at all.
+            let html = crate::render_page(site, &site.pages[0], &crate::RenderOptions::default())
+                .unwrap()
+                .html;
+            let policy = served(site);
+            let open = policy != CLOSED;
+            assert_eq!(html.contains("<iframe"), open, "{policy}\n{html}");
+            assert_eq!(html.contains(":where(.gesso-embed)"), open);
+            open.then(|| sources(&policy, "frame-src").join(" "))
+        };
+        let youtube = Some("https://www.youtube-nocookie.com".to_owned());
+        assert_eq!(frames(&site(body().with_rich(FILM))), youtube);
+        assert_eq!(frames(&site(body().with_text(FILM))), None, "plain text");
+
+        let film = || FieldValue::RichText(FILM.into());
+        let mut shown = listed(body().with_bind("body"), "body", film());
+        assert_eq!(frames(&shown), youtube);
+        shown.pages[0].tree.limit = Some(1);
+        assert_eq!(frames(&shown), None, "the list ends before the film");
+        shown.pages[0].tree.limit = Some(2);
+        assert_eq!(frames(&shown), youtube);
+
+        // The item has a film, but no page shows that field.
+        let other = listed(body().with_bind("title"), "body", film());
+        assert_eq!(frames(&other), None);
+        // The placeholder is not shown when an item has no value.
+        let placeholder = body().with_bind("nothing").with_rich(FILM);
+        assert_eq!(frames(&listed(placeholder, "body", film())), None);
+        // A list inside a list is not rendered.
+        let inner = listed(body().with_bind("body"), "body", film());
+        let tree = inner.pages[0].tree.clone();
+        assert_eq!(frames(&listed(tree, "body", film())), None);
+        let refused = FILM.replace("youtu.be", "evil.test");
+        assert_eq!(frames(&site(body().with_rich(refused))), None);
     }
 
     #[test]

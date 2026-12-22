@@ -632,7 +632,7 @@ impl Build<'_> {
                 row: row.hash.clone(),
                 uses: row.uses.clone(),
                 key: key.to_owned(),
-                meta: PageMeta::of(&page),
+                meta: PageMeta::of(&self.site.render, &page),
                 html: hash([html.as_bytes()]),
                 stamp,
             },

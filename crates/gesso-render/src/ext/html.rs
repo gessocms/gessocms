@@ -35,10 +35,15 @@ fn walk_headings(node: &RenderNode, lo: u8, hi: u8, out: &mut Vec<Heading>) {
     if node.kind == RenderNodeKind::Heading {
         let level = node.level.unwrap_or(2).clamp(1, 6);
         if level >= lo && level <= hi {
+            let text = node.text.as_deref().unwrap_or_default();
             out.push(Heading {
                 node_id: node.id.clone(),
                 level,
-                text: node.text.clone().unwrap_or_default(),
+                text: if node.rich {
+                    crate::rich_text_plain(text)
+                } else {
+                    text.to_owned()
+                },
                 html_id: String::new(),
             });
         }
@@ -339,6 +344,27 @@ mod tests {
             .html;
         assert!(html.contains("href=\"日本語テスト\""));
         assert!(!html.contains("noopener"));
+    }
+
+    #[test]
+    fn the_table_of_contents_shows_the_words_of_formatted_headings() {
+        let heading = |id: &str| RenderNode::new(id, RenderNodeKind::Heading);
+        let tree = RenderNode::new("root", RenderNodeKind::Section).with_children(vec![
+            heading("a").with_rich("Fish &amp; <em>chips</em>"),
+            heading("b").with_text("Salt & <vinegar>"),
+        ]);
+        let site = RenderSite::single(RenderPage::new("p", "", "t", tree));
+        let rt = ExtensionRuntime::load([("table-of-contents", &json!({}))]);
+        let html = crate::render_page_with(&site, &site.pages[0], &RenderOptions::default(), &rt)
+            .unwrap()
+            .html;
+        for text in [
+            "<a href=\"#gesso-h-1\">Fish &amp; chips</a>",
+            "<a href=\"#gesso-h-2\">Salt &amp; &lt;vinegar&gt;</a>",
+            "<h2 id=\"gesso-h-1\">Fish &amp; <em>chips</em></h2>",
+        ] {
+            assert!(html.contains(text), "{text} in {html}");
+        }
     }
 
     #[test]

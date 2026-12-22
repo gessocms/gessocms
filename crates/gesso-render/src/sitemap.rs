@@ -7,7 +7,7 @@ use crate::paths::{metadata_url, page_url};
 /// Build a sitemap of indexable pages that use their own canonical URL.
 #[must_use]
 pub fn render_sitemap(site: &RenderSite) -> String {
-    let pages: Vec<PageMeta> = site.pages.iter().map(PageMeta::of).collect();
+    let pages: Vec<PageMeta> = site.pages.iter().map(|p| PageMeta::of(site, p)).collect();
     sitemap(&site.base_url, &pages)
 }
 

@@ -633,7 +633,7 @@ async fn images_and_embeds_in_rich_text_are_published() {
         "{html}"
     );
     assert!(html.contains("<iframe src=\"https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ\""));
-    assert!(html.contains(".gesso-embed{") && html.contains(":where(.gesso-rich"));
+    assert!(html.contains(":where(.gesso-embed)") && html.contains(":where(.gesso-rich"));
     assert!(html.contains(&format!("srcset=\"/media/{block}-480.jpg 480w")));
     assert_eq!(
         files(&out.join("media")),

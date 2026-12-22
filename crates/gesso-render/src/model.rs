@@ -148,7 +148,7 @@ pub struct PageMeta {
 
 impl PageMeta {
     #[must_use]
-    pub fn of(page: &RenderPage) -> Self {
+    pub fn of(site: &RenderSite, page: &RenderPage) -> Self {
         Self {
             slug: page.slug.clone(),
             title: page.title.clone(),
@@ -158,7 +158,7 @@ impl PageMeta {
             noindex: page.seo.noindex,
             words: crate::ext::count_words(&page.tree),
             headings: crate::ext::heading_count(&page.tree),
-            outside: crate::Outside::of(&page.tree),
+            outside: crate::Outside::of(site, &page.tree),
         }
     }
 }

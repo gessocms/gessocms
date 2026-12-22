@@ -348,13 +348,9 @@ fn write_head(
     write_webfont(out, site, indent);
     ext::write_head_extras(out, site, page, ext, opts);
     let ext_css = ext::stylesheet(ext);
-    let rich = RichUse::of(site, &page.tree);
-    let embed_css = if tree_has_embed(&page.tree) || rich.embeds {
-        EMBED_CSS
-    } else {
-        ""
-    };
-    let rich_css = if rich.blocks {
+    let used = Styles::of(site, &page.tree);
+    let embed_css = if used.embeds { EMBED_CSS } else { "" };
+    let rich_css = if used.rich {
         richtext::stylesheet()
     } else {
         ""
@@ -436,10 +432,6 @@ fn write_webfont(out: &mut String, site: &RenderSite, indent: &str) {
 
 /// Shared with the editor canvas, like `base.css`.
 const EMBED_CSS: &str = include_str!("embed.css");
-
-fn tree_has_embed(node: &RenderNode) -> bool {
-    node.kind == RenderNodeKind::Embed || node.children.iter().any(tree_has_embed)
-}
 
 fn write_meta(out: &mut String, indent: &str, attribute: &str, key: &str, value: &str) {
     let _ = write!(out, "{indent}<meta {attribute}=\"{key}\" content=\"");
@@ -598,13 +590,8 @@ fn write_collection_list(
     if opts.pretty {
         out.push('\n');
     }
-    let slug = node.collection.as_deref().unwrap_or("");
-    if let Some(ci) = site.collections.iter().position(|c| c.slug == slug) {
-        let n = site.collections[ci]
-            .items
-            .len()
-            .min(node.limit.map_or(usize::MAX, |l| l as usize));
-        for item_i in 0..n {
+    if let Some((ci, items)) = listed(site, node) {
+        for item_i in 0..items {
             stack.push((ci, item_i));
             for child in &node.children {
                 write_node(
@@ -970,55 +957,99 @@ fn rich_html<'a>(
     node: &'a RenderNode,
     stack: &[(usize, usize)],
 ) -> Option<&'a str> {
-    match node.bind.as_deref().and_then(|f| lookup(site, stack, f)) {
-        Some(FieldValue::RichText(s)) => Some(s),
-        Some(FieldValue::Text(s) | FieldValue::Date(s) | FieldValue::Ref(s)) if node.rich => {
-            Some(s)
-        }
-        Some(_) => None,
-        None => node.text.as_deref().filter(|_| node.rich),
+    let Some(field) = bound_field(node, stack) else {
+        return node.text.as_deref().filter(|_| node.rich);
+    };
+    match lookup(site, stack, field)? {
+        FieldValue::RichText(s) => Some(s),
+        FieldValue::Text(s) | FieldValue::Date(s) | FieldValue::Ref(s) if node.rich => Some(s),
+        _ => None,
     }
 }
 
-/// What the rich text on a page needs in its stylesheet.
-#[derive(Default)]
-struct RichUse {
-    blocks: bool,
-    embeds: bool,
+/// The collection a list shows, by position, and how many of its items.
+fn listed(site: &RenderSite, node: &RenderNode) -> Option<(usize, usize)> {
+    let slug = node.collection.as_deref().unwrap_or("");
+    let at = site.collections.iter().position(|c| c.slug == slug)?;
+    let most = node.limit.map_or(usize::MAX, |l| l as usize);
+    Some((at, site.collections[at].items.len().min(most)))
 }
 
-impl RichUse {
-    fn of(site: &RenderSite, tree: &RenderNode) -> Self {
-        let mut found = Self::default();
-        found.node(site, tree, &[]);
-        found
-    }
+/// Something a page shows, with bindings already resolved.
+pub(crate) enum Shown<'a> {
+    Rich(&'a str),
+    Image(&'a ImageAsset),
+    Embed(&'a str),
+}
 
-    fn node(&mut self, site: &RenderSite, node: &RenderNode, stack: &[(usize, usize)]) {
-        if self.blocks && self.embeds {
-            return;
-        }
-        if let Some(html) = rich_html(site, node, stack) {
-            self.blocks = self.blocks || richtext::has_blocks(html);
-            self.embeds = self.embeds || !richtext::rich_text_embeds(html).is_empty();
-        }
-        if node.kind != RenderNodeKind::CollectionList {
-            for child in &node.children {
-                self.node(site, child, stack);
+/// Visit what a page shows as often as it is shown: a list repeats its
+/// children for every item. This has to follow the same rules as `write_node`.
+pub(crate) fn each_shown<'a>(
+    site: &'a RenderSite,
+    node: &'a RenderNode,
+    visit: &mut dyn FnMut(Shown<'a>),
+) {
+    walk_shown(site, node, &[], visit);
+}
+
+fn walk_shown<'a>(
+    site: &'a RenderSite,
+    node: &'a RenderNode,
+    stack: &[(usize, usize)],
+    visit: &mut dyn FnMut(Shown<'a>),
+) {
+    match node.kind {
+        RenderNodeKind::Image => {
+            if let Some(img) = resolve_image(site, node, stack) {
+                visit(Shown::Image(img));
             }
-            return;
         }
-        let slug = node.collection.as_deref().unwrap_or("");
-        if let Some(ci) = site.collections.iter().position(|c| c.slug == slug) {
-            // Lists inside a list are not rendered.
-            if stack.is_empty() {
-                for item in 0..site.collections[ci].items.len() {
-                    for child in &node.children {
-                        self.node(site, child, &[(ci, item)]);
-                    }
+        RenderNodeKind::Embed => {
+            if let Some(href) = node.href.as_deref() {
+                visit(Shown::Embed(href));
+            }
+        }
+        RenderNodeKind::CollectionList => {
+            if !stack.is_empty() {
+                return;
+            }
+            let (list, items) = listed(site, node).unwrap_or_default();
+            for item in 0..items {
+                for child in &node.children {
+                    walk_shown(site, child, &[(list, item)], visit);
                 }
             }
         }
+        _ => {
+            if let Some(html) = rich_html(site, node, stack) {
+                visit(Shown::Rich(html));
+            }
+            for child in &node.children {
+                walk_shown(site, child, stack, visit);
+            }
+        }
+    }
+}
+
+/// Which of the shared stylesheets a page needs.
+#[derive(Default)]
+struct Styles {
+    rich: bool,
+    embeds: bool,
+}
+
+impl Styles {
+    fn of(site: &RenderSite, tree: &RenderNode) -> Self {
+        let mut used = Self::default();
+        each_shown(site, tree, &mut |shown| match shown {
+            Shown::Rich(html) => {
+                used.rich = used.rich || richtext::has_blocks(html);
+                used.embeds = used.embeds || !richtext::rich_text_embeds(html).is_empty();
+            }
+            Shown::Embed(url) => used.embeds = used.embeds || crate::parse_embed(url).is_some(),
+            Shown::Image(_) => {}
+        });
+        used
     }
 }
 
