@@ -27,6 +27,11 @@ describe('extraText', () => {
     expect(extraText({ id: 'n', kind: 'text', props: { text: '<a href="/x">Go</a>' }, children: [] })).toBe('Go');
   });
 
+  it('parts words between blocks and lines, not inside them', () => {
+    const copy = '<h2>One</h2><p>H<sub>2</sub>O, <strong>two</strong>, <a href="/x">three</a><br>four</p>';
+    expect(extraText({ id: 'n', kind: 'text', props: { text: copy, rich: true }, children: [] })).toBe('One H2O, two, three four');
+  });
+
   it('reads the signs of formatted copy, and leaves plain copy as typed', () => {
     const copy = '<p>Fish &amp; chips &lt;3</p>';
     expect(extraText({ id: 'n', kind: 'text', props: { text: copy, rich: true }, children: [] })).toBe('Fish & chips <3');

@@ -43,7 +43,14 @@ export function QuickEdit({ root, selection, writer }: Props) {
   }, []);
 
   useEffect(() => {
-    active.current?.scrollIntoView({ block: 'nearest' });
+    const item = active.current;
+    if (!item) return;
+    // Its fields load after it opens. Later it grows as somebody types, and must stay where it is.
+    const watch = new ResizeObserver(() => {
+      if (!item.contains(document.activeElement?.closest('fieldset') ?? null)) item.scrollIntoView({ block: 'nearest' });
+    });
+    watch.observe(item);
+    return () => watch.disconnect();
   }, [selection]);
 
   useEffect(() => {

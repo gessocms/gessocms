@@ -9,7 +9,8 @@ function ownString(props: object, key: string): string | undefined {
 const SIGNS: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', nbsp: ' ' };
 
 function clip(v: string | undefined, rich?: unknown): string {
-  let t = v?.replace(/<[^>]+>/g, ' ');
+  // Formatting inside a line does not part its words.
+  let t = v?.replace(/<\/?(?:a|b|i|u|s|em|strong|mark|code|su[bp])\b[^>]*>/g, '').replace(/<[^>]+>/g, ' ');
   if (rich) t = t?.replace(/&(\w+);/g, (all, name) => SIGNS[name] ?? all);
   t = t?.replace(/\s+/g, ' ').trim();
   return t ? t.slice(0, 80) : '';
