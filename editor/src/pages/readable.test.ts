@@ -49,3 +49,18 @@ it('names a few of them', () => {
   expect(readingNote(['A', 'B'])).toBe('“A” and “B” are hard to read against the color behind.');
   expect(readingNote(['A', 'B', 'C', 'D', 'E'])).toBe('“A”, “B”, “C” and 2 more are hard to read against the color behind.');
 });
+
+it('finds nothing to change in the starters', () => {
+  type Block = { kind: string; style?: Style; children?: Block[] } & Record<string, unknown>;
+  type File = { name: string; look: { theme: { ink: string; paper: string } }; pages: { title: string; tree: Block }[] };
+  const node = ({ kind, style, children = [], ...props }: Block): Node =>
+    ({ id: kind, kind, style, props, children: children.map(node) }) as unknown as Node;
+  const files = Object.values(import.meta.glob<File>('../../../templates/*.json', { eager: true, import: 'default' }));
+  expect(files).toHaveLength(6);
+  for (const { name, look, pages } of files) {
+    for (const { title, tree } of pages) {
+      expect(hardToRead(node(tree), look.theme), `${name}: ${title}`).toEqual([]);
+      expect(hardToRead(node(tree), { ...look.theme, ink: look.theme.paper }), `${name}: ${title}`).not.toEqual([]);
+    }
+  }
+});
