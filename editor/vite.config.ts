@@ -43,6 +43,8 @@ const ENTRIES = {
   design: 'src/panels/design/DesignPanel.tsx',
   contentFields: 'src/panels/design/ContentFields.tsx',
   bind: 'src/panels/design/BindMenu.tsx',
+  templateBar: 'src/canvas/TemplateBar.tsx',
+  templates: 'src/pages/Templates.tsx',
   listFields: 'src/panels/design/ListFields.tsx',
   edit: 'src/layers/EditTools.tsx',
   move: 'src/layers/move.ts',

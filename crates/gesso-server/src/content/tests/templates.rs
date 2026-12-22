@@ -93,6 +93,8 @@ async fn a_template_can_be_tried_with_long_short_and_missing_values() {
     let shown = async |values: Value| {
         let ask = json!({ "tree": tree, "values": values });
         let shown = desk.owner.post(&bound, ask).await.expect(200).json();
+        // The item itself goes by its real name.
+        assert_eq!(shown["item"]["title"], "Good tea");
         ["title", "body", "note"].map(|id| shown["nodes"][id].clone())
     };
     let [title, body, _] = shown(json!("long")).await;

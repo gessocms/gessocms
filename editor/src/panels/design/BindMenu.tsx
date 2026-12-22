@@ -1,16 +1,14 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { loadBound, type Shown } from '../../canvas/bound';
-import './bind.css';
+import type { Anchor } from './anchor';
 import {
   bindPart, describeSource, formatsFor, PART_NAMES, partsOf, partSource, sameSource, sampleTree, scopesAt, setFormat, shownAt, sourcesFor, unbindPart,
   type Part,
 } from './bind';
 import { knownCollections, loadCollections } from './collections';
 import { host } from './host';
+import { Popover } from './Popover';
 
-export interface Anchor { left: number; top: number; bottom: number }
-
-const WIDTH = 320;
 const words = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 
 /** Choose the field a part of a block shows. The values are those of the item on the canvas. */
@@ -25,7 +23,6 @@ export function BindMenu({ id, part: first, anchor, close }: { id: string; part?
   const [attempt, retry] = useState(0);
   const [query, search] = useState('');
   const [values, setValues] = useState<Record<string, Shown>>({});
-  const dialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
     if (!page?.siteId) return;
@@ -36,12 +33,6 @@ export function BindMenu({ id, part: first, anchor, close }: { id: string; part?
       live = false;
     };
   }, [page?.siteId, attempt]);
-
-  useLayoutEffect(() => {
-    const el = dialog.current!;
-    el.showModal();
-    return () => el.close();
-  }, []);
 
   const groups = useMemo(
     () =>
@@ -68,24 +59,6 @@ export function BindMenu({ id, part: first, anchor, close }: { id: string; part?
     return () => request.abort();
   }, [groups]);
 
-  // Keep the menu on the screen, on the side of the block with more room.
-  useLayoutEffect(() => {
-    const el = dialog.current!;
-    if (innerWidth <= 560) return el.removeAttribute('style');
-    const below = innerHeight - anchor.bottom - 12;
-    const above = anchor.top - 12;
-    const up = below < 280 && above > below;
-    el.style.left = Math.max(8, Math.min(anchor.left, innerWidth - WIDTH - 8)) + 'px';
-    el.style.maxHeight = Math.max(200, Math.min(440, up ? above : below)) + 'px';
-    el.style.top = up ? '' : Math.max(8, Math.min(anchor.bottom + 4, innerHeight - 208)) + 'px';
-    el.style.bottom = up ? innerHeight - anchor.top + 4 + 'px' : '';
-  }, [groups.length]);
-
-  // Arrow keys start at what is chosen now.
-  useEffect(() => {
-    if (groups.length) (dialog.current!.querySelector<HTMLElement>('[aria-current]') ?? dialog.current!.querySelector<HTMLElement>('.bind-option'))?.focus();
-  }, [!groups.length]);
-
   if (!page || !node) return null;
   const binding = node.binding;
   const from = all?.find((c) => c.slug === binding?.collection);
@@ -103,29 +76,9 @@ export function BindMenu({ id, part: first, anchor, close }: { id: string; part?
     store.apply(unbindPart(node, part, shownAt(store.getState().bound, page.root, id)));
     close();
   };
-  const move = (e: KeyboardEvent) => {
-    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-    const options = [...dialog.current!.querySelectorAll<HTMLElement>('.bind-option')];
-    const at = options.indexOf(document.activeElement as HTMLElement);
-    const next = options[at < 0 ? (e.key === 'ArrowDown' ? 0 : options.length - 1) : at + (e.key === 'ArrowDown' ? 1 : -1)];
-    if (!next || (document.activeElement as HTMLElement)?.tagName === 'SELECT') return;
-    e.preventDefault();
-    next.focus();
-  };
 
   return (
-    <dialog
-      ref={dialog}
-      class="bind"
-      aria-label="Show a field"
-      onCancel={(e) => { e.preventDefault(); close(); }}
-      onKeyDown={move}
-      onPointerDown={(e) => {
-        const r = dialog.current!.getBoundingClientRect();
-        const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-        if (e.target === dialog.current && !inside) close();
-      }}
-    >
+    <Popover label="Show a field" anchor={anchor} filled={!!groups.length} close={close}>
       <header>
         {parts.length > 1 ? (
           <div class="bind-parts" role="group" aria-label="Part of the block">
@@ -182,6 +135,6 @@ export function BindMenu({ id, part: first, anchor, close }: { id: string; part?
           </button>
         </footer>
       )}
-    </dialog>
+    </Popover>
   );
 }

@@ -56,9 +56,16 @@ function loadMenu(): Promise<{ BindMenu: Menu }> {
   return import.meta.env.DEV ? import('../panels/design/BindMenu') : import(/* @vite-ignore */ url);
 }
 
+function loadBar(): Promise<typeof import('./TemplateBar')> {
+  const url = './templateBar.js';
+  return import.meta.env.DEV ? import('./TemplateBar') : import(/* @vite-ignore */ url);
+}
+
 export function Canvas() {
   const { store, useDoc, findNode } = host();
   const device = useDoc((s) => s.device);
+  const template = useDoc((s) => (s.page?.kind === 'item_template' ? s.page.id : ''));
+  const [Bar, setBar] = useState<ComponentType | null>(null);
   const slotRef = useRef<HTMLDivElement>(null);
   const fitRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -88,6 +95,10 @@ export function Canvas() {
     watch.observe(slot);
     return () => watch.disconnect();
   }, [device]);
+
+  useEffect(() => {
+    if (template && !Bar) loadBar().then((m) => setBar(() => m.TemplateBar), () => {});
+  }, [template]);
 
   useEffect(() => {
     if (innerWidth < 760 && store.getState().device === 'desktop') store.setDevice('mobile');
@@ -176,7 +187,15 @@ export function Canvas() {
       try {
         trial = JSON.parse(sessionStorage.getItem(TRIAL + page) ?? '{}');
       } catch {
-        /* Start with the first item. */
+        /* Start with the newest item. */
+      }
+      // A link can name the item to show, such as the one somebody was just editing.
+      const url = new URL(location.href);
+      const item = url.searchParams.get('as');
+      if (item) {
+        trial = { item };
+        url.searchParams.delete('as');
+        history.replaceState(history.state, '', url);
       }
       clearTimeout(held);
       held = setTimeout(release, HOLD_MS);
@@ -318,18 +337,21 @@ export function Canvas() {
   }, []);
 
   return (
-    <div class="slot slot-canvas" ref={slotRef}>
-      <div class="canvas-fit" ref={fitRef}>
-        <iframe
-          ref={iframeRef}
-          class="canvas-frame"
-          title="Page canvas"
-          sandbox="allow-scripts"
-          referrerpolicy="no-referrer"
-          allow=""
-        />
+    <>
+      {template && Bar && <Bar key={template} />}
+      <div class="slot slot-canvas" ref={slotRef}>
+        <div class="canvas-fit" ref={fitRef}>
+          <iframe
+            ref={iframeRef}
+            class="canvas-frame"
+            title="Page canvas"
+            sandbox="allow-scripts"
+            referrerpolicy="no-referrer"
+            allow=""
+          />
+        </div>
+        {menu && <menu.View {...menu.props} />}
       </div>
-      {menu && <menu.View {...menu.props} />}
-    </div>
+    </>
   );
 }

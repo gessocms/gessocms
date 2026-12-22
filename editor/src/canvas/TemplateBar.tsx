@@ -1,0 +1,156 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { request } from '../api/request';
+import { anchorOf, type Anchor } from '../panels/design/anchor';
+import { knownCollections, loadCollections } from '../panels/design/collections';
+import { host } from '../panels/design/host';
+import { Popover } from '../panels/design/Popover';
+import type { Trial } from './bound';
+import './template-bar.css';
+
+type Item = { id: string; title: string; slug: string; state: 'draft' | 'published' | 'changed' | 'trashed' };
+type Batch = { items: Item[]; next: string | null };
+
+const VALUES: { value: Trial['values']; label: string; title: string }[] = [
+  { value: undefined, label: 'Real', title: 'The values of this item' },
+  { value: 'long', label: 'Long', title: 'Every value much longer than usual' },
+  { value: 'short', label: 'Short', title: 'Every value as short as it gets' },
+  { value: 'empty', label: 'Empty', title: 'Nothing but what an item must have' },
+];
+const nameOf = (item: { title: string; slug: string }) => item.title || item.slug || 'Untitled';
+
+/** Which item an item template is shown with, and how full its fields are. */
+export function TemplateBar() {
+  const { store, useDoc } = host();
+  const page = useDoc((s) => s.page);
+  const sample = useDoc((s) => s.bound?.item);
+  const asked = useDoc((s) => !!s.bound);
+  const trial = useDoc((s) => s.trial) ?? {};
+  const [all, setAll] = useState(() => knownCollections(page?.siteId));
+  const [open, setOpen] = useState<Anchor | null>(null);
+  const [list, setList] = useState<Batch | null>(null);
+  const collection = all?.find((c) => c.id === page?.collectionId);
+  const siteId = page?.siteId ?? '';
+
+  useEffect(() => {
+    let live = true;
+    loadCollections(siteId).then((next) => live && setAll(next), () => {});
+    return () => {
+      live = false;
+    };
+  }, [siteId]);
+  const slug = collection?.slug;
+  useEffect(() => {
+    if (!slug) return;
+    const wait = new AbortController();
+    readItems(siteId, slug, '', null, wait.signal).then(setList, () => {});
+    return () => wait.abort();
+  }, [slug]);
+
+  const show = (item: string) => store.set({ trial: { ...trial, item } });
+  const at = list?.items.findIndex((item) => item.id === sample?.id) ?? -1;
+  const step = async (by: number) => {
+    if (!list || !slug) return;
+    let { items } = list;
+    if (at + by >= items.length && list.next) {
+      const more = await readItems(siteId, slug, '', list.next).catch(() => null);
+      if (!more) return;
+      items = [...items, ...more.items];
+      setList({ items, next: more.next });
+    }
+    const next = items[at < 0 ? 0 : at + by];
+    if (next) show(next.id);
+  };
+  const one = collection?.singular.toLowerCase() ?? 'item';
+  return (
+    <div class="sample-bar" role="toolbar" aria-label={`Preview of the ${one} page`}>
+      {!sample && asked ? (
+        <p>There is no {one} yet. <a href="?tab=Collections" onClick={leave}>Write one</a> to see it on this page.</p>
+      ) : (
+        <>
+          <span class="sample-label">Shown with</span>
+          <span class="sample-item">
+            <button type="button" aria-label={`Previous ${one}`} disabled={at < 1} onClick={() => void step(-1)}>‹</button>
+            <button type="button" class="sample-name" aria-haspopup="dialog" aria-label={`Choose the ${one} to show, now ${sample ? nameOf(sample) : 'loading'}`} disabled={!slug}
+              onClick={(e) => setOpen(anchorOf(e.currentTarget))}>
+              <span>{sample ? nameOf(sample) : 'Loading…'}</span>
+              {sample && !sample.live && <small>Draft</small>}
+              <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m2 3.5 3 3 3-3" /></svg>
+            </button>
+            <button type="button" aria-label={`Next ${one}`} disabled={!list || (at === list.items.length - 1 && !list.next)} onClick={() => void step(1)}>›</button>
+          </span>
+          {sample && <a class="sample-edit" href={'?item=' + encodeURIComponent(sample.id)} onClick={leave}>Edit {one}</a>}
+          <span class="sample-values" role="group" aria-label="Length of the values">
+            {VALUES.map(({ value, label, title }) => (
+              <button type="button" key={label} title={title} aria-pressed={trial.values === value} onClick={() => store.set({ trial: { ...trial, values: value } })}>{label}</button>
+            ))}
+          </span>
+        </>
+      )}
+      {open && slug && (
+        <Chooser siteId={siteId} slug={slug} one={one} anchor={open} current={sample?.id} first={list}
+          choose={(id) => { show(id); setOpen(null); }} close={() => setOpen(null)} />
+      )}
+    </div>
+  );
+}
+
+function readItems(siteId: string, collection: string, q: string, after: string | null, signal?: AbortSignal) {
+  const query = new URLSearchParams({ collection, limit: '50', ...(q && { q }), ...(after && { after }) });
+  return request<Batch>(`/sites/${encodeURIComponent(siteId)}/items?${query}`, { signal });
+}
+
+/** Follow a link out of the editor once every edit is saved. */
+function leave(e: MouseEvent) {
+  if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+  e.preventDefault();
+  const { href } = e.currentTarget as HTMLAnchorElement;
+  void host().flushPersist().then(() => location.assign(href), (cause: unknown) => alert(cause instanceof Error ? cause.message : 'Couldn’t save your edits.'));
+}
+
+function Chooser({ siteId, slug, one, anchor, current, first, choose, close }: {
+  siteId: string; slug: string; one: string; anchor: Anchor; current?: string; first: Batch | null; choose: (id: string) => void; close: () => void;
+}) {
+  const [query, search] = useState('');
+  const [found, setFound] = useState<Batch | null>(first);
+  const [failed, fail] = useState(false);
+  const typed = useRef(false);
+  const words = query.trim();
+  useEffect(() => {
+    if (!typed.current && first) return;
+    const wait = new AbortController();
+    fail(false);
+    const timer = setTimeout(() => {
+      readItems(siteId, slug, words, null, wait.signal).then(setFound, () => !wait.signal.aborted && fail(true));
+    }, words ? 180 : 0);
+    return () => {
+      clearTimeout(timer);
+      wait.abort();
+    };
+  }, [words]);
+  const more = () => {
+    const after = found?.next;
+    if (after) readItems(siteId, slug, words, after).then((next) => setFound({ items: [...found.items, ...next.items], next: next.next }), () => fail(true));
+  };
+  return (
+    <Popover label={`Choose the ${one} to show`} anchor={anchor} filled={!!found?.items.length && !typed.current} close={close}>
+      <header>
+        <strong>Show with another {one}</strong>
+        <button type="button" class="bind-close" aria-label="Close" onClick={close}>×</button>
+      </header>
+      <input type="search" class="g-input" aria-label="Search" placeholder="Search" value={query}
+        onInput={(e) => { typed.current = true; search(e.currentTarget.value); }} />
+      <div class="bind-list">
+        {failed && <p role="alert">Couldn’t load the list. Try again.</p>}
+        {!found && !failed && <p role="status">Loading…</p>}
+        {found && !found.items.length && <p role="status">Nothing matches “{words}”.</p>}
+        {found?.items.map((item) => (
+          <button type="button" class="bind-option" key={item.id} aria-current={item.id === current || undefined} onClick={() => choose(item.id)}>
+            <span>{nameOf(item)}</span>
+            {item.state === 'draft' && <small>Draft</small>}
+          </button>
+        ))}
+        {found?.next && <button type="button" class="bind-option" onClick={more}><small>Show more</small></button>}
+      </div>
+    </Popover>
+  );
+}

@@ -11,6 +11,9 @@
 # assets/changes.js, loaded by a page's review to show what its draft changes;
 # assets/saves.js, loaded before a page opens (undo, saving, presence);
 # assets/library.js and assets/team.js, loaded by the dashboard;
+# assets/templates.js, loaded by the page library and the Content tab for the
+# designs of item pages, and assets/templateBar.js, loaded with such a design to
+# choose the item it is shown with;
 # assets/live.js, loaded with pages.js to say whether the live site is current;
 # assets/site.js, loaded by Settings for the site name, address and language;
 # assets/dashboard.js, loaded for the signed-in home route;
@@ -103,6 +106,10 @@ declare -A ON_DEMAND=(
   # item templates, and page history. Previews show bound content (0.9 KB, also in
   # changes.js and canvas.js).
   ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-8192}"
+  # Item templates in the library, and the dialog that starts one.
+  ["${DIST}/assets/templates.js"]="${TEMPLATES_BUDGET_BYTES:-7168}"
+  # The item an item template is shown with. Shares the menu styles of bind.js.
+  ["${DIST}/assets/templateBar.js"]="${TEMPLATE_BAR_BUDGET_BYTES:-7168}"
   # Includes reset links, the two-step sign-in policy and five roles.
   ["${DIST}/assets/team.js"]="${TEAM_BUDGET_BYTES:-7424}"
   # Includes the pages chunk (see pages.js).

@@ -1,0 +1,32 @@
+/* Which item an item template is shown with. It sits above the canvas. */
+.canvas:has(> .sample-bar) { display: flex; flex-direction: column; }
+.canvas:has(> .sample-bar) > .slot { flex: 1; height: auto; min-height: 0; }
+.sample-bar {
+  display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-height: 44px; padding: 6px 16px;
+  border-bottom: 1px solid var(--line); background: var(--surface); font-size: var(--text-ui);
+}
+.sample-bar p { margin: 0; color: var(--muted); }
+.sample-label { color: var(--muted); }
+.sample-bar button { border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.sample-bar button:disabled { opacity: .35; cursor: default; }
+.sample-item { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.sample-item > button { min-width: 28px; height: 30px; }
+.sample-item > button:hover:not(:disabled) { background: var(--wash); }
+.sample-bar button.sample-name { display: flex; align-items: center; gap: 8px; max-width: 260px; padding: 0 10px; border: 1px solid var(--line); font-weight: var(--medium); }
+.sample-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sample-name small { color: var(--muted); font-weight: var(--regular); }
+.sample-name svg { flex: none; }
+.sample-edit { color: var(--ink); text-underline-offset: 2px; }
+.sample-values { display: flex; gap: 2px; margin-left: auto; padding: 2px; border-radius: 6px; background: var(--wash); }
+.sample-values button { padding: 4px 10px; }
+.sample-values button[aria-pressed=true] { background: var(--surface); box-shadow: var(--shadow-control); }
+
+@media (max-width: 760px) {
+  .sample-bar { padding: 6px 12px; }
+  .sample-label, .sample-edit { display: none; }
+  .sample-item { flex: 1 1 200px; }
+  .sample-bar button.sample-name { flex: 1; max-width: none; }
+  .sample-item > button { min-width: 36px; height: 36px; }
+  .sample-values { flex: 1 1 auto; margin: 0; }
+  .sample-values button { flex: 1; min-height: 32px; }
+}

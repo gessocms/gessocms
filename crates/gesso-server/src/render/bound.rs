@@ -14,8 +14,8 @@ use axum::extract::{Path, Query, State};
 use axum::routing::get;
 use axum::{Json, Router};
 use gesso_core::content::{
-    address, extreme, validate_id, validate_media_id, Binding, Collection, Extreme, FieldType,
-    Item, Schema, Shape,
+    address, extreme, validate_id, validate_media_id, value, Binding, Collection, Extreme,
+    FieldType, Item, Schema, Shape,
 };
 use gesso_db::published::{self, PublishedItem};
 use gesso_db::{bindings, items, DbError};
@@ -237,6 +237,11 @@ impl<'s> Shelf<'s> {
         page: Option<u32>,
     ) -> Result<Done, ApiError> {
         let current = self.stretched(values);
+        // People still know the item by the title it really has.
+        let title = self.current.as_ref().map(|(shape, (item, _))| {
+            let key = shape.collection.title_field.as_deref();
+            value::item_title(key, &item.data, &item.slug)
+        });
         let mut files = Vec::new();
         let is_file = |ty| ty == FieldType::File;
         for (shape, _, items) in &self.stock {
@@ -294,7 +299,7 @@ impl<'s> Shelf<'s> {
                 .path_of(&item.slug)
                 .map(|path| address::url_path(&path)),
             id: item.id,
-            title: item.title,
+            title: title.unwrap_or_default(),
             slug: item.slug,
             live,
         });

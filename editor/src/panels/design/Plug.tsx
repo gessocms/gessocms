@@ -1,9 +1,9 @@
 import type { ComponentChildren, ComponentType } from 'preact';
 import { useState } from 'preact/hooks';
 import type { Node } from '../../state';
+import { anchorOf, type Anchor } from './anchor';
 import './bind.css';
 import { describeSource, formatsFor, nameSource, PART_NAMES, partSource, setFormat, shownAt, unbindPart, type Part } from './bind';
-import type { Anchor } from './BindMenu';
 import type { Collection } from './collections';
 import { SelectField } from './fields';
 import { host } from './host';
@@ -40,9 +40,9 @@ export function Plug({ node, part, collections, canEdit, can, children }: {
   const name = PART_NAMES[part];
   const from = collections?.find((c) => c.slug === node.binding?.collection);
   const open = (e: MouseEvent) => {
-    const { left, top, bottom } = (e.currentTarget as Element).getBoundingClientRect();
+    const anchor = anchorOf(e.currentTarget as Element);
     fail(false);
-    loadMenu().then((m) => setMenu({ View: m.BindMenu, anchor: { left, top, bottom } }), () => fail(true));
+    loadMenu().then((m) => setMenu({ View: m.BindMenu, anchor }), () => fail(true));
   };
   const shown = root && source ? shownAt(bound, root, node.id) : undefined;
   const label = source ? nameSource(source, from, collections ?? []) : '';
