@@ -140,7 +140,7 @@ function BulkDialog({ action, items, count, collection, siteId, selection, sourc
                   }}
                 />
               )}
-              {field && <p>{isEmpty(value) ? `${field.name} is emptied in the drafts of ${items}.` : `The drafts of ${items} get this value.`} The site changes when you publish them.</p>}
+              {field && <p>{isEmpty(value) ? `${field.name} is emptied in the drafts of ${items}.` : `The drafts of ${items} get this value.`} The site changes when you publish them, and the history of each item keeps it as it was.</p>}
             </div>
           ) : <p>{QUESTIONS[action](count)}</p>}
           {action === 'trash' && (

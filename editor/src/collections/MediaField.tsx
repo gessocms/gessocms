@@ -65,6 +65,7 @@ export function MediaField({ id, name, value, onChange, several, files, learn, d
     onChange(next);
   }
   const receives = !disabled && can('edit');
+  const action = several ? (value.length ? 'Add or remove images' : 'Choose images') : value.length ? 'Change image' : 'Choose an image';
   return (
     <div
       class={`media-field${over ? ' is-over' : ''}${several ? ' is-gallery' : ''}`}
@@ -107,10 +108,7 @@ export function MediaField({ id, name, value, onChange, several, files, learn, d
         </ul>
       )}
       {!disabled && (
-        <Button id={id} aria-describedby={describedBy} onClick={pick}>
-          {several ? (value.length ? 'Add or remove images' : 'Choose images') : value.length ? 'Change image' : 'Choose an image'}
-          <span class="sr-only"> for {name}</span>
-        </Button>
+        <Button id={id} aria-label={`${action} for ${name}`} aria-describedby={describedBy} onClick={pick}>{action}</Button>
       )}
       {receives && !value.length && <small class="media-hint">or drop {several ? 'files' : 'a file'} here</small>}
       {disabled && !value.length && <p class="muted">None</p>}

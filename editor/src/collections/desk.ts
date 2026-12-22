@@ -10,7 +10,7 @@ import { newId, OTHER_ACCOUNT, type Problem } from '../api/queue';
 import type { Person, Side } from '../api/SaveStatus';
 import { abandoned, HIDDEN_POLL_MS, hold, storage } from '../api/tabs';
 import { isRecord } from '../state/guards';
-import { getCollection, getItem } from './api';
+import { collectionsChanged, getCollection, getItem } from './api';
 import type { MediaItem } from '../media/api';
 import { same, startValues, type Choice, type Collection, type Content, type ItemDoc, type Value } from './model';
 import { propName, propText } from './words';
@@ -72,6 +72,7 @@ export class OpenItem {
     );
     hold(this.queue.client);
     this.content = withEdits(doc, this.patches());
+    this.named();
     this.learn(doc);
     if (!target.fresh) this.queue.synced(doc.revision);
     open.set(doc.id, this);
@@ -96,8 +97,18 @@ export class OpenItem {
     return () => this.watchers.delete(watcher);
   }
 
+  get watched(): boolean {
+    return this.watchers.size > 0;
+  }
+
   tell(): void {
     this.watchers.forEach((watcher) => watcher());
+  }
+
+  /** Unsaved edits are known by the title they have here. */
+  private named(): void {
+    const title = this.content.data[this.collection.title_field ?? ''];
+    if (typeof title === 'string') this.queue.target.name = clip(title);
   }
 
   private patches() {
@@ -125,8 +136,7 @@ export class OpenItem {
     const { problem } = this.queue;
     const op = { id: this.id, prop, value };
     this.content = withEdits(this.content, [[op]]);
-    const title = this.collection.title_field;
-    if (prop === title) this.queue.target.name = clip(String(value ?? ''));
+    this.named();
     // A better value takes the place of the one that was refused.
     if (problem?.reason === 'rejected' && this.queue.waiting[0]?.patch.every((o) => o.prop === prop)) this.queue.discard();
     this.queue.push([op]);
@@ -392,13 +402,15 @@ export async function sweepItems(): Promise<void> {
     try {
       const collection = await getCollection(journal.collection);
       const item = resume(collection, journal, journal.fresh ? blank(collection, id) : await getItem(id));
-      await item.flush();
+      await settled(item);
+      if (item.queue.idle && !item.watched) open.delete(id);
     } catch {
       // It stays on this device. Its queue tries again, or asks when the item is opened.
     }
   }
   sweeping = false;
   open.forEach((item) => item.tell());
+  collectionsChanged();
 }
 
 /** Other items whose edits need a decision. */

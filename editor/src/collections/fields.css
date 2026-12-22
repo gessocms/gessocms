@@ -54,7 +54,7 @@
 .collections .item-search-list p { padding: 8px 10px; font-size: var(--text-ui); }
 .item-search-list .g-button { width: 100%; }
 
-.media-field { display: grid; gap: 6px; justify-items: start; padding: 2px; border-radius: var(--radius-control); }
+.media-field { display: grid; gap: 6px; justify-items: start; border-radius: var(--radius-control); }
 .media-field.is-over { outline: 2px dashed var(--focus); outline-offset: 3px; background: var(--bg); }
 .media-field ul { display: grid; gap: var(--space-2); width: 100%; margin: 0; padding: 0; list-style: none; }
 .media-field li { position: relative; min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--bg); }

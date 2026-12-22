@@ -25,6 +25,8 @@ import { SEO, SLUG } from './wire';
 import { propName } from './words';
 import './item.css';
 
+export { stuck, sweepItems };
+
 type Panels = typeof import('./ItemPanels');
 const loadPanels = (): Promise<Panels> => {
   const url = './itemPanels.js';
@@ -347,7 +349,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
               {can('edit') && <button type="button" onClick={() => go(`${collectionUrl(collection.id)}&new=${newItemId()}`)}>New {one}</button>}
               {(publisher || can('delete')) && <hr />}
               {publisher && doc.live && <button type="button" onClick={() => show({ what: 'unpublish' })}>Unpublish</button>}
-              {(can('delete') || can('edit')) && <button type="button" class="danger" onClick={() => show({ what: 'trash' })}>Move to trash</button>}
+              {can('delete') && <button type="button" class="danger" onClick={() => show({ what: 'trash' })}>Move to trash</button>}
             </Menu>
           )}
           {main && <Button variant="primary" disabled={main.off} onClick={main.run}>{main.label}</Button>}

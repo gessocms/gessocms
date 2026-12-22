@@ -14,7 +14,7 @@ import { follow } from '../ui/route';
 import { useUnsaved, useUnsavedInside } from '../ui/unsaved';
 import { shorten, textDiff } from '../versions/textDiff';
 import type { Detail } from '../versions/describe';
-import { publishItem, referrersOf, trashItem, unpublishItem } from './api';
+import { collectionsChanged, publishItem, referrersOf, restoreItem, trashItem, unpublishItem } from './api';
 import type { OpenItem } from './desk';
 import { collectionUrl, itemUrl, lower, momentText, singular, type Content, type ItemDoc, type Names } from './model';
 import { announce } from './notice';
@@ -152,7 +152,7 @@ function Publishing({ item, approval, setApproval, busy, wait, publish, publishe
     }
   }
   return (
-    <Dialog title={doc.live ? `Changes to this ${one}` : `Publish this ${one}`} class="item-review" onDismiss={() => !busy && mayClose() && close()}>
+    <Dialog title={doc.live ? `Changes to this ${one}` : publisher ? `Publish this ${one}` : `This ${one} is a draft`} class="item-review" onDismiss={() => !busy && mayClose() && close()}>
       {error && <LoadError retry={() => retry((n) => n + 1)}>{error}</LoadError>}
       {!saved && !error && <p role="status">Saving the last edits…</p>}
       {saved && state && (
@@ -393,6 +393,11 @@ function Trash({ item, trashed, close }: PanelProps) {
   const [error, fail] = useState('');
   const { value: referrers, error: unknown } = useLoaded((signal) => (item.fresh ? Promise.resolve([]) : referrersOf(item.id, signal)), []);
   const used = !!referrers?.length;
+  const undo = () =>
+    void restoreItem(item.id).then(() => {
+      collectionsChanged();
+      announce({ text: `“${doc.title || 'Untitled'}” is back${doc.live ? ' as a draft' : ''}.` });
+    }, (cause) => announce(messageOf(cause)));
   async function remove() {
     wait(true);
     fail('');
@@ -400,7 +405,9 @@ function Trash({ item, trashed, close }: PanelProps) {
       const change = { siteId: collection.site_id, kind: 'item.delete' as const, targetId: item.id };
       const done = await withApproval('delete', change, (extra) => trashItem(item.id, used, extra).then(() => true));
       if (!done) return close();
-      announce(`“${doc.title || 'Untitled'}” is in the trash.`);
+      const text = `“${doc.title || 'Untitled'}” is in the trash.`;
+      // References that were taken out elsewhere do not come back by themselves.
+      announce(used ? text : { text, action: { label: 'Undo', run: undo } });
       trashed();
     } catch (cause) {
       fail(messageOf(cause));

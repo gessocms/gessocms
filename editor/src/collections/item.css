@@ -8,6 +8,8 @@
 .item-place a:hover { color: var(--ink); background: var(--wash); }
 .item-saves { display: flex; align-items: center; gap: var(--space-2); min-width: 0; margin-left: auto; white-space: nowrap; }
 .item-saves .save-panel { right: var(--gutter); left: auto; top: 118px; }
+.dashboard main .item-saves .save-panel { color: var(--ink); }
+.item-saves .save-panel h2 { color: #a42730; }
 .item-actions { display: flex; flex: none; align-items: center; gap: 2px; }
 .item-actions .g-button--ghost { padding-inline: 9px; }
 .item-actions .g-button--primary { margin-left: var(--space-2); }

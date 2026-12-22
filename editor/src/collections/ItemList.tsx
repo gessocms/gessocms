@@ -8,7 +8,7 @@ import { Button } from '../ui/controls';
 import { LoadError, useLoaded } from '../ui/loaded';
 import { Menu } from '../ui/Menu';
 import { follow, go, stay, useSearch } from '../ui/route';
-import { csvUrl, getCollection, listParams, listViews, orderItems, type ListQuery, type View } from './api';
+import { csvUrl, getCollection, listParams, listViews, onCollections, orderItems, type ListQuery, type View } from './api';
 import { BulkBar } from './Bulk';
 import { Filters } from './Filters';
 import { newItemUrl } from './Home';
@@ -99,7 +99,11 @@ function List({ siteId, collection }: { siteId: string; collection: Collection }
   useEffect(() => {
     const back = () => void (document.hidden || refresh.current());
     document.addEventListener('visibilitychange', back);
-    return () => document.removeEventListener('visibilitychange', back);
+    const stop = onCollections(back);
+    return () => {
+      document.removeEventListener('visibilitychange', back);
+      stop();
+    };
   }, []);
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
@@ -365,19 +369,18 @@ function Table({ collection, source, total, columns, query, narrow, spot, select
     }
     setActive(row);
   }
+  const sending = useRef<Promise<unknown>>(Promise.resolve());
   async function move(a: number, b: number) {
     const [moving, before] = [source.row(a), b > a ? source.row(b) : source.row(b - 1)];
     if (!moving || b < 0 || b >= total || a === b) return;
+    source.shift(a, b);
     setActive(b);
     bringUp(b);
-    try {
-      const change = null;
-      const done = await withApproval('edit', change, (extra) => orderItems(collection.id, [moving.id], before?.id, extra).then(() => true));
-      if (done) source.reload();
-    } catch (cause) {
-      announce(messageOf(cause));
-      source.reload();
-    }
+    // One after the other, and the list is read again after the last one.
+    const mine = (sending.current = sending.current.then(() =>
+      withApproval('edit', null, (extra) => orderItems(collection.id, [moving.id], before?.id, extra)).catch((cause) => announce(messageOf(cause)))));
+    await mine;
+    if (sending.current === mine) source.reload();
   }
   const page = Math.max(1, Math.floor((box.current?.clientHeight ?? 600) / height) - 2);
   function keydown(event: KeyboardEvent) {

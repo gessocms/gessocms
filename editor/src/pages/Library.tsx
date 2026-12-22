@@ -186,6 +186,24 @@ function CollectionLinks({ siteId, done }: { siteId: string; done: () => void })
     aria-current={open === c.id ? 'page' : undefined} onClick={e => { follow(e); done(); }}>{c.name}</a>)}</>;
 }
 
+/** Edits to items that an earlier tab left on this device are sent from any screen. Those that need a decision are named. */
+function LeftEdits() {
+  const search = useSearch();
+  const [desk, set] = useState<Pick<typeof import('../collections/ItemEditor'), 'stuck'>>();
+  useEffect(() => {
+    let left = false;
+    try { left = Object.keys(localStorage).some(key => key.startsWith('gesso:qi:')); } catch { /* No storage, no edits. */ }
+    if (!left) return;
+    const url = './item.js';
+    void (import.meta.env.DEV ? import('../collections/ItemEditor') : import(/* @vite-ignore */ url) as Promise<typeof import('../collections/ItemEditor')>)
+      .then(async mod => { await mod.sweepItems(); set(mod); }).catch(() => {});
+  }, []);
+  // The writing screen says it by itself.
+  const items = desk && !new URLSearchParams(search).has('item') ? desk.stuck('') : [];
+  return items.length ? <p role="alert" class="left-edits">Your changes are not saved yet, and are kept in this browser: {items.map(({ page, name }, i) =>
+    <>{i > 0 && ', '}<a key={page} href={'?item=' + encodeURIComponent(page)} onClick={follow}>{name || 'Untitled'}</a></>)}</p> : null;
+}
+
 export type SiteTools = {
   site: { name: string; id: string; domain?: string };
   rename: (name: string) => void;
@@ -298,6 +316,7 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
         {destination('Account', name || 'Account')}
       </div>
     </nav>
+    {writer && site.id && <LeftEdits />}
     {tab === 'Overview' ? Overview ? <Overview name={name} select={select} siteId={site.id} /> :
       <p role="status">{loadError ? 'Couldn’t load overview. Reload to try again.' : 'Opening overview…'}</p> :
     tab === 'Inbox' ? can('comment') ? inbox
