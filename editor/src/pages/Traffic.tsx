@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
+import { request } from '../api/request';
 import { Button, Table } from '../ui/controls';
-import { headers } from './api';
+import { withApproval } from './approvals';
 import { exportNote } from './exportNote';
 
 type Report = {
@@ -74,7 +75,7 @@ function DailyViews({ today, days, entries }: { today: number; days: number; ent
 }
 
 export function Traffic({ siteId, days }: { siteId: string; days: string }) {
-  const url = '/api/editor/sites/' + encodeURIComponent(siteId) + '/metrics';
+  const path = '/sites/' + encodeURIComponent(siteId) + '/metrics';
   const [page, filter] = useState('');
   const [data, set] = useState<Report>();
   const [error, fail] = useState(false);
@@ -85,7 +86,7 @@ export function Traffic({ siteId, days }: { siteId: string; days: string }) {
     const c = new AbortController();
     set(undefined);
     fail(false);
-    fetch(url + '?days=' + days + (page ? '&page=' + encodeURIComponent(page) : ''), { signal: c.signal })
+    fetch('/api/editor' + path + '?days=' + days + (page ? '&page=' + encodeURIComponent(page) : ''), { signal: c.signal })
       .then((r) => {
         if (!r.ok) throw Error();
         return r.json();
@@ -98,7 +99,7 @@ export function Traffic({ siteId, days }: { siteId: string; days: string }) {
         if (!c.signal.aborted) fail(true);
       });
     return () => c.abort();
-  }, [url, days, version, page]);
+  }, [path, days, version, page]);
   async function toggle(enabled: boolean) {
     if (
       !enabled &&
@@ -107,13 +108,11 @@ export function Traffic({ siteId, days }: { siteId: string; days: string }) {
       return;
     wait(true);
     try {
-      const r = await fetch(url, {
-        method: 'PUT',
-        headers: headers(document.cookie),
-        body: JSON.stringify({ enabled }),
-      });
-      if (!r.ok) throw Error();
-      const { staticExport } = await r.json();
+      const done = await withApproval('manageSettings', null, (extra) =>
+        request<{ staticExport?: string }>(path, { method: 'PUT', headers: extra, body: { enabled } }),
+      );
+      if (!done) return;
+      const { staticExport } = done.value;
       tell(exportNote(staticExport));
       filter('');
       refresh((v) => v + 1);

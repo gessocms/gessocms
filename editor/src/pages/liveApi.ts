@@ -1,5 +1,6 @@
 import { request } from '../api/request';
 import type { LiveState } from './api';
+import { withApproval } from './approvals';
 
 export type DeployRun = {
   /** `outdated`: the host does not have the latest changes, and none are on their way. */
@@ -66,8 +67,9 @@ export async function readSite(siteId?: string): Promise<Site> {
   return found;
 }
 
-export const saveSite = (siteId: string, change: { name?: string; publicUrl?: string; lang?: string }) =>
-  call<Site>('/sites/' + id(siteId), 'PATCH', change);
+/** Every published page names the site and its address. `undefined` when the change needs an approval and got none. */
+export const saveSite = async (siteId: string, change: { name?: string; publicUrl?: string; lang?: string }) =>
+  (await withApproval('manageSettings', null, (extra) => call<Site>('/sites/' + id(siteId), 'PATCH', change, extra)))?.value;
 
 /** One line about a deploy that is running, missing or went wrong; empty when there is nothing to say. */
 export function deployLine(run: DeployRun | null): string {

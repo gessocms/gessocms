@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createHttpExtensions, markUninstalled, replaceItem } from './extensionsApi';
+import { bypassHeader, needsApproval } from './approvals';
 import type { ExtensionItem } from './marketplace';
 
 const sample: ExtensionItem = {
@@ -51,6 +52,22 @@ describe('extensions api client', () => {
     expect(listed.extensions[0]?.id).toBe('home-link');
     const installed = await api.install('s1', 'home-link');
     expect(installed.installed).toBe(true);
+    vi.unstubAllGlobals();
+  });
+
+  it('names a needed approval and sends the reason of an owner', async () => {
+    const calls: RequestInit[] = [];
+    vi.stubGlobal('document', { cookie: 'gesso_csrf=tok' });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_: string, init: RequestInit) => {
+        calls.push(init);
+        return new Response(JSON.stringify({ error: 'approval_required', message: 'Approval is needed.' }), { status: 409 });
+      }),
+    );
+    const refusal = await createHttpExtensions().enable('s1', 'home-link', true, bypassHeader('Typo')).catch((e) => e);
+    expect(needsApproval(refusal)).toBe(true);
+    expect(calls[0]?.headers).toMatchObject({ 'x-csrf-token': 'tok', 'x-gesso-approval-bypass': 'Typo' });
     vi.unstubAllGlobals();
   });
 

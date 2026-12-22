@@ -326,7 +326,9 @@ export function MediaPicker({
     setError('');
     setWarning('');
     try {
-      const done = await withApproval('delete', null, (extra) =>
+      const siteId = globalThis.__gesso?.store.getState().page?.siteId;
+      const change = siteId ? { siteId, kind: 'media.delete' as const, targetId: item.id } : null;
+      const done = await withApproval('delete', change, (extra) =>
         deleteMedia(item.id, document.cookie, fetch, force, extra),
       );
       if (!done) return;

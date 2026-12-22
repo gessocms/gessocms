@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import '../state';
 import { postPublish, postUnpublish } from './api';
 import { describe as hostLine } from './Deploy';
 import { deployLine, saveSite } from './liveApi';
+
+const ask = vi.hoisted(() => vi.fn());
+vi.mock('./ApprovalDialog', () => ({ askForApproval: ask }));
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -46,7 +50,16 @@ it('shows the state of every host, set up or not', () => {
 });
 
 it('repeats what the server says about a public address it refuses', async () => {
+  globalThis.__gesso!.permissions = ['manageSettings'];
   vi.stubGlobal('fetch', async () =>
     json({ error: 'validation', field: 'publicUrl', message: 'Enter an address like https://www.example.com.' }, 422));
   await expect(saveSite('s', { publicUrl: 'x y' })).rejects.toThrow('Enter an address like https://www.example.com.');
+});
+
+it('asks for a reason when the address needs an approval', async () => {
+  globalThis.__gesso!.permissions = ['manageSettings'];
+  vi.stubGlobal('fetch', async () => json({ error: 'approval_required', message: 'Approval is needed.' }, 409));
+  ask.mockResolvedValue(undefined);
+  expect(await saveSite('s', { publicUrl: 'https://x.test' })).toBeUndefined();
+  expect(ask).toHaveBeenCalledWith(null, expect.any(Function));
 });
