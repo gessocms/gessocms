@@ -27,6 +27,12 @@ describe('extraText', () => {
     expect(extraText({ id: 'n', kind: 'text', props: { text: '<a href="/x">Go</a>' }, children: [] })).toBe('Go');
   });
 
+  it('names what a block shows of each item', () => {
+    const shows = (field: string): Node => ({ ...heading('Heading'), binding: { collection: 'work', field } });
+    expect(extraText(shows('title'))).toBe('Item title');
+    expect(nodeLabel(shows('cover_image'))).toBe('heading · Item cover image');
+  });
+
   it('ignores inherited props', () => {
     const props = Object.assign(Object.create({ text: 'inherited' }), { level: 1 as const });
     expect(extraText({ id: 'n', kind: 'heading', props, children: [] })).toBe('');

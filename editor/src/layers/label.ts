@@ -12,7 +12,7 @@ function clip(v: string | undefined): string {
 }
 
 export function extraText(node: Node): string {
-  if (node.binding?.field && node.kind !== 'collection-list') return `{${node.binding.field}}`;
+  if (node.binding?.field && node.kind !== 'collection-list') return 'Item ' + node.binding.field.replace(/[-_]+/g, ' ');
   switch (node.kind) {
     case 'heading':
     case 'text':
