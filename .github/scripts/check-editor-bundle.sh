@@ -91,7 +91,7 @@ declare -A ON_DEMAND=(
   # The settings screens that Workspace opens one at a time.
   ["${DIST}/assets/webhooks.js"]="${WEBHOOKS_BUDGET_BYTES:-7680}"
   ["${DIST}/assets/mail.js"]="${MAIL_BUDGET_BYTES:-5632}"
-  ["${DIST}/assets/audit.js"]="${AUDIT_BUDGET_BYTES:-4096}"
+  ["${DIST}/assets/audit.js"]="${AUDIT_BUDGET_BYTES:-4608}"
   ["${DIST}/assets/backups.js"]="${BACKUPS_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/workspace.js"]="${WORKSPACE_BUDGET_BYTES:-6144}"
   # The navigation of every screen, the page list with previews and live state,

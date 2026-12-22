@@ -67,3 +67,8 @@
   margin-left: auto;
   width: min(240px, 100%);
 }
+@media (max-width: 720px) {
+  .extension-view .analysis-tabs .g-input {
+    width: 100%;
+  }
+}

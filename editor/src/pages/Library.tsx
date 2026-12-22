@@ -276,7 +276,8 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
     </nav>
     {tab === 'Overview' ? Overview ? <Overview name={name} select={select} /> :
       <p role="status">{loadError ? 'Couldn’t load overview. Reload to try again.' : 'Opening overview…'}</p> :
-    tab === 'Inbox' ? inbox :
+    tab === 'Inbox' ? can('comment') ? inbox
+      : <section class="inbox"><h1>Editorial inbox</h1><p class="inbox-intro">Only people who can comment have an inbox. Your role can read pages and their comments.</p></section> :
     tab === 'Calendar' ? Calendar ? <Calendar siteId={site.id} /> :
       <p role="status">{calendarFailed ? 'Couldn’t open the publishing calendar.' : 'Opening calendar…'}</p> :
     extra ? Workspace ? <Workspace writer={writer} key={tab} {...tools} tab={tab} select={select} /> :
