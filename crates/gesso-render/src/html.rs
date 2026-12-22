@@ -586,8 +586,17 @@ fn write_node(
     let href = node
         .href
         .as_deref()
-        .filter(|_| matches!(node.kind, RenderNodeKind::Link | RenderNodeKind::Button))
         .and_then(|h| sanitize_url(h, UrlKind::Link));
+    let is_link = matches!(node.kind, RenderNodeKind::Link | RenderNodeKind::Button);
+    let (href, inner_href) = match is_link {
+        true => (href, None),
+        // The title of an item in a list leads to its page. Text that brings
+        // links of its own cannot be inside one.
+        false => (
+            None,
+            href.filter(|_| node.kind == RenderNodeKind::Heading && !node.rich),
+        ),
+    };
     let tag = semantic_tag(node, href.is_some());
     indent(out, opts, depth);
     out.push('<');
@@ -600,17 +609,7 @@ fn write_node(
         out.push('"');
     }
     if let Some(href) = href.as_deref() {
-        out.push_str(" href=\"");
-        escape_attr_into(href, out);
-        out.push('"');
-        if let Some((rel, new_tab)) = ext::external_rel(ext, site, href) {
-            out.push_str(" rel=\"");
-            out.push_str(rel);
-            out.push('"');
-            if new_tab {
-                out.push_str(" target=\"_blank\"");
-            }
-        }
+        write_href(out, site, ext, href);
     }
     if tag == "button" {
         out.push_str(" type=\"button\"");
@@ -622,7 +621,16 @@ fn write_node(
     if has_block_children && opts.pretty {
         out.push('\n');
     }
-    write_inner_text(out, node, first_image);
+    match inner_href.as_deref() {
+        Some(href) if node.text.as_deref().is_some_and(|t| !t.is_empty()) => {
+            out.push_str("<a style=\"color:inherit;text-decoration:inherit\"");
+            write_href(out, site, ext, href);
+            out.push('>');
+            write_inner_text(out, node, first_image);
+            out.push_str("</a>");
+        }
+        _ => write_inner_text(out, node, first_image),
+    }
     for child in &node.children {
         write_node(
             out,
@@ -660,6 +668,20 @@ fn write_node(
         ext::write_reading_time(out, ext, opts, words, reading_time_done);
     }
     Ok(())
+}
+
+fn write_href(out: &mut String, site: &RenderSite, ext: &ExtensionRuntime, href: &str) {
+    out.push_str(" href=\"");
+    escape_attr_into(href, out);
+    out.push('"');
+    if let Some((rel, new_tab)) = ext::external_rel(ext, site, href) {
+        out.push_str(" rel=\"");
+        out.push_str(rel);
+        out.push('"');
+        if new_tab {
+            out.push_str(" target=\"_blank\"");
+        }
+    }
 }
 
 fn write_image(out: &mut String, node: &RenderNode, intern: &CssIntern, first_image: &mut bool) {

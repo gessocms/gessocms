@@ -1048,6 +1048,10 @@ impl<'a> Pass<'_, 'a> {
                 hidden = node.children.is_empty();
             }
         }
+        if node.kind == RenderNodeKind::Heading {
+            let raw = own_href.map(values).unwrap_or_default();
+            out.href = raw.iter().find_map(|v| self.address(*v));
+        }
         if let Some(raw) = binding.prop("datetime") {
             out.datetime = values(raw).iter().find_map(|v| v.moment());
         }
@@ -1351,6 +1355,7 @@ impl Bound {
                 binding.prop("href").is_some() || (binding.field.is_some() && node.href.is_none())
             }
             RenderNodeKind::Embed => self.href.is_some(),
+            RenderNodeKind::Heading => binding.prop("href").is_some(),
             _ => false,
         };
         if takes_href {
@@ -1486,8 +1491,14 @@ mod tests {
         let fixed = node("f", RenderNodeKind::Button, json!({ "field": "title" }))
             .with_text("Button")
             .with_href("/fixed");
+        let heading = node(
+            "h",
+            RenderNodeKind::Heading,
+            json!({ "field": "title", "props": { "href": "url" } }),
+        );
         let mut tree = list(json!({ "limit": 2 }), link);
         tree.children.extend([
+            heading,
             titled,
             fixed,
             label("date").with_text("Placeholder"),
@@ -1519,6 +1530,11 @@ mod tests {
         let html = page.unwrap().html;
         assert!(html.contains("<a href=\"https://a.test/\">Read more</a>"));
         assert!(html.contains("<a href=\"https://a.test/\">Alpha</a>"));
+        // The title leads to the page of the item, and stays a heading.
+        let bare = "style=\"color:inherit;text-decoration:inherit\"";
+        let title = format!("><a {bare} href=\"https://a.test/\">Alpha</a></h2>");
+        assert!(html.contains(&title), "{html}");
+        assert!(html.contains(">Beta</h2>"));
         assert!(html.contains("<a href=\"/fixed\">Alpha</a>"));
         assert!(html.contains("<p>2026-01-02</p>"));
         assert!(html.contains("src=\"/a.png\" alt=\"Alpha\""));
