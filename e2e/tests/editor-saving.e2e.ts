@@ -195,3 +195,52 @@ test('Keep mine overwrites only what the question was about', async ({ app, scre
     await two.close();
   }
 });
+
+test('an unsent edit waits for the person who made it', async ({ app, screen }) => {
+  await ensureOwner(app, screen, 'Account Tester');
+  const owner = livePage();
+  await newPage(owner, 'Whose', 'whose-qa');
+  const url = owner.url();
+  await owner.getByRole('button', { name: 'Dashboard', exact: true }).click();
+  await owner.getByRole('button', { name: 'Team', exact: true }).click();
+  await owner.getByLabel('Invite role').selectOption('editor');
+  await owner.getByRole('button', { name: 'Create invite link', exact: true }).click();
+  const browser = owner.context().browser();
+  if (!browser) throw new Error('no browser for the second account');
+  const context = await browser.newContext();
+  try {
+    const page = await context.newPage();
+    await page.goto(await owner.getByLabel('Invitation link').inputValue());
+    await page.getByLabel('Your name').fill('Second Editor');
+    await page.getByLabel('Email').fill('second-editor@gesso.test');
+    await page.getByLabel('New password').fill('e2e-second-pass1');
+    await page.getByLabel('Confirm password').fill('e2e-second-pass1');
+    await page.getByRole('button', { name: 'Create account' }).click();
+    await page.getByRole('button', { name: 'I’ve saved my key' }).click();
+    await page.getByRole('button', { name: 'Media', exact: true }).waitFor();
+    await page.goto(url);
+    await heading(page, 'Whose');
+
+    // The connection drops, and the owner signs in in the same browser before it is back.
+    await page.route('**/changes', (route) => route.abort());
+    await page.route(/\/presence/, (route) => route.abort());
+    await type(page, 'Whose', 'Written by the second editor');
+    await status(page, 'Offline, will retry');
+    const mine = await context.cookies();
+    await context.clearCookies();
+    await context.addCookies(await owner.context().cookies());
+    await page.unroute('**/changes');
+    await page.getByRole('heading', { name: /Another account is signed in/ }).waitFor();
+    await owner.goto(url);
+    await heading(owner, 'Whose');
+
+    await context.clearCookies();
+    await context.addCookies(mine);
+    await page.unroute(/\/presence/);
+    await status(page, 'Saved');
+    await heading(owner, 'Written by the second editor');
+    await owner.locator('.people[aria-label="Also here: Second Editor"]').waitFor();
+  } finally {
+    await context.close();
+  }
+});

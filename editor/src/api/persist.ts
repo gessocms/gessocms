@@ -31,6 +31,8 @@ export interface Seen {
   client?: string;
   batch?: string;
   accept?: number;
+  /** Whose edit it is. The server refuses it when somebody else is signed in by now. */
+  user?: string;
 }
 
 export interface Item extends Seen {
@@ -99,6 +101,8 @@ export interface Env {
   /** Every edit is saved, but the draft also holds edits by others. */
   behind(): void;
 }
+
+export const OTHER_ACCOUNT = 'Another account is signed in on this browser now. Sign in as yourself again to save your edits.';
 
 export function newId(): string {
   return crypto.randomUUID().replaceAll('-', '');
@@ -209,6 +213,7 @@ async function readOutcome(res: Response): Promise<Outcome> {
   if (status === 401) return stop('signin', 'You’re signed out. Sign in again to save your edits.');
   if (status === 403) return stop('denied', 'You don’t have permission to edit this page.');
   if (status === 404 || status === 410) return stop('gone', 'This page was deleted.');
+  if (isRecord(body) && body.error === 'other_account') return stop('signin', OTHER_ACCOUNT);
   const clash = status === 409 && isRecord(body) ? readClash(body) : null;
   if (clash) return stop('conflict', said || 'Someone else changed this page.', clash);
   return stop('rejected', said ? `The server refused this edit: ${said}` : 'The server refused this edit.');
@@ -306,7 +311,8 @@ export class SaveQueue {
     this.busy = true;
     this.moved();
     try {
-      const reply = await work({ base: this.base, client: this.client, batch: newId() });
+      const { user } = this.target;
+      const reply = await work({ base: this.base, client: this.client, batch: newId(), user });
       if (isRecord(reply)) this.saved(reply);
       return reply;
     } finally {
@@ -427,7 +433,7 @@ export class SaveQueue {
   }
 
   private body({ base, client, batch, accept, patch }: Item): string {
-    return JSON.stringify({ patch, keep: true, base, client, batch, accept });
+    return JSON.stringify({ patch, keep: true, base, client, batch, accept, user: this.target.user || undefined });
   }
 
   /** Cut a patch where what the user agreed to overwrite starts or ends. */

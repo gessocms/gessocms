@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyPatch } from '../state/patch';
 import type { Node, Op, Patch } from '../state/types';
 import { fixturePage } from './fixtures';
-import { fieldOf, JOURNAL, overlay, readJournals, SaveQueue, split, type Journal } from './persist';
+import { fieldOf, JOURNAL, OTHER_ACCOUNT, overlay, readJournals, SaveQueue, split, type Journal } from './persist';
 import { fieldLabel, overlapLabel } from './SaveStatus';
 
 class Memory implements Storage {
@@ -22,7 +22,7 @@ const target = { site: 'site', page: 'page', name: 'Home', user: 'ana' };
 const ok = (revision: number, more = {}) => Response.json({ revision, behind: false, repeated: false, ...more });
 const refuse = (status: number, body = {}, headers = {}) => Response.json(body, { status, headers });
 
-type Sent = { patch: Patch; batch: string; client: string; base?: number; accept?: number; keep: boolean };
+type Sent = { patch: Patch; batch: string; client: string; base?: number; accept?: number; user?: string; keep: boolean };
 
 describe('SaveQueue', () => {
   let storage: Memory;
@@ -341,6 +341,22 @@ describe('SaveQueue', () => {
     expect(q.status).toMatchObject({ kind: 'stopped', problem: { reason: 'signin' } });
     q.wake();
     await vi.advanceTimersByTimeAsync(0);
+    expect(q.idle).toBe(true);
+  });
+
+  it('names who made an edit, and keeps it when the server says somebody else is signed in', async () => {
+    const q = make();
+    answers = [() => refuse(409, { error: 'other_account', message: 'This edit was made by someone else.' })];
+    q.push([text('One')]);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(sent[0].user).toBe('ana');
+    expect(q.status).toMatchObject({ kind: 'stopped', problem: { reason: 'signin', message: OTHER_ACCOUNT } });
+    expect(journal().items[0].patch).toEqual([text('One')]);
+    q.wake();
+    await q.run(async (seen) => {
+      expect(seen.user).toBe('ana');
+      return { revision: 3 };
+    });
     expect(q.idle).toBe(true);
   });
 

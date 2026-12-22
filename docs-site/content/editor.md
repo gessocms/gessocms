@@ -25,7 +25,7 @@ There is no save button. The top bar shows where your edits are:
 - **Offline, will retry** or **Not saved, will retry**: the server cannot be reached or is busy. Keep working. Your edits are stored in this browser and are sent again until they arrive, even after you close the tab or the browser stops. Select the status to try at once.
 - **Needs attention**: Gesso needs a decision from you. A panel says why and offers the choices that apply, such as **Retry**, **Discard this edit** or **Sign in**. **Copy mine** puts your unsaved wording on the clipboard. Nothing is dropped until you choose.
 
-Edits wait in the browser where you made them. Clearing that browser's site data removes the ones that are not saved yet. Closing the tab while edits are waiting asks you first.
+Edits wait in the browser where you made them. Clearing that browser's site data removes the ones that are not saved yet. Closing the tab while edits are waiting asks you first. If someone else signs in in the same browser, your waiting edits stay there until you sign in again. They are never saved under another name.
 
 A drag on a number, a colour pick or a stretch of typing counts as one step for **Undo**.
 

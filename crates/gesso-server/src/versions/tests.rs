@@ -143,6 +143,7 @@ impl Env {
         let user = insert_user(&self.pool, role).await;
         let session = session_cookie(&self.pool, &user).await;
         Client {
+            user,
             app: self.app.clone(),
             cookie: format!("{}; {session}", self.csrf_cookie),
             csrf: self.csrf.clone(),
@@ -165,6 +166,7 @@ impl Env {
 }
 
 struct Client {
+    user: String,
     app: axum::Router,
     cookie: String,
     csrf: String,
@@ -389,6 +391,51 @@ async fn version_save_list_restore_round_trip() {
     assert!(audit.iter().any(|e| e.event == "change_record"));
     assert!(audit.iter().any(|e| e.event == "change_keep"));
     assert!(audit.iter().any(|e| e.ip.is_some()));
+}
+
+#[tokio::test]
+async fn an_edit_is_only_saved_for_the_person_who_made_it() {
+    let env = env().await;
+    let (ana, bo) = (
+        env.authed(Role::Editor).await,
+        env.authed(Role::Editor).await,
+    );
+    let mut edit = set_patch(&env.heading_id, "By Ana");
+    edit["keep"] = json!(true);
+    edit["user"] = json!(ana.user);
+    let proposal = ana
+        .post(&env.changes(), set_patch(&env.heading_id, "Later"))
+        .await;
+    let proposal = format!(
+        "{}/{}",
+        env.changes(),
+        proposal.body["id"].as_str().unwrap()
+    );
+    let version = ana.post(&env.versions(), json!({ "name": "A" })).await;
+    let version = format!(
+        "{}/{}",
+        env.versions(),
+        version.body["id"].as_str().unwrap()
+    );
+
+    // Bo signed in in the browser where Ana's edits still wait.
+    let writes = [
+        (env.changes(), edit.clone()),
+        (format!("{proposal}/keep"), json!({ "user": ana.user })),
+        (format!("{proposal}/undo"), json!({ "user": ana.user })),
+        (format!("{version}/restore"), json!({ "user": ana.user })),
+    ];
+    for (uri, body) in &writes {
+        let refused = bo.post(uri, body.clone()).await;
+        assert_eq!(refused.status, StatusCode::CONFLICT, "{uri}");
+        assert_eq!(refused.body["error"], "other_account", "{uri}");
+    }
+    let page = pages::get(&env.pool, &env.page_id).await.unwrap().unwrap();
+    assert_eq!(page.tree.children[0].text.as_deref(), Some("Hello"));
+
+    let saved = ana.post(&env.changes(), edit).await;
+    assert_eq!(saved.status, StatusCode::CREATED);
+    assert_eq!(saved.body["created_by"], ana.user);
 }
 
 #[tokio::test]

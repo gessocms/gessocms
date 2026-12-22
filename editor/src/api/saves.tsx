@@ -13,7 +13,7 @@ import { applyPatch } from '../state/patch';
 import type { Page, Patch } from '../state/types';
 import { clipUtf8 } from '../layers/blocks';
 import { textEditPatch } from '../layers/inlineEdit';
-import { JOURNAL, newId, overlay, readJournals, SaveQueue, type Journal, type Problem } from './persist';
+import { JOURNAL, newId, OTHER_ACCOUNT, overlay, readJournals, SaveQueue, type Journal, type Problem } from './persist';
 import { SaveStatus, type Person } from './SaveStatus';
 
 const POLL_MS = 5000;
@@ -25,6 +25,7 @@ const NOTE_MS = 4000;
 const HISTORY_MS = 300;
 const LOCK = 'gesso:tab:';
 const SIGNED_OUT: Problem = { reason: 'signin', message: 'You’re signed out. Sign in again to keep editing.' };
+const OTHER: Problem = { reason: 'signin', message: OTHER_ACCOUNT };
 
 interface Live {
   revision: number;
@@ -69,7 +70,7 @@ function start(host: GessoHost): Saves {
   let queue: SaveQueue | undefined;
   let live: Live | undefined;
   let offline = false;
-  let signedOut = false;
+  let signedOut: Problem | undefined;
   let note = '';
   let noteTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -90,8 +91,8 @@ function start(host: GessoHost): Saves {
         <SaveStatus
           view={{
             status:
-              signedOut && status.kind === 'saved'
-                ? { kind: 'stopped', problem: SIGNED_OUT }
+              signedOut && q.idle
+                ? { kind: 'stopped', problem: signedOut }
                 : status,
             offline,
             editable: canEdit(),
@@ -257,8 +258,8 @@ function start(host: GessoHost): Saves {
       const known = host.isRecord(body) && typeof body.revision === 'number';
       // Tabs share one sign-in. Edits made by one person must not be saved in the name of another.
       const other = known && !!host.user && body.user !== host.user;
-      signedOut = res.status === 401 || other;
-      if (other) queues.forEach((each) => each.stop(SIGNED_OUT));
+      signedOut = other ? OTHER : res.status === 401 ? SIGNED_OUT : undefined;
+      if (other) queues.forEach((each) => each.stop(OTHER));
       else if (q === queue && known) {
         live = body as unknown as Live;
         queues.forEach((each) => each.wake());
