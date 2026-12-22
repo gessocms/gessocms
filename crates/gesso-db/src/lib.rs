@@ -178,6 +178,98 @@ mod tests {
         let _ = std::fs::remove_file(format!("{}-shm", path.display()));
     }
 
+    #[tokio::test]
+    async fn the_governance_migrations_keep_what_was_there() {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(
+                SqliteConnectOptions::from_str("sqlite::memory:")
+                    .unwrap()
+                    .foreign_keys(true),
+            )
+            .await
+            .unwrap();
+        let mut before = sqlx::migrate!("./migrations");
+        before.migrations = before
+            .iter()
+            .filter(|migration| migration.version < 29)
+            .cloned()
+            .collect();
+        before.run(&pool).await.unwrap();
+        sqlx::raw_sql(
+            r#"
+            INSERT INTO users (id, name, role, created_at)
+                VALUES ('u1', 'Ann', 'owner', 1), ('u2', 'Bo', 'editor', 1), ('u3', 'Cy', 'viewer', 1);
+            INSERT INTO sessions (token_hash, user_id, created_at, expires_at)
+                VALUES (zeroblob(32), 'u2', 1, 2);
+            INSERT INTO invites (token_hash, role, created_by, created_at, expires_at)
+                VALUES (zeroblob(32), 'editor', 'u1', 1, 2);
+            INSERT INTO sites (id, name, domain, created_at) VALUES ('s', 'S', 's.test', 1);
+            INSERT INTO pages (id, site_id, slug, title, tree_json, updated_at)
+                VALUES ('p', 's', 'p', 'About', '{}', 1), ('q', 's', 'q', 'Old', '{}', 1);
+            INSERT INTO page_schedules (page_id, actor, publish_at, due_at, status)
+                VALUES ('p', 'u2', '2030-01-01T00:00:00.000Z', 9, 'pending'),
+                       ('q', 'u2', '2020-01-01T00:00:00.000Z', 1, 'stale');
+            INSERT INTO page_comment_threads (id, page_id) VALUES ('t', 'p');
+            INSERT INTO editorial_notifications (recipient_id, actor_id, kind, page_id, thread_id)
+                VALUES ('u1', 'u2', 'comment', 'p', 't');
+            INSERT INTO webhooks (id, url, nonce, ciphertext, events, enabled, created_at, updated_at)
+                VALUES ('w', 'https://a.test', zeroblob(12), zeroblob(48), '["form.submitted"]', 1, 1, 1);
+            INSERT INTO webhook_deliveries (id, webhook_id, event, status, attempts, created_at)
+                VALUES ('d1', 'w', 'form.submitted', 'success', 1, 1),
+                       ('d2', 'w', 'form.submitted', 'pending', 0, 2);
+            INSERT INTO audit_log (at, event, actor, subject)
+                VALUES (1, 'page.publish', 'u1', 'p'), (2, 'role_changed', 'u1', 'u2'),
+                       (3, 'page.delete', 'u1', 'gone');
+            "#,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+
+        let rows = |query: &'static str| {
+            let pool = pool.clone();
+            async move {
+                sqlx::query_scalar::<_, String>(query)
+                    .fetch_all(&pool)
+                    .await
+                    .unwrap()
+            }
+        };
+        for (query, wanted) in [
+            (
+                "SELECT id || role FROM users ORDER BY id",
+                &["u1owner", "u2editor", "u3viewer"][..],
+            ),
+            ("SELECT user_id FROM sessions", &["u2"]),
+            ("SELECT role || created_by FROM invites", &["editoru1"]),
+            (
+                "SELECT status || reported || bypass FROM page_schedules ORDER BY page_id",
+                &["pending00", "stale10"],
+            ),
+            (
+                "SELECT kind || recipient_id || thread_id FROM editorial_notifications",
+                &["commentu1t"],
+            ),
+            ("SELECT events FROM webhooks", &[r#"["form.submitted"]"#]),
+            // A delivery that was never sent has no body to send any more.
+            (
+                "SELECT id || status FROM webhook_deliveries ORDER BY id",
+                &["d1success", "d2failed"],
+            ),
+            (
+                "SELECT COALESCE(label, '-') FROM audit_log ORDER BY id",
+                &["About", "Bo", "-"],
+            ),
+        ] {
+            assert_eq!(rows(query).await, wanted, "{query}");
+        }
+        let broken = sqlx::query("PRAGMA foreign_key_check").fetch_all(&pool);
+        assert!(broken.await.unwrap().is_empty());
+    }
+
     #[test]
     fn db_error_display_hides_driver_detail() {
         let err = DbError::Sqlx(sqlx::Error::Protocol("secret/path.db".into()));

@@ -646,11 +646,11 @@ mod queue {
     use std::sync::{Arc, Mutex};
 
     /// A receiver that answers with `statuses` in turn, then with 200.
-    async fn receiver(statuses: &[u16]) -> (String, Arc<Mutex<Vec<Captured>>>) {
+    async fn receiver(statuses: Vec<u16>) -> (String, Arc<Mutex<Vec<Captured>>>) {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}/hook", listener.local_addr().unwrap());
         let seen = Arc::new(Mutex::new(Vec::new()));
-        let (log, mut statuses) = (seen.clone(), statuses.to_vec().into_iter());
+        let (log, mut statuses) = (seen.clone(), statuses.into_iter());
         tokio::spawn(async move {
             while let Ok((mut socket, _)) = listener.accept().await {
                 let mut buffer = Vec::new();
@@ -727,7 +727,7 @@ mod queue {
     #[tokio::test]
     async fn an_event_stored_before_a_restart_is_still_delivered() {
         let (app, owner) = app().await;
-        let (url, seen) = receiver(&[]).await;
+        let (url, seen) = receiver(vec![]).await;
         let (id, _) = hook(&owner, &url, &["page.published"]).await;
         // Stored as if the process died right after the commit.
         sqlx::query("UPDATE webhooks SET enabled = 0")
@@ -765,7 +765,7 @@ mod queue {
     #[tokio::test]
     async fn a_failing_receiver_is_retried_later_and_can_be_redelivered() {
         let (app, owner) = app().await;
-        let (url, seen) = receiver(&[503, 410]).await;
+        let (url, seen) = receiver(vec![503, 410]).await;
         let (id, secret) = hook(&owner, &url, &["page.published"]).await;
         queue(&app, published("home")).await;
         wake(&app.state);
@@ -807,6 +807,13 @@ mod queue {
         assert_eq!(detail["payload"]["data"]["pageId"], "home");
         assert_eq!(app.events("webhook.redeliver").await.len(), 1);
 
+        let editor = app.person("eddie", "editor").await;
+        editor.get(&path).await.expect(403);
+        editor
+            .post(&format!("{path}/redeliver"), json!({}))
+            .await
+            .expect(403);
+
         let seen = seen.lock().unwrap();
         assert_eq!(seen.len(), 3);
         assert!(seen.iter().all(|request| request.body == seen[0].body));
@@ -822,12 +829,6 @@ mod queue {
                 crypto::timestamped_signature(&secret, at, &request.body)
             );
         }
-        let editor = app.person("eddie", "editor").await;
-        editor.get(&path).await.expect(403);
-        editor
-            .post(&format!("{path}/redeliver"), json!({}))
-            .await
-            .expect(403);
     }
 
     #[tokio::test]
@@ -837,7 +838,7 @@ mod queue {
         let silent = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let dead = format!("http://{}/", silent.local_addr().unwrap());
         hook(&owner, &dead, &["page.published"]).await;
-        let (url, seen) = receiver(&[]).await;
+        let (url, seen) = receiver(vec![]).await;
         let (alive, _) = hook(&owner, &url, &["page.published"]).await;
         for page in ["one", "two", "three"] {
             queue(&app, published(page)).await;
@@ -863,7 +864,7 @@ mod queue {
     #[tokio::test]
     async fn a_visitors_response_reaches_the_receiver_with_its_labels() {
         let (app, owner) = app().await;
-        let (url, seen) = receiver(&[]).await;
+        let (url, seen) = receiver(vec![]).await;
         let (id, _) = hook(&owner, &url, &["form.submitted"]).await;
         let form = owner
             .post(

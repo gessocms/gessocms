@@ -369,6 +369,7 @@ mod tests {
         owner.get("/audit?category=nope").await.expect(400);
 
         let csv = owner.get("/audit.csv?category=content").await.expect(200);
+        assert_eq!(csv.headers["content-type"], "text/csv; charset=utf-8");
         assert_eq!(csv.text.lines().count(), 61);
         assert!(csv.text.contains(",'=cmd 59,"), "formulas are defused");
         assert_eq!(
