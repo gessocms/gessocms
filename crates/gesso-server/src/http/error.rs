@@ -119,6 +119,15 @@ impl ApiError {
         }
     }
 
+    /// 409: tabs share one sign-in, and it is no longer the one of this tab.
+    pub const fn other_account() -> Self {
+        Self {
+            status: StatusCode::CONFLICT,
+            error: "other_account",
+            message: "Another account is signed in on this browser now. Sign in as yourself again to save this.",
+        }
+    }
+
     /// 409: the change is fine, but somebody else has to approve it first.
     pub const fn approval_required() -> Self {
         Self {

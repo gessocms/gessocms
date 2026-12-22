@@ -11,6 +11,8 @@ Every path below exists in `crates/gesso-server`. There is no OpenAPI file; this
 
 **IDs** are ULID text. **Slugs** are `[a-z0-9-]`, max 64 bytes, no leading/trailing hyphen. The home page slug is `""`; public REST uses `index` for that page.
 
+**Account.** Tabs of a browser share one sign-in. A write may carry the header `x-gesso-user` with the id of the account it was made for (`id` of `/api/auth/me`). If another account is signed in by the time it arrives, nothing is changed: **409** `other_account`. The editor sends it with every write. Signing out ignores it.
+
 **CSRF.** Unsafe methods need `Origin` matching `Host` (when `Origin` is sent) and header `x-csrf-token` equal to cookie `gesso_csrf` (64 hex chars), except:
 
 - `POST /graphql` — CSRF exempt (no cookies read).
