@@ -239,10 +239,9 @@ function ItemRowView({
   const savedTitle = typeof titleValue === 'string' ? titleValue : '';
   const [title, setTitle] = useState(savedTitle);
   const [slug, setSlug] = useState(item.slug);
-  useEffect(() => {
-    setTitle(savedTitle);
-    setSlug(item.slug);
-  }, [item, savedTitle]);
+  // A list that loads again leaves what somebody is typing alone.
+  useEffect(() => setTitle(savedTitle), [savedTitle]);
+  useEffect(() => setSlug(item.slug), [item.slug]);
 
   const save = (edit: Partial<Draft>, revert: () => void) => {
     const next = { slug: item.slug, data: item.data, status: item.status, ...edit };
@@ -329,7 +328,7 @@ function ItemRowView({
   );
 }
 
-class ItemRow extends Component<ItemRowProps> {
+export class ItemRow extends Component<ItemRowProps> {
   shouldComponentUpdate(next: ItemRowProps) {
     const p = this.props;
     return (
