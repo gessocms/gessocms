@@ -77,13 +77,15 @@ impl WireBody for PatchPage {
     }
 }
 
-fn slug_taken(err: gesso_db::DbError) -> Fail {
-    match err {
-        gesso_db::DbError::Conflict => {
-            ApiError::conflict("a page with this slug already exists").into()
-        }
-        other => other.into(),
-    }
+/// The answer when another page already uses `slug`.
+pub(crate) fn address_taken(slug: &str) -> Fail {
+    let message = if slug.is_empty() {
+        "Another page is the home page. Give this page an address, then choose Make home page."
+    } else {
+        "Another page already uses this address."
+    };
+    let body = json!({ "error": "conflict", "message": message, "field": "slug" });
+    Fail::Body(StatusCode::CONFLICT, Box::new(body))
 }
 
 pub(crate) async fn patch_page(
@@ -101,7 +103,10 @@ pub(crate) async fn patch_page(
     let slug = body.slug.as_deref().map(str::trim);
     let (before, saved) = pages::rename_in(&mut tx, &id, title, slug, &Author::user(actor))
         .await
-        .map_err(slug_taken)?;
+        .map_err(|err| match err {
+            DbError::Conflict => address_taken(slug.unwrap_or_default()),
+            err => err.into(),
+        })?;
     let mut changed = Vec::new();
     if before.title != saved.title {
         changed.push("title");

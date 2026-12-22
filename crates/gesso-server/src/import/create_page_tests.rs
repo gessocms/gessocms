@@ -408,6 +408,23 @@ async fn starter_is_atomic_and_only_for_the_first_site() {
 }
 
 #[tokio::test]
+async fn every_page_of_a_starter_counts_as_created() {
+    let env = env().await;
+    let body = json!({ "title": "North Studio", "slug": "", "starter": "north-studio" });
+    let res = send(&env.app, post(Some(&env.owner), true, body)).await;
+    assert_eq!(res.status, StatusCode::CREATED, "{:?}", res.body);
+    let (_, pages) = counts(&env.pool).await;
+    assert!(pages > 1, "{pages}");
+    let site = res.body["siteId"].as_str().unwrap();
+    let report = Request::get(format!("/api/editor/sites/{site}/analytics?days=7"))
+        .header(header::COOKIE, env.owner.as_str())
+        .body(Body::empty())
+        .unwrap();
+    let report = send(&env.app, report).await;
+    assert_eq!(report.body["rows"][0][1], pages, "{:?}", report.body);
+}
+
+#[tokio::test]
 async fn dashboard_filters_states_and_shows_only_page_activity() {
     let env = env().await;
     let create = send(
