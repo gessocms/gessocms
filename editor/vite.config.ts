@@ -39,6 +39,7 @@ const ENTRIES = {
   move: 'src/layers/move.ts',
   inspector: 'src/shell/BuildInspector.tsx',
   quick: 'src/layers/QuickEdit.tsx',
+  canvas: 'src/canvas/Canvas.tsx',
   frame: 'src/canvas/frame.ts',
   media: 'src/media/MediaPicker.tsx',
   password: 'src/auth/Password.tsx',
@@ -64,19 +65,19 @@ function leaveRuntimeChunks(): Plugin {
 
 // The built editor is embedded into the gesso binary (see docs/ARCHITECTURE.md),
 // so keep output in one predictable folder.
-// The canvas frame is an srcdoc, so its one style and one script inherit the
-// editor page's CSP. Hash those exact bytes so the page can allow them and
-// nothing else inline.
-function canvasCsp(): Plugin {
+// The canvas is its own sandboxed document, so it can have its own CSP: the page
+// being edited may load images and a web font from other hosts, the editor may
+// not. Hash its one style and one script so nothing else inline can run there.
+function canvasDocument(): Plugin {
   return {
-    name: 'canvas-csp',
+    name: 'canvas-document',
     apply: 'build',
     // writeBundle runs after assets are on disk. closeBundle is too early on
-    // Vite 8 / Rolldown, so the CSP hashes would miss frame.js.
+    // Vite 8 / Rolldown, so the document would miss frame.js.
     async writeBundle(options) {
-      const [{ createHash }, { writeFile }, { existsSync }, { resolve }, { pathToFileURL }] = await Promise.all([
+      const [{ createHash }, { unlink, writeFile }, { existsSync }, { resolve }, { pathToFileURL }] = await Promise.all([
         load<{ createHash(algorithm: string): Hash }>('node:crypto'),
-        load<{ writeFile(path: string, data: string): Promise<void> }>('node:fs/promises'),
+        load<{ unlink(path: string): Promise<void>; writeFile(path: string, data: string): Promise<void> }>('node:fs/promises'),
         load<{ existsSync(path: string): boolean }>('node:fs'),
         load<{ resolve(...paths: string[]): string }>('node:path'),
         load<{ pathToFileURL(path: string): { href: string } }>('node:url'),
@@ -84,23 +85,25 @@ function canvasCsp(): Plugin {
       const dir = options.dir ?? resolve('dist');
       const file = resolve(dir, 'assets/frame.js');
       if (!existsSync(file)) return;
-      const href = pathToFileURL(file).href;
-      const mod = await load<{ FRAME_STYLE?: string; FRAME_SCRIPT?: string }>(href);
-      const { FRAME_STYLE: style, FRAME_SCRIPT: script } = mod;
-      if (typeof style !== 'string' || typeof script !== 'string' || style.length === 0 || script.length === 0) {
-        throw new Error('frame.js is missing FRAME_STYLE or FRAME_SCRIPT');
+      const mod = await load<{ FRAME_HTML?: string; FRAME_STYLE?: string; FRAME_SCRIPT?: string }>(pathToFileURL(file).href);
+      const { FRAME_HTML: html, FRAME_STYLE: style, FRAME_SCRIPT: script } = mod;
+      if (!html || !style || !script) {
+        throw new Error('frame.js is missing FRAME_HTML, FRAME_STYLE or FRAME_SCRIPT');
       }
       const hash = (body: string) => 'sha256-' + createHash('sha256').update(body).digest('base64');
+      await writeFile(resolve(dir, 'canvas.html'), html);
       await writeFile(
         resolve(dir, 'canvas-csp.json'),
         JSON.stringify({ style: hash(style), script: hash(script) }) + '\n',
       );
+      // Only a source for the document. No page loads it.
+      await unlink(file);
     },
   };
 }
 
 export default defineConfig({
-  plugins: [preact(), leaveRuntimeChunks(), canvasCsp()],
+  plugins: [preact(), leaveRuntimeChunks(), canvasDocument()],
   // Embedded under /editor/ in the gesso binary (see crates/gesso-server/build.rs).
   base: '/editor/',
   build: {

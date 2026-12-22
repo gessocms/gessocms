@@ -1,5 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { PagePreview } from '../canvas/PagePreview';
+import type { Node } from '../state/types';
 
 const states = { draft: 'Draft', published: 'Published', changed: 'Unpublished changes' };
 type Card = { id: string; name: string; slug: string; status: keyof typeof states; updatedAt: number };
@@ -24,7 +26,7 @@ async function read<T>(path: string, signal: AbortSignal): Promise<T> {
 function Thumbnail({ page, large = false }: { page: Card; large?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const [visible, show] = useState(false);
-  const [source, setSource] = useState<{ html: string; root: unknown }>();
+  const [source, setSource] = useState<Node>();
   const [failed, fail] = useState(false);
   useEffect(() => {
     const observer = new IntersectionObserver(([entry]) => show(entry.isIntersecting), { rootMargin: '100px' });
@@ -34,20 +36,13 @@ function Thumbnail({ page, large = false }: { page: Card; large?: boolean }) {
   useEffect(() => {
     if (!visible || source) return;
     const controller = new AbortController();
-    const url = './frame.js';
-    void Promise.all([
-      import.meta.env.DEV ? import('../canvas/frame') : import(/* @vite-ignore */ url),
-      read<{root: unknown}>('pages/' + encodeURIComponent(page.id), controller.signal),
-    ]).then(([mod, data]) => {
-      if (!controller.signal.aborted) setSource({ html: mod.FRAME_SRCDOC, root: data.root });
+    void read<{ root: Node }>('pages/' + encodeURIComponent(page.id), controller.signal).then((data) => {
+      if (!controller.signal.aborted) setSource(data.root);
     }).catch(() => { if (!controller.signal.aborted) fail(true); });
     return () => controller.abort();
   }, [visible, source, page.id]);
   return <div class={large ? 'draft-frame' : 'thumbnail'} ref={box} aria-hidden={!large}>
-    {visible && source ? <iframe title={large ? 'Draft preview' : 'Draft thumbnail'} sandbox="allow-scripts" tabIndex={large ? 0 : -1}
-      referrerpolicy="no-referrer" srcDoc={source.html} onLoad={e => {
-        e.currentTarget.contentWindow?.postMessage({ type: 'gesso:tree', tree: source.root, editable: false, preview: true }, '*');
-      }} /> : failed ? 'Preview unavailable' : null}
+    {visible && source ? <PagePreview pageId={page.id} root={source} title={large ? 'Draft preview' : 'Draft thumbnail'} inert={!large} /> : failed ? 'Preview unavailable' : null}
   </div>;
 }
 

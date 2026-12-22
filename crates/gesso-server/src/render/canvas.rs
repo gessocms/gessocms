@@ -50,7 +50,8 @@ struct Region {
 struct List {
     name: String,
     /// One object per published item, in list order: field key → value. Text
-    /// is a string, rich text `{html}`, an image `{src, alt, width, height}`.
+    /// and references are a string, rich text `{html}`, an image `{src, alt}`,
+    /// anything else `{text}`, which cannot be the address of a link.
     items: Vec<Map<String, Value>>,
 }
 
@@ -209,11 +210,10 @@ async fn lists(
 
 fn field_json(value: &FieldValue) -> Value {
     match value {
-        FieldValue::Image(img) => json!({
-            "src": img.src, "alt": img.alt, "width": img.width, "height": img.height,
-        }),
+        FieldValue::Image(img) => json!({ "src": img.src, "alt": img.alt }),
         FieldValue::RichText(html) => json!({ "html": sanitize_rich_text(html) }),
-        other => Value::String(other.display()),
+        FieldValue::Text(s) | FieldValue::Ref(s) => Value::String(s.clone()),
+        other => json!({ "text": other.display() }),
     }
 }
 

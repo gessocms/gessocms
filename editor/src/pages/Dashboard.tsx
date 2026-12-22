@@ -70,7 +70,7 @@ export function Dashboard() {
   const [collaborationFailed, failCollaboration] = useState(false);
   const [collaboration, setCollaboration] = useState<typeof import('./Inbox')>();
   const [site, setSite] = useState<{ id: string; name: string; domain?: string }>();
-  const [tab, select] = useState('Overview');
+  const [tab, select] = useState(new URLSearchParams(location.search).get('tab') || 'Overview');
   const [name, setName] = useState('');
   const [collapsed, collapse] = useState(false);
   const [layout, setLayout] = useState('');

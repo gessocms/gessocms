@@ -72,6 +72,17 @@ function styleOk(v: unknown): boolean {
   return Object.entries(v).every(([k, x]) => cssOk(k, x));
 }
 
+/** Shape only. The server checks names, and which settings exist. */
+export function isBinding(v: unknown): boolean {
+  return (
+    isRecord(v) &&
+    typeof v.collection === 'string' &&
+    isOptStr(v.field) &&
+    isOptStr(v.href) &&
+    (v.list === undefined || isRecord(v.list))
+  );
+}
+
 function isNodeKind(k: string): k is Node['kind'] {
   switch (k) {
     case 'page':
@@ -116,7 +127,7 @@ export function hasValidProps(v: unknown): v is Node {
     case 'image':
       return (props.src === undefined || isImgSrc(props.src)) && isOptStr(props.alt);
     case 'button':
-      return typeof props.label === 'string' && isHref(props.href);
+      return typeof props.label === 'string' && (props.href === undefined || isHref(props.href));
     case 'link':
       return (props.href === undefined || isHref(props.href)) && isOptStr(props.text);
     case 'embed':
@@ -131,10 +142,11 @@ export function hasValidProps(v: unknown): v is Node {
 export function isNode(v: unknown): v is Node {
   return (
     isRecord(v) &&
-    Object.keys(v).every((k) => ['id', 'kind', 'props', 'style', 'content', 'children'].includes(k)) &&
+    Object.keys(v).every((k) => ['id', 'kind', 'props', 'style', 'content', 'binding', 'children'].includes(k)) &&
     typeof v.id === 'string' &&
     (v.content === undefined ||
       (typeof v.content === 'string' && v.content.length <= MAX_STRING_LEN)) &&
+    (v.binding === undefined || isBinding(v.binding)) &&
     Array.isArray(v.children) &&
     v.children.every(isNode) &&
     hasValidProps(v)

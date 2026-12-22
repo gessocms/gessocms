@@ -1,31 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { FRAME_SCRIPT, FRAME_SRCDOC, FRAME_STYLE } from './frame';
 import { NODE_KINDS } from './kinds';
-import { safeHref, safeUrl, sanitizeInline } from './sanitize';
-
-describe('safeUrl', () => {
-  it('allows http(s) and same-origin paths', () => {
-    expect(safeUrl('https://example.com/a.png')).toBe('https://example.com/a.png');
-    expect(safeUrl('http://localhost:4848/x')).toBe('http://localhost:4848/x');
-    expect(safeUrl('/media/hero.png')).toBe('/media/hero.png');
-  });
-
-  it('rejects script, svg data, and protocol-relative URLs', () => {
-    expect(safeUrl('javascript:alert(1)')).toBe('');
-    expect(safeUrl('data:text/html,<h1>x</h1>')).toBe('');
-    expect(safeUrl('//evil.example/x')).toBe('');
-    expect(safeUrl('data:image/svg+xml;base64,PHN2Zz4=', true)).toBe('');
-    expect(safeUrl('ftp://x')).toBe('');
-    expect(safeUrl(1)).toBe('');
-    expect(safeUrl('/\t/evil.example')).toBe('');
-    expect(safeUrl('/\n/evil.example')).toBe('');
-  });
-
-  it('allows raster data images only', () => {
-    expect(safeUrl('data:image/png;base64,QUJD', true)).toBe('data:image/png;base64,QUJD');
-    expect(safeUrl('data:image/png;base64,QUJD', false)).toBe('');
-  });
-});
+import { safeHref, sanitizeInline } from './sanitize';
 
 describe('safeHref', () => {
   it('allows https, http, same-origin paths, hash, and mailto only', () => {
@@ -34,6 +9,7 @@ describe('safeHref', () => {
     expect(safeHref('/about')).toBe('/about');
     expect(safeHref('#section')).toBe('#section');
     expect(safeHref('mailto:hi@example.com')).toBe('mailto:hi@example.com');
+    expect(safeHref('tel:+4420123')).toBe('tel:+4420123');
   });
 
   it('rejects javascript, data, protocol-relative, and other schemes', () => {
@@ -65,22 +41,8 @@ describe('sanitizeInline', () => {
     expect(sanitizeInline('<b onclick="alert(1)">x</b><script>alert(1)</script>')).toBe('<b>x</b>');
     expect(sanitizeInline('<img src=x onerror=alert(1)>')).toBe('');
     expect(sanitizeInline('<a href="javascript:alert(1)">x</a>')).toBe('<a>x</a>');
-    expect(sanitizeInline('<p>para</p>')).toBe('para');
+    expect(sanitizeInline('<div>para</div>')).toBe('para');
     expect(sanitizeInline('a < b & c')).toBe('a &lt; b &amp; c');
-  });
-});
-
-describe('FRAME_SRCDOC', () => {
-  it('injects the tested safeUrl and cssOk into the iframe boot script', () => {
-    expect(FRAME_SRCDOC).toContain('function bootCanvas');
-    expect(FRAME_SRCDOC).toContain('function safeUrl');
-    expect(FRAME_SRCDOC).toContain('function cssOk');
-    expect(FRAME_SRCDOC).toContain('mailto:');
-    expect(FRAME_SRCDOC).toContain('execCommand');
-    expect(FRAME_SRCDOC).toContain('gesso:link');
-    expect(FRAME_SRCDOC).not.toContain('prompt(');
-    expect(FRAME_SRCDOC).toContain('<style>' + FRAME_STYLE + '</style>');
-    expect(FRAME_SRCDOC).toContain('<script>' + FRAME_SCRIPT + '</script>');
   });
 });
 

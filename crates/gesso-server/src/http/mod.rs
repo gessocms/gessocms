@@ -14,6 +14,7 @@ pub(crate) mod wire;
 pub use error::{ApiError, ErrorBody};
 pub(crate) use rate_limit::ClientIp;
 pub use rate_limit::{FormLimiter, RateLimiter};
+pub(crate) use security::canvas_policy;
 
 use crate::config::Config;
 use axum::extract::DefaultBodyLimit;

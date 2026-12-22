@@ -1,4 +1,4 @@
-/** Inline-link hrefs: https, http, same-origin paths, hash, and mailto only. */
+/** Inline-link hrefs: https, http, same-origin paths, hash, mailto and tel only. */
 export function safeHref(value: unknown): string {
   if (typeof value !== 'string') return '';
   const s = value.trim();
@@ -15,6 +15,6 @@ export function safeHref(value: unknown): string {
   }
   if (s.startsWith('/') && !s.startsWith('//') && !s.includes('\\')) return s;
   if (s.startsWith('#') && !s.includes('\\')) return s;
-  if (l.startsWith('mailto:') && !l.slice(7).includes(':')) return s;
+  if (/^(mailto|tel):[^:]*$/.test(l)) return s;
   return '';
 }

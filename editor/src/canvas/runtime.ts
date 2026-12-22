@@ -1,25 +1,41 @@
 /**
- * Page renderer that runs inside the sandboxed iframe.
- * Must stay self-contained: the parent injects this via Function.prototype.toString, so it cannot close over imports.
- * `safeUrl` is passed in from url.ts so the tested function is the one that ships.
+ * Page renderer that runs inside the sandboxed canvas document.
+ *
+ * It draws the tags `gesso-render` publishes (crates/gesso-render/src/html.rs) under the same
+ * stylesheet, so layout, colours and type match the published page. Anything only the editor
+ * needs is a marker attribute, styled in frame.ts, that never changes a visible element's box.
+ *
+ * Must stay self-contained: the parent injects this via Function.prototype.toString, so it
+ * cannot close over imports. The helpers are passed in so the tested functions are the ones
+ * that ship.
  */
 export function bootCanvas(
-  safeUrl: (value: unknown, img?: boolean) => string,
+  publishedUrl: (value: unknown, img?: boolean) => string,
   cssOk: (k: unknown, v: unknown) => boolean,
+  embedOf: (value: unknown) => { provider: string; title: string } | null,
 ): void {
-  const pageEl = document.getElementById('page');
-  const hoverEl = document.getElementById('hover');
-  const selEl = document.getElementById('sel');
-  const labelEl = document.getElementById('sel-label');
-  if (!pageEl || !hoverEl || !selEl || !labelEl) return;
+  const byId = (id: string) => document.getElementById(id);
+  const pageEl = byId('page');
+  const hoverEl = byId('hover');
+  const selEl = byId('sel');
+  const labelEl = byId('sel-label');
+  const tipEl = byId('tip');
+  const lockEl = byId('lock');
+  if (!pageEl || !hoverEl || !selEl || !labelEl || !tipEl || !lockEl) return;
   const page = pageEl;
   const hover = hoverEl;
   const sel = selEl;
   const selLabel = labelEl;
+  const tip = tipEl;
+  const lock = lockEl;
 
   let tree: CanvasNode | null = null;
+  let site: Site | null = null;
   let selId: string | null = null;
-  let hoverId: string | null = null;
+  let hovered: Element | null = null;
+  let locked: Element | null = null;
+  /** The copy of a list item that was clicked, so the outline stays where the pointer is. */
+  let picked: Element | null = null;
   let marks: string[] = [];
   let direct = false;
   let preview = false;
@@ -27,167 +43,316 @@ export function bootCanvas(
   let editing: { el: HTMLElement; id: string; start: string; rich: boolean } | null = null;
   let linkR: Range | 1 | null = null;
 
+  type Fields = Record<string, unknown>;
   type CanvasNode = {
     id: string;
     kind: string;
-    props: Record<string, unknown>;
-    style: Record<string, unknown>;
+    props: Fields;
+    style: Fields;
+    binding: Fields | null;
+    content: string;
     children: CanvasNode[];
   };
+  type Region = { region: string; node: CanvasNode };
+  type Site = {
+    root: Fields | null;
+    before: Region[];
+    after: Region[];
+    lists: Record<string, { name: string; items: Fields[] } | undefined>;
+    extras: Fields | null;
+  };
+  /** Where a node is drawn: for which item of a list, or in which part of the site. */
+  type Place = { inList: boolean; row: Fields | null; region: string };
+  /** One element of the published page. */
+  type View = {
+    key: string;
+    kind: string;
+    tag: string;
+    attrs: Record<string, string>;
+    style: [string, string][];
+    text: string;
+    /** `rich` is cleaned like published rich text. `raw` is HTML the server wrote. */
+    as: 'text' | 'rich' | 'raw';
+    /** What to say when the element takes no space, or '' to leave it alone. */
+    hollow: string;
+    children: View[];
+  };
+
+  const REGIONS: Record<string, [string, string]> = {
+    header: ['Site header', 'Edit in Components'],
+    nav: ['Site menu', 'Edit in Navigation'],
+    footer: ['Site footer', 'Edit in Components'],
+    extension: ['Added by a plugin', 'Edit in Plugins'],
+  };
+  const narrow = matchMedia('(max-width:768px)');
+  const phone = matchMedia('(max-width:480px)');
 
   const str = (v: unknown): string => (typeof v === 'string' ? v : '');
   const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-  const safeHref = (v: unknown): string => {
-    const u = safeUrl(v);
-    if (u) return u;
-    const s = typeof v === 'string' ? v.trim() : '';
-    return s.length < 2049 && /^#|^mailto:[^:\s]+$/i.test(s) && !/[\s<>"'\\]/.test(s) ? s : '';
-  };
+  const rec = (v: unknown): Fields | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Fields) : null);
 
   function readNode(raw: unknown): CanvasNode | null {
-    if (!raw || typeof raw !== 'object') return null;
-    const n = raw as { id?: unknown; kind?: unknown; props?: unknown; children?: unknown };
-    if (typeof n.id !== 'string' || !n.id || typeof n.kind !== 'string') return null;
-    const props = n.props && typeof n.props === 'object' && !Array.isArray(n.props) ? (n.props as Record<string, unknown>) : {};
-    const rawStyle = 'style' in n ? n.style : undefined;
-    const style =
-      rawStyle && typeof rawStyle === 'object' && !Array.isArray(rawStyle)
-        ? Object.fromEntries(Object.entries(rawStyle))
-        : {};
-    const children: CanvasNode[] = [];
-    if (Array.isArray(n.children)) {
-      for (const c of n.children) {
-        const node = readNode(c);
-        if (node) children.push(node);
+    const n = rec(raw);
+    if (!n || typeof n.id !== 'string' || !n.id || typeof n.kind !== 'string') return null;
+    return {
+      id: n.id,
+      kind: n.kind,
+      props: rec(n.props) ?? {},
+      style: rec(n.style) ?? {},
+      binding: rec(n.binding),
+      content: str(n.content),
+      children: readAll(n.children, readNode),
+    };
+  }
+
+  function readAll<T>(raw: unknown, read: (v: unknown) => T | null): T[] {
+    return Array.isArray(raw) ? raw.map(read).filter((v): v is T & {} => v !== null) : [];
+  }
+
+  function readSite(raw: unknown): Site | null {
+    const s = rec(raw);
+    if (!s) return null;
+    const region = (v: unknown): Region | null => {
+      const r = rec(v);
+      const node = r && readNode(r.node);
+      return node && { region: str(r.region), node };
+    };
+    const lists: Site['lists'] = {};
+    for (const [slug, v] of Object.entries(rec(s.lists) ?? {})) {
+      const l = rec(v);
+      if (l) lists[slug] = { name: str(l.name), items: readAll(l.items, rec) };
+    }
+    return {
+      root: rec(s.root),
+      before: readAll(s.before, region),
+      after: readAll(s.after, region),
+      lists,
+      extras: rec(s.extras),
+    };
+  }
+
+  /** Declarations in cascade order: by name within a width, wider widths first, as published. */
+  function styleOf(node: CanvasNode): [string, string][] {
+    const all: Fields = { ...node.style };
+    for (const [key, max] of [['padding', 256], ['gap', 128]] as const) {
+      const n = num(node.props[key]);
+      if (n !== null && n >= 0 && n <= max && !(key in all)) all[key] = n + 'px';
+    }
+    const keys = Object.keys(all).sort();
+    return ['', ...(narrow.matches ? ['tablet:'] : []), ...(phone.matches ? ['mobile:'] : [])].flatMap((at) =>
+      keys
+        .filter((k) => (at ? k.startsWith(at) : !k.includes(':')) && cssOk(k, all[k]))
+        .map((k): [string, string] => [k.slice(at.length), str(all[k]).trim()]),
+    );
+  }
+
+  function el(key: string, tag: string, more: Partial<View> = {}): View {
+    return { key, tag, kind: '', attrs: {}, style: [], text: '', as: 'text', hollow: '', children: [], ...more };
+  }
+
+  /** A box the editor needs and the published page does not have, so it takes no part in layout. */
+  function group(key: string, children: View[], attrs: Record<string, string> = {}): View {
+    return el(key, 'div', { style: [['display', 'contents']], children, attrs });
+  }
+
+  /** Stands in for something that publishes as nothing. Never shown in a preview. */
+  function missing(v: View, why: string): View | null {
+    return preview ? null : { ...v, tag: 'div', attrs: { ...v.attrs, 'data-empty': why } };
+  }
+
+  function draw(node: CanvasNode, place: Place, seen: Set<string>): View | null {
+    const { kind, props, binding } = node;
+    const v = el(node.id, 'div', { kind });
+    if (!place.region) {
+      // The first copy of a list item stands for the block. Later ones point to it.
+      v.attrs[seen.has(node.id) ? 'data-copy' : 'data-node-id'] = node.id;
+      seen.add(node.id);
+    }
+    const field = place.row && str(binding?.field);
+    const value = field ? place.row?.[field] : undefined;
+    const shown = rec(value);
+
+    if (kind === 'image') {
+      const src = publishedUrl(field ? shown?.src : props.src, true);
+      if (!src) return field ? null : missing(v, 'Choose an image');
+      v.tag = 'img';
+      v.style = styleOf(node);
+      v.attrs.src = src;
+      v.attrs.alt = str(field ? shown?.alt : props.alt);
+      return v;
+    }
+    if (kind === 'embed') {
+      const embed = embedOf(props.href);
+      if (!embed) return missing(v, 'Add a YouTube, Vimeo, Google Maps or Calendly address');
+      v.style = styleOf(node);
+      v.attrs.class = 'gesso-embed';
+      v.children = [
+        el('card', 'div', {
+          attrs: { 'data-card': embed.provider },
+          children: [
+            el('b', 'b', { text: str(props.text) || embed.title }),
+            el('s', 'span', { text: 'Plays on the published page' }),
+          ],
+        }),
+      ];
+      return v;
+    }
+    if (kind === 'collection-list') {
+      if (place.inList) return missing(v, 'A list inside another list is not published');
+      v.style = styleOf(node);
+      const slug = str(binding?.collection) || str(props.collection);
+      const list = site?.lists[slug];
+      const rows = (list?.items ?? []).slice(0, num(rec(binding?.list)?.limit) ?? undefined);
+      if (rows.length || preview) {
+        v.children = rows.flatMap((row, i) =>
+          node.children.flatMap((c) => {
+            const child = draw(c, { ...place, inList: true, row }, seen);
+            return child ? [{ ...child, key: i + ':' + child.key }] : [];
+          }),
+        );
+        v.hollow = 'Add blocks to show for each item';
+        return v;
       }
+      v.attrs['data-note'] = !slug
+        ? 'Choose a collection for this list in the Design panel'
+        : list
+          ? `“${list.name}” has no published items yet, so this list is empty on your site`
+          : `“${slug}” is not a collection on this site`;
     }
-    return { id: n.id, kind: n.kind, props, style, children };
-  }
 
-  function headingTag(level: unknown): string {
-    const n = num(level);
-    if (n === 2) return 'h2';
-    if (n === 3) return 'h3';
-    if (n === 4) return 'h4';
-    if (n === 5) return 'h5';
-    if (n === 6) return 'h6';
-    return 'h1';
-  }
-
-  function tagFor(node: CanvasNode): string {
-    switch (node.kind) {
-      case 'heading':
-        return headingTag(node.props.level);
-      case 'text':
-        return 'p';
-      case 'button':
-        return safeUrl(node.props.href, false) ? 'a' : 'button';
-      case 'link':
-        return 'a';
-      case 'image':
-        return 'img';
-      case 'section':
-        return 'section';
-      default:
-        return 'div';
+    const rich = props.rich === true || (kind === 'text' || kind === 'heading' ? typeof shown?.html === 'string' : false);
+    const at = { ...place, inList: place.inList || kind === 'collection-list' };
+    v.children = node.children.flatMap((c) => draw(c, at, seen) ?? []);
+    v.style = styleOf(node);
+    v.as = rich ? 'rich' : 'text';
+    // With no item to show, a bound block names its field instead.
+    const sample = place.inList && !place.row && !preview ? str(binding?.field) : '';
+    const own = str(props.text) || node.content || sample;
+    if (kind === 'heading') v.tag = 'h' + Math.min(Math.max(num(props.level) ?? 1, 1), 6);
+    else if (kind === 'text') v.tag = v.children.length || rich ? 'div' : 'p';
+    else if (kind === 'section') v.tag = 'section';
+    else if (kind === 'button' || kind === 'link') {
+      const from = place.row && (str(binding?.href) || (props.href === undefined && field));
+      const href = publishedUrl(from ? place.row?.[from] : props.href);
+      v.tag = href || kind === 'link' ? 'a' : 'button';
+      if (href) v.attrs.href = href;
+      else if (kind === 'button') v.attrs.type = 'button';
     }
-  }
-
-  function applyStyle(el: HTMLElement, node: CanvasNode): void {
-    el.style.cssText = '';
-    const padding = num(node.props.padding);
-    if (padding !== null && padding >= 0 && padding <= 256) el.style.padding = padding + 'px';
-    const gap = num(node.props.gap);
-    if (gap !== null && gap >= 0 && gap <= 128) el.style.gap = gap + 'px';
-    for (const [k, v] of Object.entries(node.style)) {
-      if (cssOk(k, v)) el.style.setProperty(`${k}`, `${v}`);
+    if (field) v.text = str(value) || str(shown?.html) || str(shown?.text) || str(shown?.alt);
+    else if (kind === 'button') v.text = str(props.label) || own || 'Button';
+    else if (kind === 'link') v.text = own || str(props.href);
+    else v.text = own;
+    const words = /^(heading|text|button|link)$/.test(kind);
+    if (words && !field && !v.children.length && !place.region && !v.attrs['data-copy']) v.attrs['data-text'] = '';
+    if (!v.children.length && !v.text && !field) v.hollow = words ? 'Empty ' + kind : 'Empty ' + kind.replace('-', ' ');
+    if (v.children.length && v.text) {
+      const run = el('#', 'span', { style: [['display', 'contents']], text: v.text, as: v.as });
+      v.children = [run, ...v.children];
+      v.text = '';
     }
+    return v;
   }
 
-  function applyContent(el: HTMLElement, node: CanvasNode): void {
-    const props = node.props;
-    el.setAttribute('data-node-id', node.id);
-    if (node.kind === 'button' || node.kind === 'embed') el.setAttribute('data-kind', node.kind);
-    applyStyle(el, node);
-    if (editing && editing.id === node.id) return;
-    switch (node.kind) {
-      case 'heading':
-      case 'text':
-        if (props.rich === true) fillInline(el, str(props.text));
-        else el.textContent = str(props.text);
-        break;
-      case 'button':
-        el.textContent = str(props.label) || str(props.text) || 'Button';
-        {
-          const href = safeUrl(props.href, false);
-          if (el.tagName === 'A' && href) {
-            if (preview) el.removeAttribute('href');
-            else el.setAttribute('href', href);
-            el.setAttribute('rel', 'noopener noreferrer');
-          }
-        }
-        break;
-      case 'link': {
-        const href = safeUrl(props.href, false);
-        if (href) {
-          if (preview) el.removeAttribute('href');
-          else el.setAttribute('href', href);
-          el.setAttribute('rel', 'noopener noreferrer');
-        } else {
-          el.removeAttribute('href');
-          el.removeAttribute('rel');
-        }
-        el.textContent = str(props.text) || href;
-        break;
-      }
-      case 'image': {
-        const src = safeUrl(props.src, true);
-        if (src) {
-          if (el.getAttribute('src') !== src) el.setAttribute('src', src);
-        } else el.removeAttribute('src');
-        el.setAttribute('alt', str(props.alt));
-        break;
-      }
-      case 'embed':
-        el.textContent = 'Embed';
-        break;
+  function drawPage(root: CanvasNode): View | null {
+    const v = draw(root, { inList: false, row: null, region: '' }, new Set());
+    // A page around one block is stored, and published, as that block alone.
+    if (v && root.kind === 'page' && root.children.length === 1 && root.children[0].kind !== 'page') {
+      v.style = [['display', 'contents']];
     }
+    return v;
   }
 
-  function renderNode(node: CanvasNode): HTMLElement {
-    const el = document.createElement(tagFor(node));
-    applyContent(el, node);
-    for (const c of node.children) el.appendChild(renderNode(c));
-    return el;
+  function drawRegion({ region, node }: Region): View[] {
+    const v = draw(node, { inList: false, row: null, region }, new Set());
+    return v ? [{ ...v, key: 'site-' + v.key, attrs: { ...v.attrs, 'data-region': region } }] : [];
   }
 
-  function morph(parent: Element, nodes: CanvasNode[]): void {
-    const byId = new Map<string, HTMLElement>();
+  function drawExtra(key: string): View[] {
+    const text = str(site?.extras?.[key]);
+    return text ? [{ ...group(key, [], { 'data-region': 'extension' }), text, as: 'raw' }] : [];
+  }
+
+  function afterHeading(views: View[], extra: View[]): boolean {
+    return views.some((v, i) => {
+      if (v.kind === 'heading') views.splice(i + 1, 0, ...extra);
+      return v.kind === 'heading' || afterHeading(v.children, extra);
+    });
+  }
+
+  function render(): void {
+    const body = tree ? drawPage(tree) : null;
+    const root = group('root', [
+      ...(site?.before.flatMap(drawRegion) ?? []),
+      ...(body ? [body] : []),
+      ...(site?.after.flatMap(drawRegion) ?? []),
+    ]);
+    if (site?.root) root.style = Object.entries(site.root).map(([k, v]) => [k, str(v)]);
+    const time = drawExtra('afterHeading');
+    if (time.length && !afterHeading(root.children, time)) root.children.push(...time);
+    morph(page, [...drawExtra('start'), root, ...drawExtra('end')]);
+    paintMarks();
+    settle();
+  }
+
+  const drawn = new WeakMap<Element, { view: View; sig: string }>();
+
+  function update(node: HTMLElement, v: View): void {
+    const old = drawn.get(node);
+    const { children, ...own } = v;
+    const sig = JSON.stringify(own);
+    drawn.set(node, { view: v, sig });
+    if (old?.sig === sig) return;
+    for (const k in old?.view.attrs) if (!(k in v.attrs)) node.removeAttribute(k);
+    for (const k in v.attrs) if (node.getAttribute(k) !== v.attrs[k]) node.setAttribute(k, v.attrs[k]);
+    if (old && old.view.attrs.src !== v.attrs.src) {
+      node.removeAttribute('width');
+      node.removeAttribute('height');
+    }
+    node.style.cssText = '';
+    for (const [k, x] of v.style) node.style.setProperty(k, x);
+    if (children.length || editing?.el === node) return;
+    if (v.as === 'raw') node.innerHTML = v.text;
+    else if (v.as === 'rich') fillInline(node, v.text);
+    else node.textContent = v.text;
+  }
+
+  function morph(parent: Element, views: View[]): void {
+    const old = new Map<string, HTMLElement>();
     for (const child of Array.from(parent.children)) {
-      if (!(child instanceof HTMLElement)) continue;
-      const id = child.getAttribute('data-node-id');
-      if (id) byId.set(id, child);
+      const was = drawn.get(child)?.view;
+      if (was && child instanceof HTMLElement) old.set(was.key + ' ' + was.tag, child);
     }
-    const next: HTMLElement[] = [];
-    const keep = new Set<HTMLElement>();
-    for (const node of nodes) {
-      const prev = byId.get(node.id);
-      let el: HTMLElement;
-      if (prev && prev.tagName.toLowerCase() === tagFor(node)) {
-        applyContent(prev, node);
-        morph(prev, node.children);
-        el = prev;
-      } else {
-        el = renderNode(node);
+    // Text a node had of its own is stale once it has child blocks.
+    if (views.length) for (const n of Array.from(parent.childNodes)) if (!(n instanceof Element && drawn.has(n))) n.remove();
+    views.forEach((v, i) => {
+      const name = v.key + ' ' + v.tag;
+      const node = old.get(name) ?? document.createElement(v.tag);
+      old.delete(name);
+      update(node, v);
+      morph(node, v.children);
+      if (parent.children[i] !== node) parent.insertBefore(node, parent.children[i] ?? null);
+    });
+    for (const gone of old.values()) gone.remove();
+  }
+
+  /** Name what takes no space on the page, so it can still be seen and picked here. */
+  function settle(): void {
+    page.querySelectorAll<HTMLElement>('[data-hollow]').forEach((node) => {
+      node.removeAttribute('data-hollow');
+      node.removeAttribute('data-empty');
+    });
+    if (!preview) {
+      const flat: [Element, string][] = [];
+      page.querySelectorAll<HTMLElement>('[data-node-id]').forEach((node) => {
+        const why = drawn.get(node)?.view.hollow;
+        if (why && !node.offsetHeight && editing?.el !== node) flat.push([node, why]);
+      });
+      for (const [node, why] of flat) {
+        node.setAttribute('data-hollow', '');
+        node.setAttribute('data-empty', why);
       }
-      next.push(el);
-      keep.add(el);
     }
-    for (const el of byId.values()) if (!keep.has(el)) el.remove();
-    for (let i = 0; i < next.length; i++) {
-      const want = next[i];
-      if (parent.children[i] !== want) parent.insertBefore(want, parent.children[i] ?? null);
-    }
+    paint();
   }
 
   function findKind(n: CanvasNode, id: string): string | null {
@@ -200,33 +365,51 @@ export function bootCanvas(
   }
 
   function hit(target: EventTarget | null): HTMLElement | null {
-    const el = target instanceof Element ? target.closest('[data-node-id]') : null;
+    const el = target instanceof Element ? target.closest('[data-node-id],[data-copy],[data-region]') : null;
     return el instanceof HTMLElement ? el : null;
   }
 
   function nodeAt(target: EventTarget | null): string | null {
-    return hit(target)?.getAttribute('data-node-id') ?? null;
+    const el = hit(target);
+    return el?.getAttribute('data-node-id') ?? el?.getAttribute('data-copy') ?? null;
   }
 
-  function place(box: HTMLElement, el: Element | null): void {
-    if (!el) {
-      box.hidden = true;
-      return;
-    }
-    const r = el.getBoundingClientRect();
-    box.style.top = r.top + window.scrollY + 'px';
-    box.style.left = r.left + window.scrollX + 'px';
-    box.style.width = r.width + 'px';
-    box.style.height = r.height + 'px';
-    box.hidden = false;
+  function find(id: string | null): Element | null {
+    return id ? page.querySelector('[data-node-id="' + CSS.escape(id) + '"]') : null;
+  }
+
+  function selected(): Element | null {
+    return selId && picked?.isConnected && nodeAt(picked) === selId ? picked : find(selId);
+  }
+
+  function box(el: Element): DOMRect {
+    if (getComputedStyle(el).display !== 'contents') return el.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return range.getBoundingClientRect();
+  }
+
+  // The overlay is fixed, so it can never widen the page it is drawn over.
+  function place(over: HTMLElement, el: Element | null): void {
+    over.hidden = !el;
+    if (!el) return;
+    const r = box(el);
+    over.style.top = r.top + 'px';
+    over.style.left = r.left + 'px';
+    over.style.width = r.width + 'px';
+    over.style.height = r.height + 'px';
+    over.classList.toggle('low', r.top < 18);
   }
 
   function paint(): void {
-    const selEl = selId ? page.querySelector('[data-node-id="' + CSS.escape(selId) + '"]') : null;
-    place(sel, selEl);
-    selLabel.textContent = selEl && tree ? findKind(tree, selId!) ?? '' : '';
-    const hoverEl = hoverId && hoverId !== selId ? page.querySelector('[data-node-id="' + CSS.escape(hoverId) + '"]') : null;
-    place(hover, hoverEl);
+    const at = selected();
+    place(sel, at);
+    selLabel.textContent = at && tree ? findKind(tree, selId!) ?? '' : '';
+    if (!hovered?.isConnected || preview) hovered = null;
+    if (!locked?.isConnected) locked = null;
+    place(hover, hovered === at ? null : hovered);
+    tip.textContent = REGIONS[hovered?.getAttribute('data-region') ?? '']?.[0] ?? '';
+    place(lock, locked);
   }
 
   function fillInline(el: HTMLElement, html: string): void {
@@ -234,10 +417,10 @@ export function bootCanvas(
     t.innerHTML = String(html).slice(0, 32768);
     for (const node of [...t.content.querySelectorAll('*')]) {
       const n = node.tagName.toLowerCase();
-      if (/^(script|style|svg|iframe|object|embed)$/.test(n)) node.remove();
-      else if (!/^(a|b|br|em|i|strong)$/.test(n)) node.replaceWith(...node.childNodes);
+      if (/^(embed|iframe|math|noembed|noframes|noscript|object|script|style|svg|template|textarea|title|xmp)$/.test(n)) node.remove();
+      else if (!/^(a|b|blockquote|br|code|em|h[2-6]|i|li|ol|p|pre|s|strong|u|ul)$/.test(n)) node.replaceWith(...node.childNodes);
       else {
-        const href = n === 'a' ? safeHref(node.getAttribute('href')) : '';
+        const href = n === 'a' ? publishedUrl(node.getAttribute('href')) : '';
         while (node.attributes.length) node.removeAttribute(node.attributes[0].name);
         if (href) node.setAttribute('href', href);
       }
@@ -260,7 +443,7 @@ export function bootCanvas(
     const s = getSelection();
     if (r && r !== 1 && s) s.removeAllRanges(), s.addRange(r);
     if (typeof v !== 'string') return;
-    const href = safeHref(v);
+    const href = publishedUrl(v);
     if (!v.trim()) document.execCommand('unlink');
     else if (href) document.execCommand('createLink', false, href);
   }
@@ -284,16 +467,15 @@ export function bootCanvas(
       if (cur.rich) fillInline(cur.el, cur.start);
       else cur.el.textContent = cur.start;
     } else if (text !== cur.start) parent.postMessage({ type: 'gesso:edit', id: cur.id, text }, '*');
-    paint();
+    settle();
   }
 
   function startEdit(target: EventTarget | null, id: string): void {
     if (!editable || editing) return;
     const el = hit(target);
-    if (!el) return;
-    const tag = el.tagName;
-    if (tag === 'IMG' || tag === 'SECTION' || tag === 'DIV') return;
-    const rich = tag === 'P' || /^H[1-6]$/.test(tag);
+    if (!el?.hasAttribute('data-text')) return;
+    el.removeAttribute('data-empty');
+    const rich = /^(heading|text)$/.test(drawn.get(el)?.view.kind ?? '');
     editing = { el, id, start: rich ? el.innerHTML : (el.textContent ?? ''), rich };
     el.setAttribute('contenteditable', rich ? 'true' : 'plaintext-only');
     if (el.contentEditable !== 'plaintext-only' && !rich) el.contentEditable = 'true';
@@ -303,16 +485,12 @@ export function bootCanvas(
   function setTree(raw: unknown, nextSel: unknown, nextMarks: unknown, nextEdit: unknown): void {
     tree = readNode(raw);
     selId = typeof nextSel === 'string' ? nextSel : null;
-    hoverId = null;
     marks = [];
     editable = nextEdit === true;
     if (Array.isArray(nextMarks)) {
       for (const id of nextMarks) if (typeof id === 'string') marks.push(id);
     }
-    if (!tree) page.replaceChildren();
-    else morph(page, [tree]);
-    paintMarks();
-    paint();
+    render();
   }
 
   addEventListener('message', (e: MessageEvent) => {
@@ -320,6 +498,20 @@ export function bootCanvas(
     const d = e.data;
     if (!d || typeof d !== 'object') return;
     const type = (d as { type?: unknown }).type;
+    if (type === 'gesso:hello') parent.postMessage({ type: 'gesso:ready' }, '*');
+    if (type === 'gesso:site') {
+      site = readSite(d.site);
+      const fonts = document.getElementById('webfont') ?? document.head.appendChild(document.createElement('link'));
+      fonts.id = 'webfont';
+      fonts.setAttribute('rel', 'stylesheet');
+      const href = publishedUrl(rec(d.site)?.webfont);
+      if (!href) fonts.remove();
+      else if (fonts.getAttribute('href') !== href) fonts.setAttribute('href', href);
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(str(site?.extras?.css));
+      document.adoptedStyleSheets = [sheet];
+      if (tree) render();
+    }
     if (type === 'gesso:mode') {
       direct = d.direct === true;
       page.classList.toggle('direct', direct);
@@ -330,12 +522,12 @@ export function bootCanvas(
       setTree(msg.tree, msg.selection, msg.marks, msg.editable);
     }
     else if (type === 'gesso:reveal' && typeof d.id === 'string') {
-      page.querySelector('[data-node-id="' + CSS.escape(d.id) + '"]')?.scrollIntoView({ block: 'nearest' });
+      find(d.id)?.scrollIntoView({ block: 'nearest' });
     }
     else if (type === 'gesso:sel') {
       selId = typeof (d as { id?: unknown }).id === 'string' ? (d as { id: string }).id : null;
       if (direct && selId && !editing) {
-        page.querySelector('[data-node-id="' + CSS.escape(selId) + '"]')?.scrollIntoView({ block: 'nearest' });
+        selected()?.scrollIntoView({ block: 'nearest' });
       }
       paint();
     } else if (type === 'gesso:link') applyLink((d as { href?: unknown }).href);
@@ -343,13 +535,13 @@ export function bootCanvas(
 
   page.addEventListener('mousemove', (e) => {
     if (preview) return;
-    const id = nodeAt(e.target);
-    if (id === hoverId) return;
-    hoverId = id;
+    const el = hit(e.target);
+    if (el === hovered) return;
+    hovered = el;
     paint();
   });
   page.addEventListener('mouseleave', () => {
-    hoverId = null;
+    hovered = null;
     paint();
   });
   page.addEventListener(
@@ -359,8 +551,13 @@ export function bootCanvas(
       e.preventDefault();
       e.stopPropagation();
       if (preview) return;
+      const region = hit(e.target)?.getAttribute('data-region');
+      locked = region ? hit(e.target) : null;
+      lock.dataset.region = region ?? '';
+      byId('lock-open')!.textContent = REGIONS[region ?? '']?.[1] ?? '';
       const id = nodeAt(e.target);
-      if (!id) return;
+      if (!id) return paint();
+      picked = hit(e.target);
       selId = id;
       paint();
       parent.postMessage({ type: 'gesso:select', id }, '*');
@@ -435,7 +632,25 @@ export function bootCanvas(
     true,
   );
 
+  byId('lock-open')!.addEventListener('click', () => {
+    parent.postMessage({ type: 'gesso:open', region: lock.dataset.region }, '*');
+  });
+  page.addEventListener(
+    'load',
+    (e) => {
+      const img = e.target;
+      // Published library images carry their size as attributes. Others have none.
+      if (img instanceof HTMLImageElement && /^\/media\//.test(img.getAttribute('src') ?? '')) {
+        img.setAttribute('width', '' + img.naturalWidth);
+        img.setAttribute('height', '' + img.naturalHeight);
+      }
+      settle();
+    },
+    true,
+  );
+  for (const query of [narrow, phone]) query.addEventListener('change', render);
   addEventListener('scroll', paint, { passive: true });
-  addEventListener('resize', paint);
+  addEventListener('resize', settle);
+  new ResizeObserver(paint).observe(document.body);
   parent.postMessage({ type: 'gesso:ready' }, '*');
 }

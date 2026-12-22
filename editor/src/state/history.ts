@@ -91,6 +91,11 @@ function invertOp(root: Node, op: Op): Op {
       if (!node) throw new Error(`node ${op.id} not found`);
       return { op: 'set_content', id: op.id, content: node.content ?? null };
     }
+    case 'set_binding': {
+      const node = findNode(root, op.id);
+      if (!node) throw new Error(`node ${op.id} not found`);
+      return { op: 'set_binding', id: op.id, binding: node.binding ?? null };
+    }
   }
 }
 

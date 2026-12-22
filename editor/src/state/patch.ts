@@ -1,5 +1,5 @@
 import { cssOk } from '../canvas/css';
-import { hasValidProps, isNode, MAX_STRING_LEN } from './guards';
+import { hasValidProps, isBinding, isNode, MAX_STRING_LEN } from './guards';
 import type { Node, NodeId, Op, Patch } from './types';
 
 export { MAX_STRING_LEN };
@@ -211,6 +211,11 @@ function applyOp(root: Node, op: Op): Node {
         delete next.content;
         return next;
       });
+    }
+    case 'set_binding': {
+      if (op.binding !== null && !isBinding(op.binding)) throw new Error('invalid binding');
+      if (!findNode(root, op.id)) throw new Error(`node ${op.id} not found`);
+      return update(root, op.id, (n) => ({ ...n, binding: op.binding ?? undefined }));
     }
   }
 }

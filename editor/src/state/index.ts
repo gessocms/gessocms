@@ -1,5 +1,4 @@
 import { enqueuePersist, flushPersist, saveError } from '../api/persist';
-import { setCanvasPreview } from '../canvas/preview';
 import { isCssValue, isNode, isRecord } from './guards';
 import { useDoc } from './hooks';
 import { applyPatch, findNode } from './patch';
@@ -37,6 +36,7 @@ export interface GessoHost {
   enqueuePersist: typeof enqueuePersist;
   saveError: typeof saveError;
   applyPatch: typeof applyPatch;
+  /** Show another tree on the canvas, such as a proposal. Replaced by the canvas once it loads. */
   setPreview: (root: Node, marks: string[]) => void;
   clearPreview: () => void;
   replacePage: (raw: unknown) => boolean;
@@ -67,8 +67,8 @@ globalThis.__gesso = {
   enqueuePersist,
   saveError,
   applyPatch,
-  setPreview: (root, marks) => setCanvasPreview({ root, marks }),
-  clearPreview: () => setCanvasPreview(null),
+  setPreview: () => {},
+  clearPreview: () => {},
   replacePage: (raw) => {
     const page = asPage(raw);
     if (!page) return false;
