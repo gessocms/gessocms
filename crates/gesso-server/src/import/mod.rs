@@ -9,8 +9,10 @@ mod collections;
 mod create_page;
 mod css;
 mod editor_pages;
+mod entities;
 mod handlers;
 mod html;
+pub mod migrate;
 mod report;
 mod zip;
 

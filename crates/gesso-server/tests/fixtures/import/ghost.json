@@ -1,0 +1,428 @@
+{
+ "db": [
+  {
+   "meta": {
+    "exported_on": 1767225600000,
+    "version": "5.101.3"
+   },
+   "data": {
+    "posts": [
+     {
+      "id": "65f0a1b2c3d4e5f600000001",
+      "uuid": "00000000-0000-4000-8000-000000000001",
+      "title": "Bread that keeps for a week",
+      "slug": "bread-that-keeps",
+      "mobiledoc": null,
+      "lexical": null,
+      "html": "<p>A slow dough is <strong>less work</strong>, not more. See <a href=\"__GHOST_URL__/starter-basics/\">the starter</a> first.</p>\n<h2 id=\"the-night-before\">The night before</h2>\n<figure class=\"kg-card kg-image-card kg-width-wide kg-card-hascaption\"><img src=\"__GHOST_URL__/content/images/2025/02/dough.jpg\" class=\"kg-image\" alt=\"Dough in a bowl\" loading=\"lazy\" width=\"1600\" height=\"1067\" srcset=\"__GHOST_URL__/content/images/size/w600/2025/02/dough.jpg 600w, __GHOST_URL__/content/images/2025/02/dough.jpg 1600w\"><figcaption><span style=\"white-space: pre-wrap;\">After twelve hours</span></figcaption></figure>\n<div class=\"kg-card kg-callout-card kg-callout-card-blue\"><div class=\"kg-callout-emoji\">💡</div><div class=\"kg-callout-text\">Cold water <em>slows</em> it down.</div></div>\n<figure class=\"kg-card kg-bookmark-card kg-card-hascaption\"><a class=\"kg-bookmark-container\" href=\"https://grain.example/flour\"><div class=\"kg-bookmark-content\"><div class=\"kg-bookmark-title\">Flour, explained</div><div class=\"kg-bookmark-description\">What the numbers mean.</div><div class=\"kg-bookmark-metadata\"><img class=\"kg-bookmark-icon\" src=\"https://grain.example/favicon.ico\" alt=\"\"><span class=\"kg-bookmark-author\">Grain</span></div></div><div class=\"kg-bookmark-thumbnail\"><img src=\"https://grain.example/og.png\" alt=\"\"></div></a><figcaption>Worth a read</figcaption></figure>\n<div class=\"kg-card kg-toggle-card\" data-kg-toggle-state=\"close\"><div class=\"kg-toggle-heading\"><h4 class=\"kg-toggle-heading-text\">Can I use rye?</h4><button class=\"kg-toggle-card-icon\"><svg id=\"Regular\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path class=\"cls-1\" d=\"M23.25,7.311\"></path></svg></button></div><div class=\"kg-toggle-content\"><p>Up to a third.</p></div></div>\n<figure class=\"kg-card kg-embed-card\"><iframe width=\"200\" height=\"113\" src=\"https://www.youtube.com/embed/dQw4w9WgXcQ?feature=oembed\" frameborder=\"0\" allowfullscreen title=\"Shaping\"></iframe></figure>\n<div class=\"kg-card kg-button-card kg-align-center\"><a href=\"__GHOST_URL__/about/\" class=\"kg-btn kg-btn-accent\">About us</a></div>",
+      "comment_id": "65f0a1b2c3d4e5f600000001",
+      "plaintext": null,
+      "feature_image": "__GHOST_URL__/content/images/2025/02/loaf.jpg",
+      "featured": 1,
+      "type": "post",
+      "status": "published",
+      "locale": null,
+      "visibility": "public",
+      "email_recipient_filter": "all",
+      "created_at": "2025-02-03T09:00:00.000Z",
+      "updated_at": "2025-02-04T10:30:00.000Z",
+      "published_at": "2025-02-03T12:00:00.000Z",
+      "custom_excerpt": "A slow dough and a hot pot.",
+      "codeinjection_head": null,
+      "codeinjection_foot": null,
+      "custom_template": null,
+      "canonical_url": null,
+      "newsletter_id": null,
+      "show_title_and_feature_image": 1
+     },
+     {
+      "id": "65f0a1b2c3d4e5f600000002",
+      "uuid": "00000000-0000-4000-8000-000000000002",
+      "title": "Starter basics",
+      "slug": "starter-basics",
+      "mobiledoc": null,
+      "lexical": "{\"root\": {\"children\": [{\"children\": [{\"detail\": 0, \"format\": 0, \"mode\": \"normal\", \"style\": \"\", \"text\": \"Flour, water and \", \"type\": \"extended-text\", \"version\": 1}, {\"detail\": 0, \"format\": 1, \"mode\": \"normal\", \"style\": \"\", \"text\": \"patience\", \"type\": \"extended-text\", \"version\": 1}, {\"detail\": 0, \"format\": 0, \"mode\": \"normal\", \"style\": \"\", \"text\": \".\", \"type\": \"extended-text\", \"version\": 1}], \"direction\": \"ltr\", \"format\": \"\", \"indent\": 0, \"type\": \"paragraph\", \"version\": 1}, {\"children\": [{\"detail\": 0, \"format\": 0, \"mode\": \"normal\", \"style\": \"\", \"text\": \"Day one\", \"type\": \"extended-text\", \"version\": 1}], \"direction\": \"ltr\", \"format\": \"\", \"indent\": 0, \"type\": \"extended-heading\", \"version\": 1, \"tag\": \"h2\"}, {\"children\": [{\"children\": [{\"detail\": 0, \"format\": 0, \"mode\": \"normal\", \"style\": \"\", \"text\": \"50 g rye\", \"type\": \"extended-text\", \"version\": 1}], \"type\": \"listitem\", \"value\": 1, \"version\": 1}, {\"children\": [{\"detail\": 0, \"format\": 0, \"mode\": \"normal\", \"style\": \"\", \"text\": \"50 g water\", \"type\": \"extended-text\", \"version\": 1}], \"type\": \"listitem\", \"value\": 2, \"version\": 1}], \"type\": \"list\", \"listType\": \"bullet\", \"start\": 1, \"tag\": \"ul\", \"version\": 1}, {\"type\": \"image\", \"version\": 1, \"src\": \"__GHOST_URL__/content/images/2025/02/jar.jpg\", \"width\": 1200, \"height\": 800, \"title\": \"\", \"alt\": \"A glass jar\", \"caption\": \"<span>Day three</span>\", \"cardWidth\": \"regular\", \"href\": \"\"}, {\"type\": \"codeblock\", \"version\": 1, \"code\": \"mix(flour, water) // <1 min\", \"language\": \"js\", \"caption\": \"\"}, {\"type\": \"horizontalrule\", \"version\": 1}, {\"type\": \"markdown\", \"version\": 1, \"markdown\": \"Feed it **daily**.\"}, {\"type\": \"header\", \"version\": 1, \"size\": \"small\", \"header\": \"Never mind\", \"subheader\": \"\"}, {\"children\": [{\"children\": [{\"detail\": 0, \"format\": 0, \"mode\": \"normal\", \"style\": \"\", \"text\": \"Bake\", \"type\": \"extended-text\", \"version\": 1}], \"type\": \"link\", \"version\": 1, \"rel\": null, \"target\": null, \"title\": null, \"url\": \"__GHOST_URL__/bread-that-keeps/#the-night-before\"}], \"direction\": \"ltr\", \"format\": \"\", \"indent\": 0, \"type\": \"paragraph\", \"version\": 1}], \"direction\": \"ltr\", \"format\": \"\", \"indent\": 0, \"type\": \"root\", \"version\": 1}}",
+      "html": null,
+      "comment_id": "65f0a1b2c3d4e5f600000002",
+      "plaintext": null,
+      "feature_image": null,
+      "featured": 0,
+      "type": "post",
+      "status": "published",
+      "locale": null,
+      "visibility": "public",
+      "email_recipient_filter": "all",
+      "created_at": "2025-02-03T09:00:00.000Z",
+      "updated_at": "2025-02-04T10:30:00.000Z",
+      "published_at": "2025-02-03T12:00:00.000Z",
+      "custom_excerpt": null,
+      "codeinjection_head": null,
+      "codeinjection_foot": null,
+      "custom_template": null,
+      "canonical_url": null,
+      "newsletter_id": null,
+      "show_title_and_feature_image": 1
+     },
+     {
+      "id": "65f0a1b2c3d4e5f600000003",
+      "uuid": "00000000-0000-4000-8000-000000000003",
+      "title": "An older note",
+      "slug": "older-note",
+      "mobiledoc": "{\"version\": \"0.3.1\", \"atoms\": [[\"soft-return\", \"\", {}]], \"cards\": [[\"markdown\", {\"markdown\": \"### Then\\n\\n- one\\n- two\"}], [\"image\", {\"src\": \"/content/images/2019/06/old.png\", \"alt\": \"\", \"caption\": \"Old\"}], [\"hr\", {}], [\"gallery\", {\"images\": [{\"src\": \"/content/images/2019/06/a.jpg\", \"alt\": \"A\"}, {\"src\": \"/content/images/2019/06/b.jpg\", \"alt\": \"B\"}]}]], \"markups\": [[\"em\"], [\"a\", [\"href\", \"https://grain.example/\"]]], \"sections\": [[1, \"p\", [[0, [], 0, \"Plain \"], [0, [0], 1, \"slanted\"], [1, [], 0, 0], [0, [1], 1, \"linked\"]]], [10, 0], [10, 1], [10, 2], [10, 3], [3, \"ul\", [[[0, [], 0, \"last\"]]]]]}",
+      "lexical": null,
+      "html": null,
+      "comment_id": "65f0a1b2c3d4e5f600000003",
+      "plaintext": null,
+      "feature_image": null,
+      "featured": 0,
+      "type": "post",
+      "status": "published",
+      "locale": null,
+      "visibility": "public",
+      "email_recipient_filter": "all",
+      "created_at": "2025-02-03T09:00:00.000Z",
+      "updated_at": "2025-02-04T10:30:00.000Z",
+      "published_at": "2019-06-01T08:00:00.000Z",
+      "custom_excerpt": null,
+      "codeinjection_head": null,
+      "codeinjection_foot": null,
+      "custom_template": null,
+      "canonical_url": null,
+      "newsletter_id": null,
+      "show_title_and_feature_image": 1
+     },
+     {
+      "id": "65f0a1b2c3d4e5f600000004",
+      "uuid": "00000000-0000-4000-8000-000000000004",
+      "title": "Half an idea",
+      "slug": "half-an-idea",
+      "mobiledoc": null,
+      "lexical": null,
+      "html": "<p>To do.</p>",
+      "comment_id": "65f0a1b2c3d4e5f600000004",
+      "plaintext": null,
+      "feature_image": null,
+      "featured": 0,
+      "type": "post",
+      "status": "draft",
+      "locale": null,
+      "visibility": "public",
+      "email_recipient_filter": "all",
+      "created_at": "2025-02-03T09:00:00.000Z",
+      "updated_at": "2025-02-04T10:30:00.000Z",
+      "published_at": null,
+      "custom_excerpt": null,
+      "codeinjection_head": null,
+      "codeinjection_foot": null,
+      "custom_template": null,
+      "canonical_url": null,
+      "newsletter_id": null,
+      "show_title_and_feature_image": 1
+     },
+     {
+      "id": "65f0a1b2c3d4e5f600000005",
+      "uuid": "00000000-0000-4000-8000-000000000005",
+      "title": "Next month",
+      "slug": "next-month",
+      "mobiledoc": null,
+      "lexical": null,
+      "html": "<p>Soon.</p>",
+      "comment_id": "65f0a1b2c3d4e5f600000005",
+      "plaintext": null,
+      "feature_image": null,
+      "featured": 0,
+      "type": "post",
+      "status": "scheduled",
+      "locale": null,
+      "visibility": "public",
+      "email_recipient_filter": "all",
+      "created_at": "2025-02-03T09:00:00.000Z",
+      "updated_at": "2025-02-04T10:30:00.000Z",
+      "published_at": "2027-01-10T12:00:00.000Z",
+      "custom_excerpt": null,
+      "codeinjection_head": null,
+      "codeinjection_foot": null,
+      "custom_template": null,
+      "canonical_url": null,
+      "newsletter_id": null,
+      "show_title_and_feature_image": 1
+     },
+     {
+      "id": "65f0a1b2c3d4e5f600000006",
+      "uuid": "00000000-0000-4000-8000-000000000006",
+      "title": "For subscribers",
+      "slug": "for-subscribers",
+      "mobiledoc": null,
+      "lexical": null,
+      "html": "<p>Free part.</p><!--members-only--><p>Paid part.</p>",
+      "comment_id": "65f0a1b2c3d4e5f600000006",
+      "plaintext": null,
+      "feature_image": null,
+      "featured": 0,
+      "type": "post",
+      "status": "published",
+      "locale": null,
+      "visibility": "paid",
+      "email_recipient_filter": "all",
+      "created_at": "2025-02-03T09:00:00.000Z",
+      "updated_at": "2025-02-04T10:30:00.000Z",
+      "published_at": "2025-02-03T12:00:00.000Z",
+      "custom_excerpt": null,
+      "codeinjection_head": null,
+      "codeinjection_foot": null,
+      "custom_template": null,
+      "canonical_url": null,
+      "newsletter_id": null,
+      "show_title_and_feature_image": 1
+     },
+     {
+      "id": "65f0a1b2c3d4e5f600000007",
+      "uuid": "00000000-0000-4000-8000-000000000007",
+      "title": "About",
+      "slug": "about",
+      "mobiledoc": null,
+      "lexical": null,
+      "html": "<p>We bake.</p><form><input name=\"q\"></form>",
+      "comment_id": "65f0a1b2c3d4e5f600000007",
+      "plaintext": null,
+      "feature_image": null,
+      "featured": 0,
+      "type": "page",
+      "status": "published",
+      "locale": null,
+      "visibility": "public",
+      "email_recipient_filter": "all",
+      "created_at": "2025-02-03T09:00:00.000Z",
+      "updated_at": "2025-02-04T10:30:00.000Z",
+      "published_at": "2025-02-03T12:00:00.000Z",
+      "custom_excerpt": null,
+      "codeinjection_head": "<script>track()</script>",
+      "codeinjection_foot": null,
+      "custom_template": null,
+      "canonical_url": null,
+      "newsletter_id": null,
+      "show_title_and_feature_image": 1
+     }
+    ],
+    "posts_meta": [
+     {
+      "id": "m1",
+      "post_id": "65f0a1b2c3d4e5f600000001",
+      "og_image": "__GHOST_URL__/content/images/2025/02/og.png",
+      "og_title": null,
+      "meta_title": "Bread that keeps",
+      "meta_description": "How to bake a loaf that stays fresh.",
+      "email_subject": null,
+      "frontmatter": null,
+      "feature_image_alt": "A dark loaf",
+      "feature_image_caption": "<span>Photo: Ines</span>"
+     }
+    ],
+    "posts_tags": [
+     {
+      "id": "pt1",
+      "post_id": "65f0a1b2c3d4e5f600000001",
+      "tag_id": "t2",
+      "sort_order": 1
+     },
+     {
+      "id": "pt2",
+      "post_id": "65f0a1b2c3d4e5f600000001",
+      "tag_id": "t1",
+      "sort_order": 0
+     },
+     {
+      "id": "pt3",
+      "post_id": "65f0a1b2c3d4e5f600000002",
+      "tag_id": "t1",
+      "sort_order": 0
+     },
+     {
+      "id": "pt4",
+      "post_id": "65f0a1b2c3d4e5f600000002",
+      "tag_id": "t3",
+      "sort_order": 1
+     },
+     {
+      "id": "pt5",
+      "post_id": "65f0a1b2c3d4e5f600000003",
+      "tag_id": "gone",
+      "sort_order": 0
+     }
+    ],
+    "posts_authors": [
+     {
+      "id": "pa1",
+      "post_id": "65f0a1b2c3d4e5f600000001",
+      "author_id": "1",
+      "sort_order": 0
+     },
+     {
+      "id": "pa2",
+      "post_id": "65f0a1b2c3d4e5f600000001",
+      "author_id": "2",
+      "sort_order": 1
+     },
+     {
+      "id": "pa2",
+      "post_id": "65f0a1b2c3d4e5f600000002",
+      "author_id": "2",
+      "sort_order": 0
+     },
+     {
+      "id": "pa3",
+      "post_id": "65f0a1b2c3d4e5f600000003",
+      "author_id": "2",
+      "sort_order": 0
+     },
+     {
+      "id": "pa4",
+      "post_id": "65f0a1b2c3d4e5f600000004",
+      "author_id": "2",
+      "sort_order": 0
+     },
+     {
+      "id": "pa5",
+      "post_id": "65f0a1b2c3d4e5f600000005",
+      "author_id": "2",
+      "sort_order": 0
+     },
+     {
+      "id": "pa6",
+      "post_id": "65f0a1b2c3d4e5f600000006",
+      "author_id": "2",
+      "sort_order": 0
+     },
+     {
+      "id": "pa7",
+      "post_id": "65f0a1b2c3d4e5f600000007",
+      "author_id": "2",
+      "sort_order": 0
+     }
+    ],
+    "tags": [
+     {
+      "id": "t1",
+      "name": "Baking",
+      "slug": "baking",
+      "description": "Everything from the <b>oven</b>.",
+      "feature_image": null,
+      "parent_id": null,
+      "visibility": "public",
+      "meta_title": null,
+      "meta_description": "Recipes and notes."
+     },
+     {
+      "id": "t2",
+      "name": "Slow food",
+      "slug": "slow-food",
+      "description": null,
+      "feature_image": "__GHOST_URL__/content/images/tag.jpg",
+      "visibility": "public"
+     },
+     {
+      "id": "t3",
+      "name": "#layout-wide",
+      "slug": "hash-layout-wide",
+      "description": null,
+      "visibility": "internal"
+     }
+    ],
+    "users": [
+     {
+      "id": "1",
+      "name": "Ines Ferreira",
+      "slug": "ines",
+      "password": "$2a$10$not-a-real-hash",
+      "email": "ines@oak.example",
+      "profile_image": "__GHOST_URL__/content/images/ines.jpg",
+      "cover_image": null,
+      "bio": "Bakes since 2009.",
+      "website": "https://ines.example/",
+      "location": null,
+      "accessibility": null,
+      "status": "active",
+      "visibility": "public",
+      "last_seen": null
+     },
+     {
+      "id": "2",
+      "name": "Tom Åberg",
+      "slug": "tom",
+      "password": "$2a$10$not-a-real-hash",
+      "email": "tom@oak.example",
+      "profile_image": null,
+      "cover_image": null,
+      "bio": null,
+      "website": null,
+      "location": null,
+      "accessibility": null,
+      "status": "active",
+      "visibility": "public",
+      "last_seen": null
+     },
+     {
+      "id": "3",
+      "name": "Never Wrote",
+      "slug": "never",
+      "password": "$2a$10$not-a-real-hash",
+      "email": "never@oak.example",
+      "profile_image": null,
+      "cover_image": null,
+      "bio": null,
+      "website": null,
+      "location": null,
+      "accessibility": null,
+      "status": "active",
+      "visibility": "public",
+      "last_seen": null
+     }
+    ],
+    "settings": [
+     {
+      "id": "s1",
+      "key": "title",
+      "value": "Oak Bakery",
+      "type": "string"
+     },
+     {
+      "id": "s2",
+      "key": "description",
+      "value": "Bread and patience",
+      "type": "string"
+     },
+     {
+      "id": "s3",
+      "key": "locale",
+      "value": "en",
+      "type": "string"
+     },
+     {
+      "id": "s4",
+      "key": "navigation",
+      "value": "[{\"label\": \"Home\", \"url\": \"/\"}, {\"label\": \"About\", \"url\": \"/about/\"}, {\"label\": \"Shop\", \"url\": \"https://shop.example/\"}]",
+      "type": "array"
+     },
+     {
+      "id": "s5",
+      "key": "stripe_secret_key",
+      "value": "not-a-real-key",
+      "type": "string"
+     }
+    ],
+    "comments": [
+     {
+      "id": "c1",
+      "post_id": "65f0a1b2c3d4e5f600000001",
+      "html": "<p>Yes</p>"
+     },
+     {
+      "id": "c2",
+      "post_id": "65f0a1b2c3d4e5f600000001",
+      "html": "<p>No</p>"
+     }
+    ]
+   }
+  }
+ ]
+}

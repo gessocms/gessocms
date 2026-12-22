@@ -1,0 +1,458 @@
+//! The two document formats of Ghost, and the HTML of its cards.
+
+use crate::import::migrate::assets::Assets;
+use crate::import::migrate::markdown;
+use crate::import::migrate::markup::{self, escape_attr, escape_text, Element, Node};
+use crate::import::migrate::notes::NoteKind;
+use crate::import::migrate::richtext::{self, Options};
+use serde_json::Value;
+
+/// Clean the HTML Ghost rendered. Cards come with players and buttons around
+/// the one thing that matters, so those are reduced first.
+pub fn clean(html: &str, assets: &mut Assets) -> String {
+    let nodes = reduce(markup::parse(html));
+    richtext::clean_nodes(&nodes, html.len(), Options::default(), assets)
+}
+
+fn reduce(nodes: Vec<Node>) -> Vec<Node> {
+    nodes
+        .into_iter()
+        .filter_map(|node| match node {
+            Node::Element(mut e) => {
+                if let Some(card) = card_element(&e) {
+                    return card;
+                }
+                e.children = reduce(e.children);
+                Some(Node::Element(e))
+            }
+            other => Some(other),
+        })
+        .collect()
+}
+
+/// `None` for anything that is not such a card, `Some(None)` to drop it.
+fn card_element(e: &Element) -> Option<Option<Node>> {
+    let find = |class: &str| find(&e.children, &|e| e.has_class(class));
+    let tag = |tag: &str| find_tag(&e.children, tag);
+    let text = |class: &str| find(class).map(|e| markup::text_of(&e.children).trim().to_owned());
+    let caption = || find_tag(&e.children, "figcaption").cloned();
+    if e.has_class("kg-bookmark-card") {
+        let href = find("kg-bookmark-container")
+            .or_else(|| tag("a"))?
+            .attr("href")?;
+        let title = text("kg-bookmark-title").filter(|t| !t.is_empty());
+        return Some(Some(boxed(
+            link(href, title.as_deref().unwrap_or(href)),
+            caption(),
+        )));
+    }
+    if e.has_class("kg-audio-card") {
+        let src = tag("audio")?.attr("src")?;
+        let title = text("kg-audio-title").filter(|t| !t.is_empty());
+        return Some(Some(link(src, title.as_deref().unwrap_or("Audio"))));
+    }
+    if e.has_class("kg-video-card") {
+        let mut video = tag("video")?.clone();
+        video.children.clear();
+        return Some(Some(boxed(Node::Element(video), caption())));
+    }
+    if e.has_class("kg-file-card") {
+        let href = tag("a")?.attr("href")?;
+        let title = text("kg-file-card-title").filter(|t| !t.is_empty());
+        return Some(Some(link(href, title.as_deref().unwrap_or(href))));
+    }
+    if e.has_class("kg-callout-card") {
+        let mut children = vec![Node::Text(
+            text("kg-callout-emoji").unwrap_or_default() + " ",
+        )];
+        children.extend(find("kg-callout-text")?.children.iter().cloned());
+        return Some(Some(Node::Element(Element {
+            tag: "blockquote".into(),
+            attrs: Vec::new(),
+            children: reduce(children),
+        })));
+    }
+    // Forms, stars and the arrows of folded text.
+    let is_control = e.tag == "button" || e.tag == "svg";
+    let is_ours = |e: &Element| e.attr("class").is_some_and(|c| c.starts_with("kg-"));
+    if e.has_class("kg-signup-card")
+        || e.has_class("kg-email-cta")
+        || e.has_class("kg-product-card-rating")
+        || (is_control && is_ours(e))
+    {
+        return Some(None);
+    }
+    None
+}
+
+fn find<'a>(nodes: &'a [Node], test: &dyn Fn(&Element) -> bool) -> Option<&'a Element> {
+    nodes.iter().find_map(|n| match n {
+        Node::Element(e) if test(e) => Some(e),
+        Node::Element(e) => find(&e.children, test),
+        _ => None,
+    })
+}
+
+fn find_tag<'a>(nodes: &'a [Node], tag: &str) -> Option<&'a Element> {
+    find(nodes, &|e| e.tag == tag)
+}
+
+fn link(href: &str, text: &str) -> Node {
+    Node::Element(Element {
+        tag: "p".into(),
+        attrs: Vec::new(),
+        children: vec![Node::Element(Element {
+            tag: "a".into(),
+            attrs: vec![("href".into(), href.into())],
+            children: vec![Node::Text(text.into())],
+        })],
+    })
+}
+
+fn boxed(content: Node, caption: Option<Element>) -> Node {
+    let mut children = vec![content];
+    children.extend(caption.map(Node::Element));
+    Node::Element(Element {
+        tag: "figure".into(),
+        attrs: Vec::new(),
+        children,
+    })
+}
+
+/// Lexical, the format of Ghost 5 and later, as HTML.
+pub fn from_lexical(json: &str, assets: &mut Assets) -> String {
+    let mut out = String::new();
+    match serde_json::from_str::<Value>(json) {
+        Ok(doc) => lexical(doc.pointer("/root/children"), &mut out, assets),
+        Err(_) => unreadable(assets),
+    }
+    out
+}
+
+fn unreadable(assets: &mut Assets) {
+    assets.note(
+        NoteKind::Block,
+        "document",
+        "The text of this article is damaged in the export.",
+    );
+}
+
+fn str_of<'a>(v: &'a Value, key: &str) -> &'a str {
+    v.get(key).and_then(Value::as_str).unwrap_or("")
+}
+
+fn lexical(nodes: Option<&Value>, out: &mut String, assets: &mut Assets) {
+    for node in nodes.and_then(Value::as_array).into_iter().flatten() {
+        let children = node.get("children");
+        let mut wrap = |open: &str, close: &str, out: &mut String| {
+            out.push_str(open);
+            lexical(children, out, assets);
+            out.push_str(close);
+        };
+        match str_of(node, "type") {
+            "text" | "extended-text" => {
+                formatted(
+                    str_of(node, "text"),
+                    node.get("format").and_then(Value::as_u64).unwrap_or(0),
+                    out,
+                );
+            }
+            "linebreak" => out.push_str("<br>"),
+            "tab" => out.push(' '),
+            "paragraph" => wrap("<p>", "</p>", out),
+            "heading" | "extended-heading" => match str_of(node, "tag") {
+                tag @ ("h1" | "h2" | "h3" | "h4" | "h5" | "h6") => {
+                    wrap(&format!("<{tag}>"), &format!("</{tag}>"), out);
+                }
+                _ => wrap("<h2>", "</h2>", out),
+            },
+            "quote" | "extended-quote" | "aside" => wrap("<blockquote>", "</blockquote>", out),
+            "list" => match str_of(node, "listType") {
+                "number" => wrap("<ol>", "</ol>", out),
+                _ => wrap("<ul>", "</ul>", out),
+            },
+            "listitem" => match node.get("checked").and_then(Value::as_bool) {
+                Some(done) => wrap(&format!("<li data-checked=\"{done}\">"), "</li>", out),
+                None => wrap("<li>", "</li>", out),
+            },
+            "link" | "autolink" => wrap(
+                &format!(
+                    "<a href=\"{}\" rel=\"{}\">",
+                    escape_attr(str_of(node, "url")),
+                    escape_attr(str_of(node, "rel"))
+                ),
+                "</a>",
+                out,
+            ),
+            name if children.is_some_and(Value::is_array) => {
+                let _ = name;
+                wrap("<p>", "</p>", out);
+            }
+            name => card(name, node, out, assets),
+        }
+    }
+}
+
+fn formatted(text: &str, format: u64, out: &mut String) {
+    const TAGS: [&str; 8] = ["strong", "em", "s", "u", "code", "sub", "sup", "mark"];
+    let tags = || {
+        TAGS.iter()
+            .enumerate()
+            .filter(move |(i, _)| format & (1 << i) != 0)
+            .map(|(_, t)| *t)
+    };
+    for tag in tags() {
+        out.push_str(&format!("<{tag}>"));
+    }
+    out.push_str(&escape_text(text));
+    for tag in tags().collect::<Vec<_>>().into_iter().rev() {
+        out.push_str(&format!("</{tag}>"));
+    }
+}
+
+/// Mobiledoc, the format of Ghost 1 to 4, as HTML.
+pub fn from_mobiledoc(json: &str, assets: &mut Assets) -> String {
+    if json.trim().is_empty() {
+        return String::new();
+    }
+    let Ok(doc) = serde_json::from_str::<Value>(json) else {
+        unreadable(assets);
+        return String::new();
+    };
+    let list = |key: &str| doc.get(key).and_then(Value::as_array);
+    let markups = list("markups").map(Vec::as_slice).unwrap_or(&[]);
+    let mut out = String::new();
+    for section in list("sections").into_iter().flatten() {
+        let at = |i: usize| section.get(i);
+        match at(0).and_then(Value::as_u64) {
+            Some(1) => {
+                let tag = match at(1).and_then(Value::as_str) {
+                    Some(t @ ("h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "blockquote")) => t,
+                    Some("pull-quote" | "aside") => "blockquote",
+                    _ => "p",
+                };
+                out.push_str(&format!("<{tag}>"));
+                markers(at(2), markups, &mut out);
+                out.push_str(&format!("</{tag}>"));
+            }
+            Some(3) => {
+                let tag = match at(1).and_then(Value::as_str) {
+                    Some("ol") => "ol",
+                    _ => "ul",
+                };
+                out.push_str(&format!("<{tag}>"));
+                for item in at(2).and_then(Value::as_array).into_iter().flatten() {
+                    out.push_str("<li>");
+                    markers(Some(item), markups, &mut out);
+                    out.push_str("</li>");
+                }
+                out.push_str(&format!("</{tag}>"));
+            }
+            Some(2) => {
+                let src = at(1).and_then(Value::as_str).unwrap_or("");
+                out.push_str(&format!("<img src=\"{}\">", escape_attr(src)));
+            }
+            Some(10) => {
+                let found = at(1)
+                    .and_then(Value::as_u64)
+                    .and_then(|i| list("cards")?.get(usize::try_from(i).ok()?));
+                if let Some(found) = found {
+                    let name = found.get(0).and_then(Value::as_str).unwrap_or("");
+                    card(name, found.get(1).unwrap_or(&Value::Null), &mut out, assets);
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+fn markers(list: Option<&Value>, markups: &[Value], out: &mut String) {
+    let mut open: Vec<&str> = Vec::new();
+    for marker in list.and_then(Value::as_array).into_iter().flatten() {
+        for index in marker
+            .get(1)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let markup = index
+                .as_u64()
+                .and_then(|i| markups.get(usize::try_from(i).ok()?));
+            let tag = markup
+                .and_then(|m| m.get(0))
+                .and_then(Value::as_str)
+                .unwrap_or("span");
+            if tag == "a" {
+                let attrs = markup.and_then(|m| m.get(1)).and_then(Value::as_array);
+                let href = attrs
+                    .into_iter()
+                    .flatten()
+                    .skip_while(|v| v.as_str() != Some("href"))
+                    .nth(1)
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                out.push_str(&format!("<a href=\"{}\">", escape_attr(href)));
+                open.push("a");
+            } else {
+                let tag = match tag {
+                    "strong" | "b" => "strong",
+                    "em" | "i" => "em",
+                    "code" => "code",
+                    "s" | "strike" => "s",
+                    "u" => "u",
+                    "sub" => "sub",
+                    "sup" => "sup",
+                    "mark" => "mark",
+                    _ => "span",
+                };
+                out.push_str(&format!("<{tag}>"));
+                open.push(tag);
+            }
+        }
+        match (marker.get(0).and_then(Value::as_u64), marker.get(3)) {
+            (Some(0), Some(Value::String(text))) => out.push_str(&escape_text(text)),
+            // The only atom Ghost has is a line break.
+            (Some(1), _) => out.push_str("<br>"),
+            _ => {}
+        }
+        let close = marker.get(2).and_then(Value::as_u64).unwrap_or(0);
+        for _ in 0..close {
+            match open.pop() {
+                Some(tag) => out.push_str(&format!("</{tag}>")),
+                None => break,
+            }
+        }
+    }
+    while let Some(tag) = open.pop() {
+        out.push_str(&format!("</{tag}>"));
+    }
+}
+
+/// One card. Both formats use the same names and nearly the same fields.
+fn card(name: &str, card: &Value, out: &mut String, assets: &mut Assets) {
+    let get = |key: &str| str_of(card, key);
+    let caption = match get("caption") {
+        "" => String::new(),
+        text => format!("<figcaption>{text}</figcaption>"),
+    };
+    let image = |v: &Value| {
+        let tag = format!(
+            "<img src=\"{}\" alt=\"{}\">",
+            escape_attr(str_of(v, "src")),
+            escape_attr(str_of(v, "alt"))
+        );
+        match str_of(v, "href") {
+            "" => tag,
+            href => format!("<a href=\"{}\">{tag}</a>", escape_attr(href)),
+        }
+    };
+    let link = |href: &str, text: &str| {
+        let text = if text.is_empty() { href } else { text };
+        format!(
+            "<a href=\"{}\">{}</a>",
+            escape_attr(href),
+            escape_text(text)
+        )
+    };
+    let first = |keys: [&str; 2]| match get(keys[0]) {
+        "" => get(keys[1]).to_owned(),
+        text => text.to_owned(),
+    };
+    match name {
+        "image" => out.push_str(&format!("<figure>{}{caption}</figure>", image(card))),
+        "gallery" => {
+            out.push_str("<figure>");
+            for v in card
+                .get("images")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                out.push_str(&format!("<figure>{}</figure>", image(v)));
+            }
+            out.push_str(&format!("{caption}</figure>"));
+        }
+        "html" => out.push_str(get("html")),
+        "markdown" | "card-markdown" => out.push_str(&markdown::to_html(get("markdown"))),
+        "code" | "codeblock" => out.push_str(&format!(
+            "<pre class=\"language-{}\">{}</pre>",
+            escape_attr(get("language")),
+            escape_text(get("code"))
+        )),
+        "hr" | "horizontalrule" => out.push_str("<hr>"),
+        "embed" => {
+            let url = escape_attr(get("url"));
+            if url.is_empty() {
+                out.push_str(get("html"));
+            } else {
+                out.push_str(&format!("<figure data-embed=\"{url}\">{caption}</figure>"));
+            }
+        }
+        "bookmark" => {
+            let title = card.pointer("/metadata/title").and_then(Value::as_str);
+            out.push_str(&format!(
+                "<figure><p>{}</p>{caption}</figure>",
+                link(get("url"), title.unwrap_or(""))
+            ));
+        }
+        "button" => out.push_str(&format!(
+            "<p>{}</p>",
+            link(get("buttonUrl"), get("buttonText"))
+        )),
+        "callout" => {
+            let emoji = escape_text(get("calloutEmoji"));
+            out.push_str(&format!(
+                "<blockquote><p>{emoji} {}</blockquote>",
+                get("calloutText")
+            ));
+        }
+        "toggle" => out.push_str(&format!("<h4>{}</h4>{}", get("heading"), get("content"))),
+        "video" => out.push_str(&format!(
+            "<figure><video src=\"{}\"></video>{caption}</figure>",
+            escape_attr(get("src"))
+        )),
+        "audio" => out.push_str(&format!("<p>{}</p>", link(get("src"), get("title")))),
+        "file" => out.push_str(&format!(
+            "<p>{}</p>",
+            link(get("src"), &first(["fileTitle", "fileName"]))
+        )),
+        "header" => {
+            let heading = first(["heading", "header"]);
+            let text = first(["subheading", "subheader"]);
+            out.push_str(&format!("<h2>{heading}</h2><p>{text}</p>"));
+            if !get("buttonUrl").is_empty() {
+                out.push_str(&format!(
+                    "<p>{}</p>",
+                    link(get("buttonUrl"), get("buttonText"))
+                ));
+            }
+        }
+        "product" => {
+            if !get("productImageSrc").is_empty() {
+                out.push_str(&format!(
+                    "<img src=\"{}\">",
+                    escape_attr(get("productImageSrc"))
+                ));
+            }
+            out.push_str(&format!(
+                "<h4>{}</h4>{}",
+                get("productTitle"),
+                get("productDescription")
+            ));
+            if !get("productUrl").is_empty() {
+                out.push_str(&format!(
+                    "<p>{}</p>",
+                    link(get("productUrl"), get("productButton"))
+                ));
+            }
+        }
+        // Only seen in emails, or a mark without content.
+        "email" | "email-cta" | "emailCta" | "paywall" => {}
+        name => assets.note(
+            NoteKind::Block,
+            if name.is_empty() { "card" } else { name },
+            "This card has no equivalent and was left out.",
+        ),
+    }
+}

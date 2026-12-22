@@ -1,0 +1,1363 @@
+//! Any HTML to the rich text Gesso stores: a small allowlist of tags in one
+//! fixed form, so the output of this module is also its own input.
+//!
+//! Blocks: `p h2 h3 h4 ul ol blockquote pre hr table figure`. Text inside them:
+//! `strong em u s code mark sub sup a br`. A picture is always
+//! `<figure><img …></figure>`, an embed always `<figure data-embed="…">`.
+
+use super::assets::Assets;
+use super::infer;
+use super::markup::{self, escape_attr, push_escaped, Element, Node};
+use super::notes::NoteKind;
+use crate::import::entities;
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Options {
+    /// Line breaks in the source mean something: a blank line ends the
+    /// paragraph. Content between WordPress block comments is exempt.
+    pub autop: bool,
+}
+
+/// Clean `html`. Links and pictures are resolved and recorded in `assets`, as
+/// is everything that could not be kept.
+pub fn clean(html: &str, options: Options, assets: &mut Assets) -> String {
+    clean_nodes(&markup::parse(html), html.len(), options, assets)
+}
+
+/// [`clean`] for HTML that is parsed already. `size` is its length.
+pub fn clean_nodes(nodes: &[Node], size: usize, options: Options, assets: &mut Assets) -> String {
+    let mut cleaner = Cleaner {
+        assets,
+        autop: options.autop,
+        open_blocks: 0,
+        language: None,
+        // Formatting that spans many paragraphs is repeated in each of them.
+        // This bounds what repetition can add.
+        repeat: size + 64 * 1024,
+    };
+    let blocks = cleaner.flow(nodes);
+    render(&blocks)
+}
+
+/// Formatting around text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Mark {
+    tag: &'static str,
+    /// With a leading space, or empty.
+    attrs: String,
+}
+
+#[derive(Debug)]
+enum Block {
+    Text {
+        tag: &'static str,
+        html: String,
+    },
+    Image {
+        html: String,
+        caption: Option<String>,
+    },
+    Embed {
+        url: String,
+        caption: Option<String>,
+    },
+    List(String),
+    Other(String),
+}
+
+/// The text block being written.
+#[derive(Default)]
+struct Line {
+    html: String,
+    /// Marks that are open in `html`, and those the next letter should have.
+    open: Vec<Mark>,
+    want: Vec<Mark>,
+    space: bool,
+    breaks: usize,
+    /// Holds something a reader can see.
+    visible: bool,
+}
+
+impl Line {
+    fn text(&mut self, text: &str, repeat: &mut usize) {
+        for c in text.chars() {
+            if c.is_ascii_whitespace() {
+                self.space |= !self.html.is_empty();
+                continue;
+            }
+            if c.is_control() || matches!(c, '\u{feff}' | '\u{200b}') {
+                continue;
+            }
+            self.sync(repeat);
+            // Joiners and direction marks are part of words, but Webflow writes
+            // one alone for an empty line.
+            let is_joiner = matches!(c, '\u{200c}'..='\u{200f}' | '\u{ad}' | '\u{2060}');
+            self.visible |= !c.is_whitespace() && !is_joiner;
+            push_escaped(&mut self.html, c);
+        }
+    }
+
+    /// Bring open tags, spaces and line breaks up to date before a letter.
+    fn sync(&mut self, repeat: &mut usize) {
+        if !self.space && self.breaks == 0 && self.open == self.want {
+            return;
+        }
+        let shared = self
+            .open
+            .iter()
+            .zip(&self.want)
+            .take_while(|(a, b)| a == b)
+            .count();
+        self.close(shared);
+        if !self.html.is_empty() {
+            if self.breaks > 0 {
+                self.html.push_str("<br>");
+            } else if self.space {
+                self.html.push(' ');
+            }
+        }
+        self.space = false;
+        self.breaks = 0;
+        for i in shared..self.want.len() {
+            let mark = &self.want[i];
+            let cost = 2 * mark.tag.len() + mark.attrs.len() + 5;
+            if *repeat < cost {
+                self.want.truncate(i);
+                break;
+            }
+            *repeat -= cost;
+            self.html.push('<');
+            self.html.push_str(mark.tag);
+            self.html.push_str(&mark.attrs);
+            self.html.push('>');
+            self.open.push(mark.clone());
+        }
+    }
+
+    fn close(&mut self, keep: usize) {
+        while self.open.len() > keep {
+            if let Some(mark) = self.open.pop() {
+                self.html.push_str("</");
+                self.html.push_str(mark.tag);
+                self.html.push('>');
+            }
+        }
+    }
+
+    /// The finished line, or `None` when there is nothing to see in it. Marks
+    /// stay wanted: formatting around several blocks goes on in the next one.
+    fn take(&mut self) -> Option<String> {
+        self.close(0);
+        self.space = false;
+        self.breaks = 0;
+        let html = std::mem::take(&mut self.html);
+        std::mem::take(&mut self.visible).then_some(html)
+    }
+}
+
+struct Flow {
+    blocks: Vec<Block>,
+    line: Line,
+    /// Tag of the text block being written.
+    tag: &'static str,
+    /// Line breaks in the source since the last letter.
+    newlines: usize,
+}
+
+impl Flow {
+    fn new(want: Vec<Mark>) -> Self {
+        Self {
+            blocks: Vec::new(),
+            line: Line {
+                want,
+                ..Line::default()
+            },
+            tag: "p",
+            newlines: 0,
+        }
+    }
+}
+
+struct Cleaner<'a> {
+    assets: &'a mut Assets,
+    autop: bool,
+    /// WordPress block comments around the current position.
+    open_blocks: usize,
+    /// Language named by the block around a code sample.
+    language: Option<String>,
+    repeat: usize,
+}
+
+impl Cleaner<'_> {
+    fn flow(&mut self, nodes: &[Node]) -> Vec<Block> {
+        let mut flow = Flow::new(Vec::new());
+        self.walk(nodes, &mut flow);
+        self.flush(&mut flow);
+        flow.blocks
+    }
+
+    fn walk(&mut self, nodes: &[Node], f: &mut Flow) {
+        for node in nodes {
+            match node {
+                Node::Text(text) => self.text(text, f),
+                Node::Comment(text) => self.comment(text, f),
+                Node::Element(e) => self.element(e, f),
+            }
+        }
+    }
+
+    /// End the text block. An address alone on its line is an embed, the way
+    /// WordPress and most editors read it.
+    fn flush(&mut self, f: &mut Flow) {
+        let Some(html) = f.line.take() else {
+            return;
+        };
+        if f.tag == "p" && html.starts_with("http") && !html.contains(['<', ' ']) {
+            let url = html.replace("&amp;", "&");
+            if gesso_render::parse_embed(&url).is_some() {
+                f.blocks.push(Block::Embed { url, caption: None });
+                return;
+            }
+        }
+        f.blocks.push(Block::Text { tag: f.tag, html });
+    }
+
+    fn text(&mut self, text: &str, f: &mut Flow) {
+        if !self.autop || self.open_blocks > 0 {
+            f.line.text(text, &mut self.repeat);
+            return;
+        }
+        for (i, line) in text.split('\n').enumerate() {
+            if i > 0 {
+                f.newlines += 1;
+                if f.newlines == 1 {
+                    f.line.breaks = f.line.breaks.max(1);
+                } else if f.tag == "p" {
+                    self.flush(f);
+                }
+            }
+            f.line.text(line, &mut self.repeat);
+            if !line.trim().is_empty() {
+                f.newlines = 0;
+            }
+        }
+    }
+
+    fn comment(&mut self, text: &str, f: &mut Flow) {
+        if let Some(name) = text.strip_prefix("/wp:") {
+            if !name.is_empty() {
+                self.open_blocks = self.open_blocks.saturating_sub(1);
+                self.language = None;
+            }
+            self.flush(f);
+            return;
+        }
+        let Some(spec) = text.strip_prefix("wp:") else {
+            return;
+        };
+        self.flush(f);
+        let name = spec
+            .split(|c: char| c.is_ascii_whitespace() || c == '{')
+            .next()
+            .unwrap_or("")
+            .trim_end_matches('/');
+        if spec.ends_with('/') {
+            // Written without content: the old site made it up on each visit.
+            self.assets.note(
+                NoteKind::Block,
+                name,
+                "This block has no content of its own in the export and was left out.",
+            );
+            return;
+        }
+        self.open_blocks += 1;
+        self.language = spec
+            .find('{')
+            .and_then(|at| serde_json::from_str::<serde_json::Value>(&spec[at..]).ok())
+            .and_then(|v| v.get("language")?.as_str().map(str::to_owned));
+    }
+
+    fn element(&mut self, e: &Element, f: &mut Flow) {
+        let mark = match e.tag.as_str() {
+            "b" | "strong" => "strong",
+            "i" | "em" | "cite" | "dfn" | "var" => "em",
+            "u" | "ins" => "u",
+            "s" | "del" | "strike" => "s",
+            "code" | "kbd" | "samp" | "tt" => "code",
+            "mark" => "mark",
+            "sub" => "sub",
+            // The address inside a footnote mark leads nowhere without ids.
+            "sup" if e.has_class("fn") => {
+                let number = Node::Text(markup::text_of(&e.children));
+                let mark = Mark {
+                    tag: "sup",
+                    attrs: String::new(),
+                };
+                return self.marked(mark, &[number], f);
+            }
+            "sup" => "sup",
+            "a" => return self.anchor(e, f),
+            "br" => {
+                f.line.breaks += 1;
+                if f.line.breaks > 1 && f.tag == "p" {
+                    self.flush(f);
+                }
+                return;
+            }
+            "wbr" => return,
+            _ => return self.block(e, f),
+        };
+        self.marked(
+            Mark {
+                tag: mark,
+                attrs: String::new(),
+            },
+            &e.children,
+            f,
+        );
+    }
+
+    fn marked(&mut self, mark: Mark, children: &[Node], f: &mut Flow) {
+        if f.line.want.iter().any(|m| m.tag == mark.tag) {
+            return self.walk(children, f);
+        }
+        let depth = f.line.want.len();
+        f.line.want.push(mark);
+        self.walk(children, f);
+        f.line.want.truncate(depth);
+    }
+
+    fn anchor(&mut self, e: &Element, f: &mut Flow) {
+        // WordPress puts a second link to the same file next to its name.
+        if e.has_class("wp-block-file__button") {
+            return;
+        }
+        // A link that only opens the picture in it adds nothing.
+        let opens_picture = e.attr("href").is_some_and(infer::is_image)
+            && markup::text_of(&e.children).trim().is_empty();
+        if opens_picture {
+            return self.walk(&e.children, f);
+        }
+        let href = e.attr("href").and_then(|h| self.assets.link(h));
+        let Some(href) = href else {
+            return self.walk(&e.children, f);
+        };
+        let mut attrs = format!(" href=\"{}\"", escape_attr(&href));
+        let new_tab = e.attr("target") == Some("_blank");
+        let mut rel: Vec<&str> = e
+            .attr("rel")
+            .unwrap_or("")
+            .split_ascii_whitespace()
+            .filter_map(|r| {
+                ["nofollow", "sponsored", "ugc"]
+                    .into_iter()
+                    .find(|k| r.eq_ignore_ascii_case(k))
+            })
+            .collect();
+        rel.sort_unstable();
+        rel.dedup();
+        if new_tab {
+            rel.insert(0, "noopener");
+        }
+        if !rel.is_empty() {
+            attrs.push_str(&format!(" rel=\"{}\"", rel.join(" ")));
+        }
+        if new_tab {
+            attrs.push_str(" target=\"_blank\"");
+        }
+        self.marked(Mark { tag: "a", attrs }, &e.children, f);
+    }
+
+    fn block(&mut self, e: &Element, f: &mut Flow) {
+        match e.tag.as_str() {
+            "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
+                self.flush(f);
+                let before = f.tag;
+                f.tag = match e.tag.as_str() {
+                    "p" => "p",
+                    // The title of the page is the only first-level heading.
+                    "h1" | "h2" => "h2",
+                    "h3" => "h3",
+                    _ => "h4",
+                };
+                self.walk(&e.children, f);
+                self.flush(f);
+                f.tag = before;
+            }
+            "img" => self.image(e, f),
+            "figure" => self.figure(e, f),
+            "div" if e.has_class("wp-caption") => self.figure(e, f),
+            "ul" | "ol" => {
+                self.flush(f);
+                if e.has_class("blocks-gallery-grid") {
+                    for child in &e.children {
+                        if let Node::Element(li) = child {
+                            self.walk(&li.children, f);
+                        }
+                    }
+                } else if let Some(list) = self.list(e) {
+                    f.blocks.push(Block::List(list));
+                }
+            }
+            "blockquote" => {
+                self.flush(f);
+                let inner = render(&self.flow(&e.children));
+                if !inner.is_empty() {
+                    f.blocks
+                        .push(Block::Other(format!("<blockquote>{inner}</blockquote>")));
+                }
+            }
+            "pre" => {
+                self.flush(f);
+                f.blocks.extend(self.code(e));
+            }
+            "table" => {
+                self.flush(f);
+                f.blocks.extend(self.table(e));
+                for child in &e.children {
+                    if let Node::Element(c) = child {
+                        if c.tag == "caption" {
+                            self.walk(&c.children, f);
+                            self.flush(f);
+                        }
+                    }
+                }
+            }
+            "hr" => {
+                self.flush(f);
+                f.blocks.push(Block::Other("<hr>".into()));
+            }
+            "iframe" | "embed" | "object" | "video" | "audio" => {
+                self.flush(f);
+                f.blocks.extend(self.player(e));
+            }
+            "dt" | "summary" => {
+                self.flush(f);
+                let strong = Mark {
+                    tag: "strong",
+                    attrs: String::new(),
+                };
+                self.marked(strong, &e.children, f);
+                self.flush(f);
+            }
+            "script" | "form" | "svg" | "math" | "canvas" | "select" | "textarea" | "input"
+            | "map" => {
+                let checkbox = e.tag == "input" && e.attr("type") == Some("checkbox");
+                if !checkbox {
+                    self.assets
+                        .note(NoteKind::Element, &e.tag, "This HTML was removed.");
+                }
+            }
+            "style" | "template" | "noscript" | "title" | "head" | "link" | "meta" | "base"
+            | "noembed" | "noframes" | "xmp" | "param" | "source" | "track" | "area" | "col"
+            | "colgroup" | "caption" => {}
+            "q" => {
+                f.line.text("“", &mut self.repeat);
+                self.walk(&e.children, f);
+                f.line.text("”", &mut self.repeat);
+            }
+            "span" | "font" | "small" | "big" | "abbr" | "acronym" | "time" | "label"
+            | "button" | "bdi" | "bdo" | "data" | "output" | "ruby" | "rt" | "rp" | "rb"
+            | "picture" | "nobr" => self.walk(&e.children, f),
+            tag => {
+                let known = matches!(
+                    tag,
+                    "address"
+                        | "article"
+                        | "aside"
+                        | "body"
+                        | "center"
+                        | "dd"
+                        | "details"
+                        | "div"
+                        | "dl"
+                        | "fieldset"
+                        | "figcaption"
+                        | "footer"
+                        | "header"
+                        | "hgroup"
+                        | "html"
+                        | "legend"
+                        | "li"
+                        | "main"
+                        | "menu"
+                        | "nav"
+                        | "search"
+                        | "section"
+                        | "tbody"
+                        | "td"
+                        | "tfoot"
+                        | "th"
+                        | "thead"
+                        | "tr"
+                );
+                if known {
+                    self.flush(f);
+                } else {
+                    self.assets.note(
+                        NoteKind::Element,
+                        tag,
+                        "The tag was removed. The text in it stays.",
+                    );
+                }
+                self.walk(&e.children, f);
+                if known {
+                    self.flush(f);
+                }
+            }
+        }
+    }
+
+    fn image(&mut self, e: &Element, f: &mut Flow) {
+        let alt = e.attr("alt").unwrap_or("").trim();
+        if e.has_class("wp-smiley") || e.has_class("emoji") {
+            f.line.text(alt, &mut self.repeat);
+            return;
+        }
+        let size = |name| {
+            e.attr(name)
+                .and_then(|v| v.trim().trim_end_matches("px").parse::<u32>().ok())
+                .filter(|n| (1..=20_000).contains(n))
+        };
+        let (width, height) = (size("width"), size("height"));
+        if width == Some(1) && height == Some(1) {
+            self.assets
+                .note(NoteKind::Element, "tracking pixel", "Removed.");
+            return;
+        }
+        // Lazy loaders keep the real address elsewhere and a placeholder in `src`.
+        let src = ["data-src", "data-lazy-src", "data-orig-file", "src"]
+            .into_iter()
+            .filter_map(|k| e.attr(k))
+            .find(|s| !s.trim().is_empty())
+            .or_else(|| largest(e.attr("srcset")?));
+        let Some(key) = src.and_then(|s| self.assets.media(s, alt, "")) else {
+            return;
+        };
+        let known = self.assets.get(&key).map(|m| m.alt.as_str()).unwrap_or("");
+        let alt = if alt.is_empty() { known } else { alt };
+        let mut html = format!(
+            "<img src=\"{}\" alt=\"{}\"",
+            escape_attr(&key),
+            escape_attr(&one_line(alt))
+        );
+        if let (Some(w), Some(h)) = (width, height) {
+            html.push_str(&format!(" width=\"{w}\" height=\"{h}\""));
+        }
+        html.push('>');
+        if let Some(link) = f.line.want.iter().find(|m| m.tag == "a") {
+            html = format!("<a{}>{html}</a>", link.attrs);
+        }
+        self.flush(f);
+        f.blocks.push(Block::Image {
+            html,
+            caption: None,
+        });
+    }
+
+    /// A box with an optional caption: picture, gallery, embed, table, quote.
+    fn figure(&mut self, e: &Element, f: &mut Flow) {
+        self.flush(f);
+        let is_caption = |n: &&Node| {
+            matches!(n, Node::Element(c)
+                if c.tag == "figcaption" || c.has_class("wp-caption-text"))
+        };
+        let captions: Vec<String> = e
+            .children
+            .iter()
+            .filter(is_caption)
+            .filter_map(|n| self.inline(std::slice::from_ref(n)))
+            .collect();
+        let caption = (!captions.is_empty()).then(|| captions.join(" "));
+        if let Some(url) = e.attr("data-embed") {
+            f.blocks.extend(self.embed(url, caption));
+            return;
+        }
+        let content = || e.children.iter().filter(|n| !is_caption(n));
+        if e.has_class("wp-block-embed") {
+            let text: String = content()
+                .map(|n| markup::text_of(std::slice::from_ref(n)))
+                .collect();
+            if text.trim().starts_with("http") {
+                f.blocks.extend(self.embed(text.trim(), caption));
+                return;
+            }
+        }
+        let mut inner = Flow::new(f.line.want.clone());
+        for node in content() {
+            self.walk(std::slice::from_ref(node), &mut inner);
+        }
+        self.flush(&mut inner);
+        let mut blocks = inner.blocks;
+        if let Some(caption) = caption {
+            match blocks.as_mut_slice() {
+                [Block::Image { caption: slot, .. } | Block::Embed { caption: slot, .. }]
+                    if slot.is_none() =>
+                {
+                    *slot = Some(caption);
+                }
+                _ => blocks.push(Block::Text {
+                    tag: "p",
+                    html: caption,
+                }),
+            }
+        }
+        f.blocks.extend(blocks);
+    }
+
+    /// Text of any blocks as one line.
+    fn inline(&mut self, nodes: &[Node]) -> Option<String> {
+        let lines: Vec<String> = self
+            .flow(nodes)
+            .into_iter()
+            .filter_map(|b| match b {
+                Block::Text { html, .. } => Some(html),
+                _ => None,
+            })
+            .collect();
+        (!lines.is_empty()).then(|| lines.join(" "))
+    }
+
+    fn list(&mut self, e: &Element) -> Option<String> {
+        let mut items: Vec<String> = Vec::new();
+        for child in &e.children {
+            match child {
+                Node::Element(li) if li.tag == "li" => {
+                    let done = match li.attr("data-checked") {
+                        Some(done) => Some(done == "true"),
+                        None => checkbox(&li.children),
+                    };
+                    let content = self.item(&li.children);
+                    if content.is_empty() {
+                        continue;
+                    }
+                    items.push(match done {
+                        Some(done) => format!("<li data-checked=\"{done}\">{content}</li>"),
+                        None => format!("<li>{content}</li>"),
+                    });
+                }
+                Node::Comment(c) => {
+                    self.comment(c, &mut Flow::new(Vec::new()));
+                }
+                // A list directly inside a list belongs to the item before it.
+                other => {
+                    let content = self.item(std::slice::from_ref(other));
+                    if content.is_empty() {
+                        continue;
+                    }
+                    let nested = content.starts_with("<ul>") || content.starts_with("<ol>");
+                    match items.last_mut().filter(|_| nested) {
+                        Some(last) => {
+                            last.truncate(last.len() - "</li>".len());
+                            last.push_str(&content);
+                            last.push_str("</li>");
+                        }
+                        None => items.push(format!("<li>{content}</li>")),
+                    }
+                }
+            }
+        }
+        let tag = &e.tag;
+        (!items.is_empty()).then(|| format!("<{tag}>{}</{tag}>", items.concat()))
+    }
+
+    /// One line, or one line and nested lists, needs no paragraph tags.
+    fn item(&mut self, nodes: &[Node]) -> String {
+        let blocks = self.flow(nodes);
+        match blocks.split_first() {
+            Some((Block::Text { tag: "p", html }, rest))
+                if rest.iter().all(|b| matches!(b, Block::List(_))) =>
+            {
+                format!("{html}{}", render(rest))
+            }
+            _ => render(&blocks),
+        }
+    }
+
+    fn code(&mut self, e: &Element) -> Option<Block> {
+        let inner = e.children.iter().find_map(|n| match n {
+            Node::Element(c) if c.tag == "code" => Some(c),
+            _ => None,
+        });
+        let language = self
+            .language
+            .clone()
+            .or_else(|| inner.and_then(language))
+            .or_else(|| language(e))
+            .map(|l| {
+                l.to_ascii_lowercase()
+                    .chars()
+                    .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '#' | '_'))
+                    .take(32)
+                    .collect::<String>()
+            })
+            .filter(|l| !l.is_empty());
+        let text = markup::text_of(&e.children).replace("\r\n", "\n");
+        let text: String = text
+            .chars()
+            .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
+            .collect();
+        let text = text.trim_start_matches('\n').trim_end();
+        if text.is_empty() {
+            return None;
+        }
+        let class = language
+            .map(|l| format!(" class=\"language-{l}\""))
+            .unwrap_or_default();
+        Some(Block::Other(format!(
+            "<pre><code{class}>{}</code></pre>",
+            markup::escape_text(text)
+        )))
+    }
+
+    fn table(&mut self, e: &Element) -> Option<Block> {
+        let mut head = String::new();
+        let mut body = String::new();
+        let mut parts = vec![(e, false)];
+        for child in &e.children {
+            if let Node::Element(c) = child {
+                if matches!(c.tag.as_str(), "thead" | "tbody" | "tfoot") {
+                    parts.push((c, c.tag == "thead"));
+                }
+            }
+        }
+        for (part, is_head) in parts {
+            for row in &part.children {
+                let Node::Element(row) = row else { continue };
+                if row.tag != "tr" {
+                    continue;
+                }
+                let mut cells = String::new();
+                for cell in &row.children {
+                    let Node::Element(cell) = cell else { continue };
+                    let tag = match cell.tag.as_str() {
+                        "td" => "td",
+                        "th" => "th",
+                        _ => continue,
+                    };
+                    cells.push('<');
+                    cells.push_str(tag);
+                    for name in ["colspan", "rowspan"] {
+                        let span = cell.attr(name).and_then(|v| v.trim().parse::<u32>().ok());
+                        if let Some(n) = span.filter(|n| (2..=100).contains(n)) {
+                            cells.push_str(&format!(" {name}=\"{n}\""));
+                        }
+                    }
+                    cells.push('>');
+                    cells.push_str(&self.cell(&cell.children));
+                    cells.push_str(&format!("</{tag}>"));
+                }
+                if !cells.is_empty() {
+                    let rows = if is_head { &mut head } else { &mut body };
+                    rows.push_str(&format!("<tr>{cells}</tr>"));
+                }
+            }
+        }
+        if head.is_empty() && body.is_empty() {
+            return None;
+        }
+        let head = match head.is_empty() {
+            true => String::new(),
+            false => format!("<thead>{head}</thead>"),
+        };
+        let body = match body.is_empty() {
+            true => String::new(),
+            false => format!("<tbody>{body}</tbody>"),
+        };
+        Some(Block::Other(format!("<table>{head}{body}</table>")))
+    }
+
+    fn cell(&mut self, nodes: &[Node]) -> String {
+        let blocks = self.flow(nodes);
+        let lines: Option<Vec<&str>> = blocks
+            .iter()
+            .map(|b| match b {
+                Block::Text { tag: "p", html } => Some(html.as_str()),
+                _ => None,
+            })
+            .collect();
+        match lines {
+            Some(lines) => lines.join("<br>"),
+            None => render(&blocks),
+        }
+    }
+
+    /// Players and frames: an embed when the service is known, else a link.
+    fn player(&mut self, e: &Element) -> Option<Block> {
+        let from = |e: &Element| {
+            ["src", "data-src", "data"]
+                .into_iter()
+                .filter_map(|k| e.attr(k))
+                .find(|s| !s.trim().is_empty() && *s != "about:blank")
+                .map(str::to_owned)
+        };
+        let src = from(e).or_else(|| {
+            e.children.iter().find_map(|n| match n {
+                Node::Element(c) if matches!(c.tag.as_str(), "source" | "embed" | "iframe") => {
+                    from(c)
+                }
+                _ => None,
+            })
+        });
+        match src {
+            Some(src) => self.embed(&src, None),
+            None => {
+                self.assets
+                    .note(NoteKind::Embed, &e.tag, "It names no address.");
+                None
+            }
+        }
+    }
+
+    fn embed(&mut self, url: &str, caption: Option<String>) -> Option<Block> {
+        let url = url.trim();
+        let full = match url.strip_prefix("//") {
+            Some(rest) => format!("https://{rest}"),
+            None => url.replacen("http://", "https://", 1),
+        };
+        if gesso_render::parse_embed(&full).is_some() {
+            return Some(Block::Embed { url: full, caption });
+        }
+        let href = self.assets.link(url)?;
+        let host = url::Url::parse(&full)
+            .ok()
+            .and_then(|u| u.host_str().map(str::to_owned))
+            .unwrap_or_else(|| "file".into());
+        self.assets.note(
+            NoteKind::Embed,
+            host.trim_start_matches("www."),
+            "This cannot be embedded. A link to it takes its place.",
+        );
+        let href = escape_attr(&href);
+        let label = caption.unwrap_or_else(|| markup::escape_text(url));
+        // A caption may hold links of its own.
+        let html = if label.contains("<a ") {
+            format!(
+                "{label} <a href=\"{href}\">{}</a>",
+                markup::escape_text(url)
+            )
+        } else {
+            format!("<a href=\"{href}\">{label}</a>")
+        };
+        Some(Block::Text { tag: "p", html })
+    }
+}
+
+fn render(blocks: &[Block]) -> String {
+    let mut out = String::new();
+    for block in blocks {
+        match block {
+            Block::Text { tag, html } => out.push_str(&format!("<{tag}>{html}</{tag}>")),
+            Block::List(html) | Block::Other(html) => out.push_str(html),
+            Block::Image { html, caption } => {
+                out.push_str("<figure>");
+                out.push_str(html);
+                push_caption(&mut out, caption.as_deref());
+            }
+            Block::Embed { url, caption } => {
+                out.push_str(&format!("<figure data-embed=\"{}\">", escape_attr(url)));
+                push_caption(&mut out, caption.as_deref());
+            }
+        }
+    }
+    out
+}
+
+fn push_caption(out: &mut String, caption: Option<&str>) {
+    if let Some(caption) = caption {
+        out.push_str("<figcaption>");
+        out.push_str(caption);
+        out.push_str("</figcaption>");
+    }
+    out.push_str("</figure>");
+}
+
+fn one_line(s: &str) -> String {
+    let line: Vec<&str> = s.split_whitespace().collect();
+    line.join(" ")
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(1000)
+        .collect()
+}
+
+/// The state of a task list item: a checkbox before any text.
+fn checkbox(nodes: &[Node]) -> Option<bool> {
+    let first = nodes
+        .iter()
+        .find(|n| !matches!(n, Node::Text(t) if t.trim().is_empty()))?;
+    match first {
+        Node::Element(e) if e.tag == "input" => (e.attr("type") == Some("checkbox"))
+            .then(|| e.attr("checked").is_some_and(|v| v != "false")),
+        Node::Element(e) if matches!(e.tag.as_str(), "p" | "label" | "span") => {
+            checkbox(&e.children)
+        }
+        _ => None,
+    }
+}
+
+/// `class="language-js"`, `lang-js`, `highlight-source-js`, `brush: js`, `lang`.
+fn language(e: &Element) -> Option<String> {
+    let class = e.attr("class").unwrap_or("");
+    if let Some((_, after)) = class.split_once("brush:") {
+        let name = after.trim_start().split([';', ' ']).next()?;
+        return Some(name.to_owned());
+    }
+    class
+        .split_ascii_whitespace()
+        .find_map(|c| {
+            ["language-", "lang-", "highlight-source-"]
+                .iter()
+                .find_map(|p| c.strip_prefix(p))
+        })
+        .or_else(|| e.attr("lang"))
+        .or_else(|| e.attr("data-lang"))
+        .filter(|l| !matches!(*l, "none" | "plaintext" | "text"))
+        .map(str::to_owned)
+}
+
+/// The widest candidate of a `srcset`.
+fn largest(srcset: &str) -> Option<&str> {
+    srcset
+        .split(", ")
+        .filter_map(|part| {
+            let mut words = part.split_ascii_whitespace();
+            let url = words.next()?;
+            let width = words
+                .next()
+                .and_then(|w| w.trim_end_matches(['w', 'x', ',']).parse::<f32>().ok());
+            Some((width.unwrap_or(0.0), url))
+        })
+        .max_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, url)| url)
+}
+
+/// What [`rewrite`] does with one address.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Change {
+    Keep,
+    To(String),
+    /// Unlink the text, or take out the picture with its caption.
+    Remove,
+}
+
+/// Replace addresses in text made by [`clean`].
+pub fn rewrite(
+    html: &str,
+    link: &mut dyn FnMut(&str) -> Change,
+    image: &mut dyn FnMut(&str) -> Change,
+) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(at) = rest.find("<figure>") {
+        rewrite_links(&rest[..at], link, &mut out);
+        rest = &rest[at..];
+        let end = rest.find("</figure>").map_or(rest.len(), |e| e + 9);
+        let (figure, after) = rest.split_at(end);
+        rest = after;
+        const SRC: &str = "<img src=\"";
+        let Some(from) = figure.find(SRC).map(|i| i + SRC.len()) else {
+            rewrite_links(figure, link, &mut out);
+            continue;
+        };
+        let to = figure[from..].find('"').map_or(figure.len(), |n| from + n);
+        match image(&entities::decode(&figure[from..to])) {
+            Change::Remove => {}
+            Change::Keep => rewrite_links(figure, link, &mut out),
+            Change::To(src) => {
+                let figure = format!("{}{}{}", &figure[..from], escape_attr(&src), &figure[to..]);
+                rewrite_links(&figure, link, &mut out);
+            }
+        }
+    }
+    rewrite_links(rest, link, &mut out);
+    out
+}
+
+fn rewrite_links(html: &str, link: &mut dyn FnMut(&str) -> Change, out: &mut String) {
+    const OPEN: &str = "<a href=\"";
+    const CLOSE: &str = "</a>";
+    let mut rest = html;
+    while let Some(at) = rest.find(OPEN) {
+        out.push_str(&rest[..at]);
+        let tag = &rest[at..];
+        let from = OPEN.len();
+        let to = tag[from..].find('"').map_or(tag.len(), |n| from + n);
+        match link(&entities::decode(&tag[from..to])) {
+            Change::Keep => {
+                out.push_str(&tag[..to]);
+                rest = &tag[to..];
+            }
+            Change::To(href) => {
+                out.push_str(OPEN);
+                out.push_str(&escape_attr(&href));
+                rest = &tag[to..];
+            }
+            Change::Remove => {
+                let start = tag.find('>').map_or(tag.len(), |n| n + 1);
+                let end = tag[start..].find(CLOSE).map_or(tag.len(), |n| start + n);
+                out.push_str(&tag[start..end]);
+                rest = tag[end..].strip_prefix(CLOSE).unwrap_or("");
+            }
+        }
+    }
+    out.push_str(rest);
+}
+
+/// A strict reader for what [`clean`] may produce. Every parser's tests use it.
+#[cfg(test)]
+pub(super) fn check(html: &str) -> Result<(), String> {
+    const INLINE: &[&str] = &["strong", "em", "u", "s", "code", "mark", "sub", "sup", "a"];
+    let mut open: Vec<String> = Vec::new();
+    let mut rest = html;
+    while !rest.is_empty() {
+        let at = rest.find('<').unwrap_or(rest.len());
+        let (text, after) = rest.split_at(at);
+        if text.contains('>') {
+            return Err(format!("bare > in {text:?}"));
+        }
+        let parent = open.last().cloned().unwrap_or_default();
+        let parent = parent.as_str();
+        let holds_text = INLINE.contains(&parent)
+            || matches!(
+                parent,
+                "p" | "h2" | "h3" | "h4" | "li" | "td" | "th" | "figcaption"
+            );
+        if !text.is_empty() && !holds_text {
+            return Err(format!("text {text:?} in <{parent}>"));
+        }
+        if after.is_empty() {
+            break;
+        }
+        let end = after.find('>').ok_or("tag without end")?;
+        let tag = &after[1..end];
+        rest = &after[end + 1..];
+        if let Some(name) = tag.strip_prefix('/') {
+            if open.pop().as_deref() != Some(name) {
+                return Err(format!("</{name}> closes <{parent}>"));
+            }
+            continue;
+        }
+        let (name, attrs) = tag.split_once(' ').unwrap_or((tag, ""));
+        let mut names = Vec::new();
+        let mut left = attrs;
+        while !left.is_empty() {
+            let (key, value) = left
+                .split_once("=\"")
+                .ok_or(format!("attributes {attrs:?}"))?;
+            let (value, more) = value
+                .split_once('"')
+                .ok_or(format!("attributes {attrs:?}"))?;
+            names.push(key);
+            left = more.trim_start();
+            let value = entities::decode(value);
+            let ok = match key {
+                "href" => {
+                    value.starts_with(['/', '#'])
+                        || ["https://", "http://", "mailto:", "tel:", "archive:"]
+                            .iter()
+                            .any(|p| value.starts_with(p))
+                }
+                "src" => ["https://", "http://", "archive:", "inline:"]
+                    .iter()
+                    .any(|p| value.starts_with(p)),
+                "data-embed" => gesso_render::parse_embed(&value).is_some(),
+                "width" | "height" | "colspan" | "rowspan" => value.parse::<u32>().is_ok(),
+                "data-checked" => matches!(&*value, "true" | "false"),
+                "class" => value.starts_with("language-"),
+                "rel" => value
+                    .split(' ')
+                    .all(|r| matches!(r, "noopener" | "nofollow" | "sponsored" | "ugc")),
+                "target" => value == "_blank",
+                "alt" => true,
+                _ => false,
+            };
+            if !ok || value.chars().any(char::is_control) {
+                return Err(format!("{key}={value:?} on <{name}>"));
+            }
+        }
+        let allowed: &[&[&str]] = match name {
+            "a" => &[&["href"], &["href", "rel"], &["href", "rel", "target"]],
+            "img" => &[&["src", "alt"], &["src", "alt", "width", "height"]],
+            "figure" => &[&[], &["data-embed"]],
+            "li" => &[&[], &["data-checked"]],
+            "code" => &[&[], &["class"]],
+            "td" | "th" => &[&[], &["colspan"], &["rowspan"], &["colspan", "rowspan"]],
+            _ => &[&[]],
+        };
+        if !allowed.contains(&names.as_slice()) {
+            return Err(format!("attributes {names:?} on <{name}>"));
+        }
+        let box_ = matches!(parent, "" | "blockquote" | "li" | "td" | "th");
+        let fits = match name {
+            "br" => holds_text,
+            "code" if parent == "pre" => true,
+            "a" if parent == "figure" => true,
+            _ if INLINE.contains(&name) => holds_text,
+            "p" | "h2" | "h3" | "h4" | "ul" | "ol" | "blockquote" | "pre" | "table" | "hr" => box_,
+            "figure" => box_,
+            "img" => matches!(parent, "figure" | "a"),
+            "figcaption" => parent == "figure",
+            "li" => matches!(parent, "ul" | "ol"),
+            "thead" | "tbody" => parent == "table",
+            "tr" => matches!(parent, "thead" | "tbody"),
+            "td" | "th" => parent == "tr",
+            _ => false,
+        };
+        if !fits {
+            return Err(format!("<{name}> in <{parent}>"));
+        }
+        if !matches!(name, "br" | "hr" | "img") {
+            open.push(name.to_owned());
+        }
+    }
+    match open.pop() {
+        Some(tag) => Err(format!("<{tag}> is left open")),
+        None => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{Limits, Note};
+    use super::*;
+    use url::Url;
+
+    fn run(html: &str, autop: bool) -> (String, Vec<Note>) {
+        let mut assets = Assets::new(
+            Some(Url::parse("https://old.example").unwrap()),
+            &Limits::default(),
+        );
+        let out = clean(html, Options { autop }, &mut assets);
+        check(&out).unwrap_or_else(|e| panic!("{e}\nin:  {html}\nout: {out}"));
+        let again = clean(&out, Options { autop: false }, &mut assets);
+        assert_eq!(again, out, "not stable for {html}");
+        (out, assets.finish().1.finish())
+    }
+
+    fn html(source: &str) -> String {
+        run(source, false).0
+    }
+
+    fn classic(source: &str) -> String {
+        run(source, true).0
+    }
+
+    #[test]
+    fn keeps_words_and_formatting_in_order() {
+        assert_eq!(
+            html(
+                r#"<p class="x" style="color:red">Hello <strong>bold <i>both</i></strong> and <a href="https://e.example/x" onclick="x()">a link</a> here.</p>"#
+            ),
+            r#"<p>Hello <strong>bold <em>both</em></strong> and <a href="https://e.example/x">a link</a> here.</p>"#
+        );
+        assert_eq!(
+            html("loose <b>text</b>"),
+            "<p>loose <strong>text</strong></p>"
+        );
+        assert_eq!(
+            html("<b>a </b>b<b> </b>c <b></b>d<br><br/>e<br>"),
+            "<p><strong>a</strong> b c d</p><p>e</p>"
+        );
+        assert_eq!(
+            html("<h1>One</h1><h2>Two</h2><h5>Five</h5>"),
+            "<h2>One</h2><h2>Two</h2><h4>Five</h4>"
+        );
+        assert_eq!(
+            html("<b><p>a</p><p>b</p></b>"),
+            "<p><strong>a</strong></p><p><strong>b</strong></p>"
+        );
+        assert_eq!(
+            html("<p>R&amp;D &lt;b&gt; &eacute; <q>said</q></p><p>&nbsp;</p><p>&zwj;</p><p> </p>"),
+            "<p>R&amp;D &lt;b&gt; é “said”</p>"
+        );
+    }
+
+    #[test]
+    fn unsafe_markup_is_gone() {
+        let (out, notes) = run(
+            r#"<p onmouseover="x()">a<script>alert(1)</script><style>p{}</style><a href="javascript:x()">b</a><svg><script>c</script></svg><form action="/x"><input name="q">d</form></p><img src="x" onerror="x()"><img src="javascript:x()">"#,
+            false,
+        );
+        assert_eq!(
+            out,
+            r#"<p>ab</p><figure><img src="https://old.example/x" alt=""></figure>"#
+        );
+        let names: Vec<&str> = notes.iter().map(|n| n.name.as_str()).collect();
+        for name in ["script", "svg", "form", "javascript: link"] {
+            assert!(names.contains(&name), "{name}: {names:?}");
+        }
+    }
+
+    #[test]
+    fn pictures_are_blocks_with_their_caption() {
+        assert_eq!(
+            html(
+                r#"<p>a <a href="/big.jpg"><img src="/s.jpg" alt="S &quot;1&quot;" width="30" height="20px"></a> b</p>"#
+            ),
+            r#"<p>a</p><figure><img src="https://old.example/s.jpg" alt="S &quot;1&quot;" width="30" height="20"></figure><p>b</p>"#
+        );
+        assert_eq!(
+            html(
+                r#"<figure><a href="/shop/"><img src="/s.jpg"></a><figcaption>Our <b>shop</b></figcaption></figure>"#
+            ),
+            r#"<figure><a href="/shop/"><img src="https://old.example/s.jpg" alt=""></a><figcaption>Our <strong>shop</strong></figcaption></figure>"#
+        );
+        assert_eq!(
+            html(
+                r#"<div class="wp-caption"><img data-src="/real.jpg" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="><p class="wp-caption-text">Text</p></div>"#
+            ),
+            r#"<figure><img src="https://old.example/real.jpg" alt=""><figcaption>Text</figcaption></figure>"#
+        );
+        // A gallery is its pictures; the caption of the whole follows them.
+        assert_eq!(
+            html(
+                r#"<figure class="wp-block-gallery"><figure><img src="/1.jpg"></figure><figure><img src="/2.jpg"><figcaption>Two</figcaption></figure><figcaption>Both</figcaption></figure>"#
+            ),
+            r#"<figure><img src="https://old.example/1.jpg" alt=""></figure><figure><img src="https://old.example/2.jpg" alt=""><figcaption>Two</figcaption></figure><p>Both</p>"#
+        );
+        assert_eq!(
+            html(
+                r#"<p>Hi <img class="emoji" alt="🙂" src="https://s.w.org/x.svg"><img src="/p.gif" width="1" height="1"></p>"#
+            ),
+            "<p>Hi 🙂</p>"
+        );
+        assert_eq!(
+            html(r#"<img srcset="/s.jpg 480w, /l.jpg 1600w, /m.jpg 960w">"#),
+            r#"<figure><img src="https://old.example/l.jpg" alt=""></figure>"#
+        );
+    }
+
+    #[test]
+    fn known_players_become_embeds_and_others_links() {
+        let youtube = r#"<figure data-embed="https://www.youtube.com/embed/dQw4w9WgXcQ"></figure>"#;
+        assert_eq!(
+            html(r#"<p><iframe src="//www.youtube.com/embed/dQw4w9WgXcQ"></iframe></p>"#),
+            youtube
+        );
+        assert_eq!(
+            html(
+                r#"<figure class="wp-block-embed"><div class="wp-block-embed__wrapper">
+                https://youtu.be/dQw4w9WgXcQ
+                </div><figcaption>Watch</figcaption></figure>"#
+            ),
+            r#"<figure data-embed="https://youtu.be/dQw4w9WgXcQ"><figcaption>Watch</figcaption></figure>"#
+        );
+        let (out, notes) = run(
+            r#"<iframe src="https://player.example/v/1?a=1&amp;b=2"></iframe><video controls><source src="/clip.mp4"></video>"#,
+            false,
+        );
+        assert_eq!(
+            out,
+            r#"<p><a href="https://player.example/v/1?a=1&amp;b=2">https://player.example/v/1?a=1&amp;b=2</a></p><p><a href="https://old.example/clip.mp4">/clip.mp4</a></p>"#
+        );
+        assert_eq!(notes.len(), 2, "{notes:?}");
+        assert!(notes.iter().all(|n| n.kind == NoteKind::Embed));
+    }
+
+    #[test]
+    fn lists_tables_quotes_and_code() {
+        assert_eq!(
+            html("<ul><li>a<ul><li>b</li></ul></li><ul><li>c</li></ul><li></li><li><p>d</p><p>e</p></li></ul>"),
+            "<ul><li>a<ul><li>b</li></ul><ul><li>c</li></ul></li><li><p>d</p><p>e</p></li></ul>"
+        );
+        assert_eq!(
+            html(
+                r#"<ul><li><input type="checkbox" checked disabled> done</li><li><label><input type=checkbox> open</label></li></ul>"#
+            ),
+            r#"<ul><li data-checked="true">done</li><li data-checked="false">open</li></ul>"#
+        );
+        assert_eq!(
+            html("<table><caption>Prices</caption><thead><tr><th colspan=2>A</th></tr></thead><tr><td><p>1</p><p>2</p></td><td></td></tr></table>"),
+            r#"<table><thead><tr><th colspan="2">A</th></tr></thead><tbody><tr><td>1<br>2</td><td></td></tr></tbody></table><p>Prices</p>"#
+        );
+        assert_eq!(
+            html("<blockquote>Said<footer>— Me</footer></blockquote>"),
+            "<blockquote><p>Said</p><p>— Me</p></blockquote>"
+        );
+        assert_eq!(
+            html("<pre class=\"brush: php; x\">\nif (a &lt; b) {\n  <b>go</b>();\n}\n</pre>"),
+            "<pre><code class=\"language-php\">if (a &lt; b) {\n  go();\n}</code></pre>"
+        );
+        assert_eq!(
+            html("<dl><dt>Term</dt><dd>Meaning</dd></dl><hr>"),
+            "<p><strong>Term</strong></p><p>Meaning</p><hr>"
+        );
+    }
+
+    #[test]
+    fn line_breaks_count_in_classic_text() {
+        assert_eq!(
+            classic("One\ntwo <b>three\n\nfour</b>\r\n\r\n\n<h2>Head</h2>\nfive\n<ul>\n<li>x</li>\n</ul>\n"),
+            "<p>One<br>two <strong>three</strong></p><p><strong>four</strong></p><h2>Head</h2><p>five</p><ul><li>x</li></ul>"
+        );
+        assert_eq!(classic("a<br />\nb"), "<p>a<br>b</p>");
+        assert_eq!(
+            classic("<pre>a\n\nb</pre>"),
+            "<pre><code>a\n\nb</code></pre>"
+        );
+        assert_eq!(
+            classic("See\n\nhttps://vimeo.com/76979871\n\nand https://vimeo.com/76979871 too"),
+            r#"<p>See</p><figure data-embed="https://vimeo.com/76979871"></figure><p>and https://vimeo.com/76979871 too</p>"#
+        );
+    }
+
+    #[test]
+    fn wordpress_blocks_bring_their_own_paragraphs() {
+        let (out, notes) = run(
+            "Before\n\nblank\n\n<!-- wp:paragraph -->\n<p>In\na block</p>\n<!-- /wp:paragraph -->\n\n\
+             <!-- wp:syntaxhighlighter/code {\"language\":\"js\"} --><pre>x()</pre><!-- /wp:syntaxhighlighter/code -->\
+             <!-- wp:latest-posts {\"postsToShow\":3} /-->after\n\nit",
+            true,
+        );
+        assert_eq!(
+            out,
+            "<p>Before</p><p>blank</p><p>In a block</p><pre><code class=\"language-js\">x()</code></pre><p>after</p><p>it</p>"
+        );
+        assert_eq!(notes.len(), 1);
+        assert_eq!(
+            (notes[0].kind, notes[0].name.as_str()),
+            (NoteKind::Block, "latest-posts")
+        );
+    }
+
+    #[test]
+    fn repeated_formatting_cannot_blow_up_the_output() {
+        let source = format!(
+            "<a href=\"https://e.example/{}\"><b><i><u>{}",
+            "x".repeat(1900),
+            "y\n\n".repeat(100_000)
+        );
+        let mut assets = Assets::new(None, &Limits::default());
+        let out = clean(&source, Options { autop: true }, &mut assets);
+        check(&out).unwrap();
+        assert!(out.len() < source.len() * 5, "{}", out.len());
+        assert_eq!(out.matches('y').count(), 100_000);
+    }
+
+    #[test]
+    fn addresses_can_be_replaced_afterwards() {
+        let body = html(
+            r#"<p><a href="/old/?a=1&amp;b=2">A</a> <a href="/gone/">B <b>b</b></a> <a href="https://e.example/">C</a></p><figure><a href="/old/"><img src="/1.jpg"></a><figcaption>See <a href="/old/">it</a></figcaption></figure><figure><img src="/2.jpg"><figcaption>x</figcaption></figure><figure data-embed="https://youtu.be/dQw4w9WgXcQ"></figure>"#,
+        );
+        let out = rewrite(
+            &body,
+            &mut |href| match href {
+                "/old/?a=1&b=2" => Change::To("/new/?q=\"".into()),
+                "/old/" => Change::To("/new/".into()),
+                "/gone/" => Change::Remove,
+                _ => Change::Keep,
+            },
+            &mut |src| match src {
+                "https://old.example/1.jpg" => Change::To("/media/aa.jpg".into()),
+                _ => Change::Remove,
+            },
+        );
+        assert_eq!(
+            out,
+            r#"<p><a href="/new/?q=&quot;">A</a> B <strong>b</strong> <a href="https://e.example/">C</a></p><figure><a href="/new/"><img src="/media/aa.jpg" alt=""></a><figcaption>See <a href="/new/">it</a></figcaption></figure><figure data-embed="https://youtu.be/dQw4w9WgXcQ"></figure>"#
+        );
+        let keep = &mut |_: &str| Change::Keep;
+        assert_eq!(rewrite(&body, keep, &mut |_: &str| Change::Keep), body);
+    }
+}

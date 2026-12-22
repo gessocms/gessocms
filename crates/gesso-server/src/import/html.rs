@@ -1,6 +1,7 @@
 //! HTML tokenizer and mapping onto Gesso node kinds.
 
 use super::css::{self, RuleIndex};
+use super::entities;
 use super::report::{Warning, Warnings};
 use gesso_core::changes::looks_like_href;
 use gesso_core::content::{new_id, Node, MAX_TREE_DEPTH, MAX_TREE_NODES};
@@ -10,8 +11,9 @@ use std::collections::BTreeMap;
 const MAX_PARSE_NODES: usize = MAX_TREE_NODES * 2;
 
 const INLINE: &[&str] = &[
-    "a", "abbr", "b", "br", "cite", "code", "em", "i", "kbd", "mark", "q", "s", "samp", "small",
-    "span", "strong", "sub", "sup", "time", "u", "var", "wbr",
+    "a", "abbr", "acronym", "b", "bdi", "bdo", "big", "br", "cite", "code", "data", "del", "dfn",
+    "em", "font", "i", "ins", "kbd", "mark", "q", "s", "samp", "small", "span", "strike", "strong",
+    "sub", "sup", "time", "tt", "u", "var", "wbr",
 ];
 const SKIP: &[&str] = &[
     "applet", "audio", "canvas", "embed", "frame", "frameset", "iframe", "link", "meta",
@@ -96,13 +98,7 @@ pub fn map_parsed(
         warnings,
         extras: &mut extras,
     };
-    for child in &body.children {
-        if let Child::Element(el) = child {
-            if let Some(node) = map_element(el, &mut ctx, 0) {
-                mapped.push(node);
-            }
-        }
-    }
+    mapped.extend(map_flow(&body.children, Role::Flow, &mut ctx, 0));
     let tree = if mapped.len() == 1 && mapped[0].kind == "section" {
         mapped.pop().unwrap()
     } else {
@@ -227,7 +223,7 @@ fn map_element(el: &Element, ctx: &mut MapCtx<'_>, depth: usize) -> Option<Node>
     }
 
     let kind = kind_for(el);
-    if kind.is_none() && !is_wrapper(tag) {
+    if kind.is_none() && !is_wrapper(tag) && !INLINE.contains(&tag) {
         ctx.warnings.push(Warning::element(ctx.html_path, tag));
     }
     let kind = kind.unwrap_or_else(|| {
@@ -239,67 +235,61 @@ fn map_element(el: &Element, ctx: &mut MapCtx<'_>, depth: usize) -> Option<Node>
         .into()
     });
 
-    let mut children = Vec::new();
-    let mut text_buf = String::new();
-    for child in &el.children {
-        match child {
-            Child::Text(t) => append_text(&mut text_buf, t),
-            Child::Element(child_el) => {
-                if INLINE.contains(&child_el.tag.as_str()) && child_el.tag != "a" {
-                    if child_el.tag == "br" {
-                        text_buf.push(' ');
-                    } else {
-                        append_text(&mut text_buf, &text_of(child_el));
-                    }
-                    if !["br", "span", "strong", "em", "b", "i"].contains(&child_el.tag.as_str()) {
-                        ctx.warnings
-                            .push(Warning::element(ctx.html_path, &child_el.tag));
-                    }
-                } else if let Some(n) = map_element(child_el, ctx, depth + 1) {
-                    flush_text(&mut text_buf, &mut children);
-                    children.push(n);
-                }
-            }
-        }
-    }
-
-    let visible = collapse_ws(&text_buf);
     let id = new_id();
     let mut extra = Map::new();
-    let text = match kind.as_str() {
-        "heading" => {
-            extra.insert("level".into(), json!(heading_level(tag)));
-            Some(visible)
+    if matches!(kind.as_str(), "text" | "heading") {
+        let role = match kind.as_str() {
+            "heading" => Role::Heading(heading_level(tag)),
+            _ => Role::Paragraph,
+        };
+        let mut nodes = if tag == "pre" {
+            code_block(el, ctx).into_iter().collect()
+        } else {
+            map_flow(&el.children, role, ctx, depth)
+        };
+        // One run of text is the element itself. Anything else keeps its order
+        // inside a container that carries the element's style.
+        if nodes.len() == 1 && nodes[0].children.is_empty() && nodes[0].kind == kind {
+            let mut node = nodes.remove(0);
+            node.style = style;
+            return Some(node);
         }
-        "text" => {
-            if visible.is_empty() && children.is_empty() {
-                return None;
-            }
-            Some(visible)
+        if nodes.is_empty() {
+            return None;
         }
-        "button" | "link" => {
-            extra.insert(
-                "href".into(),
-                json!(imported_href(
-                    ctx.html_path,
-                    el.attrs.get("href"),
-                    ctx.pages,
-                    ctx.warnings
-                )),
-            );
-            Some(if visible.is_empty() {
+        return Some(Node {
+            id,
+            kind: "container".into(),
+            style,
+            text: None,
+            binding: None,
+            children: nodes,
+        });
+    }
+
+    let mut text = None;
+    if matches!(kind.as_str(), "button" | "link") {
+        extra.insert(
+            "href".into(),
+            json!(imported_href(
+                ctx.html_path,
+                el.attrs.get("href"),
+                ctx.pages,
+                ctx.warnings
+            )),
+        );
+        if el.children.iter().all(is_inline) {
+            let label = text_of(el);
+            text = Some(if label.is_empty() {
                 "Link".into()
             } else {
-                visible
-            })
+                label
+            });
         }
-        _ => {
-            if !visible.is_empty() {
-                let mut buf = visible;
-                flush_text(&mut buf, &mut children);
-            }
-            None
-        }
+    }
+    let children = match text {
+        Some(_) => Vec::new(),
+        None => map_flow(&el.children, Role::Flow, ctx, depth),
     };
 
     if !extra.is_empty() {
@@ -313,6 +303,253 @@ fn map_element(el: &Element, ctx: &mut MapCtx<'_>, depth: usize) -> Option<Node>
         binding: None,
         children,
     })
+}
+
+/// What a run of text inside an element becomes.
+#[derive(Clone, Copy)]
+enum Role {
+    Paragraph,
+    Heading(u8),
+    /// Text directly inside a box. Links that stand alone there, as in a menu,
+    /// stay separate link nodes.
+    Flow,
+}
+
+/// Map children in document order: neighbouring inline content becomes one
+/// text node, everything else its own node.
+fn map_flow(children: &[Child], role: Role, ctx: &mut MapCtx<'_>, depth: usize) -> Vec<Node> {
+    let mut out = Vec::new();
+    let mut run: Vec<&Child> = Vec::new();
+    for child in children {
+        if is_inline(child) {
+            run.push(child);
+            continue;
+        }
+        let Child::Element(el) = child else { continue };
+        if SKIP.contains(&el.tag.as_str()) {
+            // Dropped, so it does not split the sentence it sits in.
+            ctx.warnings.push(Warning::element(ctx.html_path, &el.tag));
+            continue;
+        }
+        flush_run(&mut run, role, ctx, depth, &mut out);
+        out.extend(map_element(el, ctx, depth + 1));
+    }
+    flush_run(&mut run, role, ctx, depth, &mut out);
+    out
+}
+
+fn flush_run(
+    run: &mut Vec<&Child>,
+    role: Role,
+    ctx: &mut MapCtx<'_>,
+    depth: usize,
+    out: &mut Vec<Node>,
+) {
+    let run = std::mem::take(run);
+    let only_links = matches!(role, Role::Flow)
+        && run.iter().all(|c| match c {
+            Child::Text(t) => t.trim().is_empty(),
+            Child::Element(e) => e.tag == "a",
+        });
+    if only_links {
+        for child in run {
+            if let Child::Element(link) = child {
+                out.extend(map_element(link, ctx, depth + 1));
+            }
+        }
+        return;
+    }
+    let mut html = InlineHtml::default();
+    for child in run {
+        html.push(child, ctx);
+    }
+    let Some((text, rich)) = html.finish() else {
+        return;
+    };
+    let (kind, level) = match role {
+        Role::Heading(level) => ("heading", Some(level)),
+        Role::Paragraph | Role::Flow => ("text", None),
+    };
+    let node = text_node(kind, text);
+    let mut extra = Map::new();
+    if let Some(level) = level {
+        extra.insert("level".into(), json!(level));
+    }
+    if rich {
+        extra.insert("rich".into(), json!(true));
+    }
+    if !extra.is_empty() {
+        ctx.extras.insert(node.id.clone(), extra);
+    }
+    out.push(node);
+}
+
+fn text_node(kind: &str, text: String) -> Node {
+    Node {
+        id: new_id(),
+        kind: kind.into(),
+        style: Map::new(),
+        text: Some(text),
+        binding: None,
+        children: vec![],
+    }
+}
+
+/// Text, or markup that only wraps text. A link drawn as a button is a button.
+fn is_inline(child: &Child) -> bool {
+    match child {
+        Child::Text(_) => true,
+        Child::Element(e) => {
+            INLINE.contains(&e.tag.as_str())
+                && kind_for(e).as_deref() != Some("button")
+                && e.children.iter().all(is_inline)
+        }
+    }
+}
+
+/// The sanitised HTML of a run and, for a run without markup, its text.
+#[derive(Default)]
+struct InlineHtml {
+    html: String,
+    text: String,
+    /// Something is written and the last character is not a space.
+    solid: bool,
+}
+
+impl InlineHtml {
+    fn push(&mut self, child: &Child, ctx: &mut MapCtx<'_>) {
+        let el = match child {
+            Child::Text(t) => return self.push_text(t),
+            Child::Element(el) => el,
+        };
+        let start = self.html.len();
+        let tag = match el.tag.as_str() {
+            "br" => {
+                self.trim_end();
+                self.html.push_str("<br>");
+                self.text.push(' ');
+                self.solid = false;
+                return;
+            }
+            "wbr" => return,
+            "a" => {
+                let href =
+                    imported_href(ctx.html_path, el.attrs.get("href"), ctx.pages, ctx.warnings);
+                self.html
+                    .push_str(&format!("<a href=\"{}\">", escape(&href)));
+                "a"
+            }
+            tag => {
+                let keep = match tag {
+                    "b" | "strong" => "strong",
+                    "i" | "em" | "cite" | "dfn" | "var" => "em",
+                    "u" | "ins" => "u",
+                    "s" | "del" | "strike" => "s",
+                    "code" | "kbd" | "samp" | "tt" => "code",
+                    "mark" => "mark",
+                    "sub" => "sub",
+                    "sup" => "sup",
+                    _ => "",
+                };
+                if keep.is_empty() {
+                    if tag != "span" {
+                        ctx.warnings.push(Warning::element(ctx.html_path, tag));
+                    }
+                } else {
+                    self.html.push_str(&format!("<{keep}>"));
+                }
+                keep
+            }
+        };
+        let opened = self.html.len();
+        for child in &el.children {
+            self.push(child, ctx);
+        }
+        if self.html.len() == opened {
+            self.html.truncate(start);
+        } else if !tag.is_empty() {
+            self.html.push_str("</");
+            self.html.push_str(tag);
+            self.html.push('>');
+        }
+    }
+
+    /// Runs of white space count as one space, and none starts a line.
+    fn push_text(&mut self, t: &str) {
+        for c in t.chars() {
+            if c.is_ascii_whitespace() {
+                if self.solid {
+                    self.html.push(' ');
+                    self.text.push(' ');
+                    self.solid = false;
+                }
+                continue;
+            }
+            match c {
+                '&' => self.html.push_str("&amp;"),
+                '<' => self.html.push_str("&lt;"),
+                '>' => self.html.push_str("&gt;"),
+                _ => self.html.push(c),
+            }
+            self.text.push(c);
+            self.solid = true;
+        }
+    }
+
+    fn trim_end(&mut self) {
+        while self.html.ends_with(' ') {
+            self.html.pop();
+        }
+    }
+
+    /// The content and whether it is HTML. `None` when nothing is visible.
+    fn finish(mut self) -> Option<(String, bool)> {
+        let text = collapse_ws(&self.text);
+        if text.is_empty() {
+            return None;
+        }
+        // Text is escaped, so a `<` is always a tag.
+        if !self.html.contains('<') {
+            return Some((text, false));
+        }
+        self.trim_end();
+        while let Some(rest) = self.html.strip_suffix("<br>") {
+            self.html.truncate(rest.len());
+            self.trim_end();
+        }
+        Some((self.html, true))
+    }
+}
+
+fn escape(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+/// Code keeps its line breaks, which only a `pre` in rich text does.
+fn code_block(el: &Element, ctx: &mut MapCtx<'_>) -> Option<Node> {
+    fn raw(el: &Element, out: &mut String) {
+        for child in &el.children {
+            match child {
+                Child::Text(t) => out.push_str(t),
+                Child::Element(e) if e.tag == "br" => out.push('\n'),
+                Child::Element(e) => raw(e, out),
+            }
+        }
+    }
+    let mut code = String::new();
+    raw(el, &mut code);
+    let code = code.trim_matches('\n').trim_end();
+    if code.is_empty() {
+        return None;
+    }
+    let node = text_node("text", format!("<pre><code>{}</code></pre>", escape(code)));
+    let mut extra = Map::new();
+    extra.insert("rich".into(), json!(true));
+    ctx.extras.insert(node.id.clone(), extra);
+    Some(node)
 }
 
 fn map_image(
@@ -408,7 +645,10 @@ fn heading_level(tag: &str) -> u8 {
     match tag {
         "h1" => 1,
         "h2" => 2,
-        _ => 3,
+        "h3" => 3,
+        "h4" => 4,
+        "h5" => 5,
+        _ => 6,
     }
 }
 
@@ -424,26 +664,6 @@ fn style_to_json(style: &BTreeMap<String, String>) -> Map<String, Value> {
         .iter()
         .map(|(k, v)| (k.clone(), Value::String(v.clone())))
         .collect()
-}
-
-fn flush_text(buf: &mut String, children: &mut Vec<Node>) {
-    let t = collapse_ws(buf);
-    buf.clear();
-    if t.is_empty() {
-        return;
-    }
-    children.push(Node {
-        id: new_id(),
-        kind: "text".into(),
-        style: Map::new(),
-        text: Some(t),
-        binding: None,
-        children: vec![],
-    });
-}
-
-fn append_text(buf: &mut String, t: &str) {
-    buf.push_str(t);
 }
 
 fn collapse_ws(s: &str) -> String {
@@ -708,9 +928,8 @@ fn parse_fragment(
             *i += 1;
         }
         if let Some(slice) = src.get(start..*i) {
-            let decoded = decode_entities(slice);
-            if !decoded.is_empty() {
-                out.push(Child::Text(decoded));
+            if !slice.is_empty() {
+                out.push(Child::Text(entities::decode(slice).into_owned()));
             }
         }
     }
@@ -837,7 +1056,7 @@ fn read_attr(bytes: &[u8], src: &str, mut i: usize) -> Option<(String, String, u
         if i < bytes.len() {
             i += 1;
         }
-        decode_entities(&v)
+        entities::decode(&v).into_owned()
     } else {
         let vs = i;
         // Stop at `<` too, or every later `<` rescans to the end (quadratic).
@@ -845,7 +1064,7 @@ fn read_attr(bytes: &[u8], src: &str, mut i: usize) -> Option<(String, String, u
         {
             i += 1;
         }
-        decode_entities(src.get(vs..i).unwrap_or(""))
+        entities::decode(src.get(vs..i).unwrap_or("")).into_owned()
     };
     Some((key, val, i))
 }
@@ -887,36 +1106,6 @@ fn starts_with_ci(bytes: &[u8], prefix: &[u8]) -> bool {
 
 fn is_name_byte(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b == b'-' || b == b':'
-}
-
-fn decode_entities(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut rest = s;
-    while let Some(i) = rest.find('&') {
-        out.push_str(&rest[..i]);
-        rest = &rest[i..];
-        let (repl, n) = if rest.starts_with("&amp;") {
-            ("&", 5)
-        } else if rest.starts_with("&lt;") {
-            ("<", 4)
-        } else if rest.starts_with("&gt;") {
-            (">", 4)
-        } else if rest.starts_with("&quot;") {
-            ("\"", 6)
-        } else if rest.starts_with("&nbsp;") {
-            (" ", 6)
-        } else if rest.starts_with("&#39;") || rest.starts_with("&apos;") {
-            ("'", if rest.starts_with("&#39;") { 5 } else { 6 })
-        } else {
-            out.push('&');
-            rest = &rest[1..];
-            continue;
-        };
-        out.push_str(repl);
-        rest = &rest[n..];
-    }
-    out.push_str(rest);
-    out
 }
 
 #[cfg(test)]
@@ -1112,5 +1301,182 @@ mod tests {
         assert!(w
             .iter()
             .any(|x| x.kind == WarningKind::Link && x.detail.contains("javascript:")));
+    }
+
+    fn map(body: &str) -> (MappedPage, Vec<Warning>) {
+        let mut w = Warnings::default();
+        let page = map_page(
+            "index.html",
+            &format!("<html><body>{body}</body></html>"),
+            &RuleIndex::default(),
+            &BTreeMap::from([("a.png".to_owned(), "/media/a.png".to_owned())]),
+            &BTreeMap::new(),
+            &mut w,
+        );
+        (page, w.finish())
+    }
+
+    /// `kind:text` of every node that shows something, in reading order.
+    /// Rich text is marked with `~`.
+    fn outline(body: &str) -> Vec<String> {
+        fn walk(n: &Node, extras: &BTreeMap<String, Map<String, Value>>, out: &mut Vec<String>) {
+            let rich = extras.get(&n.id).and_then(|e| e.get("rich")).is_some();
+            if n.text.is_some() || n.kind == "image" {
+                out.push(format!(
+                    "{}{}:{}",
+                    n.kind,
+                    if rich { "~" } else { "" },
+                    n.text.as_deref().unwrap_or("")
+                ));
+            }
+            for c in &n.children {
+                walk(c, extras, out);
+            }
+        }
+        let (page, _) = map(body);
+        let mut out = Vec::new();
+        walk(&page.tree, &page.extras, &mut out);
+        out
+    }
+
+    /// The page body a visitor gets.
+    fn published(body: &str) -> String {
+        let (page, _) = map(body);
+        let nodes = page.extras.into_iter().map(|(k, v)| (k, Value::Object(v)));
+        let seo = json!({ "import": { "nodes": Map::from_iter(nodes) } });
+        let stored = gesso_db::published::PublishedPage {
+            id: new_id(),
+            site_id: new_id(),
+            slug: String::new(),
+            title: "Home".into(),
+            tree: serde_json::to_value(&page.tree).unwrap(),
+            seo: seo.as_object().unwrap().clone(),
+            published_at: 0,
+        };
+        let page = crate::render::page(&stored, &crate::render::NoMedia);
+        let site = gesso_render::RenderSite::single(page);
+        let html = gesso_render::render_page(&site, &site.pages[0], &Default::default())
+            .unwrap()
+            .html;
+        html[html.find("<section>").unwrap() + 9..html.find("</section>").unwrap()].to_owned()
+    }
+
+    #[test]
+    fn a_sentence_with_links_keeps_its_word_order() {
+        assert_eq!(
+            published(
+                r#"<p>Hello <strong>bold</strong> and <a href="https://example.com/x">a link</a> here.</p>"#
+            ),
+            r#"<div>Hello <strong>bold</strong> and <a href="https://example.com/x">a link</a> here.</div>"#
+        );
+        assert_eq!(
+            published(r##"<p>One <a href="#1">two</a> three <a href="#2">four</a> five.</p>"##),
+            r##"<div>One <a href="#1">two</a> three <a href="#2">four</a> five.</div>"##
+        );
+        assert_eq!(
+            published(r#"<h2>The <em>new</em> <a href="/x">site</a></h2>"#),
+            r#"<h2>The <em>new</em> <a href="/x">site</a></h2>"#
+        );
+        assert_eq!(published("<p>Just\n  words</p>"), "<p>Just words</p>");
+    }
+
+    #[test]
+    fn inline_markup_becomes_one_rich_text_node() {
+        assert_eq!(
+            outline(
+                "<p>\n  A <b>b</b> <i>c</i> <u>d</u> <del>e</del> <kbd>f</kbd>\
+                 H<sub>2</sub>O <mark>g</mark> <span>h</span><b></b><br>\n i <br></p>"
+            ),
+            [
+                "text~:A <strong>b</strong> <em>c</em> <u>d</u> <s>e</s> <code>f</code>\
+              H<sub>2</sub>O <mark>g</mark> h<br>i"
+            ]
+        );
+        assert_eq!(
+            outline("<ul><li>Buy <b>milk</b> today</li><li>Rest</li></ul>"),
+            ["text~:Buy <strong>milk</strong> today", "text:Rest"]
+        );
+        assert_eq!(
+            outline("<h4>Plain</h4><h4></h4><p> <b> </b> </p>"),
+            ["heading:Plain"]
+        );
+        let (page, _) = map("<h5>Deep</h5>");
+        let heading = find_node(&page.tree, "heading").unwrap();
+        assert_eq!(page.extras[&heading.id]["level"], 5);
+    }
+
+    #[test]
+    fn other_content_inside_a_paragraph_stays_in_its_place() {
+        assert_eq!(
+            outline(
+                r#"<p>Before <img src="a.png" alt=""> between <a class="btn" href="/buy">Buy</a> after <b>all</b></p>"#
+            ),
+            [
+                "text:Before",
+                "image:/media/a.png",
+                "text:between",
+                "button:Buy",
+                "text~:after <strong>all</strong>"
+            ]
+        );
+        assert_eq!(
+            outline(r#"<p>A <script>x()</script> whole <iframe src="x"></iframe> line</p>"#),
+            ["text:A whole line"]
+        );
+        assert_eq!(
+            outline(r#"<h1><img src="a.png" alt=""> Acme</h1>"#),
+            ["image:/media/a.png", "heading:Acme"]
+        );
+    }
+
+    #[test]
+    fn links_that_stand_alone_stay_links() {
+        assert_eq!(
+            outline(r#"<nav><a href="/a">A</a> <a href="/b">B</a></nav>"#),
+            ["link:A", "link:B"]
+        );
+        assert_eq!(
+            outline(r#"<div>See <a href="/a">A</a> first</div>"#),
+            [r#"text~:See <a href="/a">A</a> first"#]
+        );
+        // An image link used to gain the word "Link".
+        assert_eq!(
+            outline(r#"<a href="/"><img src="a.png" alt="Home"> Acme</a>"#),
+            ["image:/media/a.png", "text:Acme"]
+        );
+        assert_eq!(outline(r#"<a href="/"></a>"#), ["link:Link"]);
+    }
+
+    #[test]
+    fn rich_text_is_sanitised_and_escaped() {
+        let (page, warnings) = map(
+            r#"<p onclick="x()">1 &lt; 2 &amp;&amp; <a href="javascript:alert(1)" onclick="x()">go</a> &copy; <a href='/a"b'>q</a></p>"#,
+        );
+        let text = find_node(&page.tree, "text").unwrap();
+        assert_eq!(
+            text.text.as_deref(),
+            Some(r##"1 &lt; 2 &amp;&amp; <a href="#">go</a> © <a href="#">q</a>"##)
+        );
+        assert!(warnings.iter().any(|w| w.detail.contains("javascript:")));
+        assert_eq!(
+            outline("<p>&lt;script&gt; &mdash; R&amp;D</p>"),
+            ["text:<script> — R&D"]
+        );
+    }
+
+    #[test]
+    fn text_and_code_are_not_lost_or_reflowed() {
+        assert_eq!(
+            outline("Loose <b>text</b><p>Then</p>tail"),
+            [
+                "text~:Loose <strong>text</strong>",
+                "text:Then",
+                "text:tail"
+            ]
+        );
+        assert_eq!(
+            outline("<pre><code>if a &lt; b {\n    <i>go</i>()\n}\n</code></pre>"),
+            ["text~:<pre><code>if a &lt; b {\n    go()\n}</code></pre>"]
+        );
     }
 }

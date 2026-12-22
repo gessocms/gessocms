@@ -1,0 +1,19 @@
+baseURL = 'https://north.example/'
+languageCode = 'en-gb'
+title = 'North Path'
+theme = 'quiet'
+
+[params]
+  description = 'Walks, written down'
+
+[permalinks]
+  posts = '/:year/:month/:slug/'
+
+[[menu.main]]
+  name = 'Writing'
+  url = '/posts/'
+  weight = 20
+[[menu.main]]
+  name = 'About'
+  pageRef = '/about'
+  weight = 10

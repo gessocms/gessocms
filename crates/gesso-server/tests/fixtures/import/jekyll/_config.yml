@@ -1,0 +1,8 @@
+title: Small Notes
+url: "https://notes.example"
+baseurl: ""
+permalink: /:categories/:title/
+collections:
+  recipes:
+    output: true
+    permalink: /food/:path/

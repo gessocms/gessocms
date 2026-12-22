@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="en">
+  <title>Example notes</title>
+  <subtitle type="html">Written &lt;em&gt;slowly&lt;/em&gt;</subtitle>
+  <link rel="self" href="https://notes.example/atom.xml"/>
+  <link href="https://notes.example/"/>
+  <id>https://notes.example/</id>
+  <updated>2024-05-02T00:00:00Z</updated>
+  <entry>
+    <title type="html">One &lt;em&gt;thing&lt;/em&gt;</title>
+    <link rel="alternate" href="https://notes.example/one/"/>
+    <id>urn:uuid:1</id>
+    <published>2024-05-01T10:00:00Z</published><updated>2024-05-02T10:00:00Z</updated>
+    <author><name>Mara Lind</name><email>mara@oak.example</email></author>
+    <category term="notes" label="Notes"/>
+    <content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><p>Some <em>text</em> &amp; more.</p></div></content>
+  </entry>
+</feed>

@@ -1,0 +1,383 @@
+use super::*;
+use std::collections::BTreeSet;
+
+fn set(list: &[&str]) -> BTreeSet<String> {
+    list.iter().map(|s| (*s).to_owned()).collect()
+}
+
+fn field(key: &str, kind: FieldKind) -> SiteField {
+    SiteField {
+        key: key.into(),
+        name: key.into(),
+        kind: Some(kind),
+        target: None,
+        required: false,
+    }
+}
+
+/// A site with a start page, an about page and a small blog.
+pub(super) fn site() -> SiteSnapshot {
+    SiteSnapshot {
+        pages: set(&["", "about", "blog"]),
+        collections: vec![SiteCollection {
+            key: "posts".into(),
+            name: "Posts".into(),
+            route: Some("blog".into()),
+            fields: vec![
+                field("name", FieldKind::Text),
+                field("content", FieldKind::RichText),
+                field("cover", FieldKind::Gallery),
+                SiteField {
+                    required: true,
+                    ..field("mood", FieldKind::Text)
+                },
+                field("distance_km", FieldKind::RichText),
+            ],
+            slugs: set(&["first-walk"]),
+        }],
+        redirects: set(&["gone"]),
+        reserved: set(&["media", "index"]),
+    }
+}
+
+fn hugo() -> ImportBundle {
+    bundle("hugo.zip", &folder("hugo"))
+}
+
+fn of<'a>(plan: &'a ImportPlan, key: &str) -> &'a CollectionPlan {
+    plan.collections.iter().find(|c| c.source == key).unwrap()
+}
+
+/// What holds for every plan: no address is given twice, nothing leads to
+/// something that will not exist, and redirects do not hide anything.
+pub(super) fn check_plan(plan: &ImportPlan, site: &SiteSnapshot) {
+    let mut taken: BTreeSet<String> = site.pages.clone();
+    for c in &site.collections {
+        for slug in &c.slugs {
+            taken.extend(c.route.as_ref().map(|r| format!("{r}/{slug}")));
+        }
+    }
+    let pages = plan
+        .pages
+        .iter()
+        .filter(|p| p.action != Action::Skip)
+        .map(|p| p.path.clone());
+    let items = plan
+        .collections
+        .iter()
+        .flat_map(|c| &c.items)
+        .filter(|i| i.action != Action::Skip)
+        .filter_map(|i| Some(i.address.as_ref()?.trim_matches('/').to_owned()));
+    for path in pages.chain(items) {
+        assert!(path.is_empty() || is_path(&path), "{path}");
+        assert!(taken.insert(path.clone()), "{path} is given twice");
+    }
+    for r in &plan.redirects {
+        assert!(is_path(&r.from), "{r:?}");
+        assert!(!taken.contains(&r.from), "{r:?} hides a page");
+        assert!(taken.contains(&r.to), "{r:?} leads nowhere");
+    }
+}
+
+#[test]
+fn an_empty_site_takes_everything_as_it_is() {
+    let bundle = hugo();
+    let empty = SiteSnapshot::default();
+    let p = plan(&bundle, &empty);
+    check_plan(&p, &empty);
+    assert!(p.conflicts.is_empty());
+    let posts = of(&p, "posts");
+    assert_eq!(posts.target, CollectionTarget::New("posts".into()));
+    assert_eq!(
+        posts.route.as_deref(),
+        Some("posts"),
+        "the old addresses held dates"
+    );
+    let walk = &posts.items[0];
+    assert_eq!(walk.address.as_deref(), Some("/posts/first-walk/"));
+    assert_eq!(
+        p.counts,
+        Counts {
+            items: 7,
+            pages: 3,
+            published: 9,
+            drafts: 1,
+            skipped: 0,
+            authors: 1,
+            media: 3,
+            menus: 1,
+        }
+    );
+    let redirects: Vec<(&str, &str)> = p
+        .redirects
+        .iter()
+        .map(|r| (r.from.as_str(), r.to.as_str()))
+        .collect();
+    assert_eq!(
+        redirects,
+        [
+            ("2023/04/first-walk", "posts/first-walk"),
+            ("2023/06/second-walk", "posts/second-walk"),
+            ("old/first-walk", "posts/first-walk"),
+            ("who", "about"),
+        ]
+    );
+    assert_eq!(p.lost.len(), 1);
+    assert_eq!(p.lost[0].address, "/team/old.html");
+    assert_eq!(
+        (p.lost[0].reason, p.lost[0].to.as_str()),
+        (LostReason::Characters, "/about/")
+    );
+    assert_eq!((p.links.updated, p.links.broken), (2, 0));
+    assert_eq!(
+        (p.media.archive, p.media.download, p.media.unused),
+        (3, 0, 0)
+    );
+    let used_in = |f: &MediaFile| f.used_in.title == "The first walk";
+    assert!(p.media.files.iter().all(used_in));
+}
+
+#[test]
+fn texts_get_the_new_addresses() {
+    let bundle = hugo();
+    let p = plan(&bundle, &site());
+    for (old, new) in [
+        ("/2023/04/first-walk/", Some("/blog/first-walk-2/")),
+        ("/2023/04/first-walk", Some("/blog/first-walk-2/")),
+        (
+            "/2023/04/First-Walk/index.html#x",
+            Some("/blog/first-walk-2/#x"),
+        ),
+        (
+            "/2023/04/first-walk/?utm_source=mail",
+            Some("/blog/first-walk-2/"),
+        ),
+        ("/old/first-walk/", Some("/blog/first-walk-2/")),
+        ("/about/", Some("/about-2/")),
+        ("/nothing/", None),
+        ("https://o.example/about/", None),
+    ] {
+        assert_eq!(p.resolve(old).as_deref(), new, "{old}");
+    }
+    let about = &bundle.pages[1].body;
+    assert_eq!(
+        p.text(about, &mut |_| Change::Keep),
+        "<p>We walk. <a href=\"/blog/first-walk-2/\">First walk</a>.</p>"
+    );
+}
+
+#[test]
+fn a_used_site_keeps_what_it_has() {
+    let bundle = hugo();
+    let site = site();
+    let p = plan(&bundle, &site);
+    check_plan(&p, &site);
+    let posts = of(&p, "posts");
+    assert_eq!(posts.target, CollectionTarget::Existing("posts".into()));
+    assert_eq!(posts.route.as_deref(), Some("blog"));
+    let targets: Vec<(&str, FieldTarget)> = posts
+        .fields
+        .iter()
+        .map(|f| (f.source.as_str(), f.target.clone()))
+        .collect();
+    let existing = |key: &str, kind| FieldTarget::Existing {
+        key: key.into(),
+        kind,
+    };
+    let new = |key: &str, kind| FieldTarget::New {
+        key: key.into(),
+        kind,
+    };
+    assert_eq!(
+        targets,
+        [
+            ("title", existing("name", FieldKind::Text)),
+            ("body", existing("content", FieldKind::RichText)),
+            ("excerpt", new("excerpt", FieldKind::LongText)),
+            ("image", existing("cover", FieldKind::Gallery)),
+            ("author", new("author", FieldKind::Ref)),
+            ("tags", new("tags", FieldKind::MultiRef)),
+            ("categories", new("categories", FieldKind::MultiRef)),
+            // The site uses the name for something else.
+            ("distance_km", new("distance_km_2", FieldKind::Number)),
+        ]
+    );
+    assert_eq!(posts.missing_required, ["mood"]);
+    let conflicts: Vec<(&str, TakenBy, Option<&str>)> = p
+        .conflicts
+        .iter()
+        .map(|c| (c.wanted.as_str(), c.taken_by, c.given.as_deref()))
+        .collect();
+    assert_eq!(
+        conflicts,
+        [
+            ("/", TakenBy::Page, Some("/home/")),
+            ("/about/", TakenBy::Page, Some("/about-2/")),
+            (
+                "/blog/first-walk/",
+                TakenBy::Item,
+                Some("/blog/first-walk-2/")
+            ),
+        ]
+    );
+    // `/about/` answers already, so nothing can redirect from it.
+    assert!(p
+        .lost
+        .iter()
+        .any(|l| l.address == "/about/" && l.reason == LostReason::InUse));
+}
+
+#[test]
+fn people_can_decide_otherwise() {
+    let bundle = hugo();
+    let site = site();
+    let choices: Choices = serde_json::from_value(serde_json::json!({
+        "on_conflict": "skip",
+        "collections": {
+            "tags": "skip",
+            "categories": {"new": {"route": ""}},
+            "posts": {"new": {"route": "walks"}}
+        },
+        "fields": {"posts": {"distance_km": "skip"}}
+    }))
+    .unwrap();
+    let p = plan_with(&bundle, &site, &choices);
+    check_plan(&p, &site);
+    let posts = of(&p, "posts");
+    assert_eq!(posts.target, CollectionTarget::New("posts-2".into()));
+    assert_eq!(
+        posts.items[0].address.as_deref(),
+        Some("/walks/first-walk/")
+    );
+    let field = |key: &str| posts.fields.iter().find(|f| f.source == key).unwrap();
+    assert_eq!(
+        field("tags").target,
+        FieldTarget::Skip,
+        "its collection is left out"
+    );
+    assert_eq!(field("distance_km").target, FieldTarget::Skip);
+    assert_eq!(of(&p, "categories").route, None);
+    assert!(of(&p, "tags")
+        .items
+        .iter()
+        .all(|i| i.action == Action::Skip));
+    let about = p.pages.iter().find(|p| p.source == "about").unwrap();
+    assert_eq!((about.action, about.path.as_str()), (Action::Skip, "about"));
+    assert_eq!(
+        p.resolve("/who/").as_deref(),
+        Some("/about/"),
+        "the page there stands in"
+    );
+    assert_eq!(p.counts.skipped, 4);
+}
+
+#[test]
+fn reserved_and_redirecting_addresses_are_not_used() {
+    let long = ["a"; 5].map(|a| a.repeat(39)).join("/");
+    let files: Vec<(String, Vec<u8>)> = ["media", "media/a", "gone", "a/page/2", "a/page/x", &long]
+        .iter()
+        .map(|p| (format!("{p}.md"), b"text".to_vec()))
+        .collect();
+    let files: Vec<(&str, &[u8])> = files.iter().map(|(n, b)| (n.as_str(), &b[..])).collect();
+    let b = bundle("x.zip", &zip(&files));
+    let mut site = site();
+    site.pages.insert(long.clone());
+    let p = plan(&b, &site);
+    check_plan(&p, &site);
+    let paths: Vec<(&str, &str)> = p
+        .pages
+        .iter()
+        .map(|p| (p.source.as_str(), p.path.as_str()))
+        .collect();
+    assert_eq!(
+        paths,
+        [
+            ("a/page/2", "a/page/2-2"),
+            ("a/page/x", "a/page/x"),
+            // No room for a number behind it, so it moves to the top.
+            (long.as_str(), &long[..39]),
+            ("gone", "gone-2"),
+            ("media", "media-2"),
+            ("media/a", "media-2/a"),
+        ]
+    );
+}
+
+#[test]
+fn a_route_can_be_reserved_or_in_use() {
+    let choose = |route: &str| {
+        let choices = Choices {
+            collections: [(
+                "posts".to_owned(),
+                CollectionChoice::New {
+                    route: route.into(),
+                },
+            )]
+            .into(),
+            ..Choices::default()
+        };
+        let p = plan_with(&hugo(), &site(), &choices);
+        check_plan(&p, &site());
+        of(&p, "posts").route.clone().unwrap()
+    };
+    assert_eq!(choose("/media/news/"), "media-2/news");
+    assert_eq!(choose("blog"), "blog-2");
+    assert_eq!(choose("Not a Route"), "posts-2");
+}
+
+#[test]
+fn every_format_can_be_planned() {
+    for (name, bytes) in [
+        ("wordpress.xml", fixture("wordpress.xml")),
+        ("ghost.json", fixture("ghost.json")),
+        ("webflow.zip", folder("webflow")),
+        ("products.csv", fixture("products.csv")),
+        ("content.json", fixture("content.json")),
+        ("jekyll.zip", folder("jekyll")),
+        ("astro.zip", folder("astro")),
+        ("feed.xml", fixture("feed.rss")),
+        ("atom.xml", fixture("feed.atom")),
+    ] {
+        let b = bundle(name, &bytes);
+        for site in [SiteSnapshot::default(), site()] {
+            let p = plan(&b, &site);
+            check_plan(&p, &site);
+            assert_eq!(p, plan(&b, &site), "{name}: same input, same plan");
+            let values = |c: &CollectionPlan| c.fields.len();
+            assert!(p.collections.iter().all(|c| values(c) > 0), "{name}");
+            serde_json::to_string(&p).unwrap();
+        }
+    }
+}
+
+#[test]
+fn values_follow_their_field() {
+    use FieldKind as K;
+    let media = MediaRef::default();
+    for (value, kind, want) in [
+        (
+            FieldValue::Text("a".into()),
+            K::LongText,
+            Some(FieldValue::Text("a".into())),
+        ),
+        (
+            FieldValue::Number(4.into()),
+            K::Text,
+            Some(FieldValue::Text("4".into())),
+        ),
+        (
+            FieldValue::Date("1970-01-02".into()),
+            K::DateTime,
+            Some(FieldValue::DateTime(86_400_000)),
+        ),
+        (
+            FieldValue::Media(media.clone()),
+            K::Gallery,
+            Some(FieldValue::Gallery(vec![media])),
+        ),
+        (FieldValue::Bool(true), K::Number, None),
+        (FieldValue::Refs(vec!["a".into(), "b".into()]), K::Ref, None),
+    ] {
+        assert_eq!(value.clone().into_kind(kind), want, "{value:?} as {kind:?}");
+    }
+}
