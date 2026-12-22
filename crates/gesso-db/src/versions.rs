@@ -30,6 +30,7 @@ struct VersionSummaryRow {
     target_id: String,
     name: String,
     author_id: Option<String>,
+    author_name: Option<String>,
     created_at: i64,
 }
 
@@ -72,6 +73,7 @@ fn to_summary(row: VersionSummaryRow) -> Result<VersionSummary, DbError> {
         target_id: row.target_id,
         name: row.name,
         author_id: row.author_id,
+        author_name: row.author_name,
         created_at: row.created_at,
     })
 }
@@ -166,11 +168,13 @@ pub async fn list(
     let rows = sqlx::query_as!(
         VersionSummaryRow,
         r#"
-        SELECT id AS "id!", site_id AS "site_id!", target_kind AS "target_kind!",
-               target_id AS "target_id!", name AS "name!", author_id, created_at AS "created_at!"
-        FROM versions
-        WHERE target_kind = ? AND target_id = ?
-        ORDER BY created_at DESC, id DESC
+        SELECT v.id AS "id!", v.site_id AS "site_id!", v.target_kind AS "target_kind!",
+               v.target_id AS "target_id!", v.name AS "name!", v.author_id,
+               coalesce(u.display_name, u.name) AS "author_name?: String",
+               v.created_at AS "created_at!"
+        FROM versions v LEFT JOIN users u ON u.id = v.author_id
+        WHERE v.target_kind = ? AND v.target_id = ?
+        ORDER BY v.created_at DESC, v.id DESC
         LIMIT ?
         "#,
         kind,
@@ -193,11 +197,13 @@ pub async fn list_page(
     let rows = sqlx::query_as!(
         VersionSummaryRow,
         r#"
-        SELECT id AS "id!", site_id AS "site_id!", target_kind AS "target_kind!",
-               target_id AS "target_id!", name AS "name!", author_id, created_at AS "created_at!"
-        FROM versions
-        WHERE site_id = ? AND target_kind = 'page' AND target_id = ?
-        ORDER BY created_at DESC, id DESC
+        SELECT v.id AS "id!", v.site_id AS "site_id!", v.target_kind AS "target_kind!",
+               v.target_id AS "target_id!", v.name AS "name!", v.author_id,
+               coalesce(u.display_name, u.name) AS "author_name?: String",
+               v.created_at AS "created_at!"
+        FROM versions v LEFT JOIN users u ON u.id = v.author_id
+        WHERE v.site_id = ? AND v.target_kind = 'page' AND v.target_id = ?
+        ORDER BY v.created_at DESC, v.id DESC
         LIMIT ?
         "#,
         site_id,

@@ -138,6 +138,8 @@ struct VersionOut {
     site_id: String,
     name: String,
     created_by: Option<String>,
+    /// Absent when nobody is known. The account may be gone since.
+    author: Option<String>,
     created_at: i64,
 }
 
@@ -444,6 +446,7 @@ async fn list_versions(
                 site_id: v.site_id,
                 name: v.name,
                 created_by: v.author_id,
+                author: v.author_name,
                 created_at: v.created_at,
             })
             .collect(),
@@ -470,6 +473,7 @@ async fn save_version(
         },
     )
     .await?;
+    let author = gesso_db::account::display_name(&state.pool, &user.user_id).await?;
     Ok((
         StatusCode::CREATED,
         Json(VersionOut {
@@ -478,6 +482,7 @@ async fn save_version(
             site_id: saved.site_id,
             name: saved.name,
             created_by: saved.author_id,
+            author: Some(author),
             created_at: saved.created_at,
         }),
     ))

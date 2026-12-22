@@ -322,9 +322,17 @@ async fn version_save_list_restore_round_trip() {
     assert_eq!(saved.body["name"], "Launch");
     let vid = saved.body["id"].as_str().unwrap().to_owned();
 
+    assert_eq!(saved.body["author"], format!("owner-{}", ed.user));
+
+    sqlx::query("UPDATE users SET display_name = 'Olga Owner' WHERE id = ?")
+        .bind(&ed.user)
+        .execute(&env.pool)
+        .await
+        .unwrap();
     let listed = ed.get(&env.versions()).await;
     assert_eq!(listed.body["versions"].as_array().unwrap().len(), 1);
     assert_eq!(listed.body["versions"][0]["name"], "Launch");
+    assert_eq!(listed.body["versions"][0]["author"], "Olga Owner");
 
     let rec = ed
         .post(&env.changes(), set_patch(&env.heading_id, "Changed"))
