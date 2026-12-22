@@ -75,12 +75,25 @@ async fn an_item_that_is_sent_twice_is_made_once() {
     let body = json!({ "id": chosen, "data": { "title": "One" } });
     let made = desk.owner.post(&path, body.clone()).await.expect(201);
     assert_eq!(made.json()["id"], json!(chosen));
-    let again = desk.owner.post(&path, body).await.expect(409).json();
-    assert_eq!(again["error"], "exists");
+    // The first answer got lost, so the editor sends it again.
+    let again = desk.owner.post(&path, body.clone()).await.expect(200).json();
+    assert_eq!(
+        (&again["id"], &again["repeated"]),
+        (&json!(chosen), &json!(true))
+    );
+    let rows = desk.owner.get(&format!("/collections/{posts}/rows")).await;
+    assert_eq!(rows.expect(200).json()["total"], 1);
+    // Nobody else gets hold of it that way.
+    let ed = desk.app.person("ed", "editor").await;
+    let taken = ed.post(&path, body).await.expect(409).json();
+    assert_eq!(taken["error"], "exists");
     // Nor can an item take the id of a page, whose comments and reviews go by it.
     let page = desk.app.page("about").await;
     let body = json!({ "id": page, "data": { "title": "Two" } });
     desk.owner.post(&path, body).await.expect(409);
+    let other = json!({ "user": "somebody", "data": { "title": "Three" } });
+    let refused = desk.owner.post(&path, other).await.expect(409).json();
+    assert_eq!(refused["error"], "other_account");
     let bad = json!({ "id": "../x", "data": {} });
     let refused = desk.owner.post(&path, bad).await.expect(422).json();
     assert_eq!(refused["field"], "id");

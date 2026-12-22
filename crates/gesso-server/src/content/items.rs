@@ -455,6 +455,8 @@ pub(crate) struct CreateItem {
     /// Made up by an editor that lets people write before the server knows of
     /// the item. It can then send the item twice without making two.
     id: Option<String>,
+    /// Account that wrote it, as in [`PatchItem`].
+    user: Option<String>,
     /// Made from the title when left out.
     slug: Option<String>,
     status: Option<String>,
@@ -533,19 +535,14 @@ async fn create_item(
     bypass: Bypass,
     Path(id): Path<String>,
     Wire(body): Wire<CreateItem>,
-) -> Res<(StatusCode, Json<ItemOut>)> {
+) -> Res<(StatusCode, Json<Patched>)> {
+    check_user(body.user.as_deref(), &user.0)?;
     let collection = require_collection(&state.pool, &id).await?;
     let ip = ip.to_string();
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
     if let Some(chosen) = &body.id {
         if items::id_taken_in(&mut tx, chosen).await? {
-            return Err(Fail::Body(
-                StatusCode::CONFLICT,
-                Box::new(json!({
-                    "error": "exists",
-                    "message": "There is already something with this id.",
-                })),
-            ));
+            return made_before(&mut tx, chosen, &id, &user).await;
         }
     }
     let item = body.into_item(&mut tx, &id).await?;
@@ -564,7 +561,32 @@ async fn create_item(
     if live {
         export_and_deploy(&state).await;
     }
-    Ok((StatusCode::CREATED, Json(body)))
+    Ok((StatusCode::CREATED, Json(Patched::unseen(body, false))))
+}
+
+/// The answer to a request whose first answer got lost: the item it made. An
+/// id that belongs to anything else is refused.
+async fn made_before(
+    conn: &mut SqliteConnection,
+    id: &str,
+    collection_id: &str,
+    user: &AuthUser,
+) -> Res<(StatusCode, Json<Patched>)> {
+    let made = items::get_in(conn, id).await?.filter(|item| {
+        item.collection_id == collection_id
+            && item.created_by.as_deref() == Some(user.0.user_id.as_str())
+    });
+    if made.is_none() {
+        return Err(Fail::Body(
+            StatusCode::CONFLICT,
+            Box::new(json!({
+                "error": "exists",
+                "message": "There is already something with this id.",
+            })),
+        ));
+    }
+    let body = body_of(conn, id).await?;
+    Ok((StatusCode::OK, Json(Patched::unseen(body, true))))
 }
 
 /// Single fields to set and clear in the draft, or the whole item as older
@@ -742,6 +764,18 @@ struct Patched {
     behind: bool,
     /// This batch was already saved by an earlier request.
     repeated: bool,
+}
+
+impl Patched {
+    /// An item that was just made, or `repeated` when that was some time ago.
+    fn unseen(item: ItemOut, repeated: bool) -> Self {
+        Self {
+            behind: repeated,
+            repeated,
+            change_id: None,
+            item,
+        }
+    }
 }
 
 async fn patch_item(
