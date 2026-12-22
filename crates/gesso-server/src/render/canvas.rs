@@ -46,7 +46,8 @@ type Wanted = BTreeMap<String, BTreeSet<String>>;
 /// that Gesso draws, as the HTML it publishes.
 #[derive(Serialize)]
 struct Region {
-    /// `header`, `nav` or `footer`: where it is edited.
+    /// `header` and `footer` are shared components. `nav`, `site-header` and
+    /// `site-footer` are edited in Navigation.
     region: &'static str,
     #[serde(flatten)]
     content: Content,
@@ -122,14 +123,14 @@ async fn read(
     let drawn = drawn(&state, &page.site_id, &page.slug, shell, &runtime).await?;
     let mut before = regions(&globals.0, "header")?;
     let mut after = regions(&globals.1, "footer")?;
-    let html = |html: String| {
+    let html = |region, html: String| {
         (!html.is_empty()).then_some(Region {
-            region: "nav",
+            region,
             content: Content::Html(html),
         })
     };
-    before.extend(html(drawn.header));
-    after.extend(html(drawn.footer));
+    before.extend(html("site-header", drawn.header));
+    after.extend(html("site-footer", drawn.footer));
     let has_shell = !before.is_empty() || !after.is_empty();
     Ok(Json(Canvas {
         root: appearance

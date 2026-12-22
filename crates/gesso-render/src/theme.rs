@@ -164,7 +164,8 @@ pub(crate) fn tokens(theme: &SiteTheme) -> String {
     out
 }
 
-/// Paint the whole window in the paper colour, also below a short page.
+/// Paint the whole window in the paper colour, also below a short page, and
+/// links that have no colour of their own in the one of the theme.
 pub(crate) fn fill(theme: &SiteTheme) -> String {
     let p = Palette::of(theme);
     let scheme = if luminance(p.paper) < luminance(p.ink) {
@@ -172,7 +173,8 @@ pub(crate) fn fill(theme: &SiteTheme) -> String {
     } else {
         ""
     };
-    format!("html{{background:{}{scheme}}}", hex(p.paper))
+    let paper = hex(p.paper);
+    format!("html{{background:{paper}{scheme}}}:where(a){{color:var(--site-link)}}")
 }
 
 /// The paper colour, for the bar around the page on phones.
@@ -252,14 +254,22 @@ mod tests {
     }
 
     #[test]
-    fn a_dark_theme_gets_dark_scroll_bars() {
+    fn the_editor_works_out_the_same_colours() {
+        // The same values as in editor/src/pages/themeColors.test.ts.
+        let p = Palette::of(&theme("#1a1916", "#f6f3ee", Some("#ffe600")));
+        let all = [p.surface, p.muted, p.line, p.on_accent, p.link].map(hex);
+        assert_eq!(all, ["#ebe8e3", "#676561", "#d3d0cb", "#1a1916", "#6c630e"]);
+    }
+
+    #[test]
+    fn the_window_and_plain_links_follow_the_theme() {
         assert_eq!(
             fill(&theme("#1a1916", "#f6f3ee", None)),
-            "html{background:#f6f3ee}"
+            "html{background:#f6f3ee}:where(a){color:var(--site-link)}"
         );
         assert_eq!(
             fill(&theme("#ffffff", "#101010", None)),
-            "html{background:#101010;color-scheme:dark}"
+            "html{background:#101010;color-scheme:dark}:where(a){color:var(--site-link)}"
         );
     }
 }

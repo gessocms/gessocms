@@ -1034,7 +1034,7 @@ async fn canvas_data_is_what_publishing_shows() {
     let menu = new["before"][1].clone();
     assert_eq!(
         (&menu["region"], &menu["node"]),
-        (&json!("nav"), &Value::Null)
+        (&json!("site-header"), &Value::Null)
     );
     let html = menu["html"].as_str().unwrap();
     assert!(html.starts_with("<header class=\"site-header\">"), "{html}");
