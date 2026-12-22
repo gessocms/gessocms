@@ -4,7 +4,7 @@ import { withApproval } from '../pages/approvals';
 import { isRecord } from '../state/guards';
 import { Button, Dialog, Input, Select } from '../ui/controls';
 import { useFieldErrors, type FieldErrors } from '../ui/fieldErrors';
-import { moved, useSortable } from '../ui/sortable';
+import { moved, useFocusNext, useSortable } from '../ui/sortable';
 import { differs, useUnsaved } from '../ui/unsaved';
 import { createField, patchField } from './api';
 import { useCollections } from './collectionList';
@@ -263,10 +263,11 @@ function Choices({ options, set, busy, problem }: { options: FieldOptions; set: 
   const change = (next: typeof choices) => set({ options: next });
   const { list, handle, row } = useSortable(choices.length, (from, to) => change(moved(choices, from, to)));
   const box = useRef<HTMLDivElement>(null);
+  const focusNext = useFocusNext();
   const [labels, showLabels] = useState(() => choices.some((c) => c.label && c.label !== c.value));
   function add(at: number, values = ['']) {
     change([...choices.slice(0, at), ...values.map((value) => ({ value })), ...choices.slice(at)]);
-    requestAnimationFrame(() => box.current?.querySelectorAll<HTMLInputElement>('input[data-choice]')[at + values.length - 1]?.focus());
+    focusNext(() => box.current?.querySelectorAll<HTMLInputElement>('input[data-choice]')[at + values.length - 1]);
   }
   return (
     <fieldset class="choices">

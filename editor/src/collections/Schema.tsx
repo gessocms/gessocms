@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { messageOf } from '../api/request';
 import { withApproval } from '../pages/approvals';
 import { can } from '../state/role';
@@ -74,7 +74,7 @@ function facts(field: Field, collection: Collection): string[] {
     field.required && 'Needed to publish',
     options.unique && 'No two the same',
     options.collection && `from ${options.collection}`,
-    options.options && `${options.options.length} choices`,
+    options.options && (options.options.length === 1 ? 'one choice' : `${options.options.length} choices`),
     options.fields && options.fields.map((f) => f.name).join(', '),
   ].filter((text): text is string => !!text);
 }
@@ -88,11 +88,13 @@ function Fields({ siteId, collection, set, reload }: {
   const [type, choose] = useState<FieldType>();
   const [editing, edit] = useState<Field>();
   const [removing, remove] = useState<Field>();
+  const sending = useRef<Promise<unknown>>(Promise.resolve());
   async function order(from: number, to: number) {
     const next = moved(fields, from, to);
     set({ ...collection, fields: next });
     try {
-      await orderFields(collection.id, next.map((f) => f.id));
+      // One after the other, so that the last order is the one that stays.
+      await (sending.current = sending.current.catch(() => {}).then(() => orderFields(collection.id, next.map((f) => f.id))));
       collectionsChanged();
     } catch (cause) {
       announce(messageOf(cause));

@@ -6,6 +6,18 @@ import type { Choice, Names, Row } from './model';
 
 const BLOCK = 100;
 
+/** Move an entry of a list that is held in blocks. Does nothing if a block in between is missing. */
+export function shiftIn<T>(blocks: Map<number, T[]>, from: number, to: number, size = BLOCK): boolean {
+  const [low, high] = [Math.min(from, to), Math.max(from, to)];
+  const places = Array.from({ length: high - low + 1 }, (_, i) => low + i);
+  const entries = places.map((at) => blocks.get(Math.floor(at / size))?.[at % size]);
+  if (entries.includes(undefined)) return false;
+  if (to > from) entries.push(entries.shift());
+  else entries.unshift(entries.pop());
+  places.forEach((at, i) => (blocks.get(Math.floor(at / size))![at % size] = entries[i]!));
+  return true;
+}
+
 export interface RowSource {
   /** How many match. Unknown until the first answer. */
   total?: number;
@@ -20,6 +32,8 @@ export interface RowSource {
   /** Load what these rows need. */
   ensure: (from: number, to: number) => void;
   reload: () => void;
+  /** Show a row at another place, before the server has put it there. */
+  shift: (from: number, to: number) => void;
   /** Ids of all that match, from the first on, in the order of the list. */
   everyId: (signal?: AbortSignal) => Promise<string[]>;
 }
@@ -112,6 +126,9 @@ export function useRows(collection: string, query: ListQuery, fields: string[]):
     names: { refs: seen.refs, media: seen.media },
     ensure,
     reload,
+    shift(from, to) {
+      if (shiftIn(store.blocks, from, to)) draw();
+    },
     async everyId(signal) {
       const ids: string[] = [];
       for (;;) {

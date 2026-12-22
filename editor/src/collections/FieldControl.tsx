@@ -8,6 +8,7 @@ import { MediaField } from './MediaField';
 import { isEmpty, lower, rowText, same, type Choice, type Data, type Names, type SubField, type Value } from './model';
 import { announce } from './notice';
 import { rememberZone, toLocal, toUtc, usualZone, zoneName, zones } from './zones';
+import { useFocusNext } from '../ui/sortable';
 import './fields.css';
 
 /** What the controls need to know of the form around them. */
@@ -47,7 +48,7 @@ export function FieldControl(props: Props) {
           value={typeof value === 'string' ? value : ''}
           onChange={(html) => onChange(html || undefined)}
           onUploading={(count) => form.uploading?.(path, count)}
-          placeholder={field.options?.placeholder}
+          placeholder={form.readOnly ? 'Nothing here yet' : field.options?.placeholder}
           required={field.required}
           disabled={form.readOnly}
           error={problem}
@@ -297,18 +298,24 @@ function DateInput({ change, value, type, ...props }: Plain<string> & { type: 'd
 
 function Moment({ change, value, name, ...props }: Plain<string> & { name: string }) {
   const [zone, setZone] = useState(usualZone);
+  const [switched, turn] = useState(false);
   const at = value ? Date.parse(value) : Date.now();
   return (
     <span class="moment-field">
       <DateInput {...props} type="datetime-local" value={value ? toLocal(value, zone) : ''}
-        change={(local) => change(typeof local === 'string' && local ? toUtc(local, zone) : undefined)} />
+        change={(local) => {
+          turn(false);
+          change(typeof local === 'string' && local ? toUtc(local, zone) : undefined);
+        }} />
       <Select aria-label={`Time zone of ${lower(name)}`} value={zone} disabled={props.disabled}
         onChange={(e) => {
           setZone(e.currentTarget.value);
+          turn(!!value);
           rememberZone(e.currentTarget.value);
         }}>
         {zones(zone).map((each) => <option key={each} value={each}>{each === zone ? zoneName(each, at) : each.replace(/_/g, ' ')}</option>)}
       </Select>
+      {switched && value && <small class="field-help" role="status">The same moment, on the clocks of {zone.replace(/_/g, ' ')}.</small>}
     </span>
   );
 }
@@ -347,6 +354,7 @@ function Rows({ field, path, value, onChange, form, id }: Props & { id: string }
   keys.current.length = rows.length;
   const [open, setOpen] = useState<ReadonlySet<number>>(() => new Set(rows.length <= 4 ? keys.current : []));
   const list = useRef<HTMLOListElement>(null);
+  const focusNext = useFocusNext();
   const set = (next: Data[]) => onChange(next.length ? next : undefined);
   const toggle = (key: number, on: boolean) => setOpen((old) => {
     if (old.has(key) === on) return old;
@@ -360,7 +368,7 @@ function Rows({ field, path, value, onChange, form, id }: Props & { id: string }
     keys.current.splice(at, 0, key);
     toggle(key, true);
     set([...rows.slice(0, at), row, ...rows.slice(at)]);
-    requestAnimationFrame(() => list.current?.children[at]?.querySelector<HTMLElement>('input, textarea, select, [contenteditable=true]')?.focus());
+    focusNext(() => (list.current?.children.length === rows.length + 1 ? list.current.children[at].querySelector<HTMLElement>('input, textarea, select, [contenteditable=true]') : null));
   }
   function move(from: number, to: number) {
     if (to < 0 || to >= rows.length) return;
@@ -368,7 +376,7 @@ function Rows({ field, path, value, onChange, form, id }: Props & { id: string }
     next.splice(to, 0, ...next.splice(from, 1));
     keys.current.splice(to, 0, ...keys.current.splice(from, 1));
     set(next);
-    requestAnimationFrame(() => list.current?.children[to]?.querySelector<HTMLElement>('summary')?.focus());
+    focusNext(() => list.current?.children[to]?.querySelector<HTMLElement>('summary'));
   }
   const latest = useRef({ rows, insert });
   latest.current = { rows, insert };

@@ -1,5 +1,22 @@
 import type { JSX } from 'preact';
-import { useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+
+/**
+ * Move the cursor to something that the next drawing brings. It is there before
+ * the next key arrives, so nobody types into the field they just left.
+ */
+export function useFocusNext(): (find: () => HTMLElement | null | undefined) => void {
+  const wanted = useRef<(() => HTMLElement | null | undefined) | undefined>(undefined);
+  useLayoutEffect(() => {
+    const found = wanted.current?.();
+    if (!found) return;
+    wanted.current = undefined;
+    found.focus();
+  });
+  return (find) => {
+    wanted.current = find;
+  };
+}
 
 /** Where a thing goes when it is let go at `y`, given the middle of every row in order. */
 export function dropPlace(middles: number[], from: number, y: number): number {
@@ -20,9 +37,7 @@ export function useSortable(count: number, move: (from: number, to: number) => v
     latest.current = next;
     set(next);
   };
-  function focusHandle(at: number) {
-    requestAnimationFrame(() => list.current?.children[at]?.querySelector<HTMLElement>('[data-handle]')?.focus());
-  }
+  const focusNext = useFocusNext();
   const handle = (at: number, name: string): JSX.IntrinsicElements['button'] & { 'data-handle': boolean } => ({
     type: 'button',
     class: 'sort-handle',
@@ -59,8 +74,8 @@ export function useSortable(count: number, move: (from: number, to: number) => v
       if (event.key === 'Escape' && latest.current) return show(undefined);
       if (to === undefined || to < 0 || to >= count || to === at) return;
       event.preventDefault();
+      focusNext(() => list.current?.children[to]?.querySelector<HTMLElement>('[data-handle]'));
       move(at, to);
-      focusHandle(to);
     },
   });
   /** For the class of a row: which one moves, and where the line goes. */
