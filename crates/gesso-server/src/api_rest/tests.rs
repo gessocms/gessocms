@@ -63,7 +63,8 @@ async fn items_are_published_only() {
     assert_eq!(item["data"]["title"], "Alpha");
     // Only public fields.
     let keys: Vec<_> = item.as_object().unwrap().keys().cloned().collect();
-    assert_eq!(keys, ["data", "id", "slug", "updatedAt"]);
+    let public = ["data", "id", "publishedAt", "slug", "updatedAt", "url"];
+    assert_eq!(keys, public);
     assert_eq!(
         get(&app, "/api/v1/collections/posts/items/zz-draft")
             .await
@@ -155,8 +156,10 @@ async fn filters_and_cursors_never_reach_drafts() {
     assert_eq!(seen, ["alpha", "beta", "gamma"]);
 
     // A forged cursor pointing just before the draft still shows nothing secret.
-    let forged =
-        base64::Engine::encode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, "s:0:zz");
+    let forged = base64::Engine::encode(
+        &base64::engine::general_purpose::URL_SAFE_NO_PAD,
+        r#"["slug",null,"zz"]"#,
+    );
     let r = get(
         &app,
         &format!("/api/v1/collections/posts/items?cursor={forged}"),
@@ -715,8 +718,165 @@ fn page_json_timing() {
     let start = std::time::Instant::now();
     for p in pages {
         let mut body = serde_json::Map::new();
-        body.insert("data".into(), super::page_json(p));
+        body.insert("data".into(), super::page_json(p, ""));
         let _ = super::cached_json(&headers, &Value::Object(body));
     }
     println!("page_json + cached_json x200: {:?}", start.elapsed());
+}
+
+async fn blog() -> axum::Router {
+    let (_, pool, f) = env().await;
+    fixture::seed_blog(&pool, &f.site_id).await;
+    let mut cfg = test_config();
+    cfg.site_url = Some("https://acme.example".into());
+    crate::http::app(&cfg, pool)
+}
+
+const ARTICLES: &str = "/api/v1/collections/articles/items";
+
+#[tokio::test]
+async fn items_say_where_they_are_and_how_many_there_are() {
+    let app = blog().await;
+    let r = get(&app, &format!("{ARTICLES}?limit=2")).await;
+    assert_eq!(slugs(&r), ["apples", "bread"]);
+    assert_eq!(r.body["page"]["total"], 3);
+    let bread = &r.body["data"][1];
+    assert_eq!(bread["url"], "https://acme.example/blog/bread/");
+    assert!(bread["publishedAt"].is_i64() && bread["updatedAt"].is_i64());
+    assert!(bread["data"]["author"].is_string(), "ids unless asked");
+    let tag = get(&app, "/api/v1/collections/tags/items/food").await;
+    assert_eq!(tag.body["data"]["url"], Value::Null, "no page of its own");
+    let pages = get(&app, "/api/v1/pages").await;
+    assert_eq!(pages.body["page"]["total"], 2);
+    assert_eq!(pages.body["data"][0]["url"], "https://acme.example/");
+    let page = get(&app, "/api/v1/pages/about").await;
+    assert_eq!(page.body["data"]["url"], "https://acme.example/about/");
+}
+
+#[tokio::test]
+async fn items_sort_and_filter_by_every_kind_of_field() {
+    let app = blog().await;
+    for (query, wanted, total) in [
+        ("sort=title", "apples bread cheese", 3),
+        ("sort=-title", "cheese bread apples", 3),
+        ("sort=on", "apples bread cheese", 3),
+        ("sort=-on", "bread apples cheese", 3),
+        ("sort=publishedAt", "", 3),
+        ("filter[author]=ada", "bread cheese", 2),
+        ("filter[author]=bob", "", 0),
+        ("filter[author]=nobody", "", 0),
+        ("filter[editor]=sam", "", 0),
+        ("filter[tags]=city", "bread", 1),
+        ("filter[tags][ne]=city", "apples cheese", 2),
+        ("filter[tags][empty]=true", "cheese", 1),
+        ("filter[cover][not_empty]=true", "bread", 1),
+        ("filter[on][gte]=2026-02-02", "bread", 1),
+        ("filter[publishedAt][gte]=2020-01-01&limit=1", "apples", 3),
+        ("filter[updatedAt][lt]=2020-01-01", "", 0),
+    ] {
+        let r = get(&app, &format!("{ARTICLES}?{query}")).await;
+        assert_eq!(r.status, StatusCode::OK, "{query}: {}", r.text);
+        if !query.starts_with("sort=p") {
+            assert_eq!(slugs(&r).join(" "), wanted, "{query}");
+        }
+        assert_eq!(r.body["page"]["total"], total, "{query}");
+    }
+    // Every page of every order together is the whole list.
+    for sort in ["title", "-on", "publishedAt", "-publishedAt", "position"] {
+        let (mut seen, mut cursor) = (Vec::new(), String::new());
+        for _ in 0..3 {
+            let r = get(&app, &format!("{ARTICLES}?limit=1&sort={sort}{cursor}")).await;
+            seen.extend(slugs(&r));
+            let next = r.body["page"]["nextCursor"].as_str();
+            cursor = next.map_or(String::new(), |c| format!("&cursor={c}"));
+        }
+        assert_eq!(cursor, "", "{sort}");
+        seen.sort();
+        assert_eq!(seen, ["apples", "bread", "cheese"], "{sort}");
+    }
+}
+
+#[tokio::test]
+async fn references_and_files_are_put_in_place_of_their_ids() {
+    let app = blog().await;
+    let uri = format!("{ARTICLES}/bread?expand=author.photo,tags,cover,editor");
+    let r = get(&app, &uri).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    let data = &r.body["data"]["data"];
+    assert_eq!(data["author"]["slug"], "ada");
+    assert_eq!(data["author"]["url"], "https://acme.example/people/ada/");
+    assert_eq!(data["author"]["data"]["name"], "Ada");
+    let file = format!("https://acme.example/media/{}.jpg", fixture::COVER);
+    assert_eq!(data["author"]["data"]["photo"]["url"], file.as_str());
+    assert_eq!(data["cover"]["alt"], "A loaf");
+    assert_eq!(data["cover"]["sizes"][0]["width"], 480);
+    // In the order they were chosen, without the draft.
+    let tags: Vec<&str> = (data["tags"].as_array().unwrap().iter())
+        .map(|t| t["slug"].as_str().unwrap())
+        .collect();
+    assert_eq!(tags, ["food", "city"]);
+    assert_eq!(data["editor"], Value::Null, "staff is not public");
+    assert!(!r.text.contains(SECRET), "{}", r.text);
+
+    let list = get(&app, &format!("{ARTICLES}?expand=author")).await;
+    let authors: Vec<_> = (list.body["data"].as_array().unwrap().iter())
+        .map(|i| i["data"]["author"]["slug"].as_str())
+        .collect();
+    assert_eq!(authors, [None, Some("ada"), Some("ada")]);
+    assert!(!list.text.contains(SECRET));
+
+    for bad in ["title", "author.name", "nope", "cover.x"] {
+        let r = get(&app, &format!("{ARTICLES}?expand={bad}")).await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST, "{bad}");
+    }
+}
+
+#[tokio::test]
+async fn private_collections_are_nowhere() {
+    let app = blog().await;
+    let schema = get(&app, "/api/v1/collections").await;
+    assert!(!schema.text.contains("staff"), "{}", schema.text);
+    for uri in ["items", "items/sam", "items?expand=x"] {
+        let r = get(&app, &format!("/api/v1/collections/staff/{uri}")).await;
+        assert_eq!(r.status, StatusCode::NOT_FOUND, "{uri}");
+    }
+    let fields = &schema.body["data"][0]["fields"];
+    assert_eq!(schema.body["data"][0]["slug"], "articles");
+    assert_eq!(fields[3]["collection"], "people");
+    assert_eq!(fields[4].get("collection"), None);
+}
+
+#[tokio::test]
+async fn expanding_has_a_size_it_does_not_pass() {
+    let (app, pool, f) = env().await;
+    fixture::seed_blog(&pool, &f.site_id).await;
+    // Forty articles by one person with a very long name.
+    let long = format!("{{\"name\":\"{}\"}}", "x".repeat(200_000));
+    sqlx::query("UPDATE items SET published_data_json = ? WHERE slug = 'ada'")
+        .bind(long)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (collection, data): (String, String) = sqlx::query_as(
+        "SELECT collection_id, published_data_json FROM items WHERE slug = 'cheese'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    for n in 0..40 {
+        let item = gesso_core::content::Item {
+            id: gesso_core::content::new_id(),
+            collection_id: collection.clone(),
+            slug: format!("more-{n}"),
+            data: serde_json::from_str(&data).unwrap(),
+            status: ItemStatus::Published,
+            ..Default::default()
+        };
+        gesso_db::items::create(&pool, item).await.unwrap();
+    }
+    let r = get(&app, &format!("{ARTICLES}?limit=100&expand=author")).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    assert!(r.text.contains("fewer items"), "{}", r.text);
+    let r = get(&app, &format!("{ARTICLES}?limit=4&expand=author")).await;
+    assert_eq!(r.status, StatusCode::OK);
 }

@@ -3,9 +3,9 @@
 //!
 //! Guarantees:
 //! - **Published only.** Every read goes through `gesso_db::published`, which
-//!   filters on published page snapshots and `status = 'published'` items.
-//!   Items are serialized from the schema allow-list: no status, owner, audit
-//!   or draft data.
+//!   reads published snapshots of pages and items. Collections that are kept
+//!   out of the API are not listed, named or expanded. Items are serialized
+//!   from the schema allow-list: no status, owner, audit or draft data.
 //! - **Read-only, unauthenticated.** REST answers `GET`/`HEAD` only; GraphQL
 //!   `GET` and `POST application/json` with queries only. Cookies are never
 //!   read, so CORS is `*` without credentials.
@@ -19,13 +19,15 @@
 
 #[cfg(test)]
 pub(crate) mod fixture;
+mod json;
 mod query;
 #[cfg(test)]
 pub(crate) mod tests;
 
+pub use json::{item_json, Expand, Expanded};
 pub use query::{
     check_limit, decode_item_cursor, decode_page_cursor, encode_item_cursor, encode_page_cursor,
-    item_json, ops_for, parse_op, typed_filter, DEFAULT_PAGE_SIZE,
+    expands, filter_key, find_named, ops_for, parse_op, sorts, typed_filter, DEFAULT_PAGE_SIZE,
 };
 
 use crate::config::Config;
@@ -38,8 +40,9 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get};
 use axum::{Json, Router};
-use gesso_core::content::{validate_path, validate_slug, Shape};
-use gesso_db::published::{self, ItemQuery};
+use gesso_core::content::address::url_path;
+use gesso_core::content::{validate_path, validate_slug, Field, FieldType, Shape, Site};
+use gesso_db::published::{self, ItemQuery, PublishedItem};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -108,6 +111,8 @@ pub struct PublicState {
     pub limiter: Arc<RateLimiter>,
     pub trusted_proxy: Option<crate::config::TrustedProxies>,
     pub site: Option<String>,
+    /// Address of a site that has none of its own (`GESSO_SITE_URL`).
+    pub site_url: Option<String>,
     pub graphql: Arc<crate::graphql::GraphqlState>,
     /// Public requests in flight (see [`PublicApiConfig::public_concurrency`]).
     pub slots: Arc<Semaphore>,
@@ -125,10 +130,17 @@ impl PublicState {
             )),
             trusted_proxy: config.trusted_proxy.clone(),
             site: c.public_site.clone(),
+            site_url: config.site_url.clone(),
             graphql: Arc::new(crate::graphql::GraphqlState::new(c.graphql_introspection)),
             slots: Arc::new(Semaphore::new(c.public_concurrency.clamp(1, 64))),
             slot_wait: SLOT_WAIT,
         }
+    }
+
+    /// Where `site` is on the web, without a slash at the end. Empty while it
+    /// has no address, so that links count from its root.
+    pub(crate) fn base(&self, site: &Site) -> String {
+        crate::publish::public_url(site, None, self.site_url.as_deref())
     }
 }
 
@@ -249,13 +261,12 @@ fn with_public_headers(mut res: Response) -> Response {
 pub(crate) async fn resolve_site(
     state: &PublicState,
     headers: &HeaderMap,
-) -> Result<String, ApiError> {
+) -> Result<Site, ApiError> {
     let sites = gesso_db::sites::list(&state.pool).await?;
     if let Some(want) = state.site.as_deref() {
         return sites
             .into_iter()
             .find(|s| s.id == want || s.domain.eq_ignore_ascii_case(want))
-            .map(|s| s.id)
             .ok_or(ApiError::not_found());
     }
     if let Some(host) = headers.get(header::HOST).and_then(|h| h.to_str().ok()) {
@@ -265,11 +276,11 @@ pub(crate) async fn resolve_site(
             .find(|s| s.domain.eq_ignore_ascii_case(host))
             .or_else(|| sites.iter().find(|s| s.domain.eq_ignore_ascii_case(bare)))
         {
-            return Ok(site.id.clone());
+            return Ok(site.clone());
         }
     }
     match sites.as_slice() {
-        [only] => Ok(only.id.clone()),
+        [only] => Ok(only.clone()),
         _ => Err(ApiError::not_found()),
     }
 }
@@ -321,18 +332,16 @@ fn query_pairs(uri: &Uri) -> Result<Vec<(String, String)>, ApiError> {
         .map_err(|_| ApiError::bad_request("invalid query string"))
 }
 
-async fn find_collection(
-    state: &PublicState,
-    headers: &HeaderMap,
-    slug: &str,
-) -> Result<Shape, ApiError> {
-    validate_slug(slug, false).map_err(|_| ApiError::not_found())?;
+/// The public collections of the site that was asked for, and its address.
+async fn open(state: &PublicState, headers: &HeaderMap) -> Result<(Vec<Shape>, String), ApiError> {
     let site = resolve_site(state, headers).await?;
-    published::public_schema(&state.pool, &site)
-        .await?
-        .into_iter()
-        .find(|c| c.collection.slug == slug)
-        .ok_or(ApiError::not_found())
+    let schema = published::public_schema(&state.pool, &site.id).await?;
+    Ok((schema, state.base(&site)))
+}
+
+fn find_collection<'a>(schema: &'a [Shape], slug: &str) -> Result<&'a Shape, ApiError> {
+    let found = schema.iter().find(|c| c.collection.slug == slug);
+    found.ok_or(ApiError::not_found())
 }
 
 async fn list_collections(
@@ -343,25 +352,69 @@ async fn list_collections(
     if !query_pairs(&uri)?.is_empty() {
         return Err(ApiError::bad_request("unknown parameter"));
     }
-    let site = resolve_site(&state, &headers).await?;
-    let schema = published::public_schema(&state.pool, &site).await?;
+    let (schema, _) = open(&state, &headers).await?;
+    let public = |slug: &&str| schema.iter().any(|c| c.collection.slug == **slug);
+    let field = |f: &Field| {
+        let mut out = json!({
+            "key": f.key,
+            "name": f.name,
+            "type": f.field_type.as_str(),
+            "required": f.required,
+            "filters": ops_for(f),
+            "sort": sorts(f),
+            "expand": expands(f),
+        });
+        // A collection that is not public is not named either.
+        if let Some(to) = f.refers_to().filter(public) {
+            out["collection"] = json!(to);
+        }
+        if f.field_type == FieldType::Select {
+            let options = f.options.options.iter().map(|o| {
+                let label = if o.label.is_empty() {
+                    &o.value
+                } else {
+                    &o.label
+                };
+                json!({ "value": o.value, "label": label })
+            });
+            out["options"] = options.collect();
+            out["multiple"] = json!(f.options.multiple);
+        }
+        out
+    };
     let data: Vec<Value> = schema
         .iter()
         .map(|c| {
             json!({
                 "slug": c.collection.slug,
                 "name": c.collection.name,
-                "fields": c.fields.iter().map(|f| json!({
-                    "key": f.key,
-                    "name": f.name,
-                    "type": f.field_type.as_str(),
-                    "required": f.required,
-                    "filters": ops_for(f),
-                })).collect::<Vec<_>>(),
+                "fields": c.fields.iter().map(field).collect::<Vec<_>>(),
             })
         })
         .collect();
     Ok(cached_json(&headers, &json!({ "data": data })))
+}
+
+/// [`item_json`] of each item, with the fields in `expand` put in place of
+/// their ids.
+async fn items_json(
+    state: &PublicState,
+    schema: &[Shape],
+    shape: &Shape,
+    base: &str,
+    expand: &[Expand<'_>],
+    items: &[PublishedItem],
+) -> Result<Vec<Value>, ApiError> {
+    let mut expanded = Expanded::load(&state.pool, schema, base, expand, items, "").await?;
+    let mut out = Vec::with_capacity(items.len());
+    for item in items {
+        let mut json = item_json(item, shape, base);
+        for Expand { field, .. } in expand {
+            json["data"][&field.key] = expanded.of(field, item)?;
+        }
+        out.push(json);
+    }
+    Ok(out)
 }
 
 async fn list_items(
@@ -371,32 +424,31 @@ async fn list_items(
     uri: Uri,
 ) -> Result<Response, ApiError> {
     let pairs = query_pairs(&uri)?;
-    let collection = find_collection(&state, &headers, &slug).await?;
-    let (mut params, cursor) = query::parse_list_params(&pairs, Some(&collection.fields))?;
-    if let Some(c) = cursor {
-        params.after = Some(decode_item_cursor(&c, params.sort).map_err(ApiError::bad_request)?);
-    }
-    let rows = published::list_items(
-        &state.pool,
-        &collection.collection.id,
-        &ItemQuery {
-            filters: params.filters,
-            sort: params.sort,
-            after: params.after,
-            limit: params.limit + 1,
-        },
-    )
-    .await?;
+    let (schema, base) = open(&state, &headers).await?;
+    let shape = find_collection(&schema, &slug)?;
+    let mut params = query::parse_list_params(&pairs, Some(&shape.fields))?;
+    let after = (params.cursor)
+        .map(|c| decode_item_cursor(&c, params.sort))
+        .transpose()
+        .map_err(ApiError::bad_request)?;
+    find_named(&state.pool, &schema, &mut params.filters).await?;
+    let id = &shape.collection.id;
+    let total = published::count_items(&state.pool, id, &params.filters).await?;
+    let query = ItemQuery {
+        filters: params.filters,
+        sort: params.sort,
+        after,
+        limit: params.limit + 1,
+    };
+    let mut rows = published::list_items(&state.pool, id, &query).await?;
     let limit = usize::try_from(params.limit).unwrap_or(0);
     let next = (rows.len() > limit).then(|| encode_item_cursor(params.sort, &rows[limit - 1]));
-    let data: Vec<Value> = rows
-        .iter()
-        .take(limit)
-        .map(|i| item_json(i, &collection.fields))
-        .collect();
+    rows.truncate(limit);
+    let data = items_json(&state, &schema, shape, &base, &params.expand, &rows).await?;
+    let page = json!({ "limit": params.limit, "nextCursor": next, "total": total });
     Ok(cached_json(
         &headers,
-        &json!({ "data": data, "page": { "limit": params.limit, "nextCursor": next } }),
+        &json!({ "data": data, "page": page }),
     ))
 }
 
@@ -406,18 +458,21 @@ async fn get_item(
     headers: HeaderMap,
     uri: Uri,
 ) -> Result<Response, ApiError> {
-    if !query_pairs(&uri)?.is_empty() {
-        return Err(ApiError::bad_request("unknown parameter"));
-    }
+    let pairs = query_pairs(&uri)?;
+    let expand = match pairs.as_slice() {
+        [] => "",
+        [(key, value)] if key == "expand" => value,
+        _ => return Err(ApiError::bad_request("unknown parameter")),
+    };
     validate_slug(&item, false).map_err(|_| ApiError::not_found())?;
-    let collection = find_collection(&state, &headers, &slug).await?;
-    let found = published::item_by_slug(&state.pool, &collection.collection.id, &item)
+    let (schema, base) = open(&state, &headers).await?;
+    let shape = find_collection(&schema, &slug)?;
+    let expand = query::parse_expand(expand, &shape.fields)?;
+    let found = published::item_by_slug(&state.pool, &shape.collection.id, &item)
         .await?
         .ok_or(ApiError::not_found())?;
-    Ok(cached_json(
-        &headers,
-        &json!({ "data": item_json(&found, &collection.fields) }),
-    ))
+    let data = items_json(&state, &schema, shape, &base, &expand, &[found]).await?;
+    Ok(cached_json(&headers, &json!({ "data": data.first() })))
 }
 
 async fn list_pages(
@@ -426,25 +481,27 @@ async fn list_pages(
     uri: Uri,
 ) -> Result<Response, ApiError> {
     let pairs = query_pairs(&uri)?;
-    let (params, cursor) = query::parse_list_params(&pairs, None)?;
-    let after = cursor
+    let params = query::parse_list_params(&pairs, None)?;
+    let after = (params.cursor)
         .map(|c| decode_page_cursor(&c))
         .transpose()
         .map_err(ApiError::bad_request)?;
     let site = resolve_site(&state, &headers).await?;
     let rows =
-        published::list_page_summaries(&state.pool, &site, after.as_deref(), params.limit + 1)
+        published::list_page_summaries(&state.pool, &site.id, after.as_deref(), params.limit + 1)
             .await?;
+    let base = state.base(&site);
     let limit = usize::try_from(params.limit).unwrap_or(0);
     let next = (rows.len() > limit).then(|| encode_page_cursor(&rows[limit - 1].slug));
+    let total = published::count_pages(&state.pool, &site.id).await?;
     let data: Vec<Value> = rows
         .iter()
         .take(limit)
-        .map(|p| json!({ "slug": p.slug, "title": p.title, "publishedAt": p.published_at }))
+        .map(|p| page_summary_json(p, &base))
         .collect();
     Ok(cached_json(
         &headers,
-        &json!({ "data": data, "page": { "limit": params.limit, "nextCursor": next } }),
+        &json!({ "data": data, "page": { "limit": params.limit, "nextCursor": next, "total": total } }),
     ))
 }
 
@@ -463,15 +520,15 @@ async fn get_page(
     let site = resolve_site(&state, &headers).await?;
     let mut page = None;
     if slug == "index" {
-        page = published::page_by_slug(&state.pool, &site, "").await?;
+        page = published::page_by_slug(&state.pool, &site.id, "").await?;
     }
     if page.is_none() {
-        page = published::page_by_slug(&state.pool, &site, &slug).await?;
+        page = published::page_by_slug(&state.pool, &site.id, &slug).await?;
     }
     if page.is_none() {
         let from = if slug == "index" { "" } else { slug.as_str() };
-        if let Some(to) = gesso_db::redirects::resolve(&state.pool, &site, from).await? {
-            if published::page_by_slug(&state.pool, &site, &to)
+        if let Some(to) = gesso_db::redirects::resolve(&state.pool, &site.id, from).await? {
+            if published::page_by_slug(&state.pool, &site.id, &to)
                 .await?
                 .is_some()
             {
@@ -488,16 +545,30 @@ async fn get_page(
     }
     let page = page.ok_or(ApiError::not_found())?;
     let mut body = Map::new();
-    body.insert("data".into(), page_json(page));
+    body.insert("data".into(), page_json(page, &state.base(&site)));
     Ok(cached_json(&headers, &Value::Object(body)))
+}
+
+/// A page in a list, without its tree.
+pub(crate) fn page_summary_json(page: &published::PublishedPageSummary, base: &str) -> Value {
+    json!({
+        "slug": page.slug,
+        "url": format!("{base}{}", url_path(&page.slug)),
+        "title": page.title,
+        "publishedAt": page.published_at,
+    })
 }
 
 /// Public JSON for a published page snapshot. Takes the page by value so the
 /// tree is moved, not deep-copied (`json!` copies every node).
-pub(crate) fn page_json(page: published::PublishedPage) -> Value {
+pub(crate) fn page_json(page: published::PublishedPage, base: &str) -> Value {
     let mut tree = crate::render::tree_with_props(&page);
     crate::render::clean_rich_text(&mut tree);
     let mut out = Map::new();
+    out.insert(
+        "url".into(),
+        format!("{base}{}", url_path(&page.slug)).into(),
+    );
     out.insert("slug".into(), page.slug.into());
     out.insert("title".into(), page.title.into());
     out.insert("publishedAt".into(), page.published_at.into());

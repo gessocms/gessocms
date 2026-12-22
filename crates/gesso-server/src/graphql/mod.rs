@@ -196,11 +196,11 @@ async fn execute(state: &PublicState, headers: &HeaderMap, body: GqlBody, get: b
     if let Err(msg) = limits::check(&body.query, &vars, introspection) {
         return gql_error(StatusCode::BAD_REQUEST, &msg);
     }
-    let site_id = match resolve_site(state, headers).await {
-        Ok(id) => id,
+    let site = match resolve_site(state, headers).await {
+        Ok(site) => site,
         Err(e) => return e.into_response(),
     };
-    let schema = match state.graphql.schema_for(&state.pool, &site_id).await {
+    let schema = match state.graphql.schema_for(&state.pool, &site.id).await {
         Ok(s) => s,
         Err(res) => return res,
     };
@@ -208,7 +208,8 @@ async fn execute(state: &PublicState, headers: &HeaderMap, body: GqlBody, get: b
         .variables(async_graphql::Variables::from_json(vars))
         .data(schema::GqlCtx {
             pool: state.pool.clone(),
-            site_id,
+            base: state.base(&site),
+            site_id: site.id,
             db: tokio::sync::Mutex::new(()),
         });
     if let Some(name) = body.operation_name {
