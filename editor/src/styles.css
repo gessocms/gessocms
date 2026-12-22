@@ -201,6 +201,8 @@ dialog.account { width: min(92vw, 400px); padding: 26px; }
   display: block; width: min(100%, 460px); font-size: var(--text-lead); font-weight: var(--regular); background: white;
   border: 1px solid #cdcdd7; border-radius: 9px; padding: 12px 14px; margin-top: 8px;
 }
+.first-site { display: grid; grid-template-columns: minmax(0, 460px) minmax(0, 1fr); gap: 24px; }
+.first-site .ring { background: none; }
 .dashboard fieldset { margin: 32px 0; padding: 0; border: none; min-width: 0; }
 .starters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 12px; }
 .starter {
@@ -226,6 +228,8 @@ dialog.account { width: min(92vw, 400px); padding: 26px; }
 .dashboard footer button span { margin-left: 18px; }
 .dashboard footer button:hover, .dash-bar > button[aria-label="New page"]:hover:not(:disabled) { background: var(--ink); color: white; }
 @media (max-width: 700px) {
+  .first-site { grid-template: 132px auto / 1fr; }
+  .first-site > [aria-hidden] { order: -1; }
   .starters { grid-template-columns: 1fr; }
   .starter { display: grid; grid-template: auto 1fr / 34% 1fr; padding: 8px; }
   .starter input { right: 6px; top: 6px; }
