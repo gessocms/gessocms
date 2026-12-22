@@ -196,7 +196,7 @@ test('Keep mine overwrites only what the question was about', async ({ app, scre
   }
 });
 
-test('an unsent edit waits for the person who made it', async ({ app, screen }) => {
+test('an unsent edit waits for the person who made it', async ({ app, screen, browser }) => {
   await ensureOwner(app, screen, 'Account Tester');
   const owner = livePage();
   await newPage(owner, 'Whose', 'whose-qa');
@@ -205,9 +205,9 @@ test('an unsent edit waits for the person who made it', async ({ app, screen }) 
   await owner.getByRole('button', { name: 'Team', exact: true }).click();
   await owner.getByLabel('Invite role').selectOption('editor');
   await owner.getByRole('button', { name: 'Create invite link', exact: true }).click();
-  const browser = owner.context().browser();
-  if (!browser) throw new Error('no browser for the second account');
-  const context = await browser.newContext();
+  const second = owner.context().browser();
+  if (!second) throw new Error('no browser for the second account');
+  const context = await second.newContext();
   try {
     const page = await context.newPage();
     await page.goto(await owner.getByLabel('Invitation link').inputValue());
@@ -231,7 +231,10 @@ test('an unsent edit waits for the person who made it', async ({ app, screen }) 
     await context.addCookies(await owner.context().cookies());
     await page.unroute('**/changes');
     await page.getByRole('heading', { name: /Another account is signed in/ }).waitFor();
+    // The invitation link is on screen once, so leaving it uncopied asks first.
+    const answer = await browser.onDialog('accept');
     await owner.goto(url);
+    await answer();
     await heading(owner, 'Whose');
 
     await context.clearCookies();
