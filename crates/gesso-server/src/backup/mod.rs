@@ -6,7 +6,9 @@
 //! path traversal and symlinks, and stages inside `--data-dir` so a read-only
 //! parent (Docker `/` with a writable `/data` volume) still works. Failure
 //! never replaces existing files. The restored directory is mode `0700` on
-//! Unix; backup archives are `0600`.
+//! Unix; backup archives are `0600`. The key that encrypts saved credentials
+//! (`secret.key`) is packed only with `--include-key`, and a restore keeps the
+//! key already in the directory when the archive has none.
 
 #[cfg(test)]
 mod http_tests;
@@ -17,6 +19,7 @@ mod tests;
 pub use routes::router;
 
 use crate::config::Config;
+use crate::secretbox::KEY_FILE;
 use sha2::{Digest, Sha256};
 use std::ffi::OsString;
 use std::fs::{self, File};
@@ -39,6 +42,11 @@ pub struct BackupArgs {
     /// Archive to write. Default: `gesso-<unix-ms>.tar.gz` in the current directory.
     #[arg(long, value_name = "FILE")]
     pub out: Option<PathBuf>,
+
+    /// Also pack `secret.key`, which opens the passwords and API keys saved in
+    /// the database. Anyone who gets such an archive can read them.
+    #[arg(long)]
+    pub include_key: bool,
 }
 
 /// Flags for `gesso restore`.
@@ -78,8 +86,15 @@ pub async fn run_cli(config: &Config, args: BackupArgs) -> Result<(), Box<dyn st
         Some(path) => path,
         None => PathBuf::from(format!("gesso-{}.tar.gz", gesso_db::now_ms())),
     };
-    backup(config, &out).await?;
+    write_backup(config, &out, args.include_key).await?;
     println!("wrote {}", out.display());
+    if !args.include_key && config.data_dir.join(KEY_FILE).is_file() {
+        println!(
+            "{} is not in this archive. Keep a separate copy, or saved passwords and API keys \
+             must be entered again after a restore on another machine.",
+            config.data_dir.join(KEY_FILE).display()
+        );
+    }
     Ok(())
 }
 
@@ -113,7 +128,12 @@ pub struct VerifyReport {
 }
 
 /// Snapshot `{data_dir}/gesso.db` (or `--database-url`) and `media/` into `out`.
+/// The encryption key is left out.
 pub async fn backup(config: &Config, out: &Path) -> Result<(), BackupError> {
+    write_backup(config, out, false).await
+}
+
+async fn write_backup(config: &Config, out: &Path, include_key: bool) -> Result<(), BackupError> {
     if out.as_os_str().is_empty() {
         return Err(BackupError::Message("--out must not be empty".into()));
     }
@@ -136,15 +156,23 @@ pub async fn backup(config: &Config, out: &Path) -> Result<(), BackupError> {
     // Unlink staging files if the caller is cancelled mid-VACUUM or pack.
     let _staging = RemoveOnDrop(staging_db.clone());
     let _archive = RemoveOnDrop(archive_tmp.clone());
-    backup_into(config, &db_file, &staging_db, &archive_tmp, out).await
+    let key = config.data_dir.join(KEY_FILE);
+    if include_key && !key.is_file() {
+        return Err(BackupError::Message(format!(
+            "there is no {} to include. The key is GESSO_SECRET when that is set",
+            key.display()
+        )));
+    }
+    let key = include_key.then_some(key);
+    backup_into(config, &staging_db, &archive_tmp, out, key).await
 }
 
 async fn backup_into(
     config: &Config,
-    db_file: &Path,
     staging_db: &Path,
     archive_tmp: &Path,
     out: &Path,
+    key: Option<PathBuf>,
 ) -> Result<(), BackupError> {
     let pool = gesso_db::connect(&config.database_url()).await?;
     vacuum_into(&pool, staging_db).await?;
@@ -154,10 +182,11 @@ async fn backup_into(
     let archive_tmp = archive_tmp.to_path_buf();
     let out = out.to_path_buf();
     let media_dir = config.media_dir();
-    let _ = db_file;
-    tokio::task::spawn_blocking(move || pack_snapshot(&staging_db, &media_dir, &archive_tmp, &out))
-        .await
-        .map_err(|_| BackupError::Message("backup worker failed".into()))?
+    tokio::task::spawn_blocking(move || {
+        pack_snapshot(&staging_db, &media_dir, &archive_tmp, &out, key.as_deref())
+    })
+    .await
+    .map_err(|_| BackupError::Message("backup worker failed".into()))?
 }
 
 fn pack_snapshot(
@@ -165,14 +194,18 @@ fn pack_snapshot(
     media_dir: &Path,
     archive_tmp: &Path,
     out: &Path,
+    key: Option<&Path>,
 ) -> Result<(), BackupError> {
     let mut files = Vec::new();
-    let db_meta = hash_file(staging_db)?;
-    files.push(ManifestFile {
-        path: DB_NAME.to_owned(),
-        sha256: hex(&db_meta.hash),
-        size: db_meta.size,
-    });
+    for (name, path) in [(DB_NAME, Some(staging_db)), (KEY_FILE, key)] {
+        let Some(path) = path else { continue };
+        let hashed = hash_file(path)?;
+        files.push(ManifestFile {
+            path: name.to_owned(),
+            sha256: hex(&hashed.hash),
+            size: hashed.size,
+        });
+    }
 
     let mut media = Vec::new();
     if media_dir.is_dir() {
@@ -200,6 +233,9 @@ fn pack_snapshot(
         let enc = flate2::write::GzEncoder::new(file, flate2::Compression::default());
         let mut tar = tar::Builder::new(enc);
         append_file(&mut tar, staging_db, DB_NAME)?;
+        if let Some(key) = key {
+            append_file(&mut tar, key, KEY_FILE)?;
+        }
         for (rel, path, _) in &media {
             let name = format!("{MEDIA_PREFIX}/{rel}");
             append_file(&mut tar, path, &name)?;
@@ -476,6 +512,11 @@ fn commit(dest: &Path, staging: &Path) -> Result<(), BackupError> {
             if name == staging_name || name == old_name {
                 continue;
             }
+            // The key is not in a normal archive. Losing it here would lose
+            // every saved password and API key the archive holds.
+            if name == KEY_FILE && !staging.join(KEY_FILE).exists() {
+                continue;
+            }
             fs::rename(entry.path(), old.join(&name))?;
             aside.push(name);
         }
@@ -511,6 +552,12 @@ fn commit(dest: &Path, staging: &Path) -> Result<(), BackupError> {
     let _ = fs::remove_dir_all(staging);
     let _ = fs::remove_dir_all(&old);
     restrict_dir(dest)?;
+    for name in [DB_NAME, KEY_FILE] {
+        let file = dest.join(name);
+        if file.is_file() {
+            restrict_file(&file)?;
+        }
+    }
     Ok(())
 }
 
@@ -646,7 +693,7 @@ fn archive_path_ok(path: &Path) -> Result<String, BackupError> {
         }
     }
     let joined = parts.join("/");
-    if joined == MANIFEST_NAME || joined == DB_NAME {
+    if [MANIFEST_NAME, DB_NAME, KEY_FILE].contains(&joined.as_str()) {
         return Ok(joined);
     }
     if let Some(rest) = joined.strip_prefix("media/") {
@@ -802,7 +849,7 @@ fn sibling_temp(path: &Path, tag: &str) -> Result<PathBuf, BackupError> {
     })
 }
 
-fn sqlite_file(url: &str) -> Option<PathBuf> {
+pub(crate) fn sqlite_file(url: &str) -> Option<PathBuf> {
     let rest = url.strip_prefix("sqlite://")?;
     let path = rest.split('?').next()?;
     if path.is_empty() || path.contains(":memory:") {

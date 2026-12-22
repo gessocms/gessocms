@@ -110,7 +110,7 @@ pub fn open(
 
 /// Length-prefixed user id and provider, so a copied row cannot be opened
 /// for a different user and the two fields cannot be swapped by concatenation.
-fn aad(user_id: &str, provider: &str) -> Result<Vec<u8>, CryptoError> {
+pub(crate) fn aad(user_id: &str, provider: &str) -> Result<Vec<u8>, CryptoError> {
     let user = user_id.as_bytes();
     let name = provider.as_bytes();
     let user_len = u32::try_from(user.len()).map_err(|_| CryptoError)?;

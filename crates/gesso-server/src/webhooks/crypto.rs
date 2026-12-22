@@ -1,25 +1,14 @@
-//! AEAD for webhook signing secrets and HMAC-SHA256 of delivery bodies.
-//!
-//! ChaCha20-Poly1305, HKDF-SHA256 of `GESSO_SECRET` (salt `gesso-webhook-v1`,
-//! info `secret`). Ciphertext is bound to the webhook id so a blob cannot be
-//! copied onto another row.
+//! Webhook signing secrets: format rules, sealing for storage, and the
+//! signature of a delivery. Encryption lives in [`crate::secretbox`]; a sealed
+//! secret is bound to its webhook id, so it cannot be copied onto another row.
 
-use sha2::{Digest, Sha256};
+pub(crate) use crate::secretbox::hmac_sha256;
+pub use crate::secretbox::CryptoError;
+use crate::secretbox::{open_parts, seal_parts, Purpose, NONCE_LEN};
 use zeroize::Zeroize;
 
-const NONCE_LEN: usize = 12;
-const KEY_LEN: usize = 32;
 pub const MIN_SECRET_LEN: usize = 16;
 pub const MAX_SECRET_LEN: usize = 256;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct CryptoError;
-
-impl std::fmt::Display for CryptoError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("encryption failed")
-    }
-}
 
 pub struct Sealed {
     pub nonce: [u8; NONCE_LEN],
@@ -57,32 +46,27 @@ pub fn generate() -> Result<String, CryptoError> {
 }
 
 pub fn seal(server_secret: &str, webhook_id: &str, plaintext: &str) -> Result<Sealed, CryptoError> {
-    if server_secret.len() < 16 || webhook_id.is_empty() || !secret_ok(plaintext) {
+    if !secret_ok(plaintext) {
         return Err(CryptoError);
     }
-    let mut key = derive_key(server_secret);
-    let mut nonce = [0u8; NONCE_LEN];
-    getrandom::fill(&mut nonce).map_err(|_| CryptoError)?;
-    let associated = webhook_id.as_bytes();
-    let ciphertext = aead(&key, &nonce, associated, plaintext.as_bytes(), true)?;
-    key.zeroize();
+    let (nonce, ciphertext) = seal_parts(
+        server_secret,
+        Purpose::Webhook,
+        webhook_id.as_bytes(),
+        plaintext.as_bytes(),
+    )?;
     Ok(Sealed { nonce, ciphertext })
 }
 
 pub fn open(server_secret: &str, webhook_id: &str, sealed: &Sealed) -> Result<String, CryptoError> {
-    if server_secret.len() < 16 || webhook_id.is_empty() {
-        return Err(CryptoError);
-    }
-    let mut key = derive_key(server_secret);
-    let plain = aead(
-        &key,
-        &sealed.nonce,
+    let plain = open_parts(
+        server_secret,
+        Purpose::Webhook,
         webhook_id.as_bytes(),
+        &sealed.nonce,
         &sealed.ciphertext,
-        false,
     )?;
-    key.zeroize();
-    let text = String::from_utf8(plain).map_err(|_| CryptoError)?;
+    let text = String::from_utf8(plain.to_vec()).map_err(|_| CryptoError)?;
     if !secret_ok(&text) {
         return Err(CryptoError);
     }
@@ -98,63 +82,11 @@ pub fn signature_header(secret: &str, body: &[u8]) -> String {
     format!("sha256={}", sign(secret, body))
 }
 
-fn aead(
-    key: &[u8; KEY_LEN],
-    nonce: &[u8; NONCE_LEN],
-    aad: &[u8],
-    input: &[u8],
-    encrypt: bool,
-) -> Result<Vec<u8>, CryptoError> {
-    use chacha20poly1305::aead::{Aead, KeyInit, Payload};
-    use chacha20poly1305::ChaCha20Poly1305;
-
-    let cipher = ChaCha20Poly1305::new(&(*key).into());
-    let nonce = &(*nonce).into();
-    let payload = Payload { msg: input, aad };
-    if encrypt {
-        cipher.encrypt(nonce, payload).map_err(|_| CryptoError)
-    } else {
-        cipher.decrypt(nonce, payload).map_err(|_| CryptoError)
-    }
-}
-
-fn derive_key(secret: &str) -> [u8; KEY_LEN] {
-    let mut prk = hmac_sha256(b"gesso-webhook-v1", secret.as_bytes());
-    let mut info = b"secret".to_vec();
-    info.push(1);
-    let okm = hmac_sha256(&prk, &info);
-    prk.zeroize();
-    info.zeroize();
-    okm
-}
-
-pub(crate) fn hmac_sha256(key: &[u8], data: &[u8]) -> [u8; 32] {
-    const BLOCK: usize = 64;
-    let mut k = [0u8; BLOCK];
-    if key.len() > BLOCK {
-        let hashed = Sha256::digest(key);
-        k[..32].copy_from_slice(&hashed);
-    } else {
-        k[..key.len()].copy_from_slice(key);
-    }
-    let mut ipad = [0x36u8; BLOCK];
-    let mut opad = [0x5cu8; BLOCK];
-    for i in 0..BLOCK {
-        ipad[i] ^= k[i];
-        opad[i] ^= k[i];
-    }
-    let mut inner = Sha256::new();
-    inner.update(ipad);
-    inner.update(data);
-    let inner = inner.finalize();
-    let mut outer = Sha256::new();
-    outer.update(opad);
-    outer.update(inner);
-    let out: [u8; 32] = outer.finalize().into();
-    k.zeroize();
-    ipad.zeroize();
-    opad.zeroize();
-    out
+/// `t=<unix seconds>,v1=<hex>`, where the HMAC is over `<unix seconds>.<body>`.
+pub fn timestamped_signature(secret: &str, now: i64, body: &[u8]) -> String {
+    let mut signed = format!("{now}.").into_bytes();
+    signed.extend_from_slice(body);
+    format!("t={now},v1={}", sign(secret, &signed))
 }
 
 pub(crate) fn hex(bytes: &[u8]) -> String {
@@ -178,6 +110,14 @@ mod tests {
             hex(&mac),
             "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7"
         );
+    }
+
+    #[test]
+    fn the_timestamp_is_part_of_the_signature() {
+        let signed = timestamped_signature("whsec", 1_700_000_000, b"{}");
+        let mac = sign("whsec", b"1700000000.{}");
+        assert_eq!(signed, format!("t=1700000000,v1={mac}"));
+        assert_ne!(signed, timestamped_signature("whsec", 1_700_000_001, b"{}"));
     }
 
     #[test]

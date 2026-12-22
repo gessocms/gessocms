@@ -323,3 +323,45 @@ async fn restore_stages_inside_data_dir_when_parent_is_read_only() {
     assert_eq!(marker(&data).await.as_deref(), Some("keep-me"));
     assert!(leftover_gesso(&data).is_empty());
 }
+
+#[tokio::test]
+async fn the_encryption_key_is_packed_only_on_request() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("data");
+    seed(&data).await;
+    let cfg = cfg_for(&data);
+    assert!(write_backup(&cfg, &tmp.path().join("none.tar.gz"), true)
+        .await
+        .is_err());
+    fs::write(data.join(KEY_FILE), "k".repeat(64)).unwrap();
+    let plain = tmp.path().join("plain.tar.gz");
+    let full = tmp.path().join("full.tar.gz");
+    backup(&cfg, &plain).await.unwrap();
+    write_backup(&cfg, &full, true).await.unwrap();
+
+    // A new machine gets the key only from the archive that was asked to hold it.
+    let fresh = tmp.path().join("fresh");
+    restore(&plain, &fresh).unwrap();
+    assert!(!fresh.join(KEY_FILE).exists());
+    let moved = tmp.path().join("moved");
+    restore(&full, &moved).unwrap();
+    assert_eq!(
+        fs::read_to_string(moved.join(KEY_FILE)).unwrap(),
+        "k".repeat(64)
+    );
+
+    // Rolling back in place keeps the key that opens the restored rows.
+    restore(&plain, &data).unwrap();
+    assert_eq!(
+        fs::read_to_string(data.join(KEY_FILE)).unwrap(),
+        "k".repeat(64)
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        for file in [moved.join(KEY_FILE), moved.join(DB_NAME)] {
+            let mode = fs::metadata(file).unwrap().permissions().mode();
+            assert_eq!(mode & 0o077, 0);
+        }
+    }
+}

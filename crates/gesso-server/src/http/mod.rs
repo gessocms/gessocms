@@ -60,10 +60,11 @@ pub struct AppState {
     pub backup_slots: Arc<Semaphore>,
     /// Process config used by online backup (data dir, SQLite URL, media).
     pub config: Arc<Config>,
-    /// Bounded webhook dispatch queue. The worker holds a dummy sender so the
-    /// real channel closes when the last live `AppState` is dropped.
-    pub(crate) webhook_tx: tokio::sync::mpsc::Sender<crate::webhooks::Event>,
-    /// Encrypts stored AI API keys. Absent until `GESSO_SECRET` is set.
+    /// Wakes the webhook worker. The worker stops when the last live `AppState`
+    /// is dropped.
+    pub(crate) webhook_wake: Arc<tokio::sync::Notify>,
+    /// Encrypts saved passwords and API keys. `serve` always sets it, from
+    /// `GESSO_SECRET` or the generated key file.
     pub secret: Option<crate::config::Secret>,
     /// Loopback provider origin. Set only from process config.
     pub ai_test: Option<crate::ai::TestBase>,
@@ -82,7 +83,6 @@ pub struct AppState {
 
 impl AppState {
     pub fn new(config: &Config, pool: sqlx::SqlitePool) -> Self {
-        let (webhook_tx, webhook_rx) = tokio::sync::mpsc::channel(crate::webhooks::QUEUE_CAP);
         let this = Self {
             asset_limiter: Arc::new(RateLimiter::new(
                 config.rate_limit_burst,
@@ -109,7 +109,7 @@ impl AppState {
             import_slots: Arc::new(Semaphore::new(1)),
             backup_slots: Arc::new(Semaphore::new(1)),
             config: Arc::new(config.clone()),
-            webhook_tx,
+            webhook_wake: Arc::default(),
             secret: config.secret.clone(),
             ai_test: config
                 .ai_test_base_url
@@ -124,7 +124,7 @@ impl AppState {
             media_dir: config.media_dir(),
             rebuild: std::sync::Arc::new(crate::publish::Rebuild::default()),
         };
-        crate::webhooks::spawn_worker(this.clone(), webhook_rx);
+        crate::webhooks::spawn_worker(&this);
         this
     }
 }

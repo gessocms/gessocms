@@ -25,9 +25,12 @@ pub mod media;
 mod metrics;
 pub mod publish;
 pub mod render;
+mod secretbox;
 mod seo;
 pub mod site;
 pub mod templates;
+#[cfg(test)]
+mod testkit;
 pub mod versions;
 pub mod webhooks;
 
@@ -45,7 +48,7 @@ pub async fn run(mut config: Config) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 /// Bind, create the data dir and database, and serve until SIGINT or SIGTERM.
-pub async fn serve(config: Config) -> Result<(), Box<dyn std::error::Error>> {
+pub async fn serve(mut config: Config) -> Result<(), Box<dyn std::error::Error>> {
     if let Some(problem) = config.auth_problem() {
         return Err(problem.into());
     }
@@ -63,9 +66,20 @@ pub async fn serve(config: Config) -> Result<(), Box<dyn std::error::Error>> {
     let db_url = config.database_url();
     let addr = config.addr;
     let pool = gesso_db::connect(&db_url).await?;
+    let keys = secretbox::load(&config)?;
+    secretbox::migrate(&pool, &keys).await?;
+    config.secret = Some(keys.current);
     let state = AppState::new(&config, pool);
     tokio::select! {
         result = http::bind(addr, http::app_with_state(state.clone())) => result,
-        () = publish::schedule::run(state) => unreachable!("schedule worker must run until shutdown"),
+        () = background(state) => unreachable!("background work must run until shutdown"),
     }
+}
+
+/// Work that runs beside the server until it stops.
+async fn background(state: AppState) {
+    tokio::join!(
+        publish::schedule::run(state.clone()),
+        forms::run_retention(state),
+    );
 }

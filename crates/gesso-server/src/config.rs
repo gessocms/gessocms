@@ -6,7 +6,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
-/// Server secret used to encrypt stored AI API keys. `Debug` never prints it.
+/// Server secret that encrypts saved credentials. `Debug` never prints it.
 #[derive(Clone, Default)]
 pub struct Secret(Option<String>);
 
@@ -124,8 +124,9 @@ pub struct Config {
     #[arg(long)]
     pub healthcheck: bool,
 
-    /// High-entropy secret used to encrypt AI API keys at rest. At least 16
-    /// characters when set. Never logged.
+    /// High-entropy secret that encrypts saved passwords and API keys at rest.
+    /// At least 16 characters when set. Without it, a random key is created in
+    /// `{data_dir}/secret.key` on first start. Never logged.
     #[arg(long, env = "GESSO_SECRET")]
     pub secret: Option<Secret>,
 
@@ -320,11 +321,28 @@ impl Config {
         None
     }
 
-    /// Create `data_dir` and `data_dir/uploads` if they are missing.
+    /// Create `data_dir` and the folders in it if they are missing, and keep
+    /// the database private to this user. A new `data_dir` is mode `0700`. An
+    /// existing one keeps its mode, because a proxy may serve files from it.
     pub fn ensure_data_dirs(&self) -> std::io::Result<()> {
-        std::fs::create_dir_all(&self.data_dir)?;
+        let mut dir = std::fs::DirBuilder::new();
+        dir.recursive(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            dir.mode(0o700);
+        }
+        if !self.data_dir.is_dir() {
+            if let Some(parent) = self.data_dir.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            dir.create(&self.data_dir)?;
+        }
         std::fs::create_dir_all(self.uploads_dir())?;
         std::fs::create_dir_all(self.media_dir())?;
+        if let Some(file) = crate::backup::sqlite_file(&self.database_url()) {
+            crate::secretbox::protect_database(&file)?;
+        }
         Ok(())
     }
 
@@ -552,12 +570,25 @@ mod tests {
         ));
         let cfg = Config {
             data_dir: dir.clone(),
+            database_url: None,
             ..test_config()
         };
         cfg.ensure_data_dirs().unwrap();
         assert!(dir.is_dir());
         assert!(dir.join("uploads").is_dir());
         assert!(dir.join("media").is_dir());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+            let db = dir.join("gesso.db");
+            assert_eq!((mode(&dir), mode(&db)), (0o700, 0o600));
+            // An older version left the database readable by everyone.
+            std::fs::set_permissions(&db, std::fs::Permissions::from_mode(0o644)).unwrap();
+            std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+            cfg.ensure_data_dirs().unwrap();
+            assert_eq!((mode(&dir), mode(&db)), (0o755, 0o600));
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -576,8 +607,18 @@ mod tests {
             ..test_config()
         };
         cfg.ensure_data_dirs().unwrap();
-        gesso_db::connect(&cfg.database_url()).await.unwrap();
+        let pool = gesso_db::connect(&cfg.database_url()).await.unwrap();
         assert!(dir.join("gesso.db").is_file());
+        #[cfg(unix)]
+        for name in ["gesso.db", "gesso.db-wal", "gesso.db-shm"] {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(dir.join(name))
+                .unwrap()
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o077, 0, "{name} must be private");
+        }
+        pool.close().await;
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
