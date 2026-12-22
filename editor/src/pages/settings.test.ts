@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { activityLine } from './activity';
-import { auditQuery, eventName, NO_FILTER } from './auditLogic';
+import { auditQuery, detailText, eventName, NO_FILTER, subjectName } from './auditLogic';
+import { tabOf, tabUrl } from './settingsTabs';
 import { noticeLabel, noticeLink } from './Inbox';
 import { keepsPassword, mailDraft, mailPayload, type MailView } from './mailLogic';
 
 describe('audit log', () => {
   it('sends only the filters that are set', () => {
-    expect(auditQuery(NO_FILTER)).toBe('');
-    expect(auditQuery({ ...NO_FILTER, category: 'forms', text: ' a&b ' }, 9)).toBe('?category=forms&text=a%26b&before=9');
+    expect(auditQuery(NO_FILTER)).toBe('?edits=false');
+    const every = { ...NO_FILTER, edits: true };
+    expect(auditQuery(every)).toBe('');
+    expect(auditQuery({ ...every, category: 'forms', text: ' a&b ' }, 9)).toBe('?category=forms&text=a%26b&before=9');
   });
 
   it('includes the whole last day', () => {
@@ -19,6 +22,37 @@ describe('audit log', () => {
   it('names events', () => {
     expect(eventName('login_failed')).toBe('Sign-in failed');
     expect(eventName('page.schedule.cancel')).toBe('Page schedule cancel');
+  });
+
+  it('shows names instead of the ids of records', () => {
+    const id = '01HSTVD10ANNAAAAAAAAAAAAAA';
+    expect(subjectName({ label: 'About', subject: id })).toBe('About');
+    expect(subjectName({ label: null, subject: id })).toBe('');
+    expect(subjectName({ label: null, subject: 'f'.repeat(64) })).toBe('');
+    expect(subjectName({ label: null, subject: 'plausible' })).toBe('plausible');
+  });
+
+  it('labels details that were recorded without a label', () => {
+    const text = (event: string, detail: string | null) => detailText({ event, detail });
+    expect(text('change_keep', '01HSTVD10ANNAAAAAAAAAAAAAA')).toBe('');
+    expect(text('site.settings', 'en https://a.example')).toBe('Before: en https://a.example');
+    expect(text('site.rename', 'From here to there')).toBe('Before: From here to there');
+    expect(text('site.settings', 'language from "en" to "pt-BR"; public address from none to "https://a.example"'))
+      .toBe('Language from "en" to "pt-BR"; public address from none to "https://a.example"');
+    expect(text('page.update', 'title, slug')).toBe('Changed: title, address');
+    expect(text('page.update', 'address from "/a" to "/b"')).toBe('Address from "/a" to "/b"');
+    expect(text('approval.bypass', 'page.publish: typo')).toBe('Page published: typo');
+    expect(text('page.schedule', '2026-03-01T09:30:00Z')).toContain('2026');
+    expect(text('page.schedule', '2026-03-01T09:30:00Z')).not.toContain('T09');
+    expect(text('media.upload', 'image/png 1067B 0 variants')).toBe('PNG, 1 KB');
+    expect(text('invite_created', 'editor')).toBe('Editor');
+    expect(text('login', null)).toBe('');
+  });
+
+  it('says how many saves one row stands for', () => {
+    const since = new Date(2026, 2, 1, 9, 30).getTime();
+    expect(detailText({ event: 'change_keep', detail: null, edits: 12, since })).toMatch(/^12 saves since .*2026/);
+    expect(detailText({ event: 'change_keep', detail: null, edits: 1, since: null })).toBe('');
   });
 });
 
@@ -61,4 +95,12 @@ it('labels and links notifications', () => {
   expect(noticeLabel({ kind: 'mention', actorName: null })).toBe('A team member mentioned you');
   expect(noticeLink({ ...notice, kind: 'comment' })).toContain('page=p%201');
   expect(noticeLink({ ...notice, kind: 'request_approved', reviewId: 'r/1' })).toBe('?request=r%2F1');
+});
+
+it('opens the screen that an address names', () => {
+  for (const tab of ['Themes', 'Audit log', 'AI settings', 'Overview']) expect(tabOf(tabUrl(tab))).toBe(tab);
+  expect(tabOf('')).toBe('Overview');
+  expect(tabOf('?tab=nowhere')).toBe('Overview');
+  expect(tabOf('?request=r1')).toBe('Inbox');
+  expect(tabOf('?panel=forms&form=f')).toBe('Forms');
 });
