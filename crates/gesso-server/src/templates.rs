@@ -936,6 +936,25 @@ mod tests {
         }
     }
 
+    /// People who listen to a page move through it by its headings.
+    #[test]
+    fn starter_pages_have_one_title_and_skip_no_heading_level() {
+        for t in list().unwrap() {
+            for page in &t.pages {
+                let mut found = Vec::new();
+                nodes(&page.tree, &mut found);
+                let levels: Vec<u64> = found
+                    .iter()
+                    .filter(|node| node.kind == "heading")
+                    .map(|node| node.props.get("level").and_then(Value::as_u64).unwrap_or(1))
+                    .collect();
+                let titles = levels.iter().filter(|level| **level == 1).count();
+                let skips = levels.windows(2).any(|pair| pair[1] > pair[0] + 1);
+                assert!(titles == 1 && !skips, "{}/{} {levels:?}", t.id, page.slug);
+            }
+        }
+    }
+
     #[test]
     fn product_launch_anchors_survive_instantiate() {
         use gesso_core::changes::extras_from_seo;

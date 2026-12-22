@@ -113,7 +113,7 @@
                         "id": "bakery-title",
                         "kind": "heading",
                         "text": "A bakery that opens at five",
-                        "props": { "level": 3 },
+                        "props": { "level": 2 },
                         "style": {
                           "margin": "14px 0 0",
                           "font-size": "1.375rem",
@@ -205,7 +205,7 @@
                         "id": "atlas-title",
                         "kind": "heading",
                         "text": "An atlas of small rivers",
-                        "props": { "level": 3 },
+                        "props": { "level": 2 },
                         "style": {
                           "margin": "14px 0 0",
                           "font-size": "1.375rem",
@@ -275,7 +275,7 @@
                         "id": "radio-title",
                         "kind": "heading",
                         "text": "Local radio, new schedule",
-                        "props": { "level": 3 },
+                        "props": { "level": 2 },
                         "style": {
                           "margin": "14px 0 0",
                           "font-size": "1.375rem",
@@ -355,7 +355,7 @@
                         "id": "chairs-title",
                         "kind": "heading",
                         "text": "Twelve chairs",
-                        "props": { "level": 3 },
+                        "props": { "level": 2 },
                         "style": {
                           "margin": "14px 0 0",
                           "font-size": "1.375rem",

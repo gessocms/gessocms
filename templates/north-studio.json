@@ -489,7 +489,7 @@
                       {
                         "id": "projects-title",
                         "kind": "heading",
-                        "props": { "level": 3 },
+                        "props": { "level": 2 },
                         "binding": { "collection": "projects", "field": "title" },
                         "style": {
                           "margin": "0",
