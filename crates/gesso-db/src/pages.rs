@@ -3,7 +3,7 @@
 use crate::revisions::{self, Author};
 use crate::{addresses, clamp_limit, now_ms, parse_object, redirects, DbError};
 use gesso_core::changes::editor_page_tree;
-use gesso_core::content::{template_slug, Page, PageSummary, Target};
+use gesso_core::content::{template_slug, validate_path, Page, PageSummary, Target};
 use sqlx::{SqliteConnection, SqlitePool};
 
 struct PageRow {
@@ -592,10 +592,22 @@ pub async fn other_live(
     .await?)
 }
 
+/// Title of the front page, as visitors see it, and how many pages are live.
+pub async fn front(pool: &SqlitePool, site_id: &str) -> Result<(Option<String>, i64), DbError> {
+    Ok(sqlx::query_as(
+        "SELECT max(CASE WHEN published_slug = '' THEN published_title END), count(*) FROM pages
+         WHERE site_id = ? AND published_at IS NOT NULL AND deleted_at IS NULL
+           AND page_kind = 'page'",
+    )
+    .bind(site_id)
+    .fetch_one(pool)
+    .await?)
+}
+
 /// Move a published page to the front page (`""`), in its draft and its
-/// published version. The page that was there gets a free address of its own
-/// and its old addresses keep leading to it. Content is not touched, so this
-/// never publishes an unfinished draft.
+/// published version. The page that was there goes back to the address it had
+/// before, or gets a free one, and its old addresses keep leading to it.
+/// Content is not touched, so this never publishes an unfinished draft.
 ///
 /// [`DbError::NotFound`] when the page is not published.
 pub async fn make_home(pool: &SqlitePool, id: &str, by: &Author<'_>) -> Result<(), DbError> {
@@ -633,7 +645,11 @@ pub async fn make_home_in(
     .fetch_all(&mut *conn)
     .await?;
     for holder in &holders {
-        let free = addresses::free_path_in(conn, &site_id, "home").await?;
+        let free = match earlier_path_in(conn, &site_id, holder).await? {
+            Some(earlier) => earlier,
+            None => addresses::free_path_in(conn, &site_id, "home").await?,
+        };
+        redirects::claim_in(conn, &site_id, &free).await?;
         readdress(conn, holder, &free, by).await?;
     }
     sqlx::query("UPDATE pages SET published_slug = '' WHERE id = ?")
@@ -675,6 +691,27 @@ async fn readdress(
     Ok(())
 }
 
+/// The last address this page had before it became the front page, unless
+/// something else uses it by now.
+async fn earlier_path_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    id: &str,
+) -> Result<Option<String>, DbError> {
+    let page = Target::page(id);
+    for old in redirects::sources_of(conn, &page).await? {
+        let plain = validate_path(&old, false).is_ok();
+        if plain
+            && addresses::in_the_way(conn, site_id, &old, Some(&page))
+                .await?
+                .is_none()
+        {
+            return Ok(Some(old));
+        }
+    }
+    Ok(None)
+}
+
 pub async fn list_trashed(pool: &SqlitePool, site_id: &str) -> Result<Vec<PageSummary>, DbError> {
     let rows = sqlx::query_as!(
         PageSummary,
@@ -686,70 +723,6 @@ pub async fn list_trashed(pool: &SqlitePool, site_id: &str) -> Result<Vec<PageSu
         ORDER BY deleted_at DESC, id ASC
         "#,
         site_id
-    )
-    .fetch_all(pool)
-    .await?;
-    Ok(rows)
-}
-
-/// Pages whose draft or published tree/seo mention `needle` (a media id).
-/// Includes trashed pages so restoring one cannot point at a deleted file.
-pub async fn referencing(pool: &SqlitePool, needle: &str) -> Result<Vec<PageSummary>, DbError> {
-    let rows = sqlx::query_as!(
-        PageSummary,
-        r#"
-        SELECT id AS "id!", site_id AS "site_id!", slug AS "slug!", title AS "title!",
-               updated_at AS "updated_at!"
-        FROM pages
-        WHERE instr(tree_json, ?) > 0
-          OR instr(seo_json, ?) > 0
-          OR instr(ifnull(published_tree_json, ''), ?) > 0
-          OR instr(ifnull(published_seo_json, ''), ?) > 0
-        ORDER BY slug ASC, id ASC
-        "#,
-        needle,
-        needle,
-        needle,
-        needle
-    )
-    .fetch_all(pool)
-    .await?;
-    Ok(rows)
-}
-
-/// Pages whose draft or published tree binds `collection` (a collection slug).
-/// Includes trashed pages so restoring one cannot point at a deleted collection.
-pub async fn referencing_collection(
-    pool: &SqlitePool,
-    site_id: &str,
-    slug: &str,
-) -> Result<Vec<PageSummary>, DbError> {
-    let rows = sqlx::query_as!(
-        PageSummary,
-        r#"
-        SELECT id AS "id!", site_id AS "site_id!", slug AS "slug!", title AS "title!",
-               updated_at AS "updated_at!"
-        FROM pages
-        WHERE site_id = ?
-          AND (
-            EXISTS (
-              SELECT 1 FROM json_tree(tree_json)
-              WHERE key = 'collection' AND atom = ?
-            )
-            OR EXISTS (
-              SELECT 1 FROM json_tree(ifnull(published_tree_json, '{}'))
-              WHERE key = 'collection' AND atom = ?
-            )
-          )
-          AND NOT EXISTS (
-            SELECT 1 FROM collections c WHERE c.id = pages.collection_id AND c.slug = ?
-          )
-        ORDER BY slug ASC, id ASC
-        "#,
-        site_id,
-        slug,
-        slug,
-        slug
     )
     .fetch_all(pool)
     .await?;
@@ -937,8 +910,6 @@ mod tests {
         assert!(get(&pool, &page.id).await.unwrap().is_none());
         assert!(list(&pool, &site.id).await.unwrap().is_empty());
         assert_eq!(list_trashed(&pool, &site.id).await.unwrap().len(), 1);
-        let needle = page.tree.children[0].text.clone().unwrap();
-        assert_eq!(referencing(&pool, &needle).await.unwrap().len(), 1);
         restore(&pool, &page.id).await.unwrap();
         assert!(get(&pool, &page.id).await.unwrap().is_some());
         assert!(list_trashed(&pool, &site.id).await.unwrap().is_empty());
@@ -986,87 +957,52 @@ mod tests {
 
         let live = crate::published::list_rows(&pool, &site.id).await.unwrap();
         let live: Vec<_> = live.iter().map(|p| (p.slug.as_str(), &p.id)).collect();
-        assert_eq!(live, [("", &new.id), ("home-2", &old.id)]);
+        assert_eq!(live, [("", &new.id), ("start", &old.id)]);
         assert_eq!(get(&pool, &new.id).await.unwrap().unwrap().slug, "");
-        assert_eq!(get(&pool, &old.id).await.unwrap().unwrap().slug, "home-2");
-        let hops = crate::redirects::list_for_site(&pool, &site.id)
+        assert_eq!(get(&pool, &old.id).await.unwrap().unwrap().slug, "start");
+        assert_eq!(hops(&pool, &site.id).await, ["welcome > "]);
+
+        // And back again: each page has the address it started with.
+        make_home(&pool, &old.id, &Author::default()).await.unwrap();
+        assert_eq!(get(&pool, &old.id).await.unwrap().unwrap().slug, "");
+        assert_eq!(get(&pool, &new.id).await.unwrap().unwrap().slug, "welcome");
+        assert_eq!(hops(&pool, &site.id).await, ["start > "]);
+    }
+
+    async fn hops(pool: &SqlitePool, site: &str) -> Vec<String> {
+        crate::redirects::list_for_site(pool, site)
             .await
-            .unwrap();
-        let hops: Vec<_> = hops
+            .unwrap()
             .iter()
-            .map(|h| (h.source.as_str(), h.to.as_deref()))
-            .collect();
-        assert_eq!(hops, [("start", Some("home-2")), ("welcome", Some(""))]);
+            .map(|h| format!("{} > {}", h.source, h.to.as_deref().unwrap_or("?")))
+            .collect()
     }
 
     #[tokio::test]
-    async fn referencing_finds_a_media_id_in_the_tree() {
+    async fn a_former_front_page_does_not_take_an_address_from_another_page() {
         let pool = test_pool().await;
         let site = seed_site(&pool).await;
-        let hash = "a".repeat(64);
-        let mut tree = sample_tree();
-        tree.children[0].text = Some(format!("/media/{hash}.png"));
-        let page = create(&pool, sample_page(site.id, "photo", tree))
-            .await
-            .unwrap();
-        let hits = referencing(&pool, &hash).await.unwrap();
-        assert_eq!(hits.len(), 1);
-        assert_eq!(hits[0].id, page.id);
-    }
-
-    #[tokio::test]
-    async fn referencing_includes_trashed_pages() {
-        let pool = test_pool().await;
-        let site = seed_site(&pool).await;
-        let hash = "b".repeat(64);
-        let mut tree = sample_tree();
-        tree.children[0].text = Some(format!("/media/{hash}.png"));
-        let page = create(&pool, sample_page(site.id, "photo", tree))
-            .await
-            .unwrap();
-        trash(&pool, &page.id).await.unwrap();
-        let hits = referencing(&pool, &hash).await.unwrap();
-        assert_eq!(hits.len(), 1);
-        assert_eq!(hits[0].id, page.id);
-        purge(&pool, &page.id).await.unwrap();
-        assert!(referencing(&pool, &hash).await.unwrap().is_empty());
-    }
-
-    #[tokio::test]
-    async fn referencing_collection_includes_trashed_pages() {
-        let pool = test_pool().await;
-        let site = seed_site(&pool).await;
-        let mut tree = sample_tree();
-        tree.children[0].binding = Some(gesso_core::content::Binding {
-            collection: "posts".into(),
-            field: Some("title".into()),
-            ..Default::default()
-        });
-        let page = create(&pool, sample_page(site.id.clone(), "blog", tree))
-            .await
-            .unwrap();
-        assert_eq!(
-            referencing_collection(&pool, &site.id, "posts")
+        let mut ids = Vec::new();
+        for slug in ["", "start"] {
+            let page = create(&pool, sample_page(site.id.clone(), slug, sample_tree()))
                 .await
-                .unwrap()
-                .len(),
-            1
-        );
-        trash(&pool, &page.id).await.unwrap();
-        let hits = referencing_collection(&pool, &site.id, "posts")
+                .unwrap();
+            crate::published::publish_page(&pool, &page.id)
+                .await
+                .unwrap();
+            ids.push(page.id);
+        }
+        let by = Author::default();
+        // A front page from the start never had another address.
+        make_home(&pool, &ids[1], &by).await.unwrap();
+        assert_eq!(get(&pool, &ids[0]).await.unwrap().unwrap().slug, "home");
+
+        // Somebody drafts a page where "start" was.
+        create(&pool, sample_page(site.id.clone(), "start", sample_tree()))
             .await
             .unwrap();
-        assert_eq!(hits.len(), 1);
-        assert_eq!(hits[0].id, page.id);
-        assert!(referencing_collection(&pool, &site.id, "other")
-            .await
-            .unwrap()
-            .is_empty());
-        purge(&pool, &page.id).await.unwrap();
-        assert!(referencing_collection(&pool, &site.id, "posts")
-            .await
-            .unwrap()
-            .is_empty());
+        make_home(&pool, &ids[0], &by).await.unwrap();
+        assert_eq!(get(&pool, &ids[1]).await.unwrap().unwrap().slug, "home-2");
     }
 
     #[tokio::test]

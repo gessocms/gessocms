@@ -44,8 +44,6 @@ export function bootCanvas(
   let preview = false;
   let editable = false;
   let editing: { el: HTMLElement; id: string; start: string; sent: string; rich: boolean } | null = null;
-  let typed = 0;
-  let typedFrom = 0;
   let linkR: Range | 1 | null = null;
 
   type Fields = Record<string, unknown>;
@@ -58,7 +56,8 @@ export function bootCanvas(
     content: string;
     children: CanvasNode[];
   };
-  type Region = { region: string; node: CanvasNode };
+  /** `html` is the site header or footer as published, one element. */
+  type Region = { region: string; node: CanvasNode | null; html: string };
   type Site = {
     root: Fields | null;
     before: Region[];
@@ -87,6 +86,8 @@ export function bootCanvas(
     header: ['Site header', 'Edit in Components'],
     nav: ['Site menu', 'Edit in Navigation'],
     footer: ['Site footer', 'Edit in Components'],
+    'site-header': ['Site header', 'Edit in Navigation'],
+    'site-footer': ['Site footer', 'Edit in Navigation'],
     extension: ['Added by a plugin', 'Edit in Plugins'],
   };
   const narrow = matchMedia('(max-width:768px)');
@@ -120,7 +121,8 @@ export function bootCanvas(
     const region = (v: unknown): Region | null => {
       const r = rec(v);
       const node = r && readNode(r.node);
-      return node && { region: str(r.region), node };
+      const html = str(r?.html);
+      return node || html ? { region: str(r?.region), node, html } : null;
     };
     const lists: Site['lists'] = {};
     for (const [slug, v] of Object.entries(rec(s.lists) ?? {})) {
@@ -253,6 +255,8 @@ export function bootCanvas(
     else if (kind === 'button') v.text = (!waits && str(props.label)) || own || 'Button';
     else if (kind === 'link') v.text = own || str(props.href);
     else v.text = own;
+    // A tag that changes while somebody types, as when they make a word bold, would replace the element.
+    if (editing?.id === node.id && !place.region) v.tag = editing.el.tagName.toLowerCase();
     const words = /^(heading|text|button|link)$/.test(kind);
     const long = rich && blocks.test(v.text);
     if (long) v.attrs.class = 'gesso-rich';
@@ -275,8 +279,16 @@ export function bootCanvas(
     return v;
   }
 
-  function drawRegion({ region, node }: Region): View[] {
-    const v = draw(node, { inList: false, row: null, region }, new Set());
+  /** Our own element for HTML from the server, so that the styles of the site find it where they expect it. */
+  function drawHtml(key: string, html: string): View | null {
+    const holder = document.createElement('template');
+    holder.innerHTML = html;
+    const top = holder.content.firstElementChild;
+    return top && { ...el(key, top.localName, { attrs: { class: top.className } }), text: top.innerHTML, as: 'raw' };
+  }
+
+  function drawRegion({ region, node, html }: Region): View[] {
+    const v = node ? draw(node, { inList: false, row: null, region }, new Set()) : drawHtml(region, html);
     return v ? [{ ...v, key: 'site-' + v.key, attrs: { ...v.attrs, 'data-region': region } }] : [];
   }
 
@@ -312,6 +324,8 @@ export function bootCanvas(
   function update(node: HTMLElement, v: View): void {
     const old = drawn.get(node);
     const { children, ...own } = v;
+    // Text being typed is left alone. It is compared, and drawn as it was stored, once that is over.
+    if (editing?.el === node) own.text = '';
     const sig = JSON.stringify(own);
     drawn.set(node, { view: v, sig });
     if (old?.sig === sig) return;
@@ -469,8 +483,6 @@ export function bootCanvas(
 
   /** Tell the editor about new text. The element keeps the caret and its own undo. */
   function sendText(): void {
-    clearTimeout(typed);
-    typed = 0;
     if (!editing) return;
     const { el, id, rich, sent } = editing;
     const text = rich ? el.innerHTML : (el.textContent ?? '');
@@ -550,10 +562,10 @@ export function bootCanvas(
       find(d.id)?.scrollIntoView({ block: 'nearest' });
     }
     else if (type === 'gesso:sel') {
+      const was = selId;
       selId = typeof (d as { id?: unknown }).id === 'string' ? (d as { id: string }).id : null;
-      if (direct && selId && !editing) {
-        selected()?.scrollIntoView({ block: 'nearest' });
-      }
+      // Not for a click in here, which selected it already.
+      if (selId !== was) selected()?.scrollIntoView({ block: 'nearest' });
       paint();
     } else if (type === 'gesso:link') applyLink((d as { href?: unknown }).href);
   });
@@ -620,12 +632,8 @@ export function bootCanvas(
     },
     true,
   );
-  // Save while typing: at a pause, and every few seconds without one.
-  page.addEventListener('input', () => {
-    if (!typed) typedFrom = Date.now();
-    clearTimeout(typed);
-    typed = setTimeout(sendText, Date.now() - typedFrom > 3000 ? 0 : 400);
-  });
+  // At once: what the editor does not know about is lost when the tab goes away.
+  page.addEventListener('input', sendText);
   addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && !event.defaultPrevented && !preview) {
       parent.postMessage({ type: 'gesso:exit-focus' }, '*');

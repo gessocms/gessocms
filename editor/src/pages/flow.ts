@@ -1,4 +1,5 @@
 import type { Node, Page } from '../state/types';
+import { fieldProblem } from '../ui/fieldErrors';
 import {
   patchPage, postCreate, postPublish, postUnpublish, purgePage, restorePage, StaleDraft, trashPage, type Outcome,
 } from './api';
@@ -65,12 +66,6 @@ const RESERVED_SLUGS = new Set([
   'media',
   'index',
 ]);
-
-/** One alert for the new-page form: live hint wins over a matching submit error. */
-export function pageFormAlert(hint: string | null, error: string): string | null {
-  if (hint) return hint;
-  return error || null;
-}
 
 /** Empty is the home page. Anything else must match the server's rule for a path like `docs/setup`. */
 export function slugError(path: string): string | null {
@@ -162,9 +157,9 @@ export async function createAndSwitch(
   const title = input.title.trim();
   const slug = input.slug?.trim();
   const badTitle = titleError(title);
-  if (badTitle) throw new Error(badTitle);
+  if (badTitle) throw fieldProblem('title', badTitle);
   const badSlug = slugError(slug ?? '');
-  if (badSlug) throw new Error(badSlug);
+  if (badSlug) throw fieldProblem('slug', badSlug);
   if (deps.hasPage) await publishAfterFlush(deps.flush, deps.sticky, async () => {});
   const page = await postCreate(title, slug, input.siteId, deps.cookie, deps.post, deps.nodeOk, undefined, input.layout);
   deps.load(page);
@@ -195,13 +190,13 @@ export async function runPatchPage(
   if (input.title !== undefined) {
     const title = input.title.trim();
     const bad = titleError(title);
-    if (bad) throw new Error(bad);
+    if (bad) throw fieldProblem('title', bad);
     body.title = title;
   }
   if (input.slug !== undefined) {
     const slug = input.slug.trim();
     const bad = slugError(slug);
-    if (bad) throw new Error(bad);
+    if (bad) throw fieldProblem('slug', bad);
     body.slug = slug;
   }
   return patchPage(id, body, deps.cookie, deps.post);

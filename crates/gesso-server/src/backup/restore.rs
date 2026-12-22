@@ -10,7 +10,8 @@
 //! 1. Take the data lock; refuse while a server or another program is using
 //!    the data.
 //! 2. Unpack and check the whole archive in a private folder next to the live
-//!    files, and open the database inside it. Nothing live is touched yet.
+//!    files, open the database inside it, and end every sign-in it holds.
+//!    Nothing live is touched yet.
 //! 3. Write a journal that names every move, and flush it.
 //! 4. Move the old files aside and the new ones in. Each move is one rename.
 //! 5. Remove the journal.
@@ -138,6 +139,9 @@ pub async fn run_cli(config: &Config, args: RestoreArgs) -> Result<(), Box<dyn s
         println!("            delete that folder once you are happy with the result");
     }
     println!("  not touched: backups and any other files");
+    println!("  sign-ins  everyone signs in again; open invites and reset links no longer work");
+    println!("  people    members, roles, passwords and two-step sign-in are as they were at the");
+    println!("            time of the backup. Check Team for people who were removed since then.");
     let key = config.data_dir.join(KEY_FILE);
     if config.secret.as_ref().and_then(Secret::expose).is_none() && !key.is_file() {
         println!("  no key    this backup has no encryption key. Before you start Gesso, put your copy at");
@@ -273,6 +277,13 @@ async fn locked(
         }
     };
     check_database(&incoming.join(DB_NAME)).await?;
+    gesso_db::open::end_access(&incoming.join(DB_NAME))
+        .await
+        .map_err(|e| {
+            message(format!(
+                "cannot prepare the database in this backup: {e}. Nothing was changed"
+            ))
+        })?;
     if database.is_file() && gesso_db::open::in_use(database).await {
         return Err(message(format!(
             "another program has {} open. Stop Gesso and close any database tool, then restore again. Nothing was changed",

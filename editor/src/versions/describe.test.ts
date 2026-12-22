@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest';
+import type { Node } from '../state/types';
+import { describeBlocks, describeSettings, styleName, wordDiff } from './describe';
+
+const page = (...children: Node[]): Node => ({ id: 'root', kind: 'page', props: {}, children });
+const text = (id: string, value: string, more: Partial<Node> = {}) =>
+  ({ id, kind: 'text', props: { text: value }, children: [], ...more }) as Node;
+const section = (id: string, ...children: Node[]): Node => ({ id, kind: 'section', props: {}, children });
+
+describe('what a reviewer reads', () => {
+  it('shows the words, the link and the style before and after', () => {
+    const button = (label: string, href: string, color: string): Node => ({
+      id: 'b', kind: 'button', props: { label, href }, style: { color, 'mobile:font-size': '14px' }, children: [],
+    });
+    const [change] = describeBlocks(page(button('Buy', '/shop', '#000')), page(button('Order', '/order', '#fff')));
+    expect(change).toMatchObject({ kind: 'edited', title: 'Button · Order' });
+    expect(change.details).toEqual([
+      { what: 'Label', before: 'Buy', after: 'Order' },
+      { what: 'Link', before: '/shop', after: '/order' },
+      { what: 'Color', before: '#000', after: '#fff' },
+    ]);
+  });
+
+  it('strips markup from the words and still mentions new formatting', () => {
+    const rich = (value: string) => page(text('t', value, { props: { text: value, rich: true } } as Partial<Node>));
+    expect(describeBlocks(rich('A <b>calm</b> room &amp; view'), rich('A calm house &amp; view'))[0].details).toEqual([
+      { what: 'Text', before: 'A calm room & view', after: 'A calm house & view' },
+    ]);
+    expect(describeBlocks(rich('A calm room'), rich('A <b>calm</b> room'))[0].details[0].what).toBe('Text formatting');
+  });
+
+  it('counts a new or removed block once, with everything inside it', () => {
+    const before = page(section('old', text('o1', 'Old words')));
+    const after = page(section('new', text('n1', 'First'), section('inner', text('n2', 'Second'))));
+    expect(describeBlocks(before, after)).toEqual([
+      { id: 'new', kind: 'added', title: 'Section, with 3 blocks inside', details: [{ what: 'Text', before: '', after: 'First\nSecond' }] },
+      { id: 'old', kind: 'removed', title: 'Section, with 1 block inside', details: [{ what: 'Text', before: 'Old words', after: '' }] },
+    ]);
+  });
+
+  it('cuts a long title between two words', () => {
+    const long = 'North Studio is a small practice for books, and it sets type for sites too';
+    const [change] = describeBlocks(page(text('t', 'Old')), page(text('t', long)));
+    expect(change.title).toBe('Text · North Studio is a small practice for books, and it…');
+    expect(change.details[0].after).toBe(long);
+  });
+
+  it('says when a block only moved, and adds the move to its other changes', () => {
+    const before = page(text('a', 'A'), text('b', 'B'));
+    expect(describeBlocks(before, page(text('b', 'B'), text('a', 'A'))).map(({ kind }) => kind)).toEqual(['moved', 'moved']);
+    const [b] = describeBlocks(before, page(text('b', 'New'), text('a', 'A')));
+    expect(b.kind).toBe('edited');
+    expect(b.details.map(({ what }) => what)).toEqual(['Text', 'Position']);
+    expect(describeBlocks(before, before)).toEqual([]);
+  });
+
+  it('compares the settings that visitors and search engines see', () => {
+    const live = { title: 'About', slug: 'about', metadata: { description: '', noindex: false, redirects: [] } };
+    const draft = { title: 'About us', slug: 'about', metadata: { description: 'Who we are', noindex: true, redirects: ['team'] } };
+    expect(describeSettings(live, draft)).toEqual([
+      { what: 'Page title', before: 'About', after: 'About us' },
+      { what: 'Meta description', before: '', after: 'Who we are' },
+      { what: 'Hidden from search engines', before: 'No', after: 'Yes' },
+      { what: 'Old addresses that lead here', before: '', after: '/team' },
+    ]);
+    expect(describeSettings(live, live)).toEqual([]);
+  });
+});
+
+it('names styles by screen width', () => {
+  expect(styleName('background-color')).toBe('Background color');
+  expect(styleName('tablet:padding-top')).toBe('Padding top on tablets');
+});
+
+it('marks only the words that differ', () => {
+  expect(wordDiff('A calm room with a view', 'A quiet house with a view')).toEqual({
+    start: 'A ', was: 'calm room', now: 'quiet house', end: ' with a view',
+  });
+  expect(wordDiff('one', 'one two')).toEqual({ start: 'one', was: '', now: ' two', end: '' });
+  expect(wordDiff('a a', 'a')).toEqual({ start: 'a', was: ' a', now: '', end: '' });
+});

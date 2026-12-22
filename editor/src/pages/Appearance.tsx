@@ -1,8 +1,12 @@
 import { useEffect, useState } from 'preact/hooks';
-import { messageOf, request, RequestError } from '../api/request';
+import { request, RequestError } from '../api/request';
 import { can } from '../state/role';
 import { Button, Input, Select } from '../ui/controls';
+import { fieldProblem, useFieldErrors, type Problem } from '../ui/fieldErrors';
+import { useUnsaved } from '../ui/unsaved';
 import { withApproval } from './approvals';
+import { SiteHeader } from './SiteHeader';
+import { ThemeLook } from './ThemeLook';
 import type { PickedImage } from '../media/api';
 import type { Node } from '../state/types';
 
@@ -22,12 +26,16 @@ function describe(node: Node) {
 }
 type Component = { name: string; node: Node; placement: 'library' | 'header' | 'footer' };
 type Link = { label: string; href: string; depth: number };
-type Theme = { font: 'system' | 'serif' | 'mono'; ink: string; paper: string; spacing: number };
-type Data = {
+export type Theme = { font: string; ink: string; paper: string; accent?: string; spacing: number };
+export type Data = {
   revision: number;
   components: Component[];
   links: Link[];
   theme: Theme | null;
+  /** Absent on a site from before Gesso drew a header from the theme. */
+  look?: number;
+  header?: { show: boolean; center: boolean; line: boolean; button?: { label: string; href: string } };
+  footer?: { show: boolean; text: string; menu: boolean };
   favicon?: string | null;
   webfont_url?: string | null;
   webfont_family?: string | null;
@@ -43,6 +51,45 @@ const blank: Data = { revision: 0, components: [], links: [], theme: null };
 /** Empty string clears saved custom head HTML; `null` means keep the previous value. */
 export function headHtmlFromInput(value: string): string {
   return value;
+}
+
+/** Like the server, start a site that shows nothing yet with the header Gesso draws. */
+export function withLook(doc: Data): Data {
+  const shows = doc.theme || doc.links.length || doc.components.length || doc.webfont_url || doc.webfont_family;
+  return doc.look || shows ? doc : { ...doc, look: 1 };
+}
+
+const LINK_HINT = 'Start with / for a page of this site, or with https://.';
+function linkWorks(href: string): boolean {
+  if (/[\s\\]/.test(href) || href.startsWith('//')) return false;
+  return href.startsWith('/') || (href.startsWith('https://') && URL.canParse(href));
+}
+
+/** The first field the server would refuse, which it does without naming one. */
+export function appearanceProblem(draft: Data): Problem | null {
+  const named = (value: string) => !!value.trim() && [...value].length <= 60;
+  for (const [i, component] of draft.components.entries()) {
+    if (!named(component.name)) return { field: `components.${i}`, message: 'Give this component a name of up to 60 characters.' };
+  }
+  for (const [i, link] of draft.links.entries()) {
+    if (!named(link.label)) return { field: `links.${i}.label`, message: 'Give this link a label of up to 60 characters.' };
+    if (!linkWorks(link.href)) return { field: `links.${i}.href`, message: LINK_HINT };
+  }
+  const button = draft.header?.button;
+  if (button && !named(button.label)) return { field: 'header.label', message: 'Give the button a label of up to 60 characters.' };
+  if (button && !linkWorks(button.href) && !/^mailto:[^\s\\"'<>]+$/.test(button.href)) {
+    return { field: 'header.href', message: 'Start with / for a page of this site, or with https:// or mailto:.' };
+  }
+  for (const key of ['ink', 'paper', 'accent'] as const) {
+    const color = draft.theme?.[key];
+    if (color !== undefined && !/^#[\da-f]{6}$/i.test(color)) {
+      return { field: `theme.${key}`, message: 'Use a hex color with six digits, such as #18181b.' };
+    }
+  }
+  if (draft.favicon && !/^\/media\/[\da-f]{64}\.\w+$/.test(draft.favicon.trim())) {
+    return { field: 'favicon', message: 'Choose an image from the media library.' };
+  }
+  return null;
 }
 
 /** Where visitors load the saved web font from. */
@@ -66,6 +113,8 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
     [block, setBlock] = useState(''),
     [name, setName] = useState(''),
     [Picker, setPicker] = useState<Picker | null>(null);
+  const errors = useFieldErrors();
+  useUnsaved(dirty || !!name.trim());
   const owner = can('manageSettings');
   const api = `/api/editor/sites/${encodeURIComponent(siteId)}/appearance`;
   useEffect(() => {
@@ -76,7 +125,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
       })
       .then((d: Data) => {
         setReady(true);
-        setDraft(d);
+        setDraft(withLook(d));
       })
       .catch(() => setError('Could not load appearance settings.'));
   }, [api]);
@@ -104,20 +153,24 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
     if (d.links[0]?.depth) d.links[0] = {...d.links[0], depth:0};
     setDraft(d);
     setDirty(true);
+    errors.clear();
   };
   const path = '/sites/' + encodeURIComponent(siteId) + '/appearance';
-  const save = () =>
-    send(() =>
+  const save = () => {
+    const problem = appearanceProblem(draft);
+    if (problem) return errors.fail(fieldProblem(problem.field, problem.message));
+    return send(() =>
       withApproval('manageAppearance', { siteId, kind: 'appearance.update', change: draft }, (extra) =>
         request<Data>(path, { method: 'PUT', headers: extra, body: draft }),
       ),
     );
+  };
   // Pages look the same whoever serves the font, so this needs no approval.
   const fetchFont = () =>
     send(async () => ({ value: await request<Data>(path + '/webfont', { method: 'POST', body: {} }) }));
   async function send(change: () => Promise<{ value: Data } | undefined>) {
     setBusy(true);
-    setError('');
+    errors.clear();
     try {
       const saved = await change();
       // Not saved means it was sent for review or given up: keep the edits here.
@@ -128,21 +181,21 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
       }
     } catch (e) {
       const status = e instanceof RequestError ? e.status : 0;
-      setError(status === 409 ? 'Someone changed these settings. Reload the page to get the latest version.'
-        : status === 400 ? 'Check component names, colors and links. Use /paths or https:// addresses.'
-        : messageOf(e));
+      errors.fail(status === 409 ? new Error('Someone changed these settings. Reload the page to get the latest version.')
+        : status === 400 ? new Error('Check component names, colors and links. Use /paths or https:// addresses.')
+        : e);
     } finally {
       setBusy(false);
     }
   }
-  const theme = draft.theme || { font: 'system', ink: '#18181b', paper: '#ffffff', spacing: 24 };
+  const current = !!draft.look;
   return (
     <div class="appearance">
       {error && <p role="alert">{error}</p>}
       <fieldset disabled={!writer || busy || !ready}>
       {tab === 'Components' ? (
         <section>
-          <h2>Components</h2>
+          <h1>Components</h1>
           <p>Insert a copy with Build → Add block, or use it as a shared header or footer on every page.</p>
           <div class="ap-add">
             <Select
@@ -180,6 +233,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
                   a[i] = { ...c, name: e.currentTarget.value };
                   change({ ...draft, components: a });
                 }}
+                {...errors.at(`components.${i}`)}
               />
               <Select
                 aria-label="Global placement"
@@ -204,6 +258,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
               >
                 Delete
               </Button>
+              {errors.note(`components.${i}`)}
             </div>
           ))}
           <div class="ap-pages">
@@ -214,8 +269,8 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
         </section>
       ) : tab === 'Navigation' ? (
         <section>
-          <h2>Navigation</h2>
-          <p>Saved menu changes go live on your published pages.</p>
+          <h1>Navigation</h1>
+          <p>Saved menu changes go live on your published pages. A link to a draft shows once its page is published.</p>
           {draft.links.map((l, i) => (
             <div class={'ap-row' + (l.depth ? ' nested' : '')} draggable={writer}
               onDragStart={e => e.dataTransfer?.setData('application/x-gesso-link',String(i))}
@@ -236,6 +291,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
                   a[i] = { ...l, label: e.currentTarget.value };
                   change({ ...draft, links: a });
                 }}
+                {...errors.at(`links.${i}.label`)}
               />
               <Input
                 aria-label="Link destination"
@@ -245,6 +301,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
                   a[i] = { ...l, href: e.currentTarget.value };
                   change({ ...draft, links: a });
                 }}
+                {...errors.at(`links.${i}.href`)}
               />
               <Button
                 aria-label="Move up"
@@ -284,6 +341,8 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
               >
                 Remove
               </Button>
+              {errors.note(`links.${i}.label`)}
+              {errors.note(`links.${i}.href`)}
             </div>
           ))}
           <Button
@@ -292,64 +351,12 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
           >
             Add link
           </Button>
+          <SiteHeader draft={draft} current={current} change={change} errors={errors} />
         </section>
       ) : (
         <section>
-          <h2>Theme</h2>
-          <p>Saved theme changes go live on your published pages.</p>
-          <label>
-            Font{' '}
-            <Select
-              value={theme.font}
-              onChange={(e) => change({ ...draft, theme: { ...theme, font: e.currentTarget.value as Theme['font'] } })}
-            >
-              <option value="system">System</option>
-              <option value="serif">Serif</option>
-              <option value="mono">Mono</option>
-            </Select>
-          </label>
-          {(['ink', 'paper'] as const).map((k) => (
-            <label>
-              {k === 'ink' ? 'Text color' : 'Paper color'}{' '}
-              <Input
-                type="color"
-                value={theme[k]}
-                onInput={(e) => change({ ...draft, theme: { ...theme, [k]: e.currentTarget.value } })}
-              />
-              <Input
-                value={theme[k]}
-                maxlength={7}
-                onInput={(e) => change({ ...draft, theme: { ...theme, [k]: e.currentTarget.value } })}
-              />
-            </label>
-          ))}
-          <label>
-            Spacing{' '}
-            <Input
-              type="range"
-              min="0"
-              max="96"
-              value={theme.spacing}
-              onInput={(e) =>
-                change({ ...draft, theme: { ...theme, spacing: Number(e.currentTarget.value) } })
-              }
-            />
-            {theme.spacing}px
-          </label>
-          <article
-            class="ap-sample"
-            style={{
-              color: theme.ink,
-              background: theme.paper,
-              fontFamily: theme.font === 'serif' ? 'serif' : theme.font === 'mono' ? 'monospace' : 'inherit',
-              padding: `${theme.spacing}px`,
-            }}
-          >
-            <strong>Sample heading</strong>
-            <p>Your site typography, color, and spacing.</p>
-          </article>
-          <Button onClick={() => change({ ...draft, theme: null })}>Reset theme</Button>
-          <h3>Favicon</h3>
+          <ThemeLook siteId={siteId} draft={draft} dirty={dirty} current={current} change={change} errors={errors} />
+          <h2>Favicon</h2>
           <p>Pick an image from the media library. Published pages link it as the site icon.</p>
           <div class="ap-row">
             <Input
@@ -357,6 +364,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
               value={draft.favicon ?? ''}
               placeholder="/media/…"
               onInput={(e) => change({ ...draft, favicon: e.currentTarget.value || null })}
+              {...errors.at('favicon')}
             />
             <Button
               onClick={() => {
@@ -370,8 +378,9 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
                 Remove
               </Button>
             ) : null}
+            {errors.note('favicon')}
           </div>
-          <h3>Webfont</h3>
+          <h2>Webfont</h2>
           <p>
             Paste the stylesheet address from Google Fonts, Bunny Fonts, Fontshare or Adobe Fonts. Gesso copies the
             font to your site, except Adobe’s, whose licence does not allow it.
@@ -384,7 +393,9 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
               value={draft.webfont_url ?? ''}
               placeholder="https://fonts.googleapis.com/css2?family=Newsreader"
               onInput={(e) => change({ ...draft, webfont_url: e.currentTarget.value || null })}
+              {...errors.at('webfont_url')}
             />
+            {errors.note('webfont_url')}
           </label>
           <label>
             Family{' '}
@@ -405,7 +416,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
           ) : null}
           {owner ? (
             <>
-              <h3>Custom head HTML</h3>
+              <h2>Custom head HTML</h2>
               <p>
                 Owner only. For meta and verification tags. Add analytics by ID in Analytics → Services instead of
                 pasting a script.
@@ -413,6 +424,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
               <label>
                 Head HTML{' '}
                 <textarea
+                  class="g-input"
                   aria-label="Custom head HTML"
                   rows={6}
                   maxlength={8192}
@@ -447,6 +459,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
         </section>
       )}
       </fieldset><div class="ap-save">
+        {errors.rest()}
         <span>{dirty ? 'Unsaved changes' : ready ? 'All changes saved' : 'Loading…'}</span>
         <Button variant="primary" disabled={!writer || !dirty || busy} onClick={save}>
           {busy ? 'Saving…' : 'Save changes'}

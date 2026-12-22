@@ -27,7 +27,7 @@
 //! therefore bounded by the budget plus the file bytes (at most `cpu` x
 //! `max_bytes`) that jobs hold while waiting for it, not by a job count.
 
-mod handlers;
+pub(crate) mod handlers;
 #[cfg(test)]
 #[allow(unsafe_code)]
 pub(crate) mod memtest;

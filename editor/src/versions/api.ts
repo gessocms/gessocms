@@ -6,6 +6,8 @@ export interface VersionSummary {
   id: string;
   name: string;
   createdAt: number;
+  /** Unknown when the account is gone. */
+  author: string | null;
 }
 
 export const MAX_VERSION_NAME_BYTES = 120;
@@ -14,14 +16,14 @@ export function versionNameTooLong(name: string): boolean {
   return new TextEncoder().encode(name).length > MAX_VERSION_NAME_BYTES;
 }
 
-type VersionRow = { id: string; name: string; created_at: number };
+type VersionRow = { id: string; name: string; created_at: number; author?: unknown };
 
 function isVersion(v: unknown): v is VersionRow {
   return isRecord(v) && typeof v.id === 'string' && typeof v.name === 'string' && typeof v.created_at === 'number';
 }
 
 function toSummary(v: VersionRow): VersionSummary {
-  return { id: v.id, name: v.name, createdAt: v.created_at };
+  return { id: v.id, name: v.name, createdAt: v.created_at, author: typeof v.author === 'string' ? v.author : null };
 }
 
 async function failure(res: Response): Promise<Error> {
@@ -105,7 +107,7 @@ export async function restoreVersion(
   const res = await post(`${versionsUrl(siteId, pageId)}/${encodeURIComponent(versionId)}/restore`, {
     method: 'POST',
     headers: headers(cookie),
-    body: JSON.stringify({ base: seen.base, client: seen.client }),
+    body: JSON.stringify({ base: seen.base, client: seen.client, user: seen.user }),
   });
   if (!res.ok) throw await failure(res);
   const data: unknown = await res.json();

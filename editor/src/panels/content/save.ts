@@ -54,7 +54,8 @@ export async function saveItem(
   const change = changesTo(item, next);
   let saved = item;
   if (change) {
-    saved = await api.patchItem(id, { ...change, base: item.revision, client, ...(accept === undefined ? {} : { accept }) });
+    const user = globalThis.__gesso?.user || undefined;
+    saved = await api.patchItem(id, { ...change, base: item.revision, client, user, ...(accept === undefined ? {} : { accept }) });
     to.saved(saved);
   }
   const chosen = next.status !== item.status;

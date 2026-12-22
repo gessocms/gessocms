@@ -103,15 +103,20 @@ pub async fn insert(pool: &SqlitePool, new: &NewMedia<'_>) -> Result<(Media, boo
 }
 
 pub async fn get(pool: &SqlitePool, id: &str) -> Result<Option<Media>, DbError> {
+    let mut conn = pool.acquire().await?;
+    get_in(&mut conn, id).await
+}
+
+pub async fn get_in(conn: &mut SqliteConnection, id: &str) -> Result<Option<Media>, DbError> {
     let row = sqlx::query!(
         r#"SELECT id AS "id!", mime, ext, bytes, width, height, original_name, alt, uploaded_by, created_at
            FROM media WHERE id = ?"#,
         id
     )
-    .fetch_optional(pool)
+    .fetch_optional(&mut *conn)
     .await?;
     let Some(r) = row else { return Ok(None) };
-    let variants = variants_of(pool, &r.id).await?;
+    let variants = variants_of(conn, &r.id).await?;
     Ok(Some(Media {
         id: r.id,
         mime: r.mime,
@@ -208,12 +213,12 @@ pub async fn get_many(pool: &SqlitePool, ids: &[&str]) -> Result<HashMap<String,
     Ok(out)
 }
 
-async fn variants_of(pool: &SqlitePool, id: &str) -> Result<Vec<Variant>, DbError> {
+async fn variants_of(conn: &mut SqliteConnection, id: &str) -> Result<Vec<Variant>, DbError> {
     let rows = sqlx::query!(
         "SELECT width, height, bytes FROM media_variants WHERE media_id = ? ORDER BY width",
         id
     )
-    .fetch_all(pool)
+    .fetch_all(conn)
     .await?;
     Ok(rows
         .into_iter()
@@ -268,54 +273,14 @@ pub async fn search_filtered(
     }
     let limit = crate::clamp_limit(limit);
     let (at, id) = after.map_or((i64::MAX, ""), |c| (c.created_at, c.id.as_str()));
-    let rows = if unused {
-        sqlx::query_as::<_, Row>(
-            r#"
-            WITH documents(body) AS (
-                SELECT tree_json FROM pages
-                UNION ALL SELECT seo_json FROM pages
-                UNION ALL SELECT published_tree_json FROM pages WHERE published_at IS NOT NULL
-                UNION ALL SELECT published_seo_json FROM pages WHERE published_at IS NOT NULL
-                UNION ALL SELECT data_json FROM items
-                UNION ALL SELECT seo_json FROM items
-                UNION ALL SELECT published_data_json FROM items WHERE published_at IS NOT NULL
-                UNION ALL SELECT published_seo_json FROM items WHERE published_at IS NOT NULL
-                UNION ALL SELECT options_json FROM fields
-                UNION ALL SELECT settings_json FROM sites
-                UNION ALL SELECT document FROM site_appearance
-            ),
-            refs(atom) AS MATERIALIZED (
-                SELECT DISTINCT j.atom FROM documents, json_tree(body) j
-                WHERE j.type = 'text' AND (j.atom LIKE '/media/%' OR length(j.atom) = 64)
-            ),
-            articles(html) AS MATERIALIZED (
-                SELECT j.atom FROM documents, json_tree(body) j
-                WHERE j.type = 'text' AND j.atom LIKE '%<%/media/%'
-            )
-            SELECT id,mime,ext,bytes,width,height,original_name,alt,uploaded_by,created_at
-            FROM media m WHERE (created_at,id)<(?,?) AND (?='' OR mime=?)
-            AND (?='' OR instr(lower(original_name),lower(?))>0 OR instr(lower(alt),lower(?))>0)
-            AND m.id NOT IN refs
-            AND '/media/' || m.id || '.' || m.ext NOT IN refs
-            AND NOT EXISTS (
-                SELECT 1 FROM media_variants v WHERE v.media_id = m.id
-                AND '/media/' || m.id || '-' || v.width || '.' || m.ext IN refs
-            )
-            AND NOT EXISTS (SELECT 1 FROM articles WHERE instr(html, '/media/' || m.id) > 0)
-            ORDER BY created_at DESC,id DESC LIMIT ?
-            "#,
-        )
-        .bind(at)
-        .bind(id)
-        .bind(mime)
-        .bind(mime)
-        .bind(query)
-        .bind(query)
-        .bind(query)
-        .bind(limit)
-        .fetch_all(pool)
-        .await?
-    } else if query.is_empty() && mime.is_empty() {
+    // Files something uses, when only the others are wanted.
+    let used = if unused {
+        let mut conn = pool.acquire().await?;
+        serde_json::to_string(&crate::usage::media_in_use(&mut conn).await?)?
+    } else {
+        "[]".into()
+    };
+    let rows = if !unused && query.is_empty() && mime.is_empty() {
         sqlx::query_as!(Row,
         r#"SELECT id AS "id!", mime, ext, bytes, width, height, original_name, alt, uploaded_by, created_at
            FROM media
@@ -333,6 +298,7 @@ pub async fn search_filtered(
             "SELECT id,mime,ext,bytes,width,height,original_name,alt,uploaded_by,created_at
         FROM media WHERE (created_at,id)<(?,?) AND (?='' OR mime=?)
         AND (?='' OR instr(lower(original_name),lower(?))>0 OR instr(lower(alt),lower(?))>0)
+        AND id NOT IN (SELECT value FROM json_each(?))
         ORDER BY created_at DESC,id DESC LIMIT ?",
         )
         .bind(at)
@@ -342,6 +308,7 @@ pub async fn search_filtered(
         .bind(query)
         .bind(query)
         .bind(query)
+        .bind(used)
         .bind(limit)
         .fetch_all(pool)
         .await?
@@ -381,16 +348,25 @@ pub async fn search_filtered(
         .collect())
 }
 
-/// Remove a row (variants cascade) and return what it was, so the caller can
-/// delete the files. `None` when the id is unknown.
-pub async fn delete(pool: &SqlitePool, id: &str) -> Result<Option<Media>, DbError> {
-    let Some(media) = get(pool, id).await? else {
-        return Ok(None);
-    };
-    let done = sqlx::query!("DELETE FROM media WHERE id = ?", id)
-        .execute(pool)
+/// Change the description of an image. [`DbError::NotFound`] for an unknown id.
+pub async fn set_alt_in(conn: &mut SqliteConnection, id: &str, alt: &str) -> Result<(), DbError> {
+    let done = sqlx::query("UPDATE media SET alt = ? WHERE id = ?")
+        .bind(alt)
+        .bind(id)
+        .execute(conn)
         .await?;
-    Ok((done.rows_affected() == 1).then_some(media))
+    if done.rows_affected() == 0 {
+        return Err(DbError::NotFound);
+    }
+    Ok(())
+}
+
+/// Remove a row (variants cascade). False when the id is unknown.
+pub async fn delete_in(conn: &mut SqliteConnection, id: &str) -> Result<bool, DbError> {
+    let done = sqlx::query!("DELETE FROM media WHERE id = ?", id)
+        .execute(conn)
+        .await?;
+    Ok(done.rows_affected() == 1)
 }
 
 #[cfg(test)]
@@ -500,9 +476,11 @@ mod tests {
         }];
         let x = id(9);
         insert(&pool, &new(&x, &vs)).await.unwrap();
-        assert!(delete(&pool, &x).await.unwrap().is_some());
+        let mut conn = pool.acquire().await.unwrap();
+        assert!(delete_in(&mut conn, &x).await.unwrap());
+        assert!(!delete_in(&mut conn, &x).await.unwrap());
+        drop(conn);
         assert!(get(&pool, &x).await.unwrap().is_none());
-        assert!(delete(&pool, &x).await.unwrap().is_none());
         let (left,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM media_variants")
             .fetch_one(&pool)
             .await

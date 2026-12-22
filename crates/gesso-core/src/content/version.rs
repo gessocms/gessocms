@@ -42,6 +42,9 @@ pub struct VersionSummary {
     #[serde(default)]
     pub name: String,
     pub author_id: Option<String>,
+    /// Filled in when read. `None` when the account is gone.
+    #[serde(default)]
+    pub author_name: Option<String>,
     pub created_at: i64,
 }
 

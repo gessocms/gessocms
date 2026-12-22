@@ -20,7 +20,11 @@ pub const MAX_PENDING: i64 = 5000;
 #[derive(Debug, Clone)]
 pub struct Webhook {
     pub id: String,
+    /// What may be shown of the address.
     pub url: String,
+    /// The whole address, encrypted. `None` only before the server has moved a
+    /// row of an older version; `url` is the whole address then.
+    pub address: Option<String>,
     pub events: String,
     pub nonce: Vec<u8>,
     pub ciphertext: Vec<u8>,
@@ -63,6 +67,7 @@ const DELIVERY: &str = "id, webhook_id, event, payload, status, response_code, e
 pub struct NewWebhook<'a> {
     pub id: &'a str,
     pub url: &'a str,
+    pub address: &'a str,
     pub events: &'a str,
     pub nonce: &'a [u8],
     pub ciphertext: &'a [u8],
@@ -72,7 +77,8 @@ pub struct NewWebhook<'a> {
 }
 
 pub struct PatchWebhook<'a> {
-    pub url: Option<&'a str>,
+    /// What to show, and the whole address encrypted.
+    pub address: Option<(&'a str, &'a str)>,
     pub events: Option<&'a str>,
     pub nonce: Option<&'a [u8]>,
     pub ciphertext: Option<&'a [u8]>,
@@ -84,6 +90,7 @@ pub struct PatchWebhook<'a> {
 struct WebhookRow {
     id: String,
     url: String,
+    address: Option<String>,
     events: String,
     nonce: Vec<u8>,
     ciphertext: Vec<u8>,
@@ -96,6 +103,7 @@ fn to_webhook(row: WebhookRow) -> Webhook {
     Webhook {
         id: row.id,
         url: row.url,
+        address: row.address,
         events: row.events,
         nonce: row.nonce,
         ciphertext: row.ciphertext,
@@ -109,7 +117,7 @@ pub async fn list(pool: &SqlitePool) -> Result<Vec<Webhook>, DbError> {
     let rows = sqlx::query_as!(
         WebhookRow,
         r#"
-        SELECT id AS "id!", url AS "url!", events AS "events!",
+        SELECT id AS "id!", url AS "url!", address, events AS "events!",
                nonce AS "nonce!", ciphertext AS "ciphertext!",
                enabled AS "enabled!", created_at AS "created_at!",
                updated_at AS "updated_at!"
@@ -126,7 +134,7 @@ pub async fn list_enabled(pool: &SqlitePool) -> Result<Vec<Webhook>, DbError> {
     let rows = sqlx::query_as!(
         WebhookRow,
         r#"
-        SELECT id AS "id!", url AS "url!", events AS "events!",
+        SELECT id AS "id!", url AS "url!", address, events AS "events!",
                nonce AS "nonce!", ciphertext AS "ciphertext!",
                enabled AS "enabled!", created_at AS "created_at!",
                updated_at AS "updated_at!"
@@ -144,7 +152,7 @@ pub async fn get(pool: &SqlitePool, id: &str) -> Result<Option<Webhook>, DbError
     let row = sqlx::query_as!(
         WebhookRow,
         r#"
-        SELECT id AS "id!", url AS "url!", events AS "events!",
+        SELECT id AS "id!", url AS "url!", address, events AS "events!",
                nonce AS "nonce!", ciphertext AS "ciphertext!",
                enabled AS "enabled!", created_at AS "created_at!",
                updated_at AS "updated_at!"
@@ -177,11 +185,13 @@ pub async fn insert(pool: &SqlitePool, new: NewWebhook<'_>) -> Result<Webhook, D
     let enabled = i64::from(new.enabled);
     sqlx::query!(
         r#"
-        INSERT INTO webhooks (id, url, events, nonce, ciphertext, enabled, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO webhooks
+            (id, url, address, events, nonce, ciphertext, enabled, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         "#,
         new.id,
         new.url,
+        new.address,
         new.events,
         new.nonce,
         new.ciphertext,
@@ -204,6 +214,7 @@ pub async fn insert(pool: &SqlitePool, new: NewWebhook<'_>) -> Result<Webhook, D
     Ok(Webhook {
         id: new.id.to_owned(),
         url: new.url.to_owned(),
+        address: Some(new.address.to_owned()),
         events: new.events.to_owned(),
         nonce: new.nonce.to_vec(),
         ciphertext: new.ciphertext.to_vec(),
@@ -222,7 +233,7 @@ pub async fn update(
     let row = sqlx::query_as!(
         WebhookRow,
         r#"
-        SELECT id AS "id!", url AS "url!", events AS "events!",
+        SELECT id AS "id!", url AS "url!", address, events AS "events!",
                nonce AS "nonce!", ciphertext AS "ciphertext!",
                enabled AS "enabled!", created_at AS "created_at!",
                updated_at AS "updated_at!"
@@ -235,8 +246,10 @@ pub async fn update(
     .await?
     .ok_or(DbError::NotFound)?;
     let mut hook = to_webhook(row);
-    if let Some(url) = patch.url {
+    let before = hook.clone();
+    if let Some((url, address)) = patch.address {
         hook.url = url.to_owned();
+        hook.address = Some(address.to_owned());
     }
     if let Some(events) = patch.events {
         hook.events = events.to_owned();
@@ -256,10 +269,11 @@ pub async fn update(
     sqlx::query!(
         r#"
         UPDATE webhooks
-        SET url = ?, events = ?, nonce = ?, ciphertext = ?, enabled = ?, updated_at = ?
+        SET url = ?, address = ?, events = ?, nonce = ?, ciphertext = ?, enabled = ?, updated_at = ?
         WHERE id = ?
         "#,
         hook.url,
+        hook.address,
         hook.events,
         hook.nonce,
         hook.ciphertext,
@@ -269,13 +283,30 @@ pub async fn update(
     )
     .execute(&mut *tx)
     .await?;
+    let state = |on: bool| if on { "on" } else { "off" };
+    let mut detail = vec![audit::changes(&[
+        ("address", &before.url, &hook.url),
+        ("state", state(before.enabled), state(hook.enabled)),
+    ])];
+    // The part of an address that is not shown may have changed.
+    let hidden = patch.address.is_some() && before.url == hook.url;
+    for (what, changed) in [
+        ("address", hidden),
+        ("events", before.events != hook.events),
+        ("secret", before.ciphertext != hook.ciphertext),
+    ] {
+        if changed {
+            detail.push(what.to_owned());
+        }
+    }
+    detail.retain(|part| !part.is_empty());
     audit::record(
         &mut *tx,
         "webhook.update",
         patch.actor,
         Some(id),
         patch.ip,
-        None,
+        Some(&detail.join("; ")),
     )
     .await?;
     tx.commit().await?;
@@ -547,7 +578,8 @@ mod tests {
             pool,
             NewWebhook {
                 id,
-                url: "https://hooks.example/gesso",
+                url: "https://hooks.example/\u{2026}",
+                address: "sealed",
                 events: r#"["page.published"]"#,
                 nonce: &nonce,
                 ciphertext: &ct,

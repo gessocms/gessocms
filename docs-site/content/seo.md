@@ -30,21 +30,21 @@ Leave **Canonical URL** blank to use the public address of the site plus the pat
 
 Every publish rebuilds `sitemap.xml` from **published** snapshots. Pages with `noindex` and pages whose canonical points at another URL are omitted. `robots.txt` points at that sitemap.
 
-Renaming a published page redirects its old address by itself. You can also enter up to 25 former slugs under **Old page slugs** (one lowercase `[a-z0-9-]` segment per line, not reserved names such as `index` or `media`). Gesso answers with a 301. Exports and deploys carry `_redirects` (forced 301s for Cloudflare Pages and Netlify) and a script-free HTML refresh in each old folder. Other hosts need a 301 at the CDN. See [Publish](@/publish.md#redirect-old-links).
+Renaming a published page redirects its old address by itself. You can also enter up to 25 addresses the page had before, for example on another system, under **Old addresses**, one per line. Gesso answers with a 301. Exports and deploys carry `_redirects` (forced 301s for Cloudflare Pages and Netlify) and a script-free HTML refresh in each old folder. Other hosts need a 301 at the CDN. See [Publish](@/publish.md#redirect-old-links).
 
 ## Pre-publish link checks
 
-**Publish** and **Publish changes** open a checklist. Gesso waits for pending saves, then checks the title, description, indexing preference, main heading, images, and empty or placeholder links. For paths such as `/` and `/about` it compares the page being published, live pages, and redirects. Missing pages and draft-only destinations are flagged separately. External URLs and nested paths are skipped. **Edit SEO** returns to metadata; **Cancel** returns to the canvas. **Publish anyway** is available when you intend to ship with warnings (for example a deliberately excluded page).
+**Publish** and **Publish changes** open a checklist. Gesso waits for pending saves, then checks the title, description, indexing preference, main heading, images, and empty or placeholder links. For paths such as `/`, `/about` and `/docs/setup` it compares the page being published, live pages, and redirects. Missing pages and draft-only destinations are flagged separately. External URLs and nested paths are skipped. **Edit SEO** returns to metadata; **Cancel** returns to the canvas. **Publish anyway** is available when you intend to ship with warnings (for example a deliberately excluded page).
 
 ## Media library
 
 **Menu → Media**. JPEG, PNG, GIF, WebP, and SVG. The server sniffs magic bytes (it ignores filename and `Content-Type`), re-encodes rasters so EXIF / XMP / ICC do not survive, and writes 480 / 960 / 1600 px variants when the original is wider. SVGs go through an allow-list sanitizer.
 
-Search by filename or alt text; combine with a format filter. **Unused only** finds files with no direct media id or local image URL in current drafts, published pages, collection items, site settings, or appearance. Older versions, custom HTML, CSS, and external sites can still depend on those files. The filter never deletes.
+Search by filename or alt text; combine with a format filter. **Unused only** finds files that no page, item, saved version, shared component, form, plugin or site setting uses. External sites can still depend on them. The filter never deletes.
 
-Select an asset for dimensions, size, alt text, generated widths, and a full-size download. **Usage** lists up to 50 pages that reference the original or a variant in page content or SEO metadata, and whether the hit is in the draft, the published snapshot, or both. Collection fields, shared components, embedded markup, and CSS may not appear.
+Select an asset for dimensions, size, alt text, generated widths, and a full-size download. **Used in** lists the pages, items, shared components, forms and plugins that use the original or a variant, and whether visitors see it.
 
-**Replace in drafts** swaps matching image blocks across saved drafts. Original files, per-block alt text, and published snapshots stay. Collection fields, social preview images, and custom markup are unchanged. Review and publish those pages again.
+**Replace in drafts** swaps the image in the blocks and collection fields of saved drafts. Original files, per-block alt text, and published snapshots stay. Social preview images and custom markup are unchanged. Review and publish those pages and items again.
 
 New PNG uploads and imports get a second lossless compression pass on each full-size image and responsive size (up to 4 megapixels, baseline encoding up to 4 MiB). The smaller encoding is kept. WebP is re-encoded losslessly. JPEG uses quality 85.
 
@@ -91,7 +91,7 @@ As owner, open **Analytics → Services**, choose a service and paste its ID. Ge
 | Umami Cloud | Website ID (UUID) |
 | GoatCounter | The first part of `code.goatcounter.com` |
 | Simple Analytics | Empty, or the domain |
-| Google tag | `G-…` or `GT-…`. Tag Manager containers (`GTM-…`) are refused: they can load any script. |
+| Google tag | `G-…` or `GT-…`. Tag Manager containers (`GTM-…`) are refused, here and in custom head HTML: they can load any script. |
 | Cloudflare Web Analytics | The site token |
 
 Self-hosted copies of these services are not supported. **Custom head HTML** under **Themes** still takes meta and verification tags. After you save, it lists every tag that was left out and why.

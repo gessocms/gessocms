@@ -3,7 +3,7 @@ import '../state';
 import { RequestError } from '../api/request';
 import { approvalHint, isReady, reviewFirst } from './Approval';
 import { bypassHeader, needsApproval, withApproval } from './approvals';
-import { requestHint, shown, type RequestView } from './requestLogic';
+import { requestHint, rowName, shown, type RequestView } from './requestLogic';
 
 const ask = vi.hoisted(() => vi.fn());
 vi.mock('./ApprovalDialog', () => ({ askForApproval: ask }));
@@ -82,8 +82,22 @@ describe('review requests', () => {
   });
 
   it('show values as text', () => {
-    expect([null, undefined, '', 'a', 0, false, { a: 1 }].map(shown)).toEqual([
-      'nothing', 'nothing', '(empty)', 'a', '0', 'false', '{"a":1}',
+    const values = [null, undefined, '', 'a', 0, false, true, [], ['a', 'b'], { a: 1 }];
+    expect(values.map((value) => shown(value))).toEqual([
+      'nothing', 'nothing', '(empty)', 'a', '0', 'no', 'yes', 'nothing', 'a, b', '{"a":1}',
+    ]);
+  });
+
+  it('name what a new form asks', () => {
+    const fields = [
+      { kind: 'text', label: 'Date', required: true },
+      { kind: 'select', label: 'Room', required: false, options: ['Blue', 'Red'] },
+      { kind: 'email', label: 'Email', required: false },
+    ];
+    expect(shown(fields, 'fields')).toBe('Date (Short answer; required)\nRoom (Dropdown; Blue, Red)\nEmail (Email)');
+    expect(shown(Date.UTC(2026, 5, 15), 'publishedAt')).toContain('2026');
+    expect(['', 'open', 'data.summary', 'theme.paper'].map(rowName)).toEqual([
+      'Everything', 'Accepts responses', 'summary', 'theme.paper',
     ]);
   });
 });

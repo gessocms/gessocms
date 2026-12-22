@@ -17,6 +17,8 @@
   color: var(--ink);
   border-color: var(--ink);
 }
+.extension-view .ext-meta { margin-top: var(--space-2); }
+.extension-view .ext-pills { margin-block: var(--space-2) var(--space-3); }
 .extension-view .ext-pills span {
   font-size: var(--text-caption, 11px);
   padding: 1px 6px;
@@ -64,4 +66,9 @@
 .extension-view .analysis-tabs .g-input {
   margin-left: auto;
   width: min(240px, 100%);
+}
+@media (max-width: 720px) {
+  .extension-view .analysis-tabs .g-input {
+    width: 100%;
+  }
 }

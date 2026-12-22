@@ -3,16 +3,19 @@
 use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
+use crate::policy::Bypass;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post, put};
 use axum::{Extension, Json, Router};
 use gesso_core::content::validate_id;
 use gesso_core::roles;
-use gesso_db::{extensions, sites};
+use gesso_db::extensions::SiteExtension;
+use gesso_db::{audit, extensions, sites, DbError};
 use gesso_render::{catalog, manifest, merge_config, Category, Manifest, Permission};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use std::collections::BTreeSet;
 use std::net::IpAddr;
 
 const CONFIG_BODY: usize = 8 * 1024;
@@ -93,10 +96,6 @@ async fn require_site(pool: &sqlx::SqlitePool, site_id: &str) -> Res<()> {
     }
 }
 
-fn require_owner(user: &AuthUser) -> Res<()> {
-    Ok(user.require(roles::Permission::ManageSettings)?)
-}
-
 fn check_ext_id(id: &str) -> Res<&'static Manifest> {
     if id.is_empty()
         || id.len() > ID_MAX
@@ -126,7 +125,7 @@ fn integrations() -> Vec<IntegrationOut> {
     ]
 }
 
-fn to_out(m: &Manifest, row: Option<&extensions::SiteExtension>) -> ExtensionOut {
+fn to_out(m: &Manifest, row: Option<&SiteExtension>) -> ExtensionOut {
     let (installed, enabled, config) = match row {
         Some(r) => (true, r.enabled, Value::Object(r.config.clone())),
         None => (false, false, m.default_config.clone()),
@@ -170,10 +169,75 @@ async fn list(
     }))
 }
 
-fn db(err: gesso_db::DbError) -> Fail {
-    match err {
-        gesso_db::DbError::Conflict => ApiError::conflict("already installed").into(),
-        other => other.into(),
+/// One change to a plugin, in one transaction. A plugin that is on is part of
+/// every page, so changing it needs approval where the site asks for it.
+struct Edit {
+    state: AppState,
+    user: AuthUser,
+    ip: IpAddr,
+    bypass: Bypass,
+    site: String,
+    plugin: &'static Manifest,
+    tx: sqlx::Transaction<'static, sqlx::Sqlite>,
+}
+
+impl Edit {
+    async fn begin(
+        state: AppState,
+        user: AuthUser,
+        ip: IpAddr,
+        bypass: Bypass,
+        (site, id): (String, String),
+    ) -> Res<Self> {
+        user.require(roles::Permission::ManageSettings)?;
+        check_site_id(&site)?;
+        let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+        sites::get_in(&mut tx, &site)
+            .await?
+            .ok_or_else(ApiError::not_found)?;
+        Ok(Self {
+            plugin: check_ext_id(&id)?,
+            state,
+            user,
+            ip,
+            bypass,
+            site,
+            tx,
+        })
+    }
+
+    async fn installed(&mut self) -> Res<SiteExtension> {
+        let row = extensions::get(&mut self.tx, &self.site, &self.plugin.id).await?;
+        Ok(row.ok_or_else(ApiError::not_found)?)
+    }
+
+    /// Record `event` with what changed, and commit. `live` says whether visitors
+    /// see it.
+    async fn finish(mut self, event: &str, live: bool, changes: &str) -> Res<()> {
+        let id = self.plugin.id.as_str();
+        if live {
+            self.bypass
+                .live(&mut self.tx, &self.user, &self.site, id, event)
+                .await?;
+        }
+        let detail = match changes {
+            "" => self.plugin.name.clone(),
+            changes => format!("{}: {changes}", self.plugin.name),
+        };
+        audit::record(
+            &mut *self.tx,
+            event,
+            Some(&self.user.0.user_id),
+            Some(id),
+            Some(&self.ip.to_string()),
+            Some(&detail),
+        )
+        .await?;
+        self.tx.commit().await.map_err(DbError::from)?;
+        if live {
+            crate::publish::export_and_deploy(&self.state).await;
+        }
+        Ok(())
     }
 }
 
@@ -181,35 +245,37 @@ async fn install(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
-    Path((site_id, id)): Path<(String, String)>,
+    bypass: Bypass,
+    Path(path): Path<(String, String)>,
 ) -> Res<(StatusCode, Json<ExtensionOut>)> {
-    require_owner(&user)?;
-    require_site(&state.pool, &site_id).await?;
-    let m = check_ext_id(&id)?;
-    let config = match m.default_config.as_object() {
-        Some(map) => map.clone(),
-        None => Map::new(),
-    };
-    let row = extensions::install(&state.pool, &site_id, &m.id, &config)
+    let mut edit = Edit::begin(state, user, ip, bypass, path).await?;
+    let plugin = edit.plugin;
+    let config = plugin
+        .default_config
+        .as_object()
+        .cloned()
+        .unwrap_or_default();
+    let row = extensions::install(&mut edit.tx, &edit.site, &plugin.id, &config)
         .await
-        .map_err(db)?;
-    audit(&state, "extension.install", &user, ip, &m.id).await;
-    crate::publish::export_and_deploy(&state).await;
-    Ok((StatusCode::CREATED, Json(to_out(m, Some(&row)))))
+        .map_err(|err| match err {
+            DbError::Conflict => ApiError::conflict("already installed"),
+            err => err.into(),
+        })?;
+    edit.finish("extension.install", true, "").await?;
+    Ok((StatusCode::CREATED, Json(to_out(plugin, Some(&row)))))
 }
 
 async fn uninstall(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
-    Path((site_id, id)): Path<(String, String)>,
+    bypass: Bypass,
+    Path(path): Path<(String, String)>,
 ) -> Res<StatusCode> {
-    require_owner(&user)?;
-    require_site(&state.pool, &site_id).await?;
-    let m = check_ext_id(&id)?;
-    extensions::uninstall(&state.pool, &site_id, &m.id).await?;
-    audit(&state, "extension.uninstall", &user, ip, &m.id).await;
-    crate::publish::export_and_deploy(&state).await;
+    let mut edit = Edit::begin(state, user, ip, bypass, path).await?;
+    let live = edit.installed().await?.enabled;
+    extensions::uninstall(&mut edit.tx, &edit.site, &edit.plugin.id).await?;
+    edit.finish("extension.uninstall", live, "").await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -217,76 +283,80 @@ async fn enable(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
-    Path((site_id, id)): Path<(String, String)>,
+    bypass: Bypass,
+    Path(path): Path<(String, String)>,
 ) -> Res<Json<ExtensionOut>> {
-    set_enabled(state, (user, ip), site_id, id, true).await
+    set_enabled(Edit::begin(state, user, ip, bypass, path).await?, true).await
 }
 
 async fn disable(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
-    Path((site_id, id)): Path<(String, String)>,
+    bypass: Bypass,
+    Path(path): Path<(String, String)>,
 ) -> Res<Json<ExtensionOut>> {
-    set_enabled(state, (user, ip), site_id, id, false).await
+    set_enabled(Edit::begin(state, user, ip, bypass, path).await?, false).await
 }
 
-async fn set_enabled(
-    state: AppState,
-    (user, ip): (AuthUser, IpAddr),
-    site_id: String,
-    id: String,
-    enabled: bool,
-) -> Res<Json<ExtensionOut>> {
-    require_owner(&user)?;
-    require_site(&state.pool, &site_id).await?;
-    let m = check_ext_id(&id)?;
-    let row = extensions::set_enabled(&state.pool, &site_id, &m.id, enabled).await?;
-    let event = if enabled {
-        "extension.enable"
-    } else {
-        "extension.disable"
+async fn set_enabled(mut edit: Edit, enabled: bool) -> Res<Json<ExtensionOut>> {
+    let plugin = edit.plugin;
+    let mut row = edit.installed().await?;
+    if row.enabled != enabled {
+        row = extensions::set_enabled(&mut edit.tx, &edit.site, &plugin.id, enabled).await?;
+        let event = if enabled {
+            "extension.enable"
+        } else {
+            "extension.disable"
+        };
+        edit.finish(event, true, "").await?;
+    }
+    Ok(Json(to_out(plugin, Some(&row))))
+}
+
+/// The settings that differ, for the audit log.
+fn config_changes(before: &Map<String, Value>, after: &Map<String, Value>) -> String {
+    let text = |config: &Map<String, Value>, key: &str| match config.get(key) {
+        None | Some(Value::Null) => String::new(),
+        Some(Value::String(text)) => text.clone(),
+        Some(value) => value.to_string(),
     };
-    audit(&state, event, &user, ip, &m.id).await;
-    crate::publish::export_and_deploy(&state).await;
-    Ok(Json(to_out(m, Some(&row))))
+    let keys: BTreeSet<&str> = before
+        .keys()
+        .chain(after.keys())
+        .map(String::as_str)
+        .collect();
+    let changes = keys
+        .into_iter()
+        .map(|key| audit::changes(&[(key, &text(before, key), &text(after, key))]));
+    let changes: Vec<String> = changes.filter(|change| !change.is_empty()).collect();
+    changes.join("; ")
 }
 
 async fn put_config(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
-    Path((site_id, id)): Path<(String, String)>,
+    bypass: Bypass,
+    Path(path): Path<(String, String)>,
     Wire(body): Wire<ConfigBody>,
 ) -> Res<Json<ExtensionOut>> {
-    require_owner(&user)?;
-    require_site(&state.pool, &site_id).await?;
-    let m = check_ext_id(&id)?;
-    let merged = merge_config(&m.config_schema, &m.default_config, &body.config)
+    let mut edit = Edit::begin(state, user, ip, bypass, path).await?;
+    let plugin = edit.plugin;
+    let merged = merge_config(&plugin.config_schema, &plugin.default_config, &body.config)
         .map_err(|e| Fail::field(e.field, e.message))?;
     let config = match merged {
         Value::Object(map) => map,
         _ => Map::new(),
     };
-    let row = extensions::set_config(&state.pool, &site_id, &m.id, &config).await?;
-    audit(&state, "extension.config", &user, ip, &m.id).await;
-    crate::publish::export_and_deploy(&state).await;
-    Ok(Json(to_out(m, Some(&row))))
-}
-
-async fn audit(state: &AppState, event: &str, user: &AuthUser, ip: IpAddr, ext_id: &str) {
-    if let Err(e) = gesso_db::audit::record(
-        &state.pool,
-        event,
-        Some(&user.0.user_id),
-        Some(ext_id),
-        Some(&ip.to_string()),
-        None,
-    )
-    .await
-    {
-        tracing::error!(error = %e, "audit");
+    let mut row = edit.installed().await?;
+    if row.config != config {
+        let changes = config_changes(&row.config, &config);
+        row = extensions::set_config(&mut edit.tx, &edit.site, &plugin.id, &config).await?;
+        edit.finish("extension.config", row.enabled, &changes)
+            .await?;
     }
+    Ok(Json(to_out(plugin, Some(&row))))
 }
 
 /// Enabled extensions for publish. Invalid stored config falls back to defaults.

@@ -264,7 +264,7 @@ fn kind_ok(prop: &str, v: &str) -> bool {
             is_length(v)
         }
         "padding" | "margin" | "border-width" | "border-radius" => is_box(v),
-        "gap" => is_box(v) && v.split_whitespace().count() <= 2,
+        "gap" => is_box(v) && parts(v).count() <= 2,
         "line-height" => is_length(v) || is_number(v),
         "opacity" => is_opacity(v),
         "font-weight" => is_weight(v),
@@ -389,6 +389,7 @@ fn is_length(v: &str) -> bool {
         || l.starts_with("clamp(")
         || l.starts_with("min(")
         || l.starts_with("max(")
+        || l.starts_with("var(--")
     {
         return true;
     }
@@ -401,9 +402,19 @@ fn is_length(v: &str) -> bool {
     )
 }
 
+/// Parts between spaces, leaving the spaces inside `clamp(1px, 2vw, 3px)` alone.
+fn parts(v: &str) -> impl Iterator<Item = &str> {
+    let mut depth = 0i32;
+    v.split(move |c: char| {
+        depth += i32::from(c == '(') - i32::from(c == ')');
+        depth == 0 && c.is_ascii_whitespace()
+    })
+    .filter(|part| !part.is_empty())
+}
+
 fn is_box(v: &str) -> bool {
     let mut n = 0;
-    for part in v.split_whitespace() {
+    for part in parts(v) {
         if !is_length(part) {
             return false;
         }
@@ -511,6 +522,16 @@ mod tests {
     fn accepts_shorthands_of_several_lengths() {
         assert_eq!(sanitize_css("gap", "4px 24px"), Some("4px 24px"));
         assert_eq!(sanitize_css("gap", "4px 24px 1px"), None);
+        assert_eq!(
+            sanitize_css("padding", "96px var(--site-gutter)"),
+            Some("96px var(--site-gutter)")
+        );
+        assert_eq!(sanitize_css("padding", "96px url(x)"), None);
+        assert_eq!(
+            sanitize_css("gap", "clamp(6px, 1vw, 14px) max(8px, 2%)"),
+            Some("clamp(6px, 1vw, 14px) max(8px, 2%)")
+        );
+        assert_eq!(sanitize_css("gap", "calc(1px + 2px) solid"), None);
         assert_eq!(sanitize_css("border-width", "1px 0"), Some("1px 0"));
         assert_eq!(
             sanitize_css("border-radius", "8px 8px 0 0"),

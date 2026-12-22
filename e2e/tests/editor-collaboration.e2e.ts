@@ -5,6 +5,7 @@ import { engine } from '../support/engine.ts';
 test('discuss a block with another editor and follow a notification back to its thread', async ({
   app,
   screen,
+  browser: web,
 }) => {
   await ensureOwner(app, screen, 'Discussion Owner');
   const live = surfaceOf(engine);
@@ -36,7 +37,10 @@ test('discuss a block with another editor and follow a notification back to its 
     await teammate('Create account');
     await editor.getByRole('button', { name: 'I’ve saved my key' }).click();
     await editor.getByRole('button', { name: 'Media', exact: true }).waitFor();
+    // The invitation link is on screen once, so leaving it uncopied asks first.
+    const answer = await web.onDialog('accept');
     await owner.goto(pageURL);
+    await answer();
     await click('Build');
     await owner.getByRole('treeitem', { name: 'heading · Launch brief' }).click();
     await click('Comments');

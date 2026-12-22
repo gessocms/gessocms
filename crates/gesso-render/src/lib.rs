@@ -44,11 +44,14 @@ mod head;
 mod html;
 mod model;
 mod paths;
+mod phrases;
 mod redirects;
 mod resolve;
 mod richtext;
 mod sanitize;
+mod shell;
 mod sitemap;
+mod theme;
 mod webfont;
 mod writer;
 
@@ -65,21 +68,26 @@ pub use head::{
     check_head_html, sanitize_favicon, sanitize_head_html, HeadCheck, RemovedTag, MAX_HEAD_HTML,
 };
 pub use html::{
-    fallback_home, page_extras, render_not_found, render_page, render_page_with, PageExtras,
-    RenderOptions, RenderedPage, MAX_TREE_DEPTH,
+    fallback_home, page_extras, render_page, render_page_with, PageExtras, RenderOptions,
+    RenderedPage, MAX_TREE_DEPTH,
 };
 pub use model::{
     Collection, CollectionItem, FieldValue, FileAsset, FontAsset, FontCss, HeadAssets, ImageAsset,
     ImageVariant, PageMeta, Picked, RenderNode, RenderNodeKind, RenderPage, RenderSite, RichText,
     Seo, Style,
 };
+pub use paths::plain_origin;
 pub use redirects::{render_redirect_html, render_redirect_rules, render_robots};
 pub use resolve::{
     At, Bound, Current, CutOff, Paging, Resolved, Resolver, View, MAX_RESOLVED_NODES,
 };
 pub use richtext::{rich_text_embeds, rich_text_images, rich_text_plain};
 pub use sanitize::sanitize_rich_text;
+pub use shell::{
+    draw_shell, not_found, not_found_site, DrawnShell, MenuLink, SiteFooter, SiteHeader, SiteShell,
+};
 pub use sitemap::render_sitemap;
+pub use theme::{theme_font, SiteTheme};
 pub use webfont::{
     sanitize_webfont_family, sanitize_webfont_href, webfont_host, WebfontHost, WEBFONT_HOSTS,
 };

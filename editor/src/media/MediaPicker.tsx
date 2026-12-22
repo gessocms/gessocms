@@ -1,8 +1,11 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { withApproval } from '../pages/approvals';
 import { can } from '../state/role';
+import { useFieldErrors } from '../ui/fieldErrors';
+import { useUnsaved, useUnsavedInside } from '../ui/unsaved';
 import {
   deleteMedia,
+  describeMedia,
   listMedia,
   MediaInUseError,
   replaceDraftMedia,
@@ -25,8 +28,17 @@ const format = (mime: string) => formats[mime] ?? mime;
 const size = (bytes: number) =>
   bytes < 1024 ? bytes + ' B' : Math.round(bytes / 1024).toLocaleString() + ' KB';
 
-type User = { id: string; title: string; draft: boolean; published: boolean };
-type Usage = { pages: User[]; items: User[]; more: boolean };
+type Usage = {
+  pages: { id: string; title: string; draft: boolean; published: boolean }[];
+  /** Uses outside the pages, such as an item or the site header. */
+  places: { kind: string; id: string; name: string; draft: boolean; published: boolean; trashed: boolean }[];
+  /** Pages and items with a saved version that shows the file. */
+  versions: number;
+  more: boolean;
+};
+
+const shownIn = (use: { draft: boolean; published: boolean }) =>
+  use.published ? (use.draft ? 'Draft and published' : 'Published only') : 'Draft only';
 
 function PageUsage({ id, replace }: { id: string; replace?: () => void }) {
   const [result, setResult] = useState<Usage>();
@@ -41,7 +53,7 @@ function PageUsage({ id, replace }: { id: string; replace?: () => void }) {
         return response.json();
       })
       .then((data) => {
-        if (!Array.isArray(data.pages) || !Array.isArray(data.items)) throw Error();
+        if (!Array.isArray(data.pages) || !Array.isArray(data.places)) throw Error();
         if (!request.signal.aborted) setResult(data);
       })
       .catch(() => {
@@ -50,48 +62,115 @@ function PageUsage({ id, replace }: { id: string; replace?: () => void }) {
     return () => request.abort();
   }, [id, attempt]);
 
-  const users = [
-    ...(result?.pages ?? []).map((page) => ({ ...page, href: '?page=', title: page.title || 'Untitled page' })),
-    ...(result?.items ?? []).map((item) => ({ ...item, href: '?item=' })),
-  ];
+  const inDrafts =
+    !!result && [...result.pages, ...result.places.filter((place) => place.kind === 'item')].some((use) => use.draft);
   return (
-    <section class="asset-usage" aria-label="Page references">
-      <h4>Used on pages and items</h4>
+    <section class="asset-usage" aria-label="Where it is used">
+      <h4>Used in</h4>
       {failed ? (
         <p role="alert">
-          Couldn’t load references.{' '}
+          Couldn’t check where it is used.{' '}
           <button type="button" onClick={() => retry(attempt + 1)}>
             Retry
           </button>
         </p>
       ) : !result ? (
-        <p role="status">Checking references…</p>
-      ) : users.length === 0 ? (
-        <p>No direct references found.</p>
+        <p role="status">Checking…</p>
+      ) : result.pages.length + result.places.length === 0 ? (
+        <p>Not used anywhere.</p>
       ) : (
         <ul>
-          {users.map((user) => (
-            <li key={user.id}>
-              <a href={user.href + encodeURIComponent(user.id)} target="_blank" rel="noopener noreferrer">
-                {user.title} <span aria-hidden="true">↗</span>
+          {result.pages.map((page) => (
+            <li key={page.id}>
+              <a href={'?page=' + encodeURIComponent(page.id)} target="_blank" rel="noopener noreferrer">
+                {page.title || 'Untitled page'} <span aria-hidden="true">↗</span>
               </a>
-              <small>
-                {user.published ? (user.draft ? 'Draft and published' : 'Published only') : 'Draft only'}
-              </small>
+              <small>{shownIn(page)}</small>
             </li>
           ))}
+          {result.places.map((place) => {
+            const name = place.name.charAt(0).toUpperCase() + place.name.slice(1);
+            const item = place.kind === 'item';
+            return (
+              <li key={place.kind + place.id + place.name}>
+                {item && !place.trashed ? (
+                  <a href={'?item=' + encodeURIComponent(place.id)} target="_blank" rel="noopener noreferrer">
+                    {name} <span aria-hidden="true">↗</span>
+                  </a>
+                ) : (
+                  name
+                )}
+                <small>{item ? shownIn(place) : place.published ? 'On the live site' : 'Not on the live site'}</small>
+              </li>
+            );
+          })}
         </ul>
       )}
-      {result?.more && <p>Showing the first 50.</p>}
-      {replace && result && (result.more || users.some((user) => user.draft)) && (
+      {result?.more && <p>Showing the first 50 of each kind.</p>}
+      {!!result?.versions && (
+        <p>
+          Also in saved versions of {result.versions} {result.versions === 1 ? 'page or item' : 'pages or items'}.
+          Restoring one of them needs this file.
+        </p>
+      )}
+      {replace && result && (result.more || inDrafts) && (
         <button class="asset-action" type="button" onClick={replace}>Replace in drafts</button>
       )}
     </section>
   );
 }
 
+/** The words for people who do not see the image, which can still change after the upload. */
+function AltText({ item, draft, write, saved }: {
+  item: MediaItem;
+  draft: string;
+  write: (alt: string) => void;
+  saved: (item: MediaItem) => void;
+}) {
+  const [busy, wait] = useState(false);
+  const errors = useFieldErrors();
+  const changed = draft.trim() !== item.alt;
+  async function save(event: Event) {
+    event.preventDefault();
+    if (busy || !changed) return;
+    wait(true);
+    errors.clear();
+    try {
+      const done = await withApproval('edit', null, (extra) => describeMedia(item.id, draft.trim(), extra));
+      if (done) saved(done.value);
+    } catch (cause) {
+      errors.fail(cause);
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <form class="asset-alt" onSubmit={save}>
+      <label>
+        Alt text<span class="sr-only"> of {item.name}</span>
+        <textarea
+          rows={3}
+          maxLength={300}
+          value={draft}
+          disabled={busy}
+          placeholder="Say what the image shows"
+          onInput={(event) => write(event.currentTarget.value)}
+          {...errors.at('alt', 'asset-alt-hint')}
+        />
+      </label>
+      {errors.note('alt')}
+      <small id="asset-alt-hint">Pages that gave this image a text of their own keep it.</small>
+      {errors.rest()}
+      <button class="asset-action" type="submit" disabled={busy || !changed}>
+        {busy ? 'Saving…' : 'Save alt text'}
+      </button>
+    </form>
+  );
+}
+
 function AssetDetails({
   item,
+  alt,
   close,
   replace,
   revision,
@@ -100,6 +179,8 @@ function AssetDetails({
   warning,
 }: {
   item: MediaItem;
+  /** For people who may edit. */
+  alt?: { draft: string; write: (alt: string) => void; saved: (item: MediaItem) => void };
   close: () => void;
   replace?: () => void;
   revision: number;
@@ -127,8 +208,10 @@ function AssetDetails({
         <dd>
           {format(item.mime)} · {item.width} × {item.height} px · {size(item.bytes)}
         </dd>
-        <dt>Alt text</dt>
-        <dd>{item.alt || 'No alt text'}</dd>
+        {!alt && <>
+          <dt>Alt text</dt>
+          <dd>{item.alt || 'No alt text'}</dd>
+        </>}
         <dt>Responsive sizes</dt>
         <dd>
           {item.variants.length
@@ -136,6 +219,7 @@ function AssetDetails({
             : 'Full size only'}
         </dd>
       </dl>
+      {alt && <AltText key={item.id} item={item} {...alt} />}
       <a href={item.src} download={item.name}>
         Download full-size image
       </a>
@@ -207,6 +291,23 @@ export function MediaPicker({
   const needle = query.trim();
   const canUpload = can('edit');
   const canDelete = can('delete');
+  useUnsaved(!!alt.trim() || !!fileName);
+  const { mayClose } = useUnsavedInside();
+  const [description, describe] = useState('');
+  const details = useUnsaved(!!selected && description.trim() !== selected.alt);
+  /** Show one image, or none, unless that would lose what was typed about the present one. */
+  const choose = (item?: MediaItem): boolean => {
+    if (!details.mayClose()) return false;
+    select(item);
+    describe(item?.alt ?? '');
+    return true;
+  };
+  const leaving = useRef(false);
+  const dismiss = () => {
+    if (replacing || !mayClose()) return;
+    leaving.current = true;
+    dialog.current?.close();
+  };
 
   const cancelLoad = () => {
     window.clearTimeout(timer.current);
@@ -246,13 +347,19 @@ export function MediaPicker({
   };
 
   const changeFilters = (value: string, mime: string) => {
-    if (value.trim() !== needle || mime !== type) resetList();
+    if (value.trim() !== needle || mime !== type) {
+      if (!details.mayClose()) return;
+      resetList();
+    }
     search(value);
     filter(mime);
   };
 
-  useEffect(() => {
-    dialog.current?.showModal();
+  useLayoutEffect(() => {
+    const open = dialog.current!;
+    open.showModal();
+    // Closed, and not only removed, it gives the focus back.
+    return () => open.close();
   }, []);
 
   useEffect(() => {
@@ -269,6 +376,7 @@ export function MediaPicker({
     e.preventDefault();
     const uploadedFile = file.current?.files?.[0];
     if (!uploadedFile) return setError('Choose an image first.');
+    if (!details.mayClose()) return;
     setBusy(true);
     setError('');
     try {
@@ -289,6 +397,8 @@ export function MediaPicker({
   };
 
   const startReplacement = (item: MediaItem) => {
+    if (!details.mayClose()) return;
+    describe(item.alt);
     setSource(item);
     setNotice('');
     changeFilters('', '');
@@ -311,7 +421,9 @@ export function MediaPicker({
     setError('');
     setWarning('');
     try {
-      const done = await withApproval('delete', null, (extra) =>
+      const siteId = globalThis.__gesso?.store.getState().page?.siteId;
+      const change = siteId ? { siteId, kind: 'media.delete' as const, targetId: item.id } : null;
+      const done = await withApproval('delete', change, (extra) =>
         deleteMedia(item.id, document.cookie, fetch, force, extra),
       );
       if (!done) return;
@@ -372,9 +484,15 @@ export function MediaPicker({
       class="media-picker asset-library"
       aria-label={onPick ? 'Choose an image' : 'Media library'}
       ref={dialog}
-      onClose={onClose}
+      onClose={() => {
+        if (!dialog.current) return;
+        if (leaving.current) return onClose();
+        // Escape pressed twice closes it without asking.
+        dialog.current.showModal();
+        dismiss();
+      }}
       onKeyDown={(event) => event.stopPropagation()}
-      onCancel={(e) => { if (replacing) e.preventDefault(); }}
+      onCancel={(e) => { e.preventDefault(); dismiss(); }}
     >
       <header class="asset-header">
         <h2>{onPick ? 'Choose an image' : 'Media library'}</h2>
@@ -383,7 +501,7 @@ export function MediaPicker({
           class="icon-btn"
           aria-label="Close media library"
           disabled={replacing}
-          onClick={() => dialog.current?.close()}
+          onClick={dismiss}
         >
           ×
         </button>
@@ -460,6 +578,7 @@ export function MediaPicker({
         </select>
         {!onPick && !source && (
           <button class="asset-action" type="button" aria-pressed={unused} onClick={() => {
+            if (!details.mayClose()) return;
             resetList();
             setUnused(!unused);
           }}>Unused only</button>
@@ -498,8 +617,7 @@ export function MediaPicker({
                       setReplaceError('');
                       return;
                     }
-                    selectedButton.current = e.currentTarget;
-                    select(item);
+                    if (choose(item)) selectedButton.current = e.currentTarget;
                   }}
                 >
                   <img
@@ -550,13 +668,23 @@ export function MediaPicker({
         {selected && !source && (
           <AssetDetails
             item={selected}
+            alt={canUpload ? {
+              draft: description,
+              write: describe,
+              saved: (item) => {
+                setItems((old) => old.map((other) => (other.id === item.id ? item : other)));
+                select(item);
+                describe(item.alt);
+                setNotice(`Saved the alt text of ${item.name}.`);
+              },
+            } : undefined}
             revision={revision}
             replace={canUpload ? () => startReplacement(selected) : undefined}
             onDelete={canDelete ? (force) => void remove(selected, force) : undefined}
             deleting={busy}
             warning={warning}
             close={() => {
-              select(undefined);
+              if (!choose()) return;
               setWarning('');
               selectedButton.current?.focus();
             }}

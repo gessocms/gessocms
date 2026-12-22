@@ -32,6 +32,9 @@ impl InTheWay {
         let trash = if self.trashed { ", in the trash," } else { "" };
         match self.kind {
             "reserved" => format!("{path} cannot be used: \"{title}\" is reserved."),
+            "page" if path == "/" => format!(
+                "\"{title}\" is the home page. Give this page an address, then choose Make home page."
+            ),
             "redirect" => format!("{path} is already an old address of \"{title}\"."),
             // An item without an address of its own.
             "item" if path.is_empty() => "An item with this slug already exists.".to_owned(),

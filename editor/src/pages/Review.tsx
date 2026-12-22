@@ -2,9 +2,12 @@ import { Approval, isReady, type ApprovalState } from './Approval';
 import { Schedule } from './Schedule';
 import { useEffect, useState } from 'preact/hooks';
 import type { Page, Node } from '../state/types';
+import { embedOf } from '../canvas/embed';
 import { can } from '../state/role';
 import { Button, Dialog } from '../ui/controls';
+import { useUnsavedInside } from '../ui/unsaved';
 import { AddressPrompt } from './Address';
+import { leftovers, loadLists, openFirst, type Lists } from './leftovers';
 import { HOSTS } from './liveApi';
 import type { Metadata, Snapshot } from './Metadata';
 
@@ -29,15 +32,20 @@ export function inspectPage(root: Node, { title, metadata }: Snapshot, targets?:
     missing = 0,
     alt = 0,
     links = 0,
-    embeds = 0;
+    embeds = 0,
+    refused = 0;
   function visit(n: Node) {
     if (n.kind === 'heading' && n.props.level === 1 && n.props.text.trim()) headings++;
     if (n.kind === 'image') {
-      if (!n.props.src?.trim()) missing++;
-      else if (!n.props.alt?.trim()) alt++;
+      // An image from a collection gets its source and description from each item.
+      if (!n.binding?.field && !n.props.src?.trim()) missing++;
+      else if (!n.binding?.field && !n.props.alt?.trim()) alt++;
     }
-    if (n.kind === 'embed' && !n.props.href?.trim()) embeds++;
-    if (n.kind === 'link' || n.kind === 'button') {
+    if (n.kind === 'embed') {
+      if (!n.props.href?.trim()) embeds++;
+      else if (!embedOf(n.props.href)) refused++;
+    }
+    if ((n.kind === 'link' || n.kind === 'button') && !n.binding?.href) {
       const href = n.props.href?.trim();
       if (!href || href === '#') links++;
       else if (targets) {
@@ -81,7 +89,11 @@ export function inspectPage(root: Node, { title, metadata }: Snapshot, targets?:
         .filter(Boolean)
         .join(' '),
     ],
-    ...embedsLeft(embeds),
+    ...only('Embeds', [
+      embeds && `${embeds} ${embeds === 1 ? 'embed has' : 'embeds have'} no link yet and will not be published.`,
+      refused &&
+        `${refused} ${refused === 1 ? 'embed has a link' : 'embeds have links'} that cannot be shown and will not be published. Use a YouTube, Vimeo, Google Maps or Calendly link.`,
+    ]),
     ...(targets?.unsupported ?? []).map(({ host, sources }) => [
       'Old addresses',
       `Not forwarded on ${HOSTS[host] ?? host}: ${sources.slice(0, 5).join(', ')}${
@@ -91,8 +103,11 @@ export function inspectPage(root: Node, { title, metadata }: Snapshot, targets?:
   ];
 }
 
-const embedsLeft = (n: number) =>
-  n ? [['Embeds', `${n} ${n === 1 ? 'embed has' : 'embeds have'} no link yet and will not be published.`]] : [];
+/** A check that is listed only when it found something. */
+function only(label: string, found: (string | 0)[]): string[][] {
+  const text = found.filter(Boolean).join(' ');
+  return text ? [[label, text]] : [];
+}
 
 function missingSources(count: number) {
   return `${count} ${count === 1 ? 'image needs' : 'images need'} a source.`;
@@ -115,9 +130,20 @@ export function Review({ page, review, close, publish, saved }: Props) {
   const [data, setData] = useState<Snapshot>();
   const [approval, setApproval] = useState<ApprovalState>();
   const [targets, setTargets] = useState<LinkTargets | null>();
+  const [lists, setLists] = useState<Lists | null>();
   const [retry, refresh] = useState(0);
-  const [dirty, mark] = useState(false);
   const [saving, wait] = useState(false);
+  const { mayClose } = useUnsavedInside();
+  const [Compare, setCompare] = useState<typeof import('./Changes').Changes>();
+  useEffect(() => {
+    if (settings || Compare) return;
+    const url = './changes.js';
+    // The checklist works without the comparison, which says so itself when it is late.
+    void (import.meta.env.DEV ? import('./Changes') : import(/* @vite-ignore */ url)).then(
+      (m) => setCompare(() => m.Changes),
+      () => {},
+    );
+  }, [settings, Compare]);
   useEffect(() => {
     const c = new AbortController();
     document.querySelector('.page-review')?.scrollTo(0, 0);
@@ -139,6 +165,7 @@ export function Review({ page, review, close, publish, saved }: Props) {
       const lookup = fetch(path + '/link-targets', options)
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null);
+      const items = loadLists(page.id, page.root, c.signal);
       const [r, decision] = await Promise.all([
         fetch(path + '/seo', options),
         fetch(path + '/approval', options),
@@ -149,9 +176,11 @@ export function Review({ page, review, close, publish, saved }: Props) {
       const doc = await r.json();
       if (doc.revision !== state.revision) throw Error('The page changed. Check the draft again.');
       const result = await lookup;
+      const shown = await items;
       if (!c.signal.aborted) {
         setApproval(state);
         setTargets(result);
+        setLists(shown);
         setData(doc);
       }
     }
@@ -161,13 +190,14 @@ export function Review({ page, review, close, publish, saved }: Props) {
     return () => c.abort();
   }, [page.id, settings, retry]);
   function dismiss() {
-    if (saving || (dirty && !confirm('Discard unsaved SEO changes?'))) return;
-    mark(false);
+    if (saving || !mayClose()) return;
     if (review && settings) showSettings(false);
     else close();
   }
-  const ready = can('publish') && !!approval && isReady(approval);
-  const checks = data ? inspectPage(page.root, data, targets) : [];
+  const publisher = can('publish');
+  const ready = publisher && !!approval && isReady(approval);
+  const deciding = !!approval && (approval.can_approve || approval.can_request_changes);
+  const checks = data ? openFirst([...inspectPage(page.root, data, targets), ...leftovers(page.root, lists)]) : [];
   const warnings = checks.filter(([, message]) => message).length;
   return (
     <Dialog
@@ -185,10 +215,7 @@ export function Review({ page, review, close, publish, saved }: Props) {
             id={page.id}
             writer={writer}
             onSaved={saved}
-            onStatus={(changed, busy) => {
-              mark(changed);
-              wait(busy);
-            }}
+            onBusy={wait}
           />
         ) : (
           <p>Loading settings…</p>
@@ -201,6 +228,11 @@ export function Review({ page, review, close, publish, saved }: Props) {
           {data.public_url ? <p>{data.url}</p> : (
             <AddressPrompt siteId={page.siteId} owner={can('manageSettings')} saved={() => refresh((n) => n + 1)} />
           )}
+          {Compare ? (
+            <Compare id={page.id} revision={data.revision} open={deciding} />
+          ) : (
+            <p role="status">Comparing with the live page…</p>
+          )}
           {(writer || can('approve')) && approval && (
             <Approval
               id={page.id}
@@ -208,7 +240,7 @@ export function Review({ page, review, close, publish, saved }: Props) {
               update={setApproval}
               busy={saving}
               wait={wait}
-              publish={can('publish') ? publish : undefined}
+              publish={publisher ? publish : undefined}
             />
           )}
           <ul>
@@ -224,7 +256,9 @@ export function Review({ page, review, close, publish, saved }: Props) {
           </ul>
           <p role="status">
             {warnings ? 'These recommendations are optional.' : targets ? 'All checks passed.' : ''}{' '}
-            Publishing replaces what visitors see on this page. Other pages stay as they are.
+            {publisher
+              ? 'Publishing replaces what visitors see on this page. Other pages stay as they are.'
+              : 'Visitors see the live page until an editor or owner publishes this draft.'}
           </p>
           {ready && <Schedule id={page.id} revision={data.revision} busy={saving} wait={wait} />}
         </>
@@ -235,9 +269,11 @@ export function Review({ page, review, close, publish, saved }: Props) {
         </Button>
         {!settings && data && (
           <>
-            <Button disabled={saving} onClick={() => showSettings(true)}>
-              Edit SEO
-            </Button>
+            {writer && (
+              <Button disabled={saving} onClick={() => mayClose() && showSettings(true)}>
+                Edit SEO
+              </Button>
+            )}
             {ready && (
               <Button variant="primary" disabled={saving} onClick={() => publish()}>
                 {warnings ? 'Publish anyway' : 'Publish now'}

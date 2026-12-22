@@ -46,27 +46,31 @@ pub struct Field {
 }
 
 impl Field {
-    pub fn validate_definition(&self) -> Result<(), &'static str> {
+    /// The part that is wrong (`label` or `options`) and why.
+    pub fn validate_definition(&self) -> Result<(), (&'static str, &'static str)> {
         let label = self.label.trim();
         if label.is_empty() || label.chars().count() > 80 {
-            return Err("Each field needs a label of up to 80 characters.");
+            return Err(("label", "Each field needs a label of up to 80 characters."));
         }
         if self.kind == Kind::Select {
             if !(1..=MAX_SELECT_OPTIONS).contains(&self.options.len()) {
-                return Err("Select fields need between 1 and 30 options.");
+                return Err(("options", "Select fields need between 1 and 30 options."));
             }
             let mut seen = BTreeMap::new();
             for option in &self.options {
                 let option = option.trim();
                 if option.is_empty() || option.chars().count() > 80 {
-                    return Err("Each select option needs a label of up to 80 characters.");
+                    return Err((
+                        "options",
+                        "Each select option needs a label of up to 80 characters.",
+                    ));
                 }
                 if seen.insert(option, ()).is_some() {
-                    return Err("Select options must be unique.");
+                    return Err(("options", "Select options must be unique."));
                 }
             }
         } else if !self.options.is_empty() {
-            return Err("Only select fields can have options.");
+            return Err(("options", "Only select fields can have options."));
         }
         Ok(())
     }

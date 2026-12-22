@@ -277,7 +277,7 @@ fn write_script(head: &mut HeadCheck, whole: &str, spec: &str, has_code: bool) -
             "{host} is not one of the supported analytics services."
         ));
     };
-    if url.path().ends_with("/gtm.js") {
+    if *provider == Some(AnalyticsProvider::Google) && !google_script(host, &url) {
         return Err(
             "Tag Manager containers can load any script, so they are not published.".into(),
         );
@@ -336,6 +336,20 @@ fn write_script(head: &mut HeadCheck, whole: &str, spec: &str, has_code: bool) -
         head.remove(whole, USE_ANALYTICS);
     }
     Ok(())
+}
+
+/// Google serves containers from the same hosts as its tag, under several
+/// addresses, so only the plain tags are let through.
+fn google_script(host: &str, url: &url::Url) -> bool {
+    let path_ok = match url.path() {
+        "/gtag/js" => host == "www.googletagmanager.com",
+        "/analytics.js" | "/ga.js" => host == "www.google-analytics.com",
+        _ => false,
+    };
+    path_ok
+        && url
+            .query_pairs()
+            .all(|(_, value)| !value.to_ascii_uppercase().contains("GTM-"))
 }
 
 /// Checked value of a `data-*` attribute an analytics script reads.
@@ -602,5 +616,35 @@ mod tests {
             head.html,
             r#"<script src="https://plausible.io/js/script.js" data-domain="a.com"></script>"#
         );
+    }
+
+    #[test]
+    fn no_address_of_a_tag_manager_container_is_published() {
+        let check = |src: &str| {
+            let head = check_head_html(&format!(r#"<script src="{src}"></script>"#)).unwrap();
+            assert_eq!(head.html.is_empty(), !head.removed.is_empty(), "{src}");
+            head.html
+        };
+        for src in [
+            "https://www.googletagmanager.com/gtm.js?id=GTM-ABC",
+            "https://www.googletagmanager.com/GTM.js?id=GTM-ABC",
+            "https://WWW.GoogleTagManager.com/Gtm.JS?id=GTM-ABC",
+            "https://www.googletagmanager.com/%67tm.js?id=GTM-ABC",
+            "https://www.googletagmanager.com//gtm.js?id=GTM-ABC",
+            "https://www.googletagmanager.com/gtm.js/?id=GTM-ABC",
+            "https://www.googletagmanager.com/a/../gtm.js?id=GTM-ABC",
+            "https://www.googletagmanager.com/gtag/js?id=GTM-ABC",
+            "https://www.googletagmanager.com/gtag/js?id=G-ABC123&amp;id=gtm-abc",
+            "https://www.googletagmanager.com/gtag/js?id=%47TM-ABC",
+            "https://www.google-analytics.com/gtm/js?id=GTM-ABC",
+        ] {
+            assert_eq!(check(src), "", "{src}");
+        }
+        for src in [
+            "https://www.googletagmanager.com/gtag/js?id=G-ABC123DEF4",
+            "https://www.google-analytics.com/analytics.js",
+        ] {
+            assert!(check(src).contains(src), "{src}");
+        }
     }
 }

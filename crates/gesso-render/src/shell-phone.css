@@ -1,0 +1,16 @@
+.site-header{flex-flow:row nowrap;justify-content:space-between;gap:16px;padding-block:12px;text-align:start}
+.site-center .site-name{font-size:1.375rem}
+.site-menu-button{display:flex}
+.site-menu{position:fixed;inset:0 0 auto;z-index:1;width:auto;max-height:100vh;max-height:100dvh;padding:12px max(24px,calc(50% - 560px)) 32px;overflow:auto;color:var(--site-ink);background:var(--site-paper);border-bottom:1px solid var(--site-line)}
+.site-menu:not(:target){display:none}
+.site-menu:target{display:block}
+.site-menu .site-menu-button{width:fit-content;margin:0 0 8px;margin-inline-start:auto;padding:0 14px;font-size:1rem}
+.site-menu .site-menu-button::before{width:12px;height:12px;border:0;background:linear-gradient(45deg,transparent 44%,currentcolor 44% 56%,transparent 56%),linear-gradient(-45deg,transparent 44%,currentcolor 44% 56%,transparent 56%)}
+.site-menu:target~.site-shade{position:fixed;inset:0;display:block;background:rgb(0 0 0/.35)}
+.site-menu ul,.site-menu li ul,.site-menu li:hover>ul{display:block}
+.site-menu li ul{position:static;width:auto;max-width:none;padding:0 0 8px;border:0;border-radius:0;box-shadow:none}
+.site-menu li a{padding-block:12px;font-size:1.25rem;overflow-wrap:anywhere}
+.site-menu>ul>li{border-top:1px solid var(--site-line)}
+.site-menu li li a{padding:8px 0;padding-inline-start:20px;font-size:1.0625rem}
+.site-more>a::after{display:none}
+.site-menu .site-action{margin-top:20px;padding:14px 20px;text-align:center;font-size:1.0625rem}

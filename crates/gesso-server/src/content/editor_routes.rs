@@ -3,13 +3,14 @@
 use crate::auth::AuthUser;
 use crate::http::wire::{parse_fail, Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
+use crate::policy::Bypass;
 use crate::publish;
 use axum::extract::{Path, Query, State};
 use axum::routing::get;
 use axum::{Extension, Json, Router};
 use gesso_core::content::{validate_id, validate_path, Collection, Site, MAX_NAME_LEN};
 use gesso_core::roles::Permission;
-use gesso_db::{audit, collections, pages, sites};
+use gesso_db::{audit, collections, pages, sites, DbError};
 use serde::{Deserialize, Serialize};
 
 const PAGE_DEFAULT: i64 = 50;
@@ -148,40 +149,62 @@ async fn patch_site(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
+    bypass: Bypass,
     Path(id): Path<String>,
     Wire(body): Wire<PatchSite>,
 ) -> Res<Json<SiteOut>> {
     user.require(Permission::ManageSettings)?;
     check_id(&id)?;
-    let before = sites::get(&state.pool, &id)
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let before = sites::get_in(&mut tx, &id)
         .await?
         .ok_or_else(ApiError::not_found)?;
-    let site = sites::edit(&state.pool, &id, |site| {
-        if let Some(name) = body.name {
-            site.name = name.trim().to_owned();
-        }
-        if let Some(raw) = body.public_url {
-            match publish::parse_public_url(&raw) {
-                Ok(url) => site.settings.insert(publish::URL_KEY.into(), url.into()),
-                Err(_) => site.settings.remove(publish::URL_KEY),
-            };
-        }
-        if let Some(lang) = body.lang.as_deref().and_then(publish::parse_language) {
-            site.settings.insert(publish::LANG_KEY.into(), lang.into());
-        }
-    })
-    .await?;
-    if before.name != site.name {
-        record(&state, "site.rename", &user, ip, &site.id, &before.name).await;
+    let mut site = before.clone();
+    if let Some(name) = body.name {
+        site.name = name.trim().to_owned();
     }
-    let address = |site: &Site| {
-        let url = publish::configured(site).unwrap_or_default();
-        format!("{} {url}", publish::language(site))
-    };
-    if address(&before) != address(&site) {
-        let was = address(&before);
-        record(&state, "site.settings", &user, ip, &site.id, was.trim()).await;
+    if let Some(raw) = body.public_url {
+        match publish::parse_public_url(&raw) {
+            Ok(url) => site.settings.insert(publish::URL_KEY.into(), url.into()),
+            Err(_) => site.settings.remove(publish::URL_KEY),
+        };
     }
+    if let Some(lang) = body.lang.as_deref().and_then(publish::parse_language) {
+        site.settings.insert(publish::LANG_KEY.into(), lang.into());
+    }
+    let address = |site: &Site| publish::configured(site).unwrap_or_default();
+    let changes = [
+        (
+            "site.rename",
+            audit::changes(&[("name", &before.name, &site.name)]),
+        ),
+        (
+            "site.settings",
+            audit::changes(&[
+                (
+                    "language",
+                    &publish::language(&before),
+                    &publish::language(&site),
+                ),
+                ("public address", &address(&before), &address(&site)),
+            ]),
+        ),
+    ];
+    if changes.iter().all(|(_, detail)| detail.is_empty()) {
+        return Ok(Json(SiteOut::new(&state, before)));
+    }
+    bypass
+        .live(&mut tx, &user, &id, &id, "site.settings")
+        .await?;
+    sites::save_in(&mut tx, &site).await?;
+    let (actor, ip) = (Some(user.0.user_id.as_str()), ip.to_string());
+    for (event, detail) in &changes {
+        if !detail.is_empty() {
+            let detail = Some(detail.as_str());
+            audit::record(&mut *tx, event, actor, Some(&id), Some(&ip), detail).await?;
+        }
+    }
+    tx.commit().await.map_err(DbError::from)?;
     // The name, address and language are part of every page.
     publish::export_and_deploy(&state).await;
     Ok(Json(SiteOut::new(&state, site)))
@@ -540,6 +563,30 @@ mod tests {
             result.body,
             json!({"current":"new","published":[],"drafts":[""],"redirects":[],"unsupported":[]})
         );
+
+        let both = editor
+            .get(&format!("/api/editor/pages/{}/comparison", other.id))
+            .await
+            .body;
+        let slugs = [&both["live"]["slug"], &both["draft"]["slug"]];
+        assert_eq!(slugs, ["live", "new"]);
+        let redirects = |side: &str| both[side]["metadata"]["redirects"].clone();
+        assert_eq!(redirects("live"), json!(["former"]));
+        assert_eq!(redirects("draft"), json!([]));
+        assert_eq!(both["live"]["root"], both["draft"]["root"]);
+        assert_eq!(both["live"]["root"]["id"], other.id.as_str());
+        let approval = editor
+            .get(&format!("/api/editor/pages/{}/approval", other.id))
+            .await
+            .body;
+        assert_eq!(both["revision"], approval["revision"]);
+        let draft = editor
+            .get(&format!("/api/editor/pages/{home}/comparison"))
+            .await;
+        assert_eq!(draft.status, StatusCode::OK);
+        assert_eq!(draft.body["live"], Value::Null);
+        let nothing = editor.get("/api/editor/pages/nope/comparison").await;
+        assert_eq!(nothing.status, StatusCode::NOT_FOUND);
     }
 
     #[tokio::test]
@@ -580,10 +627,9 @@ mod tests {
         ] {
             let mut bad = edit.clone();
             bad["metadata"][field] = value;
-            assert_eq!(
-                editor.call(Method::PUT, &path, Some(bad)).await.status,
-                StatusCode::BAD_REQUEST
-            );
+            let refused = editor.call(Method::PUT, &path, Some(bad)).await;
+            assert_eq!(refused.status, StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(refused.body["field"], field);
         }
         edit["metadata"]["redirects"] = json!(["old"]);
         let saved = editor.call(Method::PUT, &path, Some(edit.clone())).await;

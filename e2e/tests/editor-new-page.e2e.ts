@@ -76,6 +76,8 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await expect(screen.getByRole('dialog', 'Choose a page')).toBeVisible();
   await browser.locator('dialog[open] button').first().press('Escape');
   await expect(screen.getByRole('dialog', 'Choose a page')).toBeHidden();
+  // A typed request would be lost with the next screen, which asks first.
+  await screen.getByLabel('Ask Gesso').fill('');
   await screen.getByRole('button', 'Drafts').tap();
   await screen.getByRole('button', 'Recent').tap();
   await screen.getByRole('button', 'Pages').tap();
@@ -110,7 +112,7 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
 
   await screen.getByRole('button', 'Navigation').tap();
   await screen.getByRole('button', 'Add link').tap();
-  await screen.getByLabel('Link label').fill('Home');
+  await browser.locator('input[aria-label="Link label"]').last().fill('Home');
   await screen.getByRole('button', 'Save changes').tap();
   await browser.locator('.ap-save:has-text("All changes saved")').waitFor();
 
@@ -125,7 +127,7 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await browser.locator('.ext-grid article:has-text("Reading time") button:text-is("Install")').click();
   await browser.locator('.ext-grid article:has-text("Reading time") button:text-is("Configure")').waitFor();
   await screen.getByRole('button', 'Navigation').tap();
-  await browser.locator('input[aria-label="Link label"]').waitFor();
+  await browser.locator('input[aria-label="Link label"]').first().waitFor();
 
   await screen.getByRole('button', 'Analytics').tap();
   await screen.getByRole('button', 'SEO').tap();

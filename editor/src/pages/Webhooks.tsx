@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Button, Dialog, Input, Table } from '../ui/controls';
+import { useFieldErrors } from '../ui/fieldErrors';
+import { differs, mayLeave, SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
 import {
   createWebhook,
   deleteWebhook,
@@ -32,18 +34,38 @@ type Edited = { id?: string; url: string; events: string[] };
 const blank: Edited = { url: '', events: ['page.published'] };
 
 /** Address and events of a new or an existing webhook. */
-function WebhookForm({ value, change, busy, save, cancel }: {
-  value: Edited; change: (next: Edited) => void; busy: boolean; save: () => void; cancel: () => void;
+function WebhookForm({ initial, save, close }: {
+  initial: Edited; save: (value: Edited) => Promise<void>; close: () => void;
 }) {
+  const [value, setValue] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const errors = useFieldErrors();
+  const { mayClose } = useUnsaved(differs(value, initial));
   const { events } = value;
+  const change = (next: Edited) => {
+    errors.clear();
+    setValue(next);
+  };
+  async function submit(event: Event) {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      await save(value);
+    } catch (cause) {
+      errors.fail(cause);
+      setBusy(false);
+    }
+  }
   const toggle = (ids: string[], on: boolean) => change({
     ...value,
     events: on ? [...new Set([...events, ...ids])] : events.filter((id) => !ids.includes(id)),
   });
-  return <form class="settings-card" onSubmit={(event) => { event.preventDefault(); save(); }}>
+  return <form class="settings-card" onSubmit={submit}>
     <h2>{value.id ? 'Edit webhook' : 'New webhook'}</h2>
     <label>Endpoint URL
-      <Input required type="url" value={value.url} placeholder="https://" onInput={(e) => change({ ...value, url: e.currentTarget.value })} />
+      <Input required type="url" value={value.url} placeholder="https://" onInput={(e) => change({ ...value, url: e.currentTarget.value })}
+        {...errors.at('url')} />
+      {errors.note('url')}
     </label>
     {EVENT_GROUPS.map((group) => {
       const ids = group.events.map(([id]) => id);
@@ -62,10 +84,11 @@ function WebhookForm({ value, change, busy, save, cancel }: {
       </fieldset>;
     })}
     <div class="settings-actions">
-      <Button onClick={cancel}>Cancel</Button>
+      <Button onClick={() => { if (mayClose()) close(); }}>Cancel</Button>
       <Button variant="primary" type="submit" disabled={busy || !value.url.trim() || events.length === 0}>
         {value.id ? 'Save webhook' : 'Create webhook'}
       </Button>
+      {errors.rest()}
     </div>
   </form>;
 }
@@ -75,6 +98,7 @@ export function Webhooks() {
   const [edited, edit] = useState<Edited>();
   const [detail, setDetail] = useState<DeliveryDetail>();
   const [secret, setSecret] = useState<{ id: string; value: string }>();
+  useUnsaved(!!secret, SHOWN_ONCE);
   const [open, setOpen] = useState('');
   const [logs, setLogs] = useState<Delivery[]>();
   const [busy, setBusy] = useState(false);
@@ -113,6 +137,7 @@ export function Webhooks() {
 
   async function save(value: Edited) {
     const body = { url: value.url.trim(), events: value.events };
+    setNotice('');
     if (value.id) {
       const next = await patchWebhook(value.id, body);
       setHooks((current) => current?.map((item) => item.id === next.id ? { ...next, secret: undefined } : item));
@@ -125,8 +150,13 @@ export function Webhooks() {
     }
     edit(undefined);
   }
-  const form = edited && <WebhookForm value={edited} change={edit} busy={busy} cancel={() => edit(undefined)}
-    save={() => void run(() => save(edited))} />;
+  const form = edited && <WebhookForm key={edited.id ?? 'new'} initial={edited} save={save} close={() => edit(undefined)} />;
+  const startEdit = (next: Edited) => {
+    // The form for another webhook replaces this one.
+    if (edited && !mayLeave()) return;
+    edit(next);
+    setNotice('');
+  };
 
   async function showLogs(id: string) {
     if (open === id) {
@@ -155,7 +185,7 @@ export function Webhooks() {
     </Dialog>}
     <header class="settings-toolbar">
       <p>Send a signed HTTPS request when something happens on the site. A request that fails is tried again for about 15 hours.</p>
-      {!edited && <Button variant="primary" disabled={busy || !hooks} onClick={() => { edit(blank); setNotice(''); }}>New webhook</Button>}
+      {!edited && <Button variant="primary" disabled={busy || !hooks} onClick={() => startEdit(blank)}>New webhook</Button>}
     </header>
     {error && <p role="alert">{error} {!hooks && <Button onClick={() => void run(refresh)}>Retry</Button>}</p>}
     {notice && <p role="status">{notice}</p>}
@@ -192,7 +222,7 @@ export function Webhooks() {
             <Button disabled={busy} onClick={() => void run(() => showLogs(hook.id))}>
               {open === hook.id ? 'Hide deliveries' : 'Deliveries'}
             </Button>
-            <Button disabled={busy} onClick={() => { edit({ id: hook.id, url: hook.url, events: hook.events }); setNotice(''); }}>Edit</Button>
+            <Button disabled={busy} onClick={() => startEdit({ id: hook.id, url: hook.url, events: hook.events })}>Edit</Button>
             <Button disabled={busy} onClick={() => setPending({
               title: 'Replace secret',
               message: 'Requests are signed with the new secret at once. Whoever checks the old one refuses them until it is replaced there too.',

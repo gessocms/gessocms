@@ -1,36 +1,64 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { MediaButton } from '../media/Trigger';
 import { canEdit } from '../state/role';
 import { postCreate } from './api';
 import { NewPageDialog, PageActions } from './entry';
 import { titleError } from './flow';
+import { tabOf, tabUrl } from './settingsTabs';
+import { onBack } from '../ui/back';
+import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
+import { mayLeave, useUnsaved } from '../ui/unsaved';
 
-const starters = [
-  { id: 'north-studio', name: 'North Studio', detail: 'Editorial studio landing: quiet materials, clear type, a small journal of work.' },
-  { id: 'product-launch', name: 'Product Launch', detail: 'A crisp SaaS page with hero, features, pricing, and FAQ.' },
-  { id: 'journal', name: 'Editorial Journal', detail: 'Typography-first publication home with a Posts collection.' },
-  { id: 'portfolio', name: 'Personal Portfolio', detail: 'Restrained work showcase and a booking embed.' },
-  { id: 'changelog', name: 'Changelog & Docs', detail: 'Product updates plus a clean documentation starter.' },
-  { id: 'blank', name: 'Blank page', detail: 'Just a heading. Build the rest your way.' },
+/** The files in `templates/`, in the order people choose from. */
+export const starters = [
+  { id: 'north-studio', name: 'North Studio', detail: 'Architecture or design practice: selected work, the studio, and how to get in touch.' },
+  { id: 'product-launch', name: 'Product launch', detail: 'One page for a product: what it does, what it costs, and answers to the first questions.' },
+  { id: 'journal', name: 'Journal', detail: 'Essays and notes, with a collection of posts to write in.' },
+  { id: 'portfolio', name: 'Portfolio', detail: 'Selected work for one person or a small team, with pages about you and how to reach you.' },
+  { id: 'changelog', name: 'Changelog', detail: 'Release notes and a short guide for software, on a dark page.' },
+  { id: 'blank', name: 'Blank', detail: 'One heading. Nothing else.' },
 ];
+
+/** The home page of a starter with the name typed so far. It is only a picture: the card says what it is. */
+function Sample({ id, name }: { id: string; name: string }) {
+  return (
+    <span class="sample" aria-hidden="true">
+      <iframe
+        src={`/api/editor/templates/${id}/preview?name=${encodeURIComponent(name)}`}
+        sandbox=""
+        tabIndex={-1}
+        scrolling="no"
+        onLoad={(e) => e.currentTarget.classList.add('ready')}
+      />
+    </span>
+  );
+}
 
 function FirstSite() {
   const [name, setName] = useState('');
+  const [shown, show] = useState('');
+  // Six pictures are drawn again, so wait for a pause in typing.
+  useEffect(() => {
+    const timer = setTimeout(show, 400, name.trim());
+    return () => clearTimeout(timer);
+  }, [name]);
   const [selected, select] = useState('north-studio');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const errors = useFieldErrors();
+  const unsaved = useUnsaved(!!name.trim());
   const create = async (e: Event) => {
     e.preventDefault();
     if (busy) return;
     const invalid = titleError(name);
-    if (invalid) return setError(invalid.replace('Title', 'Site name'));
+    if (invalid) return errors.fail(fieldProblem('title', invalid.replace('Title', 'Site name')));
     setBusy(true);
-    setError('');
+    errors.clear();
     try {
       const page = await postCreate(name.trim(), '', undefined, document.cookie, fetch, globalThis.__gesso!.isNode, selected);
+      unsaved.done();
       location.assign('?page=' + encodeURIComponent(page.id));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Couldn’t create your site.');
+      errors.fail(err);
       setBusy(false);
     }
   };
@@ -39,7 +67,8 @@ function FirstSite() {
       <h1>Create your first site</h1>
       <p>Start with a draft. You decide when to publish.</p>
       <label class="site-name">Site name
-        <input required disabled={busy} value={name} placeholder="e.g. North Studio" onInput={e => setName(e.currentTarget.value)} />
+        <input required disabled={busy} value={name} placeholder="e.g. North Studio" onInput={e => setName(e.currentTarget.value)} {...errors.at('title')} />
+        {errors.note('title')}
       </label>
       <fieldset disabled={busy}>
         <legend>Choose a starting point</legend>
@@ -47,16 +76,14 @@ function FirstSite() {
           {starters.map(s => (
             <label key={s.id} class={'starter ' + s.id}>
               <input type="radio" name="starter" checked={selected === s.id} onChange={() => select(s.id)} />
-              <span class="sample" aria-hidden="true">
-                <span><b>{name.trim() || 'North Studio'}</b><i /><i /><i /></span>
-              </span>
+              <Sample id={s.id} name={shown} />
               <strong>{s.name}</strong>
               <small>{s.detail}</small>
             </label>
           ))}
         </div>
       </fieldset>
-      {error && <p role="alert">{error}</p>}
+      {errors.rest()}
       <footer>
         <span>Next, edit your homepage and choose <b>Publish</b> when it’s ready.</span>
         <button disabled={busy} type="submit">{busy ? 'Creating…' : 'Create site'} <span aria-hidden="true">→</span></button>
@@ -70,11 +97,19 @@ export function Dashboard() {
   const [collaborationFailed, failCollaboration] = useState(false);
   const [collaboration, setCollaboration] = useState<typeof import('./Inbox')>();
   const [site, setSite] = useState<{ id: string; name: string; domain?: string }>();
-  const [tab, select] = useState(() => {
-    // `request`, `item` and `panel` are links in notification mail.
-    const link = new URLSearchParams(location.search);
-    return link.has('request') ? 'Inbox' : link.has('item') ? 'Collections' : link.get('panel') === 'forms' ? 'Forms' : link.get('tab') || 'Overview';
-  });
+  const [tab, setTab] = useState(() => tabOf(location.search));
+  const current = useRef(tab);
+  current.current = tab;
+  // One function for good: panels reload their data when it changes.
+  const select = useCallback((next: string) => {
+    if (next === current.current) return true;
+    if (!mayLeave()) return false;
+    history.pushState(null, '', tabUrl(next));
+    setTab(next);
+    return true;
+  }, []);
+  useEffect(() => onBack(() => setTab(tabOf(location.search))), []);
+  useEffect(() => { document.title = tab + ' · gesso.'; }, [tab]);
   const [name, setName] = useState('');
   const [collapsed, collapse] = useState(false);
   const [layout, setLayout] = useState('');
@@ -103,7 +138,7 @@ export function Dashboard() {
       .then(setCollaboration, () => failCollaboration(true));
   }, [site?.id]);
   function findPages() {
-    select('Pages');
+    if (!select('Pages')) return;
     requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.library-tools input')?.focus());
   }
   useEffect(() => {

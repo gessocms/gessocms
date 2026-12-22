@@ -7,7 +7,7 @@ use axum::extract::{Path, State};
 use axum::{Extension, Json};
 use gesso_core::changes::{extras_from_seo, extras_into_seo, NodeExtras};
 use gesso_core::content::Node;
-use gesso_db::{items, media, pages, revisions::Author, DbError};
+use gesso_db::{audit, items, media, pages, revisions::Author, usage, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -86,19 +86,13 @@ pub(super) async fn replace(
     }
 
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
-    let references =
-        serde_json::to_string(&urls.keys().collect::<Vec<_>>()).map_err(DbError::from)?;
-    let candidates: Vec<String> = sqlx::query_scalar(
-        "WITH urls AS (SELECT value FROM json_each(?))
-         SELECT id FROM pages
-         WHERE EXISTS (SELECT 1 FROM json_tree(tree_json) WHERE atom IN urls)
-            OR EXISTS (SELECT 1 FROM json_tree(seo_json, '$.import.nodes') WHERE atom IN urls)
-         ORDER BY id",
-    )
-    .bind(references)
-    .fetch_all(&mut *tx)
-    .await
-    .map_err(DbError::from)?;
+    let used = usage::find(&mut tx, usage::Target::Media(&id)).await?;
+    let mut candidates: Vec<String> = used
+        .pages()
+        .filter(|page| page.draft && !page.trashed)
+        .map(|page| page.id.clone())
+        .collect();
+    candidates.sort_unstable();
 
     let mut page_ids = Vec::new();
     let mut references_updated = 0;
@@ -116,24 +110,28 @@ pub(super) async fn replace(
         }
     }
     let mut item_ids = Vec::new();
-    for item_id in items::referencing_media(&mut *tx, &id).await? {
-        let Some(mut item) = items::get_in(&mut tx, &item_id).await? else {
+    for place in used.places.iter().filter(|place| place.kind == "item") {
+        let Some(mut item) = items::get_in(&mut tx, &place.id).await? else {
             continue;
         };
         let count = replace_ids(item.data.values_mut(), (&id, &replacement_id), &urls);
         if count > 0 {
             items::update_by(&mut tx, &item, &Author::user(&user.user_id)).await?;
-            item_ids.push(item_id);
+            item_ids.push(item.id);
             references_updated += count;
         }
     }
-    gesso_db::audit::record(
+    let mut places = audit::counted(page_ids.len(), "page");
+    if !item_ids.is_empty() {
+        places = format!("{places} and {}", audit::counted(item_ids.len(), "item"));
+    }
+    audit::record(
         &mut *tx,
         "media.replace",
         Some(&user.user_id),
         Some(&id),
         Some(&ip.to_string()),
-        Some(&replacement_id),
+        Some(&format!("by \"{}\" on {places}", replacement.original_name)),
     )
     .await?;
     tx.commit().await.map_err(DbError::from)?;

@@ -1,12 +1,18 @@
 import { Button, Input } from '../ui/controls';
 import type { ComponentChildren, ComponentType } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { headers } from './api';
+import { request, RequestError } from '../api/request';
+import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
+import { useUnsaved } from '../ui/unsaved';
 import type { SiteTools } from './Library';
 import { can } from '../state/role';
 import { SETTINGS_TABS } from './settingsTabs';
 
-type Props = SiteTools & { writer: boolean; tab: string; select: (tab: string) => void };
+type Props = SiteTools & {
+  writer: boolean; tab: string; select: (tab: string) => void;
+  /** Shown inside another screen, which has the title. */
+  inside?: boolean;
+};
 const catalog = [
   { id: 'landing', name: 'Landing page', detail: 'Headline, introduction and call to action', layout: true },
   { id: 'article', name: 'Article', detail: 'A starting point for long-form writing', layout: true },
@@ -18,36 +24,36 @@ const catalog = [
 function KitForm({ site, select, kit }: Props & { kit: typeof catalog[number] }) {
   const [name, setName] = useState(kit.name);
   const [busy, wait] = useState(false);
-  const [error, fail] = useState('');
+  const errors = useFieldErrors({ slug: 'name' });
   const [saved, save] = useState('');
+  useUnsaved(!saved && name.trim() !== kit.name);
   const submit = async (event: Event) => {
     event.preventDefault();
     if (busy || !name.trim()) return;
     wait(true);
-    fail('');
+    errors.clear();
     save('');
     try {
-      const res = await fetch('/api/editor/sites/' + encodeURIComponent(site.id) + '/collections', {
-        method: 'POST',
-        headers: headers(document.cookie),
-        body: JSON.stringify({ name: name.trim(), kit: kit.id }),
+      await request('/sites/' + encodeURIComponent(site.id) + '/collections', {
+        method: 'POST', body: { name: name.trim(), kit: kit.id },
       });
-      if (res.status === 409) return fail('That collection already exists. Choose a different name.');
-      if (res.status === 403) return fail('You don’t have permission to make this change.');
-      if (!res.ok) return fail('Couldn’t save. Check the name and try again.');
       save(name.trim() + ' installed.');
-    } catch {
-      fail('Connection interrupted. Check your changes before retrying.');
+    } catch (cause) {
+      errors.fail(!(cause instanceof RequestError) ? new Error('Connection interrupted. Check your changes before retrying.')
+        : cause.status === 409 ? fieldProblem('name', 'That collection already exists. Choose a different name.')
+        : cause);
     } finally { wait(false); }
   };
   return <form class="name-form" onSubmit={submit}>
     {!saved && <>
       <label>Collection name
-        <Input required disabled={busy} value={name} onInput={e => { fail(''); setName(e.currentTarget.value); }} />
+        <Input required disabled={busy} value={name} onInput={e => { errors.clear(); setName(e.currentTarget.value); }}
+          {...errors.at('name')} />
+        {errors.note('name')}
       </label>
       <Button variant="primary" type="submit" disabled={busy || !name.trim()}>{busy ? 'Saving…' : 'Install kit'}</Button>
     </>}
-    {error && <p role="alert">{error}</p>}
+    {errors.rest()}
     {saved && <p role="status">{saved} <Button variant="ghost" onClick={() => select('Collections')}>View collections →</Button></p>}
   </form>;
 }
@@ -56,12 +62,13 @@ function Marketplace(props: Props) {
   const [filter, choose] = useState('All');
   const [active, open] = useState('');
   return <>
+    <h1>Marketplace</h1>
     <p>Bundled by Gesso. Start a draft or add a collection with predefined fields.</p>
     <div class="catalog-filter">
       {['All', 'Page layouts', 'Collection kits', 'Plugins'].map(label =>
         <button key={label} aria-pressed={filter === label} onClick={() => choose(label)}>{label}</button>)}
     </div>
-    {filter === 'Plugins' ? <Workspace {...props} tab="Plugins" /> : <div class="catalog">
+    {filter === 'Plugins' ? <Workspace {...props} tab="Plugins" inside /> : <div class="catalog">
       {catalog.filter(item => filter === 'All' || Boolean(item.layout) === (filter === 'Page layouts')).map(item =>
         <article key={item.id}>
           <div aria-hidden="true" class={'cover cover-' + item.id}>{item.layout ? item.id === 'article' ? 'Aa' : '↗' : <i />}</div>
@@ -89,7 +96,7 @@ async function loadPanel(tab: string, props: Props): Promise<ComponentType> {
   if (['Plugins','Integrations'].includes(tab)) {
     const url = './extensions.js';
     const { Extensions } = import.meta.env.DEV ? await import('./Extensions') : await import(/* @vite-ignore */ url);
-    return () => <Extensions tab={tab} siteId={siteId} writer={writer} />;
+    return () => <Extensions tab={tab} siteId={siteId} writer={writer} titled={!props.inside} />;
   }
   if (['Themes', 'Components', 'Navigation'].includes(tab)) {
     const url = './appearance.js';
@@ -142,6 +149,9 @@ async function loadPanel(tab: string, props: Props): Promise<ComponentType> {
 }
 
 
+/** Screens that show a panel of the editor, which has no title of its own. */
+const TITLED = ['Collections', 'AI settings', 'Account'];
+
 function SettingsShell({ tab, select, owner, children }: {
   tab: string; select: (tab: string) => void; owner: boolean; children: ComponentChildren;
 }) {
@@ -174,5 +184,8 @@ export function Workspace(props: Props) {
       : <p>{failed ? 'Couldn’t load settings. Reload to try again.' : 'Loading…'}</p>;
     return <SettingsShell tab={tab} select={select} owner={owner}>{inner}</SettingsShell>;
   }
-  return Panel ? <Panel /> : <p>{failed ? 'Couldn’t load settings. Reload to try again.' : 'Loading…'}</p>;
+  return <>
+    {TITLED.includes(tab) && <h1 class="screen-title">{tab}</h1>}
+    {Panel ? <Panel /> : <p>{failed ? 'Couldn’t load settings. Reload to try again.' : 'Loading…'}</p>}
+  </>;
 }

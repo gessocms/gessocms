@@ -46,7 +46,8 @@ gesso-server ──▶ gesso-db ──▶ gesso-core
 
 ### `gesso-core`
 
-- `content`: sites, pages, the layout tree (nodes), collections, fields, collection items.
+- `content`: sites, pages, the layout tree (nodes), collections, fields, collection items. `Target` names a page or an item; everything a draft goes through (changes, versions, approvals, schedules, comments) works on a `Target`, never on a page alone.
+- `content::address`: every rule for paths, routes, reserved names and old addresses, and how a slug is made of a title. `content::value`: field values, their checks and the conversions between types. `content::binding`: how a node takes its content from a collection, and which connections are allowed.
 - `roles`: named permissions, and the roles that hold them.
 - `changes`: the patch format used by undo, named versions, and AI proposals.
 - `merge`: move a patch onto a tree that others changed, or list where the two collide.
@@ -55,39 +56,40 @@ gesso-server ──▶ gesso-db ──▶ gesso-core
 
 - Connection and migrations (`migrations/NNNN_name.sql`). WAL, foreign keys on, pool of 5 (1 for in-memory).
 - Repositories: `sites`, `pages`, `collections`, `users`, `media`, `versions`, plus passwords, account devices, dashboard, appearance, forms, metrics, schedules, approvals, comments.
+- `targets` reads and writes a draft whatever it is (page or item). `addresses` answers whether an address is free. `bindings` checks connections to collections. `listing` is the table of items.
 - sqlx macros with checked-in `.sqlx/` offline data.
 - Rule: **one migration file per issue**, numbered so files never collide.
 
 ### `gesso-render`
 
-Turns a page node tree into static HTML and CSS. No JavaScript by default. CSS is atomic and inlined. Images get `width`/`height`, `srcset`, and `loading="lazy"` except the first image. Collection lists expand at render time. Writes `robots.txt`, `404.html`, `sitemap.xml` when the site has a public address, optional `_redirects`, and copies used media.
+Turns a page node tree into static HTML and CSS. No JavaScript by default. CSS is atomic and inlined. Images get `width`/`height`, `srcset`, and `loading="lazy"` except the first image. `resolve.rs` puts items into lists and connected nodes (`Resolver::resolve`: a tree in, a tree without connections out); `format.rs` writes dates and numbers. Writes `robots.txt`, `404.html`, `sitemap.xml` when the site has a public address, optional `_redirects`, and copies used media.
 
 `richtext.rs` cleans rich text by the list in `richtext.json` and writes it, with its pictures and embeds, in the look of `richtext.css`. The editor reads the same two files. `gesso-db` calls it when an item is created or changed (`gesso_db::items`), which covers the editor and imports. A restored backup keeps the text it held; pages and the public API clean it when they read it.
 
 Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do not collide with `gesso-core`.
 
-`src/base.css` and `src/embed.css` are the only defaults a published page has. The editor canvas imports the same two files, so change defaults there and nowhere else. Styles may carry a `tablet:` (768 px and narrower) or `mobile:` (480 px and narrower) prefix; they become media queries after the plain styles, phone last.
+`src/base.css` and `src/embed.css` are the only defaults a published page has. The editor canvas imports the same two files, so change defaults there and nowhere else. `src/theme.rs` works out the `--site-*` colors from the theme, with a contrast of at least 4.5:1 for text; `editor/src/pages/themeColors.ts` repeats the sum for previews and both are tested against the same values. `src/shell.rs` draws the site header, footer and menu with `src/shell.css`, for published pages, the 404 page and the canvas. Styles may carry a `tablet:` (768 px and narrower) or `mobile:` (480 px and narrower) prefix; they become media queries after the plain styles, phone last.
 
 ### `gesso-server`
 
 - `http`: router, CSP, CSRF, rate limits, errors, graceful shutdown.
 - `auth`: email and password accounts, two-step sign-in (`totp`), optional passkeys, recovery keys, reset links and `gesso reset-owner`, sessions, invites, lockout, first-run setup token.
-- `content`: editor REST for sites, collections, fields, items. `content::presence`: who has a page open and the 409 for edits that collide.
+- `content`: editor REST for sites (`editor_routes`), collections, fields and templates (`schema`), items (`items`) and the trash (`trash`). `content::presence`: who has a page or an item open and the 409 for edits that collide. `subject`: the extractor that reads a page or an item from the address of a route, so both share one handler.
 - `dashboard`: page library, activity, calendar, publishing analytics.
 - `collaboration`: comments, inbox, mentions. `notify` tells people, `mail` sends the email queue.
 - `policy` / `reviews`: required approval, the audited bypass, and requests for changes that have no draft.
 - `audit`: the owner screen and CSV export of the audit log.
 - `secretbox`: encryption of saved secrets, and the server key.
 - `seo`: draft metadata, redirects, link targets.
-- `appearance`: theme, nav, header/footer components.
+- `appearance`: theme, menu, site header and footer, shared components. `appearance/overrides` finds pages whose own font or colors hide the theme. A document without `look` is from before the site header and renders as it always did (`publish/tests/before_themes`).
 - `extensions`: nine first-party exporters (RSS, llms.txt, JSON-LD, TOC, reading time, home link, and others).
 - `forms`: editor CRUD and public hosted forms.
 - `metrics`: opt-in page views and Core Web Vitals.
 - `site`: serves the published folder (compression, ETags, ranges, per-site policy) and writes what a publish adds to it (fonts, `_headers`, the page-view script).
 - `graphql` / `api_rest`: published content API.
 - `media`: sniff, re-encode, WebP versions, SVG sanitize, usage, replace-in-drafts.
-- `templates`: `templates/*.json`.
-- `publish`: snapshot publish/unpublish, schedule worker, approvals, the managed static export and `gesso publish --out`. `jobs` runs rebuilds one at a time in the background and merges requests that arrive meanwhile. `build` gives each page a key made of everything its HTML depends on and renders only pages whose key changed; the result is the same, byte for byte, as a full build. `out_dir` swaps the finished folder in with one rename. `archive` freezes a copy of the site with hard links for the zip and for deploys. `redirects` answers old slugs with a 301.
+- `templates`: `templates/*.json`, each with a theme, menu, pages and sample items. `{site}` in a text is the site name and `{today-N}` a date. Their pages use theme variables, never a font or color of their own; tests check it.
+- `publish`: snapshot publish/unpublish, schedule worker, approvals, the managed static export and `gesso publish --out`. `jobs` runs rebuilds one at a time in the background and merges requests that arrive meanwhile. `build` gives each page a key made of everything its HTML depends on and renders only pages whose key changed; the result is the same, byte for byte, as a full build. `out_dir` swaps the finished folder in with one rename. `archive` freezes a copy of the site with hard links for the zip and for deploys. `redirects` answers old addresses with a 301.
 - `site`: serve `{data_dir}/public` (or `--public-dir`) at `/`.
 - `deploy`: owner adapters (Cloudflare Pages, Netlify, S3/R2, webhook) that send only files the host is missing. `deploy_files` remembers what a bucket received.
 - `ai`: bring-your-own-key proposals.
@@ -125,9 +127,13 @@ Code that writes to the open page in another way (AI keep, version restore) goes
 
 ## Data model
 
-IDs are ULIDs stored as text. A page layout is a JSON tree of nodes (`section`, `container`, `heading`, `text`, `image`, `button`, `link`, `collection-list`). Collection items store field values in JSON, validated against `fields`. Every canvas edit is a **change** (a patch). A **version** is a named snapshot. AI writes `source = ai`, `status = proposed` until keep/undo.
+IDs are ULIDs stored as text. A page layout is a JSON tree of nodes (`section`, `container`, `heading`, `text`, `image`, `button`, `link`, `collection-list`). Collection items store field values in JSON, checked against `fields`: loosely in a draft, fully when it is published. Every canvas edit is a **change** (a patch). A **version** is a named snapshot. AI writes `source = ai`, `status = proposed` until keep/undo.
 
-Each draft has a `revision` that a trigger raises on every write, whatever code made it. `page_edits` keeps the last 500 writes per page: who, which editor tab, the batch id, and which fields changed. A save names the revision it was made on. `changes::save` checks and writes in one transaction: it moves the patch past writes by others that touch other fields, or stops with a conflict. A batch id is applied once, so a retry after a lost reply is safe. Code that changes a tree outside this path must use `pages::update_by` inside `begin_immediate`, with the page read in that same transaction.
+Each draft has a `revision` that a trigger raises on every write, whatever code made it. `edits` keeps the last 500 writes per page or item: who, which editor tab, the batch id, and which fields changed. A save names the revision it was made on. `changes::save` checks and writes in one transaction: it moves the patch past writes by others that touch other fields, or stops with a conflict. A batch id is applied once, so a retry after a lost reply is safe. Code that changes a tree outside this path must use `pages::update_by` or `items::update_by` inside `begin_immediate`, with the draft read in that same transaction.
+
+An item is edited, published, scheduled, reviewed and versioned like a page. To the change format it is a tree of one node whose properties are its fields, plus `$slug` and `$seo.…`. `items` holds the draft beside a copy of the live version; `status` is worked out from that copy. A page with `page_kind = 'item_template'` lays out the items of one collection. It is edited and published like a page but has no address, and lists of pages leave it out.
+
+All addresses of a site go through `gesso_db::addresses`: pages, items (`{route}/{slug}`), old addresses and reserved names. `redirects` maps an old address to a page or an item, so it follows later renames.
 
 Users have a unique `name`, an optional unique `email` (password sign-in), and a display name. Secrets (session tokens, invite tokens, recovery keys, WebAuthn challenges) are stored as SHA-256 only. Media rows are keyed by content hash.
 

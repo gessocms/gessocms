@@ -10,6 +10,8 @@ import { listFields, loadSite } from './site';
 const SECTIONS: Record<string, string> = {
   header: 'Components',
   nav: 'Navigation',
+  'site-header': 'Navigation',
+  'site-footer': 'Navigation',
   footer: 'Components',
   extension: 'Plugins',
 };
@@ -165,6 +167,12 @@ export function Canvas() {
         const id = (data as { id?: unknown }).id;
         const text = (data as { text?: unknown }).text;
         if (typeof id === 'string' && typeof text === 'string') globalThis.__gesso?.applyTextEdit?.(id, text);
+        return;
+      }
+      if (type === 'gesso:editing' && typeof (data as { id?: unknown }).id !== 'string') {
+        // The element still shows what was typed. Draw what was stored, or undone meanwhile.
+        lastTree = undefined;
+        send();
         return;
       }
       if (type === 'gesso:open') {

@@ -1,27 +1,9 @@
+import type { Field } from './formFields';
+
 export const MAX_FIELDS = 30;
 /** Most responses one request deletes. */
 const MAX_BULK_DELETE = 500;
 const DEFAULT_CAP = 100000;
-
-export type Kind = 'text' | 'email' | 'textarea' | 'select' | 'checkbox' | 'tel' | 'url' | 'number';
-
-export const KIND_OPTIONS: { value: Kind; label: string }[] = [
-  { value: 'text', label: 'Short answer' },
-  { value: 'email', label: 'Email' },
-  { value: 'textarea', label: 'Long answer' },
-  { value: 'select', label: 'Dropdown' },
-  { value: 'checkbox', label: 'Checkbox' },
-  { value: 'tel', label: 'Phone' },
-  { value: 'url', label: 'URL' },
-  { value: 'number', label: 'Number' },
-];
-
-export interface Field {
-  label: string;
-  kind: Kind;
-  required: boolean;
-  options?: string[];
-}
 
 export interface FormSettings {
   allowedOrigins: string[];

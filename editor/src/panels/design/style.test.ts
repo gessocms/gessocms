@@ -68,6 +68,8 @@ describe('shorthand sides', () => {
       bottom: '8px',
       left: '16px',
     });
+    const wide = parseShorthand('clamp(56px, 9vw, max(104px, 2em)) var(--site-gutter)');
+    expect([wide.top, wide.left]).toEqual(['clamp(56px, 9vw, max(104px, 2em))', 'var(--site-gutter)']);
     expect(parseShorthand('1px 2px 3px 4px')).toEqual({
       top: '1px',
       right: '2px',
@@ -98,6 +100,9 @@ describe('color and shadow', () => {
     expect(parseColor('rgb(0, 0, 0)')).toBe('rgb(0, 0, 0)');
     expect(parseColor('transparent')).toBe('transparent');
     expect(parseColor('url(x)')).toBeNull();
+    expect(parseColor('var(--site-accent)')).toBe('var(--site-accent)');
+    expect(parseColor('theme accent ')).toBe('var(--site-accent)');
+    expect(parseColor('var(--other)')).toBeNull();
     expect(toColorInput('#abc')).toBe('#aabbcc');
   });
 

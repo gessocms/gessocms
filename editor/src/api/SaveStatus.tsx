@@ -83,6 +83,12 @@ export function fieldLabel(field: string): string {
   return name.replaceAll('-', ' ') + (device ? ` (${device})` : '');
 }
 
+/** What the two edits have in common, as in "Paragraph text" or "Heading font size (mobile)". */
+export function overlapLabel(kind: string, field: string): string {
+  const name = `${kind === 'text' ? 'paragraph' : kindLabel(kind)} ${fieldLabel(field)}`;
+  return name[0].toUpperCase() + name.slice(1);
+}
+
 /** Everything typed or set and not saved, for pasting somewhere safe. */
 export function copyText(waiting: readonly Item[]): string {
   const last = new Map<string, string>();
@@ -101,10 +107,9 @@ function Difference({ overlap, waiting, root, by }: { overlap: Overlap; waiting:
     .filter((op) => nodeOf(op) === overlap.node && fieldOf(op) === overlap.field && !(op.op === 'set' && op.prop === 'rich'))
     .at(-1);
   const node = findNode(root, overlap.node);
-  const field = fieldLabel(overlap.field);
   return (
     <li>
-      <b>{node ? `${kindLabel(node.kind)} ${field}` : 'Deleted block'}</b>
+      <b>{node ? overlapLabel(node.kind, overlap.field) : 'Deleted block'}</b>
       <dl>
         <dt>Yours</dt>
         <dd>{mine ? valueOf(mine) || 'Empty' : 'Changed'}</dd>
@@ -141,7 +146,7 @@ function Attention({ problem, view, act }: { problem: Problem; view: SaveView; a
           </p>
           <ul>
             {clash.overlaps.slice(0, SHOWN).map((o) => (
-              <Difference key={o.node + o.field} overlap={o} waiting={waiting} root={clash.root} by={by} />
+              <Difference key={o.node + o.field} overlap={o} waiting={waiting} root={clash.page.root} by={by} />
             ))}
           </ul>
           {clash.overlaps.length > SHOWN && <p>And {clash.overlaps.length - SHOWN} more.</p>}
@@ -185,6 +190,8 @@ function label({ status, offline, note }: SaveView): string {
       return status.offline ? 'Offline, will retry' : 'Not saved, will retry';
     case 'stopped':
       return 'Needs attention';
+    case 'loading':
+      return offline ? 'Offline' : 'Loading the saved page…';
     default:
       return offline ? 'Offline' : note || 'Saved';
   }
@@ -219,7 +226,7 @@ export function SaveStatus({ view, act }: { view: SaveView; act: SaveActions }) 
           </span>
         ))}
       <span class="sr-only" role="status">
-        {state === 'saving' ? '' : text}
+        {state === 'saving' || state === 'loading' ? '' : text}
       </span>
       {names.length > 0 && (
         <span class="people" role="img" aria-label={`Also here: ${names.join(', ')}`} title={`Also here: ${names.join(', ')}`}>

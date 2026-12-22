@@ -2,7 +2,6 @@ import type { ComponentType } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { kindLabel } from '../canvas/kinds';
 import { store, useDoc, type Node, type Op } from '../state';
-import { finishEditQueue, startEditQueue } from './editQueue';
 import { extraText, nodeLabel } from './label';
 
 const EMPTY = new Set<string>();
@@ -24,8 +23,6 @@ export function LayersPanel() {
   const liveRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let live = true;
-    const h = globalThis.__gesso;
-    const pending = startEditQueue(h);
     const url = './edit.js';
     const moveUrl = './move.js';
     void (import.meta.env.DEV ? import('./move') : import(/* @vite-ignore */ moveUrl)).then(
@@ -47,12 +44,9 @@ export function LayersPanel() {
       (m) => {
         if (!live) return;
         setTools(() => m.EditTools);
-        finishEditQueue(h, pending, m.applyTextEdit);
       },
       () => {
-        if (!live) return;
-        setEditErr(true);
-        if (h) h.applyTextEdit = () => setEditErr(true);
+        if (live) setEditErr(true);
       },
     );
     return () => {
@@ -67,6 +61,30 @@ export function LayersPanel() {
     walk(page.root, 1, collapsed, out);
     return out;
   }, [page?.root, collapsed]);
+
+  // Something selected elsewhere may be in a collapsed branch.
+  useEffect(() => {
+    if (!page || !selection) return;
+    const above: string[] = [];
+    const find = (node: Node): boolean =>
+      node.id === selection || (node.children.some(find) && above.push(node.id) > 0);
+    find(page.root);
+    setCollapsed((prev) => (above.some((id) => prev.has(id)) ? new Set([...prev].filter((id) => !above.includes(id))) : prev));
+  }, [selection]);
+
+  // Bring the selected row into view, or do it when the panel opens.
+  const listed = rows.some((r) => r.node.id === selection);
+  useEffect(() => {
+    const tree = treeRef.current;
+    if (!tree || !listed) return;
+    let shown = false;
+    const watch = new ResizeObserver(() => {
+      if (!shown) tree.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' });
+      shown = tree.offsetHeight > 0;
+    });
+    watch.observe(tree);
+    return () => watch.disconnect();
+  }, [selection, listed]);
 
   const toggle = (id: string) => {
     setCollapsed((prev) => {

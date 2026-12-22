@@ -41,6 +41,8 @@ mod subject;
 pub mod templates;
 #[cfg(test)]
 mod testkit;
+#[cfg(test)]
+mod usage_tests;
 pub mod versions;
 pub mod webhooks;
 

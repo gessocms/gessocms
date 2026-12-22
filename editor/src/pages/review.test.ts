@@ -80,7 +80,7 @@ it('checks page destinations while ignoring other URLs', () => {
       ),
     ],
   };
-  const targets = { current: 'current', published: ['', 'live', 'docs/setup'], drafts: ['draft'], redirects: ['old'] };
+  const targets = { current: 'current', published: ['', 'live', 'docs/setup'], drafts: ['draft'], redirects: ['old'], items: {} };
   expect(inspectPage(root, doc, targets).filter(([, warning]) => warning)).toEqual([
     [
       'Links and buttons',
@@ -115,4 +115,28 @@ it('points out embeds that have no link yet', () => {
   const root: Node = { ...page, children: [heading, embed('e1'), embed('e2', 'https://vimeo.com/76979871')] };
   expect(inspectPage(root, doc).find(([label]) => label === 'Embeds')?.[1]).toContain('1 embed has no link yet');
   expect(inspectPage(page, doc).some(([label]) => label === 'Embeds')).toBe(false);
+});
+
+it('points out embeds that visitors will not see', () => {
+  const embed = (id: string, href: string): Node => ({ kind: 'embed', id, props: { href }, children: [] });
+  const checks = (...hrefs: string[]) =>
+    inspectPage({ ...page, children: [heading, ...hrefs.map((href) => embed(href, href))] }, doc)
+      .find(([label]) => label === 'Embeds')?.[1];
+  expect(checks('https://example.com/video')).toContain('1 embed has a link that cannot be shown');
+  expect(checks('https://example.com/video', 'https://example.com/other')).toContain('2 embeds have links');
+  expect(checks('https://vimeo.com/76979871')).toBeUndefined();
+});
+
+it('leaves what a collection fills in to its items', () => {
+  const filled: Node = {
+    kind: 'collection-list', id: 'l', props: {}, binding: { collection: 'posts' }, children: [
+      { kind: 'image', id: 'i', props: {}, binding: { collection: 'posts', field: 'cover' }, children: [] },
+      { kind: 'button', id: 'b', props: { label: 'Read' }, binding: { collection: 'posts', href: 'link' }, children: [] },
+    ],
+  };
+  const root: Node = { ...page, children: [heading, filled] };
+  const targets = { current: '', published: [], drafts: [], redirects: [] };
+  expect(inspectPage(root, doc, targets).filter(([, warning]) => warning)).toEqual([]);
+  expect(inspectPage({ ...page, children: [heading, { ...filled.children[0], binding: undefined }] }, doc)
+    .find(([label]) => label === 'Images')?.[1]).toBe('1 image needs a source.');
 });

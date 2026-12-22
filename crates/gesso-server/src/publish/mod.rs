@@ -515,20 +515,20 @@ pub(crate) async fn live_link(
     Ok(url.or(path))
 }
 
-/// Where visitors find a page or an item now, whatever its draft says. For the
-/// front page also the pages that could take its place.
+/// Where visitors find a page or an item now, whatever its draft says, and what
+/// they see at the front of the site. For the front page also the pages that
+/// could take its place.
 async fn live_address(
     State(state): State<AppState>,
     Subject(target): Subject,
 ) -> Result<Json<Value>, ApiError> {
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
-    let Some(about) = gesso_db::targets::info_in(&mut conn, &target).await? else {
-        return Ok(Json(
-            json!({ "path": null, "url": null, "home": false, "pages": [] }),
-        ));
-    };
+    let about = gesso_db::targets::info_in(&mut conn, &target)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
     drop(conn);
     let about = Facts::from_info(target, about);
+    let (front, live) = gesso_db::pages::front(&state.pool, &about.site).await?;
     let (path, url) = address_of(&state, &about).await?;
     let home = path.as_deref() == Some("/");
     let others = if home {
@@ -540,9 +540,14 @@ async fn live_address(
         .iter()
         .map(|(id, title)| json!({ "id": id, "title": title }))
         .collect();
-    Ok(Json(
-        json!({ "path": path, "url": url, "home": home, "pages": pages }),
-    ))
+    Ok(Json(json!({
+        "path": path,
+        "url": url,
+        "home": home,
+        "pages": pages,
+        "front": front,
+        "live": live,
+    })))
 }
 
 /// Move a published page to the front of the site, and record it.

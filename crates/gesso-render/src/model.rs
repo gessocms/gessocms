@@ -36,6 +36,9 @@ pub struct RenderSite {
     /// Fonts and scripts Gesso adds itself.
     #[serde(default)]
     pub head: HeadAssets,
+    /// Theme colours, header and footer.
+    #[serde(default)]
+    pub shell: crate::SiteShell,
 }
 
 /// Fonts the site serves itself, analytics tags, and Gesso's page-view script.
@@ -83,6 +86,7 @@ impl RenderSite {
             webfont_family: None,
             head_html: None,
             head: HeadAssets::default(),
+            shell: crate::SiteShell::default(),
         }
     }
 }
@@ -351,6 +355,10 @@ pub enum RenderNodeKind {
     Link,
     CollectionList,
     Embed,
+    /// Drawn from [`RenderSite::shell`]. The site puts them around a page;
+    /// they are never part of a stored one.
+    SiteHeader,
+    SiteFooter,
     #[serde(other)]
     Unknown,
 }

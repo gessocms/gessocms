@@ -31,6 +31,8 @@ export interface Seen {
   client?: string;
   batch?: string;
   accept?: number;
+  /** Whose edit it is. The server refuses it when somebody else is signed in by now. */
+  user?: string;
 }
 
 export interface Item extends Seen {
@@ -68,7 +70,8 @@ export interface Clash {
   revision: number;
   by: { name: string; you: boolean } | null;
   overlaps: Overlap[];
-  root: Node;
+  /** The page as it is on the server. */
+  page: Page;
 }
 
 /** Saving stopped, and only the user can say how to go on. */
@@ -79,7 +82,8 @@ export interface Problem {
 }
 
 export type Status =
-  | { kind: 'saved' | 'saving' }
+  /** `loading`: edits were given up, and the screen still shows them. */
+  | { kind: 'saved' | 'saving' | 'loading' }
   | { kind: 'waiting'; offline: boolean }
   | { kind: 'stopped'; problem: Problem };
 
@@ -97,6 +101,8 @@ export interface Env {
   /** Every edit is saved, but the draft also holds edits by others. */
   behind(): void;
 }
+
+export const OTHER_ACCOUNT = 'Another account is signed in on this browser now. Sign in as yourself again to save your edits.';
 
 export function newId(): string {
   return crypto.randomUUID().replaceAll('-', '');
@@ -186,7 +192,7 @@ function readClash(body: Record<string, unknown>): Clash | null {
     overlaps: overlaps.filter(
       (o): o is Overlap => isRecord(o) && typeof o.node === 'string' && typeof o.field === 'string',
     ),
-    root: page.root as Node,
+    page: page as unknown as Page,
   };
 }
 
@@ -207,6 +213,7 @@ async function readOutcome(res: Response): Promise<Outcome> {
   if (status === 401) return stop('signin', 'You’re signed out. Sign in again to save your edits.');
   if (status === 403) return stop('denied', 'You don’t have permission to edit this page.');
   if (status === 404 || status === 410) return stop('gone', 'This page was deleted.');
+  if (isRecord(body) && body.error === 'other_account') return stop('signin', OTHER_ACCOUNT);
   const clash = status === 409 && isRecord(body) ? readClash(body) : null;
   if (clash) return stop('conflict', said || 'Someone else changed this page.', clash);
   return stop('rejected', said ? `The server refused this edit: ${said}` : 'The server refused this edit.');
@@ -220,11 +227,14 @@ export class SaveQueue {
   /** Goes up with every edit and reply, to notice that something happened during a request. */
   ticks = 0;
   private items: Item[];
+  /** The draft holds something the screen does not show. */
+  behind = false;
   private busy = false;
   private hold = false;
   private closed = false;
-  private behind = false;
-  private accept?: number;
+  private dropped = false;
+  /** Fields the user chose to overwrite, up to which revision. Holds until the screen is up to date. */
+  private agreed = new Map<string, number>();
   private editedAt = 0;
   private pause = PAUSE_MS;
   private tries = 0;
@@ -255,21 +265,24 @@ export class SaveQueue {
   get status(): Status {
     if (this.problem) return { kind: 'stopped', problem: this.problem };
     if (this.retryAt && this.items.length) return { kind: 'waiting', offline: this.offline };
-    return { kind: this.idle ? 'saved' : 'saving' };
+    if (!this.idle) return { kind: 'saving' };
+    return { kind: this.dropped ? 'loading' : 'saved' };
   }
 
-  push(patch: Patch, pause = PAUSE_MS): void {
-    const last = this.items.at(-1);
-    const open = last && !last.tried && last.base === this.base && last.accept === this.accept;
-    const merged = open ? squash([...last.patch, ...patch]) : null;
-    if (last && merged && fits(merged)) last.patch = merged;
-    else {
-      for (const part of split(squash(patch))) {
-        this.items.push({ ...this.seen(), batch: newId(), client: this.client, patch: part, at: Date.now() });
+  push(patch: Patch): void {
+    for (const { accept, patch: ops } of this.byAnswer(patch)) {
+      const last = this.items.at(-1);
+      const open = last && !last.tried && last.base === this.base && last.accept === accept;
+      const merged = open ? squash([...last.patch, ...ops]) : null;
+      if (last && merged && fits(merged)) last.patch = merged;
+      else {
+        for (const part of split(squash(ops))) {
+          this.items.push({ base: this.base, accept, batch: newId(), client: this.client, patch: part, at: Date.now() });
+        }
       }
     }
     this.editedAt = Date.now();
-    this.pause = pause;
+    this.pause = PAUSE_MS;
     this.moved();
     this.plan();
   }
@@ -298,7 +311,8 @@ export class SaveQueue {
     this.busy = true;
     this.moved();
     try {
-      const reply = await work({ ...this.seen(), client: this.client, batch: newId() });
+      const { user } = this.target;
+      const reply = await work({ base: this.base, client: this.client, batch: newId(), user });
       if (isRecord(reply)) this.saved(reply);
       return reply;
     } finally {
@@ -333,24 +347,41 @@ export class SaveQueue {
   synced(revision: number | undefined): void {
     this.base = revision;
     this.behind = this.items.length > 0;
-    this.accept = undefined;
+    this.dropped = false;
+    this.agreed.clear();
+    this.env.changed();
   }
 
-  /** The server has a revision that this editor did not make. */
+  /** The draft is at `revision` on the server. */
   notice(revision: number): void {
-    if (!this.idle || this.base === undefined || revision === this.base) return;
-    this.behind = true;
-    this.env.behind();
+    if (!this.idle || this.base === undefined) return;
+    if (revision !== this.base) this.behind = true;
+    if (this.behind) this.env.behind();
   }
 
-  /** Answer to a conflict: save my edits over theirs. */
+  /**
+   * Answer to a conflict: save my edits over theirs. That covers what the user was shown. An edit
+   * made since the question came up, to something else, is compared like any other.
+   */
   keepMine(): void {
-    this.accept = this.problem?.clash?.revision;
-    for (const item of this.items) item.accept = this.accept;
+    const clash = this.problem?.clash;
+    if (!clash) return;
+    const { revision, overlaps } = clash;
+    for (const { node, field } of overlaps) this.agreed.set(`${node} ${field}`, revision);
+    this.items = this.items.flatMap((item, i) => {
+      // The refused edit was compared as a whole. Without overlaps, nothing could be compared.
+      if (!i || !overlaps.length) return [{ ...item, accept: revision }];
+      const parts = this.byAnswer(item.patch);
+      if (parts.length === 1) return [{ ...item, accept: parts[0].accept ?? item.accept }];
+      return item.tried ? [item] : parts.map((part) => ({ ...item, ...part, batch: newId() }));
+    });
     this.retry();
   }
 
-  /** Answer to a conflict: drop my edits where the two overlap and save the rest. */
+  /**
+   * Answer to a conflict: drop my edits where the two overlap and save the rest. The screen may show
+   * the dropped text a moment longer, so an edit made on top of it still counts as made on the old page.
+   */
   useTheirs(): void {
     const clash = this.problem?.clash;
     if (!clash) return;
@@ -362,16 +393,16 @@ export class SaveQueue {
         theirs.has(`${nodeOf(op)} ${fieldOf(op)}`) ||
         ('parent' in op && theirs.has(op.parent)),
     );
-    this.accept = clash.revision;
-    for (const item of this.items) item.accept = this.accept;
     this.settle();
   }
 
   /** Give up the refused edit. When it is the page or the account that is refused, give up all of them. */
   discard(): void {
-    const all = this.problem?.reason !== 'rejected';
+    const reason = this.problem?.reason;
     const refused = new Set(this.items[0]?.patch);
-    this.drop((op) => all || refused.has(op));
+    this.drop((op) => reason !== 'rejected' || refused.has(op));
+    // There is no page left to load.
+    if (reason === 'gone') this.dropped = false;
     this.settle();
   }
 
@@ -401,12 +432,20 @@ export class SaveQueue {
     this.plan();
   }
 
-  private seen(): Seen {
-    return { base: this.base, accept: this.accept };
+  private body({ base, client, batch, accept, patch }: Item): string {
+    return JSON.stringify({ patch, keep: true, base, client, batch, accept, user: this.target.user || undefined });
   }
 
-  private body({ base, client, batch, accept, patch }: Item): string {
-    return JSON.stringify({ patch, keep: true, base, client, batch, accept });
+  /** Cut a patch where what the user agreed to overwrite starts or ends. */
+  private byAnswer(patch: Patch): { patch: Patch; accept?: number }[] {
+    const out: { patch: Patch; accept?: number }[] = [];
+    for (const op of patch) {
+      const accept = this.agreed.get(`${nodeOf(op)} ${fieldOf(op)}`);
+      const last = out.at(-1);
+      if (last && last.accept === accept) last.patch.push(op);
+      else out.push({ patch: [op], accept });
+    }
+    return out;
   }
 
   /**
@@ -424,8 +463,8 @@ export class SaveQueue {
       if (patch.length === item.patch.length) return [item];
       return patch.length ? [{ ...item, patch, batch: newId() }] : [];
     });
-    // The document still shows what was dropped.
     this.behind = true;
+    this.dropped = true;
   }
 
   private settle(): void {

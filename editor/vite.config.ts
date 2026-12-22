@@ -54,6 +54,8 @@ const ENTRIES = {
   markdown: 'src/richtext/markdown.ts',
   password: 'src/auth/Password.tsx',
   pages: 'src/pages/entry.tsx',
+  pageAddress: 'src/pages/PageAddress.tsx',
+  changes: 'src/pages/Changes.tsx',
   deploy: 'src/pages/Deploy.tsx',
   signin: 'src/auth/AuthGate.tsx',
   twofactor: 'src/auth/TwoFactor.tsx',

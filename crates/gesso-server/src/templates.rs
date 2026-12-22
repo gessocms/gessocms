@@ -1,18 +1,29 @@
 //! Starter templates shipped in the binary (`templates/*.json` at the repo root).
 //!
-//! Each file is a small site: pages as node trees, optional collections.
-//! IDs in the files are local names. [`instantiate`] replaces them with ULIDs.
+//! Each file is a small site: the theme, menu, header and footer that all its
+//! pages share (`look`), pages as node trees, and collections with a few sample
+//! items. IDs in the files are local names. [`instantiate`] replaces them with
+//! ULIDs, `{site}` in texts with the name of the site, and `{today-3}` in the
+//! data of an item with the date three days ago.
+//!
+//! Pages must not set a font or page colours of their own: they inherit the
+//! theme, and use `var(--site-accent)` and the like for the rest.
 
+use crate::appearance::{StarterLook, SITE_NAME};
 use crate::http::wire::{Fail, Res};
 use crate::http::{ApiError, AppState};
-use axum::extract::Path;
+use axum::extract::{Path, Query};
+use axum::http::{header, HeaderName};
+use axum::response::Html;
 use axum::routing::get;
 use axum::{Json, Router};
 use gesso_core::changes::{extras_into_seo, looks_like_href, NodeExtras};
 use gesso_core::content::{
     new_id, validate_field_key, validate_id, validate_slug, Binding, Collection, Field, FieldType,
-    Node, Page, MAX_NAME_LEN,
+    Item, ItemStatus, Node, Page, Settings, Shape, SortKey, MAX_NAME_LEN,
 };
+use gesso_db::published::{PublishedItem, PublishedPage};
+use gesso_render::{render_page, RenderOptions, RenderSite};
 use rust_embed::Embed;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -44,6 +55,7 @@ pub struct Template {
     pub name: String,
     #[serde(default)]
     pub description: String,
+    pub look: StarterLook,
     #[serde(default)]
     pub collections: Vec<TemplateCollection>,
     pub pages: Vec<TemplatePage>,
@@ -78,13 +90,23 @@ pub struct TemplateNode {
     pub children: Vec<TemplateNode>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TemplateCollection {
     pub name: String,
     pub slug: String,
     #[serde(default)]
     pub fields: Vec<TemplateField>,
+    /// Samples, published at once so that lists have something to show.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub items: Vec<TemplateItem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TemplateItem {
+    pub slug: String,
+    pub data: Map<String, Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -98,11 +120,13 @@ pub struct TemplateField {
     pub required: bool,
 }
 
-/// Pages and collections with fresh IDs, ready to insert.
+/// Pages, collections and items with fresh IDs, ready to insert.
 #[derive(Debug, Clone)]
 pub struct Instance {
+    pub look: StarterLook,
     pub pages: Vec<Page>,
     pub collections: Vec<(Collection, Vec<Field>)>,
+    pub items: Vec<Item>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -116,6 +140,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/templates", get(list_templates))
         .route("/templates/{id}", get(get_template))
+        .route("/templates/{id}/preview", get(preview_template))
 }
 
 /// Summaries of every shipped template, sorted by id.
@@ -143,27 +168,39 @@ pub fn load(id: &str) -> Result<Template, LoadError> {
         .ok_or(LoadError::NotFound)
 }
 
-/// Copy a template onto `site_id`, giving every page and node a new ULID.
-pub fn instantiate(id: &str, site_id: &str) -> Result<Instance, LoadError> {
+/// Copy a template onto `site_id`, giving every page and node a new ULID and
+/// putting the name of the site into its texts.
+pub fn instantiate(id: &str, site_id: &str, site_name: &str) -> Result<Instance, LoadError> {
     validate_id(site_id).map_err(|_| LoadError::Invalid("site id"))?;
     let template = load(id)?;
-    let collections = template
-        .collections
-        .iter()
-        .map(|c| materialize_collection(c, site_id))
-        .collect::<Result<Vec<_>, _>>()?;
+    let now = gesso_db::now_ms();
+    let mut collections = Vec::with_capacity(template.collections.len());
+    let mut items = Vec::new();
+    for spec in &template.collections {
+        let (collection, fields) = materialize_collection(spec, site_id)?;
+        for item in &spec.items {
+            items.push(materialize_item(item, &collection.id, &fields, now)?);
+        }
+        collections.push((collection, fields));
+    }
     let mut slugs = HashSet::new();
     let mut pages = Vec::with_capacity(template.pages.len());
     for page in &template.pages {
         if !slugs.insert(page.slug.as_str()) {
             return Err(LoadError::Invalid("duplicate slug"));
         }
-        pages.push(materialize_page(page, site_id)?);
+        pages.push(materialize_page(page, site_id, site_name)?);
     }
-    Ok(Instance { pages, collections })
+    Ok(Instance {
+        look: template.look,
+        pages,
+        collections,
+        items,
+    })
 }
 
-/// Insert the template's pages and collections into an existing site.
+/// Insert the template's pages and collections into an existing site, which
+/// keeps its own theme and menu.
 ///
 /// Slug conflicts are checked first inside one `BEGIN IMMEDIATE` transaction
 /// so a failed apply leaves nothing behind. Template undo is not in this path;
@@ -173,11 +210,10 @@ pub async fn apply(
     site_id: &str,
     template_id: &str,
 ) -> Result<Instance, LoadError> {
-    match gesso_db::sites::get(pool, site_id).await.map_err(map_db)? {
-        Some(_) => {}
-        None => return Err(LoadError::NotFound),
-    }
-    let instance = instantiate(template_id, site_id)?;
+    let Some(site) = gesso_db::sites::get(pool, site_id).await.map_err(map_db)? else {
+        return Err(LoadError::NotFound);
+    };
+    let instance = instantiate(template_id, site_id, &site.name)?;
     let mut tx = gesso_db::begin_immediate(pool).await.map_err(map_db)?;
 
     let page_slugs = gesso_db::pages::slugs_in(&mut tx, site_id)
@@ -202,12 +238,25 @@ pub async fn apply(
         .await
         .map_err(map_db)?;
     for page in &instance.pages {
-        gesso_db::pages::create_in(&mut tx, page.clone())
+        create_page_in(&mut tx, page.clone())
             .await
             .map_err(map_db)?;
     }
     tx.commit().await.map_err(|e| map_db(e.into()))?;
     Ok(instance)
+}
+
+/// Store a new page the way an edit would: a page around one block, without a
+/// style of its own, is that block.
+pub(crate) async fn create_page_in(
+    conn: &mut sqlx::SqliteConnection,
+    mut page: Page,
+) -> Result<Page, gesso_db::DbError> {
+    let tree = &mut page.tree;
+    if tree.kind == "page" && tree.style.is_empty() && tree.children.len() == 1 {
+        *tree = tree.children.remove(0);
+    }
+    gesso_db::pages::create_in(conn, page).await
 }
 
 pub(crate) async fn insert_collections(
@@ -219,6 +268,9 @@ pub(crate) async fn insert_collections(
         for field in fields {
             gesso_db::collections::create_field_in(conn, field.clone()).await?;
         }
+    }
+    for item in &instance.items {
+        gesso_db::items::create_in(conn, item.clone()).await?;
     }
     Ok(())
 }
@@ -243,6 +295,9 @@ fn parse(bytes: &[u8], file_id: &str) -> Result<Template, LoadError> {
     }
     if template.pages.is_empty() {
         return Err(LoadError::Invalid("pages"));
+    }
+    if !template.look.valid() {
+        return Err(LoadError::Invalid("look"));
     }
     let mut page_slugs = HashSet::new();
     for page in &template.pages {
@@ -304,7 +359,8 @@ fn check_tree(
     if node.id.trim().is_empty() || !seen.insert(node.id.clone()) {
         return Err(LoadError::Invalid("node id"));
     }
-    if !KINDS.contains(&node.kind.as_str()) {
+    // A page of several sections has a root of its own around them.
+    if !KINDS.contains(&node.kind.as_str()) && !(depth == 0 && node.kind == "page") {
         return Err(LoadError::Invalid("kind"));
     }
     if !node.props.is_empty() && !props_ok(&node.kind, &node.props) {
@@ -390,13 +446,34 @@ fn props_ok(kind: &str, props: &Map<String, Value>) -> bool {
     true
 }
 
-fn materialize_page(page: &TemplatePage, site_id: &str) -> Result<Page, LoadError> {
+fn named(value: &Value, site_name: &str) -> Value {
+    match value {
+        Value::String(s) => Value::String(s.replace(SITE_NAME, site_name)),
+        other => other.clone(),
+    }
+}
+
+fn named_map(map: &Map<String, Value>, site_name: &str) -> Map<String, Value> {
+    map.iter()
+        .map(|(key, value)| (key.clone(), named(value, site_name)))
+        .collect()
+}
+
+fn materialize_page(
+    page: &TemplatePage,
+    site_id: &str,
+    site_name: &str,
+) -> Result<Page, LoadError> {
     let mut extras = NodeExtras::new();
-    let tree = rewrite_node(&page.tree, &mut extras);
-    let mut seo = page.seo.clone();
+    let mut tree = rewrite_node(&page.tree, site_name, &mut extras);
+    let id = new_id();
+    if tree.kind == "page" {
+        tree.id.clone_from(&id);
+    }
+    let mut seo = named_map(&page.seo, site_name);
     extras_into_seo(&mut seo, &extras);
     let page = Page {
-        id: new_id(),
+        id,
         site_id: site_id.into(),
         slug: page.slug.clone(),
         title: page.title.clone(),
@@ -417,6 +494,11 @@ fn materialize_collection(
         site_id: site_id.into(),
         name: spec.name.clone(),
         slug: spec.slug.clone(),
+        // The items of a starter all go live at the same moment.
+        settings: Settings {
+            sort: vec![SortKey::asc("$slug")],
+            ..Settings::default()
+        },
         ..Collection::default()
     };
     collection
@@ -441,18 +523,55 @@ fn materialize_collection(
     Ok((collection, fields))
 }
 
-fn rewrite_node(node: &TemplateNode, extras: &mut NodeExtras) -> Node {
-    let id = new_id();
-    if !node.props.is_empty() {
-        extras.insert(id.clone(), node.props.clone());
-    }
-    let text = node.text.clone().or_else(|| {
-        node.props
-            .get("text")
-            .or_else(|| node.props.get("label"))
-            .and_then(Value::as_str)
-            .map(str::to_owned)
+/// `{today}` and `{today-3}` as a date.
+fn dated(value: &Value, now: i64) -> Value {
+    let days = value.as_str().and_then(|s| {
+        let ago = s.strip_prefix("{today")?.strip_suffix('}')?;
+        if ago.is_empty() {
+            return Some(0);
+        }
+        ago.strip_prefix('-')?.parse::<u16>().ok()
     });
+    days.map_or_else(
+        || value.clone(),
+        |days| crate::render::iso_date(now - i64::from(days) * 86_400_000).into(),
+    )
+}
+
+fn materialize_item(
+    spec: &TemplateItem,
+    collection_id: &str,
+    fields: &[Field],
+    now: i64,
+) -> Result<Item, LoadError> {
+    let data = spec.data.iter();
+    let item = Item {
+        id: new_id(),
+        collection_id: collection_id.into(),
+        slug: spec.slug.clone(),
+        data: data.map(|(k, v)| (k.clone(), dated(v, now))).collect(),
+        status: ItemStatus::Published,
+        ..Item::default()
+    };
+    item.validate(fields)
+        .map_err(|_| LoadError::Invalid("item"))?;
+    Ok(item)
+}
+
+fn rewrite_node(node: &TemplateNode, site_name: &str, extras: &mut NodeExtras) -> Node {
+    let id = new_id();
+    let props = named_map(&node.props, site_name);
+    let text = node
+        .text
+        .as_ref()
+        .map(|text| text.replace(SITE_NAME, site_name))
+        .or_else(|| {
+            let text = props.get("text").or_else(|| props.get("label"));
+            text.and_then(Value::as_str).map(str::to_owned)
+        });
+    if !props.is_empty() {
+        extras.insert(id.clone(), props);
+    }
     Node {
         id,
         kind: node.kind.clone(),
@@ -462,7 +581,7 @@ fn rewrite_node(node: &TemplateNode, extras: &mut NodeExtras) -> Node {
         children: node
             .children
             .iter()
-            .map(|child| rewrite_node(child, extras))
+            .map(|child| rewrite_node(child, site_name, extras))
             .collect(),
     }
 }
@@ -491,6 +610,98 @@ async fn list_templates() -> Res<Json<ListBody>> {
             })
             .collect(),
     }))
+}
+
+#[derive(Deserialize)]
+struct PreviewAsk {
+    #[serde(default)]
+    name: String,
+}
+
+/// The home page of a starter as it would be published for a site called
+/// `name`, for the cards people choose from.
+async fn preview_template(
+    Path(id): Path<String>,
+    Query(ask): Query<PreviewAsk>,
+) -> Res<([(HeaderName, &'static str); 3], Html<String>)> {
+    let name: String = ask.name.chars().filter(|c| !c.is_control()).collect();
+    let name = name.trim();
+    let name = if name.is_empty() || name.len() > MAX_NAME_LEN {
+        "Your site"
+    } else {
+        name
+    };
+    let html = preview(&id, name).map_err(|err| match err {
+        LoadError::NotFound => Fail::from(ApiError::not_found()),
+        _ => ApiError::internal().into(),
+    })?;
+    let headers = [
+        (header::CONTENT_SECURITY_POLICY, PREVIEW_POLICY),
+        (header::X_FRAME_OPTIONS, "SAMEORIGIN"),
+        (header::CACHE_CONTROL, "private, max-age=600"),
+    ];
+    Ok((headers, Html(html)))
+}
+
+/// Only the editor may frame a preview, and nothing in it runs or loads.
+const PREVIEW_POLICY: &str =
+    "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'; sandbox";
+
+fn published_item(item: &Item) -> PublishedItem {
+    PublishedItem {
+        id: item.id.clone(),
+        slug: item.slug.clone(),
+        data: item.data.clone(),
+        ..PublishedItem::default()
+    }
+}
+
+fn preview(id: &str, name: &str) -> Result<String, LoadError> {
+    let Instance {
+        look,
+        pages,
+        collections,
+        items,
+    } = instantiate(id, &new_id(), name)?;
+    let home = pages
+        .into_iter()
+        .find(|p| p.slug.is_empty())
+        .ok_or(LoadError::Invalid("home"))?;
+    let media = &crate::render::NoMedia;
+    let mut page = crate::render::page(
+        &PublishedPage {
+            id: home.id,
+            site_id: home.site_id,
+            slug: home.slug,
+            title: home.title,
+            tree: serde_json::to_value(&home.tree).map_err(|_| LoadError::Invalid("tree"))?,
+            seo: home.seo,
+            published_at: 0,
+        },
+        media,
+    );
+    let (appearance, shell) = look.preview(name);
+    appearance.decorate(&mut page, &appearance.globals(), &shell, media);
+    let mut site = RenderSite::single(page);
+    site.name = name.to_owned();
+    site.shell = shell;
+    site.collections = collections
+        .iter()
+        .map(|(collection, fields)| {
+            let shape = Shape {
+                collection: collection.clone(),
+                fields: fields.clone(),
+            };
+            let items: Vec<PublishedItem> = items
+                .iter()
+                .filter(|item| item.collection_id == collection.id)
+                .map(published_item)
+                .collect();
+            crate::render::collection(&shape, &items, false, media)
+        })
+        .collect();
+    let rendered = render_page(&site, &site.pages[0], &RenderOptions::default());
+    Ok(rendered.map_err(|_| LoadError::Invalid("page"))?.html)
 }
 
 async fn get_template(Path(id): Path<String>) -> Res<Json<Template>> {
@@ -562,7 +773,7 @@ mod tests {
         );
         let site_id = new_id();
         for t in &all {
-            let inst = instantiate(&t.id, &site_id).unwrap();
+            let inst = instantiate(&t.id, &site_id, "Casa Lume").unwrap();
             assert!(!inst.pages.is_empty(), "{}", t.id);
             assert!(
                 inst.pages.iter().any(|p| p.slug.is_empty()),
@@ -573,17 +784,130 @@ mod tests {
                 page.validate().unwrap();
                 assert_eq!(page.site_id, site_id);
             }
-            if t.id == "journal" {
-                assert_eq!(inst.collections.len(), 1);
-                assert_eq!(inst.collections[0].0.slug, "posts");
-                assert!(!inst.collections[0].1.is_empty());
-            } else {
-                assert!(inst.collections.is_empty(), "{}", t.id);
+            for (collection, fields) in &inst.collections {
+                assert!(!fields.is_empty(), "{}", t.id);
+                let items = inst.items.iter();
+                let samples = items.filter(|i| i.collection_id == collection.id);
+                assert!(samples.count() >= 3, "{} {}", t.id, collection.slug);
             }
         }
     }
 
-    /// Every starter page is set for phones, and what sits side by side can stack or wrap there.
+    fn nodes<'a>(node: &'a TemplateNode, out: &mut Vec<&'a TemplateNode>) {
+        out.push(node);
+        node.children.iter().for_each(|child| nodes(child, out));
+    }
+
+    fn all_nodes(template: &Template) -> Vec<&TemplateNode> {
+        let mut out = Vec::new();
+        for page in &template.pages {
+            nodes(&page.tree, &mut out);
+        }
+        out
+    }
+
+    /// Otherwise the Themes screen would change nothing on them.
+    #[test]
+    fn starters_take_their_font_and_colours_from_the_theme() {
+        for t in list().unwrap() {
+            for node in all_nodes(&t) {
+                for (key, value) in &node.style {
+                    let name = key.rsplit(':').next().unwrap();
+                    let value = value.as_str().unwrap_or_default();
+                    let at = format!("{} {} {key}: {value}", t.id, node.id);
+                    // Commands and code look like code on every site.
+                    assert!(
+                        name != "font-family" || value.ends_with("monospace"),
+                        "{at}"
+                    );
+                    let fixed = value.contains('#') || value.contains("rgb") || value == "white";
+                    assert!(!fixed, "{at}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_menu_of_a_starter_reaches_every_page_and_no_link_is_dead() {
+        for t in list().unwrap() {
+            let slugs: HashSet<&str> = t.pages.iter().map(|p| p.slug.as_str()).collect();
+            let anchors: HashSet<&str> = all_nodes(&t)
+                .iter()
+                .filter_map(|n| n.props.get("anchor")?.as_str())
+                .collect();
+            let menu = t.look.addresses();
+            // The site name in the header leads home.
+            for slug in slugs.iter().filter(|slug| !slug.is_empty()) {
+                let reached = menu
+                    .iter()
+                    .any(|href| crate::appearance::page_slug(href) == Some(slug));
+                assert!(reached, "{}: nothing leads to /{slug}", t.id);
+            }
+            let hrefs = all_nodes(&t);
+            let hrefs = hrefs.iter().filter_map(|n| n.props.get("href")?.as_str());
+            for href in hrefs.chain(menu) {
+                if let Some((_, anchor)) = href.split_once('#') {
+                    assert!(anchors.contains(anchor), "{}: {href}", t.id);
+                }
+                if href.starts_with('#') {
+                    continue;
+                }
+                // Mail to the reserved example domain reaches nobody.
+                let ours = crate::appearance::page_slug(href).is_some_and(|s| slugs.contains(s))
+                    || href == "mailto:hello@example.com";
+                assert!(ours, "{}: {href} leads away from the site", t.id);
+            }
+        }
+    }
+
+    #[test]
+    fn a_preview_shows_the_name_of_the_site_on_every_starter() {
+        for t in list().unwrap() {
+            let html = preview(&t.id, "Casa <Lume>").unwrap();
+            assert!(html.contains("Casa &lt;Lume&gt;"), "{}", t.id);
+            assert!(
+                !html.contains("{site}") && !html.contains("{today"),
+                "{}",
+                t.id
+            );
+            for old in ["North Studio", "The Ledger", "Maya", "Lumen", "calendly"] {
+                assert!(!html.contains(old), "{} still says {old}", t.id);
+            }
+        }
+    }
+
+    #[test]
+    fn sample_dates_are_counted_back_from_today() {
+        let day = 86_400_000;
+        assert_eq!(dated(&"{today}".into(), 3 * day), "1970-01-04");
+        assert_eq!(dated(&"{today-2}".into(), 3 * day), "1970-01-02");
+        for other in ["{today-x}", "today", "{today-2} or so"] {
+            assert_eq!(dated(&other.into(), 0), other);
+        }
+    }
+
+    #[tokio::test]
+    async fn previews_can_be_framed_by_the_editor_only_and_run_nothing() {
+        let app = crate::testkit::App::new().await;
+        let owner = app.person("olga", "owner").await;
+        let path = "/templates/portfolio/preview?name=Casa%20Lume";
+        let reply = owner.get(path).await.expect(200);
+        let header = |name: &str| reply.headers[name].to_str().unwrap().to_owned();
+        assert_eq!(header("content-security-policy"), PREVIEW_POLICY);
+        assert_eq!(header("x-frame-options"), "SAMEORIGIN");
+        assert!(reply.text.contains("Casa Lume") && !reply.text.contains("<script"));
+        owner.get("/templates/nope/preview").await.expect(404);
+        let long = "x".repeat(MAX_NAME_LEN + 1);
+        let path = format!("/templates/blank/preview?name={long}");
+        assert!(owner
+            .get(&path)
+            .await
+            .expect(200)
+            .text
+            .contains("Your site"));
+    }
+
+    /// What sits side by side on a starter page can stack or wrap on a phone.
     #[test]
     fn shipped_pages_have_phone_styles() {
         fn rows<'a>(node: &'a Node, out: &mut Vec<&'a Node>) {
@@ -593,14 +917,8 @@ mod tests {
             node.children.iter().for_each(|c| rows(c, out));
         }
         for t in list().unwrap() {
-            let inst = instantiate(&t.id, &new_id()).unwrap();
+            let inst = instantiate(&t.id, &new_id(), "Casa Lume").unwrap();
             for page in &inst.pages {
-                assert!(
-                    page.tree.style.contains_key("mobile:padding"),
-                    "{}/{}",
-                    t.id,
-                    page.slug
-                );
                 let mut found = Vec::new();
                 rows(&page.tree, &mut found);
                 for row in found.iter().filter(|r| r.children.len() > 2) {
@@ -608,8 +926,31 @@ mod tests {
                         .iter()
                         .any(|k| row.style.contains_key(*k));
                     let links = row.children.iter().all(|c| c.kind == "link");
-                    assert!(stacks || links, "{}/{} {}", t.id, page.slug, row.id);
+                    let shapes = row
+                        .children
+                        .iter()
+                        .all(|c| c.children.is_empty() && c.text.is_none());
+                    assert!(stacks || links || shapes, "{}/{} {row:?}", t.id, page.slug);
                 }
+            }
+        }
+    }
+
+    /// People who listen to a page move through it by its headings.
+    #[test]
+    fn starter_pages_have_one_title_and_skip_no_heading_level() {
+        for t in list().unwrap() {
+            for page in &t.pages {
+                let mut found = Vec::new();
+                nodes(&page.tree, &mut found);
+                let levels: Vec<u64> = found
+                    .iter()
+                    .filter(|node| node.kind == "heading")
+                    .map(|node| node.props.get("level").and_then(Value::as_u64).unwrap_or(1))
+                    .collect();
+                let titles = levels.iter().filter(|level| **level == 1).count();
+                let skips = levels.windows(2).any(|pair| pair[1] > pair[0] + 1);
+                assert!(titles == 1 && !skips, "{}/{} {levels:?}", t.id, page.slug);
             }
         }
     }
@@ -617,34 +958,22 @@ mod tests {
     #[test]
     fn product_launch_anchors_survive_instantiate() {
         use gesso_core::changes::extras_from_seo;
-        let inst = instantiate("product-launch", &new_id()).unwrap();
+        let inst = instantiate("product-launch", &new_id(), "Casa Lume").unwrap();
         let extras = extras_from_seo(&inst.pages[0].seo);
         let anchors: Vec<_> = extras
             .values()
             .filter_map(|p| p.get("anchor").and_then(Value::as_str))
             .collect();
-        assert!(anchors.contains(&"pricing"), "{anchors:?}");
-        assert!(anchors.contains(&"faq"), "{anchors:?}");
-        let hrefs: Vec<_> = extras
-            .values()
-            .filter_map(|p| p.get("href").and_then(Value::as_str))
-            .collect();
-        assert!(hrefs.contains(&"#pricing"), "{hrefs:?}");
-        assert!(hrefs.contains(&"#faq"), "{hrefs:?}");
-        assert!(!hrefs.contains(&"/docs"), "{hrefs:?}");
-        let labels: Vec<_> = extras
-            .values()
-            .filter_map(|p| p.get("text").and_then(Value::as_str))
-            .collect();
-        assert!(labels.contains(&"Read the FAQ"), "{labels:?}");
-        assert!(!labels.contains(&"Read the docs"), "{labels:?}");
+        for anchor in ["features", "pricing", "faq"] {
+            assert!(anchors.contains(&anchor), "{anchors:?}");
+        }
     }
 
     #[test]
     fn instantiate_assigns_new_ids_each_time() {
         let site = new_id();
-        let a = instantiate("blank", &site).unwrap();
-        let b = instantiate("blank", &site).unwrap();
+        let a = instantiate("blank", &site, "Casa Lume").unwrap();
+        let b = instantiate("blank", &site, "Casa Lume").unwrap();
         assert_ne!(a.pages[0].id, b.pages[0].id);
         assert_ne!(a.pages[0].tree.id, b.pages[0].tree.id);
     }
@@ -653,7 +982,7 @@ mod tests {
     fn unknown_template_is_not_found() {
         assert!(matches!(load("nope"), Err(LoadError::NotFound)));
         assert!(matches!(
-            instantiate("nope", &new_id()),
+            instantiate("nope", &new_id(), "Casa Lume"),
             Err(LoadError::NotFound)
         ));
     }
@@ -661,7 +990,7 @@ mod tests {
     #[test]
     fn parse_rejects_bad_files() {
         assert!(matches!(parse(b"{", "blank"), Err(LoadError::Invalid(_))));
-        let json = br#"{"id":"x","name":"X","pages":[{"slug":"","title":"Home","tree":{"id":"r","kind":"section"}}]}"#;
+        let json = br##"{"id":"x","name":"X","look":{"theme":{"font":"system","ink":"#000000","paper":"#ffffff"}},"pages":[{"slug":"","title":"Home","tree":{"id":"r","kind":"section"}}]}"##;
         assert!(matches!(
             parse(json, "blank"),
             Err(LoadError::Invalid("id"))
@@ -673,10 +1002,13 @@ mod tests {
         let pool = crate::http::test_pool().await;
         let site = seed_site(&pool).await;
         let inst = apply(&pool, &site.id, "journal").await.unwrap();
-        assert_eq!(
-            gesso_db::pages::list(&pool, &site.id).await.unwrap().len(),
-            inst.pages.len()
-        );
+        let pages = gesso_db::pages::list(&pool, &site.id).await.unwrap();
+        assert_eq!(pages.len(), inst.pages.len());
+        // One block is stored without the page around it, as after an edit in the editor.
+        for (slug, kind) in [("about", "section"), ("", "page")] {
+            let page = pages.iter().find(|p| p.slug == slug).unwrap();
+            assert_eq!(page.tree.kind, kind, "/{slug}");
+        }
         assert_eq!(
             gesso_db::collections::list(&pool, &site.id)
                 .await
@@ -685,6 +1017,12 @@ mod tests {
             1
         );
         assert!(inst.pages.iter().any(|p| p.slug.is_empty()));
+        let published: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM items WHERE status = 'published'")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(published, 3);
     }
 
     #[tokio::test]

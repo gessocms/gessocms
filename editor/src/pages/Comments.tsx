@@ -3,6 +3,7 @@ import { can } from '../state/role';
 import { headers } from './api';
 import { insertMention, matching, mentionAt } from './mentions';
 import type { Node } from '../state/types';
+import { useUnsaved } from '../ui/unsaved';
 import './comments.css';
 
 interface Message {
@@ -74,6 +75,10 @@ export function Comments({
   const [scope, setScope] = useState<'all' | 'selected'>('all');
   const [composer, setComposer] = useState<{ nodeId: string | null }>();
   const [draft, setDraft] = useState('');
+  const { mayClose } = useUnsaved(!!draft.trim());
+  const dismiss = () => {
+    if (!busy && mayClose()) onClose();
+  };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [attempt, retry] = useState(0);
@@ -135,6 +140,7 @@ export function Comments({
   }
 
   function back() {
+    if (!mayClose()) return;
     setComposer(undefined);
     setActive(undefined);
     setDraft('');
@@ -192,7 +198,7 @@ export function Comments({
           document
             .querySelector<HTMLIFrameElement>('.canvas-frame')
             ?.contentWindow?.postMessage({ type: 'gesso:reveal', id: node.id }, '*');
-          if (matchMedia('(max-width: 600px)').matches) onClose();
+          if (matchMedia('(max-width: 600px)').matches) dismiss();
         }}
       >
         ↗ {blockLabel(node)}
@@ -208,7 +214,7 @@ export function Comments({
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
           event.stopPropagation();
-          if (!busy) onClose();
+          dismiss();
         }
       }}
     >
@@ -228,7 +234,7 @@ export function Comments({
           class="comments-close"
           aria-label="Close comments"
           disabled={busy}
-          onClick={onClose}
+          onClick={dismiss}
         >
           ×
         </button>

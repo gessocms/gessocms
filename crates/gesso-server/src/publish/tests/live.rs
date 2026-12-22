@@ -343,7 +343,8 @@ async fn unpublishing_or_trashing_the_home_page_keeps_the_site_up() {
     let live = Live::new().await;
     let home = live.home_id().await;
     let published = live.page(&live.f.about_id, "publish").await;
-    for (id, answer) in [
+    let front = live.get(&format!("/api/editor/pages/{home}")).await.json()["name"].clone();
+    for (id, mut answer) in [
         (
             &home,
             json!({"path": "/", "url": "https://acme.test/", "home": true,
@@ -358,6 +359,8 @@ async fn unpublishing_or_trashing_the_home_page_keeps_the_site_up() {
             json!({"path": null, "url": null, "home": false, "pages": []}),
         ),
     ] {
+        answer["front"] = front.clone();
+        answer["live"] = json!(2);
         let uri = format!("/api/editor/pages/{id}/live");
         assert_eq!(live.get(&uri).await.json(), answer);
     }
@@ -372,6 +375,9 @@ async fn unpublishing_or_trashing_the_home_page_keeps_the_site_up() {
             live.page(&home, "unpublish").await;
         }
         assert_eq!(live.get("/about/").await.status, StatusCode::OK);
+        let uri = format!("/api/editor/pages/{}/live", live.f.about_id);
+        let now = live.get(&uri).await.json();
+        assert_eq!((&now["front"], &now["live"]), (&Value::Null, &json!(1)));
         let front = live.get("/").await;
         assert_eq!(front.status, StatusCode::OK, "{remove}");
         assert!(front.text.contains("href=\"/about/\""), "{}", front.text);
@@ -401,6 +407,55 @@ async fn another_page_becomes_the_home_page() {
     live.page(&home, "unpublish").await;
     assert_eq!(live.get("/home/").await.status, StatusCode::NOT_FOUND);
     assert!(live.get("/").await.text.contains("About us"));
+}
+
+#[tokio::test]
+async fn new_alt_text_reaches_the_live_images_that_have_none_of_their_own() {
+    let live = Live::new().await;
+    let hash = "c".repeat(64);
+    media(&live.env.pool, &live.state.media_dir, &hash, "Old words").await;
+    let tree = json!({ "id": "root", "kind": "page", "children": [
+        { "id": "i", "kind": "image", "style": { "src": format!("/media/{hash}.jpg") } }
+    ] });
+    let page = fixture::page(&live.env.pool, &live.f.site_id, "photo", "Photo", tree).await;
+    let uri = format!("/api/editor/media/{hash}");
+    let set = |alt: &str| Some(json!({ "alt": alt }));
+
+    // Nobody sees the image yet, so anyone who may edit can describe it.
+    let contributor = session(&live.env.pool, Role::Contributor).await;
+    let mut other = Live {
+        owner: contributor,
+        ..Live::new().await
+    };
+    other.env.app = live.env.app.clone();
+    let res = other.send("PATCH", &uri, set("A draft")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.text);
+    live.page(&page, "publish").await;
+    assert!(live.get("/photo/").await.text.contains("alt=\"A draft\""));
+
+    let res = other.send("PATCH", &uri, set("Not allowed")).await;
+    assert_eq!(res.status, StatusCode::FORBIDDEN, "{}", res.text);
+    let res = live.send("PATCH", &uri, set(" A quiet room ")).await;
+    assert_eq!(res.json()["alt"], "A quiet room");
+    let page = live.get("/photo/").await.text;
+    assert!(page.contains("alt=\"A quiet room\""), "{page}");
+
+    let res = live.send("PATCH", &uri, set(&"x".repeat(301))).await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(res.json()["field"], "alt");
+    let missing = format!("/api/editor/media/{}", "d".repeat(64));
+    let res = live.send("PATCH", &missing, set("x")).await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND);
+    let detail: String = sqlx::query_scalar(
+        "SELECT detail FROM audit_log WHERE event = 'media.update' ORDER BY id DESC LIMIT 1",
+    )
+    .fetch_one(&live.env.pool)
+    .await
+    .unwrap();
+    assert!(
+        detail.ends_with("alt text from \"A draft\" to \"A quiet room\""),
+        "{detail}"
+    );
 }
 
 #[tokio::test]

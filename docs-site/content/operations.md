@@ -9,7 +9,7 @@ Back up before every upgrade. Prefer a tagged GitHub release (or the matching GH
 
 sqlx runs the files in `crates/gesso-db/migrations/` on process start (`CREATE IF NOT EXISTS` / `ALTER` as each file specifies). Stop the process, replace the binary (or rebuild the image), start it again. Do not skip versions if you maintain a fork that deletes migration files.
 
-Migrations on `main` today: `0001` init through `0030` delivery (passwords, account devices, dashboard, appearance, forms, metrics, schedules, approvals, comments, form settings, AI model and custom endpoint, user email, deploy targets, draft revisions, account recovery, publishing, governance, delivery).
+Migrations on `main` today: `0001` init through `0031` review fixes (passwords, account devices, dashboard, appearance, forms, metrics, schedules, approvals, comments, form settings, AI model and custom endpoint, user email, deploy targets, draft revisions, account recovery, publishing, governance, delivery, encrypted webhook addresses).
 
 Before it changes an existing database, Gesso copies it to `backups/pre-upgrade-<date>-schema<N>.db` and keeps the last three copies. If the copy cannot be written, the upgrade does not start.
 
@@ -78,6 +78,8 @@ Stop Gesso before `gesso restore`; it refuses while a server is using the data d
 
 If the computer loses power in the middle, the next start finishes the job. If a step fails, the finished steps are undone. The public site is rebuilt at the next start.
 
+People, roles, passwords and two-step sign-in go back to what they were when the backup was made. Someone you removed since then is a member again, and an old password works again, so check **Team** after a restore. Every session, open invite and reset link in the backup is ended, and everyone signs in again.
+
 Restore also reads backups made with an older version; the database is upgraded at the next start. The editor can verify an archive without restoring it.
 
 With Docker, stop the container and run the same image once with the same volume:
@@ -90,7 +92,7 @@ docker compose start gesso
 
 The database is not a substitute for the media folder. Rows without files are broken images.
 
-Mail passwords, webhook secrets, deploy credentials, AI keys and two-step sign-in secrets are encrypted in the database with `GESSO_SECRET`, or with `secret.key` when that is unset. A backup leaves the key out, because an archive with both is as good as plain text. Keep a copy of the key in a password manager or a secret store.
+Mail passwords, webhook secrets and addresses, deploy credentials, AI keys and two-step sign-in secrets are encrypted in the database with `GESSO_SECRET`, or with `secret.key` when that is unset. A backup leaves the key out, because an archive with both is as good as plain text. Keep a copy of the key in a password manager or a secret store.
 
 | Restoring | What to do |
 | --- | --- |

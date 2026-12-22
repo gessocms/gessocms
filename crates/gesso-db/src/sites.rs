@@ -116,16 +116,8 @@ pub async fn update(pool: &SqlitePool, site: &Site) -> Result<Site, DbError> {
     to_site(row.ok_or(DbError::NotFound)?)
 }
 
-/// Read, change and save a site under one write lock, so two people changing
-/// different settings at once do not undo each other.
-pub async fn edit(
-    pool: &SqlitePool,
-    id: &str,
-    change: impl FnOnce(&mut Site),
-) -> Result<Site, DbError> {
-    let mut tx = crate::begin_immediate(pool).await?;
-    let mut site = get_in(&mut tx, id).await?.ok_or(DbError::NotFound)?;
-    change(&mut site);
+/// Write a site that was read in the same transaction.
+pub async fn save_in(conn: &mut SqliteConnection, site: &Site) -> Result<(), DbError> {
     site.validate()?;
     let settings_json = serde_json::to_string(&site.settings)?;
     sqlx::query("UPDATE sites SET name = ?, domain = ?, settings_json = ? WHERE id = ?")
@@ -133,10 +125,9 @@ pub async fn edit(
         .bind(&site.domain)
         .bind(&settings_json)
         .bind(&site.id)
-        .execute(&mut *tx)
+        .execute(conn)
         .await?;
-    tx.commit().await?;
-    Ok(site)
+    Ok(())
 }
 
 pub async fn delete(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
@@ -183,13 +174,12 @@ mod tests {
         assert_eq!(saved.name, "Acme Inc");
         assert_eq!(saved.settings.get("locale").unwrap(), "en");
 
-        let saved = edit(&pool, &created.id, |s| {
-            s.settings.insert("lang".into(), json!("pt-BR"));
-        })
-        .await
-        .unwrap();
-        assert_eq!(saved.settings.get("locale").unwrap(), "en");
-        assert_eq!(get(&pool, &created.id).await.unwrap().unwrap(), saved);
+        let mut next = saved;
+        next.settings.insert("lang".into(), json!("pt-BR"));
+        let mut conn = pool.acquire().await.unwrap();
+        save_in(&mut conn, &next).await.unwrap();
+        drop(conn);
+        assert_eq!(get(&pool, &created.id).await.unwrap().unwrap(), next);
 
         assert_eq!(list(&pool).await.unwrap().len(), 1);
         delete(&pool, &created.id).await.unwrap();

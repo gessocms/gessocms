@@ -1,5 +1,5 @@
 .g-button, .g-input, .g-select { font: inherit; color: inherit; }
-.g-button { font-weight: var(--medium); display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: 36px; padding: 6px 12px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); box-shadow: var(--shadow-control); cursor: pointer; }
+.g-button { font-weight: var(--medium); text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: 36px; padding: 6px 12px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); box-shadow: var(--shadow-control); cursor: pointer; }
 .g-button:enabled:hover { background: var(--wash); }
 .g-button--primary { color: #fff; border-color: var(--ink); background: var(--ink); }
 .g-button--primary:enabled:hover { background:  #313135; }
@@ -19,7 +19,9 @@
 .g-table thead th { background: var(--wash); }
 .g-dialog__header .g-button { font-size: 20px; line-height: 1; }
 .g-select:disabled, .g-input:disabled { background: var(--wash); color: var(--muted); cursor: not-allowed; }
-.g-input[aria-invalid=true], .g-select[aria-invalid=true] { border-color: #a12618; }
+:root :is(input, select, textarea)[aria-invalid=true] { border-color: #a12618; }
+.field-error { display: block; color: #a12618; font-size: var(--text-caption); font-weight: normal; line-height: var(--leading-body); overflow-wrap: anywhere; }
+.field-error:focus { outline: none; }
 .g-button--danger:enabled:hover { background: #ffe8e5; }
 @media (max-width: 600px) {
   .g-input, .g-select { font-size: var(--text-lead); }

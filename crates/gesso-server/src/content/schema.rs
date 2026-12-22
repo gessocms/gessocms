@@ -11,7 +11,6 @@ use crate::policy::Bypass;
 use crate::publish::export_and_deploy;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post, put};
 use axum::{Extension, Json, Router};
 use gesso_core::changes::{extras_into_seo, NodeExtras};
@@ -20,7 +19,7 @@ use gesso_core::content::{
     FieldOptions, FieldType, Node, Page, Settings, MAX_NAME_LEN,
 };
 use gesso_core::roles::Permission;
-use gesso_db::{collections, pages, DbError};
+use gesso_db::{audit, collections, pages, DbError};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
@@ -418,13 +417,10 @@ async fn patch_collection(
         collections::update_in(&mut tx, &next)
             .await
             .map_err(route_taken)?;
-        let detail = match changed.as_slice() {
-            ["name"] => before.name,
-            names => names.join(", "),
-        };
+        let detail = described(&mut tx, &before, &next).await?;
         let (who, ip) = (Some(user.0.user_id.as_str()), ip.to_string());
         let event = "collection.update";
-        gesso_db::audit::record(&mut *tx, event, who, Some(&id), Some(&ip), Some(&detail)).await?;
+        audit::record(&mut *tx, event, who, Some(&id), Some(&ip), Some(&detail)).await?;
     }
     let out = body_of(&mut tx, &id).await?;
     tx.commit().await.map_err(DbError::from)?;
@@ -432,6 +428,47 @@ async fn patch_collection(
         export_and_deploy(&state).await;
     }
     Ok(Json(out))
+}
+
+/// Add a setting that is too long to show with its values.
+fn also(detail: &mut String, what: &str) {
+    if !detail.is_empty() {
+        detail.push_str("; ");
+    }
+    detail.push_str(what);
+}
+
+/// For the activity log: which settings changed, from what to what.
+async fn described(
+    conn: &mut sqlx::SqliteConnection,
+    before: &Collection,
+    after: &Collection,
+) -> Res<String> {
+    let mut named = Vec::new();
+    for id in [&before.template_page_id, &after.template_page_id] {
+        named.push(match id {
+            Some(id) => pages::get_in(conn, id).await?.map(|page| page.title),
+            None => None,
+        });
+    }
+    let path = |c: &Collection| c.route.as_deref().map(address::url_path);
+    let text = |value: &Option<String>| value.clone().unwrap_or_default();
+    let mut detail = audit::changes(&[
+        ("name", &before.name, &after.name),
+        ("singular name", &before.singular_name, &after.singular_name),
+        ("description", &before.description, &after.description),
+        ("address", &text(&path(before)), &text(&path(after))),
+        ("template", &text(&named[0]), &text(&named[1])),
+        (
+            "title field",
+            &text(&before.title_field),
+            &text(&after.title_field),
+        ),
+    ]);
+    if before.settings != after.settings {
+        also(&mut detail, "settings");
+    }
+    Ok(detail)
 }
 
 #[derive(Deserialize)]
@@ -534,46 +571,20 @@ async fn duplicate_collection(
     Ok((StatusCode::CREATED, Json(out)))
 }
 
-/// What would break without this collection, as the body of a refusal. Its own
-/// templates go with it.
-pub(crate) async fn still_used(
-    pool: &sqlx::SqlitePool,
-    collection: &Collection,
-) -> Result<Option<Value>, DbError> {
-    let (site, slug) = (&collection.site_id, &collection.slug);
-    let pages = pages::referencing_collection(pool, site, slug).await?;
-    let fields = collections::fields_pointing_at(pool, collection).await?;
-    let message = match (pages.first(), fields.first()) {
-        (Some(_), _) => "This collection is used on a page. Remove it there first.".to_owned(),
-        (None, Some(f)) => format!(
-            "The field \"{}\" of \"{}\" points at this collection. Delete that field first.",
-            f.name, f.collection
-        ),
-        (None, None) => return Ok(None),
-    };
-    let pages: Vec<Value> = pages
-        .iter()
-        .map(|p| json!({ "id": p.id, "title": p.title, "slug": p.path() }))
-        .collect();
-    Ok(Some(json!({
-        "error": "in_use", "message": message, "pages": pages, "fields": fields,
-    })))
-}
-
 async fn delete_collection(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
     bypass: Bypass,
     Path(id): Path<String>,
-) -> Res<Response> {
+) -> Res<StatusCode> {
     user.require(Permission::ManageSchema)?;
-    let collection = require_collection(&state.pool, &id).await?;
-    if let Some(users) = still_used(&state.pool, &collection).await? {
-        return Ok((StatusCode::CONFLICT, Json(users)).into_response());
-    }
     let ip = ip.to_string();
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let collection = collections::get_in(&mut tx, &id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    live::check_unused(&mut tx, &collection).await?;
     let live = live::has_live_items(&mut tx, &id).await?;
     if live {
         let site = &collection.site_id;
@@ -581,19 +592,12 @@ async fn delete_collection(
             .live(&mut tx, &user, site, &id, "collection.delete")
             .await?;
     }
-    live::delete_collection(&mut tx, actor(&user, &ip), &id).await?;
+    live::delete_collection(&mut tx, Actor::of(&user, &ip), &id).await?;
     tx.commit().await.map_err(DbError::from)?;
     if live {
         export_and_deploy(&state).await;
     }
-    Ok(StatusCode::NO_CONTENT.into_response())
-}
-
-fn actor<'a>(user: &'a AuthUser, ip: &'a str) -> Actor<'a> {
-    Actor {
-        user: &user.0.user_id,
-        ip: Some(ip),
-    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize)]
@@ -787,14 +791,33 @@ async fn patch_field(
             .await?;
     }
     let saved = collections::update_field_in(&mut tx, &next, body.accept_loss).await?;
-    let detail = match before.key == saved.key {
-        true => saved.key.clone(),
-        false => format!("{} is now {}", before.key, saved.key),
-    };
-    let (who, ip) = (Some(user.0.user_id.as_str()), ip.to_string());
-    let subject = Some(collection.id.as_str());
-    let event = "field.update";
-    gesso_db::audit::record(&mut *tx, event, who, subject, Some(&ip), Some(&detail)).await?;
+    let yes = |field: &Field| if field.required { "yes" } else { "no" };
+    let mut detail = audit::changes(&[
+        ("name", &before.name, &saved.name),
+        ("key", &before.key, &saved.key),
+        (
+            "type",
+            before.field_type.as_str(),
+            saved.field_type.as_str(),
+        ),
+        ("required", yes(&before), yes(&saved)),
+        (
+            "position",
+            &before.position.to_string(),
+            &saved.position.to_string(),
+        ),
+        ("help", &before.help, &saved.help),
+    ]);
+    if before.options != saved.options {
+        also(&mut detail, "options");
+    }
+    if !detail.is_empty() {
+        let detail = format!("{}: {detail}", before.name);
+        let (who, ip) = (Some(user.0.user_id.as_str()), ip.to_string());
+        let subject = Some(collection.id.as_str());
+        let event = "field.update";
+        audit::record(&mut *tx, event, who, subject, Some(&ip), Some(&detail)).await?;
+    }
     tx.commit().await.map_err(DbError::from)?;
     if live {
         export_and_deploy(&state).await;
@@ -843,7 +866,7 @@ async fn delete_field(
             .live(&mut tx, &user, site, subject, "field.delete")
             .await?;
     }
-    live::delete_field(&mut tx, actor(&user, &ip), &id).await?;
+    live::delete_field(&mut tx, Actor::of(&user, &ip), &id).await?;
     tx.commit().await.map_err(DbError::from)?;
     if live {
         export_and_deploy(&state).await;
@@ -935,7 +958,7 @@ async fn create_template(
     let page = pages::create_template_in(&mut tx, &id, page).await?;
     let (who, ip) = (Some(user.0.user_id.as_str()), ip.to_string());
     let event = "template.create";
-    gesso_db::audit::record(&mut *tx, event, who, Some(&page.id), Some(&ip), Some(&id)).await?;
+    audit::record(&mut *tx, event, who, Some(&page.id), Some(&ip), Some(&id)).await?;
     tx.commit().await.map_err(DbError::from)?;
     let page = load_editor_by_id(&state.pool, &page.id).await?;
     Ok((StatusCode::CREATED, Json(page)))

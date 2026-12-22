@@ -853,10 +853,11 @@ async fn cancel_invite(
     ClientIp(ip): ClientIp,
     Path(id): Path<String>,
 ) -> Res<Json<Value>> {
-    if !gesso_db::dashboard::cancel_invite(&state.pool, &id).await? {
-        return Err(ApiError::not_found().into());
-    }
-    audit_event(&state, "invite_revoked", Some(&user.user_id), ip, Some(&id)).await;
+    let role = gesso_db::dashboard::cancel_invite(&state.pool, &id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    let (actor, detail) = (Some(user.user_id.as_str()), Some(role.as_str()));
+    audit_event(&state, "invite_revoked", actor, ip, detail).await;
     Ok(Json(json!({"ok":true})))
 }
 

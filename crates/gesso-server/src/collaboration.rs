@@ -472,6 +472,9 @@ struct InboxReview {
     page_title: String,
     status: String,
     note: String,
+    /// Who sent it for review, or asked for the changes, and when.
+    by: Option<String>,
+    at: Option<i64>,
 }
 
 #[derive(Serialize)]
@@ -516,11 +519,16 @@ async fn inbox(
     .map_err(DbError::from)?;
     let reviews = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "WITH targets AS ({TARGETS})
-         SELECT {NAMED}, a.status, a.note
+         SELECT {NAMED}, a.status, a.note, coalesce(u.display_name, u.name) AS by, h.at
          FROM approvals a JOIN targets p ON p.id = a.target_id
+         LEFT JOIN review_history h ON h.id = (
+             SELECT max(id) FROM review_history WHERE target_id = a.target_id
+             AND action = CASE a.status WHEN 'in_review' THEN 'submitted' ELSE a.status END
+         )
+         LEFT JOIN users u ON u.id = CASE a.status WHEN 'in_review' THEN a.submitted_by ELSE a.reviewed_by END
          WHERE p.site_id = ? AND p.deleted_at IS NULL
            AND a.status IN ('in_review', 'changes_requested')
-         ORDER BY p.updated_at DESC, p.id DESC"
+         ORDER BY coalesce(h.at, p.updated_at) DESC, p.id DESC"
     )))
     .bind(&site)
     .fetch_all(&mut *tx)

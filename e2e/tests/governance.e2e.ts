@@ -6,7 +6,7 @@ import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
 import { ensureWorkspace, uniqueSlug } from '../support/workspace.ts';
 
-test('a contributor submits a page that an owner approves and publishes', async ({ app, screen }) => {
+test('a contributor submits a page that an owner approves and publishes', async ({ app, screen, browser: web }) => {
   await ensureWorkspace(app, screen, 'Site Owner');
   const live = surfaceOf(engine);
   if (!live) throw new Error('no live browser surface');
@@ -44,7 +44,10 @@ test('a contributor submits a page that an owner approves and publishes', async 
     expect(await writer.getByRole('button', { name: /^Publish/ }).count()).toBe(0);
     expect(await writer.getByRole('button', { name: 'Approve draft', exact: true }).count()).toBe(0);
 
+    // The invitation link is on screen once, so leaving it uncopied asks first.
+    const answer = await web.onDialog('accept');
     await owner.goto(`${new URL(writer.url()).origin}/editor/${new URL(writer.url()).search}`);
+    await answer();
     await owner.getByRole('button', { name: /^Publish/ }).first().click();
     await owner.locator('.editorial-review blockquote:text-is("New winter hours.")').waitFor();
     await owner.getByRole('button', { name: 'Approve draft', exact: true }).click();

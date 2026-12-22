@@ -99,26 +99,6 @@ async fn enrolled(conn: &mut SqliteConnection, target: &Target) -> Result<bool, 
     )
 }
 
-/// Sites whose visitors would miss this media file: a published page, a
-/// published item or the appearance shows it.
-pub async fn sites_showing_media(
-    conn: &mut SqliteConnection,
-    media_id: &str,
-) -> Result<Vec<String>, DbError> {
-    Ok(sqlx::query_scalar(
-        "SELECT site_id FROM pages WHERE published_at IS NOT NULL AND deleted_at IS NULL
-            AND (instr(ifnull(published_tree_json, ''), ?1) > 0
-                 OR instr(ifnull(published_seo_json, ''), ?1) > 0)
-         UNION SELECT c.site_id FROM items i JOIN collections c ON c.id = i.collection_id
-            WHERE i.published_at IS NOT NULL AND i.deleted_at IS NULL
-              AND (instr(i.published_data_json, ?1) > 0 OR instr(i.published_seo_json, ?1) > 0)
-         UNION SELECT site_id FROM site_appearance WHERE instr(document, ?1) > 0",
-    )
-    .bind(media_id)
-    .fetch_all(conn)
-    .await?)
-}
-
 /// [`DbError::ApprovalRequired`] unless this draft may be published as it is.
 /// Call it under the write lock that also publishes or schedules.
 pub async fn check(conn: &mut SqliteConnection, target: &Target) -> Result<(), DbError> {

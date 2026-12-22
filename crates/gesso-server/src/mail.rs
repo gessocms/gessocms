@@ -148,22 +148,20 @@ async fn save(
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
     require_site(&mut tx, &site).await?;
     let (was_enabled, current) = load(&mut tx, &site).await?.unwrap_or_default();
-    let next = current
-        .merge(
-            SettingsPatch {
-                notify_from: change.from,
-                resend_api_key: change.resend_api_key,
-                smtp_host: change.smtp_host,
-                smtp_port: change.smtp_port,
-                smtp_username: change.smtp_username,
-                smtp_password: change.smtp_password,
-                clear_resend_api_key: change.clear_resend_api_key,
-                clear_smtp_password: change.clear_smtp_password,
-                ..SettingsPatch::default()
-            },
-            &Secrets::site(state.secret.as_ref(), &site),
-        )
-        .map_err(ApiError::from)?;
+    let next = current.merge(
+        SettingsPatch {
+            notify_from: change.from,
+            resend_api_key: change.resend_api_key,
+            smtp_host: change.smtp_host,
+            smtp_port: change.smtp_port,
+            smtp_username: change.smtp_username,
+            smtp_password: change.smtp_password,
+            clear_resend_api_key: change.clear_resend_api_key,
+            clear_smtp_password: change.clear_smtp_password,
+            ..SettingsPatch::default()
+        },
+        &Secrets::site(state.secret.as_ref(), &site),
+    )?;
     let enabled = change.enabled.unwrap_or(was_enabled);
     if enabled && !next.has_mail_server() {
         return Err(Fail::field(

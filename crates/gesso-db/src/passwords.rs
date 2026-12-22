@@ -84,7 +84,9 @@ pub async fn issue(
     Ok(result.rows_affected() == 1)
 }
 
-/// Called after a fresh passkey assertion. Keep only the requesting session.
+/// Set or remove a password after a fresh passkey assertion or the current
+/// password. Only the requesting session stays, and a reset link made before
+/// stops working: whoever holds one must not be able to undo this.
 pub async fn configure(
     pool: &SqlitePool,
     id: &str,
@@ -106,6 +108,9 @@ pub async fn configure(
         return Ok(false);
     }
     sqlx::query!("DELETE FROM passwords WHERE user_id=?", id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query!("DELETE FROM password_resets WHERE user_id = ?", id)
         .execute(&mut *tx)
         .await?;
     if let Some((hash, key)) = credentials {

@@ -5,4 +5,5 @@ mod routes;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use routes::check_user;
 pub use routes::router;

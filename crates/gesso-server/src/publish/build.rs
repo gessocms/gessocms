@@ -16,11 +16,12 @@ use super::out_dir::{self, Stamp};
 use super::precompress::{self, Packed, Plain};
 use super::{origin, parallel, redirects, PublishError, PublishReport, PublishRequest};
 use crate::render;
-use gesso_core::content::Shape;
+use gesso_core::content::address::Source;
+use gesso_core::content::{is_template_slug, Shape};
 use gesso_db::published::{self, PublishedItem, PublishedRow};
 use gesso_render::{
-    fallback_home, render_page_with, site_files, At, ExtensionRuntime, PageMeta, RenderOptions,
-    RenderPage, RenderSite, Resolver,
+    fallback_home, not_found, not_found_site, render_page_with, site_files, At, ExtensionRuntime,
+    PageMeta, RenderOptions, RenderPage, RenderSite, Resolver,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -209,21 +210,23 @@ impl Site {
         row: &PublishedRow,
         resolver: &Resolver<'_>,
     ) -> Result<RenderPage, PublishError> {
-        self.finish(render::page(&row.parse()?, &self.media), resolver)
+        let mut page = render::page(&row.parse()?, &self.media);
+        self.decorate(&mut page);
+        fill(&mut page, resolver)?;
+        Ok(page)
     }
 
-    /// Put header and footer around `page`, and items into its lists.
-    fn finish(
-        &self,
-        mut page: RenderPage,
-        resolver: &Resolver<'_>,
-    ) -> Result<RenderPage, PublishError> {
+    fn decorate(&self, page: &mut RenderPage) {
+        let shell = &self.render.shell;
         self.appearance
-            .decorate(&mut page, &self.globals, &self.media);
-        if page.tree.is_bound() {
-            page.tree = resolver.resolve(&page.tree, At::default())?.tree;
-        }
-        Ok(page)
+            .decorate(page, &self.globals, shell, &self.media);
+    }
+
+    /// Put a page that Gesso wrote itself into the look of the site.
+    fn dress(&self, page: &mut RenderPage) {
+        self.decorate(page);
+        let font = page.tree.style.props.entry("font-family".into());
+        font.or_insert_with(|| "system-ui".into());
     }
 
     fn html(&self, page: &RenderPage) -> Result<String, PublishError> {
@@ -237,16 +240,22 @@ impl Site {
         pages: &[PageMeta],
         resolver: &Resolver<'_>,
     ) -> Result<Vec<Other>, PublishError> {
-        let mut files = site_files(&self.render, pages, &self.opts, &self.extensions)?;
+        let mut files = site_files(&self.render, pages, &self.extensions)?;
+        let mut missing = not_found(&self.render);
+        self.dress(&mut missing);
+        fill(&mut missing, resolver)?;
+        let site = not_found_site(&self.render);
+        let none = ExtensionRuntime::empty();
+        let missing = render_page_with(&site, &missing, &self.opts, &none)?;
+        files.push(("404.html".into(), missing.html));
         let live = pages.iter().map(|p| p.slug.as_str()).collect();
         let moved = redirects::files(&self.redirects, &live);
         let home_moved = moved.iter().any(|(rel, _)| rel == "index.html");
         files.extend(moved);
         if !home_moved {
-            if let Some(home) = fallback_home(&self.render, pages) {
-                let mut home = self.finish(home, resolver)?;
-                let font = home.tree.style.props.entry("font-family".into());
-                font.or_insert_with(|| "system-ui".into());
+            if let Some(mut home) = fallback_home(&self.render, pages) {
+                self.dress(&mut home);
+                fill(&mut home, resolver)?;
                 files.push(("index.html".into(), self.html(&home)?));
             }
         }
@@ -262,6 +271,14 @@ impl Site {
             )
             .collect())
     }
+}
+
+/// Put items into the lists of a page.
+fn fill(page: &mut RenderPage, resolver: &Resolver<'_>) -> Result<(), PublishError> {
+    if page.tree.is_bound() {
+        page.tree = resolver.resolve(&page.tree, At::default())?.tree;
+    }
+    Ok(())
 }
 
 struct Row {
@@ -336,6 +353,7 @@ pub async fn publish_site(
         .map(|r| (r.row.slug.as_str(), r.uses.aliases.as_slice()));
     let paths = rows.iter().map(|r| r.row.slug.as_str()).collect();
     let redirects = redirects::resolve(old_paths, &hops, &paths)?;
+    let offline = offline(pool, &site_id, &rows, &redirects).await?;
 
     let mut site = Site {
         render: RenderSite {
@@ -352,6 +370,7 @@ pub async fn publish_site(
             webfont_family: appearance.webfont_family(),
             head_html: appearance.head_html(),
             head,
+            shell: appearance.shell(&offline),
         },
         opts: if req.pretty {
             RenderOptions::pretty()
@@ -387,6 +406,27 @@ pub async fn publish_site(
         })
     })
     .await
+}
+
+/// Slugs of pages that visitors cannot open: drafts, and pages in the trash.
+/// `/` always answers, with a list of the pages when there is no home page.
+async fn offline(
+    pool: &sqlx::SqlitePool,
+    site_id: &str,
+    published: &[Row],
+    redirects: &redirects::Map,
+) -> Result<HashSet<String>, PublishError> {
+    let mut conn = pool.acquire().await.map_err(gesso_db::DbError::from)?;
+    let moved: HashSet<String> = redirects.keys().map(Source::text).collect();
+    let mut slugs: HashSet<String> = gesso_db::pages::slugs_in(&mut conn, site_id)
+        .await?
+        .into_iter()
+        .filter(|slug| !slug.is_empty() && !is_template_slug(slug) && !moved.contains(slug))
+        .collect();
+    for page in published {
+        slugs.remove(&page.row.slug);
+    }
+    Ok(slugs)
 }
 
 async fn blocking<T: Send + 'static>(

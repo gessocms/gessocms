@@ -34,14 +34,14 @@ Owners add endpoints under **Settings → Webhooks** and choose the events each 
 | Group | Events |
 | --- | --- |
 | Pages | `page.published`, `page.unpublished`, `page.trashed`, `page.restored`, `page.deleted` |
-| Items | `item.created`, `item.updated`, `item.deleted` |
+| Items | `item.created`, `item.updated`, `item.published`, `item.unpublished`, `item.trashed`, `item.restored`, `item.deleted` |
 | Drafts and design | `content.updated`, `appearance.updated` |
 | Forms | `form.submitted` |
 | Reviews | `review.submitted`, `review.approved`, `review.changes_requested`, `review.declined`, `review.withdrawn` |
 | Comments | `comment.created`, `comment.resolved`, `comment.reopened` |
 | Schedule | `schedule.created`, `schedule.cancelled`, `schedule.stale`, `schedule.failed` |
 
-`content.updated` still covers item changes for a webhook that does not subscribe to the matching `item.*` event. A webhook receives each change once.
+`content.updated` still covers item changes for a webhook that does not subscribe to the matching `item.*` event. A webhook receives each change once. An item that is edited sends `item.updated` with the draft fields that changed. Visitors see nothing until `item.published`, whose `changed` lists what is different on the live site. A webhook that asks only for `item.deleted` hears about an item when it goes to the trash and again when it is deleted for good.
 
 ### What is sent
 
@@ -87,6 +87,8 @@ export function verified(header, rawBody, secret) {
   return timingSafeEqual(wanted, Buffer.from(given, 'hex'));
 }
 ```
+
+The address is stored encrypted, because the addresses of chat and build services contain a token. The list shows the host and the last four characters. Leave the field as it is to keep the address.
 
 The secret is shown once, when you create the webhook. **Replace secret** makes a new one, and the old one stops working at once.
 

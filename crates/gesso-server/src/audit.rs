@@ -117,6 +117,9 @@ const CATEGORIES: &[(&str, &[&str])] = &[
     ),
 ];
 
+/// Single steps of a page draft. The edits of one sitting are one row, which stays.
+const STEPS: &[&str] = &["change_record", "change_undo"];
+
 pub(crate) fn router() -> Router<AppState> {
     Router::new()
         .route("/audit", get(list))
@@ -134,6 +137,8 @@ struct Wanted {
     /// Unix milliseconds, exclusive.
     until: Option<i64>,
     before: Option<i64>,
+    /// `false` leaves out suggested changes and undone edits of page drafts.
+    steps: Option<bool>,
 }
 
 impl Wanted {
@@ -153,6 +158,11 @@ impl Wanted {
         }
         Ok(Filter {
             events,
+            without: if self.steps == Some(false) {
+                STEPS
+            } else {
+                &[]
+            },
             actor: Some(self.actor.as_str()).filter(|id| !id.is_empty()),
             subject: None,
             text: self.text.trim(),
@@ -166,6 +176,8 @@ fn row(entry: &AuditEntry) -> Value {
     json!({
         "id": entry.id,
         "at": entry.at,
+        "since": entry.since,
+        "edits": entry.edits,
         "event": entry.event,
         "actorId": entry.actor,
         "actorName": entry.actor_name,
@@ -214,7 +226,7 @@ async fn export(
 ) -> Res<Response> {
     user.require(Permission::ManageSettings)?;
     let filter = wanted.filter()?;
-    let mut csv = String::from("Time,Event,Person,Subject,Detail,Address\n");
+    let mut csv = String::from("Time,Event,Person,Subject,Detail,Address,Since,Edits\n");
     let mut before = i64::MAX;
     let mut rows = 0;
     while rows < MAX_EXPORT {
@@ -232,6 +244,8 @@ async fn export(
                 subject.unwrap_or_default().to_owned(),
                 entry.detail.clone().unwrap_or_default(),
                 entry.ip.clone().unwrap_or_default(),
+                entry.since.map(timestamp).unwrap_or_default(),
+                entry.edits.to_string(),
             ];
             csv.push_str(&cells.map(|cell| escape_cell(&cell)).join(","));
             csv.push('\n');
@@ -395,20 +409,34 @@ mod tests {
         assert_eq!(rest["entries"].as_array().unwrap().len(), 10);
         assert!(rest["nextBefore"].is_null());
 
+        for event in ["change_keep", "change_record", "change_undo"] {
+            audit::record(&app.pool, event, None, Some(&page), None, Some("x"))
+                .await
+                .unwrap();
+        }
+        let top = |reply: crate::testkit::Reply| reply.expect(200).json()["entries"][0].clone();
+        assert_eq!(top(owner.get("/audit").await)["event"], "change_undo");
+        for path in ["/audit?steps=false", "/audit?steps=false&category=content"] {
+            assert_eq!(top(owner.get(path).await)["event"], "change_keep");
+        }
+
         let found = owner.get("/audit?text=10.0.0.9").await.expect(200).json();
         assert_eq!(found["entries"][0]["event"], "login_failed");
         owner.get("/audit?category=nope").await.expect(400);
 
-        let csv = owner.get("/audit.csv?category=content").await.expect(200);
+        let csv = owner
+            .get("/audit.csv?category=content&steps=false")
+            .await
+            .expect(200);
         assert_eq!(csv.headers["content-type"], "text/csv; charset=utf-8");
-        assert_eq!(csv.text.lines().count(), 61);
+        assert_eq!(csv.text.lines().count(), 62);
         assert!(csv.text.contains(",'=cmd 59,"), "formulas are defused");
         assert_eq!(
             app.audit("audit.export").await,
             [(
                 "audit.export".into(),
                 Some("olga".into()),
-                Some("60 rows".into())
+                Some("61 rows".into())
             )]
         );
     }

@@ -15,7 +15,7 @@ Copy-paste recipes live in the repo under `deploy/`:
 
 ## Static site
 
-`gesso publish --out dist` writes HTML, CSS, media, `robots.txt`, `404.html`, `sitemap.xml` when the site has a public address, and `_redirects` when old slugs exist. That folder is the public site. Do not reverse-proxy the editor port as if it were the homepage.
+`gesso publish --out dist` writes HTML, CSS, media, `robots.txt`, `404.html`, `sitemap.xml` when the site has a public address, and `_redirects` when there are old addresses. That folder is the public site. Do not reverse-proxy the editor port as if it were the homepage.
 
 Hosts that honor Cloudflare/Netlify `_redirects` pick up the 301s automatically. Caddy and Nginx examples below serve the folder as files. After each publish, copy `dist/` to the public host (rsync, object storage, Pages, Netlify).
 
@@ -166,6 +166,8 @@ Gesso adds no limit of its own. If a site is over one of these, the message name
 Files that left the site are removed from the bucket. With a folder set, that folder belongs to Gesso and everything else in it is removed. Without one, Gesso only removes files it sent itself. Images are sent with a one year cache lifetime because their names change with their content. Pages are always checked again.
 
 Private and metadata IP addresses are refused for the S3 endpoint and the webhook.
+
+The webhook address is stored encrypted and shown as the host and its last four characters. Leave the field as it is to keep the address, or enter a whole new one.
 
 ## Nginx
 

@@ -1,3 +1,4 @@
+import { embedOf } from '../../canvas/embed';
 import { clipUtf8 } from '../../layers/blocks';
 import type { Node, NodeId, Op } from '../../state';
 import { host } from './host';
@@ -28,6 +29,12 @@ export function hrefError(s: string): string | null {
   if (!s.trim()) return 'Enter a URL.';
   if (!isSafeHref(s.trim())) return 'Use http(s), mailto, tel, a site path, or #.';
   return null;
+}
+
+/** Why visitors will not see an embed with this address, or null. */
+export function embedError(href: string): string | null {
+  if (!href.trim() || embedOf(href)) return null;
+  return 'This cannot be embedded, so visitors see nothing here. Paste the address of a YouTube or Vimeo video, a Google Maps embed or a Calendly page.';
 }
 
 /** Public path for an internal page. Empty slug is the home page. */

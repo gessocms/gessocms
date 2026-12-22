@@ -13,6 +13,7 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use gesso_core::content::value::Problem;
 use gesso_core::content::ValidationError;
+use gesso_db::usage::{Place, Usage};
 use gesso_db::DbError;
 use serde::de::DeserializeOwned;
 use serde_json::json;
@@ -53,6 +54,32 @@ impl Fail {
                 "problems": problems,
             })),
         )
+    }
+
+    /// Something still uses what should be deleted.
+    pub(crate) fn in_use(message: String, used: &Usage) -> Self {
+        let pages: Vec<_> = used
+            .pages()
+            .map(|p| json!({ "id": p.id, "title": p.title, "slug": p.slug }))
+            .collect();
+        let items = used.places.iter().filter(|p| p.kind == "item");
+        let items: Vec<&str> = items.map(|p| p.id.as_str()).collect();
+        let fields = used.places.iter().filter(|p| p.kind == "field");
+        let fields: Vec<_> = fields
+            .map(|p| {
+                let of = p.collection.as_ref();
+                json!({
+                    "id": p.id, "name": p.title,
+                    "collection_id": of.map(|c| &c.id), "collection": of.map(|c| &c.name),
+                })
+            })
+            .collect();
+        let places: Vec<String> = used.places.iter().map(Place::name).collect();
+        let body = json!({
+            "error": "in_use", "message": message,
+            "pages": pages, "items": items, "fields": fields, "places": places,
+        });
+        Self::Body(StatusCode::CONFLICT, Box::new(body))
     }
 }
 

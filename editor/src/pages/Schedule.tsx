@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
 import { isRecord } from '../state/guards';
 import { Button, Input } from '../ui/controls';
+import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
+import { useUnsaved } from '../ui/unsaved';
 import { headers } from './api';
 
 type Plan = {
@@ -25,6 +27,8 @@ export function Schedule({
   const [plan, set] = useState<Plan | null>();
   const [date, change] = useState('');
   const [error, fail] = useState('');
+  const errors = useFieldErrors({ publishAt: 'publish_at' });
+  useUnsaved(!!date);
   const [retry, reload] = useState(0);
   useEffect(() => {
     const c = new AbortController();
@@ -44,11 +48,10 @@ export function Schedule({
   async function save(cancel: boolean) {
     const at = new Date(date);
     if (!cancel && (!(at.getTime() > Date.now()) || at.getHours() !== Number(date.slice(11, 13)))) {
-      fail('Choose a valid future time.');
-      return;
+      return errors.fail(fieldProblem('publish_at', 'Choose a valid future time.'));
     }
     wait(true);
-    fail('');
+    errors.clear();
     try {
       const r = await fetch(url, {
         method: cancel ? 'DELETE' : 'POST',
@@ -57,14 +60,12 @@ export function Schedule({
       });
       const result: unknown = r.status === 204 ? null : await r.json().catch(() => null);
       if (!r.ok) {
-        throw Error(
-          isRecord(result) && typeof result.message === 'string' ? result.message : 'Could not update schedule.',
-        );
+        throw isRecord(result) && typeof result.message === 'string' ? result : Error('Could not update schedule.');
       }
       set(cancel ? null : (result as Plan));
       change('');
     } catch (e) {
-      fail((e as Error).message);
+      errors.fail(e);
     } finally {
       wait(false);
     }
@@ -86,7 +87,13 @@ export function Schedule({
         </p>
       )}
       {plan !== undefined && (
-        <details>
+        <details
+          onToggle={(event) => {
+            const { open, parentElement } = event.currentTarget;
+            // It is the last thing in a dialog that scrolls.
+            if (open) parentElement!.scrollIntoView({ block: 'nearest' });
+          }}
+        >
           <summary>{pending ? 'Manage schedule' : 'Schedule publishing'}</summary>
           <p>Edits stop the schedule. Keep Gesso running to publish on time.</p>
           <label>
@@ -96,7 +103,9 @@ export function Schedule({
               value={date}
               disabled={busy}
               onInput={(e) => change(e.currentTarget.value)}
+              {...errors.at('publish_at')}
             />
+            {errors.note('publish_at')}
           </label>
           <Button disabled={busy || !date} onClick={() => save(false)}>
             {pending ? 'Reschedule' : 'Schedule'}
@@ -110,9 +119,10 @@ export function Schedule({
       )}
       {error && (
         <p role="alert">
-          {error} {plan === undefined && <Button onClick={() => reload(retry + 1)}>Retry</Button>}
+          {error} <Button onClick={() => reload(retry + 1)}>Retry</Button>
         </p>
       )}
+      {errors.rest()}
     </section>
   );
 }

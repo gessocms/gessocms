@@ -4,19 +4,23 @@ export interface FieldError {
   status: number;
   message: string;
   field: string | null;
+  code?: string;
 }
+
+/** Extra headers, such as an owner's reason to skip the approval. */
+type Extra = Record<string, string>;
 
 export interface ExtensionsApi {
   list(siteId: string): Promise<Catalog>;
-  install(siteId: string, id: string): Promise<ExtensionItem>;
-  uninstall(siteId: string, id: string): Promise<void>;
-  enable(siteId: string, id: string, on: boolean): Promise<ExtensionItem>;
-  saveConfig(siteId: string, id: string, config: Record<string, unknown>): Promise<ExtensionItem>;
+  install(siteId: string, id: string, extra?: Extra): Promise<ExtensionItem>;
+  uninstall(siteId: string, id: string, extra?: Extra): Promise<void>;
+  enable(siteId: string, id: string, on: boolean, extra?: Extra): Promise<ExtensionItem>;
+  saveConfig(siteId: string, id: string, config: Record<string, unknown>, extra?: Extra): Promise<ExtensionItem>;
   listSites(): Promise<{ id: string }[]>;
 }
 
-function fieldError(status: number, message: string, field: string | null): FieldError {
-  return { status, message, field };
+function fieldError(status: number, message: string, field: string | null, code?: string): FieldError {
+  return { status, message, field, ...(code && { code }) };
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -25,7 +29,8 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 
 function parseError(status: number, data: unknown): FieldError {
   if (isRecord(data) && typeof data.message === 'string') {
-    return fieldError(status, data.message, typeof data.field === 'string' ? data.field : null);
+    return fieldError(status, data.message, typeof data.field === 'string' ? data.field : null,
+      typeof data.error === 'string' ? data.error : undefined);
   }
   if (status === 401) return fieldError(status, 'sign in required', null);
   if (status === 403) return fieldError(status, 'not allowed', null);
@@ -67,32 +72,36 @@ export function createHttpExtensions(): ExtensionsApi {
       if (!isCatalog(data)) throw fieldError(500, 'invalid response', null);
       return data;
     },
-    async install(siteId, id) {
+    async install(siteId, id, extra) {
       const data = await send(`/sites/${encodeURIComponent(siteId)}/extensions/${encodeURIComponent(id)}/install`, {
         method: 'POST',
+        headers: extra,
         body: '{}',
       });
       if (!isExtensionItem(data)) throw fieldError(500, 'invalid response', null);
       return data;
     },
-    async uninstall(siteId, id) {
+    async uninstall(siteId, id, extra) {
       await send(`/sites/${encodeURIComponent(siteId)}/extensions/${encodeURIComponent(id)}/uninstall`, {
         method: 'POST',
+        headers: extra,
         body: '{}',
       });
     },
-    async enable(siteId, id, on) {
+    async enable(siteId, id, on, extra) {
       const action = on ? 'enable' : 'disable';
       const data = await send(`/sites/${encodeURIComponent(siteId)}/extensions/${encodeURIComponent(id)}/${action}`, {
         method: 'POST',
+        headers: extra,
         body: '{}',
       });
       if (!isExtensionItem(data)) throw fieldError(500, 'invalid response', null);
       return data;
     },
-    async saveConfig(siteId, id, config) {
+    async saveConfig(siteId, id, config, extra) {
       const data = await send(`/sites/${encodeURIComponent(siteId)}/extensions/${encodeURIComponent(id)}/config`, {
         method: 'PUT',
+        headers: extra,
         body: JSON.stringify({ config }),
       });
       if (!isExtensionItem(data)) throw fieldError(500, 'invalid response', null);

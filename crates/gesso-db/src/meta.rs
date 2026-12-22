@@ -1,7 +1,7 @@
 //! Small facts about this database that are not content, in the `meta` table.
 
 use crate::DbError;
-use sqlx::SqlitePool;
+use sqlx::{Executor, Sqlite, SqlitePool};
 
 pub async fn get(pool: &SqlitePool, key: &str) -> Result<Option<String>, DbError> {
     Ok(
@@ -12,7 +12,10 @@ pub async fn get(pool: &SqlitePool, key: &str) -> Result<Option<String>, DbError
 }
 
 /// Store `value`, or forget the key when it is `None`.
-pub async fn set(pool: &SqlitePool, key: &str, value: Option<&str>) -> Result<(), DbError> {
+pub async fn set<'e, E>(exec: E, key: &str, value: Option<&str>) -> Result<(), DbError>
+where
+    E: Executor<'e, Database = Sqlite>,
+{
     match value {
         Some(value) => {
             sqlx::query!(
@@ -21,12 +24,12 @@ pub async fn set(pool: &SqlitePool, key: &str, value: Option<&str>) -> Result<()
                 key,
                 value
             )
-            .execute(pool)
+            .execute(exec)
             .await?
         }
         None => {
             sqlx::query!("DELETE FROM meta WHERE key = ?", key)
-                .execute(pool)
+                .execute(exec)
                 .await?
         }
     };

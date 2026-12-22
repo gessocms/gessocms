@@ -16,6 +16,7 @@ use crate::http::{ApiError, AppState, ClientIp};
 use crate::policy::Bypass;
 use crate::publish::{approval_for, export_and_deploy, go_live, take_down};
 use crate::subject::Subject;
+use crate::versions::check_user;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post, put};
@@ -501,10 +502,7 @@ async fn create_item(
             .live(&mut tx, &user, site, subject, "item.create")
             .await?;
     }
-    let actor = Actor {
-        user: &user.0.user_id,
-        ip: Some(&ip),
-    };
+    let actor = Actor::of(&user, &ip);
     let item = live::create_item(&mut tx, actor, item).await?;
     let body = body_of(&mut tx, &item.id).await?;
     tx.commit().await.map_err(DbError::from)?;
@@ -534,6 +532,8 @@ pub(crate) struct PatchItem {
     batch: Option<String>,
     /// Revision up to which the writer chose to overwrite what others changed.
     accept: Option<i64>,
+    /// Account that made the edit.
+    user: Option<String>,
 
     slug: Option<String>,
 
@@ -701,12 +701,10 @@ async fn patch_item(
     if body.is_empty() {
         return Err(parse_fail());
     }
+    check_user(body.user.as_deref(), &user.0)?;
     let ip = ip.to_string();
     let me = user.0.user_id.as_str();
-    let actor = Actor {
-        user: me,
-        ip: Some(&ip),
-    };
+    let actor = Actor::of(&user, &ip);
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
     let item = items::get_in(&mut tx, &target.id)
         .await?
@@ -834,10 +832,7 @@ async fn duplicate_item(
         seo: src.seo,
         ..Item::default()
     };
-    let actor = Actor {
-        user: &user.0.user_id,
-        ip: Some(&ip),
-    };
+    let actor = Actor::of(&user, &ip);
     let item = live::create_item(&mut tx, actor, copy).await?;
     let body = body_of(&mut tx, &item.id).await?;
     tx.commit().await.map_err(DbError::from)?;
@@ -970,10 +965,7 @@ async fn bulk(
     user.require(body.action.permission())?;
     require_collection(&state.pool, &id).await?;
     let ip = ip.to_string();
-    let actor = Actor {
-        user: &user.0.user_id,
-        ip: Some(&ip),
-    };
+    let actor = Actor::of(&user, &ip);
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
     let mut results = Vec::with_capacity(body.ids.len());
     let mut done = 0;

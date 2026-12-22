@@ -7,7 +7,6 @@
 use crate::addresses::{self, InTheWay};
 use crate::collections::{self, list_fields_on};
 use crate::revisions::{self, Author};
-use crate::targets::item_title;
 use crate::{begin_immediate, clamp_limit, now_ms, parse_object, published, DbError};
 use gesso_core::content::value::{self, Data, Link};
 use gesso_core::content::{
@@ -715,57 +714,6 @@ pub async fn order_in(
         }
     }
     Ok(())
-}
-
-/// Ids of the items whose draft or live version mentions `needle`, typically a
-/// media id. Includes the trash, so restoring an item cannot show a deleted
-/// file.
-pub async fn referencing_media<'e>(
-    db: impl sqlx::SqliteExecutor<'e>,
-    needle: &str,
-) -> Result<Vec<String>, DbError> {
-    Ok(sqlx::query_scalar(
-        "SELECT id FROM items
-         WHERE instr(data_json, ?1) > 0 OR instr(seo_json, ?1) > 0
-            OR instr(ifnull(published_data_json, ''), ?1) > 0
-            OR instr(ifnull(published_seo_json, ''), ?1) > 0
-         ORDER BY id",
-    )
-    .bind(needle)
-    .fetch_all(db)
-    .await?)
-}
-
-/// An item that shows a file.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, sqlx::FromRow)]
-pub struct MediaUse {
-    pub id: String,
-    pub collection_id: String,
-    pub title: String,
-    pub draft: bool,
-    pub published: bool,
-}
-
-/// Items that show the file `media`, by title.
-pub async fn media_use(
-    pool: &SqlitePool,
-    media: &str,
-    limit: i64,
-) -> Result<Vec<MediaUse>, DbError> {
-    Ok(sqlx::query_as(concat!(
-        "SELECT * FROM (SELECT i.id, i.collection_id, ",
-        item_title!(),
-        " AS title,
-             instr(i.data_json, ?1) > 0 OR instr(i.seo_json, ?1) > 0 AS draft,
-             instr(ifnull(i.published_data_json, ''), ?1) > 0
-                 OR instr(ifnull(i.published_seo_json, ''), ?1) > 0 AS published
-         FROM items i JOIN collections c ON c.id = i.collection_id)
-         WHERE draft OR published ORDER BY title COLLATE NOCASE, id LIMIT ?2"
-    ))
-    .bind(media)
-    .bind(limit)
-    .fetch_all(pool)
-    .await?)
 }
 
 /// The path of the live version, if its collection has item pages.

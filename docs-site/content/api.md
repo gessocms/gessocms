@@ -7,7 +7,7 @@ Every path below exists in `crates/gesso-server`. There is no OpenAPI file; this
 
 ## Conventions
 
-**Errors** (JSON): `{ "error": "<code>", "message": "<text>" }`. Field problems add `"field"`. Common `error` values: `unauthorized`, `forbidden`, `not_found`, `bad_request`, `validation`, `conflict`, `rate_limited`, `payload_too_large`, `unsupported_media_type`, `busy`, `unavailable`, `internal`, `provider`, `method_not_allowed`, `approval_required`.
+**Errors** (JSON): `{ "error": "<code>", "message": "<text>" }`. Field problems add `"field"`. Common `error` values: `unauthorized`, `forbidden`, `not_found`, `bad_request`, `validation`, `conflict`, `rate_limited`, `payload_too_large`, `unsupported_media_type`, `busy`, `unavailable`, `internal`, `provider`, `method_not_allowed`, `approval_required`, `in_use`.
 
 **IDs** are ULID text. **Slugs** are `[a-z0-9-]`, max 64 bytes, no leading/trailing hyphen. The address of a page is one to six of them, like `docs/setup`, max 200 bytes. The home page slug is `""`; public REST uses `index` for that page.
 
@@ -171,11 +171,16 @@ Prefix: `/api/editor`. Session required. Writes need CSRF and a permission; `edi
 | `PATCH` | `/sites/{id}` | `{ "name"?, "publicUrl"?, "lang"? }` | site (owner only). `publicUrl: ""` removes the address. 422 names the `field`. |
 | `GET` | `/templates` | — | `{ "templates": [{ "id", "name", "description" }] }` (`blank`, `changelog`, `journal`, `north-studio`, `portfolio`, `product-launch`) |
 | `GET` | `/templates/{id}` | — | full template JSON |
+| `GET` | `/templates/{id}/preview` | — | HTML of the starter's home page. Query `name`: the site name to show. Only the editor can frame it. |
 | `GET` | `/sites/{id}/appearance` | — | appearance document |
 | `PUT` | `/sites/{id}/appearance` | full document | saved document (`revision` must match or 409). Needs `manageAppearance`. `removed`: head tags left out, each `{ "tag", "reason" }` |
+| `GET` | `/sites/{id}/appearance/overrides` | — | `{ "pages": [{ "id", "title", "slug", "font", "colors" }], "home"? }`: pages with a font or colors of their own that hide the theme. `home` is a theme with the look of the home page. |
+| `POST` | `/sites/{id}/appearance/overrides` | `{ "pages": [id] }` (max 500) | Takes the font and colors off these drafts, after saving a named version of each. As `GET`, plus `changed`. Needs `manageAppearance`. 400 when the site has no theme. |
 | `POST` | `/sites/{id}/appearance/webfont` | — | fetches the saved web font again; the saved document. Needs `manageAppearance`. |
 | `GET` | `/sites/{id}/analytics/providers` | — | `{ "tags": [{ "provider", "id" }], "providers": [{ "id", "label" }] }` |
 | `PUT` | `/sites/{id}/analytics/providers` | `{ "tags": [{ "provider", "id" }] }` (max 8) | As `GET`, plus `staticExport`. Needs `manageSettings`, and a bypass reason while the site requires approval. 422 names the row as `tags.N` |
+
+`theme` is `{ "font", "ink", "paper", "accent"?, "spacing" }`. `font` is one of `system`, `grotesque`, `humanist`, `geometric`, `serif`, `georgia`, `oldstyle`, `transitional`, `mono` or `code`; colors are `#rrggbb`. Blocks can use the colors as `var(--site-ink)`, `--site-paper`, `--site-surface`, `--site-line`, `--site-muted`, `--site-accent`, `--site-on-accent` and `--site-link`, and `--site-gutter` for the space at the sides of a page. `look: 1` draws the site header and footer: `header` is `{ "show", "center", "line", "button"?: { "label", "href" } }` and `footer` is `{ "show", "text", "menu" }`. Without `look` a site keeps the plain list of links of earlier versions. Leave out `look`, `header` or `footer` to keep what is stored.
 
 Appearance may include `favicon` (`/media/<hash>.<ext>`), `webfont_url`, `webfont_family`, and owner-only `head_html` (sanitized meta/link/allowlisted analytics). `webfont_url` must be a stylesheet from `fonts.googleapis.com`, `fonts.bunny.net`, `api.fontshare.com` or `use.typekit.net`, otherwise 422. The server sets `webfont`: `{ "css", "files", "bytes" }` when the site serves the font itself, or `{ "reason" }` when pages link to the service. `analytics` holds the tags from `/analytics/providers`; leave it out to keep them. `provider` is `plausible`, `fathom`, `umami`, `goatcounter`, `simple_analytics`, `google` or `cloudflare`. Legacy `plugins` (`reading-time`, `home-link`) are accepted on write, migrated into the [extensions](#extensions) catalog once, and not stored. Prefer that catalog for all nine first-party exporters.
 
@@ -196,14 +201,15 @@ Appearance may include `favicon` (`/media/<hash>.<ext>`), `webfont_url`, `webfon
 | `POST` | `/pages/{id}/publish` | Needs `publish`. Optional body `{ "revision" }`: publish only if the draft is still at that revision, else [409](#versions-and-changes). `{ "id", "slug", "title", "publishedAt", "staticExport", "error", "path", "url" }`. `staticExport`: `ok` (visitors see it), `building` (still being written, poll `/publish/status`), `failed` (`error` says why), `no_site`. `url` is `null` without a public address. |
 | `POST` | `/pages/{id}/unpublish` | Needs `publish`. `{ "id", "publishedAt": null, "staticExport", "error" }` |
 | `GET`/`POST` | `/pages/{id}/bound` | What the nodes connected to a collection show: `{ "item", "nodes", "problems" }`. A template is filled with an item: `?item=` chooses it, drafts included. POST `{ "tree", "item"?, "page"? }` does the same for a tree that is not saved. `problems` maps a node id to the reason its connection does not work. |
-| `GET` | `/pages/{id}/live` | `{ "path", "url", "home", "pages" }`. Where visitors find the page now; `path` is `null` when it is not published. For the home page, `pages` lists `{ "id", "title" }` of others that could replace it. |
-| `POST` | `/pages/{id}/home` | Needs `publish`. Makes a published page the home page. `{ "id", "slug": "", "staticExport", "error" }`. 409 when it is not published. |
+| `GET` | `/pages/{id}/live` | `{ "path", "url", "home", "pages", "front", "live" }`. Where visitors find the page now; `path` is `null` when it is not published. `front` is the title of the page at `/`, or `null`, and `live` counts the published pages. For the home page, `pages` lists `{ "id", "title" }` of others that could replace it. |
+| `POST` | `/pages/{id}/home` | Needs `publish`. Makes a published page the home page. The page that was there gets its earlier address back. `{ "id", "slug": "", "staticExport", "error" }`. 409 when it is not published. |
 | `POST` | `/publish/rebuild` | Needs `publish`. Updates the live site again and returns the status |
 | `GET` | `/export.zip` | writers; `gesso-site.zip` of the managed public directory, streamed |
 | `GET`/`POST`/`DELETE` | `/pages/{id}/schedule` | GET: `{ "publish_at", "status", "reason" }` or `null`. POST `{ "revision", "publish_at" }` (`…Z` UTC). DELETE 204. Changes need `publish`. `reason` says why a schedule is `stale` or `failed`. Statuses: `pending`, `published`, `stale`, `failed`. |
 | `GET`/`POST` | `/pages/{id}/approval` | GET `{ "status", "revision", "note", "submitted_by", "reviewed_by", "required", "can_submit", "can_approve", "conflict", "can_request_changes", "can_withdraw", "can_bypass", "history": [{ "action", "by", "note", "at", "current" }] }`. `conflict` is why you cannot approve: `submitted` (your own submission) or `edited` (you changed the draft since the last approval). POST `{ "action", "revision", "note" }` with `action` `submit` \| `approve` \| `request_changes` \| `withdraw`. Statuses: `unenrolled`, `draft`, `in_review`, `changes_requested`, `approved`. `submit` needs `edit`; `approve` and `request_changes` need `approve`; `withdraw` is owner-only. |
 | `GET`/`PUT` | `/pages/{id}/seo` | GET `{ "revision", "title", "url", "metadata" }`. PUT `{ "revision", "metadata" }`. Metadata: `title`, `description`, `canonical`, `noindex`, `social_title`, `social_description`, `social_image`, `redirects` (≤25 [old addresses](#addresses)). Stale revision → 409. |
 | `GET` | `/pages/{id}/link-targets` | `{ "current", "published", "drafts", "redirects", "unsupported": [{ "host", "sources" }] }`. `unsupported` lists the old addresses a connected host cannot redirect. |
+| `GET` | `/pages/{id}/comparison` | `{ "revision", "draft", "live" }`. The draft beside what visitors see, each as `{ "title", "slug", "metadata", "root" }`. `live` is `null` while the page is not published. Any role. |
 | `GET` | `/sites/{site}/seo` | `{ "pages": [{ "id", "slug", "title" }], "next_after" }` |
 
 ### Addresses
@@ -232,7 +238,7 @@ Changing collections and fields needs `manageSchema`. JSON uses snake_case.
 | `GET`/`POST` | `/sites/{site}/collections` | POST `{ "name", "slug"?, … }` → **201** with a required `title` text field. Takes the settings of PATCH too. |
 | `PUT` | `/sites/{site}/collections/order` | `{ "ids" }`. **204** |
 | `GET`/`PATCH` | `/collections/{id}` | `{ "id", "site_id", "name", "slug", "singular_name", "description", "route", "template_page_id", "title_field", "settings", "items", "live", "fields" }`. PATCH any of `name`, `singular_name`, `description`, `route`, `template_page_id`, `title_field`, `settings`. `slug` stays, because pages and the public API use it. |
-| `DELETE` | `/collections/{id}` | **204**. **409** `in_use` with `pages` and `fields` while something else needs it. |
+| `DELETE` | `/collections/{id}` | **204**. **409** `in_use` with `message`, `pages`, `fields` and `places` while a page, the header, the footer, a component, or a field or template of another collection uses it. |
 | `POST` | `/collections/{id}/duplicate` | `{ "name"? }` → **201**. Copies fields and settings, not items. |
 | `POST` | `/collections/{id}/fields` | `{ "name", "key"?, "type"?, "required"?, "position"?, "help"?, "options"? }` → **201** |
 | `PUT` | `/collections/{id}/fields/order` | `{ "ids" }` → the collection |
@@ -316,8 +322,9 @@ A `richtext` value is HTML. The server cleans it when it is written and answers 
 | --- | --- | --- |
 | `GET` | `/media` | Query `q` (≤300 chars), `mime`, `limit` (default 50, max 199), `before` (`{createdAt}.{id}`), `unused`. `{ "items", "next" }`. Items: `id`, `mime`, `bytes`, `name`, `alt`, `width`, `height`, `src`, `variants`, `createdAt`. |
 | `POST` | `/media` | `multipart/form-data`: `file` required, `alt` optional. **201** or **200** if the hash already exists. |
-| `DELETE` | `/media/{id}` | Needs `delete`. **204**. **409** `in_use` with `pages` and `items` while something shows the file; `?force=1` deletes it anyway. |
-| `GET` | `/media/{id}/usage` | `{ "pages": [{ "id", "title", "draft", "published" }], "items": [{ "id", "collection_id", "title", "draft", "published" }], "more" }` |
+| `PATCH` | `/media/{id}` | `{ "alt" }`. Changes the alt text in the library and returns the item. With `requireApproval` on it needs an owner's bypass while the live site shows that image. |
+| `DELETE` | `/media/{id}` | Needs `delete`. **204**. **409** `in_use` with `message`, `pages`, `items` and `places` while something uses the file; `?force=1` deletes it anyway and updates the live site. |
+| `GET` | `/media/{id}/usage` | `{ "pages": [{ "id", "title", "draft", "published" }], "places": [{ "kind", "id", "title", "name", "draft", "published", "trashed", "collection_id" }], "versions", "more" }`. `kind` is `item`, `field`, `header`, `footer`, `component`, `favicon`, `appearance`, `form`, `plugin`, `site` or `review`. `versions` counts the pages and items with a saved version that uses the file. |
 | `POST` | `/media/{id}/replace` | `{ "replacementId" }` → `{ "pagesUpdated", "itemsUpdated", "referencesUpdated", "pageIds", "itemIds" }` |
 | `GET` | `/media/{name}` | **Public** file. Cacheable, ETag, byte ranges. SVG served with a tight CSP, compressed once published. |
 
@@ -327,12 +334,12 @@ Prefix: `/sites/{site}/pages/{page}/`, or `/sites/{site}/items/{item}/` for an i
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| `GET`/`POST` | `changes` | GET `{ "changes", "next_after" }`. POST `{ "source"?: "user"\|"ai", "patch", "keep"?, "base"?, "client"?, "batch"?, "accept"? }` → **201** |
-| `POST` | `changes/{id}/keep` | `{ "base"?, "client"?, "batch"?, "accept"? }` |
+| `GET`/`POST` | `changes` | GET `{ "changes", "next_after" }`. POST `{ "source"?: "user"\|"ai", "patch", "keep"?, "base"?, "client"?, "batch"?, "accept"?, "user"? }` → **201** |
+| `POST` | `changes/{id}/keep` | `{ "base"?, "client"?, "batch"?, "accept"?, "user"? }` |
 | `POST` | `changes/{id}/undo` | same |
-| `GET`/`POST` | `versions` | POST `{ "name" }` → **201**. GET `{ "versions": [{ "id", "page_id", "site_id", "name", "created_by", "created_at" }] }` |
+| `GET`/`POST` | `versions` | POST `{ "name" }` → **201**. GET `{ "versions": [{ "id", "page_id", "site_id", "name", "created_by", "author", "created_at" }] }`, newest first. `author` is a display name, `null` when the account is gone. |
 | `GET`/`DELETE` | `versions/{id}` | GET returns an editor page (preview). DELETE **200**, needs `delete`. |
-| `POST` | `versions/{id}/restore` | `{ "base"?, "client"?, "accept"? }` → editor page |
+| `POST` | `versions/{id}/restore` | `{ "base"?, "client"?, "accept"?, "user"? }` → editor page |
 
 A write to a draft can say what it was based on:
 
@@ -340,6 +347,7 @@ A write to a draft can say what it was based on:
 - `client`: any id for the editor tab (`A-Z a-z 0-9 _ -`, up to 64). Its own writes since `base` do not count as someone else's.
 - `batch`: an id for this write, same format. Sending the same batch again returns the first result and changes nothing.
 - `accept`: a revision the user has seen and chose to overwrite.
+- `user`: the id of the account that made the edit. If another account is signed in by the time it arrives, nothing is written: **409** `other_account`.
 
 Saved writes return the change plus `revision`, `behind` (the draft also holds edits this editor has not loaded) and `repeated`. If others changed other fields or blocks since `base`, both edits are kept. If they changed the same ones, nothing is written:
 
@@ -399,7 +407,7 @@ The visual diff in the editor uses GET preview plus the live draft; there is no 
 | `GET`/`POST` | `/pages/{page}/comments`, `/items/{item}/comments` | On an item, `nodeId` is the key of a field. GET `{ "threads": [Thread] }`. POST `{ "body", "nodeId"? }` (1–2000 chars) **200** Thread. |
 | `POST` | `/pages/{page}/comments/{thread}/replies` | `{ "body" }` |
 | `POST` | `/pages/{page}/comments/{thread}` | `{ "action": "resolve" \| "reopen" }` |
-| `GET` | `/sites/{site}/inbox` | Needs `comment`. `{ "comments", "reviews", "requests" }` |
+| `GET` | `/sites/{site}/inbox` | Needs `comment`. `{ "comments", "reviews", "requests" }`. A review has `by` and `at`: who sent it or asked for changes, and when. |
 | `GET` | `/people` | Needs `comment`. `{ "people": [{ "id", "name" }] }`, for mentions. `@Name` in a comment notifies that person. |
 | `GET` | `/notifications` | Any signed-in user. `{ "unreadCount", "notifications": [{ "id", "kind", "siteId", "pageId", "pageTitle", "threadId", "reviewId", "detail", "actorName", "createdAt", "readAt" }] }` max 100 |
 | `POST` | `/notifications/{id}/read` | **204** (viewers allowed) |
@@ -412,7 +420,18 @@ Thread JSON uses camelCase: `id`, `pageId` or `itemId`, `nodeId`, `status` (`ope
 
 ### Approval policy
 
-With `requireApproval` on, these need an approval or an owner's bypass: publishing, scheduling and unpublishing a page or an item, moving a published one to the trash, deleting a collection or field with published items, `PUT` of the appearance, and forcing the deletion of media that is shown live.
+With `requireApproval` on, these answer **409** `approval_required` without an approval or an owner's bypass:
+
+- publishing, scheduling and unpublishing a page or an item, making a page the home page, and moving a published page or item to the trash
+- creating or changing a published item in the older form that writes it as a whole
+- changing the address, template, title field or settings of a collection, or the key, type or options of a field, while the collection has published items, and deleting either of them
+- `PUT` of the appearance, the analytics services and `/sites/{site}/metrics`
+- creating a form, changing its `active` state, changing its Turnstile, `maxSubmissions` or `allowedOrigins` settings while it is open, and deleting an open form
+- `PATCH /sites/{site}`
+- installing, enabling, disabling and uninstalling an extension, and the settings of an enabled one
+- forcing the deletion of media that is shown live
+
+A call that changes nothing needs no approval.
 
 An owner skips the approval with this header. The value is a percent-encoded reason of 3 to 200 characters. It is written to the audit log. **422** if it is malformed, **403** for everyone else.
 
@@ -429,7 +448,7 @@ Pages are approved through `/pages/{id}/approval`. Changes without a draft are p
 | `GET` | `/reviews/{id}` | Needs `comment`. The request with `digest`, `changes` (path, before, after), `outdated`, `canApprove`, `conflict`, `canDecline`, `canWithdraw`. |
 | `POST` | `/reviews/{id}` | `{ "action": "approve" \| "decline" \| "withdraw", "digest", "note"? }`. Approving applies the change. `digest` must match what you read, or 409. |
 
-`kind`: `item.create` (`targetId` is the collection), `item.update`, `item.delete`, `appearance.update`, `page.unpublish`, `page.home`, `page.trash`, `collection.delete`, `field.delete`. `conflict` is `submitted` for your own request, or `permission` when neither the requester nor you may make the change directly.
+`kind`: `item.create` (`targetId` is the collection), `item.update`, `item.delete`, `appearance.update`, `page.unpublish`, `page.home`, `page.trash`, `collection.delete`, `field.delete`, `form.create` (no `targetId`, and `change` without `settings`), `form.open`, `form.close`, `media.delete`. `conflict` is `submitted` for your own request, or `permission` when neither the requester nor you may make the change directly.
 
 ### Audit log
 
@@ -437,8 +456,10 @@ Owner-only.
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| `GET` | `/audit` | Query `category`, `actor`, `text`, `from` and `until` (Unix ms), `before`. `{ "entries": [{ "id", "at", "event", "actorId", "actorName", "subject", "label", "ip", "detail" }], "nextBefore", "categories" }`, 50 per page |
+| `GET` | `/audit` | Query `category`, `actor`, `text`, `from` and `until` (Unix ms), `before`, `steps` (`false` leaves out `change_record` and `change_undo`, the suggested changes and undone edits of page drafts). `{ "entries": [{ "id", "at", "since", "edits", "event", "actorId", "actorName", "subject", "label", "ip", "detail" }], "nextBefore", "categories" }`, 50 per page |
 | `GET` | `/audit.csv` | Same filters. CSV of up to 50,000 rows. |
+
+A `change_keep` entry without `detail` stands for all draft saves of one sitting: `edits` counts them, `at` is the last one and `since` the first (`null` for a single save). It gets a new `id` when it grows. For every other event `edits` is 1.
 
 ### AI
 
@@ -474,7 +495,7 @@ Owner-only. Credentials are [encrypted](@/security.md#secrets-at-rest). Remote U
 | `GET`/`PUT`/`DELETE` | `/deploy/{kind}` | PUT body: adapter fields plus optional `token` / `accessKey` / `secretKey`, `autoDeploy`. Never returns secrets. |
 | `POST` | `/deploy/{kind}/now` | **202**. Records `running`, then success/failed. |
 
-Cloudflare: `accountId`, `project` (or `script`). Netlify: `siteId`. S3/R2: `endpoint`, `bucket`, `region`, `prefix` (stale-key pruning runs only when `prefix` is non-empty). Webhook: `url`, optional bearer `token`.
+Cloudflare: `accountId`, `project` (or `script`). Netlify: `siteId`. S3/R2: `endpoint`, `bucket`, `region`, `prefix` (stale-key pruning runs only when `prefix` is non-empty). Webhook: `url`, optional bearer `token`; `url` is returned shortened, and sending that text back keeps the address.
 
 ### Import
 
@@ -516,7 +537,7 @@ Prefix: `/api/editor`. Session required. Mutations are **owner** only. Events, h
 | --- | --- | --- | --- |
 | `GET`/`POST` | `/api/editor/webhooks` | **owner** | List or create. POST `{ "url", "events", "secret"?, "enabled"? }` → **201** with `secret`, shown once. Up to 50. |
 | `GET` | `/api/editor/webhooks/events` | **owner** | `{ "events": [name, …] }` |
-| `GET`/`PATCH`/`DELETE` | `/api/editor/webhooks/{id}` | **owner** | Read, update, or delete. PATCH `{ "url"?, "events"?, "enabled"?, "rotateSecret"? }`. The response has `secret` after a rotation. |
+| `GET`/`PATCH`/`DELETE` | `/api/editor/webhooks/{id}` | **owner** | Read, update, or delete. PATCH `{ "url"?, "events"?, "enabled"?, "rotateSecret"? }`. The response has `secret` after a rotation. `url` is returned shortened, as `https://host/…1a2b`; sending that text back keeps the address. |
 | `POST` | `/api/editor/webhooks/{id}/test` | **owner** | Sends `webhook.test` now and returns the delivery. |
 | `GET` | `/api/editor/webhooks/{id}/deliveries` | **owner** | `{ "deliveries": [{ "id", "event", "status", "responseCode", "error", "attempts", "createdAt", "completedAt", "nextAttemptAt", "canRedeliver", "redeliveryOf" }] }`. `status`: `pending`, `success`, `failed`. |
 | `GET` | `/api/editor/webhooks/{id}/deliveries/{delivery}` | **owner** | The same with `payload`. |

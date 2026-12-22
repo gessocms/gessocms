@@ -77,21 +77,20 @@ pub(crate) async fn patch_page(
     let title = body.title.as_deref().map(str::trim);
     let slug = body.slug.as_deref().map(str::trim);
     let (before, saved) = pages::rename_in(&mut tx, &id, title, slug, &Author::user(actor)).await?;
-    let mut changed = Vec::new();
-    if before.title != saved.title {
-        changed.push("title");
-    }
-    if before.slug != saved.slug {
-        changed.push("slug");
-    }
-    if !changed.is_empty() {
+    let path = |slug: &str| format!("/{slug}");
+    let detail = audit::changes(&[
+        ("title", &before.title, &saved.title),
+        ("address", &path(&before.slug), &path(&saved.slug)),
+    ]);
+    if !detail.is_empty() {
+        let (ip, detail) = (ip.to_string(), Some(detail.as_str()));
         audit::record(
             &mut *tx,
             "page.update",
             Some(actor),
             Some(&id),
-            Some(&ip.to_string()),
-            Some(&changed.join(", ")),
+            Some(&ip),
+            detail,
         )
         .await?;
     }

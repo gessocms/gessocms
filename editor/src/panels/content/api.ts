@@ -66,6 +66,8 @@ export interface ItemWrite {
   /** Revision that the writer had on screen. */
   base: number;
   client: string;
+  /** Account that made the edit. */
+  user?: string;
   /** Revision up to which the writer replaces what others changed. */
   accept?: number;
 }

@@ -169,17 +169,24 @@ async fn a_blank_page_sets_a_font_only_when_the_site_has_none() {
         res.body["root"]["children"][0]["style"]["font-family"].clone()
     };
     let first = create("one").await;
-    assert_eq!(font(&first), "system-ui, sans-serif");
+    assert_eq!(font(&first), Value::Null, "a new site has a theme");
+    let site = first.body["siteId"].as_str().unwrap();
+    let look = |look: Value| {
+        sqlx::query("UPDATE site_appearance SET document = ? WHERE site_id = ?")
+            .bind(look.to_string())
+            .bind(site)
+            .execute(&env.pool)
+    };
+
+    // A site from before new ones came with a theme.
+    let bare = json!({ "revision": 1, "components": [], "links": [], "theme": null });
+    look(bare).await.unwrap();
+    assert_eq!(font(&create("two").await), "system-ui, sans-serif");
 
     let theme = json!({ "revision": 1, "components": [], "links": [],
         "theme": { "font": "serif", "ink": "#111111", "paper": "#ffffff", "spacing": 24 } });
-    sqlx::query("INSERT INTO site_appearance (site_id, revision, document) VALUES (?, 1, ?)")
-        .bind(first.body["siteId"].as_str())
-        .bind(theme.to_string())
-        .execute(&env.pool)
-        .await
-        .unwrap();
-    assert_eq!(font(&create("two").await), Value::Null);
+    look(theme).await.unwrap();
+    assert_eq!(font(&create("three").await), Value::Null);
 }
 
 #[tokio::test]
@@ -410,7 +417,7 @@ async fn starter_is_atomic_and_only_for_the_first_site() {
             Some(&env.owner),
             true,
             json!({
-                "title": "North Studio", "slug": "", "starter": template
+                "title": "Casa Lume", "slug": "", "starter": template
             }),
         )
     };
@@ -420,11 +427,18 @@ async fn starter_is_atomic_and_only_for_the_first_site() {
     let res = send(&env.app, create("journal")).await;
     assert_eq!(res.status, StatusCode::CREATED, "{:?}", res.body);
     let sites = gesso_db::sites::list(&env.pool).await.unwrap();
-    assert_eq!(sites[0].name, "North Studio");
+    assert_eq!(sites[0].name, "Casa Lume");
     let collections = gesso_db::collections::list(&env.pool, &sites[0].id)
         .await
         .unwrap();
     assert_eq!(collections[0].slug, "posts");
+    let look: String = sqlx::query_scalar("SELECT document FROM site_appearance")
+        .fetch_one(&env.pool)
+        .await
+        .unwrap();
+    let look: Value = serde_json::from_str(&look).unwrap();
+    assert_eq!(look["theme"]["font"], "transitional", "{look}");
+    assert_eq!(look["links"][1]["href"], "/about", "{look}");
     assert_eq!(
         send(&env.app, create("product-launch")).await.status,
         StatusCode::CONFLICT
@@ -432,6 +446,23 @@ async fn starter_is_atomic_and_only_for_the_first_site() {
     let (sites_n, pages_n) = counts(&env.pool).await;
     assert_eq!(sites_n, 1);
     assert!(pages_n >= 1);
+}
+
+#[tokio::test]
+async fn every_page_of_a_starter_counts_as_created() {
+    let env = env().await;
+    let body = json!({ "title": "North Studio", "slug": "", "starter": "north-studio" });
+    let res = send(&env.app, post(Some(&env.owner), true, body)).await;
+    assert_eq!(res.status, StatusCode::CREATED, "{:?}", res.body);
+    let (_, pages) = counts(&env.pool).await;
+    assert!(pages > 1, "{pages}");
+    let site = res.body["siteId"].as_str().unwrap();
+    let report = Request::get(format!("/api/editor/sites/{site}/analytics?days=7"))
+        .header(header::COOKIE, env.owner.as_str())
+        .body(Body::empty())
+        .unwrap();
+    let report = send(&env.app, report).await;
+    assert_eq!(report.body["rows"][0][1], pages, "{:?}", report.body);
 }
 
 #[tokio::test]
@@ -606,6 +637,30 @@ fn collect_anchors(node: &Value, out: &mut Vec<String>) {
             collect_anchors(child, out);
         }
     }
+}
+
+#[tokio::test]
+async fn articles_take_the_look_of_the_site_when_it_has_one() {
+    let env = env().await;
+    let create = |slug| {
+        let body = json!({ "title": "Story", "slug": slug, "layout": "article" });
+        send(&env.app, post(Some(&env.owner), true, body))
+    };
+    let style = |res: &Reply, key: &str| {
+        assert_eq!(res.status, StatusCode::CREATED, "{:?}", res.body);
+        res.body["root"]["children"][0]["style"][key].clone()
+    };
+    let themed = create("one").await;
+    for key in ["font-family", "color", "background-color"] {
+        assert_eq!(style(&themed, key), Value::Null, "{key}");
+    }
+    sqlx::query("DELETE FROM site_appearance")
+        .execute(&env.pool)
+        .await
+        .unwrap();
+    let plain = create("two").await;
+    assert_eq!(style(&plain, "font-family"), "Georgia");
+    assert_eq!(style(&plain, "background-color"), "#fff8ee");
 }
 
 #[tokio::test]

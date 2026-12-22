@@ -13,12 +13,12 @@ A role is a set of named permissions. The server checks the permission on every 
 | --- | --- | --- | --- | --- | --- |
 | Edit drafts, upload media | yes | yes | yes | | |
 | Comment | yes | yes | yes | yes | |
-| Publish, schedule, unpublish, change live items | yes | yes | | | |
+| Publish, schedule, unpublish pages and items | yes | yes | | | |
 | Decide a review | yes | yes | | yes | |
 | Manage collections and fields, import | yes | yes | | | |
 | Manage appearance | yes | yes | | | |
-| Move pages to the trash; delete items, media and saved versions | yes | yes | | | |
-| Delete a page for good | yes | | | | |
+| Move pages and items to the trash; delete media and saved versions | yes | yes | | | |
+| Delete a page or an item for good | yes | | | | |
 | Manage the team | yes | | | | |
 | Manage settings: mail, webhooks, plugins, deploys, backups, form responses, audit log | yes | | | | |
 | Publish without a required approval | yes | | | | |
@@ -27,21 +27,31 @@ A role is a set of named permissions. The server checks the permission on every 
 
 ## Require approval before publishing
 
-Owners turn this on under **Site settings → Site → Require approval before publishing**. While it is on, nothing reaches the live site until a second person has approved it:
+Owners turn this on under **Site settings → Site → Require approval before publishing**. While it is on, a change that visitors would notice needs a second person's approval:
 
-- publishing, scheduling and unpublishing a page, and choosing the home page
-- moving a published page to the trash
-- creating, changing or deleting a published collection item
-- deleting a collection or a field that has published items
+- publishing, scheduling and unpublishing a page or a collection item, and choosing the home page
+- moving a published page or item to the trash
+- changing the address, template or title field of a collection, or the key, type or options of a field, while it has published items, and deleting either
 - changing the appearance (theme, navigation, header, footer, shared components)
-- deleting an image that is shown on the live site
+- creating a form, and opening or closing one
+- deleting a file that is shown on the live site
 
-The server enforces the rule, so it also covers templates, AI proposals, imports, restored versions, scheduled releases and direct API calls. Drafts stay free to edit.
+Some changes are open to owners only, so there is nobody to ask. While the setting is on, an owner has to give a reason for them, which the audit log keeps:
+
+- the site name, the public address and the language
+- installing, enabling, disabling and removing a plugin, and the settings of an enabled one
+- the bot check, the response limit and the allowed origins of an open form, and deleting an open form
+- the analytics services, and page view counting
+- the alt text of an image in the media library, while the live site shows that image
+
+These stay free, because visitors do not notice them: drafts, uploads, comments, saved versions, the name of a collection or of a field (pages do not show it; the content API lists it), the mail and retention settings of a form, people and roles, webhooks, deploy hosts, backups, and updating the live site with what is already published. Owners can also switch the setting itself off. The audit log records that.
+
+The server enforces the rule, so it also covers templates, AI proposals, imports, restored versions, scheduled releases and direct API calls.
 
 ### How an approval works
 
 1. Anyone who can edit chooses **Submit for review** and may add a note.
-2. Someone else with the approve permission reads the draft and chooses **Approve draft** or **Request changes**.
+2. Someone else with the approve permission sees what the draft changes on the live page, before and after, and chooses **Approve draft** or **Request changes**.
 3. A person who can publish publishes or schedules the approved draft.
 
 An approval belongs to the exact content that was reviewed. Any later change, including SEO edits and image replacements, makes it invalid, and the draft needs another review. If you submitted the draft, or edited it since it was last approved, you cannot approve it. The checklist says why.
@@ -50,7 +60,7 @@ An approval belongs to the exact content that was reviewed. Any later change, in
 
 ### Changes that have no draft
 
-Items, the appearance, the home page, unpublishing and deleting take effect at once, so there is no draft to approve. When you try such a change, Gesso offers **Send for review** and stores the change as a request. The reviewer sees each difference side by side under **Inbox → Approvals**. Approving applies the change in the same step. If the content changed in the meantime, the request turns stale and nothing is overwritten.
+The appearance, forms, the home page, unpublishing and deleting take effect at once, so there is no draft to approve. The same goes for an item that an API client writes as a whole. When you try such a change, Gesso offers **Send for review** and stores the change as a request. The reviewer sees each difference side by side under **Inbox → Approvals**. Approving applies the change in the same step. If the content changed in the meantime, the request turns stale and nothing is overwritten.
 
 The change is applied with the combined rights of the two people: the person who asked or the person who approves must be allowed to make it directly. A Reviewer can approve an item change that an Editor asked for. When a Contributor asked, an Editor or an Owner has to approve.
 
@@ -78,6 +88,8 @@ Gesso connects only to public mail hosts. A server on a private, loopback or lin
 
 **Settings → Audit log** is for owners. It lists sign-ins and failed sign-ins, password and passkey changes, invites and role changes, every change to content, publishing and scheduling, reviews and skipped approvals, settings, webhooks, plugins, deploys, backups, and exports of the site, form responses and the log itself.
 
-Filter by category, person, date and text. **Export CSV** writes the filtered rows, up to 50,000. Each entry has the time, the person, what was affected, the client address and a detail. Behind a proxy, set `GESSO_TRUSTED_PROXY` or every entry shows the address of the proxy.
+Suggested changes and undone edits of page drafts are left out at first; **Show undone edits and AI suggestions** adds them. Filter by category, person, date and text. **Export CSV** writes the filtered rows, up to 50,000. Each entry has the time, the person, what was affected, the client address and a detail. For a setting, a name, an address or a role the detail has the old and the new value: `public address from "https://one.example" to "https://two.example"`. Form, mail and appearance changes name what changed without the values, because some of those are secrets or mail addresses. Behind a proxy, set `GESSO_TRUSTED_PROXY` or every entry shows the address of the proxy.
 
-Entries keep the name of a person or page after it is deleted. Gesso never edits or deletes entries, and there is no route that does. A person with write access to the database file can, so copy the export elsewhere if you need proof against the server's own administrator.
+The editor saves a draft every few seconds. All saves by one person to one page in a sitting are one entry, with the number of saves and the time of the first and the last. A new entry starts after a pause of 30 minutes, from another address, and after anything else that happens to the page, such as a review or a publish.
+
+Entries keep the name of a person or page after it is deleted. Apart from the entry of a sitting that is still going on, Gesso never edits an entry. It never deletes one, and there is no route that does. A person with write access to the database file can, so copy the export elsewhere if you need proof against the server's own administrator.

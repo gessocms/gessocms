@@ -1,0 +1,449 @@
+//! What the site puts around every page: its theme colours, the header with
+//! the site name and menu, and the footer.
+//!
+//! The menu needs no script. On a wide window it is a row of links. Where that
+//! row no longer fits, a link to `#site-menu` opens it: the menu shows while it
+//! is the target of the address, so following any link in it, also one to a
+//! section of the same page, closes it again.
+
+use crate::escape::{escape_attr_into, escape_text_into};
+use crate::ext::{self, ExtensionRuntime};
+use crate::model::{RenderNode, RenderNodeKind, RenderPage, RenderSite};
+use crate::phrases::{self, Phrases, ENGLISH};
+use crate::sanitize::{sanitize_url, UrlKind};
+use crate::theme::{self, SiteTheme};
+use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
+use std::fmt::Write as _;
+
+/// The theme, header and footer of a site.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SiteShell {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme: Option<SiteTheme>,
+    /// Paint the whole window in the paper colour of the theme. Sites from
+    /// before this existed keep a white window around their pages.
+    #[serde(default)]
+    pub fill: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub menu: Vec<MenuLink>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub header: Option<SiteHeader>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub footer: Option<SiteFooter>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MenuLink {
+    pub label: String,
+    pub href: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub children: Vec<MenuLink>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SiteHeader {
+    /// Site name above the menu, both centred.
+    pub center: bool,
+    /// Line under the header.
+    pub line: bool,
+    /// Button after the menu. Its `children` are not used.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action: Option<MenuLink>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SiteFooter {
+    pub text: String,
+    /// Repeat the links of the menu.
+    pub menu: bool,
+}
+
+const CSS: &str = include_str!("shell.css");
+const PHONE_CSS: &str = include_str!("shell-phone.css");
+
+fn words(site: &RenderSite) -> Phrases {
+    phrases::of(&site.lang).unwrap_or(ENGLISH)
+}
+
+/// Rough width of a run of text in ems. Only decides where the menu folds.
+fn ems(text: &str) -> f64 {
+    text.chars()
+        .map(|c| if c >= '\u{1100}' { 1.0 } else { 0.58 })
+        .sum()
+}
+
+/// Window width up to which the header folds its menu behind a button.
+fn fold_at(site: &RenderSite, header: &SiteHeader) -> u32 {
+    let links: f64 = site.shell.menu.iter().map(|l| ems(&l.label) * 16.0).sum();
+    let gaps = site.shell.menu.len() as f64 * 36.0;
+    let action = header
+        .action
+        .as_ref()
+        .map_or(0.0, |a| ems(&a.label) * 16.0 + 64.0);
+    let name = if header.center {
+        0.0
+    } else {
+        ems(&site.name) * 19.0 + 32.0
+    };
+    (links + gaps + action + name + 48.0).clamp(480.0, 1120.0) as u32
+}
+
+/// Styles of the theme, header and footer of a page whose own CSS is `css`.
+pub(crate) fn stylesheet(site: &RenderSite, header: bool, footer: bool, css: &str) -> String {
+    let shell = &site.shell;
+    let fallback = SiteTheme::default();
+    let theme = shell.theme.as_ref().unwrap_or(&fallback);
+    let mut out = String::new();
+    let fill = shell.fill && shell.theme.is_some();
+    if fill || header || footer || css.contains(theme::TOKEN) {
+        out.push_str(&theme::tokens(theme));
+    }
+    if fill {
+        out.push_str(&theme::fill(theme));
+    }
+    if !header && !footer {
+        return out;
+    }
+    out.extend(CSS.lines());
+    if shell.theme.is_none() {
+        // Nothing around them sets a font or background.
+        out.push_str(".site-header,.site-footer{font-family:system-ui,sans-serif;background:var(--site-paper)}");
+    }
+    if let Some(h) = shell.header.as_ref().filter(|_| header) {
+        let _ = write!(out, "@media (max-width:{}px){{", fold_at(site, h));
+        out.extend(PHONE_CSS.lines());
+        out.push('}');
+    }
+    out
+}
+
+pub(crate) fn has(node: &RenderNode, kind: RenderNodeKind) -> bool {
+    node.kind == kind || node.children.iter().any(|c| has(c, kind))
+}
+
+/// `/about/#team` and `/about` are both the page `about`.
+fn is_page(href: &str, slug: &str) -> bool {
+    href.strip_prefix('/')
+        .is_some_and(|path| path.trim_end_matches('/') == slug.trim_matches('/'))
+}
+
+fn link(
+    out: &mut String,
+    site: &RenderSite,
+    ext: &ExtensionRuntime,
+    slug: Option<&str>,
+    class: &str,
+    link: &MenuLink,
+) {
+    let Some(href) = sanitize_url(&link.href, UrlKind::Link) else {
+        return;
+    };
+    out.push_str("<a");
+    if !class.is_empty() {
+        let _ = write!(out, " class=\"{class}\"");
+    }
+    out.push_str(" href=\"");
+    escape_attr_into(&href, out);
+    out.push('"');
+    if slug.is_some_and(|slug| is_page(&href, slug)) {
+        out.push_str(" aria-current=\"page\"");
+    }
+    if let Some((rel, new_tab)) = ext::external_rel(ext, site, &href) {
+        let target = if new_tab { " target=\"_blank\"" } else { "" };
+        let _ = write!(out, " rel=\"{rel}\"{target}");
+    }
+    out.push('>');
+    escape_text_into(&link.label, out);
+    out.push_str("</a>");
+}
+
+/// `slug` is the page around the header, or `None` on the 404 page.
+pub(crate) fn write_header(
+    out: &mut String,
+    site: &RenderSite,
+    slug: Option<&str>,
+    ext: &ExtensionRuntime,
+) {
+    let Some(header) = &site.shell.header else {
+        return;
+    };
+    let menu = &site.shell.menu;
+    out.push_str("<header class=\"site-header");
+    if header.center {
+        out.push_str(" site-center");
+    }
+    if header.line {
+        out.push_str(" site-line");
+    }
+    out.push_str("\">");
+    let home = MenuLink {
+        label: site.name.clone(),
+        href: "/".into(),
+        children: Vec::new(),
+    };
+    link(out, site, ext, slug, "site-name", &home);
+    if !menu.is_empty() || header.action.is_some() {
+        let words = words(site);
+        let _ = write!(
+            out,
+            "<a class=\"site-menu-button\" href=\"#site-menu\">{}</a><nav class=\"site-menu\" id=\"site-menu\" tabindex=\"-1\" aria-label=\"{}\"><a class=\"site-menu-button\" href=\"#\">{}</a>",
+            words.menu, words.menu, words.close
+        );
+        if !menu.is_empty() {
+            out.push_str("<ul>");
+            for group in menu {
+                let more = !group.children.is_empty();
+                out.push_str(if more {
+                    "<li class=\"site-more\">"
+                } else {
+                    "<li>"
+                });
+                link(out, site, ext, slug, "", group);
+                if more {
+                    out.push_str("<ul>");
+                    for child in &group.children {
+                        out.push_str("<li>");
+                        link(out, site, ext, slug, "", child);
+                        out.push_str("</li>");
+                    }
+                    out.push_str("</ul>");
+                }
+                out.push_str("</li>");
+            }
+            out.push_str("</ul>");
+        }
+        if let Some(action) = &header.action {
+            link(out, site, ext, None, "site-action", action);
+        }
+        // A tap next to the open menu closes it.
+        out.push_str(
+            "</nav><a class=\"site-shade\" href=\"#\" tabindex=\"-1\" aria-hidden=\"true\"></a>",
+        );
+    }
+    out.push_str("</header>");
+}
+
+pub(crate) fn write_footer(
+    out: &mut String,
+    site: &RenderSite,
+    slug: Option<&str>,
+    ext: &ExtensionRuntime,
+) {
+    let Some(footer) = &site.shell.footer else {
+        return;
+    };
+    out.push_str("<footer class=\"site-footer\"><p><strong>");
+    escape_text_into(&site.name, out);
+    out.push_str("</strong>");
+    escape_text_into(&footer.text, out);
+    out.push_str("</p>");
+    if footer.menu && !site.shell.menu.is_empty() {
+        out.push_str("<nav aria-label=\"");
+        escape_attr_into(&site.name, out);
+        out.push_str("\"><ul>");
+        for item in &site.shell.menu {
+            out.push_str("<li>");
+            link(out, site, ext, slug, "", item);
+            out.push_str("</li>");
+        }
+        out.push_str("</ul></nav>");
+    }
+    out.push_str("</footer>");
+}
+
+/// Header, footer and styles for a page the editor draws itself.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DrawnShell {
+    pub css: String,
+    pub header: String,
+    pub footer: String,
+}
+
+/// The same markup and styles a published page gets. The tokens are always
+/// there, because the open draft may start to use them.
+#[must_use]
+pub fn draw_shell(site: &RenderSite, slug: &str, ext: &ExtensionRuntime) -> DrawnShell {
+    let shell = &site.shell;
+    let mut out = DrawnShell {
+        css: stylesheet(
+            site,
+            shell.header.is_some(),
+            shell.footer.is_some(),
+            theme::TOKEN,
+        ),
+        ..DrawnShell::default()
+    };
+    write_header(&mut out.header, site, Some(slug), ext);
+    write_footer(&mut out.footer, site, Some(slug), ext);
+    out
+}
+
+/// The page for an address without a page, in the language of the site.
+#[must_use]
+pub fn not_found(site: &RenderSite) -> RenderPage {
+    let words = words(site);
+    let node = |id: &str, kind, text: &str| RenderNode::new(id, kind).with_text(text);
+    let tree = RenderNode::new("root", RenderNodeKind::Section)
+        .with_style_prop("padding-top", "clamp(72px, 16vh, 160px)")
+        .with_style_prop("padding-bottom", "96px")
+        .with_style_prop("padding-left", "var(--site-gutter)")
+        .with_style_prop("padding-right", "var(--site-gutter)")
+        .with_children(vec![
+            node("h", RenderNodeKind::Heading, words.missing)
+                .with_level(1)
+                .with_style_prop("margin", "0")
+                .with_style_prop("font-size", "clamp(2.25rem, 6vw, 3.75rem)")
+                .with_style_prop("line-height", "1.1"),
+            node("p", RenderNodeKind::Text, words.missing_text)
+                .with_style_prop("margin", "20px 0 32px")
+                .with_style_prop("max-width", "34em")
+                .with_style_prop("font-size", "1.125rem")
+                .with_style_prop("line-height", "1.6")
+                .with_style_prop("color", "var(--site-muted)"),
+            node("home", RenderNodeKind::Link, words.home)
+                .with_href("/")
+                .with_style_prop("color", "var(--site-link)")
+                .with_style_prop("font-size", "1.125rem"),
+        ]);
+    let mut page = RenderPage::new(NOT_FOUND, "", words.missing, tree);
+    page.seo.noindex = true;
+    page
+}
+
+/// Id of the 404 page, which has no address of its own.
+pub(crate) const NOT_FOUND: &str = "404";
+
+/// The site with English as its language when the 404 page can only be in
+/// English, so that browsers and screen readers read it as what it is.
+#[must_use]
+pub fn not_found_site(site: &RenderSite) -> Cow<'_, RenderSite> {
+    if phrases::of(&site.lang).is_some() {
+        return Cow::Borrowed(site);
+    }
+    Cow::Owned(RenderSite {
+        lang: "en".into(),
+        ..site.clone()
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{render_page, RenderOptions};
+
+    fn link(label: &str, href: &str) -> MenuLink {
+        MenuLink {
+            label: label.into(),
+            href: href.into(),
+            children: Vec::new(),
+        }
+    }
+
+    fn site(slug: &str) -> RenderSite {
+        let tree = RenderNode::new("root", RenderNodeKind::Container).with_children(vec![
+            RenderNode::new("top", RenderNodeKind::SiteHeader),
+            RenderNode::new("h", RenderNodeKind::Heading).with_text("Hi"),
+            RenderNode::new("end", RenderNodeKind::SiteFooter),
+        ]);
+        let mut site = RenderSite::single(RenderPage::new("p", slug, "Home", tree));
+        site.name = "Casa <Lume>".into();
+        site.shell = SiteShell {
+            theme: Some(SiteTheme::default()),
+            fill: true,
+            menu: vec![
+                MenuLink {
+                    children: vec![link("Oak & ash", "/oak")],
+                    ..link("Work", "/work")
+                },
+                link("About", "/about/"),
+                link("Team", "/about#team"),
+            ],
+            header: Some(SiteHeader {
+                action: Some(link("Book", "https://book.example.com/")),
+                ..SiteHeader::default()
+            }),
+            footer: Some(SiteFooter {
+                text: "Lisbon".into(),
+                menu: true,
+            }),
+        };
+        site
+    }
+
+    fn html(site: &RenderSite) -> String {
+        let page = render_page(site, &site.pages[0], &RenderOptions::default());
+        page.unwrap().html
+    }
+
+    #[test]
+    fn header_has_name_menu_and_a_button_that_needs_no_script() {
+        let html = html(&site("about"));
+        assert!(html.contains("<a class=\"site-name\" href=\"/\">Casa &lt;Lume&gt;</a>"));
+        assert!(html.contains("<a class=\"site-menu-button\" href=\"#site-menu\">Menu</a>"));
+        assert!(html.contains("<nav class=\"site-menu\" id=\"site-menu\" tabindex=\"-1\""));
+        assert!(html.contains("<li class=\"site-more\"><a href=\"/work\">Work</a><ul><li><a href=\"/oak\">Oak &amp; ash</a></li></ul></li>"));
+        assert!(html.contains("<a href=\"/about/\" aria-current=\"page\">About</a>"));
+        assert!(html.contains("<a href=\"/about#team\">Team</a>"));
+        assert!(html.contains("<a class=\"site-action\" href=\"https://book.example.com/\">"));
+        assert!(html.contains("<p><strong>Casa &lt;Lume&gt;</strong>Lisbon</p>"));
+        assert!(!html.contains("<script"), "{html}");
+    }
+
+    #[test]
+    fn a_page_without_a_shell_gets_none_of_its_styles() {
+        let page = RenderPage::new(
+            "p",
+            "",
+            "Home",
+            RenderNode::new("h", RenderNodeKind::Heading).with_text("Hi"),
+        );
+        let html = html(&RenderSite::single(page));
+        assert!(!html.contains("--site-") && !html.contains("site-header"));
+    }
+
+    #[test]
+    fn tokens_come_with_the_first_block_that_uses_one() {
+        let button = RenderNode::new("b", RenderNodeKind::Button)
+            .with_text("Go")
+            .with_href("/go")
+            .with_style_prop("background-color", "var(--site-accent)");
+        let html = html(&RenderSite::single(RenderPage::new(
+            "p", "", "Home", button,
+        )));
+        assert!(html.contains("--site-accent:#18181b;"), "{html}");
+        assert!(!html.contains("html{background"));
+    }
+
+    #[test]
+    fn the_menu_folds_earlier_when_it_is_longer() {
+        let mut site = site("");
+        let header = SiteHeader::default();
+        let short = fold_at(&site, &header);
+        site.name = "Bundesverband der Schornsteinfegerinnen und Schornsteinfeger".into();
+        assert!(fold_at(&site, &header) > short + 200);
+        site.shell.menu.clear();
+        site.name = "A".into();
+        assert_eq!(fold_at(&site, &header), 480);
+    }
+
+    #[test]
+    fn unsafe_addresses_are_left_out() {
+        let mut site = site("");
+        site.shell.menu = vec![link("Bad", "javascript:alert(1)")];
+        assert!(!html(&site).contains("javascript"));
+    }
+
+    #[test]
+    fn missing_page_speaks_the_language_of_the_site() {
+        let mut site = site("");
+        site.lang = "pt-BR".into();
+        let page = not_found(&site);
+        assert_eq!(page.title, "Página não encontrada");
+        assert!(page.seo.noindex);
+        assert_eq!(not_found_site(&site).lang, "pt-BR");
+        site.lang = "eu".into();
+        assert_eq!(not_found(&site).title, "Page not found");
+        assert_eq!(not_found_site(&site).lang, "en");
+    }
+}

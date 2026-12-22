@@ -59,6 +59,22 @@ async fn two_people_who_edit_one_item_both_keep_their_work() {
 }
 
 #[tokio::test]
+async fn an_edit_is_saved_only_for_the_person_who_made_it() {
+    let desk = Desk::new().await;
+    let cora = desk.app.person("cora", "contributor").await;
+    let posts = desk.collection("Posts", words()).await;
+    let item = desk.draft(&posts, json!({ "title": "One" })).await;
+    let path = format!("/items/{}", id(&item));
+    let edit = json!({
+        "base": item["revision"], "client": "t1", "user": cora.id, "set": { "rank": 3 },
+    });
+    let refused = desk.owner.patch(&path, edit.clone()).await.expect(409);
+    assert_eq!(refused.json()["error"], "other_account");
+    assert!(desk.item(&id(&item)).await["data"].get("rank").is_none());
+    cora.patch(&path, edit).await.expect(200);
+}
+
+#[tokio::test]
 async fn a_save_that_arrives_twice_counts_once() {
     let desk = Desk::new().await;
     let posts = desk.collection("Posts", words()).await;

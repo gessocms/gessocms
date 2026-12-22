@@ -2,13 +2,16 @@
 //! the webhooks, all in the caller's transaction. The editor routes and an
 //! approved review request share them.
 
+use crate::auth::AuthUser;
+use crate::http::wire::{Fail, Res};
 use crate::http::AppState;
 use crate::webhooks::{queue_in, Event, ItemAction};
 use gesso_core::changes::{ChangeSource, Patch};
-use gesso_core::content::{Item, ItemStatus, Target};
+use gesso_core::content::{Collection, Item, ItemStatus, Target};
 use gesso_db::changes::{self, NewChange, SaveError, Saved};
 use gesso_db::published::Approval;
 use gesso_db::revisions::Base;
+use gesso_db::usage;
 use gesso_db::{audit, collections, items, DbError};
 use serde_json::{json, Value};
 use sqlx::SqliteConnection;
@@ -18,6 +21,15 @@ use sqlx::SqliteConnection;
 pub(crate) struct Actor<'a> {
     pub user: &'a str,
     pub ip: Option<&'a str>,
+}
+
+impl<'a> Actor<'a> {
+    pub fn of(user: &'a AuthUser, ip: &'a str) -> Self {
+        Self {
+            user: &user.0.user_id,
+            ip: Some(ip),
+        }
+    }
 }
 
 /// Names of the fields that differ, plus `slug`, `status` and `seo`.
@@ -213,6 +225,21 @@ pub(crate) async fn put_item(
     items::get_in(conn, &next.id)
         .await?
         .ok_or(DbError::NotFound)
+}
+
+/// Refuse to delete a collection that something still lists.
+pub(crate) async fn check_unused(conn: &mut SqliteConnection, collection: &Collection) -> Res<()> {
+    let target = usage::Target::Collection {
+        site: &collection.site_id,
+        slug: &collection.slug,
+    };
+    let used = usage::find(conn, target).await?;
+    if used.is_empty() {
+        return Ok(());
+    }
+    let places = used.summary();
+    let message = format!("This collection is still used in {places}. Remove it there first.");
+    Err(Fail::in_use(message, &used))
 }
 
 /// Whether the collection holds anything visitors can see.

@@ -162,6 +162,34 @@ pub async fn inspect(file: &Path) -> Result<Schema, DbError> {
     Ok(schema)
 }
 
+/// Delete every session, reset link, open invite and started passkey sign-in
+/// from a database file nobody else uses, of this or an older version. What
+/// was ended since the file was written would otherwise work again.
+pub async fn end_access(file: &Path) -> Result<(), DbError> {
+    let mut conn = SqliteConnectOptions::new()
+        .filename(file)
+        .synchronous(SqliteSynchronous::Full)
+        .connect()
+        .await?;
+    for (table, delete) in [
+        ("sessions", "DELETE FROM sessions"),
+        ("password_resets", "DELETE FROM password_resets"),
+        ("invites", "DELETE FROM invites WHERE used_at IS NULL"),
+        ("challenges", "DELETE FROM challenges"),
+    ] {
+        let known: Option<i64> =
+            sqlx::query_scalar("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")
+                .bind(table)
+                .fetch_optional(&mut conn)
+                .await?;
+        if known.is_some() {
+            sqlx::query(delete).execute(&mut conn).await?;
+        }
+    }
+    conn.close().await?;
+    Ok(())
+}
+
 /// Whether another connection has the database file open. A connection in WAL
 /// mode keeps a shared lock for as long as it lives, so an exclusive lock can
 /// only be taken when there is none. A file SQLite cannot read counts as not

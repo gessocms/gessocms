@@ -36,11 +36,18 @@
   margin: 0 0 4px;
   color: var(--muted);
 }
+.d-row:has(textarea) { align-items: start; }
+.d-row:has(textarea) > span:first-child { padding-top: 7px; }
+.d-row .g-input, .d-row .g-select { width: 100%; color: var(--ink); }
+.d-row textarea { min-height: 72px; line-height: 1.5; resize: vertical; }
 .d-row > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .d-scrub { cursor: ew-resize; user-select: none; }
-.d input, .d select {
+/* The inspector has many fields, so they are smaller there. */
+.d input, .d select, .d textarea {
   width: 100%;
   min-width: 0;
+  min-height: 0;
+  box-shadow: none;
   padding: 4px 6px;
   border: 1px solid var(--line);
   border-radius: 4px;

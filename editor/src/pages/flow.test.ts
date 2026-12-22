@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { isNode } from '../state';
 import type { Node, Page } from '../state/types';
 import { postCreate, postPublish } from './api';
-import { createAndSwitch, pageFormAlert, publishAfterFlush, runPatchPage, runPublish, runTrashPage, showPublishButton, slugError, titleError } from './flow';
+import { createAndSwitch, publishAfterFlush, runPatchPage, runPublish, runTrashPage, showPublishButton, slugError, titleError } from './flow';
 import { slugify } from '../slug';
 
 const sticky = 'The server refused this edit.';
@@ -311,13 +311,10 @@ describe('new page', () => {
     expect(titleError('a'.repeat(120))).toBeNull();
   });
 
-  it('shows the slug hint once, not also as a submit error', () => {
-    expect(pageFormAlert('That slug is reserved.', 'That slug is reserved.')).toBe('That slug is reserved.');
-    expect(pageFormAlert(null, 'A page with this slug already exists.')).toBe(
-      'A page with this slug already exists.',
-    );
-    expect(pageFormAlert('Title is required.', '')).toBe('Title is required.');
-    expect(pageFormAlert(null, '')).toBeNull();
+  it('names the field that it refuses', async () => {
+    const deps = { allowed: true, cookie: '', post: fetch };
+    await expect(runPatchPage('p', { title: ' ' }, deps)).rejects.toMatchObject({ field: 'title' });
+    await expect(runPatchPage('p', { slug: 'Media Kit' }, deps)).rejects.toMatchObject({ field: 'slug' });
   });
 });
 

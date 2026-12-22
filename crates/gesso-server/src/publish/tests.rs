@@ -1687,3 +1687,51 @@ async fn editorial_collaboration_persists_threads_inbox_and_personal_notificatio
         0
     );
 }
+
+/// These files were written by the version before starters came with a theme.
+/// Upgrading must not change how such a site looks.
+#[tokio::test]
+async fn a_site_from_before_starter_themes_keeps_its_exact_pages() {
+    let page = include_str!("tests/before_themes/page.json");
+    let seo = include_str!("tests/before_themes/seo.json");
+    for (look, golden) in [
+        (
+            include_str!("tests/before_themes/menu.look.json"),
+            include_str!("tests/before_themes/menu.html"),
+        ),
+        (
+            include_str!("tests/before_themes/theme.look.json"),
+            include_str!("tests/before_themes/theme.html"),
+        ),
+    ] {
+        let pool = pool().await;
+        let site = fixture::site(&pool, "acme.test").await;
+        let id = fixture::page(
+            &pool,
+            &site,
+            "",
+            "Home",
+            serde_json::from_str(page).unwrap(),
+        )
+        .await;
+        sqlx::query("UPDATE pages SET seo_json = ? WHERE id = ?")
+            .bind(seo)
+            .bind(&id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO site_appearance (site_id, revision, document) VALUES (?, 1, ?)")
+            .bind(&site)
+            .bind(look)
+            .execute(&pool)
+            .await
+            .unwrap();
+        published::publish_page(&pool, &id).await.unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        let out = tmp.path().join("dist");
+        publish_site(&pool, request(&out, &tmp.path().join("data")))
+            .await
+            .unwrap();
+        assert_eq!(fs::read_to_string(out.join("index.html")).unwrap(), golden);
+    }
+}

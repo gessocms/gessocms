@@ -439,7 +439,7 @@ async fn usage_finds_draft_and_published_paths_and_caps_results() {
     );
     assert_eq!(
         send(&env.app, get(&path, Some(&env.editor))).await.json(),
-        json!({"pages": [], "items": [], "more": false})
+        json!({"pages": [], "places": [], "versions": 0, "more": false})
     );
     let missing = format!("/api/editor/media/{}/usage", "0".repeat(64));
     assert_eq!(
@@ -501,7 +501,7 @@ async fn usage_finds_draft_and_published_paths_and_caps_results() {
         json!({"pages": [
             {"id": published_id, "title": "Example", "draft": false, "published": true},
             {"id": page.id, "title": "Example", "draft": true, "published": false}
-        ], "items": [], "more": false})
+        ], "places": [], "versions": 0, "more": false})
     );
     for index in 0..49 {
         page.id = new_id();
@@ -1813,7 +1813,9 @@ async fn a_dropped_delete_request_still_finishes_and_is_audited() {
     wait_for_audit(&env, "media.delete", 1).await;
     assert_eq!(audit_count(&env, "media.delete").await, 1);
     assert_eq!(media_rows(&env).await, 0);
-    assert!(files_under(&env.dir.path().join("media")).is_empty());
+    // The entry is part of the transaction, the files go right after it.
+    let folder = env.dir.path().join("media");
+    wait_for("the files to go", || files_under(&folder).is_empty()).await;
 }
 
 #[tokio::test]
@@ -2132,17 +2134,17 @@ async fn a_file_in_an_item_is_listed_replaced_and_not_deleted_unasked() {
     let id = source["id"].as_str().unwrap();
     let path = format!("/api/editor/media/{id}");
     let used = json!([{
-        "id": item.id, "collection_id": collection.id, "title": "Tower",
-        "draft": true, "published": false,
+        "kind": "item", "id": item.id, "collection_id": collection.id, "title": "Tower",
+        "name": "the item \"Tower\"", "draft": true, "published": false, "trashed": false,
     }]);
     let usage = get(&format!("{path}/usage"), Some(&env.viewer));
     assert_eq!(
         send(&env.app, usage).await.json(),
-        json!({ "pages": [], "items": used, "more": false })
+        json!({ "pages": [], "places": used, "versions": 0, "more": false })
     );
     let refused = send(&env.app, delete(&path, &env.editor)).await;
     assert_eq!(refused.status, StatusCode::CONFLICT);
-    assert_eq!(refused.json()["items"], used);
+    assert_eq!(refused.json()["items"], json!([item.id]));
 
     let replace = Request::post(format!("{path}/replace"))
         .header(header::COOKIE, format!("{}; gesso_csrf={CSRF}", env.editor))

@@ -120,14 +120,11 @@ function isMediaUsage(v: unknown): v is MediaUsage {
 }
 
 export class MediaInUseError extends Error {
-  users: MediaUsage[];
-  constructor(users: MediaUsage[]) {
-    super(
-      users.length
-        ? `This file is still used on ${users.map((p) => p.title).join(', ')}. Delete it anyway?`
-        : 'This file is still used on a page. Delete it anyway?',
-    );
-    this.users = users;
+  pages: MediaUsage[];
+  /** `reason` is a sentence of the server that names the places. */
+  constructor(pages: MediaUsage[], reason = 'This file is still in use.') {
+    super(reason + ' Delete it anyway?');
+    this.pages = pages;
   }
 }
 
@@ -149,8 +146,9 @@ export async function deleteMedia(
     if (isRecord(body) && body.error === 'approval_required') {
       throw new RequestError(typeof body.message === 'string' ? body.message : '', 409, body.error);
     }
-    const { pages, items } = isRecord(body) ? body : {};
-    throw new MediaInUseError([pages, items].flat().filter(isMediaUsage));
+    const pages =
+      isRecord(body) && Array.isArray(body.pages) ? body.pages.filter(isMediaUsage) : [];
+    throw new MediaInUseError(pages, isRecord(body) && typeof body.message === 'string' ? body.message : undefined);
   }
   throw await failure(res);
 }
@@ -186,6 +184,28 @@ export async function uploadMedia(
     body,
   });
   if (!res.ok) throw await failure(res);
+  const data: unknown = await res.json();
+  if (!isMediaItem(data)) throw new Error('Unexpected response from the server.');
+  return data;
+}
+
+/** Change the words that describe an image. `extra` are an owner's headers for going ahead without a review. */
+export async function describeMedia(
+  id: string,
+  alt: string,
+  extra?: Record<string, string>,
+  send: Fetch = fetch,
+): Promise<MediaItem> {
+  const res = await send('/api/editor/media/' + encodeURIComponent(id), {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json', 'x-csrf-token': csrfFromCookie(document.cookie), ...extra },
+    body: JSON.stringify({ alt }),
+  });
+  if (!res.ok) {
+    const body: unknown = await res.clone().json().catch(() => null);
+    const text = (key: string) => (isRecord(body) && typeof body[key] === 'string' ? body[key] : '');
+    throw new RequestError(text('message') || (await failure(res)).message, res.status, text('error'), text('field'));
+  }
   const data: unknown = await res.json();
   if (!isMediaItem(data)) throw new Error('Unexpected response from the server.');
   return data;

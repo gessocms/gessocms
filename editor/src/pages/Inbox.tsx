@@ -17,6 +17,9 @@ type ReviewTask = About & {
   pageTitle: string;
   status: 'in_review' | 'changes_requested';
   note: string | null;
+  /** Who sent it, or asked for the changes, and when. */
+  by: string | null;
+  at: number | null;
 };
 
 type Tasks = { comments: CommentTask[]; reviews: ReviewTask[]; requests: RequestSummary[] };
@@ -170,10 +173,13 @@ export function Inbox({ siteId }: { siteId: string }) {
           {reviews.map((review) => (
             <li key={review.itemId ?? review.pageId}>
               <div>
-                <small>{review.status === 'in_review' ? 'In review' : 'Changes requested'}</small>
+                <small>
+                  {review.status === 'in_review' ? 'Review' : 'Changes requested'} · {review.by || 'Former member'}
+                </small>
                 <a href={draftLink(review)}>{review.pageTitle}</a>
                 {review.note && <p>{review.note}</p>}
               </div>
+              {review.at !== null && <Time value={review.at} />}
             </li>
           ))}
           {comments.map((comment) => (

@@ -2,10 +2,11 @@
 
 use crate::error::RenderError;
 use crate::ext::ExtensionRuntime;
-use crate::html::{fallback_home, render_not_found, render_page_with, RenderOptions};
+use crate::html::{fallback_home, render_page_with, RenderOptions};
 use crate::model::{PageMeta, RenderSite};
 use crate::paths::{normalize_slug, rel_file, safe_join, validate_base_url, validate_slug};
 use crate::redirects::render_robots;
+use crate::shell::{not_found, not_found_site};
 use crate::sitemap::sitemap;
 use std::collections::BTreeSet;
 use std::fs;
@@ -18,20 +19,16 @@ pub struct WriteReport {
     pub files: Vec<String>,
 }
 
-/// The files that describe the site as a whole: `404.html`, `robots.txt`,
-/// `sitemap.xml` (once the site has a public address) and extension files such
-/// as feeds. `pages` stands in for `site.pages`, which is not read.
+/// The files that describe the site as a whole: `robots.txt`, `sitemap.xml`
+/// (once the site has a public address) and extension files such as feeds.
+/// `pages` stands in for `site.pages`, which is not read.
 pub fn site_files(
     site: &RenderSite,
     pages: &[PageMeta],
-    opts: &RenderOptions,
     ext: &ExtensionRuntime,
 ) -> Result<Vec<(String, String)>, RenderError> {
     validate_base_url(&site.base_url)?;
-    let mut files = vec![
-        ("404.html".to_owned(), render_not_found(site, opts)?),
-        ("robots.txt".to_owned(), render_robots(site)),
-    ];
+    let mut files = vec![("robots.txt".to_owned(), render_robots(site))];
     if !site.base_url.is_empty() {
         files.push(("sitemap.xml".to_owned(), sitemap(&site.base_url, pages)));
     }
@@ -39,7 +36,7 @@ pub fn site_files(
     Ok(files)
 }
 
-/// Render every page and write `index.html` files plus [`site_files`].
+/// Render every page and write `index.html` files, `404.html` and [`site_files`].
 ///
 /// Does not delete existing files in `out_dir` (safer if `--out` is pointed at
 /// the wrong folder). Does not emit JavaScript. Pages are rendered first so a
@@ -82,7 +79,11 @@ pub fn write_site_with(
         let html = render_page_with(site, &home, opts, &ExtensionRuntime::empty())?.html;
         rendered_pages.push((rel_file(&home.slug), html));
     }
-    rendered_pages.extend(site_files(site, &meta, opts, ext)?);
+    let missing = not_found(site);
+    let site_404 = not_found_site(site);
+    let html = render_page_with(&site_404, &missing, opts, &ExtensionRuntime::empty())?.html;
+    rendered_pages.push(("404.html".to_owned(), html));
+    rendered_pages.extend(site_files(site, &meta, ext)?);
 
     let out_dir = out_dir.as_ref();
     fs::create_dir_all(out_dir)?;

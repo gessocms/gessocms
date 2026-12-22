@@ -2,7 +2,9 @@ import { useEffect, useState } from 'preact/hooks';
 import { messageOf, request } from '../api/request';
 import { can } from '../state/role';
 import { Button, Input, Select } from '../ui/controls';
-import { deployLine, readSite, readStatus, rebuild, saveSite, type Site as SiteRow, type Status } from './liveApi';
+import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
+import { useUnsaved } from '../ui/unsaved';
+import { addressDoubt, deployLine, readSite, readStatus, rebuild, saveSite, type Site as SiteRow, type Status } from './liveApi';
 
 const LANGUAGES = [
   'en', 'en-GB', 'en-US', 'ar', 'cs', 'da', 'de', 'el', 'es', 'es-MX', 'fi', 'fr', 'he', 'hi', 'hu', 'id', 'it', 'ja',
@@ -23,26 +25,36 @@ function General({ site, saved }: { site: SiteRow; saved: (site: SiteRow) => voi
   const [lang, setLang] = useState(site.lang);
   const [other, custom] = useState(false);
   const [busy, wait] = useState(false);
-  const [error, fail] = useState('');
   const [notice, note] = useState('');
+  const [doubted, doubt] = useState('');
+  const errors = useFieldErrors();
   useEffect(() => setUrl(site.publicUrl ?? ''), [site.publicUrl]);
   const change = {
     ...(name.trim() !== site.name && { name: name.trim() }),
     ...(url.trim() !== (site.publicUrl ?? '') && { publicUrl: url.trim() }),
     ...(lang.trim() !== site.lang && { lang: lang.trim() }),
   };
+  const changed = Object.keys(change).length > 0;
+  useUnsaved(changed);
   const edit = (set: (value: string) => void) => (e: { currentTarget: { value: string } }) => {
     note('');
-    fail('');
+    errors.clear();
     set(e.currentTarget.value);
   };
   async function submit(e: Event) {
     e.preventDefault();
     if (busy) return;
+    const question = change.publicUrl && change.publicUrl !== doubted ? addressDoubt(change.publicUrl) : '';
+    if (question) {
+      doubt(change.publicUrl!);
+      errors.fail(fieldProblem('publicUrl', question));
+      return;
+    }
     wait(true);
-    fail('');
+    errors.clear();
     try {
       const next = await saveSite(site.id, change);
+      if (!next) return;
       setName(next.name);
       setUrl(next.publicUrl ?? '');
       setLang(next.lang);
@@ -50,7 +62,7 @@ function General({ site, saved }: { site: SiteRow; saved: (site: SiteRow) => voi
       saved(next);
       note('Settings saved.');
     } catch (cause) {
-      fail((cause as Error).message);
+      errors.fail(cause);
     } finally {
       wait(false);
     }
@@ -60,33 +72,37 @@ function General({ site, saved }: { site: SiteRow; saved: (site: SiteRow) => voi
   return <form class="settings-card" onSubmit={submit}>
     <h2>General</h2>
     <label>Site name
-      <Input class="plain" required maxLength={120} value={name} disabled={busy} onInput={edit(setName)} />
+      <Input class="plain" required maxLength={120} value={name} disabled={busy} onInput={edit(setName)} {...errors.at('name')} />
+      {errors.note('name')}
     </label>
     <label>Public address
       <Input type="text" inputMode="url" autocomplete="url" value={url} disabled={busy} onInput={edit(setUrl)}
-        placeholder={preset || 'https://www.example.com'} aria-describedby="address-help" />
+        placeholder={preset || 'https://www.example.com'} {...errors.at('publicUrl', 'address-help')} />
+      {errors.note('publicUrl')}
       <small id="address-help">{preset
         ? `Set by the server: ${preset}. Enter another address to use that instead.`
         : 'Where visitors find this site. Search engines, feeds and shared links use it. Without it, Gesso leaves out the sitemap and canonical links.'}</small>
     </label>
     <label>Language
-      <Select value={other ? '' : lang} disabled={busy} onChange={e => {
+      <Select value={other ? '' : lang} disabled={busy} {...(other ? {} : errors.at('lang'))} onChange={e => {
         custom(!e.currentTarget.value);
         edit(setLang)(e);
       }}>
         {choices.map(tag => <option key={tag} value={tag}>{languageName(tag)}</option>)}
         <option value="">Another language…</option>
       </Select>
+      {!other && errors.note('lang')}
       <small>Tells browsers and screen readers how to read your pages aloud and translate them.</small>
     </label>
     {other && <label>Language code
-      <Input required value={lang} disabled={busy} placeholder="For example, ca or sr-Latn" onInput={edit(setLang)} />
+      <Input required value={lang} disabled={busy} placeholder="For example, ca or sr-Latn" onInput={edit(setLang)} {...errors.at('lang')} />
+      {errors.note('lang')}
     </label>}
-    {error && <p role="alert">{error}</p>}
     <div class="settings-actions">
-      <Button variant="primary" type="submit" disabled={busy || !name.trim() || !lang.trim() || !Object.keys(change).length}>
+      <Button variant="primary" type="submit" disabled={busy || !name.trim() || !lang.trim() || !changed}>
         {busy ? 'Saving…' : 'Save changes'}
       </Button>
+      {errors.rest()}
       {notice && <span role="status">{notice}</span>}
     </div>
   </form>;
@@ -118,8 +134,9 @@ function Policy({ siteId }: { siteId: string }) {
     <h2>Publishing</h2>
     <label class="check"><input type="checkbox" checked={!!required} disabled={busy || required === undefined || !can('manageSettings')}
       onChange={e => void change(e.currentTarget.checked)} /> Require approval before publishing</label>
-    <p>Pages, collection items, the appearance, unpublishing and deleting then wait until somebody else has approved
-      exactly that change. Owners can go ahead alone with a reason, which the audit log keeps.</p>
+    <p>Pages, collection items, forms, the appearance, unpublishing and deleting then wait until somebody else has
+      approved exactly that change. Owners can go ahead alone with a reason, which the audit log keeps. They also give
+      a reason to change these site settings or a plugin.</p>
     {error && <p role="alert">{error}</p>}
   </section>;
 }

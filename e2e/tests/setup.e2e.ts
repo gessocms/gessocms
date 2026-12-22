@@ -14,7 +14,7 @@ test('create the owner, a starter site, and search the dashboard', async ({ app,
     await browser.locator('label.starter.journal').click();
     await expect(browser.locator('label.starter.journal input')).toBeChecked();
     await screen.getByRole('button', 'Create site').tap();
-    await expect(browser.frameLocator('iframe[title="Page canvas"]').getByRole('heading', { name: 'The Ledger' })).toBeVisible();
+    await expect(browser.frameLocator('iframe[title="Page canvas"]').getByRole('heading', { name: 'Notes on slow work' })).toBeVisible();
     await screen.getByRole('button', 'Dashboard').tap();
   } else if (await ui.locator('.shell').isVisible().catch(() => false)) {
     await screen.getByRole('button', 'Dashboard').tap();

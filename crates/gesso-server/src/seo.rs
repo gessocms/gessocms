@@ -6,14 +6,13 @@ use crate::http::{
 };
 use axum::{
     extract::{Path, Query, State},
-    http::StatusCode,
     routing::get,
     Extension, Json, Router,
 };
 use gesso_core::content::address::{url_path, Source};
-use gesso_core::content::{Page, Site, Target};
+use gesso_core::content::{validate_id, Page, Site, Target};
 use gesso_db::approvals::revision;
-use gesso_db::{addresses, pages, revisions::Author, sites, DbError};
+use gesso_db::{addresses, pages, published, revisions::Author, sites, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
@@ -23,6 +22,7 @@ pub fn router() -> Router<AppState> {
         .route("/pages/{id}/seo", get(read).put(save))
         .route("/sites/{site}/seo", get(summaries))
         .route("/pages/{id}/link-targets", get(link_targets))
+        .route("/pages/{id}/comparison", get(comparison))
 }
 
 #[derive(Serialize, Deserialize)]
@@ -117,29 +117,40 @@ impl WireBody for Edit {
     const MAX_BYTES: usize = 32 * 1024;
     fn validate(&self) -> Res<()> {
         let m = &self.metadata;
-        for (v, max) in [
-            (&m.title, 160),
-            (&m.social_title, 160),
-            (&m.description, 500),
-            (&m.social_description, 500),
+        for (field, v, max) in [
+            ("title", &m.title, 160),
+            ("social_title", &m.social_title, 160),
+            ("description", &m.description, 500),
+            ("social_description", &m.social_description, 500),
         ] {
             if v.chars().count() > max || v.contains('\0') {
-                return Err(ApiError::bad_request("Invalid metadata text.").into());
+                return Err(Fail::field(
+                    field,
+                    "This is too long or has characters that are not allowed.",
+                ));
             }
         }
-        if !valid_url(&m.canonical) || !valid_url(&m.social_image) || m.canonical.contains('#') {
-            return Err(ApiError::bad_request("Use absolute HTTP or HTTPS URLs without credentials. Canonicals cannot contain fragments.").into());
+        if !valid_url(&m.canonical) || m.canonical.contains('#') {
+            return Err(Fail::field(
+                "canonical",
+                "Use a complete address that starts with https:// or http://, without a # part.",
+            ));
+        }
+        if !valid_url(&m.social_image) {
+            return Err(Fail::field(
+                "social_image",
+                "Use a complete address that starts with https:// or http://.",
+            ));
         }
         if m.redirects.len() > crate::publish::MAX_ALIASES {
-            return Err(ApiError::bad_request("Use up to 25 old addresses.").into());
+            return Err(Fail::field("redirects", "Use up to 25 old addresses."));
         }
         sources(&m.redirects).map(drop)
     }
 }
 
 fn refused(message: String) -> Fail {
-    let body = json!({ "error": "bad_request", "field": "redirects", "message": message });
-    Fail::Body(StatusCode::BAD_REQUEST, Box::new(body))
+    Fail::field("redirects", message)
 }
 
 /// Old addresses as they are stored, however they were typed.
@@ -176,7 +187,10 @@ async fn save(
     let m = edit.metadata;
     let redirects = sources(&m.redirects)?;
     if page.is_template() && !redirects.is_empty() {
-        return Err(ApiError::bad_request("A template has no address to redirect to.").into());
+        return Err(Fail::field(
+            "redirects",
+            "A template has no address to redirect to.",
+        ));
     }
     let before = metadata(&page).redirects;
     let owner = Target::page(&id);
@@ -329,5 +343,41 @@ async fn link_targets(State(state): State<AppState>, Path(id): Path<String>) -> 
         "drafts": drafts,
         "redirects": redirects,
         "unsupported": unsupported,
+    })))
+}
+
+/// The draft beside what visitors see now, both in the form the editor uses.
+/// `live` is `null` while the page is not published. `revision` names the
+/// draft that an approval is about.
+async fn comparison(State(state): State<AppState>, Path(id): Path<String>) -> Res<Json<Value>> {
+    validate_id(&id).map_err(|_| ApiError::not_found())?;
+    let mut tx = state.pool.begin().await.map_err(DbError::from)?;
+    let draft = pages::get_in(&mut tx, &id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    let live = match published::page_in(&mut tx, &id).await? {
+        Some(live) => Some(Page {
+            id: live.id,
+            site_id: live.site_id,
+            slug: live.slug,
+            title: live.title,
+            tree: serde_json::from_value(live.tree).map_err(DbError::from)?,
+            seo: live.seo,
+            updated_at: live.published_at,
+        }),
+        None => None,
+    };
+    let side = |page: &Page| {
+        json!({
+            "title": page.title,
+            "slug": (!page.is_template()).then_some(&page.slug),
+            "metadata": metadata(page),
+            "root": crate::import::to_editor(page).root,
+        })
+    };
+    Ok(Json(json!({
+        "revision": revision(&draft),
+        "draft": side(&draft),
+        "live": live.as_ref().map(side),
     })))
 }

@@ -125,6 +125,16 @@ pub async fn claim_in(
     Ok(())
 }
 
+/// Addresses this page or item had before, latest first.
+pub(crate) async fn sources_of(
+    conn: &mut SqliteConnection,
+    target: &Target,
+) -> Result<Vec<String>, DbError> {
+    let sql = "SELECT source FROM redirects WHERE target_id = ? ORDER BY created_at DESC, id DESC";
+    let sources = sqlx::query_scalar(sql).bind(&target.id);
+    Ok(sources.fetch_all(conn).await?)
+}
+
 /// Forget every old address of a page or item.
 pub async fn delete_for_in(conn: &mut SqliteConnection, target: &Target) -> Result<(), DbError> {
     sqlx::query("DELETE FROM redirects WHERE target_id = ?")

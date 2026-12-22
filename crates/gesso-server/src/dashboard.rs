@@ -139,7 +139,7 @@ async fn analytics(
     let first = today + 1 - i64::from(period.days);
     let rows:Vec<(i64,i64,i64,i64)>=sqlx::query_as(
         "SELECT a.at / 86400000, count(*) FILTER (WHERE a.event='page.create'),
-        count(*) FILTER (WHERE a.event='change_keep'), count(*) FILTER (WHERE a.event='page.publish')
+        coalesce(sum(a.edits) FILTER (WHERE a.event='change_keep'), 0), count(*) FILTER (WHERE a.event='page.publish')
         FROM audit_log a JOIN pages p ON a.subject=p.id
         WHERE p.site_id=? AND a.at>=? AND a.at<? AND a.event IN ('page.create','change_keep','page.publish')
         GROUP BY 1 ORDER BY 1 DESC")

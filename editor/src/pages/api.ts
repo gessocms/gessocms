@@ -5,7 +5,7 @@ import type { Node, Page } from '../state/types';
 async function failure(res: Response): Promise<Error> {
   const body: unknown = await res.json().catch(() => null);
   if (isRecord(body) && typeof body.message === 'string' && body.message) {
-    return Object.assign(new Error(body.message), { code: body.error });
+    return Object.assign(new Error(body.message), { code: body.error, field: body.field });
   }
   if (res.status === 401) return new Error('Sign in again to continue.');
   if (res.status === 403) return new Error("You don't have permission to do that.");

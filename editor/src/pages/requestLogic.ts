@@ -1,3 +1,5 @@
+import { KIND_OPTIONS, type Field } from './formFields';
+
 /** A change without a draft that waits, or waited, for an approval. */
 export interface RequestSummary {
   id: string;
@@ -35,11 +37,47 @@ export const STATUS_LABELS: Record<RequestSummary['status'], string> = {
   stale: 'Out of date',
 };
 
+const ROWS: Record<string, string> = {
+  '': 'Everything',
+  title: 'Title',
+  name: 'Name',
+  slug: 'Address',
+  status: 'Status',
+  live: 'On the live site',
+  publishedAt: 'Published',
+  trashed: 'In the trash',
+  homePage: 'Home page',
+  open: 'Accepts responses',
+  botCheck: 'Bot check',
+  fields: 'Fields',
+  items: 'Items',
+  publishedItems: 'Published items',
+  lastChange: 'Last change',
+  usedIn: 'Used in',
+};
+const TIMES = ['publishedAt', 'lastChange'];
+
+/** What a changed value is called on screen. The values of an item go by the key of their field. */
+export function rowName(path: string): string {
+  return Object.hasOwn(ROWS, path) ? ROWS[path] : path.replace(/^data\./, '');
+}
+
 /** A value as a reviewer reads it. */
-export function shown(value: unknown): string {
-  if (value === null || value === undefined) return 'nothing';
+export function shown(value: unknown, path = ''): string {
+  if (value === null || value === undefined || (Array.isArray(value) && !value.length)) return 'nothing';
   if (value === '') return '(empty)';
+  if (typeof value === 'boolean') return value ? 'yes' : 'no';
+  if (typeof value === 'number' && TIMES.includes(path)) return new Date(value).toLocaleString();
+  if (Array.isArray(value) && value.every((entry) => typeof entry === 'string')) return value.join(', ');
+  if (path === 'fields' && Array.isArray(value)) return (value as Field[]).map(formField).join('\n');
   return typeof value === 'string' ? value : JSON.stringify(value);
+}
+
+function formField({ label, kind, required, options }: Field): string {
+  const about = [KIND_OPTIONS.find((known) => known.value === kind)?.label ?? kind];
+  if (options?.length) about.push(options.join(', '));
+  if (required) about.push('required');
+  return `${label} (${about.join('; ')})`;
 }
 
 /** Why this person can only look, or what will happen when they approve. */

@@ -1,0 +1,25 @@
+{
+  "id": "01HSTVD10BBBBBBBBBBBBBBBBB",
+  "kind": "section",
+  "style": {
+    "padding": "40px 8%",
+    "background-color": "#f6f3ee",
+    "color": "#1a1916",
+    "font-family": "Georgia, serif",
+    "min-height": "100vh",
+    "mobile:padding": "24px 20px"
+  },
+  "children": [
+    {
+      "id": "01HSTVD10CCCCCCCCCCCCCCCCC",
+      "kind": "container",
+      "style": { "display": "flex", "justify-content": "space-between", "border-bottom": "1px solid #ddd4c8", "gap": "16px 28px" },
+      "children": [
+        { "id": "01HSTVD10DDDDDDDDDDDDDDDDD", "kind": "heading", "text": "North Studio", "style": { "font-size": "1rem", "margin": "0" } },
+        { "id": "01HSTVD10EEEEEEEEEEEEEEEEE", "kind": "link", "text": "Work", "style": { "color": "#1a1916", "text-decoration": "none" } }
+      ]
+    },
+    { "id": "01HSTVD10FFFFFFFFFFFFFFFFF", "kind": "text", "text": "A studio writing about paper and type.", "style": { "color": "#4a453e", "max-width": "36rem" } },
+    { "id": "01HSTVD10GGGGGGGGGGGGGGGGG", "kind": "button", "text": "Read the journal", "style": { "background-color": "#1a1916", "color": "#f6f3ee", "padding": "14px 22px" } }
+  ]
+}

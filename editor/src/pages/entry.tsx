@@ -1,16 +1,19 @@
 import { useBuildMode, switchMode } from './mode';
 import { MediaButton } from '../media/Trigger';
 import { VersionsButton } from '../versions/Trigger';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { csrfFromCookie } from '../api/csrf';
 import type { GessoHost } from '../state';
+import { DEVICES } from '../state/device';
 import { can } from '../state/role';
 import type { Outcome } from './api';
 import { withApproval, type Send } from './approvals';
-import { createAndSwitch, pageFormAlert, runPublish, showPublishButton, slugError, titleError, type PublishAction } from './flow';
+import { createAndSwitch, runPublish, showPublishButton, slugError, type PublishAction } from './flow';
 import { slugify } from '../slug';
 
 import { showPage } from '../nav';
+import { useFieldErrors } from '../ui/fieldErrors';
+import { forgetUnsaved, mayLeave, useUnsaved } from '../ui/unsaved';
 
 export { openPage, showPage } from '../nav';
 
@@ -42,6 +45,10 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
   const [panel, show] = useState<{ id: string; review: boolean; View: typeof import('./Review').Review }>();
   const [comments, setComments] = useState<{ id: string; thread?: string; View: typeof import('./Comments').Comments }>();
   const commentsButton = useRef<HTMLButtonElement>(null);
+  function toggleComments() {
+    if (comments?.id !== page?.id) void openComments();
+    else if (mayLeave()) setComments(undefined);
+  }
   async function openComments(thread?: string) {
     if (!page) return;
     try {
@@ -99,16 +106,17 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
   const [section, setSection] = useState('Canvas');
   const [tools, setTools] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
+  const toMenu = () => menu.current?.querySelector('button')?.focus();
+  const device = h.useDoc((s) => s.device);
   useEffect(() => {
     if (!tools) return;
     const dismiss = (e: Event) => {
-      const target = e.target as Element;
-      if (!menu.current?.contains(target) && !target.closest('.topbar > .devices')) setTools(false);
+      if (!menu.current?.contains(e.target as Element)) setTools(false);
     };
     const escape = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setTools(false);
-        menu.current?.querySelector('button')?.focus();
+        toMenu();
       }
     };
     document.addEventListener('pointerdown', dismiss);
@@ -122,6 +130,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
   }, [tools]);
   const [signingOut, setSigningOut] = useState(false);
   const signOut = async () => {
+    if (!mayLeave()) return;
     setSigningOut(true);
     try {
       try {
@@ -136,6 +145,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
         body: '{}',
       });
       if (!response.ok && response.status !== 401) throw new Error();
+      forgetUnsaved();
       location.replace(location.pathname);
     } catch {
       setNote('Couldn’t sign out. Check your connection and try again.');
@@ -177,13 +187,31 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
         if (!done) return setNote('');
         mark('');
         setNote(live || !done.value.error ? '' : done.value.error);
-        setResult({ ...done.value, name: page.name });
+        setResult({ ...done.value, name: page.name, id: page.id });
       },
       (e: unknown) => setNote(message(e)),
     );
   };
-  const publishLabel = !publisher && writer ? 'Submit for review' : !publisher && approver ? 'Review'
-    : published ? 'Publish changes' : 'Publish';
+  async function readdress(home: boolean) {
+    if (!page) return;
+    setNote('');
+    try {
+      await h.flushPersist();
+      const url = './pageAddress.js';
+      const m: typeof import('./PageAddress') =
+        import.meta.env.DEV ? await import('./PageAddress') : await import(/* @vite-ignore */ url);
+      const ref = { id: page.id, name: page.name, slug: page.slug ?? '', siteId: page.siteId };
+      if (!await (home ? m.makeHomePage(ref) : m.renamePage(ref))) return;
+      // A new title or address waits for the next publish; a new home page is live.
+      if (!home) mark(page.id);
+      await h.pullPage?.();
+    } catch (e) {
+      setNote(message(e));
+    }
+  }
+  // The second part has no room on a phone.
+  const [verb, rest] = !publisher && writer ? ['Submit', ' for review'] : !publisher && approver ? ['Review', '']
+    : ['Publish', published ? ' changes' : ''];
   const publishing = busy && note === 'publish';
   const unpublishing = busy && note === 'unpublish';
   return (
@@ -217,14 +245,14 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
       )}
       {!dashboard && page && <button type="button" class="comments-trigger" ref={commentsButton}
         aria-label="Comments" title="Comments" aria-expanded={comments?.id === page.id}
-        onClick={() => comments?.id === page.id ? setComments(undefined) : void openComments()}>
+        onClick={() => toggleComments()}>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
           <path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-4 3v-3a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" />
           <path d="M7 9h10M7 12h7" />
         </svg>
       </button>}
       {comments && page?.id === comments.id && <comments.View key={page.id} pageId={page.id}
-        initialThread={comments.thread} onClose={() => { setComments(undefined); commentsButton.current?.focus(); }}
+        initialThread={comments.thread} onClose={() => { setComments(undefined); if (commentsButton.current?.offsetParent) commentsButton.current.focus(); else toMenu(); }}
         onReveal={() => setSection('Canvas')} />}
       {panel && page && page.id === panel.id && (
         <panel.View page={page} review={panel.review} saved={() => { mark(page.id); void h.pullPage?.(); }}
@@ -238,10 +266,10 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
           aria-pressed={published}
           aria-busy={publishing}
           data-err={err ? '1' : undefined}
-          title={err || publishLabel}
+          title={err || verb + rest}
           onClick={() => inspect(true)}
         >
-          {publishing ? 'Publishing…' : publishLabel}
+          {publishing ? 'Publishing…' : <>{verb}<span class="wide">{rest}</span></>}
         </button>
       )}
       {err && (
@@ -256,13 +284,25 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
             <path d={tools ? 'M4 4l12 12M4 16L16 4' : 'M2 5h16M2 10h16M2 15h16'} />
           </svg>
         </button>
-        <div id="workspace-actions" class="action-list" onClick={e => {
-          if ((e.target as Element).closest('.action-list > button')) setTools(false);
+        <div id="workspace-actions" class="action-list" onClickCapture={e => {
+          if (!(e.target as Element).closest('.action-list > button')) return;
+          setTools(false);
+          // What was chosen is hidden now. A dialog that it opens returns focus here,
+          // so this comes before the button's own handler, which may open it at once.
+          toMenu();
         }}>
           {!dashboard && <>
+            <div class="devices" role="group" aria-label="Canvas width">
+              {DEVICES.map(d => <button key={d.id} type="button" class="icon-btn" aria-label={`${d.label} (${d.w}px)`}
+                title={`${d.label} ${d.w}px`} aria-pressed={device === d.id} onClick={() => h.store.setDevice(d.id)}>
+                <svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d={d.d} /></svg>
+              </button>)}
+            </div>
             <button disabled={!writer} onClick={() => setOpen(true)}>New page</button>
             {page && <button class="seo-menu" onClick={()=>inspect(false)}>Page SEO</button>}
-            {page && <button type="button" onClick={() => comments?.id === page.id ? setComments(undefined) : void openComments()}>Comments</button>}
+            {page && writer && <button type="button" onClick={() => void readdress(false)}>Rename or change address</button>}
+            {page?.slug && writer && <button type="button" onClick={() => void readdress(true)}>Make home page</button>}
+            {page && <button type="button" onClick={() => toggleComments()}>Comments</button>}
             <MediaButton />
             <VersionsButton />
           </>}
@@ -322,22 +362,30 @@ export function NewPageDialog({ onClose, dashboard, initialLayout = 'blank' }: {
   const [title, setTitle] = useState('');
   const [slug, setSlug] = useState('');
   const [edited, setEdited] = useState(false);
-  const [error, setError] = useState('');
+  const errors = useFieldErrors();
   const [busy, setBusy] = useState(false);
+  const { mayClose, done } = useUnsaved(!!title.trim() || edited);
   const shown = edited ? slug : slugify(title);
   const spelled = !edited && !shown && !!title.trim();
+  const slugProblem = edited ? slugError(shown.trim()) : null;
 
-  useEffect(() => {
-    dialog.current?.showModal();
-    dialog.current?.querySelector('input')?.focus();
+  useLayoutEffect(() => {
+    const open = dialog.current!;
+    open.showModal();
+    open.querySelector('input')?.focus();
+    // Closed, and not only removed, it gives the focus back.
+    return () => open.close();
   }, []);
 
+  const dismiss = () => {
+    if (!busy && mayClose()) onClose();
+  };
   const submit = async (e: Event) => {
     e.preventDefault();
     if (busy) return;
     const h = host();
     setBusy(true);
-    setError('');
+    errors.clear();
     try {
       const page = h.store.getState().page;
       await createAndSwitch(
@@ -350,6 +398,7 @@ export function NewPageDialog({ onClose, dashboard, initialLayout = 'blank' }: {
           post: fetch,
           nodeOk: h.isNode,
           load: (next) => {
+            done();
             if (dashboard) {
               location.assign('?page=' + encodeURIComponent(next.id));
               return;
@@ -360,22 +409,24 @@ export function NewPageDialog({ onClose, dashboard, initialLayout = 'blank' }: {
       );
       onClose();
     } catch (err) {
-      setError(message(err));
+      errors.fail(err);
     } finally {
       setBusy(false);
     }
   };
 
-  const slugHint = slugError(shown.trim());
-  const titleHint = title.trim() ? titleError(title) : null;
-  const alert = pageFormAlert(titleHint || (edited ? slugHint : null), error);
-
   return (
-    <dialog ref={dialog} class="media-picker page-dialog" aria-label="New page" onClose={onClose}
-      onCancel={e => { if (busy) e.preventDefault(); }}>
+    <dialog ref={dialog} class="media-picker page-dialog" aria-label="New page"
+      onCancel={e => { e.preventDefault(); dismiss(); }}
+      onClose={() => {
+        if (!dialog.current) return;
+        // Escape pressed twice closes it without asking.
+        dialog.current.showModal();
+        dismiss();
+      }}>
         <header>
           <h2>New page</h2>
-          <button type="button" class="icon-btn" aria-label="Close new page" disabled={busy} onClick={onClose}>
+          <button type="button" class="icon-btn" aria-label="Close new page" disabled={busy} onClick={dismiss}>
             ×
           </button>
         </header>
@@ -385,21 +436,27 @@ export function NewPageDialog({ onClose, dashboard, initialLayout = 'blank' }: {
             <input
               aria-label="Page title"
               value={title}
-              onInput={(e) => setTitle(e.currentTarget.value)}
+              onInput={(e) => { errors.clear(); setTitle(e.currentTarget.value); }}
+              {...errors.at('title')}
             />
           </label>
+          {errors.note('title')}
           <label class="field">
             Page path
             <input
               aria-label="Page slug"
               value={shown}
               onInput={(e) => {
+                errors.clear();
                 setEdited(true);
                 setSlug(e.currentTarget.value);
               }}
+              {...errors.at('slug', errors.note('slug') ? undefined : 'new-page-path')}
             />
           </label>
-          <small class="content-muted">{spelled ? 'Made from the title' : <>/{shown} {shown ? '' : ' · Homepage'}</>}</small>
+          {errors.note('slug') ?? <small id="new-page-path" class={slugProblem ? 'field-error' : 'content-muted'}>
+            {slugProblem ?? (spelled ? 'Made from the title' : shown ? '/' + shown : '/ · Homepage')}
+          </small>}
           <fieldset class="layout-options" disabled={busy}>
             <legend>Starting layout</legend>
             {['blank', 'article', 'landing'].map(value => <label key={value} class={value}>
@@ -407,7 +464,7 @@ export function NewPageDialog({ onClose, dashboard, initialLayout = 'blank' }: {
               <span>{value}</span>
             </label>)}
           </fieldset>
-          {alert && <p role="alert">{alert}</p>}
+          {errors.rest()}
           <button type="submit" class="publish" disabled={busy}>
             {busy ? 'Creating…' : 'Create'}
           </button>

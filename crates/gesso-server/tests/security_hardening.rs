@@ -430,7 +430,7 @@ async fn viewers_cannot_mutate_new_surfaces() {
             )
             .await
             .status,
-        StatusCode::BAD_REQUEST
+        StatusCode::UNPROCESSABLE_ENTITY
     );
     let mut metadata = seo.body["metadata"].clone();
     metadata["redirects"] = json!(["https://evil.example"]);
@@ -442,7 +442,7 @@ async fn viewers_cannot_mutate_new_surfaces() {
             )
             .await
             .status,
-        StatusCode::BAD_REQUEST
+        StatusCode::UNPROCESSABLE_ENTITY
     );
     metadata["redirects"] = json!(["old\r\nLocation:phish"]);
     assert_eq!(
@@ -453,7 +453,7 @@ async fn viewers_cannot_mutate_new_surfaces() {
             )
             .await
             .status,
-        StatusCode::BAD_REQUEST
+        StatusCode::UNPROCESSABLE_ENTITY
     );
 
     assert_eq!(

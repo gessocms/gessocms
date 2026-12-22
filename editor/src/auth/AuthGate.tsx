@@ -1,5 +1,8 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
+import { SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
+import { RecoveryKey } from './RecoveryKey';
 import { acceptInvite, call, createOwner, fetchStatus, login, passwordLogin, type Status } from './api';
 
 /** Invite tokens arrive as `?invite=...`; drop them from the URL once read. */
@@ -37,8 +40,9 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
   const [confirm, setConfirm] = useState('');
   const [setupToken, setSetupToken] = useState('');
   const [recoveryKey, setRecoveryKey] = useState('');
-  const [copied, setCopied] = useState(false);
+  useUnsaved(!!recoveryKey, SHOWN_ONCE);
   const [error, setError] = useState('');
+  const errors = useFieldErrors();
   const [busy, setBusy] = useState(false);
   const [RecoverForm, setRecoverForm] = useState<typeof import('./Password').Password | null>(null);
   const [TwoStep, setTwoStep] = useState<typeof import('./TwoFactor').TwoFactor | null>(null);
@@ -90,15 +94,7 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
         <span class="wordmark" aria-label="Gesso">gesso<i /></span>
         <h1>Save your recovery key</h1>
         <p>Store this single-use key in a safe place. It replaces any previous key and won’t appear again.</p>
-        <input aria-label="New recovery key" value={recoveryKey} readOnly onFocus={e => e.currentTarget.select()} />
-        <button onClick={async () => {
-          try {
-            await navigator.clipboard.writeText(recoveryKey);
-            setCopied(true);
-            setError('');
-          } catch { setError('Select and copy the key manually.'); }
-        }}>{copied ? 'Copied' : 'Copy recovery key'}</button>
-        {error && <p role="alert">{error}</p>}
+        <RecoveryKey value={recoveryKey} />
         <button class="secondary" onClick={() => { setRecoveryKey(''); void refresh(); }}>I’ve saved my key</button>
       </section>
     </main>
@@ -163,15 +159,12 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
     e.preventDefault();
     if (busy) return;
     setError('');
+    errors.clear();
     if (create) {
       if ([...password].length < MIN_PASSWORD || new TextEncoder().encode(password).length > 512) {
-        setError('Use at least 15 characters and no more than 512 bytes.');
-        return;
+        return errors.fail(fieldProblem('password', 'Use at least 15 characters and no more than 512 bytes.'));
       }
-      if (password !== confirm) {
-        setError('Passwords do not match.');
-        return;
-      }
+      if (password !== confirm) return errors.fail(fieldProblem('confirm', 'Passwords do not match.'));
     }
     setBusy(true);
     try {
@@ -197,16 +190,16 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
       }
     } catch (err) {
       if (err instanceof Error && err.message === '429') {
-        setError('Too many attempts. Wait a moment and try again.');
+        errors.fail(Error('Too many attempts. Wait a moment and try again.'));
       } else if (invite) {
-        setError('Couldn’t join. Try again or ask the owner for a new invitation.');
+        errors.fail(Error('Couldn’t join. Try again or ask the owner for a new invitation.'));
       } else if (setup) {
-        setError('Couldn’t create your account. Check the site address and try again.');
+        errors.fail(Error('Couldn’t create your account. Check the site address and try again.'));
       } else if (code) {
         setCode('');
-        setError('That code didn’t work. Wait for the next one, or use a recovery code.');
+        errors.fail(fieldProblem('code', 'That code didn’t work. Wait for the next one, or use a recovery code.'));
       } else {
-        setError('Couldn’t sign in. Check your email and password.');
+        errors.fail(fieldProblem('password', 'Couldn’t sign in. Check your email and password.'));
       }
     } finally {
       setBusy(false);
@@ -226,7 +219,8 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
         {code !== undefined ? <label>
           Code
           <input key="code" autoComplete="one-time-code" autoCapitalize="none" spellcheck={false} value={code} maxLength={64} required autoFocus
-            disabled={busy} onInput={(e) => setCode(e.currentTarget.value)} />
+            disabled={busy} onInput={(e) => setCode(e.currentTarget.value)} {...errors.at('code')} />
+          {errors.note('code')}
         </label> : <>
         {create && (
           <label>
@@ -244,17 +238,21 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
           {create ? 'New password' : 'Password'}
           <input type="password" autoComplete={create ? 'new-password' : 'current-password'}
             value={password} required disabled={busy}
-            onInput={(e) => setPassword(e.currentTarget.value)} />
+            onInput={(e) => setPassword(e.currentTarget.value)}
+            {...errors.at('password', create ? 'password-hint' : undefined)} />
+          {!create && errors.note('password')}
         </label>
         </>}
         {create && (
           <>
-            <small>Use at least 15 characters.</small>
+            <small id="password-hint">Use at least 15 characters.</small>
+            {errors.note('password')}
             <label>
               Confirm password
               <input type="password" autoComplete="new-password" value={confirm} required
-                disabled={busy} onInput={(e) => setConfirm(e.currentTarget.value)} />
+                disabled={busy} onInput={(e) => setConfirm(e.currentTarget.value)} {...errors.at('confirm')} />
             </label>
+            {errors.note('confirm')}
           </>
         )}
         {needsSetupToken && (
@@ -270,16 +268,17 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
         </button>
         {code !== undefined ? (
           <button type="button" class="secondary" disabled={busy}
-            onClick={() => { setError(''); setCode(undefined); }}>Back</button>
+            onClick={() => { errors.clear(); setCode(undefined); }}>Back</button>
         ) : !create && (
           <>
             <button type="button" class="secondary" disabled={busy}
-              onClick={() => { setError(''); setPasskey(true); }}>Sign in with a passkey</button>
+              onClick={() => { errors.clear(); setPasskey(true); }}>Sign in with a passkey</button>
             <button type="button" class="secondary" disabled={busy}
-              onClick={() => { setError(''); setRecover(true); }}>Use a recovery key</button>
+              onClick={() => { errors.clear(); setRecover(true); }}>Use a recovery key</button>
           </>
         )}
         {error && <p role="alert">{error}</p>}
+        {errors.rest()}
         <p class="auth-note">{create
           ? 'You can add a passkey later from Account settings. You’ll get a single-use recovery key after this step.'
           : code !== undefined ? 'Lost your phone and your recovery codes? Ask an owner of this site for a reset link.'

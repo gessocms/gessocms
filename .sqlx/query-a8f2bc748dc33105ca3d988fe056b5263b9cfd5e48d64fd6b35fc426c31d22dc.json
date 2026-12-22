@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n        SELECT id AS \"id!\", url AS \"url!\", events AS \"events!\",\n               nonce AS \"nonce!\", ciphertext AS \"ciphertext!\",\n               enabled AS \"enabled!\", created_at AS \"created_at!\",\n               updated_at AS \"updated_at!\"\n        FROM webhooks\n        ORDER BY created_at ASC, id ASC\n        ",
+  "query": "\n        SELECT id AS \"id!\", url AS \"url!\", address, events AS \"events!\",\n               nonce AS \"nonce!\", ciphertext AS \"ciphertext!\",\n               enabled AS \"enabled!\", created_at AS \"created_at!\",\n               updated_at AS \"updated_at!\"\n        FROM webhooks\n        WHERE id = ?\n        ",
   "describe": {
     "columns": [
       {
@@ -26,8 +26,19 @@
         }
       },
       {
-        "name": "events!",
+        "name": "address",
         "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "webhooks",
+            "name": "address"
+          }
+        }
+      },
+      {
+        "name": "events!",
+        "ordinal": 3,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -38,7 +49,7 @@
       },
       {
         "name": "nonce!",
-        "ordinal": 3,
+        "ordinal": 4,
         "type_info": "Blob",
         "origin": {
           "Table": {
@@ -49,7 +60,7 @@
       },
       {
         "name": "ciphertext!",
-        "ordinal": 4,
+        "ordinal": 5,
         "type_info": "Blob",
         "origin": {
           "Table": {
@@ -60,7 +71,7 @@
       },
       {
         "name": "enabled!",
-        "ordinal": 5,
+        "ordinal": 6,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -71,7 +82,7 @@
       },
       {
         "name": "created_at!",
-        "ordinal": 6,
+        "ordinal": 7,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -82,7 +93,7 @@
       },
       {
         "name": "updated_at!",
-        "ordinal": 7,
+        "ordinal": 8,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -93,11 +104,12 @@
       }
     ],
     "parameters": {
-      "Right": 0
+      "Right": 1
     },
     "nullable": [
       true,
       false,
+      true,
       false,
       false,
       false,
@@ -106,5 +118,5 @@
       false
     ]
   },
-  "hash": "b4e160376c91033efbf6c82bc1ed0ed19d6d325e68cddc88e6d82788bc9649bd"
+  "hash": "a8f2bc748dc33105ca3d988fe056b5263b9cfd5e48d64fd6b35fc426c31d22dc"
 }

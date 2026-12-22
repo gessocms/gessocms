@@ -1,6 +1,7 @@
 //! Opt-in, same-host field measurements. A view ID lives for one document only.
 use crate::auth::AuthUser;
 use crate::http::{wire::Res, ApiError, AppState, ClientIp};
+use crate::policy::Bypass;
 use axum::{
     extract::{DefaultBodyLimit, Path, Query, State},
     http::{header, HeaderMap, StatusCode},
@@ -33,11 +34,13 @@ async fn configure(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
+    bypass: Bypass,
     Path(site): Path<String>,
     Json(setting): Json<Setting>,
 ) -> Res<Json<Value>> {
     user.require(Permission::ManageSettings)?;
-    gesso_db::sites::get(&state.pool, &site)
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    gesso_db::sites::get_in(&mut tx, &site)
         .await?
         .ok_or_else(ApiError::not_found)?;
     let sql = if setting.enabled {
@@ -45,24 +48,32 @@ async fn configure(
     } else {
         "DELETE FROM metric_sites WHERE site_id=?"
     };
-    sqlx::query(sql)
+    let changed = sqlx::query(sql)
         .bind(&site)
-        .execute(&state.pool)
+        .execute(&mut *tx)
         .await
-        .map_err(DbError::from)?;
-    gesso_db::audit::record(
-        &state.pool,
-        "site.metrics",
-        Some(&user.0.user_id),
-        Some(&site),
-        Some(&ip.to_string()),
-        Some(if setting.enabled {
-            "enabled"
-        } else {
-            "disabled"
-        }),
-    )
-    .await?;
+        .map_err(DbError::from)?
+        .rows_affected()
+        > 0;
+    if changed {
+        bypass
+            .live(&mut tx, &user, &site, &site, "site.metrics")
+            .await?;
+        gesso_db::audit::record(
+            &mut *tx,
+            "site.metrics",
+            Some(&user.0.user_id),
+            Some(&site),
+            Some(&ip.to_string()),
+            Some(if setting.enabled {
+                "enabled"
+            } else {
+                "disabled"
+            }),
+        )
+        .await?;
+    }
+    tx.commit().await.map_err(DbError::from)?;
     // The script is part of the published pages, so the switch rebuilds them.
     let exported = crate::publish::export_and_deploy(&state).await;
     Ok(Json(json!({

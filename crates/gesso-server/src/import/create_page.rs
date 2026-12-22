@@ -5,6 +5,7 @@
 
 use super::editor_pages::{load_editor, EditorPage};
 use crate::auth::AuthUser;
+use crate::content::live::Actor;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use crate::publish::check_page_path;
@@ -13,9 +14,10 @@ use axum::http::StatusCode;
 use axum::{Extension, Json};
 use gesso_core::content::{address, new_id, validate_id, Page, Site, Target, MAX_NAME_LEN};
 use gesso_core::roles::Permission;
-use gesso_db::approvals;
+use gesso_db::{approvals, audit};
 use serde::Deserialize;
 use serde_json::Map;
+use sqlx::SqliteConnection;
 
 const DEFAULT_SITE_NAME: &str = "Site";
 const DEFAULT_SITE_DOMAIN: &str = "localhost";
@@ -101,9 +103,26 @@ fn writer(user: Option<Extension<AuthUser>>) -> Res<AuthUser> {
     Ok(user)
 }
 
+/// Store one page and record who made it. A starter makes several, and each is
+/// a page created.
+async fn create(tx: &mut SqliteConnection, page: Page, by: Actor<'_>) -> Res<Page> {
+    let page = crate::templates::create_page_in(tx, page).await?;
+    approvals::note_editor(tx, &Target::page(&page.id), by.user).await?;
+    audit::record(
+        &mut *tx,
+        "page.create",
+        Some(by.user),
+        Some(&page.id),
+        by.ip,
+        None,
+    )
+    .await?;
+    Ok(page)
+}
+
 async fn insert(
     state: &AppState,
-    author: &str,
+    actor: Actor<'_>,
     title: String,
     slug: Option<String>,
     site_id: Option<String>,
@@ -111,6 +130,7 @@ async fn insert(
     layout: Option<Layout>,
 ) -> Res<Page> {
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut new_site = false;
     let site_id = match site_id {
         Some(id) => {
             if gesso_db::sites::get_in(&mut tx, &id).await?.is_none() {
@@ -139,6 +159,7 @@ async fn insert(
                     },
                 )
                 .await?;
+                new_site = true;
                 site.id
             }
         },
@@ -148,15 +169,26 @@ async fn insert(
         Some(Layout::Landing) => "product-launch",
         _ => "blank",
     });
-    let mut instance = crate::templates::instantiate(template, &site_id)
-        .map_err(|_| Fail::field("starter", "invalid template"))?;
+    let site_name = gesso_db::sites::get_in(&mut tx, &site_id)
+        .await?
+        .map_or_else(String::new, |site| site.name);
+    let invalid = |_| Fail::field("starter", "invalid template");
+    let mut instance =
+        crate::templates::instantiate(template, &site_id, &site_name).map_err(invalid)?;
+    if starter.is_some() {
+        crate::appearance::start_in(&mut tx, actor, &site_id, &site_name, &instance.look).await?;
+    } else if new_site {
+        let look = crate::templates::load("blank").map_err(invalid)?.look;
+        crate::appearance::start_in(&mut tx, actor, &site_id, &site_name, &look).await?;
+    }
     let home_i = instance
         .pages
         .iter()
         .position(|p| p.slug.is_empty())
         .ok_or_else(|| Fail::field("starter", "expected a home page"))?;
     // Without a theme a page falls back to the browser's own serif. Themed sites set the font.
-    if template == "blank" && !crate::appearance::has_font_in(&mut tx, &site_id).await? {
+    let themed = crate::appearance::has_font_in(&mut tx, &site_id).await?;
+    if !themed {
         let style = &mut instance.pages[home_i].tree.style;
         style.insert("font-family".into(), "system-ui, sans-serif".into());
     }
@@ -167,8 +199,7 @@ async fn insert(
             if i == home_i {
                 page.title = title.clone();
             }
-            let created = gesso_db::pages::create_in(&mut tx, page).await?;
-            approvals::note_editor(&mut tx, &Target::page(&created.id), author).await?;
+            let created = create(&mut tx, page, actor).await?;
             if i == home_i {
                 home = Some(created);
             }
@@ -181,14 +212,21 @@ async fn insert(
         heading.text = Some(title.clone());
     }
     if article {
-        for (key, value) in [
-            ("padding", "72px 9%"),
-            ("background-color", "#fff8ee"),
-            ("color", "#482811"),
-            ("font-family", "Georgia"),
-            ("min-height", "70vh"),
-        ] {
-            page.tree.style.insert(key.into(), value.into());
+        // A site without a theme has no look of its own for the article to take.
+        let (look, muted): (&[_], _) = if themed {
+            (&[], "var(--site-muted)")
+        } else {
+            let look = &[
+                ("padding", "72px 9%"),
+                ("background-color", "#fff8ee"),
+                ("color", "#482811"),
+                ("font-family", "Georgia"),
+                ("min-height", "70vh"),
+            ];
+            (look, "#724833")
+        };
+        for (key, value) in look {
+            page.tree.style.insert((*key).into(), (*value).into());
         }
         let mut intro = gesso_core::content::Node {
             id: new_id(),
@@ -200,10 +238,12 @@ async fn insert(
         };
         intro.style.insert("font-size".into(), "1.25rem".into());
         intro.style.insert("line-height".into(), "1.65".into());
-        intro.style.insert("color".into(), "#724833".into());
+        intro.style.insert("color".into(), muted.into());
+        if themed {
+            intro.style.insert("max-width".into(), "34em".into());
+        }
         page.tree.children.push(intro);
     }
-    page.id = new_id();
     page.slug = match slug {
         Some(slug) => slug,
         None => {
@@ -214,8 +254,7 @@ async fn insert(
     page.site_id = site_id;
     page.title = title;
     page.updated_at = 0;
-    let page = gesso_db::pages::create_in(&mut tx, page).await?;
-    approvals::note_editor(&mut tx, &Target::page(&page.id), author).await?;
+    let page = create(&mut tx, page, actor).await?;
     tx.commit().await.map_err(gesso_db::DbError::from)?;
     Ok(page)
 }
@@ -242,10 +281,10 @@ pub async fn create_page(
         .map(str::trim)
         .filter(|id| !id.is_empty())
         .map(str::to_owned);
-    let author = user.0.user_id.as_str();
+    let ip = ip.to_string();
     let page = insert(
         &state,
-        author,
+        Actor::of(&user, &ip),
         title,
         slug,
         site_id,
@@ -253,18 +292,6 @@ pub async fn create_page(
         body.layout,
     )
     .await?;
-    if let Err(err) = gesso_db::audit::record(
-        &state.pool,
-        "page.create",
-        Some(author),
-        Some(page.id.as_str()),
-        Some(&ip.to_string()),
-        None,
-    )
-    .await
-    {
-        tracing::error!(error = %err, "audit write failed");
-    }
     Ok((
         StatusCode::CREATED,
         Json(load_editor(&state.pool, &page).await?),

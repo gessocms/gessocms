@@ -17,14 +17,17 @@ use gesso_core::roles::Permission;
 use gesso_db::{approvals, DbError};
 use gesso_render::{
     check_head_html, sanitize_favicon, sanitize_head_html, sanitize_webfont_family,
-    sanitize_webfont_href, webfont_host, AnalyticsProvider, AnalyticsTag, RemovedTag,
+    sanitize_webfont_href, theme_font, webfont_host, AnalyticsProvider, AnalyticsTag, MenuLink,
+    RemovedTag, RenderNode, RenderNodeKind, SiteFooter, SiteHeader, SiteShell, SiteTheme,
     MAX_ANALYTICS_TAGS, MAX_HEAD_HTML,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sqlx::{SqliteConnection, SqlitePool};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::net::IpAddr;
+
+mod overrides;
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -37,7 +40,13 @@ pub fn router() -> Router<AppState> {
             "/sites/{site_id}/analytics/providers",
             get(read_analytics).put(save_analytics),
         )
+        .merge(overrides::router())
 }
+
+/// How a site made by this version is drawn: the menu is part of a header with
+/// the site name, and the paper colour fills the window. Documents without a
+/// `look` are from before, and keep the plain list of links they had.
+const CURRENT_LOOK: u8 = 1;
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -46,6 +55,14 @@ pub(crate) struct Appearance {
     components: Vec<Component>,
     links: Vec<Link>,
     theme: Option<Theme>,
+    /// [`CURRENT_LOOK`], or absent on a site from before. Absent keeps it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    look: Option<u8>,
+    /// Absent keeps it, like the footer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    header: Option<Header>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    footer: Option<Footer>,
     /// Legacy appearance plugins. Accepted on read/write, migrated into
     /// `site_extensions` once, then stripped from the stored document.
     #[serde(default, skip_serializing)]
@@ -92,20 +109,111 @@ struct Component {
     node: Node,
     placement: String,
 }
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Link {
     label: String,
     href: String,
+    #[serde(default)]
     depth: u8,
 }
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Theme {
     font: String,
     ink: String,
     paper: String,
+    #[serde(default)]
     spacing: u8,
+    /// Buttons and links; the text colour when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    accent: Option<String>,
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// The bar with the site name and menu on top of every page.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Header {
+    #[serde(default = "yes")]
+    show: bool,
+    /// Site name above the menu, both centred.
+    #[serde(default)]
+    center: bool,
+    #[serde(default)]
+    line: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    button: Option<HeaderButton>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HeaderButton {
+    label: String,
+    href: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Footer {
+    #[serde(default = "yes")]
+    show: bool,
+    #[serde(default)]
+    text: String,
+    /// Repeat the links of the menu.
+    #[serde(default)]
+    menu: bool,
+}
+
+const MAX_FOOTER_TEXT: usize = 300;
+
+/// What a starter sets up around its pages.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StarterLook {
+    theme: Theme,
+    #[serde(default)]
+    links: Vec<Link>,
+    #[serde(default)]
+    header: Option<Header>,
+    #[serde(default)]
+    footer: Option<Footer>,
+}
+
+impl StarterLook {
+    fn document(&self) -> Appearance {
+        Appearance {
+            links: self.links.clone(),
+            theme: Some(self.theme.clone()),
+            look: Some(CURRENT_LOOK),
+            header: self.header.clone(),
+            footer: self.footer.clone(),
+            ..Appearance::default()
+        }
+    }
+
+    pub(crate) fn valid(&self) -> bool {
+        self.document().valid()
+    }
+
+    /// Paths of the menu and the header button.
+    #[cfg(test)]
+    pub(crate) fn addresses(&self) -> Vec<&str> {
+        let button = self.header.iter().flat_map(|h| &h.button);
+        let links = self.links.iter().map(|l| l.href.as_str());
+        links.chain(button.map(|b| b.href.as_str())).collect()
+    }
+
+    /// Theme, header and footer as published, with the site called `name`.
+    pub(crate) fn preview(&self, name: &str) -> (Appearance, SiteShell) {
+        let mut doc = self.document();
+        doc.name_site(name);
+        let shell = doc.shell(&HashSet::new());
+        (doc, shell)
+    }
 }
 impl WireBody for Appearance {
     const MAX_BYTES: usize = 256 * 1024;
@@ -120,6 +228,11 @@ impl WireBody for Appearance {
 
 fn label(s: &str) -> bool {
     !s.trim().is_empty() && s.chars().count() <= 60 && !s.chars().any(char::is_control)
+}
+fn address(s: &str) -> bool {
+    s.len() <= 2048
+        && looks_like_href(s)
+        && (s.starts_with('/') || (s.starts_with("https://") && url::Url::parse(s).is_ok()))
 }
 fn color(s: &str) -> bool {
     s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_hexdigit())
@@ -188,19 +301,78 @@ impl Appearance {
             }
         }
         self.links.iter().enumerate().all(|(i, l)| {
-            label(&l.label)
-                && l.depth <= 1
-                && (i > 0 || l.depth == 0)
-                && l.href.len() <= 2048
-                && looks_like_href(&l.href)
-                && (l.href.starts_with('/')
-                    || (l.href.starts_with("https://") && url::Url::parse(&l.href).is_ok()))
+            label(&l.label) && l.depth <= 1 && (i > 0 || l.depth == 0) && address(&l.href)
         }) && self.theme.as_ref().is_none_or(|t| {
-            matches!(t.font.as_str(), "system" | "serif" | "mono")
+            theme_font(&t.font).is_some()
                 && color(&t.ink)
                 && color(&t.paper)
+                && t.accent.as_deref().is_none_or(color)
                 && t.spacing <= 96
-        })
+        }) && self.look.is_none_or(|look| look <= CURRENT_LOOK)
+            && self
+                .header
+                .iter()
+                .flat_map(|h| &h.button)
+                .all(|b| label(&b.label) && (address(&b.href) || mailbox(&b.href)))
+            && self.footer.as_ref().is_none_or(|f| {
+                f.text.chars().count() <= MAX_FOOTER_TEXT && !f.text.chars().any(char::is_control)
+            })
+    }
+
+    /// Put the name of the site where a starter leaves room for it.
+    fn name_site(&mut self, name: &str) {
+        if let Some(footer) = &mut self.footer {
+            footer.text = footer.text.replace(SITE_NAME, name);
+        }
+    }
+
+    fn is_current(&self) -> bool {
+        self.look.is_some_and(|look| look >= CURRENT_LOOK)
+    }
+
+    /// Nothing visitors would notice has been set yet.
+    fn is_blank(&self) -> bool {
+        self.theme.is_none()
+            && self.links.is_empty()
+            && self.components.is_empty()
+            && self.webfont_url.is_none()
+            && self.webfont_family.is_none()
+    }
+
+    /// Theme colours, header and footer. Links to `offline` pages (their slugs)
+    /// stay out of the menu until the pages are published.
+    pub fn shell(&self, offline: &HashSet<String>) -> SiteShell {
+        let theme = self.theme.as_ref().map(|t| SiteTheme {
+            ink: t.ink.clone(),
+            paper: t.paper.clone(),
+            accent: t.accent.clone(),
+        });
+        if !self.is_current() {
+            return SiteShell {
+                theme,
+                ..SiteShell::default()
+            };
+        }
+        let header = self.header.as_ref();
+        SiteShell {
+            fill: theme.is_some(),
+            theme,
+            menu: menu(&self.links, offline),
+            header: header
+                .map_or(!self.links.is_empty(), |h| h.show)
+                .then(|| SiteHeader {
+                    center: header.is_some_and(|h| h.center),
+                    line: header.is_some_and(|h| h.line),
+                    action: header
+                        .and_then(|h| h.button.as_ref())
+                        .filter(|b| !is_offline(&b.href, offline))
+                        .map(|b| menu_link(&b.label, &b.href)),
+                }),
+            footer: self.footer.as_ref().filter(|f| f.show).map(|f| SiteFooter {
+                text: f.text.clone(),
+                menu: f.menu,
+            }),
+        }
     }
 
     pub fn favicon(&self) -> Option<String> {
@@ -241,11 +413,13 @@ impl Appearance {
             .filter(|s| !s.is_empty())
     }
 
+    /// Blocks before and after the page: shared components, and the plain menu
+    /// of a site from before [`CURRENT_LOOK`].
     // Use the same rendering, URL and CSS policies as the page body.
     pub fn globals(&self) -> (Vec<Value>, Vec<Value>) {
         let mut before = self.placed("header");
         let after = self.placed("footer");
-        if !self.links.is_empty() {
+        if !self.links.is_empty() && !self.is_current() {
             let mut groups: Vec<Value> = vec![];
             for (i, l) in self.links.iter().enumerate() {
                 let link = json!({"id":format!("nav-link-{i}"),"kind":"link","props":{"text":l.label,"href":l.href},"children":[]});
@@ -273,47 +447,118 @@ impl Appearance {
     /// Styles of the element around every page, or `None` when the site has no
     /// theme or web font.
     pub fn root_style(&self) -> Option<BTreeMap<String, String>> {
-        let family = self.webfont_family();
-        let Some(t) = &self.theme else {
-            return family.map(|font| BTreeMap::from([("font-family".into(), font)]));
-        };
-        let font = family.unwrap_or_else(|| {
-            match t.font.as_str() {
-                "serif" => "serif",
-                "mono" => "monospace",
-                _ => "system-ui",
-            }
-            .into()
-        });
-        Some(BTreeMap::from([
-            ("font-family".into(), font),
-            ("color".into(), t.ink.clone()),
-            ("background-color".into(), t.paper.clone()),
-            ("padding".into(), format!("{}px", t.spacing)),
-        ]))
+        let mut style = BTreeMap::new();
+        if let Some(font) = self.webfont_family() {
+            style.insert("font-family".into(), font);
+        }
+        if let Some(t) = &self.theme {
+            style.entry("font-family".into()).or_insert_with(|| {
+                let font = theme_font(&t.font).unwrap_or("system-ui");
+                font.into()
+            });
+            style.insert("color".into(), t.ink.clone());
+            style.insert("background-color".into(), t.paper.clone());
+            style.insert("padding".into(), format!("{}px", t.spacing));
+        }
+        if self.is_current() && (self.theme.is_some() || self.footer.is_some()) {
+            // The footer of a short page stands at the bottom of the window.
+            style.insert("min-height".into(), "100vh".into());
+        }
+        (!style.is_empty()).then_some(style)
     }
 
     pub fn decorate(
         &self,
         page: &mut gesso_render::RenderPage,
         globals: &(Vec<Value>, Vec<Value>),
+        shell: &SiteShell,
         media: &dyn crate::render::MediaSource,
     ) {
         let style = self.root_style();
-        if style.is_none() && globals.0.is_empty() && globals.1.is_empty() {
+        let bare = shell.header.is_none() && shell.footer.is_none();
+        if style.is_none() && globals.0.is_empty() && globals.1.is_empty() && bare {
             return;
         }
-        let mut root =
-            gesso_render::RenderNode::new("site-root", gesso_render::RenderNodeKind::Container);
+        let mut root = RenderNode::new("site-root", RenderNodeKind::Container);
         root.style.props = style.unwrap_or_default();
         let block = |v: &Value| crate::render::node(v, media, 0, &mut 4096);
         root.children.extend(globals.0.iter().filter_map(block));
+        if shell.header.is_some() {
+            root.children
+                .push(RenderNode::new("site-header", RenderNodeKind::SiteHeader));
+        }
         std::mem::swap(&mut page.tree, &mut root);
         page.tree.children.push(root);
         page.tree
             .children
             .extend(globals.1.iter().filter_map(block));
+        if shell.footer.is_some() {
+            page.tree
+                .children
+                .push(RenderNode::new("site-footer", RenderNodeKind::SiteFooter));
+        }
     }
+}
+
+/// Stands for the name of the site in the texts of a starter.
+pub(crate) const SITE_NAME: &str = "{site}";
+
+fn mailbox(s: &str) -> bool {
+    s.len() <= 2048 && s.starts_with("mailto:") && looks_like_href(s)
+}
+
+fn menu_link(label: &str, href: &str) -> MenuLink {
+    MenuLink {
+        label: label.to_owned(),
+        href: href.to_owned(),
+        children: Vec::new(),
+    }
+}
+
+/// Slug of the page an address on this site leads to.
+pub(crate) fn page_slug(href: &str) -> Option<&str> {
+    let path = href.strip_prefix('/')?.split(['#', '?']).next()?;
+    Some(path.trim_end_matches('/'))
+}
+
+fn is_offline(href: &str, offline: &HashSet<String>) -> bool {
+    page_slug(href).is_some_and(|slug| offline.contains(slug))
+}
+
+/// The stored flat list as groups. Links nested under one that is left out
+/// move up, so that none is lost with it.
+fn menu(links: &[Link], offline: &HashSet<String>) -> Vec<MenuLink> {
+    let mut out: Vec<MenuLink> = Vec::new();
+    let mut parent = false;
+    for l in links {
+        let shown = !is_offline(&l.href, offline);
+        if l.depth == 0 {
+            parent = shown;
+        }
+        if !shown {
+            continue;
+        }
+        let link = menu_link(&l.label, &l.href);
+        match out.last_mut() {
+            Some(group) if l.depth > 0 && parent => group.children.push(link),
+            _ => out.push(link),
+        }
+    }
+    out
+}
+
+/// Give a new site the look of its starter, in the transaction that makes it.
+pub(crate) async fn start_in(
+    conn: &mut SqliteConnection,
+    actor: Actor<'_>,
+    site_id: &str,
+    name: &str,
+    look: &StarterLook,
+) -> Res<()> {
+    let mut doc = look.document();
+    doc.name_site(name);
+    write_in(conn, actor, site_id, doc).await?;
+    Ok(())
 }
 
 async fn migrate_legacy_plugins(
@@ -358,8 +603,8 @@ async fn migrate_legacy_plugins(
 
 /// Whether the site sets a font for all pages, read inside a transaction.
 pub async fn has_font_in(conn: &mut SqliteConnection, id: &str) -> Result<bool, DbError> {
-    let appearance = load_in(conn, id).await?;
-    Ok(appearance.root_style().is_some())
+    let style = load_in(conn, id).await?.root_style();
+    Ok(style.is_some_and(|style| style.contains_key("font-family")))
 }
 
 pub async fn load(pool: &SqlitePool, id: &str) -> Result<Appearance, DbError> {
@@ -406,6 +651,10 @@ impl Appearance {
         if !self.plugins.is_empty() && !trusted {
             return Err(ApiError::forbidden("Only an owner can turn on plugins.").into());
         }
+        let current = previous.is_blank().then_some(CURRENT_LOOK);
+        self.look = self.look.or(previous.look).or(current);
+        self.header = self.header.take().or_else(|| previous.header.clone());
+        self.footer = self.footer.take().or_else(|| previous.footer.clone());
         let favicon = self.favicon.take().filter(|s| !s.is_empty());
         self.favicon = favicon.and_then(|s| sanitize_favicon(&s));
         apply_webfont(self, previous)?;
@@ -415,7 +664,11 @@ impl Appearance {
     /// Names of the parts that differ, for the audit log and webhooks.
     fn changed(&self, next: &Appearance) -> Vec<String> {
         let parts = |doc: &Appearance| json!(doc).as_object().cloned().unwrap_or_default();
-        let (old, new) = (parts(self), parts(next));
+        let (old, mut new) = (parts(self), parts(next));
+        if self.is_blank() {
+            // Every site starts out with it, so it says nothing about the change.
+            new.remove("look");
+        }
         let mut names: Vec<String> = old
             .keys()
             .chain(new.keys())
@@ -517,10 +770,7 @@ async fn commit(
         }
     }
     let ip = ip.to_string();
-    let actor = Actor {
-        user: &user.0.user_id,
-        ip: Some(&ip),
-    };
+    let actor = Actor::of(user, &ip);
     let doc = write_in(&mut tx, actor, id, doc).await?;
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(s);
@@ -815,18 +1065,19 @@ mod tests {
             .await
             .unwrap();
 
+        let conn = || async { pool.acquire().await.unwrap() };
         load(&pool, &site_id).await.unwrap();
-        let reading = gesso_db::extensions::get(&pool, &site_id, "reading-time")
+        let reading = gesso_db::extensions::get(&mut *conn().await, &site_id, "reading-time")
             .await
             .unwrap()
             .unwrap();
         assert!(reading.enabled);
-        gesso_db::extensions::set_enabled(&pool, &site_id, "reading-time", false)
+        gesso_db::extensions::set_enabled(&mut *conn().await, &site_id, "reading-time", false)
             .await
             .unwrap();
 
         load(&pool, &site_id).await.unwrap();
-        let reading = gesso_db::extensions::get(&pool, &site_id, "reading-time")
+        let reading = gesso_db::extensions::get(&mut *conn().await, &site_id, "reading-time")
             .await
             .unwrap()
             .unwrap();
@@ -834,7 +1085,7 @@ mod tests {
             !reading.enabled,
             "a later load must not turn a disabled migrated extension back on"
         );
-        let home = gesso_db::extensions::get(&pool, &site_id, "home-link")
+        let home = gesso_db::extensions::get(&mut *conn().await, &site_id, "home-link")
             .await
             .unwrap()
             .unwrap();

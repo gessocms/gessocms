@@ -29,6 +29,7 @@ struct VersionSummaryRow {
     target_id: String,
     name: String,
     author_id: Option<String>,
+    author_name: Option<String>,
     created_at: i64,
 }
 
@@ -53,6 +54,7 @@ fn to_summary(row: VersionSummaryRow) -> Result<VersionSummary, DbError> {
         target_id: row.target_id,
         name: row.name,
         author_id: row.author_id,
+        author_name: row.author_name,
         created_at: row.created_at,
     })
 }
@@ -149,11 +151,13 @@ pub async fn list(
     let rows = sqlx::query_as!(
         VersionSummaryRow,
         r#"
-        SELECT id AS "id!", site_id AS "site_id!", target_kind AS "target_kind!",
-               target_id AS "target_id!", name AS "name!", author_id, created_at AS "created_at!"
-        FROM versions
-        WHERE site_id = ? AND target_kind = ? AND target_id = ?
-        ORDER BY created_at DESC, id DESC
+        SELECT v.id AS "id!", v.site_id AS "site_id!", v.target_kind AS "target_kind!",
+               v.target_id AS "target_id!", v.name AS "name!", v.author_id,
+               coalesce(u.display_name, u.name) AS "author_name?: String",
+               v.created_at AS "created_at!"
+        FROM versions v LEFT JOIN users u ON u.id = v.author_id
+        WHERE v.site_id = ? AND v.target_kind = ? AND v.target_id = ?
+        ORDER BY v.created_at DESC, v.id DESC
         LIMIT ?
         "#,
         site_id,
@@ -199,7 +203,7 @@ pub async fn delete_for(
         actor,
         Some(&target.id),
         ip,
-        Some(version_id),
+        Some(&version.name),
     )
     .await?;
     tx.commit().await?;
@@ -216,6 +220,17 @@ pub struct NewNamed<'a> {
 
 /// Snapshot the current draft under `name`.
 pub async fn save_named(pool: &SqlitePool, new: NewNamed<'_>) -> Result<Version, DbError> {
+    let mut tx = begin_immediate(pool).await?;
+    let version = save_named_in(&mut tx, new).await?;
+    tx.commit().await?;
+    Ok(version)
+}
+
+/// [`save_named`] as part of a larger write.
+pub async fn save_named_in(
+    conn: &mut SqliteConnection,
+    new: NewNamed<'_>,
+) -> Result<Version, DbError> {
     let name = new.name.trim();
     if name.is_empty() {
         return Err(DbError::Validation(ValidationError::Empty("name")));
@@ -223,15 +238,14 @@ pub async fn save_named(pool: &SqlitePool, new: NewNamed<'_>) -> Result<Version,
     if name.len() > gesso_core::content::MAX_NAME_LEN {
         return Err(DbError::Validation(ValidationError::TooLong("name")));
     }
-    let mut tx = begin_immediate(pool).await?;
-    let doc = Doc::get_in_site(&mut tx, new.site_id, new.target)
+    let doc = Doc::get_in_site(conn, new.site_id, new.target)
         .await?
         .ok_or(DbError::NotFound)?;
     let count = sqlx::query!(
         r#"SELECT COUNT(*) AS "n!: i64" FROM versions WHERE target_id = ?"#,
         new.target.id
     )
-    .fetch_one(&mut *tx)
+    .fetch_one(&mut *conn)
     .await?;
     if count.n >= MAX_PER_TARGET {
         return Err(DbError::Validation(ValidationError::TooLong("versions")));
@@ -247,17 +261,16 @@ pub async fn save_named(pool: &SqlitePool, new: NewNamed<'_>) -> Result<Version,
         created_at: now_ms(),
     };
     version.validate()?;
-    insert(&mut tx, &version).await?;
+    insert(conn, &version).await?;
     audit::record(
-        &mut *tx,
+        &mut *conn,
         "version_save",
         new.author_id,
         Some(&new.target.id),
         new.ip,
-        Some(&version.id),
+        Some(&version.name),
     )
     .await?;
-    tx.commit().await?;
     Ok(version)
 }
 
@@ -316,7 +329,7 @@ pub async fn restore(
         actor,
         Some(&target.id),
         ip,
-        Some(version_id),
+        Some(&version.name),
     )
     .await?;
     tx.commit().await?;

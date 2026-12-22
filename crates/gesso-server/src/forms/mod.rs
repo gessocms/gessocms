@@ -7,8 +7,10 @@ pub(crate) mod settings;
 mod turnstile;
 
 use crate::auth::AuthUser;
-use crate::http::wire::{Res, Wire, WireBody};
+use crate::content::live::Actor;
+use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
+use crate::policy::Bypass;
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
@@ -73,11 +75,37 @@ pub fn public_router() -> Router<AppState> {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Draft {
+pub(crate) struct Draft {
     title: String,
     fields: Vec<Field>,
     #[serde(default)]
     settings: Option<SettingsPatch>,
+}
+
+impl Draft {
+    fn tidy(&mut self) {
+        self.title = self.title.trim().to_owned();
+        for field in &mut self.fields {
+            field.label = field.label.trim().to_owned();
+            for option in &mut field.options {
+                *option = option.trim().to_owned();
+            }
+        }
+    }
+
+    /// The new form for a review request, which a reviewer reads. Settings hold
+    /// passwords, so an owner adds them afterwards.
+    pub(crate) fn proposed(mut self) -> Res<(String, Value)> {
+        if self.settings.is_some() {
+            return Err(ApiError::unprocessable(
+                "Ask for the form first. An owner adds its settings afterwards.",
+            )
+            .into());
+        }
+        self.tidy();
+        let form = json!({ "title": self.title, "fields": self.fields, "open": true });
+        Ok((self.title, form))
+    }
 }
 
 impl WireBody for Draft {
@@ -86,15 +114,18 @@ impl WireBody for Draft {
     fn validate(&self) -> Res<()> {
         let title = self.title.trim();
         if title.is_empty() || title.chars().count() > 100 {
-            return Err(ApiError::bad_request("Enter a form name of up to 100 characters.").into());
+            return Err(Fail::field(
+                "title",
+                "Enter a form name of up to 100 characters.",
+            ));
         }
         if !(1..=MAX_FIELDS).contains(&self.fields.len()) {
-            return Err(ApiError::bad_request("Add between 1 and 30 fields.").into());
+            return Err(Fail::field("fields", "Add between 1 and 30 fields."));
         }
-        for field in &self.fields {
-            if let Err(message) = field.validate_definition() {
-                return Err(ApiError::bad_request(message).into());
-            }
+        for (i, field) in self.fields.iter().enumerate() {
+            field
+                .validate_definition()
+                .map_err(|(part, message)| Fail::field(format!("fields.{i}.{part}"), message))?;
         }
         Ok(())
     }
@@ -154,10 +185,94 @@ async fn list(
     Ok(Json(json!({ "forms": forms })))
 }
 
+/// Add a form, open for responses. `form` is `(id, title, fields)`.
+async fn insert(
+    conn: &mut sqlx::SqliteConnection,
+    actor: Actor<'_>,
+    site: &str,
+    (id, title, fields): (&str, &str, &[Field]),
+    settings: &Settings,
+) -> Res<()> {
+    let changed = sqlx::query(
+        "INSERT INTO forms (id, site_id, title, fields, settings, created_at)
+         SELECT ?, ?, ?, ?, ?, ? WHERE (SELECT count(*) FROM forms WHERE site_id = ?) < ?",
+    )
+    .bind(id)
+    .bind(site)
+    .bind(title)
+    .bind(json!(fields).to_string())
+    .bind(json!(settings).to_string())
+    .bind(gesso_db::now_ms())
+    .bind(site)
+    .bind(MAX_FORMS)
+    .execute(&mut *conn)
+    .await
+    .map_err(DbError::from)?;
+    if changed.rows_affected() == 0 {
+        return Err(ApiError::bad_request("This site has reached its limit of 100 forms.").into());
+    }
+    log(conn, "form.create", actor, id, None).await?;
+    Ok(())
+}
+
+/// Add the form of an approved request. `form` is what [`Draft::proposed`] made.
+pub(crate) async fn create_proposed(
+    conn: &mut sqlx::SqliteConnection,
+    actor: Actor<'_>,
+    site: &str,
+    id: &str,
+    form: &Value,
+) -> Res<()> {
+    let title = form["title"].as_str().unwrap_or_default();
+    let fields: Vec<Field> =
+        serde_json::from_value(form["fields"].clone()).map_err(DbError::from)?;
+    let form = (id, title, fields.as_slice());
+    insert(conn, actor, site, form, &Settings::default()).await
+}
+
+/// A form as visitors meet it. `None` when the site has no such form.
+pub(crate) async fn shown(
+    conn: &mut sqlx::SqliteConnection,
+    site: &str,
+    form: &str,
+) -> Result<Option<Value>, DbError> {
+    let row: Option<(String, String, bool, String)> = sqlx::query_as(
+        "SELECT title, fields, active, settings FROM forms WHERE id = ? AND site_id = ?",
+    )
+    .bind(form)
+    .bind(site)
+    .fetch_optional(conn)
+    .await?;
+    row.map(|(title, fields, active, settings)| {
+        Ok(json!({
+            "title": title, "fields": decode::<Value>(&fields)?, "open": active,
+            "botCheck": decode::<Settings>(&settings)?.turnstile_enabled(),
+        }))
+    })
+    .transpose()
+}
+
+/// Start or stop accepting responses.
+pub(crate) async fn set_open(
+    conn: &mut sqlx::SqliteConnection,
+    actor: Actor<'_>,
+    form: &str,
+    open: bool,
+) -> Result<(), DbError> {
+    sqlx::query("UPDATE forms SET active = ? WHERE id = ?")
+        .bind(open)
+        .bind(form)
+        .execute(&mut *conn)
+        .await?;
+    let event = if open { "form.open" } else { "form.close" };
+    log(conn, event, actor, form, None).await
+}
+
 async fn create(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
+    bypass: Bypass,
     Path(site): Path<String>,
     Wire(mut body): Wire<Draft>,
 ) -> Res<(StatusCode, Json<Value>)> {
@@ -166,43 +281,23 @@ async fn create(
     if body.settings.is_some() {
         user.require(Permission::ManageSettings)?;
     }
-    body.title = body.title.trim().to_owned();
-    for field in &mut body.fields {
-        field.label = field.label.trim().to_owned();
-        for option in &mut field.options {
-            *option = option.trim().to_owned();
-        }
-    }
+    body.tidy();
     let id = new_id();
-    let settings = Settings::default()
-        .merge(
-            body.settings.unwrap_or_default(),
-            &Secrets::form(state.secret.as_ref(), &id),
-        )
-        .map_err(ApiError::from)?;
-    gesso_db::sites::get(&state.pool, &site)
+    let settings = Settings::default().merge(
+        body.settings.unwrap_or_default(),
+        &Secrets::form(state.secret.as_ref(), &id),
+    )?;
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    gesso_db::sites::get_in(&mut tx, &site)
         .await?
         .ok_or_else(ApiError::not_found)?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
-    let changed = sqlx::query(
-        "INSERT INTO forms (id, site_id, title, fields, settings, created_at)
-         SELECT ?, ?, ?, ?, ?, ? WHERE (SELECT count(*) FROM forms WHERE site_id = ?) < ?",
-    )
-    .bind(&id)
-    .bind(&site)
-    .bind(&body.title)
-    .bind(json!(body.fields).to_string())
-    .bind(json!(settings).to_string())
-    .bind(gesso_db::now_ms())
-    .bind(site)
-    .bind(MAX_FORMS)
-    .execute(&mut *tx)
-    .await
-    .map_err(DbError::from)?;
-    if changed.rows_affected() == 0 {
-        return Err(ApiError::bad_request("This site has reached its limit of 100 forms.").into());
-    }
-    log(&mut tx, "form.create", &user, ip, &id, None).await?;
+    let ip = ip.to_string();
+    let form = (id.as_str(), body.title.as_str(), body.fields.as_slice());
+    insert(&mut tx, Actor::of(&user, &ip), &site, form, &settings).await?;
+    // Second, so that the reason is recorded with the form's name.
+    bypass
+        .live(&mut tx, &user, &site, &id, "form.create")
+        .await?;
     tx.commit().await.map_err(DbError::from)?;
     let shown = user.can(Permission::ManageSettings).then_some(&settings);
     Ok((
@@ -235,6 +330,7 @@ async fn update(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
+    bypass: Bypass,
     Path((site, form)): Path<(String, String)>,
     Wire(body): Wire<Update>,
 ) -> Res<StatusCode> {
@@ -254,30 +350,30 @@ async fn update(
         return Err(ApiError::not_found().into());
     };
     let before = decode::<Settings>(&stored)?;
+    let ip = ip.to_string();
     if let Some(patch) = body.settings {
-        let next = before
-            .merge(patch, &Secrets::form(state.secret.as_ref(), &form))
-            .map_err(ApiError::from)?;
+        let next = before.merge(patch, &Secrets::form(state.secret.as_ref(), &form))?;
         let changed = before.changed(&next);
         if !changed.is_empty() {
+            if was_active && !before.looks_like(&next) {
+                bypass
+                    .live(&mut tx, &user, &site, &form, "form.settings")
+                    .await?;
+            }
             sqlx::query("UPDATE forms SET settings = ? WHERE id = ?")
                 .bind(json!(next).to_string())
                 .bind(&form)
                 .execute(&mut *tx)
                 .await
                 .map_err(DbError::from)?;
-            log(&mut tx, "form.settings", &user, ip, &form, Some(&changed)).await?;
+            let actor = Actor::of(&user, &ip);
+            log(&mut tx, "form.settings", actor, &form, Some(&changed)).await?;
         }
     }
     if let Some(active) = body.active.filter(|active| *active != was_active) {
-        sqlx::query("UPDATE forms SET active = ? WHERE id = ?")
-            .bind(active)
-            .bind(&form)
-            .execute(&mut *tx)
-            .await
-            .map_err(DbError::from)?;
-        let event = if active { "form.open" } else { "form.close" };
-        log(&mut tx, event, &user, ip, &form, None).await?;
+        let action = if active { "form.open" } else { "form.close" };
+        bypass.live(&mut tx, &user, &site, &form, action).await?;
+        set_open(&mut tx, Actor::of(&user, &ip), &form, active).await?;
     }
     tx.commit().await.map_err(DbError::from)?;
     Ok(StatusCode::NO_CONTENT)
@@ -286,20 +382,11 @@ async fn update(
 async fn log(
     conn: &mut sqlx::SqliteConnection,
     event: &str,
-    user: &AuthUser,
-    ip: IpAddr,
+    actor: Actor<'_>,
     form: &str,
     detail: Option<&str>,
 ) -> Result<(), DbError> {
-    audit::record(
-        conn,
-        event,
-        Some(&user.0.user_id),
-        Some(form),
-        Some(&ip.to_string()),
-        detail,
-    )
-    .await
+    audit::record(conn, event, Some(actor.user), Some(form), actor.ip, detail).await
 }
 
 /// Erase on disk as well: a freed page otherwise keeps its old text.
@@ -333,11 +420,19 @@ async fn remove(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
+    bypass: Bypass,
     Path((site, form)): Path<(String, String)>,
 ) -> Res<StatusCode> {
     user.require(Permission::ManageSettings)?;
     let mut tx = begin_erase(&state).await?;
-    require_form(&mut tx, &site, &form).await?;
+    let before = shown(&mut tx, &site, &form)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    if before["open"] == true {
+        bypass
+            .live(&mut tx, &user, &site, &form, "form.delete")
+            .await?;
+    }
     let gone = sqlx::query("DELETE FROM form_submissions WHERE form_id = ?")
         .bind(&form)
         .execute(&mut *tx)
@@ -345,8 +440,9 @@ async fn remove(
         .map_err(DbError::from)?
         .rows_affected();
     gesso_db::webhooks::forget_deleted_submissions(&mut tx).await?;
-    let detail = format!("{gone} responses");
-    log(&mut tx, "form.delete", &user, ip, &form, Some(&detail)).await?;
+    let (detail, ip) = (format!("{gone} responses"), ip.to_string());
+    let actor = Actor::of(&user, &ip);
+    log(&mut tx, "form.delete", actor, &form, Some(&detail)).await?;
     sqlx::query("DELETE FROM forms WHERE id = ?")
         .bind(&form)
         .execute(&mut *tx)
@@ -455,7 +551,9 @@ async fn erase(
             Erase::Ids(_) => format!("{deleted} responses"),
         };
         let event = "form.submissions.delete";
-        log(&mut tx, event, user, ip, form, Some(&detail)).await?;
+        let ip = ip.to_string();
+        let actor = Actor::of(user, &ip);
+        log(&mut tx, event, actor, form, Some(&detail)).await?;
     }
     tx.commit().await.map_err(DbError::from)?;
     Ok(deleted)
@@ -683,7 +781,9 @@ async fn export(
     let (fields, id) = form_for_export(state, form, site).await?;
     let csv = write_csv(state, &id, &fields).await?;
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
-    log(&mut conn, "form.export", user, ip, &id, None).await?;
+    let ip = ip.to_string();
+    let actor = Actor::of(user, &ip);
+    log(&mut conn, "form.export", actor, &id, None).await?;
     Ok(csv)
 }
 
@@ -977,7 +1077,7 @@ async fn submit(
         .map_err(DbError::from)?;
     let cap = form.settings.cap();
     if count >= cap {
-        let first = mark_cap_alert(&mut tx, &id, &form.site_id, ip).await?;
+        let first = mark_cap_alert(&mut tx, &id, ip).await?;
         tx.commit().await.map_err(DbError::from)?;
         if first {
             let text = format!(
@@ -1037,7 +1137,6 @@ async fn submit(
 async fn mark_cap_alert(
     tx: &mut sqlx::Transaction<'static, sqlx::Sqlite>,
     form_id: &str,
-    site_id: &str,
     ip: IpAddr,
 ) -> Res<bool> {
     let already: bool = sqlx::query_scalar(
@@ -1065,7 +1164,7 @@ async fn mark_cap_alert(
         None,
         Some(form_id),
         Some(&ip),
-        Some(site_id),
+        None,
     )
     .await?;
     Ok(true)

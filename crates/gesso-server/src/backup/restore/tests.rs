@@ -135,6 +135,68 @@ async fn round_trip_into_a_new_directory() {
     );
 }
 
+/// Rows that let someone in, and one used invite that is only a record.
+async fn sign_ins(dir: &Path) -> Vec<i64> {
+    let pool = gesso_db::connect(&cfg_for(dir).database_url())
+        .await
+        .unwrap();
+    let mut found = Vec::new();
+    for count in [
+        "SELECT COUNT(*) FROM sessions",
+        "SELECT COUNT(*) FROM password_resets",
+        "SELECT COUNT(*) FROM challenges",
+        "SELECT COUNT(*) FROM invites WHERE used_at IS NULL",
+        "SELECT COUNT(*) FROM invites WHERE used_at IS NOT NULL",
+    ] {
+        found.push(sqlx::query_scalar(count).fetch_one(&pool).await.unwrap());
+    }
+    pool.close().await;
+    found
+}
+
+#[tokio::test]
+async fn a_restore_ends_the_sign_ins_and_links_in_the_backup() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("data");
+    seed(&data).await;
+    let pool = gesso_db::connect(&cfg_for(&data).database_url())
+        .await
+        .unwrap();
+    for query in [
+        "INSERT INTO users (id, name, role, created_at) VALUES ('gone', 'Gone', 'owner', 1)",
+        "INSERT INTO sessions (token_hash, user_id, created_at, expires_at)
+         VALUES (zeroblob(32), 'gone', 1, 9e15)",
+        "INSERT INTO password_resets (token_hash, user_id, created_at, expires_at)
+         VALUES (zeroblob(32), 'gone', 1, 9e15)",
+        "INSERT INTO challenges (challenge_hash, kind, ip, expires_at)
+         VALUES (zeroblob(32), 'login', '127.0.0.1', 9e15)",
+        "INSERT INTO invites (token_hash, role, created_at, expires_at, used_at)
+         VALUES (zeroblob(32), 'editor', 1, 9e15, NULL), (randomblob(32), 'editor', 1, 9e15, 2)",
+    ] {
+        sqlx::query(query).execute(&pool).await.unwrap();
+    }
+    pool.close().await;
+    assert_eq!(sign_ins(&data).await, [1, 1, 1, 1, 1]);
+
+    let archive = tmp.path().join("snap.tar.gz");
+    backup(&cfg_for(&data), &archive).await.unwrap();
+    let copy = tmp.path().join("pre-upgrade-1.db");
+    fs::copy(data.join("gesso.db"), &copy).unwrap();
+    for (name, source) in [("from-archive", &archive), ("from-copy", &copy)] {
+        let fresh = tmp.path().join(name);
+        restore_yes(&cfg_for(&fresh), source)
+            .await
+            .unwrap()
+            .unwrap();
+        for extra in ["gesso.db-wal", "gesso.db-shm"] {
+            assert!(!fresh.join(extra).exists(), "{name} left {extra}");
+        }
+        assert_eq!(sign_ins(&fresh).await, [0, 0, 0, 0, 1], "{name}");
+    }
+    // The backup itself is only read.
+    assert_eq!(sign_ins(&data).await, [1, 1, 1, 1, 1]);
+}
+
 #[tokio::test]
 async fn saying_no_changes_nothing() {
     let tmp = tempfile::tempdir().unwrap();

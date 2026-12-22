@@ -22,10 +22,10 @@ Switch to **Build** for the full layer tree, design controls, collections and AI
 There is no save button. The top bar shows where your edits are:
 
 - **Saving…** and **Saved**: on their way to the server, or stored there.
-- **Offline, will retry** or **Not saved, will retry**: the server cannot be reached or is busy. Keep working. Your edits are stored in this browser and are sent again until they arrive, even after you close the tab or the browser stops. Select the status to try at once.
+- **Offline, will retry** or **Not saved, will retry**: the server cannot be reached or is busy. Keep working. Your edits are stored in this browser from the first letter you type and are sent again until they arrive, even after you close the tab or the browser stops. Select the status to try at once.
 - **Needs attention**: Gesso needs a decision from you. A panel says why and offers the choices that apply, such as **Retry**, **Discard this edit** or **Sign in**. **Copy mine** puts your unsaved wording on the clipboard. Nothing is dropped until you choose.
 
-Edits wait in the browser where you made them. Clearing that browser's site data removes the ones that are not saved yet. Closing the tab while edits are waiting asks you first.
+Edits wait in the browser where you made them. Clearing that browser's site data removes the ones that are not saved yet. Closing the tab while edits are waiting asks you first. If someone else signs in in the same browser, your waiting edits stay there until you sign in again. They are never saved under another name.
 
 A drag on a number, a colour pick or a stretch of typing counts as one step for **Undo**.
 
@@ -33,19 +33,25 @@ A drag on a number, a colour pick or a stretch of typing counts as one step for 
 
 The initials next to the status show who else has the page open. Their changes appear on your canvas within a few seconds, as long as none of your own edits are waiting. Two people can edit one page at the same time: edits to different blocks, or to different settings of one block, are combined.
 
-When you both change the same thing, nothing is overwritten. The panel shows your version beside theirs. Choose **Keep mine** or **Use theirs**. If the block was deleted meanwhile, copy your text and place it somewhere else.
+When you both change the same thing, nothing is overwritten. The panel shows your version beside theirs. Choose **Keep mine** or **Use theirs**. Your answer covers what the panel shows. If they also changed something else that you edited, Gesso asks about that next. If the block was deleted meanwhile, copy your text and place it somewhere else.
 
 Publishing uses the draft you are looking at. If someone changed it a moment before, Gesso says who, loads the latest version and lets you check it before you publish again.
 
 ## Layers
 
-In **Build**, the Layers panel is the page tree: sections, containers, and blocks. Select a row to highlight it on the canvas and load it in Design. Reorder with **Move up** / **Move down**. Nested structure matches the published HTML. Removing a block does not delete comments that were attached to it; those threads stay under **All on page**.
+In **Build**, the Layers panel is the page tree: sections, containers, and blocks. Select a row to highlight it on the canvas and load it in Design. The canvas and the panel both scroll to what you select or add, and closed branches open for it. **Add** and **Remove** stay at the top. Reorder with **Move up** / **Move down**. Nested structure matches the published HTML. Removing a block does not delete comments that were attached to it; those threads stay under **All on page**.
 
 ## New page
 
-**Menu → New page** asks for a title and a slug. The slug is lowercase letters, numbers, and hyphens, at most 64 bytes. Leave it empty for the home page. A duplicate slug is rejected. Viewers cannot create pages.
+**Menu → New page** asks for a title and a path. The path is made from the title: `Über uns` becomes `/ueber-uns/`. It may have up to six levels, as in `docs/setup`. Each is lowercase letters, numbers and hyphens, at most 64 characters. Leave it empty for the home page. When an address is taken, Gesso says by what. Viewers cannot create pages.
 
 The first page on an empty database also creates a site named Site with domain `localhost`. After that, new pages join the site you already have.
+
+### Name and address
+
+**Rename or change address** is in the page's **Menu** and under **More** on its card in **Pages**. The address follows the same rules as for a new page. On a live page the new name and address reach visitors when you publish, and the old address then leads to the new one.
+
+**Make home page**, in the same two places, puts a published page at `/`. The page that was there gets the address back that it had before, or a free one if it never had another.
 
 ## Publish
 
@@ -53,11 +59,13 @@ Choose **SEO** in the top bar or **Menu → Page SEO** on a narrow screen. Revie
 
 **Publish** and **Publish changes** open the pre-publish checklist. Gesso waits for pending edits and checks the title, description, indexing preference, main heading, images and empty or placeholder link destinations. For links such as `/` and `/about`, Gesso checks the page being published, live pages and redirects. It flags missing pages and draft-only destinations separately. It skips external URLs and nested paths. Use **Edit SEO** to fix metadata, save the draft and choose **Back to checklist**. Use **Cancel** to return to the canvas.
 
+The checklist also lists what the draft changes on the live page: each block that was added, removed, moved or edited, with its text, link, image and styles before and after, and the page settings such as the title, address and description. **Show both pages** puts the live page beside the draft. Everyone who opens the checklist or a review sees this list.
+
 ### Comments and inbox
 
-Open **Comments** in the editor toolbar to start a page discussion. To discuss a particular block, select it on the canvas or in the layer tree, then choose **Comment on block**. Use the block link in the thread to find it again. A removed block leaves its conversation available under **All on page**. Everyone except viewers can reply, resolve and reopen discussions. Write `@` and a name to mention someone. Viewers can read them. Comments stay in the editor and do not change the draft or its approval status.
+Open **Comments** in the editor toolbar, or in the **Menu** on a phone, to start a page discussion. To discuss a particular block, select it on the canvas or in the layer tree, then choose **Comment on block**. Use the block link in the thread to find it again. A removed block leaves its conversation available under **All on page**. Everyone except viewers can reply, resolve and reopen discussions. Write `@` and a name to mention someone. Viewers can read them. Comments stay in the editor and do not change the draft or its approval status.
 
-On the dashboard, **Inbox** brings open discussions, review requests and requested changes together for everyone who can comment. Filter by **Comments** or **Approvals**, then follow a page title to the conversation or checklist. Resolving a discussion takes it out of the inbox. Reopening it brings it back.
+On the dashboard, **Inbox** brings open discussions, review requests and requested changes together for everyone who can comment. Filter by **Comments** or **Approvals**, then follow a page title to the conversation or checklist. A review shows who sent it, or who asked for changes, and when. Resolving a discussion takes it out of the inbox. Reopening it brings it back.
 
 The dashboard bell shows your latest 100 notifications. People who can comment receive notices for comment activity, and people who can approve receive new review submissions. Review decisions go to the submitter. Your own actions do not notify you. Mark individual notifications or all of them as read without affecting anyone else’s inbox. The bell refreshes when you open it, return to the tab or spend a minute on the dashboard.
 
@@ -73,11 +81,11 @@ For a future release, open **Schedule publishing** in the checklist, choose a da
 
 The server stores the schedule and checks for due pages while running. If it was offline, eligible overdue pages publish after restart. Changes to the draft, including SEO edits and image replacements, stop the schedule. The person who scheduled the page is told why. Review the new draft and schedule it again. The person who scheduled the release must still have publishing permission. Scheduled releases update the live snapshot and rebuild the static site Gesso serves at `/`.
 
-**Publish now** updates the live snapshot and the static HTML at `/`, then tells you whether visitors see it and where. See [Publish](@/publish.md#is-it-live). When there are recommendations, **Publish anyway** lets you proceed. For example, an intentionally excluded page can still be published. Failed saves block publication. **Menu → View live page** opens the page as visitors see it. **Menu → Unpublish** removes the published snapshot while keeping the draft. For the home page it first offers another page for the front of the site. Only editors and owners can publish; contributors see **Submit for review** instead. Set the public address and language, download a zip or configure deploys under **Settings**.
+**Publish now** updates the live snapshot and the static HTML at `/`, then tells you whether visitors see it and where. See [Publish](@/publish.md#is-it-live). The checklist also names collection lists that have nothing to show and sample addresses left from a starter. When there are recommendations, **Publish anyway** lets you proceed. For example, an intentionally excluded page can still be published. Failed saves block publication. **Menu → View live page** opens the page as visitors see it. **Menu → Unpublish** removes the published snapshot while keeping the draft. For the home page it first offers another page for the front of the site. Only editors and owners can publish; contributors see **Submit for review** instead. Set the public address and language, download a zip or configure deploys under **Settings**.
 
 ## Versions
 
-In **Menu → Versions**, select **Compare** beside a saved version. The two read-only previews show the saved page and current draft, with counts for added, removed, edited and moved elements. This comparison covers the page canvas. It does not compare SEO or recover earlier copies of shared assets. Close the comparison to return to the list.
+In **Menu → Versions**, select **Compare** beside a saved version. The two read-only previews show the saved page and current draft, with counts for added, removed, edited and moved elements. This comparison covers the page canvas. It does not compare SEO or recover earlier copies of shared assets. Select **Compare** again to close it. Each version shows its name, when it was saved, and by whom.
 
 **Menu → Versions** saves a named snapshot of the open page, restores one, or deletes it. Restore and save also wait for pending edits, and they refuse to run while edits cannot be saved. If someone else changed the page since you loaded it, Restore shows their version first. The change log behind undo and redo is stored per page; the top-bar undo and redo buttons are the way you step through it.
 
@@ -85,7 +93,9 @@ In **Menu → Versions**, select **Compare** beside a saved version. The two rea
 
 In **Build**, choose **Design** to adjust spacing, typography, color and layout. Changes apply to the canvas as you type. Undo and redo are in the top bar.
 
-The canvas uses the stylesheet of the published site, so what you see is what visitors get. The theme, web font, header, menu and footer around your page are shown too. They are locked here: point at one and choose **Edit in Components** or **Edit in Navigation** to change it. An embed is shown as a card of the right size, because the canvas does not load other sites.
+The canvas uses the stylesheet of the published site, so what you see is what visitors get. The theme, web font, header, menu and footer around your page are shown too. They are locked here: point at one and choose **Edit in Components** or **Edit in Navigation** to change it. An embed is shown as a card of the right size, because the canvas does not load other sites. The canvas menu also shows links to drafts, which visitors do not see.
+
+Color fields take a hex value, a CSS color or a color of the theme, such as **Theme accent**. New buttons use the theme.
 
 ### Formatted text
 
@@ -93,7 +103,7 @@ A paragraph is plain until you format it. Double-click it on the canvas and use 
 
 ### Tablet and phone styles
 
-The device buttons in the top bar choose which screens a style change applies to:
+The device buttons choose which screens a style change applies to. They are in the top bar, or in the **Menu** on a narrow screen:
 
 | Device | Applies to |
 | --- | --- |
@@ -107,20 +117,30 @@ For columns that should stack on a phone, set **Direction** to column in **Mobil
 
 ## Content
 
-The Content tab is pages and collections as rows, not the visual tree. You can add a collection, add fields, and add items (draft or published). Item data is the field values. Viewers can read this tab; only owners and editors can write.
+The Content tab is pages and collections as rows, not the visual tree. You can add a collection, add fields, and add and edit items. Viewers can read this tab; only owners and editors change collections and fields.
+
+### Edit an item
+
+An item has a draft and a live version, like a page. **Save** keeps the draft, and visitors see it when the status is **Published**. A draft may be unfinished: required fields and limits count when you publish, and Gesso then marks everything that is missing at once.
+
+Two people can edit different fields of the same item. If somebody else changed the same field since you opened it, Gesso shows both versions and asks which one to keep. An item that a colleague took offline stays offline when you save.
+
+Deleting an item moves it to the trash and takes it off the site. If other items point at it, Gesso names them first.
 
 ### Show a collection on a page
 
 1. In **Build**, choose **Add → Collection list**.
-2. In **Design**, pick the **Collection**. The list fills with its published items, ordered by slug, exactly as visitors will see them.
-3. Set **Number of items** to show only the first few. Leave it empty for all of them, up to 1,000.
+2. In **Design**, pick the **Collection**. The list fills with its published items, newest first unless the collection has another order, exactly as visitors will see them.
+3. Set **Show** to a number to show only the first few items. Leave it empty for all of them, up to 1,000.
 4. Select a block inside the list to choose what it shows: **Text from**, **Image from** or **Link from** a field.
 
 You design the first item; the others repeat it. To add another field, select a block in the item and add a heading, paragraph, image, link or button beside it. Draft items are not shown. Once the page is published, publishing or changing an item updates the list on the live site.
 
-A new collection starts with one required Title field (`title`, text). **New field** adds another. You can edit a field's name, key, type, required flag, and position, or remove it. Keys are `[a-z][a-z0-9_]*`, at most 64 bytes. Types are `text`, `richtext`, `number`, `date`, `image`, `ref`, and `bool`.
+A new collection starts with one required Title field (`title`, text). **New field** adds another. You can edit a field's name, key, type, required flag, and position, or remove it. Keys are `[a-z][a-z0-9_]*`, at most 64 bytes. The types are listed under [API](@/api.md#field-types).
 
-Removing a field deletes that key from every item in the collection. Changing a field's type or key is refused while any items exist (`409`). You can still rename it or change whether it is required; turning required on is refused if any item is missing a valid value.
+A collection that something still lists cannot be deleted. The message names the pages, the header, the footer or the saved component.
+
+Removing a field deletes its values from every item in the collection. Changing the key of a field keeps the values, and the blocks that show the field follow. Changing the type converts the values where that is safe, for example from text to long text. When some values would be lost, Gesso says how many and changes nothing. Making a field required counts the next time an item is published.
 
 ### Writing
 
@@ -152,11 +172,15 @@ Undo in the text is separate from undo on the page. An item is saved with **Save
 
 **Menu → Media** opens the library. Upload JPEG, PNG, GIF, WebP, or SVG. The server sniffs the bytes (it does not trust the filename or `Content-Type`), re-encodes rasters so metadata is stripped, and stores 480 / 960 / 1600 px variants when the image is large enough.
 
-Search the whole library by filename or alt text, and combine the search with a format filter. Select an asset to see its dimensions, file size, description, generated widths and full-size download. The usage list links to up to 50 pages that reference the original or a generated size directly in page content or SEO metadata. Each result shows whether the reference appears in the draft, the published version, or both. References through collections, shared components, embedded markup or CSS may be absent. When choosing an image for a block, selecting a thumbnail inserts it directly.
+Search the whole library by filename or alt text, and combine the search with a format filter. Select an asset to see its dimensions, file size, description, generated widths and full-size download. **Used in** lists every place that shows the original or a generated size: pages with their SEO images, collection items, the site header, footer, icon and saved components, forms, plugins, and changes that wait for review. For a page it says whether that is the draft, the published version, or both. Saved versions are counted below the list. External sites that link to the file are not known to Gesso. When choosing an image for a block, selecting a thumbnail inserts it directly.
 
-Select an image and choose **Replace in drafts**. Select another library image and confirm to update matching image blocks across saved page drafts. Gesso keeps the original file, per-block alt text and published snapshots. It uses the same responsive width when available and otherwise uses the new original. Review affected pages and schedule or publish them again. Collection fields, social preview images and custom markup are unchanged.
+Select an image and choose **Replace in drafts**. Select another library image and confirm to update the image blocks and collection fields of saved drafts. Gesso keeps the original file, per-block alt text and published snapshots. It uses the same responsive width when available and otherwise uses the new original. Review the affected pages and items and schedule or publish them again. Social preview images and custom markup are unchanged.
 
-**Unused only** finds files without a direct media ID or local image URL in current drafts, published pages, collection items, site settings or appearance. Older versions, custom HTML, CSS and external sites can still depend on these files. The filter never removes anything.
+Deleting a file that is used somewhere asks first and names the places. If it was on the live site, the site is updated at once, so that no copy stays public.
+
+**Unused only** finds files that none of these places use, saved page versions included. External sites can still depend on them. The filter never removes anything.
+
+To describe an image or correct its description, select it, change **Alt text** and choose **Save alt text**. Leave it empty for a decoration. Pages that gave the image a text of their own keep it. Where the text comes from the library, for example in a collection list, the live site is updated.
 
 For new PNG uploads and imports, Gesso tries a second lossless compression pass on each full-size image and responsive size up to 4 megapixels with a baseline encoding up to 4 MiB. It keeps the smaller encoding. This does not rewrite existing assets.
 

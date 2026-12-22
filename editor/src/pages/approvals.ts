@@ -12,12 +12,16 @@ export type ChangeKind =
   | 'page.home'
   | 'page.trash'
   | 'collection.delete'
-  | 'field.delete';
+  | 'field.delete'
+  | 'form.create'
+  | 'form.open'
+  | 'form.close'
+  | 'media.delete';
 
 export interface Change {
   siteId: string;
   kind: ChangeKind;
-  /** The item, page, field or collection. For a new item, its collection. */
+  /** What the change is about. For a new item, its collection; for a new form, nothing. */
   targetId?: string;
   /** The body that the direct route takes. */
   change?: unknown;

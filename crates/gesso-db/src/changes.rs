@@ -148,12 +148,26 @@ pub async fn proposed_cap_reached(
 /// checks what other people changed in the meantime.
 pub async fn record(pool: &SqlitePool, new: NewChange<'_>) -> Result<Change, DbError> {
     let mut tx = begin_immediate(pool).await?;
-    let out = match new.keep && new.source == ChangeSource::User {
-        true => keep_new_in(&mut tx, new, &Author::default()).await?,
-        false => record_in(&mut tx, new).await?,
+    let ip = new.ip;
+    let out = if new.keep && new.source == ChangeSource::User {
+        keep_new_in(&mut tx, new, &Author::default()).await?
+    } else {
+        let change = record_in(&mut tx, new).await?;
+        let (actor, subject) = (
+            change.created_by.as_deref(),
+            Some(change.target.id.as_str()),
+        );
+        let detail = origin(&change);
+        audit::record(&mut *tx, "change_record", actor, subject, ip, detail).await?;
+        change
     };
     tx.commit().await?;
     Ok(out)
+}
+
+/// Who a proposal comes from, for the audit log.
+fn origin(change: &Change) -> Option<&'static str> {
+    (change.source == ChangeSource::Ai).then_some("AI suggestion")
 }
 
 async fn keep_new_in(
@@ -167,7 +181,37 @@ async fn keep_new_in(
         ..*by
     };
     let change = record_in(conn, new).await?;
-    transition_in(conn, change, ChangeStatus::Kept, &by, ip).await
+    let change = transition_in(conn, change, ChangeStatus::Kept, &by).await?;
+    audit::record_edit(conn, by.user, &change.target.id, ip).await?;
+    Ok(change)
+}
+
+/// Keep or undo a change that was stored before, and record that.
+async fn decide_in(
+    conn: &mut SqliteConnection,
+    change: Change,
+    to: ChangeStatus,
+    by: &Author<'_>,
+    ip: Option<&str>,
+) -> Result<Change, DbError> {
+    let change = transition_in(conn, change, to, by).await?;
+    let event = if to == ChangeStatus::Kept {
+        "change_keep"
+    } else {
+        "change_undo"
+    };
+    let kept = (to == ChangeStatus::Kept).then_some("suggested change");
+    let detail = origin(&change).or(kept);
+    audit::record(
+        &mut *conn,
+        event,
+        by.user,
+        Some(&change.target.id),
+        ip,
+        detail,
+    )
+    .await?;
+    Ok(change)
 }
 
 /// What a save did.
@@ -312,7 +356,7 @@ async fn settle(
         batch: base.batch,
         change: None,
     };
-    let change = transition_in(&mut tx, change, to, &by, ip).await?;
+    let change = decide_in(&mut tx, change, to, &by, ip).await?;
     let revision = revisions::current_in(&mut tx, target).await?;
     tx.commit().await?;
     Ok(Saved {
@@ -358,18 +402,7 @@ pub(crate) async fn record_in(
     let inverse = doc.apply(&new.patch)?;
     doc.check_in(conn).await?;
     crate::bindings::check_patch_in(conn, &doc, &new.patch).await?;
-    let ip = new.ip;
-    let change = insert_change(conn, new, inverse).await?;
-    audit::record(
-        &mut *conn,
-        "change_record",
-        change.created_by.as_deref(),
-        Some(&change.target.id),
-        ip,
-        Some(&change.id),
-    )
-    .await?;
-    Ok(change)
+    insert_change(conn, new, inverse).await
 }
 
 async fn count_status(
@@ -615,7 +648,7 @@ pub async fn transition(
         user: actor,
         ..Author::default()
     };
-    let out = transition_in(&mut tx, change, to, &by, ip).await?;
+    let out = decide_in(&mut tx, change, to, &by, ip).await?;
     tx.commit().await?;
     Ok(out)
 }
@@ -683,7 +716,6 @@ async fn transition_in(
     change: Change,
     to: ChangeStatus,
     by: &Author<'_>,
-    ip: Option<&str>,
 ) -> Result<Change, DbError> {
     let (site_id, target, id) = (&*change.site_id, &change.target, &*change.id);
     if !change.status.can_transition(to) {
@@ -740,12 +772,6 @@ async fn transition_in(
     )
     .execute(&mut *conn)
     .await?;
-    let event = if to == ChangeStatus::Kept {
-        "change_keep"
-    } else {
-        "change_undo"
-    };
-    audit::record(&mut *conn, event, by.user, Some(&target.id), ip, Some(id)).await?;
     Ok(Change {
         status: to,
         inverse,
@@ -1624,21 +1650,47 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn record_writes_audit_with_ip() {
+    async fn a_proposal_and_its_decision_are_recorded_with_an_address_and_no_ids() {
         let pool = test_pool().await;
         let (site_id, page) = seed(&pool).await;
         let heading = page.tree.children[0].id.clone();
-        rec(
-            &pool,
-            &site_id,
-            &Target::page(&page.id),
-            set_text(&heading, "Hi"),
-        )
-        .await;
+        let target = Target::page(&page.id);
+        let made = rec(&pool, &site_id, &target, set_text(&heading, "Hi")).await;
+        for to in [ChangeStatus::Kept, ChangeStatus::Undone] {
+            let ip = Some("10.0.0.2");
+            transition(&pool, &site_id, &target, &made.id, to, None, ip)
+                .await
+                .unwrap();
+        }
         let log = crate::audit::recent(&pool, 10).await.unwrap();
-        assert!(log
+        let rows: Vec<_> = log
             .iter()
-            .any(|e| e.event == "change_record" && e.ip.as_deref() == Some("10.0.0.1")));
+            .map(|e| (e.event.as_str(), e.ip.as_deref(), e.detail.as_deref()))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("change_undo", Some("10.0.0.2"), None),
+                ("change_keep", Some("10.0.0.2"), Some("suggested change")),
+                ("change_record", Some("10.0.0.1"), None),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn the_saves_of_one_sitting_are_one_audit_row() {
+        let pool = test_pool().await;
+        let (_, page) = seed(&pool).await;
+        let heading = page.tree.children[0].id.clone();
+        for text in ["H", "He", "Hel"] {
+            let new = edit(&page, set_text(&heading, text));
+            save(&pool, new, Base::default()).await.unwrap();
+        }
+        let log = crate::audit::recent(&pool, 10).await.unwrap();
+        assert_eq!(log.len(), 1, "{log:?}");
+        assert_eq!((log[0].event.as_str(), log[0].edits), ("change_keep", 3));
+        assert_eq!(log[0].detail, None);
+        assert_eq!(log[0].label.as_deref(), Some(page.title.as_str()));
     }
 
     fn base(revision: i64, client: &str) -> Base<'_> {

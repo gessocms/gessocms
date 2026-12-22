@@ -1,0 +1,37 @@
+// The theme, header and footer of a site, from the editor to the visitor.
+import { join, resolve } from 'node:path';
+import { surfaceOf, test } from '@e2e-dev/web';
+import { expect } from 'e2e';
+import { engine } from '../support/engine.ts';
+import { followTheme, phoneMenu } from '../support/site-look.ts';
+
+const ROOT = resolve(import.meta.dirname, '..', '..');
+const BIN =
+  process.env.GESSO_BIN ?? join(process.env.CARGO_TARGET_DIR ?? join(ROOT, 'target'), 'debug', 'gesso');
+
+function browser() {
+  const live = surfaceOf(engine)?.context().browser();
+  if (!live) throw new Error('no live browser');
+  return live;
+}
+
+test('pages with a look of their own can follow the theme', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  const { before, after, versions } = await followTheme(browser(), BIN);
+  expect(before.length).toBeGreaterThan(1);
+  for (const look of before) expect(look).toEqual(['Georgia', 'rgb(72, 40, 17)', 'rgb(255, 248, 238)']);
+  for (const look of after) expect(look.slice(1)).toEqual(['rgb(232, 240, 242)', 'rgb(16, 34, 43)']);
+  for (const [font] of after) expect(font).not.toBe('Georgia');
+  expect(versions).toContain('Before following the site theme');
+});
+
+test('the site menu works on a phone without JavaScript', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  expect(await phoneMenu(browser(), BIN)).toEqual({
+    first: false,
+    opened: ['Close', 'Work', 'Studio', 'Contact', 'Book a visit'],
+    closed: false,
+    followed: ['Work', false],
+    lost: [404, 'Home'],
+  });
+});

@@ -156,6 +156,7 @@ impl Client {
 }
 
 struct Captured {
+    path: String,
     headers: Vec<(String, String)>,
     body: Vec<u8>,
 }
@@ -211,6 +212,7 @@ fn parse_http(buf: &[u8]) -> Option<Captured> {
     })?;
     let body = buf.get(header_end + 4..header_end + 4 + len)?;
     Some(Captured {
+        path: header_text.split(' ').nth(1)?.to_owned(),
         headers,
         body: body.to_vec(),
     })
@@ -919,5 +921,50 @@ mod queue {
         );
         assert_eq!(name(&["item.created"]), None);
         assert_eq!(event.data()["action"], "deleted");
+    }
+
+    #[tokio::test]
+    async fn the_address_is_stored_encrypted_and_shown_without_its_secret() {
+        let (app, owner) = app().await;
+        let (url, seen) = receiver(vec![]).await;
+        let (long, other) = ("/T0/B0/aVeryLongToken9x7K", "/T0/B0/anotherToken22Zz");
+        let url = |path: &str| url.replace("/hook", path);
+        let (id, _) = hook(&owner, &url(long), &["page.published"]).await;
+        let path = format!("/webhooks/{id}");
+        let shown = owner.get(&path).await.json()["url"].clone();
+        assert_eq!(shown, url("/\u{2026}9x7K"));
+        let one_row = || async {
+            sqlx::query_scalar::<_, String>(
+                "SELECT url || ' ' || address || ' ' ||
+                    (SELECT group_concat(COALESCE(label, ''), ' ') FROM audit_log) FROM webhooks",
+            )
+            .fetch_one(&app.pool)
+            .await
+            .unwrap()
+        };
+        assert!(!one_row().await.contains("VeryLong"));
+
+        // An owner who edits the events sends the address back as shown.
+        let same = json!({ "url": shown, "events": ["page.published", "page.trashed"] });
+        owner.patch(&path, same).await.expect(200);
+        queue(&app, published("a")).await;
+        log(&owner, &id, |row| row["status"] == "success").await;
+        let edited = json!({ "url": url("/\u{2026}9x7L") });
+        owner.patch(&path, edited).await.expect(422);
+        let changed = owner.patch(&path, json!({ "url": url(other) })).await;
+        assert_eq!(changed.json()["url"], url("/\u{2026}22Zz"));
+        assert!(!one_row().await.contains("anotherT"));
+        queue(&app, published("b")).await;
+        log(&owner, &id, |row| {
+            row["status"] == "success" && seen.lock().unwrap().len() == 2
+        })
+        .await;
+        let paths: Vec<_> = seen
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|r| r.path.clone())
+            .collect();
+        assert_eq!(paths, [long, other]);
     }
 }

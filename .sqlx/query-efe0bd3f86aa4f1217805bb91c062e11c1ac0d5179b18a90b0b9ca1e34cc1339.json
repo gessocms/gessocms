@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n        SELECT id AS \"id!\", site_id AS \"site_id!\", target_kind AS \"target_kind!\",\n               target_id AS \"target_id!\", name AS \"name!\", author_id, created_at AS \"created_at!\"\n        FROM versions\n        WHERE site_id = ? AND target_kind = ? AND target_id = ?\n        ORDER BY created_at DESC, id DESC\n        LIMIT ?\n        ",
+  "query": "\n        SELECT v.id AS \"id!\", v.site_id AS \"site_id!\", v.target_kind AS \"target_kind!\",\n               v.target_id AS \"target_id!\", v.name AS \"name!\", v.author_id,\n               coalesce(u.display_name, u.name) AS \"author_name?: String\",\n               v.created_at AS \"created_at!\"\n        FROM versions v LEFT JOIN users u ON u.id = v.author_id\n        WHERE v.site_id = ? AND v.target_kind = ? AND v.target_id = ?\n        ORDER BY v.created_at DESC, v.id DESC\n        LIMIT ?\n        ",
   "describe": {
     "columns": [
       {
@@ -70,8 +70,14 @@
         }
       },
       {
-        "name": "created_at!",
+        "name": "author_name?: String",
         "ordinal": 6,
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "name": "created_at!",
+        "ordinal": 7,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -91,8 +97,9 @@
       false,
       false,
       true,
+      true,
       false
     ]
   },
-  "hash": "7e031bcb9dbe93ac0c666633ecd230b07ff7c2931a6d92754b395f0bbc8c0f74"
+  "hash": "efe0bd3f86aa4f1217805bb91c062e11c1ac0d5179b18a90b0b9ca1e34cc1339"
 }

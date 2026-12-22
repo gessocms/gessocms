@@ -20,11 +20,13 @@ const BUTTON = {
   display: 'inline-block',
   'align-self': 'flex-start',
   padding: '12px 20px',
-  'background-color': '#5742cf',
-  color: '#ffffff',
+  'background-color': 'var(--site-accent)',
+  color: 'var(--site-on-accent)',
   'border-radius': '8px',
   'text-decoration': 'none',
 };
+/** Browsers keep headings and paragraphs apart, and a section has its padding. These would touch. */
+const TIGHT: readonly string[] = ['button', 'link', 'image', 'embed', 'container', 'collection-list'];
 const COLUMN = { display: 'flex', 'flex-direction': 'column' } as const;
 
 /** 26-character Crockford id, same alphabet as server ULIDs. */
@@ -75,8 +77,34 @@ export function clipUtf8(text: string): string {
   return new TextDecoder().decode(bytes.subarray(0, n));
 }
 
+type Insert = Extract<Op, { op: 'insert' }>;
+
 /** Insert as the next sibling, or inside a selected container. Page / no selection uses the last section. */
-export function insertOp(root: Node, selection: NodeId | null, node: Node): Op | null {
+export function insertOp(root: Node, selection: NodeId | null, node: Node): Insert | null {
+  const op = placeOp(root, selection, node);
+  const parent = op && findIn(root, op.parent);
+  return parent ? { ...op, node: spaced(parent, op.index, op.node) } : op;
+}
+
+/** Leave room between a new block and its neighbours where their parent leaves none. */
+function spaced(parent: Node, index: number, node: Node): Node {
+  const around = parent.style ?? {};
+  const own = Object.keys(node.style ?? {}).some((key) => key.includes('margin'));
+  if (own || !TIGHT.includes(node.kind) || 'gap' in around || 'gap' in parent.props) return node;
+  const before = index > 0;
+  const after = index < parent.children.length;
+  if (!before && !after) return node;
+  const inline = node.kind === 'button' || node.kind === 'link';
+  const row = around.display === 'flex' && !String(around['flex-direction'] ?? 'row').startsWith('column');
+  const margin = row
+    ? `0 ${after ? '16px' : '0'} 0 ${before ? '16px' : '0'}`
+    : `${before ? '16px' : '0'} ${inline ? '12px' : '0'} ${after ? '16px' : '0'} 0`;
+  // An inline link takes no space above or below.
+  const box = node.kind === 'link' && !row ? { display: 'inline-block' } : {};
+  return { ...node, style: { ...node.style, ...box, margin } };
+}
+
+function placeOp(root: Node, selection: NodeId | null, node: Node): Insert | null {
   if (!selection || selection === root.id) {
     return insertAtPage(root, node);
   }
@@ -106,7 +134,7 @@ export function removeOp(root: Node, id: NodeId): Op | null {
   return { op: 'remove', id };
 }
 
-function insertAtPage(root: Node, node: Node): Op {
+function insertAtPage(root: Node, node: Node): Insert {
   if (node.kind !== 'section') {
     for (let i = root.children.length - 1; i >= 0; i--) {
       const c = root.children[i];

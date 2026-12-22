@@ -107,6 +107,11 @@ dialog.media-picker.asset-library[open] { display: block; }
 .asset-details dd { margin: 2px 0 10px; }
 .asset-details a { color: var(--ink); text-underline-offset: 3px; }
 
+.asset-alt { display: grid; gap: 6px; justify-items: start; margin-bottom: 12px; }
+.asset-alt label { display: grid; gap: 4px; width: 100%; color: var(--muted); font-size: var(--text-caption); }
+.asset-alt textarea { width: 100%; box-sizing: border-box; padding: 7px 10px; font: inherit; font-size: var(--text-body); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-control); resize: vertical; }
+.asset-alt small { color: var(--muted); font-size: var(--text-caption); }
+
 @media (max-width: 640px) {
   .asset-library .media-upload { grid-template-columns: minmax(0, 1fr) auto; }
   .asset-library .media-upload input[type='file'] { grid-column: 1 / -1; }

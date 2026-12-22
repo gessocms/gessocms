@@ -15,7 +15,6 @@ pub(crate) mod trash;
 mod tests;
 
 pub(crate) use items::{CreateItem, PatchItem};
-pub(crate) use schema::still_used;
 
 use crate::http::wire::Res;
 use gesso_core::content::{Target, TargetKind};

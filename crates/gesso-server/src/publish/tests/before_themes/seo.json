@@ -1,0 +1,4 @@
+{ "import": { "nodes": {
+  "01HSTVD10EEEEEEEEEEEEEEEEE": { "href": "/work", "text": "Work" },
+  "01HSTVD10GGGGGGGGGGGGGGGGG": { "href": "/journal", "label": "Read the journal" }
+} } }

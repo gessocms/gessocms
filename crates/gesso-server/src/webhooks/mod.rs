@@ -5,6 +5,7 @@
 //! deliveries, one at a time per webhook, and retries for several hours. A slow
 //! receiver holds up only itself, and a restart loses nothing.
 
+pub(crate) mod address;
 pub(crate) mod crypto;
 mod deliver;
 mod routes;

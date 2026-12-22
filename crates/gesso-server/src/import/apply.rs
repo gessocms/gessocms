@@ -10,8 +10,9 @@ use axum::body::Bytes;
 use gesso_core::content::{
     new_id, validate_id, validate_slug, ItemStatus, Page, Site, Target, MAX_NAME_LEN,
 };
+use gesso_db::audit;
 use gesso_db::collections::MAX_PER_SITE;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::net::IpAddr;
 
@@ -283,7 +284,7 @@ async fn apply_prepared(
     match persist(
         &state.pool,
         &site_id,
-        user_id,
+        (user_id, &ip.to_string()),
         create_site,
         &pages,
         &mut collections,
@@ -327,14 +328,14 @@ async fn apply_prepared(
 }
 
 async fn audit_import(state: &AppState, user_id: &str, ip: IpAddr, report: &Report) {
-    let detail = json!({
-        "pages": report.pages.len(),
-        "collections": report.collections.len(),
-        "media": report.media.len(),
-        "warnings": report.warnings.len(),
-    })
-    .to_string();
-    if let Err(e) = gesso_db::audit::record(
+    let detail = [
+        audit::counted(report.pages.len(), "page"),
+        audit::counted(report.collections.len(), "collection"),
+        audit::counted(report.media.len(), "file"),
+        audit::counted(report.warnings.len(), "warning"),
+    ]
+    .join(", ");
+    if let Err(e) = audit::record(
         &state.pool,
         "site.import",
         Some(user_id),
@@ -455,7 +456,7 @@ async fn resolve_site_plan(
 async fn persist(
     pool: &sqlx::SqlitePool,
     site_id: &str,
-    user_id: &str,
+    (user_id, ip): (&str, &str),
     create_site: bool,
     pages: &[Page],
     collections: &mut Vec<MappedCollection>,
@@ -557,6 +558,16 @@ async fn persist(
         gesso_db::approvals::note_editor(&mut tx, &Target::page(&page.id), user_id)
             .await
             .map_err(map_db)?;
+        gesso_db::audit::record(
+            &mut *tx,
+            "page.create",
+            Some(user_id),
+            Some(&page.id),
+            Some(ip),
+            Some("import"),
+        )
+        .await
+        .map_err(map_db)?;
     }
     tx.commit().await.map_err(|_| ImportError::Invalid)?;
     Ok(())

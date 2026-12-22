@@ -179,11 +179,11 @@ describe('deleteMedia', () => {
 
   it('surfaces in-use pages and force-deletes', async () => {
     const used = { id: 'page', title: 'About', slug: 'about' };
-    const first = fake(409, { error: 'in_use', message: 'this file is still used on a page', pages: [used] });
-    await expect(deleteMedia(H, 'gesso_csrf=t', first.fn)).rejects.toBeInstanceOf(MediaInUseError);
-    const item = { id: 'item', collection_id: 'c', title: 'Tower', draft: true, published: false };
-    const both = fake(409, { error: 'in_use', pages: [used], items: [item] });
-    await expect(deleteMedia(H, 'gesso_csrf=t', both.fn)).rejects.toThrow('still used on About, Tower.');
+    const message = 'This file is still used in the site header and the page "About".';
+    const first = fake(409, { error: 'in_use', message, pages: [used] });
+    const refused = deleteMedia(H, 'gesso_csrf=t', first.fn);
+    await expect(refused).rejects.toBeInstanceOf(MediaInUseError);
+    await expect(refused).rejects.toThrow(message + ' Delete it anyway?');
     const calls: { url: string }[] = [];
     const fn: typeof fetch = (url) => {
       calls.push({ url: String(url) });
