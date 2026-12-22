@@ -40,7 +40,7 @@ Renaming a published page redirects its old address by itself. You can also ente
 
 **Menu → Media**. JPEG, PNG, GIF, WebP, and SVG. The server sniffs magic bytes (it ignores filename and `Content-Type`), re-encodes rasters so EXIF / XMP / ICC do not survive, and writes 480 / 960 / 1600 px variants when the original is wider. SVGs go through an allow-list sanitizer.
 
-Search by filename or alt text; combine with a format filter. **Unused only** finds files with no direct media id or local image URL in current drafts, published pages, collection items, site settings, or appearance. Older versions, custom HTML, CSS, and external sites can still depend on those files. The filter never deletes.
+Search by filename or alt text; combine with a format filter. **Unused only** finds files that no page, item, saved version, shared component, form, plugin or site setting uses. External sites can still depend on them. The filter never deletes.
 
 Select an asset for dimensions, size, alt text, generated widths, and a full-size download. **Usage** lists up to 50 pages that reference the original or a variant in page content or SEO metadata, and whether the hit is in the draft, the published snapshot, or both. Collection fields, shared components, embedded markup, and CSS may not appear.
 

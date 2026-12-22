@@ -7,7 +7,7 @@ Every path below exists in `crates/gesso-server`. There is no OpenAPI file; this
 
 ## Conventions
 
-**Errors** (JSON): `{ "error": "<code>", "message": "<text>" }`. Field problems add `"field"`. Common `error` values: `unauthorized`, `forbidden`, `not_found`, `bad_request`, `validation`, `conflict`, `rate_limited`, `payload_too_large`, `unsupported_media_type`, `busy`, `unavailable`, `internal`, `provider`, `method_not_allowed`, `approval_required`.
+**Errors** (JSON): `{ "error": "<code>", "message": "<text>" }`. Field problems add `"field"`. Common `error` values: `unauthorized`, `forbidden`, `not_found`, `bad_request`, `validation`, `conflict`, `rate_limited`, `payload_too_large`, `unsupported_media_type`, `busy`, `unavailable`, `internal`, `provider`, `method_not_allowed`, `approval_required`, `in_use`.
 
 **IDs** are ULID text. **Slugs** are `[a-z0-9-]`, max 64 bytes, no leading/trailing hyphen. The home page slug is `""`; public REST uses `index` for that page.
 
@@ -209,7 +209,7 @@ Appearance may include `favicon` (`/media/<hash>.<ext>`), `webfont_url`, `webfon
 | Method | Path | Body / query |
 | --- | --- | --- |
 | `GET`/`POST` | `/sites/{site}/collections` | POST `{ "name", "slug"? }` → **201** with a required `title` text field |
-| `GET` | `/collections/{id}` | collection + fields |
+| `GET`/`PATCH`/`DELETE` | `/collections/{id}` | Collection and fields. PATCH `{ "name" }`. DELETE → **409** `in_use` with `message`, `pages` and `places` while a page, the header, the footer or a component lists it. |
 | `POST` | `/collections/{id}/fields` | `{ "name", "key"?, "type"?, "required"?, "position"? }`. Types: `text`, `richtext`, `number`, `date`, `image`, `ref`, `bool`. |
 | `PATCH`/`DELETE` | `/fields/{id}` | PATCH any of those keys. Type/key change with items → 409. Cannot delete `title`. |
 | `GET`/`POST` | `/collections/{id}/items` | GET `status`, `after`, `limit` (default 50, max 200). POST `{ "slug", "status"?, "data" }` default status `draft`. |
@@ -224,8 +224,8 @@ Max 100 collections per site.
 | --- | --- | --- |
 | `GET` | `/media` | Query `q` (≤300 chars), `mime`, `limit` (default 50, max 199), `before` (`{createdAt}.{id}`), `unused`. `{ "items", "next" }`. Items: `id`, `mime`, `bytes`, `name`, `alt`, `width`, `height`, `src`, `variants`, `createdAt`. |
 | `POST` | `/media` | `multipart/form-data`: `file` required, `alt` optional. **201** or **200** if the hash already exists. |
-| `DELETE` | `/media/{id}` | Needs `delete`. **204** |
-| `GET` | `/media/{id}/usage` | `{ "pages": [{ "id", "title", "draft", "published" }], "more" }` |
+| `DELETE` | `/media/{id}` | Needs `delete`. **204**. **409** `in_use` with `message`, `pages`, `items` and `places` while something uses the file; `?force=1` deletes it anyway and updates the live site. |
+| `GET` | `/media/{id}/usage` | `{ "pages": [{ "id", "title", "draft", "published" }], "places": [{ "kind", "id", "title", "name", "draft", "published" }], "versions", "more" }`. `kind` is `item`, `header`, `footer`, `component`, `favicon`, `appearance`, `form`, `plugin`, `site` or `review`. `versions` counts the pages with a saved version that uses the file. |
 | `POST` | `/media/{id}/replace` | `{ "replacementId" }` → `{ "pagesUpdated", "referencesUpdated", "pageIds" }` |
 | `GET` | `/media/{name}` | **Public** file. Cacheable, ETag, byte ranges. SVG served with a tight CSP, compressed once published. |
 

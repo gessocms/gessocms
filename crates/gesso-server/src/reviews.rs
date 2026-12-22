@@ -9,7 +9,7 @@
 use crate::appearance::{self, Appearance};
 use crate::auth::AuthUser;
 use crate::content::live::{self, Actor};
-use crate::content::{pages_using, CreateItem, PatchItem};
+use crate::content::{CreateItem, PatchItem};
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use crate::notify::{self, About, Notice, To};
@@ -453,7 +453,13 @@ async fn apply(
         Kind::PageTrash => {
             crate::content::pages::move_to_trash(conn, state, actor.user, actor.ip, target).await?;
         }
-        Kind::CollectionDelete => live::delete_collection(conn, actor, target).await?,
+        Kind::CollectionDelete => {
+            let collection = collections::get_in(conn, target)
+                .await?
+                .ok_or(DbError::NotFound)?;
+            live::check_unused(conn, &collection).await?;
+            live::delete_collection(conn, actor, target).await?;
+        }
         Kind::FieldDelete => live::delete_field(conn, actor, target).await?,
     }
     Ok(())
@@ -479,21 +485,6 @@ fn restored(snapshot: &Value, id: &str) -> Res<Item> {
     })
 }
 
-/// A collection that pages still show cannot go. This reads outside the
-/// caller's transaction, so call it before that begins.
-async fn check_unused(state: &AppState, kind: Kind, target: &str) -> Res<()> {
-    if kind != Kind::CollectionDelete || validate_id(target).is_err() {
-        return Ok(());
-    }
-    let Some(collection) = collections::get(&state.pool, target).await? else {
-        return Ok(());
-    };
-    if pages_using(&state.pool, &collection).await?.is_empty() {
-        return Ok(());
-    }
-    Err(ApiError::conflict("This collection is used on a page. Remove it there first.").into())
-}
-
 fn digest_of(proposal: &Proposal, base: &str) -> String {
     approvals::digest(&json!([
         proposal.kind.as_str(),
@@ -512,12 +503,6 @@ async fn create(
     Wire(mut input): Wire<NewRequest>,
 ) -> Res<(StatusCode, Json<Value>)> {
     user.require(Permission::Edit)?;
-    check_unused(
-        &state,
-        input.kind,
-        input.target_id.as_deref().unwrap_or_default(),
-    )
-    .await?;
     let me = user.0.user_id.as_str();
     let ip = ip.to_string();
     let actor = Actor {
@@ -852,12 +837,6 @@ async fn decide(
         Action::Withdraw => Permission::Comment,
         Action::Approve | Action::Decline => Permission::Approve,
     })?;
-    if input.action == Action::Approve {
-        let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
-        let proposal = stored(&mut conn, &id).await?.proposal;
-        drop(conn);
-        check_unused(&state, proposal.kind, &proposal.target).await?;
-    }
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
     let request = stored(&mut tx, &id).await?;
     if request.status != "pending" {

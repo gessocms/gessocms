@@ -7,6 +7,7 @@ use super::svg;
 use super::{MediaError, BODY_OVERHEAD, MAX_ALT_CHARS, MAX_NAME_CHARS};
 use crate::auth::AuthUser;
 use crate::http::encoding::none_match;
+use crate::http::wire::Fail;
 use crate::http::{range, ApiError, AppState, ClientIp};
 use axum::body::Body;
 use axum::extract::multipart::{Multipart, MultipartError, MultipartRejection};
@@ -18,10 +19,10 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Extension, Json, Router};
 use gesso_core::roles::Permission;
+use gesso_db::approvals;
 use gesso_db::media::{Cursor, Media as Row, NewMedia, Variant};
-use gesso_db::{approvals, items, pages};
+use gesso_db::usage::{self, Target};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::net::IpAddr;
 use tokio_util::io::ReaderStream;
@@ -851,7 +852,7 @@ async fn list(
     }))
 }
 
-#[derive(Serialize, sqlx::FromRow)]
+#[derive(Serialize)]
 struct PageUsage {
     id: String,
     title: String,
@@ -859,56 +860,73 @@ struct PageUsage {
     published: bool,
 }
 
+/// A use outside the pages, such as the site header.
 #[derive(Serialize)]
-struct Usage {
+struct OtherUsage {
+    kind: &'static str,
+    id: String,
+    title: String,
+    /// `title` in words, for example `the site header`.
+    name: String,
+    draft: bool,
+    published: bool,
+}
+
+#[derive(Serialize)]
+struct UsageOut {
     pages: Vec<PageUsage>,
+    places: Vec<OtherUsage>,
+    /// Pages with a saved version that shows the file.
+    versions: usize,
     more: bool,
 }
 
 async fn usage(
     State(state): State<AppState>,
     Path(id): Path<String>,
-) -> Result<Json<Usage>, ApiError> {
+) -> Result<Json<UsageOut>, ApiError> {
     const LIMIT: usize = 50;
     if !store::is_hash(&id) {
         return Err(ApiError::not_found());
     }
-    let row = gesso_db::media::get(&state.pool, &id)
+    gesso_db::media::get(&state.pool, &id)
         .await?
         .ok_or(ApiError::not_found())?;
-    let item = Item::from(&row);
-    let paths: Vec<_> = std::iter::once(item.src)
-        .chain(item.variants.into_iter().map(|variant| variant.src))
-        .filter(|path| !path.is_empty())
-        .collect();
-    let paths = serde_json::to_string(&paths).map_err(gesso_db::DbError::from)?;
-    // Search decoded JSON string values so nested import props and escaped
-    // values are handled without confusing a hash or path prefix for a file.
-    let mut pages = sqlx::query_as::<_, PageUsage>(
-        r#"
-        WITH paths AS (SELECT value FROM json_each(?)),
-        usage AS (
-            SELECT id, title, slug,
-                (EXISTS(SELECT 1 FROM json_tree(tree_json) WHERE atom IN paths)
-                 OR EXISTS(SELECT 1 FROM json_tree(seo_json) WHERE atom IN paths)) AS draft,
-                (published_at IS NOT NULL AND
-                 (EXISTS(SELECT 1 FROM json_tree(published_tree_json) WHERE atom IN paths)
-                  OR EXISTS(SELECT 1 FROM json_tree(published_seo_json) WHERE atom IN paths))) AS published
-            FROM pages
-        )
-        SELECT id, title, draft, published FROM usage
-        WHERE draft OR published
-        ORDER BY slug, id LIMIT ?
-        "#,
-    )
-    .bind(paths)
-    .bind(LIMIT as i64 + 1)
-    .fetch_all(&state.pool)
-    .await
-    .map_err(gesso_db::DbError::from)?;
-    let more = pages.len() > LIMIT;
-    pages.truncate(LIMIT);
-    Ok(Json(Usage { pages, more }))
+    let mut conn = state
+        .pool
+        .acquire()
+        .await
+        .map_err(gesso_db::DbError::from)?;
+    let found = usage::find(&mut conn, Target::Media(&id)).await?;
+    let mut out = UsageOut {
+        pages: Vec::new(),
+        places: Vec::new(),
+        versions: found.versions,
+        more: false,
+    };
+    for place in found.places {
+        if place.kind == "page" {
+            out.pages.push(PageUsage {
+                id: place.id,
+                title: place.title,
+                draft: place.draft,
+                published: place.live,
+            });
+        } else {
+            out.places.push(OtherUsage {
+                name: place.name(),
+                kind: place.kind,
+                id: place.id,
+                title: place.title,
+                draft: place.draft,
+                published: place.live,
+            });
+        }
+    }
+    out.more = out.pages.len() > LIMIT || out.places.len() > LIMIT;
+    out.pages.truncate(LIMIT);
+    out.places.truncate(LIMIT);
+    Ok(Json(out))
 }
 
 // ---------------------------------------------------------------- delete
@@ -931,75 +949,59 @@ async fn remove(
     if !store::is_hash(&id) {
         return Err(ApiError::not_found());
     }
-    let used_on = pages::referencing(&state.pool, &id).await?;
-    let used_in_items = items::referencing_media(&state.pool, &id).await?;
-    if (!used_on.is_empty() || !used_in_items.is_empty()) && q.force != Some(1) {
-        let pages: Vec<Value> = used_on
-            .iter()
-            .map(|p| {
-                json!({
-                    "id": p.id,
-                    "title": p.title,
-                    "slug": p.slug,
-                })
-            })
-            .collect();
-        return Ok((
-            StatusCode::CONFLICT,
-            Json(json!({
-                "error": "in_use",
-                "message": "this file is still used on a page",
-                "pages": pages,
-                "items": used_in_items,
-            })),
-        )
-            .into_response());
-    }
-    // Taking a file away from the live site is a live change.
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
-    for site in approvals::sites_showing_media(&mut tx, &id).await? {
-        if approvals::required(&mut tx, &site).await? {
-            bypass.admit(&mut tx, &person, &id, "media.delete").await?;
-        }
-    }
-    tx.commit().await.map_err(gesso_db::DbError::from)?;
+    let force = q.force == Some(1);
     // Row and files go together, under the hash lock, in a task a dropped
     // request cannot cancel half way.
-    let task = {
-        let state = state.clone();
-        let user_id = user.user_id.clone();
-        tokio::spawn(async move {
-            let _lock = state
-                .media
-                .locks
-                .lock_timeout(&id, super::HASH_LOCK_WAIT)
-                .await
-                .map_err(|_| ApiError::busy())?;
-            let row = gesso_db::media::delete(&state.pool, &id)
-                .await?
-                .ok_or(ApiError::not_found())?;
-            if let Some(kind) = Kind::from_ext(&row.ext) {
-                let widths: Vec<u32> = row
-                    .variants
-                    .iter()
-                    .filter_map(|v| u32::try_from(v.width).ok())
-                    .collect();
-                store::remove_all(&state.media.dir, &row.id, kind, &widths).await;
+    let task = tokio::spawn(async move {
+        let lock = state
+            .media
+            .locks
+            .lock_timeout(&id, super::HASH_LOCK_WAIT)
+            .await
+            .map_err(|_| ApiError::busy())?;
+        let row = gesso_db::media::get(&state.pool, &id)
+            .await?
+            .ok_or(ApiError::not_found())?;
+        let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+        let used = usage::find(&mut tx, Target::Media(&id)).await?;
+        if !used.is_empty() && !force {
+            let message = format!("This file is still used in {}.", used.summary());
+            return Ok(Fail::in_use(message, &used).into_response());
+        }
+        // Taking a file away from the live site is a live change.
+        let live = used.live_sites();
+        for site in &live {
+            if approvals::required(&mut tx, site).await? {
+                bypass.admit(&mut tx, &person, &id, "media.delete").await?;
             }
-            audit(
-                &state,
-                "media.delete",
-                &user_id,
-                &row.id,
-                ip,
-                &row.original_name,
-            )
-            .await;
-            Ok::<_, ApiError>(row)
-        })
-    };
-    task.await.map_err(|_| ApiError::internal())??;
-    Ok(StatusCode::NO_CONTENT.into_response())
+        }
+        gesso_db::audit::record(
+            &mut *tx,
+            "media.delete",
+            Some(&user.user_id),
+            Some(&id),
+            Some(&ip.to_string()),
+            Some(&row.original_name),
+        )
+        .await?;
+        gesso_db::media::delete_in(&mut tx, &id).await?;
+        tx.commit().await.map_err(gesso_db::DbError::from)?;
+        if let Some(kind) = Kind::from_ext(&row.ext) {
+            let widths: Vec<u32> = row
+                .variants
+                .iter()
+                .filter_map(|v| u32::try_from(v.width).ok())
+                .collect();
+            store::remove_all(&state.media.dir, &row.id, kind, &widths).await;
+        }
+        drop(lock);
+        if !live.is_empty() {
+            // The published files still have a copy.
+            crate::publish::export_and_deploy(&state).await;
+        }
+        Ok::<_, ApiError>(StatusCode::NO_CONTENT.into_response())
+    });
+    task.await.map_err(|_| ApiError::internal())?
 }
 
 // ----------------------------------------------------------------- serve

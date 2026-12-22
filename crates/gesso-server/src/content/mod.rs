@@ -9,7 +9,7 @@ pub(crate) mod pages;
 
 pub(crate) mod presence;
 
-pub(crate) use editor_routes::{pages_using, CreateItem, PatchItem};
+pub(crate) use editor_routes::{CreateItem, PatchItem};
 
 pub fn router() -> axum::Router<crate::http::AppState> {
     editor_routes::router().merge(presence::router())

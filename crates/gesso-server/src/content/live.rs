@@ -2,8 +2,10 @@
 //! the webhooks, all in the caller's transaction. The editor routes and an
 //! approved review request share them.
 
+use crate::http::wire::{Fail, Res};
 use crate::webhooks::{queue_in, Event, ItemAction};
-use gesso_core::content::Item;
+use gesso_core::content::{Collection, Item};
+use gesso_db::usage::{self, Target};
 use gesso_db::{audit, collections, items, DbError};
 use serde_json::{json, Value};
 use sqlx::SqliteConnection;
@@ -138,6 +140,21 @@ pub(crate) async fn delete_item(
     .await?;
     tell(conn, ItemAction::Deleted, item, Vec::new()).await?;
     items::delete_in(conn, &item.id).await
+}
+
+/// Refuse to delete a collection that something still lists.
+pub(crate) async fn check_unused(conn: &mut SqliteConnection, collection: &Collection) -> Res<()> {
+    let target = Target::Collection {
+        site: &collection.site_id,
+        slug: &collection.slug,
+    };
+    let used = usage::find(conn, target).await?;
+    if used.is_empty() {
+        return Ok(());
+    }
+    let places = used.summary();
+    let message = format!("This collection is still used in {places}. Remove it there first.");
+    Err(Fail::in_use(message, &used))
 }
 
 /// Whether the collection holds anything visitors can see.

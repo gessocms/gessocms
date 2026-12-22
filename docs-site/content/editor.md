@@ -116,17 +116,21 @@ You design the first item; the others repeat it. To add another field, select a 
 
 A new collection starts with one required Title field (`title`, text). **New field** adds another. You can edit a field's name, key, type, required flag, and position, or remove it. Keys are `[a-z][a-z0-9_]*`, at most 64 bytes. Types are `text`, `richtext`, `number`, `date`, `image`, `ref`, and `bool`.
 
+A collection that something still lists cannot be deleted. The message names the pages, the header, the footer or the saved component.
+
 Removing a field deletes that key from every item in the collection. Changing a field's type or key is refused while any items exist (`409`). You can still rename it or change whether it is required; turning required on is refused if any item is missing a valid value.
 
 ## Media
 
 **Menu → Media** opens the library. Upload JPEG, PNG, GIF, WebP, or SVG. The server sniffs the bytes (it does not trust the filename or `Content-Type`), re-encodes rasters so metadata is stripped, and stores 480 / 960 / 1600 px variants when the image is large enough.
 
-Search the whole library by filename or alt text, and combine the search with a format filter. Select an asset to see its dimensions, file size, description, generated widths and full-size download. The usage list links to up to 50 pages that reference the original or a generated size directly in page content or SEO metadata. Each result shows whether the reference appears in the draft, the published version, or both. References through collections, shared components, embedded markup or CSS may be absent. When choosing an image for a block, selecting a thumbnail inserts it directly.
+Search the whole library by filename or alt text, and combine the search with a format filter. Select an asset to see its dimensions, file size, description, generated widths and full-size download. **Used in** lists every place that shows the original or a generated size: pages with their SEO images, collection items, the site header, footer, icon and saved components, forms, plugins, and changes that wait for review. For a page it says whether that is the draft, the published version, or both. Saved page versions are counted below the list. External sites that link to the file are not known to Gesso. When choosing an image for a block, selecting a thumbnail inserts it directly.
 
 Select an image and choose **Replace in drafts**. Select another library image and confirm to update matching image blocks across saved page drafts. Gesso keeps the original file, per-block alt text and published snapshots. It uses the same responsive width when available and otherwise uses the new original. Review affected pages and schedule or publish them again. Collection fields, social preview images and custom markup are unchanged.
 
-**Unused only** finds files without a direct media ID or local image URL in current drafts, published pages, collection items, site settings or appearance. Older versions, custom HTML, CSS and external sites can still depend on these files. The filter never removes anything.
+Deleting a file that is used somewhere asks first and names the places. If it was on the live site, the site is updated at once, so that no copy stays public.
+
+**Unused only** finds files that none of these places use, saved page versions included. External sites can still depend on them. The filter never removes anything.
 
 For new PNG uploads and imports, Gesso tries a second lossless compression pass on each full-size image and responsive size up to 4 megapixels with a baseline encoding up to 4 MiB. It keeps the smaller encoding. This does not rewrite existing assets.
 

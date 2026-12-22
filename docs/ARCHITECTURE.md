@@ -54,6 +54,7 @@ gesso-server ──▶ gesso-db ──▶ gesso-core
 
 - Connection and migrations (`migrations/NNNN_name.sql`). WAL, foreign keys on, pool of 5 (1 for in-memory).
 - Repositories: `sites`, `pages`, `collections`, `items`, `users`, `sessions`, `media`, `versions`, `changes`, plus `passwords`, `account`, `dashboard`, `published`, `schedules`, `ai`, `audit`, `deploy`, `approvals`, `webhooks`.
+- `usage` answers where a media file or a collection is used: pages, live copies, saved versions, items, appearance, forms, plugins and waiting reviews. Deletion checks, the "used in" list and the "unused" filter all ask it. A new column that can hold such a reference belongs in its `DOCUMENTS`.
 - sqlx macros with checked-in `.sqlx/` offline data.
 - Rule: **one migration file per issue**, numbered so files never collide. Current tree: `0001` init through `0031` review fixes.
 

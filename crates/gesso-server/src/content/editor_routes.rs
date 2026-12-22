@@ -8,7 +8,6 @@ use crate::policy::Bypass;
 use crate::publish;
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::StatusCode;
-use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use gesso_core::changes::{apply_mut, Op, MAX_OPS, MAX_STRING_LEN};
@@ -19,7 +18,7 @@ use gesso_core::content::{
 use gesso_core::roles::Permission;
 use gesso_db::{audit, collections, items, pages, sites, DbError};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
 use std::str::FromStr;
 
@@ -841,47 +840,20 @@ async fn patch_collection(
     Ok(Json(collection_out(saved, &fields)))
 }
 
-/// Pages that would lose their content with this collection.
-pub(crate) async fn pages_using(
-    pool: &sqlx::SqlitePool,
-    collection: &Collection,
-) -> Result<Vec<gesso_core::content::PageSummary>, DbError> {
-    pages::referencing_collection(pool, &collection.site_id, &collection.slug).await
-}
-
 async fn delete_collection(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
     bypass: Bypass,
     Path(id): Path<String>,
-) -> Res<Response> {
+) -> Res<StatusCode> {
     user.require(Permission::ManageSchema)?;
-    let collection = require_collection(&state.pool, &id).await?;
-    let used_on = pages_using(&state.pool, &collection).await?;
-    if !used_on.is_empty() {
-        let pages: Vec<Value> = used_on
-            .iter()
-            .map(|p| {
-                json!({
-                    "id": p.id,
-                    "title": p.title,
-                    "slug": p.slug,
-                })
-            })
-            .collect();
-        return Ok((
-            StatusCode::CONFLICT,
-            Json(json!({
-                "error": "in_use",
-                "message": "this collection is still used on a page",
-                "pages": pages,
-            })),
-        )
-            .into_response());
-    }
     let ip = ip.to_string();
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let collection = collections::get_in(&mut tx, &id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    live::check_unused(&mut tx, &collection).await?;
     if live::has_live_items(&mut tx, &id).await? {
         bypass
             .live(
@@ -895,7 +867,7 @@ async fn delete_collection(
     }
     live::delete_collection(&mut tx, actor(&user, &ip), &id).await?;
     tx.commit().await.map_err(DbError::from)?;
-    Ok(StatusCode::NO_CONTENT.into_response())
+    Ok(StatusCode::NO_CONTENT)
 }
 
 fn actor<'a>(user: &'a AuthUser, ip: &'a str) -> Actor<'a> {

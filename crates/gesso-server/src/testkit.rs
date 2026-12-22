@@ -209,12 +209,11 @@ impl Person {
             request = request.header(header::CONTENT_TYPE, "application/json");
             Body::from(body.to_string())
         };
-        let response = self
-            .router
-            .clone()
-            .oneshot(request.body(body).unwrap())
-            .await
-            .unwrap();
+        self.send(request.body(body).unwrap()).await
+    }
+
+    async fn send(&self, request: Request<Body>) -> Reply {
+        let response = self.router.clone().oneshot(request).await.unwrap();
         let (parts, body) = response.into_parts();
         let bytes = axum::body::to_bytes(body, 8 << 20).await.unwrap();
         Reply {
@@ -222,6 +221,27 @@ impl Person {
             headers: parts.headers,
             text: String::from_utf8_lossy(&bytes).into_owned(),
         }
+    }
+
+    /// Upload a small image of this shade and return its library entry.
+    pub async fn upload(&self, shade: u8) -> Value {
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::RgbImage::from_pixel(40, 40, image::Rgb([shade; 3]))
+            .write_to(&mut png, image::ImageFormat::Png)
+            .unwrap();
+        let mut body = b"--cut\r\nContent-Disposition: form-data; name=\"file\"; \
+            filename=\"a.png\"\r\nContent-Type: image/png\r\n\r\n"
+            .to_vec();
+        body.extend(png.into_inner());
+        body.extend(b"\r\n--cut--\r\n");
+        let request = Request::post("/api/editor/media")
+            .header(header::HOST, "localhost:4848")
+            .header(header::ORIGIN, "http://localhost:4848")
+            .header(header::COOKIE, &self.cookie)
+            .header("x-csrf-token", &self.csrf)
+            .header(header::CONTENT_TYPE, "multipart/form-data; boundary=cut")
+            .body(Body::from(body));
+        self.send(request.unwrap()).await.expect(201).json()
     }
 
     pub async fn get(&self, path: &str) -> Reply {

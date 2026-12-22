@@ -638,66 +638,6 @@ pub async fn list_trashed(pool: &SqlitePool, site_id: &str) -> Result<Vec<PageSu
     Ok(rows)
 }
 
-/// Pages whose draft or published tree/seo mention `needle` (a media id).
-/// Includes trashed pages so restoring one cannot point at a deleted file.
-pub async fn referencing(pool: &SqlitePool, needle: &str) -> Result<Vec<PageSummary>, DbError> {
-    let rows = sqlx::query_as!(
-        PageSummary,
-        r#"
-        SELECT id AS "id!", site_id AS "site_id!", slug AS "slug!", title AS "title!",
-               updated_at AS "updated_at!"
-        FROM pages
-        WHERE instr(tree_json, ?) > 0
-          OR instr(seo_json, ?) > 0
-          OR instr(ifnull(published_tree_json, ''), ?) > 0
-          OR instr(ifnull(published_seo_json, ''), ?) > 0
-        ORDER BY slug ASC, id ASC
-        "#,
-        needle,
-        needle,
-        needle,
-        needle
-    )
-    .fetch_all(pool)
-    .await?;
-    Ok(rows)
-}
-
-/// Pages whose draft or published tree binds `collection` (a collection slug).
-/// Includes trashed pages so restoring one cannot point at a deleted collection.
-pub async fn referencing_collection(
-    pool: &SqlitePool,
-    site_id: &str,
-    slug: &str,
-) -> Result<Vec<PageSummary>, DbError> {
-    let rows = sqlx::query_as!(
-        PageSummary,
-        r#"
-        SELECT id AS "id!", site_id AS "site_id!", slug AS "slug!", title AS "title!",
-               updated_at AS "updated_at!"
-        FROM pages
-        WHERE site_id = ?
-          AND (
-            EXISTS (
-              SELECT 1 FROM json_tree(tree_json)
-              WHERE key = 'collection' AND atom = ?
-            )
-            OR EXISTS (
-              SELECT 1 FROM json_tree(ifnull(published_tree_json, '{}'))
-              WHERE key = 'collection' AND atom = ?
-            )
-          )
-        ORDER BY slug ASC, id ASC
-        "#,
-        site_id,
-        slug,
-        slug
-    )
-    .fetch_all(pool)
-    .await?;
-    Ok(rows)
-}
-
 /// Shared by tests in other repository modules.
 #[cfg(test)]
 pub(crate) fn sample_tree() -> gesso_core::content::Node {
@@ -879,8 +819,6 @@ mod tests {
         assert!(get(&pool, &page.id).await.unwrap().is_none());
         assert!(list(&pool, &site.id).await.unwrap().is_empty());
         assert_eq!(list_trashed(&pool, &site.id).await.unwrap().len(), 1);
-        let needle = page.tree.children[0].text.clone().unwrap();
-        assert_eq!(referencing(&pool, &needle).await.unwrap().len(), 1);
         restore(&pool, &page.id).await.unwrap();
         assert!(get(&pool, &page.id).await.unwrap().is_some());
         assert!(list_trashed(&pool, &site.id).await.unwrap().is_empty());
@@ -939,76 +877,6 @@ mod tests {
             .map(|h| (h.from_slug.as_str(), h.to_slug.as_str()))
             .collect();
         assert_eq!(hops, [("start", "home-2"), ("welcome", "")]);
-    }
-
-    #[tokio::test]
-    async fn referencing_finds_a_media_id_in_the_tree() {
-        let pool = test_pool().await;
-        let site = seed_site(&pool).await;
-        let hash = "a".repeat(64);
-        let mut tree = sample_tree();
-        tree.children[0].text = Some(format!("/media/{hash}.png"));
-        let page = create(&pool, sample_page(site.id, "photo", tree))
-            .await
-            .unwrap();
-        let hits = referencing(&pool, &hash).await.unwrap();
-        assert_eq!(hits.len(), 1);
-        assert_eq!(hits[0].id, page.id);
-    }
-
-    #[tokio::test]
-    async fn referencing_includes_trashed_pages() {
-        let pool = test_pool().await;
-        let site = seed_site(&pool).await;
-        let hash = "b".repeat(64);
-        let mut tree = sample_tree();
-        tree.children[0].text = Some(format!("/media/{hash}.png"));
-        let page = create(&pool, sample_page(site.id, "photo", tree))
-            .await
-            .unwrap();
-        trash(&pool, &page.id).await.unwrap();
-        let hits = referencing(&pool, &hash).await.unwrap();
-        assert_eq!(hits.len(), 1);
-        assert_eq!(hits[0].id, page.id);
-        purge(&pool, &page.id).await.unwrap();
-        assert!(referencing(&pool, &hash).await.unwrap().is_empty());
-    }
-
-    #[tokio::test]
-    async fn referencing_collection_includes_trashed_pages() {
-        let pool = test_pool().await;
-        let site = seed_site(&pool).await;
-        let mut tree = sample_tree();
-        tree.children[0].binding = Some(gesso_core::content::Binding {
-            collection: "posts".into(),
-            field: Some("title".into()),
-            ..Default::default()
-        });
-        let page = create(&pool, sample_page(site.id.clone(), "blog", tree))
-            .await
-            .unwrap();
-        assert_eq!(
-            referencing_collection(&pool, &site.id, "posts")
-                .await
-                .unwrap()
-                .len(),
-            1
-        );
-        trash(&pool, &page.id).await.unwrap();
-        let hits = referencing_collection(&pool, &site.id, "posts")
-            .await
-            .unwrap();
-        assert_eq!(hits.len(), 1);
-        assert_eq!(hits[0].id, page.id);
-        assert!(referencing_collection(&pool, &site.id, "other")
-            .await
-            .unwrap()
-            .is_empty());
-        purge(&pool, &page.id).await.unwrap();
-        assert!(referencing_collection(&pool, &site.id, "posts")
-            .await
-            .unwrap()
-            .is_empty());
     }
 
     #[tokio::test]
