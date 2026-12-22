@@ -36,6 +36,8 @@ test('open dashboard, editor, and every primary workspace tool', async ({ app, s
   await expect(browser.locator('h1:text-is("Publishing analytics")')).toBeVisible();
   await screen.getByRole('button', 'SEO').tap();
   await expect(browser.locator('h1:text-is("SEO")')).toBeVisible();
+  await screen.getByRole('button', 'Services').tap();
+  await expect(browser.locator('h1:text-is("Analytics services")')).toBeVisible();
   await screen.getByRole('button', 'Traffic & vitals').tap();
   await expect(browser.locator(':text("Page views"), :text("Collection is off")').first()).toBeVisible();
 

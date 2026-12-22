@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Button, Table } from '../ui/controls';
 import { headers } from './api';
+import { exportNote } from './exportNote';
 
 type Report = {
   owner: boolean;
@@ -79,6 +80,7 @@ export function Traffic({ siteId, days }: { siteId: string; days: string }) {
   const [error, fail] = useState(false);
   const [busy, wait] = useState(false);
   const [version, refresh] = useState(0);
+  const [note, tell] = useState('');
   useEffect(() => {
     const c = new AbortController();
     set(undefined);
@@ -111,6 +113,8 @@ export function Traffic({ siteId, days }: { siteId: string; days: string }) {
         body: JSON.stringify({ enabled }),
       });
       if (!r.ok) throw Error();
+      const { staticExport } = await r.json();
+      tell(exportNote(staticExport));
       filter('');
       refresh((v) => v + 1);
     } catch {
@@ -152,14 +156,14 @@ export function Traffic({ siteId, days }: { siteId: string; days: string }) {
           <details open={!data.enabled}>
             <summary>Measurement settings</summary>
             <p>
-              Each page load gets a new random ID. The tag sends a page slug to match a published page. Gesso
-              stores its ID without cookies or full URLs.
+              Gesso adds a small script to the pages it serves. Each page load gets a new random ID. Gesso stores no
+              cookies and no full addresses, and respects Do Not Track.
             </p>
             {data.enabled && (
               <>
                 <p>
-                  Add this tag to public pages on the same origin as Gesso. Static exports stay script-free by
-                  default.
+                  ZIP exports and deploys to static hosts leave the script out, because nothing there can receive the
+                  numbers. For your own pages on this address, add:
                 </p>
                 <pre>{`<script type="module" src="/editor/assets/metrics.js" data-site="${siteId}" data-pages></script>`}</pre>
               </>
@@ -169,6 +173,7 @@ export function Traffic({ siteId, days }: { siteId: string; days: string }) {
             </Button>
           </details>
         )}
+        <p role="status">{note}</p>
       </article>
       {data.enabled && !page && all > 0 && (
         <article>
@@ -202,8 +207,7 @@ export function Traffic({ siteId, days }: { siteId: string; days: string }) {
           </Table>
           {data.pages.some((row) => !row[0]) && (
             <p>
-              Unassigned views include older tags and unmatched pages. Use the updated tag in Measurement
-              settings.
+              Unassigned views come from pages that are not published in Gesso, or from tags added by hand.
             </p>
           )}
         </article>

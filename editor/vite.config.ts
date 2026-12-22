@@ -22,6 +22,7 @@ const ENTRIES = {
   metadata: 'src/pages/Metadata.tsx',
   seo: 'src/pages/Seo.tsx',
   analytics: 'src/pages/Analytics.tsx',
+  services: 'src/pages/Services.tsx',
   metrics: 'src/metrics.ts',
   extensions: 'src/pages/Extensions.tsx',
   appearance: 'src/pages/Appearance.tsx',
@@ -58,6 +59,19 @@ function leaveRuntimeChunks(): Plugin {
     resolveId(source) {
       const bare = source.replace(/[?#].*$/, '');
       if (runtime.has(bare)) return { id: source, external: true };
+    },
+  };
+}
+
+// `new URL('./seo.js', import.meta.url)` finds Seo.tsx on a disk that ignores
+// case, and Vite then ships it as a file no browser can run. Stop the build.
+function refuseSourceFiles(): Plugin {
+  return {
+    name: 'refuse-source-files',
+    apply: 'build',
+    generateBundle(_, bundle) {
+      const source = Object.keys(bundle).filter((name) => /\.tsx?$/.test(name));
+      if (source.length) this.error(`source files in the build: ${source.join(', ')}`);
     },
   };
 }
@@ -100,7 +114,7 @@ function canvasCsp(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [preact(), leaveRuntimeChunks(), canvasCsp()],
+  plugins: [preact(), leaveRuntimeChunks(), refuseSourceFiles(), canvasCsp()],
   // Embedded under /editor/ in the gesso binary (see crates/gesso-server/build.rs).
   base: '/editor/',
   build: {

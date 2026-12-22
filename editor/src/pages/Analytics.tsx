@@ -3,16 +3,30 @@ import type { ComponentType } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { Button, Select, Table } from '../ui/controls';
 
-function SeoPanel({ siteId, writer }: { siteId: string; writer: boolean }) {
-  const [Panel, set] = useState<ComponentType<{ siteId: string; writer: boolean }>>();
+type Panel = ComponentType<{ siteId: string; writer: boolean }>;
+// Plain paths, not `new URL(path, import.meta.url)`: Vite resolves that form to
+// Seo.tsx on a disk that ignores case and ships the source file.
+const panels: Record<string, () => Promise<Panel>> = {
+  SEO: () => {
+    const url = './seo.js';
+    return (import.meta.env.DEV ? import('./Seo') : import(/* @vite-ignore */ url)).then((m) => m.Seo);
+  },
+  Services: () => {
+    const url = './services.js';
+    return (import.meta.env.DEV ? import('./Services') : import(/* @vite-ignore */ url)).then((m) => m.Services);
+  },
+};
+
+function OnDemand({ name, siteId, writer }: { name: string; siteId: string; writer: boolean }) {
+  const [Panel, set] = useState<Panel>();
   const [failed, fail] = useState(false);
   useEffect(() => {
-    const url = new URL('./seo.js', import.meta.url).href;
-    const module = import.meta.env.DEV ? import('./Seo') : import(/* @vite-ignore */ url);
-    module.then((m) => set(() => m.Seo)).catch(() => fail(true));
-  }, []);
-  if (failed) return <p role="alert">Could not load SEO checks. Reload the editor to try again.</p>;
-  return Panel ? <Panel writer={writer} siteId={siteId} /> : <p>Loading SEO checks…</p>;
+    panels[name]()
+      .then((panel) => set(() => panel))
+      .catch(() => fail(true));
+  }, [name]);
+  if (failed) return <p role="alert">Could not load {name}. Reload the editor to try again.</p>;
+  return Panel ? <Panel writer={writer} siteId={siteId} /> : <p>Loading {name}…</p>;
 }
 
 type Day = [number, number, number, number];
@@ -42,7 +56,7 @@ export function Analytics({ siteId, writer }: { siteId: string; writer: boolean 
   return (
     <section class="extension-view">
       <div class="analysis-tabs">
-        {['Publishing', 'Traffic & vitals', 'SEO'].map((name) => (
+        {['Publishing', 'Traffic & vitals', ...Object.keys(panels)].map((name) => (
           <Button
             variant={section === name ? 'primary' : undefined}
             aria-pressed={section === name}
@@ -51,7 +65,7 @@ export function Analytics({ siteId, writer }: { siteId: string; writer: boolean 
             {name}
           </Button>
         ))}
-        {section !== 'SEO' && (
+        {!panels[section] && (
           <Select aria-label="Reporting period" value={days} onChange={(e) => change(e.currentTarget.value)}>
             {['7', '30', '90'].map((n) => (
               <option value={n}>Last {n} days</option>
@@ -59,8 +73,8 @@ export function Analytics({ siteId, writer }: { siteId: string; writer: boolean 
           </Select>
         )}
       </div>
-      {section === 'SEO' ? (
-        <SeoPanel writer={writer} siteId={siteId} />
+      {panels[section] ? (
+        <OnDemand key={section} name={section} writer={writer} siteId={siteId} />
       ) : section === 'Traffic & vitals' ? (
         <Traffic siteId={siteId} days={days} />
       ) : (
