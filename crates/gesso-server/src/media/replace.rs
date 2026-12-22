@@ -1,11 +1,10 @@
-//! Bulk replacement of images in the drafts of pages and items.
+//! Bulk replacement of a file in the drafts of pages and items.
 
 use super::{sniff::Kind, store, HASH_LOCK_WAIT};
 use crate::auth::AuthUser;
 use crate::http::{ApiError, AppState, ClientIp};
 use axum::extract::{Path, State};
 use axum::{Extension, Json};
-use gesso_core::changes::{extras_from_seo, extras_into_seo, NodeExtras};
 use gesso_core::content::Node;
 use gesso_db::{audit, items, media, pages, revisions::Author, usage, DbError};
 use serde::{Deserialize, Serialize};
@@ -39,9 +38,7 @@ pub(super) async fn replace(
         return Err(ApiError::bad_request("invalid media id"));
     }
     if replacement_id == id {
-        return Err(ApiError::bad_request(
-            "choose a different replacement image",
-        ));
+        return Err(ApiError::bad_request("choose a different file"));
     }
 
     // Share the upload and delete locks. A consistent lock order also lets
@@ -67,6 +64,11 @@ pub(super) async fn replace(
     let replacement = media::get(&state.pool, &replacement_id)
         .await?
         .ok_or(ApiError::not_found())?;
+    if source.kind != replacement.kind {
+        return Err(ApiError::unprocessable(
+            "a file can only be replaced by one of the same kind",
+        ));
+    }
     let source_kind = Kind::from_ext(&source.ext).ok_or(ApiError::internal())?;
     let replacement_kind = Kind::from_ext(&replacement.ext).ok_or(ApiError::internal())?;
     let original = path(&replacement, replacement_kind, None);
@@ -100,10 +102,13 @@ pub(super) async fn replace(
         let mut page = pages::get_in(&mut tx, &page_id)
             .await?
             .ok_or(ApiError::not_found())?;
-        let mut extras = extras_from_seo(&page.seo);
-        let count = replace_images(&mut page.tree, &mut extras, &urls);
+        let swap = Swap {
+            from: &id,
+            to: &replacement_id,
+            urls: &urls,
+        };
+        let count = swap.node(&mut page.tree) + swap.values(page.seo.values_mut());
         if count > 0 {
-            extras_into_seo(&mut page.seo, &extras);
             pages::update_by(&mut tx, &page, &Author::user(&user.user_id)).await?;
             page_ids.push(page_id);
             references_updated += count;
@@ -114,7 +119,12 @@ pub(super) async fn replace(
         let Some(mut item) = items::get_in(&mut tx, &place.id).await? else {
             continue;
         };
-        let count = replace_ids(item.data.values_mut(), (&id, &replacement_id), &urls);
+        let swap = Swap {
+            from: &id,
+            to: &replacement_id,
+            urls: &urls,
+        };
+        let count = swap.values(item.data.values_mut()) + swap.values(item.seo.values_mut());
         if count > 0 {
             items::update_by(&mut tx, &item, &Author::user(&user.user_id)).await?;
             item_ids.push(item.id);
@@ -150,53 +160,47 @@ fn path(row: &media::Media, kind: Kind, width: Option<u32>) -> String {
 
 type Urls = std::collections::HashMap<String, String>;
 
-/// Fields hold the id of a file, alone, in a list or in the rows of a repeater.
-/// Formatted text holds its path.
-fn replace_ids<'a>(
-    values: impl Iterator<Item = &'a mut Value>,
-    (from, to): (&str, &str),
-    urls: &Urls,
-) -> usize {
-    let one = |value: &mut Value| match value {
-        Value::String(id) if id == from => {
-            to.clone_into(id);
-            1
-        }
-        Value::String(text) if text.contains(from) => {
-            let mut count = 0;
-            for (old, new) in urls {
-                let old = format!("src=\"{old}\"");
-                count += text.matches(&old).count();
-                *text = text.replace(&old, &format!("src=\"{new}\""));
-            }
-            count
-        }
-        Value::Array(list) => replace_ids(list.iter_mut(), (from, to), urls),
-        Value::Object(row) => replace_ids(row.values_mut(), (from, to), urls),
-        _ => 0,
-    };
-    values.map(one).sum()
+/// One file taking the place of another in stored documents.
+struct Swap<'a> {
+    from: &'a str,
+    to: &'a str,
+    /// Every address of the old file with the one that fits best.
+    urls: &'a Urls,
 }
 
-fn replace_images(node: &mut Node, extras: &mut NodeExtras, urls: &Urls) -> usize {
-    let mut replaced = 0;
-    if node.kind == "image" {
-        let source = extras
-            .get_mut(&node.id)
-            .and_then(|props| props.get_mut("src"))
-            .or_else(|| node.style.get_mut("src"));
-        if let Some(source) = source {
-            if let Some(target) = source.as_str().and_then(|src| urls.get(src)) {
-                *source = Value::String(target.clone());
-                replaced += 1;
-            }
-        } else if let Some(target) = node.text.as_ref().and_then(|src| urls.get(src)) {
-            node.text = Some(target.clone());
-            replaced += 1;
+impl Swap<'_> {
+    fn node(&self, node: &mut Node) -> usize {
+        let text = node.text.as_mut().map_or(0, |text| self.text(text));
+        let children = node.children.iter_mut().map(|child| self.node(child));
+        text + children.sum::<usize>() + self.values(node.style.values_mut())
+    }
+
+    /// Fields hold the id of a file, alone, in a list or in the rows of a
+    /// repeater. Links, images and formatted text hold its address.
+    fn values<'v>(&self, values: impl Iterator<Item = &'v mut Value>) -> usize {
+        let one = |value: &mut Value| match value {
+            Value::String(text) => self.text(text),
+            Value::Array(list) => self.values(list.iter_mut()),
+            Value::Object(row) => self.values(row.values_mut()),
+            _ => 0,
+        };
+        values.map(one).sum()
+    }
+
+    fn text(&self, text: &mut String) -> usize {
+        if text == self.from {
+            self.to.clone_into(text);
+            return 1;
         }
+        // A hash is not found by chance, and no address contains another.
+        if !text.contains(self.from) {
+            return 0;
+        }
+        let mut count = 0;
+        for (old, new) in self.urls {
+            count += text.matches(old.as_str()).count();
+            *text = text.replace(old.as_str(), new);
+        }
+        count
     }
-    for child in &mut node.children {
-        replaced += replace_images(child, extras, urls);
-    }
-    replaced
 }

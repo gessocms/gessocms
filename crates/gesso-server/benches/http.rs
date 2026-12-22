@@ -213,6 +213,8 @@ fn bench_config(data_dir: &std::path::Path, db_url: String) -> Config {
         rp_id: "localhost".into(),
         origin: ORIGIN.into(),
         media_max_bytes: 10 * 1024 * 1024,
+        media_max_document_bytes: 10 * 1024 * 1024,
+        media_max_av_bytes: 10 * 1024 * 1024,
         media_max_pixels: 24_000_000,
         media_max_uploads: 8,
         media_memory_mib: 512,

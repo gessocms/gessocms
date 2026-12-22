@@ -133,9 +133,17 @@ pub struct Config {
     #[arg(long, env = "GESSO_ORIGIN", default_value = DEFAULT_ORIGIN)]
     pub origin: String,
 
-    /// Largest accepted media upload, in bytes. Enforced while streaming.
-    #[arg(long, env = "GESSO_MEDIA_MAX_BYTES", default_value_t = 10 * 1024 * 1024)]
+    /// Largest accepted image, in bytes. Enforced while streaming.
+    #[arg(long, env = "GESSO_MEDIA_MAX_BYTES", default_value_t = 25 * 1024 * 1024)]
     pub media_max_bytes: usize,
+
+    /// Largest accepted document, such as a PDF, in bytes.
+    #[arg(long, env = "GESSO_MEDIA_MAX_DOCUMENT_BYTES", default_value_t = 50 * 1024 * 1024)]
+    pub media_max_document_bytes: usize,
+
+    /// Largest accepted audio or video file, in bytes.
+    #[arg(long, env = "GESSO_MEDIA_MAX_AV_BYTES", default_value_t = 200 * 1024 * 1024)]
+    pub media_max_av_bytes: usize,
 
     /// Largest accepted image, as width x height (animated GIFs: summed over
     /// all frames). Guards against decompression bombs.
@@ -471,6 +479,8 @@ pub(crate) fn test_config() -> Config {
         rp_id: "localhost".into(),
         origin: "http://localhost:4848".into(),
         media_max_bytes: 10 * 1024 * 1024,
+        media_max_document_bytes: 10 * 1024 * 1024,
+        media_max_av_bytes: 10 * 1024 * 1024,
         media_max_pixels: 24_000_000,
         media_max_uploads: 4,
         media_memory_mib: 512,

@@ -246,6 +246,8 @@ async fn srcset_uses_existing_media_variants_and_copies_files() {
         &pool,
         &gesso_db::media::NewMedia {
             id: &hash,
+            kind: "image",
+            duration_ms: None,
             mime: "image/jpeg",
             ext: "jpg",
             bytes: 1,
@@ -487,6 +489,8 @@ async fn media(pool: &SqlitePool, media_dir: &Path, hash: &str, alt: &str) {
         pool,
         &gesso_db::media::NewMedia {
             id: hash,
+            kind: "image",
+            duration_ms: None,
             mime: "image/jpeg",
             ext: "jpg",
             bytes: 1,
@@ -1117,7 +1121,9 @@ async fn publish_keeps_image_link_button_and_heading_from_seo_extras() {
         &pool,
         &gesso_db::media::NewMedia {
             id: &hash,
+            kind: "image",
             mime: "image/png",
+            duration_ms: None,
             ext: "png",
             bytes: 9,
             width: 32,

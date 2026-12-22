@@ -14,7 +14,7 @@ mod handlers;
 mod html;
 pub mod migrate;
 mod report;
-mod zip;
+pub(crate) mod zip;
 
 #[cfg(test)]
 mod create_page_tests;

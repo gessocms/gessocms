@@ -23,11 +23,13 @@ pub enum Target<'a> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Place {
     /// `page`, `item`, `header`, `footer`, `component`, `favicon`, `appearance`,
-    /// `form`, `plugin`, `site`, `field`, or `review` for a change that waits for
-    /// one.
+    /// `form`, `plugin`, `site`, `field`, `captions` for a video of the library
+    /// that shows the file, or `review` for a change that waits for one.
     pub kind: &'static str,
-    /// Of the page, item, field, form, plugin or review. The site for the rest.
+    /// Of the page, item, field, form, plugin, video or review. The site for
+    /// the rest.
     pub id: String,
+    /// Empty for a video: all sites share the library.
     pub site_id: String,
     pub title: String,
     /// `None` for a template: it has no address.
@@ -71,6 +73,7 @@ impl Place {
             "favicon" => "the site icon".into(),
             "appearance" | "site" => "the site settings".into(),
             "review" => format!("a change that waits for review: {title}"),
+            "captions" => format!("the captions of \"{title}\""),
             kind => format!("the {kind} \"{title}\""),
         }
     }
@@ -192,7 +195,7 @@ pub async fn find(conn: &mut SqliteConnection, target: Target<'_>) -> Result<Usa
     )))
     .bind(needle)
     .bind(site)
-    .fetch_all(conn)
+    .fetch_all(&mut *conn)
     .await?;
     let mut found: Vec<Place> = Vec::new();
     let mut versions = BTreeSet::new();
@@ -233,17 +236,32 @@ pub async fn find(conn: &mut SqliteConnection, target: Target<'_>) -> Result<Usa
             }
         }
     }
+    if let Target::Media(id) = target {
+        let videos = crate::media::captioned_by(conn, id).await?;
+        found.extend(videos.into_iter().map(|(id, title)| Place {
+            kind: "captions",
+            id,
+            site_id: String::new(),
+            title,
+            slug: None,
+            collection: None,
+            draft: true,
+            live: false,
+            trashed: false,
+        }));
+    }
     Ok(Usage {
         places: found,
         versions: versions.len(),
     })
 }
 
-/// The media ids that anything uses, saved versions included.
+/// The media ids that anything uses, saved versions and captions included.
 pub async fn media_in_use(conn: &mut SqliteConnection) -> Result<HashSet<String>, DbError> {
     let texts: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT DISTINCT j.atom FROM ({DOCUMENTS}) d, json_tree(d.body) j
-         WHERE j.type = 'text' AND (instr(j.atom, '/media/') > 0 OR length(j.atom) = 64)"
+         WHERE j.type = 'text' AND (instr(j.atom, '/media/') > 0 OR length(j.atom) = 64)
+         UNION SELECT media_id FROM media_captions"
     )))
     .fetch_all(conn)
     .await?;

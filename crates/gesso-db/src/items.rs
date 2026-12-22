@@ -201,15 +201,23 @@ pub async fn problems_in(
     out.extend(check_seo(&item.seo));
     let links = value::references(&fields, &item.data);
     out.extend(broken_links(conn, &item.collection_id, &links).await?);
+    let images = value::images(&fields, &item.data);
     for file in value::files(&fields, &item.data) {
-        let exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM media WHERE id = ?)")
+        let kind: Option<String> = sqlx::query_scalar("SELECT kind FROM media WHERE id = ?")
             .bind(file.id)
-            .fetch_one(&mut *conn)
+            .fetch_optional(&mut *conn)
             .await?;
-        if !exists {
-            let message = "This file is no longer in the media library.";
-            out.push(Problem::new(file.field, "missing_media", message));
-        }
+        let (code, message) = match kind.as_deref() {
+            None => (
+                "missing_media",
+                "This file is no longer in the media library.",
+            ),
+            Some(kind) if kind != "image" && images.contains(&file) => {
+                ("wrong_media", "This has to be an image.")
+            }
+            Some(_) => continue,
+        };
+        out.push(Problem::new(file.field, code, message));
     }
     for f in fields.iter().filter(|f| f.options.unique) {
         let Some(value) = item
@@ -949,6 +957,31 @@ pub(crate) mod tests {
                 ("cover".into(), "missing_media"),
                 ("title".into(), "duplicate"),
             ]
+        );
+        // Another file cannot stand in for an image.
+        let film = "b".repeat(64);
+        let new = crate::media::NewMedia {
+            id: &film,
+            kind: "video",
+            mime: "video/mp4",
+            ext: "mp4",
+            bytes: 1,
+            width: 0,
+            height: 0,
+            duration_ms: None,
+            original_name: "film.mp4",
+            alt: "",
+            uploaded_by: None,
+            variants: &[],
+        };
+        crate::media::insert(&books.pool, &new).await.unwrap();
+        let wrong = json!({ "title": "Film", "cover": film });
+        let wrong = books.add("film", ItemStatus::Draft, wrong).await;
+        let err = published::publish_item(&books.pool, &wrong.id).await;
+        let found = problems(err.unwrap_err());
+        assert!(
+            found.contains(&("cover".into(), "wrong_media")),
+            "{found:?}"
         );
         // A draft may be unfinished, but not nonsense.
         books.add("three", ItemStatus::Draft, json!({})).await;
