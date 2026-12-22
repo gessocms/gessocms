@@ -70,7 +70,7 @@ async fn activity(State(state): State<AppState>, Query(f): Query<History>) -> Re
         .take(30)
         .map(|e| {
             json!({
-                "id":e.id,"at":e.at,"action":e.action,"page":e.page,"title":e.title,"actor":e.actor
+                "id":e.id,"at":e.at,"action":e.action,"page":e.page,"title":e.title,"actor":e.actor,"open":e.open
             })
         })
         .collect::<Vec<_>>();
@@ -103,7 +103,7 @@ async fn calendar(
     let schedules: Vec<(String, String, i64, String)> = sqlx::query_as(
         "SELECT p.id, p.title, s.due_at, s.status
          FROM page_schedules s JOIN pages p ON p.id = s.page_id
-         WHERE p.site_id = ? AND s.due_at >= ? AND s.due_at < ?
+         WHERE p.site_id = ? AND p.deleted_at IS NULL AND s.due_at >= ? AND s.due_at < ?
          ORDER BY s.due_at, p.id",
     )
     .bind(&window.site)
@@ -115,7 +115,7 @@ async fn calendar(
 
     let approvals: Vec<(String, String)> = sqlx::query_as(
         "SELECT p.id, p.title FROM page_approvals a JOIN pages p ON p.id = a.page_id
-         WHERE p.site_id = ? AND a.status = 'in_review'
+         WHERE p.site_id = ? AND p.deleted_at IS NULL AND a.status = 'in_review'
          ORDER BY p.title COLLATE NOCASE, p.id",
     )
     .bind(&window.site)
