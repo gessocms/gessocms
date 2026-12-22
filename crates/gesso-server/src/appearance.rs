@@ -27,6 +27,8 @@ use sqlx::{SqliteConnection, SqlitePool};
 use std::collections::{BTreeMap, HashSet};
 use std::net::IpAddr;
 
+mod overrides;
+
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/sites/{site_id}/appearance", get(read).put(save))
@@ -38,6 +40,7 @@ pub fn router() -> Router<AppState> {
             "/sites/{site_id}/analytics/providers",
             get(read_analytics).put(save_analytics),
         )
+        .merge(overrides::router())
 }
 
 /// How a site made by this version is drawn: the menu is part of a header with
