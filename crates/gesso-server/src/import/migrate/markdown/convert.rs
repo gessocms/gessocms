@@ -291,6 +291,7 @@ fn make_pages(
             .text(&["image", "featured_image", "cover", "heroImage", "thumbnail"])
             .and_then(|i| assets.media_ref(&i, ""));
         parts.pages.push(BundlePage {
+            layout: None,
             path,
             title,
             status,

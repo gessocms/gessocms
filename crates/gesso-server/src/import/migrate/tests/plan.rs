@@ -73,7 +73,10 @@ pub(super) fn check_plan(plan: &ImportPlan, site: &SiteSnapshot) {
         assert!(taken.insert(path.clone()), "{path} is given twice");
     }
     for r in &plan.redirects {
-        assert!(is_path(&r.from), "{r:?}");
+        assert!(
+            gesso_core::content::address::Source::parse(&r.from).is_ok(),
+            "{r:?}"
+        );
         assert!(!taken.contains(&r.from), "{r:?} hides a page");
         assert!(taken.contains(&r.to), "{r:?} leads nowhere");
     }
@@ -119,15 +122,20 @@ fn an_empty_site_takes_everything_as_it_is() {
             ("2023/04/first-walk", "posts/first-walk"),
             ("2023/06/second-walk", "posts/second-walk"),
             ("old/first-walk", "posts/first-walk"),
+            ("team/old.html", "about"),
             ("who", "about"),
         ]
     );
-    assert_eq!(p.lost.len(), 1);
-    assert_eq!(p.lost[0].address, "/team/old.html");
+    assert!(p.lost.is_empty(), "{:?}", p.lost);
     assert_eq!(
-        (p.lost[0].reason, p.lost[0].to.as_str()),
-        (LostReason::Characters, "/about/")
+        p.lists,
+        [ListPlan {
+            collection: "posts".into(),
+            path: "posts".into(),
+            place: ListPlace::Page("posts".into()),
+        }]
     );
+    assert!(!p.home, "the export has a start page");
     assert_eq!((p.links.updated, p.links.broken), (2, 0));
     assert_eq!(
         (p.media.archive, p.media.download, p.media.unused),
@@ -161,7 +169,7 @@ fn texts_get_the_new_addresses() {
     }
     let about = &bundle.pages[1].body;
     assert_eq!(
-        p.text(about, &mut |_| Change::Keep),
+        p.text(about, &|_| Change::Keep),
         "<p>We walk. <a href=\"/blog/first-walk-2/\">First walk</a>.</p>"
     );
 }
@@ -380,4 +388,137 @@ fn values_follow_their_field() {
     ] {
         assert_eq!(value.clone().into_kind(kind), want, "{value:?} as {kind:?}");
     }
+}
+
+/// Old addresses that no page here could have still lead to the new one.
+#[test]
+fn legacy_addresses_become_redirects() {
+    let xml = r#"<?xml version="1.0"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:wp="http://wordpress.org/export/1.2/"><channel><title>Old</title><link>https://old.example</link><wp:base_blog_url>https://old.example</wp:base_blog_url>
+<item><title>One</title><link>https://old.example/2024/03/My_Post.html</link><content:encoded><![CDATA[<p>See <a href="https://old.example/?p=8">two</a> and the <a href="https://old.example/files/menu.pdf">menu</a>.</p>]]></content:encoded><wp:post_id>7</wp:post_id><wp:post_name>one</wp:post_name><wp:status>publish</wp:status><wp:post_type>post</wp:post_type></item>
+<item><title>Two</title><link>https://old.example/?p=8</link><content:encoded>x</content:encoded><wp:post_id>8</wp:post_id><wp:post_name>two</wp:post_name><wp:status>publish</wp:status><wp:post_type>post</wp:post_type></item>
+<item><title>Three</title><link>https://old.example/caf%C3%A9/</link><content:encoded>x</content:encoded><wp:post_id>9</wp:post_id><wp:post_name>three</wp:post_name><wp:status>publish</wp:status><wp:post_type>post</wp:post_type></item>
+</channel></rss>"#;
+    let b = bundle("old.xml", xml.as_bytes());
+    let empty = SiteSnapshot::default();
+    let p = plan(&b, &empty);
+    check_plan(&p, &empty);
+    let from: Vec<&str> = p.redirects.iter().map(|r| r.from.as_str()).collect();
+    assert!(from.contains(&"2024/03/My_Post.html"), "{from:?}");
+    assert!(from.contains(&"?p=8"), "{from:?}");
+    assert!(from.contains(&"caf\u{e9}"), "{from:?}");
+    assert!(p.lost.is_empty(), "{:?}", p.lost);
+    assert!(p.home, "there is no start page anywhere");
+
+    // The linked document moves to the library like a picture.
+    let menu = "https://old.example/files/menu.pdf";
+    assert_eq!(p.media.files.len(), 1);
+    assert_eq!(
+        (p.media.files[0].key.as_str(), p.media.files[0].uses),
+        (menu, 1)
+    );
+    let body = collection(&b, "posts").items[0].body.as_deref().unwrap();
+    let new = p.text(body, &|key| Change::To(format!("/media/{}", key.len())));
+    assert_eq!(
+        new,
+        format!(
+            "<p>See <a href=\"/posts/two/\">two</a> and the <a href=\"/media/{}\">menu</a>.</p>",
+            menu.len()
+        )
+    );
+    let without = p.text(body, &|_| Change::Remove);
+    assert!(without.ends_with("and the menu.</p>"), "{without}");
+
+    let choices = Choices {
+        redirects: false,
+        ..Choices::default()
+    };
+    assert!(plan_with(&b, &empty, &choices).redirects.is_empty());
+}
+
+/// Categories and writers the site has are used, not doubled.
+#[test]
+fn groupings_join_what_the_site_has() {
+    let b = hugo();
+    let mut site = site();
+    site.collections.push(SiteCollection {
+        key: "tags".into(),
+        name: "Tags".into(),
+        route: None,
+        fields: vec![field("title", FieldKind::Text)],
+        slugs: collection(&b, "tags")
+            .items
+            .iter()
+            .map(|i| i.slug.clone())
+            .collect(),
+    });
+    let p = plan(&b, &site);
+    check_plan(&p, &site);
+    let tags = of(&p, "tags");
+    assert!(!tags.items.is_empty());
+    assert!(tags
+        .items
+        .iter()
+        .all(|i| i.action == Action::Reuse && i.slug == i.source));
+    assert!(p.conflicts.iter().all(|c| c.origin.collection != "tags"));
+    assert_eq!(p.counts.skipped, 0);
+}
+
+#[test]
+fn a_post_names_its_writer_without_a_collection_of_writers() {
+    let choices: Choices =
+        serde_json::from_value(serde_json::json!({"collections": {"authors": "skip"}})).unwrap();
+    let p = plan_with(&hugo(), &SiteSnapshot::default(), &choices);
+    let author = of(&p, "posts")
+        .fields
+        .iter()
+        .find(|f| f.source == AUTHOR)
+        .unwrap();
+    assert_eq!(
+        author.target,
+        FieldTarget::New {
+            key: "author".into(),
+            kind: FieldKind::Text
+        }
+    );
+}
+
+#[test]
+fn a_list_goes_where_the_items_are() {
+    let b = hugo();
+    let place = |site: &SiteSnapshot, choices: &Choices| {
+        let p = plan_with(&b, site, choices);
+        check_plan(&p, site);
+        p.lists.first().map(|l| (l.path.clone(), l.place.clone()))
+    };
+    let to = |route: &str| Choices {
+        collections: [(
+            "posts".to_owned(),
+            CollectionChoice::New {
+                route: route.into(),
+            },
+        )]
+        .into(),
+        ..Choices::default()
+    };
+    let none = SiteSnapshot::default();
+    assert_eq!(
+        place(&none, &to("posts")),
+        Some(("posts".into(), ListPlace::Page("posts".into()))),
+        "the old list page keeps its text"
+    );
+    assert_eq!(
+        place(&none, &to("news")),
+        Some(("news".into(), ListPlace::New))
+    );
+    let mut site = site();
+    site.collections.clear();
+    assert_eq!(
+        place(&site, &to("blog")),
+        Some(("blog".into(), ListPlace::Taken))
+    );
+    let off = Choices {
+        layouts: false,
+        ..Choices::default()
+    };
+    assert_eq!(place(&none, &off), None);
 }

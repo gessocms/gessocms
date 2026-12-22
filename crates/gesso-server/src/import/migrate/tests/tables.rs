@@ -254,8 +254,6 @@ fn feeds() {
 
 #[test]
 fn unknown_files_are_refused_in_words() {
-    let page = zip(&[("index.html", b"<h1>x</h1>")]);
-    assert_eq!(read("site.zip", &page).unwrap_err(), ParseError::Html);
     let other = zip(&[("a.bin", b"x"), ("b.txt", b"hello")]);
     for (name, bytes) in [
         ("x.zip", &other[..]),

@@ -493,6 +493,7 @@ fn articles(
             let slug = first_slug([&post.slug, &post.title], "page");
             let path = paths.unique(if is_path(&slug) { &slug } else { "page" });
             parts.pages.push(BundlePage {
+                layout: None,
                 id: post.id,
                 path,
                 title: post.title,

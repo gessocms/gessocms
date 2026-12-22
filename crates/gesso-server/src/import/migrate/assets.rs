@@ -189,6 +189,13 @@ impl Assets {
         Some(key)
     }
 
+    /// Give a file its description, unless it has one.
+    pub fn describe(&mut self, key: &str, alt: &str) {
+        if let Some(item) = self.media.get_mut(key).filter(|m| m.alt.is_empty()) {
+            alt.clone_into(&mut item.alt);
+        }
+    }
+
     pub fn get(&self, key: &str) -> Option<&MediaItem> {
         self.media.get(key)
     }
@@ -446,7 +453,8 @@ fn scheme(s: &str) -> Option<String> {
     .then(|| name.to_ascii_lowercase())
 }
 
-fn is_document(path: &str) -> bool {
+/// Whether a link with this ending is a download.
+pub fn is_document(path: &str) -> bool {
     let ext = path.rsplit('/').next().and_then(|n| n.rsplit_once('.'));
     ext.is_some_and(|(_, ext)| {
         matches!(

@@ -1,6 +1,6 @@
-//! Addresses: slugs from titles, and old addresses as page paths.
+//! Addresses: slugs from titles, and names that are not given out twice.
 
-use gesso_core::content::address::{self, numbered, MAX_PATH_SEGMENTS};
+use gesso_core::content::address::{self, numbered};
 use gesso_core::content::validate_path;
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
@@ -43,44 +43,6 @@ pub fn is_path(path: &str) -> bool {
     validate_path(path, false).is_ok()
 }
 
-/// Why an old address cannot be served by the new site.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum AddressProblem {
-    /// `/?p=12`: the page is named by a query, not a path.
-    Query,
-    /// More than six parts or 200 bytes.
-    TooLong,
-    /// Capital letters, dots, underscores or letters outside `a-z0-9-`.
-    Characters,
-}
-
-/// The path of an old address in the form pages use (`a/b/c`, `""` for home).
-pub fn old_path(address: &str) -> Result<String, AddressProblem> {
-    let address = address.split('#').next().unwrap_or("");
-    let (path, query) = address.split_once('?').unwrap_or((address, ""));
-    let path = percent_decode(path);
-    let path = path.trim_matches('/');
-    let path = match path.strip_suffix("index.html") {
-        Some(dir) if dir.is_empty() || dir.ends_with('/') => dir.trim_end_matches('/'),
-        _ => path,
-    };
-    if path.is_empty() {
-        return if query.is_empty() {
-            Ok(String::new())
-        } else {
-            Err(AddressProblem::Query)
-        };
-    }
-    if path.len() > MAX_PATH_LEN || path.split('/').count() > MAX_PATH_SEGMENTS {
-        return Err(AddressProblem::TooLong);
-    }
-    if !is_path(path) {
-        return Err(AddressProblem::Characters);
-    }
-    Ok(path.to_owned())
-}
-
 /// Decode `%xx`. Text that would not be UTF-8 stays encoded.
 pub fn percent_decode(s: &str) -> Cow<'_, str> {
     address::percent_decode(s).unwrap_or(Cow::Borrowed(s))
@@ -112,33 +74,6 @@ mod tests {
             taken.unique("same");
         }
         assert!(!taken.reserve("same-50000"));
-    }
-
-    #[test]
-    fn old_addresses_become_paths_or_say_why_not() {
-        for (old, path) in [
-            ("/", ""),
-            ("", ""),
-            ("/2024/01/hello-world/", "2024/01/hello-world"),
-            ("/about/index.html", "about"),
-            ("/index.html", ""),
-            ("/a/b?utm=1#x", "a/b"),
-            ("/%61bout/", "about"),
-        ] {
-            assert_eq!(old_path(old).as_deref(), Ok(path), "{old}");
-        }
-        for (old, why) in [
-            ("/?p=12", AddressProblem::Query),
-            ("/a/b/c/d/e/f/g", AddressProblem::TooLong),
-            ("/about.html", AddressProblem::Characters),
-            ("/About", AddressProblem::Characters),
-            ("/my_post/", AddressProblem::Characters),
-            ("/%d0%bf%d1%80/", AddressProblem::Characters),
-            ("/a//b/", AddressProblem::Characters),
-            ("/a/../b/", AddressProblem::Characters),
-        ] {
-            assert_eq!(old_path(old), Err(why), "{old}");
-        }
     }
 
     #[test]

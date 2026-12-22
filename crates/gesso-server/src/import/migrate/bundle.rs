@@ -2,7 +2,9 @@
 //! depends on how Gesso stores content.
 
 use super::notes::Note;
-use serde::Serialize;
+use gesso_core::changes::NodeExtras;
+use gesso_core::content::Node;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -17,6 +19,8 @@ pub enum Format {
     Markdown,
     Rss,
     Atom,
+    /// A zip of web pages.
+    Html,
 }
 
 impl Format {
@@ -30,6 +34,7 @@ impl Format {
             Self::Markdown => "Markdown",
             Self::Rss => "RSS",
             Self::Atom => "Atom",
+            Self::Html => "Web pages",
         }
     }
 }
@@ -104,7 +109,7 @@ pub const AUTHOR: &str = "author";
 /// Key of the collection made from the authors.
 pub const AUTHORS: &str = "authors";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum FieldKind {
     Text,
@@ -295,11 +300,20 @@ pub struct BundlePage {
     pub seo: SeoFields,
     /// Rich text, with the same links and images as [`BundleItem::body`].
     pub body: String,
+    /// Blocks instead of a text, for pages that are web pages already.
+    pub layout: Option<Layout>,
     pub image: Option<MediaRef>,
     pub old_address: Option<String>,
     /// Order among its neighbours.
     pub position: i64,
     pub comments: usize,
+}
+
+/// A page as blocks. Files are named by their media key.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Layout {
+    pub tree: Node,
+    pub extras: NodeExtras,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]

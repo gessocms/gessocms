@@ -19,6 +19,8 @@ pub enum NoteKind {
     Block,
     /// HTML that rich text cannot hold.
     Element,
+    /// CSS the design tools do not know.
+    Style,
     /// Video, audio or a post from a service that cannot be embedded.
     Embed,
     /// A kind of content that has no place here, such as plugin settings.

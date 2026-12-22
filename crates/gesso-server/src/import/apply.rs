@@ -81,7 +81,8 @@ pub async fn run(
 }
 
 fn prepare(zip_bytes: Bytes) -> Result<Prepared, ImportError> {
-    let archive = zip::open(&zip_bytes, Limits::default()).map_err(ImportError::Zip)?;
+    let mut archive = zip::open(&zip_bytes, Limits::default()).map_err(ImportError::Zip)?;
+    archive.leave_top_folder();
     let html_paths: Vec<String> = archive
         .paths()
         .filter(|p| p.ends_with(".html") || p.ends_with(".htm"))

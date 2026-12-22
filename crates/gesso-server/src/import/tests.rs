@@ -460,6 +460,25 @@ fn media_file_count(dir: &Path) -> usize {
     walk(&dir.join("media"))
 }
 
+/// Most people zip the folder, not what is in it.
+#[tokio::test]
+async fn a_folder_around_the_site_is_not_part_of_its_addresses() {
+    let env = env().await;
+    let zip = pack(&[
+        ("my-site/index.html", SAMPLE_HTML.as_bytes()),
+        ("my-site/about.html", b"<title>About</title><p>Us</p>"),
+        ("my-site/images/dot.png", &png(32, 32)),
+        ("license.txt", b"MIT"),
+    ]);
+    let res = send(&env.app, import_req(Some(&env.owner), &zip, None)).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+    let pages = res.body["pages"].as_array().unwrap();
+    let mut slugs: Vec<_> = pages.iter().map(|p| p["slug"].as_str().unwrap()).collect();
+    slugs.sort_unstable();
+    assert_eq!(slugs, ["", "about"]);
+    assert_eq!(res.body["media"].as_array().unwrap().len(), 1);
+}
+
 #[tokio::test]
 async fn inline_styles_stay_on_their_page() {
     let env = env().await;

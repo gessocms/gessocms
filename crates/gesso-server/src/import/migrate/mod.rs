@@ -1,5 +1,5 @@
 //! Reading exports of other systems: WordPress, Ghost, Webflow, Markdown
-//! folders, feeds and tables.
+//! folders, feeds, tables and zips of web pages.
 //!
 //! [`parse`] turns a file into an [`ImportBundle`], a neutral description of
 //! its content; [`plan`] compares that with an existing site and says what an
@@ -25,18 +25,19 @@ mod richtext;
 mod slug;
 mod table;
 mod tables;
+mod webpages;
 mod wordpress;
 mod xml;
 
 pub use bundle::*;
 pub use fetch::{
-    downloads, fetch, unpack, Download, FetchError, FetchOptions, FileResult, OnProgress, Progress,
-    Stored,
+    downloads, fetch, fetch_document, unpack, Download, FetchError, FetchOptions, FileResult,
+    MaxFile, OnProgress, Progress, Stored,
 };
 pub use notes::{Note, NoteKind, Origin};
 pub use plan::*;
 pub use richtext::{rewrite, Change};
-pub use slug::{is_path, AddressProblem};
+pub use slug::is_path;
 
 use super::zip::{self, Index, ZipError};
 use assets::Assets;
@@ -99,8 +100,6 @@ pub enum ParseError {
     Unknown,
     /// The address given for the old site is not one.
     Address,
-    /// A zip of web pages, which the page importer takes.
-    Html,
     /// Known, but without any content.
     Empty,
     /// XML with a document type.
@@ -140,10 +139,9 @@ impl std::fmt::Display for ParseError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Unknown => f.write_str(
-                "This is not an export Gesso knows. WordPress, Ghost, Webflow, Markdown, RSS, Atom, CSV and JSON work.",
+                "This is not an export Gesso knows. WordPress, Ghost, Webflow, Markdown, RSS, Atom, CSV, JSON and a zip of web pages work.",
             ),
             Self::Address => f.write_str("The address of the old site is not a web address."),
-            Self::Html => f.write_str("This archive holds web pages, not an export of content."),
             Self::Empty => f.write_str("The export has no pages, articles or rows."),
             Self::Doctype => f.write_str("The XML declares a document type, which is not allowed."),
             Self::TooLarge(what) => write!(f, "The export is over the limit ({what})."),
@@ -372,7 +370,7 @@ fn parse_archive<R: Read + Seek>(
         return feed::read(input, limits, budget, assets).map_err(|e| e.in_file(&names[i]));
     }
     if is_site {
-        return Err(ParseError::Html);
+        return webpages::read(&mut index, limits, budget, assets);
     }
     let mut tables = Tables::default();
     let csv = take(Kind::Csv).unwrap_or_default();

@@ -1,17 +1,18 @@
-//! Bring the media of an import onto this machine, into one folder: files are
+//! Bring the files of an import onto this machine, into one folder: they are
 //! downloaded from the old site, or taken out of the uploaded archive.
 //!
 //! Only hosts somebody approved are contacted, and only at public addresses.
 //! Everything that arrives is checked against its size limit while it streams
-//! and has to be a picture by its content. Running it again goes on where the
-//! last run stopped: finished files are kept and half a file is continued.
+//! and has to be a file the media library takes, by its content. Running it
+//! again goes on where the last run stopped: finished files are kept and half
+//! a file is continued.
 
 use super::bundle::{ImportBundle, MediaSource};
 use super::plan::ImportPlan;
 use super::Limits;
 use crate::ai::egress::{Dest, Resolve, SystemResolver};
 use crate::import::zip::Index;
-use crate::media::sniff::{sniff, SNIFF_LEN};
+use crate::media::sniff::{family, Family, Group, SNIFF_LEN};
 use crate::webhooks::ssrf::{self, SsrfError};
 use hyper::body::{Body, Incoming};
 use hyper::client::conn::http1::{self, SendRequest};
@@ -43,10 +44,12 @@ pub struct FetchOptions {
     /// Hosts files may come from; [`super::MediaPlan::hosts`] lists the ones
     /// an import needs. A redirect to any other host is refused.
     pub hosts: BTreeSet<String>,
+    /// For test servers on this machine.
+    pub allow_loopback: bool,
     /// Downloads at the same time.
     pub concurrency: usize,
     /// Bytes of one file.
-    pub max_file: u64,
+    pub max_file: MaxFile,
     /// Bytes written by one run.
     pub max_total: u64,
     /// Further attempts after a failure that may pass.
@@ -59,12 +62,41 @@ pub struct FetchOptions {
     pub deadline: Duration,
 }
 
+/// Bytes of one file, by what it turns out to be.
+#[derive(Debug, Clone, Copy)]
+pub struct MaxFile {
+    pub image: u64,
+    pub document: u64,
+    /// Audio and video.
+    pub av: u64,
+}
+
+impl MaxFile {
+    fn of(&self, group: Group) -> u64 {
+        match group {
+            Group::Image => self.image,
+            Group::Document => self.document,
+            Group::Audio | Group::Video => self.av,
+        }
+    }
+
+    fn largest(&self) -> u64 {
+        self.image.max(self.document).max(self.av)
+    }
+}
+
 impl Default for FetchOptions {
     fn default() -> Self {
+        const MB: u64 = 1024 * 1024;
         Self {
             hosts: BTreeSet::new(),
+            allow_loopback: false,
             concurrency: 4,
-            max_file: 25 * 1024 * 1024,
+            max_file: MaxFile {
+                image: 25 * MB,
+                document: 50 * MB,
+                av: 200 * MB,
+            },
             max_total: 10 * 1024 * 1024 * 1024,
             retries: 3,
             backoff: Duration::from_secs(1),
@@ -87,7 +119,8 @@ pub struct Stored {
     #[serde(skip)]
     pub path: PathBuf,
     pub size: u64,
-    pub mime: String,
+    /// [`Group::as_str`].
+    pub group: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -114,7 +147,7 @@ pub enum FetchError {
     TooLarge,
     /// The run reached its limit. Another run goes on from here.
     Total,
-    /// Not a picture, whatever its name says.
+    /// Not a file the library takes, whatever its name says.
     Type,
     /// Not in the archive, or damaged there.
     Archive,
@@ -140,7 +173,7 @@ impl std::fmt::Display for FetchError {
             Self::Redirect => f.write_str("The address leads in circles or to an unsafe address."),
             Self::TooLarge => f.write_str("The file is too large."),
             Self::Total => f.write_str("The limit for one run is reached. Start again to go on."),
-            Self::Type => f.write_str("The file is not a picture this site can show."),
+            Self::Type => f.write_str("The media library does not take this kind of file."),
             Self::Archive => f.write_str("The file is missing or damaged in the archive."),
             Self::Disk(e) => write!(f, "The file could not be saved: {e}."),
         }
@@ -148,8 +181,8 @@ impl std::fmt::Display for FetchError {
 }
 
 impl FetchError {
-    /// Whether trying again right away can help.
-    fn may_pass(&self) -> bool {
+    /// Whether trying again can help.
+    pub fn may_pass(&self) -> bool {
         match self {
             Self::Connection | Self::Timeout | Self::Dns => true,
             Self::Status(code) => matches!(code, 408 | 425 | 429 | 500..=599),
@@ -215,7 +248,39 @@ pub async fn fetch(
     options: FetchOptions,
     on_progress: Arc<OnProgress>,
 ) -> io::Result<Vec<FileResult>> {
-    fetch_with(files, dir, options, on_progress, SystemResolver, false).await
+    fetch_with(files, dir, options, on_progress, SystemResolver).await
+}
+
+/// Download one document from any public host, following it where it moved to.
+pub async fn fetch_document(
+    url: &str,
+    dir: &Path,
+    max: u64,
+    allow_loopback: bool,
+) -> Result<PathBuf, FetchError> {
+    let options = FetchOptions {
+        allow_loopback,
+        max_file: MaxFile {
+            image: max,
+            document: max,
+            av: max,
+        },
+        ..FetchOptions::default()
+    };
+    let file = Download {
+        key: String::new(),
+        url: url.to_owned(),
+    };
+    tokio::fs::create_dir_all(dir).await.map_err(disk)?;
+    let run = Run::new(
+        vec![file],
+        dir,
+        options,
+        Arc::new(|_| {}),
+        SystemResolver,
+        true,
+    );
+    run.file(&run.files[0], &mut None).await.map(|s| s.path)
 }
 
 pub(super) async fn fetch_with<R: Resolve + Send + Sync + 'static>(
@@ -224,21 +289,10 @@ pub(super) async fn fetch_with<R: Resolve + Send + Sync + 'static>(
     options: FetchOptions,
     on_progress: Arc<OnProgress>,
     resolver: R,
-    allow_loopback: bool,
 ) -> io::Result<Vec<FileResult>> {
     tokio::fs::create_dir_all(dir).await?;
     let workers = options.concurrency.clamp(1, MAX_WORKERS).min(files.len());
-    let run = Arc::new(Run {
-        dir: dir.to_owned(),
-        files,
-        options,
-        on_progress,
-        resolver,
-        allow_loopback,
-        next: AtomicUsize::new(0),
-        done: AtomicUsize::new(0),
-        bytes: AtomicU64::new(0),
-    });
+    let run = Arc::new(Run::new(files, dir, options, on_progress, resolver, false));
     let mut tasks = tokio::task::JoinSet::new();
     for _ in 0..workers {
         tasks.spawn(Arc::clone(&run).work());
@@ -264,6 +318,10 @@ struct Slot {
     done_info: PathBuf,
     part: PathBuf,
     part_info: PathBuf,
+    max_file: MaxFile,
+    /// Some servers answer with a line of text instead of an error, so a text
+    /// has to be called one.
+    is_text: bool,
 }
 
 /// What makes half a file continuable: the server's name for its version.
@@ -274,7 +332,9 @@ struct PartInfo {
 
 impl Slot {
     /// `source` is hashed, so no name from outside reaches the disk.
-    fn new(dir: &Path, source: &str) -> Self {
+    fn new(dir: &Path, source: &str, max_file: MaxFile) -> Self {
+        let path = source.split(['?', '#']).next().unwrap_or("");
+        let ext = path.rsplit_once('.').map_or("", |(_, ext)| ext);
         let hash = Sha256::digest(source.as_bytes());
         let name: String = hash[..16].iter().map(|b| format!("{b:02x}")).collect();
         let at = |ext: &str| dir.join(format!("{name}{ext}"));
@@ -283,6 +343,8 @@ impl Slot {
             done_info: at(".json"),
             part: at(".part"),
             part_info: at(".part.json"),
+            max_file,
+            is_text: matches!(ext.to_ascii_lowercase().as_str(), "txt" | "csv" | "vtt"),
         }
     }
 
@@ -308,6 +370,16 @@ impl Slot {
         let _ = std::fs::remove_file(&self.part_info);
     }
 
+    /// What the file is by its first bytes, if the library takes it.
+    fn group(&self, head: &[u8], size: u64) -> Result<Group, FetchError> {
+        let found = family(head).filter(|f| *f != Family::Text || self.is_text);
+        let group = found.ok_or(FetchError::Type)?.group();
+        if size > self.max_file.of(group) {
+            return Err(FetchError::TooLarge);
+        }
+        Ok(group)
+    }
+
     /// Check the complete file by its content and give it its final name.
     fn finish(&self) -> Result<Stored, FetchError> {
         let mut head = Vec::with_capacity(SNIFF_LEN);
@@ -317,15 +389,14 @@ impl Slot {
             .take(SNIFF_LEN as u64)
             .read_to_end(&mut head)
             .map_err(disk)?;
-        let Some(kind) = sniff(&head) else {
-            drop(file);
-            self.forget_part();
-            return Err(FetchError::Type);
-        };
+        drop(file);
+        let group = self
+            .group(&head, size)
+            .inspect_err(|_| self.forget_part())?;
         let stored = Stored {
             path: self.done.clone(),
             size,
-            mime: kind.mime().to_owned(),
+            group: group.as_str().to_owned(),
         };
         let info = serde_json::to_vec(&stored).map_err(|e| disk(e.into()))?;
         std::fs::write(&self.done_info, info).map_err(disk)?;
@@ -341,7 +412,8 @@ struct Run<R> {
     options: FetchOptions,
     on_progress: Arc<OnProgress>,
     resolver: R,
-    allow_loopback: bool,
+    /// One document of any kind and from any host, not files for the library.
+    is_document: bool,
     next: AtomicUsize,
     done: AtomicUsize,
     bytes: AtomicU64,
@@ -363,6 +435,27 @@ fn origin_of(url: &Url) -> Result<Origin, FetchError> {
 }
 
 impl<R: Resolve + Send + Sync + 'static> Run<R> {
+    fn new(
+        files: Vec<Download>,
+        dir: &Path,
+        options: FetchOptions,
+        on_progress: Arc<OnProgress>,
+        resolver: R,
+        is_document: bool,
+    ) -> Self {
+        Self {
+            dir: dir.to_owned(),
+            files,
+            options,
+            on_progress,
+            resolver,
+            is_document,
+            next: AtomicUsize::new(0),
+            done: AtomicUsize::new(0),
+            bytes: AtomicU64::new(0),
+        }
+    }
+
     async fn work(self: Arc<Self>) -> Vec<(usize, Result<Stored, FetchError>)> {
         let mut results = Vec::new();
         let mut connection = None;
@@ -386,7 +479,7 @@ impl<R: Resolve + Send + Sync + 'static> Run<R> {
         file: &Download,
         connection: &mut Option<Connection>,
     ) -> Result<Stored, FetchError> {
-        let slot = Slot::new(&self.dir, &file.url);
+        let slot = Slot::new(&self.dir, &file.url, self.options.max_file);
         if let Some(stored) = slot.stored() {
             return Ok(stored);
         }
@@ -463,7 +556,7 @@ impl<R: Resolve + Send + Sync + 'static> Run<R> {
         connection: &mut Option<Connection>,
     ) -> Result<Response<Incoming>, FetchError> {
         let origin = origin_of(url)?;
-        if !self.options.hosts.contains(&origin.1) {
+        if !self.is_document && !self.options.hosts.contains(&origin.1) {
             return Err(FetchError::Host(origin.1));
         }
         let mut open = match connection.take() {
@@ -478,7 +571,7 @@ impl<R: Resolve + Send + Sync + 'static> Run<R> {
         let mut request = Request::get(path)
             .header(header::HOST, host)
             .header(header::USER_AGENT, "Gesso importer")
-            .header(header::ACCEPT, "image/*,*/*;q=0.5")
+            .header(header::ACCEPT, "*/*")
             .header(header::ACCEPT_ENCODING, "identity");
         if let Some((len, version)) = unfinished {
             request = request
@@ -502,7 +595,7 @@ impl<R: Resolve + Send + Sync + 'static> Run<R> {
     async fn connect(&self, url: &Url, origin: Origin) -> Result<Connection, FetchError> {
         // The address that was checked is the one that is dialled, so the name
         // cannot change its mind in between.
-        let lookup = ssrf::resolve_dest(url, &self.resolver, self.allow_loopback);
+        let lookup = ssrf::resolve_dest(url, &self.resolver, self.options.allow_loopback);
         let dest: Dest = timeout(CONNECT, lookup)
             .await
             .map_err(|_| FetchError::Timeout)??;
@@ -525,7 +618,7 @@ impl<R: Resolve + Send + Sync + 'static> Run<R> {
         if text(headers, header::CONTENT_ENCODING).is_some_and(|e| e != "identity") {
             return Err(FetchError::Type);
         }
-        let max = self.options.max_file;
+        let max = self.options.max_file.largest();
         let announced = text(headers, header::CONTENT_LENGTH).and_then(|l| l.parse::<u64>().ok());
         if announced.is_some_and(|len| len > max.saturating_sub(offset)) {
             slot.forget_part();
@@ -578,13 +671,15 @@ impl<R: Resolve + Send + Sync + 'static> Run<R> {
                 file.flush().await.map_err(disk)?;
                 return Err(FetchError::Total);
             }
-            // A web page instead of a picture is known by its first bytes.
-            if offset == 0 && head.len() < SNIFF_LEN {
+            // A web page instead of a file is known by its first bytes.
+            if offset == 0 && head.len() < SNIFF_LEN && !self.is_document {
                 head.extend(data.iter().take(SNIFF_LEN - head.len()));
-                if head.len() == SNIFF_LEN && sniff(&head).is_none() {
-                    drop(file);
-                    slot.forget_part();
-                    return Err(FetchError::Type);
+                if head.len() == SNIFF_LEN {
+                    if let Err(e) = slot.group(&head, announced.unwrap_or(0)) {
+                        drop(file);
+                        slot.forget_part();
+                        return Err(e);
+                    }
                 }
             }
             file.write_all(&data).await.map_err(disk)?;
@@ -592,6 +687,13 @@ impl<R: Resolve + Send + Sync + 'static> Run<R> {
         file.flush().await.map_err(disk)?;
         file.sync_all().await.map_err(disk)?;
         drop(file);
+        if self.is_document {
+            return Ok(Stored {
+                path: slot.part.clone(),
+                size,
+                group: String::new(),
+            });
+        }
         slot.finish()
     }
 }
@@ -657,11 +759,11 @@ fn version(headers: &HeaderMap) -> Option<String> {
 }
 
 /// Take the files of a plan that need no network into the same folder:
-/// pictures in the archive, and those written into a text itself. Blocks while
+/// those in the archive, and those written into a text itself. Blocks while
 /// it works.
 pub fn unpack<R: Read + Seek>(
     bundle: &ImportBundle,
-    plan: &ImportPlan,
+    keys: &[&str],
     archive: Option<R>,
     dir: &Path,
     limits: &Limits,
@@ -678,11 +780,11 @@ pub fn unpack<R: Read + Seek>(
     let sources = sources(bundle);
     let mut total = 0;
     let mut results = Vec::new();
-    for file in &plan.media.files {
-        let slot = Slot::new(dir, &file.key);
+    for &key in keys {
+        let slot = Slot::new(dir, key, options.max_file);
         let mut save = |input: &mut dyn Read| -> Result<Stored, FetchError> {
             let mut out = std::fs::File::create(&slot.part).map_err(disk)?;
-            let max = options.max_file;
+            let max = options.max_file.largest();
             let size = copy(&mut input.take(max.saturating_add(1)), &mut out);
             let result = match size {
                 Ok(size) if size > max => Err(FetchError::TooLarge),
@@ -702,7 +804,7 @@ pub fn unpack<R: Read + Seek>(
             }
             slot.finish()
         };
-        let result = match (slot.stored(), sources.get(file.key.as_str())) {
+        let result = match (slot.stored(), sources.get(key)) {
             (_, Some(MediaSource::Url(_)) | None) => continue,
             (Some(stored), _) => Ok(stored),
             (None, Some(MediaSource::Inline(bytes))) => save(&mut bytes.as_slice()),
@@ -715,7 +817,7 @@ pub fn unpack<R: Read + Seek>(
             },
         };
         results.push(FileResult {
-            key: file.key.clone(),
+            key: key.to_owned(),
             result,
         });
     }
