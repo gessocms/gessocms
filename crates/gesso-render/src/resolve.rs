@@ -870,8 +870,11 @@ impl<'a> Resolver<'a> {
             if let Some(raw) = raw {
                 out.href = values(raw).iter().find_map(|v| self.address(*v));
             }
-            let says_nothing = binding.prop("label").or(field).is_none();
-            if own_href.is_some() && out.href.is_none() && says_nothing {
+            // The words of a link still say something without an address. A
+            // button that leads nowhere does not.
+            let useless =
+                node.kind == RenderNodeKind::Button || binding.prop("label").or(field).is_none();
+            if own_href.is_some() && out.href.is_none() && useless {
                 hidden = node.children.is_empty();
             }
         }
@@ -1263,6 +1266,17 @@ mod tests {
 
     fn slugs(collections: &[Collection], config: Value, at: At<'_>) -> String {
         shown(&resolve(collections, &list(config, label("$slug")), at).tree).join(" ")
+    }
+
+    #[test]
+    fn a_button_without_its_address_is_left_out_and_a_link_keeps_its_words() {
+        let all = [posts(vec![item("a", &[("title", text("A"))])])];
+        let binding = json!({ "props": { "label": "title", "href": "site" } });
+        for (kind, kept) in [(RenderNodeKind::Button, 0), (RenderNodeKind::Link, 1)] {
+            let tree = list(json!({}), node("x", kind, binding.clone()));
+            let out = resolve(&all, &tree, At::default()).tree;
+            assert_eq!(out.children.len(), kept, "{out:?}");
+        }
     }
 
     #[test]
