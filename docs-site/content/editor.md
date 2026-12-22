@@ -93,6 +93,32 @@ A new collection starts with one required Title field (`title`, text). **New fie
 
 Removing a field deletes that key from every item in the collection. Changing a field's type or key is refused while any items exist (`409`). You can still rename it or change whether it is required; turning required on is refused if any item is missing a valid value.
 
+### Writing
+
+A `richtext` field opens in a writing editor. What you see is what is saved: clean HTML, with the look of your published pages.
+
+- **Type `/`** at the start of a word to add a heading, list, task list, quote, code block, table, image, embed or divider. Keep typing to search, use the arrow keys, press Enter.
+- **Markdown works as you type:** `## ` for a heading, `- `, `1. ` or `[] ` for lists, `> ` for a quote, three backticks and a language for code, `**bold**`, `*italic*`, `~~struck~~`, `==highlighted==`, `` `code` `` and `[text](address)`. Backspace right after takes the change back.
+- **Paste** from Word, Google Docs, Notion, a spreadsheet, a web page or a Markdown file. Headings, lists, tables, links and code keep their structure; fonts, colors and hidden markup are left out. Ctrl/Cmd+Shift+V pastes plain text. Paste an address over selected words to link them, or a video address in an empty line to embed it.
+- **Pictures** can be pasted, dropped, uploaded or chosen from the library. They are stored in your media library, and **Save** waits until they are there. Select a picture to set its size, alt text, caption or link. A red dot on **Alt text** means it is still missing. A picture that a pasted page loads from another address is not copied: the text keeps a card where you can choose one from your library.
+- **Links** go to an address or to a page of the site (**Choose a page**). Ctrl/Cmd+K opens the form.
+- **Tables** show their tools when the cursor is in one: rows, columns, a heading row, merge and split. Tab goes to the next cell, and adds a row at the end.
+- **Embeds** play on the published page. The editor shows a card, because it loads nothing from other sites.
+
+The line below the text counts words and estimates reading time at 228 words a minute. **Write in full screen** (Ctrl/Cmd+Shift+F) leaves only the text, in light or dark. Escape or **Done** goes back, with the same undo history. Ctrl/Cmd+F finds in the text.
+
+| Keys | |
+| --- | --- |
+| Ctrl/Cmd+B, I, U | Bold, italic, underline |
+| Ctrl/Cmd+Alt+2, 3, 4, 0 | Heading, subheading, small heading, text |
+| Ctrl/Cmd+Shift+7, 8, 9 | Numbered, bulleted, task list |
+| Tab, Shift+Tab | Nest a list item, or bring it back |
+| Alt+Up, Alt+Down | Move the line or list item |
+| Alt+F10 | Go to the tools. Arrow keys move along them, Escape returns to the text. |
+| Escape, then Tab | Leave the text |
+
+Undo in the text is separate from undo on the page. An item is saved with **Save**, not while you type.
+
 ## Media
 
 **Menu → Media** opens the library. Upload JPEG, PNG, GIF, WebP, or SVG. The server sniffs the bytes (it does not trust the filename or `Content-Type`), re-encodes rasters so metadata is stripped, and stores 480 / 960 / 1600 px variants when the image is large enough.

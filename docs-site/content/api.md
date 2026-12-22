@@ -46,6 +46,8 @@ Read-only, unauthenticated, published data only. Drafts never appear. CORS `*`, 
 
 `sort` (items only): `slug`, `-slug`, `updatedAt`, `-updatedAt`. Filters: `filter[field]` (eq) or `filter[field][op]`. Operators by type: text/richtext `eq|ne|contains`; number/date `eq|ne|lt|lte|gt|gte`; bool/ref `eq|ne`. Image fields are not filterable. Unknown query keys → 400. Writes → 405.
 
+A `richtext` value is the HTML a published page shows, limited to the [allowed elements](#rich-text), whatever was stored before.
+
 ```sh
 curl -sS 'http://localhost:4848/api/v1/pages'
 curl -sS 'http://localhost:4848/api/v1/pages/index'
@@ -194,7 +196,24 @@ Appearance may include `favicon` (`/media/<hash>.<ext>`), `webfont_url`, `webfon
 | `GET`/`PATCH`/`DELETE` | `/items/{id}` | PATCH `{ "slug"?, "status"?, "data"? }` **or** `{ "patch": [ops] }`, not both. |
 | `POST` | `/items/{id}/duplicate` | `{}` → **201** draft with slug `…-copy` |
 
-Max 100 collections per site.
+Max 100 collections per site. An item body can be up to 1 MiB, and one text or rich text value up to 512 KiB.
+
+#### Rich text
+
+A `richtext` value is HTML. The server cleans it when it is written and answers with what it stored, so read the value back from the response. A `PATCH` leaves the fields it does not change as they are.
+
+| Allowed | Attributes |
+| --- | --- |
+| `p` `h2`–`h6` `blockquote` `hr` `br` | none |
+| `strong` `em` `u` `s` `code` `mark` `sub` `sup` (`b` and `i` are kept) | `code`: `class="language-…"` |
+| `a` | `href`, `rel`, `target="_blank"` |
+| `ul` `ol` `li` | `ol`: `start`. `li`: `data-checked="true"` or `"false"` for a task |
+| `pre` with `code` | `class="language-…"` |
+| `figure` `figcaption` | `data-size`: `small`, `medium` or `full`. `data-embed`: the address of a video, map or calendar that the Embed block accepts |
+| `img` | `src` (`/media/…` only), `alt`, `width`, `height` |
+| `table` `thead` `tbody` `tr` `th` `td` | `th`, `td`: `colspan`, `rowspan` |
+
+`h1` becomes `h2`. Other elements are removed and their text is kept, except where the text is not content (`script`, `style`, `svg` and the like). Pictures from other addresses are removed: upload them to `/media` first.
 
 ### Media
 
