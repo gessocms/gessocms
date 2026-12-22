@@ -12,11 +12,11 @@ export const SITE_TABS = [
   'Marketplace', 'Plugins', 'Integrations', 'AI settings', 'Team', 'Activity', 'Account',
 ];
 
-/** The dashboard screen that an address names. `request`, `item` and `panel` are links in notification mail. */
+/** The dashboard screen that an address names. `request`, `item` and `panel` are links in notification mail too. */
 export function tabOf(search: string): string {
   const link = new URLSearchParams(search);
   if (link.has('request')) return 'Inbox';
-  if (link.has('item')) return 'Collections';
+  if (link.has('item') || link.has('collection')) return 'Collections';
   if (link.get('panel') === 'forms') return 'Forms';
   const tab = link.get('tab') ?? '';
   return SITE_TABS.includes(tab) || SETTINGS_TABS.some(([id]) => id === tab) ? tab : 'Overview';

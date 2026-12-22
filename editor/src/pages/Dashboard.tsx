@@ -5,9 +5,9 @@ import { postCreate } from './api';
 import { NewPageDialog, PageActions } from './entry';
 import { titleError } from './flow';
 import { tabOf, tabUrl } from './settingsTabs';
-import { onBack } from '../ui/back';
+import { go, onRoute } from '../ui/route';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
-import { mayLeave, useUnsaved } from '../ui/unsaved';
+import { useUnsaved } from '../ui/unsaved';
 
 /** The files in `templates/`, in the order people choose from. */
 export const starters = [
@@ -102,14 +102,12 @@ export function Dashboard() {
   current.current = tab;
   // One function for good: panels reload their data when it changes.
   const select = useCallback((next: string) => {
-    if (next === current.current) return true;
-    if (!mayLeave()) return false;
-    history.pushState(null, '', tabUrl(next));
-    setTab(next);
-    return true;
+    // Collections has screens of its own behind the first one.
+    if (next === current.current && (next !== 'Collections' || location.search === tabUrl(next))) return true;
+    return go(tabUrl(next));
   }, []);
-  useEffect(() => onBack(() => setTab(tabOf(location.search))), []);
-  useEffect(() => { document.title = tab + ' · gesso.'; }, [tab]);
+  useEffect(() => onRoute(() => setTab(tabOf(location.search))), []);
+  useEffect(() => { if (tab !== 'Collections') document.title = tab + ' · gesso.'; }, [tab]);
   const [name, setName] = useState('');
   const [collapsed, collapse] = useState(false);
   const [layout, setLayout] = useState('');
@@ -137,16 +135,25 @@ export function Dashboard() {
     void (import.meta.env.DEV ? import('./Inbox') : import(/* @vite-ignore */ url))
       .then(setCollaboration, () => failCollaboration(true));
   }, [site?.id]);
-  function findPages() {
-    if (!select('Pages')) return;
-    requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.library-tools input')?.focus());
+  const [Palette, setPalette] = useState<typeof import('../collections/Palette').Palette | null>(null);
+  const [searching, search] = useState(false);
+  function openSearch() {
+    search(true);
+    const url = './palette.js';
+    void (import.meta.env.DEV ? import('../collections/Palette') : import(/* @vite-ignore */ url))
+      .then(mod => setPalette(() => mod.Palette), () => {
+        // Without it, the pages can still be searched.
+        search(false);
+        if (select('Pages')) requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.library-tools input')?.focus());
+      });
   }
   useEffect(() => {
     if (!Library) return;
     function keydown(e: KeyboardEvent) {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && !document.querySelector('dialog[open]')) {
+      // In a text, the same keys make a link.
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && !e.defaultPrevented && !document.querySelector('dialog[open]')) {
         e.preventDefault();
-        findPages();
+        openSearch();
       }
     }
     window.addEventListener('keydown', keydown);
@@ -163,9 +170,9 @@ export function Dashboard() {
         {Library && <>
           <button class="fold" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => collapse(!collapsed)}>{collapsed ? '›' : '‹'}</button>
           <strong class="current-section">{tab}</strong>
-          <button class="page-search" onClick={findPages}>
+          <button class="page-search" aria-label="Search and commands" aria-keyshortcuts="Meta+K Control+K" onClick={openSearch}>
             <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="6"/><path d="m13 13 5 5"/></svg>
-            Search pages <kbd>⌘ K</kbd>
+            <span>Search</span> <kbd>{/Mac|iP/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'}</kbd>
           </button>
         </>}
         {collaboration && <collaboration.NotificationCenter />}
@@ -178,6 +185,7 @@ export function Dashboard() {
             ? <Library tab={tab} select={select} name={name} media={<MediaButton />} inbox={inbox} site={site}
                 rename={name => setSite({ ...site, name })} useLayout={setLayout} /> : <p role="status">Opening dashboard…</p>}
       </main>
+      {searching && Palette && site && <Palette siteId={site.id} close={() => search(false)} newPage={() => setLayout('blank')} />}
       {layout && <NewPageDialog dashboard initialLayout={layout} onClose={() => setLayout('')} />}
     </div>
   );

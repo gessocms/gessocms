@@ -13,15 +13,13 @@ type Props = SiteTools & {
   /** Shown inside another screen, which has the title. */
   inside?: boolean;
 };
-const catalog = [
+type Product = { id: string; name: string; detail: string; layout?: boolean };
+const layouts: Product[] = [
   { id: 'landing', name: 'Landing page', detail: 'Headline, introduction and call to action', layout: true },
   { id: 'article', name: 'Article', detail: 'A starting point for long-form writing', layout: true },
-  { id: 'journal', name: 'Journal', detail: 'Title, author, excerpt and body' },
-  { id: 'portfolio', name: 'Projects', detail: 'Title, client, year, description and website' },
-  { id: 'directory', name: 'People', detail: 'Title, role, location and biography' },
 ];
 
-function KitForm({ site, select, kit }: Props & { kit: typeof catalog[number] }) {
+function KitForm({ site, select, kit }: Props & { kit: Product }) {
   const [name, setName] = useState(kit.name);
   const [busy, wait] = useState(false);
   const errors = useFieldErrors({ slug: 'name' });
@@ -35,7 +33,7 @@ function KitForm({ site, select, kit }: Props & { kit: typeof catalog[number] })
     save('');
     try {
       await request('/sites/' + encodeURIComponent(site.id) + '/collections', {
-        method: 'POST', body: { name: name.trim(), kit: kit.id },
+        method: 'POST', body: { name: name.trim(), kit: kit.id, related: true },
       });
       save(name.trim() + ' installed.');
     } catch (cause) {
@@ -61,6 +59,13 @@ function KitForm({ site, select, kit }: Props & { kit: typeof catalog[number] })
 function Marketplace(props: Props) {
   const [filter, choose] = useState('All');
   const [active, open] = useState('');
+  const [kits, setKits] = useState<Product[]>([]);
+  const [failed, fail] = useState(false);
+  useEffect(() => {
+    void request<{ kits: (Product & { description: string })[] }>('/kits').then(
+      found => setKits(found.kits.map(({ id, name, description }) => ({ id, name, detail: description }))), () => fail(true));
+  }, []);
+  const catalog = [...layouts, ...kits];
   return <>
     <h1>Marketplace</h1>
     <p>Bundled by Gesso. Start a draft or add a collection with predefined fields.</p>
@@ -81,6 +86,7 @@ function Marketplace(props: Props) {
             </Button>)}
           {active === item.id && <KitForm {...props} kit={item} />}
         </article>)}
+      {failed && filter !== 'Page layouts' && <p role="alert">Couldn’t load the collection kits. <a href="">Reload</a></p>}
     </div>}
   </>;
 }
@@ -109,9 +115,9 @@ async function loadPanel(tab: string, props: Props): Promise<ComponentType> {
     return () => <Forms siteId={siteId} writer={can('publish')} />;
   }
   if (tab === 'Collections') {
-    const url = './content.js';
-    const { ContentPanel } = import.meta.env.DEV ? await import('../panels/content/ContentPanel') : await import(/* @vite-ignore */ url);
-    return () => <ContentPanel collectionsOnly />;
+    const url = './collections.js';
+    const { Collections } = import.meta.env.DEV ? await import('../collections/Collections') : await import(/* @vite-ignore */ url);
+    return () => <Collections siteId={siteId} />;
   }
   if (tab === 'AI settings') {
     const url = './ai.js';
@@ -150,7 +156,7 @@ async function loadPanel(tab: string, props: Props): Promise<ComponentType> {
 
 
 /** Screens that show a panel of the editor, which has no title of its own. */
-const TITLED = ['Collections', 'AI settings', 'Account'];
+const TITLED = ['AI settings', 'Account'];
 
 function SettingsShell({ tab, select, owner, children }: {
   tab: string; select: (tab: string) => void; owner: boolean; children: ComponentChildren;
