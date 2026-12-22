@@ -705,6 +705,66 @@ async fn relative_links_between_imported_pages_map_to_slugs() {
     );
 }
 
+/// From the zip to the published file: every word stays where it was.
+#[tokio::test]
+async fn published_text_keeps_its_order_and_markup() {
+    let env = env().await;
+    let zip = pack(&[(
+        "index.html",
+        br#"<!DOCTYPE html><html><head><title>Home</title></head><body>
+<h2>All <em>about</em> oak</h2>
+<p>Hello <strong>bold</strong> and <a href="https://example.com/x">a link</a> here.</p>
+<p>One <a href="/two">two</a> three <a href="/four" onclick="x()">four</a> five.</p>
+</body></html>"#,
+    )]);
+    let res = send(&env.app, import_req(Some(&env.owner), &zip, None)).await;
+    assert_eq!(res.status, StatusCode::OK, "{:?}", res.body);
+    let id = res.body["pages"][0]["id"].as_str().unwrap();
+    gesso_db::published::publish_page(&env.pool, id)
+        .await
+        .unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let out = tmp.path().join("dist");
+    let request = crate::publish::PublishRequest {
+        out: &out,
+        site: None,
+        base_url: Some("https://acme.test"),
+        pretty: false,
+        protected: vec![tmp.path().join("data")],
+        media_dir: None,
+    };
+    crate::publish::publish_site(&env.pool, request)
+        .await
+        .unwrap();
+    let html = std::fs::read_to_string(out.join("index.html")).unwrap();
+    let mut words = String::new();
+    let mut in_tag = false;
+    for c in html[html.find("<body").unwrap()..].chars() {
+        match c {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            c if !in_tag => words.push(c),
+            _ => {}
+        }
+    }
+    for text in [
+        "All about oak",
+        "Hello bold and a link here.",
+        "One two three four five.",
+    ] {
+        assert!(words.contains(text), "{text:?} in {words}");
+    }
+    for markup in [
+        "<em>about</em>",
+        "<strong>bold</strong>",
+        "href=\"https://example.com/x\"",
+        ">four</a> five.",
+    ] {
+        assert!(html.contains(markup), "{markup} in {html}");
+    }
+    assert!(!html.contains("onclick"));
+}
+
 #[test]
 fn sample_report_json_shape() {
     let v = json!({
