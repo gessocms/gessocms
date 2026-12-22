@@ -14,6 +14,7 @@ mod runtime;
 pub use catalog::{catalog, manifest};
 pub use config::{merge_config, ConfigError};
 pub use files::extra_files;
+pub(crate) use files::{extra_files_for, heading_count};
 pub use manifest::{Category, Manifest, Permission, CATEGORIES};
 pub use runtime::ExtensionRuntime;
 

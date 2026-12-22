@@ -1,8 +1,10 @@
 //! Output-folder writer tests.
 
 use gesso_render::{
-    write_site, RenderError, RenderNode, RenderNodeKind, RenderOptions, RenderPage, RenderSite,
+    write_site, write_site_with, ExtensionRuntime, RenderError, RenderNode, RenderNodeKind,
+    RenderOptions, RenderPage, RenderSite,
 };
+use serde_json::json;
 
 #[test]
 fn writes_pretty_urls_sitemap_and_robots() {
@@ -232,4 +234,111 @@ fn walkdir_js(root: &std::path::Path) -> Vec<String> {
     }
     rec(root, &mut out);
     out
+}
+
+fn heading_page(slug: &str, title: &str) -> RenderPage {
+    RenderPage::new(
+        format!("id-{slug}"),
+        slug,
+        title,
+        RenderNode::new("h", RenderNodeKind::Heading).with_text(title),
+    )
+}
+
+#[test]
+fn a_site_without_a_public_address_never_invents_one() {
+    let mut home = heading_page("", "Home");
+    home.seo.metadata_enabled = true;
+    home.seo.social_image = Some("/media/share.png".into());
+    let mut site = RenderSite::single(home);
+    site.base_url = String::new();
+    site.pages.push(heading_page("about", "About"));
+    let cfg = json!({});
+    let ext = ExtensionRuntime::load([
+        ("rss-feed", &cfg),
+        ("llms-txt", &cfg),
+        ("json-ld-article", &cfg),
+    ]);
+    let dir = tempfile::tempdir().unwrap();
+    let report = write_site_with(&site, dir.path(), &RenderOptions::default(), &ext).unwrap();
+    assert!(
+        !report.files.iter().any(|f| f == "sitemap.xml"),
+        "a sitemap needs absolute URLs"
+    );
+    for file in &report.files {
+        let body = std::fs::read_to_string(dir.path().join(file)).unwrap();
+        for bad in [
+            "localhost",
+            "example.com",
+            "rel=\"canonical\"",
+            "og:url",
+            "og:image",
+        ] {
+            assert!(!body.contains(bad), "{bad} in {file}: {body}");
+        }
+    }
+    let read = |f: &str| std::fs::read_to_string(dir.path().join(f)).unwrap();
+    assert!(!read("robots.txt").contains("Sitemap"));
+    assert!(read("index.html").contains("href=\"/feed.xml\""));
+    assert!(read("feed.xml").contains("<link>/about/</link>"));
+    assert!(read("llms.txt").contains("(/about/)"));
+}
+
+#[test]
+fn an_absolute_canonical_survives_without_a_public_address() {
+    let mut home = heading_page("", "Home");
+    home.seo.canonical = Some("https://original.test/post/".into());
+    let mut site = RenderSite::single(home);
+    site.base_url = String::new();
+    let dir = tempfile::tempdir().unwrap();
+    write_site(&site, dir.path(), &RenderOptions::default()).unwrap();
+    assert!(std::fs::read_to_string(dir.path().join("index.html"))
+        .unwrap()
+        .contains("rel=\"canonical\" href=\"https://original.test/post/\""));
+}
+
+#[test]
+fn a_site_without_a_home_page_gets_a_front_page_that_links_its_pages() {
+    let mut site = RenderSite::single(heading_page("about", "About <us>"));
+    let mut hidden = heading_page("unlisted", "Unlisted");
+    hidden.seo.noindex = true;
+    site.pages.push(hidden);
+    site.name = "Acme".into();
+    let dir = tempfile::tempdir().unwrap();
+    let report = write_site(&site, dir.path(), &RenderOptions::default()).unwrap();
+    assert!(report.files.iter().any(|f| f == "index.html"));
+    let front = std::fs::read_to_string(dir.path().join("index.html")).unwrap();
+    assert!(front.contains("<title>Acme</title>"), "{front}");
+    assert!(front.contains("<a href=\"/about/\">About &lt;us&gt;</a>"));
+    assert!(front.contains("noindex") && !front.contains("Unlisted"));
+
+    site.pages.push(heading_page("", "Real home"));
+    let dir = tempfile::tempdir().unwrap();
+    write_site(&site, dir.path(), &RenderOptions::default()).unwrap();
+    assert!(std::fs::read_to_string(dir.path().join("index.html"))
+        .unwrap()
+        .contains("Real home"));
+}
+
+#[test]
+fn a_site_without_pages_has_no_front_page() {
+    let mut site = RenderSite::single(heading_page("", "x"));
+    site.pages.clear();
+    let dir = tempfile::tempdir().unwrap();
+    let report = write_site(&site, dir.path(), &RenderOptions::default()).unwrap();
+    assert!(!report.files.iter().any(|f| f == "index.html"));
+}
+
+#[test]
+fn the_site_language_reaches_pages_and_feeds() {
+    let mut site = RenderSite::single(heading_page("", "Home"));
+    site.lang = "ar-EG".into();
+    let cfg = json!({});
+    let ext = ExtensionRuntime::load([("rss-feed", &cfg), ("json-ld-article", &cfg)]);
+    let dir = tempfile::tempdir().unwrap();
+    write_site_with(&site, dir.path(), &RenderOptions::default(), &ext).unwrap();
+    let read = |f: &str| std::fs::read_to_string(dir.path().join(f)).unwrap();
+    assert!(read("index.html").contains("<html lang=\"ar-EG\" dir=\"rtl\">"));
+    assert!(read("index.html").contains("\"inLanguage\":\"ar-EG\""));
+    assert!(read("feed.xml").contains("<language>ar-EG</language>"));
 }

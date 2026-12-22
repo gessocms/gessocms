@@ -65,11 +65,15 @@ pub(crate) fn validate_slug(slug: &str) -> Result<(), RenderError> {
 }
 
 /// `http://` or `https://` origin with no whitespace or control characters.
+/// Empty is allowed: the site has no public address yet, so everything that
+/// needs an absolute URL is left out instead of pointing somewhere wrong.
 pub(crate) fn validate_base_url(raw: &str) -> Result<(), RenderError> {
-    if raw.is_empty()
-        || raw
-            .chars()
-            .any(|c| c.is_control() || c.is_whitespace() || c == '\\')
+    if raw.is_empty() {
+        return Ok(());
+    }
+    if raw
+        .chars()
+        .any(|c| c.is_control() || c.is_whitespace() || c == '\\')
     {
         return Err(RenderError::InvalidBaseUrl(raw.into()));
     }
@@ -86,8 +90,15 @@ pub(crate) fn validate_base_url(raw: &str) -> Result<(), RenderError> {
     Ok(())
 }
 
-pub(crate) fn page_url(base: &str, slug: &str) -> String {
-    format!("{}{}", base.trim_end_matches('/'), url_path(slug))
+/// Absolute URL of a page, or `None` while the site has no public address.
+pub(crate) fn page_url(base: &str, slug: &str) -> Option<String> {
+    (!base.is_empty()).then(|| site_href(base, &url_path(slug)))
+}
+
+/// `path` on the site: absolute when the public address is known, else
+/// root-relative, which works wherever the files are served.
+pub(crate) fn site_href(base: &str, path: &str) -> String {
+    format!("{}{path}", base.trim_end_matches('/'))
 }
 
 /// Metadata URLs are web URLs. Resolve root-relative paths against the site origin.
@@ -138,6 +149,16 @@ mod tests {
     }
 
     #[test]
+    fn urls_need_a_public_address() {
+        assert_eq!(page_url("", "about"), None);
+        assert_eq!(
+            page_url("https://a.test/", "about").as_deref(),
+            Some("https://a.test/about/")
+        );
+        assert_eq!(site_href("", "/feed.xml"), "/feed.xml");
+    }
+
+    #[test]
     fn rejects_dotdot() {
         assert!(validate_slug("../etc").is_err());
         assert!(validate_slug("ok/../../x").is_err());
@@ -165,6 +186,7 @@ mod tests {
     #[test]
     fn base_url_rejects_newlines_and_non_http() {
         assert!(validate_base_url("https://example.com").is_ok());
+        assert!(validate_base_url("").is_ok());
         assert!(validate_base_url("https://x.test\nDisallow: /").is_err());
         assert!(validate_base_url("javascript:alert(1)").is_err());
         assert!(validate_base_url("ftp://x.test").is_err());

@@ -2,14 +2,19 @@
 
 use crate::escape::escape_attr_into;
 use crate::model::RenderSite;
+use crate::paths::site_href;
 
-/// `robots.txt` pointing crawlers at this site's sitemap.
+/// `robots.txt` pointing crawlers at this site's sitemap, which needs a
+/// public address.
 #[must_use]
 pub fn render_robots(site: &RenderSite) -> String {
-    format!(
-        "User-agent: *\nAllow: /\nSitemap: {}/sitemap.xml\n",
-        site.base_url.trim_end_matches('/')
-    )
+    let mut out = String::from("User-agent: *\nAllow: /\n");
+    if !site.base_url.is_empty() {
+        out.push_str("Sitemap: ");
+        out.push_str(&site_href(&site.base_url, "/sitemap.xml"));
+        out.push('\n');
+    }
+    out
 }
 
 /// Netlify-style `_redirects` body: both `/slug` and `/slug/` to `target`.
