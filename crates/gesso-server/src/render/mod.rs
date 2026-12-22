@@ -22,7 +22,7 @@
 //! `level: 2`). String `style` entries are CSS and pass through the renderer's
 //! allowlist; numeric `padding`/`gap` become px like on the canvas.
 
-mod bound;
+pub(crate) mod bound;
 pub(crate) mod canvas;
 mod item_page;
 mod items;

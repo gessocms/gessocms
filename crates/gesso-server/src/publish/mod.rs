@@ -14,6 +14,7 @@
 mod approval;
 pub(crate) mod archive;
 mod build;
+mod draft;
 mod jobs;
 pub(crate) mod managed;
 pub(crate) mod media;
@@ -267,7 +268,9 @@ pub fn editor_routes() -> Router<AppState> {
     let either = Router::new()
         .route("/{id}/publish", post(publish))
         .route("/{id}/unpublish", post(unpublish))
-        .route("/{id}/live", get(live_address));
+        .route("/{id}/live", get(live_address))
+        .route("/{id}/preview", get(draft::preview))
+        .route("/{id}/checks", get(draft::checks));
     Router::new()
         .nest("/pages", either.clone())
         .nest("/items", either)

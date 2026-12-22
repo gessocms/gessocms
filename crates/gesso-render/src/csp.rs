@@ -133,6 +133,19 @@ impl SitePolicy {
         self.header(Reports::Nowhere)
     }
 
+    /// Policy for a draft shown to its editors: what the page loads, but
+    /// nothing in it runs or sends anything.
+    pub fn preview(&self) -> String {
+        let mut out = String::from("default-src 'none'");
+        directive(&mut out, "style-src", Some("'unsafe-inline'"), &self.style);
+        directive(&mut out, "img-src", Some("'self' data:"), &self.img);
+        directive(&mut out, "font-src", Some("'self'"), &self.font);
+        // Without 'allow-same-origin' the browser would ask for images without
+        // the session that may see files nobody has published.
+        out.push_str("; media-src 'self'; frame-ancestors 'self'; sandbox allow-same-origin");
+        out
+    }
+
     fn header(&self, reports: Reports) -> String {
         let site = match reports {
             Reports::Nowhere => None,
@@ -507,6 +520,26 @@ mod tests {
             sources(&served(&site), "style-src"),
             ["'unsafe-inline'", "'self'"]
         );
+    }
+
+    #[test]
+    fn a_draft_loads_its_look_but_runs_nothing() {
+        let mut site = plain();
+        site.head.font = Some(FontAsset {
+            css: FontCss::File("/media/fonts/a.css".into()),
+            preload: None,
+        });
+        site.head.metrics = Some(MetricsTag {
+            src: "/media/gesso/metrics-ab.js".into(),
+            site: "s1".into(),
+        });
+        let policy = SitePolicy::for_site(&site, &[], &ExtensionRuntime::empty()).preview();
+        assert_eq!(sources(&policy, "default-src"), ["'none'"]);
+        assert_eq!(sources(&policy, "style-src"), ["'unsafe-inline'", "'self'"]);
+        assert!(policy.contains("; sandbox allow-same-origin"));
+        for never in ["script-src", "connect-src", "form-action", "frame-src"] {
+            assert!(!policy.contains(never), "{never}: {policy}");
+        }
     }
 
     #[test]

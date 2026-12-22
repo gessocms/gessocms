@@ -6,7 +6,7 @@ use super::{origin, parallel, redirects, PublishError};
 use crate::render::{self, Subject, Template};
 use gesso_core::content::address::Source as Address;
 use gesso_core::content::{is_template_slug, Shape};
-use gesso_db::published::{self, PublishedRow};
+use gesso_db::published::{self, PublishedItem, PublishedRow};
 use gesso_db::DbError;
 use gesso_render::{
     fallback_home, not_found, not_found_site, render_page_with, site_files, At, CollectionItem,
@@ -91,6 +91,8 @@ pub(super) struct Ask<'a> {
     pub media_dir: Option<&'a Path>,
     /// Only what these show, for a single page. Otherwise everything.
     pub only: Option<&'a [&'a Uses]>,
+    /// Id of a collection, and an item of it as it would be once published.
+    pub draft: Option<(&'a str, PublishedItem)>,
 }
 
 /// Items of one collection, next to `RenderSite::collections`.
@@ -164,7 +166,7 @@ impl Site {
         found: gesso_core::content::Site,
         rows: &[Row],
         templates: &[(String, Row)],
-        ask: Ask<'_>,
+        mut ask: Ask<'_>,
     ) -> Result<Self, PublishError> {
         let site_id = found.id.clone();
         let appearance = crate::appearance::load(pool, &site_id).await?;
@@ -202,7 +204,7 @@ impl Site {
             }
         }
         drop(conn);
-        let listed = super::blocking(move || {
+        let mut listed = super::blocking(move || {
             let read = listed.into_iter().map(|(at, rows)| {
                 let items = parallel(&rows, published::LiveRow::parse);
                 let items: Result<Vec<_>, DbError> = items.into_iter().collect();
@@ -211,6 +213,14 @@ impl Site {
             read.collect::<Result<Vec<_>, PublishError>>()
         })
         .await?;
+        let draft = ask.draft.take().and_then(|(collection, item)| {
+            let (at, items) =
+                (listed.iter_mut()).find(|(at, _)| schema[*at].collection.id == collection)?;
+            let path = schema[*at].collection.path_of(&item.slug);
+            items.retain(|old| old.id != item.id);
+            items.insert(items.partition_point(|i| i.slug < item.slug), item);
+            path
+        });
         // Published items put the images of their fields on the page too.
         let mut media_ids = Vec::new();
         for (at, items) in &listed {
@@ -236,6 +246,7 @@ impl Site {
         };
         let mut paths: HashSet<&str> = rows.iter().map(|r| r.row.slug.as_str()).collect();
         paths.extend(known.iter().filter(|(_, live)| *live).map(|(p, _)| &**p));
+        paths.extend(draft.as_deref());
         let redirects = redirects::resolve(old_paths, &hops, &paths)?;
         let hidden = known.iter().filter(|(_, live)| !live).map(|(p, _)| &**p);
         let offline = offline(pool, &site_id, hidden, &paths, &redirects).await?;
@@ -377,6 +388,32 @@ impl Site {
             seo,
             template: template.map(|(_, template)| template),
         }
+    }
+
+    /// The item called `id`, if its collection was read.
+    pub(super) fn find(&self, id: &str) -> Option<Subject<'_>> {
+        let mut loaded = self.loaded.iter().zip(&self.render.collections);
+        loaded.find_map(|(loaded, collection)| {
+            let at = collection.items.iter().position(|item| item.id == id)?;
+            let shape = &self.schema[loaded.shape];
+            Some(self.subject(shape, &collection.items[at], &loaded.seo[at]))
+        })
+    }
+
+    /// Whether the items of this collection have a published template.
+    pub(super) fn has_template(&self, collection_id: &str) -> bool {
+        self.templates.contains_key(collection_id)
+    }
+
+    /// Whether an old address leads somewhere.
+    pub(super) fn forwards(&self, path: &str) -> bool {
+        Address::parse(path).is_ok_and(|source| self.redirects.contains_key(&source))
+    }
+
+    /// What a browser may do with a draft of `page`.
+    pub(super) fn preview_policy(&self, page: &RenderPage) -> String {
+        let pages = [PageMeta::of(&self.render, page)];
+        gesso_render::SitePolicy::for_site(&self.render, &pages, &self.extensions).preview()
     }
 
     fn page_key(&self, row: &Row) -> String {

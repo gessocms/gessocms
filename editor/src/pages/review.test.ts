@@ -140,3 +140,34 @@ it('leaves what a collection fills in to its items', () => {
   expect(inspectPage({ ...page, children: [heading, { ...filled.children[0], binding: undefined }] }, doc)
     .find(([label]) => label === 'Images')?.[1]).toBe('1 image needs a source.');
 });
+
+it('adds what the server found on the finished page', () => {
+  const targets = { current: '', published: [], drafts: ['plan'], redirects: [] };
+  const root: Node = {
+    ...page,
+    children: [heading, { kind: 'button', id: 'b', props: { href: '/gone', label: 'Go' }, children: [] }],
+  };
+  const about = { level: 'warn', title: 'Links and buttons', message: '' };
+  const found = [
+    { ...about, code: 'link_missing', links: ['/gone/', '/blog/old/'] },
+    { ...about, code: 'link_draft', links: ['/plan/'] },
+    { ...about, code: 'list_cut', title: 'Lists', message: 'The list of “Posts” shows 1000 of 1200 items.' },
+  ];
+  expect(inspectPage(root, doc, targets, found).filter(([, warning]) => warning)).toEqual([
+    [
+      'Links and buttons',
+      'Fix links to missing pages (/gone, /blog/old). Publish these draft destinations or update their links (/plan).',
+    ],
+    ['Lists', 'The list of “Posts” shows 1000 of 1200 items.'],
+  ]);
+});
+
+it('takes a connected title for the main heading', () => {
+  const title: Node = {
+    ...heading,
+    props: { level: 1, text: '' },
+    binding: { collection: 'posts', field: '$title' },
+  };
+  const root = { ...page, children: [title] };
+  expect(inspectPage(root, doc).find(([label]) => label === 'Main heading')?.[1]).toBe('');
+});

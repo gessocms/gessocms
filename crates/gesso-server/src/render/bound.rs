@@ -183,20 +183,7 @@ async fn show(state: &AppState, id: &str, tree: Option<Value>, ask: Ask) -> Res<
     let media = MediaFiles::load(&state.pool, &state.media_dir, &srcs, &ids).await?;
     each(&mut nodes, &mut |bound| finish(bound, &media));
 
-    let schema = Schema {
-        collections: schema.clone(),
-    };
-    let mut problems = BTreeMap::new();
-    super::walk(&tree, 0, &mut |n| {
-        let binding = super::list_binding(n).or_else(|| super::binding(n));
-        let (Some(binding), Some(id)) = (binding, n.get("id").and_then(Value::as_str)) else {
-            return;
-        };
-        let kind = n.get("kind").and_then(Value::as_str).unwrap_or_default();
-        if let Err(why) = schema.check(kind, &binding, own) {
-            problems.insert(id.to_owned(), why);
-        }
-    });
+    let problems = problems(&tree, &schema, own);
     let item = current
         .zip(sample)
         .map(|((shape, item), (_, live))| Sample {
@@ -216,8 +203,32 @@ async fn show(state: &AppState, id: &str, tree: Option<Value>, ask: Ask) -> Res<
     }))
 }
 
+/// Node id → why its binding does not work. `own` is the collection whose items
+/// the page lays out.
+pub(crate) fn problems(
+    tree: &Value,
+    schema: &[Shape],
+    own: Option<&str>,
+) -> BTreeMap<String, String> {
+    let schema = Schema {
+        collections: schema.to_vec(),
+    };
+    let mut out = BTreeMap::new();
+    super::walk(tree, 0, &mut |n| {
+        let binding = super::list_binding(n).or_else(|| super::binding(n));
+        let (Some(binding), Some(id)) = (binding, n.get("id").and_then(Value::as_str)) else {
+            return;
+        };
+        let kind = n.get("kind").and_then(Value::as_str).unwrap_or_default();
+        if let Err(why) = schema.check(kind, &binding, own) {
+            out.insert(id.to_owned(), why);
+        }
+    });
+    out
+}
+
 /// The draft of the item a template is shown for, and whether it is online.
-async fn sample(
+pub(crate) async fn sample(
     conn: &mut sqlx::SqliteConnection,
     collection: &Collection,
     chosen: Option<&str>,

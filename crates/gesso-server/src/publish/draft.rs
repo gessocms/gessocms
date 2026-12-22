@@ -1,0 +1,635 @@
+//! A draft as it would be on the site: `GET /pages/{id}/preview` and
+//! `/items/{id}/preview` answer with its page, `/checks` with what to look at
+//! before it goes live. Both put the page together exactly like a publish.
+
+use super::site::{Ask, Filled, Row, Site, Uses, What};
+use super::{blocking, parallel, PublishError};
+use crate::http::wire::{Fail, Res};
+use crate::http::{ApiError, AppState};
+use crate::render::bound;
+use crate::subject::{Facts, Subject};
+use axum::extract::{Query, State};
+use axum::http::{header, HeaderName, HeaderValue};
+use axum::response::Html;
+use axum::Json;
+use gesso_core::content::value::references;
+use gesso_core::content::{address, Shape, Target, TargetKind};
+use gesso_db::published::{self, PublishedItem, PublishedRow};
+use gesso_db::targets::Doc;
+use gesso_db::{addresses, DbError};
+use gesso_render::{FieldValue, Resolver};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Look {
+    /// The item a template shows. Without it, the first one of a list.
+    item: Option<String>,
+    /// Page of the list that is spread over pages.
+    page: Option<u32>,
+}
+
+/// The site as it would be if one draft went live now.
+struct Draft {
+    doc: Doc,
+    facts: Facts,
+    site: Site,
+    rows: Vec<Row>,
+    /// The item that is shown: the draft itself, or the sample of a template.
+    item: Option<PublishedItem>,
+    /// Place in `Site::schema` of the collection whose items the page lays out.
+    shape: Option<usize>,
+    /// Without the outer slashes; `None` when it has no page to show.
+    path: Option<String>,
+}
+
+fn broken(err: PublishError) -> Fail {
+    match err {
+        PublishError::Db(err) => err.into(),
+        err => {
+            tracing::error!(error = %err, "could not put a draft together");
+            ApiError::internal().into()
+        }
+    }
+}
+
+/// What a stored draft is like once it is published.
+fn as_row(page: &gesso_core::content::Page) -> Result<PublishedRow, DbError> {
+    Ok(PublishedRow {
+        id: page.id.clone(),
+        site_id: page.site_id.clone(),
+        slug: page.slug.clone(),
+        title: page.title.clone(),
+        tree_json: serde_json::to_string(&page.tree)?,
+        seo_json: serde_json::to_string(&page.seo)?,
+        published_at: page.updated_at,
+    })
+}
+
+impl Draft {
+    async fn load(state: &AppState, target: &Target, sample: Option<&str>) -> Res<Self> {
+        let pool = &state.pool;
+        let mut conn = pool.acquire().await.map_err(DbError::from)?;
+        let (doc, facts) = Facts::draft(&mut conn, target).await?;
+        let site = gesso_db::sites::get_in(&mut conn, &facts.site)
+            .await?
+            .ok_or_else(ApiError::not_found)?;
+        let schema = published::site_schema_in(&mut conn, &facts.site).await?;
+        let shape = match &facts.collection {
+            Some(id) => schema.iter().position(|s| &s.collection.id == id),
+            None => None,
+        };
+        let chosen = match target.kind {
+            TargetKind::Item => Some(target.id.as_str()),
+            TargetKind::Page => sample,
+        };
+        let item = match (shape, chosen) {
+            (Some(at), chosen) => bound::sample(&mut conn, &schema[at].collection, chosen).await?,
+            (None, Some(_)) => {
+                return Err(ApiError::bad_request("This page does not lay out items.").into());
+            }
+            (None, None) => None,
+        };
+        let item = item.map(|(item, _)| item);
+        drop(conn);
+
+        let mut rows = published::list_rows(pool, &facts.site).await?;
+        let mut templates = published::template_rows(pool, &facts.site).await?;
+        if let Doc::Page(page) = &doc {
+            let row = as_row(page)?;
+            match &facts.collection {
+                Some(id) => {
+                    templates.retain(|(collection, _)| collection != id);
+                    templates.push((id.clone(), row));
+                }
+                None => {
+                    rows.retain(|old| old.id != row.id);
+                    rows.push(row);
+                }
+            }
+        }
+        let (rows, templates) = blocking(move || {
+            let rows = parallel(&rows, |row| Row::new(row.clone()));
+            let rows: Result<Vec<Row>, PublishError> = rows.into_iter().collect();
+            let templates = templates
+                .into_iter()
+                .map(|(id, row)| Ok((id, Row::new(row)?)));
+            let templates: Result<Vec<(String, Row)>, PublishError> = templates.collect();
+            Ok((rows?, templates?))
+        })
+        .await
+        .map_err(broken)?;
+
+        let own = Uses {
+            collections: shape
+                .map(|at| schema[at].collection.slug.clone())
+                .into_iter()
+                .collect(),
+            ..Uses::default()
+        };
+        let mut only = vec![&own];
+        match &facts.collection {
+            Some(id) => only.extend(
+                (templates.iter())
+                    .filter(|(collection, _)| collection == id)
+                    .map(|(_, row)| &row.uses),
+            ),
+            None => only.extend(rows.last().map(|row| &row.uses)),
+        }
+        let path = match shape {
+            Some(at) => (item.as_ref()).and_then(|item| schema[at].collection.path_of(&item.slug)),
+            None => Some(facts.slug.clone()),
+        };
+        let ask = Ask {
+            base_url: None,
+            default_url: state.config.site_url.as_deref(),
+            pretty: false,
+            media_dir: Some(&state.media_dir),
+            only: Some(&only),
+            draft: facts.collection.as_deref().zip(item.clone()),
+        };
+        let site = Site::load(pool, site, &rows, &templates, ask)
+            .await
+            .map_err(broken)?;
+        Ok(Self {
+            doc,
+            facts,
+            site,
+            rows,
+            item,
+            shape,
+            path,
+        })
+    }
+
+    fn shape(&self) -> Option<&Shape> {
+        self.shape.map(|at| &self.site.schema[at])
+    }
+
+    /// Page `number` of the draft. `None` when it has no page to show.
+    fn fill(&self, number: u32) -> Result<Option<Filled>, PublishError> {
+        let Some(path) = &self.path else {
+            return Ok(None);
+        };
+        let what = match &self.item {
+            Some(item) => self.site.find(&item.id).map(What::Item),
+            None => self.rows.last().map(What::Page),
+        };
+        let collections = &self.site.render.collections;
+        let resolver = Resolver::new(collections, &self.site.render.lang);
+        what.map(|what| self.site.page(&what, path, number, &resolver))
+            .transpose()
+    }
+}
+
+/// The page of a draft as visitors would see it, without anything that runs.
+pub(super) async fn preview(
+    State(state): State<AppState>,
+    Subject(target): Subject,
+    Query(look): Query<Look>,
+) -> Res<([(HeaderName, HeaderValue); 3], Html<String>)> {
+    let draft = Draft::load(&state, &target, look.item.as_deref()).await?;
+    if draft.path.is_none() {
+        let why = match (&draft.item, draft.shape()) {
+            (None, Some(_)) => "This collection has no items yet. Add one to see it in the template.",
+            _ => "The items of this collection have no pages of their own. Give the collection a web address first.",
+        };
+        return Err(ApiError::conflict(why).into());
+    }
+    let number = look.page.unwrap_or(1).max(1);
+    let shown = blocking(move || {
+        let Some(filled) = draft.fill(number)? else {
+            return Ok(None);
+        };
+        if number > filled.pages.max(1) {
+            return Ok(None);
+        }
+        let html = draft.site.html(&filled.page)?;
+        Ok(Some((html, draft.site.preview_policy(&filled.page))))
+    })
+    .await
+    .map_err(broken)?;
+    let (html, policy) = shown.ok_or_else(ApiError::not_found)?;
+    let policy = HeaderValue::from_str(&policy).map_err(|_| ApiError::internal())?;
+    let headers = [
+        (header::CONTENT_SECURITY_POLICY, policy),
+        (
+            header::X_FRAME_OPTIONS,
+            HeaderValue::from_static("SAMEORIGIN"),
+        ),
+        (header::CACHE_CONTROL, HeaderValue::from_static("no-store")),
+    ];
+    Ok((headers, Html(html)))
+}
+
+/// How much a finding matters.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Level {
+    /// Publishing refuses the draft.
+    Stop,
+    /// Visitors would notice.
+    Warn,
+    /// Good to know.
+    Note,
+}
+
+#[derive(Serialize)]
+struct Finding {
+    /// Stable name for programs.
+    code: String,
+    level: Level,
+    /// A word or two for a list of checks.
+    title: &'static str,
+    message: String,
+    /// Keys of the fields it is about.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    fields: Vec<String>,
+    /// Ids of the blocks it is about.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    nodes: Vec<String>,
+    /// Addresses it is about.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    links: Vec<String>,
+}
+
+impl Finding {
+    fn new(level: Level, code: &str, title: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            code: code.to_owned(),
+            level,
+            title,
+            message: message.into(),
+            fields: Vec::new(),
+            nodes: Vec::new(),
+            links: Vec::new(),
+        }
+    }
+
+    fn fields(mut self, fields: Vec<String>) -> Self {
+        self.fields = fields;
+        self
+    }
+
+    fn nodes(mut self, nodes: Vec<String>) -> Self {
+        self.nodes = nodes;
+        self
+    }
+
+    fn links(mut self, links: Vec<String>) -> Self {
+        self.links = links;
+        self
+    }
+}
+
+/// Everything to look at before this draft goes live, the worst first.
+pub(super) async fn checks(
+    State(state): State<AppState>,
+    Subject(target): Subject,
+    Query(look): Query<Look>,
+) -> Res<Json<Value>> {
+    let draft = Draft::load(&state, &target, look.item.as_deref()).await?;
+    let mut findings = refusals(&state, &draft.doc).await?;
+    let paths = Paths::load(&state, &draft).await?;
+    let (path, facts, found) = blocking(move || {
+        let mut found = Vec::new();
+        template(&draft, &mut found);
+        bindings(&draft, &mut found);
+        content(&draft, &mut found);
+        if let Some(filled) = draft.fill(look.page.unwrap_or(1).max(1))? {
+            lists(&draft, &filled, &mut found);
+            let html = draft.site.html(&filled.page)?;
+            links(&draft, &paths, &html, &mut found);
+        }
+        // A sample item says nothing about where a template would be.
+        let own = matches!(draft.doc, Doc::Item { .. }) || draft.shape.is_none();
+        let path = draft.path.filter(|_| own);
+        Ok((path, draft.facts, found))
+    })
+    .await
+    .map_err(broken)?;
+    findings.extend(found);
+    findings.sort_by_key(|f| f.level);
+    let (live, _) = super::address_of(&state, &facts).await?;
+    Ok(Json(json!({
+        "path": path.as_deref().map(address::url_path),
+        "live": live,
+        "findings": findings,
+    })))
+}
+
+/// What publishing would refuse, in the words it would use.
+async fn refusals(state: &AppState, doc: &Doc) -> Res<Vec<Finding>> {
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    let Err(err) = published::check_ready(&mut conn, doc).await else {
+        return Ok(Vec::new());
+    };
+    let fail = Fail::from(err);
+    let (status, body) = fail.body();
+    if status.is_server_error() {
+        return Err(ApiError::internal().into());
+    }
+    let text = |v: &Value, key: &str| v[key].as_str().unwrap_or_default().to_owned();
+    let one = |v: &Value, code: String| {
+        let field = Some(text(v, "field")).filter(|field| !field.is_empty());
+        Finding::new(
+            Level::Stop,
+            &code,
+            "Cannot be published",
+            text(v, "message"),
+        )
+        .fields(field.into_iter().collect())
+    };
+    Ok(match body["problems"].as_array() {
+        Some(problems) => problems.iter().map(|p| one(p, text(p, "code"))).collect(),
+        None => vec![one(&body, text(&body, "error"))],
+    })
+}
+
+/// Whether the page that lays out an item is there, and what it is for.
+fn template(draft: &Draft, out: &mut Vec<Finding>) {
+    let Some(collection) = draft.shape().map(|s| &s.collection) else {
+        return;
+    };
+    let name = &collection.name;
+    let title = "Item pages";
+    let is_item = matches!(draft.doc, Doc::Item { .. });
+    if collection.route.is_none() {
+        out.push(match is_item {
+            true => Finding::new(
+                Level::Note,
+                "no_page",
+                title,
+                format!("“{name}” has no web address, so this item has no page of its own. Lists can still show it."),
+            ),
+            false => Finding::new(
+                Level::Warn,
+                "no_page",
+                title,
+                format!("“{name}” has no web address, so this template is not used for any page yet."),
+            ),
+        });
+    } else if is_item && !draft.site.has_template(&collection.id) {
+        out.push(match collection.template_page_id {
+            Some(_) => Finding::new(
+                Level::Warn,
+                "template_draft",
+                title,
+                format!("The template of “{name}” is not published yet, so this page uses the built-in layout."),
+            ),
+            None => Finding::new(
+                Level::Note,
+                "template_missing",
+                title,
+                format!("“{name}” has no template, so this page uses the built-in layout."),
+            ),
+        });
+    }
+    if !is_item && draft.item.is_none() {
+        let message =
+            format!("“{name}” has no items yet, so there is nothing to check the template with.");
+        out.push(Finding::new(Level::Note, "no_items", title, message));
+    }
+}
+
+/// Bindings of the page or template that no longer work.
+fn bindings(draft: &Draft, out: &mut Vec<Finding>) {
+    let Doc::Page(page) = &draft.doc else { return };
+    let Ok(page) = as_row(page).and_then(|row| row.parse()) else {
+        return;
+    };
+    let tree = crate::render::tree_with_props(&page);
+    let own = draft.shape().map(|s| s.collection.slug.as_str());
+    let mut nodes: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (node, why) in bound::problems(&tree, &draft.site.schema, own) {
+        nodes.entry(why).or_default().push(node);
+    }
+    for (why, nodes) in nodes {
+        out.push(Finding::new(Level::Warn, "binding", "Connected content", why).nodes(nodes));
+    }
+}
+
+/// Names of fields as a sentence takes them: “Cover” and “Photos”.
+fn named(fields: &[&gesso_core::content::Field]) -> String {
+    let names: Vec<String> = fields.iter().map(|f| format!("“{}”", f.name)).collect();
+    match names.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+        Some((last, _)) => last.clone(),
+        None => String::new(),
+    }
+}
+
+/// What an item is missing for visitors, search engines and social cards.
+fn content(draft: &Draft, out: &mut Vec<Finding>) {
+    let Doc::Item { item, .. } = &draft.doc else {
+        return;
+    };
+    let Some(subject) = draft.site.find(&item.id) else {
+        return;
+    };
+    let fields = &subject.shape.fields;
+    let collections = &draft.site.render.collections;
+    let resolver = Resolver::new(collections, &draft.site.render.lang);
+
+    let lost = references(fields, &item.data)
+        .into_iter()
+        .filter(|link| resolver.item(link.id).is_none());
+    let lost: BTreeSet<String> = lost.map(|link| key_of(&link.field).to_owned()).collect();
+    let lost: Vec<_> = fields.iter().filter(|f| lost.contains(&f.key)).collect();
+    if !lost.is_empty() {
+        let message = format!(
+            "{} points at something that is not published, so visitors do not see it.",
+            named(&lost)
+        );
+        let keys = lost.iter().map(|f| f.key.clone()).collect();
+        out.push(Finding::new(Level::Warn, "reference_draft", "References", message).fields(keys));
+    }
+
+    let bare = |value: &FieldValue| match value {
+        FieldValue::Image(image) => image.alt.trim().is_empty(),
+        FieldValue::Images(images) => images.iter().any(|i| i.alt.trim().is_empty()),
+        FieldValue::RichText(text) => {
+            let images = gesso_render::rich_text_images(&text.html);
+            images.iter().any(|(_, alt)| alt.trim().is_empty())
+        }
+        _ => false,
+    };
+    let bare = fields
+        .iter()
+        .filter(|f| subject.item.data.get(&f.key).is_some_and(bare));
+    let bare: Vec<_> = bare.collect();
+    if !bare.is_empty() {
+        let message = format!(
+            "Review missing alt text in {}. Decorative images may stay blank.",
+            named(&bare)
+        );
+        let keys = bare.iter().map(|f| f.key.clone()).collect();
+        out.push(Finding::new(Level::Warn, "alt", "Images", message).fields(keys));
+    }
+
+    if draft.path.is_none() {
+        return;
+    }
+    let seo = subject.seo();
+    let blank = |text: &Option<String>| text.as_deref().is_none_or(|t| t.trim().is_empty());
+    if seo.noindex {
+        let message = "This item asks search engines to exclude it.";
+        out.push(Finding::new(
+            Level::Note,
+            "noindex",
+            "Search visibility",
+            message,
+        ));
+    }
+    if blank(&seo.description) {
+        let message = "Add a search summary, or name a field for it in the collection settings.";
+        out.push(Finding::new(
+            Level::Warn,
+            "description",
+            "Meta description",
+            message,
+        ));
+    }
+    if blank(&seo.social_image) && seo.image.is_none() {
+        let message = "Links to this item in chats and social media have no picture.";
+        out.push(Finding::new(
+            Level::Note,
+            "social_image",
+            "Social picture",
+            message,
+        ));
+    }
+}
+
+/// `steps[2].photo` is about the field `steps`.
+fn key_of(place: &str) -> &str {
+    place.split(['[', '.']).next().unwrap_or(place)
+}
+
+/// Lists that leave out items because of the limit of a page.
+fn lists(draft: &Draft, filled: &Filled, out: &mut Vec<Finding>) {
+    for cut in &filled.cut {
+        let shape = draft
+            .site
+            .schema
+            .iter()
+            .find(|s| s.collection.slug == cut.collection);
+        let name = shape.map_or(cut.collection.as_str(), |s| &s.collection.name);
+        let message = format!(
+            "The list of “{name}” shows {} of {} items. Spread it over several pages or add a filter.",
+            cut.shown, cut.total
+        );
+        out.push(
+            Finding::new(Level::Warn, "list_cut", "Lists", message).nodes(vec![cut.node.clone()]),
+        );
+    }
+}
+
+/// Paths of pages and items, and whether visitors can open them.
+struct Paths(HashMap<String, bool>);
+
+impl Paths {
+    async fn load(state: &AppState, draft: &Draft) -> Res<Self> {
+        let site = &draft.facts.site;
+        let mut all: HashMap<String, bool> = HashMap::new();
+        for (path, live) in addresses::item_paths(&state.pool, site).await? {
+            *all.entry(path).or_default() |= live;
+        }
+        let drafts: Vec<String> = sqlx::query_scalar(
+            "SELECT slug FROM pages
+             WHERE site_id = ? AND page_kind = 'page' AND deleted_at IS NULL",
+        )
+        .bind(site)
+        .fetch_all(&state.pool)
+        .await
+        .map_err(DbError::from)?;
+        for path in drafts {
+            all.entry(path).or_default();
+        }
+        for row in &draft.rows {
+            all.insert(row.row.slug.clone(), true);
+        }
+        if let Some(path) = &draft.path {
+            all.insert(path.clone(), true);
+        }
+        Ok(Self(all))
+    }
+}
+
+/// Links that lead nowhere on the finished page, its header and footer
+/// included.
+fn links(draft: &Draft, paths: &Paths, html: &str, out: &mut Vec<Finding>) {
+    let mut missing = BTreeSet::new();
+    let mut hidden = BTreeSet::new();
+    for path in linked_paths(html, &draft.site.render.base_url) {
+        match paths.0.get(&path) {
+            Some(true) => {}
+            _ if draft.site.forwards(&path) => {}
+            Some(false) => drop(hidden.insert(address::url_path(&path))),
+            None => drop(missing.insert(address::url_path(&path))),
+        }
+    }
+    let some = |links: &[String]| {
+        let more = links.len().saturating_sub(5);
+        let first = links.iter().take(5).cloned().collect::<Vec<_>>().join(", ");
+        match more {
+            0 => first,
+            more => format!("{first} and {more} more"),
+        }
+    };
+    let title = "Links and buttons";
+    if !missing.is_empty() {
+        let links: Vec<String> = missing.into_iter().collect();
+        let message = format!("Fix links to missing pages ({}).", some(&links));
+        out.push(Finding::new(Level::Warn, "link_missing", title, message).links(links));
+    }
+    if !hidden.is_empty() {
+        let links: Vec<String> = hidden.into_iter().collect();
+        let message = format!(
+            "Publish these draft destinations or update their links ({}).",
+            some(&links)
+        );
+        out.push(Finding::new(Level::Warn, "link_draft", title, message).links(links));
+    }
+}
+
+/// Paths of this site that `html` links to, without the outer slashes. Leaves
+/// out files and what Gesso answers itself.
+fn linked_paths(html: &str, base_url: &str) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    for (at, _) in html.match_indices("<a ") {
+        let tag = &html[at..];
+        let tag = &tag[..tag.find('>').unwrap_or(tag.len())];
+        let Some((_, rest)) = tag.split_once(" href=\"") else {
+            continue;
+        };
+        let href = rest.split('"').next().unwrap_or_default();
+        let inside = match href.strip_prefix(base_url).filter(|_| !base_url.is_empty()) {
+            Some(rest) if rest.is_empty() || rest.starts_with(['/', '?', '#']) => rest,
+            _ if href.starts_with('/') && !href.starts_with("//") => href,
+            _ => continue,
+        };
+        let path = inside.split(['?', '#']).next().unwrap_or_default();
+        let path = path.trim_matches('/');
+        // `/blog/page/2/` goes on with a list.
+        let path = match path.rsplit_once('/') {
+            Some((list, n)) if n.bytes().all(|b| b.is_ascii_digit()) => {
+                list.strip_suffix("/page").unwrap_or(match list {
+                    "page" => "",
+                    _ => path,
+                })
+            }
+            _ => path,
+        };
+        let file = path
+            .rsplit('/')
+            .next()
+            .is_some_and(|last| last.contains('.'));
+        if !file && address::served_name(path).is_none() {
+            out.insert(path.to_owned());
+        }
+    }
+    out
+}

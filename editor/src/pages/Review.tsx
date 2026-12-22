@@ -20,10 +20,17 @@ type LinkTargets = {
   /** Old addresses that a host cannot forward. */
   unsupported?: { host: string; sources: string[] }[];
 };
+/** What the server found on the finished page, its lists and header included. */
+export type Finding = { code: string; level: string; title: string; message: string; links?: string[] };
 /** A page of this site, as opposed to a file or something the server answers. */
 const PAGE_PATH = /^\/(?!(?:media|api)\/)([a-z0-9-]+(?:\/[a-z0-9-]+)*)\/?$/;
 
-export function inspectPage(root: Node, { title, metadata }: Snapshot, targets?: LinkTargets | null) {
+export function inspectPage(
+  root: Node,
+  { title, metadata }: Snapshot,
+  targets?: LinkTargets | null,
+  found: Finding[] = [],
+) {
   const live = new Set<string | null>(targets && [targets.current, ...targets.published, ...targets.redirects]);
   const drafts = new Set(targets?.drafts);
   const missingPages = new Set<string>();
@@ -35,7 +42,7 @@ export function inspectPage(root: Node, { title, metadata }: Snapshot, targets?:
     embeds = 0,
     refused = 0;
   function visit(n: Node) {
-    if (n.kind === 'heading' && n.props.level === 1 && n.props.text.trim()) headings++;
+    if (n.kind === 'heading' && n.props.level === 1 && (n.binding?.field || n.props.text.trim())) headings++;
     if (n.kind === 'image') {
       // An image from a collection gets its source and description from each item.
       if (!n.binding?.field && !n.props.src?.trim()) missing++;
@@ -59,6 +66,11 @@ export function inspectPage(root: Node, { title, metadata }: Snapshot, targets?:
     n.children.forEach(visit);
   }
   visit(root);
+  for (const { code, links = [] } of found) {
+    const paths = links.map((link) => (link === '/' ? link : link.replace(/\/$/, '')));
+    if (code === 'link_missing') paths.forEach((path) => missingPages.add(path));
+    if (code === 'link_draft') paths.forEach((path) => draftPages.add(path));
+  }
   const name = metadata.title.trim() || title.trim();
   return [
     ['Search title', !name ? 'Add a title.' : name.length > 60 ? 'Consider a shorter title.' : ''],
@@ -94,6 +106,7 @@ export function inspectPage(root: Node, { title, metadata }: Snapshot, targets?:
       refused &&
         `${refused} ${refused === 1 ? 'embed has a link' : 'embeds have links'} that cannot be shown and will not be published. Use a YouTube, Vimeo, Google Maps or Calendly link.`,
     ]),
+    ...found.filter(({ code }) => !code.startsWith('link_')).map(({ title, message }) => [title, message]),
     ...(targets?.unsupported ?? []).map(({ host, sources }) => [
       'Old addresses',
       `Not forwarded on ${HOSTS[host] ?? host}: ${sources.slice(0, 5).join(', ')}${
@@ -131,6 +144,7 @@ export function Review({ page, review, close, publish, saved }: Props) {
   const [approval, setApproval] = useState<ApprovalState>();
   const [targets, setTargets] = useState<LinkTargets | null>();
   const [lists, setLists] = useState<Lists | null>();
+  const [found, setFound] = useState<Finding[] | null>();
   const [retry, refresh] = useState(0);
   const [saving, wait] = useState(false);
   const { mayClose } = useUnsavedInside();
@@ -165,6 +179,10 @@ export function Review({ page, review, close, publish, saved }: Props) {
       const lookup = fetch(path + '/link-targets', options)
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null);
+      const checked = fetch(path + '/checks', options)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((body) => body?.findings ?? null)
+        .catch(() => null);
       const items = loadLists(page.id, page.root, c.signal);
       const [r, decision] = await Promise.all([
         fetch(path + '/seo', options),
@@ -177,10 +195,12 @@ export function Review({ page, review, close, publish, saved }: Props) {
       if (doc.revision !== state.revision) throw Error('The page changed. Check the draft again.');
       const result = await lookup;
       const shown = await items;
+      const findings = await checked;
       if (!c.signal.aborted) {
         setApproval(state);
         setTargets(result);
         setLists(shown);
+        setFound(findings);
         setData(doc);
       }
     }
@@ -197,7 +217,14 @@ export function Review({ page, review, close, publish, saved }: Props) {
   const publisher = can('publish');
   const ready = publisher && !!approval && isReady(approval);
   const deciding = !!approval && (approval.can_approve || approval.can_request_changes);
-  const checks = data ? openFirst([...inspectPage(page.root, data, targets), ...leftovers(page.root, lists)]) : [];
+  const checks = data
+    ? openFirst([
+        ...inspectPage(page.root, data, targets, found ?? []),
+        ...leftovers(page.root, lists),
+        ...(found === null ? [['Finished page', 'Could not check the page as visitors will see it.']] : []),
+      ])
+    : [];
+  const refused = !!found?.some(({ level }) => level === 'stop');
   const warnings = checks.filter(([, message]) => message).length;
   return (
     <Dialog
@@ -228,6 +255,11 @@ export function Review({ page, review, close, publish, saved }: Props) {
           {data.public_url ? <p>{data.url}</p> : (
             <AddressPrompt siteId={page.siteId} owner={can('manageSettings')} saved={() => refresh((n) => n + 1)} />
           )}
+          <p>
+            <a href={`/api/editor/pages/${encodeURIComponent(page.id)}/preview`} target="_blank" rel="noopener">
+              Preview the finished page
+            </a>
+          </p>
           {Compare ? (
             <Compare id={page.id} revision={data.revision} open={deciding} />
           ) : (
@@ -245,7 +277,7 @@ export function Review({ page, review, close, publish, saved }: Props) {
           )}
           <ul>
             {checks.map(([label, message]) => (
-              <li key={label}>
+              <li key={label + message}>
                 <span class={message ? 'attention' : ''}>{message ? 'Review' : 'Passed'}</span>
                 <div>
                   <strong>{label}</strong>
@@ -255,7 +287,9 @@ export function Review({ page, review, close, publish, saved }: Props) {
             ))}
           </ul>
           <p role="status">
-            {warnings ? 'These recommendations are optional.' : targets ? 'All checks passed.' : ''}{' '}
+            {refused
+              ? 'Fix what cannot be published first.'
+              : warnings ? 'These recommendations are optional.' : targets ? 'All checks passed.' : ''}{' '}
             {publisher
               ? 'Publishing replaces what visitors see on this page. Other pages stay as they are.'
               : 'Visitors see the live page until an editor or owner publishes this draft.'}
@@ -275,7 +309,7 @@ export function Review({ page, review, close, publish, saved }: Props) {
               </Button>
             )}
             {ready && (
-              <Button variant="primary" disabled={saving} onClick={() => publish()}>
+              <Button variant="primary" disabled={saving || refused} onClick={() => publish()}>
                 {warnings ? 'Publish anyway' : 'Publish now'}
               </Button>
             )}
