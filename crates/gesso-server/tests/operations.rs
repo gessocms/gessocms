@@ -56,6 +56,13 @@ struct Server {
 
 impl Server {
     fn start(tmp: &Path, args: &[&str]) -> Self {
+        // Another test may take the free port first.
+        (0..5)
+            .find_map(|_| Self::start_on_a_free_port(tmp, args))
+            .expect("a free port")
+    }
+
+    fn start_on_a_free_port(tmp: &Path, args: &[&str]) -> Option<Self> {
         let addr = TcpListener::bind("127.0.0.1:0")
             .unwrap()
             .local_addr()
@@ -72,8 +79,11 @@ impl Server {
         let mut server = Self { child, addr, log };
         let started = Instant::now();
         while server.get("/healthz").0 != 200 {
-            let ended = server.child.try_wait().unwrap();
-            assert!(ended.is_none(), "stopped: {}", server.log());
+            if server.child.try_wait().unwrap().is_some() {
+                let log = server.log();
+                assert!(log.contains("already in use"), "stopped: {log}");
+                return None;
+            }
             assert!(
                 started.elapsed() < Duration::from_secs(30),
                 "{}",
@@ -81,7 +91,7 @@ impl Server {
             );
             std::thread::sleep(Duration::from_millis(30));
         }
-        server
+        Some(server)
     }
 
     fn get(&self, path: &str) -> (u16, String) {
