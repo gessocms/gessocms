@@ -506,9 +506,9 @@ pub async fn other_live(
 }
 
 /// Move a published page to the front page (`""`), in its draft and its
-/// published version. The page that was there gets a free address of its own
-/// and its old addresses keep leading to it. Content is not touched, so this
-/// never publishes an unfinished draft.
+/// published version. The page that was there goes back to the address it had
+/// before, or gets a free one, and its old addresses keep leading to it.
+/// Content is not touched, so this never publishes an unfinished draft.
 ///
 /// [`DbError::NotFound`] when the page is not published.
 pub async fn make_home(pool: &SqlitePool, id: &str, by: &Author<'_>) -> Result<(), DbError> {
@@ -545,12 +545,16 @@ pub async fn make_home_in(
     .fetch_all(&mut *conn)
     .await?;
     for holder in &holders {
-        let free = free_slug_in(conn, &site_id, "home").await?;
+        let free = match earlier_slug_in(conn, &site_id, holder).await? {
+            Some(earlier) => earlier,
+            None => free_slug_in(conn, &site_id, "home").await?,
+        };
         sqlx::query("UPDATE page_redirects SET to_slug = ? WHERE page_id = ? AND to_slug = ''")
             .bind(&free)
             .bind(holder)
             .execute(&mut *conn)
             .await?;
+        crate::redirects::claim_slug_in(conn, &site_id, &free).await?;
         readdress(conn, holder, &free, by).await?;
     }
     sqlx::query("UPDATE pages SET published_slug = '' WHERE id = ?")
@@ -588,6 +592,28 @@ async fn readdress(
         sign(conn, from, &before, &after, by).await?;
     }
     Ok(())
+}
+
+/// The last address this page had before it became the front page, unless
+/// something else uses it by now.
+async fn earlier_slug_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    id: &str,
+) -> Result<Option<String>, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT r.from_slug FROM page_redirects r
+         WHERE r.page_id = ?2 AND r.to_slug = '' AND r.from_slug <> ''
+           AND NOT EXISTS (SELECT 1 FROM pages p WHERE p.site_id = ?1 AND p.id <> ?2
+                           AND (p.slug = r.from_slug OR p.published_slug = r.from_slug))
+           AND NOT EXISTS (SELECT 1 FROM pages p, json_each(p.published_seo_json, '$.gesso_redirects') a
+                           WHERE p.site_id = ?1 AND a.value = r.from_slug)
+         ORDER BY r.created_at DESC, r.id DESC LIMIT 1",
+    )
+    .bind(site_id)
+    .bind(id)
+    .fetch_optional(conn)
+    .await?)
 }
 
 /// `base`, or `base-2` and so on: an address no page of the site uses, not
@@ -928,17 +954,52 @@ mod tests {
 
         let live = crate::published::list_rows(&pool, &site.id).await.unwrap();
         let live: Vec<_> = live.iter().map(|p| (p.slug.as_str(), &p.id)).collect();
-        assert_eq!(live, [("", &new.id), ("home-2", &old.id)]);
+        assert_eq!(live, [("", &new.id), ("start", &old.id)]);
         assert_eq!(get(&pool, &new.id).await.unwrap().unwrap().slug, "");
-        assert_eq!(get(&pool, &old.id).await.unwrap().unwrap().slug, "home-2");
-        let hops = crate::redirects::list_for_site(&pool, &site.id)
+        assert_eq!(get(&pool, &old.id).await.unwrap().unwrap().slug, "start");
+        assert_eq!(hops(&pool, &site.id).await, ["welcome > "]);
+
+        // And back again: each page has the address it started with.
+        make_home(&pool, &old.id, &Author::default()).await.unwrap();
+        assert_eq!(get(&pool, &old.id).await.unwrap().unwrap().slug, "");
+        assert_eq!(get(&pool, &new.id).await.unwrap().unwrap().slug, "welcome");
+        assert_eq!(hops(&pool, &site.id).await, ["start > "]);
+    }
+
+    async fn hops(pool: &SqlitePool, site: &str) -> Vec<String> {
+        crate::redirects::list_for_site(pool, site)
+            .await
+            .unwrap()
+            .iter()
+            .map(|h| format!("{} > {}", h.from_slug, h.to_slug))
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn a_former_front_page_does_not_take_an_address_from_another_page() {
+        let pool = test_pool().await;
+        let site = seed_site(&pool).await;
+        let mut ids = Vec::new();
+        for slug in ["", "start"] {
+            let page = create(&pool, sample_page(site.id.clone(), slug, sample_tree()))
+                .await
+                .unwrap();
+            crate::published::publish_page(&pool, &page.id)
+                .await
+                .unwrap();
+            ids.push(page.id);
+        }
+        let by = Author::default();
+        // A front page from the start never had another address.
+        make_home(&pool, &ids[1], &by).await.unwrap();
+        assert_eq!(get(&pool, &ids[0]).await.unwrap().unwrap().slug, "home");
+
+        // Somebody drafts a page where "start" was.
+        create(&pool, sample_page(site.id.clone(), "start", sample_tree()))
             .await
             .unwrap();
-        let hops: Vec<_> = hops
-            .iter()
-            .map(|h| (h.from_slug.as_str(), h.to_slug.as_str()))
-            .collect();
-        assert_eq!(hops, [("start", "home-2"), ("welcome", "")]);
+        make_home(&pool, &ids[0], &by).await.unwrap();
+        assert_eq!(get(&pool, &ids[1]).await.unwrap().unwrap().slug, "home-2");
     }
 
     #[tokio::test]
