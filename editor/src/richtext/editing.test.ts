@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { NodeSelection, TextSelection } from 'prosemirror-state';
+import { NodeSelection, TextSelection, type Selection } from 'prosemirror-state';
+import { CellSelection } from 'prosemirror-tables';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { blockKind, insertEmbed, insertPicture, insertTable, linkRange, moveBlock, setBlock, setLink, tableSize, toggleList, toggleQuote } from './commands';
+import { blockKind, insertEmbed, insertPicture, insertTable, linkRange, moveBlock, setBlock, setLink, tableSize, toggleHeadingRow, toggleList, toggleQuote } from './commands';
 import { find, found, matches, step, stopFinding } from './find';
 import { parse, serialize } from './html';
 import { schema } from './schema';
@@ -194,6 +195,21 @@ describe('blocks', () => {
     expect(run(e.view, insertTable())).toBe(false);
   });
 
+  it('makes the first row the heading, whichever cells are selected', () => {
+    const e = editor('<table><tbody><tr><td>a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr></tbody></table>');
+    let first = 0;
+    let last = 0;
+    e.view.state.doc.descendants((node, pos) => {
+      if (node.textContent === 'c' && node.type.name === 'table_cell') first = pos;
+      if (node.textContent === 'd' && node.type.name === 'table_cell') last = pos;
+    });
+    e.view.dispatch(e.view.state.tr.setSelection(CellSelection.create(e.view.state.doc, first, last) as unknown as Selection));
+    run(e.view, toggleHeadingRow);
+    expect(html(e)).toBe('<table><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>c</td><td>d</td></tr></tbody></table>');
+    run(e.view, toggleHeadingRow);
+    expect(html(e)).toBe('<table><tbody><tr><td>a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr></tbody></table>');
+  });
+
   it('knows the whole link around the cursor', () => {
     const e = editor('<p>see <a href="/a">the <strong>guide</strong></a> now</p>');
     e.select('gui');
@@ -206,6 +222,10 @@ describe('blocks', () => {
     e.select('now');
     run(e.view, setLink({ href: '/c' }, 'More'));
     expect(html(e)).toBe('<p>see the <strong>guide</strong> now<a href="/c">More</a></p>');
+    const spaced = editor('<p>one two three</p>');
+    spaced.select(' two ', ' two ');
+    run(spaced.view, setLink({ href: '/d' }));
+    expect(html(spaced)).toBe('<p>one <a href="/d">two</a> three</p>');
   });
 });
 

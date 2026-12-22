@@ -33,6 +33,7 @@
 .rt-icon { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .rt-letters { display: grid; place-items: center; width: 18px; font-size: 11px; font-weight: var(--heading); letter-spacing: -.03em; }
 @container (max-width: 600px) { .rt-extra.rt-tool.rt-tool { display: none; } }
+@media (max-width: 600px) { .rt-float .rt-extra.rt-tool.rt-tool { display: none; } }
 
 /* Panels beside the text */
 .rt-float { position: fixed; inset: auto; margin: 0; padding: 4px; max-width: calc(100vw - 16px); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); font-size: var(--text-ui); box-shadow: 0 6px 24px #0000001f; overflow: visible; }

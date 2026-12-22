@@ -1,13 +1,13 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { NodeSelection, type Command, type EditorState } from 'prosemirror-state';
 import {
-  addColumnAfter, addColumnBefore, addRowAfter, addRowBefore, deleteColumn, deleteRow, deleteTable, mergeCells, splitCell, toggleHeaderRow,
+  addColumnAfter, addColumnBefore, addRowAfter, addRowBefore, deleteColumn, deleteRow, deleteTable, mergeCells, splitCell,
 } from 'prosemirror-tables';
 import type { EditorView } from 'prosemirror-view';
 import { Button, Input } from '../ui/controls';
 import { embedOf } from '../canvas/embed';
 import { embedUrl, linkOf, mediaId } from './allow';
-import { around, insertEmbed, linkRange, removeAt, setAttrs, setLink, type Link } from './commands';
+import { around, hasHeadingRow, insertEmbed, linkRange, removeAt, setAttrs, setLink, toggleHeadingRow, type Link } from './commands';
 import { find, found, step, stopFinding } from './find';
 import { Float, type Anchor } from './Float';
 import { Icon } from './icons';
@@ -281,14 +281,13 @@ export function TableBar({ view, state }: Common) {
     command(view.state, view.dispatch, view);
     view.focus();
   };
-  const heading = table.node.firstChild?.firstChild?.type === schema.nodes.table_header;
   const item = (id: string, label: string, command: Command, danger = false) => ({ id, label, danger, disabled: !command(state), run: () => run(command) });
   return (
     <Float at={atNode(view, table.pos)} side="bottom" class="rt-tools" align="start">
       <Bar label="Table" onEscape={() => view.focus()}>
         <Tool label="Add a row below" onClick={() => run(addRowAfter)}><Icon name="plus" />Row</Tool>
         <Tool label="Add a column after" onClick={() => run(addColumnAfter)}><Icon name="plus" />Column</Tool>
-        <Tool label="First row is a heading" pressed={heading} onClick={() => run(toggleHeaderRow)}>Heading row</Tool>
+        <Tool label="First row is a heading" pressed={hasHeadingRow(table.node)} onClick={() => run(toggleHeadingRow)}>Heading row</Tool>
         <Menu label="More table tools" icon="more" onClose={() => view.focus()} items={[
           item('row-above', 'Add a row above', addRowBefore),
           item('column-before', 'Add a column before', addColumnBefore),

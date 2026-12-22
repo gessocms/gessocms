@@ -131,6 +131,25 @@ export function insertTable(rows = 3, columns = 3): Command {
   };
 }
 
+const firstRow = (table: Node) => {
+  const map = TableMap.get(table);
+  return map.cellsInRect({ left: 0, right: map.width, top: 0, bottom: 1 }).map((pos) => ({ pos, cell: table.nodeAt(pos) as Node }));
+};
+
+/** Whether the first row of the table names its columns. */
+export const hasHeadingRow = (table: Node) => firstRow(table).every(({ cell }) => cell.type === n.table_header);
+
+/** Make the first row a heading, or an ordinary row again, wherever in the table the cursor is. */
+export const toggleHeadingRow: Command = (state, dispatch) => {
+  const table = around(state, (node) => node.type === n.table);
+  if (!table) return false;
+  const type = hasHeadingRow(table.node) ? n.table_cell : n.table_header;
+  const tr = state.tr;
+  for (const { pos, cell } of firstRow(table.node)) tr.setNodeMarkup(table.pos + 1 + pos, type, cell.attrs);
+  dispatch?.(tr);
+  return true;
+};
+
 export const insertPicture = (picture: Partial<Picture> & { upload?: string | null }) =>
   insertBlock(n.figure.create({ src: '', ...picture }), (pos, tr) => NodeSelection.create(tr.doc, pos));
 
@@ -169,9 +188,18 @@ export function linkRange(state: EditorState): { from: number; to: number; link:
 /** Link the selection, change the link at the cursor, or write `label` as a new link. */
 export function setLink(link: Link | null, label = ''): Command {
   return (state, dispatch) => {
-    const { from, to } = linkRange(state);
+    let { from, to } = linkRange(state);
     if (!dispatch) return true;
     const tr = state.tr;
+    if (link && from !== to) {
+      // Choosing a word often takes the space beside it along.
+      const chosen = state.doc.textBetween(from, to, '\n', '\ufffc');
+      const { $from, $to } = state.selection;
+      if (chosen.trim() && $from.sameParent($to)) {
+        from += chosen.length - chosen.trimStart().length;
+        to -= chosen.length - chosen.trimEnd().length;
+      }
+    }
     if (!link) tr.removeMark(from, to, m.link);
     else {
       const mark = m.link.create(link);
