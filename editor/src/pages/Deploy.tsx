@@ -1,7 +1,9 @@
-import { Button, Input } from '../ui/controls';
 import { useEffect, useState } from 'preact/hooks';
-import { headers } from './api';
 import { isRecord } from '../state/guards';
+import { Button, Dialog, Input } from '../ui/controls';
+import { AddressPrompt } from './Address';
+import { headers } from './api';
+import { deployLine, type DeployRun, type Site } from './liveApi';
 
 type Kind = 'cloudflare' | 'netlify' | 's3' | 'webhook';
 
@@ -14,18 +16,64 @@ type Target = {
   lastStatus?: string | null;
   lastError?: string | null;
   lastDeployedAt?: number | null;
+  /** The live site changed since this host last got a copy. */
+  outdated?: boolean;
+  progress?: DeployRun['progress'];
 };
 
-const labels: Record<Kind, string> = {
-  cloudflare: 'Cloudflare Pages',
-  netlify: 'Netlify',
-  s3: 'S3 / R2',
-  webhook: 'Deploy webhook',
-};
+type Field = { name: string; label: string; secret?: boolean; optional?: boolean; hint?: string; preset?: string };
+type Host = { kind: Kind; name: string; about: string; fields: Field[] };
 
-function when(ms?: number | null) {
-  if (!ms) return 'Never';
-  return new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const HOSTS: Host[] = [
+  {
+    kind: 'cloudflare', name: 'Cloudflare Pages', about: 'Sends the site to a Pages project you created.',
+    fields: [
+      { name: 'accountId', label: 'Account ID' },
+      { name: 'project', label: 'Project name' },
+      { name: 'token', label: 'API token', secret: true, hint: 'Needs the permission “Cloudflare Pages: Edit”.' },
+    ],
+  },
+  {
+    kind: 'netlify', name: 'Netlify', about: 'Sends the site to a Netlify project.',
+    fields: [
+      { name: 'siteId', label: 'Project ID', hint: 'Shown in Netlify under Project configuration.' },
+      { name: 'token', label: 'Personal access token', secret: true },
+    ],
+  },
+  {
+    kind: 's3', name: 'S3 or R2', about: 'Copies the site to a storage bucket at Amazon, Cloudflare or another provider.',
+    fields: [
+      { name: 'endpoint', label: 'Endpoint', hint: 'For example, https://s3.eu-west-1.amazonaws.com' },
+      { name: 'bucket', label: 'Bucket' },
+      { name: 'region', label: 'Region', preset: 'auto' },
+      {
+        name: 'prefix', label: 'Folder in the bucket', optional: true,
+        hint: 'Gesso removes files it did not send from this folder. Without a folder it only touches its own files.',
+      },
+      { name: 'accessKey', label: 'Access key', secret: true },
+      { name: 'secretKey', label: 'Secret key', secret: true },
+    ],
+  },
+  {
+    kind: 'webhook', name: 'Deploy webhook', about: 'Calls an address after publishing, so your own build can take over.',
+    fields: [
+      { name: 'url', label: 'Address to call' },
+      { name: 'token', label: 'Bearer token', secret: true, optional: true },
+    ],
+  },
+];
+
+const when = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
+/** How a host is doing, in one line and as a colour. */
+export function describe(row?: Target): [state: string, text: string] {
+  if (!row?.configured) return ['off', 'Not set up'];
+  if (row.lastStatus === 'running') {
+    return ['running', deployLine({ state: 'running', kind: row.kind, progress: row.progress })];
+  }
+  if (row.lastStatus === 'failed') return ['failed', `Last deploy failed. ${row.lastError ?? ''}`.trim()];
+  if (row.outdated && row.lastDeployedAt) return ['waiting', `New changes are not sent yet. Deployed ${when(row.lastDeployedAt)}`];
+  return row.lastDeployedAt ? ['ok', `Deployed ${when(row.lastDeployedAt)}`] : ['off', 'Ready, never deployed'];
 }
 
 async function read(): Promise<Target[]> {
@@ -36,117 +84,120 @@ async function read(): Promise<Target[]> {
   return data.targets.filter((row): row is Target => isRecord(row) && typeof row.kind === 'string') as Target[];
 }
 
-export function Deploy() {
-  const [targets, setTargets] = useState<Target[]>([]);
-  const [loaded, setLoaded] = useState(false);
-  const [failed, fail] = useState(false);
-  const [busy, wait] = useState('');
-  const [error, setError] = useState('');
-  const load = (first = false) => {
-    if (first) fail(false);
-    void read().then(
-      rows => {
-        setTargets(rows);
-        setLoaded(true);
-      },
-      () => fail(true),
-    );
-  };
-  useEffect(() => {
-    load(true);
-    const timer = setInterval(() => load(), 4000);
-    return () => clearInterval(timer);
-  }, []);
+async function send(path: string, method: string, body: unknown, problem: string): Promise<void> {
+  let said: unknown;
+  try {
+    const res = await fetch('/api/editor/deploy/' + path, {
+      method, headers: headers(document.cookie), body: JSON.stringify(body),
+    });
+    if (res.ok) return;
+    const data: unknown = await res.json().catch(() => null);
+    said = isRecord(data) && res.status === 422 ? data.message : null;
+  } catch { /* offline: the message below fits */ }
+  throw new Error(typeof said === 'string' && said ? `${problem} The server said: ${said}.` : `${problem} Try again.`);
+}
 
-  const save = async (kind: Kind, form: HTMLFormElement) => {
+function HostCard({ host, row, reload, deploy }: { host: Host; row?: Target; reload: () => Promise<void>; deploy: () => Promise<void> }) {
+  const [open, show] = useState(false);
+  const [busy, wait] = useState('');
+  const [error, fail] = useState('');
+  const [state, text] = describe(row);
+  const run = async (what: string, action: () => Promise<void>) => {
+    wait(what);
+    fail('');
+    try {
+      await action();
+    } catch (cause) {
+      fail((cause as Error).message);
+    } finally {
+      wait('');
+    }
+  };
+  const save = (form: HTMLFormElement) => run('save', async () => {
     const data = new FormData(form);
     const body: Record<string, unknown> = { autoDeploy: data.get('autoDeploy') === 'on' };
-    for (const [key, value] of data.entries()) {
-      if (key === 'autoDeploy') continue;
-      const text = String(value).trim();
-      if (text) body[key] = text;
+    for (const { name } of host.fields) {
+      const value = String(data.get(name)).trim();
+      if (value) body[name] = value;
     }
-    wait(kind);
-    setError('');
-    try {
-      const res = await fetch('/api/editor/deploy/' + kind, {
-        method: 'PUT',
-        headers: headers(document.cookie),
-        body: JSON.stringify(body),
-      });
-      if (!res.ok) throw new Error();
-      load();
-    } catch {
-      setError('Couldn’t save deploy settings. Check the fields and try again.');
-    } finally {
-      wait('');
-    }
-  };
-
-  const deploy = async (kind: Kind) => {
-    wait(kind);
-    setError('');
-    try {
-      const res = await fetch('/api/editor/deploy/' + kind + '/now', {
-        method: 'POST',
-        headers: headers(document.cookie),
-        body: '{}',
-      });
-      if (res.status !== 202 && !res.ok) throw new Error();
-      load();
-    } catch {
-      setError('Couldn’t start a deploy. Publish a page first, then try again.');
-    } finally {
-      wait('');
-    }
-  };
-
-  if (failed) return <p role="alert">Couldn’t load deploy settings. Reload to try again.</p>;
-  if (!loaded) return <p role="status">Loading deploy settings…</p>;
-  const byKind = Object.fromEntries(targets.map(t => [t.kind, t])) as Partial<Record<Kind, Target>>;
-  return (
-    <div class="deploy-settings">
-      <h2>Deploy</h2>
-      <p>Push the published static site to a host. Secrets are encrypted at rest with the server secret.</p>
-      {error && <p role="alert">{error}</p>}
-      {(['cloudflare', 'netlify', 's3', 'webhook'] as const).map(kind => {
-        const row = byKind[kind];
-        return (
-          <form key={kind} class="deploy-card" onSubmit={e => { e.preventDefault(); void save(kind, e.currentTarget); }}>
-            <h3>{labels[kind]}</h3>
-            {kind === 'cloudflare' && <>
-              <label>Account ID<Input name="accountId" defaultValue={row?.config.accountId} autoComplete="off" /></label>
-              <label>Project or script<Input name="project" defaultValue={row?.config.project} autoComplete="off" /></label>
-              <label>API token<Input name="token" type="password" placeholder={row?.hint ? `saved · ${row.hint}` : ''} autoComplete="off" /></label>
-            </>}
-            {kind === 'netlify' && <>
-              <label>Site ID<Input name="siteId" defaultValue={row?.config.siteId} autoComplete="off" /></label>
-              <label>Personal access token<Input name="token" type="password" placeholder={row?.hint ? `saved · ${row.hint}` : ''} autoComplete="off" /></label>
-            </>}
-            {kind === 's3' && <>
-              <label>Endpoint<Input name="endpoint" defaultValue={row?.config.endpoint} autoComplete="off" /></label>
-              <label>Bucket<Input name="bucket" defaultValue={row?.config.bucket} autoComplete="off" /></label>
-              <label>Region<Input name="region" defaultValue={row?.config.region || 'auto'} autoComplete="off" /></label>
-              <label>Prefix<Input name="prefix" defaultValue={row?.config.prefix} autoComplete="off" /></label>
-              <label>Access key<Input name="accessKey" autoComplete="off" /></label>
-              <label>Secret key<Input name="secretKey" type="password" autoComplete="off" /></label>
-            </>}
-            {kind === 'webhook' && <>
-              <label>Trigger URL<Input name="url" defaultValue={row?.config.url} autoComplete="off" /></label>
-              <label>Bearer token (optional)<Input name="token" type="password" placeholder={row?.hint ? `saved · ${row.hint}` : ''} autoComplete="off" /></label>
-            </>}
-            <label class="check"><input type="checkbox" name="autoDeploy" defaultChecked={row?.autoDeploy} /> Auto-deploy on publish</label>
-            <p role="status">{row?.lastStatus === 'running' ? 'Deploying…'
-              : row?.lastStatus === 'failed' ? `Last deploy failed${row.lastError ? `: ${row.lastError}` : ''}`
-              : `Last deploy: ${when(row?.lastDeployedAt)}`}</p>
-            <div class="deploy-actions">
-              <Button type="submit" disabled={busy === kind}>{busy === kind ? 'Saving…' : 'Save'}</Button>
-              <Button type="button" variant="primary" disabled={busy === kind || !row?.configured}
-                onClick={() => void deploy(kind)}>Deploy now</Button>
-            </div>
-          </form>
-        );
-      })}
+    await send(host.kind, 'PUT', body, 'The settings were not saved.');
+    await reload();
+    show(false);
+  });
+  return <li class="settings-card">
+    <div class="settings-row">
+      <div>
+        <h3>{host.name}</h3>
+        <p>{host.about}</p>
+        {row?.configured && <p class="host-state" data-state={state} role="status">{text}</p>}
+      </div>
+      <div class="settings-actions">
+        <Button aria-expanded={open} aria-label={`${row?.configured ? 'Settings' : 'Set up'}: ${host.name}`} onClick={() => show(!open)}>
+          {open ? 'Close' : row?.configured ? 'Settings' : 'Set up'}
+        </Button>
+        {row?.configured && <Button variant="primary" disabled={!!busy || state === 'running'} aria-label={`Deploy to ${host.name}`}
+          onClick={() => void run('deploy', deploy)}>{state === 'running' ? 'Deploying…' : 'Deploy now'}</Button>}
+      </div>
     </div>
-  );
+    {row?.progress && state === 'running' && row.progress.total > 0 &&
+      <progress aria-label={`Files sent to ${host.name}`} max={row.progress.total} value={row.progress.done} />}
+    {error && <p role="alert">{error}</p>}
+    {open && <form class="settings-fields" onSubmit={e => { e.preventDefault(); void save(e.currentTarget); }}>
+      {host.fields.map(f => <label key={f.name}>{f.label}{f.optional ? ' (optional)' : ''}
+        <Input name={f.name} type={(f.secret ? 'password' : 'text') as 'text'} autocomplete="off" spellcheck={false}
+          required={!f.optional && !(f.secret && row?.configured)}
+          defaultValue={f.secret ? undefined : row?.config[f.name] ?? f.preset}
+          placeholder={f.secret && row?.hint ? `Saved, ${row.hint}. Leave empty to keep it.` : undefined} />
+        {f.hint && <small>{f.hint}</small>}
+      </label>)}
+      <label class="check"><input type="checkbox" name="autoDeploy" defaultChecked={row?.autoDeploy ?? true} /> Deploy whenever the live site changes</label>
+      <div class="settings-actions">
+        <Button variant="primary" type="submit" disabled={!!busy}>{busy === 'save' ? 'Saving…' : 'Save'}</Button>
+        <small>Tokens and keys are stored encrypted.</small>
+      </div>
+    </form>}
+  </li>;
+}
+
+export function Deploy({ site, saved }: { site: Site; saved: (site: Site) => void }) {
+  const [targets, setTargets] = useState<Target[]>();
+  const [failed, fail] = useState(false);
+  const [asking, ask] = useState<Kind>();
+  const load = () => read().then(rows => { setTargets(rows); fail(false); }, () => fail(true));
+  const running = targets?.some(t => t.lastStatus === 'running');
+  useEffect(() => {
+    void load();
+    const timer = setInterval(() => { if (!document.hidden) void load(); }, running ? 1000 : 6000);
+    return () => clearInterval(timer);
+  }, [running]);
+  const start = async (kind: Kind) => {
+    await send(kind + '/now', 'POST', {}, 'The deploy did not start.');
+    await load();
+  };
+  if (!targets) {
+    return failed
+      ? <p role="alert">Couldn’t load the deploy settings. <Button onClick={() => void load()}>Retry</Button></p>
+      : <p role="status">Loading deploy settings…</p>;
+  }
+  return <section class="settings-section">
+    <header>
+      <h2>Deploy</h2>
+      <p>Gesso serves the live site itself. Add a host here to send it a copy too. Only files that changed are sent.</p>
+    </header>
+    {asking && <Dialog class="address-dialog" title="Deploy without a public address?" onDismiss={() => ask(undefined)}>
+      <AddressPrompt siteId={site.id} owner saved={next => { saved(next); ask(undefined); void start(asking); }} />
+      <div class="confirm-actions">
+        <Button onClick={() => ask(undefined)}>Cancel</Button>
+        <Button onClick={() => { ask(undefined); void start(asking); }}>Deploy without it</Button>
+      </div>
+    </Dialog>}
+    {failed && <p role="alert">The connection was interrupted. What you see may be out of date.</p>}
+    <ul class="settings-list">
+      {HOSTS.map(host => <HostCard key={host.kind} host={host} row={targets.find(t => t.kind === host.kind)} reload={load}
+        deploy={async () => {
+          if (site.effectiveUrl || host.kind === 'webhook') await start(host.kind);
+          else ask(host.kind);
+        }} />)}
+    </ul>
+  </section>;
 }

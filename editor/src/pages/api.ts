@@ -15,7 +15,18 @@ export function headers(cookie: string): HeadersInit {
   return { 'content-type': 'application/json', 'x-csrf-token': csrfFromCookie(cookie) };
 }
 
-export async function postPublish(id: string, cookie: string, post: typeof fetch): Promise<number> {
+/** `ok` when visitors see the change; `building` while the server is still at it. */
+export type LiveState = 'ok' | 'building' | 'failed' | 'no_site';
+export type Outcome = { state: LiveState; error: string | null; path: string | null; url: string | null };
+
+const outcome = (data: Record<string, unknown>): Outcome => ({
+  state: (data.staticExport as LiveState) ?? 'ok',
+  error: (data.error as string) ?? null,
+  path: (data.path as string) ?? null,
+  url: (data.url as string) ?? null,
+});
+
+export async function postPublish(id: string, cookie: string, post: typeof fetch): Promise<Outcome & { at: number }> {
   const res = await post(`/api/editor/pages/${encodeURIComponent(id)}/publish`, {
     method: 'POST',
     headers: headers(cookie),
@@ -25,16 +36,17 @@ export async function postPublish(id: string, cookie: string, post: typeof fetch
   if (!(isRecord(data) && typeof data.publishedAt === 'number')) {
     throw new Error('Unexpected response from the server.');
   }
-  return data.publishedAt;
+  return { ...outcome(data), at: data.publishedAt };
 }
 
-export async function postUnpublish(id: string, cookie: string, post: typeof fetch): Promise<null> {
+export async function postUnpublish(id: string, cookie: string, post: typeof fetch): Promise<Outcome> {
   const res = await post(`/api/editor/pages/${encodeURIComponent(id)}/unpublish`, {
     method: 'POST',
     headers: headers(cookie),
   });
   if (!res.ok) throw await failure(res);
-  return null;
+  const data: unknown = await res.json().catch(() => null);
+  return outcome(isRecord(data) ? data : {});
 }
 
 export async function patchPage(

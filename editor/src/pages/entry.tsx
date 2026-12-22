@@ -24,6 +24,13 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
   const published = page?.publishedAt != null;
   const [changed, mark] = useState('');
   const canPublish = showPublishButton(page) || page?.id === changed;
+  const [live, setLive] = useState<typeof import('./Live')>();
+  const [result, setResult] = useState<import('./Live').Result>();
+  useEffect(() => {
+    if (!writer) return;
+    const url = './live.js';
+    void (import.meta.env.DEV ? import('./Live') : import(/* @vite-ignore */ url)).then(setLive, () => {});
+  }, [writer]);
   const [panel, show] = useState<{ id: string; review: boolean; View: typeof import('./Review').Review }>();
   const [comments, setComments] = useState<{ id: string; thread?: string; View: typeof import('./Comments').Comments }>();
   const commentsButton = useRef<HTMLButtonElement>(null);
@@ -150,8 +157,9 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
   const publish = (action: PublishAction) => {
     if (!writer || !page || busy) return;
     setNote(action);
+    setResult(undefined);
     publishCurrent(action).then(
-      () => { mark(''); setNote(''); },
+      (done) => { mark(''); setNote(live || !done.error ? '' : done.error); setResult({ ...done, name: page.name }); },
       (e: unknown) => setNote(message(e)),
     );
   };
@@ -237,13 +245,14 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
             <MediaButton />
             <VersionsButton />
           </>}
+          {published && live && <live.ViewLive key={page.id + page.publishedAt} id={page.id} />}
           {published && (
             <button
               type="button"
               class="text-btn"
-              disabled={!writer || busy}
+              disabled={!live || busy}
               aria-busy={unpublishing}
-              onClick={() => { if (confirm('Unpublish this page? Its draft will stay in the editor.')) publish('unpublish'); }}
+              onClick={() => live!.leave(page!.id, 'unpublish').then(go => go && publish('unpublish'), e => setNote(message(e)))}
             >
               {unpublishing ? 'Unpublishing…' : 'Unpublish'}
             </button>
@@ -256,6 +265,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
           </button>
         </div>
       </div>
+      {live && <live.Live result={result} close={() => setResult(undefined)} />}
       {Account && <Account close={() => setAccount(null)} />}
       {open && <NewPageDialog dashboard={dashboard} onClose={() => setOpen(false)} />}
     </>
@@ -263,7 +273,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
 }
 
 /** Top-bar publish or unpublish. Flushes saves first and records the result on the store. */
-export function publishCurrent(action: PublishAction): Promise<void> {
+export function publishCurrent(action: PublishAction): ReturnType<typeof runPublish> {
   const h = host();
   const page = h.store.getState().page;
   return runPublish({

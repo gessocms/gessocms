@@ -1,5 +1,5 @@
 import type { Node, Page } from '../state/types';
-import { patchPage, postCreate, postPublish, postUnpublish, purgePage, restorePage, trashPage } from './api';
+import { patchPage, postCreate, postPublish, postUnpublish, purgePage, restorePage, trashPage, type Outcome } from './api';
 
 export const MAX_TITLE_BYTES = 120;
 export const MAX_SLUG_LEN = 64;
@@ -115,20 +115,21 @@ export interface PublishDeps {
  * Publish (including a later draft of a live page) or unpublish.
  * Viewers and a sticky save error never POST.
  */
-export async function runPublish(deps: PublishDeps): Promise<void> {
+export async function runPublish(deps: PublishDeps): Promise<Outcome> {
   if (deps.role !== 'owner' && deps.role !== 'editor') {
     throw new Error("You don't have permission to do that.");
   }
   const page = deps.page;
   if (!page) throw new Error('Open a page before publishing.');
-  await publishAfterFlush(deps.flush, deps.sticky, async () => {
+  return publishAfterFlush(deps.flush, deps.sticky, async () => {
     if (deps.action === 'unpublish') {
-      await postUnpublish(page.id, deps.cookie, deps.post);
+      const offline = await postUnpublish(page.id, deps.cookie, deps.post);
       deps.setPublished(page.id, null);
-      return;
+      return offline;
     }
-    const at = await postPublish(page.id, deps.cookie, deps.post);
+    const { at, ...live } = await postPublish(page.id, deps.cookie, deps.post);
     deps.setPublished(page.id, at);
+    return live;
   });
 }
 

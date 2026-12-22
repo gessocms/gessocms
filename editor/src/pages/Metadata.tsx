@@ -13,7 +13,14 @@ type MetadataValues = {
   redirects: string[];
 };
 
-export type Snapshot = { revision: string; title: string; url: string; metadata: MetadataValues };
+export type Snapshot = {
+  revision: string;
+  title: string;
+  url: string;
+  /** Whether `url` is an address visitors can use. */
+  public_url: boolean;
+  metadata: MetadataValues;
+};
 type TextKey = Exclude<keyof MetadataValues, 'noindex' | 'redirects'>;
 
 function webUrl(value: string) {
@@ -239,7 +246,7 @@ export function Metadata({
           <legend>Search metadata</legend>
           {field('title', 'SEO title', 160, false, snapshot.title)}
           {field('description', 'Meta description', 500, true)}
-          {field('canonical', 'Canonical URL', 2048, false, snapshot.url)}
+          {field('canonical', 'Canonical URL', 2048, false, snapshot.public_url ? snapshot.url : '')}
           <label class="seo-noindex">
             <input
               type="checkbox"

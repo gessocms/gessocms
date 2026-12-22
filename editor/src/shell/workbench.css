@@ -3,7 +3,8 @@ div.shell {
   grid-template: 58px minmax(0,1fr) / clamp(212px,18vw,264px) minmax(0,1fr) clamp(292px,23vw,340px);
   grid-template-areas: 'top top top' 'layers canvas panel'; height: 100dvh;
 }
-.shell .topbar { min-width: 0; gap: 8px; padding: 0 16px; white-space: nowrap; overflow: hidden; }
+/* Only sideways: the menu opens below the bar. */
+.shell .topbar { min-width: 0; gap: 8px; padding: 0 16px; white-space: nowrap; overflow: clip visible; }
 .shell .history .icon-btn { color: var(--ink); }
 .shell .history .icon-btn:disabled { color: var(--muted); opacity: 0.55; }
 .shell .topbar > .wordmark { font-size: 20px; margin-right: 6px; line-height: 1; }

@@ -8,6 +8,8 @@
 # only when nobody is signed in; assets/media.js, loaded by the Media button on
 # first click; assets/pages.js, loaded for Publish and New page;
 # assets/library.js and assets/team.js, loaded by the dashboard;
+# assets/live.js, loaded with pages.js to say whether the live site is current;
+# assets/site.js, loaded by Settings for the site name, address and language;
 # assets/dashboard.js, loaded for the signed-in home route;
 # assets/devices.js, loaded for profile, passkey and device settings;
 # assets/password.js, loaded on demand for password access;
@@ -57,8 +59,9 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/comments.js"]="${COMMENTS_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/inbox.js"]="${INBOX_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/calendar.js"]="${CALENDAR_BUDGET_BYTES:-4096}"
-  # Includes editorial decisions and scheduling, loaded only when reviewing a page.
-  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-6144}"
+  # Includes editorial decisions, scheduling and the question for the public
+  # address, loaded only when reviewing a page.
+  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-7168}"
   ["${DIST}/assets/metadata.js"]="${METADATA_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/seo.js"]="${SEO_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/analytics.js"]="${ANALYTICS_BUDGET_BYTES:-5120}"
@@ -68,6 +71,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/forms.js"]="${FORMS_BUDGET_BYTES:-10240}"
   ["${DIST}/assets/workspace.js"]="${WORKSPACE_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-5120}"
+  ["${DIST}/assets/live.js"]="${LIVE_BUDGET_BYTES:-5120}"
+  ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/team.js"]="${TEAM_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-8192}"
   ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-5120}"

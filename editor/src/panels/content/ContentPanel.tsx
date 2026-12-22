@@ -506,9 +506,14 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
     if (!api || busy) return;
     setBusy(true);
     setErrors({});
-    api
-      .trashPage(page.id)
-      .then(() => {
+    const url = './live.js';
+    const live: Promise<typeof import('../../pages/Live')> =
+      import.meta.env.DEV ? import('../../pages/Live') : import(/* @vite-ignore */ url);
+    live
+      .then((m) => m.leave(page.id, 'trash'))
+      .then(async (go) => {
+        if (!go) return;
+        await api.trashPage(page.id);
         setPages((rows) => rows.filter((p) => p.id !== page.id));
         setTrashed((rows) => [page, ...rows]);
         setPageEdit(null);
@@ -517,7 +522,8 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
           const open = host().openPage;
           if (open) open(next?.id ?? null, 'replace').catch((e: unknown) => showErr(e));
         }
-      }, showErr)
+      })
+      .catch(showErr)
       .finally(() => setBusy(false));
   };
 

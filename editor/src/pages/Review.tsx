@@ -3,6 +3,7 @@ import { Schedule } from './Schedule';
 import { useEffect, useState } from 'preact/hooks';
 import type { Page, Node } from '../state/types';
 import { Button, Dialog } from '../ui/controls';
+import { AddressPrompt } from './Address';
 import type { Metadata, Snapshot } from './Metadata';
 
 type LinkTargets = { current: string; published: string[]; drafts: string[]; redirects: string[] };
@@ -15,13 +16,15 @@ export function inspectPage(root: Node, { title, metadata }: Snapshot, targets?:
   let headings = 0,
     missing = 0,
     alt = 0,
-    links = 0;
+    links = 0,
+    embeds = 0;
   function visit(n: Node) {
     if (n.kind === 'heading' && n.props.level === 1 && n.props.text.trim()) headings++;
     if (n.kind === 'image') {
       if (!n.props.src?.trim()) missing++;
       else if (!n.props.alt?.trim()) alt++;
     }
+    if (n.kind === 'embed' && !n.props.href?.trim()) embeds++;
     if (n.kind === 'link' || n.kind === 'button') {
       const href = n.props.href?.trim();
       if (!href || href === '#') links++;
@@ -66,8 +69,12 @@ export function inspectPage(root: Node, { title, metadata }: Snapshot, targets?:
         .filter(Boolean)
         .join(' '),
     ],
+    ...embedsLeft(embeds),
   ];
 }
+
+const embedsLeft = (n: number) =>
+  n ? [['Embeds', `${n} ${n === 1 ? 'embed has' : 'embeds have'} no link yet and will not be published.`]] : [];
 
 function missingSources(count: number) {
   return `${count} ${count === 1 ? 'image needs' : 'images need'} a source.`;
@@ -172,7 +179,9 @@ export function Review({ page, writer, review, close, publish, saved }: Props) {
       ) : (
         <>
           <h3>{page.name}</h3>
-          <p>{data.url}</p>
+          {data.public_url ? <p>{data.url}</p> : (
+            <AddressPrompt siteId={page.siteId} owner={globalThis.__gesso?.role === 'owner'} saved={() => refresh((n) => n + 1)} />
+          )}
           {writer && approval && (
             <Approval id={page.id} value={approval} update={setApproval} busy={saving} wait={wait} />
           )}
@@ -189,7 +198,7 @@ export function Review({ page, writer, review, close, publish, saved }: Props) {
           </ul>
           <p role="status">
             {warnings ? 'These recommendations are optional.' : targets ? 'All checks passed.' : ''}{' '}
-            Publishing updates the live snapshot and rebuilds the static site served at this origin.
+            Publishing replaces what visitors see on this page. Other pages stay as they are.
           </p>
           {ready && <Schedule id={page.id} revision={data.revision} busy={saving} wait={wait} />}
         </>

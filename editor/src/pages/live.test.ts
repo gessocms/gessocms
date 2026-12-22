@@ -1,0 +1,52 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { postPublish, postUnpublish } from './api';
+import { describe as hostLine } from './Deploy';
+import { deployLine, saveSite } from './liveApi';
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+beforeEach(() => vi.stubGlobal('document', { cookie: 'gesso_csrf=tok' }));
+afterEach(() => vi.unstubAllGlobals());
+
+it('tells a publish that reached visitors from one that did not', async () => {
+  const live = { publishedAt: 5, staticExport: 'ok', error: null, path: '/a/', url: 'https://x.test/a/' };
+  expect(await postPublish('p', '', async () => json(live))).toEqual({
+    at: 5, state: 'ok', error: null, path: '/a/', url: 'https://x.test/a/',
+  });
+  const full = { publishedAt: 5, staticExport: 'failed', error: 'The disk of the server is full.', path: '/a/', url: null };
+  expect(await postPublish('p', '', async () => json(full))).toMatchObject({
+    state: 'failed', error: 'The disk of the server is full.',
+  });
+  const offline = { publishedAt: null, staticExport: 'building', error: null };
+  expect(await postUnpublish('p', '', async () => json(offline))).toEqual({
+    state: 'building', error: null, path: null, url: null,
+  });
+});
+
+it('describes a deploy in words', () => {
+  expect(deployLine(null)).toBe('');
+  expect(deployLine({ state: 'running', kind: 'netlify', progress: { done: 3, total: 12 } }))
+    .toBe('Sending to Netlify: 3 of 12 files');
+  expect(deployLine({ state: 'running', kind: 'netlify' })).toBe('Sending to Netlify…');
+  expect(deployLine({ state: 'failed', kind: 's3', error: 'The bucket refused access.' }))
+    .toBe('Sending to S3 or R2 failed. The bucket refused access.');
+  expect(deployLine({ state: 'outdated', kind: 'webhook' })).toContain('The deploy webhook still has the previous version.');
+  expect(deployLine({ state: 'failed', kind: 's3', error: null })).toContain('An owner can see why');
+});
+
+it('shows the state of every host, set up or not', () => {
+  const row = { kind: 'netlify' as const, config: {}, configured: true, autoDeploy: true };
+  expect(hostLine(undefined)).toEqual(['off', 'Not set up']);
+  expect(hostLine(row)).toEqual(['off', 'Ready, never deployed']);
+  expect(hostLine({ ...row, lastStatus: 'failed', lastError: 'Out of credits' }))
+    .toEqual(['failed', 'Last deploy failed. Out of credits']);
+  expect(hostLine({ ...row, lastStatus: 'success', lastDeployedAt: 1, outdated: true })[0]).toBe('waiting');
+  expect(hostLine({ ...row, lastStatus: 'success', lastDeployedAt: 1 })[0]).toBe('ok');
+});
+
+it('repeats what the server says about a public address it refuses', async () => {
+  vi.stubGlobal('fetch', async () =>
+    json({ error: 'validation', field: 'publicUrl', message: 'Enter an address like https://www.example.com.' }, 422));
+  await expect(saveSite('s', { publicUrl: 'x y' })).rejects.toThrow('Enter an address like https://www.example.com.');
+});

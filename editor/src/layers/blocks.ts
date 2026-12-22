@@ -36,7 +36,7 @@ export function makeBlock(kind: BlockKind, id = newNodeId()): Node {
     case 'image':
       return { id, kind: 'image', props: { alt: '' }, children: [] };
     case 'embed':
-      return { id, kind: 'embed', props: { href: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' }, children: [] };
+      return { id, kind: 'embed', props: {}, children: [] };
     case 'section':
       return { id, kind: 'section', props: {}, children: [] };
   }
