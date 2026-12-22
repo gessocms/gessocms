@@ -31,6 +31,21 @@
 .settings-card code { font-family: var(--mono); font-size: var(--text-caption); }
 .settings-deliveries { display: grid; gap: var(--space-3); }
 .settings-card a.g-button { text-decoration: none; color: inherit; }
+.settings-panel.settings-wide { max-width: none; }
+.settings-filters { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-4); }
+.settings-filters label { display: grid; gap: var(--space-2); }
+.settings-payload { max-height: 40vh; margin: 0; padding: var(--space-4); overflow: auto; background: var(--wash); font-size: var(--text-caption); }
+.settings-wide td { overflow-wrap: anywhere; }
+.approval-dialog, .request-dialog { white-space: normal; }
+.approval-dialog .g-dialog__body, .request-dialog .g-dialog__body, .approval-dialog form { display: grid; gap: var(--space-4); }
+.approval-dialog p, .request-dialog p { margin: 0; }
+.approval-dialog form { justify-items: start; margin-top: var(--space-3); }
+.approval-dialog label, .request-dialog label { display: grid; gap: var(--space-2); width: 100%; }
+.approval-dialog textarea, .request-dialog textarea { padding: 10px; color: inherit; font: inherit; border: 1px solid var(--line); border-radius: var(--radius-control); resize: vertical; }
+.request-dialog blockquote { margin: 0; padding: 10px 14px; border-left: 2px solid var(--line); white-space: pre-wrap; }
+.request-dialog td { max-width: 16rem; overflow-wrap: anywhere; }
+.request-dialog { width: min(760px, calc(100% - 32px)); }
+.review-more { margin-top: var(--space-3); }
 @media (max-width: 700px) {
   .settings-toolbar, .settings-row { flex-direction: column; align-items: stretch; }
   .settings-tabs { gap: var(--space-4); }

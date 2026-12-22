@@ -2,7 +2,10 @@ import { Button, Input } from '../ui/controls';
 import type { ComponentChildren, ComponentType } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { headers } from './api';
+import { messageOf, request } from '../api/request';
 import type { SiteTools } from './Library';
+import { can } from '../state/role';
+import { SETTINGS_TABS } from './settingsTabs';
 
 type Props = SiteTools & { writer: boolean; tab: string; select: (tab: string) => void };
 const catalog = [
@@ -71,7 +74,7 @@ function Marketplace(props: Props) {
           <h2>{item.name}</h2><p>{item.detail}</p>
           {props.writer && (item.layout ?
             <Button variant="primary" onClick={() => props.useLayout(item.id)}>Use layout</Button> :
-            <Button variant="primary" aria-expanded={active === item.id} onClick={() => open(active === item.id ? '' : item.id)}>
+            can('manageSchema') && <Button variant="primary" aria-expanded={active === item.id} onClick={() => open(active === item.id ? '' : item.id)}>
               {active === item.id ? 'Close' : 'Set up kit'}
             </Button>)}
           {active === item.id && <NameForm {...props} kit={item} />}
@@ -101,7 +104,7 @@ async function loadPanel(tab: string, props: Props): Promise<ComponentType> {
   if (tab === 'Forms') {
     const url = './forms.js';
     const { Forms } = import.meta.env.DEV ? await import('./Forms') : await import(/* @vite-ignore */ url);
-    return () => <Forms siteId={siteId} writer={writer} />;
+    return () => <Forms siteId={siteId} writer={can('publish')} />;
   }
   if (tab === 'Collections') {
     const url = './content.js';
@@ -117,6 +120,16 @@ async function loadPanel(tab: string, props: Props): Promise<ComponentType> {
     const url = './webhooks.js';
     const { Webhooks } = import.meta.env.DEV ? await import('./Webhooks') : await import(/* @vite-ignore */ url);
     return () => <Webhooks />;
+  }
+  if (tab === 'Mail') {
+    const url = './mail.js';
+    const { Mail } = import.meta.env.DEV ? await import('./Mail') : await import(/* @vite-ignore */ url);
+    return () => <Mail siteId={siteId} />;
+  }
+  if (tab === 'Audit log') {
+    const url = './audit.js';
+    const { Audit } = import.meta.env.DEV ? await import('./Audit') : await import(/* @vite-ignore */ url);
+    return () => <Audit />;
   }
   if (tab === 'Backups') {
     const url = './backups.js';
@@ -136,8 +149,35 @@ function ExportZip() {
   </>;
 }
 
+/** Whether changes need somebody else's approval before they reach the site. */
+function PolicyPanel({ siteId }: { siteId: string }) {
+  const path = '/sites/' + encodeURIComponent(siteId) + '/policy';
+  const [required, setRequired] = useState<boolean>();
+  const [busy, wait] = useState(false);
+  const [error, fail] = useState('');
+  useEffect(() => {
+    request<{ requireApproval: boolean }>(path).then(policy => setRequired(policy.requireApproval), e => fail(messageOf(e)));
+  }, [path]);
+  const change = async (requireApproval: boolean) => {
+    wait(true);
+    fail('');
+    try {
+      setRequired((await request<{ requireApproval: boolean }>(path, { method: 'PUT', body: { requireApproval } })).requireApproval);
+    } catch (e) { fail(messageOf(e)); }
+    finally { wait(false); }
+  };
+  return <section class="settings-card">
+    <h2>Publishing</h2>
+    <label><input type="checkbox" checked={!!required} disabled={busy || required === undefined || !can('manageSettings')}
+      onChange={e => void change(e.currentTarget.checked)} /> Require approval before publishing</label>
+    <p>Pages, collection items, the appearance, unpublishing and deleting then wait until somebody else has approved
+      exactly that change. Owners can go ahead alone with a reason, which the audit log keeps.</p>
+    {error && <p role="alert">{error}</p>}
+  </section>;
+}
+
 function SitePanel(props: Props) {
-  const owner = globalThis.__gesso?.role === 'owner';
+  const owner = can('manageSettings');
   const [Deploy, setDeploy] = useState<typeof import('./Deploy').Deploy | null>(null);
   useEffect(() => {
     if (!owner) return;
@@ -148,24 +188,20 @@ function SitePanel(props: Props) {
   return <>
     {owner ? <NameForm {...props} /> : <p>{props.site.name} · Only owners can rename this site.</p>}
     <dl><dt>Domain</dt><dd>{props.site.domain || 'No custom domain'}</dd><dt>Site ID</dt><dd>{props.site.id}</dd></dl>
+    <PolicyPanel siteId={props.site.id} />
     {props.writer && <ExportZip />}
     {owner && (Deploy ? <Deploy /> : <p role="status">Opening deploy settings…</p>)}
   </>;
 }
 
-const SETTINGS = ['Site settings', 'Webhooks', 'Backups'];
-
 function SettingsShell({ tab, select, owner, children }: {
   tab: string; select: (tab: string) => void; owner: boolean; children: ComponentChildren;
 }) {
-  const items = owner
-    ? [['Site settings', 'Site'], ['Webhooks', 'Webhooks'], ['Backups', 'Backups']]
-    : [['Site settings', 'Site']];
   return <section class="site-settings">
     <header class="settings-heading">
       <h1>Settings</h1>
       {owner && <nav class="settings-tabs" aria-label="Settings">
-        {items.map(([id, label]) =>
+        {SETTINGS_TABS.map(([id, label]) =>
           <button type="button" key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => select(id)}>{label}</button>)}
       </nav>}
     </header>
@@ -177,14 +213,14 @@ export function Workspace(props: Props) {
   const { tab, select } = props;
   const [Panel, setPanel] = useState<ComponentType | null>(null);
   const [failed, fail] = useState(false);
-  const settings = SETTINGS.includes(tab);
+  const settings = SETTINGS_TABS.some(([id]) => id === tab);
   useEffect(() => {
     if (tab === 'Marketplace' || tab === 'Site settings') return;
     void loadPanel(tab, props).then(panel => setPanel(() => panel), () => fail(true));
   }, [tab, select]);
   if (tab === 'Marketplace') return <Marketplace {...props} />;
   if (settings) {
-    const owner = globalThis.__gesso?.role === 'owner';
+    const owner = can('manageSettings');
     const inner = tab === 'Site settings' ? <SitePanel {...props} />
       : !owner ? <p>Only owners can manage {tab.toLowerCase()}.</p>
       : Panel ? <Panel />
