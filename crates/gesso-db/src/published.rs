@@ -306,6 +306,23 @@ pub async fn publish_item_in(
     items::get_in(conn, item_id).await?.ok_or(DbError::NotFound)
 }
 
+/// [`publish_item_in`] for content that was public somewhere else before: it
+/// keeps when that began, and when it was last changed there.
+pub async fn publish_item_since(
+    conn: &mut SqliteConnection,
+    item_id: &str,
+    first: i64,
+    changed: i64,
+) -> Result<(), DbError> {
+    let target = Target::item(item_id);
+    approvals::check(conn, &target).await?;
+    let item = items::get_in(conn, item_id)
+        .await?
+        .ok_or(DbError::NotFound)?;
+    put_item_live(conn, &item, changed.max(first), first).await?;
+    approvals::settle(conn, &target).await
+}
+
 /// Check the stored draft of `item` and take it live. `first` counts only when
 /// it was never live before.
 pub(crate) async fn put_item_live(
@@ -1075,6 +1092,42 @@ mod tests {
             ..ItemQuery::default()
         };
         assert!(list_items(&pool, &c.id, &q).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn what_was_public_elsewhere_keeps_its_dates() {
+        let pool = test_pool().await;
+        let (site, c) = seed(&pool).await;
+        for slug in ["old", "undated", "waits"] {
+            item(&pool, &c, slug, 1, ItemStatus::Draft).await;
+        }
+        let items = items::list(&pool, &c.id, None, None, 10).await.unwrap();
+        let id = |slug: &str| items.iter().find(|i| i.slug == slug).unwrap().id.clone();
+        let mut conn = pool.acquire().await.unwrap();
+        publish_item_since(&mut conn, &id("old"), 1_000, 5_000)
+            .await
+            .unwrap();
+        // Never changed before it was published.
+        publish_item_since(&mut conn, &id("undated"), 1_000, 500)
+            .await
+            .unwrap();
+        let live = all_items(&mut conn, &c.id).await.unwrap();
+        let dates: Vec<(&str, i64, i64)> = live
+            .iter()
+            .map(|i| (i.slug.as_str(), i.published_at, i.updated_at))
+            .collect();
+        assert_eq!(dates, [("old", 1_000, 5_000), ("undated", 1_000, 1_000)]);
+        sqlx::query(
+            "INSERT INTO site_policies (site_id, require_approval, updated_at) VALUES (?, 1, 0)",
+        )
+        .bind(&site.id)
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+        assert!(matches!(
+            publish_item_since(&mut conn, &id("waits"), 1, 1).await,
+            Err(DbError::ApprovalRequired)
+        ));
     }
 
     #[tokio::test]

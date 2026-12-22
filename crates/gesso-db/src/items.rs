@@ -496,6 +496,23 @@ pub async fn update_by(
     write_in(conn, &stored, next, by).await
 }
 
+/// [`update_by`] for an item that is still being brought in from somewhere
+/// else: the time of its last change there stays.
+pub async fn complete_in(
+    conn: &mut SqliteConnection,
+    item: &Item,
+    by: &Author<'_>,
+) -> Result<Item, DbError> {
+    let mut out = update_by(conn, item, by).await?;
+    sqlx::query("UPDATE items SET updated_at = ? WHERE id = ?")
+        .bind(item.updated_at)
+        .bind(&item.id)
+        .execute(conn)
+        .await?;
+    out.updated_at = item.updated_at;
+    Ok(out)
+}
+
 /// The write itself, for callers that already checked the values.
 pub(crate) async fn write_in(
     conn: &mut SqliteConnection,

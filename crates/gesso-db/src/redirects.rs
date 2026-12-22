@@ -125,6 +125,23 @@ pub async fn claim_in(
     Ok(())
 }
 
+/// Take away the redirect from `source`, if it still leads to `target_id`.
+pub async fn delete_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    source: &str,
+    target_id: &str,
+) -> Result<bool, DbError> {
+    let done =
+        sqlx::query("DELETE FROM redirects WHERE site_id = ? AND source = ? AND target_id = ?")
+            .bind(site_id)
+            .bind(source)
+            .bind(target_id)
+            .execute(conn)
+            .await?;
+    Ok(done.rows_affected() == 1)
+}
+
 /// Addresses this page or item had before, latest first.
 pub(crate) async fn sources_of(
     conn: &mut SqliteConnection,
