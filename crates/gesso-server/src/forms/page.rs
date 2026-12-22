@@ -9,6 +9,7 @@ use super::fields::{Field, Kind, Problem, Problems};
 use super::protect::{HONEYPOT, TURNSTILE_FIELD};
 use super::ActiveForm;
 use crate::http::{ApiError, AppState};
+use crate::site::has_published_site;
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use gesso_core::content::Site;
@@ -64,7 +65,9 @@ impl Frame {
     pub(super) async fn load(state: &AppState, site: Site) -> Result<Self, ApiError> {
         let written = tokio::fs::read(state.public_dir.join(FILE)).await.ok();
         let frame = written.and_then(|body| serde_json::from_slice::<Self>(&body).ok());
-        if let Some(frame) = frame.filter(|frame| frame.site == site.id) {
+        // Without a front page, the links to it would end at the sign-in page.
+        let online = has_published_site(&state.public_dir);
+        if let Some(frame) = frame.filter(|frame| online && frame.site == site.id) {
             return Ok(Self {
                 live: true,
                 ..frame
