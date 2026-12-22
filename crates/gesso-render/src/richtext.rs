@@ -718,6 +718,9 @@ impl Builder {
                     attrs,
                     depth: self.blocks(),
                 });
+                if in_pre {
+                    self.open_formats(true);
+                }
             }
             "td" | "th" if self.nested_tables > 0 || self.find(&["table"], &[]).is_none() => {
                 if !full {
@@ -834,7 +837,8 @@ fn finish(mut el: Element, parent: &Element) -> Vec<Piece> {
     let empty = el.children.is_empty();
     match el.tag {
         "ul" | "ol" | "table" | "thead" | "tbody" | "tr" if empty => return Vec::new(),
-        tag if is_format(tag) && empty => return Vec::new(),
+        // An empty code block still has its language.
+        tag if is_format(tag) && empty && parent.tag != "pre" => return Vec::new(),
         "thead" if !parent.children.is_empty() => el.tag = "tbody",
         "figure" => return finish_figure(el),
         _ => {}
