@@ -197,7 +197,6 @@ Appearance may include `favicon` (`/media/<hash>.<ext>`), `webfont_url`, `webfon
 | `POST` | `/pages/{id}/unpublish` | Needs `publish`. `{ "id", "publishedAt": null, "staticExport", "error" }` |
 | `GET` | `/pages/{id}/live` | `{ "path", "url", "home", "pages" }`. Where visitors find the page now; `path` is `null` when it is not published. For the home page, `pages` lists `{ "id", "title" }` of others that could replace it. |
 | `POST` | `/pages/{id}/home` | Needs `publish`. Makes a published page the home page. `{ "id", "slug": "", "staticExport", "error" }`. 409 when it is not published. |
-| `POST` | `/pages/{id}/publish` | `{ "id", "slug", "title", "publishedAt", "staticExport", "error", "path", "url" }`. `staticExport`: `ok` (visitors see it), `building` (still being written, poll `/publish/status`), `failed` (`error` says why), `no_site`. `url` is `null` without a public address. |
 | `POST` | `/publish/rebuild` | Needs `publish`. Updates the live site again and returns the status |
 | `GET` | `/export.zip` | writers; `gesso-site.zip` of the managed public directory, streamed |
 | `GET`/`POST`/`DELETE` | `/pages/{id}/schedule` | GET: `{ "publish_at", "status", "reason" }` or `null`. POST `{ "revision", "publish_at" }` (`…Z` UTC). DELETE 204. Changes need `publish`. `reason` says why a schedule is `stale` or `failed`. Statuses: `pending`, `published`, `stale`, `failed`. |
@@ -332,7 +331,7 @@ Pages are approved through `/pages/{id}/approval`. Changes without a draft are p
 | Method | Path | Notes |
 | --- | --- | --- |
 | `GET` | `/sites/{site}/reviews` | Needs `comment`. Query `status` = `pending` \| `decided`, `before`. `{ "requests", "nextBefore" }` |
-| `POST` | `/sites/{site}/reviews` | Needs `edit`. `{ "kind", "targetId"?, "change"?, "message"? }` → **201**. `change` is the body the direct route takes. |
+| `POST` | `/sites/{site}/reviews` | Needs `edit`. `{ "kind", "targetId"?, "change"?, "message"? }` → **201**. `change` is the body the direct route takes, with the same limits. `changes` in the answer shows the values as they will be saved, with rich text already cleaned. |
 | `GET` | `/reviews/{id}` | Needs `comment`. The request with `digest`, `changes` (path, before, after), `outdated`, `canApprove`, `conflict`, `canDecline`, `canWithdraw`. |
 | `POST` | `/reviews/{id}` | `{ "action": "approve" \| "decline" \| "withdraw", "digest", "note"? }`. Approving applies the change. `digest` must match what you read, or 409. |
 

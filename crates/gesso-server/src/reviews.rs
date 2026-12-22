@@ -186,7 +186,8 @@ struct NewRequest {
 }
 
 impl WireBody for NewRequest {
-    const MAX_BYTES: usize = 272 * 1024;
+    /// The largest change, with room for the message around it.
+    const MAX_BYTES: usize = <PatchItem as WireBody>::MAX_BYTES + 16 * 1024;
 
     fn validate(&self) -> Res<()> {
         check_note("message", &self.message)
@@ -210,7 +211,11 @@ struct Proposal {
     after: Value,
 }
 
-fn parsed<T: serde::de::DeserializeOwned + WireBody>(change: Value) -> Res<T> {
+fn parsed<T: WireBody>(change: Value) -> Res<T> {
+    // Each kind keeps the limit of its direct route.
+    if change.to_string().len() > T::MAX_BYTES {
+        return Err(ApiError::payload_too_large().into());
+    }
     let body: T = serde_json::from_value(change)
         .map_err(|_| Fail::field("change", "This change is not valid."))?;
     body.validate()?;
@@ -548,11 +553,16 @@ async fn create(
         )
         .into());
     }
-    let proposal = proposal(&mut tx, &site, input).await?;
+    let mut proposal = proposal(&mut tx, &site, input).await?;
     // Try it and take it back, so that a change which cannot work is refused
     // now and not when somebody approves it.
     let mut trial = tx.begin().await.map_err(DbError::from)?;
     apply(&mut trial, &state, actor, &proposal).await?;
+    if matches!(proposal.kind, Kind::ItemCreate | Kind::ItemUpdate) {
+        // Rich text is cleaned on the way in. The reviewer sees what is saved.
+        let item = items::get_in(&mut trial, &proposal.target).await?;
+        proposal.after = live::snapshot(&item.ok_or(DbError::NotFound)?);
+    }
     trial.rollback().await.map_err(DbError::from)?;
 
     // A second request by the same person for the same thing replaces the first.

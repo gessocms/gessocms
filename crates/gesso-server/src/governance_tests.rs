@@ -519,6 +519,68 @@ async fn a_request_goes_live_as_approved_or_not_at_all() {
 }
 
 #[tokio::test]
+async fn a_long_article_can_be_sent_for_review_and_is_cleaned() {
+    let app = App::new().await;
+    let owner = app.person("olga", "owner").await;
+    let cora = app.person("cora", "contributor").await;
+    let eddie = app.person("eddie", "editor").await;
+    let (collection, item) = posts(&owner).await;
+    let field = |key: &str| json!({ "name": key, "key": key, "type": "richtext" });
+    for key in ["body", "notes"] {
+        owner
+            .post(&format!("/collections/{collection}/fields"), field(key))
+            .await
+            .expect(201);
+    }
+    require_approval(&owner).await;
+    // Two values just below the limit of one value: almost the largest item.
+    let long = |n: usize| format!("<p>{}</p>", "word ".repeat(n / 5));
+    let body = format!(
+        "<p onclick=\"x()\">Hello</p><script>x()</script>{}",
+        long(500_000)
+    );
+    let data = json!({ "title": "Long", "body": body, "notes": long(500_000) });
+    for (kind, target, change) in [
+        (
+            "item.create",
+            &collection,
+            json!({ "slug": "long", "data": data }),
+        ),
+        ("item.update", &item, json!({ "data": data })),
+    ] {
+        let ask = json!({ "kind": kind, "targetId": target, "change": change, "message": "x".repeat(1000) });
+        let made = cora.post("/sites/s/reviews", ask).await.expect(201).json();
+        let shown = made["changes"].as_array().unwrap();
+        let shown = shown.iter().find(|c| c["path"] == "data.body").unwrap();
+        let shown = shown["after"].as_str().unwrap();
+        let decide = json!({ "action": "approve", "digest": made["digest"] });
+        let path = format!("/reviews/{}", made["id"].as_str().unwrap());
+        eddie.post(&path, decide).await.expect(200);
+        let saved: String = sqlx::query_scalar(
+            "SELECT json_extract(data_json, '$.body') FROM items ORDER BY updated_at DESC, id DESC",
+        )
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+        assert!(saved.starts_with("<p>Hello</p><p>word word"), "{kind}");
+        assert_eq!(saved.len(), "<p>Hello</p>".len() + long(500_000).len());
+        assert_eq!(shown, saved, "{kind}: the reviewer sees what is saved");
+    }
+
+    // The direct route and the request agree about what is too much.
+    let huge = json!({ "data": { "title": "x".repeat(1024 * 1024) } });
+    let ask = json!({ "kind": "item.update", "targetId": item, "change": huge });
+    cora.post("/sites/s/reviews", ask).await.expect(413);
+    let path = format!("/items/{item}");
+    owner.patch(&path, huge).await.expect(413);
+    // The larger body does not raise the limit of the other kinds.
+    let mut wide = appearance(0, "Home");
+    wide["note"] = json!("x".repeat(300_000));
+    let ask = json!({ "kind": "appearance.update", "change": wide });
+    cora.post("/sites/s/reviews", ask).await.expect(413);
+}
+
+#[tokio::test]
 async fn each_kind_of_request_can_be_carried_out() {
     let app = App::new().await;
     let owner = app.person("olga", "owner").await;
