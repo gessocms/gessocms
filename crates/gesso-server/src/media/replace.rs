@@ -7,7 +7,7 @@ use axum::extract::{Path, State};
 use axum::{Extension, Json};
 use gesso_core::changes::{extras_from_seo, extras_into_seo, NodeExtras};
 use gesso_core::content::Node;
-use gesso_db::{media, pages, DbError};
+use gesso_db::{media, pages, revisions::Author, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -109,7 +109,7 @@ pub(super) async fn replace(
         let count = replace_images(&mut page.tree, &mut extras, &urls);
         if count > 0 {
             extras_into_seo(&mut page.seo, &extras);
-            pages::update_in(&mut tx, &page).await?;
+            pages::update_by(&mut tx, &page, &Author::user(&user.user_id)).await?;
             page_ids.push(page_id);
             references_updated += count;
         }

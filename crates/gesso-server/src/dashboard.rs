@@ -62,19 +62,22 @@ async fn activity(State(state): State<AppState>, Query(f): Query<History>) -> Re
     if let Some(id) = &f.page {
         gesso_core::content::validate_id(id).map_err(|_| ApiError::bad_request("invalid page"))?;
     }
-    let rows =
+    let found =
         dashboard::activity(&state.pool, f.page.as_deref(), f.before.unwrap_or(i64::MAX)).await?;
-    let more = rows.len() > 30;
-    let events = rows
+    let events = found
+        .entries
         .into_iter()
-        .take(30)
-        .map(|e| {
+        .map(|entry| {
+            let e = entry.event;
             json!({
-                "id":e.id,"at":e.at,"action":e.action,"page":e.page,"title":e.title,"actor":e.actor
+                "id":e.id,"at":e.at,"action":e.action,"page":e.page,"title":e.title,"actor":e.actor,
+                "count":entry.count
             })
         })
         .collect::<Vec<_>>();
-    Ok(Json(json!({"events":events,"more":more})))
+    Ok(Json(
+        json!({"events":events,"more":found.next.is_some(),"next":found.next}),
+    ))
 }
 
 #[derive(Deserialize)]

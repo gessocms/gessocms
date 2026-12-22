@@ -4,6 +4,9 @@
 //! session guard: 401 when signed out, 403 when a viewer writes.
 
 mod editor_routes;
+pub(crate) mod live;
 pub(crate) mod pages;
 
-pub use editor_routes::router;
+pub fn router() -> axum::Router<crate::http::AppState> {
+    editor_routes::router().merge(live::router())
+}

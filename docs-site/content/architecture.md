@@ -49,6 +49,7 @@ gesso-server ──▶ gesso-db ──▶ gesso-core
 - `content`: sites, pages, the layout tree (nodes), collections, fields, collection items.
 - `roles`: owner, editor, viewer and what each can do.
 - `changes`: the patch format used by undo, named versions, and AI proposals.
+- `merge`: move a patch onto a tree that others changed, or list where the two collide.
 
 ### `gesso-db`
 
@@ -67,7 +68,7 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 
 - `http`: router, CSP, CSRF, rate limits, errors, graceful shutdown.
 - `auth`: email and password accounts, optional passkeys, recovery keys, sessions, invites, lockout.
-- `content`: editor REST for sites, collections, fields, items.
+- `content`: editor REST for sites, collections, fields, items. `content::live`: who has a page open and the 409 for edits that collide.
 - `dashboard`: page library, activity, calendar, publishing analytics.
 - `collaboration`: comments, inbox, notifications.
 - `seo`: draft metadata, redirects, link targets.
@@ -103,6 +104,8 @@ Preact (~4 KB gzipped) plus Vite. The editor is an app, not a content site, so t
 ## Data model
 
 IDs are ULIDs stored as text. A page layout is a JSON tree of nodes (`section`, `container`, `heading`, `text`, `image`, `button`, `link`, `collection-list`). Collection items store field values in JSON, validated against `fields`. Every canvas edit is a **change** (a patch). A **version** is a named snapshot. AI writes `source = ai`, `status = proposed` until keep/undo.
+
+Each draft has a `revision` that a trigger raises on every write, whatever code made it. `page_edits` keeps the last 500 writes per page: who, which editor tab, the batch id, and which fields changed. A save names the revision it was made on. `changes::save` checks and writes in one transaction: it moves the patch past writes by others that touch other fields, or stops with a conflict. A batch id is applied once, so a retry after a lost reply is safe. Code that changes a tree outside this path must use `pages::update_by` inside `begin_immediate`, with the page read in that same transaction.
 
 Users have a unique `name`, an optional unique `email` (password sign-in), and a display name. Secrets (session tokens, invite tokens, recovery keys, WebAuthn challenges) are stored as SHA-256 only. Media rows are keyed by content hash.
 

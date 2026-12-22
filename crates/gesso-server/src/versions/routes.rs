@@ -1,21 +1,25 @@
 //! List/record/transition changes and list/save/restore named page versions.
 
 use crate::auth::AuthUser;
+use crate::content::live::{save_fail, valid_token};
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
-use gesso_core::changes::{ChangeSource, ChangeStatus, Patch, MAX_OPS};
+use gesso_core::changes::{ChangeSource, Patch, MAX_OPS};
 use gesso_core::content::{validate_id, MAX_NAME_LEN};
-use gesso_db::changes::{self, Change, ChangeSummary, NewChange};
+use gesso_db::changes::{self, Change, ChangeSummary, NewChange, Saved};
 use gesso_db::pages;
+use gesso_db::revisions::Base;
 use gesso_db::versions::{self, NewNamed};
 use serde::{Deserialize, Serialize};
 use std::str::FromStr;
 
-const BODY_LIMIT: usize = 64 * 1024;
+/// JSON escaping can double a patch. `gesso_core` caps what is inside it.
+const BODY_LIMIT: usize = 256 * 1024;
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -92,6 +96,20 @@ struct ChangeOut {
     updated_at: i64,
 }
 
+/// A write to the draft. The change fields are absent when there was nothing
+/// left to apply.
+#[derive(Serialize)]
+struct SavedOut {
+    #[serde(flatten)]
+    change: Option<ChangeOut>,
+    /// Draft revision that holds this write.
+    revision: i64,
+    /// The draft also holds edits by others that this editor has not loaded.
+    behind: bool,
+    /// This batch was already saved by an earlier request.
+    repeated: bool,
+}
+
 #[derive(Serialize)]
 struct ChangeSummaryOut {
     id: String,
@@ -140,6 +158,15 @@ fn change_out(c: Change) -> ChangeOut {
     }
 }
 
+fn saved_out(saved: Saved) -> SavedOut {
+    SavedOut {
+        change: saved.change.map(change_out),
+        revision: saved.revision,
+        behind: saved.behind,
+        repeated: saved.repeated,
+    }
+}
+
 fn summary_out(c: ChangeSummary) -> ChangeSummaryOut {
     ChangeSummaryOut {
         id: c.id,
@@ -160,6 +187,11 @@ struct RecordChange {
     patch: Patch,
     #[serde(default)]
     keep: bool,
+    /// The rest only applies with `keep`. See [`Seen`].
+    base: Option<i64>,
+    client: Option<String>,
+    batch: Option<String>,
+    accept: Option<i64>,
 }
 
 impl WireBody for RecordChange {
@@ -171,19 +203,49 @@ impl WireBody for RecordChange {
         if self.patch.is_empty() || self.patch.len() > MAX_OPS {
             return Err(ApiError::unprocessable("invalid patch").into());
         }
-        Ok(())
+        check_tokens(&self.client, &self.batch)
     }
 }
 
+/// What the editor had on screen when it asked for a write.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Empty {}
+struct Seen {
+    /// Draft revision it loaded. Without it nothing is compared.
+    base: Option<i64>,
+    /// The tab. Its own earlier writes count as seen.
+    client: Option<String>,
+    /// Names this write, so sending it twice applies it once.
+    batch: Option<String>,
+    /// Revision up to which the user chose to overwrite what others changed.
+    accept: Option<i64>,
+}
 
-impl WireBody for Empty {
-    const MAX_BYTES: usize = 64;
-    fn validate(&self) -> Res<()> {
-        Ok(())
+impl Seen {
+    fn base(&self) -> Base<'_> {
+        Base {
+            revision: self.base,
+            client: self.client.as_deref(),
+            batch: self.batch.as_deref(),
+            accept: self.accept,
+        }
     }
+}
+
+impl WireBody for Seen {
+    const MAX_BYTES: usize = 1024;
+    fn validate(&self) -> Res<()> {
+        check_tokens(&self.client, &self.batch)
+    }
+}
+
+fn check_tokens(client: &Option<String>, batch: &Option<String>) -> Res<()> {
+    for (field, value) in [("client", client), ("batch", batch)] {
+        if value.as_ref().is_some_and(|v| !valid_token(v)) {
+            return Err(Fail::field(field, "invalid id"));
+        }
+    }
+    Ok(())
 }
 
 #[derive(Deserialize)]
@@ -234,7 +296,7 @@ async fn record_change(
     ClientIp(ip): ClientIp,
     Path((site_id, page_id)): Path<(String, String)>,
     Wire(body): Wire<RecordChange>,
-) -> Res<(StatusCode, Json<ChangeOut>)> {
+) -> Res<Response> {
     require_page(&state.pool, &site_id, &page_id).await?;
     let source = match body.source.as_deref() {
         Some(s) => {
@@ -243,20 +305,35 @@ async fn record_change(
         None => ChangeSource::User,
     };
     let ip = ip.to_string();
-    let change = changes::record(
-        &state.pool,
-        NewChange {
-            site_id: &site_id,
-            page_id: &page_id,
-            source,
-            patch: body.patch,
-            created_by: Some(&user.user_id),
-            ip: Some(&ip),
-            keep: body.keep,
-        },
-    )
-    .await?;
-    Ok((StatusCode::CREATED, Json(change_out(change))))
+    let new = NewChange {
+        site_id: &site_id,
+        page_id: &page_id,
+        source,
+        patch: body.patch,
+        created_by: Some(&user.user_id),
+        ip: Some(&ip),
+        keep: body.keep,
+    };
+    if !body.keep || source != ChangeSource::User {
+        let change = changes::record(&state.pool, new).await?;
+        return Ok((StatusCode::CREATED, Json(change_out(change))).into_response());
+    }
+    let base = Base {
+        revision: body.base,
+        client: body.client.as_deref(),
+        batch: body.batch.as_deref(),
+        accept: body.accept,
+    };
+    let saved = match changes::save(&state.pool, new, base).await {
+        Ok(saved) => saved,
+        Err(err) => return Err(save_fail(&state.pool, &page_id, &user.user_id, err).await),
+    };
+    let status = if saved.repeated || saved.change.is_none() {
+        StatusCode::OK
+    } else {
+        StatusCode::CREATED
+    };
+    Ok((status, Json(saved_out(saved))).into_response())
 }
 
 async fn keep_change(
@@ -264,21 +341,23 @@ async fn keep_change(
     Extension(AuthUser(user)): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
     Path((site_id, page_id, change_id)): Path<(String, String, String)>,
-    Wire(_): Wire<Empty>,
-) -> Res<Json<ChangeOut>> {
+    Wire(seen): Wire<Seen>,
+) -> Res<Json<SavedOut>> {
     check_id(&change_id)?;
     require_page(&state.pool, &site_id, &page_id).await?;
     let ip = ip.to_string();
-    let change = changes::transition(
+    let saved = changes::keep(
         &state.pool,
-        &site_id,
-        &page_id,
-        &change_id,
-        ChangeStatus::Kept,
+        [&site_id, &page_id, &change_id],
+        seen.base(),
         Some(&user.user_id),
         Some(&ip),
     )
-    .await?;
+    .await;
+    let saved = match saved {
+        Ok(saved) => saved,
+        Err(err) => return Err(save_fail(&state.pool, &page_id, &user.user_id, err).await),
+    };
     crate::webhooks::emit(
         &state,
         crate::webhooks::Event::ContentUpdated {
@@ -288,7 +367,7 @@ async fn keep_change(
             site_id: Some(site_id),
         },
     );
-    Ok(Json(change_out(change)))
+    Ok(Json(saved_out(saved)))
 }
 
 async fn undo_change(
@@ -296,21 +375,23 @@ async fn undo_change(
     Extension(AuthUser(user)): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
     Path((site_id, page_id, change_id)): Path<(String, String, String)>,
-    Wire(_): Wire<Empty>,
-) -> Res<Json<ChangeOut>> {
+    Wire(seen): Wire<Seen>,
+) -> Res<Json<SavedOut>> {
     check_id(&change_id)?;
     require_page(&state.pool, &site_id, &page_id).await?;
     let ip = ip.to_string();
-    let change = changes::transition(
+    let saved = changes::undo(
         &state.pool,
-        &site_id,
-        &page_id,
-        &change_id,
-        ChangeStatus::Undone,
+        [&site_id, &page_id, &change_id],
+        seen.base(),
         Some(&user.user_id),
         Some(&ip),
     )
-    .await?;
+    .await;
+    let saved = match saved {
+        Ok(saved) => saved,
+        Err(err) => return Err(save_fail(&state.pool, &page_id, &user.user_id, err).await),
+    };
     crate::webhooks::emit(
         &state,
         crate::webhooks::Event::ContentUpdated {
@@ -320,7 +401,7 @@ async fn undo_change(
             site_id: Some(site_id),
         },
     );
-    Ok(Json(change_out(change)))
+    Ok(Json(saved_out(saved)))
 }
 
 async fn list_versions(
@@ -393,20 +474,25 @@ async fn restore_version(
     Extension(AuthUser(user)): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
     Path((site_id, page_id, version_id)): Path<(String, String, String)>,
-    Wire(_): Wire<Empty>,
+    Wire(seen): Wire<Seen>,
 ) -> Res<Json<crate::import::EditorPage>> {
     check_id(&version_id)?;
     require_page(&state.pool, &site_id, &page_id).await?;
     let ip = ip.to_string();
-    let page = versions::restore_page(
+    let restored = versions::restore_page(
         &state.pool,
         &site_id,
         &page_id,
         &version_id,
+        seen.base(),
         Some(&user.user_id),
         Some(&ip),
     )
-    .await?;
+    .await;
+    if let Err(err) = restored {
+        return Err(save_fail(&state.pool, &page_id, &user.user_id, err).await);
+    }
+    let page = crate::import::load_editor_by_id(&state.pool, &page_id).await?;
     crate::webhooks::emit(
         &state,
         crate::webhooks::Event::ContentUpdated {
@@ -416,7 +502,7 @@ async fn restore_version(
             site_id: Some(site_id),
         },
     );
-    Ok(Json(crate::import::to_editor(&page)))
+    Ok(Json(page))
 }
 
 async fn delete_version(

@@ -3,7 +3,7 @@
 //! A database with no site yet gets one default site in the same transaction,
 //! so the first page after passkey setup does not need an import.
 
-use super::editor_pages::{to_editor, EditorPage};
+use super::editor_pages::{load_editor, EditorPage};
 use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
@@ -251,5 +251,8 @@ pub async fn create_page(
     {
         tracing::error!(error = %err, "audit write failed");
     }
-    Ok((StatusCode::CREATED, Json(to_editor(&page))))
+    Ok((
+        StatusCode::CREATED,
+        Json(load_editor(&state.pool, &page).await?),
+    ))
 }

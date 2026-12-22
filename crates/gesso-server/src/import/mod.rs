@@ -19,5 +19,5 @@ mod create_page_tests;
 #[cfg(test)]
 mod tests;
 
-pub use editor_pages::{load_editor, to_editor, EditorPage};
+pub use editor_pages::{load_editor, load_editor_by_id, to_editor, EditorPage};
 pub use handlers::router;
