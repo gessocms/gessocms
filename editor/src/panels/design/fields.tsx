@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
   SIDES,
   UNITS,
@@ -108,6 +108,12 @@ export function LengthField({
   const start = useRef({ x: 0, n: 0, unit: fallback });
   // What is being typed, so that `-0.` is not rewritten to `0` on the way to `-0.04`.
   const [draft, setDraft] = useState<string | null>(null);
+  const typed = useRef(false);
+  useLayoutEffect(() => {
+    // Undo, a reset or another person's edit replaces the draft. The change it made itself does not.
+    if (!typed.current) setDraft(null);
+    typed.current = false;
+  }, [value]);
 
   const applyNum = (raw: string, u: Unit) => onChange(withUnit(raw, u, value));
 
@@ -152,8 +158,10 @@ export function LengthField({
           title={value}
           disabled={unit === 'auto'}
           onInput={(e) => {
-            setDraft(e.currentTarget.value);
-            applyNum(e.currentTarget.value, unit);
+            const raw = e.currentTarget.value;
+            typed.current = withUnit(raw, unit, value) !== value;
+            setDraft(raw);
+            applyNum(raw, unit);
           }}
           onBlur={() => setDraft(null)}
           onKeyDown={onKey}

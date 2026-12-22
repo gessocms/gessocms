@@ -18,10 +18,19 @@ export function collectionsFrom(data: unknown): Collection[] {
   );
 }
 
-export async function loadCollections(siteId: string): Promise<Collection[]> {
-  const res = await fetch(`/api/editor/sites/${encodeURIComponent(siteId)}/collections`);
+let known: { siteId: string; all: Collection[] } | null = null;
+
+/** The last collections read, so moving between blocks does not flash an empty picker. */
+export function knownCollections(siteId: string | undefined): Collection[] | null {
+  return known && known.siteId === siteId ? known.all : null;
+}
+
+export async function loadCollections(siteId: string, get: typeof fetch = fetch): Promise<Collection[]> {
+  const res = await get(`/api/editor/sites/${encodeURIComponent(siteId)}/collections`);
   if (!res.ok) throw new Error(`The server answered ${res.status}.`);
-  return collectionsFrom(await res.json());
+  const all = collectionsFrom(await res.json());
+  known = { siteId, all };
+  return all;
 }
 
 /** The collection list a node repeats in, if any. Only the outermost list publishes items. */

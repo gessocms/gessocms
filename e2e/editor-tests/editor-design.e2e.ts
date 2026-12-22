@@ -27,3 +27,30 @@ test('select a heading, change font size and padding, canvas updates', async ({ 
 
   await expect(screen.getByRole('textbox', 'Text color')).toBeVisible();
 });
+
+test('a phone style changes phones only, says so, and can be reset', async ({ app, screen, browser }) => {
+  await app.open('/#design');
+  const heading = browser.frameLocator('iframe[title="Page canvas"]').getByRole('heading', 'Make something quiet.');
+  await expect(heading).toBeVisible();
+  await heading.tap();
+  const size = screen.getByRole('textbox', 'Font size');
+  const style = () => heading.getAttribute('style');
+  await size.fill('48');
+  await expect.poll(style).toMatch(/font-size:\s*48px/);
+
+  await screen.getByRole('button', 'Mobile (375px)').tap();
+  await expect(size).toHaveValue('48');
+  await size.fill('28');
+  await expect.poll(style).toMatch(/font-size:\s*28px/);
+  await expect(browser.locator('.d-at')).toContainText('phones, 480 px and narrower');
+
+  await screen.getByRole('button', 'Desktop (1280px)').tap();
+  await expect.poll(style).toMatch(/font-size:\s*48px/);
+  await expect(size).toHaveValue('48');
+  await expect(browser.locator('.d-cell small').first()).toHaveText('Set separately for mobile');
+
+  await screen.getByRole('button', 'Mobile (375px)').tap();
+  await screen.getByRole('button', 'Reset Font size').tap();
+  await expect(size).toHaveValue('48');
+  await expect.poll(style).toMatch(/font-size:\s*48px/);
+});

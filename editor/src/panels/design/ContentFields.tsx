@@ -19,7 +19,7 @@ import {
   type PageChoice,
 } from './content';
 import { host } from './host';
-import { addresses, bindField, chooseCollection, limitItems, listAround, loadCollections, shows, type Collection } from './lists';
+import { addresses, bindField, chooseCollection, limitItems, knownCollections, listAround, loadCollections, shows, type Collection } from './lists';
 
 type Picker = typeof import('../../media/MediaPicker').MediaPicker;
 
@@ -29,9 +29,6 @@ function loadPicker(): Promise<{ MediaPicker: Picker }> {
   const url = './media.js';
   return import.meta.env.DEV ? import('../../media/MediaPicker') : import(/* @vite-ignore */ url);
 }
-
-/** The last collections read, so moving between blocks does not flash an empty picker. */
-let known: { siteId: string; all: Collection[] } | null = null;
 
 function openCollections(): void {
   void host().flushPersist().then(
@@ -46,7 +43,7 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
   const root = host().useDoc((s) => s.page?.root);
   const around = root ? listAround(root, node.id) : null;
   const list = node.kind === 'collection-list' ? node : around;
-  const [collections, setCollections] = useState(known?.siteId === siteId ? known!.all : null);
+  const [collections, setCollections] = useState(() => knownCollections(siteId));
   const [listError, setListError] = useState('');
   const storedHref =
     node.kind === 'button' || node.kind === 'link' || node.kind === 'embed' ? (node.props.href ?? '') : '';
@@ -83,10 +80,7 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
     let live = true;
     setListError('');
     loadCollections(siteId).then(
-      (all) => {
-        known = { siteId, all };
-        if (live) setCollections(all);
-      },
+      (all) => live && setCollections(all),
       () => live && setListError('Couldn’t load collections. Select this block again to retry.'),
     );
     return () => {

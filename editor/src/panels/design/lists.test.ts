@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { applyPatch, createStore, findNode, type Node, type Op } from '../../state';
 import { insertOp, makeBlock } from '../../layers/blocks';
-import { addresses, bindField, chooseCollection, collectionsFrom, limitItems, listAround, shows, type Collection } from './lists';
+import { addresses, bindField, chooseCollection, collectionsFrom, knownCollections, limitItems, listAround, loadCollections, shows, type Collection } from './lists';
 
 const field = (key: string, type: string) => ({ key, name: key, type });
 const posts: Collection = {
@@ -29,6 +29,15 @@ describe('collection lists', () => {
     globalThis.__gesso = { isRecord: (v: unknown) => typeof v === 'object' && v !== null && !Array.isArray(v) } as never;
     expect(collectionsFrom({ collections: [{ ...posts, id: 'x' }, { slug: 3 }, null] })).toEqual([posts]);
     expect(collectionsFrom(null)).toEqual([]);
+  });
+
+  it('remembers the collections of one site, and nothing for a page without one', async () => {
+    expect(knownCollections(undefined)).toBeNull();
+    await loadCollections('s1', async () => new Response(JSON.stringify({ collections: [posts] })));
+    expect(knownCollections('s1')).toEqual([posts]);
+    expect(knownCollections('s2')).toBeNull();
+    expect(knownCollections(undefined)).toBeNull();
+    await expect(loadCollections('s1', async () => new Response('', { status: 500 }))).rejects.toThrow('500');
   });
 
   it('offers only the fields a block can show', () => {
