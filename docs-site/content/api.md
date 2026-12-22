@@ -91,14 +91,14 @@ Prefix: `/api/auth`. Unsafe methods need CSRF except as noted above. JSON bodies
 
 | Method | Path | Who | Body | Response |
 | --- | --- | --- | --- | --- |
-| `GET` | `/api/auth/status` | public | — | `{ "setupRequired", "setupTokenRequired"?, "user": { "id", "name", "role" } \| null }` |
+| `GET` | `/api/auth/status` | public | — | `{ "setupRequired", "setupTokenRequired"?, "user": { "id", "name", "role" } \| null, "twoFactorSetup"?: { "name" } }`. `twoFactorSetup` means: signed in, but the role must set up two-step sign-in first. |
 | `POST` | `/api/auth/setup` | public, empty DB | `{ "name", "email", "password", "setupToken"? }` | `{ "user", "recoveryKey" }` + session cookie. Password ≥ 15 characters. |
 | `POST` | `/api/auth/setup/begin` | public, empty DB | `{ "name" }` | WebAuthn creation options (optional passkey setup) |
 | `POST` | `/api/auth/setup/finish` | public | `{ "id", "clientDataJSON", "attestationObject" }` | `{ "user" }` + session cookie |
 | `POST` | `/api/auth/login/begin` | public | empty JSON object not required | `{ "challenge", "rpId", "userVerification", "allowCredentials", "timeout" }` |
 | `POST` | `/api/auth/login/finish` | public | `{ "id", "clientDataJSON", "authenticatorData", "signature" }` | `{ "user" }` + cookie |
-| `POST` | `/api/auth/password/login` | public | `{ "email" \| "name", "password" }` | `{ "user" }` + cookie. Password ≥ 15 characters. Email preferred. |
-| `POST` | `/api/auth/password/recover` | public | `{ "key", "password" }` | `{ "recoveryKey" }` |
+| `POST` | `/api/auth/password/login` | public | `{ "email" \| "name", "password", "code"? }` | `{ "user" }` + cookie, or `{ "twoFactorRequired": true }` without a cookie: send the same request again with `code` (from the app, or a recovery code). |
+| `POST` | `/api/auth/password/recover` | public | `{ "key", "password" }` | `{ "recoveryKey", "signInAs" }`. `key` is a recovery key or the key of a reset link. Does not sign in. |
 | `POST` | `/api/auth/invite/accept` | public | `{ "token", "name", "email", "password" }` | `{ "user", "recoveryKey" }` + cookie |
 | `POST` | `/api/auth/invite/begin` | public | `{ "token", "name" }` | creation options (optional passkey invite) |
 | `POST` | `/api/auth/invite/finish` | public | same as setup finish | `{ "user" }` + cookie |
@@ -117,7 +117,15 @@ Prefix: `/api/auth`. Unsafe methods need CSRF except as noted above. JSON bodies
 | `GET` | `/api/auth/password` | session | — | `{ "enabled", "passkeys" }` |
 | `POST` | `/api/auth/password/begin` | session | — | WebAuthn assertion options |
 | `POST` | `/api/auth/password` | session | `{ "assertion"?, "currentPassword"?, "password", "disable" }` | `{ "recoveryKey" }` when setting. Assertion or current password required. Cannot disable with zero passkeys. |
-| `GET` | `/api/auth/users` | owner | — | `{ "users": [{ "id", "name", "role", "createdAt" }] }` |
+| `GET` | `/api/auth/two-factor` | session | — | `{ "enabled", "codesLeft", "required", "password" }` |
+| `POST` | `/api/auth/two-factor/begin` | session | `{ "currentPassword" }` | `{ "secret", "uri", "qr": { "size", "path" } }`. `path` is SVG path data. |
+| `POST` | `/api/auth/two-factor/enable` | session | `{ "code" }` | `{ "recoveryCodes" }`, shown once. Signs out other sessions. |
+| `POST` | `/api/auth/two-factor/codes` | session | `{ "currentPassword", "code" }` | `{ "recoveryCodes" }`, replaces the old ones |
+| `POST` | `/api/auth/two-factor/disable` | session | `{ "currentPassword", "code" }` | `{ "ok": true }`. 409 when the role requires it. |
+| `GET` | `/api/auth/two-factor/policy` | owner | — | `{ "roles" }` that must use two-step sign-in |
+| `PUT` | `/api/auth/two-factor/policy` | owner | `{ "roles" }` | `{ "roles" }`. 409 when it would lock you out. |
+| `GET` | `/api/auth/users` | owner | — | `{ "users": [{ "id", "name", "email", "role", "createdAt", "twoFactor", "passkeys" }] }` |
+| `POST` | `/api/auth/users/{id}/reset` | owner | `{ "removeTwoFactor"? }` | `{ "token", "expiresAt" }`. The link is `/editor/?reset#<token>`. Not for yourself (409). |
 | `PATCH` | `/api/auth/users/{id}` | owner | `{ "role" }` | `{ "ok": true }` |
 | `DELETE` | `/api/auth/users/{id}` | owner | — | `{ "ok": true }` |
 | `GET` | `/api/auth/invites` | owner | `offset` | `{ "invites", "more" }` |

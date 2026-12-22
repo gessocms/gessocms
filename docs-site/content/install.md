@@ -13,7 +13,7 @@ After a `v*` GitHub release:
 curl -fsSL https://raw.githubusercontent.com/gessocms/gessocms/main/install.sh | sh
 ```
 
-`install.sh` detects Linux or macOS (`x86_64` or `aarch64`), downloads that asset, and checks its SHA-256 against `SHA256SUMS` from the same tag. It installs to `~/.local/bin/gesso` unless you set `GESSO_INSTALL_DIR`. Pin a tag with `GESSO_VERSION=v1.0.0`.
+`install.sh` detects Linux or macOS (`x86_64` or `aarch64`), downloads that asset, and checks its SHA-256 against `SHA256SUMS` from the same tag. It installs to `~/.local/bin/gesso` unless you set `GESSO_INSTALL_DIR`. Pin a tag with `GESSO_VERSION=v1.0.0`. The new binary must run on your computer before it replaces the old one.
 
 Windows: download `gesso-x86_64-pc-windows-msvc.exe` from the [releases](https://github.com/gessocms/gessocms/releases) page and check it against `SHA256SUMS`.
 
@@ -72,11 +72,11 @@ docker run --read-only \
   ghcr.io/gessocms/gessocms:latest
 ```
 
-Then open `http://localhost:4848`. `/healthz` returns `ok`. The image HEALTHCHECK runs `gesso --healthcheck`, which probes that same route on loopback. Pass `--secret` or `GESSO_SECRET` if you want the AI tab to store a provider key. Copy-paste Compose and reverse-proxy recipes live in [`deploy/`](https://github.com/gessocms/gessocms/tree/main/deploy).
+Then open `http://localhost:4848`. `/healthz` returns `ok`. The image HEALTHCHECK runs `gesso --healthcheck`, which probes that same route on loopback. Pass `GESSO_SECRET` if you want two-step sign-in, stored AI keys, or deploys from the editor. Copy-paste Compose and reverse-proxy recipes live in [`deploy/`](https://github.com/gessocms/gessocms/tree/main/deploy).
 
 Notes:
 
-- The binary inside the image binds `0.0.0.0:4848` so the published port works. Pin the host mapping to `127.0.0.1` as above until you put a reverse proxy in front. First-run setup requires a setup token whenever the bind is not loopback or `--origin` is not localhost: set `GESSO_SETUP_TOKEN` (at least 16 characters) or copy the one-time token the process prints to stderr.
+- The binary inside the image binds `0.0.0.0:4848` so the published port works. Pin the host mapping to `127.0.0.1` as above until you put a reverse proxy in front. First-run setup in a container always needs a setup token: copy the one the process prints (`docker logs`), or set `GESSO_SETUP_TOKEN` (at least 16 characters).
 - `GESSO_DATA_DIR` is `/data`. The volume keeps `gesso.db`, `uploads/`, and `media/` across restarts.
 - `TMPDIR` and `SQLITE_TMPDIR` point at `/data`, so SQLite temp files still work with `--read-only`.
 - Distroless has no `sh`, `curl`, or `wget`. Use `--healthcheck` or probe `/healthz` from the host.
@@ -87,6 +87,11 @@ Production Compose, reverse proxies, and the full environment-variable table are
 
 Without a subcommand, `gesso` serves the editor and APIs. `gesso --version` prints the crate version. `gesso --healthcheck` GETs `/healthz` on loopback and exits 0 only if the body is `ok`. That flag is **not** an environment variable: setting one would make the main process exit instead of serve.
 
-`gesso publish` writes a static site. See [Publish](@/publish.md).
+| Command | Does |
+| --- | --- |
+| `gesso publish --out <dir>` | Writes the static site. See [Publish](@/publish.md). |
+| `gesso backup [--out <file>]` | Writes the database and media to one archive. Works while Gesso runs. |
+| `gesso restore [--yes] <file>` | Puts a backup in place and keeps what was there. See [Operations](@/operations.md#backups). |
+| `gesso reset-owner [--user <email>]` | Prints a one-time link for a locked-out owner. See [Lost access](@/auth.md#lost-access). |
 
-Every long flag except `--healthcheck` and `publish --out` / `--site` / `--pretty` also has a `GESSO_*` environment variable. The complete table is on [Deploy](@/deploy.md#environment-variables).
+Every server flag except `--healthcheck` also has a `GESSO_*` environment variable. The complete table is on [Deploy](@/deploy.md#environment-variables).

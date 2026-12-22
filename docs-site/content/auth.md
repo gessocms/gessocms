@@ -1,23 +1,42 @@
 +++
 title = "Auth & team"
-description = "Email and password accounts, optional passkeys, recovery keys, sessions, RBAC, and invites."
+description = "Email and password accounts, two-step sign-in, passkeys, account recovery, sessions, RBAC, and invites."
 +++
 
-Gesso uses **email and password** for sign-up and sign-in. The first account to finish setup is the **owner**. Optional WebAuthn passkeys, a single-use recovery key, and session management live under **Menu → Account**. Owners manage teammates from **Team** on the dashboard.
+Gesso uses **email and password** for sign-up and sign-in. The first account to finish setup is the **owner**. Two-step sign-in, WebAuthn passkeys, a single-use recovery key, and session management live under **Menu → Account**. Owners manage teammates from **Team** on the dashboard.
 
 Use `http://localhost:4848` locally. Password login works on that URL. If you later add a passkey, it is bound to `--origin` / `--rp-id`; a key registered for `localhost` will not work on `127.0.0.1`. In production set `--origin` (and `--rp-id` if you use passkeys) before anyone registers.
 
 ## Create an account
 
-On first run, enter a display name, email, and a password of at least 15 characters. That owner can invite editors and viewers. Teammates who open an invite link choose their own name, email, and password.
+On first run, Gesso prints its address and a setup token in the terminal. A browser on the same computer does not need the token. From any other computer, or through a proxy or tunnel, setup asks for it. Set `GESSO_SETUP_TOKEN` to choose your own; setup then always asks.
 
-Passwords are stored as salted Argon2id hashes. The process runs at most four hash jobs at once. Gesso does not send email and has no email-reset flow.
+Enter a display name, email, and a password of at least 15 characters. That owner can invite editors and viewers. Teammates who open an invite link choose their own name, email, and password.
+
+Passwords are stored as salted Argon2id hashes. The process runs at most four hash jobs at once. Gesso does not send email, so there is no reset by email. See [Lost access](#lost-access) for the ways back in.
 
 ## Sign in
 
 The sign-in screen asks for email (or the account name chosen at registration) and password. **Account → Password and recovery** is where you change or disable a password. Save the recovery key Gesso shows once when you set a password.
 
 Changing a password requires either the current password (when no passkey is registered) or a fresh passkey assertion bound to the current session. You cannot disable the password unless at least one passkey remains.
+
+## Two-step sign-in
+
+With two-step sign-in, a password alone is not enough: you also enter a code from an authenticator app on your phone. Any app that supports TOTP works (6 digits, 30 seconds, SHA-1).
+
+1. Open **Account → Two-step sign-in** and enter your password.
+2. Scan the QR code, or type the key into the app.
+3. Enter the code the app shows.
+4. Save the ten recovery codes. Each one signs you in once if you lose the phone. **Get new recovery codes** replaces them.
+
+Turning it on signs out your other devices. Turning it off, or getting new codes, needs your password and a code. Each code works once, and wrong codes count toward the [lockout](#lockout).
+
+The server needs `GESSO_SECRET` for this: the key shared with your phone is stored encrypted. Recovery codes are stored as SHA-256 only. A passkey already combines your device with your fingerprint, face or PIN, so signing in with one never asks for a code.
+
+### Require it
+
+Owners choose under **Team → Require two-step sign-in** which roles must use it. People with those roles need a passkey, or a password and a code. Anyone without it sees the setup screen the next time they open Gesso and can do nothing else until it is done. Protect your own account before you require it for owners.
 
 ## Optional passkeys
 
@@ -33,7 +52,30 @@ Failed passkey sign-in always returns the same 401. The server never receives a 
 
 A recovery key is 256 random bits. The database stores only its SHA-256 digest. Creating an account, enabling a password, or **Use a recovery key** issues a replacement key and, on recovery, revokes every session in one transaction. Optional passkeys stay registered.
 
-Anyone with the recovery key can reset the password. Treat it like a password.
+Anyone with the recovery key can reset the password. Treat it like a password. It does not turn off two-step sign-in.
+
+## Lost access
+
+| You lost | Way back |
+| --- | --- |
+| Your password | **Use a recovery key** on the sign-in page. |
+| Your password and the recovery key | Ask an owner for a reset link. |
+| Your phone | A recovery code in place of the app code. |
+| Your phone and the recovery codes | Ask an owner for a reset link that also turns off two-step sign-in. |
+| Every owner is locked out | `gesso reset-owner` on the server. |
+
+**Reset links.** An owner opens **Team**, chooses **Reset sign-in** next to a member, and shares the link privately. It works once, for 24 hours. Nothing changes until it is used. Then the member chooses a new password, gets a new recovery key, and is signed out everywhere. A newer link replaces an older one.
+
+**On the server.** Whoever can read the data directory can make a link for an owner, also while Gesso runs:
+
+```sh
+gesso reset-owner --data-dir ./data
+gesso reset-owner --data-dir ./data --user ada@example.com   # when there are several owners
+gesso reset-owner --data-dir ./data --remove-two-factor      # the phone is gone too
+docker compose exec gesso /gesso reset-owner                 # in the container
+```
+
+It prints a link that works once, for one hour. Making a link, using it, and every change to two-step sign-in is in the audit log.
 
 ## Sessions and devices
 
@@ -63,7 +105,7 @@ Owners can list unused invites and revoke them from **Team** (`DELETE /api/auth/
 
 ## Lockout
 
-Failed password and passkey attempts use in-memory exponential backoff (cleared on process restart):
+Failed password, passkey and code attempts use in-memory exponential backoff (cleared on process restart):
 
 | Key | Free attempts | Then | Cap | Forgotten after |
 | --- | --- | --- | --- | --- |

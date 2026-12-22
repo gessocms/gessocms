@@ -21,8 +21,10 @@ Email and password accounts, optional WebAuthn passkeys, CSRF, CSP, rate limits,
 | --- | --- |
 | Default listen address is `127.0.0.1:4848`. | A local `cargo run` is not reachable from other hosts unless you pass `--addr`. |
 | Docker sets `GESSO_ADDR=0.0.0.0:4848`. | Needed so `-p` works. Keep the published port on `127.0.0.1` (see [Install](@/install.md)) unless a proxy you control sits in front. First-run owner setup then requires `GESSO_SETUP_TOKEN` or the one-time token printed at startup. |
-| First-run setup is not first-come, first-served on public sites. | Setup stays open only when the bind is loopback **and** `--origin` is localhost. A loopback bind with a public origin (typical reverse-proxy setup), any other bind, or `GESSO_SETUP_TOKEN`, requires that token on `/api/auth/setup/*`. |
-| Sessions, owner/editor/viewer roles, Argon2id passwords. | Editor APIs return 401 until you sign in. Viewers cannot write. Webhook and extension mutations are owner-only. |
+| First-run setup is not first-come, first-served. | Only a browser on the same computer may set up without a token, and only when the bind is loopback **and** `--origin` is localhost. A request that came through a proxy or tunnel does not count as local. Everyone else needs the token from the terminal, or `GESSO_SETUP_TOKEN`. |
+| The editor and its API answer only to the host name in `--origin` and to loopback names. | A website cannot point its own DNS name at your Gesso and read it through your browser (DNS rebinding). Other names get 421. The public site and the content API are not restricted. |
+| The data directory is private (`0700`, database files `0600`) on Linux and macOS. | Other accounts on the computer cannot read drafts, sessions or password hashes. |
+| Sessions, owner/editor/viewer roles, Argon2id passwords, two-step sign-in. | Editor APIs return 401 until you sign in. Viewers cannot write. Webhook and extension mutations are owner-only. |
 | CSRF token on editor mutations; CSP with no `unsafe-inline`. | Cross-site POST and injected inline script are the cheap browser paths. |
 | SQLite is created on first start, foreign keys on. | No network database to expose. The file is the data. |
 | Crates are `#![forbid(unsafe_code)]` in release builds. | No `unsafe` in production code. Dependencies still have their own rules. |
@@ -34,7 +36,11 @@ Email and password accounts, optional WebAuthn passkeys, CSRF, CSP, rate limits,
 
 Sign-up and sign-in use email and a password (at least 15 characters). Passwords use salted Argon2id hashes. Gesso limits concurrent hashing work to four jobs per server process and applies login backoff in memory. There is no email-reset flow.
 
+Two-step sign-in adds a TOTP code to the password, with ten one-time recovery codes. The shared key is encrypted with `GESSO_SECRET`; codes cannot be used twice. Owners can require it per role. The rule is checked on every request, so it also covers people who are signed in already. See [Auth & team](@/auth.md#two-step-sign-in).
+
 A recovery key contains 256 random bits. The database stores its SHA-256 digest. Resetting the password replaces the key and revokes all sessions in one transaction.
+
+Owners can make a one-time reset link for a member, and `gesso reset-owner` makes one for an owner on the server. The database stores the SHA-256 digest of the link's key. The key is in the part of the address after `#`, which browsers do not send, so it does not appear in proxy logs.
 
 WebAuthn passkeys are optional under **Account → Security**. The first passkey on a password account requires the current password (or a fresh assertion); a session cookie alone is not enough. Adding or removing extra keys requires a fresh passkey assertion bound to the current session. You cannot disable the password with zero passkeys remaining. Removing a key revokes other sessions. If you enroll passkeys, set `GESSO_ORIGIN` and `GESSO_RP_ID` before the first one; changing them later invalidates those credentials.
 
@@ -76,13 +82,13 @@ Use this before anyone except you can reach the editor.
 3. Keep `--addr` on loopback. Put a reverse proxy you control in front and set `GESSO_TRUSTED_PROXY` to the TCP peer Gesso sees (comma-separated IPs and CIDR ranges). Typical value: `127.0.0.1`.
 4. Set `GESSO_ORIGIN` to the public `https://` editor hostname. Set `GESSO_RP_ID` if anyone will register a passkey. Changing them later invalidates passkeys.
 5. Leave `--graphql-introspection` off.
-6. Generate a unique `GESSO_SECRET` (≥16 characters) if you store AI keys. Back it up with `/data`; a different secret cannot decrypt stored keys.
+6. Generate a unique `GESSO_SECRET` (≥16 characters). AI keys, deploy tokens and two-step sign-in need it. Keep a copy apart from the backups; a different secret cannot decrypt what is stored.
 7. Run the image read-only, `--cap-drop ALL`, `no-new-privileges`, uid 65532, `/data` on a volume. Map the host port to `127.0.0.1` until the proxy is in place.
 8. Rate-limit `POST /forms/{id}` and `POST /metrics/{site}` at the proxy. They are public.
 9. For hosted forms, enable the built-in honeypot and optional Turnstile in form settings. Extra bot controls on the proxy still help.
 10. Do not load the analytics tag in the editor. Honor consent before loading it on public pages.
 11. Backup `gesso.db` (and WAL) plus `media/` together. Test a restore. See [Operations](@/operations.md).
-12. Store the recovery key offline. Add a passkey under **Account → Security** if you want a second factor. There is no email reset.
+12. Store the recovery key offline. Turn on two-step sign-in or add a passkey, then require it for owners under **Team**.
 13. Invite teammates only over the production HTTPS origin, never a localhost token.
 14. Keep `GET /metrics` off the public internet, or set `GESSO_METRICS_TOKEN` (16+ characters) and scrape with that bearer token. Direct loopback scrapes (no `X-Forwarded-For`, `Forwarded`, or `X-Real-IP`) and owner sessions also work.
 
@@ -110,7 +116,7 @@ Use this before anyone except you can reach the editor.
 
 **First-party extensions are compiled in.** There is no download, no store, and no native `.so` / `.dll` path. WASM plugins in wasmtime, with capabilities, remain <span class="planned">planned</span>.
 
-**Signed-enough releases.** `v*` tags build Linux (`x86_64`, `aarch64`), macOS (`aarch64`, `x86_64`), and Windows (`x86_64`) binaries, a multi-arch GHCR image, and `SHA256SUMS`. `install.sh` checks that file before installing.
+**Checksums, not signatures yet.** `v*` tags build Linux (`x86_64`, `aarch64`), macOS (`aarch64`, `x86_64`), and Windows (`x86_64`) binaries, a multi-arch GHCR image, and `SHA256SUMS`. Every binary is started, backed up and restored on its own system before it is published. `install.sh` checks the sum before installing. That catches a broken download, not a compromised release page; signing is <span class="planned">planned</span>.
 
 ## Docker hardening
 

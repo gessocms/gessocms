@@ -94,7 +94,9 @@ If you forget your password and still have a passkey, sign in with it and set a 
 
 Resetting with a key signs out every session. Changing or disabling your password from Account signs out other sessions. **Sign out other sessions** also works without changing your password.
 
-Gesso has no email reset flow. Treat the recovery key like a password.
+Gesso has no email reset flow. Treat the recovery key like a password. If you lost the key too, see [Lost access](@/auth.md#lost-access).
+
+For a second step after the password, open **Menu → Account → Two-step sign-in**. See [Two-step sign-in](@/auth.md#two-step-sign-in).
 
 ## Invite a teammate
 
@@ -104,7 +106,7 @@ Open the link in a signed-out browser profile, enter a name, email, and password
 
 ## Stop the server
 
-Stop the process with Ctrl-C. Data stays in `./data` (`gesso.db`, `uploads/`, `media/`). Docker stores the same files in the `/data` volume.
+Stop the process with Ctrl-C. Data stays in `./data` (`gesso.db`, `media/`, `backups/`, and the built site in `public/`). Docker stores the same files in the `/data` volume.
 
 ## What you get
 

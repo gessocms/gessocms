@@ -65,7 +65,7 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 ### `gesso-server`
 
 - `http`: router, CSP, CSRF, rate limits, errors, graceful shutdown.
-- `auth`: email and password accounts, optional passkeys, recovery keys, sessions, invites, lockout.
+- `auth`: email and password accounts, two-step sign-in (`totp`), optional passkeys, recovery keys, reset links and `gesso reset-owner`, sessions, invites, lockout, first-run setup token.
 - `content`: editor REST for sites, collections, fields, items.
 - `dashboard`: page library, activity, calendar, publishing analytics.
 - `collaboration`: comments, inbox, notifications.
@@ -85,7 +85,9 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `import`: zip of HTML and CSS. No remote fetches. Also hosts `GET`/`POST /api/editor/pages`.
 - `editor_assets`: `/editor`.
 - `webhooks`: outbound HMAC-signed deliveries and `/api/editor/webhooks`.
-- `backup`: `gesso backup` / `gesso restore`, plus Owner-only `/api/editor/backups`.
+- `backup`: `gesso backup` / `gesso restore`, plus Owner-only `/api/editor/backups`. Restore keeps what it replaces and finishes after a crash from a journal.
+- `datadir`: the lock that keeps one process per data directory, file modes, and flushing.
+- `startup`: opens and upgrades the database (with a copy first), and turns startup errors into one line of advice.
 - Later: `plugins` (wasmtime).
 
 `GET /` serves the published site when `index.html` exists in the public directory; otherwise it redirects to `/editor/`. `/healthz` returns `ok`. A schedule worker runs beside the HTTP server and publishes due pages, then rebuilds the public directory.
