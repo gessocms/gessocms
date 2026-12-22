@@ -28,6 +28,7 @@ pub(crate) fn sanitize_url(raw: &str, kind: UrlKind) -> Option<String> {
         return match (scheme.as_str(), kind) {
             ("https" | "http", _) => Some(trimmed.to_string()),
             ("mailto" | "tel", UrlKind::Link) => Some(trimmed.to_string()),
+            ("data", UrlKind::Resource) if is_raster_data(trimmed) => Some(trimmed.to_string()),
             _ => None,
         };
     }
@@ -47,6 +48,23 @@ pub(crate) fn sanitize_url(raw: &str, kind: UrlKind) -> Option<String> {
     }
 
     None
+}
+
+/// A base64 picture the editor lets people place. SVG is left out: it can hold
+/// scripts and outside addresses.
+fn is_raster_data(url: &str) -> bool {
+    let Some((head, body)) = url.split_once(',') else {
+        return false;
+    };
+    let raster = ["png", "jpg", "jpeg", "gif", "webp"]
+        .iter()
+        .any(|kind| head.eq_ignore_ascii_case(&format!("data:image/{kind};base64")));
+    let digits = body.trim_end_matches('=');
+    raster
+        && !digits.is_empty()
+        && digits
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'+' || b == b'/')
 }
 
 fn scheme_of(url: &str) -> Option<String> {

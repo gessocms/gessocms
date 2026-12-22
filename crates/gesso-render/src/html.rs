@@ -882,6 +882,33 @@ mod tests {
         assert!(html.contains("&lt;script&gt;"));
     }
 
+    /// The editor canvas has its own copy of these rules, checked against the
+    /// same file by `editor/src/canvas/published.test.ts`.
+    #[test]
+    fn publishes_the_addresses_and_markup_the_canvas_shows() {
+        let cases: serde_json::Value =
+            serde_json::from_str(include_str!("../tests/canvas_cases.json")).unwrap();
+        let rows = |key: &str| -> Vec<(String, serde_json::Value)> {
+            let list = cases[key].as_array().unwrap();
+            list.iter()
+                .map(|row| (row[0].as_str().unwrap().to_owned(), row[1].clone()))
+                .collect()
+        };
+        for (key, kind) in [("links", UrlKind::Link), ("images", UrlKind::Resource)] {
+            for (raw, kept) in rows(key) {
+                let want = kept.as_bool().unwrap().then(|| raw.trim().to_owned());
+                assert_eq!(sanitize_url(&raw, kind), want, "{key}: {raw:?}");
+            }
+        }
+        for (raw, provider) in rows("embeds") {
+            let got = crate::parse_embed(&raw).map(|e| e.provider.as_str());
+            assert_eq!(got, provider.as_str(), "{raw:?}");
+        }
+        for (raw, html) in rows("rich") {
+            assert_eq!(sanitize_rich_text(&raw), html.as_str().unwrap(), "{raw:?}");
+        }
+    }
+
     #[test]
     fn first_image_is_eager_rest_lazy() {
         let img = |id: &str, src: &str| {
