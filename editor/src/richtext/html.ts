@@ -190,9 +190,16 @@ function block(node: Node): string {
   }
 }
 
+const written = new WeakMap<Node, string>();
+
 /** The HTML to save. Empty lines at the end are not content. */
 export function serialize(doc: Node): string {
-  const out = saved(doc).map(block);
+  // Blocks that did not change are not written again, so typing in a long text stays quick.
+  const out = saved(doc).map((node) => {
+    const known = written.get(node) ?? block(node);
+    written.set(node, known);
+    return known;
+  });
   while (out.length && out[out.length - 1] === '<p></p>') out.pop();
   return out.join('');
 }
