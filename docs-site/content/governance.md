@@ -51,7 +51,7 @@ The server enforces the rule, so it also covers templates, AI proposals, imports
 ### How an approval works
 
 1. Anyone who can edit chooses **Submit for review** and may add a note.
-2. Someone else with the approve permission reads the draft and chooses **Approve draft** or **Request changes**.
+2. Someone else with the approve permission sees what the draft changes on the live page, before and after, and chooses **Approve draft** or **Request changes**.
 3. A person who can publish publishes or schedules the approved draft.
 
 An approval belongs to the exact content that was reviewed. Any later change, including SEO edits and image replacements, makes it invalid, and the draft needs another review. If you submitted the draft, or edited it since it was last approved, you cannot approve it. The checklist says why.
@@ -88,7 +88,7 @@ Gesso connects only to public mail hosts. A server on a private, loopback or lin
 
 **Settings → Audit log** is for owners. It lists sign-ins and failed sign-ins, password and passkey changes, invites and role changes, every change to content, publishing and scheduling, reviews and skipped approvals, settings, webhooks, plugins, deploys, backups, and exports of the site, form responses and the log itself.
 
-Filter by category, person, date and text. **Export CSV** writes the filtered rows, up to 50,000. Each entry has the time, the person, what was affected, the client address and a detail. For a setting, a name, an address or a role the detail has the old and the new value: `public address from "https://one.example" to "https://two.example"`. Form, mail and appearance changes name what changed without the values, because some of those are secrets or mail addresses. Behind a proxy, set `GESSO_TRUSTED_PROXY` or every entry shows the address of the proxy.
+Edits of page drafts are left out at first; **Show every edit of a page draft** adds them. Filter by category, person, date and text. **Export CSV** writes the filtered rows, up to 50,000. Each entry has the time, the person, what was affected, the client address and a detail. For a setting, a name, an address or a role the detail has the old and the new value: `public address from "https://one.example" to "https://two.example"`. Form, mail and appearance changes name what changed without the values, because some of those are secrets or mail addresses. Behind a proxy, set `GESSO_TRUSTED_PROXY` or every entry shows the address of the proxy.
 
 The editor saves a draft every few seconds. All saves by one person to one page in a sitting are one entry, with the number of saves and the time of the first and the last. A new entry starts after a pause of 30 minutes, from another address, and after anything else that happens to the page, such as a review or a publish.
 

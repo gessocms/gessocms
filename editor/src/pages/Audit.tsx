@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { messageOf, request } from '../api/request';
 import { Button, Input, Select, Table } from '../ui/controls';
-import { auditQuery, eventName, NO_FILTER, type AuditFilter } from './auditLogic';
+import { auditQuery, detailText, eventName, NO_FILTER, subjectName, type AuditFilter } from './auditLogic';
 
 interface Entry {
   id: number;
@@ -13,6 +13,8 @@ interface Entry {
   label: string | null;
   ip: string | null;
   detail: string | null;
+  edits?: number;
+  since?: number | null;
 }
 interface Batch {
   entries: Entry[];
@@ -72,7 +74,8 @@ export function Audit() {
   return (
     <section class="settings-panel settings-wide">
       <header class="settings-toolbar">
-        <p>Sign-ins, changes to people and settings, publishing, deletions and exports. Entries cannot be changed here.</p>
+        <p>Sign-ins, changes to people and settings, publishing, deletions and exports. Entries cannot be changed here.
+          The export has the entries that you see.</p>
         <a class="g-button g-button--secondary" href={'/api/editor/audit.csv' + auditQuery(filter)} download>
           Export CSV
         </a>
@@ -127,6 +130,14 @@ export function Audit() {
             onInput={(event) => set({ text: event.currentTarget.value })}
           />
         </label>
+        <label class="check">
+          <input
+            type="checkbox"
+            checked={filter.edits}
+            onChange={(event) => set({ edits: event.currentTarget.checked })}
+          />
+          Show every edit of a page draft
+        </label>
         {filtered && <Button onClick={() => setFilter(NO_FILTER)}>Clear filters</Button>}
       </form>
       {error && (
@@ -157,9 +168,9 @@ export function Audit() {
                   </time>
                 </td>
                 <td title={entry.event}>{eventName(entry.event)}</td>
-                <td>{entry.actorName ?? entry.actorId ?? '—'}</td>
-                <td>{entry.label ?? entry.subject ?? '—'}</td>
-                <td>{entry.detail ?? ''}</td>
+                <td title={entry.actorId ?? undefined}>{entry.actorName ?? (entry.actorId ? 'Former member' : '—')}</td>
+                <td title={entry.subject ?? undefined}>{subjectName(entry) || '—'}</td>
+                <td>{detailText(entry)}</td>
                 <td>{entry.ip ?? ''}</td>
               </tr>
             ))}

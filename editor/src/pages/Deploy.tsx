@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'preact/hooks';
+import { request, RequestError } from '../api/request';
 import { isRecord } from '../state/guards';
 import { Button, Dialog, Input } from '../ui/controls';
+import { useFieldErrors } from '../ui/fieldErrors';
+import { useUnsaved } from '../ui/unsaved';
 import { AddressPrompt } from './Address';
-import { headers } from './api';
 import { deployLine, type DeployRun, type Site } from './liveApi';
 
 type Kind = 'cloudflare' | 'netlify' | 's3' | 'webhook';
@@ -85,30 +87,35 @@ async function read(): Promise<Target[]> {
 }
 
 async function send(path: string, method: string, body: unknown, problem: string): Promise<void> {
-  let said: unknown;
   try {
-    const res = await fetch('/api/editor/deploy/' + path, {
-      method, headers: headers(document.cookie), body: JSON.stringify(body),
-    });
-    if (res.ok) return;
-    const data: unknown = await res.json().catch(() => null);
-    said = isRecord(data) && res.status === 422 ? data.message : null;
-  } catch { /* offline: the message below fits */ }
-  throw new Error(typeof said === 'string' && said ? `${problem} The server said: ${said}.` : `${problem} Try again.`);
+    await request('/deploy/' + path, { method, body });
+  } catch (cause) {
+    const refused = cause instanceof RequestError && cause.status === 422;
+    if (refused && cause.field) throw cause;
+    throw new Error(refused ? `${problem} The server said: ${cause.message}.` : `${problem} Try again.`);
+  }
 }
 
 function HostCard({ host, row, reload, deploy }: { host: Host; row?: Target; reload: () => Promise<void>; deploy: () => Promise<void> }) {
   const [open, show] = useState(false);
   const [busy, wait] = useState('');
-  const [error, fail] = useState('');
+  const [typed, type] = useState(false);
+  const errors = useFieldErrors();
+  const { mayClose } = useUnsaved(typed);
   const [state, text] = describe(row);
+  const toggle = () => {
+    if (open && !mayClose()) return;
+    type(false);
+    errors.clear();
+    show(!open);
+  };
   const run = async (what: string, action: () => Promise<void>) => {
     wait(what);
-    fail('');
+    errors.clear();
     try {
       await action();
     } catch (cause) {
-      fail((cause as Error).message);
+      errors.fail(cause);
     } finally {
       wait('');
     }
@@ -121,6 +128,7 @@ function HostCard({ host, row, reload, deploy }: { host: Host; row?: Target; rel
       if (value) body[name] = value;
     }
     await send(host.kind, 'PUT', body, 'The settings were not saved.');
+    type(false);
     await reload();
     show(false);
   });
@@ -132,7 +140,7 @@ function HostCard({ host, row, reload, deploy }: { host: Host; row?: Target; rel
         {row?.configured && <p class="host-state" data-state={state} role="status">{text}</p>}
       </div>
       <div class="settings-actions">
-        <Button aria-expanded={open} aria-label={`${row?.configured ? 'Settings' : 'Set up'}: ${host.name}`} onClick={() => show(!open)}>
+        <Button aria-expanded={open} aria-label={`${row?.configured ? 'Settings' : 'Set up'}: ${host.name}`} onClick={toggle}>
           {open ? 'Close' : row?.configured ? 'Settings' : 'Set up'}
         </Button>
         {row?.configured && <Button variant="primary" disabled={!!busy || state === 'running'} aria-label={`Deploy to ${host.name}`}
@@ -141,13 +149,15 @@ function HostCard({ host, row, reload, deploy }: { host: Host; row?: Target; rel
     </div>
     {row?.progress && state === 'running' && row.progress.total > 0 &&
       <progress aria-label={`Files sent to ${host.name}`} max={row.progress.total} value={row.progress.done} />}
-    {error && <p role="alert">{error}</p>}
-    {open && <form class="settings-fields" onSubmit={e => { e.preventDefault(); void save(e.currentTarget); }}>
+    {errors.rest()}
+    {open && <form class="settings-fields" onInput={() => type(true)} onSubmit={e => { e.preventDefault(); void save(e.currentTarget); }}>
       {host.fields.map(f => <label key={f.name}>{f.label}{f.optional ? ' (optional)' : ''}
         <Input name={f.name} type={(f.secret ? 'password' : 'text') as 'text'} autocomplete="off" spellcheck={false}
           required={!f.optional && !(f.secret && row?.configured)}
           defaultValue={f.secret ? undefined : row?.config[f.name] ?? f.preset}
-          placeholder={f.secret && row?.hint ? `Saved, ${row.hint}. Leave empty to keep it.` : undefined} />
+          placeholder={f.secret && row?.hint ? `Saved, ${row.hint}. Leave empty to keep it.` : undefined}
+          {...errors.at(f.name)} />
+        {errors.note(f.name)}
         {f.hint && <small>{f.hint}</small>}
       </label>)}
       <label class="check"><input type="checkbox" name="autoDeploy" defaultChecked={row?.autoDeploy ?? true} /> Deploy whenever the live site changes</label>

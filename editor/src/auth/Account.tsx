@@ -4,6 +4,7 @@ import { call, createInvite } from './api';
 import { INVITE_ROLES, isInviteRole, roleLabel, type InviteRole } from './roles';
 import type { AccountInfo } from './Devices';
 import { can } from '../state/role';
+import { forgetUnsaved, mayLeave, SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
 import { isRecord } from './webauthn';
 
 function isAccount(data: unknown): data is AccountInfo {
@@ -27,6 +28,7 @@ export function Account({ close }: { close: () => void }) {
   const [role, setRole] = useState<InviteRole>('viewer');
   const [link, setLink] = useState('');
   const [copied, setCopied] = useState(false);
+  useUnsaved(!!link && !copied, SHOWN_ONCE);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -68,10 +70,14 @@ export function Account({ close }: { close: () => void }) {
   }
 
   return (
-    <dialog class="account" ref={dialog} aria-labelledby="account-title" onClose={close}>
+    <dialog class="account" ref={dialog} aria-labelledby="account-title" onClose={() => {
+      if (!mayLeave()) return dialog.current?.showModal();
+      forgetUnsaved();
+      close();
+    }}>
       <header>
         <h2 id="account-title">Account settings</h2>
-        <button aria-label="Close account" onClick={close}>×</button>
+        <button aria-label="Close account" onClick={() => dialog.current?.close()}>×</button>
       </header>
       {user ? <>
         <div class="identity">
@@ -103,7 +109,7 @@ export function Account({ close }: { close: () => void }) {
           <h3>Invite a teammate</h3>
           {link ? <>
             <p>Share this {roleLabel(role).toLowerCase()} link privately. It works once and expires in 72 hours.</p>
-            <input aria-label="Invitation link" readOnly value={link} onFocus={e => e.currentTarget.select()} />
+            <input aria-label="Invitation link" readOnly value={link} onFocus={e => e.currentTarget.select()} onCopy={() => setCopied(true)} />
             <button disabled={busy} onClick={() => run(async () => {
               await navigator.clipboard.writeText(link);
               setCopied(true);

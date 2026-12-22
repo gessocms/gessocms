@@ -38,7 +38,13 @@ export function Dialog({ title, onDismiss, children, class: className = '' }: Di
     };
   }, []);
   return <dialog ref={dialogRef} class={`g-dialog ${className}`} aria-label={title}
-    onCancel={event => { event.preventDefault(); onDismiss(); }}>
+    onCancel={event => { event.preventDefault(); onDismiss(); }}
+    onClose={() => {
+      // Pressed twice, Escape closes the dialog without asking. Only the caller may close it.
+      if (!dialogRef.current?.isConnected) return;
+      dialogRef.current.showModal();
+      onDismiss();
+    }}>
     <header class="g-dialog__header">
       <h2 class="g-dialog__title">{title}</h2>
       <Button variant="ghost" aria-label="Close dialog" onClick={onDismiss}>×</Button>

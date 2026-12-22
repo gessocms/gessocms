@@ -76,6 +76,8 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await expect(screen.getByRole('dialog', 'Choose a page')).toBeVisible();
   await browser.locator('dialog[open] button').first().press('Escape');
   await expect(screen.getByRole('dialog', 'Choose a page')).toBeHidden();
+  // A typed request would be lost with the next screen, which asks first.
+  await screen.getByLabel('Ask Gesso').fill('');
   await screen.getByRole('button', 'Drafts').tap();
   await screen.getByRole('button', 'Recent').tap();
   await screen.getByRole('button', 'Pages').tap();

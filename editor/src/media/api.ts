@@ -189,6 +189,28 @@ export async function uploadMedia(
   return data;
 }
 
+/** Change the words that describe an image. `extra` are an owner's headers for going ahead without a review. */
+export async function describeMedia(
+  id: string,
+  alt: string,
+  extra?: Record<string, string>,
+  send: Fetch = fetch,
+): Promise<MediaItem> {
+  const res = await send('/api/editor/media/' + encodeURIComponent(id), {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json', 'x-csrf-token': csrfFromCookie(document.cookie), ...extra },
+    body: JSON.stringify({ alt }),
+  });
+  if (!res.ok) {
+    const body: unknown = await res.clone().json().catch(() => null);
+    const text = (key: string) => (isRecord(body) && typeof body[key] === 'string' ? body[key] : '');
+    throw new RequestError(text('message') || (await failure(res)).message, res.status, text('error'), text('field'));
+  }
+  const data: unknown = await res.json();
+  if (!isMediaItem(data)) throw new Error('Unexpected response from the server.');
+  return data;
+}
+
 export async function replaceDraftMedia(id: string, replacementId: string) {
   const res = await fetch('/api/editor/media/' + encodeURIComponent(id) + '/replace', {
     method: 'POST',

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useId, useState } from 'preact/hooks';
 import type { PickedImage } from '../../media/api';
 import type { Node } from '../../state';
 import { SelectField } from './fields';
@@ -9,6 +9,7 @@ import {
   applyImage,
   applyLevel,
   applyText,
+  embedError,
   HEADING_LEVELS,
   isHeadingLevel,
   loadAllPages,
@@ -48,6 +49,8 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
     node.kind === 'button' || node.kind === 'link' || node.kind === 'embed' ? (node.props.href ?? '') : '';
   const [href, setHref] = useState(storedHref);
   const [hint, setHint] = useState<string | null>(null);
+  const problem = hint ?? (node.kind === 'embed' ? embedError(href) : null);
+  const problemId = useId();
   const [pages, setPages] = useState<PageChoice[]>([]);
   const [Picker, setPicker] = useState<Picker | null>(null);
 
@@ -247,6 +250,8 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
                 node.kind === 'button' ? 'Button URL' : node.kind === 'embed' ? 'Embed URL' : 'Link URL'
               }
               placeholder={node.kind === 'embed' ? 'YouTube, Vimeo, Maps, or Calendly URL' : undefined}
+              aria-invalid={problem ? true : undefined}
+              aria-describedby={problem ? problemId : undefined}
               value={href}
               maxLength={2048}
               disabled={!canEdit}
@@ -275,9 +280,9 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
               }}
             />
           )}
-          {hint && (
-            <p class="d-hint" role="alert">
-              {hint}
+          {problem && (
+            <p class="d-hint" role="alert" id={problemId}>
+              {problem}
             </p>
           )}
         </>

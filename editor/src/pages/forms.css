@@ -1,7 +1,7 @@
 .site-forms { max-width: 1200px; margin: 0 auto; display: grid; gap: var(--space-6); }
 .site-forms-heading, .site-forms-row, .site-forms-actions { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
 .site-forms-heading, .site-forms-row { justify-content: space-between; }
-.studio .site-forms-heading h1 { margin: 0; font-size: var(--text-title); letter-spacing: var(--tracking-title); }
+.dashboard .workspace .site-forms-heading h1 { margin: 0; }
 .site-forms-panel { border: 1px solid var(--line); border-radius: var(--radius-panel); padding: var(--space-6); display: grid; gap: var(--space-4); min-width: 0; }
 .site-forms-panel h2, .site-forms-panel p { margin: 0; overflow-wrap: anywhere; }
 .site-forms-panel h2 { font-size: var(--text-lead); }
@@ -18,4 +18,3 @@
 .site-forms-panel > .g-button { justify-self: start; }
 .site-forms-options { flex: 1 1 100%; }
 .site-forms-options textarea, .site-forms-panel textarea { font: inherit; width: 100%; box-sizing: border-box; padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-control); }
-.site-forms-actions a.g-button { text-decoration: none; }

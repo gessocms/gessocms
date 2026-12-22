@@ -460,16 +460,21 @@ pub(crate) async fn live_link(state: &AppState, id: &str) -> Result<Option<Strin
     Ok(Some(url.unwrap_or(path)))
 }
 
-/// Where visitors find a page now, whatever its draft says. For the front
-/// page also the pages that could take its place.
+/// Where visitors find a page now, whatever its draft says, and what they see
+/// at the front of the site. For the front page also the pages that could take
+/// its place.
 async fn live_page(
     State(state): State<AppState>,
     UrlPath(id): UrlPath<String>,
 ) -> Result<Json<Value>, ApiError> {
     validate_id(&id).map_err(|_| ApiError::not_found())?;
+    let page = gesso_db::pages::get(&state.pool, &id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    let (front, live) = gesso_db::pages::front(&state.pool, &page.site_id).await?;
     let Some((site_id, slug)) = gesso_db::pages::live_slug(&state.pool, &id).await? else {
         return Ok(Json(json!({
-            "path": null, "url": null, "home": false, "pages": []
+            "path": null, "url": null, "home": false, "pages": [], "front": front, "live": live
         })));
     };
     let others = if slug.is_empty() {
@@ -487,6 +492,8 @@ async fn live_page(
         "url": url,
         "home": slug.is_empty(),
         "pages": pages,
+        "front": front,
+        "live": live,
     })))
 }
 

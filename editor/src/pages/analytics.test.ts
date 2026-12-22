@@ -1,7 +1,6 @@
 import { expect, it } from 'vitest';
 import { rateVital } from './Traffic';
 import { buildChecks } from './Seo';
-import { problemOf } from './Services';
 import { exportNote } from './exportNote';
 
 it('rates raw p75 values at inclusive thresholds without treating missing data as zero', () => {
@@ -27,15 +26,6 @@ it('checks other titles, the homepage, headings and missing image descriptions',
       .map((c) => c.label),
   ).toEqual(['Unique title', 'Main heading', 'Image descriptions']);
   expect(buildChecks(home, [home], { headings: 1, missingAlt: 0 }).every((c) => c.passed)).toBe(true);
-});
-
-it('puts a refused analytics ID next to the row it belongs to', () => {
-  expect(problemOf({ field: 'tags.2', message: 'A Fathom site ID is short.' })).toEqual({
-    row: 2,
-    message: 'A Fathom site ID is short.',
-  });
-  expect(problemOf({ field: 'tags', message: 'Too many.' }).row).toBe(-1);
-  expect(problemOf(null)).toEqual({ row: -1, message: 'Unable to save. Try again.' });
 });
 
 it('does not call a site up to date when it could not be rebuilt', () => {

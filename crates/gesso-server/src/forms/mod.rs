@@ -8,7 +8,7 @@ mod turnstile;
 
 use crate::auth::AuthUser;
 use crate::content::live::Actor;
-use crate::http::wire::{Res, Wire, WireBody};
+use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use crate::policy::Bypass;
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
@@ -114,15 +114,18 @@ impl WireBody for Draft {
     fn validate(&self) -> Res<()> {
         let title = self.title.trim();
         if title.is_empty() || title.chars().count() > 100 {
-            return Err(ApiError::bad_request("Enter a form name of up to 100 characters.").into());
+            return Err(Fail::field(
+                "title",
+                "Enter a form name of up to 100 characters.",
+            ));
         }
         if !(1..=MAX_FIELDS).contains(&self.fields.len()) {
-            return Err(ApiError::bad_request("Add between 1 and 30 fields.").into());
+            return Err(Fail::field("fields", "Add between 1 and 30 fields."));
         }
-        for field in &self.fields {
-            if let Err(message) = field.validate_definition() {
-                return Err(ApiError::bad_request(message).into());
-            }
+        for (i, field) in self.fields.iter().enumerate() {
+            field
+                .validate_definition()
+                .map_err(|(part, message)| Fail::field(format!("fields.{i}.{part}"), message))?;
         }
         Ok(())
     }
@@ -280,12 +283,10 @@ async fn create(
     }
     body.tidy();
     let id = new_id();
-    let settings = Settings::default()
-        .merge(
-            body.settings.unwrap_or_default(),
-            &Secrets::form(state.secret.as_ref(), &id),
-        )
-        .map_err(ApiError::from)?;
+    let settings = Settings::default().merge(
+        body.settings.unwrap_or_default(),
+        &Secrets::form(state.secret.as_ref(), &id),
+    )?;
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
     gesso_db::sites::get_in(&mut tx, &site)
         .await?
@@ -351,9 +352,7 @@ async fn update(
     let before = decode::<Settings>(&stored)?;
     let ip = ip.to_string();
     if let Some(patch) = body.settings {
-        let next = before
-            .merge(patch, &Secrets::form(state.secret.as_ref(), &form))
-            .map_err(ApiError::from)?;
+        let next = before.merge(patch, &Secrets::form(state.secret.as_ref(), &form))?;
         let changed = before.changed(&next);
         if !changed.is_empty() {
             if was_active && !before.looks_like(&next) {

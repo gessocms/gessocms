@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { Button } from '../ui/controls';
+import { useFieldErrors, type FieldErrors } from '../ui/fieldErrors';
+import { differs, mayLeave, useUnsaved } from '../ui/unsaved';
 import { withApproval, type Send } from './approvals';
 import {
   createHttpExtensions,
@@ -63,11 +65,13 @@ function Field({
   field,
   value,
   disabled,
+  errors,
   onChange,
 }: {
   field: SchemaField;
   value: string | number | boolean;
   disabled: boolean;
+  errors: FieldErrors;
   onChange: (v: string | number | boolean) => void;
 }) {
   if (field.type === 'boolean') {
@@ -79,9 +83,11 @@ function Field({
             checked={value === true}
             disabled={disabled}
             onChange={(e) => onChange((e.target as HTMLInputElement).checked)}
+            {...errors.at(field.key)}
           />{' '}
           {field.title}
         </span>
+        {errors.note(field.key)}
       </label>
     );
   }
@@ -93,6 +99,7 @@ function Field({
           value={String(value)}
           disabled={disabled}
           onChange={(e) => onChange((e.target as HTMLSelectElement).value)}
+          {...errors.at(field.key)}
         >
           {field.options.map((o) => (
             <option key={o} value={o}>
@@ -100,6 +107,7 @@ function Field({
             </option>
           ))}
         </select>
+        {errors.note(field.key)}
       </label>
     );
   }
@@ -114,7 +122,9 @@ function Field({
           max={field.maximum}
           disabled={disabled}
           onInput={(e) => onChange(Number((e.target as HTMLInputElement).value))}
+          {...errors.at(field.key)}
         />
+        {errors.note(field.key)}
       </label>
     );
   }
@@ -127,7 +137,9 @@ function Field({
         maxLength={field.maxLength}
         disabled={disabled}
         onInput={(e) => onChange((e.target as HTMLInputElement).value)}
+        {...errors.at(field.key)}
       />
+      {errors.note(field.key)}
     </label>
   );
 }
@@ -135,21 +147,20 @@ function Field({
 function ConfigPanel({
   item,
   canConfigure,
-  busy,
-  error,
-  onSave,
+  save,
 }: {
   item: ExtensionItem;
   canConfigure: boolean;
-  busy: boolean;
-  error: string | null;
-  onSave: (config: Record<string, unknown>) => void;
+  save: (config: Record<string, unknown>) => Promise<void>;
 }) {
   const fields = schemaFields(item.configSchema);
   const [draft, setDraft] = useState<Record<string, unknown>>(item.config);
+  const [busy, setBusy] = useState(false);
+  const errors = useFieldErrors();
+  useUnsaved(item.installed && differs(draft, item.config));
   useEffect(() => {
     setDraft(item.config);
-  }, [item.id, item.config]);
+  }, [item.config]);
   if (!item.installed) {
     return (
       <aside class="ext-config">
@@ -169,9 +180,17 @@ function ConfigPanel({
   return (
     <form
       class="ext-config"
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
-        onSave(draft);
+        setBusy(true);
+        errors.clear();
+        try {
+          await save(draft);
+        } catch (cause) {
+          errors.fail(cause);
+        } finally {
+          setBusy(false);
+        }
       }}
     >
       <h2>{item.name}</h2>
@@ -181,10 +200,14 @@ function ConfigPanel({
           field={f}
           value={configValue(draft, f)}
           disabled={!canConfigure || busy}
-          onChange={(v) => setDraft({ ...draft, [f.key]: v })}
+          errors={errors}
+          onChange={(v) => {
+            errors.clear();
+            setDraft({ ...draft, [f.key]: v });
+          }}
         />
       ))}
-      {error && <p role="alert">{error}</p>}
+      {errors.rest()}
       <Button variant="primary" type="submit" disabled={!canConfigure || busy}>
         Save
       </Button>
@@ -196,17 +219,23 @@ export function Extensions({
   tab,
   siteId,
   writer,
+  titled = true,
   api,
 }: {
   tab: string;
   siteId: string;
   writer: boolean;
+  titled?: boolean;
   api?: ExtensionsApi;
 }) {
   const client = useMemo(() => api ?? createHttpExtensions(), [api]);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [state, setState] = useState({ ...INITIAL, tab: fromWorkspace(tab) });
-  const dispatch = (action: Parameters<typeof reduce>[1]) => setState((s) => reduce(s, action));
+  const dispatch = (action: Parameters<typeof reduce>[1]) => {
+    // Another tab or extension replaces the open settings.
+    if (action.type !== 'query' && !mayLeave()) return;
+    setState((s) => reduce(s, action));
+  };
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [actionErr, setActionErr] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -266,7 +295,7 @@ export function Extensions({
 
   return (
     <section class="extension-view">
-      <h1>Extensions</h1>
+      {titled && <h1>Extensions</h1>}
       <p>First-party add-ons for published HTML. CSP-safe, no inline scripts.</p>
       <div class="analysis-tabs" role="tablist" aria-label="Marketplace">
         {TABS.map((t) => (
@@ -377,13 +406,10 @@ export function Extensions({
           </div>
           {selected && (
             <ConfigPanel
+              key={selected.id}
               item={selected}
               canConfigure={can}
-              busy={busy === selected.id}
-              error={actionErr}
-              onSave={(config) =>
-                run(selected.id, () => change((extra) => client.saveConfig(siteId, selected.id, config, extra)))
-              }
+              save={(config) => change((extra) => client.saveConfig(siteId, selected.id, config, extra))}
             />
           )}
         </div>

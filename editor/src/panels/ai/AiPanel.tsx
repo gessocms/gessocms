@@ -3,6 +3,8 @@ import { can } from '../../state/role';
 import { csrfFromCookie } from '../../api/csrf';
 import type { GessoHost, Node, Patch } from '../../state';
 import { isRecord } from '../../state/guards';
+import { useFieldErrors } from '../../ui/fieldErrors';
+import { differs, useUnsaved } from '../../ui/unsaved';
 import {
   CUSTOM_MODEL,
   isPreset,
@@ -62,7 +64,9 @@ async function send(path: string, method: string, body?: unknown): Promise<unkno
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data: unknown = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(messageOf(data, res.status));
+  if (!res.ok) {
+    throw Object.assign(new Error(messageOf(data, res.status)), { field: isRecord(data) ? data.field : undefined });
+  }
   return data;
 }
 
@@ -117,6 +121,10 @@ export function AiPanel({ settingsOnly = false } = {}) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+
+  const errors = useFieldErrors();
+  const asSaved = { provider: key.provider ?? 'openai', model: key.model ?? 'gpt-6.1-terra', baseUrl: key.base_url ?? '' };
+  useUnsaved((!key.configured || editing) && (!!secret || differs({ provider, model, baseUrl }, asSaved)));
 
   const siteId = page?.siteId;
   const pageId = page?.id;
@@ -208,6 +216,7 @@ export function AiPanel({ settingsOnly = false } = {}) {
     if (!canSubmit) return;
     setBusy(true);
     setError('');
+    errors.clear();
     setNotice('');
     try {
       const data = await send('/api/editor/ai/key', 'PUT', payloadOf(provider, model, secret, baseUrl));
@@ -216,7 +225,7 @@ export function AiPanel({ settingsOnly = false } = {}) {
       setSecret('');
       setEditing(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save the key.');
+      errors.fail(err);
     } finally {
       setBusy(false);
     }
@@ -226,13 +235,14 @@ export function AiPanel({ settingsOnly = false } = {}) {
     if (!canSubmit) return;
     setBusy(true);
     setError('');
+    errors.clear();
     setNotice('');
     try {
       const data = await send('/api/editor/ai/key/test', 'POST', payloadOf(provider, model, secret, baseUrl));
       if (!isRecord(data) || data.ok !== true) throw new Error('The provider did not answer.');
       setNotice('Connection succeeded.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not reach the provider.');
+      errors.fail(err);
     } finally {
       setBusy(false);
     }
@@ -364,7 +374,9 @@ export function AiPanel({ settingsOnly = false } = {}) {
                 value={baseUrl}
                 disabled={!editable || busy}
                 onInput={(e) => setBaseUrl(e.currentTarget.value)}
+                {...errors.at('base_url')}
               />
+              {errors.note('base_url')}
             </label>
           )}
           <label class="field">
@@ -397,8 +409,10 @@ export function AiPanel({ settingsOnly = false } = {}) {
                 value={model}
                 disabled={!editable || busy}
                 onInput={(e) => setModel(e.currentTarget.value)}
+                {...errors.at('model')}
               />
             )}
+            {errors.note('model')}
           </label>
           <label class="field">
             API key{provider === 'custom' ? ' (optional)' : ''}
@@ -409,11 +423,14 @@ export function AiPanel({ settingsOnly = false } = {}) {
               value={secret}
               disabled={!editable || busy}
               onInput={(e) => setSecret(e.currentTarget.value)}
+              {...errors.at('key')}
             />
+            {errors.note('key')}
           </label>
           {provider === 'custom' && key.allow_local_ai === false && (
             <p class="ai-note">Local and LAN addresses are blocked unless the server is started with --allow-local-ai.</p>
           )}
+          {errors.rest()}
           <div class="ai-setup-actions">
             <button class="btn-ai" type="button" disabled={!canSubmit} onClick={() => void testKey()}>Test connection</button>
             <button class="btn-ai" type="submit" disabled={!canSubmit}>Save key</button>

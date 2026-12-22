@@ -115,7 +115,9 @@ export function deliveryLabel(delivery: Pick<Delivery, 'status' | 'attempts'>): 
 
 async function failure(res: Response): Promise<Error> {
   const body: unknown = await res.json().catch(() => null);
-  if (isRecord(body) && typeof body.message === 'string' && body.message) return new Error(body.message);
+  if (isRecord(body) && typeof body.message === 'string' && body.message) {
+    return Object.assign(new Error(body.message), { field: body.field });
+  }
   if (res.status === 401) return new Error('Sign in again to continue.');
   if (res.status === 403) return new Error('Only owners can manage webhooks.');
   return new Error('Couldn’t complete that request. Try again.');

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fontStatus, headHtmlFromInput, withLook } from './Appearance';
+import { appearanceProblem, fontStatus, headHtmlFromInput, withLook } from './Appearance';
 import { contrastNote, names } from './ThemeLook';
 
 describe('custom head HTML', () => {
@@ -36,4 +36,23 @@ it('warns about text that is hard to read on the paper color', () => {
   expect(contrastNote(theme)).toContain('contrast 2.8:1');
   expect(contrastNote({ ...theme, ink: '#18181b' })).toBe('');
   expect(contrastNote({ ...theme, ink: '#18' })).toBe('');
+});
+
+it('names the field that the server would refuse', () => {
+  const theme = { ink: '#18181b', paper: '#ffffff', font: 'system', spacing: 0 };
+  const draft = { revision: 0, components: [], links: [{ label: 'Work', href: '/work', depth: 0 }], theme };
+  expect(appearanceProblem(draft)).toBeNull();
+  const link = (label: string, href: string) => appearanceProblem({ ...draft, links: [...draft.links, { label, href, depth: 0 }] });
+  expect(link(' ', '/work')?.field).toBe('links.1.label');
+  for (const href of ['work', '//evil.example', 'http://a.example', 'javascript:alert(1)', '/a b', 'https://', 'mailto:a@b.example']) {
+    expect(link('Work', href)?.field, href).toBe('links.1.href');
+  }
+  expect(link('Work', 'https://a.example/x')).toBeNull();
+  expect(appearanceProblem({ ...draft, theme: { ...theme, ink: 'red' } })?.field).toBe('theme.ink');
+  expect(appearanceProblem({ ...draft, theme: { ...theme, accent: '#12' } })?.field).toBe('theme.accent');
+  const button = (label: string, href: string) =>
+    appearanceProblem({ ...draft, header: { show: true, center: false, line: false, button: { label, href } } });
+  expect(button('Write to us', 'mailto:hello@example.com')).toBeNull();
+  expect(button('', '/contact')?.field).toBe('header.label');
+  expect(button('Contact', 'contact')?.field).toBe('header.href');
 });

@@ -5,6 +5,7 @@
 
 use super::editor_pages::{load_editor, EditorPage};
 use crate::auth::AuthUser;
+use crate::content::address_taken;
 use crate::content::live::Actor;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
@@ -14,9 +15,10 @@ use axum::http::StatusCode;
 use axum::{Extension, Json};
 use gesso_core::content::{new_id, validate_id, Page, Site, MAX_NAME_LEN};
 use gesso_core::roles::Permission;
-use gesso_db::approvals;
+use gesso_db::{approvals, audit};
 use serde::Deserialize;
 use serde_json::Map;
+use sqlx::SqliteConnection;
 
 const DEFAULT_SITE_NAME: &str = "Site";
 const DEFAULT_SITE_DOMAIN: &str = "localhost";
@@ -103,8 +105,26 @@ fn writer(user: Option<Extension<AuthUser>>) -> Res<AuthUser> {
     Ok(user)
 }
 
-fn slug_taken() -> Fail {
-    ApiError::conflict("a page with this slug already exists").into()
+/// Store one page and record who made it. A starter makes several, and each is
+/// a page created.
+async fn create(tx: &mut SqliteConnection, page: Page, by: Actor<'_>) -> Res<Page> {
+    let slug = page.slug.clone();
+    let page = match crate::templates::create_page_in(tx, page).await {
+        Ok(page) => page,
+        Err(gesso_db::DbError::Conflict) => return Err(address_taken(&slug)),
+        Err(err) => return Err(err.into()),
+    };
+    approvals::note_editor(tx, &page.id, by.user).await?;
+    audit::record(
+        &mut *tx,
+        "page.create",
+        Some(by.user),
+        Some(&page.id),
+        by.ip,
+        None,
+    )
+    .await?;
+    Ok(page)
 }
 
 async fn insert(
@@ -116,7 +136,6 @@ async fn insert(
     starter: Option<String>,
     layout: Option<Layout>,
 ) -> Res<Page> {
-    let author = actor.user;
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
     let mut new_site = false;
     let site_id = match site_id {
@@ -154,7 +173,7 @@ async fn insert(
     };
     let taken = gesso_db::pages::slugs_in(&mut tx, &site_id).await?;
     if taken.iter().any(|existing| existing == &slug) {
-        return Err(slug_taken());
+        return Err(address_taken(&slug));
     }
     let article = matches!(layout, Some(Layout::Article));
     let template = starter.as_deref().unwrap_or(match layout {
@@ -191,12 +210,7 @@ async fn insert(
             if i == home_i {
                 page.title = title.clone();
             }
-            let created = match crate::templates::create_page_in(&mut tx, page).await {
-                Ok(page) => page,
-                Err(gesso_db::DbError::Conflict) => return Err(slug_taken()),
-                Err(err) => return Err(err.into()),
-            };
-            approvals::note_editor(&mut tx, &created.id, author).await?;
+            let created = create(&mut tx, page, actor).await?;
             if i == home_i {
                 home = Some(created);
             }
@@ -245,12 +259,7 @@ async fn insert(
     page.slug = slug;
     page.title = title;
     page.updated_at = 0;
-    let page = match crate::templates::create_page_in(&mut tx, page).await {
-        Ok(page) => page,
-        Err(gesso_db::DbError::Conflict) => return Err(slug_taken()),
-        Err(err) => return Err(err.into()),
-    };
-    approvals::note_editor(&mut tx, &page.id, author).await?;
+    let page = create(&mut tx, page, actor).await?;
     tx.commit().await.map_err(gesso_db::DbError::from)?;
     Ok(page)
 }
@@ -274,15 +283,10 @@ pub async fn create_page(
         .map(str::trim)
         .filter(|id| !id.is_empty())
         .map(str::to_owned);
-    let author = user.0.user_id.as_str();
-    let from = ip.to_string();
-    let actor = Actor {
-        user: author,
-        ip: Some(&from),
-    };
+    let ip = ip.to_string();
     let page = insert(
         &state,
-        actor,
+        Actor::of(&user, &ip),
         title,
         slug,
         site_id,
@@ -290,18 +294,6 @@ pub async fn create_page(
         body.layout,
     )
     .await?;
-    if let Err(err) = gesso_db::audit::record(
-        &state.pool,
-        "page.create",
-        Some(author),
-        Some(page.id.as_str()),
-        Some(&from),
-        None,
-    )
-    .await
-    {
-        tracing::error!(error = %err, "audit write failed");
-    }
     Ok((
         StatusCode::CREATED,
         Json(load_editor(&state.pool, &page).await?),

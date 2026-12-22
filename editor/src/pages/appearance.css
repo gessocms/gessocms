@@ -70,7 +70,7 @@
   background: var(--bg);
 }
 .appearance .ap-note > :is(strong, p, small) { flex: 1 0 100%; margin: 0; }
-.appearance h3 { margin: 28px 0 8px; }
+.workspace .appearance h2 { margin: 28px 0 8px; font-size: var(--text-lead); }
 .appearance .ap-check { align-items: flex-start; flex-wrap: nowrap; margin: 12px 0; }
 .appearance .ap-check input { flex: none; width: 18px; min-height: 0; height: 18px; margin: 0; accent-color: var(--ink); }
 @media (max-width: 480px) {
@@ -85,7 +85,10 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
 }
+.ap-save > .field-error { flex: 1 0 100%; }
 @media (max-width: 640px) {
   .ap-row,
   .ap-add {
@@ -127,11 +130,7 @@
 .report-stats strong { display: block; font-size: var(--text-title); }
 .workspace .catalog-filter { flex-wrap: wrap; }
 
-.dashboard main .extension-view h1, .dashboard main .appearance h2 {
-  font-size: var(--text-title);
-  font-weight: var(--medium);
-  margin-top: 0;
-}
+.ap-row > .field-error, .appearance label > .field-error { flex: 1 0 100%; margin: 0; }
 .analysis-tabs {display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:24px}
 .analysis-tabs select {width:auto;margin-left:auto}
 .extension-view summary {cursor:pointer;margin-block:14px}

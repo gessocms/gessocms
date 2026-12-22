@@ -1,6 +1,7 @@
 import { Button, Dialog } from '../ui/controls';
 import { can } from '../state/role';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { forgetUnsaved, useUnsaved } from '../ui/unsaved';
 import { activityLine } from './activity';
 import './overview.css';
 
@@ -40,6 +41,7 @@ function ChoosePage({ prompt, close }: { prompt: string; close: () => void }) {
   function open(id: string) {
     try {
       sessionStorage.setItem('gesso:prompt:' + id, prompt);
+      forgetUnsaved();
       location.assign(href(id) + '&assist=1#ai');
     } catch { fail('Allow browser storage to carry your prompt into the editor.'); }
   }
@@ -55,8 +57,11 @@ function ChoosePage({ prompt, close }: { prompt: string; close: () => void }) {
   </Dialog>;
 }
 
+const IDEAS = ['Draft a post', 'Rewrite a heading', 'Improve copy'];
+
 function Composer() {
   const [prompt, setPrompt] = useState('');
+  useUnsaved(!!prompt.trim() && !IDEAS.includes(prompt.trim()));
   const [chooser, choose] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
   return <>
@@ -65,7 +70,7 @@ function Composer() {
       <textarea ref={input} aria-label="Ask Gesso" placeholder="Ask Gesso to refine copy, rewrite a heading, or improve a page…"
         value={prompt} onInput={e => setPrompt(e.currentTarget.value)} />
       <div class="prompt-actions">
-        {['Draft a post', 'Rewrite a heading', 'Improve copy'].map(label =>
+        {IDEAS.map(label =>
           <button key={label} type="button" onClick={() => {
             setPrompt(label + ' ');
             input.current?.focus();

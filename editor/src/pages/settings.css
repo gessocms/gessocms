@@ -1,5 +1,5 @@
 .settings-heading { display: grid; gap: var(--space-4); margin-bottom: var(--space-8); }
-.studio .settings-heading h1 { margin: 0; font-size: var(--text-title); letter-spacing: var(--tracking-title); }
+.dashboard .workspace .settings-heading h1 { margin: 0; }
 .settings-tabs { display: flex; gap: var(--space-6); border-bottom: 1px solid var(--line); }
 .settings-tabs button {
   border: 0; background: none; padding: var(--space-3) 0; color: var(--muted);
@@ -27,17 +27,18 @@
 .settings-secret .g-input, .settings-card .g-input { width: 100%; }
 .settings-secret .g-input, .settings-card .g-input:not(.plain) { font-family: var(--mono); }
 .settings-card pre {
-  margin: 0; padding: var(--space-3) var(--space-4); overflow-x: auto;
+  margin: 0; padding: var(--space-3) var(--space-4); white-space: pre-wrap;
   border-radius: var(--radius-control); background: var(--wash); font-size: var(--text-caption);
 }
 .settings-card code { font-family: var(--mono); font-size: var(--text-caption); }
+.settings-card :is(p, code) { overflow-wrap: anywhere; }
 .settings-deliveries { display: grid; gap: var(--space-3); }
-.settings-card a.g-button { text-decoration: none; color: inherit; }
 .settings-panel.settings-wide, .site-settings:has(.settings-wide) { max-width: none; }
-.settings-toolbar .g-button { flex: none; color: inherit; text-decoration: none; }
+.settings-toolbar .g-button { flex: none; }
 .settings-filters { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-4); }
 .settings-filters label { display: grid; gap: var(--space-2); }
-.settings-filters :is(input, select) { height: 40px; }
+.settings-filters :is(input:not([type=checkbox]), select) { height: 40px; }
+.settings-filters .check { min-height: 40px; }
 .settings-payload { max-height: 40vh; margin: 0; padding: var(--space-4); overflow: auto; background: var(--wash); font-size: var(--text-caption); }
 .settings-wide td { overflow-wrap: break-word; max-width: 24rem; }
 .settings-deliveries small { display: block; color: var(--muted); }
@@ -50,7 +51,6 @@
 .request-dialog blockquote { margin: 0; padding: 10px 14px; border-left: 2px solid var(--line); white-space: pre-wrap; }
 .request-dialog td { max-width: 16rem; overflow-wrap: anywhere; }
 .request-dialog { width: min(760px, calc(100% - 32px)); }
-.review-more { margin-top: var(--space-3); }
 .settings-card small, .settings-note { color: var(--muted); font-size: var(--text-caption); line-height: var(--leading-body); }
 .settings-card :is(.g-select, small) { max-width: 46rem; }
 .settings-section { display: grid; gap: var(--space-4); }

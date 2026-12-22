@@ -40,6 +40,16 @@
 .card-actions { justify-content: space-between; padding: 9px 0; border-top: 1px solid var(--line); }
 .card-actions time, .event-row time, .member small, .invite-box small { color: #646575; font-size: var(--text-caption); }
 .card-actions :is(button, a) { font-size: var(--text-ui); background: transparent; padding: 5px 0; border: 0; color: var(--ink); font-weight: var(--medium); text-decoration: none; }
+.card-menu { position: relative; }
+.card-menu summary { cursor: pointer; list-style: none; padding: 5px 0; font-size: var(--text-ui); font-weight: var(--medium); }
+.card-menu summary::-webkit-details-marker { display: none; }
+.card-menu summary:hover { text-decoration: underline; }
+.card-menu > div {
+  position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 5; width: 216px; padding: 6px; display: grid;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-control); box-shadow: 0 12px 36px #1916341c;
+}
+.page-card .card-menu button { padding: 10px 12px; text-align: left; border-radius: var(--radius-control); }
+.page-card .card-menu button:hover { background: var(--wash); text-decoration: none; }
 .as-list { grid-template-columns: 1fr; gap: 8px; }
 .as-list .page-card { display: flex; align-items: center; border-radius: 10px; }
 .as-list .page-card > a { flex: 1; }
@@ -134,7 +144,8 @@
 .dashboard:has(.workspace) { --rail: 232px; --gutter: clamp(24px,4vw,80px); }
 .dashboard:has(.workspace) .dash-bar { padding-left: 28px; min-height: 66px; position: sticky; top: 0; z-index: 4; background: var(--paper); }
 .dashboard main.workspace { margin-left: calc(var(--rail) + var(--gutter)); padding-top: 36px; }
-.dashboard .screen-title { font-weight: var(--medium); margin-bottom: 36px; }
+.dashboard .workspace h1 { margin: 0 0 var(--space-4); font-size: var(--text-title); font-weight: var(--medium); line-height: var(--leading-title); letter-spacing: var(--tracking-title); }
+.dashboard .workspace .screen-title { margin-bottom: var(--space-6); }
 .rail-toggle { display: none; }
 .site-nav {
   position: fixed; inset: 66px auto 0 0; width: var(--rail); overflow: auto;
@@ -202,7 +213,6 @@
 .confirm-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: flex-end; }
 
 .publishing-calendar-heading { margin-bottom: 26px; }
-.publishing-calendar-heading h1 { margin: 0 0 8px; }
 .dashboard .publishing-calendar p { font-size: var(--text-body); color: #565951; margin: 0; }
 .publishing-calendar-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, .38fr); gap: 20px; align-items: start; }
 .publishing-month, .publishing-review { background: white; border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
@@ -229,7 +239,6 @@
 }
 
 .inbox { max-width: 760px; }
-.inbox h1 { margin: 0 0 8px; }
 .dashboard .inbox .inbox-intro { font-size: var(--text-body); margin: 0 0 24px; }
 .inbox-filters { display: inline-flex; flex-wrap: wrap; }
 .inbox-filters span { font-size: var(--text-caption); font-variant-numeric: tabular-nums; margin-left: 6px; color: #646575; }

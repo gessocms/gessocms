@@ -4,6 +4,8 @@
 use super::fields::valid_email;
 use super::protect::{clamp_cap, origin_of, DEFAULT_MAX_SUBMISSIONS};
 use crate::config::Secret;
+use crate::http::wire::Fail;
+use crate::http::ApiError;
 use crate::secretbox::{self, CryptoError, Keyring, Purpose, Tally};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -57,14 +59,15 @@ impl<'a> Secrets<'a> {
 /// Why a settings change was refused.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Refused {
-    Invalid(&'static str),
+    /// The setting and what is wrong with it.
+    Invalid(&'static str, &'static str),
     /// The server has no key to encrypt with.
     NoKey,
 }
 
-impl From<&'static str> for Refused {
-    fn from(message: &'static str) -> Self {
-        Self::Invalid(message)
+impl From<(&'static str, &'static str)> for Refused {
+    fn from((field, message): (&'static str, &'static str)) -> Self {
+        Self::Invalid(field, message)
     }
 }
 
@@ -74,11 +77,11 @@ impl From<CryptoError> for Refused {
     }
 }
 
-impl From<Refused> for crate::http::ApiError {
+impl From<Refused> for Fail {
     fn from(refused: Refused) -> Self {
         match refused {
-            Refused::Invalid(message) => Self::bad_request(message),
-            Refused::NoKey => Self::unavailable("server secret is not configured"),
+            Refused::Invalid(field, message) => Self::field(field, message),
+            Refused::NoKey => ApiError::unavailable("server secret is not configured").into(),
         }
     }
 }
@@ -202,14 +205,16 @@ impl Settings {
         let mut next = self.clone();
         if let Some(origins) = patch.allowed_origins {
             if origins.len() > 20 {
-                return Err("Add at most 20 allowed origins.".into());
+                return Err(("allowedOrigins", "Add at most 20 allowed origins.").into());
             }
             let mut clean = Vec::new();
             for origin in origins {
                 let Some(origin) = origin_of(&origin) else {
-                    return Err(
-                        "Each allowed origin must be an http(s) origin with no path.".into(),
-                    );
+                    return Err((
+                        "allowedOrigins",
+                        "Each allowed origin must be an http(s) origin with no path.",
+                    )
+                        .into());
                 };
                 if !clean.iter().any(|existing| existing == &origin) {
                     clean.push(origin);
@@ -223,27 +228,27 @@ impl Settings {
         if let Some(key) = patch.turnstile_site_key {
             let key = key.trim().to_owned();
             if key.chars().count() > 120 {
-                return Err("Turnstile site key is too long.".into());
+                return Err(("turnstileSiteKey", "Turnstile site key is too long.").into());
             }
             next.turnstile_site_key = key;
         }
         if let Some(secret) = patch.turnstile_secret {
             if secret.chars().count() > 256 {
-                return Err("Turnstile secret is too long.".into());
+                return Err(("turnstileSecret", "Turnstile secret is too long.").into());
             }
             next.turnstile_secret = secrets.seal("turnstileSecret", &secret)?;
         }
         if let Some(email) = patch.notify_email {
             let email = email.trim().to_owned();
             if !email.is_empty() && !valid_email(&email) {
-                return Err("Enter a valid notification email address.".into());
+                return Err(("notifyEmail", "Enter a valid notification email address.").into());
             }
             next.notify_email = email;
         }
         if let Some(from) = patch.notify_from {
             let from = from.trim().to_owned();
             if !from.is_empty() && !valid_email(&from) {
-                return Err("Enter a valid From address.".into());
+                return Err(("notifyFrom", "Enter a valid From address.").into());
             }
             next.notify_from = from;
         }
@@ -251,7 +256,13 @@ impl Settings {
             next.retention_days = match days {
                 0 => None,
                 1..=MAX_RETENTION_DAYS => Some(days),
-                _ => return Err("Keep responses for 1 to 3650 days, or 0 for no limit.".into()),
+                _ => {
+                    return Err((
+                        "retentionDays",
+                        "Keep responses for 1 to 3650 days, or 0 for no limit.",
+                    )
+                        .into())
+                }
             };
         }
         apply_secret(
@@ -264,19 +275,19 @@ impl Settings {
         if let Some(host) = patch.smtp_host {
             let host = host.trim().to_owned();
             if host.chars().count() > 253 || host.contains(['/', ' ', '?', '#']) {
-                return Err("Enter a valid SMTP host.".into());
+                return Err(("smtpHost", "Enter a valid SMTP host.").into());
             }
             next.smtp_host = host;
         }
         if let Some(port) = patch.smtp_port {
             if port == 0 {
-                return Err("Enter a valid SMTP port.".into());
+                return Err(("smtpPort", "Enter a valid SMTP port.").into());
             }
             next.smtp_port = Some(port);
         }
         if let Some(user) = patch.smtp_username {
             if user.chars().count() > 200 {
-                return Err("SMTP username is too long.".into());
+                return Err(("smtpUsername", "SMTP username is too long.").into());
             }
             next.smtp_username = user;
         }
@@ -296,7 +307,11 @@ impl Settings {
             "SMTP password is too long.",
         )?;
         if !next.turnstile_site_key.is_empty() && next.turnstile_secret.is_empty() {
-            return Err("Turnstile needs both a site key and a secret key.".into());
+            return Err((
+                "turnstileSecret",
+                "Turnstile needs both a site key and a secret key.",
+            )
+                .into());
         }
         if next.turnstile_site_key.is_empty() {
             next.turnstile_secret.clear();
@@ -339,7 +354,7 @@ pub struct SettingsPatch {
 }
 
 fn apply_secret(
-    (current, field): (&mut String, &str),
+    (current, field): (&mut String, &'static str),
     incoming: Option<String>,
     clear: bool,
     secrets: &Secrets<'_>,
@@ -347,7 +362,7 @@ fn apply_secret(
 ) -> Result<(), Refused> {
     if let Some(value) = incoming {
         if value.chars().count() > 256 {
-            return Err(too_long.into());
+            return Err((field, too_long).into());
         }
         if !value.trim().is_empty() {
             *current = secrets.seal(field, &value)?;

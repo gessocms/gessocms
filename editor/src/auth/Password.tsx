@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'preact/hooks';
 import { disablePassword, passwordStatus, recoverAccount, setPassword } from './api';
+import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
+import { LEAVE, SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
 import type { AccessProps } from './PasswordAccess';
+import { RecoveryKey } from './RecoveryKey';
 
 /** Password settings, or a new password for someone who cannot sign in. */
 export function Password(props: AccessProps) {
@@ -13,7 +16,10 @@ export function Password(props: AccessProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [disabled, setDisabled] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [typed, type] = useState(false);
+  const errors = useFieldErrors();
+  const { mayClose } = useUnsaved(!!key || typed, key ? SHOWN_ONCE : LEAVE);
+  const Title = settings ? 'h2' : 'h1';
   const useCurrent = settings && passkeys === 0;
   useEffect(() => {
     if (settings) {
@@ -27,15 +33,15 @@ export function Password(props: AccessProps) {
   const run = async (action: () => Promise<void>) => {
     setBusy(true);
     setError('');
+    errors.clear();
     try {
       await action();
     } catch (e) {
-      if (e instanceof Error && e.message === '429') setError('Too many attempts. Wait a moment and try again.');
-      else if (resetKey) setError('This link no longer works. It may be used or expired. Ask for a new one.');
-      else if (!settings) setError('Couldn’t reset your password. Check your recovery key and try again.');
-      else setError(useCurrent
-        ? 'Couldn’t update access. Check your current password and try again.'
-        : 'Couldn’t update access. Confirm with this account’s passkey and try again.');
+      if (e instanceof Error && e.message === '429') errors.fail(Error('Too many attempts. Wait a moment and try again.'));
+      else if (resetKey) errors.fail(Error('This link no longer works. It may be used or expired. Ask for a new one.'));
+      else if (!settings) errors.fail(fieldProblem('key', 'Couldn’t reset your password. Check your recovery key and try again.'));
+      else if (useCurrent) errors.fail(fieldProblem('current', 'Couldn’t update access. Check your current password and try again.'));
+      else errors.fail(Error('Couldn’t update access. Confirm with this account’s passkey and try again.'));
     } finally {
       setBusy(false);
     }
@@ -46,9 +52,9 @@ export function Password(props: AccessProps) {
     const data = new FormData(form);
     const password = String(data.get('password'));
     if (!password.trim() || [...password].length < 15 || new TextEncoder().encode(password).length > 512) {
-      return setError('Use at least 15 characters and no more than 512 bytes.');
+      return errors.fail(fieldProblem('password', 'Use at least 15 characters and no more than 512 bytes.'));
     }
-    if (password !== data.get('confirm')) return setError('Passwords do not match.');
+    if (password !== data.get('confirm')) return errors.fail(fieldProblem('confirm', 'Passwords do not match.'));
     void run(async () => {
       if (settings) return setKey(await setPassword(password, useCurrent ? String(data.get('current') ?? '') : undefined));
       const account = await recoverAccount(resetKey || String(data.get('key')).trim(), password);
@@ -59,25 +65,17 @@ export function Password(props: AccessProps) {
 
   if (key) return (
     <div class="credentials">
-      <h2>Save your recovery key</h2>
+      <Title>Save your recovery key</Title>
       <p>Your password is set. Store this single-use key in a safe place. It replaces any previous key and won’t appear again.</p>
-      <input aria-label="New recovery key" value={key} readOnly onFocus={e => e.currentTarget.select()} />
-      <button onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(key);
-          setCopied(true);
-          setError('');
-        } catch { setError('Select and copy the key manually.'); }
-      }}>{copied ? 'Copied' : 'Copy recovery key'}</button>
-      {error && <p role="alert">{error}</p>}
+      <RecoveryKey value={key} />
       {signInAs && <p>Next, sign in as <strong>{signInAs}</strong> with your new password.</p>}
       <button class="secondary" onClick={() => props.back(signInAs)}>{settings ? 'I’ve saved my key' : 'Continue to sign in'}</button>
     </div>
   );
 
   return (
-    <form class="credentials" onSubmit={e => { e.preventDefault(); submit(e.currentTarget); }}>
-      <h2>{settings ? 'Password and recovery' : resetKey ? 'Choose a new password' : 'Reset your password'}</h2>
+    <form class="credentials" onInput={() => type(true)} onSubmit={e => { e.preventDefault(); submit(e.currentTarget); }}>
+      <Title>{settings ? 'Password and recovery' : resetKey ? 'Choose a new password' : 'Reset your password'}</Title>
       {settings && <p>{disabled ? 'Password access is off. Your former recovery key no longer works.'
         : enabled ? 'Password access is on. Changing your password replaces your recovery key.'
         : 'Add a password and get a single-use recovery key. Your account name is shown above.'}</p>}
@@ -87,12 +85,16 @@ export function Password(props: AccessProps) {
       {!settings && <p>{resetKey ? 'This link works once. It signs out every device that uses this account.'
         : 'Use your saved key to reset your password and sign out all sessions. Your passkey will still work.'}</p>}
       {(!settings || enabled !== undefined) && <>
-        {!settings && !resetKey && <label>Recovery key<input name="key" required type="password" autoComplete="off" /></label>}
-        {useCurrent && enabled && <label>Current password<input name="current" required type="password" autoComplete="current-password" /></label>}
-        <label>New password<input name="password" required type="password" autoComplete="new-password" /></label>
-        <small>Use at least 15 characters.</small>
-        <label>Confirm password<input name="confirm" required type="password" autoComplete="new-password" /></label>
-        {error && <p role="alert">{error}</p>}
+        {!settings && !resetKey && <label>Recovery key<input name="key" required type="password" autoComplete="off" {...errors.at('key')} /></label>}
+        {errors.note('key')}
+        {useCurrent && enabled && <label>Current password<input name="current" required type="password" autoComplete="current-password" {...errors.at('current')} /></label>}
+        {errors.note('current')}
+        <label>New password<input name="password" required type="password" autoComplete="new-password" {...errors.at('password', 'password-hint')} /></label>
+        <small id="password-hint">Use at least 15 characters.</small>
+        {errors.note('password')}
+        <label>Confirm password<input name="confirm" required type="password" autoComplete="new-password" {...errors.at('confirm')} /></label>
+        {errors.note('confirm')}
+        {errors.rest()}
         <button type="submit" disabled={busy}>{busy ? 'Please wait…' : !settings ? 'Reset password' : useCurrent ? 'Save password' : 'Verify with passkey and save'}</button>
         {settings && enabled && passkeys > 0 && <button type="button" disabled={busy} class="secondary" onClick={() => {
           if (confirm('Disable password sign-in and invalidate the recovery key?')) void run(async () => {
@@ -102,9 +104,9 @@ export function Password(props: AccessProps) {
           });
         }}>Disable password sign-in</button>}
       </>}
-      {settings && enabled === undefined && error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{error}</p>}
       {!settings && !resetKey && <p>Lost the key too? Ask an owner of this site for a reset link. Owners can run <code>gesso reset-owner</code> on the server.</p>}
-      <button type="button" disabled={busy} class="secondary" onClick={() => props.back()}>{settings ? 'Back to account' : 'Back to sign in'}</button>
+      <button type="button" disabled={busy} class="secondary" onClick={() => { if (mayClose()) props.back(); }}>{settings ? 'Back to account' : 'Back to sign in'}</button>
     </form>
   );
 }

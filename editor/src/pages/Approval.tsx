@@ -1,6 +1,8 @@
 import { useState } from 'preact/hooks';
 import { isRecord } from '../state/guards';
 import { Button, Input } from '../ui/controls';
+import { useFieldErrors } from '../ui/fieldErrors';
+import { useUnsaved } from '../ui/unsaved';
 import { headers } from './api';
 import { bypassHeader } from './approvals';
 
@@ -77,14 +79,15 @@ export function Approval({
 }) {
   const [note, write] = useState('');
   const [reason, explain] = useState('');
-  const [error, fail] = useState('');
+  const errors = useFieldErrors();
+  const { done } = useUnsaved(!!note.trim() || !!reason.trim());
   const [confirming, confirmRemoval] = useState(false);
   const optional = value.status === 'unenrolled' && !value.required;
   const hint = approvalHint(value);
   async function act(action: 'submit' | 'approve' | 'request_changes' | 'withdraw') {
     confirmRemoval(false);
     wait(true);
-    fail('');
+    errors.clear();
     try {
       const r = await fetch('/api/editor/pages/' + encodeURIComponent(id) + '/approval', {
         method: 'POST',
@@ -93,16 +96,14 @@ export function Approval({
       });
       const result: unknown = await r.json().catch(() => null);
       if (!r.ok) {
-        throw Error(
-          isRecord(result) && typeof result.message === 'string'
-            ? result.message
-            : 'Could not save the review. Check your permissions and retry.',
-        );
+        throw isRecord(result) && typeof result.message === 'string'
+          ? result
+          : Error('Could not save the review. Check your permissions and retry.');
       }
       update(result as ApprovalState);
       write('');
     } catch (e) {
-      fail((e as Error).message);
+      errors.fail(e);
     } finally {
       wait(false);
     }
@@ -143,7 +144,9 @@ export function Approval({
                   : 'Optional context for the reviewer'
               }
               onInput={(e) => write(e.currentTarget.value)}
+              {...errors.at('note')}
             />
+            {errors.note('note')}
           </label>
         )}
         <div>
@@ -183,7 +186,7 @@ export function Approval({
             </Button>
           </section>
         )}
-        {error && <p role="alert">{error}</p>}
+        {errors.rest()}
       </details>
       {value.history.length > 0 && (
         <details class="review-more">
@@ -208,6 +211,7 @@ export function Approval({
           <form
             onSubmit={(event) => {
               event.preventDefault();
+              done();
               publish(bypassHeader(reason));
             }}
           >

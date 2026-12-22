@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { Button, Input } from '../ui/controls';
+import type { FieldErrors } from '../ui/fieldErrors';
 import type { Data } from './Appearance';
 
 function Check({ checked, onChange, children }: { checked: boolean; onChange: (on: boolean) => void; children: ComponentChildren }) {
@@ -12,11 +13,12 @@ function Check({ checked, onChange, children }: { checked: boolean; onChange: (o
 }
 
 /** What Gesso draws around every page besides the links: the bar on top and the footer. */
-export function SiteHeader({ draft, current, change }: {
+export function SiteHeader({ draft, current, change, errors }: {
   draft: Data;
   /** False on a site from before, which shows its menu as a plain list of links. */
   current: boolean;
   change: (draft: Data) => void;
+  errors: FieldErrors;
 }) {
   if (!current)
     return (
@@ -43,7 +45,7 @@ export function SiteHeader({ draft, current, change }: {
   };
   return (
     <>
-      <h3>Header</h3>
+      <h2>Header</h2>
       <Check checked={header.show} onChange={(show) => setHeader({ show })}>
         Show the site name and menu on top of every page
       </Check>
@@ -58,17 +60,21 @@ export function SiteHeader({ draft, current, change }: {
               maxLength={60}
               value={button.label}
               onInput={(e) => setButton({ label: e.currentTarget.value })}
+              {...errors.at('header.label')}
             />
             <Input
               aria-label="Header button destination"
               placeholder="/contact"
               value={button.href}
               onInput={(e) => setButton({ href: e.currentTarget.value.trim() })}
+              {...errors.at('header.href')}
             />
+            {errors.note('header.label')}
+            {errors.note('header.href')}
           </div>
         </>
       )}
-      <h3>Footer</h3>
+      <h2>Footer</h2>
       <Check checked={footer.show} onChange={(show) => setFooter({ show })}>Show a footer with the site name</Check>
       {footer.show && (
         <>

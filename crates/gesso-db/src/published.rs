@@ -319,6 +319,34 @@ pub async fn page_by_slug(
     row.map(to_published).transpose()
 }
 
+/// The published version of one page, whatever its address is.
+pub async fn page_in(
+    conn: &mut SqliteConnection,
+    id: &str,
+) -> Result<Option<PublishedPage>, DbError> {
+    let row: Option<(String, String, String, String, String, i64)> = sqlx::query_as(
+        "SELECT site_id, published_slug, published_title, published_tree_json, published_seo_json, published_at
+         FROM pages WHERE id = ? AND published_at IS NOT NULL AND deleted_at IS NULL",
+    )
+    .bind(id)
+    .fetch_optional(conn)
+    .await?;
+    row.map(
+        |(site_id, slug, title, tree_json, seo_json, published_at)| {
+            to_published(PublishedRow {
+                id: id.to_owned(),
+                site_id,
+                slug,
+                title,
+                tree_json,
+                seo_json,
+                published_at,
+            })
+        },
+    )
+    .transpose()
+}
+
 /// Published pages after `after_slug`, ordered by slug. `limit` is capped at
 /// [`MAX_PAGE_SIZE`]; ask for one more than you show to detect a next page.
 pub async fn list_page_summaries(

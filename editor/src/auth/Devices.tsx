@@ -1,4 +1,6 @@
 import { useState } from 'preact/hooks';
+import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
+import { useUnsaved } from '../ui/unsaved';
 import { assertion, call, completeRegistration, enrollPasskey, logoutOthers, removeLastPasskey } from './api';
 
 interface Item { id: string; label: string; created: number }
@@ -28,11 +30,15 @@ export function Devices({ view, user, refresh, back }: Props) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+  const saved = view === 'profile' ? user.displayName : user.keys.find(k => k.id === editing)?.label ?? '';
+  const errors = useFieldErrors();
+  const { mayClose } = useUnsaved((view === 'profile' || editing !== null) && name.trim() !== saved);
   const run = async (action: () => Promise<unknown>, message: string) => {
     if (busy) return;
     setBusy(true);
     setNotice('');
     setError('');
+    errors.clear();
     try {
       await action();
       setEditing(null);
@@ -42,7 +48,9 @@ export function Devices({ view, user, refresh, back }: Props) {
       if (e instanceof DOMException && e.name === 'InvalidStateError') setError('This provider already has a passkey. Choose a different device or provider.');
       else if (e instanceof DOMException && e.name === 'NotAllowedError') setError('Passkey request canceled or timed out. Please try again.');
       else if (e instanceof Error && e.message === '429') setError('Too many attempts. Wait a moment before trying again.');
-      else setError('Couldn’t save the change. Check your connection and try again.');
+      else if (e instanceof Error && /^(400|422)$/.test(e.message) && (profile || editing !== null)) {
+        errors.fail(fieldProblem('name', 'Use a name of up to 64 characters, on one line.'));
+      } else setError('Couldn’t save the change. Check your connection and try again.');
     } finally {
       setBusy(false);
     }
@@ -104,8 +112,9 @@ export function Devices({ view, user, refresh, back }: Props) {
         <form onSubmit={e => { e.preventDefault(); save(); }}>
           <label>{profile ? 'Display name' : 'Passkey name'}
             <input required maxLength={64} value={name} disabled={busy} placeholder={profile ? '' : 'e.g. Travel key'}
-              onInput={e => { setName(e.currentTarget.value); setNotice(''); }} />
+              onInput={e => { setName(e.currentTarget.value); setNotice(''); errors.clear(); }} {...errors.at('name')} />
           </label>
+          {errors.note('name')}
           {editing === '' && user.keys.length === 0 && (
             <>
               <p>Confirm your current password, then save a passkey on this device or in a password manager.</p>
@@ -140,9 +149,11 @@ export function Devices({ view, user, refresh, back }: Props) {
       </>}
       {notice && <p role="status">{notice}</p>}
       {error && <p role="alert">{error}</p>}
+      {errors.rest()}
       <button class="secondary" disabled={busy} onClick={() => {
+        if (!mayClose()) return;
         if (editing === null) back();
-        else { setEditing(null); setCurrentPassword(''); setError(''); }
+        else { setEditing(null); setCurrentPassword(''); setError(''); errors.clear(); }
       }}>{editing === null ? 'Back to account' : 'Cancel'}</button>
     </section>
   );

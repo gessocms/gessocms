@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import fonts from '../../../crates/gesso-render/src/theme-fonts.json';
 import { messageOf, request } from '../api/request';
 import { Button, Input, Select } from '../ui/controls';
+import type { FieldErrors } from '../ui/fieldErrors';
 import type { Data, Theme } from './Appearance';
 import { contrast, palette, READABLE } from './themeColors';
 
@@ -104,13 +105,14 @@ function PageOverrides({ siteId, saved, onUse }: { siteId: string; saved: boolea
   );
 }
 
-export function ThemeLook({ siteId, draft, dirty, current, change }: {
+export function ThemeLook({ siteId, draft, dirty, current, change, errors }: {
   siteId: string;
   draft: Data;
   dirty: boolean;
   /** The site has a header drawn from the theme. */
   current: boolean;
   change: (draft: Data) => void;
+  errors: FieldErrors;
 }) {
   const theme = draft.theme ?? plainTheme(current);
   const set = (part: Partial<Theme>) => change({ ...draft, theme: { ...theme, ...part } });
@@ -119,7 +121,7 @@ export function ThemeLook({ siteId, draft, dirty, current, change }: {
   const low = contrastNote(theme);
   return (
     <>
-      <h2>Theme</h2>
+      <h1>Theme</h1>
       <p>Saved theme changes go live on your published pages.</p>
       <PageOverrides
         siteId={siteId}
@@ -147,7 +149,9 @@ export function ThemeLook({ siteId, draft, dirty, current, change }: {
                 maxLength={7}
                 placeholder={key === 'accent' ? 'Same as text' : ''}
                 onInput={(e) => set({ [key]: e.currentTarget.value.trim() || (key === 'accent' ? undefined : '') })}
+                {...errors.at(`theme.${key}`)}
               />
+              {errors.note(`theme.${key}`)}
             </label>
           ))}
           <label>

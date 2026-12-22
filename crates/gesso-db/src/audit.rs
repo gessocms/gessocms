@@ -132,6 +132,8 @@ pub fn changes(values: &[(&str, &str, &str)]) -> String {
 pub struct Filter<'a> {
     /// `GLOB` patterns chosen by the caller, never user text.
     pub events: &'a [&'a str],
+    /// Patterns like those of `events`, for what to leave out.
+    pub without: &'a [&'a str],
     pub actor: Option<&'a str>,
     pub subject: Option<&'a str>,
     /// Matches the event, subject name, detail, address or actor name.
@@ -163,6 +165,9 @@ pub async fn list(
             query.push("a.event GLOB ").push_bind(*pattern);
         }
         query.push(")");
+    }
+    for pattern in filter.without {
+        query.push(" AND a.event NOT GLOB ").push_bind(*pattern);
     }
     if let Some(actor) = filter.actor {
         query.push(" AND a.actor = ").push_bind(actor);
@@ -256,6 +261,13 @@ mod tests {
             .chain(&rest)
             .all(|row| row.event == "login_failed"));
         assert!(rest.iter().all(|row| row.id < first[2].id));
+        let rest = Filter {
+            without: failures.events,
+            ..Filter::default()
+        };
+        let rest = list(&pool, &rest, i64::MAX, 50).await.unwrap();
+        assert_eq!(rest.len(), 5);
+        assert!(rest.iter().all(|row| row.event == "page.publish"));
 
         let text = Filter {
             text: "ATTEMPT 4",

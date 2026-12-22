@@ -26,7 +26,19 @@ export type LivePage = {
   home: boolean;
   /** Pages that could become the home page instead of this one. */
   pages: { id: string; title: string }[];
+  /** Title of the page at the front of the live site. */
+  front: string | null;
+  /** How many pages are live. */
+  live: number;
 };
+
+/** What visitors who open the site find there, after a page went offline. */
+export function frontLine({ front, live }: Pick<LivePage, 'front' | 'live'>): string {
+  if (front !== null) return `Your home page is “${front}”.`;
+  return live
+    ? 'Your site has no home page now, so visitors see a list of its pages there.'
+    : 'No page is live now, so visitors find no site until you publish one.';
+}
 
 export type Site = {
   id: string;
@@ -70,6 +82,19 @@ export async function readSite(siteId?: string): Promise<Site> {
 /** Every published page names the site and its address. `undefined` when the change needs an approval and got none. */
 export const saveSite = async (siteId: string, change: { name?: string; publicUrl?: string; lang?: string }) =>
   (await withApproval('manageSettings', null, (extra) => call<Site>('/sites/' + id(siteId), 'PATCH', change, extra)))?.value;
+
+/** A question about an address nobody on the internet can open; empty when it looks right. */
+export function addressDoubt(raw: string): string {
+  let host = '';
+  try {
+    host = new URL(/^https?:\/\//i.test(raw.trim()) ? raw.trim() : 'https://' + raw.trim()).hostname;
+  } catch {
+    // The server says what is wrong with it.
+  }
+  // One name alone: no domain, and no IP address either.
+  if (host === 'localhost' || !/^[a-z\d-]+$/.test(host)) return '';
+  return `“${host}” has no ending such as .com, so visitors cannot find it on the internet. Save again if it is right.`;
+}
 
 /** One line about a deploy that is running, missing or went wrong; empty when there is nothing to say. */
 export function deployLine(run: DeployRun | null): string {

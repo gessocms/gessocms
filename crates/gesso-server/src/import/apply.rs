@@ -284,7 +284,7 @@ async fn apply_prepared(
     match persist(
         &state.pool,
         &site_id,
-        user_id,
+        (user_id, &ip.to_string()),
         create_site,
         &pages,
         &mut collections,
@@ -456,7 +456,7 @@ async fn resolve_site_plan(
 async fn persist(
     pool: &sqlx::SqlitePool,
     site_id: &str,
-    user_id: &str,
+    (user_id, ip): (&str, &str),
     create_site: bool,
     pages: &[Page],
     collections: &mut Vec<MappedCollection>,
@@ -558,6 +558,16 @@ async fn persist(
         gesso_db::approvals::note_editor(&mut tx, &page.id, user_id)
             .await
             .map_err(map_db)?;
+        gesso_db::audit::record(
+            &mut *tx,
+            "page.create",
+            Some(user_id),
+            Some(&page.id),
+            Some(ip),
+            Some("import"),
+        )
+        .await
+        .map_err(map_db)?;
     }
     tx.commit().await.map_err(|_| ImportError::Invalid)?;
     Ok(())

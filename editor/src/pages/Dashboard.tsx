@@ -1,9 +1,13 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { MediaButton } from '../media/Trigger';
 import { canEdit } from '../state/role';
 import { postCreate } from './api';
 import { NewPageDialog, PageActions } from './entry';
 import { titleError } from './flow';
+import { tabOf, tabUrl } from './settingsTabs';
+import { onBack } from '../ui/back';
+import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
+import { mayLeave, useUnsaved } from '../ui/unsaved';
 
 /** The files in `templates/`, in the order people choose from. */
 export const starters = [
@@ -40,19 +44,21 @@ function FirstSite() {
   }, [name]);
   const [selected, select] = useState('north-studio');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const errors = useFieldErrors();
+  const unsaved = useUnsaved(!!name.trim());
   const create = async (e: Event) => {
     e.preventDefault();
     if (busy) return;
     const invalid = titleError(name);
-    if (invalid) return setError(invalid.replace('Title', 'Site name'));
+    if (invalid) return errors.fail(fieldProblem('title', invalid.replace('Title', 'Site name')));
     setBusy(true);
-    setError('');
+    errors.clear();
     try {
       const page = await postCreate(name.trim(), '', undefined, document.cookie, fetch, globalThis.__gesso!.isNode, selected);
+      unsaved.done();
       location.assign('?page=' + encodeURIComponent(page.id));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Couldn’t create your site.');
+      errors.fail(err);
       setBusy(false);
     }
   };
@@ -61,7 +67,8 @@ function FirstSite() {
       <h1>Create your first site</h1>
       <p>Start with a draft. You decide when to publish.</p>
       <label class="site-name">Site name
-        <input required disabled={busy} value={name} placeholder="e.g. North Studio" onInput={e => setName(e.currentTarget.value)} />
+        <input required disabled={busy} value={name} placeholder="e.g. North Studio" onInput={e => setName(e.currentTarget.value)} {...errors.at('title')} />
+        {errors.note('title')}
       </label>
       <fieldset disabled={busy}>
         <legend>Choose a starting point</legend>
@@ -76,7 +83,7 @@ function FirstSite() {
           ))}
         </div>
       </fieldset>
-      {error && <p role="alert">{error}</p>}
+      {errors.rest()}
       <footer>
         <span>Next, edit your homepage and choose <b>Publish</b> when it’s ready.</span>
         <button disabled={busy} type="submit">{busy ? 'Creating…' : 'Create site'} <span aria-hidden="true">→</span></button>
@@ -90,11 +97,19 @@ export function Dashboard() {
   const [collaborationFailed, failCollaboration] = useState(false);
   const [collaboration, setCollaboration] = useState<typeof import('./Inbox')>();
   const [site, setSite] = useState<{ id: string; name: string; domain?: string }>();
-  const [tab, select] = useState(() => {
-    // `request` and `panel` are links in notification mail.
-    const link = new URLSearchParams(location.search);
-    return link.has('request') ? 'Inbox' : link.get('panel') === 'forms' ? 'Forms' : link.get('tab') || 'Overview';
-  });
+  const [tab, setTab] = useState(() => tabOf(location.search));
+  const current = useRef(tab);
+  current.current = tab;
+  // One function for good: panels reload their data when it changes.
+  const select = useCallback((next: string) => {
+    if (next === current.current) return true;
+    if (!mayLeave()) return false;
+    history.pushState(null, '', tabUrl(next));
+    setTab(next);
+    return true;
+  }, []);
+  useEffect(() => onBack(() => setTab(tabOf(location.search))), []);
+  useEffect(() => { document.title = tab + ' · gesso.'; }, [tab]);
   const [name, setName] = useState('');
   const [collapsed, collapse] = useState(false);
   const [layout, setLayout] = useState('');
@@ -123,7 +138,7 @@ export function Dashboard() {
       .then(setCollaboration, () => failCollaboration(true));
   }, [site?.id]);
   function findPages() {
-    select('Pages');
+    if (!select('Pages')) return;
     requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.library-tools input')?.focus());
   }
   useEffect(() => {

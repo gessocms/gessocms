@@ -190,7 +190,7 @@ export async function call<T = Json>(page: Page, method: string, path: string, b
 }
 
 /** A photo large enough to get resized copies, uploaded to the media library. */
-function upload(page: Page): Promise<{ id: string; src: string }> {
+export function upload(page: Page): Promise<{ id: string; src: string }> {
   return page.evaluate(async () => {
     const canvas = document.createElement('canvas');
     canvas.width = 900;

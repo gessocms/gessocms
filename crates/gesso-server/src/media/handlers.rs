@@ -8,7 +8,7 @@ use super::{MediaError, BODY_OVERHEAD, MAX_ALT_CHARS, MAX_NAME_CHARS};
 use crate::auth::AuthUser;
 use crate::content::live::Actor;
 use crate::http::encoding::none_match;
-use crate::http::wire::Fail;
+use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{range, ApiError, AppState, ClientIp};
 use axum::body::Body;
 use axum::extract::multipart::{Multipart, MultipartError, MultipartRejection};
@@ -28,6 +28,8 @@ use sha2::{Digest, Sha256};
 use std::net::IpAddr;
 use tokio_util::io::ReaderStream;
 
+const ALT_TOO_LONG: &str = "alt text is too long";
+
 /// Mounted under `/api/editor` (session + role guard + CSRF apply).
 pub fn editor_router(state: &AppState) -> Router<AppState> {
     let cap = state.media.limits.max_bytes.saturating_add(BODY_OVERHEAD);
@@ -36,7 +38,7 @@ pub fn editor_router(state: &AppState) -> Router<AppState> {
             "/media",
             get(list).post(upload).layer(DefaultBodyLimit::max(cap)),
         )
-        .route("/media/{id}", delete(remove))
+        .route("/media/{id}", delete(remove).patch(describe))
         .route("/media/{id}/usage", get(usage))
         .route("/media/{id}/replace", post(super::replace::replace))
 }
@@ -153,7 +155,7 @@ async fn read_upload(
                 while let Some(chunk) = field.chunk().await.map_err(|e| multipart_err(&e))? {
                     // Four bytes per char is the UTF-8 ceiling.
                     if raw.len() + chunk.len() > MAX_ALT_CHARS * 4 {
-                        return Err(ApiError::unprocessable("alt text is too long"));
+                        return Err(ApiError::unprocessable(ALT_TOO_LONG));
                     }
                     raw.extend_from_slice(&chunk);
                 }
@@ -181,6 +183,73 @@ async fn read_upload(
         name,
         alt,
     })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Description {
+    alt: String,
+}
+
+impl WireBody for Description {
+    const MAX_BYTES: usize = 8 * 1024;
+
+    fn validate(&self) -> Res<()> {
+        clean_alt(&self.alt)
+            .map(|_| ())
+            .map_err(|_| Fail::field("alt", ALT_TOO_LONG))
+    }
+}
+
+/// Change the alt text of an image. Pages keep the text they were given, but
+/// an image that has none of its own, such as one in a collection item, shows
+/// this one: for those it is a live change.
+async fn describe(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    bypass: crate::policy::Bypass,
+    Path(id): Path<String>,
+    Wire(body): Wire<Description>,
+) -> Res<Json<Item>> {
+    if !store::is_hash(&id) {
+        return Err(ApiError::not_found().into());
+    }
+    let alt = clean_alt(&body.alt)?;
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let before = gesso_db::media::get_in(&mut tx, &id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    if before.alt == alt {
+        return Ok(Json(Item::from(&before)));
+    }
+    let used = usage::find(&mut tx, Target::Media(&id)).await?;
+    let sites = used.live_sites();
+    for site in &sites {
+        bypass
+            .live(&mut tx, &user, site, &id, "media.update")
+            .await?;
+    }
+    gesso_db::media::set_alt_in(&mut tx, &id, &alt).await?;
+    let ip = ip.to_string();
+    gesso_db::audit::record(
+        &mut *tx,
+        "media.update",
+        Some(&user.0.user_id),
+        Some(&id),
+        Some(&ip),
+        Some(&gesso_db::audit::changes(&[(
+            "alt text",
+            &before.alt,
+            &alt,
+        )])),
+    )
+    .await?;
+    tx.commit().await.map_err(gesso_db::DbError::from)?;
+    if !sites.is_empty() {
+        crate::publish::export_and_deploy(&state).await;
+    }
+    Ok(Json(Item::from(&Row { alt, ..before })))
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -217,7 +286,7 @@ fn clean_alt(raw: &str) -> Result<String, ApiError> {
     let alt: String = raw.chars().filter(|c| !c.is_control()).collect();
     let alt = alt.trim().to_owned();
     if alt.chars().count() > MAX_ALT_CHARS {
-        return Err(ApiError::unprocessable("alt text is too long"));
+        return Err(ApiError::unprocessable(ALT_TOO_LONG));
     }
     Ok(alt)
 }

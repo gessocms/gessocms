@@ -2,7 +2,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import '../state';
 import { postPublish, postUnpublish } from './api';
 import { describe as hostLine } from './Deploy';
-import { deployLine, saveSite } from './liveApi';
+import { addressDoubt, deployLine, frontLine, saveSite } from './liveApi';
+import { addressNote } from './PageAddress';
 
 const ask = vi.hoisted(() => vi.fn());
 vi.mock('./ApprovalDialog', () => ({ askForApproval: ask }));
@@ -50,10 +51,34 @@ it('shows the state of every host, set up or not', () => {
 });
 
 it('repeats what the server says about a public address it refuses', async () => {
-  globalThis.__gesso!.permissions = ['manageSettings'];
+  vi.stubGlobal('__gesso', { permissions: ['manageSettings'] });
   vi.stubGlobal('fetch', async () =>
     json({ error: 'validation', field: 'publicUrl', message: 'Enter an address like https://www.example.com.' }, 422));
-  await expect(saveSite('s', { publicUrl: 'x y' })).rejects.toThrow('Enter an address like https://www.example.com.');
+  await expect(saveSite('s', { publicUrl: 'x y' })).rejects.toMatchObject({
+    field: 'publicUrl', message: 'Enter an address like https://www.example.com.',
+  });
+});
+
+it('asks about a public address that nobody can open', () => {
+  for (const typed of ['casalume', 'https://casalume/', ' http://intranet ']) {
+    expect(addressDoubt(typed)).toContain('has no ending such as .com');
+  }
+  for (const typed of ['', 'www.casa-lume.example', 'https://203.0.113.7', 'http://[2001:db8::1]', 'http://localhost:4848', 'not an address', 'http://a b']) {
+    expect(addressDoubt(typed)).toBe('');
+  }
+});
+
+it('says what is at the front of the site after a page went offline', () => {
+  expect(frontLine({ front: 'Projects', live: 3 })).toBe('Your home page is “Projects”.');
+  expect(frontLine({ front: null, live: 2 })).toContain('a list of its pages');
+  expect(frontLine({ front: null, live: 0 })).toContain('No page is live now');
+});
+
+it('says when a new address of a live page counts', () => {
+  const live = { path: '/about/', url: null, home: false, pages: [], front: null, live: 1 };
+  expect(addressNote(live, 'team')).toBe('Visitors find this page at /team/ once you publish it again. /about/ will lead there.');
+  expect(addressNote(live, 'about')).toBe('');
+  expect(addressNote({ ...live, path: null }, 'team')).toBe('');
 });
 
 it('asks for a reason when the address needs an approval', async () => {

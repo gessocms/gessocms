@@ -108,6 +108,11 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `src/state`: document store. `store.ts` can only show a page; `edits.ts` adds editing and undo.
 - `src/api`: `persist.ts` is the save queue, `saves.tsx` connects it to the page, the status in the top bar and presence. Both load as `assets/saves.js` before a page opens, not with the first paint.
 - `src/auth`: sign-in gate, account, password, optional passkeys.
+- `src/ui`: controls, `unsaved.ts`, `fieldErrors.tsx`.
+
+A form that holds typed input calls `useUnsaved(dirty)`. The person is then asked before the screen changes, the browser goes back or the tab closes; a dialog also asks `mayClose()` before it closes. Whoever changes the screen asks `mayLeave()` first. `useFieldErrors()` shows a refusal at the field the server names in `"field"` and moves the focus there, and shows the rest with `rest()`. So a server rule that is about one value answers with its field. `src/ui/forms.test.ts` finds a form that does not warn or that drops an error. `e2e/tests/screens.e2e.ts` opens every screen in `settingsTabs.ts` at three widths.
+
+`src/versions/describe.ts` words what changed between two page trees. The review of a draft uses it with `GET /api/editor/pages/{id}/comparison`.
 
 ## Frontend stack
 
