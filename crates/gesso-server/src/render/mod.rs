@@ -101,6 +101,28 @@ pub fn tree_with_props(p: &PublishedPage) -> Value {
     gesso_core::changes::merge_extras_into_tree(&p.tree, &p.seo)
 }
 
+/// Clean the rich text blocks of `tree`, as on a published page.
+pub fn clean_rich_text(tree: &mut Value) {
+    if is_rich(tree) {
+        let clean = |holder: &mut Value| {
+            for key in ["text", "content"] {
+                if let Some(Value::String(html)) = holder.get_mut(key) {
+                    *html = gesso_render::sanitize_rich_text(html);
+                }
+            }
+        };
+        clean(tree);
+        for key in ["props", "style"] {
+            if let Some(holder) = tree.get_mut(key) {
+                clean(holder);
+            }
+        }
+    }
+    if let Some(Value::Array(children)) = tree.get_mut("children") {
+        children.iter_mut().for_each(clean_rich_text);
+    }
+}
+
 /// Published page → renderer page.
 pub fn page(p: &PublishedPage, media: &dyn MediaSource) -> RenderPage {
     let tree_json = tree_with_props(p);

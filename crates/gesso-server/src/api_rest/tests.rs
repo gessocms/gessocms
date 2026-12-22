@@ -97,6 +97,30 @@ async fn rich_text_is_clean_whatever_was_stored() {
 }
 
 #[tokio::test]
+async fn rich_text_blocks_of_a_page_are_clean() {
+    use serde_json::json;
+    let (app, pool, fx) = env().await;
+    let html = "<p onclick=\"x()\">a<script>x()</script><b>b</b></p>";
+    let tree = json!({ "id": "root", "kind": "section", "children": [
+        { "id": "a", "kind": "rich-text", "text": html },
+        { "id": "b", "kind": "container", "children": [
+            { "id": "c", "kind": "text", "props": { "rich": true, "text": html } },
+            // Plain text is shown as it was written, so it stays.
+            { "id": "d", "kind": "text", "text": html },
+        ] },
+    ] });
+    let id = fixture::page(&pool, &fx.site_id, "story", "Story", tree).await;
+    gesso_db::published::publish_page(&pool, &id).await.unwrap();
+
+    let rest = get(&app, "/api/v1/pages/story").await;
+    let tree = &rest.body["data"]["tree"]["children"];
+    let clean = "<p>a<b>b</b></p>";
+    assert_eq!(tree[0]["text"], clean, "{}", rest.text);
+    assert_eq!(tree[1]["children"][0]["props"]["text"], clean);
+    assert_eq!(tree[1]["children"][1]["text"], html);
+}
+
+#[tokio::test]
 async fn filters_and_cursors_never_reach_drafts() {
     let (app, _, _) = env().await;
     // The draft has rank 2 and a title containing SECRET.

@@ -494,7 +494,8 @@ async fn get_page(
 /// Public JSON for a published page snapshot. Takes the page by value so the
 /// tree is moved, not deep-copied (`json!` copies every node).
 pub(crate) fn page_json(page: published::PublishedPage) -> Value {
-    let tree = crate::render::tree_with_props(&page);
+    let mut tree = crate::render::tree_with_props(&page);
+    crate::render::clean_rich_text(&mut tree);
     let mut out = Map::new();
     out.insert("slug".into(), page.slug.into());
     out.insert("title".into(), page.title.into());
