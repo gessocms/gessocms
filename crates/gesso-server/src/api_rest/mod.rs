@@ -21,7 +21,7 @@
 pub(crate) mod fixture;
 mod query;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 pub use query::{
     check_limit, decode_item_cursor, decode_page_cursor, encode_item_cursor, encode_page_cursor,

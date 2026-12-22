@@ -289,12 +289,20 @@ fn decode(raw: &str) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
-/// Public JSON for an item: schema fields only, no status or owner data.
+/// Public JSON for an item: schema fields only, no status or owner data. Rich
+/// text holds what a published page would show, also when it was stored before
+/// it was cleaned on the way in.
 pub fn item_json(item: &PublishedItem, fields: &[SchemaField]) -> Value {
     let mut data = Map::new();
     for f in fields {
         if let Some(v) = item.data.get(&f.key) {
-            data.insert(f.key.clone(), v.clone());
+            let v = match v.as_str() {
+                Some(html) if f.field_type == FieldType::RichText => {
+                    Value::String(gesso_render::sanitize_rich_text(html))
+                }
+                _ => v.clone(),
+            };
+            data.insert(f.key.clone(), v);
         }
     }
     let mut out = Map::new();

@@ -1183,6 +1183,7 @@ name = "gesso-db"
 version = "0.0.1"
 dependencies = [
  "gesso-core",
+ "gesso-render",
  "serde_json",
  "sqlx",
  "thiserror",

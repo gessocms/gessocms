@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://acme.test/sitemap.xml

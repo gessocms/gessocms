@@ -202,6 +202,10 @@ pub async fn search_filtered(
             refs(atom) AS MATERIALIZED (
                 SELECT DISTINCT j.atom FROM documents, json_tree(body) j
                 WHERE j.type = 'text' AND (j.atom LIKE '/media/%' OR length(j.atom) = 64)
+            ),
+            articles(html) AS MATERIALIZED (
+                SELECT j.atom FROM documents, json_tree(body) j
+                WHERE j.type = 'text' AND j.atom LIKE '%<%/media/%'
             )
             SELECT id,mime,ext,bytes,width,height,original_name,alt,uploaded_by,created_at
             FROM media m WHERE (created_at,id)<(?,?) AND (?='' OR mime=?)
@@ -212,6 +216,7 @@ pub async fn search_filtered(
                 SELECT 1 FROM media_variants v WHERE v.media_id = m.id
                 AND '/media/' || m.id || '-' || v.width || '.' || m.ext IN refs
             )
+            AND NOT EXISTS (SELECT 1 FROM articles WHERE instr(html, '/media/' || m.id) > 0)
             ORDER BY created_at DESC,id DESC LIMIT ?
             "#,
         )

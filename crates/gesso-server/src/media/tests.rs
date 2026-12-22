@@ -1786,6 +1786,41 @@ async fn filters_apply_to_the_entire_media_library_before_pagination() {
 }
 
 #[tokio::test]
+async fn images_in_articles_count_as_used() {
+    use crate::api_rest::fixture;
+    use gesso_core::content::ItemStatus;
+
+    let env = env().await;
+    let mut ids = Vec::new();
+    for (name, width) in [("a.png", 1000), ("b.png", 700), ("c.png", 600)] {
+        let item = upload(&env, &env.owner, name, &png(width, 50)).await;
+        ids.push(item.json()["id"].as_str().unwrap().to_owned());
+    }
+    let site = fixture::site(&env.pool, "acme.test").await;
+    let posts = fixture::collection(&env.pool, &site, "posts").await;
+    fixture::item(&env.pool, &posts, "a", "A", 1, ItemStatus::Draft).await;
+    let html = format!(
+        "<p>x</p><figure><img src=\"/media/{}.png\" alt=\"\"></figure><img src=\"/media/{}-480.png\" alt=\"\">",
+        ids[0], ids[1]
+    );
+    sqlx::query("UPDATE items SET data_json = json_set(data_json, '$.body', ?)")
+        .bind(html)
+        .execute(&env.pool)
+        .await
+        .unwrap();
+    let list = send(
+        &env.app,
+        get("/api/editor/media?unused=true", Some(&env.viewer)),
+    )
+    .await
+    .json();
+    let unused: Vec<_> = (list["items"].as_array().unwrap().iter())
+        .map(|item| item["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(unused, [ids[2].as_str()]);
+}
+
+#[tokio::test]
 async fn bulk_replacement_keeps_live_usage_and_matches_the_variant() {
     use gesso_core::changes::{extras_from_seo, extras_into_seo, NodeExtras};
     use gesso_core::content::{new_id, Node, Page, Site};
