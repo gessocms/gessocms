@@ -2,7 +2,8 @@ import { useState } from 'preact/hooks';
 import { Button, Input, Select } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
 import { differs, useUnsaved } from '../ui/unsaved';
-import { fieldPayload, KIND_OPTIONS, MAX_FIELDS, parseOptions, type Field, type Kind } from './formsLogic';
+import { KIND_OPTIONS, type Field, type Kind } from './formFields';
+import { fieldPayload, MAX_FIELDS, parseOptions } from './formsLogic';
 
 interface DraftField extends Field { key: number; optionsText: string }
 const blankField = (key: number): DraftField => ({ key, label: '', kind: 'text', required: true, optionsText: '' });

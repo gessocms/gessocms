@@ -3,7 +3,7 @@ import { messageOf, request } from '../api/request';
 import { Button, Dialog, Table } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
-import { requestHint, shown, STATUS_LABELS, type RequestSummary, type RequestView } from './requestLogic';
+import { requestHint, rowName, shown, STATUS_LABELS, type RequestSummary, type RequestView } from './requestLogic';
 
 const when = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -62,9 +62,9 @@ export function RequestDialog({ id, close, decided }: { id: string; close: () =>
               <tbody>
                 {view.changes.map((change) => (
                   <tr key={change.path}>
-                    <th scope="row">{change.path || 'Everything'}</th>
-                    <td>{shown(change.before)}</td>
-                    <td>{shown(change.after)}</td>
+                    <th scope="row">{rowName(change.path)}</th>
+                    <td>{shown(change.before, change.path)}</td>
+                    <td>{shown(change.after, change.path)}</td>
                   </tr>
                 ))}
               </tbody>
