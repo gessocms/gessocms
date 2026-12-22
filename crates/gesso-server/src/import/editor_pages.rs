@@ -9,7 +9,7 @@ use crate::http::{ApiError, AppState};
 use axum::extract::{Path, Query, State};
 use axum::Json;
 use gesso_core::changes::{
-    extras_from_seo, looks_like_anchor, looks_like_href, looks_like_img, NodeExtras,
+    block_kind, extras_from_seo, looks_like_anchor, looks_like_href, looks_like_img, NodeExtras,
 };
 use gesso_core::content::{validate_id, validate_slug, Binding, Node, Page};
 use gesso_core::css::{normalize_style_key, sanitize_style, split_breakpoint};
@@ -185,10 +185,14 @@ fn encode_after(slug: &str, id: &str) -> String {
 
 pub(crate) fn convert(node: &Node, extras: &NodeExtras) -> EditorNode {
     let extra = extras.get(&node.id);
-    let props = props_for(&node.kind, node.text.as_deref(), extra);
+    let (kind, rich) = block_kind(&node.kind);
+    let mut props = props_for(kind, node.text.as_deref(), extra);
+    if rich {
+        props.insert("rich".into(), Value::Bool(true));
+    }
     EditorNode {
         id: node.id.clone(),
-        kind: editor_kind(&node.kind),
+        kind: editor_kind(kind),
         props,
         style: filter_style(&node.style),
         binding: node.binding.clone(),
@@ -389,5 +393,49 @@ mod tests {
                 .and_then(Value::as_str),
             Some("pricing")
         );
+    }
+
+    #[test]
+    fn a_rich_text_block_keeps_its_text_and_is_stored_as_a_text_block() {
+        let block = Node {
+            id: new_id(),
+            kind: "rich-text".into(),
+            style: Map::new(),
+            text: Some("<p>One</p><ul><li>Two</li></ul>".into()),
+            binding: None,
+            children: vec![],
+        };
+        let page = Page {
+            id: new_id(),
+            site_id: new_id(),
+            slug: String::new(),
+            title: "Home".into(),
+            tree: Node {
+                id: new_id(),
+                kind: "section".into(),
+                children: vec![block.clone()],
+                text: None,
+                ..block.clone()
+            },
+            seo: Map::new(),
+            updated_at: 0,
+        };
+        let shown = &to_editor(&page).root.children[0].children[0];
+        assert_eq!(shown.kind, "text");
+        assert_eq!(shown.props["rich"], true);
+        assert_eq!(shown.props["text"], "<p>One</p><ul><li>Two</li></ul>");
+
+        // An edit starts from what the editor showed, and saves that form.
+        let patch = [gesso_core::changes::Op::Set {
+            id: block.id.clone(),
+            prop: "text".into(),
+            value: "<p>Three</p>".into(),
+        }];
+        let (tree, seo, _) =
+            gesso_core::changes::apply_to_editor_page(&page.id, &page.tree, &page.seo, &patch)
+                .unwrap();
+        assert_eq!(tree.children[0].kind, "text");
+        assert_eq!(tree.children[0].text.as_deref(), Some("<p>Three</p>"));
+        assert_eq!(extras_from_seo(&seo)[&block.id]["rich"], true);
     }
 }

@@ -1043,6 +1043,16 @@ pub fn editor_tree(node: &crate::content::Node, seo: &Map<String, Value>) -> Nod
     from_content_tree_ex(node, &extras_from_seo(seo))
 }
 
+/// The block a stored kind is edited as. A `rich-text` block is a text block
+/// with `rich` set: the editor knows only that form, and an edit stores it.
+#[must_use]
+pub fn block_kind(stored: &str) -> (&str, bool) {
+    match stored {
+        "rich-text" => ("text", true),
+        kind => (kind, false),
+    }
+}
+
 fn from_content_tree_ex(node: &crate::content::Node, extras: &NodeExtras) -> Node {
     let mut props = BTreeMap::new();
     if let Some(text) = &node.text {
@@ -1053,9 +1063,13 @@ fn from_content_tree_ex(node: &crate::content::Node, extras: &NodeExtras) -> Nod
             props.insert(k.clone(), v.clone());
         }
     }
+    let (kind, rich) = block_kind(&node.kind);
+    if rich {
+        props.insert("rich".into(), Value::Bool(true));
+    }
     Node {
         id: node.id.clone(),
-        kind: node.kind.clone(),
+        kind: kind.into(),
         props,
         // One spelling per declaration, or an edit to `font-size` would leave an
         // imported `fontSize` behind to win over it.
