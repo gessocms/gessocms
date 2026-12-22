@@ -1,12 +1,14 @@
 import base from '../../../crates/gesso-render/src/base.css?raw';
 import embed from '../../../crates/gesso-render/src/embed.css?raw';
+import rich from '../../../crates/gesso-render/src/richtext.css?raw';
 import { cssOk } from './css';
 import { embedOf } from './embed';
+import { BLOCKS, richNodes, RULES } from './rich';
 import { bootCanvas } from './runtime';
 import { publishedUrl } from './url';
 
 /**
- * Editor-only marks. The page itself is styled by the two published stylesheets above, so a rule
+ * Editor-only marks. The page itself is styled by the published stylesheets above, so a rule
  * here must not move or recolour anything that shows on the published page.
  */
 const CHROME = [
@@ -21,6 +23,7 @@ const CHROME = [
   '[data-empty]{display:block;min-height:48px;outline:1px dashed #918f86;outline-offset:-1px}',
   '[data-empty]::before,[data-note]::before{content:attr(data-empty) attr(data-note);display:block;box-sizing:border-box;width:100%;padding:15px;font:400 13px/18px system-ui,sans-serif;letter-spacing:0;text-align:center;color:#5d5b54;background:#f4f3ee}',
   '[data-note]>*{opacity:.5}',
+  '.gesso-rich input{pointer-events:none}',
   '[data-card]{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:6px;padding:12px;font:400 14px/20px system-ui,sans-serif;text-align:center;color:#c9c7bf}',
   '[data-card] b{color:#fff;font-size:16px}',
   '#ui{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:2147483647}',
@@ -38,11 +41,15 @@ const CHROME = [
   '#lock-open:focus-visible{outline:2px solid #fff;outline-offset:-4px}',
 ].join('');
 
+/** A stylesheet the way a published page carries it: `stylesheet()` in gesso-render's richtext.rs. */
+export const published = (css: string) =>
+  css.split('\n').map((line) => line.trim()).filter((line) => !line.startsWith('/*')).join('');
+
 /** Exact bytes of the canvas `<style>` element. The editor build hashes this for CSP. */
-export const FRAME_STYLE = base.trim() + embed.trim() + CHROME;
+export const FRAME_STYLE = base.trim() + embed.trim() + published(rich) + CHROME;
 
 /** Exact bytes of the canvas `<script>` element. The editor build hashes this for CSP. */
-export const FRAME_SCRIPT = '(' + bootCanvas + ')(' + [publishedUrl, cssOk, embedOf].join(',') + ')';
+export const FRAME_SCRIPT = '(' + bootCanvas + ')(' + [publishedUrl, cssOk, embedOf, richNodes, JSON.stringify(RULES), BLOCKS].join(',') + ')';
 
 /** Static document. User content is never interpolated here; the tree arrives later as JSON. */
 export const FRAME_HTML =

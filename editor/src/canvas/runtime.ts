@@ -13,6 +13,9 @@ export function bootCanvas(
   publishedUrl: (value: unknown, img?: boolean) => string,
   cssOk: (k: unknown, v: unknown) => boolean,
   embedOf: (value: unknown) => { provider: string; title: string } | null,
+  richNodes: typeof import('./rich').richNodes,
+  rules: typeof import('./rich').RULES,
+  blocks: RegExp,
 ): void {
   const byId = (id: string) => document.getElementById(id);
   const pageEl = byId('page');
@@ -162,6 +165,22 @@ export function bootCanvas(
     return preview ? null : { ...v, tag: 'div', attrs: { ...v.attrs, 'data-empty': why } };
   }
 
+  /** An embed, in a block or in rich text. A card stands for what plays on the published page. */
+  function frame(embed: { provider: string; title: string }, title: string): Partial<View> {
+    return {
+      attrs: { class: 'gesso-embed', 'data-provider': embed.provider },
+      children: [
+        el('card', 'div', {
+          attrs: { 'data-card': '' },
+          children: [
+            el('b', 'b', { text: title || embed.title }),
+            el('s', 'span', { text: 'Shown on the published page' }),
+          ],
+        }),
+      ],
+    };
+  }
+
   function draw(node: CanvasNode, place: Place, seen: Set<string>): View | null {
     const { kind, props, binding } = node;
     const v = el(node.id, 'div', { kind });
@@ -186,18 +205,8 @@ export function bootCanvas(
     if (kind === 'embed') {
       const embed = embedOf(props.href);
       if (!embed) return missing(v, 'Add a YouTube, Vimeo, Google Maps or Calendly address');
-      v.style = styleOf(node);
-      v.attrs.class = 'gesso-embed';
-      v.children = [
-        el('card', 'div', {
-          attrs: { 'data-card': embed.provider },
-          children: [
-            el('b', 'b', { text: str(props.text) || embed.title }),
-            el('s', 'span', { text: 'Shown on the published page' }),
-          ],
-        }),
-      ];
-      return v;
+      const { attrs, children } = frame(embed, str(props.text));
+      return { ...v, style: styleOf(node), attrs: { ...v.attrs, ...attrs }, children: children! };
     }
     if (kind === 'collection-list') {
       if (place.inList) return missing(v, 'A list inside another list is not published');
@@ -222,7 +231,7 @@ export function bootCanvas(
           : `“${slug}” is not a collection on this site`;
     }
 
-    const rich = props.rich === true || (kind === 'text' || kind === 'heading' ? typeof shown?.html === 'string' : false);
+    const rich = props.rich === true || typeof shown?.html === 'string';
     const at = { ...place, inList: place.inList || kind === 'collection-list' };
     v.children = node.children.flatMap((c) => draw(c, at, seen) ?? []);
     v.style = styleOf(node);
@@ -245,7 +254,9 @@ export function bootCanvas(
     else if (kind === 'link') v.text = own || str(props.href);
     else v.text = own;
     const words = /^(heading|text|button|link)$/.test(kind);
-    if (words && !field && !waits && !v.children.length && !place.region && !v.attrs['data-copy']) v.attrs['data-text'] = '';
+    const long = rich && blocks.test(v.text);
+    if (long) v.attrs.class = 'gesso-rich';
+    if (words && !long && !field && !waits && !v.children.length && !place.region && !v.attrs['data-copy']) v.attrs['data-text'] = '';
     if (!v.children.length && !v.text && !field) v.hollow = words ? 'Empty ' + kind : 'Empty ' + kind.replace('-', ' ');
     if (v.children.length && v.text) {
       const run = el('#', 'span', { style: [['display', 'contents']], text: v.text, as: v.as });
@@ -314,7 +325,7 @@ export function bootCanvas(
     for (const [k, x] of v.style) node.style.setProperty(k, x);
     if (children.length || editing?.el === node) return;
     if (v.as === 'raw') node.innerHTML = v.text;
-    else if (v.as === 'rich') fillInline(node, v.text);
+    else if (v.as === 'rich') fillRich(node, v.text);
     else node.textContent = v.text;
   }
 
@@ -414,20 +425,17 @@ export function bootCanvas(
     place(lock, locked);
   }
 
-  function fillInline(el: HTMLElement, html: string): void {
-    const t = document.createElement('template');
-    t.innerHTML = String(html).slice(0, 32768);
-    for (const node of [...t.content.querySelectorAll('*')]) {
-      const n = node.tagName.toLowerCase();
-      if (/^(embed|iframe|math|noembed|noframes|noscript|object|script|style|svg|template|textarea|title|xmp)$/.test(n)) node.remove();
-      else if (!/^(a|b|blockquote|br|code|em|h[2-6]|i|li|ol|p|pre|s|strong|u|ul)$/.test(n)) node.replaceWith(...node.childNodes);
-      else {
-        const href = n === 'a' ? publishedUrl(node.getAttribute('href')) : '';
-        while (node.attributes.length) node.removeAttribute(node.attributes[0].name);
-        if (href) node.setAttribute('href', href);
-      }
-    }
-    el.replaceChildren(t.content);
+  function fillRich(into: HTMLElement, html: string): void {
+    into.replaceChildren(
+      richNodes(html, { rules, blocks, publishedUrl, embedOf }, (embed) => {
+        // The caption below it has its own words.
+        const view = el('frame', 'div', frame(embed, ''));
+        const node = document.createElement('div');
+        update(node, view);
+        morph(node, view.children);
+        return node;
+      }),
+    );
   }
 
   function applyLink(v?: unknown): void {
@@ -475,7 +483,7 @@ export function bootCanvas(
     const cur = editing;
     if (!cur) return;
     if (!commit) {
-      if (cur.rich) fillInline(cur.el, cur.start);
+      if (cur.rich) fillRich(cur.el, cur.start);
       else cur.el.textContent = cur.start;
     }
     sendText();
@@ -662,10 +670,13 @@ export function bootCanvas(
     'load',
     (e) => {
       const img = e.target;
-      // Published library images carry their size as attributes. Others have none.
-      if (img instanceof HTMLImageElement && /^\/media\//.test(img.getAttribute('src') ?? '')) {
-        img.setAttribute('width', '' + img.naturalWidth);
-        img.setAttribute('height', '' + img.naturalHeight);
+      // Published library images carry their size as attributes. Others have none. An image in
+      // rich text may be set to be narrower than it is.
+      if (img instanceof HTMLImageElement && img.naturalWidth && /^\/media\//.test(img.getAttribute('src') ?? '')) {
+        const { naturalWidth: wide, naturalHeight: high } = img;
+        const width = Math.min(Number(img.getAttribute('width')) || wide, wide);
+        img.setAttribute('width', '' + width);
+        img.setAttribute('height', '' + Math.round((high * width) / wide));
       }
       settle();
     },

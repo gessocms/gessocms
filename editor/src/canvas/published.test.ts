@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import cases from '../../../crates/gesso-render/tests/canvas_cases.json';
 import cssSource from '../../../crates/gesso-core/src/css.rs?raw';

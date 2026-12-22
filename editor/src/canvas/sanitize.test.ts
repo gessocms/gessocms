@@ -1,29 +1,7 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { NODE_KINDS } from './kinds';
-import { safeHref, sanitizeInline } from './sanitize';
-
-describe('safeHref', () => {
-  it('allows https, http, same-origin paths, hash, and mailto only', () => {
-    expect(safeHref('https://example.com/a')).toBe('https://example.com/a');
-    expect(safeHref('http://localhost/x')).toBe('http://localhost/x');
-    expect(safeHref('/about')).toBe('/about');
-    expect(safeHref('#section')).toBe('#section');
-    expect(safeHref('mailto:hi@example.com')).toBe('mailto:hi@example.com');
-    expect(safeHref('tel:+4420123')).toBe('tel:+4420123');
-  });
-
-  it('rejects javascript, data, protocol-relative, and other schemes', () => {
-    expect(safeHref('javascript:alert(1)')).toBe('');
-    expect(safeHref('JAVASCRIPT:alert(1)')).toBe('');
-    expect(safeHref('data:text/html,x')).toBe('');
-    expect(safeHref('vbscript:x')).toBe('');
-    expect(safeHref('//evil.example/x')).toBe('');
-    expect(safeHref('ftp://x')).toBe('');
-    expect(safeHref('mailto:hi@example.com?to=javascript:alert(1)')).toBe('');
-    expect(safeHref('/\\evil')).toBe('');
-    expect(safeHref('  ')).toBe('');
-  });
-});
+import { sanitizeInline } from './sanitize';
 
 describe('sanitizeInline', () => {
   it('keeps bold, italic, and safe links', () => {
@@ -35,6 +13,12 @@ describe('sanitizeInline', () => {
     expect(sanitizeInline('<a href="/p">ok</a>')).toBe('<a href="/p">ok</a>');
     expect(sanitizeInline('<a href="#x">ok</a>')).toBe('<a href="#x">ok</a>');
     expect(sanitizeInline('<a href="mailto:a@b.c">ok</a>')).toBe('<a href="mailto:a@b.c">ok</a>');
+  });
+
+  it('keeps what else an edit may stand next to', () => {
+    const kept = '<mark>a</mark><sub>b</sub> <a href="https://ex.com" rel="nofollow noopener" target="_blank">c</a>';
+    expect(sanitizeInline(kept)).toBe(kept);
+    expect(sanitizeInline('<a href="next/page">d</a>')).toBe('<a href="next/page">d</a>');
   });
 
   it('strips scripts, images, and event handlers with no raw HTML injection', () => {

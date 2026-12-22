@@ -1189,6 +1189,23 @@ mod tests {
     }
 
     #[test]
+    fn rich_text_has_the_form_the_canvas_shows() {
+        let cases: serde_json::Value =
+            serde_json::from_str(include_str!("../tests/canvas_cases.json")).unwrap();
+        for row in cases["published"].as_array().unwrap() {
+            let [name, html, want] = [0, 1, 2].map(|i| row[i].as_str().unwrap());
+            let mut out = String::new();
+            write_rich_text(&mut out, html, &BTreeMap::new(), &mut false);
+            // The canvas loads pictures at once and has a card for a frame.
+            let mut out = out.replace(" loading=\"lazy\" decoding=\"async\"", "");
+            if let Some((before, rest)) = out.split_once("<iframe") {
+                out = format!("{before}{}", rest.split_once("</iframe>").unwrap().1);
+            }
+            assert_eq!(out, want, "{name}");
+        }
+    }
+
+    #[test]
     fn first_image_is_eager_rest_lazy() {
         let img = |id: &str, src: &str| {
             RenderNode::new(id, RenderNodeKind::Image)
