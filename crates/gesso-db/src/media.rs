@@ -372,6 +372,19 @@ pub async fn search_filtered(
         .collect())
 }
 
+/// Change the description of an image. [`DbError::NotFound`] for an unknown id.
+pub async fn set_alt_in(conn: &mut SqliteConnection, id: &str, alt: &str) -> Result<(), DbError> {
+    let done = sqlx::query("UPDATE media SET alt = ? WHERE id = ?")
+        .bind(alt)
+        .bind(id)
+        .execute(conn)
+        .await?;
+    if done.rows_affected() == 0 {
+        return Err(DbError::NotFound);
+    }
+    Ok(())
+}
+
 /// Remove a row (variants cascade) and return what it was, so the caller can
 /// delete the files. `None` when the id is unknown.
 pub async fn delete(pool: &SqlitePool, id: &str) -> Result<Option<Media>, DbError> {

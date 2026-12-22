@@ -317,6 +317,55 @@ async fn another_page_becomes_the_home_page() {
 }
 
 #[tokio::test]
+async fn new_alt_text_reaches_the_live_images_that_have_none_of_their_own() {
+    let live = Live::new().await;
+    let hash = "c".repeat(64);
+    media(&live.env.pool, &live.state.media_dir, &hash, "Old words").await;
+    let tree = json!({ "id": "root", "kind": "page", "children": [
+        { "id": "i", "kind": "image", "style": { "src": format!("/media/{hash}.jpg") } }
+    ] });
+    let page = fixture::page(&live.env.pool, &live.f.site_id, "photo", "Photo", tree).await;
+    let uri = format!("/api/editor/media/{hash}");
+    let set = |alt: &str| Some(json!({ "alt": alt }));
+
+    // Nobody sees the image yet, so anyone who may edit can describe it.
+    let contributor = session(&live.env.pool, Role::Contributor).await;
+    let mut other = Live {
+        owner: contributor,
+        ..Live::new().await
+    };
+    other.env.app = live.env.app.clone();
+    let res = other.send("PATCH", &uri, set("A draft")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.text);
+    live.page(&page, "publish").await;
+    assert!(live.get("/photo/").await.text.contains("alt=\"A draft\""));
+
+    let res = other.send("PATCH", &uri, set("Not allowed")).await;
+    assert_eq!(res.status, StatusCode::FORBIDDEN, "{}", res.text);
+    let res = live.send("PATCH", &uri, set(" A quiet room ")).await;
+    assert_eq!(res.json()["alt"], "A quiet room");
+    let page = live.get("/photo/").await.text;
+    assert!(page.contains("alt=\"A quiet room\""), "{page}");
+
+    let res = live.send("PATCH", &uri, set(&"x".repeat(301))).await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(res.json()["field"], "alt");
+    let missing = format!("/api/editor/media/{}", "d".repeat(64));
+    let res = live.send("PATCH", &missing, set("x")).await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND);
+    let detail: String = sqlx::query_scalar(
+        "SELECT detail FROM audit_log WHERE event = 'media.update' ORDER BY id DESC LIMIT 1",
+    )
+    .fetch_one(&live.env.pool)
+    .await
+    .unwrap();
+    assert!(
+        detail.ends_with("alt text from \"A draft\" to \"A quiet room\""),
+        "{detail}"
+    );
+}
+
+#[tokio::test]
 async fn a_site_without_an_address_never_mentions_localhost() {
     let live = Live::new().await;
     sqlx::query("UPDATE sites SET domain = 'localhost'")
