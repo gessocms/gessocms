@@ -1,0 +1,10 @@
+# The default rules, minus two published or made-up values in unit tests.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "RFC 6238 test secret, and a made-up Cloudflare beacon token"
+regexes = [
+  '''GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ''',
+  '''0123456789abcdef0123456789abcdef''',
+]
