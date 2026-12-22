@@ -1211,12 +1211,14 @@ fn wrap_editor_root(page_id: &str, inner: Node) -> Node {
     }
 }
 
+/// A page around one block is stored as that block, unless the page has a style to keep.
 fn stored_editor_tree<'a>(page_id: Option<&str>, apply_tree: &'a Node) -> &'a Node {
     match page_id {
         Some(id)
             if apply_tree.kind == "page"
                 && apply_tree.id == id
                 && apply_tree.children.len() == 1
+                && apply_tree.style.is_empty()
                 && apply_tree.children[0].kind != "page" =>
         {
             &apply_tree.children[0]
@@ -2327,6 +2329,22 @@ mod tests {
     }
 
     #[test]
+    fn a_style_on_the_page_itself_is_stored_and_undone() {
+        let tree = to_content_tree(&n("only", vec![text("t", "Hi")]));
+        let set = [Op::SetStyle {
+            id: "page".into(),
+            prop: "background-color".into(),
+            value: "#ffeeaa".into(),
+        }];
+        let (after, seo, inverse) = apply_to_editor_page("page", &tree, &Map::new(), &set).unwrap();
+        assert_eq!(after.kind, "page");
+        assert_eq!(after.style["background-color"], "#ffeeaa");
+        assert_eq!(editor_page_tree("page", &after, &seo).children.len(), 1);
+        let (back, _, _) = apply_inverse_to_editor_page("page", &after, &seo, &inverse).unwrap();
+        assert_eq!(back, tree);
+    }
+
+    #[test]
     fn empty_patch_is_identity() {
         let tree = fixture();
         assert_eq!(apply(&tree, &[]).unwrap(), tree);
@@ -2380,8 +2398,9 @@ mod tests {
             let mut cur = apply_tree.clone();
             for _ in 0..4 {
                 let next = random_patch(&mut rng, &cur);
-                // The page wrapper has no stored binding or style of its own.
-                if next.iter().any(|op| touches(op, "page")) {
+                // The page wrapper has no stored binding or text of its own.
+                let styles = |op: &Op| matches!(op, Op::SetStyle { .. } | Op::UnsetStyle { .. });
+                if next.iter().any(|op| touches(op, "page") && !styles(op)) {
                     continue;
                 }
                 apply_mut(&mut cur, &next).unwrap();
