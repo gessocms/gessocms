@@ -1,0 +1,452 @@
+//! The `gesso` program as an operator sees it: starting, upgrading,
+//! restoring, and what it says when something is wrong.
+
+use serde_json::Value;
+use sqlx::SqlitePool;
+use std::fs;
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Output, Stdio};
+use std::time::{Duration, Instant};
+
+fn gesso(args: &[&str]) -> Command {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_gesso"));
+    for (name, _) in std::env::vars_os() {
+        if name.to_string_lossy().starts_with("GESSO_") {
+            cmd.env_remove(name);
+        }
+    }
+    cmd.env_remove("RUST_LOG");
+    cmd.args(args).stdin(Stdio::null());
+    cmd
+}
+
+fn run(args: &[&str]) -> Output {
+    gesso(args).output().unwrap()
+}
+
+fn stderr(out: &Output) -> String {
+    String::from_utf8_lossy(&out.stderr).into_owned()
+}
+
+/// Run a command that must fail with one readable line.
+fn problem(args: &[&str]) -> String {
+    let out = run(args);
+    assert!(!out.status.success(), "{args:?} should fail");
+    let text = stderr(&out);
+    let line = text
+        .lines()
+        .find_map(|l| l.strip_prefix("gesso: "))
+        .unwrap_or_else(|| panic!("no message in {text:?}"));
+    assert_eq!(text.lines().last(), Some(format!("gesso: {line}").as_str()));
+    assert!(
+        !line.contains("os error") && !line.contains("Error {"),
+        "{line}"
+    );
+    line.to_owned()
+}
+
+struct Server {
+    child: Child,
+    addr: String,
+    log: PathBuf,
+}
+
+impl Server {
+    fn start(tmp: &Path, args: &[&str]) -> Self {
+        let addr = TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .to_string();
+        let log = tmp.join(format!("server-{}.log", addr.replace(':', "-")));
+        let mut all = vec!["--addr", addr.as_str()];
+        all.extend(args);
+        let child = gesso(&all)
+            .stdout(Stdio::null())
+            .stderr(fs::File::create(&log).unwrap())
+            .spawn()
+            .unwrap();
+        let mut server = Self { child, addr, log };
+        let started = Instant::now();
+        while server.get("/healthz").0 != 200 {
+            let ended = server.child.try_wait().unwrap();
+            assert!(ended.is_none(), "stopped: {}", server.log());
+            assert!(
+                started.elapsed() < Duration::from_secs(30),
+                "{}",
+                server.log()
+            );
+            std::thread::sleep(Duration::from_millis(30));
+        }
+        server
+    }
+
+    fn get(&self, path: &str) -> (u16, String) {
+        let Ok(mut stream) = TcpStream::connect(&self.addr) else {
+            return (0, String::new());
+        };
+        stream
+            .set_read_timeout(Some(Duration::from_secs(10)))
+            .unwrap();
+        write!(
+            stream,
+            "GET {path} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n",
+            self.addr
+        )
+        .unwrap();
+        let mut bytes = Vec::new();
+        let _ = stream.read_to_end(&mut bytes);
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        let status = text
+            .split(' ')
+            .nth(1)
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0);
+        (status, text)
+    }
+
+    fn log(&self) -> String {
+        fs::read_to_string(&self.log).unwrap()
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+async fn open(data: &Path) -> SqlitePool {
+    fs::create_dir_all(data).unwrap();
+    gesso_db::connect(&format!("sqlite://{}/gesso.db", data.display()))
+        .await
+        .unwrap()
+}
+
+/// A site with one published home page, and nothing in `public/`.
+async fn published_site(data: &Path) -> SqlitePool {
+    let pool = open(data).await;
+    sqlx::query("INSERT INTO sites (id, name, domain, settings_json, created_at) VALUES ('s', 'Shop', 'shop.test', '{}', 0)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let tree = r#"{"id":"root","type":"section","children":[]}"#;
+    sqlx::query(
+        "INSERT INTO pages (id, site_id, slug, title, tree_json, seo_json, updated_at)
+         VALUES ('p', 's', '', 'First title', ?, '{}', 0)",
+    )
+    .bind(tree)
+    .execute(&pool)
+    .await
+    .unwrap();
+    gesso_db::published::publish_page(&pool, "p").await.unwrap();
+    pool
+}
+
+async fn rename_page(data: &Path, title: &str) {
+    let pool = open(data).await;
+    sqlx::query("UPDATE pages SET title = ?")
+        .bind(title)
+        .execute(&pool)
+        .await
+        .unwrap();
+    gesso_db::published::publish_page(&pool, "p").await.unwrap();
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn the_public_site_is_built_at_startup_and_follows_a_restore() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("my data");
+    let dir = data.to_str().unwrap();
+    published_site(&data).await.close().await;
+    let archive = data.join("backups/gesso-1.tar.gz");
+    let archive = archive.to_str().unwrap();
+
+    {
+        let server = Server::start(tmp.path(), &["--data-dir", dir]);
+        let (status, page) = server.get("/");
+        assert_eq!(status, 200, "{}", server.log());
+        assert!(page.contains("First title"), "{page}");
+        fs::create_dir_all(data.join("backups")).unwrap();
+        let out = run(&["backup", "--data-dir", dir, "--out", archive]);
+        assert!(out.status.success(), "{}", stderr(&out));
+
+        let refused = problem(&["restore", "--yes", "--data-dir", dir, archive]);
+        assert!(refused.contains("Gesso is running"), "{refused}");
+    }
+
+    rename_page(&data, "Second title").await;
+    assert!(Server::start(tmp.path(), &["--data-dir", dir])
+        .get("/")
+        .1
+        .contains("Second title"));
+
+    let asks = problem(&["restore", "--data-dir", dir, archive]);
+    assert!(asks.contains("--yes"), "{asks}");
+    let out = run(&["restore", "--yes", "--data-dir", dir, archive]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let summary = String::from_utf8(out.stdout).unwrap();
+    assert!(summary.contains("pre-restore-"), "{summary}");
+    assert!(Path::new(archive).is_file(), "the backup is still there");
+
+    let server = Server::start(tmp.path(), &["--data-dir", dir]);
+    assert!(
+        server.get("/").1.contains("First title"),
+        "{}",
+        server.log()
+    );
+    assert!(server.log().contains("building the public site"));
+}
+
+#[tokio::test]
+async fn a_current_public_folder_is_not_built_again() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("data");
+    let args = ["--data-dir", data.to_str().unwrap()];
+    published_site(&data).await.close().await;
+    assert!(Server::start(tmp.path(), &args)
+        .log()
+        .contains("building the public site"));
+    let again = Server::start(tmp.path(), &args);
+    assert!(!again.log().contains("building"), "{}", again.log());
+    drop(again);
+
+    fs::remove_file(data.join("public/robots.txt")).unwrap();
+    let repaired = Server::start(tmp.path(), &args);
+    assert!(
+        repaired.log().contains("files are missing"),
+        "{}",
+        repaired.log()
+    );
+    assert_eq!(repaired.get("/robots.txt").0, 200);
+}
+
+/// Bring a database to the state an older Gesso left it in.
+async fn old_database(data: &Path, tmp: &Path, last: &str) {
+    let steps = tmp.join("old-migrations");
+    fs::create_dir_all(&steps).unwrap();
+    let all = Path::new(env!("CARGO_MANIFEST_DIR")).join("../gesso-db/migrations");
+    for entry in fs::read_dir(all).unwrap() {
+        let entry = entry.unwrap();
+        if entry.file_name().to_str().unwrap() < last {
+            fs::copy(entry.path(), steps.join(entry.file_name())).unwrap();
+        }
+    }
+    fs::create_dir_all(data).unwrap();
+    let file = gesso_db::Database::File(data.join("gesso.db"));
+    let pool = gesso_db::open::open(&file, true).await.unwrap();
+    sqlx::migrate::Migrator::new(steps)
+        .await
+        .unwrap()
+        .run(&pool)
+        .await
+        .unwrap();
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn an_upgrade_keeps_a_copy_that_can_be_restored() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("data");
+    let dir = data.to_str().unwrap();
+    let backups = data.join("backups");
+    fs::create_dir_all(&backups).unwrap();
+    for day in ["01", "02", "03"] {
+        fs::write(
+            backups.join(format!("pre-upgrade-202001{day}-000000-schema3.db")),
+            b"",
+        )
+        .unwrap();
+    }
+    fs::write(backups.join("gesso-1.tar.gz"), b"a backup").unwrap();
+    old_database(&data, tmp.path(), "0020").await;
+
+    // A command that only reads does not upgrade behind the server's back.
+    let server = Server::start(tmp.path(), &["--data-dir", dir]);
+    assert!(
+        server.log().contains("upgrading the database"),
+        "{}",
+        server.log()
+    );
+    drop(server);
+
+    let mut copies: Vec<String> = fs::read_dir(&backups)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    copies.sort();
+    assert_eq!(copies.len(), 4, "{copies:?}");
+    assert_eq!(copies[0], "gesso-1.tar.gz");
+    assert!(copies[1].starts_with("pre-upgrade-20200102"), "{copies:?}");
+    assert!(copies[3].ends_with("-schema19.db"), "{copies:?}");
+
+    // What a user does after going back to the older program.
+    let pool = open(&data).await;
+    sqlx::query(
+        "INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time)
+         VALUES (9999, 'future', 1, x'00', 0)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    pool.close().await;
+    let told = problem(&["--addr", "127.0.0.1:0", "--data-dir", dir]);
+    assert!(
+        told.contains("newer Gesso") && told.contains(&copies[3]),
+        "{told}"
+    );
+    let copy = backups.join(&copies[3]);
+    let out = run(&[
+        "restore",
+        "--yes",
+        "--data-dir",
+        dir,
+        copy.to_str().unwrap(),
+    ]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    Server::start(tmp.path(), &["--data-dir", dir]);
+}
+
+#[tokio::test]
+async fn startup_problems_are_one_line_with_advice() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = |name: &str| tmp.path().join(name).to_str().unwrap().to_owned();
+    let data = path("data");
+    let server = Server::start(tmp.path(), &["--data-dir", &data]);
+
+    let said = problem(&["--addr", &server.addr, "--data-dir", &path("other")]);
+    assert!(
+        said.contains("already in use") && said.contains("--addr"),
+        "{said}"
+    );
+    assert!(
+        !Path::new(&path("other")).join("gesso.db").exists(),
+        "a wrong port must not create a database"
+    );
+
+    let said = problem(&["--addr", "127.0.0.1:0", "--data-dir", &data]);
+    assert!(
+        said.contains("another Gesso") && said.contains("--data-dir"),
+        "{said}"
+    );
+
+    fs::write(path("file"), b"x").unwrap();
+    let said = problem(&["--addr", "127.0.0.1:0", "--data-dir", &path("file")]);
+    assert!(said.contains("is a file"), "{said}");
+
+    fs::create_dir(path("photos")).unwrap();
+    fs::write(Path::new(&path("photos")).join("cat.jpg"), b"meow").unwrap();
+    let (d, p) = (path("d1"), path("photos"));
+    let said = problem(&[
+        "--addr",
+        "127.0.0.1:0",
+        "--data-dir",
+        &d,
+        "--public-dir",
+        &p,
+    ]);
+    assert!(
+        said.contains("public folder") && said.contains("--public-dir"),
+        "{said}"
+    );
+    assert!(Path::new(&p).join("cat.jpg").is_file());
+
+    let said = problem(&["--data-dir", &d, "--origin", "http://cms.example.com"]);
+    assert!(said.contains("https://cms.example.com"), "{said}");
+    let said = problem(&["--data-dir", &d, "--origin", "https://cms.example.com"]);
+    assert!(said.contains("--rp-id cms.example.com"), "{said}");
+
+    fs::create_dir(path("junk")).unwrap();
+    fs::write(Path::new(&path("junk")).join("gesso.db"), vec![b'x'; 4096]).unwrap();
+    let said = problem(&["--addr", "127.0.0.1:0", "--data-dir", &path("junk")]);
+    assert!(
+        said.contains("damaged") && said.contains("gesso restore"),
+        "{said}"
+    );
+
+    let said = problem(&[
+        "publish",
+        "--data-dir",
+        &path("nothing"),
+        "--out",
+        &path("out"),
+    ]);
+    assert!(said.contains("no database"), "{said}");
+    assert!(!Path::new(&path("nothing")).exists());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn an_unwritable_folder_is_explained() {
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = tempfile::tempdir().unwrap();
+    let locked = tmp.path().join("locked");
+    fs::create_dir(&locked).unwrap();
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o555)).unwrap();
+    if fs::write(locked.join("probe"), b"").is_ok() {
+        return; // root ignores permissions
+    }
+    let inside = locked.join("data");
+    let said = problem(&[
+        "--addr",
+        "127.0.0.1:0",
+        "--data-dir",
+        inside.to_str().unwrap(),
+    ]);
+    assert!(said.contains("cannot write to the data folder"), "{said}");
+    let data = tmp.path().join("data");
+    let public = locked.join("public");
+    let said = problem(&[
+        "--addr",
+        "127.0.0.1:0",
+        "--data-dir",
+        data.to_str().unwrap(),
+        "--public-dir",
+        public.to_str().unwrap(),
+    ]);
+    assert!(said.contains("cannot use the public folder"), "{said}");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn data_is_private_and_logs_are_plain() {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("data");
+    let server = Server::start(tmp.path(), &["--data-dir", data.to_str().unwrap()]);
+    assert_eq!(mode(&data), 0o700);
+    for file in ["gesso.db", "gesso.db-wal", "gesso.db-shm", "gesso.lock"] {
+        assert_eq!(mode(&data.join(file)), 0o600, "{file}");
+    }
+    let log = server.log();
+    assert!(log.contains("listening on"), "{log}");
+    assert!(!log.contains('\u{1b}'), "{log}");
+    assert!(log.contains("Setup token"), "{log}");
+}
+
+#[tokio::test]
+async fn json_logs_are_one_object_per_line() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("data");
+    let args = ["--log-format", "json", "--data-dir", data.to_str().unwrap()];
+    let server = Server::start(tmp.path(), &args);
+    let log = server.log();
+    let lines: Vec<Value> = log
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap_or_else(|e| panic!("{e}: {l}")))
+        .collect();
+    assert!(lines.iter().any(|l| l["setup_token"].is_string()));
+    assert!(lines.iter().all(|l| l["level"].is_string()));
+
+    // The failure is an object too.
+    let mut all = vec!["--addr", server.addr.as_str()];
+    all.extend(args);
+    let out = run(&all);
+    let last: Value = serde_json::from_str(stderr(&out).lines().last().unwrap()).unwrap();
+    assert_eq!(last["level"], "ERROR");
+}

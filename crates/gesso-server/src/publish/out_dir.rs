@@ -6,8 +6,9 @@
 //! - An existing `--out` must be empty or carry our manifest
 //!   (`.gesso-publish.json`); gesso never replaces a folder it did not write.
 //! - One publish per output folder at a time: an exclusive `flock` on a
-//!   sibling `.{name}.gesso-lock` file, held until the swap is done. The OS
-//!   drops it if the process dies, so there are no stale locks.
+//!   sibling `.{name}.gesso-lock` file (`LockFileEx` on Windows), held until
+//!   the swap is done. The OS drops it if the process dies, so there are no
+//!   stale locks.
 //! - The whole site is built in a fresh sibling folder (`create_dir`, so it
 //!   cannot be a planted path), then swapped in with one atomic
 //!   `renameat2(RENAME_EXCHANGE)` (Linux; `RENAME_SWAP` on macOS): readers of
@@ -112,11 +113,14 @@ pub(crate) fn stage(root: &Path) -> Result<PathBuf, PublishError> {
 
 /// Exclusive lock on one output folder. On drop the lock file is unlinked
 /// first, then closed (which releases the lock); a crash releases it too.
+/// Windows keeps the file: there is no way to tell an unlinked one apart.
 pub(crate) struct PublishLock {
     _file: fs::File,
+    #[cfg(unix)]
     path: PathBuf,
 }
 
+#[cfg(unix)]
 impl Drop for PublishLock {
     fn drop(&mut self) {
         let _ = fs::remove_file(&self.path);
@@ -180,14 +184,35 @@ pub(crate) fn lock(root: &Path) -> Result<PublishLock, PublishError> {
     }
     #[cfg(not(unix))]
     {
-        match fs::OpenOptions::new()
+        let file = fs::OpenOptions::new()
             .write(true)
-            .create_new(true)
-            .open(&path)
-        {
-            Ok(file) => Ok(PublishLock { _file: file, path }),
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(busy()),
-            Err(e) => Err(e.into()),
+            .create(true)
+            .truncate(false)
+            .open(&path)?;
+        match file.try_lock() {
+            Ok(()) => Ok(PublishLock { _file: file }),
+            Err(fs::TryLockError::WouldBlock) => Err(busy()),
+            Err(fs::TryLockError::Error(e)) => Err(e.into()),
+        }
+    }
+}
+
+/// Remove what a publish that was killed left next to `root`. Skipped while
+/// another publish is running.
+pub(crate) fn remove_leftovers(root: &Path) {
+    let (Some(parent), Some(name)) = (root.parent(), root.file_name()) else {
+        return;
+    };
+    let Ok(_lock) = lock(root) else { return };
+    let name = name.to_string_lossy();
+    let staged = format!(".{name}.gesso-new-");
+    // Without a current site the previous one may be all there is.
+    let previous = root.is_dir().then(|| format!(".{name}.gesso-old-"));
+    for entry in fs::read_dir(parent).into_iter().flatten().flatten() {
+        let found = entry.file_name();
+        let found = found.to_string_lossy();
+        if found.starts_with(&staged) || previous.as_ref().is_some_and(|p| found.starts_with(p)) {
+            discard(&entry.path());
         }
     }
 }
@@ -257,15 +282,32 @@ pub(crate) fn discard(staging: &Path) {
     }
 }
 
-#[derive(serde::Serialize)]
-struct Manifest<'a> {
+#[derive(serde::Serialize, serde::Deserialize)]
+pub(crate) struct Manifest {
     version: u32,
-    files: &'a [String],
+    pub files: Vec<String>,
+    /// Which build this is. Only in the folder the server manages.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub build: Option<String>,
+}
+
+/// The manifest of an earlier publish, or `None` when `dir` has none.
+pub(crate) fn read_manifest(dir: &Path) -> Option<Manifest> {
+    serde_json::from_slice(&fs::read(dir.join(MANIFEST)).ok()?).ok()
 }
 
 /// Record what this publish wrote. Marks the folder as gesso's.
-pub(crate) fn write_manifest(dir: &Path, files: &[String]) -> Result<(), PublishError> {
-    let body = serde_json::to_vec_pretty(&Manifest { version: 1, files })
+pub(crate) fn write_manifest(
+    dir: &Path,
+    files: &[String],
+    build: Option<&str>,
+) -> Result<(), PublishError> {
+    let manifest = Manifest {
+        version: 1,
+        files: files.to_vec(),
+        build: build.map(str::to_owned),
+    };
+    let body = serde_json::to_vec_pretty(&manifest)
         .map_err(|e| PublishError::OutDir(format!("manifest: {e}")))?;
     write_new(&dir.join(MANIFEST), &body)
 }

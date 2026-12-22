@@ -12,6 +12,7 @@
 //! Also the editor routes that publish and unpublish a page.
 
 mod approval;
+pub(crate) mod managed;
 mod media;
 mod out_dir;
 pub(crate) mod schedule;
@@ -105,18 +106,15 @@ pub struct PublishRequest<'a> {
     pub protected: Vec<PathBuf>,
     /// Media library folder; `None` renders images without `srcset`.
     pub media_dir: Option<PathBuf>,
+    /// Stamp for the manifest of the managed public folder.
+    pub build: Option<&'a str>,
 }
 
 /// `gesso publish`: open the database, publish, print a summary.
 pub async fn run_cli(config: &Config, args: PublishArgs) -> Result<(), Box<dyn std::error::Error>> {
     let mut protected = vec![config.data_dir.clone()];
-    if let Some(file) = sqlite_file(&config.database_url()) {
-        if !file.is_file() {
-            return Err(format!("no database at {}", file.display()).into());
-        }
-        protected.push(file);
-    }
-    let pool = gesso_db::connect(&config.database_url()).await?;
+    protected.extend(config.database().file());
+    let pool = crate::startup::open_existing(config).await?;
     let report = publish_site(
         &pool,
         PublishRequest {
@@ -126,6 +124,7 @@ pub async fn run_cli(config: &Config, args: PublishArgs) -> Result<(), Box<dyn s
             pretty: args.pretty,
             protected,
             media_dir: Some(config.media_dir()),
+            build: None,
         },
     )
     .await?;
@@ -139,15 +138,6 @@ pub async fn run_cli(config: &Config, args: PublishArgs) -> Result<(), Box<dyn s
         report.out.display()
     );
     Ok(())
-}
-
-fn sqlite_file(url: &str) -> Option<PathBuf> {
-    let rest = url.strip_prefix("sqlite://")?;
-    let path = rest.split('?').next()?;
-    if path.is_empty() || path.contains(":memory:") {
-        return None;
-    }
-    Some(PathBuf::from(path))
 }
 
 /// Render and write a site. See the module docs for the guarantees.
@@ -236,6 +226,7 @@ pub async fn publish_site(
     let page_count = pages.len();
     let site_id = site.id.clone();
     let media_dir = req.media_dir.clone();
+    let build = req.build.map(str::to_owned);
     let hops = gesso_db::redirects::list_for_site(pool, &site.id).await?;
     let live: std::collections::HashSet<String> = pages.iter().map(|p| p.slug.clone()).collect();
     let redirects_file = redirects_body(&hops, &live);
@@ -271,7 +262,7 @@ pub async fn publish_site(
                 files.push("_redirects".into());
             }
             files.sort();
-            out_dir::write_manifest(&staging, &files)?;
+            out_dir::write_manifest(&staging, &files, build.as_deref())?;
             out_dir::commit(&root, &staging)?;
             Ok(files)
         })();
@@ -559,11 +550,7 @@ pub(crate) async fn export_managed(state: &AppState) -> &'static str {
 }
 
 async fn export_once(state: &AppState) -> &'static str {
-    let mut protected = vec![state.media_dir.clone()];
-    if let Some(parent) = state.public_dir.parent() {
-        protected.push(parent.join("uploads"));
-        protected.push(parent.join("gesso.db"));
-    }
+    let build = managed::begin(state).await;
     match publish_site(
         &state.pool,
         PublishRequest {
@@ -571,13 +558,17 @@ async fn export_once(state: &AppState) -> &'static str {
             site: None,
             base_url: None,
             pretty: false,
-            protected,
+            protected: managed::protected(&state.config),
             media_dir: Some(state.media_dir.clone()),
+            build: Some(&build),
         },
     )
     .await
     {
-        Ok(_) => "ok",
+        Ok(_) => {
+            managed::finished(state, &build).await;
+            "ok"
+        }
         Err(PublishError::NoSite) => "no_site",
         Err(PublishError::Busy(_)) => {
             tracing::warn!("static export waiting: publish already running");

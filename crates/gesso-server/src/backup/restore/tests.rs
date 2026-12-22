@@ -1,0 +1,436 @@
+use super::*;
+use crate::backup::backup;
+use crate::backup::tests::{
+    cfg_for, leftover_gesso, marker, seed, site_name, write_symlink_tar, write_tar,
+};
+use sha2::Digest;
+
+type Outcome = Result<Option<Restored>, BackupError>;
+
+async fn restore_yes(config: &Config, archive: &Path) -> Outcome {
+    restore(config, archive, &mut |_| Ok(true)).await
+}
+
+/// Change the live site after a backup was taken.
+async fn edit(dir: &Path) {
+    let pool = gesso_db::connect(&cfg_for(dir).database_url())
+        .await
+        .unwrap();
+    sqlx::query("UPDATE meta SET value = 'changed' WHERE key = 'backup_marker'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    pool.close().await;
+    fs::write(dir.join("media/ab/original.bin"), b"replaced").unwrap();
+    fs::write(dir.join("media/ab/extra.bin"), b"new").unwrap();
+}
+
+/// A site with a backup inside `backups/`, edited since.
+async fn edited_site(tmp: &Path) -> (Config, PathBuf) {
+    let data = tmp.join("data");
+    seed(&data).await;
+    let cfg = cfg_for(&data);
+    let dir = crate::backup::backups_dir(&cfg);
+    fs::create_dir_all(&dir).unwrap();
+    let archive = dir.join("gesso-20.tar.gz");
+    backup(&cfg, &archive).await.unwrap();
+    fs::write(dir.join("gesso-10.tar.gz"), b"older backup").unwrap();
+    edit(&data).await;
+    (cfg, archive)
+}
+
+fn previous(dir: &Path) -> Vec<PathBuf> {
+    fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| {
+            let name = p.file_name().unwrap().to_string_lossy();
+            name.starts_with(PREVIOUS_PREFIX)
+        })
+        .collect()
+}
+
+async fn assert_restored(dir: &Path) {
+    assert_eq!(marker(dir).await.as_deref(), Some("keep-me"));
+    assert_eq!(
+        fs::read(dir.join("media/ab/original.bin")).unwrap(),
+        b"original-media-bytes"
+    );
+    assert!(!dir.join("media/ab/extra.bin").exists());
+    assert!(leftover_gesso(dir).is_empty(), "{:?}", leftover_gesso(dir));
+}
+
+async fn assert_unchanged(dir: &Path) {
+    assert_eq!(marker(dir).await.as_deref(), Some("changed"));
+    assert_eq!(
+        fs::read(dir.join("media/ab/original.bin")).unwrap(),
+        b"replaced"
+    );
+    assert!(previous(dir).is_empty());
+    assert!(leftover_gesso(dir).is_empty(), "{:?}", leftover_gesso(dir));
+}
+
+#[tokio::test]
+async fn restoring_from_the_backups_folder_keeps_every_backup() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (cfg, archive) = edited_site(tmp.path()).await;
+    let data = &cfg.data_dir;
+    fs::write(data.join("notes.txt"), b"mine").unwrap();
+    fs::create_dir_all(data.join("public")).unwrap();
+    fs::write(data.join("public/index.html"), b"site").unwrap();
+    let before = fs::read(&archive).unwrap();
+
+    let done = restore_yes(&cfg, &archive).await.unwrap().unwrap();
+
+    assert_eq!(fs::read(&archive).unwrap(), before);
+    assert_eq!(
+        fs::read(data.join("backups/gesso-10.tar.gz")).unwrap(),
+        b"older backup"
+    );
+    assert_eq!(fs::read(data.join("notes.txt")).unwrap(), b"mine");
+    assert_eq!(fs::read(data.join("public/index.html")).unwrap(), b"site");
+    assert_restored(data).await;
+
+    // The replaced data is complete and usable on its own.
+    let kept = previous(data);
+    assert_eq!(done.previous, kept);
+    assert_eq!(kept.len(), 1);
+    assert_eq!(marker(&kept[0]).await.as_deref(), Some("changed"));
+    assert_eq!(
+        fs::read(kept[0].join("media/ab/extra.bin")).unwrap(),
+        b"new"
+    );
+    assert_eq!(done.media.unwrap().files, 1);
+}
+
+#[tokio::test]
+async fn round_trip_into_a_new_directory() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("data");
+    let (site_id, media) = seed(&data).await;
+    let archive = tmp.path().join("snap.tar.gz");
+    // Online backup: the pool stays open (WAL) while the copy is made.
+    let live = gesso_db::connect(&cfg_for(&data).database_url())
+        .await
+        .unwrap();
+    backup(&cfg_for(&data), &archive).await.unwrap();
+    live.close().await;
+
+    let fresh = tmp.path().join("new/data");
+    let mut ask = |_: &Restored| panic!("there is nothing to replace, so nothing to ask");
+    let done = restore(&cfg_for(&fresh), &archive, &mut ask)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(done.previous.is_empty());
+    assert!(previous(&fresh).is_empty());
+    assert!(!fresh.join("manifest.json").exists());
+    assert_eq!(
+        site_name(&fresh, &site_id).await.as_deref(),
+        Some("Backup Co")
+    );
+    assert_eq!(
+        fs::read(fresh.join("media/ab/original.bin")).unwrap(),
+        media
+    );
+}
+
+#[tokio::test]
+async fn saying_no_changes_nothing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (cfg, archive) = edited_site(tmp.path()).await;
+    let done = restore(&cfg, &archive, &mut |plan| {
+        assert_eq!(plan.previous.len(), 1);
+        Ok(false)
+    })
+    .await
+    .unwrap();
+    assert!(done.is_none());
+    assert_unchanged(&cfg.data_dir).await;
+}
+
+#[tokio::test]
+async fn refuses_while_a_server_uses_the_data() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (cfg, archive) = edited_site(tmp.path()).await;
+    let lock = datadir::lock(&cfg.data_dir).unwrap();
+    let err = restore_yes(&cfg, &archive).await.unwrap_err().to_string();
+    assert!(err.contains("Gesso is running"), "{err}");
+    drop(lock);
+
+    // A version from before the lock, or a database tool.
+    let other = gesso_db::connect(&cfg.database_url()).await.unwrap();
+    let err = restore_yes(&cfg, &archive).await.unwrap_err().to_string();
+    assert!(err.contains("another program"), "{err}");
+    other.close().await;
+    assert_unchanged(&cfg.data_dir).await;
+
+    restore_yes(&cfg, &archive).await.unwrap().unwrap();
+    assert_restored(&cfg.data_dir).await;
+}
+
+/// Unpack and write the journal, then run at most `steps` renames.
+async fn interrupted(
+    cfg: &Config,
+    archive: &Path,
+    steps: usize,
+) -> (Journal, Vec<(PathBuf, PathBuf)>, bool) {
+    let dest = cfg.data_dir.canonicalize().unwrap();
+    let incoming = crate::backup::child_temp(&dest, INCOMING).unwrap();
+    fs::create_dir(&incoming).unwrap();
+    crate::backup::unpack(archive, &incoming).unwrap();
+    fs::remove_file(incoming.join(MANIFEST_NAME)).unwrap();
+    let mut cleanup = Cleanup(Vec::new());
+    let journal = plan(
+        &dest,
+        &cfg.database().file().unwrap(),
+        &incoming,
+        &mut cleanup,
+    )
+    .unwrap();
+    std::mem::forget(cleanup);
+    write_journal(&dest, &journal).unwrap();
+    let mut left = steps;
+    let mut moved = Vec::new();
+    let result = carry_out(&dest, &journal, &mut moved, &mut || {
+        if left == 0 {
+            return Err(io::Error::other("power cut"));
+        }
+        left -= 1;
+        Ok(())
+    });
+    (journal, moved, result.is_ok())
+}
+
+#[tokio::test]
+async fn a_crash_at_any_step_is_finished_at_the_next_start() {
+    for steps in 0.. {
+        let tmp = tempfile::tempdir().unwrap();
+        let (cfg, archive) = edited_site(tmp.path()).await;
+        // A log without its database would be lost data.
+        let [wal, shm, _] = datadir::database_files(&cfg.data_dir.join("gesso.db"));
+        fs::write(wal, b"").unwrap();
+        fs::write(shm, b"").unwrap();
+        let (_, _, complete) = interrupted(&cfg, &archive, steps).await;
+        assert!(refuse_if_interrupted(&cfg.data_dir).is_err());
+
+        let kept = finish_interrupted(&cfg.data_dir).unwrap().unwrap();
+        assert_restored(&cfg.data_dir).await;
+        assert_eq!(previous(&cfg.data_dir), std::slice::from_ref(&kept));
+        assert_eq!(marker(&kept).await.as_deref(), Some("changed"));
+        assert_eq!(fs::read(kept.join("media/ab/extra.bin")).unwrap(), b"new");
+        assert!(refuse_if_interrupted(&cfg.data_dir).is_ok());
+        assert!(finish_interrupted(&cfg.data_dir).unwrap().is_none());
+        if complete {
+            assert_eq!(steps, 6, "wal, shm, database out and in, media out and in");
+            break;
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_failed_step_puts_everything_back() {
+    for steps in 0..4 {
+        let tmp = tempfile::tempdir().unwrap();
+        let (cfg, archive) = edited_site(tmp.path()).await;
+        let dest = cfg.data_dir.canonicalize().unwrap();
+        let (journal, moved, complete) = interrupted(&cfg, &archive, steps).await;
+        assert!(!complete);
+        let mut cleanup = Cleanup(vec![dest.join(&journal.incoming)]);
+        let err = undo(
+            &dest,
+            &journal,
+            &moved,
+            &io::Error::other("disk"),
+            &mut cleanup,
+        );
+        assert!(err.to_string().contains("put back"), "{err}");
+        drop(cleanup);
+        assert_unchanged(&cfg.data_dir).await;
+    }
+}
+
+#[tokio::test]
+async fn a_restore_that_died_while_unpacking_leaves_no_trace() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (cfg, _) = edited_site(tmp.path()).await;
+    let half = cfg.data_dir.join(".gesso-incoming-0011223344556677");
+    fs::create_dir(&half).unwrap();
+    fs::write(half.join("gesso.db"), b"half").unwrap();
+    assert!(finish_interrupted(&cfg.data_dir).unwrap().is_none());
+    assert_unchanged(&cfg.data_dir).await;
+}
+
+#[tokio::test]
+async fn a_database_copy_replaces_only_the_database() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("data");
+    seed(&data).await;
+    let cfg = cfg_for(&data);
+    let copy = tmp.path().join("pre-upgrade-1-schema1.db");
+    let pool = gesso_db::connect(&cfg.database_url()).await.unwrap();
+    gesso_db::open::copy_into(&pool, &copy).await.unwrap();
+    pool.close().await;
+    edit(&data).await;
+
+    let done = restore_yes(&cfg, &copy).await.unwrap().unwrap();
+    assert_eq!(done.media, None);
+    assert_eq!(marker(&data).await.as_deref(), Some("keep-me"));
+    assert_eq!(fs::read(data.join("media/ab/extra.bin")).unwrap(), b"new");
+}
+
+#[tokio::test]
+async fn a_database_outside_the_data_directory_is_replaced_where_it_is() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (cfg, archive) = edited_site(tmp.path()).await;
+    let elsewhere = tmp.path().join("db folder");
+    fs::create_dir(&elsewhere).unwrap();
+    let file = elsewhere.join("live.db");
+    fs::rename(cfg.data_dir.join("gesso.db"), &file).unwrap();
+    let cfg = Config {
+        database_url: Some(format!("sqlite://{}", file.display())),
+        ..cfg
+    };
+
+    let done = restore_yes(&cfg, &archive).await.unwrap().unwrap();
+    assert!(!cfg.data_dir.join("gesso.db").exists());
+    let pool = gesso_db::connect(&cfg.database_url()).await.unwrap();
+    let value: String = sqlx::query_scalar("SELECT value FROM meta WHERE key = 'backup_marker'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    pool.close().await;
+    assert_eq!(value, "keep-me");
+    assert_eq!(done.previous.len(), 2, "{:?}", done.previous);
+    assert!(previous(&elsewhere)[0].join("live.db").is_file());
+    assert!(previous(&cfg.data_dir)[0]
+        .join("media/ab/extra.bin")
+        .is_file());
+}
+
+/// An archive whose checksums are right for whatever `database` holds.
+fn archive_of(path: &Path, database: &[u8]) {
+    let sum = crate::backup::hex(&sha2::Sha256::digest(database));
+    let manifest = format!(
+        r#"{{"version":1,"created_at":1,"files":[{{"path":"gesso.db","sha256":"{sum}","size":{}}}]}}"#,
+        database.len()
+    );
+    write_tar(
+        path,
+        &[
+            ("gesso.db", database),
+            ("manifest.json", manifest.as_bytes()),
+        ],
+    );
+}
+
+#[tokio::test]
+async fn a_backup_the_server_could_not_open_is_refused() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (cfg, _) = edited_site(tmp.path()).await;
+    let archive = tmp.path().join("x.tar.gz");
+
+    archive_of(&archive, b"SQLite format 3\0 and then nothing useful");
+    let err = restore_yes(&cfg, &archive).await.unwrap_err().to_string();
+    assert!(err.contains("damaged"), "{err}");
+
+    let newer = tmp.path().join("newer.db");
+    let pool = gesso_db::connect(&cfg.database_url()).await.unwrap();
+    gesso_db::open::copy_into(&pool, &newer).await.unwrap();
+    pool.close().await;
+    let pool = gesso_db::connect(&format!("sqlite://{}", newer.display()))
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time)
+         VALUES (9999, 'future', 1, x'00', 0)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    pool.close().await;
+    archive_of(&archive, &fs::read(&newer).unwrap());
+    let err = restore_yes(&cfg, &archive).await.unwrap_err().to_string();
+    assert!(err.contains("newer Gesso"), "{err}");
+
+    fs::write(&archive, b"holiday.jpg").unwrap();
+    let err = restore_yes(&cfg, &archive).await.unwrap_err().to_string();
+    assert!(err.contains("not a Gesso backup"), "{err}");
+    let err = restore_yes(&cfg, &tmp.path().join("gone.tar.gz"))
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("cannot read"), "{err}");
+    assert_unchanged(&cfg.data_dir).await;
+}
+
+#[tokio::test]
+async fn a_bad_checksum_is_refused_and_a_new_directory_is_not_left_behind() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (cfg, _) = edited_site(tmp.path()).await;
+    let archive = tmp.path().join("bad.tar.gz");
+    write_tar(
+        &archive,
+        &[
+            ("gesso.db", b"not-a-database"),
+            (
+                "manifest.json",
+                br#"{"version":1,"created_at":1,"files":[{"path":"gesso.db","sha256":"00","size":4}]}"#,
+            ),
+        ],
+    );
+    let err = restore_yes(&cfg, &archive).await.unwrap_err().to_string();
+    assert!(
+        err.contains("checksum") || err.contains("manifest"),
+        "{err}"
+    );
+    assert_unchanged(&cfg.data_dir).await;
+
+    let fresh = tmp.path().join("fresh");
+    assert!(restore_yes(&cfg_for(&fresh), &archive).await.is_err());
+    assert!(!fresh.exists());
+}
+
+#[tokio::test]
+async fn path_traversal_and_links_are_refused() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dest = tmp.path().join("data");
+    fs::create_dir_all(&dest).unwrap();
+    fs::write(dest.join("keep.txt"), b"ok").unwrap();
+    let archive = tmp.path().join("slip.tar.gz");
+    write_tar(
+        &archive,
+        &[
+            ("gesso.db", b"db"),
+            ("../evil.txt", b"nope"),
+            (
+                "manifest.json",
+                br#"{"version":1,"created_at":1,"files":[{"path":"gesso.db","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","size":2}]}"#,
+            ),
+        ],
+    );
+    assert!(restore_yes(&cfg_for(&dest), &archive).await.is_err());
+    assert!(!tmp.path().join("evil.txt").exists());
+    write_symlink_tar(&archive);
+    assert!(restore_yes(&cfg_for(&dest), &archive).await.is_err());
+    assert_eq!(fs::read(dest.join("keep.txt")).unwrap(), b"ok");
+    assert!(leftover_gesso(&dest).is_empty());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn works_inside_a_read_only_parent_and_keeps_data_private() {
+    use crate::backup::tests::mode;
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = tempfile::tempdir().unwrap();
+    let parent = tmp.path().join("ro");
+    fs::create_dir(&parent).unwrap();
+    let (cfg, archive) = edited_site(&parent).await;
+    fs::set_permissions(&parent, fs::Permissions::from_mode(0o555)).unwrap();
+    let result = restore_yes(&cfg, &archive).await;
+    fs::set_permissions(&parent, fs::Permissions::from_mode(0o755)).unwrap();
+    result.unwrap().unwrap();
+    assert_restored(&cfg.data_dir).await;
+    assert_eq!(mode(&cfg.data_dir.join("gesso.db")), 0o600);
+    assert_eq!(mode(&previous(&cfg.data_dir)[0]), 0o700);
+}

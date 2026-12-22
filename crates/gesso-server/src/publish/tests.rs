@@ -25,6 +25,7 @@ fn request<'a>(out: &'a Path, data: &Path) -> PublishRequest<'a> {
         pretty: false,
         protected: vec![data.to_path_buf()],
         media_dir: None,
+        build: None,
     }
 }
 
@@ -365,12 +366,7 @@ async fn export_managed_retries_after_a_busy_lock() {
     cfg.public_dir = Some(tmp.path().join("public"));
     fs::create_dir_all(&cfg.data_dir).unwrap();
     let state = crate::http::AppState::new(&cfg, pool);
-    let mut protected = vec![state.media_dir.clone()];
-    if let Some(parent) = state.public_dir.parent() {
-        protected.push(parent.join("uploads"));
-        protected.push(parent.join("gesso.db"));
-    }
-    let root = out_dir::plan(&state.public_dir, &protected).unwrap();
+    let root = out_dir::plan(&state.public_dir, &managed::protected(&cfg)).unwrap();
     let held = out_dir::lock(&root).unwrap();
     let export = {
         let state = state.clone();
@@ -399,12 +395,7 @@ async fn export_managed_waiter_sees_leader_no_site() {
     cfg.public_dir = Some(tmp.path().join("public"));
     fs::create_dir_all(&cfg.data_dir).unwrap();
     let state = crate::http::AppState::new(&cfg, pool);
-    let mut protected = vec![state.media_dir.clone()];
-    if let Some(parent) = state.public_dir.parent() {
-        protected.push(parent.join("uploads"));
-        protected.push(parent.join("gesso.db"));
-    }
-    let root = out_dir::plan(&state.public_dir, &protected).unwrap();
+    let root = out_dir::plan(&state.public_dir, &managed::protected(&cfg)).unwrap();
     let held = out_dir::lock(&root).unwrap();
     let leader = {
         let state = state.clone();
@@ -607,11 +598,6 @@ fn publishable_slugs() {
     for bad in ["..", "a/b", "con", "media", "index", "A", "a b", "a.html"] {
         assert!(!is_publishable_slug(bad), "{bad}");
     }
-    assert_eq!(
-        sqlite_file("sqlite:///srv/gesso/gesso.db?mode=rwc"),
-        Some(PathBuf::from("/srv/gesso/gesso.db"))
-    );
-    assert_eq!(sqlite_file("sqlite::memory:"), None);
 }
 
 // --- editor routes -------------------------------------------------------

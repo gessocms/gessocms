@@ -80,14 +80,30 @@ struct VerifyOut {
     bytes: u64,
 }
 
-fn restore_help(data_dir: &FsPath) -> RestoreOut {
-    let dir = data_dir.display().to_string();
+/// `newest` is the latest backup kept on this server, so that the command
+/// works as it is shown.
+fn restore_help(config: &Config, newest: Option<&FsPath>) -> RestoreOut {
+    let shown = |path: &FsPath| {
+        let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+        path.display().to_string()
+    };
+    let dir = shown(&config.data_dir);
+    let mut command = format!("gesso restore --data-dir {}", sh_single_quote(&dir));
+    // Without this the command would replace another file than the live one.
+    if let Some(url) = config.database_url.as_deref() {
+        let usual = shown(&config.data_dir.join("gesso.db"));
+        if config.database().file().map(|f| shown(&f)) != Some(usual) {
+            command.push_str(&format!(" --database-url {}", sh_single_quote(url)));
+        }
+    }
+    command.push(' ');
+    command.push_str(&newest.map_or_else(
+        || "./gesso-<timestamp>.tar.gz".to_owned(),
+        |path| sh_single_quote(&shown(path)),
+    ));
     RestoreOut {
-        stop: "Stop Gesso before restoring. Restore replaces the data directory.",
-        command: format!(
-            "gesso restore --data-dir {} ./gesso-<timestamp>.tar.gz",
-            sh_single_quote(&dir)
-        ),
+        stop: "Stop Gesso, run this command, then start Gesso again. It replaces the database and the media library. The replaced data moves to a dated pre-restore folder; backups and other files stay where they are.",
+        command,
         data_dir: dir,
     }
 }
@@ -171,11 +187,12 @@ async fn list(
 ) -> Res<Json<ListBody>> {
     require_owner(&user)?;
     let dir = backups_dir(&state.config);
-    let data_dir = state.config.data_dir.clone();
-    let backups = join(tokio::task::spawn_blocking(move || list_stored(&dir)).await)?;
+    let stored = dir.clone();
+    let backups = join(tokio::task::spawn_blocking(move || list_stored(&stored)).await)?;
+    let newest = backups.first().and_then(|b| archive_path(&dir, &b.id));
     Ok(Json(ListBody {
         backups: backups.into_iter().map(to_out).collect(),
-        restore: restore_help(&data_dir),
+        restore: restore_help(&state.config, newest.as_deref()),
     }))
 }
 
@@ -360,16 +377,30 @@ mod quote_and_drop_tests {
 
     #[test]
     fn restore_command_quotes_spaces_and_apostrophes() {
-        let spaced = restore_help(FsPath::new("/srv/My Site/data"));
+        let config = |dir: &str, url: Option<&str>| Config {
+            data_dir: dir.into(),
+            database_url: url.map(str::to_owned),
+            ..crate::config::test_config()
+        };
+        let spaced = restore_help(&config("/srv/My Site/data", None), None);
         assert_eq!(
             spaced.command,
             "gesso restore --data-dir '/srv/My Site/data' ./gesso-<timestamp>.tar.gz"
         );
-        let quoted = restore_help(FsPath::new("/data/o'reilly"));
+        let quoted = restore_help(
+            &config("/data/o'reilly", None),
+            Some(FsPath::new("/data/o'reilly/backups/gesso-9.tar.gz")),
+        );
         assert_eq!(
             quoted.command,
-            "gesso restore --data-dir '/data/o'\\''reilly' ./gesso-<timestamp>.tar.gz"
+            "gesso restore --data-dir '/data/o'\\''reilly' '/data/o'\\''reilly/backups/gesso-9.tar.gz'"
         );
+        let usual = restore_help(&config("/data", Some("sqlite:///data/gesso.db")), None);
+        assert!(!usual.command.contains("--database-url"));
+        let elsewhere = restore_help(&config("/data", Some("sqlite:///db/live.db")), None);
+        assert!(elsewhere
+            .command
+            .contains(" --database-url 'sqlite:///db/live.db' "));
         assert_eq!(sh_single_quote(""), "''");
     }
 

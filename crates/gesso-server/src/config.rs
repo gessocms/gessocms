@@ -1,9 +1,11 @@
 //! Process config from CLI flags and `GESSO_*` environment variables.
 
+use crate::datadir;
 use clap::Parser;
+use gesso_db::Database;
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::str::FromStr;
 
 /// Server secret used to encrypt stored AI API keys. `Debug` never prints it.
@@ -58,6 +60,17 @@ pub struct Config {
     /// Log filter when `RUST_LOG` is unset (for example `info` or `gesso_server=debug`).
     #[arg(long, env = "GESSO_LOG_LEVEL", default_value = "info")]
     pub log_level: String,
+
+    /// How log lines look: `text` for people, `json` (one object per line)
+    /// for log collectors. Logs go to stderr.
+    #[arg(
+        long,
+        env = "GESSO_LOG_FORMAT",
+        value_enum,
+        default_value_t = LogFormat::Text,
+        global = true
+    )]
+    pub log_format: LogFormat,
 
     /// Override the SQLite URL. Default is `{data_dir}/gesso.db`.
     #[arg(long, env = "GESSO_DATABASE_URL", global = true)]
@@ -129,9 +142,10 @@ pub struct Config {
     #[arg(long, env = "GESSO_SECRET")]
     pub secret: Option<Secret>,
 
-    /// Shared secret required to create the first owner. When unset, localhost
-    /// setup stays open only if the process also binds loopback; otherwise a
-    /// one-time token is generated. At least 16 characters when set. Never logged.
+    /// Shared secret required to create the first owner. When unset, a one-time
+    /// token is generated and printed; setup asks for it unless the browser is
+    /// on this computer and the process listens on loopback only. At least 16
+    /// characters when set. Never logged.
     #[arg(long, env = "GESSO_SETUP_TOKEN")]
     pub setup_token: Option<Secret>,
 
@@ -159,6 +173,14 @@ pub struct Config {
     pub command: Option<Command>,
 }
 
+/// Shape of the log lines.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, clap::ValueEnum)]
+pub enum LogFormat {
+    #[default]
+    Text,
+    Json,
+}
+
 /// Subcommands. Without one, gesso runs the server.
 #[derive(Debug, Clone, clap::Subcommand)]
 pub enum Command {
@@ -166,7 +188,8 @@ pub enum Command {
     Publish(crate::publish::PublishArgs),
     /// Write a consistent SQLite + media archive.
     Backup(crate::backup::BackupArgs),
-    /// Restore a backup archive into `--data-dir`.
+    /// Replace the database and media in `--data-dir` with a backup. The
+    /// replaced data is kept in a dated folder.
     Restore(crate::backup::RestoreArgs),
 }
 
@@ -276,16 +299,22 @@ impl Config {
             rest
         } else if let Some(rest) = self.origin.strip_prefix("http://") {
             if !(rest == "localhost" || rest.starts_with("localhost:")) {
-                return Some(
-                    "GESSO_ORIGIN must be https (http is only allowed for localhost)".into(),
-                );
+                return Some(format!(
+                    "GESSO_ORIGIN must be https (http is only allowed for localhost). Did you mean https://{rest}?"
+                ));
             }
             rest
         } else {
-            return Some("GESSO_ORIGIN must start with https:// or http://localhost".into());
+            return Some(format!(
+                "GESSO_ORIGIN ({}) must start with https:// or http://localhost",
+                self.origin
+            ));
         };
         if host.is_empty() || host.contains(['/', '?', '#', '@']) {
-            return Some("GESSO_ORIGIN must be scheme://host[:port] with no path".into());
+            return Some(format!(
+                "GESSO_ORIGIN ({}) must be scheme://host[:port] with no path",
+                self.origin
+            ));
         }
         let host_only = host.rsplit_once(':').map_or(host, |(h, _)| h);
         let ok = host_only == self.rp_id
@@ -293,9 +322,15 @@ impl Config {
                 .strip_suffix(self.rp_id.as_str())
                 .is_some_and(|p| p.ends_with('.'));
         if self.rp_id.is_empty() || !ok {
-            return Some(
-                "GESSO_RP_ID must equal the origin host or be a parent domain of it".into(),
-            );
+            return Some(format!(
+                "GESSO_RP_ID ({}) must equal the host in GESSO_ORIGIN or be a parent domain of it. For {} use --rp-id {host_only}",
+                self.rp_id, self.origin
+            ));
+        }
+        if let Some(secret) = self.secret.as_ref().and_then(Secret::expose) {
+            if secret.len() < 16 {
+                return Some("GESSO_SECRET must be at least 16 characters".into());
+            }
         }
         if let Some(token) = self.setup_token.as_ref().and_then(Secret::expose) {
             if token.len() < 16 {
@@ -320,9 +355,10 @@ impl Config {
         None
     }
 
-    /// Create `data_dir` and `data_dir/uploads` if they are missing.
+    /// Create the data directory (private to this user) and its folders if
+    /// they are missing.
     pub fn ensure_data_dirs(&self) -> std::io::Result<()> {
-        std::fs::create_dir_all(&self.data_dir)?;
+        datadir::create_private(&self.data_dir)?;
         std::fs::create_dir_all(self.uploads_dir())?;
         std::fs::create_dir_all(self.media_dir())?;
         Ok(())
@@ -333,38 +369,45 @@ impl Config {
         self.data_dir.join("uploads")
     }
 
-    /// SQLite URL: the explicit override, or a file inside `data_dir`.
-    pub fn database_url(&self) -> String {
+    /// The explicit `--database-url`, or `gesso.db` inside the data directory.
+    pub fn database(&self) -> Database {
         if let Some(url) = self.database_url.as_deref().filter(|s| !s.is_empty()) {
-            return url.to_owned();
+            return Database::Url(url.to_owned());
         }
-        sqlite_file_url(&self.data_dir.join("gesso.db"))
+        let file = self.data_dir.join("gesso.db");
+        // Keeps working if the process changes its working directory.
+        Database::File(std::path::absolute(&file).unwrap_or(file))
     }
-}
 
-fn sqlite_file_url(path: &Path) -> String {
-    let abs = match path.parent() {
-        Some(parent) => parent
-            .canonicalize()
-            .map(|dir| {
-                dir.join(
-                    path.file_name()
-                        .unwrap_or_else(|| std::ffi::OsStr::new("gesso.db")),
-                )
-            })
-            .unwrap_or_else(|_| path.to_path_buf()),
-        None => path.to_path_buf(),
-    };
-    format!("sqlite://{}", abs.display())
+    /// [`Config::database`] as a URL for tools that only take one. The
+    /// characters a URL gives a meaning to are escaped.
+    pub fn database_url(&self) -> String {
+        match self.database() {
+            Database::Url(url) => url,
+            Database::File(path) => format!(
+                "sqlite://{}",
+                path.display()
+                    .to_string()
+                    .replace('%', "%25")
+                    .replace('?', "%3F")
+                    .replace('#', "%23")
+            ),
+        }
+    }
 }
 
 #[cfg(test)]
 pub(crate) fn test_config() -> Config {
+    // One per caller: tests that publish must not be seen by the others.
+    let public = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../target/test-public")
+        .join(gesso_core::content::new_id());
     Config {
         addr: "127.0.0.1:0".parse().unwrap(),
         data_dir: PathBuf::from("./data"),
-        public_dir: Some(PathBuf::from("./target/gesso-test-absent-public")),
+        public_dir: Some(public),
         log_level: "info".into(),
+        log_format: LogFormat::Text,
         database_url: Some("sqlite::memory:".into()),
         rate_limit_burst: 120,
         rate_limit_refill_per_sec: 30,
@@ -391,6 +434,7 @@ pub(crate) fn test_config() -> Config {
 mod tests {
     use super::*;
     use clap::Parser;
+    use std::path::Path;
 
     #[test]
     fn version_flag_is_defined() {
@@ -436,9 +480,12 @@ mod tests {
         match cfg.command {
             Some(Command::Restore(args)) => {
                 assert_eq!(args.archive, PathBuf::from("snap.tar.gz"));
+                assert!(!args.yes);
             }
             other => panic!("expected restore, got {other:?}"),
         }
+        let cfg = Config::try_parse_from(["gesso", "restore", "--yes", "x.tar.gz"]).unwrap();
+        assert!(matches!(cfg.command, Some(Command::Restore(args)) if args.yes));
     }
 
     #[test]
@@ -559,6 +606,36 @@ mod tests {
         assert!(dir.join("uploads").is_dir());
         assert!(dir.join("media").is_dir());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn log_format_flag_works_before_and_after_a_subcommand() {
+        assert_eq!(
+            Config::try_parse_from(["gesso"]).unwrap().log_format,
+            LogFormat::Text
+        );
+        for args in [
+            ["gesso", "--log-format", "json", "backup"],
+            ["gesso", "backup", "--log-format", "json"],
+        ] {
+            let cfg = Config::try_parse_from(args).unwrap();
+            assert_eq!(cfg.log_format, LogFormat::Json);
+        }
+        assert!(Config::try_parse_from(["gesso", "--log-format", "xml"]).is_err());
+    }
+
+    #[test]
+    fn the_default_database_is_a_path_not_a_url() {
+        let cfg = Config {
+            data_dir: PathBuf::from("what?/100% data"),
+            database_url: None,
+            ..test_config()
+        };
+        let file = cfg.database().file().unwrap();
+        assert!(file.is_absolute());
+        assert!(file.ends_with("what?/100% data/gesso.db"));
+        // The URL form names the same file.
+        assert_eq!(Database::Url(cfg.database_url()).file(), Some(file));
     }
 
     #[tokio::test]

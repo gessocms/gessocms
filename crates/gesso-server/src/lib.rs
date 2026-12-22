@@ -14,6 +14,7 @@ mod collaboration;
 pub mod config;
 pub mod content;
 mod dashboard;
+pub mod datadir;
 pub mod deploy;
 pub mod editor_assets;
 pub mod extensions;
@@ -27,6 +28,7 @@ pub mod publish;
 pub mod render;
 mod seo;
 pub mod site;
+pub mod startup;
 pub mod templates;
 pub mod versions;
 pub mod webhooks;
@@ -39,12 +41,13 @@ pub async fn run(mut config: Config) -> Result<(), Box<dyn std::error::Error>> {
     match config.command.take() {
         Some(config::Command::Publish(args)) => publish::run_cli(&config, args).await,
         Some(config::Command::Backup(args)) => backup::run_cli(&config, args).await,
-        Some(config::Command::Restore(args)) => backup::run_restore(&config, args),
+        Some(config::Command::Restore(args)) => backup::restore::run_cli(&config, args).await,
         None => serve(config).await,
     }
 }
 
-/// Bind, create the data dir and database, and serve until SIGINT or SIGTERM.
+/// Claim the data directory, bring the database up to date, make sure the
+/// public site is there, and serve until SIGINT or SIGTERM.
 pub async fn serve(config: Config) -> Result<(), Box<dyn std::error::Error>> {
     if let Some(problem) = config.auth_problem() {
         return Err(problem.into());
@@ -54,18 +57,17 @@ pub async fn serve(config: Config) -> Result<(), Box<dyn std::error::Error>> {
             return Err(problem.into());
         }
     }
-    if let Some(secret) = config.secret.as_ref().and_then(|s| s.expose()) {
-        if secret.len() < 16 {
-            return Err("GESSO_SECRET must be at least 16 characters".into());
-        }
-    }
-    config.ensure_data_dirs()?;
-    let db_url = config.database_url();
-    let addr = config.addr;
-    let pool = gesso_db::connect(&db_url).await?;
+    let _data = startup::claim_data_dir(&config)?;
+    // Taking the port before the database is upgraded means that a wrong
+    // --addr changes nothing. Connections wait until `http::serve`.
+    let listener = http::listen(config.addr).await?;
+    publish::managed::check_folder(&config)?;
+    let pool = startup::open_database(&config).await?;
     let state = AppState::new(&config, pool);
+    publish::managed::ensure_current(&state).await;
+    startup::greet_first_owner(&config, &state).await;
     tokio::select! {
-        result = http::bind(addr, http::app_with_state(state.clone())) => result,
+        result = http::serve(listener, http::app_with_state(state.clone())) => result,
         () = publish::schedule::run(state) => unreachable!("schedule worker must run until shutdown"),
     }
 }

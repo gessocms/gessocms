@@ -20,13 +20,19 @@ const HEADER_READ_TIMEOUT: Duration = Duration::from_secs(10);
 const SHUTDOWN_DRAIN: Duration = Duration::from_secs(10);
 const MAX_CONNECTIONS: usize = 1024;
 
-pub async fn bind(addr: SocketAddr, router: Router) -> Result<(), Box<dyn std::error::Error>> {
-    let listener = TcpListener::bind(addr).await?;
-    tracing::info!("gesso {} listening on http://{}", gesso_core::VERSION, addr);
-    serve(listener, router).await
+/// Take the port. Connections queue until [`serve`] accepts them.
+pub async fn listen(addr: SocketAddr) -> Result<TcpListener, crate::startup::Problem> {
+    TcpListener::bind(addr)
+        .await
+        .map_err(|e| crate::startup::listen_problem(addr, &e))
 }
 
-async fn serve(listener: TcpListener, router: Router) -> Result<(), Box<dyn std::error::Error>> {
+pub async fn serve(
+    listener: TcpListener,
+    router: Router,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let addr = listener.local_addr()?;
+    tracing::info!("gesso {} listening on http://{addr}", gesso_core::VERSION);
     let mut builder = Builder::new(TokioExecutor::new());
     builder
         .http1()

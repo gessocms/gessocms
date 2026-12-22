@@ -12,6 +12,7 @@ mod trace;
 pub(crate) mod wire;
 
 pub use error::{ApiError, ErrorBody};
+pub(crate) use listen::{listen, serve};
 pub(crate) use rate_limit::ClientIp;
 pub use rate_limit::{FormLimiter, RateLimiter};
 pub(crate) use security::{is_loopback_host, origin_host};
@@ -269,13 +270,6 @@ pub fn probe_health(addr: std::net::SocketAddr) -> Result<(), std::io::Error> {
     } else {
         Err(std::io::Error::other("unhealthy"))
     }
-}
-
-pub(crate) async fn bind(
-    addr: std::net::SocketAddr,
-    router: Router,
-) -> Result<(), Box<dyn std::error::Error>> {
-    listen::bind(addr, router).await
 }
 
 #[cfg(test)]

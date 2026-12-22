@@ -1,0 +1,636 @@
+//! `gesso restore`: put a backup in place without losing what was there.
+//!
+//! Only the database (with its `-wal` and `-shm`) and `media/` are replaced.
+//! Everything else in the data directory, `backups/` first of all, is left
+//! alone, and the replaced files are kept in a dated `pre-restore-…` folder.
+//!
+//! Order of work, so that a crash at any point loses nothing:
+//!
+//! 1. Take the data lock; refuse while a server or another program is using
+//!    the data.
+//! 2. Unpack and check the whole archive in a private folder next to the live
+//!    files, and open the database inside it. Nothing live is touched yet.
+//! 3. Write a journal that names every move, and flush it.
+//! 4. Move the old files aside and the new ones in. Each move is one rename.
+//! 5. Remove the journal.
+//!
+//! If the process dies in step 4, the journal is still there and the next
+//! start (or restore) carries out the remaining moves. If a move fails while
+//! the process is alive, the finished moves are undone.
+
+use super::{BackupError, DB_NAME, MANIFEST_NAME, MEDIA_PREFIX};
+use crate::config::Config;
+use crate::datadir::{self, LockError};
+use crate::startup::plain;
+use serde::{Deserialize, Serialize};
+use std::fs::{self, File};
+use std::io::{self, BufRead, IsTerminal, Read, Write};
+use std::path::{Path, PathBuf};
+
+const JOURNAL: &str = ".gesso-restore.json";
+const INCOMING: &str = "incoming";
+const PREVIOUS_PREFIX: &str = "pre-restore-";
+const SQLITE_MAGIC: &[u8] = b"SQLite format 3\0";
+
+/// Flags for `gesso restore`.
+#[derive(Debug, Clone, clap::Args)]
+pub struct RestoreArgs {
+    /// Archive made by `gesso backup` or the Backups screen, or a
+    /// `pre-upgrade-….db` copy (which replaces the database only).
+    pub archive: PathBuf,
+
+    /// Do not ask before replacing existing data. For scripts.
+    #[arg(long, short = 'y')]
+    pub yes: bool,
+}
+
+fn message(text: impl Into<String>) -> BackupError {
+    BackupError::Message(text.into())
+}
+
+/// Everything a restore moves. Paths are relative to the data directory
+/// unless the database lives elsewhere, so a volume can be mounted at another
+/// place before the restore is finished.
+#[derive(Debug, Serialize, Deserialize)]
+struct Journal {
+    version: u32,
+    /// Folder with the unpacked archive. Deleted at the end.
+    incoming: PathBuf,
+    /// Folder that keeps the previous data.
+    previous: PathBuf,
+    items: Vec<Item>,
+}
+
+/// One live file or folder and its replacement. While `incoming` exists, the
+/// thing at `live` is the old one; the rename that puts the new one in place
+/// makes `incoming` disappear. That is all the state there is.
+#[derive(Debug, Serialize, Deserialize)]
+struct Item {
+    incoming: PathBuf,
+    live: PathBuf,
+    previous: PathBuf,
+    /// Files that belong to `live` and are only moved aside.
+    #[serde(default)]
+    along: Vec<(PathBuf, PathBuf)>,
+}
+
+/// What a finished restore did.
+#[derive(Debug)]
+pub struct Restored {
+    /// When the backup was made. `None` for a plain database copy.
+    pub created_at: Option<i64>,
+    pub database_bytes: u64,
+    /// `None` when media was left as it was.
+    pub media: Option<Media>,
+    /// Folders that hold the replaced data. Empty when there was none.
+    pub previous: Vec<PathBuf>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Media {
+    pub files: usize,
+    pub bytes: u64,
+}
+
+/// Asked once, after the archive is known to be good and before anything
+/// live is touched. `true` goes ahead.
+type Confirm<'a> = &'a mut dyn FnMut(&Restored) -> Result<bool, BackupError>;
+
+/// `gesso restore`: check, confirm, install, and say what happened.
+pub async fn run_cli(config: &Config, args: RestoreArgs) -> Result<(), Box<dyn std::error::Error>> {
+    let shown = config.data_dir.display();
+    let mut confirm = |plan: &Restored| {
+        if args.yes {
+            return Ok(true);
+        }
+        if !io::stdin().is_terminal() {
+            return Err(message(format!(
+                "{shown} already has a site, and restore would replace it. Nothing was changed. Add --yes to go ahead without a question"
+            )));
+        }
+        eprintln!("This replaces the site in {shown} with {}.", describe(plan));
+        for dir in &plan.previous {
+            eprintln!("The current data moves to {}.", dir.display());
+        }
+        eprint!("Continue? [y/N] ");
+        io::stderr().flush()?;
+        let mut answer = String::new();
+        io::stdin().lock().read_line(&mut answer)?;
+        Ok(matches!(
+            answer.trim().to_ascii_lowercase().as_str(),
+            "y" | "yes"
+        ))
+    };
+    let Some(done) = restore(config, &args.archive, &mut confirm).await? else {
+        return Err("restore cancelled; nothing was changed".into());
+    };
+    println!("Restored {} into {shown}", describe(&done));
+    if done.media.is_none() {
+        println!("  media     left as it was (this copy holds the database only)");
+    }
+    if done.previous.is_empty() {
+        println!("  previous  none; there was no site here before");
+    }
+    for dir in &done.previous {
+        println!("  previous  kept in {}", dir.display());
+        println!("            delete that folder once you are happy with the result");
+    }
+    println!("  not touched: backups and any other files");
+    println!("Start Gesso again. It rebuilds the public site from the restored data.");
+    Ok(())
+}
+
+fn describe(r: &Restored) -> String {
+    let mut text = match r.created_at {
+        Some(at) => format!("the backup from {}", datadir::readable_time(at)),
+        None => "the database copy".to_owned(),
+    };
+    text.push_str(&format!(" ({} database", size(r.database_bytes)));
+    if let Some(m) = r.media {
+        let s = if m.files == 1 { "" } else { "s" };
+        text.push_str(&format!(", {} media file{s}, {}", m.files, size(m.bytes)));
+    }
+    text.push(')');
+    text
+}
+
+fn size(bytes: u64) -> String {
+    match bytes {
+        0..1024 => format!("{bytes} B"),
+        1024..1_048_576 => format!("{} KB", bytes / 1024),
+        _ => {
+            let tenths = bytes * 10 / 1_048_576;
+            format!("{}.{} MB", tenths / 10, tenths % 10)
+        }
+    }
+}
+
+/// Verify `archive` and install it. `Ok(None)` when `confirm` said no. On any
+/// error the live data is as it was.
+pub async fn restore(
+    config: &Config,
+    archive: &Path,
+    confirm: Confirm<'_>,
+) -> Result<Option<Restored>, BackupError> {
+    if config.data_dir.as_os_str().is_empty() {
+        return Err(message("--data-dir must not be empty"));
+    }
+    let dest = super::resolve_dest(&config.data_dir)?;
+    if dest.parent().is_none() {
+        return Err(message("refusing to restore into a filesystem root"));
+    }
+    super::check_dest(&dest)?;
+    let database = config
+        .database()
+        .file()
+        .ok_or_else(|| message("restore needs a SQLite file (not an in-memory database)"))?;
+    let kind = Kind::of(archive)?;
+
+    let created = !dest.exists();
+    if created {
+        fs::create_dir_all(&dest)?;
+        datadir::restrict_dir(&dest)?;
+    }
+    let result = locked(&dest, &config.data_dir, &database, archive, kind, confirm).await;
+    if created && !matches!(result, Ok(Some(_))) {
+        // Nothing of value can be in a directory made a moment ago.
+        let _ = fs::remove_dir_all(&dest);
+    }
+    result
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Archive,
+    Database,
+}
+
+impl Kind {
+    fn of(path: &Path) -> Result<Self, BackupError> {
+        let shown = path.display();
+        let read = File::open(path).and_then(|mut f| {
+            let mut head = [0u8; 16];
+            let n = f.read(&mut head)?;
+            Ok(head[..n].to_vec())
+        });
+        match read {
+            Ok(head) if head == SQLITE_MAGIC => Ok(Self::Database),
+            Ok(head) if head.starts_with(&[0x1f, 0x8b]) => Ok(Self::Archive),
+            Ok(_) => Err(message(format!(
+                "{shown} is not a Gesso backup (expected a .tar.gz archive or a .db copy)"
+            ))),
+            Err(e) => Err(message(format!("cannot read {shown}: {}", plain(&e)))),
+        }
+    }
+}
+
+async fn locked(
+    dest: &Path,
+    shown: &Path,
+    database: &Path,
+    archive: &Path,
+    kind: Kind,
+    confirm: Confirm<'_>,
+) -> Result<Option<Restored>, BackupError> {
+    let _lock = datadir::lock(dest).map_err(|e| match e {
+        LockError::Held => message(format!(
+            "Gesso is running on {}. Stop it, then restore again. Nothing was changed",
+            shown.display()
+        )),
+        LockError::Io(e) => message(format!("cannot use {}: {}", shown.display(), plain(&e))),
+    })?;
+    finish_interrupted(dest)?;
+
+    let incoming = super::child_temp(dest, INCOMING)?;
+    fs::create_dir(&incoming)?;
+    datadir::restrict_dir(&incoming)?;
+    let mut cleanup = Cleanup(vec![incoming.clone()]);
+
+    let created_at = match kind {
+        Kind::Archive => {
+            let report = super::unpack(archive, &incoming)
+                .and_then(|()| super::report_staging(&incoming))
+                .map_err(no_room)?;
+            fs::remove_file(incoming.join(MANIFEST_NAME))?;
+            // A backup without media means a site without media.
+            fs::create_dir_all(incoming.join(MEDIA_PREFIX))?;
+            Some(report.created_at)
+        }
+        Kind::Database => {
+            copy_synced(archive, &incoming.join(DB_NAME)).map_err(|e| no_room(e.into()))?;
+            None
+        }
+    };
+    check_database(&incoming.join(DB_NAME)).await?;
+    if database.is_file() && gesso_db::open::in_use(database).await {
+        return Err(message(format!(
+            "another program has {} open. Stop Gesso and close any database tool, then restore again. Nothing was changed",
+            database.display()
+        )));
+    }
+
+    let journal = plan(dest, database, &incoming, &mut cleanup)?;
+    let had_data = journal.items.iter().any(|item| {
+        let live = dest.join(&item.live);
+        live.is_file() || fs::read_dir(&live).is_ok_and(|mut d| d.next().is_some())
+    });
+    let media = match kind {
+        Kind::Archive => Some(measure(&incoming.join(MEDIA_PREFIX))?),
+        Kind::Database => None,
+    };
+    let mut done = Restored {
+        created_at,
+        database_bytes: journal
+            .items
+            .first()
+            .map(|db| fs::metadata(dest.join(&db.incoming)).map(|m| m.len()))
+            .transpose()?
+            .unwrap_or(0),
+        media,
+        previous: Vec::new(),
+    };
+    if had_data {
+        done.previous = previous_dirs(shown, &journal);
+        if !confirm(&done)? {
+            return Ok(None);
+        }
+    }
+
+    sync_tree(&incoming)?;
+    write_journal(dest, &journal)?;
+    let mut moved = Vec::new();
+    if let Err(e) = carry_out(dest, &journal, &mut moved, &mut || Ok(())) {
+        return Err(undo(dest, &journal, &moved, &e, &mut cleanup));
+    }
+    clear_journal(dest)?;
+    done.previous.retain(|dir| dir.is_dir());
+    Ok(Some(done))
+}
+
+/// Deletes unpacked files when a restore stops before it is committed.
+struct Cleanup(Vec<PathBuf>);
+
+impl Drop for Cleanup {
+    fn drop(&mut self) {
+        for path in &self.0 {
+            let _ = fs::remove_dir_all(path);
+            let _ = fs::remove_file(path);
+        }
+    }
+}
+
+fn no_room(e: BackupError) -> BackupError {
+    match e {
+        BackupError::Io(e)
+            if matches!(
+                e.kind(),
+                io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded
+            ) =>
+        {
+            message("not enough disk space to unpack the backup. Nothing was changed")
+        }
+        e => e,
+    }
+}
+
+/// The database inside the backup must open, be intact, and not come from a
+/// newer Gesso, or the server could not start with it.
+async fn check_database(file: &Path) -> Result<(), BackupError> {
+    let schema = gesso_db::open::inspect(file)
+        .await
+        .map_err(|_| message("the database in this backup is damaged. Nothing was changed"))?;
+    if schema.applied == 0 {
+        return Err(message(
+            "the database in this backup was not made by Gesso. Nothing was changed",
+        ));
+    }
+    if let Some(found) = schema.unknown {
+        return Err(message(format!(
+            "this backup was made by a newer Gesso (database version {found}; Gesso {} knows up to {}). Install that version, then restore. Nothing was changed",
+            gesso_core::VERSION,
+            gesso_db::open::latest_schema()
+        )));
+    }
+    Ok(())
+}
+
+/// Decide every move. A database outside the data directory is staged and
+/// kept next to itself, so that each move stays within one filesystem.
+fn plan(
+    dest: &Path,
+    database: &Path,
+    incoming: &Path,
+    cleanup: &mut Cleanup,
+) -> Result<Journal, BackupError> {
+    let stamp = datadir::stamp(gesso_db::now_ms());
+    let previous = free_name(&dest.join(format!("{PREVIOUS_PREFIX}{stamp}")));
+    let relative = |path: &Path| path.strip_prefix(dest).unwrap_or(path).to_path_buf();
+
+    let folder = database
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    fs::create_dir_all(folder)?;
+    let folder = folder.canonicalize()?;
+    let name = database
+        .file_name()
+        .ok_or_else(|| message("the database path has no file name"))?;
+    let live = folder.join(name);
+    let (staged, kept_in) = if folder == dest {
+        (incoming.join(DB_NAME), previous.clone())
+    } else {
+        let staged = super::child_temp(&folder, INCOMING)?;
+        cleanup.0.push(staged.clone());
+        copy_synced(&incoming.join(DB_NAME), &staged).map_err(|e| no_room(e.into()))?;
+        fs::remove_file(incoming.join(DB_NAME))?;
+        (
+            staged,
+            free_name(&folder.join(format!("{PREVIOUS_PREFIX}{stamp}"))),
+        )
+    };
+    datadir::restrict_file(&staged)?;
+    let keep = |path: &Path| kept_in.join(path.file_name().unwrap_or(name));
+    let [wal, shm, _] = datadir::database_files(&live);
+    let mut items = vec![Item {
+        incoming: relative(&staged),
+        previous: relative(&keep(&live)),
+        along: [wal, shm]
+            .iter()
+            .map(|p| (relative(p), relative(&keep(p))))
+            .collect(),
+        live: relative(&live),
+    }];
+    if incoming.join(MEDIA_PREFIX).is_dir() {
+        items.push(Item {
+            incoming: relative(&incoming.join(MEDIA_PREFIX)),
+            live: PathBuf::from(MEDIA_PREFIX),
+            previous: relative(&previous.join(MEDIA_PREFIX)),
+            along: Vec::new(),
+        });
+    }
+    Ok(Journal {
+        version: 1,
+        incoming: relative(incoming),
+        previous: relative(&previous),
+        items,
+    })
+}
+
+/// The folders that will hold replaced data, as the user would write them.
+fn previous_dirs(shown: &Path, journal: &Journal) -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = journal
+        .items
+        .iter()
+        .filter_map(|item| Some(shown.join(item.previous.parent()?)))
+        .collect();
+    dirs.dedup();
+    dirs
+}
+
+/// `path`, or `path-2`, `path-3`… when it is taken. Never overwrites.
+fn free_name(path: &Path) -> PathBuf {
+    let mut candidate = path.to_path_buf();
+    let mut n = 2;
+    while fs::symlink_metadata(&candidate).is_ok() {
+        let mut name = path.as_os_str().to_owned();
+        name.push(format!("-{n}"));
+        candidate = PathBuf::from(name);
+        n += 1;
+    }
+    candidate
+}
+
+/// Carry out the moves that are still open. Safe to repeat. `before` runs
+/// ahead of every rename; tests use it to stop halfway.
+fn carry_out(
+    dest: &Path,
+    journal: &Journal,
+    moved: &mut Vec<(PathBuf, PathBuf)>,
+    before: &mut dyn FnMut() -> io::Result<()>,
+) -> io::Result<()> {
+    for item in &journal.items {
+        let incoming = dest.join(&item.incoming);
+        if fs::symlink_metadata(&incoming).is_err() {
+            continue;
+        }
+        let live = dest.join(&item.live);
+        let old = item
+            .along
+            .iter()
+            .map(|(from, to)| (from.as_path(), to.as_path()))
+            .chain([(item.live.as_path(), item.previous.as_path())]);
+        for (from, to) in old {
+            let from = dest.join(from);
+            if fs::symlink_metadata(&from).is_err() {
+                continue;
+            }
+            let to = free_name(&dest.join(to));
+            if let Some(folder) = to.parent() {
+                fs::create_dir_all(folder)?;
+                datadir::restrict_dir(folder)?;
+            }
+            before()?;
+            step(&from, &to, moved)?;
+        }
+        before()?;
+        step(&incoming, &live, moved)?;
+    }
+    Ok(())
+}
+
+/// One rename, flushed on both sides before the next one starts.
+fn step(from: &Path, to: &Path, moved: &mut Vec<(PathBuf, PathBuf)>) -> io::Result<()> {
+    fs::rename(from, to)
+        .map_err(|e| io::Error::new(e.kind(), format!("{}: {}", from.display(), plain(&e))))?;
+    moved.push((from.to_path_buf(), to.to_path_buf()));
+    for folder in [to.parent(), from.parent()].into_iter().flatten() {
+        datadir::sync_dir(folder)?;
+    }
+    Ok(())
+}
+
+/// A move failed while we are alive to notice: put everything back.
+fn undo(
+    dest: &Path,
+    journal: &Journal,
+    moved: &[(PathBuf, PathBuf)],
+    cause: &io::Error,
+    cleanup: &mut Cleanup,
+) -> BackupError {
+    for (from, to) in moved.iter().rev() {
+        if fs::rename(to, from).is_err() {
+            // Keep the journal and the unpacked files: together they still
+            // describe a complete site.
+            cleanup.0.clear();
+            return message(format!(
+                "restore stopped halfway ({cause}) and could not be undone. No data was lost: fix the cause and start Gesso, which finishes the restore"
+            ));
+        }
+    }
+    for folder in journal.items.iter().filter_map(|i| i.previous.parent()) {
+        // Only removes an empty folder.
+        let _ = fs::remove_dir(dest.join(folder));
+    }
+    let _ = clear_journal(dest);
+    let hint = match cause.kind() {
+        io::ErrorKind::ResourceBusy | io::ErrorKind::CrossesDevices => {
+            " It may be a separate mount; restore needs the database and media on the same volume as the data folder."
+        }
+        _ => "",
+    };
+    message(format!(
+        "could not replace {cause}.{hint} Everything was put back as it was"
+    ))
+}
+
+fn write_journal(dest: &Path, journal: &Journal) -> Result<(), BackupError> {
+    let body = serde_json::to_vec_pretty(journal)
+        .map_err(|_| message("the database path is not valid UTF-8"))?;
+    let partial = super::RemoveOnDrop(super::child_temp(dest, "journal")?);
+    let mut file = datadir::create_private_file(&partial.0)?;
+    file.write_all(&body)?;
+    file.sync_all()?;
+    drop(file);
+    fs::rename(&partial.0, dest.join(JOURNAL))?;
+    datadir::sync_dir(dest)?;
+    Ok(())
+}
+
+fn read_journal(dest: &Path) -> Result<Option<Journal>, BackupError> {
+    let path = dest.join(JOURNAL);
+    let raw = match fs::read(&path) {
+        Ok(raw) => raw,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => {
+            return Err(message(format!(
+                "cannot read {}: {}",
+                path.display(),
+                plain(&e)
+            )))
+        }
+    };
+    serde_json::from_slice::<Journal>(&raw)
+        .ok()
+        .filter(|j| j.version == 1)
+        .map(Some)
+        .ok_or_else(|| {
+            message(format!(
+                "a restore was interrupted, and its record {} was written by another version of Gesso. Run that version once to finish it",
+                path.display()
+            ))
+        })
+}
+
+fn clear_journal(dest: &Path) -> io::Result<()> {
+    fs::remove_file(dest.join(JOURNAL))?;
+    datadir::sync_dir(dest)
+}
+
+/// Finish a restore that was cut short. Call with the data lock held.
+/// Returns the folder with the previous data, if there was something to do.
+pub(crate) fn finish_interrupted(dest: &Path) -> Result<Option<PathBuf>, BackupError> {
+    let Some(journal) = read_journal(dest)? else {
+        // Unpacked files without a journal belong to a restore that died
+        // before it touched anything.
+        for entry in fs::read_dir(dest)?.flatten() {
+            let name = entry.file_name();
+            if name
+                .to_string_lossy()
+                .starts_with(&format!(".gesso-{INCOMING}-"))
+            {
+                let _ = fs::remove_dir_all(entry.path());
+            }
+        }
+        return Ok(None);
+    };
+    carry_out(dest, &journal, &mut Vec::new(), &mut || Ok(())).map_err(|e| {
+        message(format!(
+            "a restore was interrupted and could not be finished: {e}. No data was lost; fix the cause and start Gesso again"
+        ))
+    })?;
+    let _ = fs::remove_dir_all(dest.join(&journal.incoming));
+    clear_journal(dest)?;
+    Ok(Some(dest.join(&journal.previous)))
+}
+
+/// For commands that read the database without holding the lock.
+pub(crate) fn refuse_if_interrupted(dest: &Path) -> Result<(), BackupError> {
+    if dest.join(JOURNAL).exists() {
+        return Err(message(format!(
+            "a restore into {} was interrupted. Start Gesso once to finish it",
+            dest.display()
+        )));
+    }
+    Ok(())
+}
+
+fn copy_synced(from: &Path, to: &Path) -> io::Result<()> {
+    let mut source = File::open(from)?;
+    let mut target = datadir::create_private_file(to)?;
+    io::copy(&mut source, &mut target)?;
+    target.sync_all()
+}
+
+fn measure(dir: &Path) -> Result<Media, BackupError> {
+    let mut media = Media { files: 0, bytes: 0 };
+    super::walk_regular(dir, Path::new(""), &mut |_, path| {
+        media.files += 1;
+        media.bytes += fs::metadata(path)?.len();
+        Ok(())
+    })?;
+    Ok(media)
+}
+
+/// Files were flushed as they were unpacked; flush the folders that name them.
+fn sync_tree(dir: &Path) -> io::Result<()> {
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            sync_tree(&entry.path())?;
+        }
+    }
+    datadir::sync_dir(dir)
+}
+
+#[cfg(test)]
+mod tests;
