@@ -288,3 +288,40 @@ async fn exports_are_recorded() {
     assert!(csv.text.contains("Email"));
     assert_eq!(app.events("form.export").await.len(), 1);
 }
+
+#[tokio::test]
+async fn a_refused_setting_or_field_is_named() {
+    let app = App::new().await;
+    let owner = app.person("olive", "owner").await;
+    let path = format!("/sites/s/forms/{}", form(&owner).await);
+    for (settings, field) in [
+        (json!({"notifyEmail": "nobody"}), "notifyEmail"),
+        (json!({"allowedOrigins": ["somewhere"]}), "allowedOrigins"),
+        (json!({"turnstileSiteKey": "0x"}), "turnstileSecret"),
+        (json!({"smtpHost": "https://mail.test"}), "smtpHost"),
+        (json!({"smtpPassword": "x".repeat(257)}), "smtpPassword"),
+    ] {
+        let refused = owner.patch(&path, json!({"settings": settings})).await;
+        assert_eq!(refused.expect(422).json()["field"], field);
+    }
+    let mail = json!({"enabled": true, "from": "nobody", "smtpHost": "mail.test"});
+    let refused = owner.put("/sites/s/mail", mail).await.expect(422);
+    assert_eq!(refused.json()["field"], "notifyFrom");
+
+    let good = json!({"label": "Name", "kind": "text", "required": false});
+    for (fields, field) in [
+        (json!([]), "fields"),
+        (
+            json!([good, {"label": " ", "kind": "text", "required": false}]),
+            "fields.1.label",
+        ),
+        (
+            json!([{"label": "Size", "kind": "select", "required": false, "options": []}]),
+            "fields.0.options",
+        ),
+    ] {
+        let form = json!({"title": "Contact", "fields": fields});
+        let refused = owner.post("/sites/s/forms", form).await.expect(422);
+        assert_eq!(refused.json()["field"], field);
+    }
+}
