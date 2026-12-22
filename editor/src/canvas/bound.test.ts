@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Binding, Node } from '../state/types';
-import { boundTree, canPlug, listsAround, mainSource, sourceName } from './bound';
+import { boundTree, canPlug, listsAround } from './bound';
+import { mainSource, sourceName } from './names';
 
 const node = (id: string, kind: Node['kind'], binding?: Binding, children: Node[] = [], props: object = {}) =>
   ({ id, kind, props, children, ...(binding && { binding }) }) as Node;

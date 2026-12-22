@@ -467,7 +467,7 @@ export function bootCanvas(
     over.style.left = r.left + 'px';
     over.style.width = r.width + 'px';
     over.style.height = r.height + 'px';
-    over.classList.toggle('low', r.top < 18);
+    over.classList.toggle('low', r.top < 24 * (parseFloat(byId('ui')!.style.getPropertyValue('--z')) || 1));
   }
 
   function paint(): void {
@@ -597,6 +597,8 @@ export function bootCanvas(
       document.adoptedStyleSheets = [sheet];
       if (tree) render();
     }
+    // Labels and buttons keep their size when the page is shown smaller than it is.
+    if (type === 'gesso:scale') byId('ui')!.style.setProperty('--z', '' + (1 / (num(d.scale) || 1)));
     if (type === 'gesso:mode') {
       direct = d.direct === true;
       page.classList.toggle('direct', direct);

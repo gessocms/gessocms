@@ -1,9 +1,9 @@
 import base from '../../../crates/gesso-render/src/base.css?raw';
 import embed from '../../../crates/gesso-render/src/embed.css?raw';
 import rich from '../../../crates/gesso-render/src/richtext.css?raw';
-import { sourceName } from './bound';
 import { cssOk } from './css';
 import { embedOf } from './embed';
+import { sourceName } from './names';
 import { BLOCKS, richNodes, RULES } from './rich';
 import { bootCanvas } from './runtime';
 import { publishedUrl } from './url';
@@ -38,6 +38,7 @@ const CHROME = [
   '#sel{outline:2px solid #d63614;outline-offset:-2px}',
   '#lock{outline:2px solid #5742cf;outline-offset:-2px}',
   '#sel-bar,#tip,#lock-open{position:absolute;left:0;top:0;transform:translateY(-100%);font:11px/16px system-ui,sans-serif;letter-spacing:0;white-space:nowrap;color:#fff}',
+  '#sel-bar,#tip,#lock-open{zoom:var(--z,1)}',
   '#sel-bar{display:flex;align-items:flex-end}',
   '#tip,#sel-label{padding:0 6px}',
   '.low>*{transform:none}',

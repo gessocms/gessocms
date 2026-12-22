@@ -1,10 +1,12 @@
-import { useEffect, useRef } from 'preact/hooks';
+import type { ComponentType } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { building } from '../pages/mode';
 import { canvasWidth } from '../state/device';
 import { canEdit } from '../state/role';
 import type { GessoHost, Node } from '../state';
-import { boundTree, canPlug, loadBound, mainSource, sourceName, type Bound, type Trial } from './bound';
+import { boundTree, canPlug, loadBound, type Bound, type Trial } from './bound';
 import { openFrame } from './document';
+import { mainSource, sourceName } from './names';
 import { loadSite } from './site';
 
 /** Dashboard section that edits each part of the page that is not in its own tree. */
@@ -47,12 +49,23 @@ function setPreview(next: typeof preview) {
   }
 }
 
+type Menu = typeof import('../panels/design/BindMenu').BindMenu;
+
+function loadMenu(): Promise<{ BindMenu: Menu }> {
+  const url = './bind.js';
+  return import.meta.env.DEV ? import('../panels/design/BindMenu') : import(/* @vite-ignore */ url);
+}
+
 export function Canvas() {
   const { store, useDoc, findNode } = host();
   const device = useDoc((s) => s.device);
   const slotRef = useRef<HTMLDivElement>(null);
   const fitRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  /** How much smaller than life the page is shown. */
+  const scaleRef = useRef(1);
+  const postScale = () => iframeRef.current?.contentWindow?.postMessage({ type: 'gesso:scale', scale: scaleRef.current }, '*');
+  const [menu, setMenu] = useState<{ View: ComponentType<Parameters<Menu>[0]>; props: Parameters<Menu>[0] } | null>(null);
 
   // The page is laid out at the real width of the device and then scaled to fit, so a narrow
   // window does not show the phone layout under the Desktop button.
@@ -67,6 +80,8 @@ export function Canvas() {
       fit.style.width = width * scale + 'px';
       iframeRef.current!.style.height = 100 / scale + '%';
       iframeRef.current!.style.transform = scale < 1 ? `scale(${scale})` : '';
+      scaleRef.current = scale;
+      postScale();
     };
     size();
     const watch = new ResizeObserver(size);
@@ -225,6 +240,7 @@ export function Canvas() {
       const type = (data as { type?: unknown }).type;
       if (type === 'gesso:ready') {
         mode();
+        postScale();
         ready = true;
         lastTree = undefined;
         if (site) post({ type: 'gesso:site', site });
@@ -246,6 +262,17 @@ export function Canvas() {
         // The element still shows what was typed. Draw what was stored, or undone meanwhile.
         lastTree = undefined;
         send();
+        return;
+      }
+      if (type === 'gesso:plug') {
+        const { id, x, y, height } = data as { id?: unknown; x?: unknown; y?: unknown; height?: unknown };
+        if (typeof id !== 'string' || typeof x !== 'number' || typeof y !== 'number' || typeof height !== 'number') return;
+        const frame = iframe.getBoundingClientRect();
+        const scale = frame.width / iframe.offsetWidth || 1;
+        // A block taller than the window has its menu inside the window all the same.
+        const at = (n: number) => Math.min(Math.max(frame.top + n * scale, frame.top), innerHeight - 40);
+        const anchor = { left: frame.left + x * scale, top: at(y - 24), bottom: at(y + Math.min(height, 48)) };
+        loadMenu().then((m) => setMenu({ View: m.BindMenu, props: { id, anchor, close: () => setMenu(null) } }), () => {});
         return;
       }
       if (type === 'gesso:open') {
@@ -302,6 +329,7 @@ export function Canvas() {
           allow=""
         />
       </div>
+      {menu && <menu.View {...menu.props} />}
     </div>
   );
 }

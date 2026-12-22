@@ -39,7 +39,13 @@ export type StyleName =
   | 'border-color'
   | 'border-radius'
   | 'box-shadow'
-  | 'opacity';
+  | 'opacity'
+  | 'grid-template-columns'
+  | 'aspect-ratio'
+  | 'object-fit'
+  | 'border'
+  | 'border-bottom'
+  | 'text-decoration';
 
 /** A bare name applies at every width. A prefix overrides it at 768px (tablet) or 480px (mobile) and below. */
 export type StyleKey = StyleName | `${'tablet' | 'mobile'}:${StyleName}`;

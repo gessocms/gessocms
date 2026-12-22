@@ -42,6 +42,8 @@ const ENTRIES = {
   devices: 'src/auth/Devices.tsx',
   design: 'src/panels/design/DesignPanel.tsx',
   contentFields: 'src/panels/design/ContentFields.tsx',
+  bind: 'src/panels/design/BindMenu.tsx',
+  listFields: 'src/panels/design/ListFields.tsx',
   edit: 'src/layers/EditTools.tsx',
   move: 'src/layers/move.ts',
   inspector: 'src/shell/BuildInspector.tsx',

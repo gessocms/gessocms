@@ -1,0 +1,69 @@
+/* The button that connects a part of a block to a field, and what it shows. */
+.d-plugged { display: grid; grid-template-columns: minmax(0, 1fr) 26px; gap: 4px; align-items: start; }
+.d-plugged .d-note, .d-plugged .d-hint { margin-top: 0; }
+button.d-plug, button.d-unplug {
+  display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 1px solid transparent; border-radius: 4px;
+  background: none; color: var(--muted); cursor: pointer; font-size: 15px;
+}
+button.d-plug:hover, button.d-unplug:hover { background: var(--wash); color: var(--ink); }
+.d-bound { display: flex; gap: 2px; min-width: 0; }
+button.d-chip {
+  display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; min-height: 26px; padding: 3px 8px; border: 1px solid #e9c3b8;
+  border-radius: 4px; background: #fdf3f0; color: #8c2c14; font: inherit; text-align: left; cursor: pointer;
+}
+button.d-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.d-chip svg { flex: none; }
+.d-chip:hover { border-color: #aa361b; }
+
+.bind {
+  position: fixed; inset: auto; width: 320px; max-width: calc(100vw - 16px); margin: 0; padding: 0; border: 1px solid var(--line);
+  border-radius: var(--radius-control); background: var(--surface); color: var(--ink); box-shadow: 0 12px 32px #0000002e; font-size: var(--text-ui);
+}
+.bind[open] { display: flex; flex-direction: column; overflow: hidden; }
+.bind::backdrop { background: transparent; }
+.bind header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 8px 8px 12px; }
+.bind-parts { display: flex; gap: 2px; padding: 2px; margin-left: -4px; border-radius: 6px; background: var(--wash); }
+.bind-parts button { padding: 4px 10px; border: 0; border-radius: 4px; background: none; cursor: pointer; }
+.bind-parts button[aria-pressed=true] { background: var(--surface); box-shadow: var(--shadow-control); }
+.bind-parts i { display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; background: var(--accent); vertical-align: 1px; }
+button.bind-close { width: 28px; height: 28px; border: 0; border-radius: 4px; background: none; font-size: 18px; line-height: 1; cursor: pointer; }
+.bind-close:hover { background: var(--wash); }
+.bind > input { margin: 0 12px 4px; width: auto; }
+.bind-list { flex: 1; min-height: 0; overflow: auto; padding: 0 6px 8px; }
+.bind-list p { margin: 8px 6px 12px; color: var(--muted); }
+.bind h3 { margin: 10px 6px 2px; color: var(--muted); font-size: 11px; font-weight: var(--medium); letter-spacing: 0; }
+button.bind-option {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 32px; padding: 4px 6px; border: 0;
+  border-radius: 4px; background: none; text-align: left; cursor: pointer;
+}
+.bind-option:hover, .bind-option:focus-visible { background: var(--wash); }
+.bind-option:focus-visible { outline-offset: -2px; }
+.bind-option[aria-current] { background: #fdf3f0; color: #8c2c14; }
+.bind-option span { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bind-option small { min-width: 0; overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-caption); }
+.bind-option img { width: 40px; height: 28px; border-radius: 3px; object-fit: cover; }
+.bind footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--line); }
+.bind footer label { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.bind footer .d-link { padding: 4px 0; font-size: var(--text-caption); color: var(--accent); text-decoration: underline; }
+
+/* Settings of a collection list. */
+.list-looks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 4px 0 12px; }
+.list-looks button { display: grid; justify-items: center; gap: 4px; padding: 8px 2px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--muted); font: inherit; font-size: 11px; cursor: pointer; }
+.list-looks button:hover:not(:disabled) { border-color: var(--ink); color: var(--ink); }
+.list-looks svg { width: 40px; height: 24px; max-width: 100%; }
+.list-rules { margin: 0 0 10px; padding: 0; border: 0; min-width: 0; }
+.list-rules legend, .list-looks-name { margin: 8px 0 4px; padding: 0; color: var(--muted); font-size: 12px; }
+.list-rule { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 6px; padding: 6px; border-radius: 6px; background: var(--wash); }
+.list-rule > * { flex: 1 1 88px; }
+.list-rule > button.d-unplug { flex: 0 0 26px; order: 1; margin-left: auto; }
+.list-check { display: flex; align-items: center; gap: 8px; margin: 6px 0; color: var(--muted); }
+.list-check input { flex: none; }
+
+@media (max-width: 560px) {
+  .bind { inset: auto 0 0; width: 100%; max-width: none; max-height: 70dvh; border-radius: 14px 14px 0 0; }
+  .bind::backdrop { background: #18181b66; }
+  button.bind-option { min-height: 44px; }
+  button.d-plug, button.d-unplug { width: 36px; height: 36px; }
+  .d-plugged { grid-template-columns: minmax(0, 1fr) 36px; }
+  button.d-chip { min-height: 36px; }
+}

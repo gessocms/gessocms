@@ -16,6 +16,7 @@ type LayerDrag = {
 export function LayersPanel() {
   const page = useDoc((s) => s.page);
   const selection = useDoc((s) => s.selection);
+  const problems = useDoc((s) => s.bound?.problems);
   const [Tools, setTools] = useState<ComponentType | null>(null);
   const [editErr, setEditErr] = useState(false);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(EMPTY);
@@ -175,6 +176,7 @@ export function LayersPanel() {
           const kids = node.children.length > 0;
           const open = kids && !collapsed.has(node.id);
           const extra = extraText(node);
+          const problem = problems?.[node.id];
           const selected = selection === node.id;
           const tab = selected || (!selection && i === 0) ? 0 : -1;
           return (
@@ -183,7 +185,7 @@ export function LayersPanel() {
               role="treeitem"
               class="layer"
               tabIndex={tab}
-              aria-label={nodeLabel(node)}
+              aria-label={nodeLabel(node) + (problem ? '. Connection broken: ' + problem : '')}
               aria-selected={selected}
               aria-expanded={kids ? open : undefined}
               aria-level={level}
@@ -220,6 +222,7 @@ export function LayersPanel() {
               )}
               <span class="layer-kind" title={kindLabel(node.kind)}>{kindLabel(node.kind)}</span>
               {extra ? <span class="layer-extra">{extra}</span> : null}
+              {problem && <span class="layer-broken" title={problem}>!</span>}
             </div>
           );
         })}
