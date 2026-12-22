@@ -2,6 +2,7 @@
 
 mod ghost;
 mod markdown;
+mod plan;
 mod tables;
 mod wordpress;
 

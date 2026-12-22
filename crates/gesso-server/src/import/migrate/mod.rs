@@ -19,6 +19,7 @@ mod json;
 mod markdown;
 mod markup;
 mod notes;
+mod plan;
 mod richtext;
 mod slug;
 mod table;
@@ -28,6 +29,7 @@ mod xml;
 
 pub use bundle::*;
 pub use notes::{Note, NoteKind, Origin};
+pub use plan::*;
 pub use richtext::{rewrite, Change};
 pub use slug::{is_path, AddressProblem};
 

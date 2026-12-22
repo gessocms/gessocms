@@ -1,0 +1,1164 @@
+//! What an import would do to a site, worked out before anything is written.
+//!
+//! The plan only reads the bundle and a snapshot of the site, so it can be
+//! shown, changed through [`Choices`] and made again. The same input always
+//! gives the same plan.
+
+use super::build::field_key;
+use super::bundle::*;
+use super::notes::{Note, Origin};
+use super::slug::{
+    is_path, old_path, percent_decode, slugify, AddressProblem, Taken, MAX_PATH_LEN,
+};
+use super::{rewrite, Change};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Links and items listed one by one. Counts go on.
+const MAX_LISTED: usize = 500;
+
+/// What the site has already. The caller fills it from the database.
+#[derive(Debug, Clone, Default)]
+pub struct SiteSnapshot {
+    /// Paths of pages in every state, `""` for the start page.
+    pub pages: BTreeSet<String>,
+    pub collections: Vec<SiteCollection>,
+    /// Paths that redirect somewhere.
+    pub redirects: BTreeSet<String>,
+    /// First parts of a path the site keeps for itself, such as `media`.
+    pub reserved: BTreeSet<String>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct SiteCollection {
+    pub key: String,
+    pub name: String,
+    /// Path in front of its items. `None` when they have no pages.
+    pub route: Option<String>,
+    pub fields: Vec<SiteField>,
+    /// Slugs of its items in every state.
+    pub slugs: BTreeSet<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct SiteField {
+    pub key: String,
+    pub name: String,
+    /// `None` for a type imports do not write to.
+    pub kind: Option<FieldKind>,
+    /// Collection a reference points into.
+    pub target: Option<String>,
+    pub required: bool,
+}
+
+/// What a person decided. Whatever is not named here is worked out.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Choices {
+    /// By [`BundleCollection::key`].
+    pub collections: BTreeMap<String, CollectionChoice>,
+    /// By collection and [`FieldSpec::key`].
+    pub fields: BTreeMap<String, BTreeMap<String, FieldChoice>>,
+    pub on_conflict: OnConflict,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CollectionChoice {
+    Skip,
+    /// Into a collection the site has.
+    Existing(String),
+    /// Into a new one. An empty route means no pages.
+    New {
+        route: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FieldChoice {
+    Skip,
+    /// Into this field of the target collection.
+    Existing(String),
+    New,
+}
+
+/// For an address that is in use.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OnConflict {
+    /// Import under a free address.
+    #[default]
+    Rename,
+    /// Leave out what the site has already.
+    Skip,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ImportPlan {
+    pub format: Format,
+    pub site: SiteInfo,
+    pub counts: Counts,
+    pub collections: Vec<CollectionPlan>,
+    pub pages: Vec<PagePlan>,
+    /// Addresses that were wanted by two.
+    pub conflicts: Vec<Conflict>,
+    /// Old addresses that lead to the new ones.
+    pub redirects: Vec<RedirectPlan>,
+    /// Old addresses the site cannot answer. A server in front of it can.
+    pub lost: Vec<LostAddress>,
+    pub links: LinkPlan,
+    pub media: MediaPlan,
+    pub comments: Comments,
+    /// What could not be taken over as it was.
+    pub notes: Vec<Note>,
+    /// Old address to new, for [`ImportPlan::resolve`].
+    #[serde(skip)]
+    moved: Moved,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct Counts {
+    pub items: usize,
+    pub pages: usize,
+    pub published: usize,
+    pub drafts: usize,
+    pub skipped: usize,
+    pub authors: usize,
+    pub media: usize,
+    pub menus: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct CollectionPlan {
+    /// [`BundleCollection::key`].
+    pub source: String,
+    pub name: String,
+    pub kind: CollectionKind,
+    pub target: CollectionTarget,
+    pub route: Option<String>,
+    pub fields: Vec<FieldMapping>,
+    /// Required fields of the site's collection that stay empty. Such items
+    /// can be drafts but cannot be published.
+    pub missing_required: Vec<String>,
+    pub items: Vec<ItemPlan>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CollectionTarget {
+    Skip,
+    Existing(String),
+    New(String),
+}
+
+impl CollectionTarget {
+    pub fn key(&self) -> Option<&str> {
+        match self {
+            Self::Skip => None,
+            Self::Existing(key) | Self::New(key) => Some(key),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct FieldMapping {
+    pub source: String,
+    pub name: String,
+    pub kind: FieldKind,
+    /// Items that have a value.
+    pub filled: usize,
+    pub target: FieldTarget,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FieldTarget {
+    Skip,
+    Existing { key: String, kind: FieldKind },
+    New { key: String, kind: FieldKind },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Action {
+    Create,
+    /// Under another address than it had.
+    Rename,
+    Skip,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ItemPlan {
+    pub id: String,
+    pub title: String,
+    pub status: Status,
+    pub action: Action,
+    /// [`BundleItem::slug`].
+    pub source: String,
+    pub slug: String,
+    /// `/blog/my-post/`, when it gets a page or, skipped, has one.
+    pub address: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PagePlan {
+    pub id: String,
+    pub title: String,
+    pub status: Status,
+    pub action: Action,
+    /// [`BundlePage::path`].
+    pub source: String,
+    pub path: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TakenBy {
+    /// A page of the site.
+    Page,
+    /// An item of the site.
+    Item,
+    /// A redirect of the site.
+    Redirect,
+    /// A name the site keeps for itself.
+    Reserved,
+    /// Something else in this import.
+    Import,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Conflict {
+    pub origin: Origin,
+    pub wanted: String,
+    pub taken_by: TakenBy,
+    /// The free address it gets, unless it is skipped.
+    pub given: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+pub struct RedirectPlan {
+    /// Page paths, as the redirect table stores them.
+    pub from: String,
+    pub to: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+pub struct LostAddress {
+    /// As it was at the old site.
+    pub address: String,
+    pub reason: LostReason,
+    /// Where it should lead.
+    pub to: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LostReason {
+    Query,
+    TooLong,
+    Characters,
+    /// Another page answers there now.
+    InUse,
+    /// It led to another site.
+    External,
+}
+
+impl From<AddressProblem> for LostReason {
+    fn from(p: AddressProblem) -> Self {
+        match p {
+            AddressProblem::Query => Self::Query,
+            AddressProblem::TooLong => Self::TooLong,
+            AddressProblem::Characters => Self::Characters,
+        }
+    }
+}
+
+/// Links in texts to pages of the old site.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct LinkPlan {
+    /// Lead to something imported and will be updated.
+    pub updated: usize,
+    /// Lead to an address that is neither imported nor on the site.
+    pub broken: usize,
+    pub broken_list: Vec<BrokenLink>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct BrokenLink {
+    pub href: String,
+    pub origin: Origin,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct MediaPlan {
+    pub download: usize,
+    pub archive: usize,
+    pub inline: usize,
+    /// In the old library but shown nowhere that is imported.
+    pub unused: usize,
+    /// Every host files come from. Nothing is fetched from another one.
+    pub hosts: Vec<Host>,
+    pub files: Vec<MediaFile>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Host {
+    pub name: String,
+    pub files: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct MediaFile {
+    /// [`MediaItem::key`].
+    pub key: String,
+    pub file_name: String,
+    pub uses: usize,
+    pub host: Option<String>,
+}
+
+/// New addresses by old ones.
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Moved {
+    by_address: BTreeMap<String, String>,
+    /// Pages of the site before the import.
+    known: BTreeSet<String>,
+}
+
+/// Compare addresses the way servers do: `/a/`, `/a` and `/a/index.html` are
+/// the same page.
+fn normal(address: &str) -> String {
+    let address = address.split('#').next().unwrap_or("");
+    let (path, query) = address.split_once('?').unwrap_or((address, ""));
+    let path = percent_decode(path).to_lowercase();
+    let path = path.trim_matches('/');
+    let path = path
+        .strip_suffix("index.html")
+        .filter(|p| p.is_empty() || p.ends_with('/'))
+        .unwrap_or(path)
+        .trim_end_matches('/');
+    match is_page_query(query) {
+        true => format!("{path}?{query}"),
+        false => path.to_owned(),
+    }
+}
+
+/// WordPress names pages by number: `?p=12`. Other queries, such as the ones
+/// newsletters add, do not name a page.
+fn is_page_query(query: &str) -> bool {
+    let mut parts = query.split('&');
+    parts.next().is_some_and(|first| {
+        first.split_once('=').is_some_and(|(k, v)| {
+            matches!(k, "p" | "page_id" | "attachment_id" | "cat" | "tag") && !v.is_empty()
+        })
+    })
+}
+
+impl ImportPlan {
+    /// The new address of a root-relative link in an imported text. `None`
+    /// when nothing imported answers for it.
+    pub fn resolve(&self, href: &str) -> Option<String> {
+        self.moved.resolve(href)
+    }
+
+    /// Texts with their links updated. `image` gives the new source of a
+    /// picture by its media key.
+    pub fn text(&self, html: &str, image: &mut dyn FnMut(&str) -> Change) -> String {
+        let mut link = |href: &str| match self.resolve(href) {
+            Some(to) => Change::To(to),
+            None => Change::Keep,
+        };
+        rewrite(html, &mut link, image)
+    }
+}
+
+impl Moved {
+    fn resolve(&self, href: &str) -> Option<String> {
+        if !is_internal(href) {
+            return None;
+        }
+        let path = self.by_address.get(&normal(href))?;
+        let anchor = href.split_once('#').map(|(_, a)| a);
+        Some(match anchor {
+            Some(anchor) => format!("{}#{anchor}", served(path)),
+            None => served(path),
+        })
+    }
+
+    fn is_known(&self, href: &str) -> bool {
+        self.known.contains(&normal(href))
+    }
+}
+
+/// Cleaned texts keep links inside the old site root-relative.
+fn is_internal(href: &str) -> bool {
+    href.starts_with('/') && !href.starts_with("//")
+}
+
+/// `a/b` → `/a/b/`.
+fn served(path: &str) -> String {
+    match path {
+        "" => "/".to_owned(),
+        path => format!("/{path}/"),
+    }
+}
+
+pub fn plan(bundle: &ImportBundle, site: &SiteSnapshot) -> ImportPlan {
+    plan_with(bundle, site, &Choices::default())
+}
+
+pub fn plan_with(bundle: &ImportBundle, site: &SiteSnapshot, choices: &Choices) -> ImportPlan {
+    let input = Input {
+        bundle,
+        site,
+        choices,
+    };
+    let mut addresses = Addresses::new(site);
+    let mut conflicts = Vec::new();
+
+    // Pages first: people know their addresses, and items can move aside.
+    let pages: Vec<PagePlan> = bundle
+        .pages
+        .iter()
+        .map(|p| page(p, &mut addresses, choices.on_conflict, &mut conflicts))
+        .collect();
+    let targets = targets(bundle, site, choices, &mut addresses);
+    let collections: Vec<CollectionPlan> = bundle
+        .collections
+        .iter()
+        .zip(&targets)
+        .map(|(c, target)| collection(c, target, &targets, input, &mut addresses, &mut conflicts))
+        .collect();
+
+    let mut moved = Moved {
+        by_address: BTreeMap::new(),
+        known: addresses.taken.keys().cloned().collect(),
+    };
+    let (redirects, lost) = old_addresses(bundle, &pages, &collections, &addresses, &mut moved);
+    let (links, used) = texts(bundle, &pages, &collections, &moved);
+    let media = media(bundle, &used);
+    ImportPlan {
+        format: bundle.format,
+        site: bundle.site.clone(),
+        counts: counts(bundle, &pages, &collections, &media),
+        collections,
+        pages,
+        conflicts,
+        redirects,
+        lost,
+        links,
+        media,
+        comments: bundle.comments.clone(),
+        notes: bundle.notes.clone(),
+        moved,
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Input<'a> {
+    bundle: &'a ImportBundle,
+    site: &'a SiteSnapshot,
+    choices: &'a Choices,
+}
+
+/// Every address that is in use, as page paths.
+struct Addresses {
+    taken: BTreeMap<String, TakenBy>,
+    reserved: BTreeSet<String>,
+    next: Taken,
+}
+
+impl Addresses {
+    fn new(site: &SiteSnapshot) -> Self {
+        let mut taken = BTreeMap::new();
+        for path in &site.redirects {
+            taken.insert(path.clone(), TakenBy::Redirect);
+        }
+        for c in &site.collections {
+            let Some(route) = &c.route else { continue };
+            for slug in &c.slugs {
+                taken.insert(format!("{route}/{slug}"), TakenBy::Item);
+            }
+        }
+        for path in &site.pages {
+            taken.insert(path.clone(), TakenBy::Page);
+        }
+        Self {
+            taken,
+            reserved: site.reserved.clone(),
+            next: Taken::default(),
+        }
+    }
+
+    fn holder(&self, path: &str) -> Option<TakenBy> {
+        let first = path.split('/').next().unwrap_or("");
+        if self.reserved.contains(first) || is_numbered_page(path) {
+            return Some(TakenBy::Reserved);
+        }
+        self.taken.get(path).copied()
+    }
+
+    /// Give out `wanted`, or the next free address after it. `slugs` are in
+    /// use in the collection behind `route`.
+    fn claim(
+        &mut self,
+        wanted: &str,
+        route: Option<&str>,
+        slugs: &BTreeSet<String>,
+    ) -> (String, Option<TakenBy>) {
+        let start = route.map_or(0, |r| r.len() + 1);
+        let is_used = |path: &str| path.get(start..).is_some_and(|slug| slugs.contains(slug));
+        let by = match is_used(wanted) {
+            true => Some(TakenBy::Item),
+            false => self.holder(wanted),
+        };
+        if by.is_none() {
+            self.next.reserve(wanted);
+            self.taken.insert(wanted.to_owned(), TakenBy::Import);
+            return (wanted.to_owned(), None);
+        }
+        // A number has to fit behind it. Very long paths move to the top.
+        let base = match wanted {
+            "" => "home",
+            long if route.is_none() && long.len() > MAX_PATH_LEN - 10 => {
+                long.rsplit('/').next().unwrap_or(long)
+            }
+            other => other,
+        };
+        loop {
+            let path = self.next.unique(base);
+            if path != wanted && self.holder(&path).is_none() && !is_used(&path) {
+                self.taken.insert(path.clone(), TakenBy::Import);
+                return (path, by);
+            }
+        }
+    }
+}
+
+/// `blog/page/2` is the second part of a list.
+fn is_numbered_page(path: &str) -> bool {
+    let mut parts = path.rsplit('/');
+    let last = parts.next().unwrap_or("");
+    let is_number = !last.is_empty() && last.bytes().all(|b| b.is_ascii_digit());
+    is_number && parts.next() == Some("page")
+}
+
+fn page(
+    page: &BundlePage,
+    addresses: &mut Addresses,
+    on_conflict: OnConflict,
+    conflicts: &mut Vec<Conflict>,
+) -> PagePlan {
+    let skip = addresses
+        .holder(&page.path)
+        .filter(|by| can_skip(on_conflict, *by));
+    let (path, by) = match skip {
+        Some(by) => (page.path.clone(), Some(by)),
+        None => addresses.claim(&page.path, None, &BTreeSet::new()),
+    };
+    if let Some(taken_by) = by {
+        conflicts.push(Conflict {
+            origin: Origin {
+                collection: String::new(),
+                id: page.id.clone(),
+                title: page.title.clone(),
+            },
+            wanted: served(&page.path),
+            taken_by,
+            given: skip.is_none().then(|| served(&path)),
+        });
+    }
+    PagePlan {
+        id: page.id.clone(),
+        title: page.title.clone(),
+        status: page.status,
+        action: action(skip.is_some(), by.is_some()),
+        source: page.path.clone(),
+        path,
+    }
+}
+
+/// Only what the site shows there already can stand in for an import.
+fn can_skip(on_conflict: OnConflict, by: TakenBy) -> bool {
+    on_conflict == OnConflict::Skip && matches!(by, TakenBy::Page | TakenBy::Item)
+}
+
+fn action(is_skipped: bool, is_moved: bool) -> Action {
+    match (is_skipped, is_moved) {
+        (true, _) => Action::Skip,
+        (_, true) => Action::Rename,
+        _ => Action::Create,
+    }
+}
+
+/// Where each collection goes, and its route.
+type Place = (CollectionTarget, Option<String>);
+
+fn targets(
+    bundle: &ImportBundle,
+    site: &SiteSnapshot,
+    choices: &Choices,
+    addresses: &mut Addresses,
+) -> Vec<Place> {
+    let mut keys = Taken::default();
+    let mut routes: BTreeSet<String> = BTreeSet::new();
+    for c in &site.collections {
+        keys.reserve(&c.key);
+        routes.extend(c.route.clone());
+    }
+    bundle
+        .collections
+        .iter()
+        .map(|c| {
+            let existing = |key: &str| site.collections.iter().find(|s| s.key == key);
+            let into =
+                |s: &SiteCollection| (CollectionTarget::Existing(s.key.clone()), s.route.clone());
+            let choice = choices.collections.get(&c.key);
+            let wanted = match choice {
+                Some(CollectionChoice::Skip) => return (CollectionTarget::Skip, None),
+                Some(CollectionChoice::Existing(key)) => match existing(key) {
+                    Some(s) => return into(s),
+                    None => None,
+                },
+                Some(CollectionChoice::New { route }) => Some(route.trim_matches('/')),
+                None => {
+                    let same = existing(&c.key).or_else(|| {
+                        let named = |s: &&SiteCollection| slugify(&s.name) == slugify(&c.name);
+                        site.collections.iter().find(named)
+                    });
+                    if let Some(s) = same {
+                        return into(s);
+                    }
+                    None
+                }
+            };
+            let key = keys.unique(&c.key);
+            let has_pages = match wanted {
+                Some(route) => !route.is_empty(),
+                None => c
+                    .items
+                    .iter()
+                    .any(|i| i.old_address.is_some() || i.body.is_some()),
+            };
+            if !has_pages {
+                return (CollectionTarget::New(key), None);
+            }
+            let route = wanted
+                .or(c.route.as_deref())
+                .filter(|r| is_path(r) && r.split('/').count() < 6 && r.len() <= 120)
+                .unwrap_or(&key)
+                .to_owned();
+            let mut n = 1;
+            let mut free = route.clone();
+            while routes.contains(&free) || addresses.reserved.contains(&free) {
+                n += 1;
+                free = format!("{route}-{n}");
+            }
+            routes.insert(free.clone());
+            (CollectionTarget::New(key), Some(free))
+        })
+        .collect()
+}
+
+fn collection(
+    c: &BundleCollection,
+    place: &Place,
+    places: &[Place],
+    input: Input<'_>,
+    addresses: &mut Addresses,
+    conflicts: &mut Vec<Conflict>,
+) -> CollectionPlan {
+    let Input {
+        bundle,
+        site,
+        choices,
+    } = input;
+    let (target, route) = place.clone();
+    let existing = match &target {
+        CollectionTarget::Existing(key) => site.collections.iter().find(|s| s.key == *key),
+        _ => None,
+    };
+    let empty = BTreeSet::new();
+    let slugs = existing.map_or(&empty, |s| &s.slugs);
+    // Slugs given out in this run, for collections without addresses.
+    let mut given = Taken::default();
+    let mut items = Vec::with_capacity(c.items.len());
+    for item in &c.items {
+        let mut plan = ItemPlan {
+            id: item.id.clone(),
+            title: item.title.clone(),
+            status: item.status,
+            action: Action::Skip,
+            source: item.slug.clone(),
+            slug: item.slug.clone(),
+            address: None,
+        };
+        if target == CollectionTarget::Skip {
+            items.push(plan);
+            continue;
+        }
+        let path = |slug: &str| route.as_ref().map(|r| format!("{r}/{slug}"));
+        let wanted = path(&item.slug);
+        let holder = match slugs.contains(&item.slug) {
+            true => Some(TakenBy::Item),
+            false => wanted.as_deref().and_then(|w| addresses.holder(w)),
+        };
+        let is_skipped = holder.is_some_and(|by| can_skip(choices.on_conflict, by));
+        let by = if is_skipped {
+            holder
+        } else {
+            match (&wanted, &route) {
+                (Some(wanted), Some(route)) => {
+                    let (path, by) = addresses.claim(wanted, Some(route), slugs);
+                    path.get(route.len() + 1..)
+                        .unwrap_or(&path)
+                        .clone_into(&mut plan.slug);
+                    by
+                }
+                _ => loop {
+                    let slug = given.unique(&item.slug);
+                    if !slugs.contains(&slug) {
+                        plan.slug = slug;
+                        break holder;
+                    }
+                },
+            }
+        };
+        plan.action = action(is_skipped, by.is_some());
+        plan.address = path(&plan.slug).map(|p| served(&p));
+        if let Some(taken_by) = by {
+            let shown = |slug: &str| path(slug).map_or_else(|| slug.to_owned(), |p| served(&p));
+            conflicts.push(Conflict {
+                origin: Origin {
+                    collection: c.key.clone(),
+                    id: item.id.clone(),
+                    title: item.title.clone(),
+                },
+                wanted: shown(&item.slug),
+                taken_by,
+                given: (!is_skipped).then(|| shown(&plan.slug)),
+            });
+        }
+        items.push(plan);
+    }
+    let choices = choices.fields.get(&c.key);
+    let fields = fields(c, existing, choices, places, &bundle.collections, &target);
+    let missing_required = existing
+        .into_iter()
+        .flat_map(|s| &s.fields)
+        .filter(|f| f.required)
+        .filter(|f| {
+            !fields
+                .iter()
+                .any(|m| matches!(&m.target, FieldTarget::Existing { key, .. } if *key == f.key))
+        })
+        .map(|f| f.key.clone())
+        .collect();
+    CollectionPlan {
+        source: c.key.clone(),
+        name: c.name.clone(),
+        kind: c.kind,
+        target,
+        route,
+        fields,
+        missing_required,
+        items,
+    }
+}
+
+/// Other names for the fields nearly every article has.
+fn aliases(key: &str) -> &'static [&'static str] {
+    match key {
+        TITLE => &["name", "headline"],
+        BODY => &["content", "text", "article"],
+        EXCERPT => &["summary", "description", "teaser", "intro"],
+        IMAGE => &[
+            "cover",
+            "cover_image",
+            "featured_image",
+            "main_image",
+            "hero_image",
+            "photo",
+            "thumbnail",
+        ],
+        AUTHOR => &["writer", "byline"],
+        "tags" => &["topics", "keywords"],
+        "categories" => &["category", "topics"],
+        _ => &[],
+    }
+}
+
+fn fields(
+    c: &BundleCollection,
+    existing: Option<&SiteCollection>,
+    choices: Option<&BTreeMap<String, FieldChoice>>,
+    places: &[Place],
+    collections: &[BundleCollection],
+    target: &CollectionTarget,
+) -> Vec<FieldMapping> {
+    // Where the collection a reference points into ends up.
+    let points_at = |key: &str| {
+        let at = collections.iter().position(|c| c.key == key)?;
+        places.get(at)?.0.key()
+    };
+    let known: &[SiteField] = existing.map_or(&[], |s| &s.fields);
+    let mut keys = Taken::default();
+    for f in known {
+        keys.reserve(&f.key.replace('_', "-"));
+    }
+    let mut used: BTreeSet<&str> = BTreeSet::new();
+    c.fields
+        .iter()
+        .map(|f| {
+            let refers_to = f.target.as_deref().map(points_at);
+            let fits = |s: &&SiteField| {
+                let same_target = match (refers_to, &s.target) {
+                    (Some(ours), theirs) => ours == theirs.as_deref(),
+                    (None, _) => true,
+                };
+                !used.contains(s.key.as_str())
+                    && same_target
+                    && s.kind.is_some_and(|to| can_hold(f.kind, to))
+            };
+            let same_name = |s: &&SiteField| {
+                let theirs = slugify(&s.name);
+                theirs == slugify(&f.name) || theirs == slugify(&f.source)
+            };
+            let choice = choices.and_then(|c| c.get(&f.key));
+            let is_left_out = *target == CollectionTarget::Skip
+                || choice == Some(&FieldChoice::Skip)
+                || refers_to == Some(None);
+            let found = match choice {
+                _ if is_left_out => None,
+                Some(FieldChoice::New) => None,
+                Some(FieldChoice::Existing(key)) => {
+                    known.iter().filter(fits).find(|s| s.key == *key)
+                }
+                _ => known
+                    .iter()
+                    .filter(fits)
+                    .find(|s| s.key == f.key)
+                    .or_else(|| known.iter().filter(fits).find(same_name))
+                    .or_else(|| {
+                        let find = |a: &str| known.iter().filter(fits).find(|s| s.key == a);
+                        aliases(&f.key).iter().find_map(|a| find(a))
+                    }),
+            };
+            let target = match found {
+                _ if is_left_out => FieldTarget::Skip,
+                Some(s) => {
+                    used.insert(&s.key);
+                    FieldTarget::Existing {
+                        key: s.key.clone(),
+                        kind: s.kind.unwrap_or(f.kind),
+                    }
+                }
+                None => FieldTarget::New {
+                    key: field_key(&f.key, &mut keys),
+                    kind: f.kind,
+                },
+            };
+            FieldMapping {
+                source: f.key.clone(),
+                name: f.name.clone(),
+                kind: f.kind,
+                filled: c.items.iter().filter(|i| i.has(&f.key)).count(),
+                target,
+            }
+        })
+        .collect()
+}
+
+/// Whether every value of one kind can be kept in a field of another.
+pub fn can_hold(from: FieldKind, to: FieldKind) -> bool {
+    use FieldKind as K;
+    from == to
+        || matches!(
+            (from, to),
+            (
+                K::Text | K::Select | K::Url | K::Email | K::Color | K::Number,
+                K::Text | K::LongText
+            ) | (K::Date, K::DateTime)
+                | (K::Image, K::Gallery)
+                | (K::Ref, K::MultiRef)
+        )
+}
+
+impl FieldValue {
+    /// The value in the form a field of `kind` stores. `None` when it does not
+    /// fit; [`can_hold`] tells beforehand.
+    pub fn into_kind(self, kind: FieldKind) -> Option<Self> {
+        use FieldKind as K;
+        Some(match (self, kind) {
+            (Self::Number(n), K::Text | K::LongText) => Self::Text(n.to_string()),
+            (Self::Choices(list), K::Text | K::LongText) => Self::Text(list.join(", ")),
+            (Self::Date(day), K::DateTime) => Self::DateTime(super::dates::millis(&day)?),
+            (Self::Media(one), K::Gallery) => Self::Gallery(vec![one]),
+            (Self::Refs(list), K::Ref) if list.len() > 1 => return None,
+            (value, kind) => {
+                let fits = match value {
+                    Self::Text(_) => matches!(
+                        kind,
+                        K::Text | K::LongText | K::Url | K::Email | K::Color | K::Select
+                    ),
+                    Self::RichText(_) => kind == K::RichText,
+                    Self::Number(_) => kind == K::Number,
+                    Self::Bool(_) => kind == K::Bool,
+                    Self::Date(_) => kind == K::Date,
+                    Self::DateTime(_) => kind == K::DateTime,
+                    Self::Media(_) => matches!(kind, K::Image | K::File),
+                    Self::Gallery(_) => kind == K::Gallery,
+                    Self::Refs(_) => matches!(kind, K::Ref | K::MultiRef),
+                    Self::Choices(_) => kind == K::Select,
+                    Self::Json(_) => kind == K::Json,
+                };
+                return fits.then_some(value);
+            }
+        })
+    }
+}
+
+/// Find the new address of everything that had one.
+fn old_addresses(
+    bundle: &ImportBundle,
+    pages: &[PagePlan],
+    collections: &[CollectionPlan],
+    addresses: &Addresses,
+    moved: &mut Moved,
+) -> (Vec<RedirectPlan>, Vec<LostAddress>) {
+    let page_paths: BTreeMap<&str, &str> = pages
+        .iter()
+        .map(|p| (p.source.as_str(), p.path.as_str()))
+        .collect();
+    let mut item_paths: BTreeMap<(&str, &str), &str> = BTreeMap::new();
+    for c in collections {
+        for i in &c.items {
+            if let Some(address) = &i.address {
+                item_paths.insert((&c.source, &i.source), address.trim_matches('/'));
+            }
+        }
+    }
+    let mut olds: Vec<(&str, String)> = Vec::new();
+    for (page, plan) in bundle.pages.iter().zip(pages) {
+        if let Some(old) = &page.old_address {
+            olds.push((old, plan.path.clone()));
+        }
+    }
+    for (c, plan) in bundle.collections.iter().zip(collections) {
+        for (item, plan) in c.items.iter().zip(&plan.items) {
+            if let (Some(old), Some(new)) = (&item.old_address, &plan.address) {
+                olds.push((old, new.trim_matches('/').to_owned()));
+            }
+        }
+    }
+    let mut lost = BTreeSet::new();
+    for redirect in &bundle.redirects {
+        let to = match &redirect.to {
+            Target::Page(path) => page_paths.get(path.as_str()).copied(),
+            Target::Item { collection, slug } => item_paths
+                .get(&(collection.as_str(), slug.as_str()))
+                .copied(),
+            Target::Url(url) if is_internal(url) => olds
+                .iter()
+                .find(|(old, _)| normal(old) == normal(url))
+                .map(|(_, new)| new.as_str()),
+            Target::Url(url) => {
+                lost.insert(LostAddress {
+                    address: redirect.from.clone(),
+                    reason: LostReason::External,
+                    to: url.clone(),
+                });
+                None
+            }
+        };
+        if let Some(to) = to.map(str::to_owned) {
+            olds.push((&redirect.from, to));
+        }
+    }
+    let mut redirects: BTreeMap<String, String> = BTreeMap::new();
+    for (old, new) in olds {
+        moved
+            .by_address
+            .entry(normal(old))
+            .or_insert_with(|| new.clone());
+        let reason = match old_path(old) {
+            // The start page stays the start page.
+            Ok(path) if path == new || path.is_empty() => continue,
+            Ok(path) if addresses.holder(&path).is_none() => {
+                redirects.entry(path).or_insert(new);
+                continue;
+            }
+            Ok(_) => LostReason::InUse,
+            Err(problem) => problem.into(),
+        };
+        lost.insert(LostAddress {
+            address: old.to_owned(),
+            reason,
+            to: served(&new),
+        });
+    }
+    let redirects = redirects
+        .into_iter()
+        .map(|(from, to)| RedirectPlan { from, to })
+        .collect();
+    (redirects, lost.into_iter().collect())
+}
+
+/// Read every text once: which links have a new address, which files are shown.
+fn texts(
+    bundle: &ImportBundle,
+    pages: &[PagePlan],
+    collections: &[CollectionPlan],
+    moved: &Moved,
+) -> (LinkPlan, BTreeMap<String, usize>) {
+    let mut links = LinkPlan::default();
+    let mut used: BTreeMap<String, usize> = BTreeMap::new();
+    let mut read = |html: &str, origin: &dyn Fn() -> Origin| {
+        let mut link = |href: &str| {
+            if !is_internal(href) {
+                return Change::Keep;
+            }
+            if moved.resolve(href).is_some() {
+                links.updated += 1;
+            } else if !moved.is_known(href) && !normal(href).is_empty() {
+                links.broken += 1;
+                if links.broken_list.len() < MAX_LISTED {
+                    links.broken_list.push(BrokenLink {
+                        href: href.to_owned(),
+                        origin: origin(),
+                    });
+                }
+            }
+            Change::Keep
+        };
+        let mut image = |key: &str| {
+            *used.entry(key.to_owned()).or_default() += 1;
+            Change::Keep
+        };
+        rewrite(html, &mut link, &mut image);
+    };
+    let mut shown: Vec<&MediaRef> = Vec::new();
+    for (page, plan) in bundle.pages.iter().zip(pages) {
+        if plan.action == Action::Skip {
+            continue;
+        }
+        read(&page.body, &|| Origin {
+            collection: String::new(),
+            id: page.id.clone(),
+            title: page.title.clone(),
+        });
+        shown.extend(page.image.iter().chain(&page.seo.image));
+    }
+    for (c, plan) in bundle.collections.iter().zip(collections) {
+        let kept: BTreeSet<&str> = plan
+            .fields
+            .iter()
+            .filter(|f| f.target != FieldTarget::Skip)
+            .map(|f| f.source.as_str())
+            .collect();
+        for (item, plan) in c.items.iter().zip(&plan.items) {
+            if plan.action == Action::Skip {
+                continue;
+            }
+            let origin = || Origin {
+                collection: c.key.clone(),
+                id: item.id.clone(),
+                title: item.title.clone(),
+            };
+            if let Some(body) = item.body.as_deref().filter(|_| kept.contains(BODY)) {
+                read(body, &origin);
+            }
+            shown.extend(item.seo.image.as_ref());
+            shown.extend(item.image.as_ref().filter(|_| kept.contains(IMAGE)));
+            for (key, value) in &item.values {
+                match value {
+                    _ if !kept.contains(key.as_str()) => {}
+                    FieldValue::RichText(html) => read(html, &origin),
+                    FieldValue::Media(one) => shown.push(one),
+                    FieldValue::Gallery(list) => shown.extend(list),
+                    _ => {}
+                }
+            }
+        }
+    }
+    for one in shown {
+        *used.entry(one.key.clone()).or_default() += 1;
+    }
+    (links, used)
+}
+
+fn media(bundle: &ImportBundle, used: &BTreeMap<String, usize>) -> MediaPlan {
+    let mut plan = MediaPlan::default();
+    let mut hosts: BTreeMap<String, usize> = BTreeMap::new();
+    for m in &bundle.media {
+        let Some(uses) = used.get(&m.key).copied() else {
+            plan.unused += 1;
+            continue;
+        };
+        let host = match &m.source {
+            MediaSource::Url(url) => {
+                plan.download += 1;
+                url::Url::parse(url)
+                    .ok()
+                    .and_then(|u| u.host_str().map(str::to_owned))
+            }
+            MediaSource::Archive(_) => {
+                plan.archive += 1;
+                None
+            }
+            MediaSource::Inline(_) => {
+                plan.inline += 1;
+                None
+            }
+        };
+        if let Some(host) = &host {
+            *hosts.entry(host.clone()).or_default() += 1;
+        }
+        plan.files.push(MediaFile {
+            key: m.key.clone(),
+            file_name: m.file_name.clone(),
+            uses,
+            host,
+        });
+    }
+    plan.hosts = hosts
+        .into_iter()
+        .map(|(name, files)| Host { name, files })
+        .collect();
+    plan.hosts.sort_by_key(|h| std::cmp::Reverse(h.files));
+    plan
+}
+
+fn counts(
+    bundle: &ImportBundle,
+    pages: &[PagePlan],
+    collections: &[CollectionPlan],
+    media: &MediaPlan,
+) -> Counts {
+    let mut counts = Counts {
+        authors: bundle.authors.len(),
+        media: media.files.len(),
+        menus: bundle.menus.len(),
+        ..Counts::default()
+    };
+    let mut add = |action: Action, status: Status| {
+        if action == Action::Skip {
+            counts.skipped += 1;
+            return false;
+        }
+        match status {
+            Status::Published => counts.published += 1,
+            Status::Draft => counts.drafts += 1,
+        }
+        true
+    };
+    let pages = pages.iter().filter(|p| add(p.action, p.status)).count();
+    let items = collections
+        .iter()
+        .flat_map(|c| &c.items)
+        .filter(|i| add(i.action, i.status))
+        .count();
+    counts.pages = pages;
+    counts.items = items;
+    counts
+}
