@@ -134,7 +134,7 @@ export async function purgePage(id: string, cookie: string, post: typeof fetch):
 
 export async function postCreate(
   title: string,
-  slug: string,
+  slug: string | undefined,
   siteId: string | undefined,
   cookie: string,
   post: typeof fetch,
@@ -142,7 +142,8 @@ export async function postCreate(
   starter?: string,
   layout?: string,
 ): Promise<Page> {
-  const body: Record<string, string> = { title, slug };
+  const body: Record<string, string> = { title };
+  if (slug !== undefined) body.slug = slug;
   if (layout) body.layout = layout;
   if (starter) body.starter = starter;
   if (siteId) body.site_id = siteId;

@@ -25,10 +25,8 @@ const format = (mime: string) => formats[mime] ?? mime;
 const size = (bytes: number) =>
   bytes < 1024 ? bytes + ' B' : Math.round(bytes / 1024).toLocaleString() + ' KB';
 
-type Usage = {
-  pages: { id: string; title: string; draft: boolean; published: boolean }[];
-  more: boolean;
-};
+type User = { id: string; title: string; draft: boolean; published: boolean };
+type Usage = { pages: User[]; items: User[]; more: boolean };
 
 function PageUsage({ id, replace }: { id: string; replace?: () => void }) {
   const [result, setResult] = useState<Usage>();
@@ -43,7 +41,7 @@ function PageUsage({ id, replace }: { id: string; replace?: () => void }) {
         return response.json();
       })
       .then((data) => {
-        if (!Array.isArray(data.pages)) throw Error();
+        if (!Array.isArray(data.pages) || !Array.isArray(data.items)) throw Error();
         if (!request.signal.aborted) setResult(data);
       })
       .catch(() => {
@@ -52,9 +50,13 @@ function PageUsage({ id, replace }: { id: string; replace?: () => void }) {
     return () => request.abort();
   }, [id, attempt]);
 
+  const users = [
+    ...(result?.pages ?? []).map((page) => ({ ...page, href: '?page=', title: page.title || 'Untitled page' })),
+    ...(result?.items ?? []).map((item) => ({ ...item, href: '?item=' })),
+  ];
   return (
     <section class="asset-usage" aria-label="Page references">
-      <h4>Used on pages</h4>
+      <h4>Used on pages and items</h4>
       {failed ? (
         <p role="alert">
           Couldn’t load references.{' '}
@@ -63,25 +65,25 @@ function PageUsage({ id, replace }: { id: string; replace?: () => void }) {
           </button>
         </p>
       ) : !result ? (
-        <p role="status">Checking pages…</p>
-      ) : result.pages.length === 0 ? (
-        <p>No direct page references found.</p>
+        <p role="status">Checking references…</p>
+      ) : users.length === 0 ? (
+        <p>No direct references found.</p>
       ) : (
         <ul>
-          {result.pages.map((page) => (
-            <li key={page.id}>
-              <a href={'?page=' + encodeURIComponent(page.id)} target="_blank" rel="noopener noreferrer">
-                {page.title || 'Untitled page'} <span aria-hidden="true">↗</span>
+          {users.map((user) => (
+            <li key={user.id}>
+              <a href={user.href + encodeURIComponent(user.id)} target="_blank" rel="noopener noreferrer">
+                {user.title} <span aria-hidden="true">↗</span>
               </a>
               <small>
-                {page.published ? (page.draft ? 'Draft and published' : 'Published only') : 'Draft only'}
+                {user.published ? (user.draft ? 'Draft and published' : 'Published only') : 'Draft only'}
               </small>
             </li>
           ))}
         </ul>
       )}
-      {result?.more && <p>Showing the first 50 pages.</p>}
-      {replace && result && (result.more || result.pages.some((page) => page.draft)) && (
+      {result?.more && <p>Showing the first 50.</p>}
+      {replace && result && (result.more || users.some((user) => user.draft)) && (
         <button class="asset-action" type="button" onClick={replace}>Replace in drafts</button>
       )}
     </section>
@@ -355,8 +357,8 @@ export function MediaPicker({
       }
       cancelReplacement();
       refresh((value) => value + 1);
-      setNotice(result.pagesUpdated
-        ? `Updated ${result.referencesUpdated} image references across ${result.pagesUpdated} ${result.pagesUpdated === 1 ? 'draft' : 'drafts'}.`
+      setNotice(result.draftsUpdated
+        ? `Updated ${result.referencesUpdated} image references across ${result.draftsUpdated} ${result.draftsUpdated === 1 ? 'draft' : 'drafts'}.`
         : 'No saved drafts still reference this image.');
     } catch (err) {
       setReplaceError(message(err));

@@ -6,9 +6,9 @@ import './overview.css';
 
 type Page = { id: string; name: string; status: string; updatedAt: number };
 type Batch = { pages: Page[]; more: boolean };
-type Change = { id: number; actor: string | null; page: string; title: string; at: number; action: string; open: boolean };
+type Change = { id: number; actor: string | null; kind: string; page: string; title: string; at: number; action: string; open: boolean };
 type Summary = { total: number; draft: number; published: number; changed: number };
-const href = (id: string) => '?page=' + encodeURIComponent(id);
+const href = (id: string, kind = 'page') => `?${kind}=` + encodeURIComponent(id);
 
 function ago(at: number) {
   const minutes = Math.floor((Date.now() - at) / 60000);
@@ -114,7 +114,7 @@ export function Overview({ select, name }: { select: (tab: string) => void; name
           {recent ? data.events.map(ev => {
             const { who, what } = activityLine(ev.action, ev.actor);
             // A page in the trash or gone has nothing to open.
-            return <a key={ev.id} class="overview-event" href={ev.open ? href(ev.page) : undefined}>
+            return <a key={ev.id} class="overview-event" href={ev.open ? href(ev.page, ev.kind) : undefined}>
               <span class="overview-avatar">{(ev.actor || 'G')[0]}</span>
               <span>{who} {what} <b>{ev.title}</b></span>
               <time>{ago(ev.at)}</time>

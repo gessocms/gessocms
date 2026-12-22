@@ -33,7 +33,7 @@ test('publish a page and export HTML, SEO tags, sitemap, and redirects', async (
   await screen.getByRole('button', 'Edit SEO').tap();
   await screen.getByLabel('SEO title').fill('Launch at North Studio');
   await screen.getByLabel('Meta description').fill('The launch page for North Studio.');
-  await screen.getByLabel('Old page slugs').fill(alias);
+  await screen.getByLabel('Old addresses').fill(alias);
   await screen.getByRole('button', 'Save SEO draft').tap();
   await browser.locator(':text("SEO draft saved.")').first().waitFor();
   await screen.getByRole('button', 'Back to checklist').tap();

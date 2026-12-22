@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { isNode } from '../state';
 import type { Node, Page } from '../state/types';
 import { postCreate, postPublish } from './api';
-import { createAndSwitch, pageFormAlert, publishAfterFlush, runPatchPage, runPublish, runTrashPage, showPublishButton, slugError, suggestSlug, titleError } from './flow';
+import { createAndSwitch, pageFormAlert, publishAfterFlush, runPatchPage, runPublish, runTrashPage, showPublishButton, slugError, titleError } from './flow';
+import { slugify } from '../slug';
 
 const sticky = 'The server refused this edit.';
 
@@ -283,11 +284,20 @@ describe('new page', () => {
   });
 
   it('suggests a slug and checks title length in UTF-8 bytes', () => {
-    expect(suggestSlug('About Us!')).toBe('about-us');
-    expect(suggestSlug('   ')).toBe('');
+    expect(slugify('About Us!')).toBe('about-us');
+    expect(slugify('Über Crème brûlée')).toBe('uber-creme-brulee');
+    // The server spells these.
+    for (const title of ['Größe', 'Наша команда', '会社概要']) expect(slugify(title)).toBe('');
+    expect(slugify('   ')).toBe('');
     expect(slugError('about')).toBeNull();
     expect(slugError('')).toBeNull();
     expect(slugError('../x')).toBeTruthy();
+    expect(slugError('docs/setup/first-steps')).toBeNull();
+    for (const path of ['docs/', '/docs', 'docs//setup', 'docs/Setup']) expect(slugError(path)).toMatch(/lowercase/);
+    expect(slugError('a/b/c/d/e/f')).toBeNull();
+    expect(slugError('a/b/c/d/e/f/g')).toBe('Use at most six levels.');
+    expect(slugError('a'.repeat(65))).toBe('Slug is too long.');
+    expect(slugError('docs/nul')).toBe('That slug is reserved.');
     expect(slugError('media')).toBe('That slug is reserved.');
     expect(slugError('index')).toBe('That slug is reserved.');
     expect(slugError('con')).toBe('That slug is reserved.');

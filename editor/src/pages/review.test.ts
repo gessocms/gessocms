@@ -60,6 +60,9 @@ it('checks page destinations while ignoring other URLs', () => {
     '/draft/#heading',
     '/lost?ref=link',
     '/lost/',
+    '/docs/setup/',
+    '/docs/lost',
+    '/media/01JABCDEF',
     '/assets/logo.svg',
     '/robots.txt',
     '//example.org/external',
@@ -77,14 +80,27 @@ it('checks page destinations while ignoring other URLs', () => {
       ),
     ],
   };
-  const targets = { current: 'current', published: ['', 'live'], drafts: ['draft'], redirects: ['old'] };
+  const targets = { current: 'current', published: ['', 'live', 'docs/setup'], drafts: ['draft'], redirects: ['old'] };
   expect(inspectPage(root, doc, targets).filter(([, warning]) => warning)).toEqual([
     [
       'Links and buttons',
-      'Fix links to missing pages (/lost). Publish these draft destinations or update their links (/draft).',
+      'Fix links to missing pages (/lost, /docs/lost). Publish these draft destinations or update their links (/draft).',
     ],
   ]);
   expect(inspectPage(root, doc).filter(([, warning]) => warning)).toEqual([]);
+});
+
+it('names the old addresses that a host does not forward', () => {
+  const targets = {
+    current: null,
+    published: [],
+    drafts: [],
+    redirects: [],
+    unsupported: [{ host: 's3', sources: ['/?p=12', '/a.php', '/b.php', '/c.php', '/d.php', '/e.php'] }],
+  };
+  expect(inspectPage(page, doc, targets).find(([label]) => label === 'Old addresses')?.[1]).toBe(
+    'Not forwarded on S3 or R2: /?p=12, /a.php, /b.php, /c.php, /d.php and 1 more. Links to them find no page there.',
+  );
 });
 
 it('warns when the destination lookup fails', () => {

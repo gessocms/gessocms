@@ -188,12 +188,6 @@ impl Source {
         }
     }
 
-    /// Whether this is written like the address of a page, so that every kind
-    /// of host can redirect it.
-    pub fn is_plain(&self) -> bool {
-        self.query.is_none() && validate_path(&self.path, false).is_ok()
-    }
-
     /// The path as it is written in a link, percent-encoded.
     pub fn encoded_path(&self) -> String {
         let mut out = String::with_capacity(self.path.len() + 1);
@@ -563,8 +557,6 @@ mod tests {
         ] {
             assert_eq!(Source::parse(raw).unwrap().hides(), page, "{raw}");
         }
-        assert!(Source::parse("/a/b").unwrap().is_plain());
-        assert!(!Source::parse("/a/B").unwrap().is_plain());
         assert_eq!(
             Source::parse("/a b/é*").unwrap().encoded_path(),
             "/a%20b/%C3%A9%2A"

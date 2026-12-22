@@ -5,6 +5,7 @@ import { can, type Permission } from '../state/role';
 export type ChangeKind =
   | 'item.create'
   | 'item.update'
+  | 'item.unpublish'
   | 'item.delete'
   | 'appearance.update'
   | 'page.unpublish'

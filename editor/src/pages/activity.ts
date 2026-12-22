@@ -1,6 +1,8 @@
-/** What people did to a page, as the activity lists say it. */
+/** What people did to a page or an item, as the activity lists say it. */
 const LABELS: Record<string, string> = {
   'page.create': 'created',
+  'item.update': 'edited',
+  'item.duplicate': 'duplicated',
   'page.update': 'renamed',
   'page.publish': 'published',
   'page.unpublish': 'unpublished',
@@ -27,7 +29,9 @@ const OWN: Record<string, string> = {
 };
 
 export function activityLine(action: string, actor: string | null): { who: string; what: string } {
-  const own = OWN[action];
+  // Most things are said of an item as of a page.
+  const shared = action.replace(/^item\./, 'page.');
+  const own = OWN[shared];
   if (own) return { who: 'Gesso', what: own };
-  return { who: actor || 'Former member', what: LABELS[action] ?? 'updated' };
+  return { who: actor || 'Former member', what: LABELS[action] ?? LABELS[shared] ?? 'updated' };
 }

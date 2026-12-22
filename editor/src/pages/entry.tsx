@@ -7,7 +7,8 @@ import type { GessoHost } from '../state';
 import { can } from '../state/role';
 import type { Outcome } from './api';
 import { withApproval, type Send } from './approvals';
-import { createAndSwitch, pageFormAlert, runPublish, showPublishButton, slugError, suggestSlug, titleError, type PublishAction } from './flow';
+import { createAndSwitch, pageFormAlert, runPublish, showPublishButton, slugError, titleError, type PublishAction } from './flow';
+import { slugify } from '../slug';
 
 import { showPage } from '../nav';
 
@@ -323,7 +324,8 @@ export function NewPageDialog({ onClose, dashboard, initialLayout = 'blank' }: {
   const [edited, setEdited] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const shown = edited ? slug : suggestSlug(title);
+  const shown = edited ? slug : slugify(title);
+  const spelled = !edited && !shown && !!title.trim();
 
   useEffect(() => {
     dialog.current?.showModal();
@@ -339,7 +341,7 @@ export function NewPageDialog({ onClose, dashboard, initialLayout = 'blank' }: {
     try {
       const page = h.store.getState().page;
       await createAndSwitch(
-        { title, slug: shown, siteId: page?.siteId, layout },
+        { title, slug: spelled ? undefined : shown, siteId: page?.siteId, layout },
         {
           hasPage: !!page,
           flush: () => h.flushPersist(),
@@ -397,7 +399,7 @@ export function NewPageDialog({ onClose, dashboard, initialLayout = 'blank' }: {
               }}
             />
           </label>
-          <small class="content-muted">/{shown} {shown ? '' : ' · Homepage'}</small>
+          <small class="content-muted">{spelled ? 'Made from the title' : <>/{shown} {shown ? '' : ' · Homepage'}</>}</small>
           <fieldset class="layout-options" disabled={busy}>
             <legend>Starting layout</legend>
             {['blank', 'article', 'landing'].map(value => <label key={value} class={value}>

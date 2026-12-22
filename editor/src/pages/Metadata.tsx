@@ -17,7 +17,8 @@ type MetadataValues = {
 export type Snapshot = {
   revision: string;
   title: string;
-  url: string;
+  /** Absent for a template, which has no address of its own. */
+  url: string | null;
   /** Whether `url` is an address visitors can use. */
   public_url: boolean;
   metadata: MetadataValues;
@@ -126,14 +127,14 @@ export function Metadata({
     setRetry((current) => current + 1);
   }
 
-  const oldSlugs = redirects
+  const oldAddresses = redirects
     .split('\n')
-    .map((slug) => slug.trim())
+    .map((address) => address.trim())
     .filter(Boolean);
   const dirty =
     !!snapshot &&
     !!draft &&
-    JSON.stringify({ ...draft, redirects: oldSlugs }) !== JSON.stringify(snapshot.metadata);
+    JSON.stringify({ ...draft, redirects: oldAddresses }) !== JSON.stringify(snapshot.metadata);
 
   useEffect(() => {
     onStatus?.(dirty, saving);
@@ -152,7 +153,7 @@ export function Metadata({
   const canonical = draft.canonical.trim();
   const socialImage = draft.social_image.trim();
   const previewUrl = (webUrl(canonical) && canonical) || snapshot.url;
-  const host = webUrl(previewUrl)?.hostname;
+  const host = webUrl(previewUrl ?? '')?.hostname;
   function edited() {
     if (!conflict) setIssue('');
     setSaved(false);
@@ -185,26 +186,13 @@ export function Metadata({
       setIssue('Use complete HTTP or HTTPS URLs. Remove fragments from the canonical URL.');
       return;
     }
-    if (
-      oldSlugs.length > 25 ||
-      oldSlugs.some((slug) => !/^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/.test(slug))
-    ) {
-      setIssue(
-        'Use up to 25 old slugs, each 1–64 characters with lowercase letters, numbers and internal hyphens.',
-      );
-      return;
-    }
-    if (new Set(oldSlugs).size !== oldSlugs.length) {
-      setIssue('Enter each old slug once.');
-      return;
-    }
     setIssue('');
     setSaving(true);
     try {
       const response = await fetch(endpoint, {
         method: 'PUT',
         headers: headers(document.cookie),
-        body: JSON.stringify({ revision: snapshot.revision, metadata: { ...draft, redirects: oldSlugs } }),
+        body: JSON.stringify({ revision: snapshot.revision, metadata: { ...draft, redirects: oldAddresses } }),
       });
       if (response.status === 409) {
         const detail = await response.json().catch(() => null);
@@ -247,7 +235,7 @@ export function Metadata({
           <legend>Search metadata</legend>
           {field('title', 'SEO title', 160, false, snapshot.title)}
           {field('description', 'Meta description', 500, true)}
-          {field('canonical', 'Canonical URL', 2048, false, snapshot.public_url ? snapshot.url : '')}
+          {field('canonical', 'Canonical URL', 2048, false, (snapshot.public_url && snapshot.url) || '')}
           <label class="seo-noindex">
             <input
               type="checkbox"
@@ -313,20 +301,20 @@ export function Metadata({
       <fieldset disabled={!writer || saving}>
         <legend>Redirects</legend>
         <label class="seo-field">
-          <span>Old page slugs</span>
+          <span>Old addresses</span>
           <textarea
             class="g-input"
             rows={2}
             aria-describedby="redirect-help"
             value={redirects}
-            placeholder="old-post"
+            placeholder={'/old-post\n/2019/05/My_Post.html'}
             onInput={(event) => {
               edited();
               setRedirects(event.currentTarget.value);
             }}
           />
         </label>
-        <small id="redirect-help">Enter one old slug per line, without slashes. Up to 25.</small>
+        <small id="redirect-help">One per line, as visitors know it: a path, with a query such as /?p=12 if the old site used one. Up to 25.</small>
       </fieldset>
       {writer && (
         <div class="seo-metadata-actions">

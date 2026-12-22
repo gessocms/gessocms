@@ -5,6 +5,8 @@ import {
 
 export const MAX_TITLE_BYTES = 120;
 export const MAX_SLUG_LEN = 64;
+const MAX_PATH_LEN = 200;
+const MAX_PATH_SLUGS = 6;
 
 /** Wait for pending edits. A sticky save error aborts before `run`. */
 export async function publishAfterFlush<T>(
@@ -70,25 +72,17 @@ export function pageFormAlert(hint: string | null, error: string): string | null
   return error || null;
 }
 
-/** Empty is the home page. Anything else must match the server slug rule. */
-export function slugError(slug: string): string | null {
-  if (slug.length > MAX_SLUG_LEN) return 'Slug is too long.';
-  if (slug === '') return null;
-  if (slug.startsWith('-') || slug.endsWith('-') || !/^[a-z0-9-]+$/.test(slug)) {
-    return 'Use lowercase letters, numbers, and hyphens.';
+/** Empty is the home page. Anything else must match the server's rule for a path like `docs/setup`. */
+export function slugError(path: string): string | null {
+  if (path === '') return null;
+  const slugs = path.split('/');
+  if (path.length > MAX_PATH_LEN || slugs.some((slug) => slug.length > MAX_SLUG_LEN)) return 'Slug is too long.';
+  if (slugs.some((slug) => slug.startsWith('-') || slug.endsWith('-') || !/^[a-z0-9-]+$/.test(slug))) {
+    return 'Use lowercase letters, numbers, and hyphens, and “/” between levels.';
   }
-  if (RESERVED_SLUGS.has(slug)) return 'That slug is reserved.';
+  if (slugs.length > MAX_PATH_SLUGS) return 'Use at most six levels.';
+  if (slugs.some((slug, i) => RESERVED_SLUGS.has(slug) && (slug !== 'media' || !i))) return 'That slug is reserved.';
   return null;
-}
-
-export function suggestSlug(title: string): string {
-  let slug = title
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-  if (slug.length > MAX_SLUG_LEN) slug = slug.slice(0, MAX_SLUG_LEN).replace(/-+$/g, '');
-  return slug;
 }
 
 /** First publish, or republish only when the draft is ahead of the live snapshot. */
@@ -161,14 +155,15 @@ export interface CreateDeps {
 
 /** Create a page and open it. Pending edits are flushed first when a page is open. */
 export async function createAndSwitch(
-  input: { title: string; slug: string; siteId?: string; layout?: string },
+  /** Without a slug the server makes one from the title. */
+  input: { title: string; slug?: string; siteId?: string; layout?: string },
   deps: CreateDeps,
 ): Promise<Page> {
   const title = input.title.trim();
-  const slug = input.slug.trim();
+  const slug = input.slug?.trim();
   const badTitle = titleError(title);
   if (badTitle) throw new Error(badTitle);
-  const badSlug = slugError(slug);
+  const badSlug = slugError(slug ?? '');
   if (badSlug) throw new Error(badSlug);
   if (deps.hasPage) await publishAfterFlush(deps.flush, deps.sticky, async () => {});
   const page = await postCreate(title, slug, input.siteId, deps.cookie, deps.post, deps.nodeOk, undefined, input.layout);

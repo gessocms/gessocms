@@ -71,9 +71,9 @@ export function Dashboard() {
   const [collaboration, setCollaboration] = useState<typeof import('./Inbox')>();
   const [site, setSite] = useState<{ id: string; name: string; domain?: string }>();
   const [tab, select] = useState(() => {
-    // `request` and `panel` are links in notification mail.
+    // `request`, `item` and `panel` are links in notification mail.
     const link = new URLSearchParams(location.search);
-    return link.has('request') ? 'Inbox' : link.get('panel') === 'forms' ? 'Forms' : link.get('tab') || 'Overview';
+    return link.has('request') ? 'Inbox' : link.has('item') ? 'Collections' : link.get('panel') === 'forms' ? 'Forms' : link.get('tab') || 'Overview';
   });
   const [name, setName] = useState('');
   const [collapsed, collapse] = useState(false);

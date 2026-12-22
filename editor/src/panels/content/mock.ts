@@ -4,7 +4,6 @@ import {
   fieldError,
   fieldKey,
   isFieldType,
-  slugify,
   validateData,
   type Collection,
   type ContentApi,
@@ -12,6 +11,7 @@ import {
   type PageRow,
   type Site,
 } from './api';
+import { slugify } from '../../slug';
 
 const PAGE = 50;
 const MAX_COLLECTIONS = 100;
@@ -41,6 +41,17 @@ export function createMockContent(seed?: {
   const trashed: PageRow[] = [];
   const collections = seed ? seed.collections.map((c) => ({ ...c, fields: c.fields.map((f) => ({ ...f })) })) : [];
   const items = seed ? seed.items.map((i) => ({ ...i, data: { ...i.data } })) : [];
+  function itemById(id: string): Item {
+    const item = items.find((i) => i.id === id);
+    if (!item) throw fieldError(404, 'not found', null);
+    return item;
+  }
+  function publish(item: Item): void {
+    const collection = collections.find((c) => c.id === item.collection_id);
+    validateData(collection?.fields ?? [], item.data);
+    item.status = 'published';
+    item.live = { slug: item.slug, data: { ...item.data }, seo: {} };
+  }
 
   return {
     async listSites() {
@@ -147,9 +158,6 @@ export function createMockContent(seed?: {
       if (collection.fields.some((f) => f.key === key)) throw fieldError(409, 'conflict', 'key');
       const type = body.type ?? 'text';
       if (!isFieldType(type)) throw fieldError(422, 'invalid type', 'type');
-      if (body.required && items.some((i) => i.collection_id === collectionId)) {
-        throw fieldError(422, 'cannot add a required field while items exist', 'required');
-      }
       if (body.position !== undefined && body.position < 0) throw fieldError(422, 'invalid position', 'position');
       const last = collection.fields[collection.fields.length - 1];
       const field = {
@@ -195,11 +203,6 @@ export function createMockContent(seed?: {
         if (body.position < 0) throw fieldError(422, 'invalid position', 'position');
         field.position = body.position;
       }
-      if (body.required && hasItems) {
-        for (const item of items) {
-          if (item.collection_id === collection.id) validateData(collection.fields, item.data);
-        }
-      }
       return { ...field };
     },
     async deleteField(id) {
@@ -223,27 +226,31 @@ export function createMockContent(seed?: {
     async createItem(collectionId, slug, data, status) {
       const collection = collections.find((c) => c.id === collectionId);
       if (!collection) throw fieldError(404, 'not found', null);
-      checkSlug(slug);
-      if (items.some((i) => i.collection_id === collectionId && i.slug === slug)) {
+      const wanted = slug || slugify(String(data.title ?? '')) || 'item';
+      checkSlug(wanted);
+      if (items.some((i) => i.collection_id === collectionId && i.slug === wanted)) {
         throw fieldError(409, 'An item with this slug already exists.', 'slug');
       }
-      validateData(collection.fields, data);
       const item: Item = {
         id: mockId('itm', seq),
         collection_id: collectionId,
-        slug,
+        slug: wanted,
         data: { ...data },
-        status: status ?? 'draft',
+        status: 'draft',
         updated_at: Date.now(),
+        revision: 1,
+        live: null,
       };
+      if (status === 'published') publish(item);
       items.push(item);
       return { ...item, data: { ...item.data } };
     },
+    async getItem(id) {
+      const item = itemById(id);
+      return { ...item, data: { ...item.data } };
+    },
     async patchItem(id, body) {
-      const item = items.find((i) => i.id === id);
-      if (!item) throw fieldError(404, 'not found', null);
-      const collection = collections.find((c) => c.id === item.collection_id);
-      if (!collection) throw fieldError(404, 'not found', null);
+      const item = itemById(id);
       if (body.slug) {
         checkSlug(body.slug);
         if (items.some((i) => i.collection_id === item.collection_id && i.slug === body.slug && i.id !== id)) {
@@ -251,18 +258,19 @@ export function createMockContent(seed?: {
         }
         item.slug = body.slug;
       }
-      if (body.status) item.status = body.status;
-      if (body.data) item.data = { ...body.data };
-      if (body.patch) {
-        for (const op of body.patch) {
-          if (op.id !== item.id) throw fieldError(422, 'invalid patch', null);
-          if (op.op === 'unset') delete item.data[op.prop];
-          else if (op.value !== undefined) item.data[op.prop] = op.value;
-        }
-      }
-      validateData(collection.fields, item.data);
+      Object.assign(item.data, body.set);
+      for (const key of body.unset ?? []) delete item.data[key];
+      item.revision += 1;
       item.updated_at = Date.now();
       return { ...item, data: { ...item.data } };
+    },
+    async publishItem(id) {
+      publish(itemById(id));
+    },
+    async unpublishItem(id) {
+      const item = itemById(id);
+      item.status = 'draft';
+      item.live = null;
     },
     async duplicateItem(id) {
       const item = items.find((i) => i.id === id);

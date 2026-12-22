@@ -59,7 +59,7 @@ test('add, edit and remove a collection field', async ({ app, screen }) => {
   await expect(screen.getByRole('button', 'Edit Excerpt')).not.toBeVisible();
 });
 
-test('refuses a required field when the collection has items', async ({ app, screen }) => {
+test('asks for a new required field when the item is published', async ({ app, browser, screen }) => {
   await app.open('/#content');
   await expect(screen.getByRole('button', 'Posts')).toBeVisible();
 
@@ -73,5 +73,10 @@ test('refuses a required field when the collection has items', async ({ app, scr
   await screen.getByRole('textbox', 'Name').fill('Subtitle');
   await screen.getByLabel('Required').tap();
   await screen.getByRole('button', 'Add field').tap();
-  await expect(screen.getByRole('alert')).toContainText('cannot add a required field while items exist');
+  await expect(screen.getByRole('button', 'Edit Subtitle')).toBeVisible();
+
+  await screen.getByRole('button', 'Open Required probe').tap();
+  await browser.locator('.content-panel select').selectOption('published');
+  await screen.getByRole('button', 'Save').tap();
+  await expect(screen.getByRole('alert')).toContainText('required');
 });

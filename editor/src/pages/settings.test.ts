@@ -51,6 +51,9 @@ describe('mail settings', () => {
 it('says who did something, and what Gesso did by itself', () => {
   expect(activityLine('page.publish', 'Ann')).toEqual({ who: 'Ann', what: 'published' });
   expect(activityLine('page.publish', null).who).toBe('Former member');
+  expect(activityLine('item.publish', 'Ann').what).toBe('published');
+  expect(activityLine('item.update', 'Ann').what).toBe('edited');
+  expect(activityLine('item.schedule.failed', null)).toEqual({ who: 'Gesso', what: 'could not publish on schedule' });
   expect(activityLine('page.schedule.failed', 'Ann')).toEqual({ who: 'Gesso', what: 'could not publish on schedule' });
 });
 
@@ -60,5 +63,6 @@ it('labels and links notifications', () => {
   expect(noticeLabel({ kind: 'mention', actorName: 'Ann' })).toBe('Ann mentioned you');
   expect(noticeLabel({ kind: 'mention', actorName: null })).toBe('A team member mentioned you');
   expect(noticeLink({ ...notice, kind: 'comment' })).toContain('page=p%201');
+  expect(noticeLink({ ...notice, pageId: null, itemId: 'i 1', kind: 'mention', threadId: 't' })).toBe('?item=i%201&comment=t');
   expect(noticeLink({ ...notice, kind: 'request_approved', reviewId: 'r/1' })).toBe('?request=r%2F1');
 });

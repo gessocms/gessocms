@@ -1,16 +1,16 @@
 import { useEffect, useState } from 'preact/hooks';
 
 const statuses = { pending: 'Scheduled', published: 'Published', stale: 'Draft changed', failed: 'Failed' };
-type Page = { id: string; title: string };
-type Schedule = Page & { at: number; status: keyof typeof statuses };
-type CalendarData = { schedules: Schedule[]; approvals: Page[] };
+type Entry = { kind: 'page' | 'item'; id: string; title: string };
+type Schedule = Entry & { at: number; status: keyof typeof statuses };
+type CalendarData = { schedules: Schedule[]; approvals: Entry[] };
 
 const monthLabel = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
 const dayLabel = new Intl.DateTimeFormat(undefined, { dateStyle: 'full' });
 const timeLabel = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' });
 const weekdayLabel = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
 const weekdays = Array.from({ length: 7 }, (_, index) => weekdayLabel.format(new Date(2024, 0, 7 + index)));
-const pageHref = (id: string) => '?page=' + encodeURIComponent(id);
+const href = ({ kind, id }: Entry) => `?${kind}=` + encodeURIComponent(id);
 
 export function Calendar({ siteId }: { siteId: string }) {
   const [selected, select] = useState(() => new Date());
@@ -50,7 +50,7 @@ export function Calendar({ siteId }: { siteId: string }) {
   return <section class="publishing-calendar" aria-labelledby="publishing-title">
     <header class="publishing-calendar-heading">
       <h1 id="publishing-title">Publishing calendar</h1>
-      <p>Scheduled publishes and pages awaiting review. Times are shown in your local time.</p>
+      <p>Scheduled publishes, and pages and items awaiting review. Times are shown in your local time.</p>
     </header>
     <div class="publishing-calendar-layout">
       <div class="publishing-month">
@@ -85,7 +85,7 @@ export function Calendar({ siteId }: { siteId: string }) {
           {!current ? <p role="status">Loading schedule…</p> : !current.data ?
             <p role="alert">Couldn’t load the calendar. <button type="button" class="quiet" onClick={() => { setResult(undefined); setRetry(value => value + 1); }}>Retry</button></p> :
             daySchedules.length ? <ul>{daySchedules.map(item => <li key={item.id}>
-              <a href={pageHref(item.id)}>{item.title}</a>
+              <a href={href(item)}>{item.title}</a>
               <span><time dateTime={new Date(item.at).toISOString()}>{timeLabel.format(item.at)}</time> · {statuses[item.status]}</span>
             </li>)}</ul> : <p>No publishing entries for this day.</p>}
         </section>
@@ -93,9 +93,9 @@ export function Calendar({ siteId }: { siteId: string }) {
       <section class="publishing-review">
         <h2>Awaiting review</h2>
         {!current ? <p role="status">Loading queue…</p> : !current.data ? <p>Review queue unavailable.</p> :
-          current.data.approvals.length ? <ul>{current.data.approvals.map(page =>
-            <li key={page.id}><a href={pageHref(page.id) + '&review=1'}>{page.title}</a></li>
-          )}</ul> : <p>No pages await review.</p>}
+          current.data.approvals.length ? <ul>{current.data.approvals.map(entry =>
+            <li key={entry.id}><a href={href(entry) + '&review=1'}>{entry.title}</a></li>
+          )}</ul> : <p>Nothing awaits review.</p>}
       </section>
     </div>
   </section>;

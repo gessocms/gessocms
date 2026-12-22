@@ -109,25 +109,25 @@ async function failure(res: Response): Promise<Error> {
   return new Error(byStatus[res.status] ?? `The server answered ${res.status}.`);
 }
 
+/** A page or an item that shows a file. */
 export interface MediaUsage {
   id: string;
   title: string;
-  slug: string;
 }
 
 function isMediaUsage(v: unknown): v is MediaUsage {
-  return isRecord(v) && typeof v.id === 'string' && typeof v.title === 'string' && typeof v.slug === 'string';
+  return isRecord(v) && typeof v.id === 'string' && typeof v.title === 'string';
 }
 
 export class MediaInUseError extends Error {
-  pages: MediaUsage[];
-  constructor(pages: MediaUsage[]) {
+  users: MediaUsage[];
+  constructor(users: MediaUsage[]) {
     super(
-      pages.length
-        ? `This file is still used on ${pages.map((p) => p.title).join(', ')}. Delete it anyway?`
+      users.length
+        ? `This file is still used on ${users.map((p) => p.title).join(', ')}. Delete it anyway?`
         : 'This file is still used on a page. Delete it anyway?',
     );
-    this.pages = pages;
+    this.users = users;
   }
 }
 
@@ -149,9 +149,8 @@ export async function deleteMedia(
     if (isRecord(body) && body.error === 'approval_required') {
       throw new RequestError(typeof body.message === 'string' ? body.message : '', 409, body.error);
     }
-    const pages =
-      isRecord(body) && Array.isArray(body.pages) ? body.pages.filter(isMediaUsage) : [];
-    throw new MediaInUseError(pages);
+    const { pages, items } = isRecord(body) ? body : {};
+    throw new MediaInUseError([pages, items].flat().filter(isMediaUsage));
   }
   throw await failure(res);
 }
@@ -203,12 +202,12 @@ export async function replaceDraftMedia(id: string, replacementId: string) {
   });
   if (!res.ok) throw await failure(res);
   const data: unknown = await res.json();
-  if (!isRecord(data) || !isNum(data.pagesUpdated) || !isNum(data.referencesUpdated) ||
+  if (!isRecord(data) || !isNum(data.pagesUpdated) || !isNum(data.itemsUpdated) || !isNum(data.referencesUpdated) ||
     !Array.isArray(data.pageIds) || !data.pageIds.every((id) => typeof id === 'string')) {
     throw new Error('Unexpected response from the server.');
   }
   return {
-    pagesUpdated: data.pagesUpdated,
+    draftsUpdated: data.pagesUpdated + data.itemsUpdated,
     referencesUpdated: data.referencesUpdated,
     pageIds: data.pageIds,
   };

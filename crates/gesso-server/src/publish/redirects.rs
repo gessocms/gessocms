@@ -135,13 +135,20 @@ fn page_at(source: &Source) -> Option<String> {
     if reserved || !path.split('/').all(safe) {
         return None;
     }
-    match path.rsplit('/').next()?.rsplit_once('.') {
-        Some((_, "html" | "htm")) => Some(path.to_owned()),
+    match extension(path) {
+        Some("html" | "htm") => Some(path.to_owned()),
         // Hosts pick the type of a file by its ending, so `x.php` would be
         // downloaded instead of shown.
-        Some((_, ext)) if ext.bytes().any(|b| b.is_ascii_alphabetic()) => None,
-        _ => Some(format!("{path}/index.html")),
+        Some(_) => None,
+        None => Some(format!("{path}/index.html")),
     }
+}
+
+/// The ending of a file name. `v1.2` has none.
+fn extension(path: &str) -> Option<&str> {
+    let (_, name) = path.rsplit_once('/').unwrap_or(("", path));
+    let (_, ext) = name.rsplit_once('.')?;
+    ext.bytes().any(|b| b.is_ascii_alphabetic()).then_some(ext)
 }
 
 /// Which redirects a host without rules can follow, as the file that does it.
@@ -173,12 +180,14 @@ pub(super) fn files(redirects: &Map, live: &HashSet<&str>) -> Vec<(String, Strin
         let target = url_path(to);
         if let Some(query) = source.query() {
             queries.push([source.path(), query, &target].map(str::to_owned));
-        } else if source.path().is_empty() || source.is_plain() {
-            rules.push_str(&render_redirect_rules([(source.path(), target.as_str())]));
         } else {
             // `:name` is a placeholder in these files.
             let from = source.encoded_path().replace(':', "%3A");
-            rules.push_str(&format!("{from} {target} 301!\n"));
+            if extension(source.path()).is_some() {
+                rules.push_str(&format!("{from} {target} 301!\n"));
+            } else {
+                rules.push_str(&render_redirect_rules([(&from[1..], target.as_str())]));
+            }
         }
     }
     if !rules.is_empty() {
@@ -220,7 +229,11 @@ pub(crate) fn redirects_of(
         .keys()
         .map(|source| {
             let line = source.query().is_none().then(|| {
-                lines += if source.is_plain() { 2 } else { 1 };
+                lines += match source.path() {
+                    "" => 1,
+                    path if extension(path).is_some() => 1,
+                    _ => 2,
+                };
                 lines
             });
             Old {
@@ -454,14 +467,18 @@ mod tests {
             files[4].1,
             "/2024/03/My_Post.html /blog/new/ 301!\n\
              /About/x /blog/new/ 301!\n\
+             /About/x/ /blog/new/ 301!\n\
              /Team /blog/new/ 301!\n\
+             /Team/ /blog/new/ 301!\n\
              /caf%C3%A9 /blog/new/ 301!\n\
+             /caf%C3%A9/ /blog/new/ 301!\n\
              /index.php /blog/new/ 301!\n\
              /old/post /blog/new/ 301!\n\
              /old/post/ /blog/new/ 301!\n\
              /team /blog/new/ 301!\n\
              /team/ /blog/new/ 301!\n\
-             /v1.2 /blog/new/ 301!\n"
+             /v1.2 /blog/new/ 301!\n\
+             /v1.2/ /blog/new/ 301!\n"
         );
         assert_eq!(files[5].1, r#"[["index.php","id=3","/blog/new/"]]"#);
         let missing: Vec<(String, Option<usize>)> = redirects_of(&[], &stored, &live)
@@ -472,11 +489,11 @@ mod tests {
         assert_eq!(
             missing,
             [
-                ("About/x".into(), Some(2)),
-                ("caf\u{e9}".into(), Some(4)),
-                ("index.php".into(), Some(5)),
+                ("About/x".into(), Some(3)),
+                ("caf\u{e9}".into(), Some(7)),
+                ("index.php".into(), Some(8)),
                 ("index.php?id=3".into(), None),
-                ("team".into(), Some(9)),
+                ("team".into(), Some(12)),
             ]
         );
     }

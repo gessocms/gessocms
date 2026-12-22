@@ -5,12 +5,23 @@ import type { Page, Node } from '../state/types';
 import { can } from '../state/role';
 import { Button, Dialog } from '../ui/controls';
 import { AddressPrompt } from './Address';
+import { HOSTS } from './liveApi';
 import type { Metadata, Snapshot } from './Metadata';
 
-type LinkTargets = { current: string; published: string[]; drafts: string[]; redirects: string[] };
+type LinkTargets = {
+  /** Absent for a template. */
+  current: string | null;
+  published: string[];
+  drafts: string[];
+  redirects: string[];
+  /** Old addresses that a host cannot forward. */
+  unsupported?: { host: string; sources: string[] }[];
+};
+/** A page of this site, as opposed to a file or something the server answers. */
+const PAGE_PATH = /^\/(?!(?:media|api)\/)([a-z0-9-]+(?:\/[a-z0-9-]+)*)\/?$/;
 
 export function inspectPage(root: Node, { title, metadata }: Snapshot, targets?: LinkTargets | null) {
-  const live = new Set(targets && [targets.current, ...targets.published, ...targets.redirects]);
+  const live = new Set<string | null>(targets && [targets.current, ...targets.published, ...targets.redirects]);
   const drafts = new Set(targets?.drafts);
   const missingPages = new Set<string>();
   const draftPages = new Set<string>();
@@ -31,7 +42,7 @@ export function inspectPage(root: Node, { title, metadata }: Snapshot, targets?:
       if (!href || href === '#') links++;
       else if (targets) {
         const path = href.split(/[?#]/, 1)[0];
-        const slug = path === '/' ? '' : /^\/([a-z0-9](?:[a-z0-9-]*[a-z0-9])?)\/?$/.exec(path)?.[1];
+        const slug = path === '/' ? '' : PAGE_PATH.exec(path)?.[1];
         if (slug !== undefined && !live.has(slug)) {
           (drafts.has(slug) ? draftPages : missingPages).add('/' + slug);
         }
@@ -71,6 +82,12 @@ export function inspectPage(root: Node, { title, metadata }: Snapshot, targets?:
         .join(' '),
     ],
     ...embedsLeft(embeds),
+    ...(targets?.unsupported ?? []).map(({ host, sources }) => [
+      'Old addresses',
+      `Not forwarded on ${HOSTS[host] ?? host}: ${sources.slice(0, 5).join(', ')}${
+        sources.length > 5 ? ` and ${sources.length - 5} more` : ''
+      }. Links to them find no page there.`,
+    ]),
   ];
 }
 

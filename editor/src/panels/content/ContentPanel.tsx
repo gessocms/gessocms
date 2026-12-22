@@ -4,6 +4,7 @@ import { useEffect, useState } from 'preact/hooks';
 import '../../nav';
 import { withApproval, type ChangeKind } from '../../pages/approvals';
 import { RichTextField } from '../../richtext/Lazy';
+import { slugify } from '../../slug';
 import type { GessoHost } from '../../state';
 import { can, type Permission } from '../../state/role';
 import {
@@ -15,7 +16,7 @@ import {
   isFieldType,
   isSimpleField,
   itemTitle,
-  slugify,
+  titleKey,
   type Collection,
   type ContentApi,
   type DataValue,
@@ -24,10 +25,9 @@ import {
   type FieldType,
   type Item,
   type ItemData,
-  type ItemStatus,
   type PageRow,
-  type PatchOp,
 } from './api';
+import { isAhead, saveItem, type Draft, type Saving } from './save';
 
 function host(): GessoHost {
   const h = globalThis.__gesso;
@@ -38,9 +38,16 @@ function host(): GessoHost {
 type FieldForm = { mode: 'create' } | { mode: 'edit'; field: Field };
 type FieldDraft = { name: string; key: string; type: FieldType; required: boolean; autoKey: boolean };
 
-type Sheet =
-  | { mode: 'create'; collection: Collection; slug: string; data: ItemData; status: ItemStatus }
-  | { mode: 'edit'; collection: Collection; item: Item };
+/** The form. `item` is what it started from; without it the form makes a new one. */
+type Sheet = Draft & { collection: Collection; item?: Item };
+
+const sheetOf = (collection: Collection, item: Item): Sheet => ({
+  collection,
+  item,
+  slug: item.slug,
+  data: item.data,
+  status: item.status,
+});
 
 function emptyData(fields: Field[]): ItemData {
   const data: ItemData = {};
@@ -54,7 +61,7 @@ function errField(e: unknown): FieldError | null {
   if (e && typeof e === 'object' && 'message' in e && 'status' in e && 'field' in e) {
     const o = e;
     if (typeof o.message === 'string' && typeof o.status === 'number') {
-      return { status: o.status, message: o.message, field: typeof o.field === 'string' ? o.field : null };
+      return { ...o, status: o.status, message: o.message, field: typeof o.field === 'string' ? o.field : null };
     }
   }
   return null;
@@ -136,6 +143,32 @@ function FieldInput({
     );
   }
   const text = typeof value === 'string' ? value : '';
+  if ((value && typeof value === 'object') || ['gallery', 'multiref', 'repeater', 'json'].includes(field.type)) {
+    const count = Array.isArray(value) ? value.length : value ? 1 : 0;
+    return (
+      <div class="field">
+        {name}
+        <span class="content-muted">{count ? `${count} ${count === 1 ? 'entry' : 'entries'}, kept as they are` : 'Empty'}</span>
+        {error && <span role="alert">{error}</span>}
+      </div>
+    );
+  }
+  if (field.type === 'longtext') {
+    return (
+      <label class="field">
+        {name}
+        <textarea
+          rows={4}
+          value={text}
+          disabled={disabled}
+          required={field.required}
+          aria-invalid={invalid}
+          onInput={(e) => onChange(e.currentTarget.value)}
+        />
+        {error && <span role="alert">{error}</span>}
+      </label>
+    );
+  }
   if (field.type === 'richtext') {
     return (
       <RichTextField label={name} value={text} disabled={disabled} required={field.required} error={error} onChange={onChange} onUploading={onUploading} />
@@ -168,8 +201,6 @@ type ItemRowProps = {
   onError: (message: string) => void;
 };
 
-type ItemPatch = { slug?: string; status?: ItemStatus; data?: ItemData; patch?: PatchOp[] };
-
 /** Run a change that may need somebody's approval. Undefined: it was not made. */
 function change<T>(
   api: ContentApi,
@@ -185,13 +216,12 @@ function change<T>(
   );
 }
 
-/** A draft is saved at once. What visitors see, or are about to see, may need an approval. */
-function saveItem(api: ContentApi, siteId: string | null, item: Item, body: ItemPatch) {
-  const live = item.status === 'published' || body.status === 'published';
-  return change(api, siteId, live ? 'publish' : 'edit', 'item.update', item.id, body, (via) =>
-    via.patchItem(item.id, body),
-  );
+/** How the live site is changed for one item. */
+function live(api: ContentApi, siteId: string | null, item: Item): Saving['live'] {
+  return (kind, body, run) => change(api, siteId, 'publish', kind, item.id, body, run);
 }
+
+const TAKEN_OFFLINE = 'Somebody took this item off the site in the meantime. Your changes are saved as a draft.';
 
 function ItemRowView({
   api,
@@ -204,7 +234,8 @@ function ItemRowView({
   onOpen,
   onError,
 }: ItemRowProps) {
-  const titleValue = dataValue(item.data, 'title');
+  const key = titleKey(collection);
+  const titleValue = dataValue(item.data, key);
   const savedTitle = typeof titleValue === 'string' ? titleValue : '';
   const [title, setTitle] = useState(savedTitle);
   const [slug, setSlug] = useState(item.slug);
@@ -213,19 +244,26 @@ function ItemRowView({
     setSlug(item.slug);
   }, [item, savedTitle]);
 
-  const save = (body: ItemPatch, revert: () => void) => {
-    saveItem(api, siteId, item, body).then(
-      (saved) => (saved ? onSaved(saved.value) : revert()),
+  const save = (edit: Partial<Draft>, revert: () => void) => {
+    const next = { slug: item.slug, data: item.data, status: item.status, ...edit };
+    // Edits that wait for somebody to publish them do not go out with this one.
+    saveItem(api, item, next, { live: live(api, siteId, item), saved: onSaved }, { draftOnly: !edit.status && isAhead(item) }).then(
+      (result) => {
+        onSaved(result.item);
+        if (result.offline) onError(TAKEN_OFFLINE);
+      },
       (e: unknown) => {
+        const failure = errField(e);
+        if (failure?.theirs) onSaved(failure.theirs);
         revert();
-        onError(e instanceof Error ? e.message : (errField(e)?.message ?? "Couldn't save."));
+        onError(e instanceof Error ? e.message : (failure?.message ?? "Couldn't save."));
       },
     );
   };
 
-  const titleField = collection.fields.find((f) => f.key === 'title' && isSimpleField(f.type));
+  const titleField = collection.fields.find((f) => f.key === key && isSimpleField(f.type));
   return (
-    <tr aria-label={itemTitle(item)}>
+    <tr aria-label={itemTitle(item, key)}>
       <td>
         {canEdit && titleField ? (
           <input
@@ -236,12 +274,11 @@ function ItemRowView({
             onBlur={(e) => {
               const value = e.currentTarget.value;
               if (value === savedTitle) return;
-              const op: PatchOp = { op: 'set', id: item.id, prop: 'title', value };
-              save({ patch: [op] }, () => setTitle(savedTitle));
+              save({ data: { ...item.data, [key]: value } }, () => setTitle(savedTitle));
             }}
           />
         ) : (
-          itemTitle(item)
+          itemTitle(item, key)
         )}
       </td>
       <td>
@@ -279,9 +316,10 @@ function ItemRowView({
         ) : (
           item.status
         )}
+        {isAhead(item) && <span class="content-muted"> Unpublished changes</span>}
       </td>
       <td class="content-muted">
-        <button type="button" class="content-link" aria-label={`Open ${itemTitle(item)}`} onClick={onOpen}>
+        <button type="button" class="content-link" aria-label={`Open ${itemTitle(item, key)}`} onClick={onOpen}>
           Open
         </button>
         <span> {formatUpdated(item.updated_at)}</span>
@@ -323,6 +361,9 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
+  /** What somebody else made of the open item, while it conflicts with the form. */
+  const [theirs, setTheirs] = useState<{ item: Item; both: string[] } | null>(null);
+  const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState<Record<string, number>>({});
   const [newName, setNewName] = useState('');
@@ -343,6 +384,7 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
   const [confirmCollection, setConfirmCollection] = useState(false);
 
   const collection = collections.find((c) => c.id === collectionId) ?? null;
+  const nameKey = collection ? titleKey(collection) : 'title';
 
   useEffect(() => {
     if (!import.meta.env.DEV) return;
@@ -367,6 +409,23 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
       live = false;
     };
   }, []);
+
+  /** Inbox, calendar and mail link to an item as `?item=`. */
+  async function openLinked(from: ContentApi, known: Collection[]) {
+    const url = new URL(location.href);
+    const id = collectionsOnly && url.searchParams.get('item');
+    if (!id) return;
+    for (const key of ['item', 'comment', 'review']) url.searchParams.delete(key);
+    history.replaceState(history.state, '', url);
+    const item = await from.getItem(id).catch(() => null);
+    const into = known.find((c) => c.id === item?.collection_id);
+    if (!item || !into) {
+      setErrors({ _: 'This item is gone.' });
+      return;
+    }
+    setCollectionId(into.id);
+    openSheet(sheetOf(into, item));
+  }
 
   useEffect(() => {
     if (!api) return;
@@ -397,6 +456,7 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
           if (t) setTrashed(t.pages);
           setCollections(c);
           setCollectionId((id) => (id && c.some((x) => x.id === id) ? id : (c[0]?.id ?? null)));
+          return openLinked(api, c);
         });
       })
       .catch(() => {
@@ -442,57 +502,61 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
       return;
     }
     if (fe.status === 403) setErrors({ _: "You can't edit this." });
+    else if (fe.problems) setErrors(Object.fromEntries(fe.problems.map((p) => [p.field, p.message]).reverse()));
     else if (fe.field) setErrors({ [fe.field]: fe.message });
     else setErrors({ _: fe.message });
   };
 
-  const openCreate = () => {
-    if (!collection) return;
+  const openSheet = (next: Sheet | null) => {
     setErrors({});
-    setSheet({
-      mode: 'create',
-      collection,
-      slug: '',
-      data: emptyData(collection.fields),
-      status: 'draft',
-    });
+    setTheirs(null);
+    setNotice('');
+    setSheet(next);
   };
 
-  const submitSheet = () => {
+  const openCreate = () => {
+    if (!collection) return;
+    openSheet({ collection, slug: '', data: emptyData(collection.fields), status: 'draft' });
+  };
+
+  const keepItem = (item: Item) =>
+    setItems((rows) => [...rows.filter((r) => r.id !== item.id), item].sort((a, b) => (a.slug < b.slug ? -1 : 1)));
+
+  const submitSheet = (accept?: number) => {
     if (!sheet || busy || !api) return;
     setBusy(true);
     setErrors({});
-    const done = (result?: { value: Item }) => {
-      if (result) {
-        const item = result.value;
-        setItems((rows) => {
-          const rest = rows.filter((r) => r.id !== item.id);
-          return [...rest, item].sort((a, b) => (a.slug < b.slug ? -1 : 1));
-        });
-      }
-      setSheet(null);
-    };
+    setTheirs(null);
     const fail = (e: unknown) => {
-      setBusy(false);
       showErr(e);
+      const failure = errField(e);
+      setTheirs(failure?.theirs ? { item: failure.theirs, both: failure.both ?? [] } : null);
     };
-    if (sheet.mode === 'create') {
-      const title = dataValue(sheet.data, 'title');
-      const slug = sheet.slug || slugify(typeof title === 'string' ? title : '');
-      const { collection: into, data, status } = sheet;
-      change(api, siteId, status === 'published' ? 'publish' : 'edit', 'item.create', into.id, { slug, data, status }, (via) =>
-        via.createItem(into.id, slug, data, status),
-      )
-        .then(done, fail)
+    const { collection: into, item, slug, data, status } = sheet;
+    if (item) {
+      const saved = (now: Item) => {
+        keepItem(now);
+        setSheet((open) => open && { ...open, item: now });
+      };
+      saveItem(api, item, { slug, data, status }, { live: live(api, siteId, item), saved }, { accept })
+        .then((result) => {
+          keepItem(result.item);
+          openSheet(result.offline ? sheetOf(into, result.item) : null);
+          if (result.offline) setNotice(TAKEN_OFFLINE);
+        }, fail)
         .finally(() => setBusy(false));
-    } else {
-      const { slug, status, data } = sheet.item;
-      // The status that counts is the saved one, not the one chosen in the form.
-      const saved = items.find((row) => row.id === sheet.item.id) ?? sheet.item;
-      saveItem(api, siteId, saved, { slug, status, data })
-        .then(done, fail)
-        .finally(() => setBusy(false));
+      return;
     }
+    // Without a slug the server makes one from the title.
+    const body = { ...(slug && { slug }), data, status };
+    change(api, siteId, status === 'published' ? 'publish' : 'edit', 'item.create', into.id, body, (via) =>
+      via.createItem(into.id, slug, data, status),
+    )
+      .then((result) => {
+        if (result) keepItem(result.value);
+        openSheet(null);
+      }, fail)
+      .finally(() => setBusy(false));
   };
 
   const addCollection = () => {
@@ -668,7 +732,7 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
           name: fieldDraft.name.trim(),
           key: fieldDraft.key.trim(),
           type: fieldDraft.type,
-          required: fieldForm.field.key === 'title' ? true : fieldDraft.required,
+          required: fieldForm.field.key === nameKey ? true : fieldDraft.required,
         })
         .then(done, showErr)
         .finally(() => setBusy(false));
@@ -688,10 +752,8 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
         );
         setItems((rows) =>
           rows.map((item) => {
-            if (!Object.hasOwn(item.data, field.key)) return item;
-            const data = { ...item.data };
-            delete data[field.key];
-            return { ...item, data };
+            const without = ({ [field.key]: _, ...data }: ItemData) => data;
+            return { ...item, data: without(item.data), live: item.live && { ...item.live, data: without(item.live.data) } };
           }),
         );
         setRemoving(null);
@@ -706,40 +768,52 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
 
   if (sheet) {
     const fields = sheet.collection.fields;
-    const slug = sheet.mode === 'create' ? sheet.slug : sheet.item.slug;
-    const status = sheet.mode === 'create' ? sheet.status : sheet.item.status;
-    const data = sheet.mode === 'create' ? sheet.data : sheet.item.data;
-    const setSlug = (v: string) =>
-      setSheet(sheet.mode === 'create' ? { ...sheet, slug: v } : { ...sheet, item: { ...sheet.item, slug: v } });
-    const setStatus = (v: ItemStatus) =>
-      setSheet(sheet.mode === 'create' ? { ...sheet, status: v } : { ...sheet, item: { ...sheet.item, status: v } });
-    const setData = (key: string, v: DataValue) => {
-      if (sheet.mode === 'create') {
-        const next = { ...sheet.data, [key]: v };
-        const prevTitle = dataValue(sheet.data, 'title');
-        const auto = !sheet.slug || sheet.slug === slugify(typeof prevTitle === 'string' ? prevTitle : '');
-        setSheet({
-          ...sheet,
-          data: next,
-          slug: key === 'title' && auto && typeof v === 'string' ? slugify(v) : sheet.slug,
-        });
-      } else {
-        setSheet({ ...sheet, item: { ...sheet.item, data: { ...sheet.item.data, [key]: v } } });
-      }
+    const { item, slug, status, data } = sheet;
+    const key = titleKey(sheet.collection);
+    const setData = (field: string, v: DataValue) => {
+      const before = dataValue(data, key);
+      const auto = !item && (!slug || slug === slugify(typeof before === 'string' ? before : ''));
+      setSheet({
+        ...sheet,
+        data: { ...data, [field]: v },
+        slug: auto && field === key && typeof v === 'string' ? slugify(v) : slug,
+      });
     };
     return (
       <div class="content-panel" role="dialog" aria-labelledby="content-sheet-title">
         <div class="content-head">
-          <h2 id="content-sheet-title">{sheet.mode === 'create' ? 'New item' : 'Edit item'}</h2>
-          <button type="button" class="content-link" onClick={() => setSheet(null)}>
+          <h2 id="content-sheet-title">{item ? 'Edit item' : 'New item'}</h2>
+          <button type="button" class="content-link" onClick={() => openSheet(null)}>
             Back
           </button>
         </div>
         {errors._ && <p role="alert">{errors._}</p>}
+        {notice && <p role="status">{notice}</p>}
+        {theirs && (
+          <div class="content-actions">
+            <span>
+              You both changed:{' '}
+              {theirs.both.map((f) => (f === '$slug' ? 'Slug' : (fields.find((x) => x.key === f)?.name ?? f))).join(', ')}
+            </span>
+            <button type="button" disabled={busy} onClick={() => submitSheet(theirs.item.revision)}>
+              Keep mine
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                keepItem(theirs.item);
+                openSheet(sheetOf(sheet.collection, theirs.item));
+              }}
+            >
+              Use theirs
+            </button>
+          </div>
+        )}
         {fields.map((f) => (
           <FieldInput
             // Another item starts with its own undo history.
-            key={`${sheet.mode === 'edit' ? sheet.item.id : ''}-${f.id}`}
+            key={`${item?.id ?? ''}-${f.id}`}
             field={f}
             value={dataValue(data, f.key)}
             disabled={!canEdit}
@@ -753,9 +827,10 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
           <input
             value={slug}
             disabled={!canEdit}
-            required
+            required={!!item}
+            placeholder={item ? undefined : 'Made from the title'}
             aria-invalid={errors.slug ? true : undefined}
-            onInput={(e) => setSlug(e.currentTarget.value)}
+            onInput={(e) => setSheet({ ...sheet, slug: e.currentTarget.value })}
           />
           {errors.slug && <span role="alert">{errors.slug}</span>}
         </label>
@@ -766,19 +841,22 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
             disabled={!canEdit}
             onChange={(e) => {
               const v = e.currentTarget.value;
-              if (v === 'draft' || v === 'published') setStatus(v);
+              if (v === 'draft' || v === 'published') setSheet({ ...sheet, status: v });
             }}
           >
             <option value="draft">draft</option>
             <option value="published">published</option>
           </select>
         </label>
+        {item && isAhead(item) && status === 'published' && (
+          <p class="content-muted">This item has changes that visitors do not see yet. Saving publishes them.</p>
+        )}
         {canEdit && (
           <div class="content-actions">
-            <button type="button" class="btn-ai" disabled={busy || Object.values(uploading).some(Boolean)} onClick={submitSheet}>
-              {sheet.mode === 'create' ? 'Create' : 'Save'}
+            <button type="button" class="btn-ai" disabled={busy || Object.values(uploading).some(Boolean)} onClick={() => submitSheet()}>
+              {item ? 'Save' : 'Create'}
             </button>
-            {sheet.mode === 'edit' && (
+            {item && (
               <>
                 <button
                   type="button"
@@ -787,10 +865,10 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
                     if (busy) return;
                     setBusy(true);
                     api
-                      .duplicateItem(sheet.item.id)
-                      .then((item) => {
-                        setItems((rows) => [...rows, item].sort((a, b) => (a.slug < b.slug ? -1 : 1)));
-                        setSheet({ mode: 'edit', collection: sheet.collection, item });
+                      .duplicateItem(item.id)
+                      .then((copy) => {
+                        keepItem(copy);
+                        openSheet(sheetOf(sheet.collection, copy));
                       }, showErr)
                       .finally(() => setBusy(false));
                   }}
@@ -801,14 +879,14 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
                   type="button"
                   disabled={busy}
                   onClick={() => {
-                    if (busy || !confirm('Delete this item?')) return;
+                    if (busy || !confirm('Move this item to the trash?')) return;
                     setBusy(true);
-                    const { id } = sheet.item;
+                    const { id } = item;
                     change(api, siteId, 'delete', 'item.delete', id, undefined, (via) => via.deleteItem(id))
                       .then((done) => {
                         if (!done) return;
-                        setItems((rows) => rows.filter((r) => r.id !== sheet.item.id));
-                        setSheet(null);
+                        setItems((rows) => rows.filter((r) => r.id !== id));
+                        openSheet(null);
                       }, showErr)
                       .finally(() => setBusy(false));
                   }}
@@ -1052,7 +1130,7 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
                 Key
                 <input
                   value={fieldDraft.key}
-                  disabled={fieldForm.mode === 'edit' && (schemaLocked || fieldForm.field.key === 'title')}
+                  disabled={fieldForm.mode === 'edit' && (schemaLocked || fieldForm.field.key === nameKey)}
                   aria-invalid={errors.key ? true : undefined}
                   onInput={(e) => {
                     const key = e.currentTarget.value;
@@ -1072,7 +1150,7 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
                     if (isFieldType(type)) setFieldDraft((d) => ({ ...d, type }));
                   }}
                 >
-                  {FIELD_TYPES.map((t) => (
+                  {[...new Set([...FIELD_TYPES, fieldDraft.type])].map((t) => (
                     <option key={t} value={t}>
                       {t}
                     </option>
@@ -1084,8 +1162,8 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
                 <span>
                   <input
                     type="checkbox"
-                    checked={fieldForm.mode === 'edit' && fieldForm.field.key === 'title' ? true : fieldDraft.required}
-                    disabled={fieldForm.mode === 'edit' && fieldForm.field.key === 'title'}
+                    checked={fieldForm.mode === 'edit' && fieldForm.field.key === nameKey ? true : fieldDraft.required}
+                    disabled={fieldForm.mode === 'edit' && fieldForm.field.key === nameKey}
                     onInput={(e) => setFieldDraft((d) => ({ ...d, required: e.currentTarget.checked }))}
                   />{' '}
                   Required
@@ -1116,7 +1194,7 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
                         <button type="button" class="content-link" aria-label={`Edit ${f.name}`} onClick={() => openEditField(f)}>
                           Edit
                         </button>
-                        {f.key !== 'title' && (
+                        {f.key !== nameKey && (
                           <>
                             {' '}
                             {removing === f.id ? (
@@ -1187,10 +1265,7 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
                         return next;
                       });
                     }}
-                    onOpen={() => {
-                      setErrors({});
-                      setSheet({ mode: 'edit', collection, item: { ...item, data: { ...item.data } } });
-                    }}
+                    onOpen={() => openSheet(sheetOf(collection, item))}
                     onError={(message) => setRowErrors((errs) => ({ ...errs, [item.id]: message }))}
                   />
                 ))}

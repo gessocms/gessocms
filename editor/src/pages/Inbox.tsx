@@ -2,17 +2,18 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { headers } from './api';
 import type { RequestSummary } from './requestLogic';
 
-type CommentTask = {
+/** What a task is about: a page, or an item of a collection. */
+type About = { pageId: string | null; itemId?: string | null };
+
+type CommentTask = About & {
   id: string;
-  pageId: string;
   pageTitle: string;
   body: string;
   authorName: string | null;
   createdAt: string;
 };
 
-type ReviewTask = {
-  pageId: string;
+type ReviewTask = About & {
   pageTitle: string;
   status: 'in_review' | 'changes_requested';
   note: string | null;
@@ -21,10 +22,9 @@ type ReviewTask = {
 type Tasks = { comments: CommentTask[]; reviews: ReviewTask[]; requests: RequestSummary[] };
 const filters = ['All', 'Comments', 'Approvals', 'Decided'] as const;
 
-function pageLink(pageId: string, threadId?: string | null) {
+function draftLink({ pageId, itemId }: About, threadId?: string | null) {
   return (
-    '?page=' +
-    encodeURIComponent(pageId) +
+    (itemId ? '?item=' + encodeURIComponent(itemId) : '?page=' + encodeURIComponent(pageId ?? '')) +
     (threadId ? '&comment=' + encodeURIComponent(threadId) : '&review=1')
   );
 }
@@ -109,7 +109,7 @@ export function Inbox({ siteId }: { siteId: string }) {
   return (
     <section class="inbox" aria-labelledby="inbox-title">
       <h1 id="inbox-title">Editorial inbox</h1>
-      <p class="inbox-intro">Open discussions, and pages and changes waiting for a decision.</p>
+      <p class="inbox-intro">Open discussions, and drafts and changes waiting for a decision.</p>
       {opened && Requests && (
         <Requests.RequestDialog key={opened} id={opened} close={closeRequest} decided={() => retry((n) => n + 1)} />
       )}
@@ -168,10 +168,10 @@ export function Inbox({ siteId }: { siteId: string }) {
             </li>
           ))}
           {reviews.map((review) => (
-            <li key={review.pageId}>
+            <li key={review.itemId ?? review.pageId}>
               <div>
                 <small>{review.status === 'in_review' ? 'In review' : 'Changes requested'}</small>
-                <a href={pageLink(review.pageId)}>{review.pageTitle}</a>
+                <a href={draftLink(review)}>{review.pageTitle}</a>
                 {review.note && <p>{review.note}</p>}
               </div>
             </li>
@@ -180,7 +180,7 @@ export function Inbox({ siteId }: { siteId: string }) {
             <li key={comment.id}>
               <div>
                 <small>Comment · {comment.authorName || 'Former member'}</small>
-                <a href={pageLink(comment.pageId, comment.id)}>{comment.pageTitle}</a>
+                <a href={draftLink(comment, comment.id)}>{comment.pageTitle}</a>
                 <p>{comment.body}</p>
               </div>
               <Time value={comment.createdAt} />
@@ -215,11 +215,10 @@ const eventLabels: Record<string, string> = {
   schedule_failed: 'Scheduled publishing failed',
 };
 
-type Notice = {
+type Notice = About & {
   id: string;
   kind: string;
-  pageId: string | null;
-  /** Title of the page, or of the request. */
+  /** Title of the page or item, or of the request. */
   pageTitle: string;
   threadId: string | null;
   reviewId: string | null;
@@ -236,9 +235,9 @@ export function noticeLabel(notice: Pick<Notice, 'kind' | 'actorName'>): string 
   );
 }
 
-export function noticeLink(notice: Pick<Notice, 'kind' | 'pageId' | 'threadId' | 'reviewId'>): string {
+export function noticeLink(notice: Pick<Notice, 'kind' | 'pageId' | 'itemId' | 'threadId' | 'reviewId'>): string {
   if (notice.reviewId) return '?request=' + encodeURIComponent(notice.reviewId);
-  return notice.pageId ? pageLink(notice.pageId, notice.threadId) : '?';
+  return notice.pageId || notice.itemId ? draftLink(notice, notice.threadId) : '?';
 }
 
 type Notices = { unreadCount: number; notifications: Notice[] };

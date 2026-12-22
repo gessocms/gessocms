@@ -61,7 +61,7 @@ function ApprovalDialog<T>({
     return (
       <Dialog title="Sent for review" class="approval-dialog" onDismiss={() => close()}>
         <p role="status">
-          Nothing has changed yet. The change is made when somebody else approves it. You can follow it in the
+          Nothing has changed on the site yet. The change is made when somebody else approves it. You can follow it in the
           inbox.
         </p>
         <div class="confirm-actions">

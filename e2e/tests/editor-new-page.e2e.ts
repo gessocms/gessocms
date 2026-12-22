@@ -133,7 +133,7 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await browser.locator('.seo-toolbar select').selectOption({ index: 1 });
   await screen.getByLabel('SEO title').fill('Studio search title');
   await screen.getByLabel('Social title').fill('Studio social title');
-  await screen.getByLabel('Old page slugs').fill('studio-archive');
+  await screen.getByLabel('Old addresses').fill('studio-archive');
   await browser.locator('.seo-search-title:text-is("Studio search title")').waitFor();
   await browser.locator('.seo-social-copy strong:text-is("Studio social title")').waitFor();
   await screen.getByRole('button', 'Save SEO draft').tap();

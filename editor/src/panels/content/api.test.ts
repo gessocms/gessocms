@@ -7,11 +7,11 @@ import {
   isItem,
   isSimpleField,
   itemTitle,
-  slugify,
   type Collection,
   type Item,
   type ItemData,
 } from './api';
+import { slugify } from '../../slug';
 import { createMockContent } from './mock';
 
 const collection: Collection = {
@@ -42,6 +42,7 @@ describe('content guards', () => {
       data: { title: 'Hello' },
       status: 'draft',
       updated_at: 1,
+      revision: 1,
     };
     expect(isItem(item)).toBe(true);
     expect(itemTitle(item)).toBe('Hello');
@@ -64,11 +65,14 @@ describe('content guards', () => {
     expect(dataValue(inherited, 'title')).toBeUndefined();
   });
 
-  it('rejects unknown item keys and nested data', () => {
-    expect(isItem({ id: 'i', collection_id: 'c', slug: 's', data: { title: { n: 1 } }, status: 'draft', updated_at: 1 })).toBe(
-      false,
-    );
-    expect(isCollection({ ...collection, fields: [{ ...collection.fields[0], type: 'nope' }] })).toBe(false);
+  it('takes values of every type but no unknown type or shape', () => {
+    const item = { id: 'i', collection_id: 'c', slug: 's', data: {}, status: 'draft', updated_at: 1, revision: 1 };
+    expect(isItem({ ...item, data: { related: ['a', 'b'], hours: [{ day: 'Mon' }], raw: { n: 1 } } })).toBe(true);
+    expect(isItem({ ...item, data: ['a'] })).toBe(false);
+    expect(isItem({ ...item, revision: undefined })).toBe(false);
+    const typed = (type: string) => ({ ...collection, fields: [{ ...collection.fields[0], type }] });
+    expect(isCollection(typed('repeater'))).toBe(true);
+    expect(isCollection(typed('nope'))).toBe(false);
   });
 });
 
@@ -82,9 +86,7 @@ describe('mock content api', () => {
     });
     const created = await api.createItem('col_posts', 'hello', { title: 'Hello' });
     expect(created.slug).toBe('hello');
-    const patched = await api.patchItem(created.id, {
-      patch: [{ op: 'set', id: created.id, prop: 'title', value: 'Hello world' }],
-    });
+    const patched = await api.patchItem(created.id, { base: 1, client: 't', set: { title: 'Hello world' } });
     expect(patched.data.title).toBe('Hello world');
     const copy = await api.duplicateItem(created.id);
     expect(copy.slug).toBe('hello-copy');
@@ -117,7 +119,7 @@ describe('mock content api', () => {
     expect(item.slug).toBe('hello');
   });
 
-  it('blocks deleting or renaming title and adding a required field when items exist', async () => {
+  it('blocks deleting or renaming title', async () => {
     const api = createMockContent({
       sites: [{ id: 'site_acme', name: 'Acme', domain: 'acme.test', created_at: 1 }],
       pages: [],
@@ -134,12 +136,8 @@ describe('mock content api', () => {
       field: 'key',
     });
     await api.createItem('col_posts', 'hello', { title: 'Hi' });
-    await expect(api.createField('col_posts', { name: 'Subtitle', required: true })).rejects.toMatchObject({
-      status: 422,
-      field: 'required',
-      message: 'cannot add a required field while items exist',
-    });
-    const extra = await api.createField('col_posts', { name: 'Subtitle', required: false });
+    // Drafts may miss it: it is asked for when they are published.
+    const extra = await api.createField('col_posts', { name: 'Subtitle', required: true });
     expect(extra.key).toBe('subtitle');
     await expect(api.patchField('fld_title', { required: false })).rejects.toMatchObject({
       status: 400,
@@ -189,7 +187,7 @@ describe('mock content api', () => {
       field: 'slug',
       status: 422,
     });
-    await expect(api.createItem('col_posts', 'hello', {})).rejects.toMatchObject({ field: 'title', status: 422 });
+    await expect(api.createItem('col_posts', 'hello', {}, 'published')).rejects.toMatchObject({ field: 'title', status: 422 });
   });
 
   it('names the slug when a collection or item already exists', async () => {
@@ -205,6 +203,7 @@ describe('mock content api', () => {
           data: { title: 'Hello' },
           status: 'draft',
           updated_at: 1,
+          revision: 1,
         },
       ],
     });
@@ -226,6 +225,7 @@ describe('mock content api', () => {
       data: { title: slug },
       status: 'draft',
       updated_at: 1,
+      revision: 1,
     }));
     const api = createMockContent({
       sites: [{ id: 'site_acme', name: 'Acme', domain: 'acme.test', created_at: 1 }],

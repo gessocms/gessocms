@@ -19,7 +19,11 @@ export const EVENT_GROUPS: readonly { title: string; events: readonly (readonly 
       ['content.updated', 'Content updated'],
       ['item.created', 'Collection item created'],
       ['item.updated', 'Collection item updated'],
-      ['item.deleted', 'Collection item deleted'],
+      ['item.published', 'Collection item published'],
+      ['item.unpublished', 'Collection item unpublished'],
+      ['item.trashed', 'Collection item moved to trash'],
+      ['item.restored', 'Collection item restored'],
+      ['item.deleted', 'Collection item permanently deleted'],
       ['appearance.updated', 'Appearance updated'],
     ],
   },
@@ -40,7 +44,7 @@ export const EVENT_GROUPS: readonly { title: string; events: readonly (readonly 
   {
     title: 'Schedules',
     events: [
-      ['schedule.created', 'Page scheduled'],
+      ['schedule.created', 'Page or item scheduled'],
       ['schedule.cancelled', 'Schedule cancelled'],
       ['schedule.stale', 'Schedule stopped'],
       ['schedule.failed', 'Scheduled publishing failed'],

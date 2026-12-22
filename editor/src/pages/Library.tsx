@@ -9,9 +9,9 @@ import { SETTINGS_TABS } from './settingsTabs';
 const states = { draft: 'Draft', published: 'Published', changed: 'Unpublished changes' };
 type Card = { id: string; name: string; slug: string; status: keyof typeof states; updatedAt: number; live: string | null };
 type Batch = { pages: Card[]; more: boolean };
-type Change = { id: number; actor: string | null; page: string; title: string; at: number; action: string; open: boolean };
+type Change = { id: number; actor: string | null; kind: string; page: string; title: string; at: number; action: string; open: boolean };
 const when = (time: number) => new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-const href = (id: string) => '?page=' + encodeURIComponent(id);
+const href = (id: string, kind = 'page') => `?${kind}=` + encodeURIComponent(id);
 
 async function read<T>(path: string, signal: AbortSignal): Promise<T> {
   const res = await fetch('/api/editor/' + path, { signal });
@@ -88,7 +88,7 @@ function History({ page, close }: { page?: Card; close: () => void }) {
       const { who, what } = activityLine(row.action, row.actor);
       return <div key={row.id} class="event-row">
         <span class="initial" aria-hidden="true">{Array.from(row.actor || 'G')[0]}</span>
-        <span><strong>{who}</strong> {what} {row.open ? <a href={href(row.page)}>{row.title}</a> : row.title}</span>
+        <span><strong>{who}</strong> {what} {row.open ? <a href={href(row.page, row.kind)}>{row.title}</a> : row.title}</span>
         <time>{when(row.at)}</time>
       </div>;
     })}

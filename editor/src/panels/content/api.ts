@@ -1,6 +1,11 @@
-export type FieldType = 'text' | 'richtext' | 'number' | 'date' | 'image' | 'ref' | 'bool';
+/** What this panel can create and fill in. */
+export const FIELD_TYPES = ['text', 'richtext', 'number', 'date', 'image', 'ref', 'bool'] as const;
+const MORE_TYPES = [
+  'longtext', 'datetime', 'select', 'gallery', 'file', 'url', 'email', 'color', 'multiref', 'repeater', 'json',
+] as const;
+export type FieldType = (typeof FIELD_TYPES)[number] | (typeof MORE_TYPES)[number];
 export type ItemStatus = 'draft' | 'published';
-export type DataValue = string | number | boolean | null;
+export type DataValue = string | number | boolean | null | DataValue[] | { [key: string]: DataValue };
 export type ItemData = Record<string, DataValue>;
 
 export interface Site {
@@ -32,6 +37,8 @@ export interface Collection {
   site_id: string;
   name: string;
   slug: string;
+  /** Key of the field that names an item. */
+  title_field?: string | null;
   fields: Field[];
 }
 
@@ -39,9 +46,28 @@ export interface Item {
   id: string;
   collection_id: string;
   slug: string;
+  /** The draft. */
   data: ItemData;
+  /** `published` while visitors see it. */
   status: ItemStatus;
   updated_at: number;
+  /** Rises with every change of the draft. */
+  revision: number;
+  /** What visitors see. */
+  live?: { slug: string; data: ItemData; seo: ItemData } | null;
+  seo?: ItemData;
+}
+
+/** A change of single fields. What others changed in the meantime stays. */
+export interface ItemWrite {
+  slug?: string;
+  set?: ItemData;
+  unset?: string[];
+  /** Revision that the writer had on screen. */
+  base: number;
+  client: string;
+  /** Revision up to which the writer replaces what others changed. */
+  accept?: number;
 }
 
 export interface FieldError {
@@ -50,6 +76,11 @@ export interface FieldError {
   field: string | null;
   /** Set when the change needs somebody's approval first. */
   code?: 'approval_required';
+  /** Everything that is wrong, by field. */
+  problems?: { field: string; message: string }[];
+  /** The item as somebody else left it, and the fields that both changed. */
+  theirs?: Item;
+  both?: string[];
 }
 
 export interface PageList {
@@ -105,38 +136,20 @@ export interface ContentApi {
   deleteField(id: string): Promise<void>;
   listItems(collectionId: string, after?: string, limit?: number): Promise<ItemList>;
   createItem(collectionId: string, slug: string, data: ItemData, status?: ItemStatus): Promise<Item>;
-  patchItem(
-    id: string,
-    body: { slug?: string; status?: ItemStatus; data?: ItemData; patch?: PatchOp[] },
-  ): Promise<Item>;
+  getItem(id: string): Promise<Item>;
+  patchItem(id: string, body: ItemWrite): Promise<Item>;
+  /** Put the draft online, as it was at this revision. */
+  publishItem(id: string, revision: number): Promise<void>;
+  unpublishItem(id: string): Promise<void>;
   duplicateItem(id: string): Promise<Item>;
   deleteItem(id: string): Promise<void>;
 }
 
-export interface PatchOp {
-  op: 'set' | 'unset';
-  id: string;
-  prop: string;
-  value?: DataValue;
-}
-
-export const FIELD_TYPES: readonly FieldType[] = ['text', 'richtext', 'number', 'date', 'image', 'ref', 'bool'];
 const STATUSES: readonly ItemStatus[] = ['draft', 'published'];
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const FIELD_KEY = /^[a-z][a-z0-9_]*$/;
 /** As on the server: long enough for a long article. */
 const MAX_STRING = 512 * 1024;
-
-export function slugify(name: string): string {
-  let out = '';
-  for (const ch of name) {
-    const c = ch.toLowerCase();
-    if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) out += c;
-    else if ((c === ' ' || c === '-' || c === '_') && out && !out.endsWith('-')) out += '-';
-    if (out.length >= 64) break;
-  }
-  return out.replace(/-+$/g, '');
-}
 
 export function fieldKey(name: string): string {
   let out = '';
@@ -162,19 +175,16 @@ export function appendById<T extends { id: string }>(rows: T[], extra: T[]): T[]
 }
 
 export function isFieldType(v: unknown): v is FieldType {
-  return typeof v === 'string' && FIELD_TYPES.some((t) => t === v);
+  return [...FIELD_TYPES, ...MORE_TYPES].some((t) => t === v);
 }
 
 export function isItemStatus(v: unknown): v is ItemStatus {
   return typeof v === 'string' && STATUSES.some((t) => t === v);
 }
 
-export function isDataValue(v: unknown): v is DataValue {
-  return v === null || typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean';
-}
-
+/** Any JSON is a value: the server checks it against the type of its field. */
 export function isItemData(v: unknown): v is ItemData {
-  return isRecord(v) && Object.values(v).every(isDataValue);
+  return isRecord(v);
 }
 
 export function isField(v: unknown): v is Field {
@@ -209,7 +219,8 @@ export function isItem(v: unknown): v is Item {
     typeof v.slug === 'string' &&
     isItemData(v.data) &&
     isItemStatus(v.status) &&
-    typeof v.updated_at === 'number'
+    typeof v.updated_at === 'number' &&
+    typeof v.revision === 'number'
   );
 }
 
@@ -271,8 +282,12 @@ export function dataValue(data: ItemData, key: string): DataValue | undefined {
   return Object.hasOwn(data, key) ? data[key] : undefined;
 }
 
-export function itemTitle(item: Item): string {
-  const t = dataValue(item.data, 'title');
+export function titleKey(collection: Collection): string {
+  return collection.title_field || 'title';
+}
+
+export function itemTitle(item: Item, key = 'title'): string {
+  const t = dataValue(item.data, key);
   return typeof t === 'string' && t.trim() ? t : item.slug;
 }
 
@@ -323,7 +338,11 @@ function csrf(): string {
 function parseError(status: number, data: unknown): FieldError {
   if (isRecord(data) && typeof data.message === 'string') {
     const error = fieldError(status, data.message, typeof data.field === 'string' ? data.field : null);
-    return data.error === 'approval_required' ? { ...error, code: data.error } : error;
+    if (data.error === 'approval_required') error.code = data.error;
+    if (Array.isArray(data.problems)) error.problems = data.problems;
+    if (isItem(data.item)) error.theirs = data.item;
+    if (Array.isArray(data.overlaps)) error.both = data.overlaps.map((o) => String(o.field));
+    return error;
   }
   if (status === 401) return fieldError(status, 'sign in required', null);
   if (status === 403) return fieldError(status, 'not allowed', null);
@@ -425,11 +444,20 @@ export function createHttpContent(extra?: Record<string, string>): ContentApi {
         body: JSON.stringify({ slug, data, status: status ?? 'draft' }),
       });
     },
+    async getItem(id) {
+      return req(`/items/${encodeURIComponent(id)}`, isItem);
+    },
     async patchItem(id, body) {
       return req(`/items/${encodeURIComponent(id)}`, isItem, {
         method: 'PATCH',
         body: JSON.stringify(body),
       });
+    },
+    async publishItem(id, revision) {
+      await send(`/items/${encodeURIComponent(id)}/publish`, { method: 'POST', body: JSON.stringify({ revision }) });
+    },
+    async unpublishItem(id) {
+      await send(`/items/${encodeURIComponent(id)}/unpublish`, { method: 'POST', body: '{}' });
     },
     async duplicateItem(id) {
       return req(`/items/${encodeURIComponent(id)}/duplicate`, isItem, {
