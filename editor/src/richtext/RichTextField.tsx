@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
+import { BLOCKS } from '../canvas/rich';
 import { uploadMedia, toPicked, type PickedImage } from '../media/api';
 import { LinkPicker } from './LinkPicker';
 import { RichText, type RichTextProps } from './RichText';
@@ -9,10 +10,21 @@ type Ask<T> = (answer: T | null) => void;
 export type RichTextFieldProps = Pick<RichTextProps, 'label' | 'value' | 'onChange' | 'onUploading' | 'placeholder' | 'required' | 'mode' | 'onDone'> & {
   disabled?: boolean;
   error?: string | null;
+  /**
+   * Take and give a text of one paragraph without its tag. A text block on a page is that
+   * paragraph already, and can be edited in place as long as it has no other blocks.
+   */
+  bare?: boolean;
 };
 
+export const wrap = (html: string) => (html && !BLOCKS.test(html) ? `<p>${html}</p>` : html);
+export function unwrap(html: string): string {
+  const line = /^<p>([^]*)<\/p>$/.exec(html)?.[1];
+  return line === undefined || BLOCKS.test(line) ? html : line;
+}
+
 /** The writing editor, connected to this site's media library and pages. */
-export function RichTextField({ disabled = false, error, label, ...props }: RichTextFieldProps) {
+export function RichTextField({ disabled = false, error, label, bare, ...props }: RichTextFieldProps) {
   const id = useId();
   const [Library, setLibrary] = useState<Picker | null>(null);
   const [asking, setAsking] = useState<'media' | 'link' | null>(null);
@@ -44,7 +56,9 @@ export function RichTextField({ disabled = false, error, label, ...props }: Rich
   return (
     <div class="rt-field">
       <span class="rt-label">{label}{props.required && <span aria-hidden="true"> *</span>}</span>
-      <RichText {...props} label={label} readOnly={disabled} invalid={!!error} describedBy={error ? `${id}-error` : undefined}
+      <RichText {...props} value={bare ? wrap(props.value) : props.value}
+        onChange={bare ? (html) => props.onChange(unwrap(html)) : props.onChange}
+        label={label} readOnly={disabled} invalid={!!error} describedBy={error ? `${id}-error` : undefined}
         onUploadImage={async (file) => toPicked(await uploadMedia(file, ''))}
         pickMedia={pickMedia} pickLink={() => ask<{ href: string; label: string }>('link')} />
       {error && <span role="alert" id={`${id}-error`}>{error}</span>}

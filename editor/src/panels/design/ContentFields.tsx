@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { PickedImage } from '../../media/api';
+import { RichTextField } from '../../richtext/Lazy';
 import type { Node } from '../../state';
 import { SelectField } from './fields';
 import {
@@ -8,6 +9,7 @@ import {
   applyHref,
   applyImage,
   applyLevel,
+  applyRich,
   applyText,
   HEADING_LEVELS,
   hrefError,
@@ -15,6 +17,7 @@ import {
   loadAllPages,
   pageHref,
   selectedKind,
+  startRich,
   type HeadingLevel,
   type PageChoice,
 } from './content';
@@ -49,6 +52,7 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
     node.kind === 'button' || node.kind === 'link' || node.kind === 'embed' ? (node.props.href ?? '') : '';
   const [href, setHref] = useState(storedHref);
   const [hint, setHint] = useState<string | null>(null);
+  const [full, setFull] = useState<string | null>(null);
   const [pages, setPages] = useState<PageChoice[]>([]);
   const [Picker, setPicker] = useState<Picker | null>(null);
 
@@ -56,6 +60,7 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
     setHref(storedHref);
     setHint(null);
   }, [node.id, storedHref]);
+  useEffect(() => setFull(null), [node.id]);
 
   useEffect(() => {
     if (!siteId || (kind !== 'link' && kind !== 'button')) {
@@ -99,6 +104,7 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
     setHint(err);
   };
   const showText = !bound?.field && (node.kind === 'text' || node.kind === 'heading' || node.kind === 'link');
+  const rich = showText && node.kind === 'text' && node.props.rich === true;
   const showLabel = !bound?.field && node.kind === 'button';
   if (!kind && node.kind !== 'text' && node.kind !== 'collection-list') return null;
   const options = (fields: { key: string; name: string }[], current?: string) => [
@@ -171,7 +177,11 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
         shows(node.kind, collection?.fields ?? []),
         node.kind === 'image' ? 'A fixed image' : 'Fixed text',
       )}
-      {showText && (
+      {rich && (
+        <RichTextField key={id} label="Text" value={node.props.text} bare disabled={!canEdit} error={full}
+          onChange={(html) => setFull(applyRich(id, html))} />
+      )}
+      {showText && !rich && (
         <label class="d-row">
           <span>Text</span>
           <textarea
@@ -183,6 +193,9 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
             onInput={(e) => applyText(id, 'text', e.currentTarget.value)}
           />
         </label>
+      )}
+      {showText && !rich && node.kind === 'text' && canEdit && (
+        <button type="button" class="d-link d-go" onClick={() => startRich(node)}>Add formatting</button>
       )}
       {showLabel && (
         <label class="d-row">

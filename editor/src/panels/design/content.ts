@@ -1,3 +1,4 @@
+import { clipUtf8 } from '../../layers/blocks';
 import type { Node, NodeId, Op } from '../../state';
 import { host } from './host';
 
@@ -112,6 +113,22 @@ export function applyAlt(id: NodeId, alt: string): void {
 export function applyText(id: NodeId, prop: 'text' | 'label', value: string): void {
   if (currentProp(id, prop) === value) return;
   applyContent([{ op: 'set', id, prop, value }]);
+}
+
+/** Formatted text is kept whole or not at all: cut short, it would end inside a table or link. */
+export function applyRich(id: NodeId, html: string): string | null {
+  if (clipUtf8(html) !== html) return 'This block is full. Move part of the text to another block.';
+  applyText(id, 'text', html);
+  return null;
+}
+
+/** Turn plain text into formatted text that reads the same. */
+export function startRich(node: Node & { kind: 'text' }): void {
+  const value = node.props.text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  applyContent([
+    { op: 'set', id: node.id, prop: 'text', value },
+    { op: 'set', id: node.id, prop: 'rich', value: true },
+  ]);
 }
 
 export function applyLevel(id: NodeId, level: HeadingLevel): void {

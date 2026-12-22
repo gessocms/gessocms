@@ -8,6 +8,7 @@ import {
   applyHref,
   applyImage,
   applyLevel,
+  applyRich,
   applyText,
   hrefError,
   isSafeHref,
@@ -15,6 +16,7 @@ import {
   loadAllPages,
   pagesFromList,
   selectedKind,
+  startRich,
 } from './content';
 
 describe('href validation', () => {
@@ -119,6 +121,33 @@ describe('apply content through the undo stack', () => {
     expect(findNode(s.getState().page!.root, 'hero-cta')?.props).toMatchObject({ href: '/about' });
     applyText('hero-cta', 'label', 'Go now');
     expect(findNode(s.getState().page!.root, 'hero-cta')?.props).toMatchObject({ label: 'Go now' });
+  });
+
+  it('turns plain text into formatted text that reads the same, in one step', () => {
+    const s = createStore();
+    s.load(structuredClone(fixturePage));
+    globalThis.__gesso!.store = s;
+    s.apply([
+      { op: 'insert', parent: 'hero', index: 0, node: { id: 'words', kind: 'text', props: { text: 'a < b & "c"' }, children: [] } },
+    ]);
+    const words = () => findNode(s.getState().page!.root, 'words')!;
+    startRich(words() as Parameters<typeof startRich>[0]);
+    expect(words().props).toEqual({ text: 'a &lt; b &amp; "c"', rich: true });
+    s.undo();
+    expect(words().props).toEqual({ text: 'a < b & "c"' });
+  });
+
+  it('keeps formatted text whole, or keeps the last text that fits', () => {
+    const s = createStore();
+    s.load(structuredClone(fixturePage));
+    globalThis.__gesso!.store = s;
+    s.apply([
+      { op: 'insert', parent: 'hero', index: 0, node: { id: 'words', kind: 'text', props: { text: 'a', rich: true }, children: [] } },
+    ]);
+    const text = () => findNode(s.getState().page!.root, 'words')!.props;
+    expect(applyRich('words', '<ul><li>a</li></ul>')).toBeNull();
+    expect(applyRich('words', `<p>${'é'.repeat(17000)}</p>`)).toMatch(/full/);
+    expect(text()).toEqual({ text: '<ul><li>a</li></ul>', rich: true });
   });
 
   it('names the inspector kind for image, link, button and heading only', () => {

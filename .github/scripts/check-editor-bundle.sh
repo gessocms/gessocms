@@ -105,7 +105,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/contentFields.js"]="${CONTENT_FIELDS_BUDGET_BYTES:-8192}"
   ["${DIST}/assets/inspector.js"]="${INSPECTOR_BUDGET_BYTES:-3072}"
   ["${DIST}/assets/quick.js"]="${QUICK_BUDGET_BYTES:-6144}"
-  ["${DIST}/assets/edit.js"]="${EDIT_BUDGET_BYTES:-4096}"
+  # Includes the list of what formatted text may hold, which cleans text edited on the canvas.
+  ["${DIST}/assets/edit.js"]="${EDIT_BUDGET_BYTES:-5632}"
   ["${DIST}/assets/move.js"]="${MOVE_BUDGET_BYTES:-2048}"
   # Undo, the save queue, its status and conflict panel, and presence. Loads with every page.
   ["${DIST}/assets/saves.js"]="${SAVES_BUDGET_BYTES:-14336}"
@@ -114,7 +115,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/richtext.js"]="${RICHTEXT_BUDGET_BYTES:-118784}"
   # Turns pasted Markdown into HTML. Loads when Markdown is pasted.
   ["${DIST}/assets/markdown.js"]="${MARKDOWN_BUDGET_BYTES:-22528}"
-  ["${DIST}/assets/media.js"]="${MEDIA_BUDGET_BYTES:-6144}"
+  # Asks for approval of a change, and shares its uploads with the writing editor.
+  ["${DIST}/assets/media.js"]="${MEDIA_BUDGET_BYTES:-6656}"
   ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-5120}"
   # Publishing asks for approval or a reason, and says when the draft changed.
   ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-8192}"
@@ -325,9 +327,10 @@ for entry in $(printf '%s\n' "${!ON_DEMAND[@]}" | sort); do
 done
 
 # The sandboxed document each canvas and page preview opens. It draws the page
-# the way gesso-render publishes it, and carries its own style and script.
+# the way gesso-render publishes it, rich text with its styles included, and
+# carries its own style and script.
 CANVAS_DOC="${DIST}/canvas.html"
-MAX_CANVAS_BYTES="${CANVAS_DOC_BUDGET_BYTES:-8192}"
+MAX_CANVAS_BYTES="${CANVAS_DOC_BUDGET_BYTES:-10240}"
 if [[ ! -f "$CANVAS_DOC" ]]; then
   echo "editor/dist/canvas.html is missing" >&2
   exit 1

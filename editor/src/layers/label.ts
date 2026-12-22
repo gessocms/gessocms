@@ -6,8 +6,12 @@ function ownString(props: object, key: string): string | undefined {
   return typeof v === 'string' ? v : undefined;
 }
 
-function clip(v: string | undefined): string {
-  const t = v?.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+const SIGNS: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', nbsp: ' ' };
+
+function clip(v: string | undefined, rich?: unknown): string {
+  let t = v?.replace(/<[^>]+>/g, ' ');
+  if (rich) t = t?.replace(/&(\w+);/g, (all, name) => SIGNS[name] ?? all);
+  t = t?.replace(/\s+/g, ' ').trim();
   return t ? t.slice(0, 80) : '';
 }
 
@@ -16,6 +20,7 @@ export function extraText(node: Node): string {
   switch (node.kind) {
     case 'heading':
     case 'text':
+      return clip(ownString(node.props, 'text'), node.props.rich);
     case 'link':
       return clip(ownString(node.props, 'text'));
     case 'button':

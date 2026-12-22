@@ -27,6 +27,12 @@ describe('extraText', () => {
     expect(extraText({ id: 'n', kind: 'text', props: { text: '<a href="/x">Go</a>' }, children: [] })).toBe('Go');
   });
 
+  it('reads the signs of formatted copy, and leaves plain copy as typed', () => {
+    const copy = '<p>Fish &amp; chips &lt;3</p>';
+    expect(extraText({ id: 'n', kind: 'text', props: { text: copy, rich: true }, children: [] })).toBe('Fish & chips <3');
+    expect(extraText(heading('Type &amp; here'))).toBe('Type &amp; here');
+  });
+
   it('ignores inherited props', () => {
     const props = Object.assign(Object.create({ text: 'inherited' }), { level: 1 as const });
     expect(extraText({ id: 'n', kind: 'heading', props, children: [] })).toBe('');
