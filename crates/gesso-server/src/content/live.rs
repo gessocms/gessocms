@@ -160,17 +160,6 @@ async fn store(
         .await?
         .ok_or(DbError::NotFound)?;
     let names = changed(Some(before), &after);
-    if !names.is_empty() {
-        audit::record(
-            &mut *conn,
-            "item.update",
-            Some(actor.user),
-            Some(&after.id),
-            actor.ip,
-            Some(&names.join(", ")),
-        )
-        .await?;
-    }
     Ok((after, saved, names))
 }
 

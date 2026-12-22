@@ -75,6 +75,25 @@ async fn an_edit_is_saved_only_for_the_person_who_made_it() {
 }
 
 #[tokio::test]
+async fn the_edits_of_one_sitting_are_one_entry_in_the_log() {
+    let desk = Desk::new().await;
+    let posts = desk.collection("Posts", words()).await;
+    let item = desk.draft(&posts, json!({ "title": "One" })).await;
+    let path = format!("/items/{}", id(&item));
+    for rank in 1..4 {
+        let edit = json!({ "client": "t1", "set": { "rank": rank } });
+        desk.owner.patch(&path, edit).await.expect(200);
+    }
+    let log = desk.owner.get("/audit").await.expect(200).json();
+    let row = &log["entries"][0];
+    assert_eq!(
+        (&row["event"], &row["edits"], &row["label"]),
+        (&json!("change_keep"), &json!(3), &json!("One"))
+    );
+    assert_eq!(log["entries"][1]["event"], "item.create");
+}
+
+#[tokio::test]
 async fn a_save_that_arrives_twice_counts_once() {
     let desk = Desk::new().await;
     let posts = desk.collection("Posts", words()).await;
