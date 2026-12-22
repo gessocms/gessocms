@@ -5,6 +5,7 @@ import { can } from '../../state/role';
 import { applyStyles } from './apply';
 import { allSides, atDevice, isLinked, narrower, oneSide, overrides, sideNames, styleAt } from './breakpoints';
 import { host } from './host';
+import { palette } from '../../pages/themeColors';
 import { ColorField, LengthField, SelectField, SpacingField } from './fields';
 import { parseColor, parseShadow, readProp, readSides, serializeShadow, type Unit } from './style';
 
@@ -80,10 +81,26 @@ const WHERE = {
 };
 type Options = readonly { value: string; label: string }[];
 
+/** Colors of the site theme, to show what a block that follows it looks like. */
+function useTheme(siteId: string | undefined): Record<string, string> {
+  const [colors, setColors] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!siteId) return;
+    const c = new AbortController();
+    fetch('/api/editor/sites/' + encodeURIComponent(siteId) + '/appearance', { signal: c.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((doc) => doc && setColors(palette(doc.theme ?? { ink: '', paper: '' })))
+      .catch(() => {});
+    return () => c.abort();
+  }, [siteId]);
+  return colors;
+}
+
 export function DesignPanel() {
   const { useDoc, findNode } = host();
   const selection = useDoc((s) => s.selection);
   const root = useDoc((s) => s.page?.root);
+  const theme = useTheme(useDoc((s) => s.page?.siteId));
   const at = atDevice(useDoc((s) => s.device));
   const node = root && selection ? findNode(root, selection) : undefined;
   const canEdit = can('edit');
@@ -142,7 +159,7 @@ export function DesignPanel() {
   const select = (label: string, prop: StyleName, options: Options) =>
     cell(label, [prop], <SelectField label={label} options={options} value={readProp(p, prop)} onChange={(v) => set(prop, v)} />);
   const color = (label: string, prop: StyleName) =>
-    cell(label, [prop], <ColorField label={label} value={readProp(p, prop)} onChange={(v) => {
+    cell(label, [prop], <ColorField label={label} theme={theme} value={readProp(p, prop)} onChange={(v) => {
       if (!v.trim() || parseColor(v)) set(prop, v);
     }} />);
   const spacing = (label: string, box: 'padding' | 'margin') => {
@@ -238,7 +255,7 @@ export function DesignPanel() {
             <LengthField label="Shadow Y" value={shadow.y} onChange={(v) => setShadow({ ...shadow, y: v })} />
             <LengthField label="Blur" value={shadow.blur} onChange={(v) => setShadow({ ...shadow, blur: v })} />
             <LengthField label="Spread" value={shadow.spread} onChange={(v) => setShadow({ ...shadow, spread: v })} />
-            <ColorField label="Shadow" value={shadow.color} onChange={(v) => setShadow({ ...shadow, color: v })} />
+            <ColorField label="Shadow" theme={theme} value={shadow.color} onChange={(v) => setShadow({ ...shadow, color: v })} />
             <label class="d-row">
               <span>Inset</span>
               <input

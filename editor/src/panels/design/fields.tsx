@@ -1,12 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
   SIDES,
+  THEME_COLORS,
   UNITS,
   bumpLength,
   numOf,
   parseColor,
   parseLength,
   stepFor,
+  themeColor,
   toColorInput,
   unitOf,
   withUnit,
@@ -56,13 +58,19 @@ export function ColorField({
   label,
   value,
   onChange,
+  theme = {},
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
+  /** Colors of the site theme by name, for the swatch. */
+  theme?: Record<string, string>;
 }) {
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
+  const named = themeColor(value);
+  const text = named?.label ?? value;
+  const names = useId();
+  const [draft, setDraft] = useState(text);
+  useEffect(() => setDraft(text), [text]);
   return (
     <label class="d-row">
       <span>{label}</span>
@@ -70,7 +78,7 @@ export function ColorField({
         <input
           type="color"
           aria-label={label + ' swatch'}
-          value={toColorInput(value)}
+          value={toColorInput(named ? (theme[named.name] ?? '') : value)}
           onInput={(e) => onChange(e.currentTarget.value)}
         />
         <input
@@ -79,12 +87,18 @@ export function ColorField({
           value={draft}
           maxLength={32}
           spellcheck={false}
+          list={names}
           onInput={(e) => {
             const v = e.currentTarget.value;
             setDraft(v);
-            if (!v.trim() || parseColor(v)) onChange(v);
+            if (!v.trim() || parseColor(v)) onChange(parseColor(v) ?? '');
           }}
         />
+        <datalist id={names}>
+          {THEME_COLORS.map((c) => (
+            <option key={c.name} value={c.label} />
+          ))}
+        </datalist>
       </span>
     </label>
   );
