@@ -1,0 +1,34 @@
+import { expect, it } from 'vitest';
+import { commands, matching, score } from './commands';
+import type { Collection } from './model';
+
+const collection = (id: string, name: string, singular_name: string, items = 2) =>
+  ({ id, name, singular_name, slug: name.toLowerCase(), items, fields: [] }) as unknown as Collection;
+const all = [collection('c1', 'Posts', 'Post'), collection('c2', 'Team', 'Person')];
+const everything = () => true;
+
+it('puts a new item of each collection one step away', () => {
+  const found = matching(commands(all, everything), '');
+  expect(found.map((c) => c.name)).toEqual(['New post', 'New person', 'New page']);
+  expect(found[0].url).toMatch(/^\?collection=c1&new=/);
+  expect(matching(commands(all, everything), 'new po')[0].name).toBe('New post');
+  expect(matching(commands(all, everything), 'write post')[0].name).toBe('New post');
+});
+
+it('offers only what somebody may do', () => {
+  const reviewer = commands(all, (permission) => permission === 'comment' || permission === 'approve');
+  expect(reviewer.some((c) => c.kind === 'Do')).toBe(false);
+  expect(reviewer.map((c) => c.name)).toContain('Posts');
+  expect(reviewer.map((c) => c.name)).toContain('Inbox');
+  expect(reviewer.map((c) => c.name)).not.toContain('Fields of Posts');
+  expect(reviewer.map((c) => c.name)).not.toContain('Team settings');
+  expect(reviewer.filter((c) => c.name === 'Team' && c.kind === 'Screens')).toEqual([]);
+});
+
+it('finds names by the start of their words, without accents', () => {
+  expect(score('cafe', 'Café Müller')).toBeGreaterThan(0);
+  expect(score('mull ca', 'Café Müller')).toBeGreaterThan(0);
+  expect(score('fé', 'Café Müller')).toBe(0);
+  expect(score('posts', 'Posts')).toBeGreaterThan(score('posts', 'Posts of the week'));
+  expect(matching(commands(all, everything), 'rss').map((c) => c.name)).toEqual(['Settings of Posts', 'Settings of Team']);
+});

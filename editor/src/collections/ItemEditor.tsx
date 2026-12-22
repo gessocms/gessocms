@@ -1,0 +1,512 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { messageOf, request, RequestError } from '../api/request';
+import { SaveStatus } from '../api/SaveStatus';
+import { isReady, type ApprovalState } from '../pages/Approval';
+import { readSite } from '../pages/liveApi';
+import { withApproval } from '../pages/approvals';
+import { can } from '../state/role';
+import { Button } from '../ui/controls';
+import { Menu } from '../ui/Menu';
+import { follow as followLink, go, stay } from '../ui/route';
+import { useUnsaved } from '../ui/unsaved';
+import { AddressField, followsTitle, useAddress } from './AddressField';
+import { checkAddress, duplicateItem, getCollection, placeOf, publishItem, restoreItem, type Place } from './api';
+import { forget, openFresh, openItem, stuck, sweepItems, useItem, type OpenItem } from './desk';
+import { FieldControl, TextArea, type FormContext } from './FieldControl';
+import { CALENDAR, COMMENT, EYE, Icon, LEFT, MORE, RIGHT } from './Icon';
+import { newItemId } from './ids';
+import { lastQuery, listUrl } from './lastList';
+import {
+  collectionUrl, isWide, itemUrl, lower, momentText, REVIEWS, sinceText, singular, STATES, titleField, type Problem, type Value,
+} from './model';
+import { announce } from './notice';
+import { SearchPanel, type SiteInfo } from './SearchPanel';
+import { SEO, SLUG } from './wire';
+import { propName } from './words';
+import './item.css';
+
+type Panels = typeof import('./ItemPanels');
+const loadPanels = (): Promise<Panels> => {
+  const url = './itemPanels.js';
+  return import.meta.env.DEV ? import('./ItemPanels') : import(/* @vite-ignore */ url);
+};
+type Shown = 'publish' | 'history' | 'preview' | 'comments' | 'trash' | 'unpublish';
+
+export interface Plan {
+  publish_at: string;
+  status: 'pending' | 'failed' | 'stale' | 'published';
+  reason: string | null;
+}
+
+export function ItemEditor({ siteId, id, collectionId }: { siteId: string; id: string; collectionId?: string }) {
+  const [item, open] = useState<OpenItem>();
+  const [error, fail] = useState<unknown>();
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    let live = true;
+    fail(undefined);
+    const opening = collectionId ? getCollection(collectionId).then((c) => openFresh(c, id)) : openItem(id);
+    opening.then((found) => live && open(found), (cause) => live && fail(cause));
+    void sweepItems();
+    return () => {
+      live = false;
+    };
+  }, [id, attempt]);
+  if (error) {
+    const missing = error instanceof RequestError && error.status === 404;
+    return missing ? <Missing id={id} retry={() => retry((n) => n + 1)} /> : (
+      <p role="alert">
+        Couldn’t open this item. {messageOf(error)} <Button onClick={() => retry((n) => n + 1)}>Try again</Button>
+      </p>
+    );
+  }
+  return item ? <Desk key={item.id} siteId={siteId} item={item} /> : <p role="status">Opening…</p>;
+}
+
+function Missing({ id, retry }: { id: string; retry: () => void }) {
+  const [error, fail] = useState('');
+  async function restore() {
+    try {
+      await restoreItem(id);
+      retry();
+    } catch (cause) {
+      fail(cause instanceof RequestError && cause.status === 404 ? 'It was deleted for good.' : messageOf(cause));
+    }
+  }
+  return (
+    <div class="item-missing">
+      <h1>This item is not here any more</h1>
+      <p>It is in the trash, or somebody deleted it.</p>
+      {error && <p class="field-error" role="alert">{error}</p>}
+      <p>
+        {can('delete') && !error && <Button variant="primary" onClick={() => void restore()}>Look in the trash and restore it</Button>}{' '}
+        <Button onClick={() => go('?tab=Collections')}>All collections</Button>
+      </p>
+    </div>
+  );
+}
+
+/** What stands between the draft and the site: reviews and plans. Read again after each save. */
+function usePublishing(item: OpenItem, round: number) {
+  const [approval, setApproval] = useState<ApprovalState>();
+  const [plan, setPlan] = useState<Plan | null>(null);
+  const first = useRef(true);
+  useEffect(() => {
+    if (item.fresh) return;
+    const abort = new AbortController();
+    const path = `/items/${encodeURIComponent(item.id)}`;
+    const options = { signal: abort.signal };
+    const timer = setTimeout(() => {
+      first.current = false;
+      void request<ApprovalState>(path + '/approval', options).then(setApproval, () => {});
+      void request<Plan | null>(path + '/schedule', options).then(setPlan, () => {});
+    }, first.current ? 0 : 1200);
+    return () => {
+      clearTimeout(timer);
+      abort.abort();
+    };
+  }, [item, item.fresh, item.doc.revision, item.doc.state, round]);
+  return { approval, setApproval, plan };
+}
+
+function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
+  useItem(item);
+  const { collection, content, doc, queue } = item;
+  const { fields } = collection;
+  const readOnly = !can('edit') || item.gone;
+  const named = titleField(collection);
+  const bigTitle = named && (named.type === 'text' || named.type === 'longtext') ? named : undefined;
+  const title = named ? String(content.data[named.key] ?? '') : '';
+  const called = title.trim() || doc.title || `Untitled ${lower(singular(collection))}`;
+  const one = lower(singular(collection));
+
+  const link = new URLSearchParams(location.search);
+  const [panel, show] = useState<{ what: Shown; thread?: string } | undefined>(() =>
+    link.get('comment') ? { what: 'comments', thread: link.get('comment')! } : link.has('review') ? { what: 'publish' } : undefined,
+  );
+  const [Panels, load] = useState<Panels>();
+  useEffect(() => {
+    if (panel && !Panels) {
+      loadPanels().then((mod) => load(() => mod), () => {
+        show(undefined);
+        announce('Couldn’t open this. Check your connection and try again.');
+      });
+    }
+  }, [panel]);
+
+  const [round, again] = useState(0);
+  const { approval, setApproval, plan } = usePublishing(item, round);
+  const [strict, insist] = useState(false);
+  const [refused, setRefused] = useState<Problem[]>([]);
+  const [busy, wait] = useState(false);
+  const [site, setSite] = useState<SiteInfo>();
+  const [place, setPlace] = useState<Place>();
+  const [talks, setTalks] = useState<{ nodeId: string | null; status: string }[]>([]);
+  const [field, setField] = useState('');
+  const [follow, setFollow] = useState(() => !doc.live && followsTitle(content.slug, title));
+  const [sending, setSending] = useState<Record<string, number>>({});
+  const pictures = Object.values(sending).reduce((sum, n) => sum + n, 0);
+  useUnsaved(pictures > 0, 'An image is still being uploaded. Leave without it?');
+
+  useEffect(() => {
+    document.title = `${called} · ${collection.name} · gesso.`;
+  }, [called]);
+  useEffect(() => {
+    void readSite(siteId).then((s) => setSite({ name: s.name, url: s.effectiveUrl ?? s.publicUrl }), () => {});
+  }, [siteId]);
+  // Its address had to say which collection it goes into. Now the item says so itself.
+  useEffect(() => {
+    if (!item.fresh && new URLSearchParams(location.search).has('new')) stay(itemUrl(item.id));
+  }, [item.fresh]);
+  useEffect(() => {
+    if (item.fresh) return;
+    const abort = new AbortController();
+    placeOf(collection.id, item.id, lastQuery(collection.id), abort.signal).then(setPlace, () => {});
+    return () => abort.abort();
+  }, [item.fresh, doc.state]);
+  useEffect(() => {
+    if (item.fresh) return;
+    const abort = new AbortController();
+    request<{ threads: typeof talks }>(`/items/${encodeURIComponent(item.id)}/comments`, { signal: abort.signal }).then(
+      ({ threads }) => setTalks(threads.filter((thread) => thread.status === 'open')),
+      () => {},
+    );
+    return () => abort.abort();
+  }, [item.fresh, panel]);
+  useAddress({
+    collection: collection.id, item: item.id, title, slug: content.slug, follow: follow && !doc.live && !readOnly,
+    set: (slug) => item.set(SLUG, slug),
+  });
+
+  const problems = refused.length ? refused : doc.problems;
+  const rejected = queue.problem?.reason === 'rejected' ? queue.problem : undefined;
+  const problem = (path: string): string | undefined => {
+    if (rejected?.field && (rejected.field === path || '$' + rejected.field === path)) return rejected.message;
+    // While somebody writes, only what is wrong shows. What is missing waits until they want to publish.
+    return problems.find((p) => p.field === path && (strict || p.code !== 'required'))?.message;
+  };
+  const set = (prop: string, value: Value | undefined) => {
+    if (refused.length) setRefused([]);
+    item.set(prop, value);
+  };
+  const form: FormContext = {
+    siteId,
+    names: { refs: item.refs, media: item.media },
+    learn: (found) => item.learn(found),
+    problem,
+    readOnly,
+    uploading: (path, count) => setSending((old) => ({ ...old, [path]: count })),
+  };
+
+  /** Bring a field on screen and put the cursor there. */
+  function reveal(path: string) {
+    const all = [...document.querySelectorAll<HTMLElement>('.item-body [data-field]')];
+    const box = all.find((el) => el.dataset.field === path) ?? all.find((el) => el.dataset.field === path.split(/[[.]/)[0]);
+    for (let fold = box?.closest('details'); fold; fold = fold.parentElement?.closest('details')) fold.open = true;
+    box?.scrollIntoView({ block: 'center' });
+    box?.querySelector<HTMLElement>('input, textarea, select, [contenteditable=true], button')?.focus({ preventScroll: true });
+  }
+
+  async function publish() {
+    if (busy) return;
+    insist(true);
+    if (item.untouched) return void reveal(named?.key ?? '');
+    wait(true);
+    try {
+      await item.flush();
+      if (item.doc.problems.length) return void requestAnimationFrame(() => reveal(item.doc.problems[0].field));
+      const wasLive = !!item.doc.live;
+      const done = await withApproval('publish', null, (extra) => publishItem(item.id, item.doc.revision, extra));
+      if (!done) return;
+      await item.reload();
+      insist(false);
+      live(wasLive);
+    } catch (cause) {
+      refuse(cause);
+    } finally {
+      wait(false);
+      again((n) => n + 1);
+    }
+  }
+  function live(before: boolean) {
+    const { path } = item.doc;
+    const href = path && (site?.url ? site.url.replace(/\/$/, '') + path : path);
+    announce({
+      text: before ? `The changes to “${called}” are live.` : `“${called}” is published.`,
+      link: href ? { label: 'View it', href } : undefined,
+    });
+  }
+  function refuse(cause: unknown) {
+    const found = cause instanceof RequestError && Array.isArray(cause.body.problems) ? (cause.body.problems as Problem[]) : [];
+    if (found.length) {
+      setRefused(found);
+      requestAnimationFrame(() => reveal(found[0].field));
+    } else if (cause instanceof RequestError && cause.status === 409) {
+      void item.pull();
+      announce('Somebody changed it a moment ago. Look at the latest version, then publish.');
+    } else if (!queue.problem) announce(messageOf(cause));
+  }
+  async function duplicate() {
+    try {
+      await item.flush();
+      const copy = await duplicateItem(item.id);
+      if (go(itemUrl(copy.id))) announce(`This is a copy of “${called}”. It is a draft.`);
+    } catch (cause) {
+      if (!queue.problem) announce(messageOf(cause));
+    }
+  }
+  useEffect(() => {
+    const key = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 's') {
+        event.preventDefault();
+        item.flush().then(() => item.say('Everything is saved'), () => {});
+      }
+    };
+    addEventListener('keydown', key);
+    return () => removeEventListener('keydown', key);
+  }, [item]);
+
+  const publisher = can('publish');
+  const ready = !approval || isReady(approval);
+  const deciding = !!approval && (approval.can_approve || approval.can_request_changes);
+  const clean = doc.state === 'published' && queue.idle;
+  const main = item.gone ? null
+    : publisher && ready ? { label: busy ? 'Publishing…' : clean ? 'Published' : doc.live ? 'Publish changes' : 'Publish', run: () => void publish(), off: busy || clean }
+    : deciding ? { label: 'Review', run: () => show({ what: 'publish' }), off: false }
+    : approval?.can_submit && !clean ? { label: 'Send for review', run: () => void send(), off: busy }
+    : approval && approval.status !== 'unenrolled' && !clean ? { label: REVIEWS[approval.status as keyof typeof REVIEWS] ?? 'Review', run: () => show({ what: 'publish' }), off: false }
+    : null;
+  async function send() {
+    insist(true);
+    try {
+      await item.flush();
+      show({ what: 'publish' });
+    } catch {
+      // The save status says what is wrong.
+    }
+  }
+
+  const others = fields.filter((f) => f !== bigTitle);
+  const wide = others.filter((f) => isWide(f.type));
+  const beside = wide.length ? others.filter((f) => !wide.includes(f)) : [];
+  const middle = wide.length ? wide : others;
+  const control = (f: (typeof fields)[number]) => (
+    <FieldControl key={f.id} field={f} path={f.key} value={content.data[f.key]} onChange={(value) => set(f.key, value)} form={form} />
+  );
+  const path = `/${[collection.route, content.slug].filter(Boolean).join('/')}/`;
+  const shownProblems = strict ? problems : [];
+  const sectionOf = (event: Event) => (event.target as Element).closest?.<HTMLElement>('[data-field]')?.dataset.field?.split('[')[0] ?? '';
+
+  return (
+    <article class="item-screen">
+      <header class="item-head">
+        <a class="item-back" href={listUrl(collection.id)} onClick={followLink}>
+          <Icon path={LEFT} /> {collection.name}
+        </a>
+        {place && place.number > 0 && place.total > 1 && (
+          <nav class="item-place" aria-label={`Other ${lower(collection.name)}`}>
+            {place.previous
+              ? <a href={itemUrl(place.previous.id)} onClick={followLink} aria-label={`Previous: ${place.previous.title}`} title={place.previous.title}><Icon path={LEFT} /></a>
+              : <span aria-hidden="true"><Icon path={LEFT} /></span>}
+            <span>{place.number.toLocaleString()} of {place.total.toLocaleString()}</span>
+            {place.next
+              ? <a href={itemUrl(place.next.id)} onClick={followLink} aria-label={`Next: ${place.next.title}`} title={place.next.title}><Icon path={RIGHT} /></a>
+              : <span aria-hidden="true"><Icon path={RIGHT} /></span>}
+          </nav>
+        )}
+        <span class="item-saves">
+          {!item.untouched && (
+            <SaveStatus
+              view={{
+                noun: one, status: queue.status, offline: item.offline, editable: !readOnly, people: item.people, note: item.note,
+                waiting: queue.waiting.length, copy: () => item.copy(), sides: item.sides(),
+                elsewhere: stuck(item.id).map(({ page, name }) => ({ href: itemUrl(page), name: name || 'Untitled' })),
+              }}
+              act={{
+                retry: () => item.retry(), keepMine: () => queue.keepMine(), useTheirs: () => item.useTheirs(), discard: () => item.discard(),
+              }}
+            />
+          )}
+        </span>
+        <span class="item-actions">
+          {(can('comment') || talks.length > 0) && !item.fresh && (
+            <Button variant="ghost" aria-label={talks.length ? `Comments, ${talks.length} open` : 'Comments'} title="Comments"
+              aria-expanded={panel?.what === 'comments'} onClick={() => show(panel?.what === 'comments' ? undefined : { what: 'comments' })}>
+              <Icon path={COMMENT} size={18} />{talks.length > 0 && <span class="count">{talks.length}</span>}
+            </Button>
+          )}
+          {!item.fresh && (
+            <Button variant="ghost" onClick={() => show({ what: 'preview' })} aria-label="Preview"><Icon path={EYE} size={18} /><span class="wide-only">Preview</span></Button>
+          )}
+          {!item.fresh && (
+            <Menu variant="ghost" aria-label={`More for this ${one}`} label={<Icon path={MORE} size={18} />}>
+              {doc.live && doc.path && <a href={(site?.url?.replace(/\/$/, '') ?? '') + doc.path} target="_blank" rel="noopener">View it on the site</a>}
+              <button type="button" onClick={() => show({ what: 'publish' })}>{publisher ? 'What changed, and scheduling' : 'What changed'}</button>
+              <button type="button" onClick={() => show({ what: 'history' })}>History</button>
+              {can('edit') && <button type="button" onClick={() => void duplicate()}>Duplicate</button>}
+              {can('edit') && <button type="button" onClick={() => go(`${collectionUrl(collection.id)}&new=${newItemId()}`)}>New {one}</button>}
+              {(publisher || can('delete')) && <hr />}
+              {publisher && doc.live && <button type="button" onClick={() => show({ what: 'unpublish' })}>Unpublish</button>}
+              {(can('delete') || can('edit')) && <button type="button" class="danger" onClick={() => show({ what: 'trash' })}>Move to trash</button>}
+            </Menu>
+          )}
+          {main && <Button variant="primary" disabled={main.off} onClick={main.run}>{main.label}</Button>}
+        </span>
+      </header>
+
+      {item.gone && (
+        <p class="item-note is-warning" role="alert">
+          This {one} was moved to the trash or deleted.{' '}
+          {queue.waiting.length > 0 && 'Your last edits were not saved. Copy them before you leave. '}
+          {can('delete') && <Button onClick={() => void restoreItem(item.id).then(() => item.reload()).then(() => void item.poll(), (cause) => announce(messageOf(cause)))}>Restore it</Button>}
+        </p>
+      )}
+      {plan?.status === 'pending' && (
+        <p class="item-note"><Icon path={CALENDAR} /> Goes live {momentText(plan.publish_at)}. An edit stops this.{' '}
+          <Button variant="ghost" onClick={() => show({ what: 'publish' })}>Change</Button></p>
+      )}
+      {plan?.status === 'stale' && doc.state !== 'published' && (
+        <p class="item-note is-warning" role="status">It was edited, so it will not go live {momentText(plan.publish_at)} as planned.{' '}
+          <Button variant="ghost" onClick={() => show({ what: 'publish' })}>Schedule again</Button></p>
+      )}
+      {plan?.status === 'failed' && (
+        <p class="item-note is-warning" role="status">It did not go live as planned. {plan.reason}{' '}
+          <Button variant="ghost" onClick={() => show({ what: 'publish' })}>Look at it</Button></p>
+      )}
+      {approval && ['in_review', 'changes_requested'].includes(approval.status) && (
+        <p class="item-note" role="status">
+          <span>
+            <strong>{REVIEWS[approval.status as keyof typeof REVIEWS]}</strong>
+            {approval.status === 'in_review' ? approval.submitted_by && ` · sent by ${approval.submitted_by}` : approval.reviewed_by && ` · by ${approval.reviewed_by}`}
+            {approval.note && <> · “{approval.note}”</>}
+          </span>{' '}
+          <Button variant="ghost" onClick={() => show({ what: 'publish' })}>{deciding ? 'Review it' : 'Open the review'}</Button>
+        </p>
+      )}
+      {shownProblems.length > 0 && (
+        <section class="item-note is-warning" aria-label="To do before publishing">
+          <strong>{shownProblems.length === 1 ? 'One thing' : `${shownProblems.length} things`} to do before this can be published</strong>
+          <ul>
+            {shownProblems.map((p) => (
+              <li key={p.field + p.code}>
+                <Button variant="ghost" onClick={() => reveal(p.field)}>{propName(fields, p.field.split(/\[/)[0])}</Button> {p.message}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <div
+        class="item-body"
+        onFocusIn={(event) => {
+          const at = sectionOf(event);
+          item.focus(at);
+          setField(at);
+        }}
+        onFocusOut={(event) => {
+          if (!(event.relatedTarget as Element | null)?.closest?.('[data-field]')) item.focus('');
+        }}
+      >
+        <div class="item-main">
+          {bigTitle ? (
+            <TitleField
+              id={bigTitle.key} label={bigTitle.name} value={title} fresh={item.untouched} readOnly={readOnly}
+              problem={problem(bigTitle.key)} placeholder={bigTitle.options.placeholder || bigTitle.name}
+              set={(value) => set(bigTitle.key, value)}
+            />
+          ) : <h1 class="sr-only">{called}</h1>}
+          {middle.map(control)}
+        </div>
+        <aside class="item-side" aria-label="Details">
+          <section class="item-facts">
+            <span class={`state ${doc.state}`}>{STATES[doc.state]}</span>
+            <small>
+              {doc.live ? `Published ${sinceText(doc.live.published_at)}` : item.fresh ? 'Not saved yet' : `Created ${sinceText(doc.created_at)}`}
+              {doc.live && doc.updated_at > doc.live.published_at && ` · edited ${sinceText(doc.updated_at)}`}
+            </small>
+          </section>
+          {beside.map(control)}
+          <AddressField
+            collection={collection.id} item={item.id} route={collection.route} slug={content.slug} live={doc.live?.slug} disabled={readOnly}
+            problem={problem(SLUG)} follow={follow && !doc.live}
+            set={(slug) => {
+              setFollow(false);
+              set(SLUG, slug);
+            }}
+            onFollow={() => {
+              setFollow(true);
+              void checkAddress(collection.id, title, item.id).then(({ slug }) => slug && set(SLUG, slug), (cause) => announce(messageOf(cause)));
+            }}
+          />
+          <details class="item-search-settings" open={panelOpen('search')} onToggle={(e) => keepOpen('search', e.currentTarget.open)}>
+            <summary>Search and social</summary>
+            <SearchPanel
+              content={content} collection={collection} names={form.names} site={site} path={path} disabled={readOnly} problem={problem}
+              set={(key, value) => set(SEO + key, value)}
+            />
+          </details>
+        </aside>
+      </div>
+
+      {panel && Panels && (
+        <Panels.ItemPanel
+          what={panel.what} thread={panel.thread} item={item} approval={approval} setApproval={setApproval} site={site}
+          field={field} reveal={reveal} busy={busy} wait={wait}
+          published={(before) => {
+            insist(false);
+            live(before);
+          }}
+          publish={() => {
+            show(undefined);
+            void publish();
+          }}
+          refuse={refuse}
+          trashed={() => {
+            forget(item.id);
+            go(listUrl(collection.id));
+          }}
+          close={() => {
+            show(undefined);
+            again((n) => n + 1);
+            if (/[?&](comment|review)=/.test(location.search)) stay(itemUrl(item.id));
+          }}
+        />
+      )}
+    </article>
+  );
+}
+
+const folds = new Set<string>();
+const panelOpen = (name: string) => folds.has(name);
+/** Stays as it is while somebody goes from one item to the next. */
+function keepOpen(name: string, on: boolean) {
+  if (on) folds.add(name);
+  else folds.delete(name);
+}
+
+function TitleField({ id, label, value, set, fresh, readOnly, problem, placeholder }: {
+  id: string; label: string; value: string; set: (value: string | undefined) => void;
+  fresh: boolean; readOnly: boolean; problem?: string; placeholder: string;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (fresh) box.current?.querySelector('textarea')?.focus();
+  }, []);
+  return (
+    <div class="item-field item-title" data-field={id} ref={box}>
+      <TextArea
+        id={'field-' + id} class="title-input" aria-label={label} rows={1} disabled={readOnly} value={value} placeholder={placeholder}
+        aria-invalid={!!problem || undefined} aria-describedby={problem ? 'title-problem' : undefined} aria-required
+        change={(next) => set(typeof next === 'string' ? next.replace(/\s*\n\s*/g, ' ') : undefined)}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' || event.isComposing) return;
+          event.preventDefault();
+          // On to the text, like in a document.
+          const next = box.current?.nextElementSibling;
+          (next?.querySelector<HTMLElement>('[contenteditable=true]') ?? next?.querySelector<HTMLElement>('input, textarea, select'))?.focus();
+        }}
+      />
+      {problem && <span id="title-problem" class="field-error">{problem}</span>}
+    </div>
+  );
+}
