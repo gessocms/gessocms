@@ -4,6 +4,7 @@ import { Button, Input } from '../ui/controls';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
 import { headers } from './api';
+import type { Kind } from './Approval';
 
 type Plan = {
   publish_at: string;
@@ -14,16 +15,18 @@ type Plan = {
 
 export function Schedule({
   id,
+  kind = 'page',
   revision,
   busy,
   wait,
 }: {
   id: string;
+  kind?: Kind;
   revision: string;
   busy: boolean;
   wait: (b: boolean) => void;
 }) {
-  const url = '/api/editor/pages/' + encodeURIComponent(id) + '/schedule';
+  const url = `/api/editor/${kind}s/${encodeURIComponent(id)}/schedule`;
   const [plan, set] = useState<Plan | null>();
   const [date, change] = useState('');
   const [error, fail] = useState('');
