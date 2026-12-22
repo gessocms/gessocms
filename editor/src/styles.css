@@ -162,7 +162,7 @@ button, textarea, select, input { font: inherit; color: inherit; }
 .signin h1 { font-size: 25px; line-height: 1.2; }
 .signin p, .account p { color: #595961; margin: 10px 0 0; font-size: var(--text-body); line-height: 1.55; overflow-wrap: anywhere; }
 .signin label, .account label { display: block; font-weight: var(--medium); margin-top: 22px; }
-:is(.signin, .account) label > .field-error { margin-top: var(--space-2); }
+:is(.signin, .account) .field-error { margin-top: var(--space-2); }
 .signin input, .account input, .account select {
   display: block; width: 100%; padding: 11px; margin-top: 7px; font-weight: var(--regular);
   font-size: var(--text-lead); background: white; border: 1px solid #c7c7cf; border-radius: var(--radius-control);
@@ -177,6 +177,7 @@ button, textarea, select, input { font: inherit; color: inherit; }
 .account-trigger, .account button { background: white; border: 1px solid var(--line); border-radius: var(--radius-control); padding: 6px 10px; cursor: pointer; }
 .account-trigger:hover, .account button:hover { background: #f3f2fa; }
 dialog.account { width: min(92vw, 400px); padding: 26px; }
+.account :is(section, form) > button:not([class]):hover { background: #393a36; }
 .account::backdrop { background: #16132255; }
 .account header { display: flex; align-items: center; justify-content: space-between; }
 .account header button { font-size: 20px; line-height: 1; border: none; }
