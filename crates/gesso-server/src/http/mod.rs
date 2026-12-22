@@ -13,7 +13,7 @@ pub(crate) mod wire;
 
 pub use error::{ApiError, ErrorBody};
 pub(crate) use rate_limit::ClientIp;
-pub use rate_limit::{FormLimiter, RateLimiter};
+pub use rate_limit::{FormLimiter, RateLimiter, SiteLimits};
 
 use crate::config::Config;
 use axum::extract::DefaultBodyLimit;
@@ -40,6 +40,8 @@ pub struct AppState {
     pub pool: sqlx::SqlitePool,
     pub limiter: Arc<RateLimiter>,
     asset_limiter: Arc<RateLimiter>,
+    /// Published pages, media and hosted forms.
+    site_limiter: Arc<RateLimiter>,
     /// Tighter bucket for anonymous form posts and Web Vitals ingest.
     ingest_limiter: Arc<RateLimiter>,
     /// Extra per-IP, per-form budget so one form cannot exhaust the ingest bucket.
@@ -91,6 +93,10 @@ impl AppState {
             limiter: Arc::new(RateLimiter::new(
                 config.rate_limit_burst,
                 config.rate_limit_refill_per_sec,
+            )),
+            site_limiter: Arc::new(RateLimiter::new(
+                config.site_limits.site_rate_limit_burst,
+                config.site_limits.site_rate_limit_refill_per_sec,
             )),
             ingest_limiter: Arc::new(RateLimiter::new(40, 8)),
             form_limiter: Arc::new(FormLimiter::new(8, 1)),
@@ -596,6 +602,41 @@ mod tests {
             let second = send(app.clone(), request()).await;
             assert_eq!(second.status(), StatusCode::TOO_MANY_REQUESTS);
         }
+    }
+
+    #[tokio::test]
+    async fn visitors_and_the_editor_do_not_spend_each_others_budget() {
+        let mut cfg = test_config();
+        cfg.rate_limit_burst = 1;
+        cfg.rate_limit_refill_per_sec = 0;
+        cfg.site_limits.site_rate_limit_burst = 20;
+        cfg.site_limits.site_rate_limit_refill_per_sec = 0;
+        let app = app(&cfg, test_pool().await);
+        let get =
+            |path: &'static str| send(app.clone(), Request::get(path).body(Body::empty()).unwrap());
+        // One page view with its images and fonts.
+        for i in 0..20 {
+            let path = ["/", "/media/x.jpg", "/a.css", "/forms/x"][i % 4];
+            assert_ne!(get(path).await.status(), StatusCode::TOO_MANY_REQUESTS);
+        }
+        let blocked = get("/about/").await;
+        assert_eq!(blocked.status(), StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(
+            blocked.headers()[header::CONTENT_TYPE],
+            "text/html; charset=utf-8"
+        );
+        assert_eq!(blocked.headers()[header::RETRY_AFTER], "5");
+        assert_eq!(blocked.headers()[header::CACHE_CONTROL], "no-store");
+        let body = axum::body::to_bytes(blocked.into_body(), 1 << 16)
+            .await
+            .unwrap();
+        assert!(body.starts_with(b"<!doctype html>"));
+
+        let editor = get("/api/auth/status").await;
+        assert_eq!(editor.status(), StatusCode::OK);
+        let editor = get("/api/auth/status").await;
+        assert_eq!(editor.status(), StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(editor.headers()[header::CONTENT_TYPE], "application/json");
     }
 
     #[tokio::test]

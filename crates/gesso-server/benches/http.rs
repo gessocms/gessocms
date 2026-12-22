@@ -221,6 +221,10 @@ fn bench_config(data_dir: &std::path::Path, db_url: String) -> Config {
             public_site: None,
             public_concurrency: 32,
         },
+        site_limits: gesso_server::http::SiteLimits {
+            site_rate_limit_burst: 100_000,
+            site_rate_limit_refill_per_sec: 100_000,
+        },
         command: None,
         healthcheck: false,
         secret: Some(Secret::new("test-secret-value")),

@@ -150,6 +150,9 @@ pub struct Config {
     #[command(flatten)]
     pub public_api: crate::api_rest::PublicApiConfig,
 
+    #[command(flatten)]
+    pub site_limits: crate::http::SiteLimits,
+
     /// Allow webhook deliveries to loopback. Test-only; never taken from a
     /// request. Hidden so a production `--help` does not advertise it.
     #[arg(long, env = "GESSO_WEBHOOK_TEST_ALLOW_LOOPBACK", hide = true)]
@@ -377,6 +380,7 @@ pub(crate) fn test_config() -> Config {
         media_max_uploads: 4,
         media_memory_mib: 512,
         public_api: Default::default(),
+        site_limits: Default::default(),
         command: None,
         healthcheck: false,
         secret: Some(Secret::new("test-secret-value")),
