@@ -28,7 +28,7 @@ The editor previews approximate search and social cards. External image URLs are
 
 Leave **Canonical URL** blank to use the public address of the site plus the path of the page. The address comes from **Settings → Public address**, else from `GESSO_SITE_URL`, else from the domain of the site. `gesso publish --base-url` overrides all three. Without an address, pages carry no canonical link and there is no `sitemap.xml`.
 
-Every publish rebuilds `sitemap.xml` from **published** snapshots. Pages with `noindex` and pages whose canonical points at another URL are omitted. `robots.txt` points at that sitemap.
+Every publish brings `sitemap.xml` up to date with the **published** pages and items. Those with `noindex` or a canonical that points at another URL are left out, and so are the later pages of a list. A site with very many pages gets an index with several sitemaps. `robots.txt` points at that sitemap.
 
 Renaming a published page redirects its old address by itself. You can also enter up to 25 addresses the page had before, for example on another system, under **Old addresses**, one per line. Gesso answers with a 301. Exports and deploys carry `_redirects` (forced 301s for Cloudflare Pages and Netlify) and a script-free HTML refresh in each old folder. Other hosts need a 301 at the CDN. See [Publish](@/publish.md#redirect-old-links).
 

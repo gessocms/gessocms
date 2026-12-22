@@ -40,20 +40,38 @@ Read-only, unauthenticated, published data only. Drafts never appear. CORS `*`, 
 
 | Method | Path | Query | Body |
 | --- | --- | --- | --- |
-| `GET`/`HEAD` | `/api/v1/pages` | `limit` (1–100, default 20), `cursor` | `{ "data": [{ "slug", "title", "publishedAt" }], "page": { "limit", "nextCursor" } }` |
-| `GET`/`HEAD` | `/api/v1/pages/{path}` | none | `{ "data": { "slug", "title", "publishedAt", "seo", "tree" } }`. `{path}` is the address, for example `docs/setup`; `index` is the home page. |
-| `GET`/`HEAD` | `/api/v1/collections` | none | `{ "data": [{ "slug", "name", "fields": [{ "key", "name", "type", "required", "filters" }] }] }` |
-| `GET`/`HEAD` | `/api/v1/collections/{slug}/items` | `limit`, `cursor`, `sort`, `filter[…]` | `{ "data": [{ "id", "slug", "updatedAt", "data" }], "page": { "limit", "nextCursor" } }` |
-| `GET`/`HEAD` | `/api/v1/collections/{slug}/items/{item}` | none | `{ "data": { "id", "slug", "updatedAt", "data" } }` |
+| `GET`/`HEAD` | `/api/v1/pages` | `limit` (1–100, default 20), `cursor` | `{ "data": [{ "slug", "url", "title", "publishedAt" }], "page": { "limit", "nextCursor", "total" } }` |
+| `GET`/`HEAD` | `/api/v1/pages/{path}` | none | `{ "data": { "slug", "url", "title", "publishedAt", "seo", "tree" } }`. `{path}` is the address, for example `docs/setup`; `index` is the home page. |
+| `GET`/`HEAD` | `/api/v1/collections` | none | `{ "data": [{ "slug", "name", "fields": [{ "key", "name", "type", "required", "filters", "sort", "expand", "collection"?, "options"? }] }] }` |
+| `GET`/`HEAD` | `/api/v1/collections/{slug}/items` | `limit`, `cursor`, `sort`, `filter[…]`, `expand` | `{ "data": [{ "id", "slug", "url", "publishedAt", "updatedAt", "data" }], "page": { "limit", "nextCursor", "total" } }` |
+| `GET`/`HEAD` | `/api/v1/collections/{slug}/items/{item}` | `expand` | `{ "data": { "id", "slug", "url", "publishedAt", "updatedAt", "data" } }` |
 
-`sort` (items only): `slug`, `-slug`, `updatedAt`, `-updatedAt`. Filters: `filter[field]` (eq) or `filter[field][op]`. Operators by type: text/richtext `eq|ne|contains`; number/date `eq|ne|lt|lte|gt|gte`; bool/ref `eq|ne`. Image fields are not filterable. Unknown query keys → 400. Writes → 405.
+`url` is the public address, or `null` for an item without a page of its own. While the site has no public address it is a path. `publishedAt` is the day an item first went live, in Unix ms, and stays the same when the item is changed. `total` counts everything that matches, on all pages. A collection whose `public_api` setting is off answers 404 and is left out everywhere: in the list of collections, and behind a reference or a filter.
+
+`sort` is `slug`, `updatedAt`, `publishedAt`, `position` (the order by hand) or the key of a field with `"sort": true`. Put `-` in front to turn it round. A field called like one of the first four is `data.slug` and so on.
+
+`filter[field]` compares for equality, `filter[field][op]` with another operator. `publishedAt` and `updatedAt` take `lt`, `lte`, `gt` and `gte` with a date or a time.
+
+| Field type | Operators |
+| --- | --- |
+| `text`, `longtext`, `richtext`, `url`, `email`, `color` | `eq`, `ne`, `contains`, `empty`, `not_empty` |
+| `number`, `date`, `datetime` | `eq`, `ne`, `lt`, `lte`, `gt`, `gte`, `empty`, `not_empty` |
+| `bool`, `select`, `ref`, `multiref` | `eq`, `ne`, `empty`, `not_empty` |
+| `image`, `file`, `gallery`, `repeater` | `empty`, `not_empty` |
+| `json` | none |
+
+A reference is compared with the slug or the id of an item. For a `multiref` or a `select` with several choices, `eq` means that the value is one of them.
+
+`expand=author,cover,author.photo` puts items and files in the place of their ids, up to 10 fields. A reference becomes an item as above, an image becomes `{ "id", "url", "type", "alt", "width", "height", "sizes" }` and a file `{ "id", "url", "type", "name", "bytes" }`. What is not published or not public becomes `null`, or is left out of a list. Without `expand` you get ids.
+
+A `cursor` belongs to the order it came from: pass `nextCursor` back with the same `sort` and `filter`. Unknown query keys, fields or operators → 400. Writes → 405.
 
 A `richtext` value is the HTML a published page shows, limited to the [allowed elements](#rich-text), whatever was stored before.
 
 ```sh
 curl -sS 'http://localhost:4848/api/v1/pages'
 curl -sS 'http://localhost:4848/api/v1/pages/index'
-curl -sS 'http://localhost:4848/api/v1/collections/posts/items?limit=20&sort=-updatedAt&filter[title][contains]=hello'
+curl -sSg 'http://localhost:4848/api/v1/collections/posts/items?sort=-publishedAt&filter[author]=ida-holm&expand=author,cover'
 curl -sS -H 'If-None-Match: "etag-from-previous-response"' \
   http://localhost:4848/api/v1/pages
 ```
@@ -69,15 +87,26 @@ For collection slug `blog-posts` (fields `title`, `rank`):
 ```graphql
 type Query {
   blogPosts(first: Int = 20, after: String, sort: ItemSort = SLUG_ASC,
-            filter: BlogPostsFilter): BlogPostsConnection!
+            orderBy: BlogPostsOrder, filter: BlogPostsFilter): BlogPostsConnection!
   blogPostsItem(slug: String!): BlogPostsItem
   pages(first: Int = 20, after: String): PageConnection!
   page(slug: String!): Page
 }
-enum ItemSort { SLUG_ASC SLUG_DESC UPDATED_ASC UPDATED_DESC }
+enum ItemSort { SLUG_ASC SLUG_DESC UPDATED_ASC UPDATED_DESC
+                PUBLISHED_ASC PUBLISHED_DESC POSITION_ASC POSITION_DESC }
+enum BlogPostsOrder { title_ASC title_DESC rank_ASC rank_DESC }
 ```
 
-`page(slug: "index")` and `page(slug: "")` are the home page. `Page` has `slug`, `title`, `publishedAt`, `seo`, `tree`. Connections have `items`, `nextCursor`, `hasNextPage`.
+`page(slug: "index")` and `page(slug: "")` are the home page. `Page` has `slug`, `url`, `title`, `publishedAt`, `seo`, `tree`. An item has `id`, `slug`, `url`, `publishedAt`, `updatedAt` and `data` with its fields. Connections have `items`, `nextCursor`, `hasNextPage`, `totalCount`. `orderBy` sorts by a field and wins over `sort`.
+
+Next to a field with ids stands one with what they lead to: `authorItem` for a `ref`, `tagsItems` for a `multiref`, `coverFile` for an image or file, `photosFiles` for a gallery. Filters have the operators of REST, for example `filter: { author: { eq: "ida-holm" } }`.
+
+```graphql
+{ posts(sort: PUBLISHED_DESC, first: 5) {
+    totalCount
+    items { url publishedAt data { title authorItem { url data { name } } coverFile { url alt } } }
+} }
+```
 
 ```sh
 curl -sS -H 'Content-Type: application/json' \
@@ -167,8 +196,8 @@ Prefix: `/api/editor`. Session required. Writes need CSRF and a permission; `edi
 | `GET`/`PUT` | `/sites/{site}/policy` | — | `{ "requireApproval" }`. PUT is owner-only. |
 | `GET` | `/dashboard/calendar` | `site`, `start`, `end` (ms, window 1–32 days) | `{ "schedules": [{ "id", "title", "at", "status" }], "approvals": [{ "id", "title" }] }` |
 | `GET` | `/sites/{site}/analytics` | `days` = 7 \| 30 \| 90 | `{ "rows": [[day, creates, keeps, publishes], …] }` |
-| `GET` | `/sites` | — | `{ "sites": [{ "id", "name", "domain", "created_at", "publicUrl", "effectiveUrl", "lang" }] }`. `publicUrl` is the owner's setting or `null`. `effectiveUrl` is what pages use, or `null`. |
-| `PATCH` | `/sites/{id}` | `{ "name"?, "publicUrl"?, "lang"? }` | site (owner only). `publicUrl: ""` removes the address. 422 names the `field`. |
+| `GET` | `/sites` | — | `{ "sites": [{ "id", "name", "domain", "created_at", "publicUrl", "effectiveUrl", "lang", "search" }] }`. `publicUrl` is the owner's setting or `null`. `effectiveUrl` is what pages use, or `null`. |
+| `PATCH` | `/sites/{id}` | `{ "name"?, "publicUrl"?, "lang"?, "search"? }` | site (owner only). `publicUrl: ""` removes the address. `search: true` publishes [`/search.json`](@/publish.md#search-file). 422 names the `field`. |
 | `GET` | `/templates` | — | `{ "templates": [{ "id", "name", "description" }] }` (`blank`, `blog`, `changelog`, `journal`, `north-studio`, `portfolio`, `product-launch`) |
 | `GET` | `/templates/{id}` | — | full template JSON |
 | `GET` | `/templates/{id}/preview` | — | HTML of the starter's home page. Query `name`: the site name to show. Only the editor can frame it. |
@@ -201,6 +230,8 @@ Appearance may include `favicon` (`/media/<hash>.<ext>`), `webfont_url`, `webfon
 | `POST` | `/pages/{id}/publish` | Needs `publish`. Optional body `{ "revision" }`: publish only if the draft is still at that revision, else [409](#versions-and-changes). `{ "id", "slug", "title", "publishedAt", "staticExport", "error", "path", "url" }`. `staticExport`: `ok` (visitors see it), `building` (still being written, poll `/publish/status`), `failed` (`error` says why), `no_site`. `url` is `null` without a public address. |
 | `POST` | `/pages/{id}/unpublish` | Needs `publish`. `{ "id", "publishedAt": null, "staticExport", "error" }` |
 | `GET`/`POST` | `/pages/{id}/bound` | What the nodes connected to a collection show: `{ "item", "nodes", "problems" }`. A template is filled with an item: `?item=` chooses it, drafts included. POST `{ "tree", "item"?, "page"? }` does the same for a tree that is not saved. `problems` maps a node id to the reason its connection does not work. |
+| `GET` | `/pages/{id}/preview` | HTML of the draft as it would be published, for the browser. Also `/items/{id}/preview`. Query `page` for a later page of a list, and `item` for the item that fills a template. Scripts and embeds do not run in it. 409 when there is nothing to show: a collection without an address, or a template without items. |
+| `GET` | `/pages/{id}/checks` | What to look at before publishing, also `/items/{id}/checks`: `{ "path", "live", "findings": [{ "code", "level", "title", "message", "fields"?, "nodes"?, "links"? }] }`, worst first. `level` is `stop` (publishing will be refused), `warn` or `note`. `live` is the path visitors use now. |
 | `GET` | `/pages/{id}/live` | `{ "path", "url", "home", "pages", "front", "live" }`. Where visitors find the page now; `path` is `null` when it is not published. `front` is the title of the page at `/`, or `null`, and `live` counts the published pages. For the home page, `pages` lists `{ "id", "title" }` of others that could replace it. |
 | `POST` | `/pages/{id}/home` | Needs `publish`. Makes a published page the home page. The page that was there gets its earlier address back. `{ "id", "slug": "", "staticExport", "error" }`. 409 when it is not published. |
 | `POST` | `/publish/rebuild` | Needs `publish`. Updates the live site again and returns the status |

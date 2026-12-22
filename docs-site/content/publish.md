@@ -21,6 +21,18 @@ The same card appears when an update in the background takes long or fails, and 
 
 Only pages that changed are rendered again, together with the pages that show a changed collection, theme or navigation. Everything else is kept as it is. The new version replaces the old one in one step, so visitors never see half an update. Next to the public directory Gesso keeps `.public.gesso-cache` (what each page was made from) and, for sites with many files, `.public.gesso-spare` (the previous version, reused for the next update). Both are safe to delete while the server is stopped. The next publish is then a full one.
 
+## Pages for items
+
+A collection with an **address** gives every published item a page: a post of a collection at `blog` is at `/blog/my-first-post/`. The template of the collection lays it out. Until you publish a template, Gesso uses a plain layout with the title, the picture and all fields that hold something.
+
+A list on a page or template can be split over several pages. The first keeps the address of the page, the next are `/blog/page/2/` and so on, with links between them that work with a keyboard and a screen reader. On a template, a filter with the current item makes pages such as "all posts by this author".
+
+When you publish an item, Gesso renders its page and everything that shows it: lists, pages of items that refer to it, feeds and the sitemap. Unpublishing takes all of that away again. The sample items of a new site stay offline until you publish something.
+
+## Check before you publish
+
+The checklist looks at the page as visitors would get it. It names missing alt text, links to pages that do not exist or are drafts, connections that no longer work, and references to items that are not published. Something that would stop publishing is marked, and **Publish** waits until it is fixed. **Preview the finished page** opens the draft in a new tab, exactly as it will be written. Scripts, forms and embedded videos do not run there.
+
 ## Public address and language
 
 Set the **Public address** of the site under **Settings** before you publish for the first time, for example `https://www.example.com`. Canonical links, `sitemap.xml`, `robots.txt`, feeds and social cards need it. The server can set a default with `--site-url` or `GESSO_SITE_URL`, which the setting overrides. While there is no address, Gesso leaves out the canonical links and the sitemap. It never publishes `localhost`. The checklist and **Deploy now** remind you. If the address has no ending such as `.com`, Gesso asks before it saves it, because visitors could not find it.
@@ -50,6 +62,20 @@ To send the site to Cloudflare Pages, Netlify, S3/R2 or a webhook, use **Deploy*
 Choose **SEO** in the page editor, or open **Analytics → SEO** and choose a page. Set an SEO title to change the browser title without renaming the page. Leave it blank to use the page title. The social title and description fall back to the search fields. Provide an absolute public image URL for the social card. Gesso exports Open Graph and Twitter card metadata from these settings. The editor previews approximate how a link might appear. External images are represented by their hostname to keep the editor from contacting third parties.
 
 Choose **Save SEO draft** before leaving the panel. **Edit page** opens the page for publishing. Publish the draft to put the settings live. Saving these settings alone leaves the last published version intact.
+
+## Items in search results
+
+An item has its own title, description, image and indexing setting. For what you leave empty, Gesso takes the fields named in the settings of the collection, then the first text and the first picture of the item. Item pages carry a canonical link, Open Graph and Twitter tags, and structured data (`Article` and `BreadcrumbList`).
+
+## Feeds
+
+Turn on the feed in the settings of a collection to publish `/blog/feed.xml` (RSS) and `/blog/feed.json` with its newest items. The site needs a public address, and the collection an address and access through the public API. Every page links to the feeds so that readers find them. Items with **Exclude from search** are left out.
+
+## Search file
+
+**Settings → Publish a search file** writes `/search.json`, a compact list of the text of every page and item, for a search box that runs in the browser. It is off at first. Pages excluded from search, and collections kept out of the public API, are not in it.
+
+`fields` names the columns: `{ "fields": ["url", "title", "section", "description", "text"], "language": "en", "pages": [["/blog/my-first-post/", "My first post", "Posts", "…", "…"]] }`.
 
 ## Canonicals and the sitemap
 
