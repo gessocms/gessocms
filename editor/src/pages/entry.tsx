@@ -98,6 +98,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
   const [section, setSection] = useState('Canvas');
   const [tools, setTools] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
+  const toMenu = () => menu.current?.querySelector('button')?.focus();
   useEffect(() => {
     if (!tools) return;
     const dismiss = (e: Event) => {
@@ -107,7 +108,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
     const escape = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setTools(false);
-        menu.current?.querySelector('button')?.focus();
+        toMenu();
       }
     };
     document.addEventListener('pointerdown', dismiss);
@@ -256,7 +257,10 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
           </svg>
         </button>
         <div id="workspace-actions" class="action-list" onClick={e => {
-          if ((e.target as Element).closest('.action-list > button')) setTools(false);
+          if (!(e.target as Element).closest('.action-list > button')) return;
+          setTools(false);
+          // What was chosen is hidden now. A dialog that it opens returns focus here.
+          toMenu();
         }}>
           {!dashboard && <>
             <button disabled={!writer} onClick={() => setOpen(true)}>New page</button>

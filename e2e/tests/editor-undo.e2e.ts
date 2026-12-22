@@ -128,7 +128,7 @@ test('edit, undo, redo, save, compare and restore a named version', async ({ app
   await expect(screen.getByRole('button', 'Restore')).toBeVisible();
   await expect(dialog).toContainText('Before the type change');
 
-  await screen.getByRole('button', 'Close versions').tap();
+  await screen.getByRole('button', 'Close dialog').tap();
   await app.open(`/editor/?page=${encodeURIComponent(pageId)}#design`);
   const headingAfterReload = screen.getByRole('treeitem', 'heading · Make something quiet.');
   await expect(headingAfterReload).toBeVisible();

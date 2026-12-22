@@ -77,7 +77,7 @@ The server stores the schedule and checks for due pages while running. If it was
 
 ## Versions
 
-In **Menu → Versions**, select **Compare** beside a saved version. The two read-only previews show the saved page and current draft, with counts for added, removed, edited and moved elements. This comparison covers the page canvas. It does not compare SEO or recover earlier copies of shared assets. Close the comparison to return to the list.
+In **Menu → Versions**, select **Compare** beside a saved version. The two read-only previews show the saved page and current draft, with counts for added, removed, edited and moved elements. This comparison covers the page canvas. It does not compare SEO or recover earlier copies of shared assets. Select **Compare** again to close it. Each version shows its name, when it was saved, and by whom.
 
 **Menu → Versions** saves a named snapshot of the open page, restores one, or deletes it. Restore and save also wait for pending edits, and they refuse to run while edits cannot be saved. If someone else changed the page since you loaded it, Restore shows their version first. The change log behind undo and redo is stored per page; the top-bar undo and redo buttons are the way you step through it.
 

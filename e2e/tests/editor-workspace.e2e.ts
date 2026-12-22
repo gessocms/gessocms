@@ -83,6 +83,52 @@ test('what is added or selected comes into view on the canvas and in Layers', as
   );
 });
 
+test('versions open from the keyboard, say when and by whom, and give focus back', async ({ app, screen }) => {
+  await ensureOwner(app, screen, 'Version Tester');
+  const page = livePage();
+  await newPage(page, 'Versioned', 'versioned-qa');
+  const focused = () => page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent);
+  const choose = async (name: string) => {
+    await button(page, 'Menu').focus();
+    await page.keyboard.press('Enter');
+    await button(page, name).waitFor();
+    for (let i = 0; i < 12 && (await focused()) !== name; i++) await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+  };
+
+  await choose('Versions');
+  const dialog = page.getByRole('dialog', { name: 'Versions' });
+  await dialog.getByText('No versions yet.').waitFor();
+  expect(await focused()).toBe('Version name');
+  await page.keyboard.type('Before launch');
+  await page.keyboard.press('Enter');
+  const row = dialog.getByRole('listitem').filter({ hasText: 'Before launch' });
+  await row.waitFor();
+  const name = await page.evaluate(async () => (await (await fetch('/api/auth/status')).json()).user.name as string);
+  await row.getByText(name).waitFor();
+  const when = await row.locator('time').getAttribute('datetime');
+  expect(Math.abs(Date.now() - Date.parse(String(when))) < 60_000).toBe(true);
+  expect(await row.locator('time').innerText()).toMatch(/\d:\d\d/);
+
+  // Tab never reaches what is behind the dialog.
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => !document.activeElement?.closest('.topbar > *, aside, main') || !!document.activeElement.closest('dialog'))).toBe(true);
+  }
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
+  expect(await focused()).toBe('Menu');
+
+  for (const [entry, title] of [['Media', 'Media library'], ['New page', 'New page'], ['Account', 'Account']]) {
+    await choose(entry);
+    const opened = page.getByRole('dialog', { name: title });
+    await opened.waitFor();
+    await page.keyboard.press('Escape');
+    await opened.waitFor({ state: 'hidden' });
+    expect(await focused()).toBe('Menu');
+  }
+});
+
 test('the fields of a block look the same in Edit and Build', async ({ app, screen }) => {
   await ensureOwner(app, screen, 'Field Tester');
   const page = livePage();
