@@ -661,29 +661,28 @@ fn materialize_item(
     for (key, value) in &spec.data {
         data.insert(key.clone(), fill.value(value)?);
     }
-    let live = match &spec.published {
-        Some(published) => {
-            let at = day(published, fill.now).ok_or(LoadError::Invalid("published"))?;
-            Some(Box::new(LiveItem {
-                slug: spec.slug.clone(),
-                data: data.clone(),
-                seo: Map::new(),
-                published_at: at,
-                first_published_at: at,
-            }))
-        }
-        None => None,
+    let at = match &spec.published {
+        Some(published) => day(published, fill.now).ok_or(LoadError::Invalid("published"))?,
+        None => fill.now,
     };
-    let at = live.as_ref().map_or(0, |live| live.published_at);
+    let live = LiveItem {
+        slug: spec.slug.clone(),
+        data: data.clone(),
+        seo: Map::new(),
+        published_at: at,
+        first_published_at: at,
+    };
     let item = Item {
         id: new_id(),
         collection_id: collection_id.into(),
         slug: spec.slug.clone(),
         data,
         status: ItemStatus::Published,
-        created_at: at,
+        // Later than `published_at`: that is how `published::any` tells a
+        // sample from what a person has published.
+        created_at: fill.now + 1,
         updated_at: at,
-        live,
+        live: Some(Box::new(live)),
         ..Item::default()
     };
     item.validate(fields)
@@ -1202,6 +1201,12 @@ mod tests {
             let body = serde_json::json!({ "title": "Casa Lume", "starter": starter });
             let home = owner.post("/pages", body).await.expect(201).json();
             let site = home["siteId"].as_str().unwrap();
+            if starter == "blog" {
+                // Its samples do not go online by themselves.
+                let update = owner.post("/publish/rebuild", Value::Null).await;
+                assert_eq!(update.expect(200).json()["state"], "no_site");
+                assert!(!app.state.public_dir.join("blog").exists());
+            }
             let list = owner.get(&format!("/sites/{site}/pages")).await.expect(200);
             for page in list.json()["pages"].as_array().unwrap() {
                 let page = page["id"].as_str().unwrap();

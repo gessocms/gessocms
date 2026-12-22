@@ -404,11 +404,15 @@ pub async fn page_published_slug(
     Ok(row.and_then(|r| r.published_slug))
 }
 
-/// Whether any page of any site is published.
+/// Whether anybody has published a page or an item on any site. The sample
+/// items of a starter do not count: they carry a date from before they were
+/// made.
 pub async fn any(pool: &SqlitePool) -> Result<bool, DbError> {
     Ok(sqlx::query_scalar!(
         r#"SELECT EXISTS(SELECT 1 FROM pages WHERE published_at IS NOT NULL
-               AND deleted_at IS NULL AND page_kind = 'page') AS "any!: bool""#
+               AND deleted_at IS NULL AND page_kind = 'page')
+           OR EXISTS(SELECT 1 FROM items WHERE published_at >= created_at
+               AND deleted_at IS NULL) AS "any!: bool""#
     )
     .fetch_one(pool)
     .await?)

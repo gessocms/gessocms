@@ -7,7 +7,9 @@
 //! `GET /api/editor/publish/status`.
 
 use super::redirects::RuleCache;
-use super::{build, managed, require_publisher, PublishError, PublishReport, PublishRequest};
+use super::{
+    build, managed, out_dir, require_publisher, PublishError, PublishReport, PublishRequest,
+};
 use crate::auth::AuthUser;
 use crate::http::{ApiError, AppState};
 use axum::extract::State;
@@ -174,6 +176,11 @@ async fn run(state: AppState) {
 
 /// Rebuild the public directory, waiting for a publish by another process.
 async fn export(state: &AppState) -> Result<PublishReport, PublishError> {
+    // The samples of a new site wait for the first thing somebody publishes.
+    let built = out_dir::read_manifest(&state.public_dir).is_some();
+    if !built && !gesso_db::published::any(&state.pool).await? {
+        return Err(PublishError::NoSite);
+    }
     let deadline = Instant::now() + LOCK_WAIT;
     let mut pause = Duration::from_millis(10);
     loop {
