@@ -116,6 +116,13 @@ pub(crate) fn stage(root: &Path) -> Result<PathBuf, PublishError> {
     Ok(staging)
 }
 
+/// Create the folder for a frozen copy of the site.
+pub(crate) fn stage_snapshot(root: &Path) -> Result<PathBuf, PublishError> {
+    let dir = sibling(root, "snap")?;
+    fs::create_dir(&dir)?;
+    Ok(dir)
+}
+
 /// Exclusive lock on one output folder. On drop the lock file is unlinked
 /// first, then closed (which releases the lock); a crash releases it too.
 pub(crate) struct PublishLock {
@@ -431,12 +438,12 @@ pub(crate) fn clean_stale(root: &Path) -> std::io::Result<usize> {
         return Ok(0);
     };
     let name = name.to_string_lossy();
-    let (new, old) = (format!(".{name}.gesso-new-"), format!(".{name}.gesso-old-"));
+    let [new, old, snap] = ["new", "old", "snap"].map(|tag| format!(".{name}.gesso-{tag}-"));
     let mut stale = Vec::new();
     for entry in fs::read_dir(parent)? {
         let entry = entry?;
         let file = entry.file_name().to_string_lossy().into_owned();
-        let ours = [&new, &old].into_iter().any(|tag| {
+        let ours = [&new, &old, &snap].into_iter().any(|tag| {
             file.strip_prefix(tag.as_str())
                 .is_some_and(|s| s.len() == 16 && s.bytes().all(|b| b.is_ascii_hexdigit()))
         });

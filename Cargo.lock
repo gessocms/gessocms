@@ -1231,6 +1231,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "sha1",
  "sha2",
  "sqlx",
  "tar",
@@ -1238,12 +1239,14 @@ dependencies = [
  "thiserror",
  "tokio",
  "tokio-rustls",
+ "tokio-stream",
  "tokio-util",
  "tower",
  "tower-http",
  "tracing",
  "tracing-subscriber",
  "url",
+ "webp-lossy",
  "webpki-roots",
  "zeroize",
  "zip",
@@ -3296,6 +3299,12 @@ dependencies = [
  "js-sys",
  "wasm-bindgen",
 ]
+
+[[package]]
+name = "webp-lossy"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bfc9c13e93ed7f8a3ee9295fd2b5e95c7ad6f5ae820d192054faa2802ba59a0e"
 
 [[package]]
 name = "webpki-roots"

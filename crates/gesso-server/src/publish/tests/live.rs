@@ -325,3 +325,63 @@ async fn many_requests_share_few_rebuilds() {
     }
     assert!(live.get("/about/").await.text.contains("About us"));
 }
+
+/// Write a stream to a file, leaving holes for zeros.
+async fn save_sparse(body: Body, path: &Path) -> (u64, usize) {
+    use std::io::{Seek, SeekFrom, Write};
+    let mut file = fs::File::create(path).unwrap();
+    let mut body = body.into_data_stream();
+    let (mut total, mut largest) = (0, 0);
+    while let Some(chunk) = tokio_stream::StreamExt::next(&mut body).await {
+        let chunk = chunk.unwrap();
+        largest = largest.max(chunk.len());
+        total += chunk.len() as u64;
+        if chunk.iter().all(|b| *b == 0) {
+            file.seek(SeekFrom::Current(chunk.len() as i64)).unwrap();
+        } else {
+            file.write_all(&chunk).unwrap();
+        }
+    }
+    file.set_len(total).unwrap();
+    (total, largest)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_large_site_downloads_as_a_stream() {
+    let live = Live::new().await;
+    live.page(&live.f.about_id, "publish").await;
+    // Far above the old limits of 50 MB in all and 10 MB per file.
+    fs::create_dir_all(live.public().join("media")).unwrap();
+    for n in 0..11 {
+        let path = live.public().join(format!("media/{n}.jpg"));
+        fs::File::create(path).unwrap().set_len(20_000_000).unwrap();
+    }
+    let req = Request::get("/api/editor/export.zip")
+        .header(header::COOKIE, &live.owner)
+        .body(Body::empty())
+        .unwrap();
+    let res = live.env.app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    // Publishing goes on while someone is downloading.
+    published::unpublish_page(&live.env.pool, &live.f.about_id)
+        .await
+        .unwrap();
+    assert_eq!(export_and_deploy(&live.state).await, "ok");
+    assert!(!live.public().join("about").exists());
+
+    let path = live.tmp.path().join("site.zip");
+    let (total, largest) = save_sparse(res.into_body(), &path).await;
+    assert!(total > 220_000_000, "{total}");
+    assert!(
+        largest < 1_000_000,
+        "sent in pieces, not at once: {largest}"
+    );
+    let mut zip = zip::ZipArchive::new(fs::File::open(&path).unwrap()).unwrap();
+    let names: Vec<String> = zip.file_names().map(|n| n.unwrap().into_owned()).collect();
+    assert!(names.contains(&"about/index.html".to_owned()), "{names:?}");
+    assert!(!names.iter().any(|n| n.contains("gesso")), "{names:?}");
+    let mut image = zip.by_name("media/7.jpg").unwrap();
+    assert_eq!(image.size(), 20_000_000);
+    let read = std::io::copy(&mut image, &mut std::io::sink()).unwrap();
+    assert_eq!(read, 20_000_000, "checksum verified while reading");
+}

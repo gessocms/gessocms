@@ -227,7 +227,6 @@ pub fn editor_api_router(state: &AppState) -> Router<AppState> {
         .merge(crate::extensions::router())
         .merge(crate::webhooks::router())
         .merge(crate::deploy::router())
-        .route("/export.zip", axum::routing::get(crate::site::download_zip))
 }
 
 async fn healthz() -> &'static str {

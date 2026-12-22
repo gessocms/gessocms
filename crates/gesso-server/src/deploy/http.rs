@@ -1,9 +1,7 @@
 //! SSRF-safe HTTP for deploy adapters. Private, loopback, link-local, and
 //! metadata addresses are refused both as literals and after DNS.
 
-use crate::ai::egress::{
-    is_blocked_ip, Dest, Dial, EgressError, HttpReply, Resolve, SystemResolver,
-};
+use crate::ai::egress::{is_blocked_ip, Dest, Dial, EgressError, HttpReply, Resolve};
 use crate::webhooks::ssrf::{self, SsrfError};
 use std::net::SocketAddr;
 use std::time::Duration;
@@ -12,9 +10,12 @@ use tokio::net::TcpStream;
 use url::Url;
 
 const CONNECT: Duration = Duration::from_secs(10);
-const WRITE: Duration = Duration::from_secs(60);
-const READ: Duration = Duration::from_secs(60);
-const MAX_RESPONSE: usize = 1024 * 1024;
+/// For the answer, counted from the end of the request.
+const READ: Duration = Duration::from_secs(120);
+/// Slowest upload that is still waited for.
+const MIN_BYTES_PER_SEC: usize = 16 * 1024;
+/// A listing of every file of a large site has to fit.
+const MAX_RESPONSE: usize = 8 * 1024 * 1024;
 const MAX_HEADER: usize = 16 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,7 +31,6 @@ pub enum HttpError {
     Ssrf(SsrfError),
     Egress(EgressError),
     Timeout,
-    Status(u16),
 }
 
 impl std::fmt::Display for HttpError {
@@ -39,7 +39,6 @@ impl std::fmt::Display for HttpError {
             Self::Ssrf(e) => write!(f, "{e}"),
             Self::Egress(e) => write!(f, "{e}"),
             Self::Timeout => f.write_str("deploy request timed out"),
-            Self::Status(code) => write!(f, "deploy host returned {code}"),
         }
     }
 }
@@ -59,28 +58,11 @@ impl From<EgressError> for HttpError {
     }
 }
 
-pub async fn send(
-    url: &str,
-    method: &str,
-    headers: &[(&str, &str)],
-    body: &[u8],
-    policy: HostPolicy<'_>,
-    allow_loopback: bool,
-) -> Result<HttpReply, HttpError> {
-    send_with(
-        url,
-        method,
-        headers,
-        body,
-        policy,
-        allow_loopback,
-        &SystemResolver,
-        &DeployDial,
-    )
-    .await
+fn write_budget(len: usize) -> Duration {
+    Duration::from_secs(30 + (len / MIN_BYTES_PER_SEC) as u64)
 }
 
-/// Longer write budget than AI prompts so a zip deploy can leave the machine.
+/// Longer budgets than AI prompts, so large uploads can leave the machine.
 pub(crate) struct DeployDial;
 
 impl Dial for DeployDial {
@@ -111,7 +93,7 @@ async fn write_and_read<S>(stream: &mut S, request: &[u8]) -> Result<HttpReply, 
 where
     S: AsyncReadExt + AsyncWriteExt + Unpin,
 {
-    tokio::time::timeout(WRITE, async {
+    tokio::time::timeout(write_budget(request.len()), async {
         stream
             .write_all(request)
             .await
@@ -131,10 +113,15 @@ where
     S: AsyncReadExt + Unpin,
 {
     let mut buf = Vec::new();
-    let mut tmp = [0u8; 2048];
+    let mut tmp = vec![0u8; 16 * 1024];
+    let mut wait_for = 0;
     loop {
-        if let Some(reply) = parse_http(&buf, false)? {
-            return Ok(reply);
+        // Parsing starts over each time, so only do it when it can succeed.
+        if buf.len() >= wait_for {
+            if let Some(reply) = parse_http(&buf, false)? {
+                return Ok(reply);
+            }
+            wait_for = expected_len(&buf);
         }
         if buf.len() >= MAX_HEADER + MAX_RESPONSE {
             return Err(EgressError::TooLarge);
@@ -164,6 +151,7 @@ fn parse_http(buf: &[u8], eof: bool) -> Result<Option<HttpReply>, EgressError> {
         .ok_or(EgressError::Io)?;
     let mut headers = Vec::new();
     let mut content_len = None;
+    let mut chunked = false;
     for line in lines {
         let Some((name, value)) = line.split_once(':') else {
             continue;
@@ -173,11 +161,21 @@ fn parse_http(buf: &[u8], eof: bool) -> Result<Option<HttpReply>, EgressError> {
         if name.eq_ignore_ascii_case("content-length") {
             content_len = value.parse().ok();
         }
+        if name.eq_ignore_ascii_case("transfer-encoding") {
+            chunked = value.eq_ignore_ascii_case("chunked");
+        }
         headers.push((name.to_owned(), value.to_owned()));
     }
     let body_start = header_end + 4;
     let mut body = buf.get(body_start..).unwrap_or(&[]).to_vec();
-    if let Some(n) = content_len {
+    if matches!(status, 204 | 304) {
+        body.clear();
+    } else if chunked {
+        match dechunk(&body)? {
+            Some(whole) => body = whole,
+            None => return Ok(None),
+        }
+    } else if let Some(n) = content_len {
         if body.len() < n {
             return Ok(None);
         }
@@ -193,6 +191,54 @@ fn parse_http(buf: &[u8], eof: bool) -> Result<Option<HttpReply>, EgressError> {
         headers,
         body,
     }))
+}
+
+/// How many bytes to collect before parsing again: all of them when the
+/// length is known, else a good part more than now.
+fn expected_len(buf: &[u8]) -> usize {
+    let Some(head) = buf.windows(4).position(|w| w == b"\r\n\r\n") else {
+        return buf.len() + 1;
+    };
+    let known = std::str::from_utf8(&buf[..head]).ok().and_then(|head| {
+        head.split("\r\n").find_map(|line| {
+            let (name, value) = line.split_once(':')?;
+            name.trim()
+                .eq_ignore_ascii_case("content-length")
+                .then(|| value.trim().parse::<usize>().ok())?
+        })
+    });
+    match known {
+        Some(len) => (head + 4).saturating_add(len),
+        // The end of a chunked body can be in the very next bytes.
+        None => buf.len() + 1,
+    }
+}
+
+/// Join the pieces of a chunked body; `None` until the last one is there.
+fn dechunk(mut rest: &[u8]) -> Result<Option<Vec<u8>>, EgressError> {
+    let mut body = Vec::new();
+    loop {
+        let Some(end) = rest.windows(2).position(|w| w == b"\r\n") else {
+            return Ok(None);
+        };
+        let size = std::str::from_utf8(&rest[..end])
+            .ok()
+            .and_then(|line| line.split(';').next())
+            .and_then(|size| usize::from_str_radix(size.trim(), 16).ok())
+            .ok_or(EgressError::Io)?;
+        if size == 0 {
+            return Ok(Some(body));
+        }
+        if body.len().saturating_add(size) > MAX_RESPONSE {
+            return Err(EgressError::TooLarge);
+        }
+        let start = end + 2;
+        let Some(piece) = rest.get(start..start + size) else {
+            return Ok(None);
+        };
+        body.extend_from_slice(piece);
+        rest = rest.get(start + size + 2..).unwrap_or(&[]);
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -221,11 +267,11 @@ pub async fn send_with<R: Resolve, D: crate::ai::egress::Dial>(
         _ => ssrf::resolve_dest(&parsed, resolver, allow_loopback).await?,
     };
     let request = build_request(&parsed, method, headers, body)?;
-    let reply = tokio::time::timeout(WRITE.saturating_add(READ).saturating_add(CONNECT), async {
-        dial.exchange(&dest, &request).await
-    })
-    .await
-    .map_err(|_| HttpError::Timeout)??;
+    // Connecting can take two rounds: TCP, then TLS.
+    let budget = CONNECT * 2 + write_budget(request.len()) + READ;
+    let reply = tokio::time::timeout(budget, dial.exchange(&dest, &request))
+        .await
+        .map_err(|_| HttpError::Timeout)??;
     if reply.body.len() > MAX_RESPONSE || header_too_large(&reply) {
         return Err(HttpError::Egress(EgressError::TooLarge));
     }
@@ -277,45 +323,6 @@ async fn resolve_pinned<R: Resolve>(url: &Url, resolver: &R) -> Result<Dest, Htt
         port,
         tls: true,
     })
-}
-
-#[cfg(test)]
-pub(crate) struct CaptureDial {
-    replies: std::sync::Mutex<Vec<Vec<u8>>>,
-    requests: std::sync::Mutex<Vec<Vec<u8>>>,
-}
-
-#[cfg(test)]
-impl CaptureDial {
-    pub(crate) fn new(replies: Vec<Vec<u8>>) -> Self {
-        Self {
-            replies: std::sync::Mutex::new(replies),
-            requests: std::sync::Mutex::new(Vec::new()),
-        }
-    }
-
-    pub(crate) fn requests(&self) -> Vec<Vec<u8>> {
-        self.requests
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
-    }
-}
-
-#[cfg(test)]
-impl Dial for CaptureDial {
-    async fn exchange(&self, _dest: &Dest, request: &[u8]) -> Result<HttpReply, EgressError> {
-        self.requests
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .push(request.to_vec());
-        let mut replies = self.replies.lock().unwrap_or_else(|e| e.into_inner());
-        if replies.is_empty() {
-            return Err(EgressError::Io);
-        }
-        let raw = replies.remove(0);
-        parse_http(&raw, true)?.ok_or(EgressError::Io)
-    }
 }
 
 fn build_request(
@@ -395,6 +402,18 @@ mod tests {
         assert!(parse_pinned("https://evil.example/v4", &hosts, false).is_err());
         assert!(parse_pinned("https://api.cloudflare.com/client/v4", &hosts, false).is_ok());
         assert!(parse_pinned("https://169.254.169.254/latest", &hosts, false).is_err());
+    }
+
+    #[test]
+    fn chunked_answers_are_joined() {
+        let raw = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\n{\"a\r\n5;x=y\r\n\":1}\n\r\n0\r\n\r\n";
+        for cut in 0..raw.len() - 4 {
+            assert!(parse_http(&raw[..cut], false).unwrap().is_none(), "{cut}");
+        }
+        let reply = parse_http(raw, false).unwrap().unwrap();
+        assert_eq!(reply.body, b"{\"a\":1}\n");
+        let bad = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\n";
+        assert!(parse_http(bad, false).is_err());
     }
 
     #[tokio::test]

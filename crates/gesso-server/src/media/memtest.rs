@@ -121,6 +121,17 @@ fn peak_of<T>(f: impl FnOnce() -> T) -> (T, usize) {
     (out, PEAK.load(SeqCst).saturating_sub(base))
 }
 
+/// Start measuring the peak of async work; pass the result to [`peak_since`].
+pub(crate) fn start_peak() -> usize {
+    let base = CURRENT.load(SeqCst);
+    PEAK.store(base, SeqCst);
+    base
+}
+
+pub(crate) fn peak_since(base: usize) -> usize {
+    PEAK.load(SeqCst).saturating_sub(base)
+}
+
 /// Like [`peak_of`], but counts only this thread's allocations, so it is
 /// reliable while other tests run.
 pub(crate) fn thread_peak_of<T>(f: impl FnOnce() -> T) -> (T, usize) {

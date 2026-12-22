@@ -13,6 +13,7 @@
 
 mod address;
 mod approval;
+pub(crate) mod archive;
 mod build;
 mod jobs;
 mod media;
@@ -238,6 +239,7 @@ pub fn editor_routes() -> Router<AppState> {
         .route("/pages/{id}/publish", post(publish_page))
         .route("/pages/{id}/unpublish", post(unpublish_page))
         .route("/pages/{id}/home", post(make_home))
+        .merge(archive::routes())
         .merge(jobs::routes())
         .merge(schedule::routes())
         .merge(approval::routes())

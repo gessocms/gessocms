@@ -2,6 +2,7 @@
 
 use crate::{begin_immediate, now_ms, DbError};
 use sqlx::SqlitePool;
+use std::collections::{HashMap, HashSet};
 
 pub const KINDS: &[&str] = &["cloudflare", "netlify", "s3", "webhook"];
 
@@ -96,15 +97,6 @@ pub async fn get(pool: &SqlitePool, kind: &str) -> Result<Option<Target>, DbErro
     }))
 }
 
-pub async fn auto_deploy_kinds(pool: &SqlitePool) -> Result<Vec<String>, DbError> {
-    let rows = sqlx::query!(
-        r#"SELECT kind AS "kind!" FROM deploy_targets WHERE auto_deploy = 1 ORDER BY kind"#
-    )
-    .fetch_all(pool)
-    .await?;
-    Ok(rows.into_iter().map(|r| r.kind).collect())
-}
-
 pub async fn upsert(pool: &SqlitePool, row: Upsert<'_>) -> Result<(), DbError> {
     if !kind_ok(row.kind) {
         return Err(DbError::Validation(
@@ -156,6 +148,64 @@ pub async fn delete(pool: &SqlitePool, kind: &str) -> Result<bool, DbError> {
         .execute(pool)
         .await?;
     Ok(res.rows_affected() == 1)
+}
+
+/// A file put into a bucket by an earlier deploy.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SentFile {
+    pub hash: String,
+    pub etag: String,
+}
+
+/// Everything earlier deploys put into `target`, by object key.
+pub async fn files(pool: &SqlitePool, target: &str) -> Result<HashMap<String, SentFile>, DbError> {
+    let rows: Vec<(String, String, String)> =
+        sqlx::query_as("SELECT key, hash, etag FROM deploy_files WHERE target = ?")
+            .bind(target)
+            .fetch_all(pool)
+            .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(key, hash, etag)| (key, SentFile { hash, etag }))
+        .collect())
+}
+
+pub async fn record_file(
+    pool: &SqlitePool,
+    target: &str,
+    key: &str,
+    hash: &str,
+    etag: &str,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "INSERT INTO deploy_files (target, key, hash, etag) VALUES (?, ?, ?, ?)
+         ON CONFLICT (target, key) DO UPDATE SET hash = excluded.hash, etag = excluded.etag",
+    )
+    .bind(target)
+    .bind(key)
+    .bind(hash)
+    .bind(etag)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Forget the files of `target` that are not in `keys`.
+pub async fn keep_files(
+    pool: &SqlitePool,
+    target: &str,
+    keys: &HashSet<String>,
+) -> Result<(), DbError> {
+    let keys = serde_json::to_string(keys)?;
+    sqlx::query(
+        "DELETE FROM deploy_files
+         WHERE target = ? AND key NOT IN (SELECT value FROM json_each(?))",
+    )
+    .bind(target)
+    .bind(keys)
+    .execute(pool)
+    .await?;
+    Ok(())
 }
 
 /// A deploy still marked as running when the server starts was cut off.
@@ -223,9 +273,28 @@ mod tests {
         let row = get(&pool, "netlify").await.unwrap().unwrap();
         assert!(row.auto_deploy);
         assert_eq!(row.config, r#"{"siteId":"abc"}"#);
-        assert_eq!(auto_deploy_kinds(&pool).await.unwrap(), ["netlify"]);
         assert!(delete(&pool, "netlify").await.unwrap());
         assert!(get(&pool, "netlify").await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn sent_files_are_remembered_per_target() {
+        let pool = test_pool().await;
+        for (target, key, hash) in [
+            ("a", "index.html", "old"),
+            ("a", "index.html", "new"),
+            ("a", "gone.html", "x"),
+            ("b", "index.html", "other"),
+        ] {
+            record_file(&pool, target, key, hash, "etag").await.unwrap();
+        }
+        keep_files(&pool, "a", &HashSet::from(["index.html".to_owned()]))
+            .await
+            .unwrap();
+        let sent = files(&pool, "a").await.unwrap();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent["index.html"].hash, "new");
+        assert_eq!(files(&pool, "b").await.unwrap()["index.html"].hash, "other");
     }
 
     #[tokio::test]
