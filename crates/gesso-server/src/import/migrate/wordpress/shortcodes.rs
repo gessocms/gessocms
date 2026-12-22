@@ -605,10 +605,7 @@ mod tests {
         ] {
             let source = unit.repeat((1 << 20) / unit.len());
             let mut assets = Assets::new(None, &Limits::default());
-            let start = std::time::Instant::now();
-            expand(&source, &Uploads, &mut assets);
-            let took = start.elapsed();
-            assert!(took.as_secs() < 5, "{unit}: {took:?}");
+            super::super::super::tests::in_time(unit, || expand(&source, &Uploads, &mut assets));
         }
     }
 }

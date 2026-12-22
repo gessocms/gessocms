@@ -252,3 +252,24 @@ fn note_lines(bundle: &ImportBundle) -> Vec<String> {
         .map(|n| format!("{:?}/{} ×{}", n.kind, n.name, n.count))
         .collect()
 }
+
+/// Run on hostile input. A busy machine is slow too, so the best of three
+/// runs counts. Work that grows with the square of the input takes minutes
+/// and fails at once.
+pub(super) fn in_time<T>(what: &str, mut run: impl FnMut() -> T) -> T {
+    let mut best = std::time::Duration::MAX;
+    for _ in 0..3 {
+        let start = std::time::Instant::now();
+        let out = run();
+        let took = start.elapsed();
+        best = best.min(took);
+        if best.as_secs() < 4 {
+            println!("{what:?}: {best:?}");
+            return out;
+        }
+        if took.as_secs() > 40 {
+            break;
+        }
+    }
+    panic!("{what:?}: {best:?}");
+}

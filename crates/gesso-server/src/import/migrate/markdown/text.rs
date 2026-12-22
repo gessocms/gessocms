@@ -510,13 +510,10 @@ mod tests {
         ] {
             let text = unit.repeat((1 << 18) / unit.len());
             let mut assets = Assets::new(None, &Limits::default());
-            let start = std::time::Instant::now();
-            let text = without_templates(&text, &Names::default(), &mut assets);
-            let html = to_html(&text);
-            let a = start.elapsed();
-            richtext::clean(&html, richtext::Options::default(), &mut assets);
-            let took = start.elapsed();
-            assert!(took.as_secs() < 5, "{unit:?}: {a:?} {took:?}");
+            super::super::super::tests::in_time(unit, || {
+                let text = without_templates(&text, &Names::default(), &mut assets);
+                richtext::clean(&to_html(&text), richtext::Options::default(), &mut assets)
+            });
         }
     }
 }

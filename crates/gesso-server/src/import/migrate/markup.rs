@@ -9,7 +9,7 @@ const MAX_DEPTH: usize = 64;
 const MAX_ELEMENTS: usize = 100_000;
 const MAX_ATTRS: usize = 32;
 /// Dropped start tags remembered, to drop their end tags as well.
-const MAX_FLATTENED: usize = 1_000;
+const MAX_FLATTENED: usize = 100;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Node {
@@ -520,6 +520,7 @@ fn is_name(b: u8) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use super::super::tests::in_time;
     use super::*;
 
     /// `tag(child,"text")`, short enough to read.
@@ -612,10 +613,7 @@ mod tests {
             "<u></b>",
         ] {
             let html = unit.repeat(n / unit.len());
-            let start = std::time::Instant::now();
-            let nodes = parse(&html);
-            let took = start.elapsed();
-            assert!(took.as_secs() < 4, "{unit}: {took:?}");
+            let nodes = in_time(unit, || parse(&html));
             assert!(depth(&nodes) <= MAX_DEPTH + 1, "{unit}");
         }
     }
