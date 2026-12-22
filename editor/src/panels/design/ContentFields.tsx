@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import type { PickedImage } from '../../media/api';
 import type { Node } from '../../state';
 import { SelectField } from './fields';
@@ -10,7 +10,6 @@ import {
   applyLevel,
   applyText,
   HEADING_LEVELS,
-  hrefError,
   isHeadingLevel,
   loadAllPages,
   pageHref,
@@ -91,13 +90,7 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
   const id = node.id;
   const collection = collections?.find((c) => c.slug === list?.binding?.collection);
   const bound = around ? node.binding : undefined;
-  const commitTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(commitTimer.current), [id]);
-  const commitHref = (value: string) => {
-    clearTimeout(commitTimer.current);
-    const err = applyHref(id, value);
-    setHint(err);
-  };
+  const commitHref = (value: string) => setHint(applyHref(id, value));
   const showText = !bound?.field && (node.kind === 'text' || node.kind === 'heading' || node.kind === 'link');
   const showLabel = !bound?.field && node.kind === 'button';
   if (!kind && node.kind !== 'text' && node.kind !== 'collection-list') return null;
@@ -148,6 +141,7 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
             <label class="d-row">
               <span>Show</span>
               <input
+                class="g-input"
                 type="number"
                 min={1}
                 max={1000}
@@ -156,7 +150,7 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
                 placeholder="All items"
                 value={node.binding.list?.limit ?? ''}
                 disabled={!canEdit}
-                onChange={(e) => applyContent(limitItems(node, e.currentTarget.value))}
+                onInput={(e) => applyContent(limitItems(node, e.currentTarget.value))}
               />
             </label>
           )}
@@ -175,6 +169,7 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
         <label class="d-row">
           <span>Text</span>
           <textarea
+            class="g-input"
             data-doc-input
             aria-label="Text"
             rows={3}
@@ -188,6 +183,7 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
         <label class="d-row">
           <span>Label</span>
           <input
+            class="g-input"
             data-doc-input
             aria-label="Button label"
             value={node.props.label ?? ''}
@@ -227,6 +223,7 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
           <label class="d-row">
             <span>Alt</span>
             <input
+              class="g-input"
               data-doc-input
               aria-label="Alt text"
               value={node.props.alt ?? ''}
@@ -244,6 +241,7 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
           <label class="d-row">
             <span>URL</span>
             <input
+              class="g-input"
               data-doc-input
               aria-label={
                 node.kind === 'button' ? 'Button URL' : node.kind === 'embed' ? 'Embed URL' : 'Link URL'
@@ -255,9 +253,8 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
               onInput={(e) => {
                 const v = e.currentTarget.value;
                 setHref(v);
-                setHint(v.trim() ? hrefError(v) : null);
-                clearTimeout(commitTimer.current);
-                if (!hrefError(v)) commitTimer.current = setTimeout(() => applyHref(id, v), 500);
+                if (v.trim()) commitHref(v);
+                else setHint(null);
               }}
               onChange={(e) => commitHref(e.currentTarget.value)}
               onBlur={(e) => commitHref(e.currentTarget.value)}

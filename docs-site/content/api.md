@@ -235,12 +235,12 @@ Prefix: `/sites/{site}/pages/{page}/`
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| `GET`/`POST` | `changes` | GET `{ "changes", "next_after" }`. POST `{ "source"?: "user"\|"ai", "patch", "keep"?, "base"?, "client"?, "batch"?, "accept"? }` → **201** |
-| `POST` | `changes/{id}/keep` | `{ "base"?, "client"?, "batch"?, "accept"? }` |
+| `GET`/`POST` | `changes` | GET `{ "changes", "next_after" }`. POST `{ "source"?: "user"\|"ai", "patch", "keep"?, "base"?, "client"?, "batch"?, "accept"?, "user"? }` → **201** |
+| `POST` | `changes/{id}/keep` | `{ "base"?, "client"?, "batch"?, "accept"?, "user"? }` |
 | `POST` | `changes/{id}/undo` | same |
-| `GET`/`POST` | `versions` | POST `{ "name" }` → **201**. GET `{ "versions": [{ "id", "page_id", "site_id", "name", "created_by", "created_at" }] }` |
+| `GET`/`POST` | `versions` | POST `{ "name" }` → **201**. GET `{ "versions": [{ "id", "page_id", "site_id", "name", "created_by", "author", "created_at" }] }`, newest first. `author` is a display name, `null` when the account is gone. |
 | `GET`/`DELETE` | `versions/{id}` | GET returns an editor page (preview). DELETE **200**, needs `delete`. |
-| `POST` | `versions/{id}/restore` | `{ "base"?, "client"?, "accept"? }` → editor page |
+| `POST` | `versions/{id}/restore` | `{ "base"?, "client"?, "accept"?, "user"? }` → editor page |
 
 A write to a draft can say what it was based on:
 
@@ -248,6 +248,7 @@ A write to a draft can say what it was based on:
 - `client`: any id for the editor tab (`A-Z a-z 0-9 _ -`, up to 64). Its own writes since `base` do not count as someone else's.
 - `batch`: an id for this write, same format. Sending the same batch again returns the first result and changes nothing.
 - `accept`: a revision the user has seen and chose to overwrite.
+- `user`: the id of the account that made the edit. If another account is signed in by the time it arrives, nothing is written: **409** `other_account`.
 
 Saved writes return the change plus `revision`, `behind` (the draft also holds edits this editor has not loaded) and `repeated`. If others changed other fields or blocks since `base`, both edits are kept. If they changed the same ones, nothing is written:
 

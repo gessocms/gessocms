@@ -2,10 +2,11 @@
   display: flex;
   justify-content: center;
   align-items: stretch;
-  overflow: hidden;
+  overflow: clip;
   padding: 24px;
 }
-.canvas-fit { flex: none; overflow: hidden; }
+/* Not hidden: the frame could scroll it by scrolling a block into view. */
+.canvas-fit { flex: none; overflow: clip; }
 .canvas-frame {
   display: block;
   width: var(--canvas-width, 1280px);

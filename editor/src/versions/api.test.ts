@@ -17,9 +17,12 @@ describe('versions api', () => {
   });
 
   it('lists, saves and restores', async () => {
-    const get = vi.fn(async () => new Response(JSON.stringify({ versions: [{ id: '1', name: 'v1', created_at: 2 }] })));
+    const get = vi.fn(async () => new Response(JSON.stringify({ versions: [{ id: '1', name: 'v1', created_at: 2, author: 'Ana' }, { id: '0', name: 'v0', created_at: 1, author: null }] })));
     const listed = await listVersions('site', 'page', get);
-    expect(listed).toEqual([{ id: '1', name: 'v1', createdAt: 2 }]);
+    expect(listed).toEqual([
+      { id: '1', name: 'v1', createdAt: 2, author: 'Ana' },
+      { id: '0', name: 'v0', createdAt: 1, author: null },
+    ]);
     expect(get).toHaveBeenCalledWith(versionsUrl('site', 'page'));
 
     const post = vi.fn(async () => new Response(JSON.stringify({ id: '2', name: 'v2', created_at: 3 }), { status: 201 }));
@@ -42,11 +45,11 @@ describe('versions api', () => {
           }),
         ),
     );
-    const page = await restoreVersion('site', 'page', '2', { base: 4, client: 'tab' }, 'gesso_csrf=tok', restore);
+    const page = await restoreVersion('site', 'page', '2', { base: 4, client: 'tab', user: 'ana' }, 'gesso_csrf=tok', restore);
     expect(page.siteId).toBe('site');
     expect(restore).toHaveBeenCalledWith(
       `${versionsUrl('site', 'page')}/2/restore`,
-      expect.objectContaining({ body: JSON.stringify({ base: 4, client: 'tab' }) }),
+      expect.objectContaining({ body: JSON.stringify({ base: 4, client: 'tab', user: 'ana' }) }),
     );
 
     const del = vi.fn(async () => new Response(null, { status: 200 }));

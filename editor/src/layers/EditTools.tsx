@@ -4,7 +4,6 @@ import { useBuildMode } from '../pages/mode';
 import { useEffect, useState } from 'preact/hooks';
 import type { GessoHost } from '../state';
 import { BLOCK_KINDS, newNodeId, insertOp, isBlockKind, makeBlock, removeOp } from './blocks';
-import { textEditPatch } from './inlineEdit';
 
 function copyBlock(n:Node):Node {
   return {...n,id:newNodeId(),children:n.children.map(copyBlock)};
@@ -14,16 +13,6 @@ function host(): GessoHost {
   const h = globalThis.__gesso;
   if (!h) throw new Error('gesso not booted');
   return h;
-}
-
-export function applyTextEdit(id: string, text: string): void {
-  const h = host();
-  const page = h.store.getState().page;
-  if (!page) return;
-  const node = h.findNode(page.root, id);
-  if (!node) return;
-  const patch = textEditPatch(node, text);
-  if (patch) h.store.apply(patch);
 }
 
 export function EditTools() {
@@ -98,16 +87,12 @@ export function EditTools() {
   );
 }
 
-{
-  const h = globalThis.__gesso;
-  if (h) h.applyTextEdit = applyTextEdit;
-  addEventListener('keydown', (e) => {
-    if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.key.toLowerCase() !== 'y') return;
-    const el = e.target;
-    if (!(el instanceof HTMLElement)) return;
-    const tag = el.tagName;
-    if (el.isContentEditable || ((tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') && !el.closest('[data-doc-input]'))) return;
-    e.preventDefault();
-    host().store.redo();
-  });
-}
+addEventListener('keydown', (e) => {
+  if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.key.toLowerCase() !== 'y') return;
+  const el = e.target;
+  if (!(el instanceof HTMLElement)) return;
+  const tag = el.tagName;
+  if (el.isContentEditable || ((tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') && !el.closest('[data-doc-input]'))) return;
+  e.preventDefault();
+  host().store.redo();
+});

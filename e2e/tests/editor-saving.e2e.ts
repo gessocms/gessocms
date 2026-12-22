@@ -100,3 +100,147 @@ test('two tabs combine their edits and ask when they clash', async ({ app, scree
     await two.close();
   }
 });
+
+test('text typed just before the tab goes away is kept', async ({ app, screen, browser }) => {
+  await ensureOwner(app, screen, 'Leaving Tester');
+  const page = livePage();
+  await browser.onDialog('accept');
+  await newPage(page, 'Leaving', 'leaving-qa');
+  const { href } = new URL(page.url());
+
+  // Steady typing, and gone with the last key.
+  await type(page, 'Leaving', 'Typed and then reloaded at once');
+  await page.reload();
+  await heading(page, 'Typed and then reloaded at once');
+  await status(page, 'Saved');
+
+  // A tab that is killed gets no chance to say or send anything.
+  await page.route('**/changes', (route) => route.abort());
+  await type(page, 'Typed and then reloaded at once', 'Typed in a tab that was killed');
+  const next = await page.context().newPage();
+  try {
+    await page.close();
+    await next.goto(href);
+    await heading(next, 'Typed in a tab that was killed');
+    await status(next, 'Saved');
+  } finally {
+    await next.close();
+  }
+});
+
+test('a click on Use theirs shows their text at once, and what follows is typed on it', async ({ app, screen }) => {
+  await ensureOwner(app, screen, 'Theirs Tester');
+  const one = livePage();
+  await newPage(one, 'Theirs', 'theirs-qa');
+  const two = await one.context().newPage();
+  try {
+    await two.goto(one.url());
+    await heading(two, 'Theirs');
+    // Without the regular check, only the answer itself can bring the other text.
+    await two.route(/\/presence/, (route) => route.abort());
+    await type(one, 'Theirs', 'Their words');
+    await one.keyboard.press('Enter');
+    await status(one, 'Saved');
+    await type(two, 'Theirs', 'My words');
+    await two.getByRole('alert', { name: 'Edits not saved' }).getByText('Heading text', { exact: true }).waitFor();
+    await two.getByRole('button', { name: 'Use theirs' }).click();
+    await canvas(two).getByRole('heading', { name: 'Their words', exact: true }).waitFor({ timeout: 1500 });
+
+    await canvas(two).getByRole('heading', { name: 'Their words', exact: true }).dblclick();
+    await two.keyboard.press('End');
+    await two.keyboard.type(' and mine', { delay: 20 });
+    await heading(one, 'Their words and mine');
+  } finally {
+    await two.close();
+  }
+});
+
+test('Keep mine overwrites only what the question was about', async ({ app, screen }) => {
+  await ensureOwner(app, screen, 'Mine Tester');
+  const one = livePage();
+  await newPage(one, 'Mine', 'mine-qa');
+  await one.getByRole('button', { name: 'Build', exact: true }).click();
+  await one.getByLabel('Add block').selectOption('text');
+  await canvas(one).getByText('Paragraph', { exact: true }).waitFor();
+  await status(one, 'Saved');
+  const two = await one.context().newPage();
+  const say = async (page: Live, from: string, to: string) => {
+    await canvas(page).getByText(from, { exact: true }).dblclick();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type(to, { delay: 20 });
+  };
+  try {
+    await two.goto(one.url());
+    await heading(two, 'Mine');
+    await two.route(/\/presence/, (route) => route.abort());
+    await say(one, 'Mine', 'Their heading');
+    await say(one, 'Paragraph', 'Their paragraph');
+    await one.keyboard.press('Enter');
+    await status(one, 'Saved');
+
+    const ask = two.getByRole('alert', { name: 'Edits not saved' });
+    await say(two, 'Mine', 'My heading');
+    await ask.getByText('Heading text', { exact: true }).waitFor();
+    await say(two, 'Paragraph', 'My paragraph');
+    await ask.getByRole('button', { name: 'Keep mine' }).click();
+    // They changed the paragraph too, which the first question did not say.
+    await ask.getByText('Paragraph text', { exact: true }).waitFor();
+    await ask.getByText('Their paragraph', { exact: true }).waitFor();
+    await ask.getByRole('button', { name: 'Use theirs' }).click();
+    for (const page of [one, two]) {
+      await heading(page, 'My heading');
+      await canvas(page).getByText('Their paragraph', { exact: true }).waitFor();
+    }
+  } finally {
+    await two.close();
+  }
+});
+
+test('an unsent edit waits for the person who made it', async ({ app, screen }) => {
+  await ensureOwner(app, screen, 'Account Tester');
+  const owner = livePage();
+  await newPage(owner, 'Whose', 'whose-qa');
+  const url = owner.url();
+  await owner.getByRole('button', { name: 'Dashboard', exact: true }).click();
+  await owner.getByRole('button', { name: 'Team', exact: true }).click();
+  await owner.getByLabel('Invite role').selectOption('editor');
+  await owner.getByRole('button', { name: 'Create invite link', exact: true }).click();
+  const browser = owner.context().browser();
+  if (!browser) throw new Error('no browser for the second account');
+  const context = await browser.newContext();
+  try {
+    const page = await context.newPage();
+    await page.goto(await owner.getByLabel('Invitation link').inputValue());
+    await page.getByLabel('Your name').fill('Second Editor');
+    await page.getByLabel('Email').fill('second-editor@gesso.test');
+    await page.getByLabel('New password').fill('e2e-second-pass1');
+    await page.getByLabel('Confirm password').fill('e2e-second-pass1');
+    await page.getByRole('button', { name: 'Create account' }).click();
+    await page.getByRole('button', { name: 'I’ve saved my key' }).click();
+    await page.getByRole('button', { name: 'Media', exact: true }).waitFor();
+    await page.goto(url);
+    await heading(page, 'Whose');
+
+    // The connection drops, and the owner signs in in the same browser before it is back.
+    await page.route('**/changes', (route) => route.abort());
+    await page.route(/\/presence/, (route) => route.abort());
+    await type(page, 'Whose', 'Written by the second editor');
+    await status(page, 'Offline, will retry');
+    const mine = await context.cookies();
+    await context.clearCookies();
+    await context.addCookies(await owner.context().cookies());
+    await page.unroute('**/changes');
+    await page.getByRole('heading', { name: /Another account is signed in/ }).waitFor();
+    await owner.goto(url);
+    await heading(owner, 'Whose');
+
+    await context.clearCookies();
+    await context.addCookies(mine);
+    await page.unroute(/\/presence/);
+    await status(page, 'Saved');
+    await heading(owner, 'Written by the second editor');
+    await owner.locator('.people[aria-label="Also here: Second Editor"]').waitFor();
+  } finally {
+    await context.close();
+  }
+});

@@ -17,9 +17,8 @@
   margin: var(--pad) calc(-1 * var(--pad)) calc(-1 * var(--pad)); padding: var(--space-4) var(--pad); border-top: 1px solid var(--line);
 }
 .page-review footer button:first-child { margin-right: auto; }
-@media (min-width: 901px) { .shell .action-menu .action-list > .seo-menu { display: none; } }
+@media (min-width: 1121px) { .shell .action-menu .action-list > .seo-menu { display: none; } }
 @media (max-width: 900px) {
-  .shell .topbar > .seo-trigger { display: none; }
   .page-review { --pad: var(--space-4); }
 }
 .publish-time { margin-top: var(--space-4); border-top: 1px solid var(--line); padding-top: 12px; }

@@ -22,10 +22,10 @@ Switch to **Build** for the full layer tree, design controls, collections and AI
 There is no save button. The top bar shows where your edits are:
 
 - **Saving…** and **Saved**: on their way to the server, or stored there.
-- **Offline, will retry** or **Not saved, will retry**: the server cannot be reached or is busy. Keep working. Your edits are stored in this browser and are sent again until they arrive, even after you close the tab or the browser stops. Select the status to try at once.
+- **Offline, will retry** or **Not saved, will retry**: the server cannot be reached or is busy. Keep working. Your edits are stored in this browser from the first letter you type and are sent again until they arrive, even after you close the tab or the browser stops. Select the status to try at once.
 - **Needs attention**: Gesso needs a decision from you. A panel says why and offers the choices that apply, such as **Retry**, **Discard this edit** or **Sign in**. **Copy mine** puts your unsaved wording on the clipboard. Nothing is dropped until you choose.
 
-Edits wait in the browser where you made them. Clearing that browser's site data removes the ones that are not saved yet. Closing the tab while edits are waiting asks you first.
+Edits wait in the browser where you made them. Clearing that browser's site data removes the ones that are not saved yet. Closing the tab while edits are waiting asks you first. If someone else signs in in the same browser, your waiting edits stay there until you sign in again. They are never saved under another name.
 
 A drag on a number, a colour pick or a stretch of typing counts as one step for **Undo**.
 
@@ -33,13 +33,13 @@ A drag on a number, a colour pick or a stretch of typing counts as one step for 
 
 The initials next to the status show who else has the page open. Their changes appear on your canvas within a few seconds, as long as none of your own edits are waiting. Two people can edit one page at the same time: edits to different blocks, or to different settings of one block, are combined.
 
-When you both change the same thing, nothing is overwritten. The panel shows your version beside theirs. Choose **Keep mine** or **Use theirs**. If the block was deleted meanwhile, copy your text and place it somewhere else.
+When you both change the same thing, nothing is overwritten. The panel shows your version beside theirs. Choose **Keep mine** or **Use theirs**. Your answer covers what the panel shows. If they also changed something else that you edited, Gesso asks about that next. If the block was deleted meanwhile, copy your text and place it somewhere else.
 
 Publishing uses the draft you are looking at. If someone changed it a moment before, Gesso says who, loads the latest version and lets you check it before you publish again.
 
 ## Layers
 
-In **Build**, the Layers panel is the page tree: sections, containers, and blocks. Select a row to highlight it on the canvas and load it in Design. Reorder with **Move up** / **Move down**. Nested structure matches the published HTML. Removing a block does not delete comments that were attached to it; those threads stay under **All on page**.
+In **Build**, the Layers panel is the page tree: sections, containers, and blocks. Select a row to highlight it on the canvas and load it in Design. The canvas and the panel both scroll to what you select or add, and closed branches open for it. **Add** and **Remove** stay at the top. Reorder with **Move up** / **Move down**. Nested structure matches the published HTML. Removing a block does not delete comments that were attached to it; those threads stay under **All on page**.
 
 ## New page
 
@@ -55,7 +55,7 @@ Choose **SEO** in the top bar or **Menu → Page SEO** on a narrow screen. Revie
 
 ### Comments and inbox
 
-Open **Comments** in the editor toolbar to start a page discussion. To discuss a particular block, select it on the canvas or in the layer tree, then choose **Comment on block**. Use the block link in the thread to find it again. A removed block leaves its conversation available under **All on page**. Everyone except viewers can reply, resolve and reopen discussions. Write `@` and a name to mention someone. Viewers can read them. Comments stay in the editor and do not change the draft or its approval status.
+Open **Comments** in the editor toolbar, or in the **Menu** on a phone, to start a page discussion. To discuss a particular block, select it on the canvas or in the layer tree, then choose **Comment on block**. Use the block link in the thread to find it again. A removed block leaves its conversation available under **All on page**. Everyone except viewers can reply, resolve and reopen discussions. Write `@` and a name to mention someone. Viewers can read them. Comments stay in the editor and do not change the draft or its approval status.
 
 On the dashboard, **Inbox** brings open discussions, review requests and requested changes together for everyone who can comment. Filter by **Comments** or **Approvals**, then follow a page title to the conversation or checklist. Resolving a discussion takes it out of the inbox. Reopening it brings it back.
 
@@ -77,7 +77,7 @@ The server stores the schedule and checks for due pages while running. If it was
 
 ## Versions
 
-In **Menu → Versions**, select **Compare** beside a saved version. The two read-only previews show the saved page and current draft, with counts for added, removed, edited and moved elements. This comparison covers the page canvas. It does not compare SEO or recover earlier copies of shared assets. Close the comparison to return to the list.
+In **Menu → Versions**, select **Compare** beside a saved version. The two read-only previews show the saved page and current draft, with counts for added, removed, edited and moved elements. This comparison covers the page canvas. It does not compare SEO or recover earlier copies of shared assets. Select **Compare** again to close it. Each version shows its name, when it was saved, and by whom.
 
 **Menu → Versions** saves a named snapshot of the open page, restores one, or deletes it. Restore and save also wait for pending edits, and they refuse to run while edits cannot be saved. If someone else changed the page since you loaded it, Restore shows their version first. The change log behind undo and redo is stored per page; the top-bar undo and redo buttons are the way you step through it.
 
@@ -89,7 +89,7 @@ The canvas uses the stylesheet of the published site, so what you see is what vi
 
 ### Tablet and phone styles
 
-The device buttons in the top bar choose which screens a style change applies to:
+The device buttons choose which screens a style change applies to. They are in the top bar, or in the **Menu** on a narrow screen:
 
 | Device | Applies to |
 | --- | --- |

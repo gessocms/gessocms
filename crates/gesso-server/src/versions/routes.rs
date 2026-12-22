@@ -15,8 +15,10 @@ use gesso_core::roles::Permission;
 use gesso_db::changes::{self, Change, ChangeSummary, NewChange, Saved};
 use gesso_db::pages;
 use gesso_db::revisions::Base;
+use gesso_db::sessions::SessionUser;
 use gesso_db::versions::{self, NewNamed};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use std::str::FromStr;
 
 /// JSON escaping can double a patch. `gesso_core` caps what is inside it.
@@ -136,6 +138,8 @@ struct VersionOut {
     site_id: String,
     name: String,
     created_by: Option<String>,
+    /// Absent when nobody is known. The account may be gone since.
+    author: Option<String>,
     created_at: i64,
 }
 
@@ -193,6 +197,7 @@ struct RecordChange {
     client: Option<String>,
     batch: Option<String>,
     accept: Option<i64>,
+    user: Option<String>,
 }
 
 impl WireBody for RecordChange {
@@ -220,6 +225,8 @@ struct Seen {
     batch: Option<String>,
     /// Revision up to which the user chose to overwrite what others changed.
     accept: Option<i64>,
+    /// Who made the edit. See [`check_user`].
+    user: Option<String>,
 }
 
 impl Seen {
@@ -238,6 +245,21 @@ impl WireBody for Seen {
     fn validate(&self) -> Res<()> {
         check_tokens(&self.client, &self.batch)
     }
+}
+
+/// Tabs share one sign-in. An edit made by one person waits for them; it is
+/// never saved in the name of whoever signed in afterwards.
+fn check_user(made_by: Option<&str>, user: &SessionUser) -> Res<()> {
+    if made_by.is_none_or(|id| id == user.user_id) {
+        return Ok(());
+    }
+    Err(Fail::Body(
+        StatusCode::CONFLICT,
+        Box::new(json!({
+            "error": "other_account",
+            "message": "This edit was made by someone else. Sign in as that person to save it.",
+        })),
+    ))
 }
 
 fn check_tokens(client: &Option<String>, batch: &Option<String>) -> Res<()> {
@@ -298,6 +320,7 @@ async fn record_change(
     Path((site_id, page_id)): Path<(String, String)>,
     Wire(body): Wire<RecordChange>,
 ) -> Res<Response> {
+    check_user(body.user.as_deref(), &user)?;
     require_page(&state.pool, &site_id, &page_id).await?;
     let source = match body.source.as_deref() {
         Some(s) => {
@@ -345,6 +368,7 @@ async fn keep_change(
     Wire(seen): Wire<Seen>,
 ) -> Res<Json<SavedOut>> {
     check_id(&change_id)?;
+    check_user(seen.user.as_deref(), &user)?;
     require_page(&state.pool, &site_id, &page_id).await?;
     let ip = ip.to_string();
     let saved = changes::keep(
@@ -379,6 +403,7 @@ async fn undo_change(
     Wire(seen): Wire<Seen>,
 ) -> Res<Json<SavedOut>> {
     check_id(&change_id)?;
+    check_user(seen.user.as_deref(), &user)?;
     require_page(&state.pool, &site_id, &page_id).await?;
     let ip = ip.to_string();
     let saved = changes::undo(
@@ -421,6 +446,7 @@ async fn list_versions(
                 site_id: v.site_id,
                 name: v.name,
                 created_by: v.author_id,
+                author: v.author_name,
                 created_at: v.created_at,
             })
             .collect(),
@@ -447,6 +473,7 @@ async fn save_version(
         },
     )
     .await?;
+    let author = gesso_db::account::display_name(&state.pool, &user.user_id).await?;
     Ok((
         StatusCode::CREATED,
         Json(VersionOut {
@@ -455,6 +482,7 @@ async fn save_version(
             site_id: saved.site_id,
             name: saved.name,
             created_by: saved.author_id,
+            author: Some(author),
             created_at: saved.created_at,
         }),
     ))
@@ -478,6 +506,7 @@ async fn restore_version(
     Wire(seen): Wire<Seen>,
 ) -> Res<Json<crate::import::EditorPage>> {
     check_id(&version_id)?;
+    check_user(seen.user.as_deref(), &user)?;
     require_page(&state.pool, &site_id, &page_id).await?;
     let ip = ip.to_string();
     let restored = versions::restore_page(

@@ -14,6 +14,8 @@ const CHROME = [
   'body{user-select:none}',
   'a,button{cursor:default}',
   '.direct [data-text]{cursor:text}',
+  // Room for the label when a selected block is scrolled into view.
+  '[data-node-id]{scroll-margin:32px}',
   '[contenteditable]{user-select:text;cursor:text;outline:none}',
   '.direct [contenteditable]{outline:2px solid #e44a25;outline-offset:4px}',
   '[data-proposed]{outline:1px dashed #c4b8ff;outline-offset:3px}',
