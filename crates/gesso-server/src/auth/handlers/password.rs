@@ -48,7 +48,7 @@ async fn derive(password: String, verify: Option<String>) -> Res<Option<String>>
 }
 
 /// Always verify against Argon2id so unknown usernames take the same work as known ones.
-pub(super) async fn verify_secret(password: String, stored: Option<String>) -> Res<bool> {
+async fn verify_secret(password: String, stored: Option<String>) -> Res<bool> {
     let present = stored.is_some();
     let secret = Zeroizing::new(password);
     let permit = SLOTS.try_acquire().map_err(|_| Reply::Locked(1000))?;
@@ -64,6 +64,42 @@ pub(super) async fn verify_secret(password: String, stored: Option<String>) -> R
     })
     .await
     .map_err(internal)?
+}
+
+/// Ask the person who is signed in for the password again. Guesses are
+/// limited: a session someone left open must not become a way to find it out.
+pub(super) async fn confirm(
+    state: &AppState,
+    user_id: &str,
+    ip: IpAddr,
+    typed: String,
+    stored: Option<String>,
+) -> Res<bool> {
+    check_ip(state, ip)?;
+    guess(state, (format!("confirm:{user_id}"), ip), typed, stored).await
+}
+
+/// Check a password that counts against `bucket`.
+async fn guess(
+    state: &AppState,
+    bucket: (String, IpAddr),
+    typed: String,
+    stored: Option<String>,
+) -> Res<bool> {
+    let attempt = state
+        .auth
+        .account_lock
+        .attempt(bucket, now_u64())
+        .map_err(Reply::Locked)?;
+    match verify_secret(typed, stored).await {
+        Ok(true) => attempt.right(),
+        Ok(false) => return Ok(false),
+        Err(error) => {
+            attempt.unchecked();
+            return Err(error);
+        }
+    }
+    Ok(true)
 }
 
 fn validate_password(password: &str) -> Res<()> {
@@ -133,16 +169,10 @@ pub(super) async fn login(
         ),
         ip,
     );
-    state
-        .auth
-        .account_lock
-        .check(&bucket, now_u64())
-        .map_err(Reply::Locked)?;
     let record = passwords::lookup(&state.pool, identifier).await?;
-    let verified =
-        verify_secret(body.password, record.as_ref().map(|(_, hash)| hash.clone())).await?;
+    let stored = record.as_ref().map(|(_, hash)| hash.clone());
+    let verified = guess(&state, bucket, body.password, stored).await?;
     let Some((id, hash)) = record.filter(|_| verified) else {
-        state.auth.account_lock.record_failure(&bucket, now_u64());
         return Err(fail_sign_in(&state, ip, None, "login_failed", "password").await);
     };
     let two_factor = gesso_db::two_factor::get(&state.pool, &id)
@@ -162,7 +192,6 @@ pub(super) async fn login(
         };
     }
     let cookie = password_cookie(&state, &id, &hash, two_factor, &headers).await?;
-    state.auth.account_lock.record_success(&bucket);
     audit_event(&state, "password_login", Some(&id), ip, detail).await;
     let user = users::get(&state.pool, &id)
         .await?
@@ -244,7 +273,7 @@ pub(super) async fn configure(
         verify_login(&state, ip, assertion, scope(&headers)?).await?
     } else if let Some(current) = body.current_password {
         let stored = passwords::hash_for(&state.pool, &user.user_id).await?;
-        if !verify_secret(current, stored).await? {
+        if !confirm(&state, &user.user_id, ip, current, stored).await? {
             return Err(ApiError::unauthorized().into());
         }
         users::get(&state.pool, &user.user_id)
@@ -321,15 +350,18 @@ pub(super) async fn recover(
     Wire(body): Wire<Reset>,
 ) -> Res<Response> {
     check_ip(&state, ip)?;
-    let bucket = ("recovery".to_owned(), ip);
-    state
+    let attempt = state
         .auth
         .account_lock
-        .check(&bucket, now_u64())
+        .attempt(("recovery".to_owned(), ip), now_u64())
         .map_err(Reply::Locked)?;
-    let password = derive(body.password, None)
-        .await?
-        .ok_or_else(ApiError::internal)?;
+    let password = match derive(body.password, None).await {
+        Ok(hash) => hash.ok_or_else(ApiError::internal)?,
+        Err(error) => {
+            attempt.unchecked();
+            return Err(error);
+        }
+    };
     let key = session::new_token().map_err(internal)?;
     let done = passwords::recover(
         &state.pool,
@@ -340,10 +372,9 @@ pub(super) async fn recover(
     )
     .await?;
     let Some(done) = done else {
-        state.auth.account_lock.record_failure(&bucket, now_u64());
         return Err(fail_sign_in(&state, ip, None, "recovery_failed", "invalid_key").await);
     };
-    state.auth.account_lock.record_success(&bucket);
+    attempt.right();
     let detail = match (done.by_reset, done.two_factor_removed) {
         (false, _) => None,
         (true, false) => Some("one-time key"),

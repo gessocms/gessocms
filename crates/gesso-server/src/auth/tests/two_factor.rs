@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::auth::totp;
+use gesso_core::roles::Role;
 
 const LOGIN: &str = "/api/auth/password/login";
 const POLICY: &str = "/api/auth/two-factor/policy";
@@ -212,9 +213,9 @@ async fn changing_it_needs_the_password_and_a_code() {
 }
 
 /// Add a member through an invite; returns their client.
-async fn member(env: &Env, owner: &mut Client, email: &str, password: &str) -> Client {
+async fn member(env: &Env, owner: &mut Client, role: &str, email: &str, password: &str) -> Client {
     let invite = owner
-        .post("/api/auth/invites", json!({ "role": "editor" }))
+        .post("/api/auth/invites", json!({ "role": role }))
         .await;
     let mut c = Client::new(env);
     let joined = c
@@ -237,7 +238,7 @@ async fn a_required_role_gets_nothing_but_enrolment() {
     let env = env().await;
     let (mut ada, password) = owner(&env).await;
     let bob_password = test_secret();
-    let mut bob = member(&env, &mut ada, "bob@example.com", &bob_password).await;
+    let mut bob = member(&env, &mut ada, "editor", "bob@example.com", &bob_password).await;
     assert_eq!(
         bob.call(Method::PUT, POLICY, Some(json!({ "roles": [] })))
             .await
@@ -305,7 +306,7 @@ async fn an_owner_gives_a_member_a_link_that_works_once() {
     let env = env().await;
     let (mut ada, _) = owner(&env).await;
     let (old, new) = (test_secret(), test_secret());
-    let mut bob = member(&env, &mut ada, "bob@example.com", &old).await;
+    let mut bob = member(&env, &mut ada, "editor", "bob@example.com", &old).await;
     turn_on(&mut bob, &old).await;
     let bob_id = user_id(&mut bob).await;
     let path = format!("/api/auth/users/{bob_id}/reset");
@@ -355,5 +356,131 @@ async fn an_owner_gives_a_member_a_link_that_works_once() {
     let log = gesso_db::audit::recent(&env.state.pool, 50).await.unwrap();
     for event in ["reset_link_created", "password_recovered", "two_factor_on"] {
         assert!(log.iter().any(|e| e.event == event), "{event}");
+    }
+}
+
+#[tokio::test]
+async fn every_role_can_be_required_and_reads_back() {
+    let env = env().await;
+    let (mut ada, password) = owner(&env).await;
+    turn_on(&mut ada, &password).await;
+    for role in Role::ALL {
+        let body = json!({ "roles": [role] });
+        let r = ada.call(Method::PUT, POLICY, Some(body.clone())).await;
+        assert_eq!(r.body, body);
+        assert_eq!(ada.get(POLICY).await.body, body);
+        if role == Role::Owner {
+            continue;
+        }
+        let name = json!(role).as_str().unwrap().to_owned();
+        let mut c = member(
+            &env,
+            &mut ada,
+            &name,
+            &format!("{name}@example.com"),
+            &password,
+        )
+        .await;
+        let r = c.get("/api/editor/ping").await;
+        assert_eq!(r.body["error"], "two_factor_required", "{name}");
+        let (_, codes) = turn_on(&mut c, &password).await;
+        assert_eq!(c.get("/api/auth/two-factor").await.body["required"], true);
+        let off = c
+            .post(
+                "/api/auth/two-factor/disable",
+                json!({ "currentPassword": password, "code": codes[0] }),
+            )
+            .await;
+        assert_eq!(off.status, StatusCode::CONFLICT, "{name}");
+    }
+}
+
+#[tokio::test]
+async fn a_reset_link_stops_working_when_the_member_changes_the_password() {
+    let env = env().await;
+    let (mut ada, _) = owner(&env).await;
+    let old = test_secret();
+    let mut bob = member(&env, &mut ada, "editor", "bob@example.com", &old).await;
+    let path = format!("/api/auth/users/{}/reset", user_id(&mut bob).await);
+    let link = ada.post(&path, json!({})).await;
+    assert_eq!(link.status, StatusCode::OK, "{:?}", link.body);
+    let changed = bob
+        .post(
+            "/api/auth/password",
+            json!({ "currentPassword": old, "password": test_secret(), "disable": false }),
+        )
+        .await;
+    assert_eq!(changed.status, StatusCode::OK, "{:?}", changed.body);
+    let used = Client::new(&env)
+        .post(
+            "/api/auth/password/recover",
+            json!({ "key": link.body["token"], "password": test_secret() }),
+        )
+        .await;
+    assert_eq!(used.status, StatusCode::UNAUTHORIZED);
+}
+
+/// Send the same request `n` times at once; how many were looked at.
+async fn at_once(c: &Client, n: usize, path: &'static str, body: Value) -> usize {
+    let mut calls = tokio::task::JoinSet::new();
+    for _ in 0..n {
+        let (mut c, body) = (c.clone(), body.clone());
+        calls.spawn(async move { c.post(path, body).await.status });
+    }
+    let answers = calls.join_all().await;
+    let looked_at = answers
+        .iter()
+        .filter(|s| **s != StatusCode::TOO_MANY_REQUESTS);
+    looked_at.count()
+}
+
+#[tokio::test]
+async fn guesses_sent_at_once_do_not_get_around_the_limit() {
+    let env = env().await;
+    let (mut c, password) = owner(&env).await;
+    let wrong = "a guess, not the password";
+    let body = json!({ "currentPassword": wrong });
+    let n = at_once(&c, 30, "/api/auth/two-factor/begin", body).await;
+    assert_eq!(n, 6);
+    let anyone = Client::new(&env);
+    assert_eq!(
+        at_once(&anyone, 30, LOGIN, credentials(wrong, None)).await,
+        6
+    );
+
+    let from = |ip| Client::from_ip(&env, ip);
+    env.state.auth.account_lock.record_success(&(
+        format!("confirm:{}", user_id(&mut c).await),
+        std::net::Ipv4Addr::UNSPECIFIED.into(),
+    ));
+    turn_on(&mut c, &password).await;
+    let body = credentials(&password, Some("123456"));
+    assert!(at_once(&from("203.0.113.1"), 30, LOGIN, body).await <= 6);
+    // Being asked for the code is not a wrong guess.
+    for _ in 0..8 {
+        let r = from("203.0.113.2")
+            .post(LOGIN, credentials(&password, None))
+            .await;
+        assert_eq!(r.body, json!({ "twoFactorRequired": true }));
+    }
+}
+
+#[tokio::test]
+async fn an_open_session_does_not_help_to_guess_the_password() {
+    let wrong = "a guess, not the password";
+    let change = json!({ "currentPassword": wrong, "password": test_secret(), "disable": false });
+    let add_key = json!({ "currentPassword": wrong, "name": "Laptop" });
+    for (path, body) in [
+        ("/api/auth/password", change),
+        ("/api/auth/keys/enroll", add_key),
+    ] {
+        let env = env().await;
+        let (mut c, _) = owner(&env).await;
+        for _ in 0..6 {
+            let r = c.post(path, body.clone()).await;
+            assert_eq!(r.status, StatusCode::UNAUTHORIZED, "{path}: {:?}", r.body);
+        }
+        let r = c.post(path, body).await;
+        assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS, "{path}");
     }
 }

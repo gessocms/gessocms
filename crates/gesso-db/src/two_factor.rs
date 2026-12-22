@@ -223,7 +223,7 @@ pub(crate) fn covers(policy: Option<&str>, role: Role) -> bool {
 /// Roles that need two-step sign-in.
 pub async fn required_roles(pool: &SqlitePool) -> Result<Vec<Role>, DbError> {
     let stored = crate::meta::get(pool, POLICY_KEY).await?;
-    Ok([Role::Owner, Role::Editor, Role::Viewer]
+    Ok(Role::ALL
         .into_iter()
         .filter(|r| covers(stored.as_deref(), *r))
         .collect())

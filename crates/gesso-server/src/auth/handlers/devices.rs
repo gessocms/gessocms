@@ -219,7 +219,7 @@ pub(super) async fn enroll(
         "assertion"
     } else if let Some(current) = body.current_password {
         let stored = gesso_db::passwords::hash_for(&state.pool, &user.user_id).await?;
-        if !super::password::verify_secret(current, stored).await? {
+        if !super::password::confirm(&state, &user.user_id, ip, current, stored).await? {
             return Err(ApiError::unauthorized().into());
         }
         "password"
