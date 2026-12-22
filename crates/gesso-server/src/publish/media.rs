@@ -206,7 +206,7 @@ impl MediaFiles {
         let placed = super::parallel(&self.files, |f| -> Result<Place, PublishError> {
             let name = file_name(&f.hash, f.width, f.kind);
             let gone =
-                || PublishError::OutDir(format!("media file {name} disappeared while publishing"));
+                || std::io::Error::other(format!("media file {name} disappeared while publishing"));
             let source: PathBuf = f.path(media_dir);
             let dest = dest_dir.join(&name);
             let from = Stamp::of(&source).ok_or_else(gone)?;

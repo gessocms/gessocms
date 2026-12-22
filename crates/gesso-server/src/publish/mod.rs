@@ -27,7 +27,7 @@ use crate::auth::AuthUser;
 use crate::config::Config;
 use crate::http::{ApiError, AppState};
 use axum::extract::{Path as UrlPath, State};
-use axum::routing::post;
+use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use gesso_core::content::{validate_id, validate_slug, Site};
 use gesso_db::published;
@@ -239,6 +239,7 @@ pub fn editor_routes() -> Router<AppState> {
         .route("/pages/{id}/publish", post(publish_page))
         .route("/pages/{id}/unpublish", post(unpublish_page))
         .route("/pages/{id}/home", post(make_home))
+        .route("/pages/{id}/live", get(live_page))
         .merge(archive::routes())
         .merge(jobs::routes())
         .merge(schedule::routes())
@@ -294,11 +295,7 @@ async fn publish_page(
         },
     );
     let (exported, error) = jobs::update(&state).await;
-    let site = gesso_db::sites::get(&state.pool, &page.site_id)
-        .await?
-        .ok_or_else(ApiError::not_found)?;
-    let path = path_of(&page.slug);
-    let address = public_url(&site, None, state.config.site_url.as_deref());
+    let (path, url) = address_of(&state, &page.site_id, &page.slug).await?;
     Ok(Json(json!({
         "id": page.id,
         "slug": page.slug,
@@ -307,7 +304,7 @@ async fn publish_page(
         "staticExport": exported,
         "error": error,
         "path": path,
-        "url": (!address.is_empty()).then(|| format!("{address}{path}")),
+        "url": url,
     })))
 }
 
@@ -340,6 +337,51 @@ async fn unpublish_page(
 }
 
 /// Make a published page the front page of the live site.
+/// Path of a live page, and its full address when the site has one.
+async fn address_of(
+    state: &AppState,
+    site_id: &str,
+    slug: &str,
+) -> Result<(String, Option<String>), ApiError> {
+    let site = gesso_db::sites::get(&state.pool, site_id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    let path = path_of(slug);
+    let address = public_url(&site, None, state.config.site_url.as_deref());
+    let url = (!address.is_empty()).then(|| format!("{address}{path}"));
+    Ok((path, url))
+}
+
+/// Where visitors find a page now, whatever its draft says. For the front
+/// page also the pages that could take its place.
+async fn live_page(
+    State(state): State<AppState>,
+    UrlPath(id): UrlPath<String>,
+) -> Result<Json<Value>, ApiError> {
+    validate_id(&id).map_err(|_| ApiError::not_found())?;
+    let Some((site_id, slug)) = gesso_db::pages::live_slug(&state.pool, &id).await? else {
+        return Ok(Json(json!({
+            "path": null, "url": null, "home": false, "pages": []
+        })));
+    };
+    let others = if slug.is_empty() {
+        gesso_db::pages::other_live(&state.pool, &site_id, &id).await?
+    } else {
+        Vec::new()
+    };
+    let pages: Vec<Value> = others
+        .iter()
+        .map(|(id, title)| json!({ "id": id, "title": title }))
+        .collect();
+    let (path, url) = address_of(&state, &site_id, &slug).await?;
+    Ok(Json(json!({
+        "path": path,
+        "url": url,
+        "home": slug.is_empty(),
+        "pages": pages,
+    })))
+}
+
 async fn make_home(
     State(state): State<AppState>,
     user: Option<Extension<AuthUser>>,

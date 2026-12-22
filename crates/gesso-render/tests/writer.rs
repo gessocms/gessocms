@@ -311,6 +311,7 @@ fn a_site_without_a_home_page_gets_a_front_page_that_links_its_pages() {
     assert!(front.contains("<title>Acme</title>"), "{front}");
     assert!(front.contains("<a href=\"/about/\">About &lt;us&gt;</a>"));
     assert!(front.contains("noindex") && !front.contains("Unlisted"));
+    assert!(front.contains("max-width:640px"), "{front}");
 
     site.pages.push(heading_page("", "Real home"));
     let dir = tempfile::tempdir().unwrap();

@@ -156,6 +156,13 @@ async fn run(state: AppState) {
                 outcome.error = Some(reason(&e));
             }
         }
+        // Before the answer goes out, so that nobody is told that a host is
+        // up to date while it is not.
+        if changed == Some(true) {
+            if let Err(error) = gesso_db::deploy::mark_outdated(&state.pool).await {
+                tracing::error!(%error, "could not mark deploys as outdated");
+            }
+        }
         let more = state.rebuild.end(covered, outcome);
         if let Some(changed) = changed {
             crate::deploy::auto_deploy(&state, changed);
@@ -222,9 +229,10 @@ fn reason(error: &PublishError) -> String {
         {
             "The server is not allowed to write to the folder of the published site.".into()
         }
-        PublishError::OutDir(problem) => {
-            format!("The folder of the published site cannot be used: {problem}.")
-        }
+        // The details name paths of the server, which not every editor should see.
+        PublishError::OutDir(_) => "The folder set for the published site holds something else, \
+             so Gesso left it alone. The server log names it."
+            .into(),
         PublishError::Render(e) => format!("A page could not be rendered: {e}."),
         PublishError::Db(_) => "The database could not be read.".into(),
         _ => "The server could not write the published site.".into(),

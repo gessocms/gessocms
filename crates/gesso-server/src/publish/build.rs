@@ -198,6 +198,8 @@ impl Site {
             if let Some(mut home) = fallback_home(&self.render, pages) {
                 self.appearance
                     .decorate(&mut home, &self.globals, &self.media);
+                let font = home.tree.style.props.entry("font-family".into());
+                font.or_insert_with(|| "system-ui".into());
                 files.push(("index.html".into(), self.html(&home)?));
             }
         }
@@ -323,7 +325,7 @@ async fn blocking<T: Send + 'static>(
 ) -> Result<T, PublishError> {
     tokio::task::spawn_blocking(work)
         .await
-        .map_err(|e| PublishError::OutDir(format!("publish task failed: {e}")))?
+        .map_err(|e| std::io::Error::other(format!("publish task failed: {e}")))?
 }
 
 /// Hash every row, and read what a page uses unless the last publish already
@@ -396,7 +398,15 @@ impl Build<'_> {
         let staging = self.stage(rows, &keys)?;
         match self.write(rows, &keys, &staging) {
             Ok((cache, rendered, files)) => {
-                Ok((Some(cache), report(rows.len(), rendered, true, files)))
+                // A page published again without edits gives the same files. With
+                // the same input, the live folder itself was damaged and repaired.
+                let same_input = self.before.pages.len() == rows.len()
+                    && rows.iter().zip(&keys).all(|(row, key)| {
+                        let before = self.before.pages.get(&row.row.slug);
+                        before.is_some_and(|p| p.key == *key)
+                    });
+                let changed = same_input || cache.build != self.before.build;
+                Ok((Some(cache), report(rows.len(), rendered, changed, files)))
             }
             Err(e) => {
                 out_dir::discard(&staging.dir);
@@ -546,7 +556,7 @@ impl Build<'_> {
         let html = self.site.html(&page)?;
         out_dir::write_new(&dest, html.as_bytes())?;
         let stamp = Stamp::of(&dest)
-            .ok_or_else(|| PublishError::OutDir(format!("{rel} disappeared while publishing")))?;
+            .ok_or_else(|| std::io::Error::other(format!("{rel} disappeared while publishing")))?;
         Ok(Placed {
             entry: PageEntry {
                 row: row.hash.clone(),

@@ -14,3 +14,6 @@ CREATE TABLE media_without_webp (
     media_id TEXT PRIMARY KEY REFERENCES media(id) ON DELETE CASCADE
 ) WITHOUT ROWID;
 INSERT INTO media_without_webp SELECT id FROM media WHERE ext IN ('jpg', 'png');
+
+-- The live site changed since this host last got a copy.
+ALTER TABLE deploy_targets ADD COLUMN outdated INTEGER NOT NULL DEFAULT 0 CHECK (outdated IN (0, 1));

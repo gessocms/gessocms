@@ -143,9 +143,11 @@ async fn a_failed_update_is_reported_with_its_reason_and_can_be_retried() {
 
     let res = live.page(&live.f.about_id, "publish").await;
     assert_eq!(res["staticExport"], "failed");
+    let error = res["error"].as_str().unwrap();
+    assert!(error.contains("holds something else"), "{res}");
     assert!(
-        res["error"].as_str().unwrap().contains("is not empty"),
-        "{res}"
+        !error.contains(live.public().to_str().unwrap()),
+        "shows a server path: {error}"
     );
     let status = live.get("/api/editor/publish/status").await.json();
     assert_eq!(status["state"], "failed");
@@ -156,6 +158,61 @@ async fn a_failed_update_is_reported_with_its_reason_and_can_be_retried() {
     let retry = live.send("POST", "/api/editor/publish/rebuild", None).await;
     assert_eq!(retry.json()["state"], "ok", "{}", retry.text);
     assert_eq!(live.get("/about/").await.status, StatusCode::OK);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_folder_the_server_may_not_write_to_is_named_as_the_reason() {
+    use std::os::unix::fs::PermissionsExt;
+    let live = Live::new().await;
+    live.page(&live.f.about_id, "publish").await;
+    let parent = live.public().parent().unwrap().to_path_buf();
+    let mode = |m| fs::set_permissions(&parent, fs::Permissions::from_mode(m)).unwrap();
+    mode(0o555);
+    if fs::write(parent.join("probe"), "").is_ok() {
+        mode(0o755);
+        return; // root ignores the permission
+    }
+    let res = live.page(&live.f.about_id, "publish").await;
+    let page = live.get("/about/").await.status;
+    mode(0o755);
+    assert_eq!(res["staticExport"], "failed", "{res}");
+    assert_eq!(
+        res["error"],
+        "The server is not allowed to write to the folder of the published site."
+    );
+    assert_eq!(page, StatusCode::OK, "the previous version keeps serving");
+}
+
+#[tokio::test]
+async fn a_host_without_the_latest_changes_is_named() {
+    let live = Live::new().await;
+    let pool = &live.env.pool;
+    let host = gesso_db::deploy::Upsert {
+        kind: "webhook",
+        config: r#"{"url":"https://hooks.example/build"}"#,
+        nonce: None,
+        ciphertext: None,
+        hint: None,
+        auto_deploy: false,
+        actor: None,
+        ip: None,
+    };
+    gesso_db::deploy::upsert(pool, host).await.unwrap();
+    live.page(&live.f.about_id, "publish").await;
+    let deploy = || async {
+        let status = live.get("/api/editor/publish/status").await.json();
+        status["deploy"]["state"].clone()
+    };
+    assert_eq!(deploy().await, Value::Null, "never deployed");
+
+    gesso_db::deploy::record_result(pool, "webhook", "success", None)
+        .await
+        .unwrap();
+    live.page(&live.f.about_id, "publish").await;
+    assert_eq!(deploy().await, "success", "nothing changed");
+    live.page(&live.f.about_id, "unpublish").await;
+    assert_eq!(deploy().await, "outdated");
 }
 
 #[tokio::test]
@@ -187,7 +244,25 @@ async fn a_renamed_page_redirects_from_its_old_address() {
 async fn unpublishing_or_trashing_the_home_page_keeps_the_site_up() {
     let live = Live::new().await;
     let home = live.home_id().await;
-    live.page(&live.f.about_id, "publish").await;
+    let published = live.page(&live.f.about_id, "publish").await;
+    for (id, answer) in [
+        (
+            &home,
+            json!({"path": "/", "url": "https://acme.test/", "home": true,
+                "pages": [{"id": live.f.about_id, "title": published["title"]}]}),
+        ),
+        (
+            &live.f.about_id,
+            json!({"path": "/about/", "url": "https://acme.test/about/", "home": false, "pages": []}),
+        ),
+        (
+            &live.f.draft_page_id,
+            json!({"path": null, "url": null, "home": false, "pages": []}),
+        ),
+    ] {
+        let uri = format!("/api/editor/pages/{id}/live");
+        assert_eq!(live.get(&uri).await.json(), answer);
+    }
     for remove in ["unpublish", "trash"] {
         if remove == "trash" {
             live.page(&home, "publish").await;

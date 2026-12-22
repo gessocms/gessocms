@@ -165,7 +165,16 @@ pub(crate) fn lock(root: &Path) -> Result<PublishLock, PublishError> {
             OFlags::CREATE | OFlags::RDWR | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
             Mode::from_raw_mode(0o600),
         )
-        .map_err(|e| PublishError::OutDir(format!("lock {}: {e}", path.display())))?;
+        .map_err(|e| match e {
+            rustix::io::Errno::LOOP => {
+                PublishError::OutDir(format!("{} is a symbolic link", path.display()))
+            }
+            e => std::io::Error::new(
+                std::io::Error::from(e).kind(),
+                format!("cannot open {}: {e}", path.display()),
+            )
+            .into(),
+        })?;
         if FileType::from_raw_mode(fstat(&fd).map_err(std::io::Error::from)?.st_mode)
             != FileType::RegularFile
         {

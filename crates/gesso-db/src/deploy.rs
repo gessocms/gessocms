@@ -17,6 +17,8 @@ pub struct Target {
     pub last_status: Option<String>,
     pub last_error: Option<String>,
     pub last_deployed_at: Option<i64>,
+    /// The live site changed since this host last got a copy.
+    pub outdated: bool,
     pub updated_at: i64,
 }
 
@@ -43,6 +45,7 @@ pub async fn list(pool: &SqlitePool) -> Result<Vec<Target>, DbError> {
                hint AS "hint?", auto_deploy AS "auto_deploy!",
                last_status AS "last_status?", last_error AS "last_error?",
                last_deployed_at AS "last_deployed_at?",
+               outdated AS "outdated!: bool",
                updated_at AS "updated_at!"
         FROM deploy_targets
         ORDER BY kind ASC
@@ -62,6 +65,7 @@ pub async fn list(pool: &SqlitePool) -> Result<Vec<Target>, DbError> {
             last_status: r.last_status,
             last_error: r.last_error,
             last_deployed_at: r.last_deployed_at,
+            outdated: r.outdated,
             updated_at: r.updated_at,
         })
         .collect())
@@ -75,6 +79,7 @@ pub async fn get(pool: &SqlitePool, kind: &str) -> Result<Option<Target>, DbErro
                hint AS "hint?", auto_deploy AS "auto_deploy!",
                last_status AS "last_status?", last_error AS "last_error?",
                last_deployed_at AS "last_deployed_at?",
+               outdated AS "outdated!: bool",
                updated_at AS "updated_at!"
         FROM deploy_targets
         WHERE kind = ?
@@ -93,6 +98,7 @@ pub async fn get(pool: &SqlitePool, kind: &str) -> Result<Option<Target>, DbErro
         last_status: r.last_status,
         last_error: r.last_error,
         last_deployed_at: r.last_deployed_at,
+        outdated: r.outdated,
         updated_at: r.updated_at,
     }))
 }
@@ -220,6 +226,16 @@ pub async fn fail_interrupted(pool: &SqlitePool) -> Result<(), DbError> {
     Ok(())
 }
 
+/// The live site changed: every host that ever got a copy is now behind.
+pub async fn mark_outdated(pool: &SqlitePool) -> Result<(), DbError> {
+    sqlx::query("UPDATE deploy_targets SET outdated = 1 WHERE last_status IS NOT NULL")
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+/// `running` also means that the current site is on its way, so changes made
+/// from then on count as new.
 pub async fn record_result(
     pool: &SqlitePool,
     kind: &str,
@@ -228,17 +244,20 @@ pub async fn record_result(
 ) -> Result<(), DbError> {
     let now = now_ms();
     let deployed = if status == "success" { Some(now) } else { None };
+    let started = status == "running";
     sqlx::query!(
         r#"
         UPDATE deploy_targets
         SET last_status = ?, last_error = ?,
             last_deployed_at = COALESCE(?, last_deployed_at),
+            outdated = CASE WHEN ? THEN 0 ELSE outdated END,
             updated_at = ?
         WHERE kind = ?
         "#,
         status,
         error,
         deployed,
+        started,
         now,
         kind
     )
@@ -275,6 +294,39 @@ mod tests {
         assert_eq!(row.config, r#"{"siteId":"abc"}"#);
         assert!(delete(&pool, "netlify").await.unwrap());
         assert!(get(&pool, "netlify").await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn a_host_is_behind_until_the_next_deploy() {
+        let pool = test_pool().await;
+        let config = Upsert {
+            kind: "webhook",
+            config: "{}",
+            nonce: None,
+            ciphertext: None,
+            hint: None,
+            auto_deploy: false,
+            actor: None,
+            ip: None,
+        };
+        upsert(&pool, config).await.unwrap();
+        let behind = || async { get(&pool, "webhook").await.unwrap().unwrap().outdated };
+        mark_outdated(&pool).await.unwrap();
+        assert!(!behind().await, "it never had a copy");
+        for status in ["running", "success"] {
+            record_result(&pool, "webhook", status, None).await.unwrap();
+            assert!(!behind().await);
+        }
+        mark_outdated(&pool).await.unwrap();
+        assert!(behind().await);
+        record_result(&pool, "webhook", "running", None)
+            .await
+            .unwrap();
+        mark_outdated(&pool).await.unwrap();
+        record_result(&pool, "webhook", "success", None)
+            .await
+            .unwrap();
+        assert!(behind().await, "the site changed during the deploy");
     }
 
     #[tokio::test]

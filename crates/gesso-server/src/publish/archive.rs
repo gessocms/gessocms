@@ -56,7 +56,7 @@ pub(crate) async fn snapshot(public_dir: &Path) -> Result<Snapshot, PublishError
         let dir = public_dir.to_path_buf();
         let taken = tokio::task::spawn_blocking(move || take(&dir))
             .await
-            .map_err(|e| PublishError::OutDir(format!("copying the site failed: {e}")))?;
+            .map_err(|e| std::io::Error::other(format!("copying the site failed: {e}")))?;
         match taken {
             Err(PublishError::Busy(_)) if Instant::now() < deadline => {
                 tokio::time::sleep(Duration::from_millis(50)).await;

@@ -142,6 +142,10 @@ pub fn fallback_home(site: &RenderSite, pages: &[PageMeta]) -> Option<RenderPage
         )
     });
     let tree = RenderNode::new("root", RenderNodeKind::Section)
+        .with_style_prop("max-width", "640px")
+        .with_style_prop("margin", "0 auto")
+        .with_style_prop("padding", "64px 24px")
+        .with_style_prop("line-height", "2")
         .with_child(
             RenderNode::new("h", RenderNodeKind::Heading)
                 .with_text(site.name.clone())

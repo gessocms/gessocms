@@ -141,7 +141,8 @@ pub async fn recover(state: &AppState) {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Summary {
-    /// `running`, `failed` or `success`; the first that applies to any target.
+    /// `running`, `failed`, `outdated` (the host lacks the latest changes) or
+    /// `success`; the first that applies to any target.
     state: &'static str,
     kind: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -156,10 +157,16 @@ pub struct Summary {
 /// on them.
 pub async fn summary(state: &AppState, owner: bool) -> Result<Option<Summary>, ApiError> {
     let targets = deploy::list(&state.pool).await?;
-    Ok(["running", "failed", "success"].into_iter().find_map(|s| {
-        let t = targets
-            .iter()
-            .find(|t| t.last_status.as_deref() == Some(s))?;
+    let state_of = |t: &deploy::Target| match t.last_status.as_deref() {
+        Some("success") if t.outdated => Some("outdated"),
+        Some("success") => Some("success"),
+        Some("failed") => Some("failed"),
+        Some("running") => Some("running"),
+        _ => None,
+    };
+    let order = ["running", "failed", "outdated", "success"];
+    Ok(order.into_iter().find_map(|s| {
+        let t = targets.iter().find(|t| state_of(t) == Some(s))?;
         Some(Summary {
             state: s,
             kind: t.kind.clone(),
@@ -210,6 +217,7 @@ struct TargetOut {
     last_error: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     last_deployed_at: Option<i64>,
+    outdated: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     progress: Option<Sent>,
 }
@@ -227,6 +235,7 @@ fn out(state: &AppState, row: deploy::Target) -> TargetOut {
         last_status: row.last_status,
         last_error: row.last_error,
         last_deployed_at: row.last_deployed_at,
+        outdated: row.outdated,
         progress,
     }
 }

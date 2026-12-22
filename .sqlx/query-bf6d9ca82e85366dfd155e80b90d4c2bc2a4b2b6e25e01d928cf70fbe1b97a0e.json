@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        UPDATE deploy_targets\n        SET last_status = ?, last_error = ?,\n            last_deployed_at = COALESCE(?, last_deployed_at),\n            outdated = CASE WHEN ? THEN 0 ELSE outdated END,\n            updated_at = ?\n        WHERE kind = ?\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "bf6d9ca82e85366dfd155e80b90d4c2bc2a4b2b6e25e01d928cf70fbe1b97a0e"
+}

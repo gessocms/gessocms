@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n        SELECT kind AS \"kind!\", config AS \"config!\",\n               nonce AS \"nonce?\", ciphertext AS \"ciphertext?\",\n               hint AS \"hint?\", auto_deploy AS \"auto_deploy!\",\n               last_status AS \"last_status?\", last_error AS \"last_error?\",\n               last_deployed_at AS \"last_deployed_at?\",\n               updated_at AS \"updated_at!\"\n        FROM deploy_targets\n        WHERE kind = ?\n        ",
+  "query": "\n        SELECT kind AS \"kind!\", config AS \"config!\",\n               nonce AS \"nonce?\", ciphertext AS \"ciphertext?\",\n               hint AS \"hint?\", auto_deploy AS \"auto_deploy!\",\n               last_status AS \"last_status?\", last_error AS \"last_error?\",\n               last_deployed_at AS \"last_deployed_at?\",\n               outdated AS \"outdated!: bool\",\n               updated_at AS \"updated_at!\"\n        FROM deploy_targets\n        ORDER BY kind ASC\n        ",
   "describe": {
     "columns": [
       {
@@ -103,8 +103,19 @@
         }
       },
       {
-        "name": "updated_at!",
+        "name": "outdated!: bool",
         "ordinal": 9,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "deploy_targets",
+            "name": "outdated"
+          }
+        }
+      },
+      {
+        "name": "updated_at!",
+        "ordinal": 10,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -115,7 +126,7 @@
       }
     ],
     "parameters": {
-      "Right": 1
+      "Right": 0
     },
     "nullable": [
       true,
@@ -127,8 +138,9 @@
       true,
       true,
       true,
+      false,
       false
     ]
   },
-  "hash": "ad8b452bc8836e1f999553ff4bfd4104ec6016b13a87029a561273b60812a96d"
+  "hash": "b9c79ce0481729ab7f42c894ba6db8c65d6f8a8911fe866c727e9cc33ca8dad9"
 }

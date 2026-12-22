@@ -98,6 +98,10 @@ async fn every_kind_of_change_gives_the_bytes_of_a_full_build() {
         .await
         .unwrap();
     assert_eq!(env.check("one page edited").await.rendered, 1);
+    published::publish_page(&env.pool, &env.f.about_id)
+        .await
+        .unwrap();
+    assert!(!env.check("published again without edits").await.changed);
 
     // Only the home page lists posts.
     let posts = gesso_db::collections::list(&env.pool, &env.f.site_id)

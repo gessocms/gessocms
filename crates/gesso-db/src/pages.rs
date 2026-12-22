@@ -318,6 +318,35 @@ pub async fn restore(pool: &SqlitePool, id: &str) -> Result<Page, DbError> {
     to_page(row.ok_or(DbError::NotFound)?)
 }
 
+/// The site of a published page and the slug visitors find it under.
+pub async fn live_slug(pool: &SqlitePool, id: &str) -> Result<Option<(String, String)>, DbError> {
+    Ok(sqlx::query_as(
+        "SELECT site_id, published_slug FROM pages
+         WHERE id = ? AND published_at IS NOT NULL AND deleted_at IS NULL",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await?)
+}
+
+/// Id and title of the published pages besides `id`: what can become the
+/// front page in its place.
+pub async fn other_live(
+    pool: &SqlitePool,
+    site_id: &str,
+    id: &str,
+) -> Result<Vec<(String, String)>, DbError> {
+    Ok(sqlx::query_as(
+        "SELECT id, published_title FROM pages
+         WHERE site_id = ? AND id <> ? AND published_at IS NOT NULL AND deleted_at IS NULL
+         ORDER BY published_title COLLATE NOCASE, id LIMIT 200",
+    )
+    .bind(site_id)
+    .bind(id)
+    .fetch_all(pool)
+    .await?)
+}
+
 /// Move a published page to the front page (`""`), in its draft and its
 /// published version. The page that was there gets a free address of its own
 /// and its old addresses keep leading to it. Content is not touched, so this
