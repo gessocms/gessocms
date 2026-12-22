@@ -1,12 +1,14 @@
 //! The delivery worker: signed requests with a timeout, retried with growing
 //! delays until the receiver accepts them.
 
+use super::address;
 use super::crypto::{self, Sealed};
 use super::ssrf::{self, SsrfError};
 use super::Event;
 use crate::ai::egress::{Dial, LiveDial, Resolve, SystemResolver};
 use crate::config::Secret;
 use crate::http::AppState;
+use crate::secretbox::Purpose;
 use gesso_db::webhooks::{self, Delivery, NewDelivery, Outcome, Webhook};
 use std::collections::HashMap;
 use std::sync::{Arc, Weak};
@@ -224,21 +226,29 @@ impl Sender {
     async fn send(&self, hook: &Webhook, delivery: &Delivery) -> Result<u16, DeliverError> {
         let body = delivery.payload.as_deref().ok_or(DeliverError::Io)?;
         let secret = self.open_secret(hook)?;
-        let url = ssrf::parse_url(&hook.url, self.allow_loopback)?;
+        let url = ssrf::parse_url(&self.address(hook)?, self.allow_loopback)?;
         let request = Signed::new(&secret, delivery, body, gesso_db::now_ms() / 1000);
         let resolver = &SystemResolver;
         post_once_with(&url, &request, self.allow_loopback, resolver, &LiveDial).await
     }
 
+    fn server_key(&self) -> Result<&str, DeliverError> {
+        let secret = self.secret.as_ref().and_then(|s| s.expose());
+        secret.ok_or(DeliverError::Crypto)
+    }
+
+    fn address(&self, hook: &Webhook) -> Result<String, DeliverError> {
+        let Some(sealed) = &hook.address else {
+            return Ok(hook.url.clone());
+        };
+        address::open(self.server_key()?, Purpose::Webhook, &hook.id, sealed)
+            .map_err(|_| DeliverError::Crypto)
+    }
+
     fn open_secret(&self, hook: &Webhook) -> Result<String, DeliverError> {
-        let server = self
-            .secret
-            .as_ref()
-            .and_then(|s| s.expose())
-            .ok_or(DeliverError::Crypto)?;
         let sealed = Sealed::from_stored(&hook.nonce, hook.ciphertext.clone())
             .map_err(|_| DeliverError::Crypto)?;
-        crypto::open(server, &hook.id, &sealed).map_err(|_| DeliverError::Crypto)
+        crypto::open(self.server_key()?, &hook.id, &sealed).map_err(|_| DeliverError::Crypto)
     }
 }
 

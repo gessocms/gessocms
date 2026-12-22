@@ -1,12 +1,14 @@
 //! Editor CRUD for outbound webhooks. CSRF is applied by the HTTP layer;
 //! management is owner-only.
 
+use super::address::{self, Address};
 use super::crypto::{self, Sealed};
 use super::ssrf;
 use super::EVENTS;
 use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
+use crate::secretbox::Purpose;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::get;
@@ -54,6 +56,7 @@ fn secret_of(state: &AppState) -> Res<&str> {
 #[serde(rename_all = "camelCase")]
 struct WebhookOut {
     id: String,
+    /// The host and the end of the address.
     url: String,
     events: Vec<String>,
     enabled: bool,
@@ -172,10 +175,13 @@ fn validate_events(events: &[String]) -> Res<()> {
     Ok(())
 }
 
-fn parse_url(state: &AppState, raw: &str) -> Res<String> {
+fn sealed_address(state: &AppState, server: &str, id: &str, raw: &str) -> Res<Address> {
+    if address::is_shortened(raw) {
+        return Err(Fail::field("url", "Enter the whole address"));
+    }
     let url = ssrf::parse_url(raw, state.webhook_test_allow_loopback)
         .map_err(|_| Fail::field("url", "url is not allowed"))?;
-    Ok(url.as_str().to_owned())
+    Ok(Address::seal(server, Purpose::Webhook, id, &url).map_err(|_| ApiError::internal())?)
 }
 
 fn to_out(hook: &gesso_db::webhooks::Webhook, secret: Option<String>) -> Res<WebhookOut> {
@@ -231,20 +237,21 @@ async fn create(
 ) -> Res<(StatusCode, Json<WebhookOut>)> {
     require_owner(&user)?;
     let server = secret_of(&state)?;
-    let url = parse_url(&state, &body.url)?;
     let events = serde_json::to_string(&body.events).map_err(|_| ApiError::internal())?;
     let secret = match body.secret {
         Some(s) => s,
         None => crypto::generate().map_err(|_| ApiError::internal())?,
     };
     let id = gesso_core::content::new_id();
+    let address = sealed_address(&state, server, &id, &body.url)?;
     let sealed = crypto::seal(server, &id, &secret).map_err(|_| ApiError::internal())?;
     let ip = ip.to_string();
     let hook = webhooks::insert(
         &state.pool,
         gesso_db::webhooks::NewWebhook {
             id: &id,
-            url: &url,
+            url: &address.shown,
+            address: &address.sealed,
             events: &events,
             nonce: &sealed.nonce,
             ciphertext: &sealed.ciphertext,
@@ -271,8 +278,16 @@ async fn patch(
     require_owner(&user)?;
     check_id(&id)?;
     let server = secret_of(&state)?;
-    let url = match body.url.as_deref() {
-        Some(raw) => Some(parse_url(&state, raw)?),
+    let address = match body.url.as_deref() {
+        Some(raw) => {
+            let hook = webhooks::get(&state.pool, &id)
+                .await?
+                .ok_or_else(ApiError::not_found)?;
+            // Sending back what was shown leaves the address alone.
+            (raw != hook.url)
+                .then(|| sealed_address(&state, server, &id, raw))
+                .transpose()?
+        }
         None => None,
     };
     let events = match body.events.as_ref() {
@@ -291,7 +306,9 @@ async fn patch(
         &state.pool,
         &id,
         PatchWebhook {
-            url: url.as_deref(),
+            address: address
+                .as_ref()
+                .map(|a| (a.shown.as_str(), a.sealed.as_str())),
             events: events.as_deref(),
             nonce: sealed.as_ref().map(|s| s.nonce.as_slice()),
             ciphertext: sealed.as_ref().map(|s| s.ciphertext.as_slice()),

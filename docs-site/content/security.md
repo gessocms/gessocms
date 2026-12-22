@@ -115,11 +115,11 @@ Use this before anyone except you can reach the editor.
 
 ### Secrets at rest
 
-Mail passwords, Resend and Turnstile keys, webhook signing secrets, deploy credentials and AI keys are encrypted with ChaCha20-Poly1305. Each kind uses its own key, derived with HKDF-SHA256 from the server key, and each value is bound to the record it belongs to. The API never returns them; it only says whether one is saved. A webhook secret is shown once, when it is created or replaced.
+Mail passwords, Resend and Turnstile keys, webhook signing secrets, the addresses of webhooks and build hooks, deploy credentials and AI keys are encrypted with ChaCha20-Poly1305. Each kind uses its own key, derived with HKDF-SHA256 from the server key, and each value is bound to the record it belongs to. The API never returns them; it only says whether one is saved. A webhook secret is shown once, when it is created or replaced. Of an address, which often contains a token, the editor and the API show only the host and the last four characters.
 
 The server key is `GESSO_SECRET` when you set it. Otherwise Gesso creates `{data_dir}/secret.key` on first start, readable only by its own user. Backups leave that file out, so keep a copy somewhere safe.
 
-- **Upgrading.** Secrets that an older version stored as plain text are encrypted on the first start, and the old text is overwritten in the database file. Backups made before the upgrade still contain it. Delete them, or replace those passwords.
+- **Upgrading.** Secrets that an older version stored as plain text are encrypted on the first start. The database file is then written anew once, so no old copy stays in unused parts of it. That needs free disk space of about the size of the database; if it fails, the log says so and the next start tries again. Backups made before the upgrade still contain it. Delete them, or replace those passwords.
 - **Setting `GESSO_SECRET` later.** On the next start everything that used `secret.key` is encrypted again with the new secret. Keep the file in place for that start.
 - **Losing the key.** The site and its content are unaffected. The log reports how many secrets cannot be opened, and you enter them again.
 

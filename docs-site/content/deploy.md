@@ -167,6 +167,8 @@ Files that left the site are removed from the bucket. With a folder set, that fo
 
 Private and metadata IP addresses are refused for the S3 endpoint and the webhook.
 
+The webhook address is stored encrypted and shown as the host and its last four characters. Leave the field as it is to keep the address, or enter a whole new one.
+
 ## Nginx
 
 A ready file is `deploy/nginx.conf`.

@@ -55,7 +55,7 @@ gesso-server ──▶ gesso-db ──▶ gesso-core
 - Connection and migrations (`migrations/NNNN_name.sql`). WAL, foreign keys on, pool of 5 (1 for in-memory).
 - Repositories: `sites`, `pages`, `collections`, `items`, `users`, `sessions`, `media`, `versions`, `changes`, plus `passwords`, `account`, `dashboard`, `published`, `schedules`, `ai`, `audit`, `deploy`, `approvals`, `webhooks`.
 - sqlx macros with checked-in `.sqlx/` offline data.
-- Rule: **one migration file per issue**, numbered so files never collide. Current tree: `0001` init through `0030` delivery.
+- Rule: **one migration file per issue**, numbered so files never collide. Current tree: `0001` init through `0031` review fixes.
 
 ### `gesso-render`
 
@@ -126,7 +126,7 @@ IDs are ULIDs stored as text. A page layout is a JSON tree of nodes (`section`, 
 
 Each draft has a `revision` that a trigger raises on every write, whatever code made it. `page_edits` keeps the last 500 writes per page: who, which editor tab, the batch id, and which fields changed. A save names the revision it was made on. `changes::save` checks and writes in one transaction: it moves the patch past writes by others that touch other fields, or stops with a conflict. A batch id is applied once, so a retry after a lost reply is safe. Code that changes a tree outside this path must use `pages::update_by` inside `begin_immediate`, with the page read in that same transaction.
 
-Users have a unique `name`, an optional unique `email` (password sign-in), and a display name. Secrets (session tokens, invite tokens, recovery keys, WebAuthn challenges) are stored as SHA-256 only. Media rows are keyed by content hash. Saved credentials (mail, Turnstile, webhooks, deploy, AI) are sealed by `secretbox`.
+Users have a unique `name`, an optional unique `email` (password sign-in), and a display name. Secrets (session tokens, invite tokens, recovery keys, WebAuthn challenges) are stored as SHA-256 only. Media rows are keyed by content hash. Saved credentials (mail, Turnstile, webhooks, deploy, AI) and the addresses of webhooks and build hooks are sealed by `secretbox`.
 
 An approval stores a hash of the draft it was given for. Publishing compares it with the current draft, so no code path has to remember to invalidate it.
 

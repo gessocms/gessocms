@@ -212,3 +212,44 @@ async fn unknown_kind_is_404() {
         .await;
     assert_eq!(res.status, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn a_build_hook_address_is_stored_encrypted_and_shown_without_its_secret() {
+    let env = env().await;
+    let owner = env.authed(Role::Owner).await;
+    let path = "/api/editor/deploy/webhook";
+    let stored = || async {
+        sqlx::query_scalar::<_, String>("SELECT config FROM deploy_targets")
+            .fetch_one(&env.pool)
+            .await
+            .unwrap()
+    };
+    let secret = "https://build.example.com/hooks/prj_0a1b2c3d4e5f";
+    let body = json!({ "url": secret, "autoDeploy": false });
+    let saved = owner.put(path, body).await;
+    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    let shown = json!({ "url": "https://build.example.com/\u{2026}4e5f" });
+    assert_eq!(saved.body["config"], shown);
+    let first = stored().await;
+    assert!(!first.contains("0a1b2c3d"), "{first}");
+
+    // The form sends the address back as shown.
+    let body = json!({ "url": shown["url"], "autoDeploy": true });
+    let saved = owner.put(path, body).await;
+    assert_eq!(saved.body["autoDeploy"], true);
+    assert_eq!(stored().await, first);
+    let config: Value = serde_json::from_str(&first).unwrap();
+    let opened = crate::webhooks::address::open(
+        test_config().secret.unwrap().expose().unwrap(),
+        crate::secretbox::Purpose::Deploy,
+        "webhook",
+        config["address"].as_str().unwrap(),
+    );
+    assert_eq!(opened.unwrap(), secret);
+    let body = json!({ "url": "https://other.example.com/hooks/prj_f5e4d3c2b1a0" });
+    let changed = owner.put(path, body).await;
+    assert_eq!(
+        changed.body["config"]["url"],
+        "https://other.example.com/\u{2026}b1a0"
+    );
+}
