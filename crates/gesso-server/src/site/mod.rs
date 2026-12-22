@@ -79,8 +79,13 @@ pub async fn fallback(State(state): State<AppState>, req: Request) -> Response {
     if let Some(abs) = found {
         return send(&state, abs, method, headers, false).await;
     }
+    missing(&state, method, headers).await
+}
+
+/// The 404 page of the live site.
+pub(crate) async fn missing(state: &AppState, method: Method, headers: HeaderMap) -> Response {
     match contained_file(&state.public_dir, Path::new("404.html")) {
-        Some(abs) => send(&state, abs, method, headers, true).await,
+        Some(abs) => send(state, abs, method, headers, true).await,
         None => ApiError::not_found().into_response(),
     }
 }

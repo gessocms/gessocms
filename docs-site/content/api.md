@@ -403,8 +403,8 @@ Cloudflare: `accountId`, `project` (or `script`). Netlify: `siteId`. S3/R2: `end
 | `DELETE` | `/api/editor/sites/{site}/forms/{id}/submissions/{submission}` | **owner** | **204** |
 | `POST` | `/api/editor/sites/{site}/forms/{id}/submissions/delete` | **owner** | `{ "ids": [1, 2] }` (up to 500) or `{ "all": true }` → `{ "deleted" }` |
 | `GET` | `/api/editor/forms/{id}/submissions.csv` | **owner** | CSV. The time a response arrived is in UTC, as `2026-12-22T20:05:52Z`. Formula-injection escaped. Also at `/api/editor/sites/{site}/forms/{id}/submissions.csv`. |
-| `GET` | `/forms/{id}` | public | HTML. 404 if inactive. Hidden honeypot; Turnstile widget when configured. |
-| `POST` | `/forms/{id}` | public | `application/x-www-form-urlencoded` `field0`… 320 KiB. Origin or Referer must match configured origins. HTML thank-you, 422, 429, or 507 at cap. Honeypot filled → 200 without storing. |
+| `GET` | `/forms/{id}` | public | HTML in the theme, menu and language of the published site. 404 if inactive. Hidden honeypot; Turnstile widget when configured. |
+| `POST` | `/forms/{id}` | public | `application/x-www-form-urlencoded` `field0`… 320 KiB. Origin or Referer must match configured origins. HTML thank-you; 422 or 429 with the form and what was typed; 403 or 413 when it cannot be accepted; 507 at cap. Honeypot filled → 200 without storing. |
 
 ---
 

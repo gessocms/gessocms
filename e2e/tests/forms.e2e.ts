@@ -22,7 +22,7 @@ test('submit a hosted form and see the response in the workspace', async ({ app,
   await expect(browser.locator('h1')).toContainText('Studio enquiry');
   await browser.locator('textarea, input[name="field0"]').fill('Please send a quiet homepage.');
   await browser.locator('button[type="submit"]').click();
-  await expect(browser.locator('body')).toContainText('Your response was submitted.');
+  await expect(browser.locator('body')).toContainText('Your answers have been sent.');
 
   await app.open('/editor/');
   const ui = workspacePage();

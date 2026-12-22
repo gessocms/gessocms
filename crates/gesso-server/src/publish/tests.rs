@@ -84,6 +84,7 @@ async fn publishes_only_published_content() {
     assert_eq!(
         files(&out),
         [
+            ".gesso-form.json",
             ".gesso-publish.json",
             ".gesso-site.json",
             "404.html",

@@ -2,6 +2,7 @@
 pub(crate) mod csv;
 mod fields;
 pub(crate) mod mail;
+pub(crate) mod page;
 mod protect;
 pub(crate) mod settings;
 mod turnstile;
@@ -11,16 +12,18 @@ use crate::content::live::Actor;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use crate::policy::Bypass;
+use axum::extract::rejection::FormRejection;
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
-use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
-use axum::response::{Html, IntoResponse, Response};
+use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
+use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Extension, Form, Json, Router};
-use fields::{validate_answers, Field, Kind, MAX_FIELDS};
+use fields::{validate_answers, Field, Problems, MAX_FIELDS};
 use gesso_core::{content::new_id, roles::Permission};
 use gesso_db::{audit, DbError};
+use page::Frame;
 use protect::{
-    allowed_origins, honeypot_filled, origin_allowed, request_origin, reserved_field, HONEYPOT,
+    allowed_origins, honeypot_filled, origin_allowed, request_origin, reserved_field,
     TURNSTILE_FIELD,
 };
 use serde::Deserialize;
@@ -805,186 +808,54 @@ struct ActiveForm {
     site_domain: String,
 }
 
-async fn load_active(state: &AppState, id: &str) -> Res<ActiveForm> {
-    let row: Option<(String, String, String, String, String)> = sqlx::query_as(
-        "SELECT f.title, f.fields, f.settings, f.site_id, s.domain
-         FROM forms f JOIN sites s ON s.id = f.site_id
-         WHERE f.id = ? AND f.active = 1",
-    )
-    .bind(id)
-    .fetch_optional(&state.pool)
-    .await
-    .map_err(DbError::from)?;
-    let (title, fields, settings, site_id, site_domain) = row.ok_or_else(ApiError::not_found)?;
-    Ok(ActiveForm {
+/// The open form `id` and the page around it, or what a visitor gets instead.
+async fn open(
+    state: &AppState,
+    id: &str,
+    headers: &HeaderMap,
+) -> Result<(Frame, ActiveForm), Response> {
+    let refuse = |e: ApiError| e.into_response();
+    let row: Option<(String, String, String, String, bool)> =
+        sqlx::query_as("SELECT title, fields, settings, site_id, active FROM forms WHERE id = ?")
+            .bind(id)
+            .fetch_optional(&state.pool)
+            .await
+            .map_err(|e| refuse(DbError::from(e).into()))?;
+    let Some((title, fields, settings, site_id, active)) = row else {
+        return Err(crate::site::missing(state, Method::GET, headers.clone()).await);
+    };
+    let site = gesso_db::sites::get(&state.pool, &site_id).await;
+    let site = site
+        .map_err(|e| refuse(e.into()))?
+        .ok_or_else(|| refuse(ApiError::not_found()))?;
+    let site_domain = site.domain.clone();
+    let frame = Frame::load(state, site).await.map_err(refuse)?;
+    if !active {
+        // Without its title: this one may never have been approved.
+        return Err(frame.closed(StatusCode::NOT_FOUND));
+    }
+    let form = ActiveForm {
         title,
-        fields: decode(&fields)?,
-        settings: decode(&settings)?,
+        fields: decode(&fields).map_err(|e| refuse(e.into()))?,
+        settings: decode(&settings).map_err(|e| refuse(e.into()))?,
         site_id,
         site_domain,
-    })
+    };
+    Ok((frame, form))
 }
 
-fn escape(value: &str) -> String {
-    value
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-        .replace('\'', "&#39;")
-}
-
-fn public_page(status: StatusCode, title: &str, extra_csp: &str, body: String) -> Response {
-    let title = escape(title);
-    let csp = format!(
-        "default-src 'none'; style-src 'unsafe-inline'; {extra_csp}form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
-    );
-    let html = format!(
-        r#"<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{title}</title>
-        <style>body{{font:1rem/1.5 system-ui;margin:0;color:#202124;background:#f6f6f4}}main{{max-width:36rem;margin:5vh auto;padding:clamp(1rem,4vw,2rem);box-sizing:border-box;background:white;border:1px solid #ddd;border-radius:1rem}}label,input,textarea,select{{display:block;width:100%;box-sizing:border-box}}label{{margin:1rem 0}}input,textarea,select,button{{font:inherit;padding:.65rem;border:1px solid #777;border-radius:.4rem}}input[type=checkbox]{{width:auto;display:inline-block;margin-right:.4rem}}button{{background:#202124;color:white;cursor:pointer}}h1,label{{overflow-wrap:anywhere}}.hp{{position:absolute;left:-10000px;top:auto;width:1px;height:1px;overflow:hidden}}</style>
-        <main><h1>{title}</h1>{body}</main></html>"#
-    );
-    (
-        status,
-        [
-            (header::CACHE_CONTROL, HeaderValue::from_static("no-store")),
-            (
-                header::CONTENT_SECURITY_POLICY,
-                HeaderValue::from_str(&csp)
-                    .unwrap_or_else(|_| HeaderValue::from_static("default-src 'none'")),
-            ),
-            (
-                header::X_CONTENT_TYPE_OPTIONS,
-                HeaderValue::from_static("nosniff"),
-            ),
-        ],
-        Html(html),
-    )
-        .into_response()
-}
-
-fn turnstile_csp(enabled: bool) -> &'static str {
-    if enabled {
-        "script-src https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src https://challenges.cloudflare.com; "
-    } else {
-        ""
-    }
-}
-
-fn render_form(
-    title: &str,
-    fields: &[Field],
-    settings: &Settings,
-    values: &BTreeMap<String, String>,
-    error: Option<&str>,
+async fn hosted(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
 ) -> Response {
-    use std::fmt::Write as _;
-    let mut body = String::new();
-    if let Some(error) = error {
-        let _ = write!(body, "<p role=\"alert\">{}</p>", escape(error));
-    }
-    if settings.turnstile_enabled() {
-        body.push_str(
-            r#"<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>"#,
-        );
-    }
-    body.push_str("<form method=\"post\">");
-    let _ = write!(
-        body,
-        r#"<div class="hp" aria-hidden="true"><label>Leave blank<input type="text" name="{HONEYPOT}" tabindex="-1" autocomplete="off"></label></div>"#
-    );
-    for (index, field) in fields.iter().enumerate() {
-        let name = format!("field{index}");
-        let value = values.get(&name).map_or_else(String::new, |value| {
-            escape(&value.chars().take(field.kind.limit()).collect::<String>())
-        });
-        let required = if field.required { " required" } else { "" };
-        let label = escape(&field.label);
-        let max = field.kind.limit();
-        match field.kind {
-            Kind::Checkbox => {
-                let checked = if value == "yes" { " checked" } else { "" };
-                let _ = write!(
-                    body,
-                    r#"<label><input name="{name}" type="checkbox" value="yes"{required}{checked}>{label}</label>"#
-                );
-            }
-            Kind::Select => {
-                let _ = write!(body, "<label>{label}<select name=\"{name}\"{required}>");
-                if !field.required {
-                    body.push_str(r#"<option value=""></option>"#);
-                }
-                for option in &field.options {
-                    let option = option.trim();
-                    let selected = if value == option { " selected" } else { "" };
-                    let _ = write!(
-                        body,
-                        r#"<option value="{}"{selected}>{}</option>"#,
-                        escape(option),
-                        escape(option)
-                    );
-                }
-                body.push_str("</select></label>");
-            }
-            Kind::Textarea => {
-                let _ = write!(
-                    body,
-                    r#"<label>{label}<textarea name="{name}" rows="5" maxlength="{max}"{required}>{value}</textarea></label>"#
-                );
-            }
-            Kind::Text | Kind::Email | Kind::Tel | Kind::Url | Kind::Number => {
-                let kind = match field.kind {
-                    Kind::Email => "email",
-                    Kind::Tel => "tel",
-                    Kind::Url => "url",
-                    Kind::Number => "number",
-                    _ => "text",
-                };
-                let _ = write!(
-                    body,
-                    r#"<label>{label}<input name="{name}" type="{kind}" value="{value}" maxlength="{max}"{required}></label>"#
-                );
-            }
+    match open(&state, &id, &headers).await {
+        Ok((frame, form)) => {
+            let (values, problems) = (BTreeMap::new(), Problems::new());
+            frame.form(StatusCode::OK, &form, &values, None, &problems)
         }
+        Err(instead) => instead,
     }
-    if settings.turnstile_enabled() {
-        let key = escape(settings.turnstile_site_key.trim());
-        let _ = write!(
-            body,
-            r#"<div class="cf-turnstile" data-sitekey="{key}"></div>"#
-        );
-    }
-    body.push_str("<button type=\"submit\">Submit</button></form>");
-    public_page(
-        if error.is_some() {
-            StatusCode::UNPROCESSABLE_ENTITY
-        } else {
-            StatusCode::OK
-        },
-        title,
-        turnstile_csp(settings.turnstile_enabled()),
-        body,
-    )
-}
-
-async fn hosted(State(state): State<AppState>, Path(id): Path<String>) -> Res<Response> {
-    let form = load_active(&state, &id).await?;
-    Ok(render_form(
-        &form.title,
-        &form.fields,
-        &form.settings,
-        &BTreeMap::new(),
-        None,
-    ))
-}
-
-fn thanks() -> Response {
-    public_page(
-        StatusCode::OK,
-        "Thank you",
-        "",
-        "<p>Your response was submitted.</p>".into(),
-    )
 }
 
 fn strip_reserved(values: &BTreeMap<String, String>) -> BTreeMap<String, String> {
@@ -1000,10 +871,32 @@ async fn submit(
     Path(id): Path<String>,
     ClientIp(ip): ClientIp,
     headers: HeaderMap,
-    Form(values): Form<BTreeMap<String, String>>,
+    values: Result<Form<BTreeMap<String, String>>, FormRejection>,
+) -> Response {
+    let (frame, form) = match open(&state, &id, &headers).await {
+        Ok(found) => found,
+        Err(instead) => return instead,
+    };
+    let values = match values {
+        Ok(Form(values)) => values,
+        Err(unreadable) => return frame.failed(unreadable.status()),
+    };
+    match receive(&state, id, ip, &headers, &frame, form, &values).await {
+        Ok(response) => response,
+        Err(refused) => frame.failed(refused.into_response().status()),
+    }
+}
+
+async fn receive(
+    state: &AppState,
+    id: String,
+    ip: IpAddr,
+    headers: &HeaderMap,
+    frame: &Frame,
+    form: ActiveForm,
+    values: &BTreeMap<String, String>,
 ) -> Res<Response> {
-    let origin = request_origin(&headers).map_err(ApiError::forbidden)?;
-    let form = load_active(&state, &id).await?;
+    let origin = request_origin(headers).map_err(ApiError::forbidden)?;
     let host = headers
         .get(header::HOST)
         .and_then(|value| value.to_str().ok());
@@ -1016,17 +909,18 @@ async fn submit(
     if !origin_allowed(&origin, &allowed) {
         return Err(ApiError::forbidden("origin required").into());
     }
-    if honeypot_filled(&values) {
-        return Ok(thanks());
+    if honeypot_filled(values) {
+        return Ok(frame.thanks());
     }
+    let words = frame.words();
+    let again = |status, alert: &str, problems: &Problems| {
+        Ok(frame.form(status, &form, values, Some(alert), problems))
+    };
     if !state.form_limiter.allow(ip, &id) {
-        return Ok(public_page(
-            StatusCode::TOO_MANY_REQUESTS,
-            &form.title,
-            "",
-            "<p role=\"alert\">Please try again shortly.</p>".into(),
-        ));
+        let status = StatusCode::TOO_MANY_REQUESTS;
+        return again(status, &words.busy, &Problems::new());
     }
+    let invalid = StatusCode::UNPROCESSABLE_ENTITY;
     if form.settings.turnstile_enabled() {
         let token = values.get(TURNSTILE_FIELD).map_or("", String::as_str);
         // A secret that cannot be opened refuses the post, like a failed check.
@@ -1038,27 +932,19 @@ async fn submit(
             });
         match turnstile::verify(&secret, token, Some(&ip.to_string())).await {
             Ok(true) => {}
-            _ => {
-                return Ok(render_form(
-                    &form.title,
-                    &form.fields,
-                    &form.settings,
-                    &values,
-                    Some("Please complete the verification."),
-                ));
-            }
+            _ => return again(invalid, &words.security, &Problems::new()),
         }
     }
-    let answers = match validate_answers(&form.fields, &strip_reserved(&values)) {
+    let answers = match validate_answers(&form.fields, &strip_reserved(values)) {
         Ok(answers) => answers,
-        Err(error) => {
-            return Ok(render_form(
-                &form.title,
-                &form.fields,
-                &form.settings,
-                &values,
-                Some(&error),
-            ))
+        Err(problems) => {
+            // Without one, the form was changed while the visitor had it open.
+            let alert = if problems.is_empty() {
+                &words.failed_text
+            } else {
+                &words.check
+            };
+            return again(invalid, alert, &problems);
         }
     };
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
@@ -1069,7 +955,7 @@ async fn submit(
             .await
             .map_err(DbError::from)?;
     if !active {
-        return Err(ApiError::not_found().into());
+        return Ok(frame.closed(StatusCode::NOT_FOUND));
     }
     let count: i64 = sqlx::query_scalar("SELECT count(*) FROM form_submissions WHERE form_id = ?")
         .bind(&id)
@@ -1087,19 +973,14 @@ async fn submit(
             );
             tracing::warn!(site_id = %form.site_id, "form submission cap reached");
             notify(
-                &state,
+                state,
                 &id,
                 &form.settings,
                 format!("{} is full", form.title),
                 text,
             );
         }
-        return Ok(public_page(
-            StatusCode::INSUFFICIENT_STORAGE,
-            &form.title,
-            "",
-            "<p role=\"alert\">This form is not accepting new responses.</p>".into(),
-        ));
+        return Ok(frame.closed(StatusCode::INSUFFICIENT_STORAGE));
     }
     let submission: Option<i64> = sqlx::query_scalar(
         "INSERT INTO form_submissions (form_id, answers, created_at)
@@ -1127,12 +1008,12 @@ async fn submit(
         fields: json!(fields),
     };
     crate::webhooks::queue_in(&mut tx, &event).await?;
-    crate::notify::form_response(&mut tx, &state, &form.site_id, &form.title).await?;
+    crate::notify::form_response(&mut tx, state, &form.site_id, &form.title).await?;
     tx.commit().await.map_err(DbError::from)?;
-    crate::webhooks::wake(&state);
+    crate::webhooks::wake(state);
     let (subject, text) = mail::build_body(&form.title, &form.fields, &answers);
-    notify(&state, &id, &form.settings, subject, text);
-    Ok(thanks())
+    notify(state, &id, &form.settings, subject, text);
+    Ok(frame.thanks())
 }
 
 async fn mark_cap_alert(
@@ -1193,7 +1074,10 @@ fn notify(state: &AppState, form: &str, settings: &Settings, subject: String, te
 #[cfg(test)]
 mod admin_tests;
 #[cfg(test)]
+mod page_tests;
+#[cfg(test)]
 mod tests {
+    use super::protect::HONEYPOT;
     use super::*;
 
     #[tokio::test]
@@ -1476,11 +1360,6 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(alerts, 1);
-    }
-
-    #[test]
-    fn escapes_hosted_text_and_attributes() {
-        assert_eq!(escape("\"<script> & '"), "&quot;&lt;script&gt; &amp; &#39;");
     }
 
     #[tokio::test]
