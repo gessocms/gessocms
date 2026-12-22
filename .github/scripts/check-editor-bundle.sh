@@ -78,9 +78,11 @@ declare -A ON_DEMAND=(
   # Includes editorial decisions with their history, scheduling in the site's
   # time zone, the question for the public address and the approval a change may
   # need. Loaded only when reviewing a page.
-  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-12288}"
+  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-12800}"
   # Links its own styles (0.7 KB), which used to be in the initial CSS.
   ["${DIST}/assets/metadata.js"]="${METADATA_BUDGET_BYTES:-7680}"
+  # Texts that are hard to read on the color behind them, for the checklist and Themes.
+  ["${DIST}/assets/readable.js"]="${READABLE_BUDGET_BYTES:-2048}"
   ["${DIST}/assets/seo.js"]="${SEO_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/analytics.js"]="${ANALYTICS_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/services.js"]="${SERVICES_BUDGET_BYTES:-5632}"

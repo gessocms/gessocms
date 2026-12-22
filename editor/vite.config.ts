@@ -22,6 +22,7 @@ const ENTRIES = {
   content: 'src/panels/content/ContentPanel.tsx',
   overview: 'src/pages/Overview.tsx',
   review: 'src/pages/Review.tsx',
+  readable: 'src/pages/readable.ts',
   metadata: 'src/pages/Metadata.tsx',
   seo: 'src/pages/Seo.tsx',
   analytics: 'src/pages/Analytics.tsx',
