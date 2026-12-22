@@ -16,6 +16,7 @@ async function start(html: string, more: Partial<Place> = {}) {
     open = write({
       block, html, at: null, change, undo, leave,
       tools: document.querySelector<HTMLElement>('#tools')!,
+      frame: () => Object.assign(document.createElement('div'), { className: 'gesso-embed' }),
       ask: async () => null,
       upload: async () => ({ src: '/media/x.png' }) as never,
       settled: () => {},

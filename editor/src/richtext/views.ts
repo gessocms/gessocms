@@ -11,6 +11,7 @@ type Options = {
   readOnly: () => boolean;
   /** Ask for a picture from the library, to put in the figure at `pos`. */
   replace: ((pos: number) => void) | null;
+  frame?: (url: string) => HTMLElement | null;
 };
 
 function make<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {
@@ -72,6 +73,8 @@ class FigureView implements NodeView {
   }
 
   private embed(url: string): HTMLElement {
+    const frame = this.options.frame?.(url);
+    if (frame) return frame;
     const card = make('div', 'rt-card');
     card.append(make('strong', '', embedOf(url)?.title ?? 'Embed'), make('span', '', url), make('small', '', 'Plays on the published page'));
     return card;

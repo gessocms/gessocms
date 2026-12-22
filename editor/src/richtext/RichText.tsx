@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { TextSelection } from 'prosemirror-state';
+import { AllSelection, TextSelection } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
 import { Button } from '../ui/controls';
 import { blocksFor } from './blocks';
@@ -43,6 +43,8 @@ export type RichTextProps = {
   /** With `page`: write in this element, where the text is shown already. The tools are drawn beside it. */
   mount?: HTMLElement;
   onReady?: (view: EditorView) => void;
+  /** Draw an embed as the page around the text does. */
+  frame?: (url: string) => HTMLElement | null;
   /** Undo for the whole page. Without it, the text has an undo history of its own. */
   onUndo?: (redo: boolean) => void;
   /** Escape, when it closes nothing in here. */
@@ -178,6 +180,7 @@ export function RichText(props: RichTextProps) {
         return attrs;
       },
       replace: latest.current.pickMedia ? (pos) => void library(pos) : null,
+      frame: latest.current.frame,
       tell: setNotice,
       onKey: (e) => latestShortcuts.current(e),
       onUpdate: (now, tr, written) => {
@@ -268,7 +271,7 @@ export function RichText(props: RichTextProps) {
   const selection = state?.selection;
   const idle = editing && near && !panel && !finding && !pressing && !slash(state);
   const onFigure = !!selection && selectedFigure(selection);
-  const onText = selection instanceof TextSelection && !selection.empty && !selection.$from.parent.type.spec.code;
+  const onText = (selection instanceof TextSelection || selection instanceof AllSelection) && !selection.empty && !selection.$from.parent.type.spec.code;
   const onLink = !!state && selection instanceof TextSelection && selection.empty && !!linkRange(state).link;
   const count = busy.current;
   const mode_ = full ? 'full' : mode === 'full' ? 'field' : mode;

@@ -503,17 +503,17 @@ export function bootCanvas(
     place(lock, locked);
   }
 
+  /** An embed in rich text. The caption below it has its own words. */
+  function drawFrame(embed: { provider: string; title: string }): HTMLElement {
+    const view = el('frame', 'div', frame(embed, ''));
+    const node = document.createElement('div');
+    update(node, view);
+    morph(node, view.children);
+    return node;
+  }
+
   function fillRich(into: HTMLElement, html: string): void {
-    into.replaceChildren(
-      richNodes(html, { rules, blocks, publishedUrl, embedOf }, (embed) => {
-        // The caption below it has its own words.
-        const view = el('frame', 'div', frame(embed, ''));
-        const node = document.createElement('div');
-        update(node, view);
-        morph(node, view.children);
-        return node;
-      }),
-    );
+    into.replaceChildren(richNodes(html, { rules, blocks, publishedUrl, embedOf }, drawFrame));
   }
 
   function applyLink(v?: unknown): void {
@@ -651,6 +651,10 @@ export function bootCanvas(
       tools: byId('tools')!,
       html: stored,
       at,
+      frame: (url) => {
+        const embed = embedOf(url);
+        return embed && drawFrame(embed);
+      },
       change: report,
       undo,
       leave: () => stopEdit(true),

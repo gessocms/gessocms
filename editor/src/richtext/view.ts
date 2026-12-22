@@ -2,7 +2,7 @@ import { dropCursor } from 'prosemirror-dropcursor';
 import { gapCursor } from 'prosemirror-gapcursor';
 import { history } from 'prosemirror-history';
 import { keymap } from 'prosemirror-keymap';
-import { EditorState, Plugin, PluginKey, TextSelection, type Transaction } from 'prosemirror-state';
+import { EditorState, NodeSelection, Plugin, PluginKey, TextSelection, type Transaction } from 'prosemirror-state';
 import { tableEditing } from 'prosemirror-tables';
 import { Decoration, DecorationSet, EditorView } from 'prosemirror-view';
 import { clipboard } from './clipboard';
@@ -64,6 +64,8 @@ export type ViewOptions = {
   readOnly: () => boolean;
   attributes: (state: EditorState) => Record<string, string>;
   replace: ((pos: number) => void) | null;
+  /** Draw an embed as the page around the text does. */
+  frame?: (url: string) => HTMLElement | null;
   tell: (message: string) => void;
   /** Shortcuts that belong to what is around the text. */
   onKey: (event: KeyboardEvent) => boolean;
@@ -96,6 +98,13 @@ export function createView(options: ViewOptions): EditorView {
         },
       },
       handleKeyDown: (_, event) => options.onKey(event),
+      // The caption is the only text in there, so a click would go to it.
+      handleClickOn(view, _pos, node, at, event) {
+        const on = event.target instanceof Element && event.target.closest('.rt-media, button');
+        if (!on || !on.matches('.rt-media') || !['figure', 'embed'].includes(node.type.name)) return false;
+        view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, at)));
+        return true;
+      },
     },
   });
 
@@ -120,7 +129,7 @@ export function createView(options: ViewOptions): EditorView {
     }),
     editable: () => !readOnly(),
     attributes: (state) => ({ class: 'rt-text gesso-rich', ...options.attributes(state) }),
-    nodeViews: nodeViews({ uploads, readOnly, replace: options.replace }),
+    nodeViews: nodeViews({ uploads, readOnly, replace: options.replace, frame: options.frame }),
     dispatchTransaction(tr) {
       const before = view.state.doc;
       view.updateState(view.state.apply(tr));

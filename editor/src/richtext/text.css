@@ -47,7 +47,5 @@
 .ProseMirror-focused .ProseMirror-gapcursor { display: block; }
 @keyframes rt-blink { to { visibility: hidden; } }
 @keyframes rt-wait { from { opacity: .45; } }
-/* A picture without a caption has the invitation to write one in the space below it. */
-.rt .rt-text.rt-text figcaption.is-empty { position: absolute; top: 100%; inset-inline: 0; margin-top: .3em; }
 /* One paragraph alone is published without its tag. */
 .rt .rt-text.rt-text.rt-line > p { margin: 0; }

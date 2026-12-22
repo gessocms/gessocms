@@ -187,6 +187,19 @@ describe('blocks', () => {
     expect(html(other)).toBe(`<figure><img src="${src('b')}" alt="B"></figure>`);
   });
 
+  it('is picked by a click on its picture, which would otherwise go to the caption', () => {
+    const { view } = editor(`<p>a</p><figure><img src="${src('b')}" alt="B"></figure>`);
+    const click = (on: Element) => {
+      const event = new MouseEvent('click');
+      Object.defineProperty(event, 'target', { value: on });
+      return view.someProp('handleClickOn', (f) => f(view, 4, view.state.doc.nodeAt(3)!, 3, event, true));
+    };
+    expect(click(view.dom.querySelector('figcaption')!)).toBeFalsy();
+    expect(click(view.dom.querySelector('img')!)).toBe(true);
+    expect(view.state.selection).toMatchObject({ from: 3, node: { type: { name: 'figure' } } });
+    expect(view.dom.querySelector('figure')!.className).toContain('is-selected');
+  });
+
   it('has no table in a table', () => {
     const e = editor();
     run(e.view, insertTable(2, 2));

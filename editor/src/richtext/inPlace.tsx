@@ -22,6 +22,8 @@ export interface Place {
   html: string;
   /** Where the pointer was, in the window of the canvas. */
   at: { x: number; y: number } | null;
+  /** An embed as the canvas shows it. */
+  frame(url: string): HTMLElement | null;
   change(html: string, words: number): void;
   undo(redo: boolean): void;
   /** The person is done, by Escape. */
@@ -54,7 +56,12 @@ function styles() {
   const vars = (scope: string) => tokens.replace(/:root\s*\{/, scope + '{').replace(/--sans:[^;]*;/, '--sans:system-ui,sans-serif;');
   page.replaceSync(vars('.rt-text') + controls + text.replaceAll('.rt .rt-text', '.rt-text') +
     // It stands on the first line of the code here, which has no room of its own for it.
-    '.rt-text.rt-text .rt-code select{background:var(--surface)}');
+    '.rt-text.rt-text .rt-code select{background:var(--surface)}' +
+    // The invitation to write a caption is in the margin below a picture. The last picture has none:
+    // there it takes room, but only while the picture is selected.
+    '.rt-text.rt-text .rt-figure:not(.is-selected:last-child)>figcaption.is-empty{position:absolute;top:100%;inset-inline:0;margin-top:.3em}' +
+    '.rt-text.rt-text .rt-figure:last-child:not(.is-selected)>figcaption.is-empty{pointer-events:none}' +
+    '.rt-text.rt-text .rt-figure:last-child:not(.is-selected)>figcaption.is-empty::before{content:none}');
   own.replaceSync(
     vars(':host') + controls + tools +
       ':host{font:400 13px/1.5 var(--sans);color:var(--ink);letter-spacing:0;text-align:start;user-select:text;-webkit-user-select:text}' +
@@ -108,6 +115,7 @@ export function write(place: Place): Writing {
           if (place.at) view.dispatch(view.state.tr.setSelection(inside(view, place.at)));
           view.focus();
         }}
+        frame={place.frame}
         onUndo={place.undo}
         onEscape={() => setTimeout(place.leave)}
         onUploading={(count) => {
