@@ -21,7 +21,12 @@ describe('audit log', () => {
 
   it('names events', () => {
     expect(eventName('login_failed')).toBe('Sign-in failed');
-    expect(eventName('page.schedule.cancel')).toBe('Page schedule cancel');
+    expect(eventName('page.schedule.cancel')).toBe('Page schedule cancelled');
+    expect(eventName('page.create')).toBe('Page created');
+    expect(eventName('ai_key_save')).toBe('AI key saved');
+    expect(eventName('extension.uninstall')).toBe('Extension removed');
+    expect(eventName('logout')).toBe('Signed out');
+    expect(eventName('something')).toBe('Something');
   });
 
   it('shows names instead of the ids of records', () => {
@@ -46,6 +51,7 @@ describe('audit log', () => {
     expect(text('page.schedule', '2026-03-01T09:30:00Z')).not.toContain('T09');
     expect(text('media.upload', 'image/png 1067B 0 variants')).toBe('PNG, 1 KB');
     expect(text('invite_created', 'editor')).toBe('Editor');
+    expect(text('ai_key_save', 'openai')).toBe('OpenAI');
     expect(text('login', null)).toBe('');
   });
 

@@ -47,17 +47,25 @@ In **Build**, the Layers panel is the page tree: sections, containers, and block
 
 The first page on an empty database also creates a site named Site with domain `localhost`. After that, new pages join the site you already have.
 
+### Name and address
+
+**Rename or change address** is in the page's **Menu** and under **More** on its card in **Pages**. The address follows the same rules as a slug. On a live page the new name and address reach visitors when you publish, and the old address then leads to the new one.
+
+**Make home page**, in the same two places, puts a published page at `/`. The page that was there gets the address back that it had before, or a free one if it never had another.
+
 ## Publish
 
 Choose **SEO** in the top bar or **Menu → Page SEO** on a narrow screen. Review the search and social previews, set the canonical URL and indexing preference, and manage redirects. Choose **Save SEO draft** before leaving. On a published page, a metadata change makes **Publish changes** available even if you leave the page content untouched.
 
 **Publish** and **Publish changes** open the pre-publish checklist. Gesso waits for pending edits and checks the title, description, indexing preference, main heading, images and empty or placeholder link destinations. For links such as `/` and `/about`, Gesso checks the page being published, live pages and redirects. It flags missing pages and draft-only destinations separately. It skips external URLs and nested paths. Use **Edit SEO** to fix metadata, save the draft and choose **Back to checklist**. Use **Cancel** to return to the canvas.
 
+The checklist also lists what the draft changes on the live page: each block that was added, removed, moved or edited, with its text, link, image and styles before and after, and the page settings such as the title, address and description. **Show both pages** puts the live page beside the draft. Everyone who opens the checklist or a review sees this list.
+
 ### Comments and inbox
 
 Open **Comments** in the editor toolbar to start a page discussion. To discuss a particular block, select it on the canvas or in the layer tree, then choose **Comment on block**. Use the block link in the thread to find it again. A removed block leaves its conversation available under **All on page**. Everyone except viewers can reply, resolve and reopen discussions. Write `@` and a name to mention someone. Viewers can read them. Comments stay in the editor and do not change the draft or its approval status.
 
-On the dashboard, **Inbox** brings open discussions, review requests and requested changes together for everyone who can comment. Filter by **Comments** or **Approvals**, then follow a page title to the conversation or checklist. Resolving a discussion takes it out of the inbox. Reopening it brings it back.
+On the dashboard, **Inbox** brings open discussions, review requests and requested changes together for everyone who can comment. Filter by **Comments** or **Approvals**, then follow a page title to the conversation or checklist. A review shows who sent it, or who asked for changes, and when. Resolving a discussion takes it out of the inbox. Reopening it brings it back.
 
 The dashboard bell shows your latest 100 notifications. People who can comment receive notices for comment activity, and people who can approve receive new review submissions. Review decisions go to the submitter. Your own actions do not notify you. Mark individual notifications or all of them as read without affecting anyone else’s inbox. The bell refreshes when you open it, return to the tab or spend a minute on the dashboard.
 
@@ -109,7 +117,7 @@ The Content tab is pages and collections as rows, not the visual tree. You can a
 
 1. In **Build**, choose **Add → Collection list**.
 2. In **Design**, pick the **Collection**. The list fills with its published items, ordered by slug, exactly as visitors will see them.
-3. Set **Number of items** to show only the first few. Leave it empty for all of them, up to 1,000.
+3. Set **Show** to a number to show only the first few items. Leave it empty for all of them, up to 1,000.
 4. Select a block inside the list to choose what it shows: **Text from**, **Image from** or **Link from** a field.
 
 You design the first item; the others repeat it. To add another field, select a block in the item and add a heading, paragraph, image, link or button beside it. Draft items are not shown. Once the page is published, publishing or changing an item updates the list on the live site.
@@ -127,6 +135,8 @@ Search the whole library by filename or alt text, and combine the search with a 
 Select an image and choose **Replace in drafts**. Select another library image and confirm to update matching image blocks across saved page drafts. Gesso keeps the original file, per-block alt text and published snapshots. It uses the same responsive width when available and otherwise uses the new original. Review affected pages and schedule or publish them again. Collection fields, social preview images and custom markup are unchanged.
 
 **Unused only** finds files without a direct media ID or local image URL in current drafts, published pages, collection items, site settings or appearance. Older versions, custom HTML, CSS and external sites can still depend on these files. The filter never removes anything.
+
+To describe an image or correct its description, select it, change **Alt text** and choose **Save alt text**. Leave it empty for a decoration. Pages that gave the image a text of their own keep it. Where the text comes from the library, for example in a collection list, the live site is updated.
 
 For new PNG uploads and imports, Gesso tries a second lossless compression pass on each full-size image and responsive size up to 4 megapixels with a baseline encoding up to 4 MiB. It keeps the smaller encoding. This does not rewrite existing assets.
 

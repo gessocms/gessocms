@@ -23,13 +23,13 @@ Only pages that changed are rendered again, together with the pages that show a 
 
 ## Public address and language
 
-Set the **Public address** of the site under **Settings** before you publish for the first time, for example `https://www.example.com`. Canonical links, `sitemap.xml`, `robots.txt`, feeds and social cards need it. The server can set a default with `--site-url` or `GESSO_SITE_URL`, which the setting overrides. While there is no address, Gesso leaves out the canonical links and the sitemap. It never publishes `localhost`. The checklist and **Deploy now** remind you.
+Set the **Public address** of the site under **Settings** before you publish for the first time, for example `https://www.example.com`. Canonical links, `sitemap.xml`, `robots.txt`, feeds and social cards need it. The server can set a default with `--site-url` or `GESSO_SITE_URL`, which the setting overrides. While there is no address, Gesso leaves out the canonical links and the sitemap. It never publishes `localhost`. The checklist and **Deploy now** remind you. If the address has no ending such as `.com`, Gesso asks before it saves it, because visitors could not find it.
 
 **Language** sets the `lang` attribute of every page, and `dir="rtl"` for languages written from right to left.
 
 ## Home page
 
-The page with an empty slug is what visitors see at `/`. If you unpublish it or move it to the trash, Gesso warns you and offers another published page for its place. Without one, `/` shows the name of the site with links to its published pages, and all other pages stay up.
+The page with an empty slug is what visitors see at `/`. Choose another with **Make home page**, see [Editor](@/editor.md#name-and-address). If you unpublish it or move it to the trash, Gesso warns you and offers another published page for its place. Without one, `/` shows the name of the site with links to its published pages, and all other pages stay up.
 
 ## Export a folder
 

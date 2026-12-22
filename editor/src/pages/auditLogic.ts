@@ -58,23 +58,36 @@ const NAMES: Record<string, string> = {
   'page.approval.request_changes': 'Page changes requested',
   'page.approval.submit': 'Page sent for review',
   'page.approval.withdraw': 'Page review withdrawn',
-  'page.create': 'Page created',
-  'page.publish': 'Page published',
+  'page.schedule': 'Page scheduled',
   'page.seo': 'Search settings changed',
   'page.trash': 'Page moved to trash',
   'page.unpublish': 'Page taken offline',
   'page.update': 'Page renamed or moved',
   'site.rename': 'Site renamed',
   'page.home': 'Home page changed',
+  'site.metrics': 'Page view counting changed',
+  'site.policy': 'Approval rule changed',
   'site.settings': 'Site address or language changed',
+  'webhook.test': 'Webhook test sent',
+  ai_prompt: 'AI asked',
+};
+/** The last word of an event that has no name of its own. */
+const DONE: Record<string, string> = {
+  approve: 'approved', cancel: 'cancelled', close: 'closed', config: 'settings changed', configure: 'settings changed',
+  create: 'created', decline: 'declined', delete: 'deleted', disable: 'turned off', enable: 'turned on', expire: 'expired',
+  export: 'exported', import: 'imported', install: 'installed', mail: 'mail settings changed', open: 'opened',
+  publish: 'published', replace: 'replaced', restore: 'restored', run: 'started', save: 'saved', settings: 'settings changed',
+  submit: 'sent for review', success: 'finished', uninstall: 'removed', update: 'changed', upload: 'uploaded', withdraw: 'withdrawn',
 };
 
-/** `page.schedule.cancel` reads as `Page schedule cancel`. */
+/** `page.schedule.cancel` reads as `Page schedule cancelled`. */
 export function eventName(event: string): string {
   const known = NAMES[event];
   if (known) return known;
-  const words = event.replace(/[._]/g, ' ');
-  return words.charAt(0).toUpperCase() + words.slice(1);
+  const words = event.split(/[._]/);
+  const last = words.pop()!;
+  const text = [...words, words.length ? DONE[last] ?? last : last].join(' ');
+  return upper(text).replace(/^Ai\b/, 'AI');
 }
 
 /** Names that the server gives to its records. They tell a reader nothing. */
@@ -116,6 +129,6 @@ export function detailText({ event, detail, edits = 1, since }: AuditDetail): st
   const file = /^image\/(\w+)\S* (\d+)B \d+ variants$/.exec(text);
   if (file) return `${file[1]!.toUpperCase()}, ${Math.max(1, Math.round(Number(file[2]) / 1024))} KB`;
   // A role or a state on its own reads like a code in lower case.
-  if (/^[a-z]+$/.test(text)) return upper(text);
+  if (/^[a-z]+$/.test(text)) return event.startsWith('ai_') ? upper(text).replace(/ai$/, 'AI') : upper(text);
   return text.replace(ISO, (at) => time(Date.parse(at)));
 }
