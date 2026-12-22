@@ -20,7 +20,7 @@ The editor sets `gesso_csrf` on `GET /editor/`. Session cookie: `__Host-gesso_se
 
 **Roles.** `/api/editor/*` requires a session. GET/HEAD: any role. Mutations: owner or editor, unless a handler says owner-only. `/api/editor/notifications/*` allows viewers to POST mark-read.
 
-**Rate limits.** Editor/auth: `--rate-limit-burst` / `--rate-limit-refill` (default 120 / 30 per IP). Public `/api/v1` and `/graphql`: `--public-rate-limit-*` (60 / 10). `/healthz` and `GET /metrics` are unlimited. 429 includes `Retry-After`.
+**Rate limits.** Editor/auth: `--rate-limit-burst` / `--rate-limit-refill` (default 120 / 30 per IP). Published pages, media and hosted forms: `--site-rate-limit-*` (4000 / 1000), answered with an HTML page. Public `/api/v1` and `/graphql`: `--public-rate-limit-*` (60 / 10). `/healthz` and `GET /metrics` are unlimited. 429 includes `Retry-After`.
 
 **Timeouts.** 30 s except AI prompts (75 s). Default body cap 1 MiB; media and import raise it on those routes.
 
@@ -159,9 +159,12 @@ Prefix: `/api/editor`. Session required. Writes need CSRF and an editor or owner
 | `GET` | `/templates` | — | `{ "templates": [{ "id", "name", "description" }] }` (`blank`, `changelog`, `journal`, `north-studio`, `portfolio`, `product-launch`) |
 | `GET` | `/templates/{id}` | — | full template JSON |
 | `GET` | `/sites/{id}/appearance` | — | appearance document |
-| `PUT` | `/sites/{id}/appearance` | full document | saved document (`revision` must match or 409) |
+| `PUT` | `/sites/{id}/appearance` | full document | saved document (`revision` must match or 409). `removed`: head tags left out, each `{ "tag", "reason" }` |
+| `POST` | `/sites/{id}/appearance/webfont` | — | fetches the saved web font again; the saved document |
+| `GET` | `/sites/{id}/analytics/providers` | — | `{ "tags": [{ "provider", "id" }], "providers": [{ "id", "label" }] }` |
+| `PUT` | `/sites/{id}/analytics/providers` | `{ "tags": [{ "provider", "id" }] }` (max 8) | **owner**. As `GET`, plus `staticExport`. 422 names the row as `tags.N` |
 
-Appearance may include `favicon` (`/media/<hash>.<ext>`), `webfont_url`, `webfont_family`, and owner-only `head_html` (sanitized meta/link/allowlisted analytics). Legacy `plugins` (`reading-time`, `home-link`) are accepted on write, migrated into the [extensions](#extensions) catalog once, and not stored. Prefer that catalog for all nine first-party exporters.
+Appearance may include `favicon` (`/media/<hash>.<ext>`), `webfont_url`, `webfont_family`, and owner-only `head_html` (sanitized meta/link/allowlisted analytics). `webfont_url` must be a stylesheet from `fonts.googleapis.com`, `fonts.bunny.net`, `api.fontshare.com` or `use.typekit.net`, otherwise 422. The server sets `webfont`: `{ "css", "files", "bytes" }` when the site serves the font itself, or `{ "reason" }` when pages link to the service. `analytics` holds the tags from `/analytics/providers`; leave it out to keep them. `provider` is `plausible`, `fathom`, `umami`, `goatcounter`, `simple_analytics`, `google` or `cloudflare`. Legacy `plugins` (`reading-time`, `home-link`) are accepted on write, migrated into the [extensions](#extensions) catalog once, and not stored. Prefer that catalog for all nine first-party exporters.
 
 ### Pages
 
@@ -203,7 +206,7 @@ Max 100 collections per site.
 | `DELETE` | `/media/{id}` | **204** |
 | `GET` | `/media/{id}/usage` | `{ "pages": [{ "id", "title", "draft", "published" }], "more" }` |
 | `POST` | `/media/{id}/replace` | `{ "replacementId" }` → `{ "pagesUpdated", "referencesUpdated", "pageIds" }` |
-| `GET` | `/media/{name}` | **Public** file. Cacheable, ETag. SVG served with a tight CSP. |
+| `GET` | `/media/{name}` | **Public** file. Cacheable, ETag, byte ranges. SVG served with a tight CSP, compressed once published. |
 
 ### Versions and changes
 
@@ -293,7 +296,7 @@ Cloudflare: `accountId`, `project` (or `script`). Netlify: `siteId`. S3/R2: `end
 
 | Method | Path | Who | Notes |
 | --- | --- | --- | --- |
-| `PUT` | `/api/editor/sites/{site}/metrics` | **owner** | `{ "enabled": bool }` → **204**. Disabling deletes the opt-in row (and thus public recording). |
+| `PUT` | `/api/editor/sites/{site}/metrics` | **owner** | `{ "enabled": bool }` → `{ "enabled", "staticExport" }`. Adds the script to the served site or takes it out. Disabling deletes the opt-in row (and thus public recording). |
 | `GET` | `/api/editor/sites/{site}/metrics` | session | `{ "owner", "enabled", "today", "pages", "days", "vitals" }`. Query `days` 7\|30\|90, optional `page`. `vitals.lcp\|inp\|cls`: `{ "n", "p75" }`. |
 | `POST` | `/metrics/{site}` | public | `{ "view": "<uuid>", "slug"?, "metric", "value" }`. `metric`: `view` (value `1.0`), `LCP`, `INP` (0–3_600_000), `CLS` (0–100). **204**. 404 if measurement is off. Origin required. Body ≤ 512 bytes. |
 

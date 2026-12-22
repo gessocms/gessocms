@@ -62,7 +62,9 @@ AI provider keys are ciphertext in SQLite, sealed with `GESSO_SECRET`. Restoring
 
 | Lever | Default | Effect |
 | --- | --- | --- |
-| `--rate-limit-burst` / `--rate-limit-refill` | 120 / 30 | Editor and asset buckets per IP. `/healthz`, `GET /metrics`, and the public API skip this limiter. |
+| `--rate-limit-burst` / `--rate-limit-refill` | 120 / 30 | Editor, sign-in and editor scripts, per IP. `/healthz`, `GET /metrics`, the public API and the published site skip this limiter. |
+| `--site-rate-limit-burst` / `--site-rate-limit-refill` | 4000 / 1000 | Published pages, media and hosted forms, per IP. Over it, visitors get a short HTML page with `Retry-After`. |
+| Compression | at publish | Brotli and gzip copies of HTML, CSS, SVG, XML, JSON and scripts, chosen by `Accept-Encoding`. |
 | `--public-rate-limit-*` | 60 / 10 | REST + GraphQL. |
 | `--public-concurrency` | 2 | Public DB slots. Editor keeps the rest of the pool (max 5 connections). |
 | `--media-max-uploads` | 4 | Concurrent uploads. |
