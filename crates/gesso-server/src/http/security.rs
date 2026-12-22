@@ -19,6 +19,7 @@ const CSP: HeaderValue = HeaderValue::from_static(
 /// Policy of `/editor/canvas.html`, which draws the page being edited. A page
 /// may use pictures and a web font from other hosts, so the document has its
 /// own policy and a sandboxed origin instead of a wider one for the editor.
+/// Its script may load the writing editor, which works on the text in place.
 pub(crate) fn canvas_policy() -> HeaderValue {
     use std::sync::OnceLock;
     static VALUE: OnceLock<HeaderValue> = OnceLock::new();
@@ -29,7 +30,7 @@ pub(crate) fn canvas_policy() -> HeaderValue {
             let script = hash_source(option_env!("GESSO_CANVAS_SCRIPT_HASH"));
             let style = hash_source(option_env!("GESSO_CANVAS_STYLE_HASH"));
             let policy = format!(
-                "default-src 'none'; script-src {script}; style-src {style} 'self' https:; img-src 'self' https: http: data:; font-src 'self' https: data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-scripts"
+                "default-src 'none'; script-src {script} 'strict-dynamic'; style-src {style} 'self' https:; img-src 'self' https: http: data:; font-src 'self' https: data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-scripts"
             );
             HeaderValue::from_str(&policy).expect("content security policy is a valid header")
         })
