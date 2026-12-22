@@ -46,6 +46,7 @@
 .ap-theme label .g-select, .ap-theme label input:not([type=color]) { flex: 1 1 120px; min-width: 0; }
 .ap-theme input[type=color] { flex: 0 0 44px; width: 44px; padding: 4px; }
 .ap-theme output { min-width: 4ch; text-align: right; }
+.ap-theme label input[type=range] { flex-basis: 60px; }
 .ap-low { color: #a13425; }
 .ap-sample {
   border: 1px solid var(--line);
