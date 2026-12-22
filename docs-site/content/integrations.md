@@ -88,6 +88,8 @@ export function verified(header, rawBody, secret) {
 }
 ```
 
+The address is stored encrypted, because the addresses of chat and build services contain a token. The list shows the host and the last four characters. Leave the field as it is to keep the address.
+
 The secret is shown once, when you create the webhook. **Replace secret** makes a new one, and the old one stops working at once.
 
 ### Retries and the delivery log

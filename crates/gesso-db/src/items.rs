@@ -235,17 +235,6 @@ pub async fn delete_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbEr
     }
 }
 
-/// Item ids whose `data_json` contains `needle` (typically a media id).
-pub async fn referencing_media(pool: &SqlitePool, needle: &str) -> Result<Vec<String>, DbError> {
-    let rows = sqlx::query!(
-        r#"SELECT id AS "id!" FROM items WHERE instr(data_json, ?) > 0 ORDER BY id ASC"#,
-        needle
-    )
-    .fetch_all(pool)
-    .await?;
-    Ok(rows.into_iter().map(|r| r.id).collect())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

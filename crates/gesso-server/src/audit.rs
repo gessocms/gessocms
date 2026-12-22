@@ -148,6 +148,8 @@ fn row(entry: &AuditEntry) -> Value {
     json!({
         "id": entry.id,
         "at": entry.at,
+        "since": entry.since,
+        "edits": entry.edits,
         "event": entry.event,
         "actorId": entry.actor,
         "actorName": entry.actor_name,
@@ -196,7 +198,7 @@ async fn export(
 ) -> Res<Response> {
     user.require(Permission::ManageSettings)?;
     let filter = wanted.filter()?;
-    let mut csv = String::from("Time,Event,Person,Subject,Detail,Address\n");
+    let mut csv = String::from("Time,Event,Person,Subject,Detail,Address,Since,Edits\n");
     let mut before = i64::MAX;
     let mut rows = 0;
     while rows < MAX_EXPORT {
@@ -214,6 +216,8 @@ async fn export(
                 subject.unwrap_or_default().to_owned(),
                 entry.detail.clone().unwrap_or_default(),
                 entry.ip.clone().unwrap_or_default(),
+                entry.since.map(timestamp).unwrap_or_default(),
+                entry.edits.to_string(),
             ];
             csv.push_str(&cells.map(|cell| escape_cell(&cell)).join(","));
             csv.push('\n');

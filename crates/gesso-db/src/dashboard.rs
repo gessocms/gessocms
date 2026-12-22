@@ -1,4 +1,5 @@
 //! Dashboard reads only summaries. Draft trees are loaded separately on demand.
+use crate::audit::SITTING_MS;
 use crate::DbError;
 use sqlx::SqlitePool;
 
@@ -66,6 +67,9 @@ pub struct Event {
     pub actor: Option<String>,
     /// The page still exists outside the trash, so it can be opened.
     pub open: bool,
+    /// Saves that the event stands for, and when the first of them was.
+    edits: i64,
+    since: i64,
 }
 
 /// One line of the feed: an event, or a run of edits by one person.
@@ -82,15 +86,13 @@ pub struct Activity {
     pub next: Option<i64>,
 }
 
-/// An author who pauses for less than this is still at the same piece of work.
-const SAME_SITTING_MS: i64 = 30 * 60 * 1000;
 const ENTRIES: usize = 30;
 const CHUNK: i64 = 200;
 /// Longest stretch of history one request reads.
 const MAX_CHUNKS: usize = 20;
 
-/// Page activity, newest first. Saves arrive every few seconds while someone
-/// types, so edits by one person to one page within a sitting are one entry.
+/// Page activity, newest first. Edits by one person to one page within a
+/// sitting are one entry. Older logs have a row for every save.
 pub async fn activity(
     pool: &SqlitePool,
     page: Option<&str>,
@@ -106,13 +108,13 @@ pub async fn activity(
             let run = entries.iter().rposition(|e| {
                 e.event.page == row.page
                     && e.event.actor == row.actor
-                    && e.oldest - row.at < SAME_SITTING_MS
+                    && e.oldest - row.at < SITTING_MS
             });
-            let (id, at) = (row.id, row.at);
+            let (id, edits, since) = (row.id, row.edits, row.since);
             match run.map(|i| &mut entries[i]) {
                 Some(e) if row.action == "change_keep" && e.event.action == row.action => {
-                    e.count += 1;
-                    e.oldest = at;
+                    e.count += edits;
+                    e.oldest = since;
                 }
                 _ => {
                     if entries.len() == ENTRIES {
@@ -122,8 +124,8 @@ pub async fn activity(
                         });
                     }
                     entries.push(Entry {
-                        count: 1,
-                        oldest: at,
+                        count: edits,
+                        oldest: since,
                         event: row,
                     });
                 }
@@ -150,7 +152,8 @@ async fn events(pool: &SqlitePool, page: Option<&str>, before: i64) -> Result<Ve
         "SELECT a.id, a.at, a.event AS action, a.subject AS page,
                 COALESCE(p.title, a.label, 'Deleted page') AS title,
                 COALESCE(u.display_name, u.name) AS actor,
-                p.id IS NOT NULL AND p.deleted_at IS NULL AS open
+                p.id IS NOT NULL AND p.deleted_at IS NULL AS open,
+                a.edits, COALESCE(a.since, a.at) AS since
          FROM audit_log a LEFT JOIN pages p ON p.id = a.subject
               LEFT JOIN users u ON u.id = a.actor
          WHERE a.id < ?1 AND a.subject IS NOT NULL AND (?2 IS NULL OR a.subject = ?2)
@@ -195,17 +198,16 @@ pub async fn invitations(pool: &SqlitePool, offset: i64) -> Result<Vec<Invitatio
     .await?)
 }
 
-pub async fn cancel_invite(pool: &SqlitePool, id: &str) -> Result<bool, DbError> {
+/// Take an invitation back that nobody has used. Returns the role it was for.
+pub async fn cancel_invite(pool: &SqlitePool, id: &str) -> Result<Option<String>, DbError> {
     let now = crate::now_ms();
-    Ok(sqlx::query!(
-        "DELETE FROM invites WHERE public_id=? AND used_at IS NULL AND expires_at>?",
-        id,
-        now
+    Ok(sqlx::query_scalar(
+        "DELETE FROM invites WHERE public_id=? AND used_at IS NULL AND expires_at>? RETURNING role",
     )
-    .execute(pool)
-    .await?
-    .rows_affected()
-        == 1)
+    .bind(id)
+    .bind(now)
+    .fetch_optional(pool)
+    .await?)
 }
 
 #[cfg(test)]
@@ -299,6 +301,17 @@ mod tests {
             ]
         );
         assert_eq!(all.next, None);
+
+        // A row that stands for several saves counts them all.
+        let mut conn = pool.acquire().await.unwrap();
+        for _ in 0..3 {
+            audit::record_edit(&mut conn, Some("bo"), &page.id, None)
+                .await
+                .unwrap();
+        }
+        drop(conn);
+        let all = activity(&pool, None, i64::MAX).await.unwrap();
+        assert_eq!(all.entries[0].count, 203);
 
         for _ in 0..35 {
             audit::record(

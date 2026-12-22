@@ -68,6 +68,7 @@ pub use model::{
     Collection, CollectionItem, FieldValue, FontAsset, FontCss, HeadAssets, ImageAsset,
     ImageVariant, PageMeta, RenderNode, RenderNodeKind, RenderPage, RenderSite, Seo, Style,
 };
+pub use paths::plain_origin;
 pub use redirects::{render_redirect_html, render_redirect_rules, render_robots};
 pub use sanitize::sanitize_rich_text;
 pub use sitemap::render_sitemap;

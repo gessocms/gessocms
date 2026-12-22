@@ -7,7 +7,7 @@ Every path below exists in `crates/gesso-server`. There is no OpenAPI file; this
 
 ## Conventions
 
-**Errors** (JSON): `{ "error": "<code>", "message": "<text>" }`. Field problems add `"field"`. Common `error` values: `unauthorized`, `forbidden`, `not_found`, `bad_request`, `validation`, `conflict`, `rate_limited`, `payload_too_large`, `unsupported_media_type`, `busy`, `unavailable`, `internal`, `provider`, `method_not_allowed`, `approval_required`.
+**Errors** (JSON): `{ "error": "<code>", "message": "<text>" }`. Field problems add `"field"`. Common `error` values: `unauthorized`, `forbidden`, `not_found`, `bad_request`, `validation`, `conflict`, `rate_limited`, `payload_too_large`, `unsupported_media_type`, `busy`, `unavailable`, `internal`, `provider`, `method_not_allowed`, `approval_required`, `in_use`.
 
 **IDs** are ULID text. **Slugs** are `[a-z0-9-]`, max 64 bytes, no leading/trailing hyphen. The home page slug is `""`; public REST uses `index` for that page.
 
@@ -209,7 +209,7 @@ Appearance may include `favicon` (`/media/<hash>.<ext>`), `webfont_url`, `webfon
 | Method | Path | Body / query |
 | --- | --- | --- |
 | `GET`/`POST` | `/sites/{site}/collections` | POST `{ "name", "slug"? }` → **201** with a required `title` text field |
-| `GET` | `/collections/{id}` | collection + fields |
+| `GET`/`PATCH`/`DELETE` | `/collections/{id}` | Collection and fields. PATCH `{ "name" }`. DELETE → **409** `in_use` with `message`, `pages` and `places` while a page, the header, the footer or a component lists it. |
 | `POST` | `/collections/{id}/fields` | `{ "name", "key"?, "type"?, "required"?, "position"? }`. Types: `text`, `richtext`, `number`, `date`, `image`, `ref`, `bool`. |
 | `PATCH`/`DELETE` | `/fields/{id}` | PATCH any of those keys. Type/key change with items → 409. Cannot delete `title`. |
 | `GET`/`POST` | `/collections/{id}/items` | GET `status`, `after`, `limit` (default 50, max 200). POST `{ "slug", "status"?, "data" }` default status `draft`. |
@@ -224,8 +224,8 @@ Max 100 collections per site.
 | --- | --- | --- |
 | `GET` | `/media` | Query `q` (≤300 chars), `mime`, `limit` (default 50, max 199), `before` (`{createdAt}.{id}`), `unused`. `{ "items", "next" }`. Items: `id`, `mime`, `bytes`, `name`, `alt`, `width`, `height`, `src`, `variants`, `createdAt`. |
 | `POST` | `/media` | `multipart/form-data`: `file` required, `alt` optional. **201** or **200** if the hash already exists. |
-| `DELETE` | `/media/{id}` | Needs `delete`. **204** |
-| `GET` | `/media/{id}/usage` | `{ "pages": [{ "id", "title", "draft", "published" }], "more" }` |
+| `DELETE` | `/media/{id}` | Needs `delete`. **204**. **409** `in_use` with `message`, `pages`, `items` and `places` while something uses the file; `?force=1` deletes it anyway and updates the live site. |
+| `GET` | `/media/{id}/usage` | `{ "pages": [{ "id", "title", "draft", "published" }], "places": [{ "kind", "id", "title", "name", "draft", "published" }], "versions", "more" }`. `kind` is `item`, `header`, `footer`, `component`, `favicon`, `appearance`, `form`, `plugin`, `site` or `review`. `versions` counts the pages with a saved version that uses the file. |
 | `POST` | `/media/{id}/replace` | `{ "replacementId" }` → `{ "pagesUpdated", "referencesUpdated", "pageIds" }` |
 | `GET` | `/media/{name}` | **Public** file. Cacheable, ETag, byte ranges. SVG served with a tight CSP, compressed once published. |
 
@@ -300,7 +300,17 @@ Thread JSON uses camelCase: `id`, `pageId`, `nodeId`, `status` (`open`\|`resolve
 
 ### Approval policy
 
-With `requireApproval` on, these need an approval or an owner's bypass: publishing, scheduling and unpublishing a page, moving a published page to the trash, creating, changing or deleting a published item, deleting a collection or field with published items, `PUT` of the appearance, and forcing the deletion of media that is shown live.
+With `requireApproval` on, these answer **409** `approval_required` without an approval or an owner's bypass:
+
+- publishing, scheduling and unpublishing a page, making it the home page, and moving a published page to the trash
+- creating, changing or deleting a published item, and deleting a collection or field with published items
+- `PUT` of the appearance, the analytics services and `/sites/{site}/metrics`
+- creating a form, changing its `active` state, changing its Turnstile, `maxSubmissions` or `allowedOrigins` settings while it is open, and deleting an open form
+- `PATCH /sites/{site}`
+- installing, enabling, disabling and uninstalling an extension, and the settings of an enabled one
+- forcing the deletion of media that is shown live
+
+A call that changes nothing needs no approval.
 
 An owner skips the approval with this header. The value is a percent-encoded reason of 3 to 200 characters. It is written to the audit log. **422** if it is malformed, **403** for everyone else.
 
@@ -317,7 +327,7 @@ Pages are approved through `/pages/{id}/approval`. Changes without a draft are p
 | `GET` | `/reviews/{id}` | Needs `comment`. The request with `digest`, `changes` (path, before, after), `outdated`, `canApprove`, `conflict`, `canDecline`, `canWithdraw`. |
 | `POST` | `/reviews/{id}` | `{ "action": "approve" \| "decline" \| "withdraw", "digest", "note"? }`. Approving applies the change. `digest` must match what you read, or 409. |
 
-`kind`: `item.create` (`targetId` is the collection), `item.update`, `item.delete`, `appearance.update`, `page.unpublish`, `page.home`, `page.trash`, `collection.delete`, `field.delete`. `conflict` is `submitted` for your own request, or `permission` when neither the requester nor you may make the change directly.
+`kind`: `item.create` (`targetId` is the collection), `item.update`, `item.delete`, `appearance.update`, `page.unpublish`, `page.home`, `page.trash`, `collection.delete`, `field.delete`, `form.create` (no `targetId`, and `change` without `settings`), `form.open`, `form.close`, `media.delete`. `conflict` is `submitted` for your own request, or `permission` when neither the requester nor you may make the change directly.
 
 ### Audit log
 
@@ -325,8 +335,10 @@ Owner-only.
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| `GET` | `/audit` | Query `category`, `actor`, `text`, `from` and `until` (Unix ms), `before`. `{ "entries": [{ "id", "at", "event", "actorId", "actorName", "subject", "label", "ip", "detail" }], "nextBefore", "categories" }`, 50 per page |
+| `GET` | `/audit` | Query `category`, `actor`, `text`, `from` and `until` (Unix ms), `before`. `{ "entries": [{ "id", "at", "since", "edits", "event", "actorId", "actorName", "subject", "label", "ip", "detail" }], "nextBefore", "categories" }`, 50 per page |
 | `GET` | `/audit.csv` | Same filters. CSV of up to 50,000 rows. |
+
+A `change_keep` entry without `detail` stands for all draft saves of one sitting: `edits` counts them, `at` is the last one and `since` the first (`null` for a single save). It gets a new `id` when it grows. For every other event `edits` is 1.
 
 ### AI
 
@@ -362,7 +374,7 @@ Owner-only. Credentials are [encrypted](@/security.md#secrets-at-rest). Remote U
 | `GET`/`PUT`/`DELETE` | `/deploy/{kind}` | PUT body: adapter fields plus optional `token` / `accessKey` / `secretKey`, `autoDeploy`. Never returns secrets. |
 | `POST` | `/deploy/{kind}/now` | **202**. Records `running`, then success/failed. |
 
-Cloudflare: `accountId`, `project` (or `script`). Netlify: `siteId`. S3/R2: `endpoint`, `bucket`, `region`, `prefix` (stale-key pruning runs only when `prefix` is non-empty). Webhook: `url`, optional bearer `token`.
+Cloudflare: `accountId`, `project` (or `script`). Netlify: `siteId`. S3/R2: `endpoint`, `bucket`, `region`, `prefix` (stale-key pruning runs only when `prefix` is non-empty). Webhook: `url`, optional bearer `token`; `url` is returned shortened, and sending that text back keeps the address.
 
 ### Import
 
@@ -404,7 +416,7 @@ Prefix: `/api/editor`. Session required. Mutations are **owner** only. Events, h
 | --- | --- | --- | --- |
 | `GET`/`POST` | `/api/editor/webhooks` | **owner** | List or create. POST `{ "url", "events", "secret"?, "enabled"? }` → **201** with `secret`, shown once. Up to 50. |
 | `GET` | `/api/editor/webhooks/events` | **owner** | `{ "events": [name, …] }` |
-| `GET`/`PATCH`/`DELETE` | `/api/editor/webhooks/{id}` | **owner** | Read, update, or delete. PATCH `{ "url"?, "events"?, "enabled"?, "rotateSecret"? }`. The response has `secret` after a rotation. |
+| `GET`/`PATCH`/`DELETE` | `/api/editor/webhooks/{id}` | **owner** | Read, update, or delete. PATCH `{ "url"?, "events"?, "enabled"?, "rotateSecret"? }`. The response has `secret` after a rotation. `url` is returned shortened, as `https://host/…1a2b`; sending that text back keeps the address. |
 | `POST` | `/api/editor/webhooks/{id}/test` | **owner** | Sends `webhook.test` now and returns the delivery. |
 | `GET` | `/api/editor/webhooks/{id}/deliveries` | **owner** | `{ "deliveries": [{ "id", "event", "status", "responseCode", "error", "attempts", "createdAt", "completedAt", "nextAttemptAt", "canRedeliver", "redeliveryOf" }] }`. `status`: `pending`, `success`, `failed`. |
 | `GET` | `/api/editor/webhooks/{id}/deliveries/{delivery}` | **owner** | The same with `payload`. |

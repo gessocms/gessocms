@@ -1,7 +1,7 @@
 //! Changes that have no draft of their own, waiting for somebody's approval.
 //!
-//! A page has a draft to review. A collection item, the site appearance, an
-//! unpublish or a deletion takes effect at once, so the whole change is stored
+//! A page has a draft to review. A collection item, the site appearance, a
+//! form, an unpublish or a deletion takes effect at once, so the whole change is stored
 //! as a request instead and carried out when another person approves it. What
 //! they approve is exactly what they saw: the approval names the digest of the
 //! request, and the request is void once its target has changed.
@@ -9,9 +9,11 @@
 use crate::appearance::{self, Appearance};
 use crate::auth::AuthUser;
 use crate::content::live::{self, Actor};
-use crate::content::{pages_using, CreateItem, PatchItem};
+use crate::content::{CreateItem, PatchItem};
+use crate::forms::{self, Draft};
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
+use crate::media::handlers as media;
 use crate::notify::{self, About, Notice, To};
 use crate::webhooks::Event;
 use axum::extract::{Path, Query, State};
@@ -20,10 +22,12 @@ use axum::routing::get;
 use axum::{Extension, Json, Router};
 use gesso_core::content::{new_id, validate_id, Item, ItemStatus};
 use gesso_core::roles::{Permission, Role};
+use gesso_db::usage::{self, Target};
 use gesso_db::{approvals, audit, collections, items, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sqlx::{Connection, SqliteConnection};
+use std::net::IpAddr;
 
 /// Most requests that may wait for one site.
 const MAX_PENDING: i64 = 500;
@@ -59,6 +63,14 @@ enum Kind {
     CollectionDelete,
     #[serde(rename = "field.delete")]
     FieldDelete,
+    #[serde(rename = "form.create")]
+    FormCreate,
+    #[serde(rename = "form.open")]
+    FormOpen,
+    #[serde(rename = "form.close")]
+    FormClose,
+    #[serde(rename = "media.delete")]
+    MediaDelete,
 }
 
 impl Kind {
@@ -73,6 +85,10 @@ impl Kind {
             Self::PageTrash => "page.trash",
             Self::CollectionDelete => "collection.delete",
             Self::FieldDelete => "field.delete",
+            Self::FormCreate => "form.create",
+            Self::FormOpen => "form.open",
+            Self::FormClose => "form.close",
+            Self::MediaDelete => "media.delete",
         }
     }
 
@@ -83,10 +99,14 @@ impl Kind {
     /// What someone needs to make this change without asking.
     fn permission(self) -> Permission {
         match self {
-            Self::ItemCreate | Self::ItemUpdate | Self::PageUnpublish | Self::PageHome => {
-                Permission::Publish
-            }
-            Self::ItemDelete | Self::PageTrash => Permission::Delete,
+            Self::ItemCreate
+            | Self::ItemUpdate
+            | Self::PageUnpublish
+            | Self::PageHome
+            | Self::FormCreate
+            | Self::FormOpen
+            | Self::FormClose => Permission::Publish,
+            Self::ItemDelete | Self::PageTrash | Self::MediaDelete => Permission::Delete,
             Self::AppearanceUpdate => Permission::ManageAppearance,
             Self::CollectionDelete | Self::FieldDelete => Permission::ManageSchema,
         }
@@ -176,7 +196,7 @@ async fn list(
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct NewRequest {
     kind: Kind,
-    /// The item, page, field or collection. For a new item, its collection.
+    /// What the change is about. For a new item, its collection.
     target_id: Option<String>,
     /// The body that the direct route takes.
     #[serde(default)]
@@ -230,10 +250,24 @@ fn name_of(item: &Item) -> String {
 
 async fn proposal(conn: &mut SqliteConnection, site: &str, input: NewRequest) -> Res<Proposal> {
     let target = match input.kind {
-        Kind::AppearanceUpdate => site.to_owned(),
+        Kind::AppearanceUpdate | Kind::FormCreate => site.to_owned(),
         _ => input.target_id.unwrap_or_default(),
     };
-    validate_id(&target).map_err(|_| ApiError::not_found())?;
+    // A file is named by its hash.
+    if input.kind != Kind::MediaDelete {
+        validate_id(&target).map_err(|_| ApiError::not_found())?;
+    }
+    if input.kind == Kind::FormCreate {
+        let (name, form) = parsed::<Draft>(input.change)?.proposed()?;
+        return Ok(Proposal {
+            kind: input.kind,
+            site: target,
+            target: new_id(),
+            title: format!("Open the new form \"{name}\""),
+            before: Value::Null,
+            after: form,
+        });
+    }
     if input.kind == Kind::ItemCreate {
         let collection = collections::get_in(conn, &target)
             .await?
@@ -276,6 +310,11 @@ async fn proposal(conn: &mut SqliteConnection, site: &str, input: NewRequest) ->
         Kind::PageHome if before["slug"] == "" => before.clone(),
         Kind::PageHome => json!({ "slug": "", "homePage": before["title"] }),
         Kind::PageTrash => json!({ "live": false, "trashed": true }),
+        Kind::FormOpen | Kind::FormClose => {
+            let mut form = before.clone();
+            form["open"] = json!(input.kind == Kind::FormOpen);
+            form
+        }
         _ => Value::Null,
     };
     if before == after {
@@ -300,8 +339,8 @@ async fn current(
     target: &str,
 ) -> Result<Option<(String, Value)>, DbError> {
     match kind {
-        // A new item has nothing before it.
-        Kind::ItemCreate => Ok(Some((String::new(), Value::Null))),
+        // Something new has nothing before it.
+        Kind::ItemCreate | Kind::FormCreate => Ok(Some((String::new(), Value::Null))),
         Kind::ItemUpdate | Kind::ItemDelete => {
             let Some(item) = items::get_in(conn, target).await? else {
                 return Ok(None);
@@ -408,6 +447,30 @@ async fn current(
                 (title, before)
             }))
         }
+        Kind::FormOpen | Kind::FormClose => {
+            let form = forms::shown(conn, site, target).await?;
+            Ok(form.map(|form| {
+                let verb = if kind == Kind::FormOpen {
+                    "Open"
+                } else {
+                    "Close"
+                };
+                let name = form["title"].as_str().unwrap_or_default();
+                (format!("{verb} the form \"{name}\""), form)
+            }))
+        }
+        Kind::MediaDelete => {
+            let Some(file) = gesso_db::media::get_in(conn, target).await? else {
+                return Ok(None);
+            };
+            let used = usage::find(conn, Target::Media(target)).await?;
+            let places: Vec<String> = used.places.iter().map(usage::Place::name).collect();
+            let name = file.original_name;
+            Ok(Some((
+                format!("Delete the file \"{name}\""),
+                json!({ "name": name, "usedIn": places }),
+            )))
+        }
     }
 }
 
@@ -453,8 +516,25 @@ async fn apply(
         Kind::PageTrash => {
             crate::content::pages::move_to_trash(conn, state, actor.user, actor.ip, target).await?;
         }
-        Kind::CollectionDelete => live::delete_collection(conn, actor, target).await?,
+        Kind::CollectionDelete => {
+            let collection = collections::get_in(conn, target)
+                .await?
+                .ok_or(DbError::NotFound)?;
+            live::check_unused(conn, &collection).await?;
+            live::delete_collection(conn, actor, target).await?;
+        }
         Kind::FieldDelete => live::delete_field(conn, actor, target).await?,
+        Kind::FormCreate => {
+            forms::create_proposed(conn, actor, &proposal.site, target, &proposal.after).await?;
+        }
+        Kind::FormOpen => forms::set_open(conn, actor, target, true).await?,
+        Kind::FormClose => forms::set_open(conn, actor, target, false).await?,
+        Kind::MediaDelete => {
+            let file = gesso_db::media::get_in(conn, target)
+                .await?
+                .ok_or(DbError::NotFound)?;
+            media::delete_row(conn, actor, &file).await?;
+        }
     }
     Ok(())
 }
@@ -479,21 +559,6 @@ fn restored(snapshot: &Value, id: &str) -> Res<Item> {
     })
 }
 
-/// A collection that pages still show cannot go. This reads outside the
-/// caller's transaction, so call it before that begins.
-async fn check_unused(state: &AppState, kind: Kind, target: &str) -> Res<()> {
-    if kind != Kind::CollectionDelete || validate_id(target).is_err() {
-        return Ok(());
-    }
-    let Some(collection) = collections::get(&state.pool, target).await? else {
-        return Ok(());
-    };
-    if pages_using(&state.pool, &collection).await?.is_empty() {
-        return Ok(());
-    }
-    Err(ApiError::conflict("This collection is used on a page. Remove it there first.").into())
-}
-
 fn digest_of(proposal: &Proposal, base: &str) -> String {
     approvals::digest(&json!([
         proposal.kind.as_str(),
@@ -512,18 +577,9 @@ async fn create(
     Wire(mut input): Wire<NewRequest>,
 ) -> Res<(StatusCode, Json<Value>)> {
     user.require(Permission::Edit)?;
-    check_unused(
-        &state,
-        input.kind,
-        input.target_id.as_deref().unwrap_or_default(),
-    )
-    .await?;
     let me = user.0.user_id.as_str();
     let ip = ip.to_string();
-    let actor = Actor {
-        user: me,
-        ip: Some(&ip),
-    };
+    let actor = Actor::of(&user, &ip);
     let message = input.message.trim().to_owned();
     if input.kind == Kind::AppearanceUpdate {
         // Not in the transaction: this may fetch a web font.
@@ -852,14 +908,36 @@ async fn decide(
         Action::Withdraw => Permission::Comment,
         Action::Approve | Action::Decline => Permission::Approve,
     })?;
-    if input.action == Action::Approve {
-        let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
-        let proposal = stored(&mut conn, &id).await?.proposal;
-        drop(conn);
-        check_unused(&state, proposal.kind, &proposal.target).await?;
-    }
+    // In a task, so that a dropped request does not leave the change without
+    // the files and the rebuild that belong to it.
+    let task = tokio::spawn(async move { settle_as(&state, &user, ip, &id, &input).await });
+    task.await.map_err(|_| ApiError::internal())?
+}
+
+async fn settle_as(
+    state: &AppState,
+    user: &AuthUser,
+    ip: IpAddr,
+    id: &str,
+    input: &Decision,
+) -> Res<Json<Value>> {
+    // The lock on a file comes before the database, as in every upload.
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    let asked = stored(&mut conn, id).await?.proposal;
+    drop(conn);
+    let deletes = input.action == Action::Approve && asked.kind == Kind::MediaDelete;
+    let locks = &state.media.locks;
+    let _lock = match deletes {
+        true => Some(
+            locks
+                .lock_timeout(&asked.target, crate::media::HASH_LOCK_WAIT)
+                .await
+                .map_err(|_| ApiError::busy())?,
+        ),
+        false => None,
+    };
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
-    let request = stored(&mut tx, &id).await?;
+    let request = stored(&mut tx, id).await?;
     if request.status != "pending" {
         return Err(ApiError::conflict("This request was already decided.").into());
     }
@@ -869,14 +947,12 @@ async fn decide(
     let me = user.0.user_id.as_str();
     let mine = request.requested_by.as_deref() == Some(me);
     let ip = ip.to_string();
-    let actor = Actor {
-        user: me,
-        ip: Some(&ip),
-    };
+    let actor = Actor::of(user, &ip);
     let note = input.note.trim();
+    let mut file = None;
     let (status, step) = match input.action {
         Action::Approve => {
-            match request.conflict(&user) {
+            match request.conflict(user) {
                 Some("submitted") => {
                     return Err(
                         ApiError::forbidden("Someone else must approve your request.").into(),
@@ -891,9 +967,12 @@ async fn decide(
                 None => {}
             }
             if request.outdated(&mut tx).await? {
-                return void(tx, &state, &id, &request).await;
+                return void(tx, state, id, &request).await;
             }
-            apply(&mut tx, &state, actor, &request.proposal).await?;
+            if deletes {
+                file = gesso_db::media::get_in(&mut tx, &asked.target).await?;
+            }
+            apply(&mut tx, state, actor, &request.proposal).await?;
             let step = Step {
                 event: "review.approve",
                 hook: "review.approved",
@@ -921,24 +1000,27 @@ async fn decide(
             ("withdrawn", None)
         }
     };
-    settle(&mut tx, &id, status, Some(me), note).await?;
+    settle(&mut tx, id, status, Some(me), note).await?;
     match &step {
         Some(step) => {
             let to: Vec<String> = request.requested_by.iter().cloned().collect();
             let to = To::People(&to);
-            announce(&mut tx, &state, actor, &id, &request.proposal, step, to).await?;
+            announce(&mut tx, state, actor, id, &request.proposal, step, to).await?;
         }
         None => {
             let kind = Some(request.proposal.kind.as_str());
             let (who, address) = (Some(me), actor.ip);
-            audit::record(&mut *tx, "review.withdraw", who, Some(&id), address, kind).await?;
+            audit::record(&mut *tx, "review.withdraw", who, Some(id), address, kind).await?;
         }
     }
-    let result = view(&mut tx, &id, &user).await?;
+    let result = view(&mut tx, id, user).await?;
     tx.commit().await.map_err(DbError::from)?;
-    crate::webhooks::wake(&state);
+    crate::webhooks::wake(state);
+    if let Some(file) = &file {
+        media::remove_files(state, file).await;
+    }
     if status == "approved" {
-        crate::publish::export_and_deploy(&state).await;
+        crate::publish::export_and_deploy(state).await;
     }
     Ok(Json(result))
 }

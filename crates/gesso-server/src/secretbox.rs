@@ -262,14 +262,15 @@ pub async fn migrate(pool: &sqlx::SqlitePool, keys: &Keyring) -> Result<(), gess
         reseal_table(&mut tx, keys, table, id, purpose, &mut tally).await?;
     }
     reseal_ai(&mut tx, keys, &mut tally).await?;
+    crate::webhooks::address::migrate(&mut tx, keys, &mut tally).await?;
+    if tally.changed > 0 {
+        gesso_db::meta::set(&mut *tx, REWRITE, Some("1")).await?;
+    }
     tx.commit().await?;
     if tally.changed > 0 {
-        // The write-ahead log may still hold pages with the old values.
-        sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)")
-            .execute(pool)
-            .await?;
         tracing::info!(count = tally.changed, "encrypted saved secrets");
     }
+    rewrite_file(pool).await?;
     if tally.lost > 0 {
         tracing::error!(
             count = tally.lost,
@@ -278,6 +279,38 @@ pub async fn migrate(pool: &sqlx::SqlitePool, keys: &Keyring) -> Result<(), gess
         );
     }
     Ok(())
+}
+
+/// Set while the database file may still hold old values. `secure_delete` wipes
+/// only the cell it frees; copies from earlier writes stay in unused parts of
+/// the file until it is written anew.
+const REWRITE: &str = "rewrite_after_encryption";
+
+/// Write the database file anew after secrets were encrypted. A failure, such
+/// as a full disk, does not stop the server; the next start tries again.
+async fn rewrite_file(pool: &sqlx::SqlitePool) -> Result<(), gesso_db::DbError> {
+    if gesso_db::meta::get(pool, REWRITE).await?.is_none() {
+        return Ok(());
+    }
+    let done = async {
+        sqlx::query("VACUUM").execute(pool).await?;
+        // The write-ahead log still holds the old pages.
+        let (busy, ..): (i64, i64, i64) = sqlx::query_as("PRAGMA wal_checkpoint(TRUNCATE)")
+            .fetch_one(pool)
+            .await?;
+        Ok::<_, sqlx::Error>(busy == 0)
+    };
+    match done.await {
+        Ok(true) => gesso_db::meta::set(pool, REWRITE, None).await,
+        Ok(false) => {
+            tracing::warn!("another program is using the database file, so unencrypted copies of saved secrets may still be in it. The next start removes them");
+            Ok(())
+        }
+        Err(error) => {
+            tracing::error!(%error, "could not rewrite the database file, so unencrypted copies of saved secrets may still be in it. Check the free disk space and start again");
+            Ok(())
+        }
+    }
 }
 
 /// What [`migrate`] did, for the log.
@@ -658,5 +691,121 @@ mod tests {
             kept, lost.ciphertext,
             "a value that cannot be opened is kept"
         );
+    }
+
+    /// A database file as an older version left it: secrets in plain text, and
+    /// more copies of them in parts of the file that are no longer used.
+    #[tokio::test]
+    async fn no_plain_copy_stays_in_the_file_after_the_upgrade() {
+        const PLAIN: &str = "OLDplainPASSWORDxyz";
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("gesso.db");
+        let url = format!("sqlite://{}", file.display());
+        let pool = gesso_db::connect(&url).await.unwrap();
+        let hook = crate::webhooks::crypto::seal(SERVER, "w", "whsec-abcdefgh-1234").unwrap();
+        for query in [
+            "INSERT INTO sites (id, name, domain, created_at) VALUES ('s', 'S', '', 0)",
+            "INSERT INTO forms (id, site_id, title, fields, settings, created_at)
+             VALUES ('f', 's', 'T', '[]', '{}', 0)",
+        ] {
+            sqlx::query(query).execute(&pool).await.unwrap();
+        }
+        sqlx::query(
+            "INSERT INTO webhooks (id, url, events, nonce, ciphertext, enabled, created_at, updated_at)
+             VALUES ('w', 'https://hooks.example.com/' || ?, '[\"page.published\"]', ?, ?, 1, 0, 0)",
+        )
+        .bind(PLAIN)
+        .bind(hook.nonce.to_vec())
+        .bind(hook.ciphertext.clone())
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO deploy_targets (kind, config, auto_deploy, updated_at)
+             VALUES ('webhook', json_object('url', 'https://build.example.com/' || ?), 0, 0)",
+        )
+        .bind(PLAIN)
+        .execute(&pool)
+        .await
+        .unwrap();
+        for grown in [0, 300, 3000, 50, 6000, 10] {
+            let settings = serde_json::json!({
+                "smtpPassword": PLAIN,
+                "notifyEmail": format!("a@example.com{}", "x".repeat(grown)),
+            });
+            sqlx::query("UPDATE forms SET settings = ?")
+                .bind(settings.to_string())
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        let copies = || {
+            std::fs::read_dir(dir.path())
+                .unwrap()
+                .map(|entry| std::fs::read(entry.unwrap().path()).unwrap())
+                .map(|bytes| {
+                    let found = bytes
+                        .windows(PLAIN.len())
+                        .filter(|w| *w == PLAIN.as_bytes());
+                    found.count()
+                })
+                .sum::<usize>()
+        };
+        assert!(copies() > 3);
+
+        migrate(&pool, &keyring(SERVER, None)).await.unwrap();
+        assert_eq!(copies(), 0);
+        assert_eq!(gesso_db::meta::get(&pool, REWRITE).await.unwrap(), None);
+        let (shown, address): (String, String) =
+            sqlx::query_as("SELECT url, address FROM webhooks")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(shown, "https://hooks.example.com/\u{2026}Dxyz");
+        let opened = crate::webhooks::address::open(SERVER, Purpose::Webhook, "w", &address);
+        assert!(opened.unwrap().ends_with(PLAIN));
+        let config: String = sqlx::query_scalar("SELECT config FROM deploy_targets")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+
+        // Later starts change nothing, and a new key reseals the addresses.
+        migrate(&pool, &keyring(SERVER, None)).await.unwrap();
+        let same: String = sqlx::query_scalar("SELECT config FROM deploy_targets")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(same, config);
+        migrate(&pool, &keyring(OTHER, Some(SERVER))).await.unwrap();
+        let (kept, address): (String, String) = sqlx::query_as("SELECT url, address FROM webhooks")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(kept, shown);
+        let opened = crate::webhooks::address::open(OTHER, Purpose::Webhook, "w", &address);
+        assert!(opened.unwrap().ends_with(PLAIN));
+        pool.close().await;
+    }
+
+    #[tokio::test]
+    async fn an_unfinished_rewrite_is_done_on_the_next_start() {
+        let dir = tempfile::tempdir().unwrap();
+        let url = format!("sqlite://{}", dir.path().join("gesso.db").display());
+        let pool = gesso_db::connect(&url).await.unwrap();
+        gesso_db::meta::set(&pool, REWRITE, Some("1"))
+            .await
+            .unwrap();
+        // Someone else reads the file, so the old pages cannot be dropped yet.
+        let mut reader = pool.begin().await.unwrap();
+        let _: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM meta")
+            .fetch_one(&mut *reader)
+            .await
+            .unwrap();
+        migrate(&pool, &keyring(SERVER, None)).await.unwrap();
+        assert!(gesso_db::meta::get(&pool, REWRITE).await.unwrap().is_some());
+        reader.rollback().await.unwrap();
+        migrate(&pool, &keyring(SERVER, None)).await.unwrap();
+        assert!(gesso_db::meta::get(&pool, REWRITE).await.unwrap().is_none());
+        pool.close().await;
     }
 }

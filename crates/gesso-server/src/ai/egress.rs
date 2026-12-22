@@ -433,14 +433,17 @@ fn check_shape(url: &Url, policy: &Policy) -> Result<(), EgressError> {
     Ok(())
 }
 
-/// AWS IMDSv2 IPv6. ULA (`fc00::/7`) but not LAN.
-const AWS_IPV6_METADATA: Ipv6Addr = Ipv6Addr::new(0xfd00, 0xec2, 0, 0, 0, 0, 0, 0x254);
+/// Metadata services of AWS and Google Cloud. ULA (`fc00::/7`) but not LAN.
+const IPV6_METADATA: [Ipv6Addr; 2] = [
+    Ipv6Addr::new(0xfd00, 0xec2, 0, 0, 0, 0, 0, 0x254),
+    Ipv6Addr::new(0xfd20, 0xce, 0, 0, 0, 0, 0, 0x254),
+];
 
 /// Loopback and RFC1918 / IPv6 ULA. Not link-local, metadata, or CGNAT.
 pub fn is_lan(ip: IpAddr) -> bool {
     match ip.to_canonical() {
         IpAddr::V4(v4) => v4.is_private(),
-        IpAddr::V6(v6) => (v6.segments()[0] & 0xfe00) == 0xfc00 && v6 != AWS_IPV6_METADATA,
+        IpAddr::V6(v6) => (v6.segments()[0] & 0xfe00) == 0xfc00 && !IPV6_METADATA.contains(&v6),
     }
 }
 
@@ -476,70 +479,36 @@ fn is_loopback(ip: IpAddr) -> bool {
     }
 }
 
+/// Everything the IANA special-purpose registry does not list as globally
+/// reachable, and Azure's host service, which sits on a public address.
 fn is_blocked_v4(ip: Ipv4Addr) -> bool {
     let o = ip.octets();
-    ip.is_unspecified()
-        || ip.is_loopback()
+    ip.is_loopback()
         || ip.is_private()
         || ip.is_link_local()
-        || ip.is_broadcast()
         || ip.is_multicast()
         || ip.is_documentation()
         || o[0] == 0
         || o[0] == 100 && (o[1] & 0xc0) == 64
-        || o[0] == 198 && (o[1] == 18 || o[1] == 19)
+        || o[..3] == [192, 0, 0]
+        || o[..3] == [192, 88, 99]
+        || o[0] == 198 && (o[1] & 0xfe) == 18
         || o[0] >= 240
+        || o == [168, 63, 129, 16]
 }
 
+/// Public addresses are all in 2000::/3. Loopback, link-local, unique local,
+/// multicast, NAT64 and every form with an IPv4 address inside are outside it.
 fn is_blocked_v6(ip: Ipv6Addr) -> bool {
-    if ip.is_unspecified() || ip.is_loopback() || ip.is_multicast() {
-        return true;
-    }
     let s = ip.segments();
-    // Unique local fc00::/7 and link-local fe80::/10.
-    if (s[0] & 0xfe00) == 0xfc00 || (s[0] & 0xffc0) == 0xfe80 {
-        return true;
-    }
-    // Documentation 2001:db8::/32 and Teredo 2001::/32.
-    if s[0] == 0x2001 && (s[1] == 0x0db8 || s[1] == 0) {
-        return true;
-    }
-    // NAT64 64:ff9b::/96 — block so an embedded address cannot be reached.
-    if s[0] == 0x64 && s[1] == 0xff9b && s[2] == 0 && s[3] == 0 && s[4] == 0 && s[5] == 0 {
-        return true;
-    }
-    // 6to4 2002::/16. The next 32 bits are an IPv4 address, and the prefix
-    // itself is a tunnel. Block the whole prefix.
-    if s[0] == 0x2002 {
-        return true;
-    }
-    // IPv4-compatible ::a.b.c.d (::/96) and IPv4-mapped ::ffff:a.b.c.d.
-    // `to_canonical` folds the mapped form before this function runs; the
-    // check still covers a mapped address that was not canonicalized.
-    if let Some(v4) = embedded_v4(ip) {
-        if is_blocked_v4(v4) {
-            return true;
-        }
-    }
-    false
-}
-
-fn embedded_v4(ip: Ipv6Addr) -> Option<Ipv4Addr> {
-    let s = ip.segments();
-    let v4 = Ipv4Addr::new(
-        (s[6] >> 8) as u8,
-        (s[6] & 0xff) as u8,
-        (s[7] >> 8) as u8,
-        (s[7] & 0xff) as u8,
-    );
-    let prefix_clear = s[0] == 0 && s[1] == 0 && s[2] == 0 && s[3] == 0 && s[4] == 0;
-    if prefix_clear && s[5] == 0xffff {
-        return Some(v4);
-    }
-    if prefix_clear && s[5] == 0 && !v4.is_unspecified() {
-        return Some(v4);
-    }
-    None
+    (s[0] & 0xe000) != 0x2000
+        // Protocol assignments, with Teredo and benchmarking: 2001::/23.
+        || s[0] == 0x2001 && s[1] < 0x0200
+        // Documentation: 2001:db8::/32 and 3fff::/20.
+        || s[0] == 0x2001 && s[1] == 0x0db8
+        || s[0] == 0x3fff && s[1] < 0x1000
+        // 6to4, a tunnel to the IPv4 address in the next 32 bits.
+        || s[0] == 0x2002
 }
 
 fn build_request(
@@ -876,7 +845,6 @@ fn parse_scripted(buf: &[u8]) -> Result<HttpReply, EgressError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::net::Ipv6Addr;
 
     fn ip(s: &str) -> IpAddr {
         s.parse().unwrap()
@@ -915,6 +883,35 @@ mod tests {
             "2002:0808:0808::1",
             "::127.0.0.1",
             "::169.254.169.254",
+            "::8.8.8.8",
+            // The rest of the special-purpose registries.
+            "0.1.2.3",
+            "192.0.0.1",
+            "192.0.0.192",
+            "::ffff:192.0.0.192",
+            "192.88.99.1",
+            "198.18.0.1",
+            "198.19.255.255",
+            "240.0.0.1",
+            "168.63.129.16",
+            "::ffff:168.63.129.16",
+            "64:ff9b::7f00:1",
+            "64:ff9b:1::1",
+            "100::1",
+            "100:0:0:1::1",
+            "2001::1",
+            "2001:2::1",
+            "2001:10::1",
+            "2001:20::1",
+            "2001:1ff:ffff::1",
+            "3fff::1",
+            "3fff:fff::1",
+            "5f00::1",
+            "fd20:ce::254",
+            "fe80::ffff",
+            "febf::1",
+            "fec0::1",
+            "ff02::1",
         ] {
             assert!(is_blocked_ip(ip(raw)), "{raw} should be blocked");
         }
@@ -922,12 +919,26 @@ mod tests {
 
     #[test]
     fn allows_public_addresses() {
-        for raw in ["8.8.8.8", "1.1.1.1", "2606:4700:4700::1111", "::8.8.8.8"] {
+        for raw in [
+            "8.8.8.8",
+            "1.1.1.1",
+            "100.63.255.255",
+            "100.128.0.1",
+            "168.63.129.15",
+            "192.0.1.1",
+            "192.88.98.1",
+            "198.17.0.1",
+            "198.20.0.1",
+            "223.255.255.255",
+            "2606:4700:4700::1111",
+            "2001:200::1",
+            "2001:4860:4860::8888",
+            "2a00:1450::1",
+            "3ffe::1",
+            "3fff:1000::1",
+        ] {
             assert!(!is_blocked_ip(ip(raw)), "{raw} should be public");
         }
-        assert!(!is_blocked_ip(IpAddr::V6(Ipv6Addr::new(
-            0x2606, 0x4700, 0, 0, 0, 0, 0, 0x1111
-        ))));
     }
 
     #[test]
@@ -956,13 +967,14 @@ mod tests {
     }
 
     #[test]
-    fn aws_ipv6_metadata_is_not_lan() {
-        assert!(!is_lan(ip("fd00:ec2::254")));
-        assert!(!custom_ip_allowed(ip("fd00:ec2::254"), true));
-        assert!(is_blocked_ip(ip("fd00:ec2::254")));
+    fn ipv6_metadata_services_are_not_lan() {
         let open = Policy::Custom { allow_local: true };
-        let url = Url::parse("http://[fd00:ec2::254]/latest").unwrap();
-        assert_eq!(check_shape(&url, &open), Err(EgressError::Blocked));
+        for raw in ["fd00:ec2::254", "fd20:ce::254"] {
+            assert!(!is_lan(ip(raw)));
+            assert!(!custom_ip_allowed(ip(raw), true));
+            let url = Url::parse(&format!("http://[{raw}]/latest")).unwrap();
+            assert_eq!(check_shape(&url, &open), Err(EgressError::Blocked));
+        }
     }
 
     #[test]

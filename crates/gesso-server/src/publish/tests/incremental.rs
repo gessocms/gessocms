@@ -150,7 +150,7 @@ async fn every_kind_of_change_gives_the_bytes_of_a_full_build() {
 
     let config = json!({"wordsPerMinute": 200});
     gesso_db::extensions::install(
-        &env.pool,
+        &mut env.pool.acquire().await.unwrap(),
         &env.f.site_id,
         "reading-time",
         config.as_object().unwrap(),

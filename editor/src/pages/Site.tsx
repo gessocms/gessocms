@@ -43,6 +43,7 @@ function General({ site, saved }: { site: SiteRow; saved: (site: SiteRow) => voi
     fail('');
     try {
       const next = await saveSite(site.id, change);
+      if (!next) return;
       setName(next.name);
       setUrl(next.publicUrl ?? '');
       setLang(next.lang);
@@ -118,8 +119,9 @@ function Policy({ siteId }: { siteId: string }) {
     <h2>Publishing</h2>
     <label class="check"><input type="checkbox" checked={!!required} disabled={busy || required === undefined || !can('manageSettings')}
       onChange={e => void change(e.currentTarget.checked)} /> Require approval before publishing</label>
-    <p>Pages, collection items, the appearance, unpublishing and deleting then wait until somebody else has approved
-      exactly that change. Owners can go ahead alone with a reason, which the audit log keeps.</p>
+    <p>Pages, collection items, forms, the appearance, unpublishing and deleting then wait until somebody else has
+      approved exactly that change. Owners can go ahead alone with a reason, which the audit log keeps. They also give
+      a reason to change these site settings or a plugin.</p>
     {error && <p role="alert">{error}</p>}
   </section>;
 }

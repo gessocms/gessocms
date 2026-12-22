@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { request } from '../api/request';
 import { can } from '../state/role';
 import { Button, Dialog, Input, Select } from '../ui/controls';
+import { withApproval } from './approvals';
 import { FormSettingsPanel } from './FormSettings';
 import {
   csvUrl, fieldPayload, KIND_OPTIONS, MAX_FIELDS, parseOptions, settingsPayload,
@@ -75,14 +76,17 @@ function SiteForms({ siteId, writer }: { siteId: string; writer: boolean }) {
     {writer && creating && <form class="site-forms-panel" onSubmit={event => {
       event.preventDefault();
       void run(async () => {
-        const form = await request<SiteForm>(base, { signal, method: 'POST', body: {
+        const body = {
           title,
           fields: fields.map(field => fieldPayload({
             label: field.label, kind: field.kind, required: field.required,
             options: parseOptions(field.optionsText),
           })),
-        } });
-        setForms(previous => [form, ...(previous ?? [])]);
+        };
+        const made = await withApproval('publish', { siteId, kind: 'form.create', change: body }, headers =>
+          request<SiteForm>(base, { signal, method: 'POST', headers, body }));
+        if (!made) return;
+        setForms(previous => [made.value, ...(previous ?? [])]);
         setTitle('');
         setFields([initialField()]);
         setCreating(false);
@@ -137,7 +141,10 @@ function SiteForms({ siteId, writer }: { siteId: string; writer: boolean }) {
           {form.settings && <Button disabled={busy} onClick={() => setConfigure(form)}>Settings</Button>}
           {writer && <Button disabled={busy} onClick={() => void run(async () => {
             const active = !form.active;
-            await request(pathOf(form), { signal, method: 'PATCH', body: { active } });
+            const change = { siteId, kind: active ? 'form.open' as const : 'form.close' as const, targetId: form.id };
+            const done = await withApproval('publish', change, headers =>
+              request(pathOf(form), { signal, method: 'PATCH', headers, body: { active } }));
+            if (!done) return;
             setForms(previous => previous?.map(item => item.id === form.id ? { ...item, active } : item));
             setNotice(active ? 'Form reopened.' : 'Form closed.');
           })}>{form.active ? 'Close form' : 'Reopen form'}</Button>}
@@ -148,7 +155,9 @@ function SiteForms({ siteId, writer }: { siteId: string; writer: boolean }) {
     {configure?.settings && <FormSettingsPanel key={configure.id} title={configure.title} saved={configure.settings} busy={busy}
       cancel={() => setConfigure(undefined)}
       save={draft => void run(async () => {
-        await request(pathOf(configure), { signal, method: 'PATCH', body: { settings: settingsPayload(draft) } });
+        const done = await withApproval('manageSettings', null, headers =>
+          request(pathOf(configure), { signal, method: 'PATCH', headers, body: { settings: settingsPayload(draft) } }));
+        if (!done) return;
         await refresh();
         setConfigure(undefined);
         setNotice('Form settings saved.');
@@ -161,7 +170,9 @@ function SiteForms({ siteId, writer }: { siteId: string; writer: boolean }) {
           const gone = removing;
           setRemoving(undefined);
           void run(async () => {
-            await request(pathOf(gone), { signal, method: 'DELETE' });
+            const done = await withApproval('manageSettings', null, headers =>
+              request(pathOf(gone), { signal, method: 'DELETE', headers }));
+            if (!done) return;
             setForms(previous => previous?.filter(item => item.id !== gone.id));
             setSelected(current => current?.id === gone.id ? undefined : current);
             setConfigure(current => current?.id === gone.id ? undefined : current);

@@ -7,6 +7,8 @@ use super::http::HostPolicy;
 use super::{cloudflare, netlify, s3};
 use crate::http::AppState;
 use crate::publish::{archive, PublishError};
+use crate::secretbox::Purpose;
+use crate::webhooks::address;
 use serde_json::{json, Value};
 
 fn secret_problem() -> DeployError {
@@ -29,7 +31,7 @@ pub(super) async fn run(
         return Err(problem("Publish a page before deploying."));
     }
     if kind == "webhook" {
-        return webhook(&client, &cfg, secret.as_deref()).await;
+        return webhook(state, &client, &cfg, secret.as_deref()).await;
     }
     let secret = secret
         .filter(|s| !s.bytes().any(|b| b == b'\r' || b == b'\n'))
@@ -77,6 +79,11 @@ pub(super) async fn run(
     }
 }
 
+fn server_key(state: &AppState) -> Result<&str, DeployError> {
+    let secret = state.secret.as_ref().and_then(|s| s.expose());
+    secret.filter(|s| s.len() >= 16).ok_or_else(secret_problem)
+}
+
 fn open_secret(
     state: &AppState,
     kind: &str,
@@ -85,12 +92,7 @@ fn open_secret(
     match (&row.nonce, &row.ciphertext) {
         (None, None) => Ok(None),
         (Some(nonce), Some(ct)) => {
-            let server = state
-                .secret
-                .as_ref()
-                .and_then(|s| s.expose())
-                .filter(|s| s.len() >= 16)
-                .ok_or_else(secret_problem)?;
+            let server = server_key(state)?;
             let sealed =
                 crypto::Sealed::from_stored(nonce, ct.clone()).map_err(|_| secret_problem())?;
             Ok(Some(
@@ -101,8 +103,15 @@ fn open_secret(
     }
 }
 
-async fn webhook(client: &Client, cfg: &Value, token: Option<&str>) -> Result<(), DeployError> {
-    let url = field(cfg, "url").ok_or_else(|| problem("The webhook URL is missing."))?;
+async fn webhook(
+    state: &AppState,
+    client: &Client,
+    cfg: &Value,
+    token: Option<&str>,
+) -> Result<(), DeployError> {
+    let sealed = field(cfg, "address").ok_or_else(|| problem("The webhook URL is missing."))?;
+    let url = address::open(server_key(state)?, Purpose::Deploy, "webhook", sealed)
+        .map_err(|_| problem("The saved address could not be opened. Enter it again and save."))?;
     let auth = token
         .filter(|t| !t.is_empty())
         .map(|t| format!("Bearer {t}"));
@@ -112,7 +121,7 @@ async fn webhook(client: &Client, cfg: &Value, token: Option<&str>) -> Result<()
     }
     let request = Request {
         method: "POST",
-        url,
+        url: &url,
         headers: &headers,
         body: br#"{"event":"gesso.publish","source":"gesso"}"#,
     };

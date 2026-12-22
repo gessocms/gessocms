@@ -16,6 +16,9 @@ use self::client::Progress;
 use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState};
+use crate::secretbox::Purpose;
+use crate::webhooks::address::{self, Address};
+use crate::webhooks::ssrf;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
@@ -230,7 +233,10 @@ struct TargetOut {
 
 fn out(state: &AppState, row: deploy::Target) -> TargetOut {
     let progress = state.deploys.progress(&row.kind);
-    let config = serde_json::from_str(&row.config).unwrap_or(json!({}));
+    let mut config: Value = serde_json::from_str(&row.config).unwrap_or(json!({}));
+    if let Some(config) = config.as_object_mut() {
+        config.remove("address");
+    }
     let configured = row.ciphertext.is_some() || row.kind == "webhook";
     TargetOut {
         kind: row.kind,
@@ -369,14 +375,29 @@ fn config_json(kind: &str, body: &Save, allow_loopback: bool) -> Res<String> {
                 "prefix": body.prefix,
             })
         }
-        "webhook" => {
-            crate::webhooks::ssrf::parse_url(&body.url, allow_loopback)
-                .map_err(|_| Fail::field("url", "URL is not allowed"))?;
-            json!({ "url": body.url })
-        }
         _ => return Err(ApiError::not_found().into()),
     };
     Ok(v.to_string())
+}
+
+/// The address of a build hook is its credential, so it is stored encrypted.
+/// Sending back what was shown leaves it alone.
+fn hook_config(state: &AppState, body: &Save, existing: Option<&deploy::Target>) -> Res<String> {
+    let shown = |row: &&deploy::Target| {
+        serde_json::from_str::<Value>(&row.config)
+            .is_ok_and(|config| config["address"].is_string() && config["url"] == body.url)
+    };
+    if let Some(row) = existing.filter(shown) {
+        return Ok(row.config.clone());
+    }
+    if address::is_shortened(&body.url) {
+        return Err(Fail::field("url", "Enter the whole address"));
+    }
+    let url = ssrf::parse_url(&body.url, state.webhook_test_allow_loopback)
+        .map_err(|_| Fail::field("url", "URL is not allowed"))?;
+    let address = Address::seal(secret_of(state)?, Purpose::Deploy, "webhook", &url)
+        .map_err(|_| ApiError::internal())?;
+    Ok(json!({ "url": address.shown, "address": address.sealed }).to_string())
 }
 
 fn pack_secret(kind: &str, body: &Save) -> Res<Option<String>> {
@@ -426,9 +447,12 @@ async fn put(
 ) -> Res<Json<TargetOut>> {
     require_owner(&user)?;
     let kind = kind_of(&kind)?.to_owned();
-    let config = config_json(&kind, &body, state.webhook_test_allow_loopback)?;
-    let fresh = pack_secret(&kind, &body)?;
     let existing = deploy::get(&state.pool, &kind).await?;
+    let config = match kind.as_str() {
+        "webhook" => hook_config(&state, &body, existing.as_ref())?,
+        _ => config_json(&kind, &body, state.webhook_test_allow_loopback)?,
+    };
+    let fresh = pack_secret(&kind, &body)?;
     if fresh.is_none()
         && kind != "webhook"
         && existing.as_ref().is_none_or(|r| r.ciphertext.is_none())

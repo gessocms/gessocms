@@ -2,12 +2,11 @@
 //! of a password. A passkey already proves possession and a person, so it
 //! needs no second step.
 
-use super::password::verify_secret;
 use super::*;
 use crate::auth::totp;
 use crate::config::Secret;
 use crate::secretbox::{open_parts, seal_parts, Purpose};
-use gesso_db::{passwords, two_factor as db};
+use gesso_db::{audit, passwords, two_factor as db};
 use std::net::Ipv4Addr;
 use zeroize::Zeroizing;
 
@@ -27,8 +26,11 @@ pub(super) enum Step {
 /// whoever gets here knows the password and can use many addresses.
 pub(super) async fn verify(state: &AppState, user_id: &str, typed: &str) -> Res<Option<Step>> {
     let bucket = (format!("code:{user_id}"), IpAddr::V4(Ipv4Addr::UNSPECIFIED));
-    let lock = &state.auth.account_lock;
-    lock.check(&bucket, now_u64()).map_err(Reply::Locked)?;
+    let attempt = state
+        .auth
+        .account_lock
+        .attempt(bucket, now_u64())
+        .map_err(Reply::Locked)?;
     let code = Zeroizing::new(totp::clean(typed));
     let accepted = if totp::is_app_code(&code) {
         match app_step(state, user_id, &code).await? {
@@ -40,9 +42,8 @@ pub(super) async fn verify(state: &AppState, user_id: &str, typed: &str) -> Res<
             .await?
             .then_some(Step::RecoveryCode)
     };
-    match accepted {
-        Some(_) => lock.record_success(&bucket),
-        None => lock.record_failure(&bucket, now_u64()),
+    if accepted.is_some() {
+        attempt.right();
     }
     Ok(accepted)
 }
@@ -79,10 +80,6 @@ async fn app_step(state: &AppState, user_id: &str, code: &str) -> Res<Option<i64
 
 /// Ask for the password again before the second step is changed.
 async fn confirm_password(state: &AppState, user_id: &str, ip: IpAddr, typed: String) -> Res<()> {
-    check_ip(state, ip)?;
-    let bucket = (format!("confirm:{user_id}"), ip);
-    let lock = &state.auth.account_lock;
-    lock.check(&bucket, now_u64()).map_err(Reply::Locked)?;
     let stored = passwords::hash_for(&state.pool, user_id).await?;
     if stored.is_none() {
         return Err(ApiError::unprocessable(
@@ -90,11 +87,9 @@ async fn confirm_password(state: &AppState, user_id: &str, ip: IpAddr, typed: St
         )
         .into());
     }
-    if !verify_secret(typed, stored).await? {
-        lock.record_failure(&bucket, now_u64());
+    if !super::password::confirm(state, user_id, ip, typed, stored).await? {
         return Err(ApiError::unprocessable("That password is not right.").into());
     }
-    lock.record_success(&bucket);
     Ok(())
 }
 
@@ -203,14 +198,15 @@ pub(super) async fn enable(
         .await?
         .filter(|e| e.enabled_at.is_none())
         .ok_or_else(|| ApiError::conflict("Start again to get a new QR code."))?;
-    let bucket = (format!("enable:{}", user.user_id), ip);
-    let lock = &state.auth.account_lock;
-    lock.check(&bucket, now_u64()).map_err(Reply::Locked)?;
+    let attempt = state
+        .auth
+        .account_lock
+        .attempt((format!("enable:{}", user.user_id), ip), now_u64())
+        .map_err(Reply::Locked)?;
     let Some(step) = app_step(&state, &user.user_id, &totp::clean(&body.code)).await? else {
-        lock.record_failure(&bucket, now_u64());
         return Err(wrong_code());
     };
-    lock.record_success(&bucket);
+    attempt.right();
     let token = session::token_from_headers(&headers).ok_or_else(ApiError::unauthorized)?;
     let (codes, hashes) = new_codes()?;
     if !db::enable(
@@ -320,9 +316,14 @@ pub(super) async fn set_policy(
         )
         .into());
     }
+    let names = |roles: &[Role]| {
+        let names: Vec<&str> = roles.iter().map(|role| role.as_str()).collect();
+        names.join(", ")
+    };
+    let before = names(&db::required_roles(&state.pool).await?);
     db::set_required_roles(&state.pool, &body.roles).await?;
     let roles = db::required_roles(&state.pool).await?;
-    let detail = json!(roles).to_string();
+    let detail = audit::changes(&[("roles", &before, &names(&roles))]);
     audit_event(
         &state,
         "two_factor_policy",

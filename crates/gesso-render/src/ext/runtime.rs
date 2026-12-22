@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 /// Installed, enabled extensions for one site. Unknown ids are ignored.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ExtensionRuntime {
-    enabled: BTreeMap<String, Value>,
+    pub(crate) enabled: BTreeMap<String, Value>,
 }
 
 impl ExtensionRuntime {

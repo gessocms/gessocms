@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { Button } from '../ui/controls';
+import { withApproval, type Send } from './approvals';
 import {
   createHttpExtensions,
   markUninstalled,
@@ -244,7 +245,11 @@ export function Extensions({
       .finally(() => setBusy(null));
   };
 
-  const patch = (item: ExtensionItem) => setCatalog((c) => (c ? { ...c, extensions: replaceItem(c.extensions, item) } : c));
+  // Extensions change every published page at once.
+  const change = async (send: Send<ExtensionItem>) => {
+    const done = await withApproval('manageSettings', null, send);
+    if (done) setCatalog((c) => (c ? { ...c, extensions: replaceItem(c.extensions, done.value) } : c));
+  };
 
   async function test(path: string) {
     setBusy('probe');
@@ -323,9 +328,7 @@ export function Extensions({
                   variant="primary"
                   disabled={!can || busy === item.id}
                   onClick={() =>
-                    run(item.id, async () => {
-                      patch(await client.install(siteId, item.id));
-                    })
+                    run(item.id, () => change((extra) => client.install(siteId, item.id, extra)))
                   }
                 >
                   Install
@@ -349,9 +352,7 @@ export function Extensions({
                     disabled={!can || busy === item.id}
                     aria-pressed={item.enabled}
                     onClick={() =>
-                      run(item.id, async () => {
-                        patch(await client.enable(siteId, item.id, !item.enabled));
-                      })
+                      run(item.id, () => change((extra) => client.enable(siteId, item.id, !item.enabled, extra)))
                     }
                   >
                     {item.enabled ? 'Disable' : 'Enable'}
@@ -361,8 +362,10 @@ export function Extensions({
                     disabled={!can || busy === item.id}
                     onClick={() =>
                       run(item.id, async () => {
-                        await client.uninstall(siteId, item.id);
-                        setCatalog((c) => (c ? { ...c, extensions: markUninstalled(c.extensions, item.id) } : c));
+                        const done = await withApproval('manageSettings', null, (extra) =>
+                          client.uninstall(siteId, item.id, extra),
+                        );
+                        if (done) setCatalog((c) => (c ? { ...c, extensions: markUninstalled(c.extensions, item.id) } : c));
                       })
                     }
                   >
@@ -379,9 +382,7 @@ export function Extensions({
               busy={busy === selected.id}
               error={actionErr}
               onSave={(config) =>
-                run(selected.id, async () => {
-                  patch(await client.saveConfig(siteId, selected.id, config));
-                })
+                run(selected.id, () => change((extra) => client.saveConfig(siteId, selected.id, config, extra)))
               }
             />
           )}

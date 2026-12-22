@@ -242,7 +242,7 @@ pub async fn delete_for_page(
         actor,
         Some(page_id),
         ip,
-        Some(version_id),
+        Some(&version.name),
     )
     .await?;
     tx.commit().await?;
@@ -297,7 +297,7 @@ pub async fn save_named(pool: &SqlitePool, new: NewNamed<'_>) -> Result<Version,
         new.author_id,
         Some(&page.id),
         new.ip,
-        Some(&version.id),
+        Some(&version.name),
     )
     .await?;
     tx.commit().await?;
@@ -371,7 +371,7 @@ pub async fn restore_page(
         actor,
         Some(page_id),
         ip,
-        Some(version_id),
+        Some(&version.name),
     )
     .await?;
     tx.commit().await?;

@@ -1,0 +1,507 @@
+//! Where a media file or a collection is used. Every check before a deletion,
+//! the "used on" list and the "unused" filter ask here, so they agree.
+
+use crate::DbError;
+use serde_json::Value;
+use sqlx::SqliteConnection;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+
+/// What to look for.
+#[derive(Debug, Clone, Copy)]
+pub enum Target<'a> {
+    /// A media id, in an address or in an image field of an item.
+    Media(&'a str),
+    Collection {
+        site: &'a str,
+        slug: &'a str,
+    },
+}
+
+/// One thing that uses the target.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Place {
+    /// `page`, `item`, `header`, `footer`, `component`, `favicon`, `appearance`,
+    /// `form`, `plugin`, `site`, or `review` for a change that waits for one.
+    pub kind: &'static str,
+    /// Of the page, item, form, plugin or review. The site for the rest.
+    pub id: String,
+    pub site_id: String,
+    pub title: String,
+    pub slug: Option<String>,
+    /// The working copy uses it.
+    pub draft: bool,
+    /// Visitors get it.
+    pub live: bool,
+    pub trashed: bool,
+}
+
+impl Place {
+    /// For a sentence such as "It is used in …".
+    pub fn name(&self) -> String {
+        let title = if self.title.trim().is_empty() {
+            "Untitled"
+        } else {
+            &self.title
+        };
+        match self.kind {
+            "page" if self.trashed => format!("the page \"{title}\" in the trash"),
+            "page" => format!("the page \"{title}\""),
+            "header" => "the site header".into(),
+            "footer" => "the site footer".into(),
+            "component" => format!("the saved component \"{title}\""),
+            "favicon" => "the site icon".into(),
+            "appearance" | "site" => "the site settings".into(),
+            "review" => format!("a change that waits for review: {title}"),
+            kind => format!("the {kind} \"{title}\""),
+        }
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct Usage {
+    pub places: Vec<Place>,
+    /// Pages of which a saved version uses it. Restoring one would show a gap.
+    pub versions: usize,
+}
+
+impl Usage {
+    pub fn is_empty(&self) -> bool {
+        self.places.is_empty()
+    }
+
+    /// Sites whose visitors get it.
+    pub fn live_sites(&self) -> BTreeSet<&str> {
+        let live = self.places.iter().filter(|place| place.live);
+        live.map(|place| place.site_id.as_str()).collect()
+    }
+
+    pub fn pages(&self) -> impl Iterator<Item = &Place> {
+        self.places.iter().filter(|place| place.kind == "page")
+    }
+
+    /// "the site header, the page "About" and 3 more".
+    pub fn summary(&self) -> String {
+        const NAMED: usize = 4;
+        let mut names: Vec<String> = self.places.iter().map(Place::name).collect();
+        names.dedup();
+        let more = names.len().saturating_sub(NAMED);
+        if more > 0 {
+            names.truncate(NAMED);
+            names.push(format!("{more} more"));
+        }
+        match names.split_last() {
+            Some((last, [])) => last.clone(),
+            Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
+            None => String::new(),
+        }
+    }
+}
+
+/// Every stored text that can name a file or a collection. A new column that
+/// can belongs in this list.
+const DOCUMENTS: &str = "
+    SELECT 'page' AS kind, id, site_id, title, slug, deleted_at IS NOT NULL AS trashed,
+           0 AS live, tree_json AS body FROM pages
+    UNION ALL SELECT 'page', id, site_id, title, slug, deleted_at IS NOT NULL, 0, seo_json
+      FROM pages
+    UNION ALL SELECT 'page', id, site_id, title, slug, 0, 1, published_tree_json
+      FROM pages WHERE published_at IS NOT NULL
+    UNION ALL SELECT 'page', id, site_id, title, slug, 0, 1, published_seo_json
+      FROM pages WHERE published_at IS NOT NULL
+    UNION ALL SELECT 'item', i.id, c.site_id,
+           coalesce(json_extract(i.data_json, '$.title'), json_extract(i.data_json, '$.name'), i.slug),
+           i.slug, 0, i.status = 'published', i.data_json
+      FROM items i JOIN collections c ON c.id = i.collection_id
+    UNION ALL SELECT 'appearance', site_id, site_id, '', NULL, 0, 1, document FROM site_appearance
+    UNION ALL SELECT 'site', id, id, name, NULL, 0, 1, settings_json FROM sites
+    UNION ALL SELECT 'form', id, site_id, title, NULL, 0, active, fields FROM forms
+    UNION ALL SELECT 'plugin', extension_id, site_id, extension_id, NULL, 0, enabled, config_json
+      FROM site_extensions
+    UNION ALL SELECT 'review', id, site_id, title, NULL, 0, 0, json_extract(payload, '$.after')
+      FROM review_requests WHERE status = 'pending'
+    UNION ALL SELECT 'version', target_id, site_id, '', NULL, 0, 0, snapshot_json FROM versions";
+
+#[derive(sqlx::FromRow)]
+struct Document {
+    kind: String,
+    id: String,
+    site_id: String,
+    title: Option<String>,
+    slug: Option<String>,
+    trashed: bool,
+    live: bool,
+    body: Option<String>,
+}
+
+pub async fn find(conn: &mut SqliteConnection, target: Target<'_>) -> Result<Usage, DbError> {
+    let (needle, site) = match target {
+        Target::Media(id) => (id, None),
+        Target::Collection { site, slug } => (slug, Some(site)),
+    };
+    // The text search only narrows the rows; `mentions` decides.
+    let rows: Vec<Document> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT * FROM ({DOCUMENTS}) WHERE instr(body, ?1) > 0 AND (?2 IS NULL OR site_id = ?2)
+         ORDER BY kind <> 'page', slug, id"
+    )))
+    .bind(needle)
+    .bind(site)
+    .fetch_all(conn)
+    .await?;
+    let mut found: Vec<Place> = Vec::new();
+    let mut versions = BTreeSet::new();
+    for row in rows {
+        let body: Value = serde_json::from_str(row.body.as_deref().unwrap_or("null"))?;
+        if row.kind == "version" {
+            if mentions(&body, target) {
+                versions.insert(row.id);
+            }
+            continue;
+        }
+        for (kind, title) in places(&row, &body, target) {
+            let known = found
+                .iter_mut()
+                .find(|p| p.kind == kind && p.id == row.id && p.title == title);
+            match known {
+                Some(place) => {
+                    place.live |= row.live;
+                    place.draft |= !row.live;
+                }
+                None => found.push(Place {
+                    kind,
+                    id: row.id.clone(),
+                    site_id: row.site_id.clone(),
+                    title,
+                    slug: row.slug.clone(),
+                    draft: !row.live,
+                    // A saved component is shown only through the pages that
+                    // have a copy of it.
+                    live: row.live && kind != "component",
+                    trashed: row.trashed,
+                }),
+            }
+        }
+    }
+    Ok(Usage {
+        places: found,
+        versions: versions.len(),
+    })
+}
+
+/// The media ids that anything uses, saved versions included.
+pub async fn media_in_use(conn: &mut SqliteConnection) -> Result<HashSet<String>, DbError> {
+    let texts: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT DISTINCT j.atom FROM ({DOCUMENTS}) d, json_tree(d.body) j
+         WHERE j.type = 'text' AND (instr(j.atom, '/media/') > 0 OR length(j.atom) = 64)"
+    )))
+    .fetch_all(conn)
+    .await?;
+    let mut ids = HashSet::new();
+    for text in &texts {
+        media_ids(text, &mut |id| {
+            ids.insert(id.to_owned());
+        });
+    }
+    Ok(ids)
+}
+
+/// Name the parts of a document that use the target.
+fn places(row: &Document, body: &Value, target: Target<'_>) -> Vec<(&'static str, String)> {
+    let title = row.title.clone().unwrap_or_default();
+    let kind = match row.kind.as_str() {
+        "page" => "page",
+        "item" => "item",
+        "form" => "form",
+        "plugin" => "plugin",
+        "review" => "review",
+        "site" => "site",
+        _ => return in_appearance(body, target),
+    };
+    if mentions(body, target) {
+        vec![(kind, title)]
+    } else {
+        Vec::new()
+    }
+}
+
+fn in_appearance(document: &Value, target: Target<'_>) -> Vec<(&'static str, String)> {
+    let mut found = BTreeMap::new();
+    for (key, value) in document.as_object().into_iter().flatten() {
+        if key == "components" {
+            for part in value.as_array().into_iter().flatten() {
+                if mentions(&part["node"], target) {
+                    let name = part["name"].as_str().unwrap_or_default().to_owned();
+                    match part["placement"].as_str() {
+                        Some("header") => found.insert("header", String::new()),
+                        Some("footer") => found.insert("footer", String::new()),
+                        _ => found.insert("component", name),
+                    };
+                }
+            }
+        } else if mentions(value, target) {
+            let kind = match key.as_str() {
+                "favicon" => "favicon",
+                _ => "appearance",
+            };
+            found.insert(kind, String::new());
+        }
+    }
+    found.into_iter().collect()
+}
+
+fn mentions(value: &Value, target: Target<'_>) -> bool {
+    walk(value, &mut |key, text| match target {
+        Target::Collection { slug, .. } => key == "collection" && text == slug,
+        Target::Media(wanted) => {
+            let mut found = false;
+            media_ids(text, &mut |id| found |= id == wanted);
+            found
+        }
+    })
+}
+
+/// Pass every string with its key to `visit` until that returns true.
+fn walk(value: &Value, visit: &mut dyn FnMut(&str, &str) -> bool) -> bool {
+    fn go(key: &str, value: &Value, visit: &mut dyn FnMut(&str, &str) -> bool) -> bool {
+        match value {
+            Value::String(text) => visit(key, text),
+            Value::Array(list) => list.iter().any(|value| go("", value, visit)),
+            Value::Object(map) => map.iter().any(|(key, value)| go(key, value, visit)),
+            _ => false,
+        }
+    }
+    go("", value, visit)
+}
+
+/// The files a text names: a bare id, or addresses such as
+/// `/media/<id>-800.webp` anywhere in it.
+fn media_ids<'a>(text: &'a str, found: &mut dyn FnMut(&'a str)) {
+    let is_id = |id: &str| id.len() == 64 && id.bytes().all(|b| b.is_ascii_hexdigit());
+    if is_id(text) {
+        found(text);
+    }
+    for (at, prefix) in text.match_indices("/media/") {
+        let rest = &text[at + prefix.len()..];
+        let end = rest
+            .find(|c: char| !c.is_ascii_alphanumeric() && c != '-' && c != '.')
+            .unwrap_or(rest.len());
+        let Some((stem, ext)) = rest[..end].trim_end_matches('.').split_once('.') else {
+            continue;
+        };
+        let (id, width) = stem.split_once('-').unwrap_or((stem, "0"));
+        if is_id(id) && !ext.contains('.') && width.bytes().all(|b| b.is_ascii_digit()) {
+            found(id);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    const ID: &str = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+    const OTHER: &str = "ff112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+
+    #[test]
+    fn a_file_is_named_by_its_id_or_by_an_address() {
+        let named = |text: &str| {
+            let mut ids = Vec::new();
+            media_ids(text, &mut |id| ids.push(id.to_owned()));
+            ids
+        };
+        for text in [
+            ID.to_owned(),
+            format!("/media/{ID}.png"),
+            format!("/media/{ID}-800.webp"),
+            format!("https://a.test/media/{ID}.svg?x=1"),
+            format!("<link rel=\"icon\" href=\"/media/{ID}.png\">"),
+            format!("See /media/{ID}.png."),
+        ] {
+            assert_eq!(named(&text), [ID], "{text}");
+        }
+        for text in [
+            format!("about {ID}"),
+            format!("/media/{ID}.png.other"),
+            format!("/media/{ID}"),
+            format!("/media/{ID}0.png"),
+            format!("/media/{ID}-big.png"),
+            "/media/fonts/a.woff2".to_owned(),
+        ] {
+            assert!(named(&text).is_empty(), "{text}");
+        }
+        let both = format!("/media/{ID}.png, /media/{OTHER}-40.webp");
+        assert_eq!(named(&both), [ID, OTHER]);
+    }
+
+    #[test]
+    fn a_summary_names_the_first_places() {
+        let place = |kind, title: &str| Place {
+            kind,
+            id: String::new(),
+            site_id: String::new(),
+            title: title.into(),
+            slug: None,
+            draft: true,
+            live: false,
+            trashed: false,
+        };
+        let mut usage = Usage {
+            places: vec![place("page", "About")],
+            versions: 0,
+        };
+        assert_eq!(usage.summary(), "the page \"About\"");
+        usage.places.push(place("header", ""));
+        assert_eq!(usage.summary(), "the page \"About\" and the site header");
+        for title in ["A", "B", "C"] {
+            usage.places.push(place("item", title));
+        }
+        assert_eq!(
+            usage.summary(),
+            "the page \"About\", the site header, the item \"A\", the item \"B\" and 1 more"
+        );
+    }
+
+    /// One site where every kind of place uses the target.
+    async fn everywhere(media: &str) -> sqlx::SqlitePool {
+        let pool = crate::test_pool().await;
+        let image = json!({ "kind": "image", "style": { "src": format!("/media/{media}.png") } });
+        let list =
+            json!({ "kind": "list", "binding": { "collection": "posts", "field": "title" } });
+        let part = json!({ "kind": "root", "children": [image, list] });
+        let tree = part.to_string();
+        let component = |name: &str, placement: &str| json!({ "name": name, "node": part, "placement": placement });
+        let appearance = json!({
+            "components": [component("Top", "header"), component("Bottom", "footer"), component("Card", "library")],
+            "favicon": format!("/media/{media}.png"),
+            "head_html": format!("<link href=\"/media/{media}-32.png\">"),
+        });
+        sqlx::query("INSERT INTO sites (id, name, domain, created_at) VALUES ('s', 'S', '', 0), ('t', 'T', 'b', 0)")
+            .execute(&pool)
+            .await
+            .unwrap();
+        for (id, live, deleted) in [
+            ("both", true, false),
+            ("draft", false, false),
+            ("gone", false, true),
+        ] {
+            sqlx::query(
+                "INSERT INTO pages (id, site_id, slug, title, tree_json, seo_json, updated_at, deleted_at,
+                    published_slug, published_title, published_tree_json, published_seo_json, published_at)
+                 VALUES (?1, 's', ?1, ?1, ?2, '{}', 0, ?3, ?4, ?4, ?5, ?6, ?7)",
+            )
+            .bind(id)
+            .bind(&tree)
+            .bind(deleted.then_some(1))
+            .bind(live.then_some(id))
+            .bind(live.then_some(&tree))
+            .bind(live.then_some("{}"))
+            .bind(live.then_some(1))
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+        for (sql, body) in [
+            ("INSERT INTO site_appearance (site_id, document, revision) VALUES ('s', ?, 1)", appearance.to_string()),
+            ("INSERT INTO collections (id, site_id, name, slug) VALUES ('c', 's', 'Posts', 'posts')", String::new()),
+            ("INSERT INTO items (id, collection_id, slug, data_json, status, updated_at)
+              VALUES ('i', 'c', 'one', ?, 'published', 0)", json!({ "title": "One", "cover": media }).to_string()),
+            ("INSERT INTO forms (id, site_id, title, fields, created_at) VALUES ('f', 's', 'Ask', ?, 0)",
+              json!([{ "label": format!("/media/{media}.png") }]).to_string()),
+            ("INSERT INTO site_extensions (site_id, extension_id, enabled, config_json, updated_at)
+              VALUES ('s', 'home-link', 0, ?, 0)", json!({ "href": format!("/media/{media}.png") }).to_string()),
+            ("INSERT INTO review_requests (id, site_id, kind, target_id, title, payload, base, digest, requested_at)
+              VALUES ('r', 's', 'appearance.update', 's', 'Change the design', ?, '', '', 0)",
+              json!({ "before": null, "after": part }).to_string()),
+            ("INSERT INTO versions (id, site_id, target_kind, target_id, snapshot_json, created_at)
+              VALUES ('v1', 's', 'page', 'both', ?1, 0), ('v2', 's', 'page', 'both', ?1, 0)", tree.clone()),
+        ] {
+            let query = sqlx::query(sql);
+            let query = if body.is_empty() { query } else { query.bind(body) };
+            query.execute(&pool).await.unwrap();
+        }
+        pool
+    }
+
+    fn seen(usage: &Usage) -> Vec<(&str, &str, bool, bool, bool)> {
+        let row = |p: &Place| (p.kind, p.draft, p.live, p.trashed);
+        let mut seen: Vec<_> = usage
+            .places
+            .iter()
+            .map(|p| {
+                let (kind, draft, live, trashed) = row(p);
+                (kind, p.id.as_str(), draft, live, trashed)
+            })
+            .collect();
+        seen.sort_unstable();
+        seen
+    }
+
+    #[tokio::test]
+    async fn every_place_that_uses_a_file_is_found() {
+        let pool = everywhere(ID).await;
+        let mut conn = pool.acquire().await.unwrap();
+        let usage = find(&mut conn, Target::Media(ID)).await.unwrap();
+        assert_eq!(
+            seen(&usage),
+            [
+                ("appearance", "s", false, true, false),
+                ("component", "s", false, false, false),
+                ("favicon", "s", false, true, false),
+                ("footer", "s", false, true, false),
+                ("form", "f", false, true, false),
+                ("header", "s", false, true, false),
+                ("item", "i", false, true, false),
+                ("page", "both", true, true, false),
+                ("page", "draft", true, false, false),
+                ("page", "gone", true, false, true),
+                ("plugin", "home-link", true, false, false),
+                ("review", "r", true, false, false),
+            ]
+        );
+        assert_eq!(usage.versions, 1);
+        assert_eq!(usage.live_sites().into_iter().collect::<Vec<_>>(), ["s"]);
+        assert_eq!(usage.places[0].kind, "page", "pages come first");
+        assert_eq!(
+            media_in_use(&mut conn).await.unwrap(),
+            HashSet::from([ID.to_owned()])
+        );
+        assert!(find(&mut conn, Target::Media(OTHER))
+            .await
+            .unwrap()
+            .is_empty());
+    }
+
+    #[tokio::test]
+    async fn every_place_that_lists_a_collection_is_found() {
+        let pool = everywhere(ID).await;
+        let mut conn = pool.acquire().await.unwrap();
+        let posts = |site| Target::Collection {
+            site,
+            slug: "posts",
+        };
+        let usage = find(&mut conn, posts("s")).await.unwrap();
+        let kinds: Vec<&str> = usage.places.iter().map(|p| p.kind).collect();
+        assert_eq!(kinds.iter().filter(|kind| **kind == "page").count(), 3);
+        for kind in ["header", "footer", "component", "review"] {
+            assert!(kinds.contains(&kind), "{kind}");
+        }
+        assert_eq!(kinds.len(), 7);
+        assert!(find(&mut conn, posts("t")).await.unwrap().is_empty());
+        // The slug as an ordinary text is not a use.
+        sqlx::query("DELETE FROM site_appearance")
+            .execute(&mut *conn)
+            .await
+            .unwrap();
+        sqlx::query(
+            "UPDATE pages SET tree_json = '{\"text\":\"posts\"}', published_tree_json = '{}'",
+        )
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+        sqlx::query("DELETE FROM review_requests")
+            .execute(&mut *conn)
+            .await
+            .unwrap();
+        assert!(find(&mut conn, posts("s")).await.unwrap().is_empty());
+    }
+}

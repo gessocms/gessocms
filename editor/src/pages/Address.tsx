@@ -13,7 +13,9 @@ export function AddressPrompt({ siteId, owner, saved }: { siteId?: string; owner
     wait(true);
     fail('');
     try {
-      saved(await saveSite(siteId, { publicUrl: url }));
+      const next = await saveSite(siteId, { publicUrl: url });
+      if (next) saved(next);
+      else wait(false);
     } catch (cause) {
       fail((cause as Error).message);
       wait(false);

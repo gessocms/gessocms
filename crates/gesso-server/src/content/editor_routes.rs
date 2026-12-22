@@ -8,7 +8,6 @@ use crate::policy::Bypass;
 use crate::publish;
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::StatusCode;
-use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use gesso_core::changes::{apply_mut, Op, MAX_OPS, MAX_STRING_LEN};
@@ -19,7 +18,7 @@ use gesso_core::content::{
 use gesso_core::roles::Permission;
 use gesso_db::{audit, collections, items, pages, sites, DbError};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
 use std::str::FromStr;
 
@@ -616,40 +615,62 @@ async fn patch_site(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
+    bypass: Bypass,
     Path(id): Path<String>,
     Wire(body): Wire<PatchSite>,
 ) -> Res<Json<SiteOut>> {
     user.require(Permission::ManageSettings)?;
     check_id(&id)?;
-    let before = sites::get(&state.pool, &id)
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let before = sites::get_in(&mut tx, &id)
         .await?
         .ok_or_else(ApiError::not_found)?;
-    let site = sites::edit(&state.pool, &id, |site| {
-        if let Some(name) = body.name {
-            site.name = name.trim().to_owned();
-        }
-        if let Some(raw) = body.public_url {
-            match publish::parse_public_url(&raw) {
-                Ok(url) => site.settings.insert(publish::URL_KEY.into(), url.into()),
-                Err(_) => site.settings.remove(publish::URL_KEY),
-            };
-        }
-        if let Some(lang) = body.lang.as_deref().and_then(publish::parse_language) {
-            site.settings.insert(publish::LANG_KEY.into(), lang.into());
-        }
-    })
-    .await?;
-    if before.name != site.name {
-        record(&state, "site.rename", &user, ip, &site.id, &before.name).await;
+    let mut site = before.clone();
+    if let Some(name) = body.name {
+        site.name = name.trim().to_owned();
     }
-    let address = |site: &Site| {
-        let url = publish::configured(site).unwrap_or_default();
-        format!("{} {url}", publish::language(site))
-    };
-    if address(&before) != address(&site) {
-        let was = address(&before);
-        record(&state, "site.settings", &user, ip, &site.id, was.trim()).await;
+    if let Some(raw) = body.public_url {
+        match publish::parse_public_url(&raw) {
+            Ok(url) => site.settings.insert(publish::URL_KEY.into(), url.into()),
+            Err(_) => site.settings.remove(publish::URL_KEY),
+        };
     }
+    if let Some(lang) = body.lang.as_deref().and_then(publish::parse_language) {
+        site.settings.insert(publish::LANG_KEY.into(), lang.into());
+    }
+    let address = |site: &Site| publish::configured(site).unwrap_or_default();
+    let changes = [
+        (
+            "site.rename",
+            audit::changes(&[("name", &before.name, &site.name)]),
+        ),
+        (
+            "site.settings",
+            audit::changes(&[
+                (
+                    "language",
+                    &publish::language(&before),
+                    &publish::language(&site),
+                ),
+                ("public address", &address(&before), &address(&site)),
+            ]),
+        ),
+    ];
+    if changes.iter().all(|(_, detail)| detail.is_empty()) {
+        return Ok(Json(SiteOut::new(&state, before)));
+    }
+    bypass
+        .live(&mut tx, &user, &id, &id, "site.settings")
+        .await?;
+    sites::save_in(&mut tx, &site).await?;
+    let (actor, ip) = (Some(user.0.user_id.as_str()), ip.to_string());
+    for (event, detail) in &changes {
+        if !detail.is_empty() {
+            let detail = Some(detail.as_str());
+            audit::record(&mut *tx, event, actor, Some(&id), Some(&ip), detail).await?;
+        }
+    }
+    tx.commit().await.map_err(DbError::from)?;
     // The name, address and language are part of every page.
     publish::export_and_deploy(&state).await;
     Ok(Json(SiteOut::new(&state, site)))
@@ -834,19 +855,12 @@ async fn patch_collection(
         Some(name) => collections::rename(&state.pool, &id, name.trim()).await?,
         None => collection,
     };
-    if previous != saved.name {
-        record(&state, "collection.update", &user, ip, &saved.id, &previous).await;
+    let detail = audit::changes(&[("name", &previous, &saved.name)]);
+    if !detail.is_empty() {
+        record(&state, "collection.update", &user, ip, &saved.id, &detail).await;
     }
     let fields = collections::list_fields(&state.pool, &saved.id).await?;
     Ok(Json(collection_out(saved, &fields)))
-}
-
-/// Pages that would lose their content with this collection.
-pub(crate) async fn pages_using(
-    pool: &sqlx::SqlitePool,
-    collection: &Collection,
-) -> Result<Vec<gesso_core::content::PageSummary>, DbError> {
-    pages::referencing_collection(pool, &collection.site_id, &collection.slug).await
 }
 
 async fn delete_collection(
@@ -855,33 +869,14 @@ async fn delete_collection(
     ClientIp(ip): ClientIp,
     bypass: Bypass,
     Path(id): Path<String>,
-) -> Res<Response> {
+) -> Res<StatusCode> {
     user.require(Permission::ManageSchema)?;
-    let collection = require_collection(&state.pool, &id).await?;
-    let used_on = pages_using(&state.pool, &collection).await?;
-    if !used_on.is_empty() {
-        let pages: Vec<Value> = used_on
-            .iter()
-            .map(|p| {
-                json!({
-                    "id": p.id,
-                    "title": p.title,
-                    "slug": p.slug,
-                })
-            })
-            .collect();
-        return Ok((
-            StatusCode::CONFLICT,
-            Json(json!({
-                "error": "in_use",
-                "message": "this collection is still used on a page",
-                "pages": pages,
-            })),
-        )
-            .into_response());
-    }
     let ip = ip.to_string();
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let collection = collections::get_in(&mut tx, &id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    live::check_unused(&mut tx, &collection).await?;
     if live::has_live_items(&mut tx, &id).await? {
         bypass
             .live(
@@ -893,16 +888,9 @@ async fn delete_collection(
             )
             .await?;
     }
-    live::delete_collection(&mut tx, actor(&user, &ip), &id).await?;
+    live::delete_collection(&mut tx, Actor::of(&user, &ip), &id).await?;
     tx.commit().await.map_err(DbError::from)?;
-    Ok(StatusCode::NO_CONTENT.into_response())
-}
-
-fn actor<'a>(user: &'a AuthUser, ip: &'a str) -> Actor<'a> {
-    Actor {
-        user: &user.0.user_id,
-        ip: Some(ip),
-    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn create_field(
@@ -962,7 +950,9 @@ async fn patch_field(
 ) -> Res<Json<FieldOut>> {
     user.require(Permission::ManageSchema)?;
     check_id(&id)?;
+    let mut before = None;
     let saved = collections::modify_field(&state.pool, &id, |field| -> Res<()> {
+        before = Some(field.clone());
         if field.key == "title" && body.required == Some(false) {
             return Err(ApiError::bad_request("the title field must stay required").into());
         }
@@ -985,8 +975,28 @@ async fn patch_field(
         Ok(())
     })
     .await??;
-    let collection = saved.collection_id.as_str();
-    record(&state, "field.update", &user, ip, collection, &saved.key).await;
+    let before = before.as_ref().unwrap_or(&saved);
+    let required = |field: &Field| if field.required { "yes" } else { "no" };
+    let detail = audit::changes(&[
+        ("name", &before.name, &saved.name),
+        ("key", &before.key, &saved.key),
+        (
+            "type",
+            before.field_type.as_str(),
+            saved.field_type.as_str(),
+        ),
+        ("required", required(before), required(&saved)),
+        (
+            "position",
+            &before.position.to_string(),
+            &saved.position.to_string(),
+        ),
+    ]);
+    if !detail.is_empty() {
+        let detail = format!("{}: {detail}", before.name);
+        let collection = saved.collection_id.as_str();
+        record(&state, "field.update", &user, ip, collection, &detail).await;
+    }
     Ok(Json(field_out(&saved)))
 }
 
@@ -1009,7 +1019,7 @@ async fn delete_field(
             .live(&mut tx, &user, site, subject, "field.delete")
             .await?;
     }
-    live::delete_field(&mut tx, actor(&user, &ip), &id).await?;
+    live::delete_field(&mut tx, Actor::of(&user, &ip), &id).await?;
     tx.commit().await.map_err(DbError::from)?;
     if live {
         crate::publish::export_and_deploy(&state).await;
@@ -1054,7 +1064,7 @@ async fn create_item(
             .live(&mut tx, &user, site, subject, "item.create")
             .await?;
     }
-    let item = live::create_item(&mut tx, actor(&user, &ip), item)
+    let item = live::create_item(&mut tx, Actor::of(&user, &ip), item)
         .await
         .map_err(|err| slug_taken(err, "An item with this slug already exists."))?;
     tx.commit().await.map_err(DbError::from)?;
@@ -1104,7 +1114,7 @@ async fn patch_item(
             .live(&mut tx, &user, &site, &id, "item.update")
             .await?;
     }
-    let item = live::update_item(&mut tx, actor(&user, &ip), item)
+    let item = live::update_item(&mut tx, Actor::of(&user, &ip), item)
         .await
         .map_err(|err| slug_taken(err, "An item with this slug already exists."))?;
     tx.commit().await.map_err(DbError::from)?;
@@ -1136,7 +1146,7 @@ async fn delete_item(
             .live(&mut tx, &user, &site, &id, "item.delete")
             .await?;
     }
-    live::delete_item(&mut tx, actor(&user, &ip), &item).await?;
+    live::delete_item(&mut tx, Actor::of(&user, &ip), &item).await?;
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&state);
     if live {
@@ -1180,7 +1190,7 @@ async fn duplicate_item(
         };
         let ip = ip.to_string();
         let mut tx = gesso_db::begin_immediate(&state.pool).await?;
-        match live::create_item(&mut tx, actor(&user, &ip), copy).await {
+        match live::create_item(&mut tx, Actor::of(&user, &ip), copy).await {
             Ok(item) => {
                 tx.commit().await.map_err(DbError::from)?;
                 crate::webhooks::wake(&state);

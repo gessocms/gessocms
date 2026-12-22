@@ -64,7 +64,7 @@ Anyone with the recovery key can reset the password. Treat it like a password. I
 | Your phone and the recovery codes | Ask an owner for a reset link that also turns off two-step sign-in. |
 | Every owner is locked out | `gesso reset-owner` on the server. |
 
-**Reset links.** An owner opens **Team**, chooses **Reset sign-in** next to a member, and shares the link privately. It works once, for 24 hours. Nothing changes until it is used. Then the member chooses a new password, gets a new recovery key, and is signed out everywhere. A newer link replaces an older one.
+**Reset links.** An owner opens **Team**, chooses **Reset sign-in** next to a member, and shares the link privately. It works once, for 24 hours. Nothing changes until it is used. Then the member chooses a new password, gets a new recovery key, and is signed out everywhere. A newer link replaces an older one, and a link stops working when the member changes the password in the meantime.
 
 **On the server.** Whoever can read the data directory can make a link for an owner, also while Gesso runs:
 

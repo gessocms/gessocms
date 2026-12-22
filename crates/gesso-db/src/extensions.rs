@@ -2,7 +2,7 @@
 
 use crate::{now_ms, parse_object, DbError};
 use serde_json::{Map, Value};
-use sqlx::SqlitePool;
+use sqlx::{SqliteConnection, SqlitePool};
 
 /// One installed extension row.
 #[derive(Debug, Clone, PartialEq)]
@@ -51,7 +51,7 @@ pub async fn list(pool: &SqlitePool, site_id: &str) -> Result<Vec<SiteExtension>
 }
 
 pub async fn get(
-    pool: &SqlitePool,
+    conn: &mut SqliteConnection,
     site_id: &str,
     extension_id: &str,
 ) -> Result<Option<SiteExtension>, DbError> {
@@ -67,13 +67,13 @@ pub async fn get(
         site_id,
         extension_id
     )
-    .fetch_optional(pool)
+    .fetch_optional(conn)
     .await?;
     row.map(to_ext).transpose()
 }
 
 pub async fn install(
-    pool: &SqlitePool,
+    conn: &mut SqliteConnection,
     site_id: &str,
     extension_id: &str,
     config: &Map<String, Value>,
@@ -90,15 +90,15 @@ pub async fn install(
         config_json,
         now
     )
-    .execute(pool)
+    .execute(&mut *conn)
     .await?;
-    get(pool, site_id, extension_id)
+    get(conn, site_id, extension_id)
         .await?
         .ok_or(DbError::NotFound)
 }
 
 pub async fn set_enabled(
-    pool: &SqlitePool,
+    conn: &mut SqliteConnection,
     site_id: &str,
     extension_id: &str,
     enabled: bool,
@@ -116,18 +116,18 @@ pub async fn set_enabled(
         site_id,
         extension_id
     )
-    .execute(pool)
+    .execute(&mut *conn)
     .await?;
     if res.rows_affected() == 0 {
         return Err(DbError::NotFound);
     }
-    get(pool, site_id, extension_id)
+    get(conn, site_id, extension_id)
         .await?
         .ok_or(DbError::NotFound)
 }
 
 pub async fn set_config(
-    pool: &SqlitePool,
+    conn: &mut SqliteConnection,
     site_id: &str,
     extension_id: &str,
     config: &Map<String, Value>,
@@ -145,18 +145,18 @@ pub async fn set_config(
         site_id,
         extension_id
     )
-    .execute(pool)
+    .execute(&mut *conn)
     .await?;
     if res.rows_affected() == 0 {
         return Err(DbError::NotFound);
     }
-    get(pool, site_id, extension_id)
+    get(conn, site_id, extension_id)
         .await?
         .ok_or(DbError::NotFound)
 }
 
 pub async fn uninstall(
-    pool: &SqlitePool,
+    conn: &mut SqliteConnection,
     site_id: &str,
     extension_id: &str,
 ) -> Result<(), DbError> {
@@ -168,7 +168,7 @@ pub async fn uninstall(
         site_id,
         extension_id
     )
-    .execute(pool)
+    .execute(&mut *conn)
     .await?;
     if res.rows_affected() == 0 {
         Err(DbError::NotFound)
@@ -204,30 +204,39 @@ mod tests {
     async fn install_enable_config_uninstall() {
         let pool = test_pool().await;
         let site_id = site(&pool).await;
+        let mut conn = pool.acquire().await.unwrap();
         let mut cfg = Map::new();
         cfg.insert("wordsPerMinute".into(), json!(180));
-        let row = install(&pool, &site_id, "reading-time", &cfg)
+        let row = install(&mut conn, &site_id, "reading-time", &cfg)
             .await
             .unwrap();
         assert!(row.enabled);
         assert_eq!(row.config.get("wordsPerMinute").unwrap(), 180);
 
-        let off = set_enabled(&pool, &site_id, "reading-time", false)
+        let off = set_enabled(&mut conn, &site_id, "reading-time", false)
             .await
             .unwrap();
         assert!(!off.enabled);
 
         cfg.insert("wordsPerMinute".into(), json!(200));
-        let saved = set_config(&pool, &site_id, "reading-time", &cfg)
+        let saved = set_config(&mut conn, &site_id, "reading-time", &cfg)
             .await
             .unwrap();
         assert_eq!(saved.config.get("wordsPerMinute").unwrap(), 200);
 
-        assert_eq!(list(&pool, &site_id).await.unwrap().len(), 1);
-        uninstall(&pool, &site_id, "reading-time").await.unwrap();
-        assert!(list(&pool, &site_id).await.unwrap().is_empty());
+        assert!(get(&mut conn, &site_id, "reading-time")
+            .await
+            .unwrap()
+            .is_some());
+        uninstall(&mut conn, &site_id, "reading-time")
+            .await
+            .unwrap();
+        assert!(get(&mut conn, &site_id, "reading-time")
+            .await
+            .unwrap()
+            .is_none());
         assert!(matches!(
-            uninstall(&pool, &site_id, "reading-time").await,
+            uninstall(&mut conn, &site_id, "reading-time").await,
             Err(DbError::NotFound)
         ));
     }
@@ -236,11 +245,12 @@ mod tests {
     async fn duplicate_install_conflicts() {
         let pool = test_pool().await;
         let site_id = site(&pool).await;
-        install(&pool, &site_id, "home-link", &Map::new())
+        let mut conn = pool.acquire().await.unwrap();
+        install(&mut conn, &site_id, "home-link", &Map::new())
             .await
             .unwrap();
         assert!(matches!(
-            install(&pool, &site_id, "home-link", &Map::new()).await,
+            install(&mut conn, &site_id, "home-link", &Map::new()).await,
             Err(DbError::Conflict)
         ));
     }
