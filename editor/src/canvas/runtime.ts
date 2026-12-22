@@ -226,8 +226,8 @@ export function bootCanvas(
     v.style = styleOf(node);
     v.as = rich ? 'rich' : 'text';
     // With no item to show, a bound block names its field instead.
-    const sample = place.inList && !place.row && !preview ? str(binding?.field) : '';
-    const own = str(props.text) || node.content || sample;
+    const waits = place.inList && !place.row ? str(binding?.field) : '';
+    const own = (waits && !preview && `{${waits}}`) || str(props.text) || node.content;
     if (kind === 'heading') v.tag = 'h' + Math.min(Math.max(num(props.level) ?? 1, 1), 6);
     else if (kind === 'text') v.tag = v.children.length || rich ? 'div' : 'p';
     else if (kind === 'section') v.tag = 'section';
@@ -239,11 +239,11 @@ export function bootCanvas(
       else if (kind === 'button') v.attrs.type = 'button';
     }
     if (field) v.text = str(value) || str(shown?.html) || str(shown?.text) || str(shown?.alt);
-    else if (kind === 'button') v.text = str(props.label) || own || 'Button';
+    else if (kind === 'button') v.text = (!waits && str(props.label)) || own || 'Button';
     else if (kind === 'link') v.text = own || str(props.href);
     else v.text = own;
     const words = /^(heading|text|button|link)$/.test(kind);
-    if (words && !field && !v.children.length && !place.region && !v.attrs['data-copy']) v.attrs['data-text'] = '';
+    if (words && !field && !waits && !v.children.length && !place.region && !v.attrs['data-copy']) v.attrs['data-text'] = '';
     if (!v.children.length && !v.text && !field) v.hollow = words ? 'Empty ' + kind : 'Empty ' + kind.replace('-', ' ');
     if (v.children.length && v.text) {
       const run = el('#', 'span', { style: [['display', 'contents']], text: v.text, as: v.as });
@@ -255,8 +255,8 @@ export function bootCanvas(
 
   function drawPage(root: CanvasNode): View | null {
     const v = draw(root, { inList: false, row: null, region: '' }, new Set());
-    // A page around one block is stored, and published, as that block alone.
-    if (v && root.kind === 'page' && root.children.length === 1 && root.children[0].kind !== 'page') {
+    // A page around one block is stored, and published, as that block alone unless it has a style.
+    if (v && root.kind === 'page' && !Object.keys(root.style).length && root.children.length === 1 && root.children[0].kind !== 'page') {
       v.style = [['display', 'contents']];
     }
     return v;

@@ -37,6 +37,13 @@ describe('parseLength / serializeLength', () => {
     expect(bumpLength('16px', 1, '')).toBe('17px');
   });
 
+  it('reads the units starters use and a unit typed with the number', () => {
+    expect(parseLength('-0.04em')).toEqual({ n: -0.04, unit: 'em' });
+    expect(parseLength('70vh')).toEqual({ n: 70, unit: 'vh' });
+    expect(bumpLength('-0.04em', stepFor('em', false), 'px')).toBe('-0.03em');
+    expect(withUnit('2rem', 'px', '16px')).toBe('2rem');
+  });
+
   it('bumps by unit step and keeps auto', () => {
     expect(bumpLength('16px', 1, 'px')).toBe('17px');
     expect(bumpLength('1rem', -0.1, 'rem')).toBe('0.9rem');

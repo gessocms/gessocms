@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { fixturePage } from '../api/fixtures';
 import { applyPatch, createStore, findNode } from '../state';
-import { clipUtf8, insertOp, makeBlock, newNodeId, removeOp } from './blocks';
+import { cssOk } from '../canvas/css';
+import { BLOCK_KINDS, clipUtf8, insertOp, makeBlock, newNodeId, removeOp } from './blocks';
 
 const fresh = () => structuredClone(fixturePage.root);
 
@@ -77,5 +78,18 @@ describe('insertOp / removeOp', () => {
     const next = applyPatch(root, [insertOp(root, 'footer-text', node)!]);
     expect(findNode(next, node.id)?.props).toMatchObject({ label: 'Button' });
     expect(applyPatch(next, [removeOp(next, node.id)!])).toEqual(root);
+  });
+});
+
+describe('makeBlock', () => {
+  it('gives every block a style the server publishes, and no made-up address', () => {
+    for (const { kind } of BLOCK_KINDS) {
+      const node = makeBlock(kind);
+      const root = { id: 'root', kind: 'page' as const, props: {}, children: [] };
+      expect(() => applyPatch(root, [{ op: 'insert', parent: 'root', index: 0, node }])).not.toThrow();
+      for (const [key, value] of Object.entries(node.style ?? {})) expect(cssOk(key, value), key).toBe(true);
+    }
+    expect(makeBlock('embed').props).toEqual({});
+    expect(makeBlock('button').style).toMatchObject({ display: 'inline-block' });
   });
 });

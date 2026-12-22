@@ -1,14 +1,14 @@
 /** Length units the Design tab can emit. */
-export type Unit = '' | 'px' | '%' | 'rem' | 'auto';
+export type Unit = '' | 'px' | '%' | 'rem' | 'em' | 'vh' | 'vw' | 'auto';
 
 export interface Length {
   n: number | null;
   unit: Unit;
 }
 
-export const UNITS: readonly Unit[] = ['px', '%', 'rem', 'auto'];
+export const UNITS: readonly Unit[] = ['px', '%', 'rem', 'em', 'vh', 'vw', 'auto'];
 
-const UNIT_RE = /^(px|%|rem)$/;
+const LENGTH_RE = /^(-?\d*\.?\d+)(px|%|rem|em|vh|vw)$/;
 const NUM_RE = /^-?\d*\.?\d+$/;
 
 export function parseLength(raw: string, bare: Unit = 'px'): Length | null {
@@ -19,13 +19,10 @@ export function parseLength(raw: string, bare: Unit = 'px'): Length | null {
     const n = Number(s);
     return Number.isFinite(n) ? { n, unit: bare === '' ? '' : 'px' } : null;
   }
-  const m = /^(-?\d*\.?\d+)(px|%|rem)$/.exec(s);
+  const m = LENGTH_RE.exec(s);
   if (!m) return null;
   const n = Number(m[1]);
-  if (!Number.isFinite(n)) return null;
-  const unit = m[2];
-  if (unit !== 'px' && unit !== '%' && unit !== 'rem') return null;
-  return { n, unit };
+  return Number.isFinite(n) ? { n, unit: m[2] as Unit } : null;
 }
 
 export function serializeLength(len: Length | null): string {
@@ -43,7 +40,7 @@ export function formatNum(n: number): string {
 }
 
 export function stepFor(unit: Unit, shift: boolean): number {
-  const base = unit === 'rem' || unit === '' ? 0.1 : 1;
+  const base = unit === 'em' ? 0.01 : unit === 'rem' || unit === '' ? 0.1 : 1;
   return shift ? base * 10 : base;
 }
 
@@ -174,13 +171,9 @@ export function readProp(props: object, key: string): string {
 }
 
 export function readSides(props: object, kind: 'padding' | 'margin'): Sides {
-  const t = readProp(props, `${kind}-top`);
-  const r = readProp(props, `${kind}-right`);
-  const b = readProp(props, `${kind}-bottom`);
-  const l = readProp(props, `${kind}-left`);
-  if (t || r || b || l) return { top: t, right: r, bottom: b, left: l };
-  const sh = readProp(props, kind);
-  return sh ? parseShorthand(sh) : emptySides();
+  const sides = parseShorthand(readProp(props, kind));
+  for (const side of SIDES) sides[side] = readProp(props, `${kind}-${side}`) || sides[side];
+  return sides;
 }
 
 export function unitOf(raw: string, fallback: Unit = 'px'): Unit {
@@ -198,7 +191,8 @@ export function numOf(raw: string): string {
 export function withUnit(n: string, unit: Unit, prev: string): string {
   if (unit === 'auto') return 'auto';
   if (!n.trim()) return '';
-  const parsed = parseLength(n + (UNIT_RE.test(n.trim()) ? '' : unit), unit);
+  const typed = LENGTH_RE.test(n.trim().toLowerCase()) ? n : n.trim() + unit;
+  const parsed = parseLength(typed, unit);
   if (parsed) return serializeLength(parsed);
   const fromPrev = parseLength(prev);
   const num = Number(n);

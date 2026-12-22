@@ -21,10 +21,12 @@ export function SelectField({
   options,
   onChange,
   disabled,
+  empty = '—',
 }: {
   label: string;
   value: string;
   options: readonly { value: string; label: string }[];
+  empty?: string;
   onChange: (v: string) => void;
   disabled?: boolean;
 }) {
@@ -38,7 +40,8 @@ export function SelectField({
         disabled={disabled}
         onChange={(e) => onChange(e.currentTarget.value)}
       >
-        <option value="">—</option>
+        <option value="">{empty}</option>
+        {value && !options.some((o) => o.value === value) && <option value={value}>{value}</option>}
         {options.map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}
@@ -103,6 +106,8 @@ export function LengthField({
   const unit = unitOf(value, fallback);
   const n = unit === 'auto' ? '' : numOf(value);
   const start = useRef({ x: 0, n: 0, unit: fallback });
+  // What is being typed, so that `-0.` is not rewritten to `0` on the way to `-0.04`.
+  const [draft, setDraft] = useState<string | null>(null);
 
   const applyNum = (raw: string, u: Unit) => onChange(withUnit(raw, u, value));
 
@@ -116,6 +121,7 @@ export function LengthField({
   const onKey = (e: KeyboardEvent) => {
     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
     e.preventDefault();
+    setDraft(null);
     const dir = e.key === 'ArrowUp' ? 1 : -1;
     onChange(bumpLength(value, dir * stepFor(unit, e.shiftKey), fallback));
   };
@@ -141,9 +147,15 @@ export function LengthField({
           data-doc-input
           aria-label={label}
           inputMode="decimal"
-          value={n}
+          value={draft ?? n}
+          placeholder={n || unit === 'auto' ? undefined : value}
+          title={value}
           disabled={unit === 'auto'}
-          onInput={(e) => applyNum(e.currentTarget.value, unit)}
+          onInput={(e) => {
+            setDraft(e.currentTarget.value);
+            applyNum(e.currentTarget.value, unit);
+          }}
+          onBlur={() => setDraft(null)}
           onKeyDown={onKey}
         />
         <select
@@ -152,7 +164,8 @@ export function LengthField({
           value={unit}
           onChange={(e) => {
             const u = e.currentTarget.value;
-            if (u === '' || u === 'px' || u === '%' || u === 'rem' || u === 'auto') applyNum(n, u);
+            const next = units.find((x) => x === u);
+            if (next !== undefined) applyNum(n, next);
           }}
         >
           {units.map((u) => (

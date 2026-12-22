@@ -12,11 +12,12 @@ const choices = [
   ['link', 'Link', '↗', 'Point to another page'],
   ['image', 'Image', '▧', 'Upload or choose a photo'],
   ['embed', 'Embed', '▣', 'YouTube, Vimeo, Maps, or Calendly'],
+  ['collection-list', 'Collection list', '☰', 'Show the items of a collection'],
 ] as const;
 
 function fields(node: Node): Node[] {
-  if (choices.some(([kind]) => kind === node.kind)) return [node];
-  return node.children.flatMap(fields);
+  const own = choices.some(([kind]) => kind === node.kind) ? [node] : [];
+  return [...own, ...node.children.flatMap(fields)];
 }
 
 type Picker = typeof import('../media/MediaPicker').MediaPicker;
@@ -69,8 +70,6 @@ export function QuickEdit({ root, selection, writer }: Props) {
     if (kind === 'image' && !image) return void choose();
     const node = makeBlock(kind);
     if (node.kind === 'image' && image) node.props = { src: image.src, alt: image.alt };
-    if (kind === 'text') node.style = { color: 'inherit' };
-    if (kind === 'button') node.style = { 'background-color': '#5742cf', color: '#ffffff', padding: '12px 20px', 'border-radius': '8px' };
     const op = insertOp(root, selection, node);
     if (!op) return setError('Choose a different place to insert this block.');
     store.apply([op]);

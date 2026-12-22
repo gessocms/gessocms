@@ -1,42 +1,30 @@
-import type { NodeId, Op, StyleName } from '../../state';
+import type { Node, NodeId, Op } from '../../state';
+import type { Write } from './breakpoints';
 import { host } from './host';
 
-function current(id: NodeId, prop: string): unknown {
-  const { store, findNode } = host();
-  const page = store.getState().page;
-  if (!page) return undefined;
-  const node = findNode(page.root, id);
-  if (!node || !node.style) return undefined;
-  return Object.hasOwn(node.style, prop) ? Reflect.get(node.style, prop) : undefined;
-}
-
-/** One undoable patch: set a CSS property, or unset it when `value` is empty. */
-export function applyStyle(id: NodeId, prop: StyleName, value: string): void {
-  const { store, isCssValue } = host();
-  const next = value.trim();
-  const prev = current(id, prop);
-  if (!next) {
-    if (prev === undefined) return;
-    store.apply([{ op: 'unset_style', id, prop }]);
-    return;
-  }
-  if (!isCssValue(next) || prev === next) return;
-  store.apply([{ op: 'set_style', id, prop, value: next }]);
-}
-
-/** Several style writes as a single undoable patch (linked padding/margin). */
-export function applyStyles(id: NodeId, writes: readonly { prop: StyleName; value: string }[]): void {
-  const { store, isCssValue } = host();
+/** The ops for some style writes. An empty value removes the declaration. */
+export function styleOps(node: Node, writes: readonly Write[], valid: (value: string) => boolean): Op[] {
+  const { id, style = {}, props } = node;
   const ops: Op[] = [];
-  for (const w of writes) {
-    const next = w.value.trim();
-    const prev = current(id, w.prop);
-    if (!next) {
-      if (prev !== undefined) ops.push({ op: 'unset_style', id, prop: w.prop });
+  for (const { prop, value } of writes) {
+    const next = value.trim();
+    const prev = Object.hasOwn(style, prop) ? style[prop] : undefined;
+    if (next) {
+      if (valid(next) && prev !== next) ops.push({ op: 'set_style', id, prop, value: next });
       continue;
     }
-    if (!isCssValue(next) || prev === next) continue;
-    ops.push({ op: 'set_style', id, prop: w.prop, value: next });
+    if (prev !== undefined) ops.push({ op: 'unset_style', id, prop });
+    // Older pages keep padding and gap as numbers beside the style.
+    if ((prop === 'padding' || prop === 'gap') && prop in props) ops.push({ op: 'unset', id, prop });
   }
+  return ops;
+}
+
+/** Several style writes as a single undoable patch. */
+export function applyStyles(id: NodeId, writes: readonly Write[]): void {
+  const { store, findNode, isCssValue } = host();
+  const root = store.getState().page?.root;
+  const node = root && findNode(root, id);
+  const ops = node ? styleOps(node, writes, isCssValue) : [];
   if (ops.length) store.apply(ops);
 }
