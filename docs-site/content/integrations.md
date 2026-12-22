@@ -41,6 +41,8 @@ The first 4000 characters of JSON (or an error string) appear in the page. These
 
 Owners and editors can `POST /api/editor/import` as `multipart/form-data` with a `file` part (a zip, max 20 MiB) and optional `site_id`. HTML and CSS inside the archive become pages, media, and collections. **Remote URLs are not fetched** (fail closed against SSRF). Local images go through the same media pipeline as uploads. At most one import runs at a time.
 
+A paragraph or heading with links, bold text or other inline markup becomes one rich text block, so the words keep their order. Images and buttons inside a paragraph become blocks of their own at the same place. Markup outside the rich text allowlist is removed and its text stays.
+
 The JSON report lists created `pages`, `collections`, `media`, and `warnings` (`element`, `css`, `asset`, `remote`, `collection`, `link`). Duplicate slugs return 409.
 
 ## AI

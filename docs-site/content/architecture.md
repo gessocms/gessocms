@@ -84,6 +84,7 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `ai`: bring-your-own-key proposals. Needs `--secret`.
 - `versions`: change log and named versions (including GET preview).
 - `import`: zip of HTML and CSS. No remote fetches.
+- `import::migrate`: readers and planner for exports of WordPress, Ghost, Webflow, CSV, JSON, Markdown folders and feeds. <span class="planned">no screen yet</span>
 - `editor_assets`: `/editor`.
 - Later: `plugins` (wasmtime). <span class="planned">planned</span>
 

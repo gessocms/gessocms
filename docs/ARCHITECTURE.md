@@ -83,6 +83,7 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `ai`: bring-your-own-key proposals. Needs `--secret` except a custom local endpoint with no key. `--allow-local-ai` opts in loopback/LAN for custom OpenAI-compatible servers.
 - `versions`: change log and named versions (including GET preview).
 - `import`: zip of HTML and CSS. No remote fetches. Also hosts `GET`/`POST /api/editor/pages`.
+- `import::migrate`: exports of other systems (WordPress, Ghost, Webflow, CSV, JSON, Markdown folders, RSS/Atom). `parse` streams a file into an `ImportBundle`, `plan` compares it with a `SiteSnapshot` and touches nothing, `fetch` downloads approved media through the guarded egress. No route calls it yet.
 - `editor_assets`: `/editor`.
 - `webhooks`: outbound HMAC-signed deliveries and `/api/editor/webhooks`.
 - `backup`: `gesso backup` / `gesso restore`, plus Owner-only `/api/editor/backups`.
