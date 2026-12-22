@@ -13,7 +13,8 @@
 
 mod approval;
 mod media;
-mod out_dir;
+pub(crate) mod out_dir;
+mod precompress;
 pub(crate) mod schedule;
 #[cfg(test)]
 mod tests;
@@ -226,7 +227,7 @@ pub async fn publish_site(
         webfont_href: appearance.webfont_href(),
         webfont_family: appearance.webfont_family(),
         head_html: appearance.head_html(),
-        head: Default::default(),
+        head: crate::site::head(pool, &site.id, &appearance, req.media_dir.as_deref()).await?,
     };
     let opts = if req.pretty {
         RenderOptions::pretty()
@@ -271,8 +272,15 @@ pub async fn publish_site(
                 std::fs::write(staging.join("_redirects"), rules)?;
                 files.push("_redirects".into());
             }
+            files.extend(crate::site::write_extras(
+                &staging,
+                &render_site,
+                &extensions,
+                media_dir.as_deref(),
+            )?);
             files.sort();
-            out_dir::write_manifest(&staging, &files)?;
+            let copies = precompress::precompress(&staging, &root, &files)?;
+            out_dir::write_manifest(&staging, &[files.clone(), copies].concat())?;
             out_dir::commit(&root, &staging)?;
             Ok(files)
         })();

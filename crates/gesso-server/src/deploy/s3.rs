@@ -85,23 +85,21 @@ pub(crate) async fn put_tree_with<R: crate::ai::egress::Resolve, D: crate::ai::e
     dial: &D,
 ) -> Result<usize, S3Error> {
     let files = crate::site::list_site_files(root).map_err(|_| S3Error::Key)?;
+    let count = files.len();
     let mut keep = std::collections::HashSet::new();
-    for file in &files {
-        let key = object_key(&target.prefix, &file.rel)?;
-        keep.insert(key.clone());
-        let body = tokio::task::spawn_blocking({
-            let path = file.path.clone();
-            move || std::fs::read(path)
-        })
-        .await
-        .map_err(|_| S3Error::Key)?
-        .map_err(|_| S3Error::Key)?;
-        put_object(target, &file.rel, &body, allow_loopback, resolver, dial).await?;
+    for file in files {
+        let rel = file.rel.clone();
+        keep.insert(object_key(&target.prefix, &rel)?);
+        let body = tokio::task::spawn_blocking(move || file.read())
+            .await
+            .map_err(|_| S3Error::Key)?
+            .map_err(|_| S3Error::Key)?;
+        put_object(target, &rel, &body, allow_loopback, resolver, dial).await?;
     }
     // An empty prefix lists the whole bucket; deleting "stale" keys would
     // remove unrelated objects. Only prune when a prefix is configured.
     if target.prefix.trim_matches('/').is_empty() {
-        return Ok(files.len());
+        return Ok(count);
     }
     let remote = list_keys(target, allow_loopback, resolver, dial).await?;
     for key in remote {
@@ -110,7 +108,7 @@ pub(crate) async fn put_tree_with<R: crate::ai::egress::Resolve, D: crate::ai::e
         }
         delete_object(target, &key, allow_loopback, resolver, dial).await?;
     }
-    Ok(files.len())
+    Ok(count)
 }
 
 async fn put_object<R: crate::ai::egress::Resolve, D: crate::ai::egress::Dial>(
@@ -421,6 +419,8 @@ fn content_type(rel: &str) -> &'static str {
         "jpg" | "jpeg" => "image/jpeg",
         "webp" => "image/webp",
         "svg" => "image/svg+xml",
+        "js" => "text/javascript",
+        "woff2" => "font/woff2",
         _ => "application/octet-stream",
     }
 }

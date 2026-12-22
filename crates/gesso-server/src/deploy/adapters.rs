@@ -10,7 +10,7 @@ use crate::webhooks::crypto::hex;
 use base64::Engine;
 use serde_json::{json, Value};
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 const CLOUDFLARE: &[&str] = &["api.cloudflare.com"];
 const NETLIFY: &[&str] = &["api.netlify.com"];
@@ -111,9 +111,17 @@ fn open_secret(
 }
 
 struct Asset {
-    rel: String,
+    file: site::SiteFile,
     hash: String,
-    path: PathBuf,
+}
+
+/// What a Pages deployment is made from.
+struct Pages {
+    assets: Vec<Asset>,
+    manifest: Value,
+    /// `_headers` and `_redirects`. Pages applies them only when they come
+    /// with the deployment; as assets they would be plain files.
+    rules: Vec<(String, Vec<u8>)>,
 }
 
 /// First 32 hex chars of BLAKE3(base64(bytes) + extension).
@@ -130,22 +138,27 @@ pub(crate) fn pages_hash(bytes: &[u8], rel: &str) -> String {
     hex(&hasher.finalize().as_bytes()[..16])
 }
 
-fn pages_manifest(root: &Path) -> Result<(Vec<Asset>, Value), DeployError> {
+fn pages(root: &Path) -> Result<Pages, DeployError> {
     let files = site::list_site_files(root).map_err(|_| DeployError::Zip)?;
     let mut assets = Vec::new();
     let mut manifest = serde_json::Map::new();
+    let mut rules = Vec::new();
     for file in files {
-        let bytes = std::fs::read(&file.path).map_err(|_| DeployError::Zip)?;
+        let bytes = file.read().map_err(|_| DeployError::Zip)?;
+        if matches!(file.rel.as_str(), "_headers" | "_redirects") {
+            rules.push((file.rel, bytes));
+            continue;
+        }
         let hash = pages_hash(&bytes, &file.rel);
         let url = format!("/{}", file.rel.trim_start_matches('/'));
         manifest.insert(url, Value::String(hash.clone()));
-        assets.push(Asset {
-            rel: file.rel,
-            hash,
-            path: file.path,
-        });
+        assets.push(Asset { file, hash });
     }
-    Ok((assets, Value::Object(manifest)))
+    Ok(Pages {
+        assets,
+        manifest: Value::Object(manifest),
+        rules,
+    })
 }
 
 fn cf_token(s: &str) -> Result<&str, DeployError> {
@@ -180,7 +193,11 @@ async fn cloudflare_with<R: Resolve, D: Dial>(
             .ok_or(DeployError::Config("project or script is required"))?,
     )?;
     let root = root.to_path_buf();
-    let (assets, manifest) = tokio::task::spawn_blocking(move || pages_manifest(&root))
+    let Pages {
+        assets,
+        manifest,
+        rules,
+    } = tokio::task::spawn_blocking(move || pages(&root))
         .await
         .map_err(|_| DeployError::Zip)??;
     let api = "https://api.cloudflare.com/client/v4";
@@ -239,7 +256,7 @@ async fn cloudflare_with<R: Resolve, D: Dial>(
         .await?;
         accept_json(reply.status, &reply.body, true)?;
     }
-    let (content_type, body) = manifest_form(&manifest)?;
+    let (content_type, body) = deployment_form(&manifest, &rules)?;
     let deploy_url = format!("{api}/accounts/{account}/pages/projects/{project}/deployments");
     let reply = http::send_with(
         &deploy_url,
@@ -289,18 +306,21 @@ fn upload_body(assets: &[Asset], missing: &HashSet<String>) -> Result<Vec<u8>, D
         if !missing.contains(&asset.hash) {
             continue;
         }
-        let bytes = std::fs::read(&asset.path).map_err(|_| DeployError::Zip)?;
+        let bytes = asset.file.read().map_err(|_| DeployError::Zip)?;
         files.push(json!({
             "key": asset.hash,
             "value": base64::engine::general_purpose::STANDARD.encode(&bytes),
-            "metadata": { "contentType": content_type(&asset.rel) },
+            "metadata": { "contentType": content_type(&asset.file.rel) },
             "base64": true,
         }));
     }
     serde_json::to_vec(&files).map_err(|_| DeployError::Zip)
 }
 
-fn manifest_form(manifest: &Value) -> Result<(String, Vec<u8>), DeployError> {
+fn deployment_form(
+    manifest: &Value,
+    rules: &[(String, Vec<u8>)],
+) -> Result<(String, Vec<u8>), DeployError> {
     let mut raw = [0u8; 12];
     getrandom::fill(&mut raw).map_err(|_| DeployError::Zip)?;
     let boundary = format!("Gesso{}", hex(&raw));
@@ -311,6 +331,15 @@ fn manifest_form(manifest: &Value) -> Result<(String, Vec<u8>), DeployError> {
             .as_bytes(),
     );
     body.extend_from_slice(text.as_bytes());
+    for (name, bytes) in rules {
+        body.extend_from_slice(
+            format!(
+                "\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"; filename=\"{name}\"\r\nContent-Type: application/octet-stream\r\n\r\n"
+            )
+            .as_bytes(),
+        );
+        body.extend_from_slice(bytes);
+    }
     body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
     Ok((format!("multipart/form-data; boundary={boundary}"), body))
 }
@@ -326,6 +355,7 @@ fn content_type(rel: &str) -> &'static str {
         "jpg" | "jpeg" => "image/jpeg",
         "webp" => "image/webp",
         "svg" => "image/svg+xml",
+        "woff2" => "font/woff2",
         _ => "application/octet-stream",
     }
 }
@@ -483,6 +513,12 @@ mod tests {
     async fn cloudflare_direct_upload_sequence() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("index.html"), b"<html>ok</html>").unwrap();
+        std::fs::write(dir.path().join("index.html.br"), b"copy").unwrap();
+        std::fs::write(
+            dir.path().join("_headers"),
+            b"/*\n  X-Frame-Options: DENY\n",
+        )
+        .unwrap();
         let bytes = std::fs::read(dir.path().join("index.html")).unwrap();
         let hash = pages_hash(&bytes, "index.html");
         let mut map = HashMap::new();
@@ -522,6 +558,8 @@ mod tests {
         assert!(upload.contains("base64"));
         let deploy = std::str::from_utf8(&reqs[3]).unwrap();
         assert!(deploy.contains("name=\"manifest\""));
-        assert!(deploy.contains(&format!("\"/index.html\":\"{hash}\"")));
+        assert!(deploy.contains(&format!("{{\"/index.html\":\"{hash}\"}}")));
+        assert!(deploy.contains("name=\"_headers\"; filename=\"_headers\""));
+        assert!(deploy.contains("X-Frame-Options: DENY"));
     }
 }

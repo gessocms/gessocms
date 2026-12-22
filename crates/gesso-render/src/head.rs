@@ -67,7 +67,7 @@ const SCRIPT_HOSTS: &[(&str, Option<AnalyticsProvider>)] = &[
 const USE_ANALYTICS: &str = "Inline JavaScript is not published. For analytics, add the provider under Analytics, Traffic & vitals.";
 
 /// Something the author wrote that will not be published.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct RemovedTag {
     /// The start of the tag, as written.
     pub tag: String,

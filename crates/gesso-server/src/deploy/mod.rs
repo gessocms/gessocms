@@ -2,7 +2,7 @@
 
 mod adapters;
 mod crypto;
-mod http;
+pub(crate) mod http;
 mod s3;
 #[cfg(test)]
 mod tests;

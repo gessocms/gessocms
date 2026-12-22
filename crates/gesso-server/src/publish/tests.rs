@@ -28,14 +28,14 @@ fn request<'a>(out: &'a Path, data: &Path) -> PublishRequest<'a> {
     }
 }
 
-/// Every file under `dir`, relative, sorted.
+/// Every file under `dir`, relative, sorted. Compressed copies are left out.
 fn files(dir: &Path) -> Vec<String> {
     fn rec(root: &Path, dir: &Path, out: &mut Vec<String>) {
         for e in fs::read_dir(dir).unwrap() {
             let p = e.unwrap().path();
             if p.is_dir() {
                 rec(root, &p, out);
-            } else {
+            } else if !p.extension().is_some_and(|e| e == "br" || e == "gz") {
                 out.push(p.strip_prefix(root).unwrap().display().to_string());
             }
         }
@@ -70,7 +70,9 @@ async fn publishes_only_published_content() {
         files(&out),
         [
             ".gesso-publish.json",
+            ".gesso-site.json",
             "404.html",
+            "_headers",
             "about/index.html",
             "index.html",
             "robots.txt",

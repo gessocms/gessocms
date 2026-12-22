@@ -3,8 +3,24 @@
 //! `GET /` shows the live site when `index.html` exists, otherwise it
 //! redirects to `/editor/` (first-run onboarding). `/editor/` and `/api/`
 //! stay on their own routes. Unknown public paths use `404.html`.
+//!
+//! A publish writes the pages, brotli and gzip copies, the security policy
+//! (`.gesso-site.json` for this server, `_headers` for other hosts), and the
+//! fonts and scripts the pages use. Requests only pick what to send.
+
+mod build;
+mod fonts;
+mod info;
+mod serve;
+#[cfg(test)]
+mod tests;
+
+pub(crate) use build::{head, write as write_extras};
+pub(crate) use fonts::{family_in_address, store as store_font};
+pub(crate) use serve::{beside, compressible, copy_of, Cache};
 
 use crate::auth::AuthUser;
+use crate::http::encoding::Coding;
 use crate::http::{ApiError, AppState};
 use axum::body::Body;
 use axum::extract::{Request, State};
@@ -12,14 +28,10 @@ use axum::http::header::{self, HeaderMap, HeaderValue};
 use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::Extension;
-use sha2::{Digest, Sha256};
+use info::{Export, Info};
 use std::fs;
-use std::io::Read;
 use std::path::{Component, Path, PathBuf};
-
-const PUBLIC_CSP: HeaderValue = HeaderValue::from_static(
-    "default-src 'self'; script-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
-);
+use std::sync::Arc;
 
 /// `true` when a previous publish wrote a homepage into `dir`.
 pub fn has_published_site(dir: &Path) -> bool {
@@ -31,14 +43,13 @@ fn is_regular_file(path: &Path) -> bool {
 }
 
 /// `GET /`: live homepage, or the editor while nothing is published.
-pub async fn root(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    if !has_published_site(&state.public_dir) {
-        return Redirect::temporary("/editor/").into_response();
+pub async fn root(State(state): State<AppState>, method: Method, headers: HeaderMap) -> Response {
+    if has_published_site(&state.public_dir) {
+        if let Some(abs) = contained_file(&state.public_dir, Path::new("index.html")) {
+            return send(&state, abs, method, headers, false).await;
+        }
     }
-    match contained_file(&state.public_dir, Path::new("index.html")) {
-        Some(abs) => serve_abs(&abs, &headers, false),
-        None => Redirect::temporary("/editor/").into_response(),
-    }
+    Redirect::temporary("/editor/").into_response()
 }
 
 /// Fallback for paths that are not `/editor`, `/api`, `/media`, or `/healthz`.
@@ -48,20 +59,66 @@ pub async fn fallback(State(state): State<AppState>, req: Request) -> Response {
         return ApiError::not_found().into_response();
     }
     let path = req.uri().path();
-    if reserved(path) {
+    if reserved(path) || !has_published_site(&state.public_dir) {
         return ApiError::not_found().into_response();
     }
-    if !has_published_site(&state.public_dir) {
-        return ApiError::not_found().into_response();
-    }
-    let Some(rel) = safe_rel(path) else {
-        return not_found_page(&state.public_dir, req.headers());
-    };
+    let found = safe_rel(path)
+        .filter(|rel| !internal(&state.public_dir, rel))
+        .and_then(|rel| resolve_file(&state.public_dir, &rel));
     let headers = req.headers().clone();
-    if let Some(abs) = resolve_file(&state.public_dir, &rel) {
-        return serve_abs(&abs, &headers, false);
+    if let Some(abs) = found {
+        return send(&state, abs, method, headers, false).await;
     }
-    not_found_page(&state.public_dir, &headers)
+    match contained_file(&state.public_dir, Path::new("404.html")) {
+        Some(abs) => send(&state, abs, method, headers, true).await,
+        None => ApiError::not_found().into_response(),
+    }
+}
+
+async fn send(
+    state: &AppState,
+    path: PathBuf,
+    method: Method,
+    headers: HeaderMap,
+    missing: bool,
+) -> Response {
+    // `path` is canonical, so what it is compared with has to be too.
+    let root = state
+        .public_dir
+        .canonicalize()
+        .unwrap_or_else(|_| state.public_dir.clone());
+    serve::send(serve::Ask {
+        cache: state.site_cache.clone(),
+        root,
+        path,
+        method,
+        headers,
+        missing,
+    })
+    .await
+}
+
+/// Files for web servers, not visitors: host rules and compressed copies.
+fn internal(root: &Path, rel: &Path) -> bool {
+    rel == Path::new(build::HEADERS) || rel == Path::new("_redirects") || is_copy(&root.join(rel))
+}
+
+/// `index.html.br` while `index.html` exists.
+fn is_copy(path: &Path) -> bool {
+    let coded = path
+        .extension()
+        .is_some_and(|ext| Coding::ALL.iter().any(|c| ext == c.suffix()));
+    coded && compressible(&path.with_extension("")) && is_regular_file(&path.with_extension(""))
+}
+
+/// Build the site again when an older Gesso wrote it, so an upgrade brings
+/// the security policy and compressed copies without anyone publishing.
+pub(crate) async fn refresh(state: &AppState) {
+    let root = &state.public_dir;
+    if has_published_site(root) && !Info::read(root).is_some_and(|info| info.current()) {
+        let result = crate::publish::export_managed(state).await;
+        tracing::info!(result, "rebuilt the site written by an earlier version");
+    }
 }
 
 fn reserved(path: &str) -> bool {
@@ -194,123 +251,6 @@ fn confirm_under(root: &Path, path: &Path) -> Option<PathBuf> {
     }
 }
 
-fn not_found_page(root: &Path, headers: &HeaderMap) -> Response {
-    match contained_file(root, Path::new("404.html")) {
-        Some(abs) => serve_abs(&abs, headers, true),
-        None => ApiError::not_found().into_response(),
-    }
-}
-
-fn serve_abs(abs: &Path, req_headers: &HeaderMap, is_404: bool) -> Response {
-    let mut file = match fs::File::open(abs) {
-        Ok(f) => f,
-        Err(_) => return ApiError::not_found().into_response(),
-    };
-    let mut bytes = Vec::new();
-    if file.read_to_end(&mut bytes).is_err() {
-        return ApiError::internal().into_response();
-    }
-    let etag = etag_of(&bytes);
-    if not_modified(req_headers, &etag) {
-        let mut res = Response::new(Body::empty());
-        *res.status_mut() = StatusCode::NOT_MODIFIED;
-        let h = res.headers_mut();
-        h.insert(
-            header::CACHE_CONTROL,
-            HeaderValue::from_static(cache_control(abs)),
-        );
-        h.insert(header::ETAG, etag);
-        h.insert(header::CONTENT_SECURITY_POLICY, PUBLIC_CSP);
-        return res;
-    }
-    let mut res = Response::new(Body::from(bytes));
-    *res.status_mut() = if is_404 {
-        StatusCode::NOT_FOUND
-    } else {
-        StatusCode::OK
-    };
-    let h = res.headers_mut();
-    h.insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static(content_type(abs)),
-    );
-    h.insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static(cache_control(abs)),
-    );
-    h.insert(header::ETAG, etag);
-    h.insert(header::CONTENT_SECURITY_POLICY, PUBLIC_CSP);
-    res
-}
-
-fn etag_of(bytes: &[u8]) -> HeaderValue {
-    let hash = Sha256::digest(bytes);
-    let mut buf = [0u8; 66];
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    buf[0] = b'"';
-    buf[65] = b'"';
-    for (i, byte) in hash.iter().enumerate() {
-        buf[1 + i * 2] = HEX[(byte >> 4) as usize];
-        buf[2 + i * 2] = HEX[(byte & 0xf) as usize];
-    }
-    HeaderValue::from_bytes(&buf).expect("etag is ascii")
-}
-
-fn not_modified(headers: &HeaderMap, etag: &HeaderValue) -> bool {
-    let Some(value) = headers
-        .get(header::IF_NONE_MATCH)
-        .and_then(|v| v.to_str().ok())
-    else {
-        return false;
-    };
-    let tag = etag.to_str().unwrap_or("");
-    value.split(',').any(|part| {
-        let part = part.trim();
-        part == "*" || part == tag || part.strip_prefix("W/").is_some_and(|w| w.trim() == tag)
-    })
-}
-
-fn content_type(path: &Path) -> &'static str {
-    match path
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("")
-        .to_ascii_lowercase()
-        .as_str()
-    {
-        "html" | "htm" => "text/html; charset=utf-8",
-        "css" => "text/css; charset=utf-8",
-        "js" | "mjs" => "text/javascript; charset=utf-8",
-        "json" | "map" => "application/json",
-        "svg" => "image/svg+xml",
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "webp" => "image/webp",
-        "gif" => "image/gif",
-        "ico" => "image/x-icon",
-        "txt" => "text/plain; charset=utf-8",
-        "xml" => "application/xml",
-        "woff2" => "font/woff2",
-        "woff" => "font/woff",
-        _ => "application/octet-stream",
-    }
-}
-
-fn cache_control(path: &Path) -> &'static str {
-    match path
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("")
-        .to_ascii_lowercase()
-        .as_str()
-    {
-        "html" | "htm" | "xml" | "txt" => "public, max-age=0, must-revalidate",
-        "css" | "js" | "mjs" | "png" | "jpg" | "jpeg" | "webp" | "gif" | "svg" | "woff2"
-        | "woff" | "ico" => "public, max-age=86400",
-        _ => "public, max-age=3600",
-    }
-}
-
 /// `GET /api/editor/export.zip` — writers download the built public site.
 pub async fn download_zip(
     State(state): State<AppState>,
@@ -356,14 +296,44 @@ pub struct SiteFile {
     pub rel: String,
     pub path: PathBuf,
     pub len: u64,
+    export: Option<Arc<Export>>,
+}
+
+impl SiteFile {
+    /// Contents for a ZIP or a static host, where nothing counts page views.
+    pub fn read(&self) -> std::io::Result<Vec<u8>> {
+        let bytes = fs::read(&self.path)?;
+        let Some(export) = &self.export else {
+            return Ok(bytes);
+        };
+        if self.rel == build::HEADERS {
+            return Ok(export.headers.clone().into_bytes());
+        }
+        if !self.rel.ends_with(".html") {
+            return Ok(bytes);
+        }
+        Ok(match String::from_utf8(bytes) {
+            Ok(html) => html.replace(&export.tag, "").into_bytes(),
+            Err(e) => e.into_bytes(),
+        })
+    }
 }
 
 /// Walk `root` and list files without reading contents. Enforces size caps.
+/// Leaves out compressed copies (hosts make their own) and, when a static host
+/// has no use for it, the page-view script.
 pub fn list_site_files(root: &Path) -> Result<Vec<SiteFile>, std::io::Error> {
     let root = root.canonicalize()?;
+    let export = Info::read(&root).and_then(|info| info.export).map(Arc::new);
     let mut out = Vec::new();
     let mut total = 0u64;
     walk_site(&root, &root, &mut out, &mut total)?;
+    if let Some(export) = export {
+        out.retain(|file| !export.tag.contains(&format!("\"/{}\"", file.rel)));
+        for file in &mut out {
+            file.export = Some(export.clone());
+        }
+    }
     Ok(out)
 }
 
@@ -389,7 +359,7 @@ fn walk_site(
             walk_site(root, &path, out, total)?;
             continue;
         }
-        if !meta.is_file() {
+        if !meta.is_file() || is_copy(&path) {
             continue;
         }
         let rel = path
@@ -408,7 +378,12 @@ fn walk_site(
         if *total > MAX_EXPORT_BYTES {
             return Err(std::io::Error::other("export is too large"));
         }
-        out.push(SiteFile { rel, path, len });
+        out.push(SiteFile {
+            rel,
+            path,
+            len,
+            export: None,
+        });
     }
     Ok(())
 }
@@ -423,40 +398,8 @@ pub fn zip_dir(root: &Path) -> Result<Vec<u8>, std::io::Error> {
     for file in files {
         zip.start_file(&file.rel, opts)
             .map_err(std::io::Error::other)?;
-        zip.write_all(&fs::read(&file.path)?)?;
+        zip.write_all(&file.read()?)?;
     }
     let cursor = zip.finish().map_err(std::io::Error::other)?;
     Ok(cursor.into_inner())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn safe_rel_rejects_traversal_and_dotfiles() {
-        assert_eq!(safe_rel("/about/"), Some(PathBuf::from("about")));
-        assert!(safe_rel("/../etc/passwd").is_none());
-        assert!(safe_rel("/foo/../../etc/passwd").is_none());
-        assert!(safe_rel("/.gesso-publish.json").is_none());
-        assert!(safe_rel("/about/%2e%2e/secret").is_none());
-        assert!(safe_rel("/a\\b").is_none());
-        assert_eq!(safe_rel("/"), Some(PathBuf::from("index.html")));
-        assert_eq!(
-            safe_rel("/about%2Fteam"),
-            Some(PathBuf::from("about").join("team"))
-        );
-    }
-
-    #[test]
-    fn html_is_revalidated() {
-        assert_eq!(
-            cache_control(Path::new("index.html")),
-            "public, max-age=0, must-revalidate"
-        );
-        assert_eq!(
-            cache_control(Path::new("media/ab.jpg")),
-            "public, max-age=86400"
-        );
-    }
 }

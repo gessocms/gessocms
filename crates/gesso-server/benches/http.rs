@@ -225,6 +225,7 @@ fn bench_config(data_dir: &std::path::Path, db_url: String) -> Config {
             site_rate_limit_burst: 100_000,
             site_rate_limit_refill_per_sec: 100_000,
         },
+        webfont_test_base_url: None,
         command: None,
         healthcheck: false,
         secret: Some(Secret::new("test-secret-value")),

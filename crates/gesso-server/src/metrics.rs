@@ -34,7 +34,7 @@ async fn configure(
     Extension(AuthUser(user)): Extension<AuthUser>,
     Path(site): Path<String>,
     Json(setting): Json<Setting>,
-) -> Res<StatusCode> {
+) -> Res<Json<Value>> {
     if user.role != Role::Owner {
         return Err(ApiError::forbidden("owner required").into());
     }
@@ -51,7 +51,12 @@ async fn configure(
         .execute(&state.pool)
         .await
         .map_err(DbError::from)?;
-    Ok(StatusCode::NO_CONTENT)
+    // The script is part of the published pages, so the switch rebuilds them.
+    let exported = crate::publish::export_and_deploy(&state).await;
+    Ok(Json(json!({
+        "enabled": setting.enabled,
+        "staticExport": exported,
+    })))
 }
 
 #[derive(Deserialize)]

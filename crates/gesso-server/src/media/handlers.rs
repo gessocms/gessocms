@@ -6,7 +6,8 @@ use super::store::{self, FileName};
 use super::svg;
 use super::{MediaError, BODY_OVERHEAD, MAX_ALT_CHARS, MAX_NAME_CHARS};
 use crate::auth::AuthUser;
-use crate::http::{ApiError, AppState, ClientIp};
+use crate::http::encoding::none_match;
+use crate::http::{range, ApiError, AppState, ClientIp};
 use axum::body::Body;
 use axum::extract::multipart::{Multipart, MultipartError, MultipartRejection};
 use axum::extract::rejection::QueryRejection;
@@ -1001,14 +1002,29 @@ async fn serve(
     let Some(file) = store::parse_name(&name) else {
         return not_found();
     };
-    let etag = file.etag();
-    let mut res = if headers
-        .get(header::IF_NONE_MATCH)
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|v| etag_matches(v, &etag))
-    {
+    let svg = file.kind == Kind::Svg;
+    // SVG is text: send the compressed copy a publish made, if there is one.
+    let copy = if svg {
+        let published = state.public_dir.join("media").join(&name);
+        crate::site::copy_of(state.site_cache.clone(), published, &headers).await
+    } else {
+        None
+    };
+    let mut etag = file.etag();
+    if let Some((coding, ..)) = &copy {
+        etag.insert_str(etag.len() - 1, &format!("-{}", coding.suffix()));
+    }
+    let mut res = if none_match(&headers, &etag) {
         let mut r = Response::new(Body::empty());
         *r.status_mut() = StatusCode::NOT_MODIFIED;
+        r
+    } else if let Some((coding, f, len)) = copy {
+        let mut r = Response::new(Body::from_stream(ReaderStream::new(f)));
+        r.headers_mut().insert(header::CONTENT_LENGTH, len.into());
+        r.headers_mut().insert(
+            header::CONTENT_ENCODING,
+            HeaderValue::from_static(coding.token()),
+        );
         r
     } else {
         let Ok(f) = tokio::fs::File::open(file.path(&state.media.dir)).await else {
@@ -1020,12 +1036,19 @@ async fn serve(
         if !meta.is_file() {
             return not_found();
         }
-        let mut r = Response::new(Body::from_stream(ReaderStream::new(f)));
-        r.headers_mut()
-            .insert(header::CONTENT_LENGTH, meta.len().into());
+        let span = range::requested(&headers, &etag, meta.len());
+        let Ok(body) = span.body(f, meta.len()).await else {
+            return not_found();
+        };
+        let mut r = Response::new(body);
+        *r.status_mut() = span.status();
+        span.write_headers(meta.len(), r.headers_mut());
         r
     };
     let h = res.headers_mut();
+    if svg {
+        h.insert(header::VARY, HeaderValue::from_static("Accept-Encoding"));
+    }
     if let Ok(v) = HeaderValue::from_str(&etag) {
         h.insert(header::ETAG, v);
     }
@@ -1043,7 +1066,7 @@ async fn serve(
     );
     // Opaque canvas origin (sandbox without allow-same-origin) can embed these.
     h.insert(CORP, HeaderValue::from_static("cross-origin"));
-    if file.kind == Kind::Svg {
+    if svg {
         h.insert(header::CONTENT_SECURITY_POLICY, SVG_CSP);
         // Images embed fine as attachments; opening one directly downloads it.
         if let Ok(v) = HeaderValue::from_str(&format!("attachment; filename=\"{}.svg\"", file.hash))
@@ -1052,11 +1075,4 @@ async fn serve(
         }
     }
     res
-}
-
-fn etag_matches(header: &str, etag: &str) -> bool {
-    header.split(',').any(|part| {
-        let part = part.trim();
-        part == "*" || part == etag || part.strip_prefix("W/").is_some_and(|w| w == etag)
-    })
 }

@@ -54,6 +54,11 @@ pub async fn serve(config: Config) -> Result<(), Box<dyn std::error::Error>> {
             return Err(problem.into());
         }
     }
+    if let Some(raw) = &config.webfont_test_base_url {
+        if let Err(problem) = ai::parse_test_base(raw) {
+            return Err(problem.into());
+        }
+    }
     if let Some(secret) = config.secret.as_ref().and_then(|s| s.expose()) {
         if secret.len() < 16 {
             return Err("GESSO_SECRET must be at least 16 characters".into());
@@ -64,6 +69,8 @@ pub async fn serve(config: Config) -> Result<(), Box<dyn std::error::Error>> {
     let addr = config.addr;
     let pool = gesso_db::connect(&db_url).await?;
     let state = AppState::new(&config, pool);
+    let stale = state.clone();
+    tokio::spawn(async move { site::refresh(&stale).await });
     tokio::select! {
         result = http::bind(addr, http::app_with_state(state.clone())) => result,
         () = publish::schedule::run(state) => unreachable!("schedule worker must run until shutdown"),

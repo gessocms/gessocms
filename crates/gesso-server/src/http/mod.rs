@@ -3,9 +3,11 @@
 //! Feature modules merge routes into [`editor_api_router`]. Keep `AppState`
 //! and [`app`] additive so #18 and #21 can add fields without rewriting this.
 
+pub(crate) mod encoding;
 mod error;
 mod listen;
 mod prom;
+pub(crate) mod range;
 pub(crate) mod rate_limit;
 mod security;
 mod trace;
@@ -14,6 +16,7 @@ pub(crate) mod wire;
 pub use error::{ApiError, ErrorBody};
 pub(crate) use rate_limit::ClientIp;
 pub use rate_limit::{FormLimiter, RateLimiter, SiteLimits};
+pub(crate) use security::PERMISSIONS;
 
 use crate::config::Config;
 use axum::extract::DefaultBodyLimit;
@@ -76,6 +79,8 @@ pub struct AppState {
     pub webhook_test_allow_loopback: bool,
     /// Built static HTML served at `/`.
     pub public_dir: PathBuf,
+    /// Entity tags and policy of the files in `public_dir`.
+    pub(crate) site_cache: Arc<crate::site::Cache>,
     /// Media library folder copied into a static export.
     pub media_dir: PathBuf,
     /// Coalesces concurrent managed static rebuilds.
@@ -127,6 +132,7 @@ impl AppState {
             ai_limit: Arc::new(crate::ai::AiLimiter::new()),
             webhook_test_allow_loopback: config.webhook_test_allow_loopback,
             public_dir: config.public_dir(),
+            site_cache: Arc::default(),
             media_dir: config.media_dir(),
             rebuild: std::sync::Arc::new(crate::publish::Rebuild::default()),
         };
@@ -169,7 +175,10 @@ pub(crate) fn app_with_state(state: AppState) -> Router {
         .merge(crate::media::public_router())
         .merge(crate::forms::public_router())
         .merge(crate::metrics::public_router())
-        .merge(crate::api_rest::router(state.public.clone()))
+        .merge(
+            crate::api_rest::router(state.public.clone())
+                .layer(middleware::from_fn(encoding::compress_public_api)),
+        )
         .nest("/api/auth", crate::auth::router(state.clone()))
         // Every route merged into the editor API needs a session; writes need
         // the editor or owner role.

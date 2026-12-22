@@ -1,0 +1,262 @@
+//! Content codings: what a client accepts, and compressing public API replies.
+
+use axum::body::{to_bytes, Body};
+use axum::extract::Request;
+use axum::http::header::{self, HeaderMap, HeaderValue};
+use axum::http::StatusCode;
+use axum::middleware::Next;
+use axum::response::{IntoResponse, Response};
+use std::io::Write;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Coding {
+    Br,
+    Gzip,
+}
+
+impl Coding {
+    /// Best first.
+    pub(crate) const ALL: [Self; 2] = [Self::Br, Self::Gzip];
+
+    pub(crate) fn token(self) -> &'static str {
+        match self {
+            Self::Br => "br",
+            Self::Gzip => "gzip",
+        }
+    }
+
+    /// Extension of a precompressed copy next to its file.
+    pub(crate) fn suffix(self) -> &'static str {
+        match self {
+            Self::Br => "br",
+            Self::Gzip => "gz",
+        }
+    }
+}
+
+/// How much the client wants `coding`, 0 when it does not take it.
+fn weight(headers: &HeaderMap, coding: Coding) -> f32 {
+    let mut any = None;
+    for value in headers.get_all(header::ACCEPT_ENCODING) {
+        for part in value.to_str().unwrap_or("").split(',') {
+            let mut params = part.split(';');
+            let token = params.next().unwrap_or("").trim();
+            let q = params
+                .find_map(|p| p.trim().strip_prefix("q=")?.trim().parse::<f32>().ok())
+                .unwrap_or(1.0);
+            if token.eq_ignore_ascii_case(coding.token())
+                || (coding == Coding::Gzip && token.eq_ignore_ascii_case("x-gzip"))
+            {
+                return q;
+            }
+            if token == "*" {
+                any = Some(q);
+            }
+        }
+    }
+    any.unwrap_or(0.0)
+}
+
+/// The coding to send, given the ones that exist. `None` is no coding.
+pub(crate) fn negotiate(headers: &HeaderMap, have: &[Coding]) -> Option<Coding> {
+    let mut best = None;
+    let mut best_q = 0.0;
+    for coding in Coding::ALL.into_iter().filter(|c| have.contains(c)) {
+        let q = weight(headers, coding);
+        if q > best_q {
+            best = Some(coding);
+            best_q = q;
+        }
+    }
+    best
+}
+
+/// `If-None-Match` names this entity tag (weak comparison) or `*`.
+pub(crate) fn none_match(headers: &HeaderMap, etag: &str) -> bool {
+    headers
+        .get_all(header::IF_NONE_MATCH)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(','))
+        .map(str::trim)
+        .any(|tag| tag == "*" || tag.strip_prefix("W/").unwrap_or(tag) == etag)
+}
+
+const MIN_BYTES: usize = 1024;
+const MAX_BYTES: usize = 4 * 1024 * 1024;
+
+/// Compress JSON from the anonymous content API. Only that API: a compressed
+/// reply that mixes a secret with request input leaks the secret's length.
+pub(crate) async fn compress_public_api(req: Request, next: Next) -> Response {
+    let coding = negotiate(req.headers(), &Coding::ALL);
+    let res = next.run(req).await;
+    let json = res
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.starts_with("application/json"));
+    let worthwhile = json || res.status() == StatusCode::NOT_MODIFIED;
+    if !worthwhile || res.headers().contains_key(header::CONTENT_ENCODING) {
+        return res;
+    }
+    let (mut parts, body) = res.into_parts();
+    parts
+        .headers
+        .append(header::VARY, HeaderValue::from_static("Accept-Encoding"));
+    let size = axum::body::HttpBody::size_hint(&body).exact();
+    let Some(coding) = coding.filter(|_| {
+        json && size.is_some_and(|n| (MIN_BYTES as u64..=MAX_BYTES as u64).contains(&n))
+    }) else {
+        return Response::from_parts(parts, body);
+    };
+    let Ok(plain) = to_bytes(body, MAX_BYTES).await else {
+        return super::ApiError::internal().into_response();
+    };
+    let packed = tokio::task::spawn_blocking({
+        let plain = plain.clone();
+        move || compress(&plain, coding, 5)
+    })
+    .await;
+    let Ok(Ok(packed)) = packed else {
+        return Response::from_parts(parts, Body::from(plain));
+    };
+    let h = &mut parts.headers;
+    h.remove(header::CONTENT_LENGTH);
+    h.insert(
+        header::CONTENT_ENCODING,
+        HeaderValue::from_static(coding.token()),
+    );
+    // Same data in other bytes: the tag may stay, but only as a weak one.
+    if let Some(tag) = h
+        .get(header::ETAG)
+        .and_then(|v| v.to_str().ok())
+        .filter(|v| v.starts_with('"'))
+        .and_then(|v| HeaderValue::from_str(&format!("W/{v}")).ok())
+    {
+        h.insert(header::ETAG, tag);
+    }
+    Response::from_parts(parts, Body::from(packed))
+}
+
+/// `quality` is brotli's 0 to 11; gzip uses its own scale's nearest step.
+pub(crate) fn compress(bytes: &[u8], coding: Coding, quality: u32) -> std::io::Result<Vec<u8>> {
+    let mut out = Vec::with_capacity(bytes.len() / 3);
+    match coding {
+        Coding::Br => {
+            let mut enc = brotli::CompressorWriter::new(&mut out, 16 * 1024, quality, 22);
+            enc.write_all(bytes)?;
+        }
+        Coding::Gzip => {
+            let level = flate2::Compression::new(quality.clamp(1, 9));
+            let mut enc = flate2::write::GzEncoder::new(&mut out, level);
+            enc.write_all(bytes)?;
+            enc.finish()?;
+        }
+    }
+    Ok(out)
+}
+
+/// `packed` unpacks to exactly `plain`.
+pub(crate) fn unpacks_to(packed: &[u8], coding: Coding, plain: &[u8]) -> bool {
+    use std::io::Read;
+    let limit = plain.len() as u64 + 1;
+    let mut out = Vec::with_capacity(plain.len());
+    let read = match coding {
+        Coding::Br => brotli::Decompressor::new(packed, 16 * 1024)
+            .take(limit)
+            .read_to_end(&mut out),
+        Coding::Gzip => flate2::read::GzDecoder::new(packed)
+            .take(limit)
+            .read_to_end(&mut out),
+    };
+    read.is_ok() && out == plain
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::routing::get;
+    use axum::Router;
+    use tower::ServiceExt;
+
+    fn accept(value: &'static str) -> HeaderMap {
+        HeaderMap::from_iter([(header::ACCEPT_ENCODING, HeaderValue::from_static(value))])
+    }
+
+    #[test]
+    fn negotiation_follows_the_client() {
+        let pick = |v| negotiate(&accept(v), &Coding::ALL);
+        assert_eq!(pick("gzip, deflate, br, zstd"), Some(Coding::Br));
+        assert_eq!(pick("gzip"), Some(Coding::Gzip));
+        assert_eq!(pick("br;q=0.2, gzip;q=0.8"), Some(Coding::Gzip));
+        assert_eq!(pick("br;q=0, gzip;q=0"), None);
+        assert_eq!(pick("*"), Some(Coding::Br));
+        assert_eq!(pick("br;q=0, *"), Some(Coding::Gzip));
+        assert_eq!(pick("identity"), None);
+        assert_eq!(negotiate(&HeaderMap::new(), &Coding::ALL), None);
+        assert_eq!(
+            negotiate(&accept("br, gzip"), &[Coding::Gzip]),
+            Some(Coding::Gzip)
+        );
+    }
+
+    #[test]
+    fn packed_bytes_are_checked_against_the_original() {
+        let plain = b"<p>hello hello hello hello hello</p>".repeat(40);
+        for coding in Coding::ALL {
+            let packed = compress(&plain, coding, 9).unwrap();
+            assert!(packed.len() < plain.len() / 4);
+            assert!(unpacks_to(&packed, coding, &plain));
+            assert!(!unpacks_to(&packed, coding, &plain[..plain.len() - 1]));
+            assert!(!unpacks_to(&packed[..packed.len() / 2], coding, &plain));
+            assert!(!unpacks_to(&[0; 64], coding, &plain));
+        }
+    }
+
+    #[tokio::test]
+    async fn public_json_is_compressed_and_small_or_other_replies_are_not() {
+        let big = format!("[{}]", "\"gesso\",".repeat(600));
+        let app = Router::new()
+            .route(
+                "/big",
+                get({
+                    let big = big.clone();
+                    move || async move {
+                        (
+                            [
+                                (header::CONTENT_TYPE, "application/json"),
+                                (header::ETAG, "\"abc\""),
+                            ],
+                            big,
+                        )
+                    }
+                }),
+            )
+            .route(
+                "/small",
+                get(|| async { ([(header::CONTENT_TYPE, "application/json")], "[]") }),
+            )
+            .layer(axum::middleware::from_fn(compress_public_api));
+        let send = |path: &'static str, accept: &'static str| {
+            app.clone().oneshot(
+                Request::get(path)
+                    .header(header::ACCEPT_ENCODING, accept)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+        };
+        for coding in Coding::ALL {
+            let res = send("/big", coding.token()).await.unwrap();
+            assert_eq!(res.headers()[header::CONTENT_ENCODING], coding.token());
+            assert_eq!(res.headers()[header::VARY], "Accept-Encoding");
+            assert_eq!(res.headers()[header::ETAG], "W/\"abc\"");
+            let body = to_bytes(res.into_body(), 1 << 20).await.unwrap();
+            assert!(unpacks_to(&body, coding, big.as_bytes()));
+        }
+        for (path, accept) in [("/big", "identity"), ("/small", "br")] {
+            let res = send(path, accept).await.unwrap();
+            assert!(!res.headers().contains_key(header::CONTENT_ENCODING));
+            assert_eq!(res.headers()[header::VARY], "Accept-Encoding");
+        }
+    }
+}

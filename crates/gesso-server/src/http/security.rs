@@ -51,8 +51,7 @@ const FRAME: HeaderValue = HeaderValue::from_static("DENY");
 const COOP_NAME: HeaderName = HeaderName::from_static("cross-origin-opener-policy");
 const COOP: HeaderValue = HeaderValue::from_static("same-origin");
 const PERMISSIONS_NAME: HeaderName = HeaderName::from_static("permissions-policy");
-const PERMISSIONS: HeaderValue =
-    HeaderValue::from_static("camera=(), microphone=(), geolocation=(), payment=(), usb=()");
+pub(crate) const PERMISSIONS: &str = "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
 const HSTS: HeaderValue = HeaderValue::from_static("max-age=31536000");
 const NO_STORE: HeaderValue = HeaderValue::from_static("no-store");
 
@@ -66,17 +65,15 @@ pub async fn headers(req: Request, next: Next) -> Response {
     h.entry(header::CONTENT_SECURITY_POLICY)
         .or_insert_with(content_security_policy);
     h.insert(header::X_CONTENT_TYPE_OPTIONS, NOSNIFF);
-    h.insert(
-        header::REFERRER_POLICY,
-        if hosted_form {
-            HeaderValue::from_static("same-origin")
-        } else {
-            REFERRER
-        },
-    );
+    // Published pages bring their own values; see `site::serve`.
+    h.entry(header::REFERRER_POLICY).or_insert(if hosted_form {
+        HeaderValue::from_static("same-origin")
+    } else {
+        REFERRER
+    });
     h.insert(header::X_FRAME_OPTIONS, FRAME);
-    h.insert(COOP_NAME, COOP);
-    h.insert(PERMISSIONS_NAME, PERMISSIONS);
+    h.entry(COOP_NAME).or_insert(COOP);
+    h.insert(PERMISSIONS_NAME, HeaderValue::from_static(PERMISSIONS));
     h.insert(header::STRICT_TRANSPORT_SECURITY, HSTS);
     if is_api {
         h.entry(header::CACHE_CONTROL).or_insert(NO_STORE);
