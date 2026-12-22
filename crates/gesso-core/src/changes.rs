@@ -204,29 +204,36 @@ pub enum ChangeError {
     InvalidStatus,
 }
 
+impl ChangeError {
+    /// What is wrong, in words that are safe to show to the caller.
+    pub fn reason(&self) -> &'static str {
+        match self {
+            Self::TooManyOps => "patch has too many ops",
+            Self::PatchTooLarge => "patch exceeds size limit",
+            Self::InvalidId => "invalid node id",
+            Self::InvalidKind => "invalid node kind",
+            Self::InvalidProp => "invalid prop name",
+            Self::InvalidBinding => "invalid collection binding",
+            Self::DuplicateId => "duplicate node id",
+            Self::NodeNotFound => "node not found",
+            Self::ParentNotFound => "parent not found",
+            Self::CannotModifyRoot => "cannot remove or move the root",
+            Self::IndexOutOfRange => "index out of range",
+            Self::Cycle => "cannot move a node into itself",
+            Self::TreeTooDeep => "tree exceeds depth limit",
+            Self::TreeTooLarge => "tree exceeds node limit",
+            Self::TooManyChildren => "node has too many children",
+            Self::ValueTooLarge => "value exceeds size limit",
+            Self::StringTooLong => "string exceeds size limit",
+            Self::InvalidSource => "invalid change source",
+            Self::InvalidStatus => "invalid change status",
+        }
+    }
+}
+
 impl fmt::Display for ChangeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::TooManyOps => write!(f, "patch has too many ops"),
-            Self::PatchTooLarge => write!(f, "patch exceeds size limit"),
-            Self::InvalidId => write!(f, "invalid node id"),
-            Self::InvalidKind => write!(f, "invalid node kind"),
-            Self::InvalidProp => write!(f, "invalid prop name"),
-            Self::InvalidBinding => write!(f, "invalid collection binding"),
-            Self::DuplicateId => write!(f, "duplicate node id"),
-            Self::NodeNotFound => write!(f, "node not found"),
-            Self::ParentNotFound => write!(f, "parent not found"),
-            Self::CannotModifyRoot => write!(f, "cannot remove or move the root"),
-            Self::IndexOutOfRange => write!(f, "index out of range"),
-            Self::Cycle => write!(f, "cannot move a node into itself"),
-            Self::TreeTooDeep => write!(f, "tree exceeds depth limit"),
-            Self::TreeTooLarge => write!(f, "tree exceeds node limit"),
-            Self::TooManyChildren => write!(f, "node has too many children"),
-            Self::ValueTooLarge => write!(f, "value exceeds size limit"),
-            Self::StringTooLong => write!(f, "string exceeds size limit"),
-            Self::InvalidSource => write!(f, "invalid change source"),
-            Self::InvalidStatus => write!(f, "invalid change status"),
-        }
+        f.write_str(self.reason())
     }
 }
 

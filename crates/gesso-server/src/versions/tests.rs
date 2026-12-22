@@ -712,6 +712,33 @@ async fn extra_props_round_trip_on_keep() {
 }
 
 #[tokio::test]
+async fn a_refused_change_says_what_is_wrong() {
+    let env = env().await;
+    let ed = env.authed(Role::Editor).await;
+    let id = &env.heading_id;
+    for (op, message) in [
+        (
+            json!({ "op": "set", "id": id, "prop": "collection", "value": "posts" }),
+            "invalid prop name",
+        ),
+        (
+            json!({ "op": "set_style", "id": id, "prop": "mobile:nonsense", "value": "1px" }),
+            "invalid prop name",
+        ),
+        (
+            json!({ "op": "set_binding", "id": id, "binding": { "collection": "Not a slug" } }),
+            "invalid collection binding",
+        ),
+        (json!({ "op": "remove", "id": new_id() }), "node not found"),
+    ] {
+        let res = ed.post(&env.changes(), json!({ "patch": [op] })).await;
+        assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
+        assert_eq!(res.body["field"], "patch");
+        assert_eq!(res.body["message"], message);
+    }
+}
+
+#[tokio::test]
 async fn delete_version_auth_csrf_isolation_and_frees_slot() {
     let env = env().await;
     let anon = env
