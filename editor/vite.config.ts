@@ -55,6 +55,7 @@ const ENTRIES = {
   pageAddress: 'src/pages/PageAddress.tsx',
   changes: 'src/pages/Changes.tsx',
   deploy: 'src/pages/Deploy.tsx',
+  trash: 'src/pages/Trash.tsx',
   signin: 'src/auth/AuthGate.tsx',
   twofactor: 'src/auth/TwoFactor.tsx',
   site: 'src/pages/Site.tsx',

@@ -144,10 +144,11 @@ interface LeaveProps {
   page: LivePage;
   action: Action;
   siteId?: string | null;
+  name?: string;
   answer: (go: boolean) => void;
 }
 
-function LeaveHome({ page, action, siteId, answer }: LeaveProps) {
+function LeaveSite({ page, action, siteId, name, answer }: LeaveProps) {
   const [next, choose] = useState(page.pages[0]?.id ?? '');
   const [busy, wait] = useState(false);
   const [error, fail] = useState('');
@@ -163,8 +164,12 @@ function LeaveHome({ page, action, siteId, answer }: LeaveProps) {
       wait(false);
     }
   }
-  return <Dialog class="leave-home" title={action === 'trash' ? 'Move your home page to the trash?' : 'Unpublish your home page?'} onDismiss={() => answer(false)}>
-    {page.pages.length ? <>
+  const what = page.home ? 'your home page' : name ? `“${name}”` : 'this page';
+  return <Dialog class="leave-home" title={action === 'trash' ? `Move ${what} to the trash?` : `Unpublish ${what}?`} onDismiss={() => answer(false)}>
+    {!page.home ? <p>
+      Visitors see this page at {page.path} now. They will find nothing there from then on, also when they follow a link.
+      Restoring it from the trash brings it back as a draft.
+    </p> : page.pages.length ? <>
       <p>This page is the front door of your site. Choose what visitors see there instead.</p>
       <label>New home page
         <Select value={next} disabled={busy} onChange={e => choose(e.currentTarget.value)}>
@@ -187,14 +192,13 @@ function LeaveHome({ page, action, siteId, answer }: LeaveProps) {
  * visitors without a front page, also offer another one. Resolves to whether
  * to go on.
  */
-export async function leave(id: string, action: Action, siteId?: string | null): Promise<boolean> {
+export async function leave(id: string, action: Action, siteId?: string | null, name?: string): Promise<boolean> {
   const page = await livePage(id);
-  if (!page.home) {
-    return action === 'trash' || confirm('Unpublish this page? Its draft will stay in the editor.');
-  }
+  if (!page.path && action === 'trash') return true;
+  if (!page.home && action === 'unpublish') return confirm('Unpublish this page? Its draft will stay in the editor.');
   const box = document.body.appendChild(document.createElement('div'));
   const answer = await new Promise<boolean>(resolve =>
-    render(<LeaveHome page={page} action={action} siteId={siteId} answer={resolve} />, box));
+    render(<LeaveSite page={page} action={action} siteId={siteId} name={name} answer={resolve} />, box));
   render(null, box);
   box.remove();
   return answer;

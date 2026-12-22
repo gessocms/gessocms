@@ -12,6 +12,10 @@
 .workspace h2 { margin: 0 0 16px; font-size: 19px; letter-spacing: -.025em; overflow-wrap: anywhere; }
 .workspace button, .workspace select { cursor: pointer; }
 .workspace button:disabled { cursor: default; opacity: .5; }
+.library-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: var(--space-6); }
+.dashboard .workspace .library-head .screen-title { margin: 0; }
+.library-notice:empty { display: none; }
+.page-card .card-menu .danger { color: #a12618; }
 .library-tools, .view-toggle, .card-actions, .pagination, .member, .event-row { display: flex; gap: 12px; align-items: center; }
 .library-tools { margin-bottom: 20px; flex-wrap: wrap; }
 .workspace input:not(:where(.g-input)), .workspace select:not(:where(.g-select)), .view-toggle, .workspace .quiet {

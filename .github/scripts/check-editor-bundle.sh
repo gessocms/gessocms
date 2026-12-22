@@ -96,8 +96,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/backups.js"]="${BACKUPS_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/workspace.js"]="${WORKSPACE_BUDGET_BYTES:-6144}"
   # The navigation of every screen, the page list with previews and live state,
-  # and page history.
-  ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-6656}"
+  # page history, and the ways to rename a page and to the trash.
+  ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-7168}"
   # Includes reset links, the two-step sign-in policy and five roles.
   ["${DIST}/assets/team.js"]="${TEAM_BUDGET_BYTES:-7424}"
   # Includes the pages chunk (see pages.js).
@@ -126,6 +126,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/changes.js"]="${CHANGES_BUDGET_BYTES:-6656}"
   # Settings per host, what each host shows now, and the address question.
   ["${DIST}/assets/deploy.js"]="${DEPLOY_BUDGET_BYTES:-8704}"
+  # Pages in the trash: restore, delete forever, and the way there.
+  ["${DIST}/assets/trash.js"]="${TRASH_BUDGET_BYTES:-5120}"
   # Includes the code step, reset links and required two-step enrolment.
   ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-8192}"
   ["${DIST}/assets/twofactor.js"]="${TWOFACTOR_BUDGET_BYTES:-6144}"
