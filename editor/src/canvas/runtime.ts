@@ -191,7 +191,7 @@ export function bootCanvas(
           attrs: { 'data-card': embed.provider },
           children: [
             el('b', 'b', { text: str(props.text) || embed.title }),
-            el('s', 'span', { text: 'Plays on the published page' }),
+            el('s', 'span', { text: 'Shown on the published page' }),
           ],
         }),
       ];
