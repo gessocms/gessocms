@@ -25,8 +25,8 @@ use axum::{Extension, Json, Router};
 use gesso_core::changes::{apply_mut, Op, MAX_OPS};
 use gesso_core::content::value::{self, Problem};
 use gesso_core::content::{
-    address, new_id, validate_id, validate_slug, Dir, FieldType, Filter, Item, ItemStatus, SortKey,
-    Target, MAX_SLUG_LEN, SEO_KEYS,
+    address, new_id, validate_id, validate_slug, Collection, Dir, FieldType, Filter, Item,
+    ItemStatus, SortKey, Target, MAX_SLUG_LEN, SEO_KEYS,
 };
 use gesso_core::roles::Permission;
 use gesso_db::changes::SaveError;
@@ -1051,7 +1051,7 @@ async fn bulk(
     Wire(body): Wire<Bulk>,
 ) -> Res<Json<Value>> {
     user.require(body.action.permission())?;
-    require_collection(&state.pool, &id).await?;
+    let collection = require_collection(&state.pool, &id).await?;
     let ip = ip.to_string();
     let actor = Actor::of(&user, &ip);
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
@@ -1059,7 +1059,18 @@ async fn bulk(
     let mut done = 0;
     for item in &body.ids {
         let mut step = tx.begin().await.map_err(DbError::from)?;
-        match one(&mut step, &state, &user, &bypass, actor, &id, item, &body).await {
+        match one(
+            &mut step,
+            &state,
+            &user,
+            &bypass,
+            actor,
+            &collection,
+            item,
+            &body,
+        )
+        .await
+        {
             Ok(()) => {
                 step.commit().await.map_err(DbError::from)?;
                 done += 1;
@@ -1090,14 +1101,14 @@ async fn one(
     user: &AuthUser,
     bypass: &Bypass,
     actor: Actor<'_>,
-    collection: &str,
+    collection: &Collection,
     id: &str,
     body: &Bulk,
 ) -> Res<()> {
     check_id(id)?;
     let item = items::get_any_in(conn, id)
         .await?
-        .filter(|item| item.collection_id == collection)
+        .filter(|item| item.collection_id == collection.id)
         .ok_or_else(ApiError::not_found)?;
     let target = Target::item(id);
     match body.action {
@@ -1110,6 +1121,8 @@ async fn one(
             if patch.is_empty() {
                 return Ok(());
             }
+            let (site, before) = (&collection.site_id, gesso_db::versions::BEFORE_BULK);
+            gesso_db::versions::keep_in(conn, site, &target, Some(actor.user), before).await?;
             match live::save_item(conn, actor, &item, patch, Base::default()).await {
                 Ok(_) => {}
                 Err(SaveError::Db(err)) => return Err(err.into()),

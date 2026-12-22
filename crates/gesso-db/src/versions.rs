@@ -11,7 +11,7 @@ use std::str::FromStr;
 
 /// Named snapshots kept per page or item (unnamed #2 rows count too).
 pub const MAX_PER_TARGET: i64 = 50;
-/// How many published states of an item are kept by themselves.
+/// How many states of an item are kept by themselves.
 const MAX_KEPT: i64 = 20;
 
 struct VersionRow {
@@ -278,14 +278,19 @@ pub async fn save_named_in(
     Ok(version)
 }
 
-/// Remember what was just published, so that it can be compared and brought
-/// back after later edits. These versions have no name, and only the latest
-/// ones stay. Nothing is added when the last version holds the same.
-pub async fn keep_published_in(
+/// Name of the versions that are kept before many items change at once.
+pub const BEFORE_BULK: &str = "Before a bulk change";
+
+/// Remember a state by itself, so that it can be compared and brought back
+/// after later edits: what was just published, without a name, or what a bulk
+/// change is about to replace. Only the latest ones stay. Nothing is added when
+/// the last version holds the same.
+pub async fn keep_in(
     conn: &mut SqliteConnection,
     site_id: &str,
     target: &Target,
     author_id: Option<&str>,
+    name: &str,
 ) -> Result<(), DbError> {
     let doc = Doc::get_in_site(conn, site_id, target)
         .await?
@@ -319,7 +324,7 @@ pub async fn keep_published_in(
         site_id: site_id.to_owned(),
         target_kind: target.kind,
         target_id: target.id.clone(),
-        name: String::new(),
+        name: name.to_owned(),
         snapshot,
         author_id: author_id.map(str::to_owned),
         created_at: now_ms(),
@@ -328,8 +333,8 @@ pub async fn keep_published_in(
     insert(conn, &version).await
 }
 
-/// Delete all but the latest `keep` unnamed versions of an item, or only the
-/// oldest one. Returns how many went.
+/// Delete all but the latest `keep` versions that were kept by themselves, or
+/// only the oldest one. Returns how many went.
 async fn drop_kept(
     conn: &mut SqliteConnection,
     target: &Target,
@@ -338,7 +343,7 @@ async fn drop_kept(
     let gone = sqlx::query(
         "WITH kept AS (
             SELECT id, created_at FROM versions
-            WHERE target_kind = 'item' AND ?1 = 'item' AND target_id = ?2 AND name = '')
+            WHERE target_kind = 'item' AND ?1 = 'item' AND target_id = ?2 AND name IN ('', ?4))
          DELETE FROM versions WHERE id IN (
             SELECT id FROM kept ORDER BY created_at DESC, id DESC
             LIMIT -1 OFFSET COALESCE(?3, MAX(0, (SELECT COUNT(*) FROM kept) - 1)))",
@@ -346,6 +351,7 @@ async fn drop_kept(
     .bind(target.kind.as_str())
     .bind(&target.id)
     .bind(keep)
+    .bind(BEFORE_BULK)
     .execute(&mut *conn)
     .await?;
     Ok(gone.rows_affected())
