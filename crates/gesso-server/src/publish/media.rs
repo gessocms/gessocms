@@ -25,6 +25,8 @@ const PREFIX: &str = "/media/";
 #[derive(Default)]
 pub(crate) struct MediaFiles {
     assets: HashMap<String, ImageAsset>,
+    /// Addresses of files that are neither in the library nor on disk.
+    deleted: BTreeSet<String>,
     files: Vec<Source>,
     variant_dimensions: HashMap<String, (u32, u32)>,
 }
@@ -32,6 +34,10 @@ pub(crate) struct MediaFiles {
 impl MediaSource for MediaFiles {
     fn resolve(&self, src: &str) -> Option<ImageAsset> {
         self.assets.get(src).cloned()
+    }
+
+    fn deleted(&self, src: &str) -> bool {
+        self.deleted.contains(src)
     }
 }
 
@@ -94,6 +100,9 @@ impl MediaFiles {
         }
         for (src, name) in &srcs {
             let Some(mut asset) = by_hash.get(name.hash.as_str()).cloned() else {
+                if !rows.contains_key(&name.hash) && !is_file(&name.path(media_dir)) {
+                    out.deleted.insert((*src).clone());
+                }
                 continue;
             };
             if let Some(&(width, height)) = out.variant_dimensions.get(*src) {
@@ -177,10 +186,11 @@ impl MediaFiles {
 
     /// Everything a page shows of the image at `src`.
     pub(crate) fn describe(&self, src: &str) -> String {
-        self.assets
-            .get(src)
-            .map(|asset| format!("{asset:?}"))
-            .unwrap_or_default()
+        match self.assets.get(src) {
+            Some(asset) => format!("{asset:?}"),
+            None if self.deleted.contains(src) => "deleted".into(),
+            None => String::new(),
+        }
     }
 
     /// Whether `live` already holds exactly these files, as `before` recorded.
@@ -264,6 +274,20 @@ impl MediaFiles {
         }
         Ok((copies, written))
     }
+}
+
+/// How many images of a page visitors do not get, because the file was deleted.
+pub(crate) async fn count_deleted(
+    pool: &sqlx::SqlitePool,
+    media_dir: &Path,
+    tree: &serde_json::Value,
+    seo: &serde_json::Map<String, serde_json::Value>,
+) -> Result<usize, DbError> {
+    let tree = gesso_core::changes::merge_extras_into_tree(tree, seo);
+    let mut srcs = Vec::new();
+    crate::render::image_srcs(&tree, &mut srcs);
+    let media = MediaFiles::load(pool, media_dir, &srcs, &[]).await?;
+    Ok(srcs.iter().filter(|src| media.deleted(src)).count())
 }
 
 /// `path` and size of each file, for the build id. Names already pin the

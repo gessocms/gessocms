@@ -47,6 +47,7 @@ pub use build::{publish_site, MAX_LIST_ITEMS};
 pub(crate) use jobs::export_and_deploy;
 pub use jobs::Rebuild;
 pub(crate) use managed::start;
+pub(crate) use media::count_deleted;
 pub(crate) use redirects::redirect;
 
 /// Flags for `gesso publish`.
@@ -339,6 +340,7 @@ async fn publish_page(
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&state);
     let (exported, error) = jobs::update(&state).await;
+    let missing = count_deleted(&state.pool, &state.media.dir, &page.tree, &page.seo).await?;
     let (path, url) = address_of(&state, &page.site_id, &page.slug).await?;
     Ok(Json(json!({
         "id": page.id,
@@ -347,6 +349,7 @@ async fn publish_page(
         "publishedAt": page.published_at,
         "staticExport": exported,
         "error": error,
+        "missingImages": missing,
         "path": path,
         "url": url,
     })))
