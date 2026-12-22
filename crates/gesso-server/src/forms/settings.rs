@@ -126,13 +126,19 @@ impl Settings {
         !self.turnstile_site_key.trim().is_empty() && !self.turnstile_secret.is_empty()
     }
 
-    /// Whether visitors meet the same form: the same bot check, the same limit,
-    /// on the same sites.
+    /// What visitors meet of the settings. A reviewer is shown exactly this.
+    pub fn visible(&self) -> serde_json::Value {
+        let check = self.turnstile_enabled();
+        json!({
+            "botCheck": check,
+            "botCheckKey": check.then_some(&self.turnstile_site_key),
+            "responseLimit": self.cap(),
+            "allowedOrigins": self.allowed_origins,
+        })
+    }
+
     pub fn looks_like(&self, other: &Self) -> bool {
-        let check = |s: &Self| s.turnstile_enabled().then(|| s.turnstile_site_key.clone());
-        check(self) == check(other)
-            && self.cap() == other.cap()
-            && self.allowed_origins == other.allowed_origins
+        self.visible() == other.visible()
     }
 
     pub fn has_mail_server(&self) -> bool {

@@ -244,10 +244,11 @@ pub(crate) async fn shown(
     .fetch_optional(conn)
     .await?;
     row.map(|(title, fields, active, settings)| {
-        Ok(json!({
-            "title": title, "fields": decode::<Value>(&fields)?, "open": active,
-            "botCheck": decode::<Settings>(&settings)?.turnstile_enabled(),
-        }))
+        let mut form = decode::<Settings>(&settings)?.visible();
+        form["title"] = json!(title);
+        form["fields"] = decode(&fields)?;
+        form["open"] = json!(active);
+        Ok(form)
     })
     .transpose()
 }
