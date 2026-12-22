@@ -1,4 +1,4 @@
-import type { Seen } from '../api/persist';
+import type { Seen } from '../api/queue';
 import { findNode } from './find';
 import { isCssValue, isNode, isRecord } from './guards';
 import { useDoc } from './hooks';

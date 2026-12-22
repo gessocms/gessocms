@@ -2,8 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyPatch } from '../state/patch';
 import type { Node, Op, Patch } from '../state/types';
 import { fixturePage } from './fixtures';
-import { fieldOf, JOURNAL, OTHER_ACCOUNT, overlay, readJournals, SaveQueue, split, type Journal } from './persist';
-import { fieldLabel, overlapLabel } from './SaveStatus';
+import { fieldLabel, overlapLabel } from './pageEdits';
+import { fieldOf, JOURNAL, overlay, readJournals, SaveQueue, split, type Journal } from './persist';
+import { OTHER_ACCOUNT } from './queue';
 
 class Memory implements Storage {
   private map = new Map<string, string>();

@@ -1,120 +1,20 @@
-/**
- * The save queue. An edit stays here, and in local storage, until the server
- * says it has it. Each batch has an id the server applies once, so anything
- * unclear is simply sent again.
- */
+/** How the edits of a page are saved. See queue.ts for the queue. */
 import { isRecord } from '../state/guards';
 import { squash } from '../state/history';
 import type { Node, Op, Page, Patch } from '../state/types';
-import { csrfFromCookie } from './csrf';
+import { bytes, Queue, readJournals as read, type Batch, type Env, type Journal as Kept, type Target, type Wire } from './queue';
 
-/** A pause this long after the last edit sends it. */
-export const PAUSE_MS = 500;
-/** Steady typing is sent at least this often. */
-export const STEADY_MS = 5000;
-/** Longest wait for the end of a drag, in case its last event never comes. */
-export const HOLD_MS = 10_000;
-const TIMEOUT_MS = 20_000;
-const MAX_BACKOFF_MS = 30_000;
-const MAX_RETRY_AFTER_MS = 5 * 60_000;
 /** Below the server's 256 ops and 64 KiB per patch. */
 const MAX_BATCH_OPS = 200;
 const MAX_BATCH_BYTES = 48 * 1024;
-/** Browsers refuse a request that should outlive the page above 64 KiB. */
-const MAX_KEEPALIVE_BYTES = 60 * 1024;
 
 export const JOURNAL = 'gesso:q:';
 
-/** What this editor had loaded, for the server to compare with. */
-export interface Seen {
-  base?: number;
-  client?: string;
-  batch?: string;
-  accept?: number;
-  /** Whose edit it is. The server refuses it when somebody else is signed in by now. */
-  user?: string;
-}
-
-export interface Item extends Seen {
-  batch: string;
-  client: string;
-  patch: Patch;
-  at: number;
-  /** It may have reached the server, so its content and id can no longer change. */
-  tried?: boolean;
-}
-
-export interface Target {
-  site: string;
-  page: string;
-  name: string;
-  user: string;
-}
-
-export interface Journal extends Target {
-  v: 1;
-  client: string;
-  at: number;
-  /** The tab said it was going away. */
-  closed?: boolean;
-  items: Item[];
-}
-
-export interface Overlap {
-  node: string;
-  field: string;
-  gone: boolean;
-}
-
-export interface Clash {
-  revision: number;
-  by: { name: string; you: boolean } | null;
-  overlaps: Overlap[];
-  /** The page as it is on the server. */
-  page: Page;
-}
-
-/** Saving stopped, and only the user can say how to go on. */
-export interface Problem {
-  reason: 'conflict' | 'signin' | 'denied' | 'gone' | 'rejected';
-  message: string;
-  clash?: Clash;
-}
-
-export type Status =
-  /** `loading`: edits were given up, and the screen still shows them. */
-  | { kind: 'saved' | 'saving' | 'loading' }
-  | { kind: 'waiting'; offline: boolean }
-  | { kind: 'stopped'; problem: Problem };
-
-type Outcome =
-  | { kind: 'ok'; body: Record<string, unknown> }
-  | { kind: 'again'; offline: boolean; after: number }
-  | { kind: 'stop'; problem: Problem };
-
-export type JournalStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
-
-export interface Env {
-  storage: JournalStore | null;
-  /** The status or the waiting edits changed. */
-  changed(): void;
-  /** Every edit is saved, but the draft also holds edits by others. */
-  behind(): void;
-}
-
-export const OTHER_ACCOUNT = 'Another account is signed in on this browser now. Sign in as yourself again to save your edits.';
-
-export function newId(): string {
-  return crypto.randomUUID().replaceAll('-', '');
-}
+export type Item = Batch<Op>;
+export type Journal = Kept<Op>;
 
 export function changesUrl(t: Target): string {
   return `/api/editor/sites/${encodeURIComponent(t.site)}/pages/${encodeURIComponent(t.page)}/changes`;
-}
-
-export function saveHeaders(): Record<string, string> {
-  const cookie = typeof document === 'undefined' ? '' : document.cookie;
-  return { 'content-type': 'application/json', 'x-csrf-token': csrfFromCookie(cookie) };
 }
 
 /** The block an op changes. */
@@ -144,10 +44,6 @@ export function fieldOf(op: Op): string {
   }
 }
 
-function bytes(text: string): number {
-  return new TextEncoder().encode(text).length;
-}
-
 function fits(patch: Patch): boolean {
   return patch.length <= MAX_BATCH_OPS && bytes(JSON.stringify(patch)) <= MAX_BATCH_BYTES;
 }
@@ -175,425 +71,31 @@ export function split(patch: Patch): Patch[] {
   return out;
 }
 
-function retryAfter(res: Response): number {
-  const raw = res.headers.get('retry-after');
-  if (!raw) return 0;
-  const seconds = Number(raw);
-  const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(raw) - Date.now();
-  return Math.min(Math.max(ms || 0, 0), MAX_RETRY_AFTER_MS);
-}
+const wire: Wire<Op, Page, Target> = {
+  noun: 'page',
+  journal: JOURNAL,
+  request: ({ base, client, batch, accept, patch }, target) => ({
+    url: changesUrl(target),
+    method: 'POST',
+    body: JSON.stringify({ patch, keep: true, base, client, batch, accept, user: target.user || undefined }),
+  }),
+  nodeOf,
+  fieldOf,
+  squash,
+  fits,
+  split,
+  theirs: ({ page }) => (isRecord(page) ? (page as unknown as Page) : null),
+  needs: (op) => ('parent' in op ? op.parent : undefined),
+  makes: (op) => (op.op === 'insert' ? subtree(op.node) : []),
+};
 
-function readClash(body: Record<string, unknown>): Clash | null {
-  const { revision, page, overlaps, by } = body;
-  if (body.error !== 'conflict' || typeof revision !== 'number' || !isRecord(page) || !Array.isArray(overlaps)) return null;
-  return {
-    revision,
-    by: isRecord(by) && typeof by.name === 'string' ? { name: by.name, you: by.you === true } : null,
-    overlaps: overlaps.filter(
-      (o): o is Overlap => isRecord(o) && typeof o.node === 'string' && typeof o.field === 'string',
-    ),
-    page: page as unknown as Page,
-  };
-}
-
-async function readOutcome(res: Response): Promise<Outcome> {
-  const body: unknown = await res.json().catch(() => null);
-  const { status } = res;
-  // A proxy or a sign-in page can answer 200 without the edit having been saved.
-  if (res.ok && isRecord(body) && typeof body.revision === 'number') return { kind: 'ok', body };
-  if (res.ok || status === 408 || status === 425 || status === 429 || status >= 500) {
-    return { kind: 'again', offline: false, after: retryAfter(res) };
-  }
-  // Some answers only repeat their code, as in `{error: "validation", message: "validation"}`.
-  const said = isRecord(body) && typeof body.message === 'string' && body.message !== body.error ? body.message : '';
-  const stop = (reason: Problem['reason'], message: string, clash?: Clash): Outcome => ({
-    kind: 'stop',
-    problem: { reason, message, clash },
-  });
-  if (status === 401) return stop('signin', 'You’re signed out. Sign in again to save your edits.');
-  if (status === 403) return stop('denied', 'You don’t have permission to edit this page.');
-  if (status === 404 || status === 410) return stop('gone', 'This page was deleted.');
-  if (isRecord(body) && body.error === 'other_account') return stop('signin', OTHER_ACCOUNT);
-  const clash = status === 409 && isRecord(body) ? readClash(body) : null;
-  if (clash) return stop('conflict', said || 'Someone else changed this page.', clash);
-  return stop('rejected', said ? `The server refused this edit: ${said}` : 'The server refused this edit.');
-}
-
-export class SaveQueue {
-  client: string;
-  /** Draft revision the document on screen includes. */
-  base?: number;
-  problem?: Problem;
-  /** Goes up with every edit and reply, to notice that something happened during a request. */
-  ticks = 0;
-  private items: Item[];
-  /** The draft holds something the screen does not show. */
-  behind = false;
-  private busy = false;
-  private hold = false;
-  private closed = false;
-  private dropped = false;
-  /** Fields the user chose to overwrite, up to which revision. Holds until the screen is up to date. */
-  private agreed = new Map<string, number>();
-  private editedAt = 0;
-  private pause = PAUSE_MS;
-  private tries = 0;
-  private retryAt = 0;
-  private offline = false;
-  private timer?: ReturnType<typeof setTimeout>;
-  private waiters: { resolve(): void; reject(e: Error): void }[] = [];
-
-  constructor(
-    readonly target: Target,
-    private env: Env,
-    left?: { client: string; items: Item[] },
-  ) {
-    this.client = left?.client ?? newId();
-    // A tab that crashed may have sent these. The ids make a second try safe, a changed batch would not be.
-    this.items = (left?.items ?? []).map((item) => ({ ...item, tried: true }));
-    if (left) this.write();
-  }
-
-  get waiting(): readonly Item[] {
-    return this.items;
-  }
-
-  get idle(): boolean {
-    return !this.items.length && !this.busy;
-  }
-
-  get status(): Status {
-    if (this.problem) return { kind: 'stopped', problem: this.problem };
-    if (this.retryAt && this.items.length) return { kind: 'waiting', offline: this.offline };
-    if (!this.idle) return { kind: 'saving' };
-    return { kind: this.dropped ? 'loading' : 'saved' };
-  }
-
-  push(patch: Patch): void {
-    for (const { accept, patch: ops } of this.byAnswer(patch)) {
-      const last = this.items.at(-1);
-      const open = last && !last.tried && last.base === this.base && last.accept === accept;
-      const merged = open ? squash([...last.patch, ...ops]) : null;
-      if (last && merged && fits(merged)) last.patch = merged;
-      else {
-        for (const part of split(squash(ops))) {
-          this.items.push({ base: this.base, accept, batch: newId(), client: this.client, patch: part, at: Date.now() });
-        }
-      }
-    }
-    this.editedAt = Date.now();
-    this.pause = PAUSE_MS;
-    this.moved();
-    this.plan();
-  }
-
-  /** While a drag is going on, keep its edits together and send them at the end. */
-  gesture(active: boolean): void {
-    if (this.hold === active) return;
-    this.hold = active;
-    if (!active) this.pause = 0;
-    this.plan();
-  }
-
-  /** Send now. Resolves when the server has every edit, rejects with a message to show if it does not get one. */
-  flush(): Promise<void> {
-    if (this.idle) return Promise.resolve();
-    if (this.problem) return Promise.reject(new Error(this.problem.message));
-    return new Promise((resolve, reject) => {
-      this.waiters.push({ resolve, reject });
-      void this.pump();
-    });
-  }
-
-  /** See `enqueuePersist` in state/index.ts. */
-  async run<T>(work: (seen: Seen) => Promise<T>): Promise<T> {
-    while (!this.idle) await this.flush();
-    this.busy = true;
-    this.moved();
-    try {
-      const { user } = this.target;
-      const reply = await work({ base: this.base, client: this.client, batch: newId(), user });
-      if (isRecord(reply)) this.saved(reply);
-      return reply;
-    } finally {
-      this.busy = false;
-      this.moved();
-      this.next();
-    }
-  }
-
-  /** Try again at once: the connection is back, the user signed in or pressed Retry. */
-  retry(): void {
-    this.problem = undefined;
-    this.retryAt = 0;
-    this.moved();
-    void this.pump();
-  }
-
-  /** Something suggests a request would work now. Unlike `retry`, never repeats an edit that was refused. */
-  wake(): void {
-    if (this.problem ? this.problem.reason === 'signin' : this.retryAt && this.offline) this.retry();
-  }
-
-  /** Do not send anything until the user acts or `wake` finds that it can go on. */
-  stop(problem: Problem): void {
-    if (this.problem) return;
-    this.problem = problem;
-    this.fail(problem.message);
-    this.moved();
-  }
-
-  /** The document on screen is now `revision`, plus the waiting edits as far as they fit. */
-  synced(revision: number | undefined): void {
-    this.base = revision;
-    this.behind = this.items.length > 0;
-    this.dropped = false;
-    this.agreed.clear();
-    this.env.changed();
-  }
-
-  /** The draft is at `revision` on the server. */
-  notice(revision: number): void {
-    if (!this.idle || this.base === undefined) return;
-    if (revision !== this.base) this.behind = true;
-    if (this.behind) this.env.behind();
-  }
-
-  /**
-   * Answer to a conflict: save my edits over theirs. That covers what the user was shown. An edit
-   * made since the question came up, to something else, is compared like any other.
-   */
-  keepMine(): void {
-    const clash = this.problem?.clash;
-    if (!clash) return;
-    const { revision, overlaps } = clash;
-    for (const { node, field } of overlaps) this.agreed.set(`${node} ${field}`, revision);
-    this.items = this.items.flatMap((item, i) => {
-      // The refused edit was compared as a whole. Without overlaps, nothing could be compared.
-      if (!i || !overlaps.length) return [{ ...item, accept: revision }];
-      const parts = this.byAnswer(item.patch);
-      if (parts.length === 1) return [{ ...item, accept: parts[0].accept ?? item.accept }];
-      return item.tried ? [item] : parts.map((part) => ({ ...item, ...part, batch: newId() }));
-    });
-    this.retry();
-  }
-
-  /**
-   * Answer to a conflict: drop my edits where the two overlap and save the rest. The screen may show
-   * the dropped text a moment longer, so an edit made on top of it still counts as made on the old page.
-   */
-  useTheirs(): void {
-    const clash = this.problem?.clash;
-    if (!clash) return;
-    const theirs = new Set(clash.overlaps.map((o) => (o.gone ? o.node : `${o.node} ${o.field}`)));
-    this.drop(
-      (op) =>
-        !theirs.size ||
-        theirs.has(nodeOf(op)) ||
-        theirs.has(`${nodeOf(op)} ${fieldOf(op)}`) ||
-        ('parent' in op && theirs.has(op.parent)),
-    );
-    this.settle();
-  }
-
-  /** Give up the refused edit. When it is the page or the account that is refused, give up all of them. */
-  discard(): void {
-    const reason = this.problem?.reason;
-    const refused = new Set(this.items[0]?.patch);
-    this.drop((op) => reason !== 'rejected' || refused.has(op));
-    // There is no page left to load.
-    if (reason === 'gone') this.dropped = false;
-    this.settle();
-  }
-
-  /** The tab is going away. What the browser still sends may be lost, so the journal stays. */
-  close(): void {
-    this.closed = true;
-    const item = this.items[0];
-    if (!item) return;
-    if (!this.busy && !this.problem) {
-      item.tried = true;
-      const body = this.body(item);
-      if (bytes(body) <= MAX_KEEPALIVE_BYTES) {
-        void fetch(changesUrl(this.target), { method: 'POST', headers: saveHeaders(), body, keepalive: true }).catch(
-          () => {},
-        );
-      }
-    }
-    this.write();
-  }
-
-  /** The browser brought the tab back from its cache. */
-  reopen(): void {
-    this.closed = false;
-    if (!this.items.length) return;
-    this.write();
-    this.wake();
-    this.plan();
-  }
-
-  private body({ base, client, batch, accept, patch }: Item): string {
-    return JSON.stringify({ patch, keep: true, base, client, batch, accept, user: this.target.user || undefined });
-  }
-
-  /** Cut a patch where what the user agreed to overwrite starts or ends. */
-  private byAnswer(patch: Patch): { patch: Patch; accept?: number }[] {
-    const out: { patch: Patch; accept?: number }[] = [];
-    for (const op of patch) {
-      const accept = this.agreed.get(`${nodeOf(op)} ${fieldOf(op)}`);
-      const last = out.at(-1);
-      if (last && last.accept === accept) last.patch.push(op);
-      else out.push({ patch: [op], accept });
-    }
-    return out;
-  }
-
-  /**
-   * Remove edits, and whatever was done to a block that only existed because of them.
-   * A batch that shrinks is a new batch: the server never saved the old one.
-   */
-  private drop(unwanted: (op: Op) => boolean): void {
-    const never = new Set<string>();
-    this.items = this.items.flatMap((item) => {
-      const patch = item.patch.filter((op) => {
-        const lost = unwanted(op) || never.has(nodeOf(op)) || ('parent' in op && never.has(op.parent));
-        if (lost && op.op === 'insert') subtree(op.node).forEach((id) => never.add(id));
-        return !lost;
-      });
-      if (patch.length === item.patch.length) return [item];
-      return patch.length ? [{ ...item, patch, batch: newId() }] : [];
-    });
-    this.behind = true;
-    this.dropped = true;
-  }
-
-  private settle(): void {
-    this.problem = undefined;
-    this.retryAt = 0;
-    this.moved();
-    if (this.items.length) void this.pump();
-    else this.next();
-  }
-
-  private plan(): void {
-    if (this.problem || this.busy || !this.items.length) return;
-    clearTimeout(this.timer);
-    const { at, tried } = this.items[0];
-    const quiet = Math.min(this.editedAt + this.pause, at + STEADY_MS);
-    const due = tried ? 0 : this.hold ? this.editedAt + HOLD_MS : quiet;
-    this.timer = setTimeout(() => void this.pump(), Math.max(0, Math.max(due, this.retryAt) - Date.now()));
-  }
-
-  private async pump(): Promise<void> {
-    if (this.busy || this.problem) return;
-    const item = this.items[0];
-    if (!item) return this.next();
-    clearTimeout(this.timer);
-    item.tried = true;
-    this.busy = true;
-    this.moved();
-    const outcome = await this.send(item);
-    this.busy = false;
-    if (outcome.kind === 'ok') {
-      this.items.shift();
-      this.tries = 0;
-      this.retryAt = 0;
-      this.saved(outcome.body);
-    } else if (outcome.kind === 'again') {
-      this.offline = outcome.offline;
-      const backoff = Math.min(1000 * 2 ** this.tries++, MAX_BACKOFF_MS) * (0.75 + Math.random() / 2);
-      this.retryAt = Date.now() + Math.max(backoff, outcome.after);
-      this.fail('Your edits aren’t saved yet. They’re kept on this device and will be sent again.');
-    } else if (outcome.problem.reason === 'rejected' && item.patch.length > 1) {
-      // Close in on the edit that is refused, so the others in the batch are still saved.
-      const half = item.patch.length >> 1;
-      const parts = [item.patch.slice(0, half), item.patch.slice(half)];
-      this.items.splice(0, 1, ...parts.map((patch) => ({ ...item, patch, batch: newId() })));
-    } else {
-      this.problem = outcome.problem;
-      this.fail(outcome.problem.message);
-    }
-    this.moved();
-    this.next();
-  }
-
-  private async send(item: Item): Promise<Outcome> {
-    const body = this.body(item);
-    try {
-      const res = await fetch(changesUrl(this.target), {
-        method: 'POST',
-        headers: saveHeaders(),
-        body,
-        keepalive: bytes(body) <= MAX_KEEPALIVE_BYTES,
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-      });
-      return await readOutcome(res);
-    } catch {
-      return { kind: 'again', offline: true, after: 0 };
-    }
-  }
-
-  private saved(reply: Record<string, unknown>): void {
-    if (typeof reply.revision !== 'number') return;
-    if (reply.behind === true) this.behind = true;
-    // While others' edits are missing here, the document is still based on the older revision.
-    else if (!this.behind) this.base = reply.revision;
-  }
-
-  private next(): void {
-    if (this.items.length) {
-      if (this.waiters.length && !this.problem) void this.pump();
-      else this.plan();
-      return;
-    }
-    if (this.busy) return;
-    this.waiters.splice(0).forEach((w) => w.resolve());
-    if (this.behind) this.env.behind();
-  }
-
-  private fail(message: string): void {
-    this.waiters.splice(0).forEach((w) => w.reject(new Error(message)));
-  }
-
-  private moved(): void {
-    this.ticks++;
-    this.write();
-    this.env.changed();
-  }
-
-  private write(): void {
-    const { storage } = this.env;
-    const key = JOURNAL + this.target.page + ':' + this.client;
-    try {
-      if (!this.items.length) storage?.removeItem(key);
-      else {
-        const { items, client, closed, target } = this;
-        const journal: Journal = { v: 1, ...target, client, at: Date.now(), closed, items };
-        storage?.setItem(key, JSON.stringify(journal));
-      }
-    } catch {
-      // Storage is full or blocked. The edits stay in memory and leaving the page asks first.
-    }
+export class SaveQueue extends Queue<Op, Page> {
+  constructor(target: Target, env: Env, left?: { client: string; items: Item[] }) {
+    super(wire, target, env, left);
   }
 }
 
-/** The unsent edits another tab left behind, oldest first. */
-export function readJournals(storage: Storage | null, user: string): Journal[] {
-  const found: Journal[] = [];
-  for (let i = 0; storage && i < storage.length; i++) {
-    const key = storage.key(i);
-    if (!key?.startsWith(JOURNAL)) continue;
-    try {
-      const journal: unknown = JSON.parse(storage.getItem(key) ?? '');
-      if (isRecord(journal) && journal.v === 1 && journal.user === user && Array.isArray(journal.items)) {
-        found.push(journal as unknown as Journal);
-      }
-    } catch {
-      /* not ours */
-    }
-  }
-  return found.sort((a, b) => a.at - b.at);
-}
+export const readJournals = (storage: Storage | null, user: string): Journal[] => read(storage, user, JOURNAL);
 
 /** `root` with the waiting edits on top. An edit that no longer fits is left out; the server decides about it. */
 export function overlay(page: Page, items: readonly Item[], apply: (root: Node, patch: Patch) => Node): Page {
