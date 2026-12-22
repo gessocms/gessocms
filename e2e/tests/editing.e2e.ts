@@ -52,7 +52,7 @@ test('deleting a version asks first, and refused changes say why and keep what w
   await app.open('/healthz');
   expect(await answerRefusals(browser(), BIN)).toEqual({
     kept: 1,
-    other: { named: true, typed: 'Written by Olga', again: true, discard: 0 },
+    other: { refused: 409, typed: 'Written by the owner', discard: 0, theme: '#123456', again: 200 },
     password: { message: 'That password is not correct.', focused: true },
   });
 });

@@ -177,26 +177,39 @@ export function answerRefusals(browser: Browser, bin: string): Promise<Record<st
     await remove.waitFor({ state: 'detached' });
     await versions.getByRole('button', { name: /close/i }).first().click();
 
-    const sent: (string | undefined)[] = [];
-    await editor.route('**/api/editor/pages/*/seo', async (route) => {
-      if (route.request().method() === 'GET') return route.continue();
-      sent.push(route.request().headers()['x-gesso-user']);
-      const json = { error: 'other_account', message: 'Another account is signed in on this browser now.' };
-      await route.fulfill({ status: 409, json });
-    });
+    // Somebody else signs in in another tab of this browser.
+    const other = await editor.context().newPage();
+    await other.goto(`${base}/healthz`);
+    const signIn = (email: string, password: string) => call(other, 'POST', '/api/auth/password/login', { email, password });
+    const { token } = await call<{ token: string }>(editor, 'POST', '/api/auth/invites', { role: 'editor' });
     await button(editor, 'SEO').click();
     const seo = editor.getByRole('dialog');
     const description = seo.locator('textarea').first();
-    await description.fill('Written by Olga');
-    await button(seo, 'Save SEO draft').click();
-    await seo.getByText('Another account is signed in').waitFor();
-    const me = await call<{ id?: string; user?: { id: string } }>(editor, 'GET', '/api/auth/me');
-    steps.other = {
-      named: sent[0] === (me.user?.id ?? me.id),
-      typed: await description.inputValue(),
-      again: await button(seo, 'Save SEO draft').isEnabled(),
-      discard: await seo.getByRole('button', { name: /^Discard/ }).count(),
+    await description.fill('Written by the owner');
+    const themes = await editor.context().newPage();
+    await themes.goto(`${base}/editor/?tab=Themes`);
+    const ink = themes.getByRole('textbox', { name: 'Text color, hex value' });
+    await ink.fill('#123456');
+    const guest = { token, name: 'Edu Editor', email: 'edu@gesso.test', password: 'e2e-other-password' };
+    await call(other, 'POST', '/api/auth/invite/accept', guest);
+    const save = async () => {
+      const [reply] = await Promise.all([
+        editor.waitForResponse((r) => r.url().endsWith('/seo') && r.request().method() === 'PUT'),
+        button(seo, 'Save SEO draft').click(),
+      ]);
+      return reply.status();
     };
+    const refused = await save();
+    await seo.getByText('Another account is signed in').waitFor();
+    const typed = await description.inputValue();
+    const discard = await seo.getByRole('button', { name: /^Discard/ }).count();
+    await button(themes, 'Save changes').click();
+    await themes.getByText('Another account is signed in').waitFor();
+    const theme = await ink.inputValue();
+    await signIn('owner@gesso.test', 'e2e-owner-password');
+    steps.other = { refused, typed, discard, theme, again: await save() };
+    await themes.close();
+    await other.close();
 
     questions(editor).answers.push(true);
     await editor.goto(`${base}/editor/?tab=Account`);
