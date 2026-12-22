@@ -59,7 +59,8 @@ export function stir(m: Motion): void {
 export function typed(m: Motion): void {
   stir(m);
   m.waves.push(m.now);
-  if (m.waves.length > 8) m.waves.shift();
+  // More than anybody types while a pulse is on its way, so none ends halfway.
+  if (m.waves.length > 20) m.waves.shift();
 }
 
 export function drag(m: Motion, by: number, seconds: number): void {

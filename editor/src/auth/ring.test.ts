@@ -114,7 +114,7 @@ it('stands still within five seconds', () => {
   expect(step(motion(2153, false), 1 / 60)).toBe(false);
 });
 
-it('sends one pulse for a key, and never more than eight', () => {
+it('sends one pulse for a key, and keeps only so many', () => {
   const m = motion(undefined, false);
   typed(m);
   run(m, 0.4);
@@ -122,9 +122,20 @@ it('sends one pulse for a key, and never more than eight', () => {
   expect(inks.filter((ink) => ink !== 'rgb(20,21,19)').length).toBeGreaterThan(5);
   expect(inks.filter((ink) => ink === 'rgb(20,21,19)').length).toBeGreaterThan(60);
   for (let i = 0; i < 50; i++) typed(m);
-  expect(m.waves.length).toBe(8);
+  expect(m.waves.length).toBe(20);
   settle(m);
   expect(m.waves).toEqual([]);
+});
+
+it('lets every pulse fade out, also when somebody types fast', () => {
+  const m = motion(undefined, false);
+  for (let key = 0; key < 30; key++) {
+    const oldest = m.waves[0];
+    typed(m);
+    // Eleven keys a second. A pulse that is dropped earlier would vanish in the middle of the ring.
+    expect(m.waves[0]).toBe(oldest ?? m.now);
+    run(m, 0.09);
+  }
 });
 
 it('follows the pointer, and lets go of it', () => {
