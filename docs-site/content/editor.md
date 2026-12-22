@@ -87,6 +87,10 @@ In **Build**, choose **Design** to adjust spacing, typography, color and layout.
 
 The canvas uses the stylesheet of the published site, so what you see is what visitors get. The theme, web font, header, menu and footer around your page are shown too. They are locked here: point at one and choose **Edit in Components** or **Edit in Navigation** to change it. An embed is shown as a card of the right size, because the canvas does not load other sites.
 
+### Formatted text
+
+A paragraph is plain until you format it. Double-click it on the canvas and use Ctrl/Cmd+B, I or K for bold, italic or a link, or choose **Add formatting** in the panel to open the [writing editor](#writing), with headings, lists, tables, pictures and embeds. Text that has any of those is edited in the panel; a text of one paragraph can be edited on the canvas too. One block holds up to 32 KB of text with its formatting. For longer articles use a collection with a `richtext` field.
+
 ### Tablet and phone styles
 
 The device buttons in the top bar choose which screens a style change applies to:

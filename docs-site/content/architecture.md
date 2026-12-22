@@ -115,6 +115,8 @@ Preact (~4 KB gzipped) plus Vite. The editor is an app, not a content site, so t
 
 The canvas is a document of its own, `/editor/canvas.html`, in a sandboxed iframe with its own policy. It draws the draft with the published stylesheet and gets the rest of the page (theme, web font, header, menu, footer, collection items) from `GET /api/editor/pages/{id}/canvas`, which runs the publishing code. Marks that only the editor needs are kept in `CHROME` in `src/canvas/frame.ts`. `e2e/tests/canvas-parity.e2e.ts` publishes every starter and compares each element's box, colors and font with the canvas at 390, 768 and 1280 px; more than 1 px apart fails.
 
+Rich text on the canvas goes through `richNodes` in `src/canvas/rich.ts`, which reads `richtext.json` and gives it the form `richtext.rs` publishes, in the look of `richtext.css`. Both sides are checked against the `published` cases in `crates/gesso-render/tests/canvas_cases.json`. Embeds in blocks and in rich text share one card. Text with blocks (`BLOCKS`) is edited in the writing editor, not in place.
+
 ### Saving edits
 
 `store.apply` changes the document at once and hands the patch to the save queue of that page. The queue joins patches, writes itself to `localStorage` (`gesso:q:<page>:<client>`), and sends one batch after a pause of 500 ms or when a gesture ends. A batch leaves the queue only when the server acknowledged it. Network errors, 408, 429 and 5xx are sent again with the same batch id; only a refusal or a conflict stops the queue, and then the user decides. A tab holds a Web Lock named after its client id, so the next tab can tell which journals were left behind and send them.

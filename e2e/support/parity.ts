@@ -95,6 +95,23 @@ function differences(published: Drawn[], canvas: Drawn[]): string[] {
 type Json = Record<string, unknown>;
 type Block = { id: string; kind: string; props: Json; style: Record<string, string>; binding?: Json; children: Block[] };
 
+/** Rich text with each kind of block, saved the way the writing editor writes it. */
+const article = (image: string) =>
+  [
+    '<h2>Heading two</h2><h3>Heading three</h3><h4>Heading four</h4>',
+    '<p>Words with <mark>marker</mark>, <code>code</code>, H<sub>2</sub>O, x<sup>2</sup> and ',
+    '<a href="https://example.com" rel="noopener" target="_blank">a link</a>.</p>',
+    '<ul><li><p>One</p><ol start="3"><li><p>Three</p></li></ol></li></ul>',
+    '<ul><li data-checked="true"><p>Done</p></li><li data-checked="false"><p>To do</p><p>with more to say</p></li></ul>',
+    '<table><thead><tr><th>Size</th><th>Price</th></tr></thead><tbody><tr><td>Small</td><td>10</td></tr>',
+    '<tr><td colspan="2">Ask for more</td></tr></tbody></table>',
+    '<pre><code class="language-js">const averyveryverylongname = "a line that is wider than a phone, and scrolls by itself";</code></pre>',
+    '<blockquote><p>Quoted</p></blockquote><hr>',
+    ...['small', 'medium', 'full'].map((size) => `<figure data-size="${size}"><img src="${image}" alt="A photo"><figcaption>As ${size}</figcaption></figure>`),
+    `<p>In a line <img src="${image}" alt="" width="120"></p>`,
+    '<figure data-embed="https://www.youtube.com/watch?v=dQw4w9WgXcQ"><figcaption>A film</figcaption></figure>',
+  ].join('');
+
 /** A page that uses every block and most ways of styling one. `image` is an address in the media library. */
 function everything(image: string): Block {
   let n = 0;
@@ -122,6 +139,8 @@ function everything(image: string): Block {
       text: 'Some <b>bold</b>, <i>italic</i> and <a href="https://example.com/x">linked</a> words.<br>Second line.',
     }),
     block('text', { rich: true, text: '<p>One</p><ul><li>Two</li><li>Three</li></ul><blockquote>Four</blockquote>' }),
+    // Everything the writing editor can make.
+    block('text', { rich: true, text: article(image) }, { 'max-width': '680px' }),
     // Styles that depend on the order of declarations and on the width.
     block('heading', { level: 2, text: 'Order of styles' }, {
       margin: '0', 'margin-top': '32px', padding: '4px 8px', 'padding-left': '40px', border: '1px solid #ccc', 'border-left': '6px solid #d63614',
@@ -164,7 +183,7 @@ const SITE_CHROME = {
 const POSTS = ['Alpha', 'Beta', 'Gamma'].map((title) => ({
   slug: title.toLowerCase(),
   status: title === 'Gamma' ? 'draft' : 'published',
-  data: { title, body: `<p>About <b>${title}</b></p>`, published: '2026-12-01' },
+  data: { title, body: `<p>About <b>${title}</b></p><ul><li data-checked="true"><p>Read</p></li></ul>`, published: '2026-12-01' },
 }));
 
 async function freePort(): Promise<number> {
@@ -381,5 +400,62 @@ export function buildList(browser: Browser, bin: string): Promise<Record<'canvas
     await publishAndVisit(site, about);
     const published = await visitor.getByRole('heading').or(visitor.locator('a')).allTextContents();
     return { canvas: shown, undone, published };
+  });
+}
+
+/**
+ * Write a formatted text block by hand: format a plain paragraph, add a list and a film to it in the
+ * writing editor, publish. Returns what the canvas and a visitor with the site's own policy get.
+ */
+export function writeOnPage(browser: Browser, bin: string) {
+  return withSite(browser, bin, 'journal', async (site) => {
+    const { base, editor, pages } = site;
+    const home = pages.find((page) => !page.slug)!;
+    await editor.goto(`${base}/editor/?page=${home.id}#design`);
+    const canvas = editor.frameLocator('iframe[title="Page canvas"]');
+    await canvas.locator('[data-node-id]').first().waitFor();
+    await editor.locator('select[aria-label="Add block"]').selectOption({ label: 'Paragraph' });
+    await editor.locator('textarea[aria-label="Text"]').fill('Fish & chips');
+    await editor.getByRole('button', { name: 'Add formatting' }).click();
+    const text = editor.getByRole('textbox', { name: 'Text', exact: true });
+    await text.getByText('Fish & chips').click();
+    await editor.keyboard.press('ControlOrMeta+a');
+    await editor.keyboard.press('ArrowRight');
+    await editor.keyboard.press('Enter');
+    await editor.keyboard.type('- Salt');
+    await editor.keyboard.press('Enter');
+    await editor.keyboard.press('Enter');
+    await text.evaluate((el) => {
+      const data = new DataTransfer();
+      data.setData('text/plain', 'https://youtu.be/dQw4w9WgXcQ');
+      el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+    });
+    const block = canvas.locator('.gesso-rich', { hasText: 'Fish & chips' });
+    const card = await block.locator('[data-card]').innerText();
+    const shown = await block.locator('p, li').first().innerText();
+    // Text with blocks is not edited in place, where it would lose them.
+    await block.locator('li').dblclick();
+    const inPlace = await canvas.locator('[contenteditable]').count();
+    await editor.evaluate(() => (globalThis as unknown as { __gesso: { flushPersist(): Promise<void> } }).__gesso.flushPersist());
+    await publishAndVisit(site, home);
+    const reader = await browser.newContext();
+    try {
+      // The film is answered here. Nothing leaves the machine.
+      await reader.route(
+        (url) => url.hostname !== 'localhost',
+        (route) =>
+          new URL(route.request().url()).hostname === 'www.youtube-nocookie.com'
+            ? route.fulfill({ contentType: 'text/html', body: '<p>Playing</p>' })
+            : route.abort(),
+      );
+      const page = await reader.newPage();
+      await page.goto(base);
+      const article = page.locator('.gesso-rich', { hasText: 'Fish & chips' });
+      await article.locator('iframe').scrollIntoViewIfNeeded();
+      const film = await article.frameLocator('iframe').locator('p').innerText();
+      return { card, shown, inPlace, film, list: await article.locator('li').allInnerTexts() };
+    } finally {
+      await reader.close();
+    }
   });
 }
