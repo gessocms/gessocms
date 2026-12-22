@@ -562,6 +562,9 @@ async fn tell(state: &AppState, before: &Doc, target: &Target) -> Res<()> {
                 return Ok(());
             };
             let changed = live::changed(Some(item), &after);
+            if changed.is_empty() {
+                return Ok(());
+            }
             live::event(ItemAction::Updated, &after, site_id, changed)
         }
     };

@@ -582,8 +582,21 @@ async fn an_item_has_the_history_schedule_comments_and_presence_of_a_page() {
     assert_eq!(changes["changes"][0]["item_id"], json!(me), "{changes}");
     let back = json!({ "base": edited["revision"], "client": "t" });
     let restored = format!("{history}/versions/{}/restore", id(&kept));
+    let hook = json!({ "url": "https://hooks.test/", "events": ["item.updated"] });
+    desk.owner.post("/webhooks", hook).await.expect(201);
+    let sent = async || {
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM webhook_deliveries")
+            .fetch_one(&desk.app.pool)
+            .await
+            .unwrap()
+    };
     desk.owner.post(&restored, back).await.expect(200);
     assert_eq!(desk.item(&me).await["data"]["body"], "First");
+    assert_eq!(sent().await, 1);
+    let again = json!({ "client": "t" });
+    desk.owner.post(&restored, again).await.expect(200);
+    assert_eq!(sent().await, 1, "nothing changed");
     // A page's routes do not reach an item, nor the other way round.
     desk.owner
         .get(&format!("/sites/s/pages/{me}/versions"))

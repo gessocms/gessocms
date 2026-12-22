@@ -43,7 +43,7 @@ In **Build**, the Layers panel is the page tree: sections, containers, and block
 
 ## New page
 
-**Menu → New page** asks for a title and a path. The path is made from the title: `Über uns` becomes `/ueber-uns/`. It may have up to six levels, as in `docs/setup`. Each is lowercase letters, numbers and hyphens, at most 64 characters. Leave it empty for the home page. When an address is taken, Gesso says by what. Viewers cannot create pages.
+**Menu → New page** asks for a title and a path. The path is made from the title: `Über uns` becomes `/uber-uns/`. It may have up to six levels, as in `docs/setup`. Each is lowercase letters, numbers and hyphens, at most 64 characters. Leave it empty for the home page. When an address is taken, Gesso says by what. Viewers cannot create pages.
 
 The first page on an empty database also creates a site named Site with domain `localhost`. After that, new pages join the site you already have.
 
