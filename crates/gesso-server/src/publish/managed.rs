@@ -1,42 +1,20 @@
 //! The public folder the server builds and serves at `/`.
 //!
 //! The folder is derived data: it can be missing (a restored backup, a new
-//! disk) or built by an older Gesso. Every build is stamped with the program
-//! that made it, the pages it was made from and a random id, and the stamp is
-//! also stored in the database. At startup the two must agree, or the folder
-//! is built again before the first visitor arrives.
+//! disk), built by an older Gesso, or behind the database. The first job of a
+//! server is therefore a rebuild. It is incremental (see [`super::build`]), so
+//! it finds every difference and costs next to nothing when there is none.
 
-use super::out_dir;
+use super::{jobs, out_dir, PublishError};
 use crate::config::Config;
 use crate::http::AppState;
 use crate::startup::{plain, Problem};
-use gesso_db::published::Extent;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-const META_KEY: &str = "public_build";
-
-/// Identifies the running program: the version, and the size and time of the
-/// executable, because the output can change between builds of one version.
-fn program() -> &'static str {
-    static ID: OnceLock<String> = OnceLock::new();
-    ID.get_or_init(|| {
-        let file = std::env::current_exe()
-            .and_then(std::fs::metadata)
-            .ok()
-            .map(|m| {
-                let time = m
-                    .modified()
-                    .ok()
-                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                    .map_or(0, |d| d.as_secs());
-                format!("-{:x}-{time:x}", m.len())
-            })
-            .unwrap_or_default();
-        format!("{}{file}", gesso_core::VERSION)
-    })
-}
+/// How long visitors wait for the first build before the server answers with
+/// what is there.
+const READY_WITHIN: Duration = Duration::from_secs(30);
 
 /// Folders and files the public folder must not overlap.
 pub(super) fn protected(config: &Config) -> Vec<PathBuf> {
@@ -48,32 +26,6 @@ pub(super) fn protected(config: &Config) -> Vec<PathBuf> {
     ];
     paths.extend(config.database().file());
     paths
-}
-
-/// Start a build: until [`finished`] the database says no build is current,
-/// so a crash halfway leads to a rebuild at the next start.
-pub(super) async fn begin(state: &AppState) -> String {
-    remember(state, None).await;
-    let pages = match gesso_db::published::extent(&state.pool).await {
-        Ok(e) => pages_mark(e),
-        // The export is about to fail for the same reason.
-        Err(_) => String::new(),
-    };
-    format!("{}:{pages}:{}", program(), gesso_core::content::new_id())
-}
-
-fn pages_mark(e: Extent) -> String {
-    format!("{}-{}", e.pages, e.last)
-}
-
-pub(super) async fn finished(state: &AppState, stamp: &str) {
-    remember(state, Some(stamp)).await;
-}
-
-async fn remember(state: &AppState, stamp: Option<&str>) {
-    if let Err(e) = gesso_db::meta::set(&state.pool, META_KEY, stamp).await {
-        tracing::warn!(error = %e, "could not record the state of the public folder");
-    }
 }
 
 /// Check before serving that the public folder can be built, so that a wrong
@@ -106,7 +58,13 @@ pub(crate) fn check_folder(config: &Config) -> Result<(), Problem> {
             shown.display()
         )));
     }
-    out_dir::remove_leftovers(&root);
+    let cleaned = out_dir::lock(&root).and_then(|_lock| Ok(out_dir::clean_stale(&root)?));
+    match cleaned {
+        // Whoever holds the lock is using those folders.
+        Ok(0) | Err(PublishError::Busy(_)) => {}
+        Ok(n) => tracing::info!(folders = n, "removed leftovers of an interrupted publish"),
+        Err(e) => tracing::warn!(error = %e, "could not check for an interrupted publish"),
+    }
     Ok(())
 }
 
@@ -131,52 +89,68 @@ fn is_mount_point(_root: &Path, _parent: &Path) -> bool {
     false
 }
 
-/// Rebuild the public folder when it does not match the database. A failure
-/// is logged and does not stop the editor from starting.
-pub(crate) async fn ensure_current(state: &AppState) {
-    let reason = match stale(state).await {
-        Ok(None) => return,
-        Ok(Some(reason)) => reason,
+/// Bring the public folder up to date with the database before the first
+/// visitor arrives, then start the work that can happen behind the server's
+/// back. A failure is logged and does not stop the editor from starting.
+pub(crate) async fn start(state: &AppState) {
+    crate::deploy::recover(state).await;
+    ensure_current(state).await;
+    jobs::catch_up(state);
+}
+
+async fn ensure_current(state: &AppState) {
+    let dir = &state.public_dir;
+    let before = out_dir::read_manifest(dir);
+    let reason = match stale(state, before.as_ref()).await {
+        Ok(reason) => reason,
         Err(e) => {
             tracing::error!(error = %e, "could not check the public site");
             return;
         }
     };
-    tracing::info!(reason, "building the public site");
+    if let Some(reason) = reason {
+        tracing::info!(reason, "building the public site");
+    }
     let started = Instant::now();
-    match super::export_managed(state).await {
-        "ok" => tracing::info!(
-            dir = %state.public_dir.display(),
-            ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
-            "public site is ready"
+    match jobs::update_within(state, READY_WITHIN).await.0 {
+        "ok" => {
+            let same = out_dir::live_build(dir) == before.map(|m| m.build);
+            if reason.is_none() && same {
+                return;
+            }
+            tracing::info!(
+                dir = %dir.display(),
+                reason = reason.unwrap_or("it did not match the database or this version"),
+                ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+                "public site is ready"
+            );
+        }
+        "building" => tracing::warn!(
+            "the public site is still being built; until it is ready visitors get the old build, if there is one"
         ),
-        "no_site" => tracing::warn!(
-            dir = %state.public_dir.display(),
+        "no_site" if before.is_some() => tracing::warn!(
+            dir = %dir.display(),
             "the public folder holds a site that is not in this database; delete the folder to stop serving it"
         ),
+        "no_site" => {}
         _ => tracing::error!(
             "the public site could not be built (see the error above); visitors get the old build, if there is one"
         ),
     }
 }
 
-/// Why the public folder has to be built again, or `None` when it is current.
-async fn stale(state: &AppState) -> Result<Option<&'static str>, gesso_db::DbError> {
-    let extent = gesso_db::published::extent(&state.pool).await?;
-    let Some(built) = out_dir::read_manifest(&state.public_dir) else {
-        return Ok((extent.pages > 0).then_some("pages are published but the folder has no build"));
+/// Why the public folder certainly has to be built again. `None` when only
+/// the rebuild itself can tell.
+async fn stale(
+    state: &AppState,
+    built: Option<&out_dir::Manifest>,
+) -> Result<Option<&'static str>, gesso_db::DbError> {
+    let Some(built) = built else {
+        let live = gesso_db::published::any(&state.pool).await?;
+        return Ok(live.then_some("pages are published but the folder has no build"));
     };
-    let Some(stamp) = built.stamp else {
+    if built.build.is_empty() {
         return Ok(Some("it was built by an older version"));
-    };
-    let mut parts = stamp.split(':');
-    if parts.next() != Some(program()) {
-        return Ok(Some("it was built by another version"));
-    }
-    if parts.next() != Some(&pages_mark(extent))
-        || gesso_db::meta::get(&state.pool, META_KEY).await?.as_deref() != Some(&stamp)
-    {
-        return Ok(Some("it does not match the database"));
     }
     let complete = built
         .files

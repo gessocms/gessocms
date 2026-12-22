@@ -160,13 +160,13 @@ Prefix: `/api/editor`. Session required. Writes need CSRF and a permission; `edi
 | Method | Path | Query | Response |
 | --- | --- | --- | --- |
 | `GET` | `/dashboard/summary` | — | `{ "draft", "published", "changed", "total" }`. Pages in the trash are not counted. |
-| `GET` | `/dashboard/pages` | `q`, `status` (`draft`\|`published`\|`changed`), `offset` | `{ "pages": [{ "id", "name", "slug", "updatedAt", "status" }], "more" }` 12/page |
+| `GET` | `/dashboard/pages` | `q`, `status` (`draft`\|`published`\|`changed`), `offset` | `{ "pages": [{ "id", "name", "slug", "updatedAt", "status", "live" }], "more" }` 12/page. `live` is the link visitors use, or `null` |
 | `GET` | `/dashboard/activity` | `page`, `before` | `{ "events": [{ "id", "at", "action", "page", "title", "actor", "count", "open" }], "more", "next" }`. Edits by one person to one page with less than 30 minutes between them are one event; `count` is how many. `open` is false when the page is gone or in the trash. Pass `next` as `before` for older events. |
 | `GET`/`PUT` | `/sites/{site}/policy` | — | `{ "requireApproval" }`. PUT is owner-only. |
 | `GET` | `/dashboard/calendar` | `site`, `start`, `end` (ms, window 1–32 days) | `{ "schedules": [{ "id", "title", "at", "status" }], "approvals": [{ "id", "title" }] }` |
 | `GET` | `/sites/{site}/analytics` | `days` = 7 \| 30 \| 90 | `{ "rows": [[day, creates, keeps, publishes], …] }` |
-| `GET` | `/sites` | — | `{ "sites": [{ "id", "name", "domain", "created_at" }] }` |
-| `PATCH` | `/sites/{id}` | `{ "name" }` | site (owner only) |
+| `GET` | `/sites` | — | `{ "sites": [{ "id", "name", "domain", "created_at", "publicUrl", "effectiveUrl", "lang" }] }`. `publicUrl` is the owner's setting or `null`. `effectiveUrl` is what pages use, or `null`. |
+| `PATCH` | `/sites/{id}` | `{ "name"?, "publicUrl"?, "lang"? }` | site (owner only). `publicUrl: ""` removes the address. 422 names the `field`. |
 | `GET` | `/templates` | — | `{ "templates": [{ "id", "name", "description" }] }` (`blank`, `changelog`, `journal`, `north-studio`, `portfolio`, `product-launch`) |
 | `GET` | `/templates/{id}` | — | full template JSON |
 | `GET` | `/sites/{id}/appearance` | — | appearance document |
@@ -188,9 +188,13 @@ Appearance may include `favicon` (`/media/<hash>.<ext>`), `webfont_url`, `webfon
 | `DELETE` | `/pages/{id}` | Move to the trash. Needs `delete`. **204** |
 | `POST` | `/pages/{id}/restore` | Take out of the trash. Needs `delete`. |
 | `DELETE` | `/pages/{id}/permanent` | Delete a trashed page for good, with its versions, comments and reviews. Owner-only. **204** |
-| `POST` | `/pages/{id}/publish` | Needs `publish`. Optional body `{ "revision" }`: publish only if the draft is still at that revision, else [409](#versions-and-changes). `{ "id", "slug", "title", "publishedAt", "staticExport" }` (`ok` \| `no_site` \| `busy` \| `failed`) |
-| `POST` | `/pages/{id}/unpublish` | `{ "id", "publishedAt": null, "staticExport" }` |
-| `GET` | `/export.zip` | writers; `gesso-site.zip` of the managed public directory |
+| `POST` | `/pages/{id}/publish` | Needs `publish`. Optional body `{ "revision" }`: publish only if the draft is still at that revision, else [409](#versions-and-changes). `{ "id", "slug", "title", "publishedAt", "staticExport", "error", "path", "url" }`. `staticExport`: `ok` (visitors see it), `building` (still being written, poll `/publish/status`), `failed` (`error` says why), `no_site`. `url` is `null` without a public address. |
+| `POST` | `/pages/{id}/unpublish` | Needs `publish`. `{ "id", "publishedAt": null, "staticExport", "error" }` |
+| `GET` | `/pages/{id}/live` | `{ "path", "url", "home", "pages" }`. Where visitors find the page now; `path` is `null` when it is not published. For the home page, `pages` lists `{ "id", "title" }` of others that could replace it. |
+| `POST` | `/pages/{id}/home` | Needs `publish`. Makes a published page the home page. `{ "id", "slug": "", "staticExport", "error" }`. 409 when it is not published. |
+| `POST` | `/pages/{id}/publish` | `{ "id", "slug", "title", "publishedAt", "staticExport", "error", "path", "url" }`. `staticExport`: `ok` (visitors see it), `building` (still being written, poll `/publish/status`), `failed` (`error` says why), `no_site`. `url` is `null` without a public address. |
+| `POST` | `/publish/rebuild` | Needs `publish`. Updates the live site again and returns the status |
+| `GET` | `/export.zip` | writers; `gesso-site.zip` of the managed public directory, streamed |
 | `GET`/`POST`/`DELETE` | `/pages/{id}/schedule` | GET: `{ "publish_at", "status", "reason" }` or `null`. POST `{ "revision", "publish_at" }` (`…Z` UTC). DELETE 204. Changes need `publish`. `reason` says why a schedule is `stale` or `failed`. Statuses: `pending`, `published`, `stale`, `failed`. |
 | `GET`/`POST` | `/pages/{id}/approval` | GET `{ "status", "revision", "note", "submitted_by", "reviewed_by", "required", "can_submit", "can_approve", "conflict", "can_request_changes", "can_withdraw", "can_bypass", "history": [{ "action", "by", "note", "at", "current" }] }`. `conflict` is why you cannot approve: `submitted` (your own submission) or `edited` (you changed the draft since the last approval). POST `{ "action", "revision", "note" }` with `action` `submit` \| `approve` \| `request_changes` \| `withdraw`. Statuses: `unenrolled`, `draft`, `in_review`, `changes_requested`, `approved`. `submit` needs `edit`; `approve` and `request_changes` need `approve`; `withdraw` is owner-only. |
 | `GET`/`PUT` | `/pages/{id}/seo` | GET `{ "revision", "title", "url", "metadata" }`. PUT `{ "revision", "metadata" }`. Metadata: `title`, `description`, `canonical`, `noindex`, `social_title`, `social_description`, `social_image`, `redirects` (≤25 slugs). Stale revision → 409. |
@@ -310,7 +314,7 @@ Pages are approved through `/pages/{id}/approval`. Changes without a draft are p
 | `GET` | `/reviews/{id}` | Needs `comment`. The request with `digest`, `changes` (path, before, after), `outdated`, `canApprove`, `conflict`, `canDecline`, `canWithdraw`. |
 | `POST` | `/reviews/{id}` | `{ "action": "approve" \| "decline" \| "withdraw", "digest", "note"? }`. Approving applies the change. `digest` must match what you read, or 409. |
 
-`kind`: `item.create` (`targetId` is the collection), `item.update`, `item.delete`, `appearance.update`, `page.unpublish`, `page.trash`, `collection.delete`, `field.delete`. `conflict` is `submitted` for your own request, or `permission` when neither the requester nor you may make the change directly.
+`kind`: `item.create` (`targetId` is the collection), `item.update`, `item.delete`, `appearance.update`, `page.unpublish`, `page.home`, `page.trash`, `collection.delete`, `field.delete`. `conflict` is `submitted` for your own request, or `permission` when neither the requester nor you may make the change directly.
 
 ### Audit log
 
@@ -351,7 +355,7 @@ Owner-only. Credentials are [encrypted](@/security.md#secrets-at-rest). Remote U
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| `GET` | `/deploy` | `{ "targets", "kinds": ["cloudflare","netlify","s3","webhook"] }` |
+| `GET` | `/deploy` | `{ "targets", "kinds": ["cloudflare","netlify","s3","webhook"] }`. A running target has `progress: { "done", "total" }`. `outdated` is true when the live site changed since the last deploy. |
 | `GET`/`PUT`/`DELETE` | `/deploy/{kind}` | PUT body: adapter fields plus optional `token` / `accessKey` / `secretKey`, `autoDeploy`. Never returns secrets. |
 | `POST` | `/deploy/{kind}/now` | **202**. Records `running`, then success/failed. |
 

@@ -9,6 +9,8 @@
 # first click; assets/pages.js, loaded for Publish and New page;
 # assets/saves.js, loaded before a page opens (undo, saving, presence);
 # assets/library.js and assets/team.js, loaded by the dashboard;
+# assets/live.js, loaded with pages.js to say whether the live site is current;
+# assets/site.js, loaded by Settings for the site name, address and language;
 # assets/dashboard.js, loaded for the signed-in home route;
 # assets/devices.js, loaded for profile, passkey and device settings;
 # assets/password.js, loaded on demand for password access;
@@ -66,8 +68,9 @@ declare -A ON_DEMAND=(
   # Shown when a change needs somebody's approval first.
   ["${DIST}/assets/approval.js"]="${APPROVAL_BUDGET_BYTES:-3072}"
   ["${DIST}/assets/calendar.js"]="${CALENDAR_BUDGET_BYTES:-4096}"
-  # Includes editorial decisions and scheduling, loaded only when reviewing a page.
-  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-6144}"
+  # Includes editorial decisions, scheduling and the question for the public
+  # address, loaded only when reviewing a page.
+  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-7168}"
   ["${DIST}/assets/metadata.js"]="${METADATA_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/seo.js"]="${SEO_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/analytics.js"]="${ANALYTICS_BUDGET_BYTES:-5120}"
@@ -86,6 +89,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/team.js"]="${TEAM_BUDGET_BYTES:-6656}"
   # Includes the pages chunk, which grew for approvals.
   ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-9216}"
+  ["${DIST}/assets/live.js"]="${LIVE_BUDGET_BYTES:-5120}"
+  ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-5120}"
   ["${DIST}/assets/design.js"]="${DESIGN_BUDGET_BYTES:-6144}"
   ["${DIST}/assets/contentFields.js"]="${CONTENT_FIELDS_BUDGET_BYTES:-8192}"

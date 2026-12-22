@@ -26,11 +26,11 @@ The editor previews approximate search and social cards. External image URLs are
 
 ## Canonicals, sitemaps, redirects
 
-Leave **Canonical URL** blank to use `{base}{path}`. `--base-url` / `GESSO_SITE_URL` (else the site `base_url` setting, else `https://{domain}`) is the origin used at export.
+Leave **Canonical URL** blank to use the public address of the site plus the path of the page. The address comes from **Settings → Public address**, else from `GESSO_SITE_URL`, else from the domain of the site. `gesso publish --base-url` overrides all three. Without an address, pages carry no canonical link and there is no `sitemap.xml`.
 
-Each `gesso publish` rebuilds `sitemap.xml` from **published** snapshots. Pages with `noindex` and pages whose canonical points at another URL are omitted. `robots.txt` points at that sitemap.
+Every publish rebuilds `sitemap.xml` from **published** snapshots. Pages with `noindex` and pages whose canonical points at another URL are omitted. `robots.txt` points at that sitemap.
 
-On the destination page, enter up to 25 former slugs under **Old page slugs** (one lowercase `[a-z0-9-]` segment per line, not reserved names such as `index` or `media`). Export writes `_redirects` (forced 301s for compatible hosts) and a script-free HTML refresh in each old folder. Hosts that ignore `_redirects` need a 301 at the CDN. Removing a redirect means publishing again and deleting leftover files from the previous export.
+Renaming a published page redirects its old address by itself. You can also enter up to 25 former slugs under **Old page slugs** (one lowercase `[a-z0-9-]` segment per line, not reserved names such as `index` or `media`). Gesso answers with a 301. Exports and deploys carry `_redirects` (forced 301s for Cloudflare Pages and Netlify) and a script-free HTML refresh in each old folder. Other hosts need a 301 at the CDN. See [Publish](@/publish.md#redirect-old-links).
 
 ## Pre-publish link checks
 
@@ -46,7 +46,9 @@ Select an asset for dimensions, size, alt text, generated widths, and a full-siz
 
 **Replace in drafts** swaps matching image blocks across saved drafts. Original files, per-block alt text, and published snapshots stay. Collection fields, social preview images, and custom markup are unchanged. Review and publish those pages again.
 
-New PNG uploads and imports get a second lossless compression pass on each full-size image and responsive size (up to 4 megapixels, baseline encoding up to 4 MiB). The smaller encoding is kept. Existing assets are not rewritten. WebP is re-encoded losslessly. JPEG uses quality 85.
+New PNG uploads and imports get a second lossless compression pass on each full-size image and responsive size (up to 4 megapixels, baseline encoding up to 4 MiB). The smaller encoding is kept. WebP is re-encoded losslessly. JPEG uses quality 85.
+
+Every JPEG and PNG also gets a WebP version in each size, which published pages offer to browsers next to the original format. Photos are compressed at quality 80, typically to well under half the size of the JPEG. Drawings, logos, screenshots and transparent images stay lossless. A WebP version that is not smaller is dropped. Images uploaded before Gesso did this are converted in the background after an update, and the site is published again when they are done. Gesso does not write AVIF: with the encoders available in Rust, one 1600 px image takes about five times as long as WebP and saves about a quarter more.
 
 Default upload cap is 10 MiB (`--media-max-bytes`). Viewers can list; they cannot upload, replace, or delete. Public URLs: `/media/<hash>.png`.
 

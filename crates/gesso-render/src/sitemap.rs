@@ -1,27 +1,30 @@
 //! `sitemap.xml` for the published site.
 
 use crate::escape::escape_xml_into;
-use crate::model::RenderSite;
+use crate::model::{PageMeta, RenderSite};
 use crate::paths::{metadata_url, page_url};
 
 /// Build a sitemap of indexable pages that use their own canonical URL.
 #[must_use]
 pub fn render_sitemap(site: &RenderSite) -> String {
+    let pages: Vec<PageMeta> = site.pages.iter().map(PageMeta::of).collect();
+    sitemap(&site.base_url, &pages)
+}
+
+pub(crate) fn sitemap(base_url: &str, pages: &[PageMeta]) -> String {
     let mut out = String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
          <urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">",
     );
-    for page in &site.pages {
-        if page.seo.noindex {
+    for page in pages.iter().filter(|p| !p.noindex) {
+        let Some(location) = page_url(base_url, &page.slug) else {
             continue;
-        }
-        let location = page_url(&site.base_url, &page.slug);
+        };
         let canonical = page
-            .seo
             .canonical
             .as_deref()
-            .and_then(|url| metadata_url(url, &site.base_url));
-        if canonical.is_some() && canonical != metadata_url(&location, &site.base_url) {
+            .and_then(|url| metadata_url(url, base_url));
+        if canonical.is_some() && canonical != metadata_url(&location, base_url) {
             continue;
         }
         out.push_str("\n<url><loc>");

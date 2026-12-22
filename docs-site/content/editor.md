@@ -73,7 +73,7 @@ For a future release, open **Schedule publishing** in the checklist, choose a da
 
 The server stores the schedule and checks for due pages while running. If it was offline, eligible overdue pages publish after restart. Changes to the draft, including SEO edits and image replacements, stop the schedule. The person who scheduled the page is told why. Review the new draft and schedule it again. The person who scheduled the release must still have publishing permission. Scheduled releases update the live snapshot and rebuild the static site Gesso serves at `/`.
 
-**Publish now** updates the live snapshot and rebuilds the static HTML at `/`. When there are recommendations, **Publish anyway** lets you proceed. For example, an intentionally excluded page can still be published. Failed saves block publication. **Menu → Unpublish** removes the published snapshot while keeping the draft. Only editors and owners can publish; contributors see **Submit for review** instead. Download a zip or configure deploys under **Site settings**.
+**Publish now** updates the live snapshot and the static HTML at `/`, then tells you whether visitors see it and where. See [Publish](@/publish.md#is-it-live). When there are recommendations, **Publish anyway** lets you proceed. For example, an intentionally excluded page can still be published. Failed saves block publication. **Menu → View live page** opens the page as visitors see it. **Menu → Unpublish** removes the published snapshot while keeping the draft. For the home page it first offers another page for the front of the site. Only editors and owners can publish; contributors see **Submit for review** instead. Set the public address and language, download a zip or configure deploys under **Settings**.
 
 ## Versions
 

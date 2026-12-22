@@ -2,11 +2,11 @@
 
 use crate::error::RenderError;
 use crate::ext::ExtensionRuntime;
-use crate::html::{render_not_found, render_page_with, RenderOptions};
-use crate::model::RenderSite;
+use crate::html::{fallback_home, render_not_found, render_page_with, RenderOptions};
+use crate::model::{PageMeta, RenderSite};
 use crate::paths::{normalize_slug, rel_file, safe_join, validate_base_url, validate_slug};
 use crate::redirects::render_robots;
-use crate::sitemap::render_sitemap;
+use crate::sitemap::sitemap;
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::Write;
@@ -18,7 +18,28 @@ pub struct WriteReport {
     pub files: Vec<String>,
 }
 
-/// Render every page and write `index.html` files, `404.html`, `sitemap.xml` and `robots.txt`.
+/// The files that describe the site as a whole: `404.html`, `robots.txt`,
+/// `sitemap.xml` (once the site has a public address) and extension files such
+/// as feeds. `pages` stands in for `site.pages`, which is not read.
+pub fn site_files(
+    site: &RenderSite,
+    pages: &[PageMeta],
+    opts: &RenderOptions,
+    ext: &ExtensionRuntime,
+) -> Result<Vec<(String, String)>, RenderError> {
+    validate_base_url(&site.base_url)?;
+    let mut files = vec![
+        ("404.html".to_owned(), render_not_found(site, opts)?),
+        ("robots.txt".to_owned(), render_robots(site)),
+    ];
+    if !site.base_url.is_empty() {
+        files.push(("sitemap.xml".to_owned(), sitemap(&site.base_url, pages)));
+    }
+    files.extend(crate::ext::extra_files_for(site, pages, ext));
+    Ok(files)
+}
+
+/// Render every page and write `index.html` files plus [`site_files`].
 ///
 /// Does not delete existing files in `out_dir` (safer if `--out` is pointed at
 /// the wrong folder). Does not emit JavaScript. Pages are rendered first so a
@@ -53,16 +74,22 @@ pub fn write_site_with(
     for page in &site.pages {
         rendered_pages.push((
             rel_file(&page.slug),
-            render_page_with(site, page, opts, ext)?,
+            render_page_with(site, page, opts, ext)?.html,
         ));
     }
+    let meta: Vec<PageMeta> = site.pages.iter().map(PageMeta::of).collect();
+    if let Some(home) = fallback_home(site, &meta) {
+        let html = render_page_with(site, &home, opts, &ExtensionRuntime::empty())?.html;
+        rendered_pages.push((rel_file(&home.slug), html));
+    }
+    rendered_pages.extend(site_files(site, &meta, opts, ext)?);
 
     let out_dir = out_dir.as_ref();
     fs::create_dir_all(out_dir)?;
     let root = out_dir.canonicalize()?;
 
     let mut files = Vec::new();
-    for (rel, rendered) in rendered_pages {
+    for (rel, body) in rendered_pages {
         let dest = safe_join(&root, &rel)?;
         if let Some(parent) = dest.parent() {
             fs::create_dir_all(parent)?;
@@ -70,24 +97,6 @@ pub fn write_site_with(
                 return Err(RenderError::PathEscape(dest.clone()));
             }
         }
-        write_atomic(&dest, rendered.html.as_bytes())?;
-        files.push(rel);
-    }
-
-    write_atomic(
-        &root.join("404.html"),
-        render_not_found(site, opts)?.as_bytes(),
-    )?;
-    files.push("404.html".into());
-
-    write_atomic(&root.join("sitemap.xml"), render_sitemap(site).as_bytes())?;
-    files.push("sitemap.xml".into());
-
-    write_atomic(&root.join("robots.txt"), render_robots(site).as_bytes())?;
-    files.push("robots.txt".into());
-
-    for (rel, body) in crate::ext::extra_files(site, ext) {
-        let dest = safe_join(&root, &rel)?;
         write_atomic(&dest, body.as_bytes())?;
         files.push(rel);
     }

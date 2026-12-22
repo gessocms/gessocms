@@ -82,6 +82,7 @@ pub struct AppState {
     pub media_dir: PathBuf,
     /// Coalesces concurrent managed static rebuilds.
     pub(crate) rebuild: std::sync::Arc<crate::publish::Rebuild>,
+    pub(crate) deploys: Arc<crate::deploy::Deploys>,
 }
 
 impl AppState {
@@ -126,6 +127,7 @@ impl AppState {
             public_dir: config.public_dir(),
             media_dir: config.media_dir(),
             rebuild: std::sync::Arc::new(crate::publish::Rebuild::default()),
+            deploys: Arc::default(),
         };
         crate::webhooks::spawn_worker(&this);
         this
@@ -235,7 +237,6 @@ pub fn editor_api_router(state: &AppState) -> Router<AppState> {
         .merge(crate::mail::router())
         .merge(crate::policy::routes())
         .merge(crate::audit::router())
-        .route("/export.zip", axum::routing::get(crate::site::download_zip))
 }
 
 /// Routes for people who may take part without editing. The guard only asks for

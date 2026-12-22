@@ -60,7 +60,7 @@ gesso-server ──▶ gesso-db ──▶ gesso-core
 
 ### `gesso-render`
 
-Turns a page node tree into static HTML and CSS. No JavaScript by default. CSS is atomic and inlined. Images get `width`/`height`, `srcset`, and `loading="lazy"` except the first image. Collection lists expand at render time. Writes `sitemap.xml`, `robots.txt`, `404.html`, optional `_redirects`, and copies used media.
+Turns a page node tree into static HTML and CSS. No JavaScript by default. CSS is atomic and inlined. Images get `width`/`height`, `srcset`, and `loading="lazy"` except the first image. Collection lists expand at render time. Writes `robots.txt`, `404.html`, `sitemap.xml` when the site has a public address, optional `_redirects`, and copies used media.
 
 Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do not collide with `gesso-core`.
 
@@ -82,11 +82,11 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `forms`: editor CRUD and public hosted forms.
 - `metrics`: opt-in page views and Core Web Vitals.
 - `graphql` / `api_rest`: published content API.
-- `media`: sniff, re-encode, SVG sanitize, usage, replace-in-drafts.
+- `media`: sniff, re-encode, WebP versions, SVG sanitize, usage, replace-in-drafts.
 - `templates`: `templates/*.json`.
-- `publish`: snapshot publish/unpublish, schedule worker, approvals, managed static export, `gesso publish --out`.
-- `site`: serve `{data_dir}/public` (or `--public-dir`) at `/`, zip download.
-- `deploy`: owner adapters (Cloudflare Pages, Netlify, S3/R2, webhook).
+- `publish`: snapshot publish/unpublish, schedule worker, approvals, the managed static export and `gesso publish --out`. `jobs` runs rebuilds one at a time in the background and merges requests that arrive meanwhile. `build` gives each page a key made of everything its HTML depends on and renders only pages whose key changed; the result is the same, byte for byte, as a full build. `out_dir` swaps the finished folder in with one rename. `archive` freezes a copy of the site with hard links for the zip and for deploys. `redirects` answers old slugs with a 301.
+- `site`: serve `{data_dir}/public` (or `--public-dir`) at `/`.
+- `deploy`: owner adapters (Cloudflare Pages, Netlify, S3/R2, webhook) that send only files the host is missing. `deploy_files` remembers what a bucket received.
 - `ai`: bring-your-own-key proposals.
 - `webhooks`: stored deliveries, signed and retried.
 - `versions`: change log and named versions (including GET preview).

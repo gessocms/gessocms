@@ -14,9 +14,11 @@ use std::collections::BTreeMap;
 /// A site to publish: pages plus the collections those pages may list.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RenderSite {
-    /// Display name (not currently emitted; reserved for later).
+    /// Display name, used by feeds and the page shown while there is no home.
     pub name: String,
     /// Origin used for canonical URLs and the sitemap, with no trailing slash.
+    /// Empty while the site has no public address; canonical links and the
+    /// sitemap are then left out.
     pub base_url: String,
     /// `html lang` value. Defaults to `"en"` when empty.
     pub lang: String,
@@ -84,6 +86,41 @@ impl RenderPage {
             updated_at: None,
             seo: Seo::default(),
             tree,
+        }
+    }
+}
+
+/// What the sitemap, feeds and page statistics need from a page. Kept apart
+/// from [`RenderPage`] so an incremental publish can build those files
+/// without loading the tree of every page.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PageMeta {
+    pub slug: String,
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub canonical: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub noindex: bool,
+    pub words: u32,
+    pub headings: u32,
+}
+
+impl PageMeta {
+    #[must_use]
+    pub fn of(page: &RenderPage) -> Self {
+        Self {
+            slug: page.slug.clone(),
+            title: page.title.clone(),
+            updated_at: page.updated_at.clone(),
+            description: page.seo.description.clone().filter(|d| !d.is_empty()),
+            canonical: page.seo.canonical.clone(),
+            noindex: page.seo.noindex,
+            words: crate::ext::count_words(&page.tree),
+            headings: crate::ext::heading_count(&page.tree),
         }
     }
 }

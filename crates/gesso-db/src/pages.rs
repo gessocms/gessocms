@@ -476,6 +476,151 @@ pub async fn restore_in(conn: &mut SqliteConnection, id: &str) -> Result<Page, D
     to_page(row.ok_or(DbError::NotFound)?)
 }
 
+/// The site of a published page and the slug visitors find it under.
+pub async fn live_slug(pool: &SqlitePool, id: &str) -> Result<Option<(String, String)>, DbError> {
+    Ok(sqlx::query_as(
+        "SELECT site_id, published_slug FROM pages
+         WHERE id = ? AND published_at IS NOT NULL AND deleted_at IS NULL",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await?)
+}
+
+/// Id and title of the published pages besides `id`: what can become the
+/// front page in its place.
+pub async fn other_live(
+    pool: &SqlitePool,
+    site_id: &str,
+    id: &str,
+) -> Result<Vec<(String, String)>, DbError> {
+    Ok(sqlx::query_as(
+        "SELECT id, published_title FROM pages
+         WHERE site_id = ? AND id <> ? AND published_at IS NOT NULL AND deleted_at IS NULL
+         ORDER BY published_title COLLATE NOCASE, id LIMIT 200",
+    )
+    .bind(site_id)
+    .bind(id)
+    .fetch_all(pool)
+    .await?)
+}
+
+/// Move a published page to the front page (`""`), in its draft and its
+/// published version. The page that was there gets a free address of its own
+/// and its old addresses keep leading to it. Content is not touched, so this
+/// never publishes an unfinished draft.
+///
+/// [`DbError::NotFound`] when the page is not published.
+pub async fn make_home(pool: &SqlitePool, id: &str, by: &Author<'_>) -> Result<(), DbError> {
+    let mut tx = crate::begin_immediate(pool).await?;
+    make_home_in(&mut tx, id, by).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// [`make_home`] in the caller's transaction.
+pub async fn make_home_in(
+    conn: &mut SqliteConnection,
+    id: &str,
+    by: &Author<'_>,
+) -> Result<(), DbError> {
+    let (site_id, slug, live): (String, String, String) = sqlx::query_as(
+        "SELECT site_id, slug, published_slug FROM pages
+         WHERE id = ? AND published_at IS NOT NULL AND deleted_at IS NULL",
+    )
+    .bind(id)
+    .fetch_optional(&mut *conn)
+    .await?
+    .ok_or(DbError::NotFound)?;
+    if slug.is_empty() && live.is_empty() {
+        return Ok(());
+    }
+    // The front page of the draft and of the live site can be two pages.
+    let holders: Vec<String> = sqlx::query_scalar(
+        "SELECT id FROM pages
+         WHERE site_id = ? AND id <> ? AND (slug = '' OR published_slug = '')",
+    )
+    .bind(&site_id)
+    .bind(id)
+    .fetch_all(&mut *conn)
+    .await?;
+    for holder in &holders {
+        let free = free_slug_in(conn, &site_id, "home").await?;
+        sqlx::query("UPDATE page_redirects SET to_slug = ? WHERE page_id = ? AND to_slug = ''")
+            .bind(&free)
+            .bind(holder)
+            .execute(&mut *conn)
+            .await?;
+        readdress(conn, holder, &free, by).await?;
+    }
+    sqlx::query("UPDATE pages SET published_slug = '' WHERE id = ?")
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+    readdress(conn, id, "", by).await?;
+    crate::redirects::upsert_in(conn, &site_id, &live, "", id).await?;
+    crate::redirects::claim_slug_in(conn, &site_id, "").await?;
+    Ok(())
+}
+
+/// Give a page that is, or becomes, the front page the address `slug`, and
+/// sign the draft revision this makes.
+async fn readdress(
+    conn: &mut SqliteConnection,
+    id: &str,
+    slug: &str,
+    by: &Author<'_>,
+) -> Result<(), DbError> {
+    let from = revisions::current_in(conn, id).await;
+    let before = get_in(conn, id).await?;
+    sqlx::query(
+        "UPDATE pages SET slug = iif(slug = '' OR ?1 = '', ?1, slug),
+             published_slug = iif(published_slug = '', ?1, published_slug)
+         WHERE id = ?2",
+    )
+    .bind(slug)
+    .bind(id)
+    .execute(&mut *conn)
+    .await?;
+    // A page in the trash moves too, but has no draft anybody is editing.
+    if let (Some(before), Ok(from)) = (before, from) {
+        let after = get_in(conn, id).await?.ok_or(DbError::NotFound)?;
+        sign(conn, from, &before, &after, by).await?;
+    }
+    Ok(())
+}
+
+/// `base`, or `base-2` and so on: an address no page of the site uses, not
+/// even as an old address.
+async fn free_slug_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    base: &str,
+) -> Result<String, DbError> {
+    let mut n = 1;
+    loop {
+        let slug = match n {
+            1 => base.to_owned(),
+            n => format!("{base}-{n}"),
+        };
+        let taken: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM pages WHERE site_id = ?1
+                           AND (slug = ?2 OR published_slug = ?2))
+                 OR EXISTS(SELECT 1 FROM page_redirects WHERE site_id = ?1 AND from_slug = ?2)
+                 OR EXISTS(SELECT 1 FROM pages p, json_each(p.published_seo_json, '$.gesso_redirects') a
+                           WHERE p.site_id = ?1 AND a.value = ?2)",
+        )
+        .bind(site_id)
+        .bind(&slug)
+        .fetch_one(&mut *conn)
+        .await?;
+        if !taken {
+            return Ok(slug);
+        }
+        n += 1;
+    }
+}
+
 pub async fn list_trashed(pool: &SqlitePool, site_id: &str) -> Result<Vec<PageSummary>, DbError> {
     let rows = sqlx::query_as!(
         PageSummary,
@@ -744,6 +889,56 @@ mod tests {
         purge(&pool, &page.id).await.unwrap();
         assert!(get(&pool, &page.id).await.unwrap().is_none());
         assert!(list_trashed(&pool, &site.id).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn another_page_can_take_over_the_front_page() {
+        let pool = test_pool().await;
+        let site = seed_site(&pool).await;
+        let mut old = create(&pool, sample_page(site.id.clone(), "start", sample_tree()))
+            .await
+            .unwrap();
+        crate::published::publish_page(&pool, &old.id)
+            .await
+            .unwrap();
+        old.slug = String::new();
+        update(&pool, &old).await.unwrap();
+        crate::published::publish_page(&pool, &old.id)
+            .await
+            .unwrap();
+        let new = create(
+            &pool,
+            sample_page(site.id.clone(), "welcome", sample_tree()),
+        )
+        .await
+        .unwrap();
+        create(&pool, sample_page(site.id.clone(), "home", sample_tree()))
+            .await
+            .unwrap();
+        assert!(matches!(
+            make_home(&pool, &new.id, &Author::default()).await,
+            Err(DbError::NotFound)
+        ));
+        crate::published::publish_page(&pool, &new.id)
+            .await
+            .unwrap();
+
+        make_home(&pool, &new.id, &Author::default()).await.unwrap();
+        make_home(&pool, &new.id, &Author::default()).await.unwrap();
+
+        let live = crate::published::list_rows(&pool, &site.id).await.unwrap();
+        let live: Vec<_> = live.iter().map(|p| (p.slug.as_str(), &p.id)).collect();
+        assert_eq!(live, [("", &new.id), ("home-2", &old.id)]);
+        assert_eq!(get(&pool, &new.id).await.unwrap().unwrap().slug, "");
+        assert_eq!(get(&pool, &old.id).await.unwrap().unwrap().slug, "home-2");
+        let hops = crate::redirects::list_for_site(&pool, &site.id)
+            .await
+            .unwrap();
+        let hops: Vec<_> = hops
+            .iter()
+            .map(|h| (h.from_slug.as_str(), h.to_slug.as_str()))
+            .collect();
+        assert_eq!(hops, [("start", "home-2"), ("welcome", "")]);
     }
 
     #[tokio::test]

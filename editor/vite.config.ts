@@ -35,6 +35,7 @@ const ENTRIES = {
   backups: 'src/pages/Backups.tsx',
   workspace: 'src/pages/Workspace.tsx',
   library: 'src/pages/Library.tsx',
+  live: 'src/pages/Live.tsx',
   team: 'src/pages/Team.tsx',
   dashboard: 'src/pages/Dashboard.tsx',
   devices: 'src/auth/Devices.tsx',
@@ -53,6 +54,7 @@ const ENTRIES = {
   deploy: 'src/pages/Deploy.tsx',
   signin: 'src/auth/AuthGate.tsx',
   twofactor: 'src/auth/TwoFactor.tsx',
+  site: 'src/pages/Site.tsx',
   versions: 'src/versions/VersionsDialog.tsx',
 } satisfies Record<string, string>;
 

@@ -202,6 +202,7 @@ fn bench_config(data_dir: &std::path::Path, db_url: String) -> Config {
         addr: "127.0.0.1:0".parse().unwrap(),
         data_dir: data_dir.to_path_buf(),
         public_dir: None,
+        site_url: None,
         log_level: "error".into(),
         log_format: gesso_server::config::LogFormat::Text,
         database_url: Some(db_url),

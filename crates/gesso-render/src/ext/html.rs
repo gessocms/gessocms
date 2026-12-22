@@ -4,7 +4,7 @@ use super::runtime::ExtensionRuntime;
 use crate::escape::{escape_attr_into, escape_text_into};
 use crate::html::RenderOptions;
 use crate::model::{RenderNode, RenderNodeKind, RenderPage, RenderSite};
-use crate::paths::url_path;
+use crate::paths::{page_url, site_href};
 use crate::sanitize::{sanitize_url, UrlKind};
 
 /// Heading collected for the table of contents.
@@ -100,15 +100,13 @@ pub(crate) fn write_head_extras(
     if ext.is_enabled("rss-feed") {
         out.push_str(indent);
         out.push_str("<link rel=\"alternate\" type=\"application/rss+xml\" href=\"");
-        let href = format!("{}/feed.xml", site.base_url.trim_end_matches('/'));
-        escape_attr_into(&href, out);
+        escape_attr_into(&site_href(&site.base_url, "/feed.xml"), out);
         out.push_str("\">");
     }
     if ext.is_enabled("llms-txt") {
         out.push_str(indent);
         out.push_str("<link rel=\"alternate\" type=\"text/plain\" title=\"llms.txt\" href=\"");
-        let href = format!("{}/llms.txt", site.base_url.trim_end_matches('/'));
-        escape_attr_into(&href, out);
+        escape_attr_into(&site_href(&site.base_url, "/llms.txt"), out);
         out.push_str("\">");
     }
     if ext.is_enabled("json-ld-article") {
@@ -121,11 +119,6 @@ pub(crate) fn write_head_extras(
 
 /// JSON-LD as a data block. `<` is escaped so it cannot break out of the tag.
 fn json_ld(site: &RenderSite, page: &RenderPage) -> String {
-    let url = format!(
-        "{}{}",
-        site.base_url.trim_end_matches('/'),
-        url_path(&page.slug)
-    );
     let mut obj = serde_json::Map::new();
     obj.insert(
         "@context".into(),
@@ -136,7 +129,15 @@ fn json_ld(site: &RenderSite, page: &RenderPage) -> String {
         "headline".into(),
         serde_json::Value::String(page.title.clone()),
     );
-    obj.insert("url".into(), serde_json::Value::String(url));
+    if let Some(url) = page_url(&site.base_url, &page.slug) {
+        obj.insert("url".into(), serde_json::Value::String(url));
+    }
+    if !site.lang.is_empty() {
+        obj.insert(
+            "inLanguage".into(),
+            serde_json::Value::String(site.lang.clone()),
+        );
+    }
     if let Some(desc) = page.seo.description.as_deref().filter(|s| !s.is_empty()) {
         obj.insert(
             "description".into(),

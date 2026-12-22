@@ -1,12 +1,18 @@
 //! Owner-configured static deploy adapters.
 
 mod adapters;
+mod client;
+mod cloudflare;
 pub(crate) mod crypto;
 mod http;
+mod netlify;
+#[cfg(test)]
+mod provider_tests;
 mod s3;
 #[cfg(test)]
 mod tests;
 
+use self::client::Progress;
 use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState};
@@ -18,6 +24,9 @@ use gesso_core::roles::Permission;
 use gesso_db::deploy::{self, Upsert};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::collections::hash_map::Entry;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, MutexGuard};
 
 const BODY: usize = 8 * 1024;
 
@@ -28,21 +37,144 @@ pub fn router() -> Router<AppState> {
         .route("/deploy/{kind}/now", post(deploy_now))
 }
 
-/// Push every adapter marked auto-deploy. Fire-and-forget after a static export.
-pub fn auto_deploy(state: &AppState) {
+/// Deploys in progress, by kind. A deploy asked for while one of the same kind
+/// is running starts when that one ends, however often it was asked for, so
+/// two uploads never overlap and the newest site always gets out.
+#[derive(Default)]
+pub struct Deploys(Mutex<HashMap<String, Running>>);
+
+#[derive(Default)]
+struct Running {
+    again: bool,
+    progress: Arc<Progress>,
+}
+
+impl Deploys {
+    fn running(&self) -> MutexGuard<'_, HashMap<String, Running>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// `None` when one is already running; it will then run once more.
+    fn begin(&self, kind: &str) -> Option<Arc<Progress>> {
+        match self.running().entry(kind.to_owned()) {
+            Entry::Occupied(mut running) => {
+                running.get_mut().again = true;
+                None
+            }
+            Entry::Vacant(free) => Some(free.insert(Running::default()).progress.clone()),
+        }
+    }
+
+    /// Whether to run once more; otherwise the kind is free again.
+    fn again(&self, kind: &str) -> bool {
+        let mut running = self.running();
+        match running.get_mut(kind) {
+            Some(r) if r.again => {
+                r.again = false;
+                true
+            }
+            _ => {
+                running.remove(kind);
+                false
+            }
+        }
+    }
+
+    /// Files sent and files to send, once a running deploy knows them.
+    fn progress(&self, kind: &str) -> Option<Sent> {
+        let (done, total) = self.running().get(kind)?.progress.get();
+        (total > 0).then_some(Sent { done, total })
+    }
+}
+
+#[derive(Serialize)]
+struct Sent {
+    done: usize,
+    total: usize,
+}
+
+/// Start every deploy marked automatic after the public folder was rebuilt.
+/// When nothing `changed`, only targets whose last deploy failed are retried.
+pub fn auto_deploy(state: &AppState, changed: bool) {
     let state = state.clone();
     tokio::spawn(async move {
-        let kinds = match deploy::auto_deploy_kinds(&state.pool).await {
-            Ok(kinds) => kinds,
+        let targets = match deploy::list(&state.pool).await {
+            Ok(targets) => targets,
             Err(error) => {
-                tracing::error!(%error, "listing auto-deploy targets failed");
+                tracing::error!(%error, "listing deploy targets failed");
                 return;
             }
         };
-        for kind in kinds {
-            run_and_record(&state, &kind).await;
+        for t in targets.into_iter().filter(|t| t.auto_deploy) {
+            if changed || t.last_status.as_deref() == Some("failed") {
+                launch(&state, &t.kind);
+            }
         }
     });
+}
+
+/// Run a deploy in the background, or once more after the running one.
+fn launch(state: &AppState, kind: &str) {
+    let Some(progress) = state.deploys.begin(kind) else {
+        return;
+    };
+    let (state, kind) = (state.clone(), kind.to_owned());
+    tokio::spawn(async move {
+        loop {
+            progress.expect(0);
+            run_and_record(&state, &kind, &progress).await;
+            if !state.deploys.again(&kind) {
+                return;
+            }
+        }
+    });
+}
+
+/// Deploys that were running when the server stopped did not finish.
+pub async fn recover(state: &AppState) {
+    if let Err(error) = deploy::fail_interrupted(&state.pool).await {
+        tracing::error!(%error, "could not reset interrupted deploys");
+    }
+}
+
+/// One line about all deploy targets for the publishing status.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Summary {
+    /// `running`, `failed`, `outdated` (the host lacks the latest changes) or
+    /// `success`; the first that applies to any target.
+    state: &'static str,
+    kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    at: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    progress: Option<Sent>,
+}
+
+/// `None` before the first deploy. Error texts are for the owner, who can act
+/// on them.
+pub async fn summary(state: &AppState, owner: bool) -> Result<Option<Summary>, ApiError> {
+    let targets = deploy::list(&state.pool).await?;
+    let state_of = |t: &deploy::Target| match t.last_status.as_deref() {
+        Some("success") if t.outdated => Some("outdated"),
+        Some("success") => Some("success"),
+        Some("failed") => Some("failed"),
+        Some("running") => Some("running"),
+        _ => None,
+    };
+    let order = ["running", "failed", "outdated", "success"];
+    Ok(order.into_iter().find_map(|s| {
+        let t = targets.iter().find(|t| state_of(t) == Some(s))?;
+        Some(Summary {
+            state: s,
+            kind: t.kind.clone(),
+            error: t.last_error.clone().filter(|_| owner),
+            at: t.last_deployed_at,
+            progress: state.deploys.progress(&t.kind),
+        })
+    }))
 }
 
 fn require_owner(user: &AuthUser) -> Res<()> {
@@ -91,9 +223,13 @@ struct TargetOut {
     last_error: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     last_deployed_at: Option<i64>,
+    outdated: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    progress: Option<Sent>,
 }
 
-fn out(row: deploy::Target) -> TargetOut {
+fn out(state: &AppState, row: deploy::Target) -> TargetOut {
+    let progress = state.deploys.progress(&row.kind);
     let config = serde_json::from_str(&row.config).unwrap_or(json!({}));
     let configured = row.ciphertext.is_some() || row.kind == "webhook";
     TargetOut {
@@ -105,6 +241,8 @@ fn out(row: deploy::Target) -> TargetOut {
         last_status: row.last_status,
         last_error: row.last_error,
         last_deployed_at: row.last_deployed_at,
+        outdated: row.outdated,
+        progress,
     }
 }
 
@@ -115,7 +253,7 @@ async fn list(
     require_owner(&user)?;
     let rows = deploy::list(&state.pool).await?;
     Ok(Json(json!({
-        "targets": rows.into_iter().map(out).collect::<Vec<_>>(),
+        "targets": rows.into_iter().map(|row| out(&state, row)).collect::<Vec<_>>(),
         "kinds": deploy::KINDS,
     })))
 }
@@ -130,7 +268,7 @@ async fn get_one(
     let row = deploy::get(&state.pool, kind)
         .await?
         .ok_or_else(ApiError::not_found)?;
-    Ok(Json(out(row)))
+    Ok(Json(out(&state, row)))
 }
 
 #[derive(Deserialize)]
@@ -331,7 +469,7 @@ async fn put(
     let row = deploy::get(&state.pool, &kind)
         .await?
         .ok_or_else(ApiError::internal)?;
-    Ok(Json(out(row)))
+    Ok(Json(out(&state, row)))
 }
 
 async fn delete(
@@ -362,17 +500,17 @@ async fn deploy_now(
     deploy::record_result(&state.pool, &kind, "running", None).await?;
     let actor = Some(user.0.user_id.as_str());
     record(&state, "deploy.run", actor, &kind, None).await?;
-    let state = state.clone();
-    tokio::spawn(async move {
-        run_and_record(&state, &kind).await;
-    });
+    launch(&state, &kind);
     Ok(StatusCode::ACCEPTED)
 }
 
-async fn run_and_record(state: &AppState, kind: &str) {
-    let result = adapters::run(state, kind).await;
+async fn run_and_record(state: &AppState, kind: &str, progress: &Progress) {
+    if let Err(error) = deploy::record_result(&state.pool, kind, "running", None).await {
+        tracing::error!(%error, kind, "deploy status write failed");
+    }
+    let result = adapters::run(state, kind, progress).await;
     let (status, error) = match result {
-        Ok(_) => ("success", None),
+        Ok(()) => ("success", None),
         Err(e) => {
             tracing::error!(kind, error = %e, "deploy failed");
             let msg = e.to_string();

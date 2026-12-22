@@ -1,12 +1,20 @@
 //! Path-style S3 / R2 PUT with AWS Signature Version 4.
 
-use super::http::{self, HostPolicy, HttpError};
+use super::client::{
+    accept, content_type, hash_files, lanes, problem, Client, DeployError, Progress, Queue, Request,
+};
+use super::http::{HostPolicy, HttpError};
+use crate::ai::egress::{Dial, HttpReply, Resolve};
+use crate::publish::archive::{SiteFile, Snapshot};
 use crate::webhooks::crypto::{hex, hmac_sha256};
 use sha2::{Digest, Sha256};
-use std::path::Path;
+use std::collections::{HashMap, HashSet};
+use std::io;
 use url::Url;
 
-pub struct Target {
+const DENIED: &str = "Check the access key, the bucket and the region.";
+
+pub(super) struct Target {
     pub endpoint: String,
     pub bucket: String,
     pub region: String,
@@ -15,35 +23,32 @@ pub struct Target {
     pub secret_key: String,
 }
 
-#[derive(Debug)]
-pub enum S3Error {
-    Http(HttpError),
-    Url,
-    Key,
-}
-
-impl std::fmt::Display for S3Error {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Http(e) => write!(f, "{e}"),
-            Self::Url => f.write_str("S3 endpoint is not a valid URL"),
-            Self::Key => f.write_str("S3 object key is not allowed"),
-        }
+impl Target {
+    /// Names the place files are sent to, for the record of earlier deploys.
+    fn id(&self) -> String {
+        format!(
+            "{}/{}/{}",
+            self.endpoint.trim_end_matches('/'),
+            self.bucket,
+            self.prefix.trim_matches('/')
+        )
     }
 }
 
-impl From<HttpError> for S3Error {
-    fn from(e: HttpError) -> Self {
-        Self::Http(e)
-    }
+fn bad_url() -> DeployError {
+    problem("The S3 endpoint is not a valid address.")
 }
 
-pub fn validate_endpoint(raw: &str, allow_loopback: bool) -> Result<Url, S3Error> {
+fn bad_key() -> DeployError {
+    problem("The S3 prefix or a file name is not allowed.")
+}
+
+pub(super) fn validate_endpoint(raw: &str, allow_loopback: bool) -> Result<Url, DeployError> {
     crate::webhooks::ssrf::parse_url(raw, allow_loopback).map_err(HttpError::from)?;
-    Url::parse(raw).map_err(|_| S3Error::Url)
+    Url::parse(raw).map_err(|_| bad_url())
 }
 
-pub fn object_key(prefix: &str, rel: &str) -> Result<String, S3Error> {
+fn object_key(prefix: &str, rel: &str) -> Result<String, DeployError> {
     let prefix = prefix.trim_matches('/');
     let rel = rel.replace('\\', "/");
     if rel.is_empty()
@@ -51,216 +56,233 @@ pub fn object_key(prefix: &str, rel: &str) -> Result<String, S3Error> {
         || rel.contains("..")
         || rel.bytes().any(|b| b < 0x20 || b == b'\\')
     {
-        return Err(S3Error::Key);
+        return Err(bad_key());
     }
     if prefix.is_empty() {
         Ok(rel)
     } else if prefix.contains("..") {
-        Err(S3Error::Key)
+        Err(bad_key())
     } else {
         Ok(format!("{prefix}/{rel}"))
     }
 }
 
-pub async fn put_tree(
+/// Bring the bucket in line with the site: send files that are new, changed,
+/// or no longer what we put there, then remove files that are gone from the
+/// site. Images go first, so a page never shows up before its images.
+pub(super) async fn deploy<R: Resolve, D: Dial>(
+    client: &Client<R, D>,
     target: &Target,
-    root: &Path,
-    allow_loopback: bool,
-) -> Result<usize, S3Error> {
-    put_tree_with(
-        target,
-        root,
-        allow_loopback,
-        &crate::ai::egress::SystemResolver,
-        &http::DeployDial,
-    )
-    .await
-}
+    pool: &sqlx::SqlitePool,
+    site: &Snapshot,
+    progress: &Progress,
+) -> Result<(), DeployError> {
+    let id = target.id();
+    let hashes = hash_files(site, |rel, file| {
+        let mut hasher = Sha256::new();
+        // A change of the headers has to reach files that did not change.
+        hasher.update(format!("{}\n{}\n", content_type(rel), cache_control(rel)));
+        io::copy(file, &mut DigestWriter(&mut hasher))?;
+        Ok(hex(&hasher.finalize()))
+    })
+    .await?;
+    let ours = gesso_db::deploy::files(pool, &id).await.map_err(records)?;
+    let api = Api { client, target };
+    let remote = api.list().await?;
 
-pub(crate) async fn put_tree_with<R: crate::ai::egress::Resolve, D: crate::ai::egress::Dial>(
-    target: &Target,
-    root: &Path,
-    allow_loopback: bool,
-    resolver: &R,
-    dial: &D,
-) -> Result<usize, S3Error> {
-    let files = crate::site::list_site_files(root).map_err(|_| S3Error::Key)?;
-    let mut keep = std::collections::HashSet::new();
-    for file in &files {
+    let mut keys = HashSet::new();
+    let mut new = Vec::new();
+    for (file, hash) in site.files.iter().zip(&hashes) {
         let key = object_key(&target.prefix, &file.rel)?;
-        keep.insert(key.clone());
-        let body = tokio::task::spawn_blocking({
-            let path = file.path.clone();
-            move || std::fs::read(path)
+        let current = ours.get(&key).is_some_and(|sent| {
+            sent.hash == *hash && remote.get(&key).is_some_and(|etag| *etag == sent.etag)
+        });
+        if !current {
+            new.push((file, hash, key.clone()));
+        }
+        keys.insert(key);
+    }
+    let (images, pages): (Vec<_>, Vec<_>) = new
+        .into_iter()
+        .partition(|(file, ..)| file.rel.starts_with("media/"));
+    progress.expect(images.len() + pages.len());
+    for part in [&images, &pages] {
+        let queue = Queue::new(part);
+        lanes(6, || async {
+            while let Some((file, hash, key)) = queue.next() {
+                let etag = api.put(file, key).await?;
+                gesso_db::deploy::record_file(pool, &id, key, hash, &etag)
+                    .await
+                    .map_err(records)?;
+                progress.add(1);
+            }
+            Ok(())
         })
-        .await
-        .map_err(|_| S3Error::Key)?
-        .map_err(|_| S3Error::Key)?;
-        put_object(target, &file.rel, &body, allow_loopback, resolver, dial).await?;
-    }
-    // An empty prefix lists the whole bucket; deleting "stale" keys would
-    // remove unrelated objects. Only prune when a prefix is configured.
-    if target.prefix.trim_matches('/').is_empty() {
-        return Ok(files.len());
-    }
-    let remote = list_keys(target, allow_loopback, resolver, dial).await?;
-    for key in remote {
-        if keep.contains(&key) {
-            continue;
-        }
-        delete_object(target, &key, allow_loopback, resolver, dial).await?;
-    }
-    Ok(files.len())
-}
-
-async fn put_object<R: crate::ai::egress::Resolve, D: crate::ai::egress::Dial>(
-    target: &Target,
-    rel: &str,
-    body: &[u8],
-    allow_loopback: bool,
-    resolver: &R,
-    dial: &D,
-) -> Result<(), S3Error> {
-    let key = object_key(&target.prefix, rel)?;
-    let url = object_url(&target.endpoint, &target.bucket, &key, None)?;
-    let now = chrono_like_now();
-    let payload = sha256_hex(body);
-    let auth = sign(target, "PUT", &url, &payload, &now)?;
-    let reply = http::send_with(
-        url.as_str(),
-        "PUT",
-        &[
-            ("Authorization", auth.as_str()),
-            ("x-amz-content-sha256", payload.as_str()),
-            ("x-amz-date", now.amz.as_str()),
-            ("Content-Type", content_type(rel)),
-        ],
-        body,
-        HostPolicy::Open,
-        allow_loopback,
-        resolver,
-        dial,
-    )
-    .await?;
-    if (200..300).contains(&reply.status) {
-        Ok(())
-    } else {
-        Err(S3Error::Http(HttpError::Status(reply.status)))
-    }
-}
-
-async fn delete_object<R: crate::ai::egress::Resolve, D: crate::ai::egress::Dial>(
-    target: &Target,
-    key: &str,
-    allow_loopback: bool,
-    resolver: &R,
-    dial: &D,
-) -> Result<(), S3Error> {
-    let url = object_url(&target.endpoint, &target.bucket, key, None)?;
-    let now = chrono_like_now();
-    let payload = sha256_hex(b"");
-    let auth = sign(target, "DELETE", &url, &payload, &now)?;
-    let reply = http::send_with(
-        url.as_str(),
-        "DELETE",
-        &[
-            ("Authorization", auth.as_str()),
-            ("x-amz-content-sha256", payload.as_str()),
-            ("x-amz-date", now.amz.as_str()),
-        ],
-        b"",
-        HostPolicy::Open,
-        allow_loopback,
-        resolver,
-        dial,
-    )
-    .await?;
-    if (200..300).contains(&reply.status) {
-        Ok(())
-    } else {
-        Err(S3Error::Http(HttpError::Status(reply.status)))
-    }
-}
-
-async fn list_keys<R: crate::ai::egress::Resolve, D: crate::ai::egress::Dial>(
-    target: &Target,
-    allow_loopback: bool,
-    resolver: &R,
-    dial: &D,
-) -> Result<Vec<String>, S3Error> {
-    let mut keys = Vec::new();
-    let mut token: Option<String> = None;
-    loop {
-        let mut query = vec![("list-type".into(), "2".into())];
-        let prefix = target.prefix.trim_matches('/');
-        if !prefix.is_empty() {
-            query.push(("prefix".into(), format!("{prefix}/")));
-        }
-        if let Some(t) = &token {
-            query.push(("continuation-token".into(), t.clone()));
-        }
-        let url = object_url(&target.endpoint, &target.bucket, "", Some(&query))?;
-        let now = chrono_like_now();
-        let payload = sha256_hex(b"");
-        let auth = sign(target, "GET", &url, &payload, &now)?;
-        let reply = http::send_with(
-            url.as_str(),
-            "GET",
-            &[
-                ("Authorization", auth.as_str()),
-                ("x-amz-content-sha256", payload.as_str()),
-                ("x-amz-date", now.amz.as_str()),
-            ],
-            b"",
-            HostPolicy::Open,
-            allow_loopback,
-            resolver,
-            dial,
-        )
         .await?;
-        if !(200..300).contains(&reply.status) {
-            return Err(S3Error::Http(HttpError::Status(reply.status)));
-        }
-        let (batch, next) = parse_list_xml(&reply.body)?;
-        keys.extend(batch);
-        match next {
-            Some(t) => token = Some(t),
-            None => break,
-        }
     }
-    Ok(keys)
+
+    // A prefix belongs to this site alone. Without one the bucket may hold
+    // other things, so only files we remember sending are removed.
+    let own_folder = !target.prefix.trim_matches('/').is_empty();
+    let gone: Vec<&String> = remote
+        .keys()
+        .filter(|key| !keys.contains(*key) && (own_folder || ours.contains_key(*key)))
+        .collect();
+    let queue = Queue::new(&gone);
+    lanes(6, || async {
+        while let Some(key) = queue.next() {
+            api.delete(key).await?;
+        }
+        Ok(())
+    })
+    .await?;
+    gesso_db::deploy::keep_files(pool, &id, &keys)
+        .await
+        .map_err(records)?;
+    Ok(())
 }
 
-fn parse_list_xml(xml: &[u8]) -> Result<(Vec<String>, Option<String>), S3Error> {
-    let text = std::str::from_utf8(xml).map_err(|_| S3Error::Key)?;
-    let mut keys = Vec::new();
-    let mut rest = text;
-    while let Some(i) = rest.find("<Key>") {
-        rest = &rest[i + 5..];
-        let Some(end) = rest.find("</Key>") else {
-            break;
-        };
-        keys.push(xml_unescape(&rest[..end]));
-        rest = &rest[end + 6..];
+fn records(e: gesso_db::DbError) -> DeployError {
+    DeployError::Site(format!("the record of earlier deploys failed: {e}"))
+}
+
+struct DigestWriter<'a>(&'a mut Sha256);
+
+impl io::Write for DigestWriter<'_> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.update(bytes);
+        Ok(bytes.len())
     }
-    let truncated = text.contains("<IsTruncated>true</IsTruncated>");
-    let token = if truncated {
-        text.split("<NextContinuationToken>")
-            .nth(1)
-            .and_then(|s| s.split("</NextContinuationToken>").next())
-            .map(xml_unescape)
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+struct Api<'a, R, D> {
+    client: &'a Client<R, D>,
+    target: &'a Target,
+}
+
+impl<R: Resolve, D: Dial> Api<'_, R, D> {
+    async fn call(
+        &self,
+        method: &str,
+        url: &Url,
+        extra: &[(&str, &str)],
+        body: &[u8],
+    ) -> Result<HttpReply, DeployError> {
+        let now = chrono_like_now();
+        let payload = sha256_hex(body);
+        let auth = sign(self.target, method, url, &payload, &now)?;
+        let mut headers = vec![
+            ("Authorization", auth.as_str()),
+            ("x-amz-content-sha256", payload.as_str()),
+            ("x-amz-date", now.amz.as_str()),
+        ];
+        headers.extend_from_slice(extra);
+        let request = Request {
+            method,
+            url: url.as_str(),
+            headers: &headers,
+            body,
+        };
+        let reply = self.client.send(HostPolicy::Open, &request).await?;
+        accept("The bucket", DENIED, reply)
+    }
+
+    /// Send one file; returns the ETag the bucket gave it.
+    async fn put(&self, file: &SiteFile, key: &str) -> Result<String, DeployError> {
+        let body = self.client.read(file).await?;
+        let url = object_url(&self.target.endpoint, &self.target.bucket, key, None)?;
+        let headers = [
+            ("Content-Type", content_type(&file.rel)),
+            ("Cache-Control", cache_control(&file.rel)),
+        ];
+        let reply = self.call("PUT", &url, &headers, &body.bytes).await?;
+        Ok(reply.header("etag").map(bare_etag).unwrap_or_default())
+    }
+
+    async fn delete(&self, key: &str) -> Result<(), DeployError> {
+        let url = object_url(&self.target.endpoint, &self.target.bucket, key, None)?;
+        self.call("DELETE", &url, &[], b"").await.map(|_| ())
+    }
+
+    /// Key and ETag of every object under the prefix.
+    async fn list(&self) -> Result<HashMap<String, String>, DeployError> {
+        let mut objects = HashMap::new();
+        let mut token: Option<String> = None;
+        loop {
+            let mut query = vec![("list-type".into(), "2".into())];
+            let prefix = self.target.prefix.trim_matches('/');
+            if !prefix.is_empty() {
+                query.push(("prefix".into(), format!("{prefix}/")));
+            }
+            if let Some(t) = token.take() {
+                query.push(("continuation-token".into(), t));
+            }
+            let url = object_url(&self.target.endpoint, &self.target.bucket, "", Some(&query))?;
+            let reply = self.call("GET", &url, &[], b"").await?;
+            let (batch, next) = parse_list(&reply.body)?;
+            objects.extend(batch);
+            token = next;
+            if token.is_none() {
+                return Ok(objects);
+            }
+        }
+    }
+}
+
+/// Pages can change at any time. Images are named after their content.
+fn cache_control(rel: &str) -> &'static str {
+    if rel.starts_with("media/") {
+        "public, max-age=31536000, immutable"
     } else {
-        None
-    };
-    Ok((keys, token))
+        "public, max-age=0, must-revalidate"
+    }
+}
+
+fn bare_etag(raw: &str) -> String {
+    raw.trim().trim_matches('"').to_owned()
+}
+
+type Listing = (Vec<(String, String)>, Option<String>);
+
+fn parse_list(xml: &[u8]) -> Result<Listing, DeployError> {
+    let text = std::str::from_utf8(xml)
+        .ok()
+        .filter(|t| t.contains("<ListBucketResult"))
+        .ok_or_else(|| problem("The endpoint does not answer like an S3 bucket."))?;
+    let objects = text
+        .split("<Contents>")
+        .skip(1)
+        .filter_map(|object| {
+            let etag = tag(object, "ETag").unwrap_or_default();
+            Some((tag(object, "Key")?, bare_etag(&etag)))
+        })
+        .collect();
+    let more = tag(text, "IsTruncated").as_deref() == Some("true");
+    Ok((
+        objects,
+        more.then(|| tag(text, "NextContinuationToken")).flatten(),
+    ))
+}
+
+/// Text of the first `<name>` element.
+pub(super) fn tag(xml: &str, name: &str) -> Option<String> {
+    let (_, rest) = xml.split_once(&format!("<{name}>"))?;
+    let (text, _) = rest.split_once(&format!("</{name}>"))?;
+    Some(xml_unescape(text))
 }
 
 fn xml_unescape(s: &str) -> String {
-    s.replace("&amp;", "&")
-        .replace("&lt;", "<")
+    s.replace("&lt;", "<")
         .replace("&gt;", ">")
         .replace("&quot;", "\"")
+        .replace("&#34;", "\"")
         .replace("&apos;", "'")
+        .replace("&#39;", "'")
+        .replace("&amp;", "&")
 }
 
 fn object_url(
@@ -268,8 +290,8 @@ fn object_url(
     bucket: &str,
     key: &str,
     query: Option<&[(String, String)]>,
-) -> Result<Url, S3Error> {
-    let mut url = Url::parse(endpoint).map_err(|_| S3Error::Url)?;
+) -> Result<Url, DeployError> {
+    let mut url = Url::parse(endpoint).map_err(|_| bad_url())?;
     if !url.path().ends_with('/') {
         url.set_path(&format!("{}/", url.path().trim_end_matches('/')));
     }
@@ -346,8 +368,8 @@ fn sign(
     url: &Url,
     payload_hash: &str,
     now: &Stamp,
-) -> Result<String, S3Error> {
-    let host = url.host_str().ok_or(S3Error::Url)?;
+) -> Result<String, DeployError> {
+    let host = url.host_str().ok_or_else(bad_url)?;
     let port = url.port_or_known_default().unwrap_or(443);
     let host_header = if port == 443 || port == 80 {
         host.to_owned()
@@ -411,20 +433,6 @@ fn sha256_hex(bytes: &[u8]) -> String {
     hex(&Sha256::digest(bytes))
 }
 
-fn content_type(rel: &str) -> &'static str {
-    match rel.rsplit('.').next().unwrap_or("") {
-        "html" | "htm" => "text/html; charset=utf-8",
-        "css" => "text/css",
-        "xml" => "application/xml",
-        "txt" => "text/plain; charset=utf-8",
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "webp" => "image/webp",
-        "svg" => "image/svg+xml",
-        _ => "application/octet-stream",
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -450,126 +458,17 @@ mod tests {
     }
 
     #[test]
-    fn list_xml_reads_keys_and_token() {
-        let xml = br#"<ListBucketResult><Contents><Key>site/index.html</Key></Contents><Contents><Key>site/old.html</Key></Contents><IsTruncated>true</IsTruncated><NextContinuationToken>abc&amp;1</NextContinuationToken></ListBucketResult>"#;
-        let (keys, token) = parse_list_xml(xml).unwrap();
-        assert_eq!(keys, ["site/index.html", "site/old.html"]);
+    fn a_listing_gives_keys_etags_and_the_next_page() {
+        let xml = br#"<ListBucketResult><Contents><Key>site/a&amp;lt;.html</Key><ETag>&quot;e1&quot;</ETag></Contents><Contents><Key>site/old.html</Key><ETag>"e2"</ETag></Contents><IsTruncated>true</IsTruncated><NextContinuationToken>abc&amp;1</NextContinuationToken></ListBucketResult>"#;
+        let (objects, token) = parse_list(xml).unwrap();
+        assert_eq!(
+            objects,
+            [
+                ("site/a&lt;.html".to_owned(), "e1".to_owned()),
+                ("site/old.html".to_owned(), "e2".to_owned())
+            ]
+        );
         assert_eq!(token.as_deref(), Some("abc&1"));
-    }
-
-    #[tokio::test]
-    async fn put_tree_deletes_stale_keys() {
-        use crate::ai::egress::MapResolver;
-        use crate::deploy::http::CaptureDial;
-        use std::collections::HashMap;
-        use std::net::IpAddr;
-
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("index.html"), b"home").unwrap();
-        let mut map = HashMap::new();
-        map.insert(
-            "s3.example".into(),
-            vec!["1.1.1.1".parse::<IpAddr>().unwrap()],
-        );
-        let resolver = MapResolver { map };
-        let ok = "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
-        let list_body = "<ListBucketResult><Contents><Key>site/index.html</Key></Contents><Contents><Key>site/gone.html</Key></Contents><IsTruncated>false</IsTruncated></ListBucketResult>";
-        let list_http = format!(
-            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{list_body}",
-            list_body.len()
-        );
-        let dial = CaptureDial::new(vec![
-            ok.as_bytes().to_vec(),
-            list_http.into_bytes(),
-            ok.as_bytes().to_vec(),
-        ]);
-        let n = put_tree_with(
-            &Target {
-                endpoint: "https://s3.example".into(),
-                bucket: "bucket".into(),
-                region: "auto".into(),
-                prefix: "site".into(),
-                access_key: "AKIA".into(),
-                secret_key: "secretsecret".into(),
-            },
-            dir.path(),
-            false,
-            &resolver,
-            &dial,
-        )
-        .await
-        .unwrap();
-        assert_eq!(n, 1);
-        let reqs = dial.requests();
-        assert_eq!(reqs.len(), 3);
-        let lines: Vec<_> = reqs
-            .iter()
-            .map(|r| std::str::from_utf8(r).unwrap().lines().next().unwrap())
-            .collect();
-        assert!(lines[0].starts_with("PUT /bucket/site/index.html "));
-        assert!(
-            lines[1].starts_with("GET /bucket?")
-                && lines[1].contains("list-type=2")
-                && lines[1].contains("prefix=site%2F"),
-            "{}",
-            lines[1]
-        );
-        assert!(lines[2].starts_with("DELETE /bucket/site/gone.html "));
-    }
-
-    #[tokio::test]
-    async fn put_tree_empty_prefix_does_not_delete_unrelated_keys() {
-        use crate::ai::egress::MapResolver;
-        use crate::deploy::http::CaptureDial;
-        use std::collections::HashMap;
-        use std::net::IpAddr;
-
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("index.html"), b"home").unwrap();
-        let mut map = HashMap::new();
-        map.insert(
-            "s3.example".into(),
-            vec!["1.1.1.1".parse::<IpAddr>().unwrap()],
-        );
-        let resolver = MapResolver { map };
-        let ok = "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
-        let list_body = "<ListBucketResult><Contents><Key>index.html</Key></Contents><Contents><Key>unrelated/secret.bin</Key></Contents><IsTruncated>false</IsTruncated></ListBucketResult>";
-        let list_http = format!(
-            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{list_body}",
-            list_body.len()
-        );
-        let dial = CaptureDial::new(vec![
-            ok.as_bytes().to_vec(),
-            list_http.into_bytes(),
-            ok.as_bytes().to_vec(),
-        ]);
-        let n = put_tree_with(
-            &Target {
-                endpoint: "https://s3.example".into(),
-                bucket: "bucket".into(),
-                region: "auto".into(),
-                prefix: String::new(),
-                access_key: "AKIA".into(),
-                secret_key: "secretsecret".into(),
-            },
-            dir.path(),
-            false,
-            &resolver,
-            &dial,
-        )
-        .await
-        .unwrap();
-        assert_eq!(n, 1);
-        let reqs = dial.requests();
-        let lines: Vec<_> = reqs
-            .iter()
-            .map(|r| std::str::from_utf8(r).unwrap().lines().next().unwrap())
-            .collect();
-        assert_eq!(lines.len(), 1, "{lines:?}");
-        assert!(lines[0].starts_with("PUT /bucket/index.html "));
-        assert!(
-            lines.iter().all(|l| !l.starts_with("DELETE ")),
-            "empty prefix must not prune unrelated keys: {lines:?}"
-        );
+        assert!(parse_list(b"<html>welcome</html>").is_err());
     }
 }

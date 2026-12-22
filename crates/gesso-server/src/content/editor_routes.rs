@@ -5,6 +5,7 @@ use crate::auth::AuthUser;
 use crate::http::wire::{parse_fail, Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use crate::policy::Bypass;
+use crate::publish;
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
@@ -13,7 +14,7 @@ use axum::{Extension, Json, Router};
 use gesso_core::changes::{apply_mut, Op, MAX_OPS, MAX_STRING_LEN};
 use gesso_core::content::{
     new_id, validate_field_key, validate_id, validate_slug, Collection, Field, FieldType, Item,
-    ItemStatus, MAX_NAME_LEN, MAX_SLUG_LEN,
+    ItemStatus, Site, MAX_NAME_LEN, MAX_SLUG_LEN,
 };
 use gesso_core::roles::Permission;
 use gesso_db::{audit, collections, items, pages, sites, DbError};
@@ -33,7 +34,7 @@ const PAGE_MAX: i64 = 200;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/sites", get(list_sites))
-        .route("/sites/{site_id}", axum::routing::patch(rename_site))
+        .route("/sites/{site_id}", axum::routing::patch(patch_site))
         .route("/sites/{site_id}/pages", get(list_pages))
         .route("/sites/{site_id}/pages/trashed", get(list_trashed_pages))
         .route(
@@ -234,6 +235,28 @@ struct SiteOut {
     name: String,
     domain: String,
     created_at: i64,
+    /// What the owner entered.
+    #[serde(rename = "publicUrl")]
+    public_url: Option<String>,
+    /// The address in use: the setting, the server default, or a real domain.
+    #[serde(rename = "effectiveUrl")]
+    effective_url: Option<String>,
+    lang: String,
+}
+
+impl SiteOut {
+    fn new(state: &AppState, site: Site) -> Self {
+        let effective = publish::public_url(&site, None, state.config.site_url.as_deref());
+        Self {
+            public_url: publish::configured(&site),
+            effective_url: Some(effective).filter(|url| !url.is_empty()),
+            lang: publish::language(&site),
+            id: site.id,
+            name: site.name,
+            domain: site.domain,
+            created_at: site.created_at,
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -551,46 +574,85 @@ fn apply_item_patch(item: &mut Item, patch: &[Op]) -> Res<()> {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct RenameSite {
-    name: String,
+struct PatchSite {
+    name: Option<String>,
+    /// Empty removes the setting.
+    #[serde(rename = "publicUrl")]
+    public_url: Option<String>,
+    lang: Option<String>,
 }
 
-impl WireBody for RenameSite {
+impl WireBody for PatchSite {
     const MAX_BYTES: usize = 1024;
     fn validate(&self) -> Res<()> {
-        if self.name.trim().is_empty()
-            || self.name.len() > MAX_NAME_LEN
-            || self.name.chars().any(char::is_control)
-        {
+        if self.name.is_none() && self.public_url.is_none() && self.lang.is_none() {
+            return Err(parse_fail());
+        }
+        if self.name.as_ref().is_some_and(|name| {
+            name.trim().is_empty()
+                || name.len() > MAX_NAME_LEN
+                || name.chars().any(char::is_control)
+        }) {
             return Err(Fail::field("name", "invalid site name"));
+        }
+        if let Some(url) = self.public_url.as_deref().filter(|u| !u.trim().is_empty()) {
+            publish::parse_public_url(url).map_err(|e| Fail::field("publicUrl", e))?;
+        }
+        if self
+            .lang
+            .as_deref()
+            .is_some_and(|l| publish::parse_language(l).is_none())
+        {
+            return Err(Fail::field(
+                "lang",
+                "Enter a language code such as en or pt-BR.",
+            ));
         }
         Ok(())
     }
 }
 
-async fn rename_site(
+async fn patch_site(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
     Path(id): Path<String>,
-    Wire(body): Wire<RenameSite>,
+    Wire(body): Wire<PatchSite>,
 ) -> Res<Json<SiteOut>> {
     user.require(Permission::ManageSettings)?;
     check_id(&id)?;
-    let previous = sites::get(&state.pool, &id)
+    let before = sites::get(&state.pool, &id)
         .await?
-        .ok_or_else(ApiError::not_found)?
-        .name;
-    let site = sites::rename(&state.pool, &id, body.name.trim()).await?;
-    if previous != site.name {
-        record(&state, "site.rename", &user, ip, &site.id, &previous).await;
+        .ok_or_else(ApiError::not_found)?;
+    let site = sites::edit(&state.pool, &id, |site| {
+        if let Some(name) = body.name {
+            site.name = name.trim().to_owned();
+        }
+        if let Some(raw) = body.public_url {
+            match publish::parse_public_url(&raw) {
+                Ok(url) => site.settings.insert(publish::URL_KEY.into(), url.into()),
+                Err(_) => site.settings.remove(publish::URL_KEY),
+            };
+        }
+        if let Some(lang) = body.lang.as_deref().and_then(publish::parse_language) {
+            site.settings.insert(publish::LANG_KEY.into(), lang.into());
+        }
+    })
+    .await?;
+    if before.name != site.name {
+        record(&state, "site.rename", &user, ip, &site.id, &before.name).await;
     }
-    Ok(Json(SiteOut {
-        id: site.id,
-        name: site.name,
-        domain: site.domain,
-        created_at: site.created_at,
-    }))
+    let address = |site: &Site| {
+        let url = publish::configured(site).unwrap_or_default();
+        format!("{} {url}", publish::language(site))
+    };
+    if address(&before) != address(&site) {
+        let was = address(&before);
+        record(&state, "site.settings", &user, ip, &site.id, was.trim()).await;
+    }
+    // The name, address and language are part of every page.
+    publish::export_and_deploy(&state).await;
+    Ok(Json(SiteOut::new(&state, site)))
 }
 
 /// Record a change that is already committed.
@@ -616,12 +678,7 @@ async fn list_sites(State(state): State<AppState>) -> Res<Json<SitesBody>> {
     let sites = sites::list(&state.pool)
         .await?
         .into_iter()
-        .map(|s| SiteOut {
-            id: s.id,
-            name: s.name,
-            domain: s.domain,
-            created_at: s.created_at,
-        })
+        .map(|s| SiteOut::new(&state, s))
         .collect();
     Ok(Json(SitesBody { sites }))
 }

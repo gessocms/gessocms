@@ -5,7 +5,7 @@ use crate::error::RenderError;
 use crate::escape::{escape_attr_into, escape_text_into};
 use crate::ext::{self, ExtensionRuntime, Heading};
 use crate::model::{
-    FieldValue, ImageAsset, RenderNode, RenderNodeKind, RenderPage, RenderSite, Seo,
+    FieldValue, ImageAsset, PageMeta, RenderNode, RenderNodeKind, RenderPage, RenderSite, Seo,
 };
 use crate::paths::{metadata_url, page_url, validate_base_url};
 use crate::sanitize::{sanitize_rich_text, sanitize_url, UrlKind};
@@ -113,6 +113,60 @@ pub fn render_not_found(site: &RenderSite, opts: &RenderOptions) -> Result<Strin
     Ok(render_page_with(site, &page, opts, &ExtensionRuntime::empty())?.html)
 }
 
+/// Languages written right to left, by primary subtag.
+fn is_rtl(lang: &str) -> bool {
+    let primary = lang.split('-').next().unwrap_or(lang).to_ascii_lowercase();
+    matches!(
+        primary.as_str(),
+        "ar" | "arc" | "ckb" | "dv" | "fa" | "he" | "ps" | "sd" | "ug" | "ur" | "yi"
+    )
+}
+
+/// Most pages the stand-in front page links to.
+const MAX_FALLBACK_LINKS: usize = 200;
+
+/// A stand-in front page for a site whose published pages do not include a
+/// home page: the site name and links to the pages, so visitors to `/` are
+/// never met by an error. `None` when there is a home page, or nothing at all.
+#[must_use]
+pub fn fallback_home(site: &RenderSite, pages: &[PageMeta]) -> Option<RenderPage> {
+    if pages.is_empty() || pages.iter().any(|p| crate::paths::is_home(&p.slug)) {
+        return None;
+    }
+    let listed = pages.iter().filter(|p| !p.noindex).take(MAX_FALLBACK_LINKS);
+    let links = listed.map(|p| {
+        RenderNode::new(p.slug.clone(), RenderNodeKind::Container).with_child(
+            RenderNode::new(p.slug.clone(), RenderNodeKind::Link)
+                .with_text(p.title.clone())
+                .with_href(crate::paths::url_path(&p.slug)),
+        )
+    });
+    let tree = RenderNode::new("root", RenderNodeKind::Section)
+        .with_style_prop("max-width", "640px")
+        .with_style_prop("margin", "0 auto")
+        .with_style_prop("padding", "64px 24px")
+        .with_style_prop("line-height", "2")
+        .with_child(
+            RenderNode::new("h", RenderNodeKind::Heading)
+                .with_text(site.name.clone())
+                .with_level(1),
+        )
+        .with_child(
+            RenderNode::new("pages", RenderNodeKind::Container).with_children(links.collect()),
+        );
+    Some(RenderPage {
+        id: "home".into(),
+        slug: String::new(),
+        title: site.name.clone(),
+        updated_at: None,
+        seo: Seo {
+            noindex: true,
+            ..Seo::default()
+        },
+        tree,
+    })
+}
+
 fn intern_tree(node: &RenderNode, intern: &mut CssIntern, level: usize) -> Result<(), RenderError> {
     if level >= MAX_TREE_DEPTH {
         return Err(RenderError::MaxDepth);
@@ -149,7 +203,11 @@ fn write_document(
     nl(out, opts);
     out.push_str("<html lang=\"");
     escape_attr_into(lang, out);
-    out.push_str("\">");
+    out.push('"');
+    if is_rtl(lang) {
+        out.push_str(" dir=\"rtl\"");
+    }
+    out.push('>');
     nl(out, opts);
     out.push_str("<head>");
     write_head(out, site, page, opts, intern, css, ext);
@@ -230,11 +288,13 @@ fn write_head(
         .canonical
         .as_deref()
         .and_then(|url| metadata_url(url, &site.base_url))
-        .unwrap_or_else(|| page_url(&site.base_url, &page.slug));
-    out.push_str(indent);
-    out.push_str("<link rel=\"canonical\" href=\"");
-    escape_attr_into(&canonical, out);
-    out.push_str("\">");
+        .or_else(|| page_url(&site.base_url, &page.slug));
+    if let Some(canonical) = canonical.as_deref() {
+        out.push_str(indent);
+        out.push_str("<link rel=\"canonical\" href=\"");
+        escape_attr_into(canonical, out);
+        out.push_str("\">");
+    }
     if page.seo.metadata_enabled
         || page.seo.title.is_some()
         || page.seo.social_title.is_some()
@@ -255,7 +315,9 @@ fn write_head(
             .and_then(|url| metadata_url(url, &site.base_url));
 
         write_meta(out, indent, "property", "og:type", "website");
-        write_meta(out, indent, "property", "og:url", &canonical);
+        if let Some(canonical) = canonical.as_deref() {
+            write_meta(out, indent, "property", "og:url", canonical);
+        }
         write_meta(out, indent, "property", "og:title", social_title);
         let card = if social_image.is_some() {
             "summary_large_image"

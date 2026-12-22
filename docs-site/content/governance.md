@@ -29,7 +29,7 @@ A role is a set of named permissions. The server checks the permission on every 
 
 Owners turn this on under **Site settings → Site → Require approval before publishing**. While it is on, nothing reaches the live site until a second person has approved it:
 
-- publishing, scheduling and unpublishing a page
+- publishing, scheduling and unpublishing a page, and choosing the home page
 - moving a published page to the trash
 - creating, changing or deleting a published collection item
 - deleting a collection or a field that has published items
@@ -50,7 +50,7 @@ An approval belongs to the exact content that was reviewed. Any later change, in
 
 ### Changes that have no draft
 
-Items, the appearance, unpublishing and deleting take effect at once, so there is no draft to approve. When you try such a change, Gesso offers **Send for review** and stores the change as a request. The reviewer sees each difference side by side under **Inbox → Approvals**. Approving applies the change in the same step. If the content changed in the meantime, the request turns stale and nothing is overwritten.
+Items, the appearance, the home page, unpublishing and deleting take effect at once, so there is no draft to approve. When you try such a change, Gesso offers **Send for review** and stores the change as a request. The reviewer sees each difference side by side under **Inbox → Approvals**. Approving applies the change in the same step. If the content changed in the meantime, the request turns stale and nothing is overwritten.
 
 The change is applied with the combined rights of the two people: the person who asked or the person who approves must be allowed to make it directly. A Reviewer can approve an item change that an Editor asked for. When a Contributor asked, an Editor or an Owner has to approve.
 

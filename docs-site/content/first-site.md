@@ -34,7 +34,7 @@ Choose **New page**, give it a title and path, then pick **Blank**, **Article**,
 
 Owners and editors can enter a prompt in **Ask Gesso** and select a page. Review the prompt in the AI panel, configure a provider if needed, then choose **Send**. Selecting a page alone never sends the prompt to a provider.
 
-Use the left sidebar to switch tools. On smaller screens, open **Workspace**. Choose **Site settings** to see the domain and site ID. Owners can rename the site here without changing page titles or URLs.
+Use the left sidebar to switch tools. On smaller screens, open **Workspace**. Choose **Settings** to see the public address, the language and the state of the live site. Owners can change these and rename the site here without changing page titles or URLs.
 
 **Marketplace** includes layouts and collection kits bundled with Gesso. Choose **Use layout** to start a draft. For a collection, choose **Set up kit**, review the fields, name the collection, then select **Install kit**. Open **Collections** to add records. Installation creates an empty collection and does not publish anything. The catalog does not download third-party code or support purchases.
 

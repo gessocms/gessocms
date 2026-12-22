@@ -1,0 +1,457 @@
+//! The live site as the server sees it: addresses, renamed and missing pages,
+//! and what people are told after publishing.
+
+use super::*;
+use serde_json::Value;
+
+struct Live {
+    env: Editor,
+    state: crate::http::AppState,
+    owner: String,
+    f: fixture::Fixture,
+    tmp: tempfile::TempDir,
+}
+
+struct Answer {
+    status: StatusCode,
+    location: Option<String>,
+    text: String,
+}
+
+impl Answer {
+    fn json(&self) -> Value {
+        serde_json::from_str(&self.text).unwrap()
+    }
+}
+
+impl Live {
+    async fn new() -> Self {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut cfg = test_config();
+        cfg.data_dir = tmp.path().join("data");
+        cfg.public_dir = Some(tmp.path().join("public"));
+        fs::create_dir_all(&cfg.data_dir).unwrap();
+        let pool = pool().await;
+        let f = fixture::seed(&pool).await;
+        let state = crate::http::AppState::new(&cfg, pool.clone());
+        let app = crate::http::app_with_state(state.clone());
+        let mut env = editor_env().await;
+        env.app = app;
+        env.pool = pool;
+        let owner = session(&env.pool, Role::Owner).await;
+        Self {
+            env,
+            state,
+            owner,
+            f,
+            tmp,
+        }
+    }
+
+    fn public(&self) -> PathBuf {
+        self.tmp.path().join("public")
+    }
+
+    async fn send(&self, method: &str, uri: &str, body: Option<Value>) -> Answer {
+        let req = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header(header::HOST, "localhost:4848")
+            .header(header::ORIGIN, "http://localhost:4848")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header("x-csrf-token", &self.env.csrf)
+            .header(
+                header::COOKIE,
+                format!("gesso_csrf={}; {}", self.env.csrf, self.owner),
+            )
+            .body(body.map_or_else(Body::empty, |b| Body::from(b.to_string())))
+            .unwrap();
+        let res = self.env.app.clone().oneshot(req).await.unwrap();
+        let status = res.status();
+        let location = res
+            .headers()
+            .get(header::LOCATION)
+            .map(|v| v.to_str().unwrap().to_owned());
+        let body = axum::body::to_bytes(res.into_body(), 1 << 20)
+            .await
+            .unwrap();
+        Answer {
+            status,
+            location,
+            text: String::from_utf8_lossy(&body).into_owned(),
+        }
+    }
+
+    async fn get(&self, uri: &str) -> Answer {
+        self.send("GET", uri, None).await
+    }
+
+    async fn page(&self, id: &str, action: &str) -> Value {
+        let uri = format!("/api/editor/pages/{id}/{action}");
+        let answer = self.send("POST", &uri, None).await;
+        assert_eq!(answer.status, StatusCode::OK, "{action}: {}", answer.text);
+        answer.json()
+    }
+
+    /// Give a page a new slug and publish it.
+    async fn rename(&self, id: &str, slug: &str) {
+        sqlx::query("UPDATE pages SET slug = ? WHERE id = ?")
+            .bind(slug)
+            .bind(id)
+            .execute(&self.env.pool)
+            .await
+            .unwrap();
+        self.page(id, "publish").await;
+    }
+
+    async fn home_id(&self) -> String {
+        sqlx::query_scalar("SELECT id FROM pages WHERE published_slug = ''")
+            .fetch_one(&self.env.pool)
+            .await
+            .unwrap()
+    }
+}
+
+#[tokio::test]
+async fn publishing_says_where_the_page_is_live() {
+    let live = Live::new().await;
+    let uri = format!("/api/editor/sites/{}", live.f.site_id);
+    let site = live
+        .send("PATCH", &uri, Some(json!({"publicUrl": "www.acme.test"})))
+        .await
+        .json();
+    assert_eq!(site["publicUrl"], "https://www.acme.test");
+
+    let res = live.page(&live.f.about_id, "publish").await;
+    assert_eq!(res["staticExport"], "ok");
+    assert_eq!(res["error"], Value::Null);
+    assert_eq!(res["path"], "/about/");
+    assert_eq!(res["url"], "https://www.acme.test/about/");
+    assert_eq!(live.get("/about/").await.status, StatusCode::OK);
+
+    let status = live.get("/api/editor/publish/status").await.json();
+    assert_eq!(status["state"], "ok");
+    assert_eq!(status["pages"], 2);
+    assert_eq!(status["deploy"], Value::Null);
+}
+
+#[tokio::test]
+async fn a_failed_update_is_reported_with_its_reason_and_can_be_retried() {
+    let live = Live::new().await;
+    fs::create_dir_all(live.public()).unwrap();
+    fs::write(live.public().join("notes.txt"), "not ours").unwrap();
+
+    let res = live.page(&live.f.about_id, "publish").await;
+    assert_eq!(res["staticExport"], "failed");
+    let error = res["error"].as_str().unwrap();
+    assert!(error.contains("holds something else"), "{res}");
+    assert!(
+        !error.contains(live.public().to_str().unwrap()),
+        "shows a server path: {error}"
+    );
+    let status = live.get("/api/editor/publish/status").await.json();
+    assert_eq!(status["state"], "failed");
+    assert_eq!(status["error"], res["error"]);
+    assert!(live.public().join("notes.txt").is_file());
+
+    fs::remove_file(live.public().join("notes.txt")).unwrap();
+    let retry = live.send("POST", "/api/editor/publish/rebuild", None).await;
+    assert_eq!(retry.json()["state"], "ok", "{}", retry.text);
+    assert_eq!(live.get("/about/").await.status, StatusCode::OK);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_folder_the_server_may_not_write_to_is_named_as_the_reason() {
+    use std::os::unix::fs::PermissionsExt;
+    let live = Live::new().await;
+    live.page(&live.f.about_id, "publish").await;
+    let parent = live.public().parent().unwrap().to_path_buf();
+    let mode = |m| fs::set_permissions(&parent, fs::Permissions::from_mode(m)).unwrap();
+    mode(0o555);
+    if fs::write(parent.join("probe"), "").is_ok() {
+        mode(0o755);
+        return; // root ignores the permission
+    }
+    let res = live.page(&live.f.about_id, "publish").await;
+    let page = live.get("/about/").await.status;
+    mode(0o755);
+    assert_eq!(res["staticExport"], "failed", "{res}");
+    assert_eq!(
+        res["error"],
+        "The server is not allowed to write to the folder of the published site."
+    );
+    assert_eq!(page, StatusCode::OK, "the previous version keeps serving");
+}
+
+#[tokio::test]
+async fn a_host_without_the_latest_changes_is_named() {
+    let live = Live::new().await;
+    let pool = &live.env.pool;
+    let host = gesso_db::deploy::Upsert {
+        kind: "webhook",
+        config: r#"{"url":"https://hooks.example/build"}"#,
+        nonce: None,
+        ciphertext: None,
+        hint: None,
+        auto_deploy: false,
+        actor: None,
+        ip: None,
+    };
+    gesso_db::deploy::upsert(pool, host).await.unwrap();
+    live.page(&live.f.about_id, "publish").await;
+    let deploy = || async {
+        let status = live.get("/api/editor/publish/status").await.json();
+        status["deploy"]["state"].clone()
+    };
+    assert_eq!(deploy().await, Value::Null, "never deployed");
+
+    gesso_db::deploy::record_result(pool, "webhook", "success", None)
+        .await
+        .unwrap();
+    live.page(&live.f.about_id, "publish").await;
+    assert_eq!(deploy().await, "success", "nothing changed");
+    live.page(&live.f.about_id, "unpublish").await;
+    assert_eq!(deploy().await, "outdated");
+}
+
+#[tokio::test]
+async fn a_renamed_page_redirects_from_its_old_address() {
+    let live = Live::new().await;
+    live.page(&live.f.about_id, "publish").await;
+    live.rename(&live.f.about_id, "team").await;
+    live.rename(&live.f.about_id, "people").await;
+    for (from, to) in [
+        ("/about", "/people/"),
+        ("/about/", "/people/"),
+        ("/team?utm=1", "/people/?utm=1"),
+    ] {
+        let res = live.get(from).await;
+        assert_eq!(res.status, StatusCode::MOVED_PERMANENTLY, "{from}");
+        assert_eq!(res.location.as_deref(), Some(to), "{from}");
+    }
+    assert_eq!(live.get("/people/").await.status, StatusCode::OK);
+
+    // Renamed back: the first name works again and nothing loops.
+    live.rename(&live.f.about_id, "about").await;
+    assert_eq!(live.get("/about/").await.status, StatusCode::OK);
+    for old in ["/team/", "/people/"] {
+        assert_eq!(live.get(old).await.location.as_deref(), Some("/about/"));
+    }
+}
+
+#[tokio::test]
+async fn unpublishing_or_trashing_the_home_page_keeps_the_site_up() {
+    let live = Live::new().await;
+    let home = live.home_id().await;
+    let published = live.page(&live.f.about_id, "publish").await;
+    for (id, answer) in [
+        (
+            &home,
+            json!({"path": "/", "url": "https://acme.test/", "home": true,
+                "pages": [{"id": live.f.about_id, "title": published["title"]}]}),
+        ),
+        (
+            &live.f.about_id,
+            json!({"path": "/about/", "url": "https://acme.test/about/", "home": false, "pages": []}),
+        ),
+        (
+            &live.f.draft_page_id,
+            json!({"path": null, "url": null, "home": false, "pages": []}),
+        ),
+    ] {
+        let uri = format!("/api/editor/pages/{id}/live");
+        assert_eq!(live.get(&uri).await.json(), answer);
+    }
+    for remove in ["unpublish", "trash"] {
+        if remove == "trash" {
+            live.page(&home, "publish").await;
+            assert!(live.get("/").await.text.contains("Make something quiet."));
+            let uri = format!("/api/editor/pages/{home}");
+            let res = live.send("DELETE", &uri, None).await;
+            assert_eq!(res.status, StatusCode::NO_CONTENT);
+        } else {
+            live.page(&home, "unpublish").await;
+        }
+        assert_eq!(live.get("/about/").await.status, StatusCode::OK);
+        let front = live.get("/").await;
+        assert_eq!(front.status, StatusCode::OK, "{remove}");
+        assert!(front.text.contains("href=\"/about/\""), "{}", front.text);
+        assert!(!front.text.contains("Make something quiet."));
+    }
+}
+
+#[tokio::test]
+async fn another_page_becomes_the_home_page() {
+    let live = Live::new().await;
+    let home = live.home_id().await;
+    let uri = format!("/api/editor/pages/{}/home", live.f.draft_page_id);
+    let refused = live.send("POST", &uri, None).await;
+    assert_eq!(refused.status, StatusCode::CONFLICT, "{}", refused.text);
+
+    let res = live.page(&live.f.about_id, "home").await;
+    assert_eq!(res["staticExport"], "ok");
+    let front = live.get("/").await;
+    assert!(front.text.contains("About us"));
+    assert!(!front.text.contains(SECRET), "drafts are not published");
+    assert_eq!(live.get("/about/").await.location.as_deref(), Some("/"));
+    assert!(live
+        .get("/home/")
+        .await
+        .text
+        .contains("Make something quiet."));
+    live.page(&home, "unpublish").await;
+    assert_eq!(live.get("/home/").await.status, StatusCode::NOT_FOUND);
+    assert!(live.get("/").await.text.contains("About us"));
+}
+
+#[tokio::test]
+async fn a_site_without_an_address_never_mentions_localhost() {
+    let live = Live::new().await;
+    sqlx::query("UPDATE sites SET domain = 'localhost'")
+        .execute(&live.env.pool)
+        .await
+        .unwrap();
+    let res = live.page(&live.f.about_id, "publish").await;
+    assert_eq!(res["staticExport"], "ok");
+    assert_eq!(res["url"], Value::Null);
+    for file in files(&live.public()) {
+        let text = fs::read_to_string(live.public().join(&file)).unwrap();
+        assert!(!text.contains("localhost"), "{file}: {text}");
+    }
+    assert!(!live.public().join("sitemap.xml").exists());
+
+    let uri = format!("/api/editor/sites/{}", live.f.site_id);
+    let sites = live.get("/api/editor/sites").await.json();
+    assert_eq!(sites["sites"][0]["effectiveUrl"], Value::Null);
+    for (body, field) in [
+        (json!({"publicUrl": "http://localhost:4848"}), "publicUrl"),
+        (json!({"publicUrl": "https://a.test/blog"}), "publicUrl"),
+        (json!({"lang": "not a language"}), "lang"),
+    ] {
+        let res = live.send("PATCH", &uri, Some(body)).await;
+        assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.text);
+        assert!(res.text.contains(field), "{}", res.text);
+    }
+    let set = json!({"publicUrl": "https://acme.test/", "lang": "pt-BR"});
+    let res = live.send("PATCH", &uri, Some(set)).await;
+    assert_eq!(res.json()["effectiveUrl"], "https://acme.test");
+    let about = live.get("/about/").await.text;
+    assert!(about.contains("<link rel=\"canonical\" href=\"https://acme.test/about/\">"));
+    assert!(about.contains("<html lang=\"pt-BR\">"), "{about}");
+    let sitemap = live.get("/sitemap.xml").await.text;
+    assert!(sitemap.contains("https://acme.test/about/"));
+
+    let res = live
+        .send("PATCH", &uri, Some(json!({"publicUrl": ""})))
+        .await;
+    assert_eq!(res.json()["publicUrl"], Value::Null);
+    assert!(!live.get("/about/").await.text.contains("canonical"));
+}
+
+#[tokio::test]
+async fn only_the_owner_changes_site_settings() {
+    let mut live = Live::new().await;
+    live.owner = session(&live.env.pool, Role::Editor).await;
+    let uri = format!("/api/editor/sites/{}", live.f.site_id);
+    let body = json!({"publicUrl": "https://other.test"});
+    let res = live.send("PATCH", &uri, Some(body)).await;
+    assert_eq!(res.status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn starting_the_server_clears_leftovers_and_updates_the_site() {
+    let live = Live::new().await;
+    let stale = live.tmp.path().join(".public.gesso-new-0123456789abcdef");
+    fs::create_dir_all(stale.join("about")).unwrap();
+    fs::write(stale.join("about/index.html"), "half").unwrap();
+    let other = live.tmp.path().join(".public.gesso-new-mine");
+    fs::create_dir(&other).unwrap();
+    // The server died between moving the old site away and the new one in.
+    let old = live.tmp.path().join(".public.gesso-old-0123456789abcdef");
+    fs::create_dir(&old).unwrap();
+    fs::write(old.join(out_dir::MANIFEST), "{\"version\":1,\"files\":[]}").unwrap();
+
+    managed::check_folder(&live.state.config).unwrap();
+    assert!(!stale.exists() && !old.exists());
+    assert!(other.exists(), "only our own folders are removed");
+    assert!(live.public().join(out_dir::MANIFEST).is_file());
+    start(&live.state).await;
+    // Before the first visitor, not at some point after.
+    assert!(live.public().join("about/index.html").is_file());
+}
+
+#[tokio::test]
+async fn many_requests_share_few_rebuilds() {
+    let live = Live::new().await;
+    let all: Vec<_> = (0..40)
+        .map(|_| {
+            let state = live.state.clone();
+            tokio::spawn(async move { export_and_deploy(&state).await })
+        })
+        .collect();
+    for done in all {
+        assert_eq!(done.await.unwrap(), "ok");
+    }
+    assert!(live.get("/about/").await.text.contains("About us"));
+}
+
+/// Write a stream to a file, leaving holes for zeros.
+async fn save_sparse(body: Body, path: &Path) -> (u64, usize) {
+    use std::io::{Seek, SeekFrom, Write};
+    let mut file = fs::File::create(path).unwrap();
+    let mut body = body.into_data_stream();
+    let (mut total, mut largest) = (0, 0);
+    while let Some(chunk) = tokio_stream::StreamExt::next(&mut body).await {
+        let chunk = chunk.unwrap();
+        largest = largest.max(chunk.len());
+        total += chunk.len() as u64;
+        if chunk.iter().all(|b| *b == 0) {
+            file.seek(SeekFrom::Current(chunk.len() as i64)).unwrap();
+        } else {
+            file.write_all(&chunk).unwrap();
+        }
+    }
+    file.set_len(total).unwrap();
+    (total, largest)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_large_site_downloads_as_a_stream() {
+    let live = Live::new().await;
+    live.page(&live.f.about_id, "publish").await;
+    // Far above the old limits of 50 MB in all and 10 MB per file.
+    fs::create_dir_all(live.public().join("media")).unwrap();
+    for n in 0..11 {
+        let path = live.public().join(format!("media/{n}.jpg"));
+        fs::File::create(path).unwrap().set_len(20_000_000).unwrap();
+    }
+    let req = Request::get("/api/editor/export.zip")
+        .header(header::COOKIE, &live.owner)
+        .body(Body::empty())
+        .unwrap();
+    let res = live.env.app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    // Publishing goes on while someone is downloading.
+    published::unpublish_page(&live.env.pool, &live.f.about_id)
+        .await
+        .unwrap();
+    assert_eq!(export_and_deploy(&live.state).await, "ok");
+    assert!(!live.public().join("about").exists());
+
+    let path = live.tmp.path().join("site.zip");
+    let (total, largest) = save_sparse(res.into_body(), &path).await;
+    assert!(total > 220_000_000, "{total}");
+    assert!(
+        largest < 1_000_000,
+        "sent in pieces, not at once: {largest}"
+    );
+    let mut zip = zip::ZipArchive::new(fs::File::open(&path).unwrap()).unwrap();
+    let names: Vec<String> = zip.file_names().map(|n| n.unwrap().into_owned()).collect();
+    assert!(names.contains(&"about/index.html".to_owned()), "{names:?}");
+    assert!(!names.iter().any(|n| n.contains("gesso")), "{names:?}");
+    let mut image = zip.by_name("media/7.jpg").unwrap();
+    assert_eq!(image.size(), 20_000_000);
+    let read = std::io::copy(&mut image, &mut std::io::sink()).unwrap();
+    assert_eq!(read, 20_000_000, "checksum verified while reading");
+}

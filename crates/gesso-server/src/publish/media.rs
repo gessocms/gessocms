@@ -7,12 +7,15 @@
 //! disk; anything missing is left out of `srcset`. Resolved files are copied
 //! to `<out>/media/<name>` so the static site works on any host.
 
+use super::build::Staging;
+use super::out_dir::{self, Stamp};
+use super::PublishError;
 use crate::media::sniff::Kind;
 use crate::media::store::{file_name, parse_name, FileName};
 use crate::render::MediaSource;
 use gesso_db::DbError;
 use gesso_render::{ImageAsset, ImageVariant};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -32,82 +35,81 @@ impl MediaSource for MediaFiles {
     }
 }
 
+/// A copied media file, as recorded for the next publish: the library file it
+/// came from and the copy in the output.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct Copied {
+    from: Stamp,
+    to: Stamp,
+}
+
+pub(crate) type Copies = BTreeMap<String, Copied>;
+
 impl MediaFiles {
-    /// Look up each `/media/` src and each media id (one row lookup per
-    /// distinct image). Each resolved image is reachable under both keys.
-    pub(crate) async fn load(
+    /// Look up each `/media/` src and each media id (two queries in all).
+    /// Each resolved image is reachable under both keys.
+    pub(crate) async fn load<'a>(
         pool: &sqlx::SqlitePool,
         media_dir: &Path,
-        srcs: &[String],
+        srcs: impl IntoIterator<Item = &'a String>,
         ids: &[String],
     ) -> Result<Self, DbError> {
+        let srcs: Vec<(&String, FileName)> = srcs
+            .into_iter()
+            .filter_map(|src| Some((src, src.strip_prefix(PREFIX).and_then(parse_name)?)))
+            .collect();
+        let ids: Vec<&String> = ids
+            .iter()
+            .filter(|id| gesso_core::content::validate_media_id(id).is_ok())
+            .collect();
+        let mut hashes: Vec<&str> = srcs
+            .iter()
+            .map(|(_, name)| name.hash.as_str())
+            .chain(ids.iter().map(|id| id.as_str()))
+            .collect();
+        hashes.sort_unstable();
+        hashes.dedup();
+        let rows = gesso_db::media::get_many(pool, &hashes).await?;
         let mut out = Self::default();
-        let mut by_hash: HashMap<String, Option<ImageAsset>> = HashMap::new();
-        for src in srcs {
-            let Some(name) = src.strip_prefix(PREFIX).and_then(parse_name) else {
+        let mut by_hash: HashMap<&str, ImageAsset> = HashMap::new();
+        for hash in hashes {
+            if let Some(asset) = rows.get(hash).and_then(|row| out.asset(media_dir, row)) {
+                by_hash.insert(hash, asset);
+            }
+        }
+        for (src, name) in &srcs {
+            let Some(mut asset) = by_hash.get(name.hash.as_str()).cloned() else {
                 continue;
             };
-            let asset = out
-                .resolve_hash(pool, media_dir, &name.hash, &mut by_hash)
-                .await?;
-            if let Some(mut asset) = asset {
-                if let Some(&(width, height)) = out.variant_dimensions.get(src) {
-                    asset.src.clone_from(src);
-                    asset.width = Some(width);
-                    asset.height = Some(height);
-                    asset.variants.clear();
-                }
-                if asset.src == *src {
-                    out.assets.insert(src.clone(), asset);
-                }
+            if let Some(&(width, height)) = out.variant_dimensions.get(*src) {
+                asset.src.clone_from(src);
+                asset.width = Some(width);
+                asset.height = Some(height);
+                asset.variants.clear();
+            }
+            if asset.src == **src {
+                out.assets.insert((*src).clone(), asset);
             }
         }
         for id in ids {
-            if gesso_core::content::validate_media_id(id).is_err() {
-                continue;
-            }
-            if let Some(asset) = out.resolve_hash(pool, media_dir, id, &mut by_hash).await? {
-                out.assets.insert(id.clone(), asset);
+            if let Some(asset) = by_hash.get(id.as_str()) {
+                out.assets.insert(id.clone(), asset.clone());
             }
         }
         Ok(out)
     }
 
-    /// The asset for media `hash`, queuing its files for copying once.
-    async fn resolve_hash(
-        &mut self,
-        pool: &sqlx::SqlitePool,
-        media_dir: &Path,
-        hash: &str,
-        seen: &mut HashMap<String, Option<ImageAsset>>,
-    ) -> Result<Option<ImageAsset>, DbError> {
-        if let Some(done) = seen.get(hash) {
-            return Ok(done.clone());
-        }
-        let asset = self.load_one(pool, media_dir, hash).await?;
-        seen.insert(hash.to_owned(), asset.clone());
-        Ok(asset)
-    }
-
-    async fn load_one(
-        &mut self,
-        pool: &sqlx::SqlitePool,
-        media_dir: &Path,
-        hash: &str,
-    ) -> Result<Option<ImageAsset>, DbError> {
-        let Some(row) = gesso_db::media::get(pool, hash).await? else {
-            return Ok(None);
-        };
+    /// The asset for one library row, queuing its files for copying.
+    fn asset(&mut self, media_dir: &Path, row: &gesso_db::media::Media) -> Option<ImageAsset> {
         // Rebuild the name from the row and re-parse it: only names the
         // public media route would serve are used.
-        let Some(name) = parse_name(&format!("{}.{}", row.id, row.ext)) else {
-            return Ok(None);
-        };
+        let name = parse_name(&format!("{}.{}", row.id, row.ext))?;
         if name.width.is_some() || !is_file(&name.path(media_dir)) {
-            return Ok(None);
+            return None;
         }
         let src = format!("{PREFIX}{}", file_name(&name.hash, None, name.kind));
         let mut asset = ImageAsset::new(src, row.alt.clone());
+        let mut webp = Vec::new();
         if row.width > 0 && row.height > 0 {
             asset.width = u32::try_from(row.width).ok();
             asset.height = u32::try_from(row.height).ok();
@@ -130,71 +132,131 @@ impl MediaFiles {
                 self.variant_dimensions.insert(src.clone(), (w, h));
             }
             asset.variants.push(ImageVariant::raster(src, w));
-            self.files.push(variant);
-            let webp = FileName {
-                hash: name.hash.clone(),
-                width: Some(w),
-                kind: Kind::Webp,
-            };
-            if is_file(&webp.path(media_dir)) {
-                let webp_name = file_name(&webp.hash, webp.width, webp.kind);
-                if parse_name(&webp_name).is_some() {
-                    asset
-                        .variants
-                        .push(ImageVariant::webp(format!("{PREFIX}{webp_name}"), w));
-                    self.files.push(webp);
-                }
-            }
+            self.files.push(variant.clone());
+            webp.extend(webp_twin(media_dir, &variant, w));
         }
-        if row.ext != "webp" {
-            let original_webp = FileName {
-                hash: name.hash.clone(),
-                width: None,
-                kind: Kind::Webp,
-            };
-            if is_file(&original_webp.path(media_dir)) {
-                let webp_name = file_name(&original_webp.hash, None, original_webp.kind);
-                if parse_name(&webp_name).is_some() {
-                    let w = asset.width.unwrap_or(0);
-                    if w > 0 {
-                        asset
-                            .variants
-                            .push(ImageVariant::webp(format!("{PREFIX}{webp_name}"), w));
-                    }
-                    self.files.push(original_webp);
-                }
+        // Browsers that take WebP look at nothing else. If the largest size
+        // is missing there, they would show a small one enlarged.
+        if let Some(full) = webp_twin(media_dir, &name, asset.width.unwrap_or(0)) {
+            webp.push(full);
+            for (file, width) in webp {
+                let src = file_name(&file.hash, file.width, file.kind);
+                asset
+                    .variants
+                    .push(ImageVariant::webp(format!("{PREFIX}{src}"), width));
+                self.files.push(file);
             }
         }
         self.files.push(name);
-        Ok(Some(asset))
+        Some(asset)
     }
 
-    /// Copy every resolved file into `<dir>/media/`. Returns relative paths.
-    pub(crate) fn copy_into(
+    /// Everything a page shows of the image at `src`.
+    pub(crate) fn describe(&self, src: &str) -> String {
+        self.assets
+            .get(src)
+            .map(|asset| format!("{asset:?}"))
+            .unwrap_or_default()
+    }
+
+    /// Whether `live` already holds exactly these files, as `before` recorded.
+    pub(crate) fn unchanged(&self, media_dir: &Path, live: &Path, before: &Copies) -> bool {
+        self.files.len() == before.len()
+            && super::parallel(&self.files, |f| {
+                let name = file_name(&f.hash, f.width, f.kind);
+                before.get(&name).is_some_and(|b| {
+                    Stamp::of(&f.path(media_dir)) == Some(b.from)
+                        && Stamp::of(&live.join("media").join(&name)) == Some(b.to)
+                })
+            })
+            .into_iter()
+            .all(|same| same)
+    }
+
+    /// Files whose published copy is still current, and what that looks like.
+    pub(crate) fn reusable(&self, media_dir: &Path, before: &Copies) -> Vec<(String, Stamp)> {
+        super::parallel(&self.files, |f| {
+            let name = file_name(&f.hash, f.width, f.kind);
+            let copied = before.get(&name)?;
+            (Stamp::of(&f.path(media_dir)) == Some(copied.from))
+                .then(|| (format!("media/{name}"), copied.to))
+        })
+        .into_iter()
+        .flatten()
+        .collect()
+    }
+
+    /// Put every resolved file into `<dir>/media/`: a hard link to the copy in
+    /// `live` when `before` says it is still the same file, else a fresh copy.
+    /// Library files are never linked themselves, so nothing done to the
+    /// published folder can damage an original.
+    pub(super) fn place(
         &self,
         media_dir: &Path,
-        dir: &Path,
-    ) -> Result<Vec<String>, super::PublishError> {
+        live: &Path,
+        before: &Copies,
+        staging: &Staging,
+    ) -> Result<(Copies, Vec<PathBuf>), PublishError> {
         if self.files.is_empty() {
-            return Ok(Vec::new());
+            return Ok(Default::default());
         }
-        let dest_dir = dir.join("media");
-        fs::create_dir(&dest_dir)?;
-        let mut written = Vec::with_capacity(self.files.len());
-        for f in &self.files {
+        let dest_dir = staging.dir.join("media");
+        out_dir::make_dir(&dest_dir)?;
+        type Place = (String, Copied, Option<PathBuf>);
+        let placed = super::parallel(&self.files, |f| -> Result<Place, PublishError> {
             let name = file_name(&f.hash, f.width, f.kind);
-            let src: PathBuf = f.path(media_dir);
-            if !is_file(&src) {
-                return Err(super::PublishError::OutDir(format!(
-                    "media file {name} disappeared while publishing"
-                )));
+            let gone =
+                || std::io::Error::other(format!("media file {name} disappeared while publishing"));
+            let source: PathBuf = f.path(media_dir);
+            let dest = dest_dir.join(&name);
+            let from = Stamp::of(&source).ok_or_else(gone)?;
+            if let Some(b) = before.get(&name).filter(|b| b.from == from) {
+                let published = live.join("media").join(&name);
+                if staging.kept.contains(&format!("media/{name}"))
+                    || out_dir::reuse(&published, b.to, &dest)
+                {
+                    return Ok((name, b.clone(), None));
+                }
             }
-            let bytes = fs::read(&src)?;
-            super::out_dir::write_new(&dest_dir.join(&name), &bytes)?;
-            written.push(format!("media/{name}"));
+            // Never copy onto a link to the live file.
+            if staging.kept.contains(&format!("media/{name}")) {
+                fs::remove_file(&dest)?;
+            }
+            fs::copy(&source, &dest)?;
+            let to = Stamp::of(&dest).ok_or_else(gone)?;
+            Ok((name, Copied { from, to }, Some(dest)))
+        });
+        let mut copies = Copies::new();
+        let mut written = Vec::new();
+        for file in placed {
+            let (name, copied, new) = file?;
+            copies.insert(name, copied);
+            written.extend(new);
         }
-        Ok(written)
+        Ok((copies, written))
     }
+}
+
+/// `path` and size of each file, for the build id. Names already pin the
+/// content of an upload; the size tells a re-encoded copy apart.
+pub(crate) fn listing(copies: &Copies) -> impl Iterator<Item = (String, u64)> + '_ {
+    copies
+        .iter()
+        .map(|(name, c)| (format!("media/{name}"), c.to.len()))
+}
+
+/// The WebP version of a JPEG or PNG in the library, with its width.
+fn webp_twin(media_dir: &Path, file: &FileName, width: u32) -> Option<(FileName, u32)> {
+    let twin = FileName {
+        kind: Kind::Webp,
+        ..file.clone()
+    };
+    let name = file_name(&twin.hash, twin.width, twin.kind);
+    let usable = file.kind != Kind::Webp
+        && width > 0
+        && parse_name(&name).is_some()
+        && is_file(&twin.path(media_dir));
+    usable.then_some((twin, width))
 }
 
 /// A regular file, not followed through a symlink.

@@ -186,7 +186,12 @@ impl Person {
         let uri = if path.starts_with("/api/") {
             path.to_owned()
         } else {
-            format!("/api/editor{path}").replace("/sites/s/", &format!("/sites/{SITE}/"))
+            match path.strip_prefix("/sites/s") {
+                Some(rest) if rest.is_empty() || rest.starts_with('/') => {
+                    format!("/api/editor/sites/{SITE}{rest}")
+                }
+                _ => format!("/api/editor{path}"),
+            }
         };
         let mut request = Request::builder()
             .method(method)

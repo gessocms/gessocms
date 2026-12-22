@@ -9,7 +9,7 @@ Back up before every upgrade. Prefer a tagged GitHub release (or the matching GH
 
 sqlx runs the files in `crates/gesso-db/migrations/` on process start (`CREATE IF NOT EXISTS` / `ALTER` as each file specifies). Stop the process, replace the binary (or rebuild the image), start it again. Do not skip versions if you maintain a fork that deletes migration files.
 
-Migrations on `main` today: `0001` init through `0030` delivery (passwords, account devices, dashboard, appearance, forms, metrics, schedules, approvals, comments, form settings, AI model and custom endpoint, user email, deploy targets, draft revisions, account recovery, governance, delivery).
+Migrations on `main` today: `0001` init through `0030` delivery (passwords, account devices, dashboard, appearance, forms, metrics, schedules, approvals, comments, form settings, AI model and custom endpoint, user email, deploy targets, draft revisions, account recovery, publishing, governance, delivery).
 
 Before it changes an existing database, Gesso copies it to `backups/pre-upgrade-<date>-schema<N>.db` and keeps the last three copies. If the copy cannot be written, the upgrade does not start.
 
@@ -21,7 +21,7 @@ gesso restore --data-dir ./data ./data/backups/pre-upgrade-20260301-091500-schem
 
 A copy like this replaces only the database. An older Gesso refuses to open a database that a newer one has upgraded, and says which copy to restore.
 
-The public site in `public/` is built from the database. At startup, before it accepts visitors, Gesso rebuilds that folder when it is missing, incomplete, or built by another version. The log says why.
+The public site in `public/` is built from the database. At startup, before it accepts visitors, Gesso brings that folder up to date when it is missing, incomplete, behind the database, or built by another version. The log says why. If that takes longer than 30 seconds, Gesso starts to answer and visitors get the previous build until the new one is ready.
 
 Rebuild the editor before the Rust binary if you compile from source: the server embeds `editor/dist` at compile time.
 
@@ -57,7 +57,7 @@ Everything durable is under the data directory (`./data` or `/data`):
 | `media/` | Content-addressed originals and variants. |
 | `uploads/` | In-flight spool files. Usually empty at rest. |
 | `backups/` | Archives created from **Settings → Backups**, and database copies from before upgrades. |
-| `public/` | The built public site. Not in backups: Gesso builds it again from the database. |
+| `public/` | The published site. Not in backups: Gesso builds it again from the database. Beside it `.public.gesso-cache` and, on large sites, `.public.gesso-spare` (as large as the site without its hard-linked images). |
 | `pre-restore-<date>/` | What a restore replaced. Delete it once you are happy with the result. |
 | `gesso.lock` | Held while Gesso runs. |
 
@@ -146,6 +146,8 @@ Rate-limit `POST /metrics/{site}` and `POST /forms/{id}` at the proxy. They are 
 | AI prompt 422 about pending proposals | Keep or undo existing AI proposals on that page. |
 | Publish slug refused | Reserved names (`index`, `media`, `con`, …) or invalid slug. |
 | Scheduled page did not go live | Process was stopped (it publishes on restart if still due); draft changed (schedule becomes `stale`); submitter lost publish permission; the approval is no longer valid. The submitter gets a notification with the reason. |
+| "The live site was not updated" | The reason is in the message and in **Settings → Live site**. Usually a full disk or a folder the process may not write to. Fix it and choose **Try again**. |
+| No sitemap, no canonical links | The site has no public address. Set it under **Settings** or with `GESSO_SITE_URL`. |
 | Static export missing pages | Only **published** snapshots are written. Publish in the editor first. |
 | Public API 404 | No site matches `GESSO_PUBLIC_SITE` / `Host`, or several sites exist and none match. |
 | GraphQL `__schema` empty errors | Introspection is off unless `--graphql-introspection`. |

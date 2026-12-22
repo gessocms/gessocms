@@ -548,7 +548,16 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
     if (!api || busy) return;
     setBusy(true);
     setErrors({});
-    change(api, siteId, 'delete', 'page.trash', page.id, undefined, (via) => via.trashPage(page.id))
+    const url = './live.js';
+    const live: Promise<typeof import('../../pages/Live')> =
+      import.meta.env.DEV ? import('../../pages/Live') : import(/* @vite-ignore */ url);
+    live
+      .then((m) => m.leave(page.id, 'trash', siteId))
+      .then((go) =>
+        go
+          ? change(api, siteId, 'delete', 'page.trash', page.id, undefined, (via) => via.trashPage(page.id))
+          : undefined,
+      )
       .then((done) => {
         if (!done) return;
         setPages((rows) => rows.filter((p) => p.id !== page.id));
@@ -559,7 +568,8 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
           const open = host().openPage;
           if (open) open(next?.id ?? null, 'replace').catch((e: unknown) => showErr(e));
         }
-      }, showErr)
+      })
+      .catch(showErr)
       .finally(() => setBusy(false));
   };
 

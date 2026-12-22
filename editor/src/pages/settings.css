@@ -9,7 +9,8 @@
 .settings-panel { display: grid; gap: var(--space-6); max-width: 760px; }
 .settings-toolbar, .settings-row, .settings-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 .settings-toolbar { justify-content: space-between; align-items: flex-start; }
-.settings-toolbar p, .settings-card p { margin: 0; color: var(--muted); max-width: 46rem; }
+.dashboard .settings-panel p { margin: 0; max-width: 46rem; font-size: var(--text-body); }
+.dashboard .settings-panel p:not([role=alert]) { color: var(--muted); }
 .settings-card, .settings-secret {
   display: grid; gap: var(--space-4); min-width: 0;
   padding: var(--space-6); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface);
@@ -17,13 +18,14 @@
 .settings-card h2, .settings-secret h2, .settings-row h2 { margin: 0; font-size: var(--text-lead); overflow-wrap: anywhere; }
 .settings-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); }
 .settings-row { justify-content: space-between; align-items: flex-start; }
-.settings-row > div:first-child { min-width: 0; }
-.settings-row p { margin: var(--space-2) 0 0; }
+.settings-row > :first-child { flex: 1 1 260px; min-width: 0; }
+.dashboard .settings-panel :is(div, header) > :is(h2, h3) + p, .dashboard .settings-row p + p { margin-top: var(--space-2); }
 .settings-card .settings-events { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: var(--space-2) var(--space-4); margin: 0; padding: 0; border: 0; }
 .settings-events legend { padding: 0; margin-bottom: var(--space-2); font-weight: var(--medium); }
 .settings-events label, .settings-card label { display: flex; align-items: center; gap: var(--space-2); }
 .settings-card > label { display: grid; gap: var(--space-2); }
-.settings-secret .g-input, .settings-card .g-input { width: 100%; font-family: var(--mono); }
+.settings-secret .g-input, .settings-card .g-input { width: 100%; }
+.settings-secret .g-input, .settings-card .g-input:not(.plain) { font-family: var(--mono); }
 .settings-card pre {
   margin: 0; padding: var(--space-3) var(--space-4); overflow-x: auto;
   border-radius: var(--radius-control); background: var(--wash); font-size: var(--text-caption);
@@ -49,7 +51,22 @@
 .request-dialog td { max-width: 16rem; overflow-wrap: anywhere; }
 .request-dialog { width: min(760px, calc(100% - 32px)); }
 .review-more { margin-top: var(--space-3); }
+.settings-card small, .settings-note { color: var(--muted); font-size: var(--text-caption); line-height: var(--leading-body); }
+.settings-card :is(.g-select, small) { max-width: 46rem; }
+.settings-section { display: grid; gap: var(--space-4); }
+.settings-section h2, .settings-row h3 { margin: 0; font-size: var(--text-lead); }
+.settings-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--line); }
+.settings-fields > label { display: grid; align-content: start; gap: var(--space-2); }
+.settings-panel label.check { display: flex; align-items: center; gap: var(--space-2); }
+.settings-fields > :is(.check, .settings-actions) { display: flex; grid-column: 1 / -1; }
+.dashboard .settings-panel .host-state { display: flex; gap: var(--space-2); align-items: baseline; color: var(--ink); }
+.host-state::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.host-state[data-state=ok]::before { background: #2c8a57; }
+.host-state[data-state=failed]::before { background: #b42318; }
+.host-state:is([data-state=running], [data-state=waiting])::before { background: var(--signal); }
+.settings-card progress { width: 100%; accent-color: var(--ink); }
 @media (max-width: 700px) {
   .settings-toolbar, .settings-row { flex-direction: column; align-items: stretch; }
+  .settings-row > :first-child { flex: none; }
   .settings-tabs { gap: var(--space-4); }
 }

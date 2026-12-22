@@ -200,7 +200,7 @@ async fn the_public_site_is_built_at_startup_and_follows_a_restore() {
         "{}",
         server.log()
     );
-    assert!(server.log().contains("building the public site"));
+    assert!(server.log().contains("it did not match the database"));
 }
 
 #[tokio::test]

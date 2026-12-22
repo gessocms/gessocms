@@ -74,14 +74,23 @@ pub struct SchemaCollection {
     pub fields: Vec<SchemaField>,
 }
 
-struct PublishedRow {
-    id: String,
-    site_id: String,
-    slug: String,
-    title: String,
-    tree_json: String,
-    seo_json: String,
-    published_at: i64,
+/// A published page as stored. Publishing compares this text to find the pages
+/// that changed, and parses only those.
+#[derive(Debug, Clone)]
+pub struct PublishedRow {
+    pub id: String,
+    pub site_id: String,
+    pub slug: String,
+    pub title: String,
+    pub tree_json: String,
+    pub seo_json: String,
+    pub published_at: i64,
+}
+
+impl PublishedRow {
+    pub fn parse(&self) -> Result<PublishedPage, DbError> {
+        to_published(self.clone())
+    }
 }
 
 fn to_published(row: PublishedRow) -> Result<PublishedPage, DbError> {
@@ -259,31 +268,19 @@ pub async fn page_published_slug(
     Ok(row.and_then(|r| r.published_slug))
 }
 
-/// How many pages are published, and when the last one was. Together they
-/// change with every publish and unpublish.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Extent {
-    pub pages: i64,
-    pub last: i64,
-}
-
-/// [`Extent`] over every site.
-pub async fn extent(pool: &SqlitePool) -> Result<Extent, DbError> {
-    Ok(sqlx::query_as!(
-        Extent,
-        r#"
-        SELECT COUNT(*) AS "pages!: i64", COALESCE(MAX(published_at), 0) AS "last!: i64"
-        FROM pages
-        WHERE published_at IS NOT NULL AND deleted_at IS NULL
-        "#
+/// Whether any page of any site is published.
+pub async fn any(pool: &SqlitePool) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT EXISTS(SELECT 1 FROM pages WHERE published_at IS NOT NULL
+               AND deleted_at IS NULL) AS "any!: bool""#
     )
     .fetch_one(pool)
     .await?)
 }
 
-/// Every published page of a site, for `gesso publish`.
-pub async fn list_pages(pool: &SqlitePool, site_id: &str) -> Result<Vec<PublishedPage>, DbError> {
-    let rows = sqlx::query_as!(
+/// Every published page of a site, ordered by slug, for `gesso publish`.
+pub async fn list_rows(pool: &SqlitePool, site_id: &str) -> Result<Vec<PublishedRow>, DbError> {
+    Ok(sqlx::query_as!(
         PublishedRow,
         r#"
         SELECT id AS "id!", site_id AS "site_id!", published_slug AS "slug!",
@@ -296,8 +293,7 @@ pub async fn list_pages(pool: &SqlitePool, site_id: &str) -> Result<Vec<Publishe
         site_id
     )
     .fetch_all(pool)
-    .await?;
-    rows.into_iter().map(to_published).collect()
+    .await?)
 }
 
 /// One published page by its published slug (`""` is the home page).
@@ -891,7 +887,7 @@ mod tests {
         )
         .await
         .unwrap();
-        assert!(list_pages(&pool, &site.id).await.unwrap().is_empty());
+        assert!(list_rows(&pool, &site.id).await.unwrap().is_empty());
         publish_page(&pool, &page.id).await.unwrap();
 
         let mut draft = page.clone();
@@ -915,7 +911,7 @@ mod tests {
         assert_eq!(summaries[0].title, "About");
 
         unpublish_page(&pool, &page.id).await.unwrap();
-        assert!(list_pages(&pool, &site.id).await.unwrap().is_empty());
+        assert!(list_rows(&pool, &site.id).await.unwrap().is_empty());
         assert!(matches!(
             unpublish_page(&pool, &new_id()).await,
             Err(DbError::NotFound)

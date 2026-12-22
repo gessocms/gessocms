@@ -790,8 +790,8 @@ async fn stored_files_carry_no_exif_or_gps() {
     let files = files_under(&env.dir.path().join("media"));
     assert_eq!(
         files.len(),
-        3,
-        "lossy JPEG of this source skips lossless WebP sidecars"
+        6,
+        "the photo and its WebP, each in three sizes"
     );
     for f in files {
         let bytes = std::fs::read(&f).unwrap();
@@ -864,6 +864,41 @@ async fn a_valid_name_with_the_wrong_extension_is_not_found() {
         "WebP sidecar is omitted when it is not smaller than the PNG, got {}",
         webp.status
     );
+}
+
+#[tokio::test]
+async fn photos_uploaded_earlier_get_webp_versions_later() {
+    let env = env().await;
+    let mut ids = Vec::new();
+    for w in [700, 701] {
+        let photo = encode_as(Kind::Jpeg, &gradient(w, 500));
+        let r = upload(&env, &env.owner, "a.jpg", &photo).await;
+        ids.push(r.json()["id"].as_str().unwrap().to_owned());
+    }
+    let shard = |id: &str| env.dir.path().join("media").join(&id[..2]);
+    let webp: Vec<_> = ids
+        .iter()
+        .flat_map(|id| [format!("{id}.webp"), format!("{id}-480.webp")].map(|n| shard(id).join(n)))
+        .collect();
+    assert!(webp.iter().all(|f| f.exists()), "new uploads have them");
+    // As an older version left it: one photo is damaged, too.
+    for f in &webp {
+        std::fs::remove_file(f).unwrap();
+    }
+    std::fs::write(shard(&ids[0]).join(format!("{}.jpg", ids[0])), b"broken").unwrap();
+    for id in &ids {
+        sqlx::query("INSERT INTO media_without_webp VALUES (?)")
+            .bind(id)
+            .execute(&env.pool)
+            .await
+            .unwrap();
+    }
+    assert_eq!(super::webp::catch_up(&env.state).await, 1);
+    assert_eq!(
+        webp.iter().map(|f| f.exists()).collect::<Vec<_>>(),
+        [false, false, true, true]
+    );
+    assert_eq!(super::webp::catch_up(&env.state).await, 0, "done once");
 }
 
 // ------------------------------------------------------- list & delete

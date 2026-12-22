@@ -435,6 +435,7 @@ async fn dashboard_filters_states_and_shows_only_page_activity() {
     let draft = send(&env.app, query(&format!("{base}?status=draft&q=STORY"))).await;
     assert_eq!(draft.body["pages"][0]["id"], id);
     assert!(draft.body["pages"][0].get("root").is_none());
+    assert!(draft.body["pages"][0]["live"].is_null());
     assert_eq!(
         send(&env.app, query(&format!("{base}?status=other")))
             .await
@@ -452,6 +453,8 @@ async fn dashboard_filters_states_and_shows_only_page_activity() {
     gesso_db::pages::update(&env.pool, &page).await.unwrap();
     let changed = send(&env.app, query(&format!("{base}?status=changed"))).await;
     assert_eq!(changed.body["pages"][0]["name"], "Revised");
+    let link = changed.body["pages"][0]["live"].as_str().unwrap();
+    assert!(link.ends_with("/about/"), "{link}");
     gesso_db::audit::record(
         &env.pool,
         "login_failed",

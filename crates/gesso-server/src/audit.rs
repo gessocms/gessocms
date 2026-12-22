@@ -62,6 +62,7 @@ const CATEGORIES: &[(&str, &[&str])] = &[
         &[
             "page.publish",
             "page.unpublish",
+            "page.home",
             "page.schedule*",
             "deploy.*",
             "approval.bypass",
@@ -72,6 +73,7 @@ const CATEGORIES: &[(&str, &[&str])] = &[
         "settings",
         &[
             "site.rename",
+            "site.settings",
             "site.policy",
             "site.mail",
             "site.metrics",

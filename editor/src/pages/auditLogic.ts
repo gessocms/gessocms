@@ -49,6 +49,8 @@ const NAMES: Record<string, string> = {
   change_undo: 'Edit undone',
   form_cap_reached: 'Form is full',
   'approval.bypass': 'Approval skipped',
+  'page.home': 'Home page changed',
+  'site.settings': 'Site address or language changed',
 };
 
 /** `page.schedule.cancel` reads as `Page schedule cancel`. */

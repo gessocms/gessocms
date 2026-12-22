@@ -21,6 +21,10 @@ use image::{
 use std::io::{self, Cursor, Write};
 
 const JPEG_QUALITY: u8 = 85;
+/// Looks like the JPEG at [`JPEG_QUALITY`] at well under half its size.
+const WEBP_QUALITY: f32 = 80.0;
+/// Speed against size, 0 to 6. Higher values take twice as long for about 3%.
+const WEBP_METHOD: u8 = 2;
 /// Fast and good enough for downscaling photos.
 const FILTER: FilterType = FilterType::Triangle;
 
@@ -30,9 +34,9 @@ pub struct Encoded {
     pub bytes: Vec<u8>,
     pub width: u32,
     pub height: u32,
-    /// Lossless WebP sidecar for JPEG/PNG originals. Omitted when the source
-    /// is already WebP, GIF, encoding fails, or the sidecar is not smaller
-    /// than the JPEG/PNG fallback.
+    /// WebP version of a JPEG or PNG, for browsers that take it: lossy for
+    /// photos, lossless for graphics. Omitted when it is not smaller than the
+    /// file itself.
     pub webp: Option<Vec<u8>>,
 }
 
@@ -392,34 +396,35 @@ fn encode_gif_frames(frames: Vec<Frame>, width: u32, height: u32) -> Result<Enco
     })
 }
 
-fn encode_webp(img: &DynamicImage) -> Result<Vec<u8>, MediaError> {
+fn encode_webp(kind: Kind, img: &DynamicImage) -> Option<Vec<u8>> {
     let (width, height) = (img.width(), img.height());
-    let mut out = Vec::new();
-    let fail = |_| MediaError::Internal;
-    if img.color().has_alpha() {
-        let px = img.to_rgba8();
-        WebPEncoder::new_lossless(&mut out)
-            .write_image(px.as_raw(), width, height, ExtendedColorType::Rgba8)
-            .map_err(fail)?;
-    } else {
-        let px = img.to_rgb8();
-        WebPEncoder::new_lossless(&mut out)
-            .write_image(px.as_raw(), width, height, ExtendedColorType::Rgb8)
-            .map_err(fail)?;
+    if kind == Kind::Png {
+        let lossless = encode(Kind::Webp, img).ok()?.bytes;
+        // Drawings, logos and screenshots shrink to far less than a byte per
+        // pixel and must stay sharp. What does not is a photo saved as PNG.
+        let photo = lossless.len() as u64 >= u64::from(width) * u64::from(height);
+        if img.color().has_alpha() || !photo {
+            return Some(lossless);
+        }
     }
-    Ok(out)
-}
-
-fn keep_webp_if_smaller(webp: Vec<u8>, fallback_len: usize) -> Option<Vec<u8>> {
-    (webp.len() < fallback_len).then_some(webp)
+    let converted;
+    let rgb = match img {
+        DynamicImage::ImageRgb8(rgb) => rgb,
+        other => {
+            converted = other.to_rgb8();
+            &converted
+        }
+    };
+    let config = webp_lossy::Config::new(WEBP_QUALITY).with_method(WEBP_METHOD);
+    webp_lossy::Encoder::new(config)
+        .encode_rgb(width, height, rgb.as_raw())
+        .ok()
 }
 
 fn encode_with_webp(kind: Kind, img: &DynamicImage) -> Result<Encoded, MediaError> {
     let mut encoded = encode(kind, img)?;
     if matches!(kind, Kind::Jpeg | Kind::Png) {
-        encoded.webp = encode_webp(img)
-            .ok()
-            .and_then(|webp| keep_webp_if_smaller(webp, encoded.bytes.len()));
+        encoded.webp = encode_webp(kind, img).filter(|webp| webp.len() < encoded.bytes.len());
     }
     Ok(encoded)
 }
@@ -589,62 +594,80 @@ mod tests {
         }
     }
 
-    #[test]
-    fn larger_or_equal_webp_sidecar_is_dropped() {
-        assert!(keep_webp_if_smaller(vec![0; 10], 10).is_none());
-        assert!(keep_webp_if_smaller(vec![0; 11], 10).is_none());
-        assert_eq!(keep_webp_if_smaller(vec![0; 9], 10), Some(vec![0; 9]));
+    /// Detail everywhere, as in a photo.
+    fn photo(w: u32, h: u32) -> DynamicImage {
+        DynamicImage::ImageRgb8(image::RgbImage::from_fn(w, h, |x, y| {
+            let wave = ((x as f32 / 23.0).sin() + (y as f32 / 17.0).cos()) * 50.0 + 120.0;
+            let grain = (x.wrapping_mul(2_654_435_761) ^ y.wrapping_mul(40_503)) >> 7 & 31;
+            let v = wave as u8 + grain as u8;
+            image::Rgb([v, v / 2 + 40, 255 - v])
+        }))
+    }
+
+    /// Mean difference per channel between an image and its encoded form.
+    fn mean_error(img: &DynamicImage, encoded: &[u8]) -> f64 {
+        let decoded = image::load_from_memory(encoded).unwrap().to_rgb8();
+        let img = img.to_rgb8();
+        assert_eq!(decoded.dimensions(), img.dimensions());
+        let sum: u64 = decoded
+            .as_raw()
+            .iter()
+            .zip(img.as_raw())
+            .map(|(a, b)| u64::from(a.abs_diff(*b)))
+            .sum();
+        sum as f64 / img.as_raw().len() as f64
     }
 
     #[test]
-    fn jpeg_skips_a_larger_lossless_webp_so_picture_keeps_the_jpeg() {
-        let src = encode_as(Kind::Jpeg, &gradient(1000, 500));
-        let p = process(Kind::Jpeg, &src, &limits()).unwrap();
-        let decoded = image::load_from_memory(&p.original.bytes).unwrap();
-        let webp = encode_webp(&decoded).unwrap();
-        assert!(
-            webp.len() >= p.original.bytes.len(),
-            "lossless WebP of JPEG pixels ({} B) should exceed the JPEG ({} B)",
-            webp.len(),
-            p.original.bytes.len()
-        );
-        assert!(
-            p.original.webp.is_none(),
-            "a larger WebP sidecar would make <picture> download more bytes than the JPEG"
-        );
-        for v in &p.variants {
-            assert!(v.webp.is_none() || v.webp.as_ref().is_some_and(|w| w.len() < v.bytes.len()));
-        }
-    }
-
-    #[test]
-    fn jpeg_skips_oversized_webp_and_native_webp_has_no_sidecar() {
-        let jpeg = process(
-            Kind::Jpeg,
-            &encode_as(Kind::Jpeg, &gradient(700, 300)),
-            &limits(),
-        )
-        .unwrap();
-        if let Some(webp) = &jpeg.original.webp {
-            assert!(
-                webp.len() < jpeg.original.bytes.len(),
-                "kept WebP must be strictly smaller than the JPEG"
-            );
-            assert_eq!(super::super::sniff::sniff(webp), Some(Kind::Webp));
-        }
-        for v in &jpeg.variants {
-            if let Some(webp) = &v.webp {
-                assert!(webp.len() < v.bytes.len());
+    fn photos_get_a_much_smaller_webp_at_every_size() {
+        let img = photo(1800, 900);
+        for kind in [Kind::Jpeg, Kind::Png] {
+            let p = process(kind, &encode_as(kind, &img), &limits()).unwrap();
+            for v in std::iter::once(&p.original).chain(&p.variants) {
+                let webp = v.webp.as_ref().expect("a photo always gains");
+                assert_eq!(super::super::sniff::sniff(webp), Some(Kind::Webp));
+                assert!(
+                    webp.len() * 10 < v.bytes.len() * 9,
+                    "{kind:?} {}: {} against {}",
+                    v.width,
+                    webp.len(),
+                    v.bytes.len()
+                );
+                let shown = image::load_from_memory(&v.bytes).unwrap();
+                assert!(mean_error(&shown, webp) < 9.0);
             }
         }
-        let webp = process(
-            Kind::Webp,
-            &encode_as(Kind::Webp, &gradient(700, 300)),
+    }
+
+    #[test]
+    fn graphics_and_transparency_stay_exact_in_webp() {
+        let logo = DynamicImage::ImageRgba8(image::RgbaImage::from_fn(600, 300, |x, y| {
+            let on = (x / 40 + y / 30) % 2 == 0;
+            image::Rgba([200, 30, if on { 90 } else { 10 }, if on { 255 } else { 0 }])
+        }));
+        let flat = DynamicImage::ImageRgb8(logo.to_rgb8());
+        for img in [logo, flat] {
+            let p = process(Kind::Png, &encode_as(Kind::Png, &img), &limits()).unwrap();
+            let webp = p.original.webp.as_ref().unwrap();
+            let decoded = image::load_from_memory(webp).unwrap();
+            assert_eq!(decoded.to_rgba8(), img.to_rgba8());
+        }
+    }
+
+    #[test]
+    fn a_webp_that_is_not_smaller_is_dropped() {
+        let p = process(
+            Kind::Jpeg,
+            &encode_as(Kind::Jpeg, &gradient(1000, 500)),
             &limits(),
         )
         .unwrap();
-        assert!(webp.original.webp.is_none());
-        assert!(webp.variants.iter().all(|v| v.webp.is_none()));
+        for v in std::iter::once(&p.original).chain(&p.variants) {
+            assert!(v.webp.as_ref().is_none_or(|w| w.len() < v.bytes.len()));
+        }
+        let native = encode_as(Kind::Webp, &gradient(700, 300));
+        let p = process(Kind::Webp, &native, &limits()).unwrap();
+        assert!(p.original.webp.is_none() && p.variants[0].webp.is_none());
     }
 
     #[test]

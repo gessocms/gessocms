@@ -79,7 +79,7 @@ pub async fn serve(mut config: Config) -> Result<(), Box<dyn std::error::Error>>
     config.secret = Some(keys.current);
     startup::remember_origin(&config, &pool).await;
     let state = AppState::new(&config, pool);
-    publish::managed::ensure_current(&state).await;
+    publish::start(&state).await;
     startup::greet_first_owner(&config, &state).await;
     tokio::select! {
         result = http::serve(listener, http::app_with_state(state.clone())) => result,

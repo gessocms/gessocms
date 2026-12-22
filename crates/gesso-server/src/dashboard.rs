@@ -39,15 +39,13 @@ async fn pages(State(state): State<AppState>, Query(f): Query<Filter>) -> Res<Js
     }
     let rows = dashboard::pages(&state.pool, f.q.trim(), &f.status, i64::from(f.offset)).await?;
     let more = rows.len() > 12;
-    let pages = rows
-        .into_iter()
-        .take(12)
-        .map(|p| {
-            json!({
-                "id":p.id,"name":p.name,"slug":p.slug,"updatedAt":p.updated,"status":p.state
-            })
-        })
-        .collect::<Vec<_>>();
+    let mut pages = Vec::new();
+    for p in rows.into_iter().take(12) {
+        let live = crate::publish::live_link(&state, &p.id).await?;
+        pages.push(json!({
+            "id":p.id,"name":p.name,"slug":p.slug,"updatedAt":p.updated,"status":p.state,"live":live
+        }));
+    }
     Ok(Json(json!({"pages":pages,"more":more})))
 }
 

@@ -28,6 +28,17 @@ export class StaleDraft extends Error {
   }
 }
 
+/** `ok` when visitors see the change; `building` while the server is still at it. */
+export type LiveState = 'ok' | 'building' | 'failed' | 'no_site';
+export type Outcome = { state: LiveState; error: string | null; path: string | null; url: string | null };
+
+const outcome = (data: Record<string, unknown>): Outcome => ({
+  state: (data.staticExport as LiveState) ?? 'ok',
+  error: (data.error as string) ?? null,
+  path: (data.path as string) ?? null,
+  url: (data.url as string) ?? null,
+});
+
 /** Publish the draft. With `revision`, only if the draft is still at that revision. */
 export async function postPublish(
   id: string,
@@ -35,7 +46,7 @@ export async function postPublish(
   post: typeof fetch,
   revision?: number,
   extra?: Record<string, string>,
-): Promise<number> {
+): Promise<Outcome & { at: number }> {
   const res = await post(`/api/editor/pages/${encodeURIComponent(id)}/publish`, {
     method: 'POST',
     headers: { ...headers(cookie), ...extra },
@@ -52,7 +63,7 @@ export async function postPublish(
   if (!(isRecord(data) && typeof data.publishedAt === 'number')) {
     throw new Error('Unexpected response from the server.');
   }
-  return data.publishedAt;
+  return { ...outcome(data), at: data.publishedAt };
 }
 
 export async function postUnpublish(
@@ -60,13 +71,14 @@ export async function postUnpublish(
   cookie: string,
   post: typeof fetch,
   extra?: Record<string, string>,
-): Promise<null> {
+): Promise<Outcome> {
   const res = await post(`/api/editor/pages/${encodeURIComponent(id)}/unpublish`, {
     method: 'POST',
     headers: { ...headers(cookie), ...extra },
   });
   if (!res.ok) throw await failure(res);
-  return null;
+  const data: unknown = await res.json().catch(() => null);
+  return outcome(isRecord(data) ? data : {});
 }
 
 export async function patchPage(

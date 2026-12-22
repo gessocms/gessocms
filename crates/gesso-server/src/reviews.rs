@@ -51,6 +51,8 @@ enum Kind {
     AppearanceUpdate,
     #[serde(rename = "page.unpublish")]
     PageUnpublish,
+    #[serde(rename = "page.home")]
+    PageHome,
     #[serde(rename = "page.trash")]
     PageTrash,
     #[serde(rename = "collection.delete")]
@@ -67,6 +69,7 @@ impl Kind {
             Self::ItemDelete => "item.delete",
             Self::AppearanceUpdate => "appearance.update",
             Self::PageUnpublish => "page.unpublish",
+            Self::PageHome => "page.home",
             Self::PageTrash => "page.trash",
             Self::CollectionDelete => "collection.delete",
             Self::FieldDelete => "field.delete",
@@ -80,7 +83,9 @@ impl Kind {
     /// What someone needs to make this change without asking.
     fn permission(self) -> Permission {
         match self {
-            Self::ItemCreate | Self::ItemUpdate | Self::PageUnpublish => Permission::Publish,
+            Self::ItemCreate | Self::ItemUpdate | Self::PageUnpublish | Self::PageHome => {
+                Permission::Publish
+            }
             Self::ItemDelete | Self::PageTrash => Permission::Delete,
             Self::AppearanceUpdate => Permission::ManageAppearance,
             Self::CollectionDelete | Self::FieldDelete => Permission::ManageSchema,
@@ -275,6 +280,8 @@ async fn proposal(
             json!(next)
         }
         Kind::PageUnpublish => json!({ "live": false }),
+        Kind::PageHome if before["slug"] == "" => before.clone(),
+        Kind::PageHome => json!({ "slug": "", "homePage": before["title"] }),
         Kind::PageTrash => json!({ "live": false, "trashed": true }),
         _ => Value::Null,
     };
@@ -322,6 +329,28 @@ async fn current(
         Kind::AppearanceUpdate => {
             let doc = appearance::load_in(conn, target).await?;
             Ok(Some(("Change the site appearance".into(), json!(doc))))
+        }
+        Kind::PageHome => {
+            let row: Option<(String, String, Option<String>)> = sqlx::query_as(
+                "SELECT p.published_title, p.published_slug,
+                    (SELECT h.published_title FROM pages h WHERE h.site_id = p.site_id
+                     AND h.published_slug = '' AND h.published_at IS NOT NULL
+                     AND h.deleted_at IS NULL)
+                 FROM pages p
+                 WHERE p.id = ? AND p.site_id = ? AND p.published_at IS NOT NULL
+                   AND p.deleted_at IS NULL",
+            )
+            .bind(target)
+            .bind(site)
+            .fetch_optional(conn)
+            .await?;
+            Ok(row.map(|(name, slug, home)| {
+                let title = format!("Make \"{name}\" the home page");
+                (
+                    title,
+                    json!({ "title": name, "slug": slug, "homePage": home }),
+                )
+            }))
         }
         Kind::PageUnpublish | Kind::PageTrash => {
             let row: Option<(String, String, Option<String>, Option<i64>)> = sqlx::query_as(
@@ -424,6 +453,9 @@ async fn apply(
         }
         Kind::PageUnpublish => {
             crate::publish::take_down(conn, state, actor.user, actor.ip, target).await?;
+        }
+        Kind::PageHome => {
+            crate::publish::set_home(conn, actor.user, actor.ip, target).await?;
         }
         Kind::PageTrash => {
             crate::content::pages::move_to_trash(conn, state, actor.user, actor.ip, target).await?;

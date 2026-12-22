@@ -41,6 +41,14 @@ impl std::str::FromStr for Secret {
     }
 }
 
+/// An empty value, as Compose files pass for unset variables, means unset.
+fn site_url(raw: &str) -> Result<String, &'static str> {
+    if raw.trim().is_empty() {
+        return Ok(String::new());
+    }
+    crate::publish::parse_public_url(raw)
+}
+
 /// Flags and env vars for the `gesso` binary.
 #[derive(Debug, Clone, Parser)]
 #[command(name = "gesso", version, about = "fast, open-source visual CMS")]
@@ -56,6 +64,17 @@ pub struct Config {
     /// Directory of the built public site served at `/`. Default `{data_dir}/public`.
     #[arg(long, env = "GESSO_PUBLIC_DIR", global = true)]
     pub public_dir: Option<PathBuf>,
+
+    /// Public address of the website, like `https://www.example.com`. Used for
+    /// canonical links, the sitemap and feeds until the owner sets a Public URL
+    /// in Settings. Not the editor's own address; that is `--origin`.
+    #[arg(
+        long,
+        env = "GESSO_SITE_URL",
+        global = true,
+        value_parser = site_url
+    )]
+    pub site_url: Option<String>,
 
     /// Log filter when `RUST_LOG` is unset (for example `info` or `gesso_server=debug`).
     #[arg(long, env = "GESSO_LOG_LEVEL", default_value = "info")]
@@ -432,6 +451,7 @@ pub(crate) fn test_config() -> Config {
         addr: "127.0.0.1:0".parse().unwrap(),
         data_dir: PathBuf::from("./data"),
         public_dir: Some(public),
+        site_url: None,
         log_level: "info".into(),
         log_format: LogFormat::Text,
         database_url: Some("sqlite::memory:".into()),

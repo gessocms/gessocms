@@ -39,10 +39,10 @@
 .state.changed, .state.pending { background: #fff1d9; color: #895100; }
 .card-actions { justify-content: space-between; padding: 9px 0; border-top: 1px solid var(--line); }
 .card-actions time, .event-row time, .member small, .invite-box small { color: #646575; font-size: var(--text-caption); }
-.card-actions button { background: transparent; padding: 5px 0; border: 0; color: var(--ink); font-weight: var(--medium); }
+.card-actions :is(button, a) { font-size: var(--text-ui); background: transparent; padding: 5px 0; border: 0; color: var(--ink); font-weight: var(--medium); text-decoration: none; }
 .as-list { grid-template-columns: 1fr; gap: 8px; }
 .as-list .page-card { display: flex; align-items: center; border-radius: 10px; }
-.as-list .page-card a { flex: 1; }
+.as-list .page-card > a { flex: 1; }
 .as-list .card-meta, .as-list .card-actions { border: 0; }
 .as-list .card-meta strong { margin-top: 0; }
 .as-list .state { float: right; margin: 8px 0 0 10px; }
@@ -53,7 +53,7 @@
 .event-row, .member { background: transparent; padding: 18px 0; border-bottom: 1px solid var(--line); font-size: var(--text-body); }
 .event-row span:nth-child(2), .member span:first-child:not(.initial), .member .initial + span { flex: 1; overflow-wrap: anywhere; min-width: 0; }
 .event-row a { color: var(--ink); font-weight: var(--medium); text-decoration: none; }
-.event-row a:hover, .card-actions button:hover { text-decoration: underline; }
+.event-row a:hover, .card-actions :is(button, a):hover { text-decoration: underline; }
 .initial { display: grid; place-items: center; background: var(--wash); color: var(--ink); border-radius: 50%; flex: 0 0 34px; height: 34px; font-weight: var(--heading); text-transform: uppercase; }
 .team-view { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 32%); align-items: start; gap: 28px; }
 .invite-box { grid-column: 2; grid-row: 1; padding: 24px; }

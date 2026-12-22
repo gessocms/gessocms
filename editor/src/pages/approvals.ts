@@ -8,6 +8,7 @@ export type ChangeKind =
   | 'item.delete'
   | 'appearance.update'
   | 'page.unpublish'
+  | 'page.home'
   | 'page.trash'
   | 'collection.delete'
   | 'field.delete';

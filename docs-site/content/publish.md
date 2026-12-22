@@ -5,27 +5,51 @@ description = "Publish a page in the editor, then write a static folder with ges
 
 Publishing a page copies its current draft (slug, title, tree, SEO) into a snapshot. Later edits stay on the draft until you publish again. Visitors and the public API only see the snapshot. Unpublishing clears it. The draft is kept.
 
-In the editor, select **Publish**, review the checklist and confirm publication for the open page. Owners and editors can use it. Contributors see **Submit for review** instead, and viewers see it disabled. If the site [requires approval](@/governance.md#require-approval-before-publishing), the draft must be approved first. The button waits until pending saves have finished, and it refuses to publish while the last save failed. A published page keeps **Publish changes** (publish the draft again) and **Unpublish**.
+In the editor, select **Publish**, review the checklist and confirm publication for the open page. Owners and editors can use it. Contributors see **Submit for review** instead, and viewers see it disabled. If the site [requires approval](@/governance.md#require-approval-before-publishing), the draft must be approved first. The button waits until pending saves have finished, and it refuses to publish while the last save failed. A published page keeps **Publish changes** (publish the draft again). **Menu** has **View live page** and **Unpublish**.
 
-Publishing a page (and due scheduled publishes) also rebuilds the managed public directory (`{data_dir}/public`, or `--public-dir`). Gesso serves that folder at `/` while `/editor/` and `/api/` stay available. Until `index.html` exists, `/` redirects to `/editor/`. Owners and editors can download the same files as **Download static site (.zip)** under **Site settings**.
+Publishing a page also rebuilds the managed public directory (`{data_dir}/public`, or `--public-dir`). So do due scheduled publishes, unpublishing, and changes to collections, themes, navigation and settings that visitors can see. Gesso serves that folder at `/` while `/editor/` and `/api/` stay available. Until a page is published, `/` redirects to `/editor/`. Owners and editors can download the same files as **Download static site (.zip)** under **Settings**. The zip is streamed, so its size does not matter, and publishing can go on while you download.
 
-You can still write a separate folder:
+## Is it live?
+
+After publishing, a card in the corner says what happened to the live site:
+
+- **Is live.** Visitors see the new version. The card has the link, **Copy link** and **View page**.
+- **Updating the live site.** The server is still writing files. You can keep working or close the tab: the update belongs to the server, not to the browser.
+- **The live site was not updated.** The card gives the reason, for example a full disk. Your changes are saved, visitors still see the previous version, and **Try again** repeats the update.
+
+The same card appears when an update in the background takes long or fails, and shows the progress of a deploy. If a host such as Netlify does not have the latest version, the card says so. **Settings → Live site** shows the current state at any time.
+
+Only pages that changed are rendered again, together with the pages that show a changed collection, theme or navigation. Everything else is kept as it is. The new version replaces the old one in one step, so visitors never see half an update. Next to the public directory Gesso keeps `.public.gesso-cache` (what each page was made from) and, for sites with many files, `.public.gesso-spare` (the previous version, reused for the next update). Both are safe to delete while the server is stopped. The next publish is then a full one.
+
+## Public address and language
+
+Set the **Public address** of the site under **Settings** before you publish for the first time, for example `https://www.example.com`. Canonical links, `sitemap.xml`, `robots.txt`, feeds and social cards need it. The server can set a default with `--site-url` or `GESSO_SITE_URL`, which the setting overrides. While there is no address, Gesso leaves out the canonical links and the sitemap. It never publishes `localhost`. The checklist and **Deploy now** remind you.
+
+**Language** sets the `lang` attribute of every page, and `dir="rtl"` for languages written from right to left.
+
+## Home page
+
+The page with an empty slug is what visitors see at `/`. If you unpublish it or move it to the trash, Gesso warns you and offers another published page for its place. Without one, `/` shows the name of the site with links to its published pages, and all other pages stay up.
+
+## Export a folder
+
+You can also write a separate folder:
 
 ```sh
 gesso publish --out dist
 ```
 
-`--out` is created if it is missing. If it already exists it must be empty or be a previous publish, and it must not overlap the data directory. One site in the database is enough. Several sites need `--site` (id or domain). `--base-url` (or `GESSO_SITE_URL`, for example `https://example.com`) sets canonical URLs, `sitemap.xml`, and `robots.txt`. Without it, gesso uses the site's `base_url` setting, then `https://{domain}`. `--pretty` indents the HTML. `--data-dir` is the same flag as the server.
+`--out` is created if it is missing. If it already exists it must be empty or be a previous publish, and it must not overlap the data directory. One site in the database is enough. Several sites need `--site` (id or domain). `--base-url` (for example `https://example.com`) sets canonical URLs, `sitemap.xml`, and `robots.txt`. Without it, gesso uses the public address from **Settings**, then `GESSO_SITE_URL`, then the domain of the site. With none of these it leaves out canonical links and the sitemap. `--pretty` indents the HTML. `--data-dir` is the same flag as the server.
 
-The folder contains one `index.html` per published page, inline CSS, `sitemap.xml`, `robots.txt`, `404.html`, used media, and `_redirects` when old slugs are set. Collection lists expand to published items. Appearance (theme, nav, header/footer) and enabled first-party extensions are applied at export. The HTML has no editor scripts. Do not reverse-proxy the editor port as the public site. Serve `dist/` from a file host or CDN.
+The folder contains one `index.html` per published page, inline CSS, `sitemap.xml`, `robots.txt`, `404.html`, used media, and `_redirects` plus a small redirect page per old slug when there are any. Collection lists expand to published items. Appearance (theme, nav, header/footer) and enabled first-party extensions are applied at export. The HTML has no editor scripts. Do not reverse-proxy the editor port as the public site. Serve `dist/` from a file host or CDN.
 
-A scheduled or approved publish updates the snapshot and rebuilds the managed public directory. Use **Site settings → Deploy now** or auto-deploy on publish to push that folder to Cloudflare Pages, Netlify, S3/R2, or a webhook. Hosted forms and opt-in analytics POST to the running process, not to the static files.
+To send the site to Cloudflare Pages, Netlify, S3/R2 or a webhook, use **Deploy** under **Settings**. See [Deploy](@/deploy.md#editor-deploys). Hosted forms and opt-in analytics POST to the running process, not to the static files.
 
 ## Search and social previews
 
 Choose **SEO** in the page editor, or open **Analytics → SEO** and choose a page. Set an SEO title to change the browser title without renaming the page. Leave it blank to use the page title. The social title and description fall back to the search fields. Provide an absolute public image URL for the social card. Gesso exports Open Graph and Twitter card metadata from these settings. The editor previews approximate how a link might appear. External images are represented by their hostname to keep the editor from contacting third parties.
 
-Choose **Save SEO draft** before leaving the panel. **Edit page** opens the page for publishing. Publish the draft and run the static export again, then deploy the resulting folder. Saving these settings alone leaves the last published version intact.
+Choose **Save SEO draft** before leaving the panel. **Edit page** opens the page for publishing. Publish the draft to put the settings live. Saving these settings alone leaves the last published version intact.
 
 ## Canonicals and the sitemap
 
@@ -33,6 +57,8 @@ Leave **Canonical URL** blank to use the page's public URL. The preview uses the
 
 ## Redirect old links
 
-On the destination page, enter up to 25 former slugs under **Old page slugs**, one per line. For example, enter `old-studio` to send visitors from `/old-studio/` to the current page. Use a single lowercase segment with letters, digits and internal hyphens. Gesso rejects reserved names and conflicts with other pages or redirects. A source cannot redirect to itself.
+When you change the slug of a published page and publish it again, the old address keeps working: it leads to the new one. Rename it several times and every old address goes straight to the current one. If a page takes an address that was a redirect, the page wins.
 
-The export writes forced 301 rules in `_redirects` for compatible hosts and a script-free HTML refresh with a link in each old folder. On hosts that ignore `_redirects`, configure the server or CDN separately if you need an HTTP 301 response. Verify the deployed response with `curl -I https://example.com/old-studio/`. Removing a redirect requires publishing the destination again and replacing the deployed export, including removal of obsolete files.
+You can also enter up to 25 former slugs under **Old page slugs** on the destination page, one per line. For example, enter `old-studio` to send visitors from `/old-studio/` to the current page. Use a single lowercase segment with letters, digits and internal hyphens. Gesso rejects reserved names and conflicts with other pages or redirects. A source cannot redirect to itself.
+
+Gesso itself answers with HTTP 301. An export and a deploy carry the same rules in `_redirects`, which Cloudflare Pages and Netlify apply, and a script-free HTML refresh with a link in each old folder for every other host. If you want a real 301 there, configure the server or CDN. Verify the deployed response with `curl -I https://example.com/old-studio/`. To remove a redirect, delete the slug and publish the destination again.

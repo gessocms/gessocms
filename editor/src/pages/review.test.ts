@@ -6,6 +6,7 @@ import type { Node } from '../state/types';
 const doc: Snapshot = {
   revision: 'a',
   url: 'https://example.test/',
+  public_url: true,
   title: 'Home',
   metadata: {
     title: '',
@@ -91,4 +92,11 @@ it('warns when the destination lookup fails', () => {
     'Links and buttons',
     'Could not verify internal link destinations.',
   ]);
+});
+
+it('points out embeds that have no link yet', () => {
+  const embed = (id: string, href?: string): Node => ({ kind: 'embed', id, props: { href }, children: [] });
+  const root: Node = { ...page, children: [heading, embed('e1'), embed('e2', 'https://vimeo.com/76979871')] };
+  expect(inspectPage(root, doc).find(([label]) => label === 'Embeds')?.[1]).toContain('1 embed has no link yet');
+  expect(inspectPage(page, doc).some(([label]) => label === 'Embeds')).toBe(false);
 });

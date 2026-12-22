@@ -3,7 +3,7 @@ title = "Deploy"
 description = "Production Docker Compose, reverse proxies, static hosts, trusted headers, and environment variables."
 +++
 
-After you publish, Gesso serves the static site at `/` from `{data_dir}/public` (or `--public-dir`). Keep `/editor/` off the public internet unless a reverse proxy you control sits in front of it, with HTTPS and a matching `--origin` / `--rp-id`. You can also push that folder with **Site settings → Deploy**.
+After you publish, Gesso serves the static site at `/` from `{data_dir}/public` (or `--public-dir`). Keep `/editor/` off the public internet unless a reverse proxy you control sits in front of it, with HTTPS and a matching `--origin` / `--rp-id`. You can also push that folder with **Settings → Deploy**.
 
 The Docker image binds `0.0.0.0:4848`. Map the host port to `127.0.0.1` until a proxy you trust is in front.
 
@@ -15,7 +15,7 @@ Copy-paste recipes live in the repo under `deploy/`:
 
 ## Static site
 
-`gesso publish --out dist` writes HTML, CSS, media, `sitemap.xml`, `robots.txt`, `404.html`, and `_redirects` when old slugs exist. That folder is the public site. Do not reverse-proxy the editor port as if it were the homepage.
+`gesso publish --out dist` writes HTML, CSS, media, `robots.txt`, `404.html`, `sitemap.xml` when the site has a public address, and `_redirects` when old slugs exist. That folder is the public site. Do not reverse-proxy the editor port as if it were the homepage.
 
 Hosts that honor Cloudflare/Netlify `_redirects` pick up the 301s automatically. Caddy and Nginx examples below serve the folder as files. After each publish, copy `dist/` to the public host (rsync, object storage, Pages, Netlify).
 
@@ -112,12 +112,22 @@ If you use Cloudflare-style `_redirects` from `gesso publish`, configure 301s on
 
 ## Editor deploys
 
-Owners configure adapters under **Site settings**. Tokens are encrypted like every other [saved secret](@/security.md#secrets-at-rest). **Deploy now** packs the published public directory and uploads it. **Auto-deploy on publish** runs after a successful managed export.
+Owners set up hosts under **Settings → Deploy**. Tokens are encrypted like every other [saved secret](@/security.md#secrets-at-rest). **Deploy now** sends the published site. **Deploy whenever the live site changes** does it by itself after each update that changed a file. When it is off, the card of the host and the message after publishing say that the host still has the previous version.
 
-- **Cloudflare Pages:** API token, account ID, project (or Workers script name used as the Pages project).
-- **Netlify:** personal access token and site ID (zip deploy).
-- **S3 / Cloudflare R2:** endpoint, bucket, access key, secret key, optional prefix. Stale objects are deleted only when a prefix is set; an empty prefix uploads without listing or pruning the rest of the bucket.
-- **Webhook:** HTTPS POST to a trigger URL (Vercel, GitHub Actions, custom CI). Private and metadata IPs are rejected.
+A deploy sends only files the host does not have yet, several at a time, and shows how many are left. Busy hosts and broken connections are retried. When something fails, the card says what to check. A deploy that was interrupted by a restart is reported as failed, and the next one carries on from the files that did arrive.
+
+| Host | What you enter | Limits of the host |
+| --- | --- | --- |
+| **Cloudflare Pages** | API token with the permission *Cloudflare Pages: Edit*, account ID, project name | 25 MiB per file. 20,000 files, or what your plan allows. 2,000 redirects. |
+| **Netlify** | Personal access token, project ID | 54,000 files in one folder. |
+| **S3 / Cloudflare R2** | Endpoint, bucket, region, access key, secret key, optional folder | None that a site reaches. |
+| **Webhook** | HTTPS address, optional bearer token | Your build decides (Vercel, GitHub Actions, custom CI). |
+
+Gesso adds no limit of its own. If a site is over one of these, the message names the limit and the file.
+
+Files that left the site are removed from the bucket. With a folder set, that folder belongs to Gesso and everything else in it is removed. Without one, Gesso only removes files it sent itself. Images are sent with a one year cache lifetime because their names change with their content. Pages are always checked again.
+
+Private and metadata IP addresses are refused for the S3 endpoint and the webhook.
 
 ## Nginx
 
@@ -203,7 +213,8 @@ Flags and env vars are equivalent unless noted. The Docker image sets the first 
 | `--graphql-introspection` | `GESSO_GRAPHQL_INTROSPECTION` | off | Serves `__schema` / `__type`. Off in production. |
 | `--public-site` | `GESSO_PUBLIC_SITE` | unset | Site id or domain for `/api/v1` and `/graphql`. Else `Host`, else the only site. |
 | `--public-concurrency` | `GESSO_PUBLIC_CONCURRENCY` | `2` | Public requests in flight. Others wait ~500 ms, then 503. |
-| *(publish)* `--base-url` | `GESSO_SITE_URL` | site `base_url`, else `https://{domain}` | Canonical URLs, sitemap, robots. |
+| `--site-url` | `GESSO_SITE_URL` | unset | Public address of the site, used until an owner sets one under **Settings**. Canonical URLs, sitemap, robots, feeds. |
+| *(publish)* `--base-url` | — | Settings, else `GESSO_SITE_URL`, else `https://{domain}` | Address for one export. |
 | `--healthcheck` | — | off | Probe `/healthz` and exit. Not an env var. |
 | — | `RUST_LOG` | unset | Overrides `--log-level` when set. |
 

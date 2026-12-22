@@ -113,6 +113,13 @@ async fn a_contributor_edits_and_submits_but_puts_nothing_live() {
     for (method, path, body) in [
         (Method::POST, format!("/pages/{page}/publish"), json!({})),
         (Method::POST, format!("/pages/{page}/unpublish"), json!({})),
+        (Method::POST, format!("/pages/{page}/home"), json!({})),
+        (Method::POST, "/publish/rebuild".into(), json!({})),
+        (
+            Method::PATCH,
+            "/sites/s".into(),
+            json!({ "publicUrl": "https://x.test" }),
+        ),
         (Method::POST, format!("/pages/{page}/schedule"), schedule),
         (
             Method::DELETE,
@@ -314,6 +321,7 @@ async fn the_policy_stops_every_way_to_the_live_site() {
             format!("/collections/{collection}/items"),
             new_item,
         ),
+        (Method::POST, format!("/pages/{live}/home"), json!({})),
         (Method::POST, format!("/pages/{live}/unpublish"), json!({})),
         (Method::DELETE, format!("/fields/{field}"), Value::Null),
         (Method::DELETE, format!("/items/{item}"), Value::Null),
@@ -467,6 +475,7 @@ async fn each_kind_of_request_can_be_carried_out() {
         ("item.create", collection.as_str(), two),
         ("item.delete", &item, Value::Null),
         ("appearance.update", SITE, appearance(0, "Home")),
+        ("page.home", &second, Value::Null),
         ("page.unpublish", &first, Value::Null),
         ("page.trash", &second, Value::Null),
         ("field.delete", &field, Value::Null),
@@ -495,6 +504,9 @@ async fn each_kind_of_request_can_be_carried_out() {
             .unwrap();
         assert_eq!(count, left, "{query}");
     }
+    let home = json!({ "kind": "page.home", "targetId": second });
+    eddie.post("/sites/s/reviews", home).await.expect(404);
+    assert_eq!(app.events("page.home").await, ["page.home"]);
     assert_eq!(
         app.events("item.%").await,
         ["item.create", "item.create", "item.delete"],
@@ -788,4 +800,29 @@ async fn sign_out_and_settings_changes_are_recorded() {
         assert_eq!(rows[0].1.as_deref(), Some("olga"), "{event}");
         assert_eq!(rows[0].2.as_deref(), detail, "{event}");
     }
+}
+
+#[tokio::test]
+async fn site_settings_changes_are_recorded_with_what_they_were() {
+    let app = App::new().await;
+    let owner = app.person("olga", "owner").await;
+    let save = |body: Value| owner.patch("/sites/s", body);
+    save(json!({ "publicUrl": "https://one.test", "lang": "pt-BR" }))
+        .await
+        .expect(200);
+    save(json!({ "publicUrl": "https://two.test" }))
+        .await
+        .expect(200);
+    save(json!({ "publicUrl": "https://two.test" }))
+        .await
+        .expect(200);
+    save(json!({ "name": "New name" })).await.expect(200);
+    let was: Vec<_> = app
+        .audit("site.settings")
+        .await
+        .into_iter()
+        .map(|entry| entry.2.unwrap_or_default())
+        .collect();
+    assert_eq!(was, ["en", "pt-BR https://one.test"]);
+    assert_eq!(app.audit("site.rename").await.len(), 1);
 }

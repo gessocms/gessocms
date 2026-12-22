@@ -2,6 +2,7 @@
 
 use crate::{begin_immediate, now_ms, DbError};
 use sqlx::SqlitePool;
+use std::collections::{HashMap, HashSet};
 
 pub const KINDS: &[&str] = &["cloudflare", "netlify", "s3", "webhook"];
 
@@ -16,6 +17,8 @@ pub struct Target {
     pub last_status: Option<String>,
     pub last_error: Option<String>,
     pub last_deployed_at: Option<i64>,
+    /// The live site changed since this host last got a copy.
+    pub outdated: bool,
     pub updated_at: i64,
 }
 
@@ -42,6 +45,7 @@ pub async fn list(pool: &SqlitePool) -> Result<Vec<Target>, DbError> {
                hint AS "hint?", auto_deploy AS "auto_deploy!",
                last_status AS "last_status?", last_error AS "last_error?",
                last_deployed_at AS "last_deployed_at?",
+               outdated AS "outdated!: bool",
                updated_at AS "updated_at!"
         FROM deploy_targets
         ORDER BY kind ASC
@@ -61,6 +65,7 @@ pub async fn list(pool: &SqlitePool) -> Result<Vec<Target>, DbError> {
             last_status: r.last_status,
             last_error: r.last_error,
             last_deployed_at: r.last_deployed_at,
+            outdated: r.outdated,
             updated_at: r.updated_at,
         })
         .collect())
@@ -74,6 +79,7 @@ pub async fn get(pool: &SqlitePool, kind: &str) -> Result<Option<Target>, DbErro
                hint AS "hint?", auto_deploy AS "auto_deploy!",
                last_status AS "last_status?", last_error AS "last_error?",
                last_deployed_at AS "last_deployed_at?",
+               outdated AS "outdated!: bool",
                updated_at AS "updated_at!"
         FROM deploy_targets
         WHERE kind = ?
@@ -92,17 +98,9 @@ pub async fn get(pool: &SqlitePool, kind: &str) -> Result<Option<Target>, DbErro
         last_status: r.last_status,
         last_error: r.last_error,
         last_deployed_at: r.last_deployed_at,
+        outdated: r.outdated,
         updated_at: r.updated_at,
     }))
-}
-
-pub async fn auto_deploy_kinds(pool: &SqlitePool) -> Result<Vec<String>, DbError> {
-    let rows = sqlx::query!(
-        r#"SELECT kind AS "kind!" FROM deploy_targets WHERE auto_deploy = 1 ORDER BY kind"#
-    )
-    .fetch_all(pool)
-    .await?;
-    Ok(rows.into_iter().map(|r| r.kind).collect())
 }
 
 pub async fn upsert(pool: &SqlitePool, row: Upsert<'_>) -> Result<(), DbError> {
@@ -158,6 +156,86 @@ pub async fn delete(pool: &SqlitePool, kind: &str) -> Result<bool, DbError> {
     Ok(res.rows_affected() == 1)
 }
 
+/// A file put into a bucket by an earlier deploy.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SentFile {
+    pub hash: String,
+    pub etag: String,
+}
+
+/// Everything earlier deploys put into `target`, by object key.
+pub async fn files(pool: &SqlitePool, target: &str) -> Result<HashMap<String, SentFile>, DbError> {
+    let rows: Vec<(String, String, String)> =
+        sqlx::query_as("SELECT key, hash, etag FROM deploy_files WHERE target = ?")
+            .bind(target)
+            .fetch_all(pool)
+            .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(key, hash, etag)| (key, SentFile { hash, etag }))
+        .collect())
+}
+
+pub async fn record_file(
+    pool: &SqlitePool,
+    target: &str,
+    key: &str,
+    hash: &str,
+    etag: &str,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "INSERT INTO deploy_files (target, key, hash, etag) VALUES (?, ?, ?, ?)
+         ON CONFLICT (target, key) DO UPDATE SET hash = excluded.hash, etag = excluded.etag",
+    )
+    .bind(target)
+    .bind(key)
+    .bind(hash)
+    .bind(etag)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Forget the files of `target` that are not in `keys`.
+pub async fn keep_files(
+    pool: &SqlitePool,
+    target: &str,
+    keys: &HashSet<String>,
+) -> Result<(), DbError> {
+    let keys = serde_json::to_string(keys)?;
+    sqlx::query(
+        "DELETE FROM deploy_files
+         WHERE target = ? AND key NOT IN (SELECT value FROM json_each(?))",
+    )
+    .bind(target)
+    .bind(keys)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// A deploy still marked as running when the server starts was cut off.
+pub async fn fail_interrupted(pool: &SqlitePool) -> Result<(), DbError> {
+    sqlx::query(
+        "UPDATE deploy_targets SET last_status = 'failed',
+         last_error = 'The server stopped during this deploy.'
+         WHERE last_status = 'running'",
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// The live site changed: every host that ever got a copy is now behind.
+pub async fn mark_outdated(pool: &SqlitePool) -> Result<(), DbError> {
+    sqlx::query("UPDATE deploy_targets SET outdated = 1 WHERE last_status IS NOT NULL")
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+/// `running` also means that the current site is on its way, so changes made
+/// from then on count as new.
 pub async fn record_result(
     pool: &SqlitePool,
     kind: &str,
@@ -166,17 +244,20 @@ pub async fn record_result(
 ) -> Result<(), DbError> {
     let now = now_ms();
     let deployed = if status == "success" { Some(now) } else { None };
+    let started = status == "running";
     sqlx::query!(
         r#"
         UPDATE deploy_targets
         SET last_status = ?, last_error = ?,
             last_deployed_at = COALESCE(?, last_deployed_at),
+            outdated = CASE WHEN ? THEN 0 ELSE outdated END,
             updated_at = ?
         WHERE kind = ?
         "#,
         status,
         error,
         deployed,
+        started,
         now,
         kind
     )
@@ -211,9 +292,61 @@ mod tests {
         let row = get(&pool, "netlify").await.unwrap().unwrap();
         assert!(row.auto_deploy);
         assert_eq!(row.config, r#"{"siteId":"abc"}"#);
-        assert_eq!(auto_deploy_kinds(&pool).await.unwrap(), ["netlify"]);
         assert!(delete(&pool, "netlify").await.unwrap());
         assert!(get(&pool, "netlify").await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn a_host_is_behind_until_the_next_deploy() {
+        let pool = test_pool().await;
+        let config = Upsert {
+            kind: "webhook",
+            config: "{}",
+            nonce: None,
+            ciphertext: None,
+            hint: None,
+            auto_deploy: false,
+            actor: None,
+            ip: None,
+        };
+        upsert(&pool, config).await.unwrap();
+        let behind = || async { get(&pool, "webhook").await.unwrap().unwrap().outdated };
+        mark_outdated(&pool).await.unwrap();
+        assert!(!behind().await, "it never had a copy");
+        for status in ["running", "success"] {
+            record_result(&pool, "webhook", status, None).await.unwrap();
+            assert!(!behind().await);
+        }
+        mark_outdated(&pool).await.unwrap();
+        assert!(behind().await);
+        record_result(&pool, "webhook", "running", None)
+            .await
+            .unwrap();
+        mark_outdated(&pool).await.unwrap();
+        record_result(&pool, "webhook", "success", None)
+            .await
+            .unwrap();
+        assert!(behind().await, "the site changed during the deploy");
+    }
+
+    #[tokio::test]
+    async fn sent_files_are_remembered_per_target() {
+        let pool = test_pool().await;
+        for (target, key, hash) in [
+            ("a", "index.html", "old"),
+            ("a", "index.html", "new"),
+            ("a", "gone.html", "x"),
+            ("b", "index.html", "other"),
+        ] {
+            record_file(&pool, target, key, hash, "etag").await.unwrap();
+        }
+        keep_files(&pool, "a", &HashSet::from(["index.html".to_owned()]))
+            .await
+            .unwrap();
+        let sent = files(&pool, "a").await.unwrap();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent["index.html"].hash, "new");
+        assert_eq!(files(&pool, "b").await.unwrap()["index.html"].hash, "other");
     }
 
     #[tokio::test]

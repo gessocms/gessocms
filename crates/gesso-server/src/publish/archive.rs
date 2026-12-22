@@ -1,0 +1,226 @@
+//! A frozen copy of the live site, for work that takes longer than a publish:
+//! downloading the site as a zip, and deploying it.
+//!
+//! The copy is made of hard links, so it needs no space worth mentioning. It
+//! is taken under the publish lock and stays the same however often the site
+//! is published while a slow upload is still reading it. Files are read one at
+//! a time, so the size of a site is not limited by memory.
+
+use super::out_dir;
+use super::PublishError;
+use crate::auth::AuthUser;
+use crate::http::{ApiError, AppState};
+use axum::body::{Body, Bytes};
+use axum::extract::State;
+use axum::http::header::{self, HeaderValue};
+use axum::response::Response;
+use axum::{Extension, Router};
+use gesso_core::roles::Permission;
+use std::fs;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+use tokio::sync::mpsc;
+use tokio_stream::wrappers::ReceiverStream;
+use zip::write::SimpleFileOptions;
+use zip::CompressionMethod;
+
+/// How long to wait for a running publish.
+const LOCK_WAIT: Duration = Duration::from_secs(20);
+
+/// A file of the site.
+pub(crate) struct SiteFile {
+    /// Path from the root of the site, with `/` between folders.
+    pub rel: String,
+    pub path: PathBuf,
+    pub len: u64,
+}
+
+/// Removed when dropped.
+pub(crate) struct Snapshot {
+    dir: PathBuf,
+    /// Sorted by path. Files whose names start with a dot are left out.
+    pub files: Vec<SiteFile>,
+}
+
+impl Drop for Snapshot {
+    fn drop(&mut self) {
+        out_dir::discard(&self.dir);
+    }
+}
+
+/// Freeze the site at `public_dir`. [`PublishError::NoSite`] before the first
+/// publish.
+pub(crate) async fn snapshot(public_dir: &Path) -> Result<Snapshot, PublishError> {
+    let deadline = Instant::now() + LOCK_WAIT;
+    loop {
+        let dir = public_dir.to_path_buf();
+        let taken = tokio::task::spawn_blocking(move || take(&dir))
+            .await
+            .map_err(|e| std::io::Error::other(format!("copying the site failed: {e}")))?;
+        match taken {
+            Err(PublishError::Busy(_)) if Instant::now() < deadline => {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            done => return done,
+        }
+    }
+}
+
+fn take(public_dir: &Path) -> Result<Snapshot, PublishError> {
+    if !crate::site::has_published_site(public_dir) {
+        return Err(PublishError::NoSite);
+    }
+    let root = public_dir.canonicalize()?;
+    let _lock = out_dir::lock(&root)?;
+    let mut snapshot = Snapshot {
+        dir: out_dir::stage_snapshot(&root)?,
+        files: Vec::new(),
+    };
+    let mut found = Vec::new();
+    list(&root, "", &mut found)?;
+    let mut last = "";
+    for (rel, _) in &found {
+        let folder = rel.rsplit_once('/').map_or("", |(folder, _)| folder);
+        if folder != last {
+            fs::create_dir_all(snapshot.dir.join(folder))?;
+            last = folder;
+        }
+    }
+    let linked = super::parallel(&found, |(rel, len)| {
+        let (from, to) = (root.join(rel), snapshot.dir.join(rel));
+        // Not every file system has hard links.
+        fs::hard_link(&from, &to).or_else(|_| fs::copy(&from, &to).map(|_| ()))?;
+        Ok::<_, io::Error>(SiteFile {
+            rel: rel.clone(),
+            path: to,
+            len: *len,
+        })
+    });
+    snapshot.files = linked.into_iter().collect::<Result<_, _>>()?;
+    Ok(snapshot)
+}
+
+/// Regular files under `dir`, sorted by path. Links are not followed.
+fn list(dir: &Path, prefix: &str, out: &mut Vec<(String, u64)>) -> io::Result<()> {
+    let mut entries = fs::read_dir(dir)?.collect::<Result<Vec<_>, _>>()?;
+    entries.sort_by_key(fs::DirEntry::file_name);
+    for entry in entries {
+        let name = entry.file_name();
+        let Some(name) = name.to_str().filter(|n| !n.starts_with('.')) else {
+            continue;
+        };
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
+            list(&entry.path(), &format!("{prefix}{name}/"), out)?;
+        } else if kind.is_file() {
+            out.push((format!("{prefix}{name}"), entry.metadata()?.len()));
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn routes() -> Router<AppState> {
+    Router::new().route("/export.zip", axum::routing::get(download))
+}
+
+/// `GET /api/editor/export.zip`: the live site, packed while it is sent.
+async fn download(
+    State(state): State<AppState>,
+    user: Option<Extension<AuthUser>>,
+) -> Result<Response, ApiError> {
+    let Some(Extension(user)) = user else {
+        return Err(ApiError::unauthorized());
+    };
+    user.require(Permission::Edit)?;
+    let site = snapshot(&state.public_dir).await.map_err(|e| match e {
+        PublishError::NoSite => ApiError::not_found(),
+        PublishError::Busy(_) => {
+            ApiError::unavailable("The site is being updated. Try again in a moment.")
+        }
+        e => {
+            tracing::error!(error = %e, "site download failed");
+            ApiError::internal()
+        }
+    })?;
+    let actor = Some(user.0.user_id.as_str());
+    gesso_db::audit::record(&state.pool, "site.export", actor, None, None, None).await?;
+    let mut res = Response::new(zip_body(site));
+    let h = res.headers_mut();
+    h.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/zip"),
+    );
+    h.insert(
+        header::CONTENT_DISPOSITION,
+        HeaderValue::from_static("attachment; filename=\"gesso-site.zip\""),
+    );
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok(res)
+}
+
+const CHUNK: usize = 64 * 1024;
+
+/// Pack on a blocking thread that waits whenever the download is slower.
+fn zip_body(site: Snapshot) -> Body {
+    let (tx, rx) = mpsc::channel::<io::Result<Bytes>>(8);
+    tokio::task::spawn_blocking(move || {
+        let out = Chunks {
+            tx: tx.clone(),
+            buf: Vec::with_capacity(CHUNK),
+        };
+        // An error ends the response early, so the browser reports a failed
+        // download instead of keeping half an archive.
+        if let Err(e) = write_zip(&site, out) {
+            if e.kind() != io::ErrorKind::BrokenPipe {
+                tracing::error!(error = %e, "site download failed");
+            }
+            let _ = tx.blocking_send(Err(e));
+        }
+    });
+    Body::from_stream(ReceiverStream::new(rx))
+}
+
+fn write_zip(site: &Snapshot, out: Chunks) -> io::Result<()> {
+    let mut zip = zip::ZipWriter::new_stream(out);
+    for file in &site.files {
+        // Images are compressed already; packing them again only costs time.
+        let method = if file.rel.starts_with("media/") {
+            CompressionMethod::Stored
+        } else {
+            CompressionMethod::Deflated
+        };
+        let options = SimpleFileOptions::default()
+            .compression_method(method)
+            .large_file(file.len >= u64::from(u32::MAX));
+        zip.start_file(&file.rel, options)
+            .map_err(io::Error::other)?;
+        io::copy(&mut fs::File::open(&file.path)?, &mut zip)?;
+    }
+    zip.finish().map_err(io::Error::other)?.into_inner().flush()
+}
+
+struct Chunks {
+    tx: mpsc::Sender<io::Result<Bytes>>,
+    buf: Vec<u8>,
+}
+
+impl Write for Chunks {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.buf.extend_from_slice(bytes);
+        if self.buf.len() >= CHUNK {
+            self.flush()?;
+        }
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        if self.buf.is_empty() {
+            return Ok(());
+        }
+        let chunk = std::mem::replace(&mut self.buf, Vec::with_capacity(CHUNK));
+        self.tx
+            .blocking_send(Ok(chunk.into()))
+            .map_err(|_| io::ErrorKind::BrokenPipe.into())
+    }
+}
