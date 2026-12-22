@@ -73,7 +73,7 @@ For a future release, open **Schedule publishing** in the checklist, choose a da
 
 The server stores the schedule and checks for due pages while running. If it was offline, eligible overdue pages publish after restart. Changes to the draft, including SEO edits and image replacements, stop the schedule. The person who scheduled the page is told why. Review the new draft and schedule it again. The person who scheduled the release must still have publishing permission. Scheduled releases update the live snapshot and rebuild the static site Gesso serves at `/`.
 
-**Publish now** updates the live snapshot and the static HTML at `/`, then tells you whether visitors see it and where. See [Publish](@/publish.md#is-it-live). When there are recommendations, **Publish anyway** lets you proceed. For example, an intentionally excluded page can still be published. Failed saves block publication. **Menu → View live page** opens the page as visitors see it. **Menu → Unpublish** removes the published snapshot while keeping the draft. For the home page it first offers another page for the front of the site. Only editors and owners can publish; contributors see **Submit for review** instead. Set the public address and language, download a zip or configure deploys under **Settings**.
+**Publish now** updates the live snapshot and the static HTML at `/`, then tells you whether visitors see it and where. See [Publish](@/publish.md#is-it-live). The checklist also names collection lists that have nothing to show and sample addresses left from a starter. When there are recommendations, **Publish anyway** lets you proceed. For example, an intentionally excluded page can still be published. Failed saves block publication. **Menu → View live page** opens the page as visitors see it. **Menu → Unpublish** removes the published snapshot while keeping the draft. For the home page it first offers another page for the front of the site. Only editors and owners can publish; contributors see **Submit for review** instead. Set the public address and language, download a zip or configure deploys under **Settings**.
 
 ## Versions
 
@@ -85,7 +85,9 @@ In **Menu → Versions**, select **Compare** beside a saved version. The two rea
 
 In **Build**, choose **Design** to adjust spacing, typography, color and layout. Changes apply to the canvas as you type. Undo and redo are in the top bar.
 
-The canvas uses the stylesheet of the published site, so what you see is what visitors get. The theme, web font, header, menu and footer around your page are shown too. They are locked here: point at one and choose **Edit in Components** or **Edit in Navigation** to change it. An embed is shown as a card of the right size, because the canvas does not load other sites.
+The canvas uses the stylesheet of the published site, so what you see is what visitors get. The theme, web font, header, menu and footer around your page are shown too. They are locked here: point at one and choose **Edit in Components** or **Edit in Navigation** to change it. An embed is shown as a card of the right size, because the canvas does not load other sites. The canvas menu also shows links to drafts, which visitors do not see.
+
+Color fields take a hex value, a CSS color or a color of the theme, such as **Theme accent**. New buttons use the theme.
 
 ### Tablet and phone styles
 
