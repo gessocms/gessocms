@@ -385,6 +385,38 @@ async fn test_delivery_records_a_ping() {
 }
 
 #[tokio::test]
+async fn a_replaced_secret_is_shown_once_and_signs_from_then_on() {
+    let (port, rec) = spawn_receiver().await;
+    let env = env(true).await;
+    let owner = env.authed(Role::Owner).await;
+    let url = format!("http://127.0.0.1:{port}/hook");
+    let created = owner
+        .post(
+            "/api/editor/webhooks",
+            json!({"url": url, "events": ["page.published"]}),
+        )
+        .await;
+    let path = format!(
+        "/api/editor/webhooks/{}",
+        created.body["id"].as_str().unwrap()
+    );
+    let replaced = owner
+        .call(Method::PATCH, &path, Some(json!({"rotateSecret": true})))
+        .await;
+    assert_eq!(replaced.status, StatusCode::OK, "{:?}", replaced.body);
+    let secret = replaced.body["secret"].as_str().unwrap().to_owned();
+    assert_ne!(created.body["secret"], replaced.body["secret"]);
+    assert!(owner.get(&path).await.body["secret"].is_null());
+
+    owner.post(&format!("{path}/test"), json!({})).await;
+    let captured = rec.lock().unwrap();
+    assert_eq!(
+        header(&captured[0], "X-Gesso-Signature-256").unwrap(),
+        crypto::signature_header(&secret, &captured[0].body)
+    );
+}
+
+#[tokio::test]
 async fn csrf_is_required_to_create() {
     let env = env(false).await;
     let user = insert_user(&env.pool, Role::Owner).await;

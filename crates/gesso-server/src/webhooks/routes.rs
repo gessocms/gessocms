@@ -138,7 +138,7 @@ struct PatchBody {
     events: Option<Vec<String>>,
     #[serde(default)]
     enabled: Option<bool>,
-    #[serde(default)]
+    #[serde(default, rename = "rotateSecret", alias = "rotate_secret")]
     rotate_secret: Option<bool>,
 }
 
