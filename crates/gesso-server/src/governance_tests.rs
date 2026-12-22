@@ -2,6 +2,7 @@
 
 use crate::testkit::{App, Person, Reply, SITE};
 use axum::http::Method;
+use gesso_core::content::new_id;
 use serde_json::{json, Value};
 
 const BYPASS: (&str, &str) = (crate::policy::BYPASS_HEADER, "Legal%20asked%20for%20it");
@@ -165,6 +166,21 @@ async fn a_contributor_edits_and_submits_but_puts_nothing_live() {
             "/sites/s/policy".into(),
             json!({ "requireApproval": false }),
         ),
+        (
+            Method::PUT,
+            "/sites/s/analytics/providers".into(),
+            json!({ "tags": [] }),
+        ),
+        (
+            Method::PUT,
+            "/sites/s/metrics".into(),
+            json!({ "enabled": true }),
+        ),
+        (
+            Method::POST,
+            "/sites/s/appearance/webfont".into(),
+            json!({}),
+        ),
         (Method::GET, "/sites/s/mail".into(), Value::Null),
         (Method::GET, "/audit".into(), Value::Null),
         (Method::GET, "/backups".into(), Value::Null),
@@ -274,6 +290,57 @@ async fn nobody_approves_a_draft_they_changed_themselves() {
             ("submitted", "ann")
         ]
     );
+}
+
+#[tokio::test]
+async fn an_approval_covers_device_styles_and_content_from_collections() {
+    let app = App::new().await;
+    let ann = app.person("ann", "editor").await;
+    let ben = app.person("ben", "editor").await;
+    posts(&ann).await;
+    let page = app.page("prices").await;
+    let root: String = sqlx::query_scalar("SELECT tree_json ->> 'id' FROM pages WHERE id = ?")
+        .bind(&page)
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    let (list, title) = (new_id(), new_id());
+    let changes = format!("/sites/s/pages/{page}/changes");
+    let change = |op: Value| json!({ "keep": true, "patch": [op] });
+    let insert = json!({ "op": "insert", "parent": root, "index": 0, "node": {
+        "id": list, "kind": "collection-list", "props": {},
+        "binding": { "collection": "posts", "list": { "limit": 1 } },
+        "children": [{ "id": title, "kind": "heading", "props": { "text": "Title", "level": 3 },
+                       "children": [] }]
+    } });
+    ann.post(&changes, change(insert)).await.expect(201);
+
+    let publish = format!("/pages/{page}/publish");
+    let bind = json!({ "op": "set_binding", "id": title,
+        "binding": { "collection": "posts", "field": "title" } });
+    let device =
+        json!({ "op": "set_style", "id": list, "prop": "mobile:color", "value": "#ff0000" });
+    for op in [bind, device] {
+        review(&ann, &page, "submit").await.expect(200);
+        review(&ben, &page, "approve").await.expect(200);
+        let approved = revision(&ben, &page).await;
+        let at: i64 = sqlx::query_scalar("SELECT updated_at FROM pages WHERE id = ?")
+            .bind(&page)
+            .fetch_one(&app.pool)
+            .await
+            .unwrap();
+        ann.post(&changes, change(op.clone())).await.expect(201);
+        // Even when it is saved within the same millisecond.
+        sqlx::query("UPDATE pages SET updated_at = ? WHERE id = ?")
+            .bind(at)
+            .bind(&page)
+            .execute(&app.pool)
+            .await
+            .unwrap();
+        assert_ne!(revision(&ben, &page).await, approved, "{op}");
+        let late = ann.post(&publish, json!({})).await.expect(409);
+        assert_eq!(late.json()["error"], "approval_required", "{op}");
+    }
 }
 
 #[tokio::test]
@@ -525,6 +592,50 @@ async fn an_owner_may_not_be_asked_to_trust_an_editors_head_html() {
     let mut plugins = appearance(0, "Home");
     plugins["plugins"] = json!(["reading-time"]);
     eddie.put("/sites/s/appearance", plugins).await.expect(403);
+}
+
+#[tokio::test]
+async fn analytics_and_fonts_follow_the_rules_of_the_appearance() {
+    let app = App::new().await;
+    let owner = app.person("olga", "owner").await;
+    let eddie = app.person("eddie", "editor").await;
+    let rita = app.person("rita", "reviewer").await;
+    let services = "/sites/s/analytics/providers";
+    let tags = json!({ "tags": [{ "provider": "plausible", "id": "acme.test" }] });
+    eddie.put(services, tags.clone()).await.expect(403);
+    let mut hidden = appearance(0, "Home");
+    hidden["analytics"] = tags["tags"].clone();
+    let ask = json!({ "kind": "appearance.update", "change": hidden });
+    eddie.post("/sites/s/reviews", ask).await.expect(403);
+
+    require_approval(&owner).await;
+    let stopped = owner.put(services, tags.clone()).await;
+    assert_eq!(stopped.expect(409).json()["error"], "approval_required");
+    owner
+        .call_with(Method::PUT, services, tags.clone(), &[BYPASS])
+        .await
+        .expect(200);
+    let row = &app.audit("appearance.update").await[0];
+    assert_eq!(row.2.as_deref(), Some("analytics"));
+    assert_eq!(app.audit("approval.bypass").await.len(), 1);
+
+    // Whoever decides sees how the font will be served.
+    let mut change = appearance(1, "Home");
+    change["webfont_url"] = json!("https://fonts.bunny.net/css?family=inter");
+    let ask = json!({ "kind": "appearance.update", "change": change });
+    let made = eddie.post("/sites/s/reviews", ask).await.expect(201).json();
+    assert!(made.to_string().contains("not reachable"), "{made}");
+    let decide = json!({ "action": "approve", "digest": made["digest"] });
+    let path = format!("/reviews/{}", made["id"].as_str().unwrap());
+    rita.post(&path, decide).await.expect(200);
+    let doc = owner.get("/sites/s/appearance").await.expect(200).json();
+    assert!(doc["webfont"]["reason"].is_string(), "{doc}");
+    assert_eq!(doc["webfont_family"], "\"Inter\", sans-serif");
+    assert_eq!(doc["analytics"], tags["tags"]);
+
+    // Fetching the files again changes nothing that would need approval.
+    let again = eddie.post("/sites/s/appearance/webfont", json!({})).await;
+    assert_eq!(again.expect(200).json()["revision"], 3);
 }
 
 #[tokio::test]

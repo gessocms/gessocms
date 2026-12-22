@@ -1,6 +1,6 @@
 //! Opt-in, same-host field measurements. A view ID lives for one document only.
 use crate::auth::AuthUser;
-use crate::http::{wire::Res, ApiError, AppState};
+use crate::http::{wire::Res, ApiError, AppState, ClientIp};
 use axum::{
     extract::{DefaultBodyLimit, Path, Query, State},
     http::{header, HeaderMap, StatusCode},
@@ -32,6 +32,7 @@ struct Setting {
 async fn configure(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
     Path(site): Path<String>,
     Json(setting): Json<Setting>,
 ) -> Res<Json<Value>> {
@@ -54,7 +55,7 @@ async fn configure(
         "site.metrics",
         Some(&user.0.user_id),
         Some(&site),
-        None,
+        Some(&ip.to_string()),
         Some(if setting.enabled {
             "enabled"
         } else {

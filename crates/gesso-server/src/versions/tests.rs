@@ -936,6 +936,26 @@ async fn undoing_a_removed_list_brings_its_items_back() {
     let undone = ed.post(&format!("{removed}/undo"), json!({})).await;
     assert_eq!(undone.status, StatusCode::OK, "{}", undone.body);
     assert_eq!(ed.get(&page_url).await.body["root"], before);
+
+    // A saved version holds the same: the items and the styles per device.
+    let version = ed.post(&env.versions(), json!({ "name": "v1" })).await;
+    let version = format!(
+        "{}/{}",
+        env.versions(),
+        version.body["id"].as_str().unwrap()
+    );
+    let style = |value: &str| {
+        json!({ "keep": true, "patch": [{ "op": "set_style", "id": list,
+            "prop": "mobile:flex-direction", "value": value }] })
+    };
+    let restyled = ed.post(&env.changes(), style("row")).await;
+    assert_eq!(restyled.status, StatusCode::CREATED, "{}", restyled.body);
+    let remove = json!({ "keep": true, "patch": [{ "op": "remove", "id": list }] });
+    ed.post(&env.changes(), remove).await;
+    assert_eq!(ed.get(&version).await.body["root"], before);
+    let restored = ed.post(&format!("{version}/restore"), json!({})).await;
+    assert_eq!(restored.status, StatusCode::OK, "{}", restored.body);
+    assert_eq!(ed.get(&page_url).await.body["root"], before);
 }
 
 #[tokio::test]
