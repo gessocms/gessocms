@@ -155,7 +155,7 @@ pub async fn save_proposal(
         Some(prompt.user_id),
         Some(prompt.page_id),
         prompt.ip,
-        Some(&saved_change.id),
+        None,
     )
     .await?;
     tx.commit().await?;

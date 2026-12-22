@@ -15,6 +15,7 @@ use gesso_db::{audit, extensions, sites, DbError};
 use gesso_render::{catalog, manifest, merge_config, Category, Manifest, Permission};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use std::collections::BTreeSet;
 use std::net::IpAddr;
 
 const CONFIG_BODY: usize = 8 * 1024;
@@ -210,21 +211,26 @@ impl Edit {
         Ok(row.ok_or_else(ApiError::not_found)?)
     }
 
-    /// Commit and record `event`. `live` says whether visitors see it.
-    async fn finish(mut self, event: &str, live: bool) -> Res<()> {
+    /// Record `event` with what changed, and commit. `live` says whether visitors
+    /// see it.
+    async fn finish(mut self, event: &str, live: bool, changes: &str) -> Res<()> {
         let id = self.plugin.id.as_str();
         if live {
             self.bypass
                 .live(&mut self.tx, &self.user, &self.site, id, event)
                 .await?;
         }
+        let detail = match changes {
+            "" => self.plugin.name.clone(),
+            changes => format!("{}: {changes}", self.plugin.name),
+        };
         audit::record(
             &mut *self.tx,
             event,
             Some(&self.user.0.user_id),
             Some(id),
             Some(&self.ip.to_string()),
-            None,
+            Some(&detail),
         )
         .await?;
         self.tx.commit().await.map_err(DbError::from)?;
@@ -255,7 +261,7 @@ async fn install(
             DbError::Conflict => ApiError::conflict("already installed"),
             err => err.into(),
         })?;
-    edit.finish("extension.install", true).await?;
+    edit.finish("extension.install", true, "").await?;
     Ok((StatusCode::CREATED, Json(to_out(plugin, Some(&row)))))
 }
 
@@ -269,7 +275,7 @@ async fn uninstall(
     let mut edit = Edit::begin(state, user, ip, bypass, path).await?;
     let live = edit.installed().await?.enabled;
     extensions::uninstall(&mut edit.tx, &edit.site, &edit.plugin.id).await?;
-    edit.finish("extension.uninstall", live).await?;
+    edit.finish("extension.uninstall", live, "").await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -303,9 +309,28 @@ async fn set_enabled(mut edit: Edit, enabled: bool) -> Res<Json<ExtensionOut>> {
         } else {
             "extension.disable"
         };
-        edit.finish(event, true).await?;
+        edit.finish(event, true, "").await?;
     }
     Ok(Json(to_out(plugin, Some(&row))))
+}
+
+/// The settings that differ, for the audit log.
+fn config_changes(before: &Map<String, Value>, after: &Map<String, Value>) -> String {
+    let text = |config: &Map<String, Value>, key: &str| match config.get(key) {
+        None | Some(Value::Null) => String::new(),
+        Some(Value::String(text)) => text.clone(),
+        Some(value) => value.to_string(),
+    };
+    let keys: BTreeSet<&str> = before
+        .keys()
+        .chain(after.keys())
+        .map(String::as_str)
+        .collect();
+    let changes = keys
+        .into_iter()
+        .map(|key| audit::changes(&[(key, &text(before, key), &text(after, key))]));
+    let changes: Vec<String> = changes.filter(|change| !change.is_empty()).collect();
+    changes.join("; ")
 }
 
 async fn put_config(
@@ -326,8 +351,10 @@ async fn put_config(
     };
     let mut row = edit.installed().await?;
     if row.config != config {
+        let changes = config_changes(&row.config, &config);
         row = extensions::set_config(&mut edit.tx, &edit.site, &plugin.id, &config).await?;
-        edit.finish("extension.config", row.enabled).await?;
+        edit.finish("extension.config", row.enabled, &changes)
+            .await?;
     }
     Ok(Json(to_out(plugin, Some(&row))))
 }

@@ -7,7 +7,7 @@ use axum::extract::{Path, State};
 use axum::{Extension, Json};
 use gesso_core::changes::{extras_from_seo, extras_into_seo, NodeExtras};
 use gesso_core::content::Node;
-use gesso_db::{media, pages, revisions::Author, usage, DbError};
+use gesso_db::{audit, media, pages, revisions::Author, usage, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -108,13 +108,17 @@ pub(super) async fn replace(
             references_updated += count;
         }
     }
-    gesso_db::audit::record(
+    audit::record(
         &mut *tx,
         "media.replace",
         Some(&user.user_id),
         Some(&id),
         Some(&ip.to_string()),
-        Some(&replacement_id),
+        Some(&format!(
+            "by \"{}\" on {}",
+            replacement.original_name,
+            audit::counted(page_ids.len(), "page")
+        )),
     )
     .await?;
     tx.commit().await.map_err(DbError::from)?;

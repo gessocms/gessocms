@@ -246,6 +246,7 @@ pub async fn update(
     .await?
     .ok_or(DbError::NotFound)?;
     let mut hook = to_webhook(row);
+    let before = hook.clone();
     if let Some((url, address)) = patch.address {
         hook.url = url.to_owned();
         hook.address = Some(address.to_owned());
@@ -282,13 +283,30 @@ pub async fn update(
     )
     .execute(&mut *tx)
     .await?;
+    let state = |on: bool| if on { "on" } else { "off" };
+    let mut detail = vec![audit::changes(&[
+        ("address", &before.url, &hook.url),
+        ("state", state(before.enabled), state(hook.enabled)),
+    ])];
+    // The part of an address that is not shown may have changed.
+    let hidden = patch.address.is_some() && before.url == hook.url;
+    for (what, changed) in [
+        ("address", hidden),
+        ("events", before.events != hook.events),
+        ("secret", before.ciphertext != hook.ciphertext),
+    ] {
+        if changed {
+            detail.push(what.to_owned());
+        }
+    }
+    detail.retain(|part| !part.is_empty());
     audit::record(
         &mut *tx,
         "webhook.update",
         patch.actor,
         Some(id),
         patch.ip,
-        None,
+        Some(&detail.join("; ")),
     )
     .await?;
     tx.commit().await?;

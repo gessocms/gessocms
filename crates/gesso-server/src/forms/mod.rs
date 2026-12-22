@@ -1078,7 +1078,7 @@ async fn submit(
         .map_err(DbError::from)?;
     let cap = form.settings.cap();
     if count >= cap {
-        let first = mark_cap_alert(&mut tx, &id, &form.site_id, ip).await?;
+        let first = mark_cap_alert(&mut tx, &id, ip).await?;
         tx.commit().await.map_err(DbError::from)?;
         if first {
             let text = format!(
@@ -1138,7 +1138,6 @@ async fn submit(
 async fn mark_cap_alert(
     tx: &mut sqlx::Transaction<'static, sqlx::Sqlite>,
     form_id: &str,
-    site_id: &str,
     ip: IpAddr,
 ) -> Res<bool> {
     let already: bool = sqlx::query_scalar(
@@ -1166,7 +1165,7 @@ async fn mark_cap_alert(
         None,
         Some(form_id),
         Some(&ip),
-        Some(site_id),
+        None,
     )
     .await?;
     Ok(true)

@@ -855,8 +855,9 @@ async fn patch_collection(
         Some(name) => collections::rename(&state.pool, &id, name.trim()).await?,
         None => collection,
     };
-    if previous != saved.name {
-        record(&state, "collection.update", &user, ip, &saved.id, &previous).await;
+    let detail = audit::changes(&[("name", &previous, &saved.name)]);
+    if !detail.is_empty() {
+        record(&state, "collection.update", &user, ip, &saved.id, &detail).await;
     }
     let fields = collections::list_fields(&state.pool, &saved.id).await?;
     Ok(Json(collection_out(saved, &fields)))
@@ -949,7 +950,9 @@ async fn patch_field(
 ) -> Res<Json<FieldOut>> {
     user.require(Permission::ManageSchema)?;
     check_id(&id)?;
+    let mut before = None;
     let saved = collections::modify_field(&state.pool, &id, |field| -> Res<()> {
+        before = Some(field.clone());
         if field.key == "title" && body.required == Some(false) {
             return Err(ApiError::bad_request("the title field must stay required").into());
         }
@@ -972,8 +975,28 @@ async fn patch_field(
         Ok(())
     })
     .await??;
-    let collection = saved.collection_id.as_str();
-    record(&state, "field.update", &user, ip, collection, &saved.key).await;
+    let before = before.as_ref().unwrap_or(&saved);
+    let required = |field: &Field| if field.required { "yes" } else { "no" };
+    let detail = audit::changes(&[
+        ("name", &before.name, &saved.name),
+        ("key", &before.key, &saved.key),
+        (
+            "type",
+            before.field_type.as_str(),
+            saved.field_type.as_str(),
+        ),
+        ("required", required(before), required(&saved)),
+        (
+            "position",
+            &before.position.to_string(),
+            &saved.position.to_string(),
+        ),
+    ]);
+    if !detail.is_empty() {
+        let detail = format!("{}: {detail}", before.name);
+        let collection = saved.collection_id.as_str();
+        record(&state, "field.update", &user, ip, collection, &detail).await;
+    }
     Ok(Json(field_out(&saved)))
 }
 

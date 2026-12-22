@@ -75,7 +75,7 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `collaboration`: comments, mentions, inbox. `notify` stores notifications and queues mail; `mail` owns site mail settings, preferences and the outbox worker.
 - `policy`: the site approval rule and `Bypass`, the extractor for an owner's audited exception. Every handler that changes live content calls `Bypass::live` or `Bypass::admit`.
 - `reviews`: requests for changes that have no draft (items, appearance, unpublish, trash, collection and field deletion). Approving applies the stored change.
-- `audit`: owner screen and CSV export. Rows are written with `gesso_db::audit::record` in the transaction of the change.
+- `audit`: owner screen and CSV export. Rows are written with `gesso_db::audit::record` in the transaction of the change; `record_edit` keeps one row per sitting of draft saves, and `changes` words old and new values.
 - `secretbox`: the server key (`GESSO_SECRET` or `{data_dir}/secret.key`), sealing per purpose, and the startup migration of plain values.
 - `seo`: draft metadata, redirects, link targets.
 - `appearance`: theme, nav, header/footer components.

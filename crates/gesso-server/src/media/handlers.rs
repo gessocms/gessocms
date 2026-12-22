@@ -950,7 +950,7 @@ pub(crate) async fn delete_row(
         Some(actor.user),
         Some(&row.id),
         actor.ip,
-        Some(&row.original_name),
+        None,
     )
     .await?;
     gesso_db::media::delete_in(conn, &row.id).await?;

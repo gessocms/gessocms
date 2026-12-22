@@ -407,7 +407,7 @@ pub async fn set_role(
     sqlx::query!("UPDATE users SET role = ? WHERE id = ?", role_s, id)
         .execute(&mut *tx)
         .await?;
-    let detail = format!("{}->{}", role_str(current), role_s);
+    let detail = audit::changes(&[("role", role_str(current), role_s)]);
     audit::record(
         &mut *tx,
         "role_changed",

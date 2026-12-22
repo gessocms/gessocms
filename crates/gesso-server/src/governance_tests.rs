@@ -1110,3 +1110,176 @@ async fn site_settings_changes_are_recorded_with_old_and_new_values() {
     );
     assert_eq!(app.audit("site.rename").await.len(), 1);
 }
+
+#[tokio::test]
+async fn the_audit_log_reads_as_what_somebody_did() {
+    let app = App::new().await;
+    let owner = app.person("olga", "owner").await;
+    let ann = app.person("ann", "editor").await;
+    let page = app.page("prices").await;
+    let changes = format!("/sites/s/pages/{page}/changes");
+    let root: String = sqlx::query_scalar("SELECT tree_json ->> 'id' FROM pages WHERE id = ?")
+        .bind(&page)
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    let heading = new_id();
+    let insert = json!({ "op": "insert", "parent": root, "index": 0, "node": {
+        "id": heading, "kind": "heading", "props": { "text": "New", "level": 2 }, "children": []
+    } });
+    let mut ops = vec![insert];
+    for text in ["F", "Fr", "Fre", "Fres", "Fresh", "Fresh bread"] {
+        ops.push(json!({ "op": "set", "id": heading, "prop": "text", "value": text }));
+    }
+    for op in ops {
+        let body = json!({ "keep": true, "patch": [op] });
+        ann.post(&changes, body).await.expect(201);
+    }
+    let log = owner.get("/audit").await.expect(200).json();
+    let row = &log["entries"][0];
+    assert_eq!(row["event"], "change_keep");
+    assert_eq!(row["edits"], 7, "{log}");
+    assert!(row["since"].as_i64().unwrap() <= row["at"].as_i64().unwrap());
+    assert_eq!(app.audit("change_%").await.len(), 1, "one sitting, one row");
+
+    // A suggestion, and what became of it.
+    let op = json!({ "op": "set", "id": heading, "prop": "text", "value": "Bread" });
+    let made = ann.post(&changes, json!({ "patch": [op] })).await;
+    let made = made.expect(201).json();
+    let id = made["id"].as_str().unwrap();
+    ann.post(&format!("{changes}/{id}/keep"), json!({}))
+        .await
+        .expect(200);
+
+    rename(&owner, &page, "Our prices").await.expect(200);
+    let move_page = json!({ "slug": "our-prices" });
+    owner
+        .patch(&format!("/pages/{page}"), move_page)
+        .await
+        .expect(200);
+    let versions = format!("/sites/s/pages/{page}/versions");
+    let saved = ann
+        .post(&versions, json!({ "name": "Before summer" }))
+        .await;
+    let version = saved.expect(201).json()["id"].as_str().unwrap().to_owned();
+    let version = format!("{versions}/{version}");
+    ann.post(&format!("{version}/restore"), json!({}))
+        .await
+        .expect(200);
+    owner.delete(&version).await.expect(200);
+
+    let (collection, _) = posts(&owner).await;
+    let path = format!("/collections/{collection}");
+    let made = owner.get(&path).await;
+    let fields = made.expect(200).json();
+    let author = fields["fields"].as_array().unwrap();
+    let author = author.iter().find(|f| f["key"] == "author").unwrap();
+    let author = format!("/fields/{}", author["id"].as_str().unwrap());
+    let same = json!({ "name": "Author" });
+    owner.patch(&author, same).await.expect(200);
+    let body = json!({ "name": "Writer" });
+    owner.patch(&author, body).await.expect(200);
+    let body = json!({ "name": "News" });
+    owner.patch(&path, body).await.expect(200);
+
+    let (old, new) = (owner.upload(10).await, owner.upload(200).await);
+    let old = format!("/media/{}", old["id"].as_str().unwrap());
+    let body = json!({ "replacementId": new["id"] });
+    owner
+        .post(&format!("{old}/replace"), body)
+        .await
+        .expect(200);
+    owner.delete(&old).await.expect(204);
+
+    let plugin = |action: &str| format!("/sites/s/extensions/reading-time/{action}");
+    owner.post(&plugin("install"), json!({})).await.expect(201);
+    let body = json!({ "config": { "wordsPerMinute": 150 } });
+    owner.put(&plugin("config"), body).await.expect(200);
+
+    let auth = |method, path: String, body| {
+        let owner = &owner;
+        async move { owner.call(method, &format!("/api/auth{path}"), body).await }
+    };
+    let body = json!({ "role": "reviewer" });
+    auth(Method::POST, "/invites".into(), body)
+        .await
+        .expect(200);
+    let made = auth(Method::GET, "/invites".into(), Value::Null).await;
+    let invite = made.expect(200).json()["invites"][0]["id"].clone();
+    let path = format!("/invites/{}", invite.as_str().unwrap());
+    auth(Method::DELETE, path, Value::Null).await.expect(200);
+    let ann = ann.call(Method::GET, "/api/auth/me", Value::Null).await;
+    let path = format!("/users/{}", ann.json()["id"].as_str().unwrap());
+    let body = json!({ "role": "contributor" });
+    auth(Method::PATCH, path, body).await.expect(200);
+    let body = json!({ "roles": ["editor"] });
+    auth(Method::PUT, "/two-factor/policy".into(), body)
+        .await
+        .expect(200);
+
+    let rows: Vec<(String, Option<String>, Option<String>)> =
+        sqlx::query_as("SELECT event, label, detail FROM audit_log ORDER BY id")
+            .fetch_all(&app.pool)
+            .await
+            .unwrap();
+    let rows: Vec<_> = rows
+        .iter()
+        .map(|(event, label, detail)| {
+            let text = |value: &Option<String>| value.clone().unwrap_or_default();
+            (event.as_str(), text(label), text(detail))
+        })
+        .collect();
+    for (event, label, detail) in [
+        ("change_keep", "prices", ""),
+        ("change_record", "prices", ""),
+        ("change_keep", "prices", "suggested change"),
+        (
+            "page.update",
+            "Our prices",
+            "title from \"prices\" to \"Our prices\"",
+        ),
+        (
+            "page.update",
+            "Our prices",
+            "address from \"/prices\" to \"/our-prices\"",
+        ),
+        ("version_save", "Our prices", "Before summer"),
+        ("version_restore", "Our prices", "Before summer"),
+        ("version_delete", "Our prices", "Before summer"),
+        (
+            "field.update",
+            "Posts",
+            "Author: name from \"Author\" to \"Writer\"",
+        ),
+        (
+            "collection.update",
+            "News",
+            "name from \"Posts\" to \"News\"",
+        ),
+        ("media.replace", "a.png", "by \"a.png\" on 0 pages"),
+        ("media.delete", "a.png", ""),
+        ("extension.install", "", "Reading time"),
+        (
+            "extension.config",
+            "",
+            "Reading time: wordsPerMinute from \"228\" to \"150\"",
+        ),
+        ("invite_revoked", "", "reviewer"),
+        (
+            "role_changed",
+            "ann",
+            "role from \"editor\" to \"contributor\"",
+        ),
+        ("two_factor_policy", "", "roles from none to \"editor\""),
+    ] {
+        let row = (event, label.to_owned(), detail.to_owned());
+        assert!(rows.contains(&row), "{row:?} is missing in {rows:#?}");
+    }
+    assert_eq!(app.audit("field.update").await.len(), 1);
+    // Ids and hashes tell a reader nothing.
+    for (event, label, detail) in &rows {
+        let text = format!("{label} {detail}");
+        let mut words = text.split(|c: char| !c.is_ascii_alphanumeric());
+        assert!(!words.any(|word| word.len() >= 26), "{event}: {text}");
+    }
+}

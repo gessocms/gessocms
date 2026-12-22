@@ -6,7 +6,7 @@ use super::*;
 use crate::auth::totp;
 use crate::config::Secret;
 use crate::secretbox::{open_parts, seal_parts, Purpose};
-use gesso_db::{passwords, two_factor as db};
+use gesso_db::{audit, passwords, two_factor as db};
 use std::net::Ipv4Addr;
 use zeroize::Zeroizing;
 
@@ -316,9 +316,14 @@ pub(super) async fn set_policy(
         )
         .into());
     }
+    let names = |roles: &[Role]| {
+        let names: Vec<&str> = roles.iter().map(|role| role.as_str()).collect();
+        names.join(", ")
+    };
+    let before = names(&db::required_roles(&state.pool).await?);
     db::set_required_roles(&state.pool, &body.roles).await?;
     let roles = db::required_roles(&state.pool).await?;
-    let detail = json!(roles).to_string();
+    let detail = audit::changes(&[("roles", &before, &names(&roles))]);
     audit_event(
         &state,
         "two_factor_policy",

@@ -10,8 +10,9 @@ use axum::body::Bytes;
 use gesso_core::content::{
     new_id, validate_id, validate_slug, ItemStatus, Page, Site, MAX_NAME_LEN,
 };
+use gesso_db::audit;
 use gesso_db::collections::MAX_PER_SITE;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::net::IpAddr;
 
@@ -327,14 +328,14 @@ async fn apply_prepared(
 }
 
 async fn audit_import(state: &AppState, user_id: &str, ip: IpAddr, report: &Report) {
-    let detail = json!({
-        "pages": report.pages.len(),
-        "collections": report.collections.len(),
-        "media": report.media.len(),
-        "warnings": report.warnings.len(),
-    })
-    .to_string();
-    if let Err(e) = gesso_db::audit::record(
+    let detail = [
+        audit::counted(report.pages.len(), "page"),
+        audit::counted(report.collections.len(), "collection"),
+        audit::counted(report.media.len(), "file"),
+        audit::counted(report.warnings.len(), "warning"),
+    ]
+    .join(", ");
+    if let Err(e) = audit::record(
         &state.pool,
         "site.import",
         Some(user_id),
