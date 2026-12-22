@@ -394,12 +394,21 @@ async fn status(State(state): State<AppState>, headers: axum::http::HeaderMap) -
     Ok(Json(json!({
         "setupRequired": setup_required,
         "setupTokenRequired": setup_required && state.auth.setup_token_hash.is_some(),
-        "user": user.map(|u| json!({ "id": u.user_id, "name": u.name, "role": u.role })),
+        "user": user.map(|u| me_json(&u)),
     })))
 }
 
 async fn me(Extension(AuthUser(u)): Extension<AuthUser>) -> Json<Value> {
-    Json(json!({ "id": u.user_id, "name": u.name, "role": u.role }))
+    Json(me_json(&u))
+}
+
+fn me_json(user: &sessions::SessionUser) -> Value {
+    json!({
+        "id": user.user_id,
+        "name": user.name,
+        "role": user.role,
+        "permissions": user.role.permissions(),
+    })
 }
 
 async fn logout_others(
@@ -414,8 +423,15 @@ async fn logout_others(
     Ok(Json(json!({"ok": true})))
 }
 
-async fn logout(State(state): State<AppState>, headers: axum::http::HeaderMap) -> Res<Response> {
+async fn logout(
+    State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
+    headers: axum::http::HeaderMap,
+) -> Res<Response> {
     if let Some(token) = session::token_from_headers(&headers) {
+        if let Some(user) = guard::current_user(&state, &headers).await {
+            audit_event(&state, "logout", Some(&user.user_id), ip, None).await;
+        }
         sessions::revoke(&state.pool, &session::hash_token(token)).await?;
     }
     Ok(with_cookie(

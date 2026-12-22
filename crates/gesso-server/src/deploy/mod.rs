@@ -14,7 +14,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
-use gesso_core::roles::Role;
+use gesso_core::roles::Permission;
 use gesso_db::deploy::{self, Upsert};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -46,11 +46,17 @@ pub fn auto_deploy(state: &AppState) {
 }
 
 fn require_owner(user: &AuthUser) -> Res<()> {
-    if user.0.role == Role::Owner {
-        Ok(())
-    } else {
-        Err(ApiError::forbidden("not allowed").into())
-    }
+    Ok(user.require(Permission::ManageSettings)?)
+}
+
+async fn record(
+    state: &AppState,
+    event: &str,
+    actor: Option<&str>,
+    kind: &str,
+    detail: Option<&str>,
+) -> Result<(), gesso_db::DbError> {
+    gesso_db::audit::record(&state.pool, event, actor, Some(kind), None, detail).await
 }
 
 fn secret_of(state: &AppState) -> Res<&str> {
@@ -338,6 +344,8 @@ async fn delete(
     if !deploy::delete(&state.pool, kind).await? {
         return Err(ApiError::not_found().into());
     }
+    let actor = Some(user.0.user_id.as_str());
+    record(&state, "deploy.delete", actor, kind, None).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -352,6 +360,8 @@ async fn deploy_now(
         return Err(ApiError::not_found().into());
     }
     deploy::record_result(&state.pool, &kind, "running", None).await?;
+    let actor = Some(user.0.user_id.as_str());
+    record(&state, "deploy.run", actor, &kind, None).await?;
     let state = state.clone();
     tokio::spawn(async move {
         run_and_record(&state, &kind).await;
@@ -373,7 +383,16 @@ async fn run_and_record(state: &AppState, kind: &str) {
             ("failed", Some(msg[..end].to_owned()))
         }
     };
-    if let Err(error) = deploy::record_result(&state.pool, kind, status, error.as_deref()).await {
+    let event = if error.is_none() {
+        "deploy.success"
+    } else {
+        "deploy.failed"
+    };
+    let written = async {
+        deploy::record_result(&state.pool, kind, status, error.as_deref()).await?;
+        record(state, event, None, kind, error.as_deref()).await
+    };
+    if let Err(error) = written.await {
         tracing::error!(%error, kind, "deploy result write failed");
     }
 }

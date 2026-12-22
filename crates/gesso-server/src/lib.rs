@@ -8,6 +8,7 @@
 pub mod ai;
 pub mod api_rest;
 mod appearance;
+mod audit;
 pub mod auth;
 pub mod backup;
 mod collaboration;

@@ -12,6 +12,7 @@ use axum::http::header::{self, HeaderMap, HeaderValue};
 use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::Extension;
+use gesso_core::roles::Permission;
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::io::Read;
@@ -319,9 +320,7 @@ pub async fn download_zip(
     let Some(Extension(user)) = user else {
         return Err(ApiError::unauthorized());
     };
-    if !user.0.role.can_edit() {
-        return Err(ApiError::forbidden("not allowed"));
-    }
+    user.require(Permission::Edit)?;
     if !has_published_site(&state.public_dir) {
         return Err(ApiError::not_found());
     }
@@ -333,6 +332,8 @@ pub async fn download_zip(
             tracing::error!(error = %e, "static export zip failed");
             ApiError::internal()
         })?;
+    let actor = Some(user.0.user_id.as_str());
+    gesso_db::audit::record(&state.pool, "site.export", actor, None, None, None).await?;
     let mut res = Response::new(Body::from(bytes));
     *res.status_mut() = StatusCode::OK;
     let h = res.headers_mut();

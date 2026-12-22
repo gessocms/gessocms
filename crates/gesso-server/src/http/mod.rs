@@ -226,6 +226,7 @@ pub fn editor_api_router(state: &AppState) -> Router<AppState> {
         .merge(crate::deploy::router())
         .merge(crate::mail::router())
         .merge(crate::policy::routes())
+        .merge(crate::audit::router())
         .route("/export.zip", axum::routing::get(crate::site::download_zip))
 }
 

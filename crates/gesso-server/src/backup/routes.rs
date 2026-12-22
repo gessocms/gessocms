@@ -18,7 +18,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
-use gesso_core::roles::Role;
+use gesso_core::roles::Permission;
 use serde::Serialize;
 use std::path::{Path as FsPath, PathBuf};
 use std::sync::Arc;
@@ -41,11 +41,13 @@ pub fn router() -> Router<AppState> {
 }
 
 fn require_owner(user: &AuthUser) -> Res<()> {
-    if user.0.role == Role::Owner {
-        Ok(())
-    } else {
-        Err(ApiError::forbidden("owner required").into())
-    }
+    Ok(user.require(Permission::ManageSettings)?)
+}
+
+async fn record(state: &AppState, event: &str, user: &AuthUser, backup: &str) -> Res<()> {
+    let actor = Some(user.0.user_id.as_str());
+    gesso_db::audit::record(&state.pool, event, actor, None, None, Some(backup)).await?;
+    Ok(())
 }
 
 #[derive(Serialize)]
@@ -200,6 +202,7 @@ async fn create(
         })
         .await,
     )?;
+    record(&state, "backup.create", &user, &produced.id).await?;
     Ok((StatusCode::CREATED, Json(produced)))
 }
 
@@ -256,6 +259,10 @@ async fn download(
     };
     if !meta.is_file() {
         return ApiError::not_found().into_response();
+    }
+    // The file holds every account and draft, so a copy that leaves is recorded.
+    if let Err(error) = record(&state, "backup.download", &user, &id).await {
+        return error.into_response();
     }
     let filename = format!("{id}.tar.gz");
     let mut res = Response::new(Body::from_stream(ReaderStream::new(file)));

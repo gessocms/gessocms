@@ -8,7 +8,7 @@ use axum::http::StatusCode;
 use axum::routing::{get, post, put};
 use axum::{Extension, Json, Router};
 use gesso_core::content::validate_id;
-use gesso_core::roles::Role;
+use gesso_core::roles;
 use gesso_db::{extensions, sites};
 use gesso_render::{catalog, manifest, merge_config, Category, Manifest, Permission};
 use serde::{Deserialize, Serialize};
@@ -93,11 +93,7 @@ async fn require_site(pool: &sqlx::SqlitePool, site_id: &str) -> Res<()> {
 }
 
 fn require_owner(user: &AuthUser) -> Res<()> {
-    if user.0.role == Role::Owner {
-        Ok(())
-    } else {
-        Err(ApiError::forbidden("not allowed").into())
-    }
+    Ok(user.require(roles::Permission::ManageSettings)?)
 }
 
 fn check_ext_id(id: &str) -> Res<&'static Manifest> {
@@ -169,7 +165,7 @@ async fn list(
     Ok(Json(CatalogBody {
         extensions,
         integrations: integrations(),
-        can_configure: user.role == Role::Owner,
+        can_configure: user.role.can(roles::Permission::ManageSettings),
     }))
 }
 
