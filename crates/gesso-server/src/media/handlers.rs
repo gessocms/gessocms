@@ -229,6 +229,10 @@ async fn describe(
             .await?;
     }
     gesso_db::media::set_alt_in(&mut tx, &id, &alt).await?;
+    let shown = |alt: &str| match alt {
+        "" => "none".to_owned(),
+        alt => format!("\"{alt}\""),
+    };
     gesso_db::audit::record(
         &mut *tx,
         "media.update",
@@ -236,8 +240,9 @@ async fn describe(
         Some(&id),
         Some(&ip.to_string()),
         Some(&format!(
-            "{}: alt text from \"{}\" to \"{alt}\"",
-            before.original_name, before.alt
+            "alt text from {} to {}",
+            shown(&before.alt),
+            shown(&alt)
         )),
     )
     .await?;
