@@ -284,35 +284,73 @@ pub fn draw_shell(site: &RenderSite, slug: &str, ext: &ExtensionRuntime) -> Draw
 pub fn not_found(site: &RenderSite) -> RenderPage {
     let words = words(site);
     let node = |id: &str, kind, text: &str| RenderNode::new(id, kind).with_text(text);
-    let tree = RenderNode::new("root", RenderNodeKind::Section)
-        .with_style_prop("padding-top", "clamp(72px, 16vh, 160px)")
-        .with_style_prop("padding-bottom", "96px")
-        .with_style_prop("padding-left", "var(--site-gutter)")
-        .with_style_prop("padding-right", "var(--site-gutter)")
-        .with_children(vec![
-            node("h", RenderNodeKind::Heading, words.missing)
-                .with_level(1)
-                .with_style_prop("margin", "0")
-                .with_style_prop("font-size", "clamp(2.25rem, 6vw, 3.75rem)")
-                .with_style_prop("line-height", "1.1"),
-            node("p", RenderNodeKind::Text, words.missing_text)
-                .with_style_prop("margin", "20px 0 32px")
-                .with_style_prop("max-width", "34em")
-                .with_style_prop("font-size", "1.125rem")
-                .with_style_prop("line-height", "1.6")
-                .with_style_prop("color", "var(--site-muted)"),
-            node("home", RenderNodeKind::Link, words.home)
-                .with_href("/")
-                .with_style_prop("color", "var(--site-link)")
-                .with_style_prop("font-size", "1.125rem"),
-        ]);
+    let tree = standing("clamp(72px, 16vh, 160px)").with_children(vec![
+        node("h", RenderNodeKind::Heading, words.missing)
+            .with_level(1)
+            .with_style_prop("margin", "0")
+            .with_style_prop("font-size", "clamp(2.25rem, 6vw, 3.75rem)")
+            .with_style_prop("line-height", "1.1"),
+        node("p", RenderNodeKind::Text, words.missing_text)
+            .with_style_prop("margin", "20px 0 32px")
+            .with_style_prop("max-width", "34em")
+            .with_style_prop("font-size", "1.125rem")
+            .with_style_prop("line-height", "1.6")
+            .with_style_prop("color", "var(--site-muted)"),
+        node("home", RenderNodeKind::Link, words.home)
+            .with_href("/")
+            .with_style_prop("color", "var(--site-link)")
+            .with_style_prop("font-size", "1.125rem"),
+    ]);
     let mut page = RenderPage::new(NOT_FOUND, "", words.missing, tree);
     page.seo.noindex = true;
     page
 }
 
-/// Id of the 404 page, which has no address of its own.
-pub(crate) const NOT_FOUND: &str = "404";
+/// The section of a page that Gesso writes itself.
+fn standing(top: &str) -> RenderNode {
+    RenderNode::new("root", RenderNodeKind::Section)
+        .with_style_prop("padding-top", top)
+        .with_style_prop("padding-bottom", "96px")
+        .with_style_prop("padding-left", "var(--site-gutter)")
+        .with_style_prop("padding-right", "var(--site-gutter)")
+}
+
+const NOT_FOUND: &str = "404";
+const OWN: &str = "gesso";
+
+/// Pages without an address of their own have no canonical one, and are not
+/// what any link in the menu leads to.
+pub(crate) fn has_address(page: &RenderPage) -> bool {
+    page.id != NOT_FOUND && page.id != OWN
+}
+
+/// Never part of what somebody typed: text is escaped, and formatted text has
+/// no comments.
+pub(crate) const SLOT: &str = "<!--gesso-->";
+const NO_TITLE: &str = "<title></title>";
+
+/// For what the server puts in the slot. Fonts and colours are the site's.
+pub(crate) const FORM_CSS: &str = include_str!("form.css");
+
+/// A page in the look of the site whose title and content are only known when
+/// somebody asks for it, such as one with a form. See [`fill_slot`].
+#[must_use]
+pub fn own_page() -> RenderPage {
+    let slot = RenderNode::new("slot", RenderNodeKind::Slot);
+    let tree = standing("clamp(48px, 10vh, 96px)").with_children(vec![slot]);
+    RenderPage::new(OWN, "", "", tree)
+}
+
+/// Put `content`, which is HTML, and `title`, which is text, into the HTML of
+/// a written [`own_page`].
+#[must_use]
+pub fn fill_slot(html: &str, title: &str, content: &str) -> String {
+    let mut head = String::from("<title>");
+    escape_text_into(title, &mut head);
+    head.push_str("</title>");
+    // From the end, so that nothing put in is searched.
+    html.replacen(SLOT, content, 1).replacen(NO_TITLE, &head, 1)
+}
 
 /// The site with English as its language when the 404 page can only be in
 /// English, so that browsers and screen readers read it as what it is.
@@ -432,6 +470,35 @@ mod tests {
         let mut site = site("");
         site.shell.menu = vec![link("Bad", "javascript:alert(1)")];
         assert!(!html(&site).contains("javascript"));
+    }
+
+    #[test]
+    fn a_page_of_the_server_has_the_look_of_the_site_and_no_address() {
+        let mut site = site("");
+        let page = |tree| RenderPage { tree, ..own_page() };
+        let tree = std::mem::replace(
+            &mut site.pages[0].tree,
+            RenderNode::new("root", RenderNodeKind::Container),
+        );
+        let mut around = tree.children.into_iter();
+        let around = [around.next().unwrap(), own_page().tree];
+        let page =
+            page(RenderNode::new("r", RenderNodeKind::Container).with_children(around.into()));
+        let empty = render_page(&site, &page, &RenderOptions::default()).unwrap();
+        let html = fill_slot(&empty.html, "Q & <A>", "<p>$1 <title></title></p>");
+        assert!(html.contains("<title>Q &amp; &lt;A&gt;</title>"), "{html}");
+        assert!(
+            html.contains("<p>$1 <title></title></p></section>"),
+            "{html}"
+        );
+        assert!(html.contains("class=\"site-name\"") && html.contains(".site-form"));
+        assert!(html.contains("--site-accent:"));
+        assert!(!html.contains(SLOT) && !html.contains("canonical"));
+        assert!(!html.contains("aria-current="));
+        // The words of a site cannot open a slot of their own.
+        site.name = SLOT.into();
+        let twice = render_page(&site, &page, &RenderOptions::default()).unwrap();
+        assert_eq!(twice.html.matches(SLOT).count(), 1);
     }
 
     #[test]

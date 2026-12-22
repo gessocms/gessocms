@@ -4,8 +4,9 @@ use super::runtime::ExtensionRuntime;
 use crate::escape::{escape_attr_into, escape_text_into};
 use crate::html::RenderOptions;
 use crate::model::{RenderNode, RenderNodeKind, RenderPage, RenderSite};
-use crate::paths::{page_url, site_href};
+use crate::paths::{is_home, page_url, site_href};
 use crate::sanitize::{sanitize_url, UrlKind};
+use std::fmt::Write as _;
 
 /// Heading collected for the table of contents.
 #[derive(Debug, Clone)]
@@ -16,7 +17,7 @@ pub(crate) struct Heading {
     pub html_id: String,
 }
 
-pub(crate) fn collect_headings(tree: &RenderNode, ext: &ExtensionRuntime) -> Vec<Heading> {
+fn collect_headings(tree: &RenderNode, ext: &ExtensionRuntime) -> Vec<Heading> {
     if !ext.is_enabled("table-of-contents") {
         return Vec::new();
     }
@@ -72,19 +73,20 @@ fn words(s: &str) -> u32 {
 }
 
 /// Extra CSS for enabled extensions. Declarations only; no `unsafe-inline` attrs.
+/// Fonts and colours come from the page around them.
 pub(crate) fn stylesheet(ext: &ExtensionRuntime) -> String {
     let mut css = String::new();
     if ext.is_enabled("reading-time") {
-        css.push_str(".gesso-ext-reading-time{color:#6b6b73;font-size:13px;margin:0 0 1em}");
+        css.push_str(".gesso-ext-reading-time{margin:.75em 0 1.25em;font-size:.875rem;line-height:1.5}.gesso-ext-end{padding:0 var(--site-gutter) 24px}");
     }
     if ext.is_enabled("home-link") {
-        css.push_str(".gesso-ext-home{margin:0 0 1em;font-size:13px}");
+        css.push_str(".gesso-ext-home{padding:16px var(--site-gutter) 0;font-size:.9375rem;line-height:1.5}.gesso-ext-home a{display:inline-block;padding-block:4px}");
     }
     if ext.is_enabled("table-of-contents") {
-        css.push_str(".gesso-ext-toc{margin:0 0 1.5em;padding:12px 16px;border:1px solid #e8e8ec}.gesso-ext-toc ol{margin:0;padding-left:1.2em}.gesso-ext-toc a{color:inherit}");
+        css.push_str(include_str!("toc.css").trim_end());
     }
-    if ext.is_enabled("contact-form") && !ext.str("contact-form", "action", "").is_empty() {
-        css.push_str(".gesso-ext-form{margin:2em 0 0;display:flex;flex-direction:column;gap:8px;max-width:24em}.gesso-ext-form input{padding:6px 8px;border:1px solid #e8e8ec}.gesso-ext-form button{padding:6px 12px}");
+    if contact_form_action(ext).is_some() {
+        css.push_str(include_str!("contact.css").trim_end());
     }
     css
 }
@@ -155,60 +157,107 @@ fn json_ld(site: &RenderSite, page: &RenderPage) -> String {
     raw.replace('<', "\\u003c").replace('&', "\\u0026")
 }
 
-pub(crate) fn write_body_start(
-    out: &mut String,
-    ext: &ExtensionRuntime,
-    opts: &RenderOptions,
-    headings: &[Heading],
-) {
-    if ext.is_enabled("home-link") {
-        indent(out, opts, 1);
-        out.push_str("<nav class=\"gesso-ext-home\" aria-label=\"");
-        let label = ext.str("home-link", "label", "Home");
-        escape_attr_into(label, out);
-        out.push_str("\"><a href=\"");
-        let href = sanitize_url(ext.str("home-link", "href", "/"), UrlKind::Link)
-            .unwrap_or_else(|| "/".into());
-        escape_attr_into(&href, out);
-        out.push_str("\">");
-        escape_text_into(label, out);
-        out.push_str("</a></nav>");
-        nl(out, opts);
-    }
-    if ext.is_enabled("table-of-contents") && !headings.is_empty() {
-        indent(out, opts, 1);
-        out.push_str("<nav class=\"gesso-ext-toc\" aria-label=\"Table of contents\"><ol>");
-        for h in headings {
-            out.push_str("<li data-level=\"");
-            let _ = std::fmt::Write::write_fmt(out, format_args!("{}", h.level));
-            out.push_str("\"><a href=\"#");
-            escape_attr_into(&h.html_id, out);
-            out.push_str("\">");
-            escape_text_into(&h.text, out);
-            out.push_str("</a></li>");
+/// The blocks of the page itself, without what the site puts around them.
+pub(crate) fn own_content(tree: &RenderNode) -> &RenderNode {
+    fn find(node: &RenderNode) -> Option<&RenderNode> {
+        if node.kind == RenderNodeKind::Content {
+            return Some(node);
         }
-        out.push_str("</ol></nav>");
-        nl(out, opts);
+        node.children.iter().find_map(find)
     }
+    find(tree).unwrap_or(tree)
 }
 
-pub(crate) fn write_reading_time(
+/// Headings for the table of contents. The home page has none, and a single
+/// heading needs none.
+pub(crate) fn outline(slug: &str, own: &RenderNode, ext: &ExtensionRuntime) -> Vec<Heading> {
+    if is_home(slug) {
+        return Vec::new();
+    }
+    let headings = collect_headings(own, ext);
+    if headings.len() < 2 {
+        return Vec::new();
+    }
+    headings
+}
+
+/// Before the blocks of the page at `slug`, or of one without an address.
+pub(crate) fn write_start(
     out: &mut String,
+    slug: Option<&str>,
+    ext: &ExtensionRuntime,
+    opts: &RenderOptions,
+) {
+    if slug.is_none_or(is_home) || !ext.is_enabled("home-link") {
+        return;
+    }
+    let label = ext.str("home-link", "label", "Home");
+    let href = sanitize_url(ext.str("home-link", "href", "/"), UrlKind::Link);
+    indent(out, opts, 1);
+    out.push_str("<nav class=\"gesso-ext-home\" aria-label=\"");
+    escape_attr_into(label, out);
+    out.push_str("\"><a href=\"");
+    escape_attr_into(href.as_deref().unwrap_or("/"), out);
+    out.push_str("\">");
+    escape_text_into(label, out);
+    out.push_str("</a></nav>");
+    nl(out, opts);
+}
+
+/// Reading time and table of contents, once, under the first heading.
+pub(crate) fn write_under_heading(
+    out: &mut String,
+    lang: &str,
     ext: &ExtensionRuntime,
     opts: &RenderOptions,
     words: u32,
+    headings: &[Heading],
     done: &mut bool,
 ) {
-    if *done || !ext.is_enabled("reading-time") {
+    if std::mem::replace(done, true) {
         return;
     }
-    *done = true;
+    write_reading_time(out, lang, ext, opts, words);
+    if headings.is_empty() {
+        return;
+    }
+    let title = &crate::words(lang).contents;
+    let open = ext.bool("table-of-contents", "open", false);
+    nl(out, opts);
+    indent(out, opts, 1);
+    out.push_str("<details class=\"gesso-ext-toc\"");
+    out.push_str(if open { " open" } else { "" });
+    out.push_str("><summary>");
+    escape_text_into(title, out);
+    out.push_str("</summary><nav aria-label=\"");
+    escape_attr_into(title, out);
+    out.push_str("\"><ol>");
+    for h in headings {
+        let _ = write!(out, "<li data-level=\"{}\"><a href=\"#", h.level);
+        escape_attr_into(&h.html_id, out);
+        out.push_str("\">");
+        escape_text_into(&h.text, out);
+        out.push_str("</a></li>");
+    }
+    out.push_str("</ol></nav></details>");
+}
+
+fn write_reading_time(
+    out: &mut String,
+    lang: &str,
+    ext: &ExtensionRuntime,
+    opts: &RenderOptions,
+    words: u32,
+) {
+    if !ext.is_enabled("reading-time") {
+        return;
+    }
     let wpm = ext.int("reading-time", "wordsPerMinute", 228).max(1) as u32;
-    let mins = (words.div_ceil(wpm)).max(1);
+    let mins = words.div_ceil(wpm).max(1).to_string();
     nl(out, opts);
     indent(out, opts, 1);
     out.push_str("<p class=\"gesso-ext-reading-time\">");
-    let _ = std::fmt::Write::write_fmt(out, format_args!("{mins} min read"));
+    escape_text_into(&crate::words(lang).min_read.replace("{n}", &mins), out);
     out.push_str("</p>");
 }
 
@@ -221,7 +270,21 @@ pub(crate) fn contact_form_action(ext: &ExtensionRuntime) -> Option<String> {
     sanitize_url(action, UrlKind::Link).filter(|u| u.starts_with("https://"))
 }
 
-pub(crate) fn write_body_end(out: &mut String, ext: &ExtensionRuntime, opts: &RenderOptions) {
+/// After the blocks of the page. `done` says whether the reading time stands
+/// under a heading already.
+pub(crate) fn write_end(
+    out: &mut String,
+    lang: &str,
+    ext: &ExtensionRuntime,
+    opts: &RenderOptions,
+    words: u32,
+    done: &mut bool,
+) {
+    if !std::mem::replace(done, true) && ext.is_enabled("reading-time") {
+        out.push_str("<div class=\"gesso-ext-end\">");
+        write_reading_time(out, lang, ext, opts, words);
+        out.push_str("</div>");
+    }
     let Some(action) = contact_form_action(ext) else {
         return;
     };
@@ -230,14 +293,21 @@ pub(crate) fn write_body_end(out: &mut String, ext: &ExtensionRuntime, opts: &Re
         _ => "post",
     };
     let email = ext.str("contact-form", "emailName", "email");
-    let submit = ext.str("contact-form", "submitLabel", "Send");
+    let text = crate::words(lang);
+    // The label it comes with is in the language of the site.
+    let submit = match ext.str("contact-form", "submitLabel", "Send") {
+        "Send" => &text.send,
+        own => own,
+    };
     nl(out, opts);
     indent(out, opts, 1);
     out.push_str("<form class=\"gesso-ext-form\" action=\"");
     escape_attr_into(&action, out);
     out.push_str("\" method=\"");
     out.push_str(method);
-    out.push_str("\"><label>Email<input type=\"email\" name=\"");
+    out.push_str("\"><label>");
+    escape_text_into(&text.email, out);
+    out.push_str("<input type=\"email\" autocomplete=\"email\" name=\"");
     escape_attr_into(email, out);
     out.push_str("\" required></label><button type=\"submit\">");
     escape_text_into(submit, out);

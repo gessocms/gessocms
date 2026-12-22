@@ -258,6 +258,7 @@ mod tests {
         assert!(tags.len() > 20, "{tags:?}");
         for tag in tags {
             let words = of(tag).unwrap_or_else(|| panic!("no words for {tag}"));
+            assert!(crate::speaks(tag), "{tag}");
             let english = tag.starts_with("en");
             assert_eq!(words == ENGLISH, english, "{tag}");
         }
