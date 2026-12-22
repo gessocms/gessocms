@@ -3,7 +3,7 @@ import { applyPatch } from '../state/patch';
 import type { Node, Op, Patch } from '../state/types';
 import { fixturePage } from './fixtures';
 import { fieldOf, JOURNAL, overlay, readJournals, SaveQueue, split, type Journal } from './persist';
-import { fieldLabel } from './SaveStatus';
+import { fieldLabel, overlapLabel } from './SaveStatus';
 
 class Memory implements Storage {
   private map = new Map<string, string>();
@@ -118,6 +118,8 @@ describe('SaveQueue', () => {
       'gap',
       'position',
     ]);
+    expect(overlapLabel('text', 'text')).toBe('Paragraph text');
+    expect(overlapLabel('collection-list', 'style.mobile:gap')).toBe('Collection list gap (mobile)');
   });
 
   it.each([
@@ -277,6 +279,42 @@ describe('SaveQueue', () => {
       expect(q.waiting[0]).toMatchObject({ base: 7, accept: undefined });
     });
 
+    it('does not overwrite what the question was not about', async () => {
+      const q = await conflicted([{ node: 'h1', field: 'text', gone: false }]);
+      // Typed while the panel was open: more of the same, and something Bo changed as well.
+      q.push([text('Mine too'), text('Unseen', 'p2')]);
+      answers = [() => ok(6, { behind: true }), () => ok(7, { behind: true }), clash([{ node: 'p2', field: 'text', gone: false }])];
+      q.keepMine();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(sent.slice(1).map((s) => [s.patch, s.accept])).toEqual([
+        [[text('Mine'), text('Other', 'p1')], 5],
+        [[text('Mine too')], 5],
+        [[text('Unseen', 'p2')], undefined],
+      ]);
+      expect(q.status).toMatchObject({ kind: 'stopped', problem: { reason: 'conflict' } });
+    });
+
+    it('accepts everything that waits when nothing could be compared', async () => {
+      const q = await conflicted([]);
+      q.push([text('Unseen', 'p2')]);
+      q.keepMine();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(sent.slice(1).map((s) => s.accept)).toEqual([5, 5]);
+    });
+
+    it('treats text typed on the dropped version as made on the old page', async () => {
+      const q = await conflicted([{ node: 'h1', field: 'text', gone: false }]);
+      q.useTheirs();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(q.status.kind).toBe('loading');
+      q.push([text('Mine next')]);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(sent.at(-1)).toMatchObject({ patch: [text('Mine next')], base: 1 });
+      expect(sent.at(-1)?.accept).toBeUndefined();
+      q.synced(6);
+      expect(q.status.kind).toBe('saved');
+    });
+
     it('can take theirs and still save edits that do not overlap', async () => {
       const q = await conflicted([{ node: 'h1', field: 'text', gone: false }]);
       q.useTheirs();
@@ -330,6 +368,23 @@ describe('SaveQueue', () => {
     expect(behind).toHaveBeenCalledTimes(1);
     q.notice(4);
     expect(behind).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks again for the page until a dropped edit is off the screen', async () => {
+    const q = make();
+    answers = [() => refuse(422)];
+    q.push([text('Bad')]);
+    await vi.advanceTimersByTimeAsync(500);
+    q.discard();
+    expect(q.status.kind).toBe('loading');
+    expect(behind).toHaveBeenCalledTimes(1);
+    // Nobody else wrote, so the revision is the one the screen started from.
+    q.notice(1);
+    expect(behind).toHaveBeenCalledTimes(2);
+    q.synced(1);
+    q.notice(1);
+    expect(behind).toHaveBeenCalledTimes(2);
+    expect(q.status.kind).toBe('saved');
   });
 
   it('a tab that closed or crashed leaves everything needed to finish the save', async () => {

@@ -127,3 +127,71 @@ test('text typed just before the tab goes away is kept', async ({ app, screen, b
     await next.close();
   }
 });
+
+test('a click on Use theirs shows their text at once, and what follows is typed on it', async ({ app, screen }) => {
+  await ensureOwner(app, screen, 'Theirs Tester');
+  const one = livePage();
+  await newPage(one, 'Theirs', 'theirs-qa');
+  const two = await one.context().newPage();
+  try {
+    await two.goto(one.url());
+    await heading(two, 'Theirs');
+    // Without the regular check, only the answer itself can bring the other text.
+    await two.route(/\/presence/, (route) => route.abort());
+    await type(one, 'Theirs', 'Their words');
+    await one.keyboard.press('Enter');
+    await status(one, 'Saved');
+    await type(two, 'Theirs', 'My words');
+    await two.getByRole('alert', { name: 'Edits not saved' }).getByText('Heading text', { exact: true }).waitFor();
+    await two.getByRole('button', { name: 'Use theirs' }).click();
+    await canvas(two).getByRole('heading', { name: 'Their words', exact: true }).waitFor({ timeout: 1500 });
+
+    await canvas(two).getByRole('heading', { name: 'Their words', exact: true }).dblclick();
+    await two.keyboard.press('End');
+    await two.keyboard.type(' and mine', { delay: 20 });
+    await heading(one, 'Their words and mine');
+  } finally {
+    await two.close();
+  }
+});
+
+test('Keep mine overwrites only what the question was about', async ({ app, screen }) => {
+  await ensureOwner(app, screen, 'Mine Tester');
+  const one = livePage();
+  await newPage(one, 'Mine', 'mine-qa');
+  await one.getByRole('button', { name: 'Build', exact: true }).click();
+  await one.getByLabel('Add block').selectOption('text');
+  await canvas(one).getByText('Paragraph', { exact: true }).waitFor();
+  await status(one, 'Saved');
+  const two = await one.context().newPage();
+  const say = async (page: Live, from: string, to: string) => {
+    await canvas(page).getByText(from, { exact: true }).dblclick();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type(to, { delay: 20 });
+  };
+  try {
+    await two.goto(one.url());
+    await heading(two, 'Mine');
+    await two.route(/\/presence/, (route) => route.abort());
+    await say(one, 'Mine', 'Their heading');
+    await say(one, 'Paragraph', 'Their paragraph');
+    await one.keyboard.press('Enter');
+    await status(one, 'Saved');
+
+    const ask = two.getByRole('alert', { name: 'Edits not saved' });
+    await say(two, 'Mine', 'My heading');
+    await ask.getByText('Heading text', { exact: true }).waitFor();
+    await say(two, 'Paragraph', 'My paragraph');
+    await ask.getByRole('button', { name: 'Keep mine' }).click();
+    // They changed the paragraph too, which the first question did not say.
+    await ask.getByText('Paragraph text', { exact: true }).waitFor();
+    await ask.getByText('Their paragraph', { exact: true }).waitFor();
+    await ask.getByRole('button', { name: 'Use theirs' }).click();
+    for (const page of [one, two]) {
+      await heading(page, 'My heading');
+      await canvas(page).getByText('Their paragraph', { exact: true }).waitFor();
+    }
+  } finally {
+    await two.close();
+  }
+});

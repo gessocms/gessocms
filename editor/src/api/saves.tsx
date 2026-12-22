@@ -107,7 +107,13 @@ function start(host: GessoHost): Saves {
               void poll();
             },
             keepMine: () => q.keepMine(),
-            useTheirs: () => q.useTheirs(),
+            useTheirs() {
+              const clash = q.problem?.clash;
+              q.useTheirs();
+              // The answer brought their version. It is on screen before anything can be typed on the old one.
+              if (clash && q === queue && clash.revision > (q.base ?? 0)) show(clash.page);
+              void poll();
+            },
             discard: () => q.discard(),
           }}
         />,
@@ -139,6 +145,7 @@ function start(host: GessoHost): Saves {
   const end = () => {
     pointer = undefined;
     queue?.gesture(false);
+    catchUp();
   };
   const isTyping = (patch: Patch) =>
     !!typing && patch.every((op) => 'prop' in op && op.id === typing?.id && ['text', 'label', 'rich'].includes(op.prop));
@@ -174,15 +181,33 @@ function start(host: GessoHost): Saves {
     const data: unknown = e.data;
     if (!frame || e.source !== frame.contentWindow || !host.isRecord(data) || data.type !== 'gesso:editing') return;
     typing = typeof data.id === 'string' ? { id: data.id, gesture: name('type') } : undefined;
+    if (!typing) catchUp();
   });
 
   // --- other people ---------------------------------------------------------
 
+  /** Show the page as it is on the server, under the edits that are not saved yet. */
+  const show = (raw: Page) => {
+    const { page } = store.getState();
+    if (!page || !queue || !host.isNode(raw.root)) return;
+    const next = overlay(raw, queue.waiting, applyPatch);
+    const changed = treeStamp(page.root) !== treeStamp(next.root);
+    store.refresh(changed ? next : { ...next, root: page.root });
+    queue.synced(raw.revision);
+    if (!changed) return;
+    const by = live?.revision === raw.revision ? live?.editedBy : null;
+    say(by && !by.you ? `${by.name}’s changes loaded` : 'Latest changes loaded');
+  };
+
   let pulling = false;
+  /** Load what the screen is missing. What stands in the way of that calls `catchUp` when it is over. */
   const pull = async (): Promise<void> => {
     const q = queue;
-    if (!q || pulling || !q.idle || pointer) return;
+    if (!q) return;
+    q.behind = true;
+    if (pulling || !q.idle || pointer) return;
     pulling = true;
+    let overtaken = false;
     const { ticks } = q;
     try {
       const res = await fetch('/api/editor/pages/' + encodeURIComponent(q.target.page), {
@@ -190,8 +215,9 @@ function start(host: GessoHost): Saves {
       });
       const raw: unknown = res.ok ? await res.json() : null;
       if (!host.isRecord(raw) || raw.id !== q.target.page || !host.isNode(raw.root)) return;
-      // An edit made meanwhile is based on what is on screen. Its own save brings us back here.
-      if (q !== queue || q.ticks !== ticks || !q.idle || pointer) return;
+      // An edit made meanwhile is based on what is on screen.
+      overtaken = q !== queue || q.ticks !== ticks;
+      if (overtaken || pointer) return;
       const next = raw as unknown as Page;
       const { page } = store.getState();
       if (!page) return;
@@ -201,18 +227,17 @@ function start(host: GessoHost): Saves {
         // Text under the cursor stays until it is saved. The server then compares the two.
         if (!mine || !theirs || treeStamp(mine) !== treeStamp(theirs)) return;
       }
-      const changed = treeStamp(page.root) !== treeStamp(next.root);
-      store.refresh(changed ? next : { ...next, root: page.root });
-      q.synced(next.revision);
-      if (changed) {
-        const by = live?.revision === next.revision ? live?.editedBy : null;
-        say(by && !by.you ? `${by.name}’s changes loaded` : 'Latest changes loaded');
-      }
+      show(next);
     } catch {
       /* The next poll tries again. */
     } finally {
       pulling = false;
+      if (overtaken) catchUp();
     }
+  };
+  /** Edits that wait to be saved go first. The queue asks for the page once they are. */
+  const catchUp = () => {
+    if (queue?.behind && queue.idle) void pull();
   };
 
   const presence = (page: string) =>

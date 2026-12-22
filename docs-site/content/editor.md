@@ -33,7 +33,7 @@ A drag on a number, a colour pick or a stretch of typing counts as one step for 
 
 The initials next to the status show who else has the page open. Their changes appear on your canvas within a few seconds, as long as none of your own edits are waiting. Two people can edit one page at the same time: edits to different blocks, or to different settings of one block, are combined.
 
-When you both change the same thing, nothing is overwritten. The panel shows your version beside theirs. Choose **Keep mine** or **Use theirs**. If the block was deleted meanwhile, copy your text and place it somewhere else.
+When you both change the same thing, nothing is overwritten. The panel shows your version beside theirs. Choose **Keep mine** or **Use theirs**. Your answer covers what the panel shows. If they also changed something else that you edited, Gesso asks about that next. If the block was deleted meanwhile, copy your text and place it somewhere else.
 
 Publishing uses the draft you are looking at. If someone changed it a moment before, Gesso says who, loads the latest version and lets you check it before you publish again.
 
