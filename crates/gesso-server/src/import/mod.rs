@@ -1,4 +1,8 @@
-//! HTML/CSS zip importer: map a static-site export onto pages, media and collections.
+//! Imports. [`migrate`] reads exports of other systems, and `jobs` carries them
+//! out for the editor.
+//!
+//! The rest is the older `POST /import`: map a static-site export in a zip onto
+//! pages, media and collections in one request.
 //!
 //! Remote assets are not fetched (fail closed against SSRF). Local images go
 //! through the media pipeline. CSS is filtered through `normalize_prop` and
@@ -12,6 +16,7 @@ mod editor_pages;
 mod entities;
 mod handlers;
 mod html;
+pub(crate) mod jobs;
 pub mod migrate;
 mod report;
 pub(crate) mod zip;

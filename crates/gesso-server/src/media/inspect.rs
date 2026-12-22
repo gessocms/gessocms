@@ -232,14 +232,15 @@ fn text(f: &mut (impl Read + Seek), len: u64, name: &str) -> Result<Facts, Media
             continue;
         };
         let bytes: Vec<u8> = odd.take().into_iter().chain(read.iter().copied()).collect();
-        let pairs = bytes.chunks_exact(2);
-        odd = pairs.remainder().first().copied();
+        let (pairs, rest) = bytes.as_chunks::<2>();
+        odd = rest.first().copied();
         let units: Vec<u16> = pairs
+            .iter()
             .map(|p| {
                 if high_last == 0 {
-                    u16::from_le_bytes([p[0], p[1]])
+                    u16::from_le_bytes(*p)
                 } else {
-                    u16::from_be_bytes([p[0], p[1]])
+                    u16::from_be_bytes(*p)
                 }
             })
             .collect();
@@ -489,10 +490,12 @@ fn mp4(f: &mut (impl Read + Seek), len: u64) -> Result<Facts, MediaError> {
     let brands = head.get(8..size.min(head.len())).ok_or(BROKEN_VIDEO)?;
     // The four bytes after the main brand are its version.
     let brands: Vec<&[u8]> = brands
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .enumerate()
         .filter(|(i, _)| *i != 1)
-        .map(|(_, brand)| brand)
+        .map(|(_, brand)| &brand[..])
         .collect();
     let main = brands.first().copied().unwrap_or_default();
     if main == b"qt  " {

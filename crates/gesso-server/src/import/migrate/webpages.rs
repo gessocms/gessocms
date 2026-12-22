@@ -317,7 +317,7 @@ fn page_path(key: &str) -> String {
     };
     let parts: Vec<String> = stem
         .split('/')
-        .map(|part| slugify(part))
+        .map(slugify)
         .filter(|part| !part.is_empty())
         .collect();
     let path = parts.join("/");

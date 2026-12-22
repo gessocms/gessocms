@@ -36,7 +36,6 @@ pub(super) fn site() -> SiteSnapshot {
             slugs: set(&["first-walk"]),
         }],
         redirects: set(&["gone"]),
-        reserved: set(&["media", "index"]),
     }
 }
 
@@ -135,7 +134,7 @@ fn an_empty_site_takes_everything_as_it_is() {
             place: ListPlace::Page("posts".into()),
         }]
     );
-    assert!(!p.home, "the export has a start page");
+    assert!(p.home.is_none(), "the export has a start page");
     assert_eq!((p.links.updated, p.links.broken), (2, 0));
     assert_eq!(
         (p.media.archive, p.media.download, p.media.unused),
@@ -300,8 +299,8 @@ fn reserved_and_redirecting_addresses_are_not_used() {
     assert_eq!(
         paths,
         [
-            ("a/page/2", "a/page/2-2"),
-            ("a/page/x", "a/page/x"),
+            ("a/page/2", "a/page-2/2"),
+            ("a/page/x", "a/page-2/x"),
             // No room for a number behind it, so it moves to the top.
             (long.as_str(), &long[..39]),
             ("gone", "gone-2"),
@@ -407,7 +406,11 @@ fn legacy_addresses_become_redirects() {
     assert!(from.contains(&"?p=8"), "{from:?}");
     assert!(from.contains(&"caf\u{e9}"), "{from:?}");
     assert!(p.lost.is_empty(), "{:?}", p.lost);
-    assert!(p.home, "there is no start page anywhere");
+    assert_eq!(
+        p.home.as_deref(),
+        Some(""),
+        "there is no start page anywhere"
+    );
 
     // The linked document moves to the library like a picture.
     let menu = "https://old.example/files/menu.pdf";
@@ -521,4 +524,37 @@ fn a_list_goes_where_the_items_are() {
         ..Choices::default()
     };
     assert_eq!(place(&none, &off), None);
+}
+
+#[test]
+fn the_start_page_can_take_the_place_of_the_one_there() {
+    let mut site = SiteSnapshot::default();
+    site.pages.insert(String::new());
+    let mut choices = Choices {
+        start_page: true,
+        on_conflict: OnConflict::Skip,
+        ..Choices::default()
+    };
+    // The export has a start page. It is not skipped, although the site has one.
+    let b = bundle("export.xml", &fixture("wordpress.xml"));
+    let p = plan_with(&b, &site, &choices);
+    assert!(p.front && p.home.is_none());
+    assert_eq!(
+        (p.pages[0].source.as_str(), p.pages[0].path.as_str()),
+        ("", "home")
+    );
+    assert_eq!(p.resolve("/").as_deref(), Some("/"));
+    // It has only posts, so a page is made for them.
+    let b = bundle("feed.xml", &fixture("feed.rss"));
+    let p = plan_with(&b, &site, &choices);
+    assert!(p.front);
+    assert_eq!(p.home.as_deref(), Some("home"));
+    choices.start_page = false;
+    let p = plan_with(&b, &site, &choices);
+    assert!(!p.front && p.home.is_none());
+    // Nothing to take the place of.
+    choices.start_page = true;
+    let p = plan_with(&b, &SiteSnapshot::default(), &choices);
+    assert!(!p.front);
+    assert_eq!(p.home.as_deref(), Some(""));
 }

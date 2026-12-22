@@ -1,0 +1,810 @@
+//! The API of imports. Everything needs the right to change content and
+//! collections; what visitors see also follows the rules of publishing.
+
+use super::site::{self, Current};
+use super::{
+    bundle, folder, plan, plan_view, remove_folder, run, to_json, undo, Rights, Stop, SOURCE,
+};
+use crate::auth::AuthUser;
+use crate::http::wire::{Fail, Res, Wire, WireBody};
+use crate::http::{ApiError, AppState, ClientIp};
+use crate::import::migrate::{Choices, ImportBundle, ImportPlan, Limits};
+use crate::media::clean_name;
+use crate::policy::Bypass;
+use axum::extract::multipart::{Field, Multipart, MultipartError, MultipartRejection};
+use axum::extract::{DefaultBodyLimit, Path, Query, State as Shared};
+use axum::http::StatusCode;
+use axum::routing::{get, post, put};
+use axum::{Extension, Json, Router};
+use gesso_core::content::new_id;
+use gesso_core::roles::Permission;
+use gesso_db::imports::{self, Entry, Filter, Job, Live, NewJob, Outcome, State, Step};
+use gesso_db::{approvals, audit, pages, users, DbError};
+use serde::Deserialize;
+use serde_json::{json, Map, Value};
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::io::AsyncWriteExt;
+
+const BODY_OVERHEAD: usize = 64 * 1024;
+/// Uploads of a site that wait for somebody.
+const MAX_OPEN: i64 = 10;
+const LISTED: i64 = 50;
+const PAGE: i64 = 100;
+const MAX_ADDRESS: usize = 2048;
+/// An upload that stops coming for this long is given up.
+const IDLE: Duration = Duration::from_secs(30);
+
+pub(crate) fn router() -> Router<AppState> {
+    Router::new()
+        .route("/sites/{site}/imports", get(list))
+        .route("/sites/{site}/imports/feed", post(start_feed))
+        .route("/imports/{id}", get(show).delete(remove))
+        .route("/imports/{id}/plan", get(show_plan))
+        .route("/imports/{id}/choices", put(choose))
+        .route("/imports/{id}/run", post(start))
+        .route("/imports/{id}/cancel", post(cancel))
+        .route("/imports/{id}/resume", post(resume))
+        .route("/imports/{id}/undo", post(take_back))
+        .route("/imports/{id}/entries", get(entries))
+        .route("/imports/{id}/report", get(report))
+}
+
+/// Mounted beside the media upload, outside the short request timeout.
+pub(crate) fn upload_router() -> Router<AppState> {
+    let cap = max_input().saturating_add(BODY_OVERHEAD);
+    Router::new().route(
+        "/sites/{site}/imports",
+        post(upload).layer(DefaultBodyLimit::max(cap)),
+    )
+}
+
+fn max_input() -> usize {
+    usize::try_from(Limits::default().max_input).unwrap_or(usize::MAX)
+}
+
+fn may_import(user: &AuthUser) -> Result<(), ApiError> {
+    user.require(Permission::ManageSchema)?;
+    user.require(Permission::Edit)
+}
+
+impl From<Stop> for Fail {
+    fn from(stop: Stop) -> Self {
+        match stop {
+            Stop::Cancelled => ApiError::conflict("This import has changed. Load it again.").into(),
+            Stop::Problem(message) => Fail::Body(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                Box::new(json!({ "error": "import", "message": message })),
+            ),
+        }
+    }
+}
+
+async fn find(state: &AppState, user: &AuthUser, id: &str) -> Res<Job> {
+    may_import(user)?;
+    Ok(imports::get(&state.pool, id)
+        .await?
+        .ok_or_else(ApiError::not_found)?)
+}
+
+async fn known_site(state: &AppState, id: &str) -> Res<()> {
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    gesso_db::sites::get_in(&mut conn, id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    Ok(())
+}
+
+/// The address of the old site, or of a feed, as somebody types it.
+fn address(raw: &str, field: &'static str) -> Res<Option<String>> {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return Ok(None);
+    }
+    let full = match raw.contains("://") {
+        true => raw.to_owned(),
+        false => format!("https://{raw}"),
+    };
+    let url = url::Url::parse(&full).ok().filter(|url| {
+        matches!(url.scheme(), "http" | "https")
+            && url.host_str().is_some_and(|h| !h.is_empty())
+            && url.username().is_empty()
+            && url.password().is_none()
+            && full.len() <= MAX_ADDRESS
+    });
+    match url {
+        Some(url) => Ok(Some(url.into())),
+        None => Err(Fail::field(
+            field,
+            "This is not a web address. It looks like https://example.com.",
+        )),
+    }
+}
+
+async fn room(state: &AppState, site: &str) -> Res<()> {
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    match imports::count_open_in(&mut conn, site).await? >= MAX_OPEN {
+        true => Err(ApiError::conflict(
+            "Ten imports are waiting already. Finish or delete one first.",
+        )
+        .into()),
+        false => Ok(()),
+    }
+}
+
+async fn create(state: &AppState, job: &NewJob<'_>) -> Res<Json<Value>> {
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    imports::create_in(&mut tx, job).await?;
+    tx.commit().await.map_err(DbError::from)?;
+    state.imports.read.notify_one();
+    let job = imports::get(&state.pool, job.id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    Ok(Json(view(state, &job).await?))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Feed {
+    url: String,
+    #[serde(default)]
+    site_url: String,
+}
+
+impl WireBody for Feed {
+    const MAX_BYTES: usize = 8 * 1024;
+
+    fn validate(&self) -> Res<()> {
+        Ok(())
+    }
+}
+
+async fn start_feed(
+    Shared(state): Shared<AppState>,
+    Extension(user): Extension<AuthUser>,
+    Path(site): Path<String>,
+    Wire(body): Wire<Feed>,
+) -> Res<(StatusCode, Json<Value>)> {
+    may_import(&user)?;
+    known_site(&state, &site).await?;
+    let Some(source) = address(&body.url, "url")? else {
+        return Err(Fail::field(
+            "url",
+            "Give the address of the feed or the site.",
+        ));
+    };
+    let site_url = address(&body.site_url, "site_url")?;
+    room(&state, &site).await?;
+    let job = NewJob {
+        id: &new_id(),
+        site_id: &site,
+        user_id: &user.0.user_id,
+        source: &source,
+        is_feed: true,
+        site_url: site_url.as_deref(),
+    };
+    Ok((StatusCode::CREATED, create(&state, &job).await?))
+}
+
+fn multipart_err(e: &MultipartError) -> Fail {
+    match e.status() {
+        StatusCode::PAYLOAD_TOO_LARGE => too_large(),
+        _ => ApiError::bad_request("malformed multipart body").into(),
+    }
+}
+
+fn too_large() -> Fail {
+    let max = max_input() / (1024 * 1024);
+    Fail::Body(
+        StatusCode::PAYLOAD_TOO_LARGE,
+        Box::new(json!({
+            "error": "payload_too_large", "field": "file",
+            "message": format!(
+                "This file is larger than {max} MB. Export the pictures separately, or in parts."
+            ),
+        })),
+    )
+}
+
+async fn next_chunk(field: &mut Field<'_>) -> Res<Option<axum::body::Bytes>> {
+    match tokio::time::timeout(IDLE, field.chunk()).await {
+        Ok(chunk) => chunk.map_err(|e| multipart_err(&e)),
+        Err(_) => Err(ApiError::bad_request("the upload stopped before its end").into()),
+    }
+}
+
+/// Folder of a new job. Removed again when the upload fails or its request
+/// goes away.
+struct Draft {
+    dir: Option<std::path::PathBuf>,
+}
+
+impl Drop for Draft {
+    fn drop(&mut self) {
+        if let Some(dir) = self.dir.take() {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+}
+
+async fn upload(
+    Shared(state): Shared<AppState>,
+    Extension(user): Extension<AuthUser>,
+    Path(site): Path<String>,
+    body: Result<Multipart, MultipartRejection>,
+) -> Res<(StatusCode, Json<Value>)> {
+    may_import(&user)?;
+    known_site(&state, &site).await?;
+    room(&state, &site).await?;
+    let mut body = body.map_err(|_| ApiError::unsupported_media_type())?;
+    let id = new_id();
+    let dir = folder(&state, &id);
+    let failed = |e: std::io::Error| {
+        tracing::error!(error = %e, "import upload cannot be stored");
+        ApiError::internal()
+    };
+    tokio::fs::create_dir_all(&dir).await.map_err(failed)?;
+    let mut draft = Draft {
+        dir: Some(dir.clone()),
+    };
+    let (mut name, mut site_url) = (None, None);
+    let mut fields = 0;
+    while let Some(mut field) = body.next_field().await.map_err(|e| multipart_err(&e))? {
+        fields += 1;
+        if fields > 8 {
+            return Err(ApiError::bad_request("too many form fields").into());
+        }
+        match field.name() {
+            Some("file") if name.is_some() => {
+                return Err(ApiError::bad_request("send exactly one file").into());
+            }
+            Some("file") => {
+                name = Some(clean_name(field.file_name().unwrap_or("")));
+                let file = tokio::fs::File::create(dir.join(SOURCE)).await;
+                let mut file = file.map_err(failed)?;
+                let mut len = 0;
+                while let Some(chunk) = next_chunk(&mut field).await? {
+                    len += chunk.len();
+                    if len > max_input() {
+                        return Err(too_large());
+                    }
+                    file.write_all(&chunk).await.map_err(failed)?;
+                }
+                if len == 0 {
+                    return Err(Fail::field("file", "The file is empty."));
+                }
+                file.sync_all().await.map_err(failed)?;
+            }
+            Some("site_url") => {
+                let mut raw = Vec::new();
+                while let Some(chunk) = next_chunk(&mut field).await? {
+                    raw.extend_from_slice(&chunk);
+                    if raw.len() > MAX_ADDRESS {
+                        return Err(Fail::field("site_url", "This address is too long."));
+                    }
+                }
+                site_url = address(&String::from_utf8_lossy(&raw), "site_url")?;
+            }
+            _ => while next_chunk(&mut field).await?.is_some() {},
+        }
+    }
+    let Some(name) = name else {
+        return Err(Fail::field("file", "Choose a file."));
+    };
+    let job = NewJob {
+        id: &id,
+        site_id: &site,
+        user_id: &user.0.user_id,
+        source: match name.as_str() {
+            "" => "export",
+            name => name,
+        },
+        is_feed: false,
+        site_url: site_url.as_deref(),
+    };
+    let created = create(&state, &job).await?;
+    draft.dir = None;
+    Ok((StatusCode::CREATED, created))
+}
+
+async fn list(
+    Shared(state): Shared<AppState>,
+    Extension(user): Extension<AuthUser>,
+    Path(site): Path<String>,
+) -> Res<Json<Value>> {
+    may_import(&user)?;
+    known_site(&state, &site).await?;
+    let jobs = imports::list(&state.pool, &site, LISTED).await?;
+    let mut names: HashMap<String, String> = HashMap::new();
+    for member in imports::members(&state.pool).await? {
+        names.insert(member.id, member.name);
+    }
+    let jobs: Vec<Value> = jobs
+        .iter()
+        .map(|job| {
+            let by = job.user_id.as_ref().and_then(|id| names.get(id));
+            Value::Object(summary(job, by.map(String::as_str)))
+        })
+        .collect();
+    Ok(Json(json!({ "imports": jobs })))
+}
+
+fn summary(job: &Job, by: Option<&str>) -> Map<String, Value> {
+    let value = json!({
+        "id": job.id,
+        "site_id": job.site_id,
+        "state": job.state,
+        "source": job.source,
+        "is_feed": job.is_feed,
+        "site_url": job.site_url,
+        "format": job.format,
+        "problem": job.problem,
+        "is_undo": job.is_undo,
+        "by": by,
+        "created_at": job.created_at,
+        "started_at": job.started_at,
+        "finished_at": job.finished_at,
+    });
+    match value {
+        Value::Object(map) => map,
+        _ => Map::new(),
+    }
+}
+
+/// A job with its progress and what can be done with it.
+async fn view(state: &AppState, job: &Job) -> Res<Value> {
+    let by = match &job.user_id {
+        Some(id) => users::get(&state.pool, id).await?.map(|u| u.name),
+        None => None,
+    };
+    let counts = imports::counts(&state.pool, &job.id).await?;
+    let mut progress = Vec::new();
+    let mut files_left = false;
+    for step in Step::ALL {
+        let mut own = Map::new();
+        let mut total = 0;
+        for outcome in Outcome::ALL {
+            let of = counts
+                .iter()
+                .filter(|c| c.step == step.as_str() && c.state == outcome.as_str());
+            let n: i64 = of.map(|c| c.entries).sum();
+            total += n;
+            own.insert(outcome.as_str().to_owned(), json!(n));
+            files_left |= step == Step::File && outcome == Outcome::Pending && n > 0;
+        }
+        if total == 0 {
+            continue;
+        }
+        let live = |of: i64| -> i64 {
+            let is_it = |c: &&imports::Count| c.step == step.as_str() && c.live == of;
+            counts.iter().filter(is_it).map(|c| c.entries).sum()
+        };
+        own.insert("step".into(), json!(step));
+        own.insert("total".into(), json!(total));
+        own.insert("to_publish".into(), json!(live(1)));
+        own.insert("published".into(), json!(live(2)));
+        progress.push(Value::Object(own));
+    }
+    let stopped = matches!(job.state, State::Cancelled | State::Failed);
+    let source = folder(state, &job.id).join(SOURCE);
+    let has_source = tokio::fs::try_exists(source).await.unwrap_or(false);
+    let mut out = summary(job, by.as_deref());
+    out.insert("progress".into(), json!(progress));
+    out.insert("skip_missing".into(), json!(job.skip_missing));
+    out.insert(
+        "can".into(),
+        json!({
+            "run": job.state == State::Review,
+            "cancel": matches!(job.state, State::Running | State::Undoing),
+            "resume": stopped && (job.is_undo || job.is_feed || has_source),
+            "skip_missing": stopped && !job.is_undo && !job.skip_missing && files_left && has_source,
+            "undo": (stopped || job.state == State::Done) && job.started_at.is_some() && !job.is_undo,
+            "delete": !matches!(job.state, State::Running | State::Undoing),
+        }),
+    );
+    Ok(Value::Object(out))
+}
+
+async fn show(
+    Shared(state): Shared<AppState>,
+    Extension(user): Extension<AuthUser>,
+    Path(id): Path<String>,
+) -> Res<Json<Value>> {
+    let job = find(&state, &user, &id).await?;
+    Ok(Json(view(&state, &job).await?))
+}
+
+/// A plan and everything it was made from.
+struct Made {
+    bundle: Arc<ImportBundle>,
+    current: Current,
+    choices: Choices,
+    plan: ImportPlan,
+    rights: Rights,
+}
+
+/// Plan a job for the person who asks, on the site as it is now.
+async fn make_plan(state: &AppState, job: &Job, user: &AuthUser) -> Res<Made> {
+    if job.state != State::Review {
+        return Err(ApiError::conflict("This import has no plan to look at.").into());
+    }
+    let bundle = bundle(state, job).await?;
+    let choices: Choices = serde_json::from_str(&job.choices).map_err(DbError::from)?;
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    let current = site::load(&mut conn, &job.site_id).await?;
+    let approval = approvals::required(&mut conn, &job.site_id).await?;
+    drop(conn);
+    let plan = plan(&bundle, current.snapshot.clone(), choices.clone()).await?;
+    Ok(Made {
+        bundle,
+        current,
+        choices,
+        plan,
+        rights: Rights {
+            publish: user.can(Permission::Publish),
+            approval,
+        },
+    })
+}
+
+async fn plan_json(state: &AppState, job: &Job, user: &AuthUser) -> Res<Json<Value>> {
+    let made = make_plan(state, job, user).await?;
+    let members = imports::members(&state.pool).await?;
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    let front = match pages::front_in(&mut conn, &job.site_id).await? {
+        Some((id, _)) => pages::get_in(&mut conn, &id).await?.map(|p| p.title),
+        None => None,
+    };
+    drop(conn);
+    let view = tokio::task::spawn_blocking(move || {
+        let Made {
+            bundle,
+            current,
+            choices,
+            plan,
+            rights,
+        } = made;
+        plan_view::view(
+            &bundle,
+            &plan,
+            &current,
+            &choices,
+            &members,
+            &rights,
+            front.as_deref(),
+        )
+    });
+    Ok(Json(view.await.map_err(|_| ApiError::internal())?))
+}
+
+async fn show_plan(
+    Shared(state): Shared<AppState>,
+    Extension(user): Extension<AuthUser>,
+    Path(id): Path<String>,
+) -> Res<Json<Value>> {
+    let job = find(&state, &user, &id).await?;
+    plan_json(&state, &job, &user).await
+}
+
+impl WireBody for Choices {
+    const MAX_BYTES: usize = 512 * 1024;
+
+    fn validate(&self) -> Res<()> {
+        Ok(())
+    }
+}
+
+async fn choose(
+    Shared(state): Shared<AppState>,
+    Extension(user): Extension<AuthUser>,
+    Path(id): Path<String>,
+    Wire(choices): Wire<Choices>,
+) -> Res<Json<Value>> {
+    find(&state, &user, &id).await?;
+    let members = imports::members(&state.pool).await?;
+    if let Some(unknown) = choices
+        .people
+        .values()
+        .find(|id| !members.iter().any(|m| m.id == **id))
+    {
+        tracing::debug!(person = %unknown, "import choice names nobody");
+        return Err(Fail::field("people", "This person has no account here."));
+    }
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let job = imports::get_in(&mut tx, &id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    if job.state != State::Review {
+        return Err(ApiError::conflict("This import has started already.").into());
+    }
+    imports::set_choices(&mut tx, &id, &to_json(&choices)?).await?;
+    tx.commit().await.map_err(DbError::from)?;
+    let job = find(&state, &user, &id).await?;
+    plan_json(&state, &job, &user).await
+}
+
+/// Two imports at the same time would plan around a site that changes.
+async fn alone(state: &AppState, job: &Job) -> Res<()> {
+    let jobs = imports::list(&state.pool, &job.site_id, LISTED).await?;
+    let busy = |j: &Job| j.id != job.id && matches!(j.state, State::Running | State::Undoing);
+    match jobs.iter().any(busy) {
+        true => Err(ApiError::conflict(
+            "Another import is at work on this site. Wait until it is done.",
+        )
+        .into()),
+        false => Ok(()),
+    }
+}
+
+async fn start(
+    Shared(state): Shared<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    Path(id): Path<String>,
+) -> Res<Json<Value>> {
+    let job = find(&state, &user, &id).await?;
+    alone(&state, &job).await?;
+    let made = make_plan(&state, &job, &user).await?;
+    if let Some(problem) = run::problems(&made.plan, &made.current.snapshot).first() {
+        return Err(Stop::problem(problem.as_str()).into());
+    }
+    let publish = made.rights.publish && !made.rights.approval;
+    let ip = ip.to_string();
+    let parts = (&*made.bundle, &made.plan, &made.current, &made.choices);
+    if !run::begin(&state, &job, (&user.0.user_id, &ip), parts, publish).await? {
+        return Err(ApiError::conflict("This import has started already.").into());
+    }
+    state.imports.write.notify_one();
+    let job = find(&state, &user, &id).await?;
+    Ok(Json(view(&state, &job).await?))
+}
+
+/// Move a job on and say who did it.
+async fn change(
+    state: &AppState,
+    job: &Job,
+    (user, ip): (&AuthUser, &str),
+    (from, to): (&[State], State),
+    event: Option<&str>,
+) -> Res<Json<Value>> {
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    if !imports::go(&mut tx, &job.id, from, to, None).await? {
+        return Err(ApiError::conflict("This import has changed. Load it again.").into());
+    }
+    if let Some(event) = event {
+        let who = Some(user.0.user_id.as_str());
+        audit::record(
+            &mut *tx,
+            event,
+            who,
+            Some(&job.id),
+            Some(ip),
+            Some(&job.source),
+        )
+        .await?;
+    }
+    tx.commit().await.map_err(DbError::from)?;
+    state.imports.read.notify_one();
+    state.imports.write.notify_one();
+    let job = imports::get(&state.pool, &job.id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    Ok(Json(view(state, &job).await?))
+}
+
+async fn cancel(
+    Shared(state): Shared<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    Path(id): Path<String>,
+) -> Res<Json<Value>> {
+    let job = find(&state, &user, &id).await?;
+    let from = [State::Running, State::Undoing];
+    let who = (&user, ip.to_string());
+    let to = (from.as_slice(), State::Cancelled);
+    change(&state, &job, (who.0, &who.1), to, Some("import.cancel")).await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Resume {
+    /// Leave out the files of sites that do not answer.
+    #[serde(default)]
+    skip_missing: bool,
+}
+
+impl WireBody for Resume {
+    const MAX_BYTES: usize = 1024;
+
+    fn validate(&self) -> Res<()> {
+        Ok(())
+    }
+}
+
+async fn resume(
+    Shared(state): Shared<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    Path(id): Path<String>,
+    Wire(body): Wire<Resume>,
+) -> Res<Json<Value>> {
+    let job = find(&state, &user, &id).await?;
+    let to = match (job.is_undo, job.started_at) {
+        (true, _) => State::Undoing,
+        (_, Some(_)) => State::Running,
+        _ => State::Reading,
+    };
+    if to != State::Reading {
+        alone(&state, &job).await?;
+    }
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    if body.skip_missing {
+        imports::set_skip_missing(&mut tx, &id, true).await?;
+    }
+    // The rest is made with the rights of whoever goes on with it.
+    imports::set_user(&mut tx, &id, &user.0.user_id).await?;
+    tx.commit().await.map_err(DbError::from)?;
+    let from = [State::Cancelled, State::Failed];
+    let ip = ip.to_string();
+    change(&state, &job, (&user, &ip), (&from, to), None).await
+}
+
+async fn take_back(
+    Shared(state): Shared<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    bypass: Bypass,
+    Path(id): Path<String>,
+) -> Res<Json<Value>> {
+    let job = find(&state, &user, &id).await?;
+    user.require(Permission::Delete)?;
+    alone(&state, &job).await?;
+    if job.started_at.is_none() || job.is_undo {
+        return Err(ApiError::conflict("There is nothing to take back.").into());
+    }
+    let entries = imports::entries(&state.pool, &id).await?;
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let found = undo::blockers(&mut tx, &job, &entries).await?;
+    if !found.is_empty() {
+        const SHOWN: usize = 50;
+        return Err(Fail::Body(
+            StatusCode::CONFLICT,
+            Box::new(json!({
+                "error": "undo_blocked",
+                "message": "People have worked with this import since. Taking it back would lose that.",
+                "total": found.len(),
+                "blockers": &found[..found.len().min(SHOWN)],
+            })),
+        ));
+    }
+    if entries.iter().any(|e| e.live == Live::Yes) {
+        let at = &job.site_id;
+        bypass.live(&mut tx, &user, at, &id, "import.undo").await?;
+    }
+    let from = [State::Done, State::Cancelled, State::Failed];
+    if !imports::go(&mut tx, &id, &from, State::Undoing, None).await? {
+        return Err(ApiError::conflict("This import has changed. Load it again.").into());
+    }
+    let ip = ip.to_string();
+    let who = Some(user.0.user_id.as_str());
+    audit::record(
+        &mut *tx,
+        "import.undo",
+        who,
+        Some(&id),
+        Some(&ip),
+        Some(&job.source),
+    )
+    .await?;
+    tx.commit().await.map_err(DbError::from)?;
+    state.imports.write.notify_one();
+    let job = find(&state, &user, &id).await?;
+    Ok(Json(view(&state, &job).await?))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Wanted {
+    #[serde(default)]
+    step: String,
+    #[serde(default)]
+    outcome: String,
+    /// `1` for entries that say something went differently.
+    #[serde(default)]
+    detail: u8,
+    #[serde(default)]
+    after: i64,
+}
+
+async fn entries(
+    Shared(state): Shared<AppState>,
+    Extension(user): Extension<AuthUser>,
+    Path(id): Path<String>,
+    Query(wanted): Query<Wanted>,
+) -> Res<Json<Value>> {
+    find(&state, &user, &id).await?;
+    let unknown = || ApiError::bad_request("unknown step or outcome");
+    let mut filter = Filter {
+        with_detail: wanted.detail == 1,
+        after: wanted.after.max(0),
+        ..Filter::default()
+    };
+    if !wanted.step.is_empty() {
+        filter.step = Some(Step::parse(&wanted.step).ok_or_else(unknown)?);
+    }
+    if !wanted.outcome.is_empty() {
+        filter.outcome = Some(Outcome::parse(&wanted.outcome).ok_or_else(unknown)?);
+    }
+    let (found, total) = imports::find(&state.pool, &id, &filter, PAGE).await?;
+    // Items are found through their collection.
+    let of = Filter {
+        step: Some(Step::Collection),
+        ..Filter::default()
+    };
+    let (collections, _) = imports::find(&state.pool, &id, &of, 1000).await?;
+    let own = |e: &Entry| {
+        let found = collections.iter().find(|c| c.collection == e.collection);
+        found.and_then(|c| c.target_id.clone())
+    };
+    let next = found.last().filter(|_| found.len() as i64 == PAGE);
+    let next = next.map(|e| e.seq);
+    let list: Vec<Value> = found
+        .iter()
+        .map(|e| {
+            json!({
+                "seq": e.seq, "step": e.step, "title": e.title, "source": e.source,
+                "outcome": e.outcome, "live": e.live == Live::Yes, "detail": e.detail,
+                "id": e.target_id.as_ref().filter(|_| e.outcome != Outcome::Undone),
+                "collection_id": own(e),
+            })
+        })
+        .collect();
+    Ok(Json(
+        json!({ "entries": list, "total": total, "next": next }),
+    ))
+}
+
+async fn report(
+    Shared(state): Shared<AppState>,
+    Extension(user): Extension<AuthUser>,
+    Path(id): Path<String>,
+) -> Res<Json<Value>> {
+    let job = find(&state, &user, &id).await?;
+    let raw = job.report.as_deref().ok_or_else(ApiError::not_found)?;
+    Ok(Json(serde_json::from_str(raw).map_err(DbError::from)?))
+}
+
+/// Forget a job. What it made stays, and cannot be taken back any more.
+async fn remove(
+    Shared(state): Shared<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    Path(id): Path<String>,
+) -> Res<StatusCode> {
+    find(&state, &user, &id).await?;
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let job = imports::get_in(&mut tx, &id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    if matches!(job.state, State::Running | State::Undoing) {
+        return Err(ApiError::conflict("Cancel this import first.").into());
+    }
+    if job.started_at.is_some() {
+        let (who, ip) = (Some(user.0.user_id.as_str()), ip.to_string());
+        audit::record(
+            &mut *tx,
+            "import.delete",
+            who,
+            Some(&id),
+            Some(&ip),
+            Some(&job.source),
+        )
+        .await?;
+    }
+    imports::delete_in(&mut tx, &id).await?;
+    tx.commit().await.map_err(DbError::from)?;
+    state.imports.forget(&id);
+    remove_folder(&state, &id).await;
+    Ok(StatusCode::NO_CONTENT)
+}

@@ -26,8 +26,6 @@ pub struct SiteSnapshot {
     pub collections: Vec<SiteCollection>,
     /// Addresses that redirect somewhere, as [`Source::text`].
     pub redirects: BTreeSet<String>,
-    /// First parts of a path the site keeps for itself, such as `media`.
-    pub reserved: BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -66,6 +64,9 @@ pub struct Choices {
     pub redirects: bool,
     /// Give new collections a page for each item and a list of them.
     pub layouts: bool,
+    /// Let the start page of the import take the place of the site's own,
+    /// which stays under another address.
+    pub start_page: bool,
     pub publish: Publish,
     /// Hosts nothing is downloaded from.
     pub skip_hosts: BTreeSet<String>,
@@ -82,6 +83,7 @@ impl Default for Choices {
             pages: true,
             redirects: true,
             layouts: true,
+            start_page: false,
             publish: Publish::default(),
             skip_hosts: BTreeSet::new(),
             people: BTreeMap::new(),
@@ -139,8 +141,14 @@ pub struct ImportPlan {
     pub pages: Vec<PagePlan>,
     /// Pages that list the items of a new collection.
     pub lists: Vec<ListPlan>,
-    /// Nothing else is at `/`, so a start page with the newest posts is made.
-    pub home: bool,
+    /// Path of a new start page with the newest posts, when the export has
+    /// none of its own.
+    pub home: Option<String>,
+    /// Whether that page, or the start page of the export, takes the place of
+    /// the one the site has.
+    pub front: bool,
+    /// Whether new collections get a page for each item, and lists.
+    pub layouts: bool,
     /// Addresses that were wanted by two.
     pub conflicts: Vec<Conflict>,
     /// Old addresses that lead to the new ones.
@@ -499,15 +507,19 @@ pub fn plan_with(bundle: &ImportBundle, site: &SiteSnapshot, choices: &Choices) 
         .iter()
         .map(|p| page(p, &mut addresses, choices, &mut conflicts))
         .collect();
-    let targets = targets(bundle, site, choices, &mut addresses);
+    let targets = targets(bundle, site, choices);
     let lists = lists(bundle, &pages, &targets, choices, &mut addresses);
-    let home = choices.layouts
-        && !lists.is_empty()
-        && has_posts(bundle, &targets)
-        && addresses.holder("", false).is_none();
-    if home {
-        addresses.claim("", None, &BTreeSet::new());
-    }
+    let own = pages
+        .iter()
+        .find(|p| p.source.is_empty() && p.action.writes());
+    let can_have_home = choices.layouts && !lists.is_empty() && has_posts(bundle, &targets);
+    let has_room = match addresses.holder("") {
+        None => true,
+        Some(by) => by == TakenBy::Page && choices.start_page && own.is_none(),
+    };
+    let home = (can_have_home && has_room).then(|| addresses.claim("", None, &BTreeSet::new()).0);
+    let start = own.map(|p| &p.path).or(home.as_ref());
+    let front = choices.start_page && start.is_some_and(|path| !path.is_empty());
     let collections: Vec<CollectionPlan> = bundle
         .collections
         .iter()
@@ -521,6 +533,9 @@ pub fn plan_with(bundle: &ImportBundle, site: &SiteSnapshot, choices: &Choices) 
     };
     let (mut redirects, mut lost) =
         old_addresses(bundle, &pages, &collections, &addresses, &mut moved);
+    if front {
+        moved.by_address.insert(String::new(), String::new());
+    }
     if !choices.redirects {
         redirects.clear();
         lost.clear();
@@ -535,6 +550,8 @@ pub fn plan_with(bundle: &ImportBundle, site: &SiteSnapshot, choices: &Choices) 
         pages,
         lists,
         home,
+        front,
+        layouts: choices.layouts,
         conflicts,
         redirects,
         lost,
@@ -557,7 +574,6 @@ struct Input<'a> {
 /// Every address that is in use, as page paths.
 struct Addresses {
     taken: BTreeMap<String, TakenBy>,
-    reserved: BTreeSet<String>,
     next: Taken,
 }
 
@@ -578,33 +594,16 @@ impl Addresses {
         }
         Self {
             taken,
-            reserved: site.reserved.clone(),
             next: Taken::default(),
         }
     }
 
-    /// Who has `path`. Items sit behind a route, which is checked by itself.
-    fn holder(&self, path: &str, is_item: bool) -> Option<TakenBy> {
-        if (!is_item && self.is_reserved(path)) || is_numbered_page(path) {
+    /// Who has `path`.
+    fn holder(&self, path: &str) -> Option<TakenBy> {
+        if served_name(path).is_some() {
             return Some(TakenBy::Reserved);
         }
         self.taken.get(path).copied()
-    }
-
-    fn is_reserved(&self, path: &str) -> bool {
-        self.reserved.contains(path.split('/').next().unwrap_or(""))
-    }
-
-    /// `media/a` → `media-2/a`, the same for everything below `media`.
-    fn outside_reserved(&self, path: &str) -> String {
-        let (first, rest) = path.split_at(path.find('/').unwrap_or(path.len()));
-        let mut free = first.to_owned();
-        let mut n = 1;
-        while self.reserved.contains(&free) {
-            n += 1;
-            free = format!("{first}-{n}");
-        }
-        free + rest
     }
 
     /// Give out `wanted`, or the next free address after it. `slugs` are in
@@ -619,7 +618,7 @@ impl Addresses {
         let is_used = |path: &str| path.get(start..).is_some_and(|slug| slugs.contains(slug));
         let by = match is_used(wanted) {
             true => Some(TakenBy::Item),
-            false => self.holder(wanted, route.is_some()),
+            false => self.holder(wanted),
         };
         if by.is_none() {
             self.next.reserve(wanted);
@@ -635,11 +634,11 @@ impl Addresses {
         };
         let base = match route {
             Some(_) => base.to_owned(),
-            None => self.outside_reserved(base),
+            None => outside_reserved(base),
         };
         loop {
             let path = self.next.unique(&base);
-            let holder = self.holder(&path, route.is_some());
+            let holder = self.holder(&path);
             if path != wanted && holder.is_none() && !is_used(&path) {
                 self.taken.insert(path.clone(), TakenBy::Import);
                 return (path, by);
@@ -648,12 +647,20 @@ impl Addresses {
     }
 }
 
-/// `blog/page/2` is the second part of a list.
-fn is_numbered_page(path: &str) -> bool {
-    let mut parts = path.rsplit('/');
-    let last = parts.next().unwrap_or("");
-    let is_number = !last.is_empty() && last.bytes().all(|b| b.is_ascii_digit());
-    is_number && parts.next() == Some("page")
+/// `media/a` → `media-2/a`, the same for everything below `media`.
+fn outside_reserved(path: &str) -> String {
+    let mut path = path.to_owned();
+    while let Some(name) = served_name(&path).map(str::to_owned) {
+        let parts: Vec<String> = path
+            .split('/')
+            .map(|part| match part == name {
+                true => format!("{part}-2"),
+                false => part.to_owned(),
+            })
+            .collect();
+        path = parts.join("/");
+    }
+    path
 }
 
 fn page(
@@ -662,7 +669,7 @@ fn page(
     choices: &Choices,
     conflicts: &mut Vec<Conflict>,
 ) -> PagePlan {
-    let holder = addresses.holder(&page.path, false);
+    let holder = addresses.holder(&page.path);
     if !choices.pages {
         return PagePlan {
             id: page.id.clone(),
@@ -673,7 +680,8 @@ fn page(
             path: page.path.clone(),
         };
     }
-    let skip = holder.filter(|by| can_skip(choices.on_conflict, *by));
+    let takes_front = choices.start_page && page.path.is_empty();
+    let skip = holder.filter(|by| !takes_front && can_skip(choices.on_conflict, *by));
     let (path, by) = match skip {
         Some(by) => (page.path.clone(), Some(by)),
         None => addresses.claim(&page.path, None, &BTreeSet::new()),
@@ -745,7 +753,7 @@ fn lists(
         let own = pages.iter().find(|p| p.action.writes() && p.path == *route);
         let place = match own {
             Some(page) => ListPlace::Page(page.source.clone()),
-            None if addresses.holder(route, false).is_some() => ListPlace::Taken,
+            None if addresses.holder(route).is_some() => ListPlace::Taken,
             None => {
                 addresses.claim(route, None, &BTreeSet::new());
                 ListPlace::New
@@ -760,12 +768,7 @@ fn lists(
     out
 }
 
-fn targets(
-    bundle: &ImportBundle,
-    site: &SiteSnapshot,
-    choices: &Choices,
-    addresses: &mut Addresses,
-) -> Vec<Place> {
+fn targets(bundle: &ImportBundle, site: &SiteSnapshot, choices: &Choices) -> Vec<Place> {
     let mut keys = Taken::default();
     let mut routes: BTreeSet<String> = BTreeSet::new();
     for c in &site.collections {
@@ -814,7 +817,7 @@ fn targets(
                 .filter(|r| is_path(r) && r.split('/').count() < 6 && r.len() <= 120)
                 .unwrap_or(&key)
                 .to_owned();
-            let route = addresses.outside_reserved(&route);
+            let route = outside_reserved(&route);
             let mut n = 1;
             let mut free = route.clone();
             while routes.contains(&free) {
@@ -868,7 +871,7 @@ fn collection(
         let wanted = path(&item.slug);
         let holder = match slugs.contains(&item.slug) {
             true => Some(TakenBy::Item),
-            false => wanted.as_deref().and_then(|w| addresses.holder(w, true)),
+            false => wanted.as_deref().and_then(|w| addresses.holder(w)),
         };
         // Two categories of the same name are one category.
         let is_grouping = matches!(c.kind, CollectionKind::Terms | CollectionKind::Authors);
@@ -1165,7 +1168,7 @@ fn old_addresses(
             Ok(None) => continue,
             Ok(Some(source)) if source.hides() == Some(new.as_str()) => continue,
             Ok(Some(source)) => {
-                let hidden = source.hides().and_then(|p| addresses.holder(p, false));
+                let hidden = source.hides().and_then(|p| addresses.holder(p));
                 let text = source.text();
                 if hidden.is_none() && !addresses.taken.contains_key(&text) {
                     redirects.entry(text).or_insert(new);

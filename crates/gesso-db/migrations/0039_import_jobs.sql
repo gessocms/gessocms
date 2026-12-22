@@ -32,7 +32,8 @@ CREATE TABLE import_entries (
     job_id     TEXT NOT NULL REFERENCES import_jobs(id) ON DELETE CASCADE,
     seq        INTEGER NOT NULL,
     step       TEXT NOT NULL CHECK (step IN (
-        'collection', 'field', 'file', 'item', 'link', 'page', 'template', 'list', 'home', 'redirect')),
+        'collection', 'field', 'file', 'item', 'link', 'page', 'template', 'list', 'home',
+        'redirect', 'front')),
     collection TEXT NOT NULL DEFAULT '',        -- key in the export
     source     TEXT NOT NULL,                   -- slug, path, address or key in the export
     title      TEXT NOT NULL DEFAULT '',

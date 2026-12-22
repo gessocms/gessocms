@@ -1,0 +1,206 @@
+//! The plan as the review screen shows it: totals, samples and what can be
+//! chosen. Long lists are cut, their totals are not.
+
+use super::report::{menus, planned_notes};
+use super::site::Current;
+use super::{clip, run, Rights};
+use crate::import::migrate::{
+    can_hold, Action, BundleCollection, Choices, CollectionPlan, CollectionTarget, FieldValue,
+    ImportBundle, ImportPlan, ItemPlan, PagePlan, Status,
+};
+use gesso_core::content::value::{plain_text, utc_from_ms};
+use gesso_db::imports::Member;
+use serde_json::{json, Value};
+use std::collections::HashMap;
+
+const SAMPLES: usize = 5;
+const LISTED: usize = 100;
+const SAMPLE_CHARS: usize = 120;
+
+pub(super) fn view(
+    bundle: &ImportBundle,
+    plan: &ImportPlan,
+    current: &Current,
+    choices: &Choices,
+    members: &[Member],
+    rights: &Rights,
+    front: Option<&str>,
+) -> Value {
+    let pairs = plan.collections.iter().zip(&bundle.collections);
+    let site = current.snapshot.collections.iter().map(|c| {
+        let fields = c.fields.iter().filter(|f| f.kind.is_some());
+        let fields: Vec<Value> = fields
+            .map(|f| json!({ "key": f.key, "name": f.name }))
+            .collect();
+        json!({ "key": c.key, "name": c.name, "route": c.route, "fields": fields })
+    });
+    json!({
+        "site": bundle.site,
+        "counts": plan.counts,
+        "choices": choices,
+        "collections": pairs.map(|(c, source)| collection(c, source, current)).collect::<Vec<_>>(),
+        "site_collections": site.collect::<Vec<_>>(),
+        "pages": pages(&plan.pages),
+        "lists": plan.lists,
+        "home": plan.home,
+        "front": plan.front,
+        // Title of the start page the site has.
+        "site_front": front,
+        "conflicts": cut(&plan.conflicts),
+        "redirects": cut(&plan.redirects),
+        "lost": cut(&plan.lost),
+        "links": {
+            "updated": plan.links.updated,
+            "broken": plan.links.broken,
+            "list": first(&plan.links.broken_list),
+        },
+        "files": {
+            "total": plan.media.files.len(),
+            "download": plan.media.download,
+            "unused": plan.media.unused,
+            "hosts": plan.media.hosts,
+        },
+        "people": people(bundle),
+        "members": members,
+        "menus": menus(bundle, plan),
+        "comments": plan.comments,
+        "notes": planned_notes(plan),
+        "publish": {
+            "allowed": rights.publish && !rights.approval,
+            "reason": match (rights.publish, rights.approval) {
+                (false, _) => Some("permission"),
+                (_, true) => Some("approval"),
+                _ => None,
+            },
+        },
+        "problems": run::problems(plan, &current.snapshot),
+    })
+}
+
+fn first<T>(list: &[T]) -> &[T] {
+    &list[..list.len().min(LISTED)]
+}
+
+fn cut<T: serde::Serialize>(list: &[T]) -> Value {
+    json!({ "total": list.len(), "list": first(list) })
+}
+
+/// How many entries go where.
+fn totals<'a>(entries: impl Iterator<Item = (Action, Status)> + 'a) -> Value {
+    let (mut total, mut public, mut renamed, mut reused, mut skipped) = (0, 0, 0, 0, 0);
+    for (action, status) in entries {
+        total += 1;
+        renamed += usize::from(action == Action::Rename);
+        reused += usize::from(action == Action::Reuse);
+        skipped += usize::from(action == Action::Skip);
+        public += usize::from(action.writes() && status == Status::Published);
+    }
+    json!({
+        "total": total, "public": public, "renamed": renamed, "reused": reused,
+        "skipped": skipped,
+    })
+}
+
+fn pages(pages: &[PagePlan]) -> Value {
+    let list = pages.iter().take(LISTED).map(|p| {
+        let path = match p.path.as_str() {
+            "" => "/".to_owned(),
+            path => format!("/{path}/"),
+        };
+        json!({ "title": p.title, "address": path, "status": p.status, "action": p.action })
+    });
+    json!({
+        "counts": totals(pages.iter().map(|p| (p.action, p.status))),
+        "list": list.collect::<Vec<_>>(),
+    })
+}
+
+fn collection(plan: &CollectionPlan, source: &BundleCollection, current: &Current) -> Value {
+    let item = |i: &ItemPlan| json!({ "title": i.title, "address": i.address, "status": i.status, "action": i.action });
+    let target = match &plan.target {
+        CollectionTarget::Existing(key) => {
+            let mut all = current.snapshot.collections.iter();
+            all.find(|c| c.key == *key)
+        }
+        _ => None,
+    };
+    let fields = plan.fields.iter().map(|f| {
+        // Where the site's collection could take these values.
+        let options = target.into_iter().flat_map(|t| &t.fields);
+        let options = options.filter(|o| o.kind.is_some_and(|kind| can_hold(f.kind, kind)));
+        json!({
+            "source": f.source,
+            "name": f.name,
+            "kind": f.kind,
+            "filled": f.filled,
+            "target": f.target,
+            "sample": sample_of(source, &f.source),
+            "options": options.map(|o| &o.key).collect::<Vec<_>>(),
+        })
+    });
+    json!({
+        "source": plan.source,
+        "name": plan.name,
+        "kind": plan.kind,
+        "target": plan.target,
+        "route": plan.route,
+        "counts": totals(plan.items.iter().map(|i| (i.action, i.status))),
+        "samples": plan.items.iter().take(SAMPLES).map(item).collect::<Vec<_>>(),
+        "fields": fields.collect::<Vec<_>>(),
+        "missing_required": plan.missing_required,
+    })
+}
+
+/// The first value that says something.
+fn sample_of(source: &BundleCollection, field: &str) -> String {
+    let values = source.items.iter().take(200).filter_map(|i| i.value(field));
+    let mut texts = values.map(|v| text_of(&v));
+    texts.find(|t| !t.is_empty()).unwrap_or_default()
+}
+
+fn text_of(value: &FieldValue) -> String {
+    let name = |key: &str| {
+        let path = key.split(['?', '#']).next().unwrap_or(key);
+        path.rsplit('/').next().unwrap_or(path).to_owned()
+    };
+    let text = match value {
+        FieldValue::Text(t) | FieldValue::Date(t) => t.clone(),
+        FieldValue::RichText(html) => plain_text(clip(html, 4096)),
+        FieldValue::Number(n) => n.to_string(),
+        FieldValue::Bool(on) => if *on { "yes" } else { "no" }.to_owned(),
+        FieldValue::DateTime(ms) => utc_from_ms(*ms),
+        FieldValue::Media(one) => name(&one.key),
+        FieldValue::Gallery(list) => list
+            .iter()
+            .map(|m| name(&m.key))
+            .collect::<Vec<_>>()
+            .join(", "),
+        FieldValue::Choices(list) | FieldValue::Refs(list) => list.join(", "),
+        FieldValue::Json(v) => v.to_string(),
+    };
+    let short: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    match short.char_indices().nth(SAMPLE_CHARS) {
+        Some((at, _)) => format!("{}…", &short[..at]),
+        None => short,
+    }
+}
+
+/// Writers and how much each of them wrote.
+fn people(bundle: &ImportBundle) -> Vec<Value> {
+    let mut wrote: HashMap<&str, usize> = HashMap::new();
+    for item in bundle.collections.iter().flat_map(|c| &c.items) {
+        if let Some(author) = &item.author {
+            *wrote.entry(author).or_default() += 1;
+        }
+    }
+    bundle
+        .authors
+        .iter()
+        .map(|a| {
+            json!({
+                "slug": a.slug, "name": a.name,
+                "items": wrote.get(a.slug.as_str()).copied().unwrap_or(0),
+            })
+        })
+        .collect()
+}

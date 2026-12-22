@@ -207,6 +207,10 @@ pub struct Config {
     #[arg(long, env = "GESSO_WEBHOOK_TEST_ALLOW_LOOPBACK", hide = true)]
     pub webhook_test_allow_loopback: bool,
 
+    /// Allow imports to fetch feeds and files from loopback. Test-only.
+    #[arg(long, env = "GESSO_IMPORT_TEST_ALLOW_LOOPBACK", hide = true)]
+    pub import_test_allow_loopback: bool,
+
     #[command(subcommand)]
     pub command: Option<Command>,
 }
@@ -494,6 +498,7 @@ pub(crate) fn test_config() -> Config {
         ai_test_base_url: None,
         allow_local_ai: false,
         webhook_test_allow_loopback: false,
+        import_test_allow_loopback: false,
     }
 }
 

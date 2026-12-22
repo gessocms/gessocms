@@ -135,6 +135,24 @@ pub fn description(el: &Element) -> Option<String> {
     })
 }
 
+/// The first feed a page names for readers.
+pub fn feed_link(el: &Element) -> Option<String> {
+    let attr = |name: &str| el.attrs.get(name).map(|v| v.trim().to_ascii_lowercase());
+    let is_feed = el.tag == "link"
+        && attr("rel").is_some_and(|rel| rel.split_whitespace().any(|r| r == "alternate"))
+        && matches!(
+            attr("type").as_deref(),
+            Some("application/rss+xml" | "application/atom+xml")
+        );
+    if is_feed {
+        return el.attrs.get("href").cloned();
+    }
+    el.children.iter().find_map(|child| match child {
+        Child::Element(e) => feed_link(e),
+        Child::Text(_) => None,
+    })
+}
+
 pub fn local_assets_from(root: &Element, html_path: &str) -> Vec<String> {
     let mut out = Vec::new();
     walk_imgs(root, html_path, &mut out);

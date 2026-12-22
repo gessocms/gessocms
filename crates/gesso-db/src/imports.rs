@@ -72,10 +72,13 @@ pub enum Step {
     List,
     Home,
     Redirect,
+    /// The start page of the import takes the place of the one of the site,
+    /// which is the target.
+    Front,
 }
 
 impl Step {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Collection,
         Self::Field,
         Self::File,
@@ -86,6 +89,7 @@ impl Step {
         Self::List,
         Self::Home,
         Self::Redirect,
+        Self::Front,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -100,6 +104,7 @@ impl Step {
             Self::List => "list",
             Self::Home => "home",
             Self::Redirect => "redirect",
+            Self::Front => "front",
         }
     }
 
@@ -437,6 +442,12 @@ pub async fn set_skip_missing(
     Ok(())
 }
 
+/// Whose rights the rest of the job is made with.
+pub async fn set_user(conn: &mut SqliteConnection, id: &str, user: &str) -> Result<(), DbError> {
+    let sql = "UPDATE import_jobs SET user_id = ? WHERE id = ?";
+    set(conn, sql, id, user).await
+}
+
 async fn set(
     conn: &mut SqliteConnection,
     sql: &'static str,
@@ -705,6 +716,120 @@ pub async fn members(pool: &SqlitePool) -> Result<Vec<Member>, DbError> {
          ORDER BY created_at, id",
     )
     .fetch_all(pool)
+    .await?)
+}
+
+/// An imported item, page or template as it is now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::FromRow)]
+pub struct Present {
+    pub revision: i64,
+    pub trashed: bool,
+}
+
+/// `None` when it is gone.
+pub async fn present_in(conn: &mut SqliteConnection, id: &str) -> Result<Option<Present>, DbError> {
+    Ok(sqlx::query_as(
+        "SELECT revision, deleted_at IS NOT NULL AS trashed FROM items WHERE id = ?1
+         UNION ALL SELECT revision, deleted_at IS NOT NULL FROM pages WHERE id = ?1",
+    )
+    .bind(id)
+    .fetch_optional(conn)
+    .await?)
+}
+
+/// Something that keeps an import from being taken back.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, sqlx::FromRow)]
+pub struct Blocker {
+    /// `edited` since the import, `added` to a collection it made, has a
+    /// `value` in a field it made, or `refers` to something it made.
+    pub reason: String,
+    /// `item`, `page` or `item_template`.
+    pub kind: String,
+    pub id: String,
+    pub title: String,
+    pub trashed: bool,
+}
+
+/// What people did with an import since. Things of the import that are in the
+/// trash or gone do not count.
+pub async fn blockers_in(
+    conn: &mut SqliteConnection,
+    job: &str,
+    site_id: &str,
+) -> Result<Vec<Blocker>, DbError> {
+    let sql = concat!(
+        "WITH made AS MATERIALIZED (
+             SELECT step, target_id AS id, revision FROM import_entries
+             WHERE job_id = ?1 AND state = 'done' AND target_id IS NOT NULL
+               AND step NOT IN ('file', 'link', 'redirect', 'front')),
+         named AS MATERIALIZED (
+             SELECT i.id, i.collection_id, i.revision, i.data_json, i.published_data_json,
+                    i.deleted_at IS NOT NULL AS trashed,
+                    i.id IN (SELECT id FROM made WHERE step = 'item') AS ours, ",
+        crate::targets::item_title!(),
+        " AS title
+             FROM items i JOIN collections c ON c.id = i.collection_id WHERE c.site_id = ?2)
+         SELECT 'edited' AS reason, 'item' AS kind, i.id, i.title, 0 AS trashed
+         FROM named i JOIN made m ON m.id = i.id AND m.step = 'item'
+         WHERE i.revision <> m.revision AND NOT i.trashed
+         UNION ALL
+         SELECT 'edited', p.page_kind, p.id, p.title, 0
+         FROM pages p JOIN made m ON m.id = p.id AND m.step IN ('page', 'template', 'list', 'home')
+         WHERE p.revision <> m.revision AND p.deleted_at IS NULL
+         UNION ALL
+         SELECT 'added', 'item', i.id, i.title, i.trashed FROM named i
+         WHERE NOT i.ours
+           AND i.collection_id IN (SELECT id FROM made WHERE step = 'collection')
+         UNION ALL
+         SELECT 'value', 'item', i.id, i.title, i.trashed
+         FROM named i JOIN fields f ON f.collection_id = i.collection_id
+         JOIN made m ON m.id = f.id AND m.step = 'field'
+         WHERE NOT i.ours AND json_extract(i.data_json, '$.' || f.key) IS NOT NULL
+           AND i.collection_id NOT IN (SELECT id FROM made WHERE step = 'collection')
+         UNION ALL
+         SELECT DISTINCT 'refers', 'item', i.id, i.title, 0
+         FROM named i, json_tree(json_array(json(i.data_json),
+                                 json(coalesce(i.published_data_json, 'null')))) j
+         WHERE NOT i.ours AND NOT i.trashed AND j.type = 'text'
+           AND i.collection_id NOT IN (SELECT id FROM made WHERE step = 'collection')
+           AND j.atom IN (SELECT id FROM made WHERE step = 'item')"
+    );
+    Ok(sqlx::query_as(sql)
+        .bind(job)
+        .bind(site_id)
+        .fetch_all(conn)
+        .await?)
+}
+
+/// Items in a collection, the ones in the trash included.
+pub async fn items_in(conn: &mut SqliteConnection, collection_id: &str) -> Result<i64, DbError> {
+    Ok(
+        sqlx::query_scalar("SELECT count(*) FROM items WHERE collection_id = ?")
+            .bind(collection_id)
+            .fetch_one(conn)
+            .await?,
+    )
+}
+
+/// Jobs that were left alone since `before` and never made anything.
+pub async fn stale(pool: &SqlitePool, before: i64) -> Result<Vec<String>, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT id FROM import_jobs WHERE started_at IS NULL AND updated_at < ?
+           AND state IN ('review', 'cancelled', 'failed')",
+    )
+    .bind(before)
+    .fetch_all(pool)
+    .await?)
+}
+
+/// Jobs of a site that still keep an uploaded file.
+pub async fn count_open_in(conn: &mut SqliteConnection, site_id: &str) -> Result<i64, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT count(*) FROM import_jobs
+         WHERE site_id = ? AND state NOT IN ('done', 'undone')",
+    )
+    .bind(site_id)
+    .fetch_one(conn)
     .await?)
 }
 

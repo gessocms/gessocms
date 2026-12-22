@@ -664,6 +664,44 @@ pub async fn make_home_in(
     Ok(())
 }
 
+/// The front page of a site, and whether visitors get it.
+pub async fn front_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+) -> Result<Option<(String, bool)>, DbError> {
+    Ok(sqlx::query_as(
+        "SELECT id, published_slug IS '' AS live FROM pages
+         WHERE site_id = ? AND page_kind = 'page' AND deleted_at IS NULL
+           AND (slug = '' OR published_slug = '')
+         ORDER BY live DESC LIMIT 1",
+    )
+    .bind(site_id)
+    .fetch_optional(conn)
+    .await?)
+}
+
+/// Give a page the front of its site back, after the one that took it with
+/// [`make_home_in`] is gone. False when the page or the place is not there.
+pub async fn return_home_in(
+    conn: &mut SqliteConnection,
+    id: &str,
+    by: &Author<'_>,
+) -> Result<bool, DbError> {
+    let Some(page) = get_in(conn, id).await? else {
+        return Ok(false);
+    };
+    if front_in(conn, &page.site_id).await?.is_some() {
+        return Ok(false);
+    }
+    sqlx::query("UPDATE pages SET published_slug = '' WHERE id = ? AND published_at IS NOT NULL")
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+    readdress(conn, id, "", by).await?;
+    redirects::claim_in(conn, &page.site_id, "").await?;
+    Ok(true)
+}
+
 /// Give a page that is, or becomes, the front page the address `slug`, and
 /// sign the draft revision this makes.
 async fn readdress(

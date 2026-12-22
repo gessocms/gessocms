@@ -62,6 +62,7 @@ const CATEGORIES: &[(&str, &[&str])] = &[
             "field.*",
             "media.*",
             "site.import",
+            "import.*",
         ],
     ),
     (

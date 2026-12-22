@@ -123,10 +123,11 @@ fn links_and_files_follow_their_page() {
     assert_eq!(shop.alt, "The shop");
     assert_eq!(
         (p.media.archive, p.media.download, p.media.unused),
-        (2, 1, 1)
+        (2, 1, 2),
+        "the table is a file that nothing links to"
     );
     let from: Vec<&str> = p.redirects.iter().map(|r| r.from.as_str()).collect();
-    assert_eq!(from, ["Docs/About us.html"]);
+    assert_eq!(from, ["Docs", "Docs/About us.html"]);
 
     let noted = |kind, name: &str| {
         b.notes

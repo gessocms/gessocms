@@ -62,8 +62,9 @@ pub struct AppState {
     pub auth: Arc<crate::auth::Auth>,
     pub media: Arc<crate::media::Media>,
     pub public: crate::api_rest::PublicState,
-    /// At most one zip import at a time so unzip/parse cannot pile up.
+    /// At most one import file is read at a time, so unzip/parse cannot pile up.
     pub import_slots: Arc<Semaphore>,
+    pub(crate) imports: Arc<crate::import::jobs::Imports>,
     /// Snapshot + archive work. One at a time so VACUUM INTO cannot pile up.
     pub backup_slots: Arc<Semaphore>,
     /// Process config used by online backup (data dir, SQLite URL, media).
@@ -124,6 +125,7 @@ impl AppState {
             public: crate::api_rest::PublicState::new(config, pool.clone()),
             pool,
             import_slots: Arc::new(Semaphore::new(1)),
+            imports: Arc::new(crate::import::jobs::Imports::new()),
             backup_slots: Arc::new(Semaphore::new(1)),
             config: Arc::new(config.clone()),
             webhook_wake: Arc::default(),
@@ -217,7 +219,10 @@ pub(crate) fn app_with_state(state: AppState) -> Router {
     let uploads = Router::new()
         .nest(
             "/api/editor",
-            with_editor_guard(&state, crate::media::upload_router(&state)),
+            with_editor_guard(
+                &state,
+                crate::media::upload_router(&state).merge(crate::import::jobs::upload_router()),
+            ),
         )
         .layer(request_timeout(UPLOAD_TIMEOUT));
     quick
@@ -253,6 +258,7 @@ pub fn editor_api_router(state: &AppState) -> Router<AppState> {
         .merge(crate::publish::editor_routes())
         .merge(crate::templates::router())
         .merge(crate::import::router(state))
+        .merge(crate::import::jobs::router())
         .merge(crate::versions::router())
         .merge(crate::ai::router())
         .merge(crate::extensions::router())
