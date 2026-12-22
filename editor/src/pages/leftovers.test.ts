@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { Node } from '../state/types';
-import { leftovers } from './leftovers';
+import { leftovers, openFirst } from './leftovers';
 
 const page = (...children: Node[]): Node => ({ id: 'p', kind: 'page', props: {}, children });
 const list = (collection: string): Node => ({ id: collection, kind: 'collection-list', props: {}, binding: { collection }, children: [] });
@@ -30,4 +30,13 @@ it('finds addresses a starter came with, and no real ones', () => {
   expect(message).toBe('Replace hello@example.com, https://calendly.com/studio-maya, https://shop.acme.example with your own.');
   const real = page(link('ana@examplebakery.com', 'https://example.community/'), link('Book', 'https://calendly.com/ana'));
   expect(leftovers(real, {})).toEqual([]);
+});
+
+it('puts what needs attention on top', () => {
+  expect(openFirst([['Title', ''], ['Images', 'Add alt text.'], ['Links', ''], ['Lists', 'Empty.']]).map(([label]) => label)).toEqual([
+    'Images',
+    'Lists',
+    'Title',
+    'Links',
+  ]);
 });

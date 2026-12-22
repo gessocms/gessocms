@@ -5,7 +5,7 @@ import type { Page, Node } from '../state/types';
 import { can } from '../state/role';
 import { Button, Dialog } from '../ui/controls';
 import { AddressPrompt } from './Address';
-import { leftovers, loadLists, type Lists } from './leftovers';
+import { leftovers, loadLists, openFirst, type Lists } from './leftovers';
 import type { Metadata, Snapshot } from './Metadata';
 
 type LinkTargets = { current: string; published: string[]; drafts: string[]; redirects: string[] };
@@ -155,7 +155,7 @@ export function Review({ page, review, close, publish, saved }: Props) {
     else close();
   }
   const ready = can('publish') && !!approval && isReady(approval);
-  const checks = data ? [...inspectPage(page.root, data, targets), ...leftovers(page.root, lists)] : [];
+  const checks = data ? openFirst([...inspectPage(page.root, data, targets), ...leftovers(page.root, lists)]) : [];
   const warnings = checks.filter(([, message]) => message).length;
   return (
     <Dialog

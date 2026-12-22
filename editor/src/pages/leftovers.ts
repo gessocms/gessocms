@@ -58,3 +58,6 @@ export function leftovers(root: Node, lists?: Lists | null): string[][] {
   if (found.size) rows.push(['Sample addresses', `Replace ${[...found].join(', ')} with your own.`]);
   return rows;
 }
+
+/** Rows with something to do come first, so that they are seen without scrolling. */
+export const openFirst = (rows: string[][]) => [...rows.filter(([, message]) => message), ...rows.filter(([, message]) => !message)];
