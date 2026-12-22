@@ -27,10 +27,11 @@
 .settings-secret .g-input, .settings-card .g-input { width: 100%; }
 .settings-secret .g-input, .settings-card .g-input:not(.plain) { font-family: var(--mono); }
 .settings-card pre {
-  margin: 0; padding: var(--space-3) var(--space-4); overflow-x: auto;
+  margin: 0; padding: var(--space-3) var(--space-4); white-space: pre-wrap;
   border-radius: var(--radius-control); background: var(--wash); font-size: var(--text-caption);
 }
 .settings-card code { font-family: var(--mono); font-size: var(--text-caption); }
+.settings-card :is(p, code) { overflow-wrap: anywhere; }
 .settings-deliveries { display: grid; gap: var(--space-3); }
 .settings-panel.settings-wide, .site-settings:has(.settings-wide) { max-width: none; }
 .settings-toolbar .g-button { flex: none; }

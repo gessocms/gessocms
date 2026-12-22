@@ -39,10 +39,13 @@ export async function ensureWorkspace(
     await screen.getByLabel('Site name').fill('North Studio');
     await ui.locator('label.starter.north-studio').click();
     await screen.getByRole('button', 'Create site').tap();
-    if (await visible(firstSite, 2_000)) {
+    const editor = ui.getByRole('button', { name: 'Dashboard', exact: true });
+    const refused = ui.locator('form:has(.starters) [role="alert"]');
+    await editor.or(refused).first().waitFor();
+    if (await refused.isVisible()) {
+      // Another test made the site meanwhile. An emptied form asks nothing on leaving.
+      await screen.getByLabel('Site name').fill('');
       await app.open('/editor/');
-    } else {
-      await ui.getByRole('button', { name: 'Dashboard', exact: true }).waitFor();
     }
   }
   if (await visible(ui.locator('.shell'), 1_000)) {

@@ -176,7 +176,7 @@ async function freePort(): Promise<number> {
 }
 
 /** Call the API from the page, with the browser's own session. */
-async function call<T = Json>(page: Page, method: string, path: string, body?: unknown): Promise<T> {
+export async function call<T = Json>(page: Page, method: string, path: string, body?: unknown): Promise<T> {
   const res = await page.evaluate(
     async ([method, path, body]) => {
       const csrf = /gesso_csrf=([^;]+)/.exec(document.cookie)?.[1] ?? '';
@@ -190,7 +190,7 @@ async function call<T = Json>(page: Page, method: string, path: string, body?: u
 }
 
 /** A photo large enough to get resized copies, uploaded to the media library. */
-function upload(page: Page): Promise<{ id: string; src: string }> {
+export function upload(page: Page): Promise<{ id: string; src: string }> {
   return page.evaluate(async () => {
     const canvas = document.createElement('canvas');
     canvas.width = 900;
@@ -240,7 +240,7 @@ async function makeSite(page: Page, name: (typeof SITES)[number]): Promise<void>
   await call(page, 'PUT', `${site}/appearance`, { ...look, ...SITE_CHROME });
 }
 
-interface Site {
+export interface Site {
   base: string;
   /** Signed in as the owner. */
   editor: Page;

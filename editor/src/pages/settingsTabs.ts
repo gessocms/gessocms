@@ -7,7 +7,7 @@ export const SETTINGS_TABS = [
   ['Backups', 'Backups'],
 ] as const;
 
-const SITE_TABS = [
+export const SITE_TABS = [
   'Overview', 'Inbox', 'Analytics', 'Pages', 'Collections', 'Calendar', 'Forms', 'Themes', 'Components', 'Navigation',
   'Marketplace', 'Plugins', 'Integrations', 'AI settings', 'Team', 'Activity', 'Account',
 ];

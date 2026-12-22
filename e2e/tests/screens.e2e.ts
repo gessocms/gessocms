@@ -1,0 +1,77 @@
+// The dashboard and settings screens: readable at every width, and nothing typed there gets lost.
+import { join, resolve } from 'node:path';
+import { surfaceOf, test } from '@e2e-dev/web';
+import { expect } from 'e2e';
+import { engine } from '../support/engine.ts';
+import { checkScreens, choosePages, describeImage, leaveScreens, refusedFields, reviewDraft } from '../support/screens.ts';
+
+const ROOT = resolve(import.meta.dirname, '..', '..');
+const BIN =
+  process.env.GESSO_BIN ?? join(process.env.CARGO_TARGET_DIR ?? join(ROOT, 'target'), 'debug', 'gesso');
+
+function browser() {
+  const live = surfaceOf(engine)?.context().browser();
+  if (!live) throw new Error('no live browser');
+  return live;
+}
+
+test('every dashboard and settings screen is readable and named at 390, 768 and 1440 px', { timeout: 240_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  const { opened, problems } = await checkScreens(browser(), BIN);
+  expect(opened).toBeGreaterThan(20);
+  expect(problems).toEqual([]);
+});
+
+test('Back and Forward go through the screens and ask before typed input is lost', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  expect(await leaveScreens(browser(), BIN)).toEqual({
+    byButton: [['confirm'], 'Half a name'],
+    byBack: [['confirm'], 'Half a name'],
+    agreed: ['confirm'],
+    nothingTyped: [],
+  });
+});
+
+test('a refused value is explained at its field, which gets the focus', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  const { address, webfont, webhook } = await refusedFields(browser(), BIN);
+  expect(address.message).toContain('has no ending such as .com');
+  expect(webfont.message).toContain('Google Fonts');
+  expect(webhook.message).toContain('https');
+  expect([address.focused, webfont.focused, webhook.focused]).toEqual([true, true, true]);
+});
+
+test('a page is renamed and becomes the home page from the page library', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  const { offline, ...steps } = await choosePages(browser(), BIN);
+  expect(steps).toEqual({
+    taken: true,
+    escape: [['confirm'], 'studio'],
+    renamed: { Home: '', Projects: 'projects', Studio: 'studio' },
+    home: { Home: 'home', Projects: '', Studio: 'studio' },
+    homeAgain: { Home: '', Projects: 'projects', Studio: 'studio' },
+    visitor: 404,
+  });
+  expect(offline).toContain('The page “Projects” is offline');
+});
+
+test('a reviewer sees what a draft changes on the live page', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  const { inbox, before, after, ...steps } = await reviewDraft(browser(), BIN);
+  expect(steps).toEqual({ keyCut: false, notAllowed: [] });
+  expect(inbox).toContain('Cora Writer');
+  expect(before).toContain('Live now');
+  expect(before).not.toContain('A new first line');
+  expect(after).toContain('A new first line');
+});
+
+test('alt text is edited in the media library and the audit log says so', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  expect(await describeImage(browser(), BIN)).toEqual({
+    close: [['confirm'], 'A lamp on a desk'],
+    saved: [],
+    kept: 'A lamp on a desk',
+    edits: 0,
+    ids: [],
+  });
+});
