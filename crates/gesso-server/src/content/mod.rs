@@ -5,6 +5,7 @@
 
 mod editor_routes;
 mod items;
+mod layout;
 pub(crate) mod live;
 pub(crate) mod pages;
 pub(crate) mod presence;

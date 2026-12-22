@@ -13,15 +13,14 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::{get, patch, post, put};
 use axum::{Extension, Json, Router};
-use gesso_core::changes::{extras_into_seo, NodeExtras};
 use gesso_core::content::{
-    address, new_id, validate_field_key, validate_route, validate_slug, Binding, Collection, Field,
-    FieldOptions, FieldType, Node, Page, Settings, MAX_NAME_LEN,
+    address, new_id, validate_field_key, validate_route, validate_slug, Collection, Field,
+    FieldOptions, FieldType, Page, Settings, MAX_NAME_LEN,
 };
 use gesso_core::roles::Permission;
 use gesso_db::{audit, collections, pages, DbError};
 use serde::{Deserialize, Deserializer, Serialize};
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::str::FromStr;
 
@@ -46,6 +45,7 @@ pub(super) fn router() -> Router<AppState> {
             "/collections/{id}/templates",
             get(list_templates).post(create_template),
         )
+        .route("/sites/{site_id}/templates", get(site_templates))
 }
 
 #[derive(Serialize)]
@@ -890,11 +890,34 @@ async fn list_templates(State(state): State<AppState>, Path(id): Path<String>) -
     Ok(Json(json!({ "templates": templates })))
 }
 
+/// Every template of a site with the collection it is for, for the library.
+async fn site_templates(
+    State(state): State<AppState>,
+    Path(site_id): Path<String>,
+) -> Res<Json<Value>> {
+    require_site(&state.pool, &site_id).await?;
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    let all = collections::list_in(&mut conn, &site_id).await?;
+    let templates = pages::templates_in(&mut conn, &site_id, None).await?;
+    let templates: Vec<Value> = templates
+        .into_iter()
+        .filter_map(|t| {
+            let collection = all.iter().find(|c| c.id == t.collection_id)?;
+            let mut out = json!(t);
+            out["assigned"] = json!(collection.template_page_id.as_ref() == Some(&t.id));
+            out["collection"] = json!({ "name": collection.name, "route": collection.route });
+            Some(out)
+        })
+        .collect();
+    Ok(Json(json!({ "templates": templates })))
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CreateTemplate {
     title: Option<String>,
-    /// Start from the design of this page or template instead of a plain layout.
+    /// Start from the design of this page or template instead of one made from
+    /// the fields.
     copy_of: Option<String>,
 }
 
@@ -932,7 +955,7 @@ async fn create_template(
         }
         None => {
             let fields = collections::list_fields_on(&mut tx, &id).await?;
-            plain_layout(&collection, &fields)
+            super::layout::starting(&collection, &fields)
         }
     };
     seo.remove("canonical");
@@ -962,75 +985,4 @@ async fn create_template(
     tx.commit().await.map_err(DbError::from)?;
     let page = load_editor_by_id(&state.pool, &page.id).await?;
     Ok((StatusCode::CREATED, Json(page)))
-}
-
-/// A page that shows every field with something to read or look at, in order.
-fn plain_layout(collection: &Collection, fields: &[Field]) -> (Node, Map<String, Value>) {
-    let mut extras = NodeExtras::new();
-    let mut style = Map::new();
-    let bound = |field: Option<&str>, props: &[(&str, &str)]| Binding {
-        collection: collection.slug.clone(),
-        field: field.map(str::to_owned),
-        props: props
-            .iter()
-            .map(|(name, key)| ((*name).to_owned(), (*key).to_owned()))
-            .collect(),
-        ..Binding::default()
-    };
-    let node = |kind: &str, binding| Node {
-        id: new_id(),
-        kind: kind.into(),
-        style: Map::new(),
-        text: None,
-        binding,
-        children: Vec::new(),
-    };
-    let heading = node("heading", Some(bound(Some("$title"), &[])));
-    extras.insert(
-        heading.id.clone(),
-        Map::from_iter([("level".to_owned(), json!(1))]),
-    );
-    let mut children = vec![heading];
-    for field in fields {
-        if collection.title_field.as_ref() == Some(&field.key) {
-            continue;
-        }
-        let key = field.key.as_str();
-        let child = match field.field_type {
-            FieldType::Image => {
-                let mut image = node(
-                    "image",
-                    Some(bound(None, &[("src", key), ("alt", "$title")])),
-                );
-                image.style.insert("max-width".into(), json!("100%"));
-                image
-            }
-            FieldType::Text
-            | FieldType::LongText
-            | FieldType::RichText
-            | FieldType::Number
-            | FieldType::Date
-            | FieldType::DateTime
-            | FieldType::Select
-            | FieldType::Reference => node("text", Some(bound(Some(key), &[]))),
-            FieldType::Url | FieldType::Email => {
-                let mut link = node("link", Some(bound(None, &[("href", key)])));
-                link.text = Some(field.name.clone());
-                link
-            }
-            _ => continue,
-        };
-        children.push(child);
-    }
-    style.insert("padding".into(), json!("64px 24px"));
-    let mut inner = node("container", None);
-    inner.style.insert("max-width".into(), json!("720px"));
-    inner.style.insert("margin".into(), json!("0 auto"));
-    inner.children = children;
-    let mut root = node("section", None);
-    root.style = style;
-    root.children = vec![inner];
-    let mut seo = Map::new();
-    extras_into_seo(&mut seo, &extras);
-    (root, seo)
 }
