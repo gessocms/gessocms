@@ -49,7 +49,8 @@ export function creationOptions(o: unknown): PublicKeyCredentialCreationOptions 
     challenge: b64urlToBytes(str(r.challenge)),
     rp: { id: str(rp.id), name: str(rp.name) },
     user: { id: b64urlToBytes(str(user.id)), name: str(user.name), displayName: str(user.displayName) },
-    pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+    // ES256 first. Some computers with Windows Hello know only RS256.
+    pubKeyCredParams: [-7, -257].map((alg) => ({ type: 'public-key', alg })),
     authenticatorSelection: {
       residentKey: oneOf<ResidentKeyRequirement>(sel.residentKey, REQUIREMENTS),
       userVerification: oneOf<UserVerificationRequirement>(sel.userVerification, REQUIREMENTS),

@@ -1,14 +1,17 @@
-//! Pure-Rust WebAuthn verifier (no openssl): ES256 only, attestation "none".
+//! WebAuthn verifier (no openssl): ES256 and RS256, attestation "none". Phones,
+//! browsers and security keys sign with ES256; Windows Hello on some computers
+//! only with RS256.
 //!
 //! Checks clientDataJSON type/challenge/origin, rpIdHash, UP and UV flags,
-//! COSE key shape, the ECDSA signature and the signature counter. The
-//! relying-party ID and origin always come from config.
+//! COSE key shape, the signature and the signature counter. The relying-party
+//! ID and origin always come from config.
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
 use base64::Engine;
 use ciborium::Value;
 use p256::ecdsa::signature::Verifier;
 use p256::ecdsa::{Signature, VerifyingKey};
+use ring::signature::{UnparsedPublicKey, RSA_PKCS1_2048_8192_SHA256};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
@@ -65,8 +68,8 @@ pub struct Expect<'a> {
 #[derive(Debug, PartialEq, Eq)]
 pub struct Registered {
     pub credential_id: Vec<u8>,
-    /// SEC1 uncompressed P-256 point.
-    pub public_key: [u8; 65],
+    /// See [`cose_to_stored`].
+    pub public_key: Vec<u8>,
     pub sign_count: u32,
 }
 
@@ -161,24 +164,66 @@ fn as_int(v: &Value) -> Option<i128> {
     }
 }
 
-fn cose_to_sec1(key: &Value) -> Result<[u8; 65], Error> {
+/// First byte of a DER sequence. A P-256 point starts with 0x04.
+const DER_SEQUENCE: u8 = 0x30;
+
+/// The key as it is stored: an uncompressed SEC1 point for ES256, or a PKCS#1
+/// `RSAPublicKey` in DER for RS256. The first byte tells them apart.
+fn cose_to_stored(key: &Value) -> Result<Vec<u8>, Error> {
     let Value::Map(map) = key else {
         return Err(Error::UnsupportedKey);
     };
-    let int = |k: i64| map_get(map, &Value::Integer(k.into())).and_then(as_int);
-    // kty EC2, alg ES256, crv P-256.
-    if int(1) != Some(2) || int(3) != Some(-7) || int(-1) != Some(1) {
+    let get = |k: i64| map_get(map, &Value::Integer(k.into()));
+    let int = |k: i64| get(k).and_then(as_int);
+    let bytes = |k: i64| match get(k) {
+        Some(Value::Bytes(b)) => b.as_slice(),
+        _ => &[],
+    };
+    match (int(1), int(3)) {
+        // kty EC2, alg ES256, crv P-256.
+        (Some(2), Some(-7)) if int(-1) == Some(1) => p256_point(bytes(-2), bytes(-3)),
+        // kty RSA, alg RS256.
+        (Some(3), Some(-257)) => rsa_public_key(bytes(-1), bytes(-2)),
+        _ => Err(Error::UnsupportedKey),
+    }
+}
+
+fn rsa_public_key(n: &[u8], e: &[u8]) -> Result<Vec<u8>, Error> {
+    // 2048 to 4096 bits, and an odd exponent of at least 3 without zeros in
+    // front. The signature check would refuse others at every sign-in.
+    let modulus = (256..=512).contains(&n.len()) && (n[0] & 0x80 != 0 || n.len() > 256);
+    let exponent = matches!(e, [first, .., last] if *first != 0 && last & 1 == 1)
+        || matches!(e, [one] if *one >= 3 && one & 1 == 1);
+    if !modulus || n[0] == 0 || !exponent || e.len() > 4 {
         return Err(Error::UnsupportedKey);
     }
-    let coord = |k: i64| match map_get(map, &Value::Integer(k.into())) {
-        Some(Value::Bytes(b)) if b.len() == 32 => Ok(b),
-        _ => Err(Error::UnsupportedKey),
+    fn der(tag: u8, parts: &[&[u8]]) -> Vec<u8> {
+        let len: usize = parts.iter().map(|part| part.len()).sum();
+        let size = (len as u32).to_be_bytes();
+        let zeros = size.iter().take_while(|b| **b == 0).count();
+        let mut out = vec![tag];
+        if len > 127 {
+            out.push(0x80 | (4 - zeros) as u8);
+            out.extend_from_slice(&size[zeros..]);
+        } else {
+            out.push(len as u8);
+        }
+        parts.iter().for_each(|part| out.extend_from_slice(part));
+        out
+    }
+    // An integer with the top bit set would read as negative.
+    let integer = |v: &[u8]| {
+        let sign: &[u8] = if v[0] & 0x80 == 0 { &[] } else { &[0] };
+        der(0x02, &[sign, v])
     };
-    let (x, y) = (coord(-2)?, coord(-3)?);
-    let mut out = [0u8; 65];
-    out[0] = 0x04;
-    out[1..33].copy_from_slice(x);
-    out[33..].copy_from_slice(y);
+    Ok(der(DER_SEQUENCE, &[&integer(n), &integer(e)]))
+}
+
+fn p256_point(x: &[u8], y: &[u8]) -> Result<Vec<u8>, Error> {
+    if x.len() != 32 || y.len() != 32 {
+        return Err(Error::UnsupportedKey);
+    }
+    let out = [&[0x04], x, y].concat();
     // Rejects points that are not on the curve.
     VerifyingKey::from_sec1_bytes(&out).map_err(|_| Error::UnsupportedKey)?;
     Ok(out)
@@ -213,7 +258,7 @@ pub fn verify_registration(
         .map_err(|_| Error::Cbor)?;
     Ok(Registered {
         credential_id,
-        public_key: cose_to_sec1(&key)?,
+        public_key: cose_to_stored(&key)?,
         sign_count: ad.sign_count,
     })
 }
@@ -225,18 +270,24 @@ pub fn verify_assertion(
     e: &Expect<'_>,
     client_data_json: &[u8],
     authenticator_data: &[u8],
-    signature_der: &[u8],
+    signature: &[u8],
     public_key: &[u8],
     stored_count: u32,
 ) -> Result<u32, Error> {
     check_client_data("webauthn.get", e, client_data_json)?;
     let ad = parse_auth_data(e, authenticator_data)?;
-    let vk = VerifyingKey::from_sec1_bytes(public_key).map_err(|_| Error::UnsupportedKey)?;
-    let sig = Signature::from_der(signature_der).map_err(|_| Error::Signature)?;
     let mut msg = Vec::with_capacity(authenticator_data.len() + 32);
     msg.extend_from_slice(authenticator_data);
     msg.extend_from_slice(&sha256(client_data_json));
-    vk.verify(&msg, &sig).map_err(|_| Error::Signature)?;
+    if public_key.first() == Some(&DER_SEQUENCE) {
+        UnparsedPublicKey::new(&RSA_PKCS1_2048_8192_SHA256, public_key)
+            .verify(&msg, signature)
+            .map_err(|_| Error::Signature)?;
+    } else {
+        let vk = VerifyingKey::from_sec1_bytes(public_key).map_err(|_| Error::UnsupportedKey)?;
+        let sig = Signature::from_der(signature).map_err(|_| Error::Signature)?;
+        vk.verify(&msg, &sig).map_err(|_| Error::Signature)?;
+    }
     if (stored_count != 0 || ad.sign_count != 0) && ad.sign_count <= stored_count {
         return Err(Error::SignCount);
     }
@@ -381,8 +432,114 @@ mod tests {
         let (cd, att) = a.register(CH);
         let reg = verify_registration(&expect(CH), &cd, &att).unwrap();
         assert_eq!(reg.credential_id, a.credential_id);
-        assert_eq!(reg.public_key.to_vec(), a.public_key());
+        assert_eq!(reg.public_key, a.public_key());
         assert_eq!(reg.sign_count, 0);
+    }
+
+    // An RS256 passkey made and used in Chromium 159 with a virtual authenticator.
+    /// clientDataJSON of the registration.
+    const RSA_CREATED: &str =
+        "eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIiwiY2hhbGxlbmdlIjoiTURFeU16UTFOamM0T1dGaVkyUmxaakF4\
+        TWpNME5UWTNPRGxoWW1Oa1pXWSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NDg0OCIsImNyb3NzT3Jp\
+        Z2luIjpmYWxzZX0";
+    /// attestationObject
+    const RSA_ATTESTATION: &str =
+        "o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVkBZ0mWDeWIDoxodDQXD2R2YFuP5K65ooYyx5lc87qDHZdj\
+        RQAAAAEBAgMEBQYHCAECAwQFBgcIACBZJ8FcThvgO6l4B-\
+        uCOLCCAvzBdaFdeEtrH2CZoDy6oaQBAwM5AQAgWQEArEcLml6pMLV2e-\
+        whdFwWkpK6GBpXH5ugtswKnwpNFX4C2lff-6jm-\
+        XDsvXSieuPiPobr9kq2bEWpnyq7ASowUypPlqZ44fnyiio3K3187dmNq98RHfnmTPJp-\
+        ytIxCvHC4WIp7awn9f3gCOnO_X6VhzVLNKmDpVH4p6HSbZAkOlykNccA5_E-\
+        IiybMBBikjMqAeFmkU0uh5xOZpyRjlQQFD8lr7q9N5zAKS-xvjhh3HfvUtfpZeO43t-\
+        gYyjhh_8_InqDWKhJpgyu18UjHSUSL5avcLvjp99NBS8gPz4xAw_D-\
+        8SZ38DoPUmMO7xKpksNKSB2jJhy0vpPE40iDylmSFDAQAB";
+    /// clientDataJSON of the sign-in.
+    const RSA_ASSERTED: &str =
+        "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiTURFeU16UTFOamM0T1dGaVkyUmxaakF4TWpN\
+        ME5UWTNPRGxoWW1Oa1pXWSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NDg0OCIsImNyb3NzT3JpZ2lu\
+        IjpmYWxzZX0";
+    /// authenticatorData
+    const RSA_AUTH_DATA: &str = "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAAAg";
+    /// signature
+    const RSA_SIGNATURE: &str = "JM-sdGHoQ7gkqkOPFtukmE8GSimq_qUtwTsNyfUI2QJjsG7vipyrb9M_qtx22-\
+        kdbtmkl3s5PhDj7y9aYV7nyv42AaP24B_0wKuZJe1HWtAicrJwzC9Bhu8LmJzUMHXblT8wkqc3UGyaub_Y-\
+        fJBcCsY9gIlDe-VlEGm21VaXc2dZj_G3vFpbmSGMryoNNlxjpZPytRGggBbmCH-\
+        _9EmUfbS9VSSnxryP9ZRARdlYZk4bPML9lOKxhmYR0FX_ydfNybnO22oR6ZZetAma4l7c_mm5SWk3TZdj5jk\
+        iexEPeb79QWRasYXRcSwHRw0kc60DOO03SraMmr2a95j81hU1w";
+
+    #[test]
+    fn a_real_rs256_passkey_registers_and_signs_in() {
+        let bytes = |text: &str| b64url_decode(text).unwrap();
+        let (cd, att) = (bytes(RSA_CREATED), bytes(RSA_ATTESTATION));
+        let reg = verify_registration(&expect(CH), &cd, &att).unwrap();
+        assert_eq!(reg.credential_id.len(), 32);
+        assert_eq!((reg.public_key[0], reg.public_key.len()), (0x30, 270));
+        assert_eq!(reg.sign_count, 1);
+        let (cd, ad, sig) = (
+            bytes(RSA_ASSERTED),
+            bytes(RSA_AUTH_DATA),
+            bytes(RSA_SIGNATURE),
+        );
+        let key = reg.public_key.as_slice();
+        let check = |cd: &[u8], ad: &[u8], sig: &[u8], key: &[u8]| {
+            verify_assertion(&expect(CH), cd, ad, sig, key, reg.sign_count)
+        };
+        assert_eq!(check(&cd, &ad, &sig, key), Ok(2));
+
+        let changed = |data: &[u8], at: usize| {
+            let mut data = data.to_vec();
+            data[at] ^= 1;
+            data
+        };
+        let bad = Err(Error::Signature);
+        assert_eq!(check(&cd, &ad, &changed(&sig, 9), key), bad);
+        assert_eq!(check(&cd, &changed(&ad, 36), &sig, key), bad);
+        assert_eq!(check(&cd, &ad, &sig, &changed(key, 99)), bad);
+        assert_eq!(check(&cd, &ad, &sig[1..], key), bad);
+        assert_eq!(check(&cd, &ad, &[], key), bad);
+        // A signature of one kind says nothing about a key of the other.
+        let other = Authenticator::new(9);
+        assert_eq!(check(&cd, &ad, &sig, &other.public_key()), bad);
+        let (cd, ad, sig) = other.assert(CH, 5);
+        assert_eq!(check(&cd, &ad, &sig, key), bad);
+    }
+
+    #[test]
+    fn weak_and_malformed_rsa_keys_are_refused() {
+        let cose = |alg: i64, n: Vec<u8>, e: Vec<u8>| {
+            let int = |i: i64| Value::Integer(i.into());
+            cose_to_stored(&Value::Map(vec![
+                (int(1), int(3)),
+                (int(3), int(alg)),
+                (int(-1), Value::Bytes(n)),
+                (int(-2), Value::Bytes(e)),
+            ]))
+        };
+        let e = || vec![1, 0, 1];
+        assert!(cose(-257, vec![0xc1; 256], e()).is_ok());
+        assert!(cose(-257, vec![0x41; 384], vec![3]).is_ok());
+        for (alg, n, e) in [
+            (-7, vec![0xc1; 256], e()),
+            // RS1, with SHA-1.
+            (-65535, vec![0xc1; 256], e()),
+            (-257, vec![0xc1; 128], e()),
+            (-257, vec![0x41; 256], e()),
+            (-257, vec![0xc1; 1024], e()),
+            (-257, [vec![0], vec![0xc1; 256]].concat(), e()),
+            (-257, vec![], e()),
+            (-257, vec![0xc1; 256], vec![]),
+            (-257, vec![0xc1; 256], vec![1]),
+            (-257, vec![0xc1; 256], vec![1, 0, 0]),
+            (-257, vec![0xc1; 256], vec![0, 1, 1]),
+            (-257, vec![0xc1; 256], vec![1; 5]),
+        ] {
+            let len = n.len();
+            assert_eq!(
+                cose(alg, n, e.clone()),
+                Err(Error::UnsupportedKey),
+                "{alg} {len} {e:?}"
+            );
+        }
     }
 
     #[test]

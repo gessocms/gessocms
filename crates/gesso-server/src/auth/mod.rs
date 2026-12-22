@@ -1,6 +1,6 @@
 //! Passkey sign-in, sessions and roles.
 //!
-//! - `webauthn`: pure-Rust ceremony verification (ES256, attestation none).
+//! - `webauthn`: ceremony verification (ES256 and RS256, attestation none).
 //! - `lockout`: per-account and per-IP exponential back-off.
 //! - `session`: token generation, hashing and the cookie.
 //! - `guard`: 401/403 middleware.

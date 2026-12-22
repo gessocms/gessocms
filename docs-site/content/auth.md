@@ -40,7 +40,7 @@ Owners choose under **Team → Require two-step sign-in** which roles must use i
 
 ## Optional passkeys
 
-Passkeys are optional. Add them under **Account → Security** (WebAuthn discoverable credentials: `residentKey` required, `userVerification` required, attestation `none`, ES256). You can register up to ten. Removing a lost key signs out other sessions.
+Passkeys are optional. Add them under **Account → Security** (WebAuthn discoverable credentials: `residentKey` required, `userVerification` required, attestation `none`, ES256 or RS256). You can register up to ten. Removing a lost key signs out other sessions.
 
 A session cookie alone cannot enroll a passkey. The first passkey on a password account requires the current password (or a fresh assertion). Adding another, or removing a key that is not the last, requires a different registered passkey. Removing the last passkey is allowed only when password sign-in is enabled.
 
