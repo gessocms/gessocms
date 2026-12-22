@@ -638,7 +638,7 @@ async fn each_kind_of_request_can_be_carried_out() {
     assert_eq!(app.events("page.home").await, ["page.home"]);
     assert_eq!(
         app.events("item.%").await,
-        ["item.create", "item.create", "item.delete"],
+        ["item.create", "item.create", "item.trash"],
         "the change itself is recorded under the approver"
     );
 }

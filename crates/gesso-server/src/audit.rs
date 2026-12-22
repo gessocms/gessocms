@@ -50,7 +50,14 @@ const CATEGORIES: &[(&str, &[&str])] = &[
             "page.delete",
             "change_*",
             "version_*",
-            "item.*",
+            "item.create",
+            "item.update",
+            "item.duplicate",
+            "item.trash",
+            "item.restore",
+            "item.delete",
+            "item.order",
+            "template.*",
             "collection.*",
             "field.*",
             "media.*",
@@ -64,11 +71,22 @@ const CATEGORIES: &[(&str, &[&str])] = &[
             "page.unpublish",
             "page.home",
             "page.schedule*",
+            "item.publish",
+            "item.unpublish",
+            "item.schedule*",
             "deploy.*",
             "approval.bypass",
         ],
     ),
-    ("reviews", &["page.approval.*", "review.*", "approval.*"]),
+    (
+        "reviews",
+        &[
+            "page.approval.*",
+            "item.approval.*",
+            "review.*",
+            "approval.*",
+        ],
+    ),
     (
         "settings",
         &[
@@ -296,21 +314,30 @@ mod tests {
                     depth += i32::from(c == '(') - i32::from(c == ')');
                     depth == 0
                 });
-                let Some(event) = rest[..end.unwrap_or(0)].split('"').nth(1) else {
+                let mut parts = rest[..end.unwrap_or(0)].split('"');
+                let before = parts.next().unwrap_or_default();
+                let Some(event) = parts.next() else {
                     continue;
                 };
-                if !event.contains(['.', '_']) || event.contains(' ') {
-                    continue;
+                // `target.event("publish")` is recorded for pages and items.
+                let events = match before.ends_with(".event(") {
+                    true => ["page", "item"]
+                        .map(|kind| format!("{kind}.{event}"))
+                        .to_vec(),
+                    false if event.contains(' ') || !event.contains(['.', '_']) => continue,
+                    false => vec![event.to_owned()],
+                };
+                for event in events {
+                    seen += 1;
+                    assert!(
+                        CATEGORIES
+                            .iter()
+                            .any(|(_, patterns)| patterns.iter().any(|pattern| pattern
+                                .strip_suffix('*')
+                                .map_or(*pattern == event, |start| event.starts_with(start)))),
+                        "{event} is in no category"
+                    );
                 }
-                seen += 1;
-                assert!(
-                    CATEGORIES
-                        .iter()
-                        .any(|(_, patterns)| patterns.iter().any(|pattern| pattern
-                            .strip_suffix('*')
-                            .map_or(*pattern == event, |start| event.starts_with(start)))),
-                    "{event} is in no category"
-                );
             }
         }
         assert!(seen > 40, "only {seen} events were found");

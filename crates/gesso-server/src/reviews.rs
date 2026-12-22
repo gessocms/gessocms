@@ -1,14 +1,16 @@
 //! Changes that have no draft of their own, waiting for somebody's approval.
 //!
-//! A page has a draft to review. A collection item, the site appearance, an
-//! unpublish or a deletion takes effect at once, so the whole change is stored
-//! as a request instead and carried out when another person approves it. What
+//! Pages and items have a draft to review. The site appearance, an unpublish or
+//! a deletion takes effect at once, and so does an item that an API client
+//! writes as a whole, so the change is stored as a request instead and carried
+//! out when another person approves it. What
 //! they approve is exactly what they saw: the approval names the digest of the
 //! request, and the request is void once its target has changed.
 
 use crate::appearance::{self, Appearance};
 use crate::auth::AuthUser;
 use crate::content::live::{self, Actor};
+use crate::content::trash::move_to_trash;
 use crate::content::{pages_using, CreateItem, PatchItem};
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
@@ -18,8 +20,9 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Extension, Json, Router};
-use gesso_core::content::{new_id, validate_id, Item, ItemStatus};
+use gesso_core::content::{new_id, validate_id, Collection, Item, ItemStatus, Target};
 use gesso_core::roles::{Permission, Role};
+use gesso_db::published::Approval;
 use gesso_db::{approvals, audit, collections, items, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -45,6 +48,9 @@ enum Kind {
     ItemCreate,
     #[serde(rename = "item.update")]
     ItemUpdate,
+    #[serde(rename = "item.unpublish")]
+    ItemUnpublish,
+    /// Moves the item to the trash.
     #[serde(rename = "item.delete")]
     ItemDelete,
     #[serde(rename = "appearance.update")]
@@ -66,6 +72,7 @@ impl Kind {
         match self {
             Self::ItemCreate => "item.create",
             Self::ItemUpdate => "item.update",
+            Self::ItemUnpublish => "item.unpublish",
             Self::ItemDelete => "item.delete",
             Self::AppearanceUpdate => "appearance.update",
             Self::PageUnpublish => "page.unpublish",
@@ -83,9 +90,11 @@ impl Kind {
     /// What someone needs to make this change without asking.
     fn permission(self) -> Permission {
         match self {
-            Self::ItemCreate | Self::ItemUpdate | Self::PageUnpublish | Self::PageHome => {
-                Permission::Publish
-            }
+            Self::ItemCreate
+            | Self::ItemUpdate
+            | Self::ItemUnpublish
+            | Self::PageUnpublish
+            | Self::PageHome => Permission::Publish,
             Self::ItemDelete | Self::PageTrash => Permission::Delete,
             Self::AppearanceUpdate => Permission::ManageAppearance,
             Self::CollectionDelete | Self::FieldDelete => Permission::ManageSchema,
@@ -208,7 +217,28 @@ struct Proposal {
     target: String,
     title: String,
     before: Value,
+    /// What the target must still be when this is carried out.
+    base: String,
     after: Value,
+}
+
+/// A target as visitors have it now.
+struct Now {
+    /// Title for a request about it.
+    title: String,
+    shown: Value,
+    /// Digest of everything a request about it is based on.
+    base: String,
+}
+
+impl Now {
+    fn new(title: String, shown: Value) -> Self {
+        Self {
+            base: approvals::digest(&shown),
+            title,
+            shown,
+        }
+    }
 }
 
 fn parsed<T: WireBody>(change: Value) -> Res<T> {
@@ -222,15 +252,8 @@ fn parsed<T: WireBody>(change: Value) -> Res<T> {
     Ok(body)
 }
 
-fn name_of(item: &Item) -> String {
-    ["title", "name"]
-        .iter()
-        .find_map(|key| item.data.get(*key)?.as_str())
-        .filter(|name| !name.trim().is_empty())
-        .unwrap_or(&item.slug)
-        .chars()
-        .take(120)
-        .collect()
+fn name_of(item: &Item, collection: &Collection) -> String {
+    item.title(collection).chars().take(120).collect()
 }
 
 async fn proposal(conn: &mut SqliteConnection, site: &str, input: NewRequest) -> Res<Proposal> {
@@ -244,20 +267,28 @@ async fn proposal(conn: &mut SqliteConnection, site: &str, input: NewRequest) ->
             .await?
             .filter(|collection| collection.site_id == site)
             .ok_or_else(ApiError::not_found)?;
-        let mut item = parsed::<CreateItem>(input.change)?.into_item(target)?;
+        let mut item = parsed::<CreateItem>(input.change)?
+            .into_item(conn, &target)
+            .await?;
         item.status = ItemStatus::Published;
         return Ok(Proposal {
             kind: input.kind,
             site: site.to_owned(),
-            title: format!("Publish \"{}\" in {}", name_of(&item), collection.name),
+            title: format!(
+                "Publish \"{}\" in {}",
+                name_of(&item, &collection),
+                collection.name
+            ),
             before: Value::Null,
+            base: approvals::digest(&Value::Null),
             after: live::snapshot(&item),
             target: item.id,
         });
     }
-    let (title, before) = current(conn, input.kind, site, &target)
+    let now = current(conn, input.kind, site, &target)
         .await?
         .ok_or_else(ApiError::not_found)?;
+    let before = now.shown;
     let after = match input.kind {
         Kind::ItemUpdate => {
             let mut item = items::get_in(conn, &target)
@@ -277,6 +308,22 @@ async fn proposal(conn: &mut SqliteConnection, site: &str, input: NewRequest) ->
             // `create` has checked it; see there.
             input.change
         }
+        Kind::ItemUnpublish => {
+            let mut after = before.clone();
+            after["status"] = json!(ItemStatus::Draft.as_str());
+            after
+        }
+        Kind::ItemDelete => {
+            let detach: Detach = match input.change {
+                Value::Null => Detach::default(),
+                change => serde_json::from_value(change)
+                    .map_err(|_| Fail::field("change", "This change is not valid."))?,
+            };
+            match detach.detach {
+                true => json!(detach),
+                false => Value::Null,
+            }
+        }
         Kind::PageUnpublish => json!({ "live": false }),
         Kind::PageHome if before["slug"] == "" => before.clone(),
         Kind::PageHome => json!({ "slug": "", "homePage": before["title"] }),
@@ -290,43 +337,63 @@ async fn proposal(conn: &mut SqliteConnection, site: &str, input: NewRequest) ->
         kind: input.kind,
         site: site.to_owned(),
         target,
-        title,
+        title: now.title,
         before,
+        base: now.base,
         after,
     })
 }
 
-/// The target as visitors have it now, with a title for the request. `None`
-/// when it is gone.
+/// How an item is deleted that others point at.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Detach {
+    #[serde(default)]
+    detach: bool,
+}
+
+/// The target as it is now. `None` when it is gone.
 async fn current(
     conn: &mut SqliteConnection,
     kind: Kind,
     site: &str,
     target: &str,
-) -> Result<Option<(String, Value)>, DbError> {
+) -> Result<Option<Now>, DbError> {
     match kind {
         // A new item has nothing before it.
-        Kind::ItemCreate => Ok(Some((String::new(), Value::Null))),
-        Kind::ItemUpdate | Kind::ItemDelete => {
+        Kind::ItemCreate => Ok(Some(Now::new(String::new(), Value::Null))),
+        Kind::ItemUpdate | Kind::ItemUnpublish | Kind::ItemDelete => {
             let Some(item) = items::get_in(conn, target).await? else {
                 return Ok(None);
             };
+            if kind == Kind::ItemUnpublish && item.live.is_none() {
+                return Ok(None);
+            }
             let collection = collections::get_in(conn, &item.collection_id)
                 .await?
                 .filter(|collection| collection.site_id == site);
             Ok(collection.map(|collection| {
-                let (name, list) = (name_of(&item), collection.name);
-                let title = if kind == Kind::ItemDelete {
-                    format!("Delete \"{name}\" from {list}")
-                } else {
-                    format!("Change \"{name}\" in {list}")
+                let (name, list) = (name_of(&item, &collection), &collection.name);
+                let title = match kind {
+                    Kind::ItemDelete => format!("Delete \"{name}\" from {list}"),
+                    Kind::ItemUnpublish => format!("Unpublish \"{name}\" in {list}"),
+                    _ => format!("Change \"{name}\" in {list}"),
                 };
-                (title, live::snapshot(&item))
+                let shown = live::live_snapshot(&item);
+                let mut now = Now::new(title, shown);
+                if item.has_unpublished_edits() {
+                    // An edit of the draft would go live with the request.
+                    now.base = approvals::digest(&json!([now.shown, live::snapshot(&item)]));
+                }
+                now
             }))
         }
         Kind::AppearanceUpdate => {
             let doc = appearance::load_in(conn, target).await?;
-            Ok(Some(("Change the site appearance".into(), json!(doc))))
+            Ok(Some(Now::new(
+                "Change the site appearance".into(),
+                json!(doc),
+            )))
         }
         Kind::PageHome => {
             let row: Option<(String, String, Option<String>)> = sqlx::query_as(
@@ -344,7 +411,7 @@ async fn current(
             .await?;
             Ok(row.map(|(name, slug, home)| {
                 let title = format!("Make \"{name}\" the home page");
-                (
+                Now::new(
                     title,
                     json!({ "title": name, "slug": slug, "homePage": home }),
                 )
@@ -370,7 +437,7 @@ async fn current(
                     "title": name, "slug": live_slug.unwrap_or(slug),
                     "live": published_at.is_some(), "publishedAt": published_at,
                 });
-                (title, page)
+                Now::new(title, page)
             }))
         }
         Kind::CollectionDelete => {
@@ -392,7 +459,7 @@ async fn current(
                 "items": items, "publishedItems": live, "lastChange": changed,
             });
             let title = format!("Delete the collection \"{}\"", collection.name);
-            Ok(Some((title, before)))
+            Ok(Some(Now::new(title, before)))
         }
         Kind::FieldDelete => {
             let Some(field) = collections::get_field_in(conn, target).await? else {
@@ -410,39 +477,40 @@ async fn current(
                     "collection": collection.name, "name": field.name, "key": field.key,
                     "type": field.field_type,
                 });
-                (title, before)
+                Now::new(title, before)
             }))
         }
     }
 }
 
 /// Carry the change out. The caller has checked that the target still is what
-/// it was.
+/// it was. `writer` wrote what it says.
 async fn apply(
     conn: &mut SqliteConnection,
     state: &AppState,
     actor: Actor<'_>,
+    writer: Option<&str>,
     proposal: &Proposal,
 ) -> Res<()> {
-    let taken = |err| match err {
-        DbError::Conflict => ApiError::conflict("An item with this slug already exists.").into(),
-        err => Fail::from(err),
-    };
     let target = proposal.target.as_str();
+    let writer = writer.unwrap_or(actor.user);
     match proposal.kind {
         Kind::ItemCreate => {
-            let item = restored(&proposal.after, target)?;
-            live::create_item(conn, actor, item).await.map_err(taken)?;
+            let mut item = restored(&proposal.after, target)?;
+            item.created_by = Some(writer.to_owned());
+            live::create_item(conn, actor, item).await?;
         }
         Kind::ItemUpdate => {
             let item = restored(&proposal.after, target)?;
-            live::update_item(conn, actor, item).await.map_err(taken)?;
+            let approval = Approval::Bypassed;
+            live::put_item(conn, state, actor, writer, &item, approval).await?;
+        }
+        Kind::ItemUnpublish => {
+            crate::publish::take_down(conn, state, actor, &Target::item(target)).await?;
         }
         Kind::ItemDelete => {
-            let item = items::get_in(conn, target)
-                .await?
-                .ok_or(DbError::NotFound)?;
-            live::delete_item(conn, actor, &item).await?;
+            let detach = proposal.after["detach"] == true;
+            move_to_trash(conn, state, actor, &Target::item(target), detach).await?;
         }
         Kind::AppearanceUpdate => {
             let next: Appearance =
@@ -450,13 +518,13 @@ async fn apply(
             appearance::write_in(conn, actor, target, next).await?;
         }
         Kind::PageUnpublish => {
-            crate::publish::take_down(conn, state, actor.user, actor.ip, target).await?;
+            crate::publish::take_down(conn, state, actor, &Target::page(target)).await?;
         }
         Kind::PageHome => {
-            crate::publish::set_home(conn, actor.user, actor.ip, target).await?;
+            crate::publish::set_home(conn, actor, target).await?;
         }
         Kind::PageTrash => {
-            crate::content::pages::move_to_trash(conn, state, actor.user, actor.ip, target).await?;
+            move_to_trash(conn, state, actor, &Target::page(target), false).await?;
         }
         Kind::CollectionDelete => live::delete_collection(conn, actor, target).await?,
         Kind::FieldDelete => live::delete_field(conn, actor, target).await?,
@@ -472,6 +540,8 @@ fn restored(snapshot: &Value, id: &str) -> Res<Item> {
         slug: String,
         status: ItemStatus,
         data: Map<String, Value>,
+        #[serde(default)]
+        seo: Map<String, Value>,
     }
     let stored: Stored = serde_json::from_value(snapshot.clone()).map_err(DbError::from)?;
     Ok(Item {
@@ -479,8 +549,8 @@ fn restored(snapshot: &Value, id: &str) -> Res<Item> {
         collection_id: stored.collection_id,
         slug: stored.slug,
         data: stored.data,
+        seo: stored.seo,
         status: stored.status,
-        updated_at: 0,
         ..Item::default()
     })
 }
@@ -500,12 +570,12 @@ async fn check_unused(state: &AppState, kind: Kind, target: &str) -> Res<()> {
     Err(ApiError::conflict("This collection is used on a page. Remove it there first.").into())
 }
 
-fn digest_of(proposal: &Proposal, base: &str) -> String {
+fn digest_of(proposal: &Proposal) -> String {
     approvals::digest(&json!([
         proposal.kind.as_str(),
         proposal.site,
         proposal.target,
-        base,
+        proposal.base,
         proposal.after,
     ]))
 }
@@ -558,7 +628,7 @@ async fn create(
     // Try it and take it back, so that a change which cannot work is refused
     // now and not when somebody approves it.
     let mut trial = tx.begin().await.map_err(DbError::from)?;
-    apply(&mut trial, &state, actor, &proposal).await?;
+    apply(&mut trial, &state, actor, None, &proposal).await?;
     if matches!(proposal.kind, Kind::ItemCreate | Kind::ItemUpdate) {
         // Rich text is cleaned on the way in. The reviewer sees what is saved.
         let item = items::get_in(&mut trial, &proposal.target).await?;
@@ -580,7 +650,6 @@ async fn create(
     .await
     .map_err(DbError::from)?;
     let id = new_id();
-    let base = approvals::digest(&proposal.before);
     let payload = json!({ "before": proposal.before, "after": proposal.after });
     sqlx::query(
         "INSERT INTO review_requests
@@ -594,8 +663,8 @@ async fn create(
     .bind(&proposal.target)
     .bind(&proposal.title)
     .bind(payload.to_string())
-    .bind(&base)
-    .bind(digest_of(&proposal, &base))
+    .bind(&proposal.base)
+    .bind(digest_of(&proposal))
     .bind(&message)
     .bind(me)
     .bind(gesso_db::now_ms())
@@ -667,7 +736,6 @@ async fn announce(
 
 struct Stored {
     proposal: Proposal,
-    base: String,
     digest: String,
     status: String,
     requested_by: Option<String>,
@@ -713,9 +781,9 @@ async fn stored(conn: &mut SqliteConnection, id: &str) -> Res<Stored> {
             target: row.target_id,
             title: row.title,
             before: payload.before,
+            base: row.base,
             after: payload.after,
         },
-        base: row.base,
         digest: row.digest,
         status: row.status,
         requested_by: row.requested_by,
@@ -724,24 +792,35 @@ async fn stored(conn: &mut SqliteConnection, id: &str) -> Res<Stored> {
 }
 
 impl Stored {
-    /// Why this person cannot approve it. Nobody approves their own request,
-    /// and one of the two must be allowed to make the change.
-    fn conflict(&self, user: &AuthUser) -> Option<&'static str> {
+    /// Why this person cannot approve it. Nobody approves their own request, or
+    /// a draft they worked on, and one of the two must be allowed to make the
+    /// change.
+    async fn conflict(
+        &self,
+        conn: &mut SqliteConnection,
+        user: &AuthUser,
+    ) -> Result<Option<&'static str>, DbError> {
         let needed = self.proposal.kind.permission();
-        if self.requested_by.as_deref() == Some(user.0.user_id.as_str()) {
+        let me = user.0.user_id.as_str();
+        let item = Target::item(&self.proposal.target);
+        Ok(if self.requested_by.as_deref() == Some(me) {
             Some("submitted")
+        } else if self.proposal.kind == Kind::ItemUpdate
+            && approvals::edited_by(conn, &item, me).await?
+        {
+            Some("edited")
         } else if !user.can(needed) && !self.requester.is_some_and(|role| role.can(needed)) {
             Some("permission")
         } else {
             None
-        }
+        })
     }
 
     /// Whether the target is no longer what it was when this was proposed.
     async fn outdated(&self, conn: &mut SqliteConnection) -> Result<bool, DbError> {
         let proposal = &self.proposal;
         let now = current(conn, proposal.kind, &proposal.site, &proposal.target).await?;
-        Ok(now.is_none_or(|(_, now)| approvals::digest(&now) != self.base))
+        Ok(now.is_none_or(|now| now.base != proposal.base))
     }
 }
 
@@ -754,7 +833,10 @@ async fn view(conn: &mut SqliteConnection, id: &str, user: &AuthUser) -> Res<Val
         .map_err(DbError::from)?;
     let pending = stored.status == "pending";
     let decides = pending && user.can(Permission::Approve);
-    let conflict = decides.then(|| stored.conflict(user)).flatten();
+    let conflict = match decides {
+        true => stored.conflict(conn, user).await?,
+        false => None,
+    };
     let mine = stored.requested_by.as_deref() == Some(user.0.user_id.as_str());
     let mut changes = Vec::new();
     let (before, after) = (&stored.proposal.before, &stored.proposal.after);
@@ -887,11 +969,17 @@ async fn decide(
     let note = input.note.trim();
     let (status, step) = match input.action {
         Action::Approve => {
-            match request.conflict(&user) {
+            match request.conflict(&mut tx, &user).await? {
                 Some("submitted") => {
                     return Err(
                         ApiError::forbidden("Someone else must approve your request.").into(),
                     )
+                }
+                Some("edited") => {
+                    return Err(ApiError::forbidden(
+                        "You worked on this draft. Someone else must approve it.",
+                    )
+                    .into())
                 }
                 Some(_) => {
                     return Err(ApiError::forbidden(
@@ -904,7 +992,8 @@ async fn decide(
             if request.outdated(&mut tx).await? {
                 return void(tx, &state, &id, &request).await;
             }
-            apply(&mut tx, &state, actor, &request.proposal).await?;
+            let writer = request.requested_by.as_deref();
+            apply(&mut tx, &state, actor, writer, &request.proposal).await?;
             let step = Step {
                 event: "review.approve",
                 hook: "review.approved",

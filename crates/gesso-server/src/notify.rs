@@ -2,6 +2,8 @@
 //! when the site has a mail server and the person wants it.
 
 use crate::http::AppState;
+use crate::subject::Facts;
+use gesso_core::content::Target;
 use gesso_core::roles::{Permission, Role};
 use gesso_db::DbError;
 use serde_json::json;
@@ -123,8 +125,9 @@ impl Kind {
 /// What a notification is about.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum About<'a> {
-    Page {
-        id: &'a str,
+    /// A page or an item, or one comment thread on it.
+    Draft {
+        target: &'a Target,
         thread: Option<&'a str>,
     },
     Request(&'a str),
@@ -133,7 +136,7 @@ pub(crate) enum About<'a> {
 pub(crate) struct Notice<'a> {
     pub kind: Kind,
     pub site: &'a str,
-    /// Title of the page or request.
+    /// Title of the page, item or request.
     pub title: &'a str,
     pub about: About<'a>,
     /// Who caused it. That person is never told.
@@ -177,18 +180,19 @@ pub(crate) async fn send(
         return Ok(());
     }
     let recipients = json!(recipients).to_string();
-    let (page, thread, request) = match notice.about {
-        About::Page { id, thread } => (Some(id), thread, None),
+    let (target, thread, request) = match notice.about {
+        About::Draft { target, thread } => (Some(target), thread, None),
         About::Request(id) => (None, None, Some(id)),
     };
     sqlx::query(
         "INSERT INTO editorial_notifications
-            (recipient_id, actor_id, kind, page_id, thread_id, review_id, detail)
-         SELECT value, ?, ?, ?, ?, ?, ? FROM json_each(?)",
+            (recipient_id, actor_id, kind, target_kind, target_id, thread_id, review_id, detail)
+         SELECT value, ?, ?, ?, ?, ?, ?, ? FROM json_each(?)",
     )
     .bind(notice.actor)
     .bind(notice.kind.as_str())
-    .bind(page)
+    .bind(target.map(|t| t.kind.as_str()))
+    .bind(target.map(|t| &t.id))
     .bind(thread)
     .bind(request)
     .bind(notice.detail)
@@ -209,11 +213,13 @@ pub(crate) async fn send(
         .kind
         .line(who.as_deref().unwrap_or("A team member"), notice.title);
     let link = match notice.about {
-        About::Page { id, thread: None } => format!("?page={id}&review=1"),
-        About::Page {
-            id,
-            thread: Some(thread),
-        } => format!("?page={id}&comment={thread}"),
+        About::Draft { target, thread } => {
+            let what = match thread {
+                Some(thread) => format!("comment={thread}"),
+                None => "review=1".to_owned(),
+            };
+            format!("?{}={}&{what}", target.kind.as_str(), target.id)
+        }
         About::Request(id) => format!("?request={id}"),
     };
     let mut body = format!("{subject}.\n");
@@ -310,12 +316,12 @@ pub(crate) async fn name_of(
     )
 }
 
-/// Tell the person who scheduled a page that somebody called it off. Nothing
+/// Tell the person who scheduled a page or an item that somebody called it off. Nothing
 /// is sent when they did it themselves.
 pub(crate) async fn schedule_cancelled(
     conn: &mut SqliteConnection,
     state: &AppState,
-    page: (&str, &str, &str),
+    about: &Facts,
     schedule: Option<gesso_db::schedules::Cancelled>,
     (actor, ip): (&str, Option<&str>),
     why: &str,
@@ -323,13 +329,13 @@ pub(crate) async fn schedule_cancelled(
     let Some(schedule) = schedule else {
         return Ok(());
     };
-    let (id, site, title) = page;
+    let target = &about.target;
     let detail = format!("It was set for {}. {why}", readable(&schedule.publish_at));
     gesso_db::audit::record(
         &mut *conn,
-        "page.schedule.cancel",
+        &target.event("schedule.cancel"),
         Some(actor),
-        Some(id),
+        Some(&target.id),
         ip,
         Some(why),
     )
@@ -338,10 +344,7 @@ pub(crate) async fn schedule_cancelled(
         conn,
         &crate::webhooks::Event::Named {
             name: "schedule.cancelled",
-            data: json!({
-                "pageId": id, "siteId": site, "title": title,
-                "publishAt": schedule.publish_at, "reason": why,
-            }),
+            data: about.data_with(json!({ "publishAt": schedule.publish_at, "reason": why })),
         },
     )
     .await?;
@@ -350,9 +353,12 @@ pub(crate) async fn schedule_cancelled(
     };
     let notice = Notice {
         kind: Kind::ScheduleCancelled,
-        site,
-        title,
-        about: About::Page { id, thread: None },
+        site: &about.site,
+        title: &about.title,
+        about: About::Draft {
+            target,
+            thread: None,
+        },
         actor: Some(actor),
         detail: detail.trim_end(),
         quote: "",

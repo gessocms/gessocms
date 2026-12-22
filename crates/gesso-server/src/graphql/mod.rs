@@ -53,7 +53,7 @@ impl GraphqlState {
         pool: &sqlx::SqlitePool,
         site_id: &str,
     ) -> Result<async_graphql::dynamic::Schema, Response> {
-        let collections = gesso_db::published::site_schema(pool, site_id)
+        let collections = gesso_db::published::public_schema(pool, site_id)
             .await
             .map_err(|e| crate::http::ApiError::from(e).into_response())?;
         let mut h = std::collections::hash_map::DefaultHasher::new();

@@ -1,0 +1,696 @@
+use super::*;
+use axum::http::Method;
+
+fn words() -> Value {
+    json!([
+        { "name": "Body", "key": "body", "type": "longtext" },
+        { "name": "Rank", "key": "rank", "type": "number" },
+    ])
+}
+
+#[tokio::test]
+async fn two_people_who_edit_one_item_both_keep_their_work() {
+    let desk = Desk::new().await;
+    let eddie = desk.app.person("eddie", "editor").await;
+    let cora = desk.app.person("cora", "contributor").await;
+    let posts = desk.collection("Posts", words()).await;
+    let item = desk
+        .draft(&posts, json!({ "title": "Old", "body": "Old" }))
+        .await;
+    let path = format!("/items/{}", id(&item));
+    let base = item["revision"].clone();
+
+    let long = json!({ "base": base, "client": "e1", "set": { "body": "By the editor" } });
+    let saved = eddie.patch(&path, long).await.expect(200).json();
+    assert_eq!(saved["data"]["body"], "By the editor");
+    assert_eq!(saved["behind"], false);
+
+    // Another field: nothing is lost, and she learns that there is more.
+    let title = json!({ "base": base, "client": "c1", "set": { "title": "New" } });
+    let saved = cora.patch(&path, title).await.expect(200).json();
+    assert_eq!(
+        saved["data"],
+        json!({ "title": "New", "body": "By the editor" })
+    );
+    assert_eq!(saved["behind"], true);
+
+    // The same field: she decides, with the current text at hand.
+    let mine = json!({ "base": base, "client": "c1", "set": { "body": "By Cora" } });
+    let clash = cora.patch(&path, mine.clone()).await.expect(409).json();
+    assert_eq!(clash["message"], "eddie changed this item.");
+    assert_eq!(clash["overlaps"][0]["field"], "body");
+    assert_eq!(clash["item"]["data"]["body"], "By the editor");
+    assert_eq!(desk.item(&id(&item)).await["data"]["body"], "By the editor");
+    let mut anyway = mine;
+    anyway["accept"] = clash["revision"].clone();
+    let saved = cora.patch(&path, anyway).await.expect(200).json();
+    assert_eq!(saved["data"]["body"], "By Cora");
+
+    // What was replaced is in the history and comes back with undo.
+    let undo = format!(
+        "/sites/s/items/{}/changes/{}/undo",
+        id(&item),
+        saved["change_id"].as_str().unwrap()
+    );
+    let base = saved["revision"].clone();
+    let back = json!({ "base": base, "client": "c1", "batch": "b1" });
+    cora.post(&undo, back).await.expect(200);
+    assert_eq!(desk.item(&id(&item)).await["data"]["body"], "By the editor");
+}
+
+#[tokio::test]
+async fn a_save_that_arrives_twice_counts_once() {
+    let desk = Desk::new().await;
+    let posts = desk.collection("Posts", words()).await;
+    let item = desk.draft(&posts, json!({ "title": "One" })).await;
+    let path = format!("/items/{}", id(&item));
+    let body = json!({
+        "base": item["revision"], "client": "t1", "batch": "b1",
+        "set": { "rank": 3 }, "unset": ["body"], "slug": "uno",
+        "seo": { "title": "For search" },
+    });
+    let first = desk
+        .owner
+        .patch(&path, body.clone())
+        .await
+        .expect(200)
+        .json();
+    assert_eq!(first["slug"], "uno");
+    assert_eq!(first["seo"], json!({ "title": "For search" }));
+    let again = desk.owner.patch(&path, body).await.expect(200).json();
+    assert_eq!(again["repeated"], true);
+    assert_eq!(again["revision"], first["revision"]);
+
+    for (bad, field) in [
+        (json!({ "set": { "nope": 1 } }), "nope"),
+        (json!({ "set": { "rank": "three" } }), "rank"),
+        (json!({ "set": { "$slug": "x" } }), "$slug"),
+        (json!({ "seo": { "nope": "x" } }), "$seo.nope"),
+        (json!({ "base": 1, "slug": "Not A Slug" }), "slug"),
+    ] {
+        let refused = desk.owner.patch(&path, bad.clone()).await.expect(422);
+        assert_eq!(refused.json()["field"], field, "{bad}");
+    }
+    for bad in [
+        json!({}),
+        json!({ "set": { "rank": 1 }, "status": "published" }),
+    ] {
+        desk.owner.patch(&path, bad).await.expect(422);
+    }
+}
+
+#[tokio::test]
+async fn an_open_form_never_puts_an_item_back_online() {
+    let desk = Desk::new().await;
+    let eddie = desk.app.person("eddie", "editor").await;
+    let posts = desk.collection("Posts", words()).await;
+    let item = desk.live(&posts, json!({ "title": "News" })).await;
+    let path = format!("/items/{}", id(&item));
+    let one = format!(
+        "/collections/posts/items/{}",
+        item["slug"].as_str().unwrap()
+    );
+    desk.public(&one).await.expect(200);
+
+    desk.owner
+        .post(&format!("{path}/unpublish"), json!({}))
+        .await
+        .expect(200);
+    desk.public(&one).await.expect(404);
+    let form = json!({ "base": item["revision"], "client": "e1", "set": { "title": "News!" } });
+    let saved = eddie.patch(&path, form).await.expect(200).json();
+    assert_eq!(
+        (&saved["status"], &saved["state"]),
+        (&json!("draft"), &json!("draft"))
+    );
+    desk.public(&one).await.expect(404);
+}
+
+#[tokio::test]
+async fn edits_of_a_live_item_wait_for_a_publish() {
+    let desk = Desk::new().await;
+    let cora = desk.app.person("cora", "contributor").await;
+    let posts = desk.collection("Posts", words()).await;
+    let item = desk.live(&posts, json!({ "title": "News" })).await;
+    let path = format!("/items/{}", id(&item));
+    let body = json!({ "base": item["revision"], "set": { "title": "Newer" }, "slug": "newer" });
+    let saved = cora.patch(&path, body).await.expect(200).json();
+    assert_eq!(saved["state"], "changed");
+    assert_eq!(saved["live"]["slug"], "news");
+    let seen = desk.public("/collections/posts/items/news").await;
+    assert_eq!(seen.expect(200).json()["data"]["data"]["title"], "News");
+    let publish = format!("{path}/publish");
+    cora.post(&publish, json!({})).await.expect(403);
+    desk.owner.post(&publish, json!({})).await.expect(200);
+    desk.public("/collections/posts/items/newer")
+        .await
+        .expect(200);
+    desk.public("/collections/posts/items/news")
+        .await
+        .expect(404);
+}
+
+#[tokio::test]
+async fn nobody_approves_item_content_they_wrote() {
+    let desk = Desk::new().await;
+    let eddie = desk.app.person("eddie", "editor").await;
+    let rita = desk.app.person("rita", "reviewer").await;
+    let cora = desk.app.person("cora", "contributor").await;
+    let posts = desk.collection("Posts", words()).await;
+    let item = desk.draft(&posts, json!({ "title": "News" })).await;
+    let path = format!("/items/{}", id(&item));
+    let on = json!({ "requireApproval": true });
+    desk.owner.put("/sites/s/policy", on).await.expect(200);
+
+    let edit = json!({ "base": item["revision"], "set": { "body": "Written by Eddie" } });
+    eddie.patch(&path, edit).await.expect(200);
+    let approval = format!("{path}/approval");
+    let act = |action: &str, revision: &Value| json!({ "action": action, "revision": revision });
+    let revision = cora.get(&approval).await.expect(200).json()["revision"].clone();
+    cora.post(&approval, act("submit", &revision))
+        .await
+        .expect(200);
+
+    let waiting = rita.get("/sites/s/inbox").await.expect(200).json();
+    assert_eq!(
+        waiting["reviews"][0]["itemId"],
+        json!(id(&item)),
+        "{waiting}"
+    );
+
+    // She submitted it, but he wrote it.
+    let seen = eddie.get(&approval).await.expect(200).json();
+    assert_eq!(seen["can_approve"], false);
+    assert_eq!(seen["conflict"], "edited");
+    eddie
+        .post(&approval, act("approve", &revision))
+        .await
+        .expect(403);
+    eddie
+        .post(&format!("{path}/publish"), json!({}))
+        .await
+        .expect(409);
+    let bulk = json!({ "action": "publish", "ids": [id(&item)] });
+    let bulk = eddie
+        .post(&format!("/collections/{posts}/items/bulk"), bulk)
+        .await
+        .expect(200)
+        .json();
+    assert_eq!((&bulk["done"], &bulk["failed"]), (&json!(0), &json!(1)));
+
+    // A request to publish it whole is no way around.
+    let ask = json!({ "kind": "item.update", "targetId": id(&item), "change": { "status": "published" } });
+    let asked = cora.post("/sites/s/reviews", ask).await.expect(201).json();
+    let decide = json!({ "action": "approve", "digest": asked["digest"] });
+    eddie
+        .post(&format!("/reviews/{}", id(&asked)), decide)
+        .await
+        .expect(403);
+
+    rita.post(&approval, act("approve", &revision))
+        .await
+        .expect(200);
+    eddie
+        .post(&format!("{path}/publish"), json!({}))
+        .await
+        .expect(200);
+    desk.public("/collections/posts/items/news")
+        .await
+        .expect(200);
+}
+
+#[tokio::test]
+async fn publishing_names_every_field_that_needs_attention() {
+    let desk = Desk::new().await;
+    let posts = desk
+        .collection(
+            "Posts",
+            json!([
+                { "name": "Mail", "key": "mail", "type": "email", "required": true },
+                { "name": "Rank", "key": "rank", "type": "number", "options": { "max": 5 } },
+                { "name": "Code", "key": "code", "type": "text", "options": { "unique": true } },
+            ]),
+        )
+        .await;
+    desk.live(
+        &posts,
+        json!({ "title": "First", "mail": "a@b.test", "code": "X1" }),
+    )
+    .await;
+    let item = desk
+        .draft(&posts, json!({ "mail": "nobody", "rank": 9, "code": "X1" }))
+        .await;
+    assert_eq!(item["state"], "draft", "a draft may be incomplete");
+    let refused = desk
+        .owner
+        .post(&format!("/items/{}/publish", id(&item)), json!({}))
+        .await
+        .expect(422)
+        .json();
+    let mut found: Vec<_> = refused["problems"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| (p["field"].as_str().unwrap(), p["code"].as_str().unwrap()))
+        .collect();
+    found.sort_unstable();
+    assert_eq!(
+        found,
+        [
+            ("code", "duplicate"),
+            ("mail", "format"),
+            ("rank", "too_large"),
+            ("title", "required")
+        ]
+    );
+    assert_eq!(
+        item["problems"], refused["problems"],
+        "the draft says so too"
+    );
+}
+
+#[tokio::test]
+async fn the_table_searches_sorts_filters_and_pages() {
+    let desk = Desk::new().await;
+    let people = desk.collection("People", json!([])).await;
+    let ann = desk.live(&people, json!({ "title": "Ann" })).await;
+    let posts = desk
+        .collection(
+            "Posts",
+            json!([
+                { "name": "Body", "key": "body", "type": "longtext" },
+                { "name": "Rank", "key": "rank", "type": "number" },
+                { "name": "By", "key": "by", "type": "ref", "options": { "collection": "people" } },
+            ]),
+        )
+        .await;
+    for n in 1..=7 {
+        let data =
+            json!({ "title": format!("Post {n}"), "rank": n % 3, "body": "Long", "by": id(&ann) });
+        match n % 2 {
+            0 => desk.live(&posts, data).await,
+            _ => desk.draft(&posts, data).await,
+        };
+    }
+    let rows = |query: &str| {
+        let path = format!("/collections/{posts}/rows?{query}");
+        let owner = &desk.owner;
+        async move { owner.get(&path).await }
+    };
+    let mut seen = Vec::new();
+    let mut after = String::new();
+    loop {
+        let page = rows(&format!("sort=-rank&limit=3{after}"))
+            .await
+            .expect(200)
+            .json();
+        assert_eq!(page["total"], 7);
+        seen.extend(
+            page["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|r| (r["data"]["rank"].as_i64().unwrap(), id(r))),
+        );
+        match page["next"].as_str() {
+            Some(next) => after = format!("&after={next}"),
+            None => break,
+        }
+    }
+    let ranks: Vec<_> = seen.iter().map(|(rank, _)| *rank).collect();
+    assert_eq!(ranks, [2, 2, 1, 1, 1, 0, 0]);
+    seen.sort_by(|a, b| a.1.cmp(&b.1));
+    seen.dedup_by(|a, b| a.1 == b.1);
+    assert_eq!(seen.len(), 7, "no row twice, none left out");
+
+    let found = rows("q=post%205").await.expect(200).json();
+    assert_eq!(each(&found["rows"], "title"), ["Post 5"]);
+    let row = &found["rows"][0];
+    assert_eq!(
+        row["data"].get("body"),
+        None,
+        "long texts are not for a table"
+    );
+    assert_eq!(found["refs"][0]["title"], "Ann");
+    assert_eq!(
+        found["counts"],
+        json!({ "draft": 4, "published": 3, "changed": 0, "trashed": 0 })
+    );
+    let found = rows("state=published&sort=$title").await.expect(200).json();
+    assert_eq!(
+        each(&found["rows"], "title"),
+        ["Post 2", "Post 4", "Post 6"]
+    );
+    let filter = "%5B%7B%22field%22%3A%22rank%22%2C%22op%22%3A%22gt%22%2C%22value%22%3A1%7D%5D";
+    let found = rows(&format!("filter={filter}&sort=$title&fields=body"))
+        .await
+        .expect(200)
+        .json();
+    assert_eq!(each(&found["rows"], "title"), ["Post 2", "Post 5"]);
+    assert_eq!(found["rows"][0]["data"], json!({ "body": "Long" }));
+    for bad in ["sort=nope", "state=nope", "filter=%5B1%5D", "after=nope"] {
+        let status = rows(bad).await.status.as_u16();
+        assert!(status == 400 || status == 422, "{bad}: {status}");
+    }
+}
+
+#[tokio::test]
+async fn items_are_put_in_order_by_hand() {
+    let desk = Desk::new().await;
+    let cora = desk.app.person("cora", "contributor").await;
+    let posts = desk.collection("Posts", json!([])).await;
+    let mut ids = Vec::new();
+    for title in ["A", "B", "C", "D"] {
+        ids.push(id(&desk.live(&posts, json!({ "title": title })).await));
+    }
+    let order = || async {
+        let path = format!("/collections/{posts}/rows?sort=$position");
+        let got = desk.owner.get(&path).await.expect(200).json();
+        each(&got["rows"], "title").concat()
+    };
+    assert_eq!(order().await, "ABCD");
+    let path = format!("/collections/{posts}/items/order");
+    let move_last = json!({ "ids": [ids[3]], "after": ids[0] });
+    // The order shows on the site at once.
+    cora.put(&path, move_last.clone()).await.expect(403);
+    desk.owner.put(&path, move_last).await.expect(204);
+    assert_eq!(order().await, "ADBC");
+    desk.owner
+        .put(&path, json!({ "ids": [ids[2], ids[1]] }))
+        .await
+        .expect(204);
+    assert_eq!(order().await, "CBAD");
+}
+
+#[tokio::test]
+async fn a_bulk_action_says_what_happened_to_each_item() {
+    let desk = Desk::new().await;
+    let cora = desk.app.person("cora", "contributor").await;
+    let posts = desk
+        .collection(
+            "Posts",
+            json!([{ "name": "Topic", "key": "topic", "type": "select",
+                "options": { "options": [{ "value": "News" }, { "value": "Tips" }] } }]),
+        )
+        .await;
+    let good = id(&desk.draft(&posts, json!({ "title": "Good" })).await);
+    let bad = id(&desk.draft(&posts, json!({})).await);
+    let path = format!("/collections/{posts}/items/bulk");
+    let ask = |action: &str| json!({ "action": action, "ids": [good, bad] });
+
+    let set = json!({ "action": "set", "ids": [good, bad], "set": { "topic": "Tips" } });
+    let done = cora.post(&path, set).await.expect(200).json();
+    assert_eq!(done["done"], 2);
+    assert_eq!(desk.item(&bad).await["data"]["topic"], "Tips");
+    let set = json!({ "action": "set", "ids": [good], "set": { "topic": 5 } });
+    let refused = cora.post(&path, set).await.expect(200).json();
+    assert_eq!(refused["results"][0]["error"]["field"], "topic");
+
+    cora.post(&path, ask("publish")).await.expect(403);
+    let done = desk.owner.post(&path, ask("publish")).await.expect(200);
+    let done = done.json();
+    assert_eq!((&done["done"], &done["failed"]), (&json!(1), &json!(1)));
+    assert_eq!(done["results"][0], json!({ "id": good, "ok": true }));
+    assert_eq!(done["results"][1]["error"]["field"], "title");
+    desk.public("/collections/posts/items/good")
+        .await
+        .expect(200);
+
+    let done = desk.owner.post(&path, ask("trash")).await.expect(200);
+    assert_eq!(done.json()["done"], 2);
+    desk.public("/collections/posts/items/good")
+        .await
+        .expect(404);
+    let bin = format!("/collections/{posts}/rows?state=trashed");
+    assert_eq!(desk.owner.get(&bin).await.json()["total"], 2);
+    let done = desk.owner.post(&path, ask("restore")).await.expect(200);
+    assert_eq!(done.json()["done"], 2);
+    assert_eq!(desk.item(&good).await["state"], "draft");
+    desk.owner
+        .post(&path, json!({ "action": "publish", "ids": [] }))
+        .await
+        .expect(422);
+}
+
+#[tokio::test]
+async fn an_item_others_point_at_is_not_deleted_by_accident() {
+    let desk = Desk::new().await;
+    let people = desk.collection("People", json!([])).await;
+    let ann = desk.live(&people, json!({ "title": "Ann" })).await;
+    let bo = desk.draft(&people, json!({ "title": "Bo" })).await;
+    let posts = desk
+        .collection(
+            "Posts",
+            json!([
+                { "name": "By", "key": "by", "type": "ref", "options": { "collection": "people" } },
+                { "name": "With", "key": "with", "type": "multiref", "options": { "collection": "people" } },
+            ]),
+        )
+        .await;
+    let data = json!({ "title": "News", "by": id(&ann), "with": [id(&ann), id(&bo)] });
+    let post = desk.draft(&posts, data).await;
+    let mut names = each(&post["refs"], "title");
+    names.sort_unstable();
+    assert_eq!(names, ["Ann", "Bo"]);
+
+    // A reference to nothing, or to something else, is refused.
+    let path = format!("/items/{}", id(&post));
+    let base = post["revision"].clone();
+    for wrong in [id(&post), "01HZZZZZZZZZZZZZZZZZZZZZZZ".into()] {
+        let set = json!({ "base": base, "set": { "by": wrong } });
+        let refused = desk.owner.patch(&path, set).await.expect(422).json();
+        assert_eq!(refused["field"], "by");
+    }
+
+    let gone = format!("/items/{}", id(&ann));
+    let refused = desk.owner.delete(&gone).await.expect(409).json();
+    assert_eq!(refused["error"], "referenced");
+    assert_eq!(refused["referrers"][0]["title"], "News");
+    let used = desk.owner.get(&format!("{gone}/references")).await.json();
+    assert_eq!(used["referrers"], refused["referrers"]);
+    desk.owner
+        .delete(&format!("{gone}?detach=true"))
+        .await
+        .expect(204);
+    let post = desk.item(&id(&post)).await;
+    assert_eq!(post["data"].get("by"), None);
+    assert_eq!(post["data"]["with"], json!([id(&bo)]));
+}
+
+#[tokio::test]
+async fn items_to_point_at_are_found_by_name() {
+    let desk = Desk::new().await;
+    let viewer = desk.app.person("vic", "viewer").await;
+    let people = desk.collection("People", json!([])).await;
+    let mut ids = Vec::new();
+    for name in ["Zoë Ann", "Bob", "Ann Lee"] {
+        ids.push(id(&desk.draft(&people, json!({ "title": name })).await));
+    }
+    let get = |query: String| {
+        let (viewer, path) = (&viewer, format!("/sites/s/items?{query}"));
+        async move { viewer.get(&path).await }
+    };
+    let found = get("collection=people&q=ann".into())
+        .await
+        .expect(200)
+        .json();
+    assert_eq!(each(&found["items"], "title"), ["Ann Lee", "Zoë Ann"]);
+    assert_eq!(found["items"][0]["state"], "draft");
+    let first = get("collection=people&limit=2".into()).await.json();
+    assert_eq!(each(&first["items"], "title"), ["Ann Lee", "Bob"]);
+    let next = first["next"].as_str().unwrap();
+    let rest = get(format!("collection=people&limit=2&after={next}"))
+        .await
+        .json();
+    assert_eq!(each(&rest["items"], "title"), ["Zoë Ann"]);
+    let named = get(format!("ids={},{}", ids[1], ids[0])).await.json();
+    let mut names = each(&named["items"], "title");
+    names.sort_unstable();
+    assert_eq!(names, ["Bob", "Zoë Ann"]);
+    get("collection=nope".into()).await.expect(422);
+}
+
+#[tokio::test]
+async fn an_item_has_the_history_schedule_comments_and_presence_of_a_page() {
+    let desk = Desk::new().await;
+    let eddie = desk.app.person("eddie", "editor").await;
+    let posts = desk.collection("Posts", words()).await;
+    let item = desk
+        .draft(&posts, json!({ "title": "One", "body": "First" }))
+        .await;
+    let me = id(&item);
+    let path = format!("/items/{me}");
+    let history = format!("/sites/s/items/{me}");
+
+    let kept = json!({ "name": "Before the rewrite" });
+    let kept = desk
+        .owner
+        .post(&format!("{history}/versions"), kept)
+        .await
+        .expect(201)
+        .json();
+    let set = json!({ "base": item["revision"], "client": "t", "set": { "body": "Second" } });
+    let edited = eddie.patch(&path, set).await.expect(200).json();
+    let list = desk
+        .owner
+        .get(&format!("{history}/versions"))
+        .await
+        .expect(200)
+        .json();
+    assert_eq!(list["versions"][0]["name"], "Before the rewrite", "{list}");
+    let changes = desk
+        .owner
+        .get(&format!("{history}/changes"))
+        .await
+        .expect(200)
+        .json();
+    assert_eq!(changes["changes"][0]["item_id"], json!(me), "{changes}");
+    let back = json!({ "base": edited["revision"], "client": "t" });
+    let restored = format!("{history}/versions/{}/restore", id(&kept));
+    desk.owner.post(&restored, back).await.expect(200);
+    assert_eq!(desk.item(&me).await["data"]["body"], "First");
+    // A page's routes do not reach an item, nor the other way round.
+    desk.owner
+        .get(&format!("/sites/s/pages/{me}/versions"))
+        .await
+        .expect(404);
+
+    let thread = json!({ "body": "Is this right?", "nodeId": "body" });
+    let thread = eddie.post(&format!("{path}/comments"), thread).await;
+    assert_eq!(thread.status.as_u16(), 200, "{}", thread.text);
+    let inbox = desk.owner.get("/sites/s/inbox").await.expect(200);
+    assert!(inbox.text.contains(&me), "{}", inbox.text);
+
+    let approval = desk.owner.get(&format!("{path}/approval")).await.json();
+    let later = json!({ "publish_at": "2099-01-01T12:30:00Z", "revision": approval["revision"] });
+    desk.owner
+        .post(&format!("{path}/schedule"), later)
+        .await
+        .expect(200);
+    let rows = format!("/collections/{posts}/rows");
+    let rows = desk.owner.get(&rows).await.expect(200).json();
+    assert_eq!(rows["rows"][0]["scheduled_for"], "2099-01-01T12:30:00.000Z");
+    let calendar =
+        "/dashboard/calendar?site=01HSTVD10AAAAAAAAAAAAAAAAA&start=4070908800000&end=4073587200000";
+    let calendar = desk.owner.get(calendar).await.expect(200).json();
+    assert_eq!(calendar["schedules"][0]["kind"], "item");
+    assert_eq!(calendar["schedules"][0]["collectionId"], json!(posts));
+    // An edit after that makes it stale, as with a page.
+    let now = desk.item(&me).await;
+    let set = json!({ "base": now["revision"], "client": "t", "set": { "body": "Third" } });
+    eddie.patch(&path, set).await.expect(200);
+    let after = desk
+        .owner
+        .get(&format!("{path}/schedule"))
+        .await
+        .expect(200);
+    assert!(after.text.contains("stale"), "{}", after.text);
+
+    eddie
+        .get(&format!("{path}/presence?client=e1"))
+        .await
+        .expect(200);
+    let seen = desk
+        .owner
+        .get(&format!("{path}/presence?client=o1"))
+        .await
+        .expect(200)
+        .json();
+    assert_eq!(seen["people"][0]["name"], "eddie");
+    assert_eq!(seen["editedBy"]["name"], "eddie");
+
+    let copy = desk
+        .owner
+        .post(&format!("{path}/duplicate"), json!({}))
+        .await
+        .expect(201)
+        .json();
+    assert_eq!(
+        (&copy["slug"], &copy["state"]),
+        (&json!("one-copy"), &json!("draft"))
+    );
+}
+
+#[tokio::test]
+async fn an_item_goes_through_the_trash_before_it_is_gone() {
+    let desk = Desk::new().await;
+    let eddie = desk.app.person("eddie", "editor").await;
+    let posts = desk.collection("Posts", json!([])).await;
+    let item = desk.live(&posts, json!({ "title": "News" })).await;
+    let path = format!("/items/{}", id(&item));
+    desk.owner
+        .delete(&format!("{path}/permanent"))
+        .await
+        .expect(404);
+    eddie.delete(&path).await.expect(204);
+    desk.owner.get(&path).await.expect(404);
+    desk.public("/collections/posts/items/news")
+        .await
+        .expect(404);
+    let edit = json!({ "base": 1, "set": { "title": "x" } });
+    eddie.patch(&path, edit).await.expect(404);
+    eddie
+        .post(&format!("{path}/restore"), json!({}))
+        .await
+        .expect(200);
+    assert_eq!(desk.item(&id(&item)).await["state"], "draft");
+    eddie.delete(&path).await.expect(204);
+    eddie.delete(&format!("{path}/permanent")).await.expect(403);
+    desk.owner
+        .delete(&format!("{path}/permanent"))
+        .await
+        .expect(204);
+    let events = desk.app.events("item.%").await;
+    assert_eq!(
+        events,
+        [
+            "item.create",
+            "item.publish",
+            "item.trash",
+            "item.restore",
+            "item.trash",
+            "item.delete"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn viewers_and_reviewers_change_no_item() {
+    let desk = Desk::new().await;
+    let posts = desk.collection("Posts", json!([])).await;
+    let item = id(&desk.draft(&posts, json!({ "title": "News" })).await);
+    for role in ["viewer", "reviewer"] {
+        let person = desk.app.person(role, role).await;
+        for (method, path, body) in [
+            (
+                Method::POST,
+                format!("/collections/{posts}/items"),
+                json!({ "data": {} }),
+            ),
+            (
+                Method::PATCH,
+                format!("/items/{item}"),
+                json!({ "set": { "title": "x" } }),
+            ),
+            (Method::DELETE, format!("/items/{item}"), Value::Null),
+            (Method::POST, format!("/items/{item}/publish"), json!({})),
+            (Method::POST, format!("/items/{item}/duplicate"), json!({})),
+            (Method::POST, format!("/items/{item}/restore"), json!({})),
+            (
+                Method::PUT,
+                format!("/collections/{posts}/items/order"),
+                json!({ "ids": [item] }),
+            ),
+            (
+                Method::POST,
+                format!("/collections/{posts}/items/bulk"),
+                json!({ "action": "set", "ids": [item], "set": { "title": "x" } }),
+            ),
+        ] {
+            let status = person.call(method.clone(), &path, body).await.status;
+            assert_eq!(status.as_u16(), 403, "{role} {method} {path}");
+        }
+        person.get(&format!("/items/{item}")).await.expect(200);
+    }
+    assert_eq!(desk.item(&item).await["data"]["title"], "News");
+}

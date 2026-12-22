@@ -77,12 +77,15 @@ async fn items_are_published_only() {
 /// Content stored before rich text was cleaned on the way in.
 pub(crate) async fn store_hostile_body(pool: &SqlitePool, slug: &str) {
     let html = "<p>a<script>alert(1)</script></p><img src=x onerror=alert(1)><a href=\"javascript:x\">b</a>";
-    sqlx::query("UPDATE items SET data_json = json_set(data_json, '$.body', ?) WHERE slug = ?")
-        .bind(html)
-        .bind(slug)
-        .execute(pool)
-        .await
-        .unwrap();
+    sqlx::query(
+        "UPDATE items SET data_json = json_set(data_json, '$.body', ?1),
+             published_data_json = json_set(published_data_json, '$.body', ?1) WHERE slug = ?2",
+    )
+    .bind(html)
+    .bind(slug)
+    .execute(pool)
+    .await
+    .unwrap();
 }
 
 #[tokio::test]
@@ -665,12 +668,6 @@ async fn old_published_slug_redirects_to_the_new_one() {
         .await
         .unwrap();
     gesso_db::published::publish_page(&pool, &f.about_id)
-        .await
-        .unwrap();
-    gesso_db::redirects::upsert(&pool, &f.site_id, "about", "team", &f.about_id)
-        .await
-        .unwrap();
-    gesso_db::redirects::claim_slug(&pool, &f.site_id, "team")
         .await
         .unwrap();
     let r = get(&app, "/api/v1/pages/about").await;

@@ -31,6 +31,10 @@ pub const EVENTS: &[&str] = &[
     "page.deleted",
     "item.created",
     "item.updated",
+    "item.published",
+    "item.unpublished",
+    "item.trashed",
+    "item.restored",
     "item.deleted",
     "content.updated",
     "appearance.updated",
@@ -56,8 +60,27 @@ const MAX_PAYLOAD: usize = 1024 * 1024;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ItemAction {
     Created,
+    /// Its draft changed.
     Updated,
+    Published,
+    Unpublished,
+    Trashed,
+    Restored,
     Deleted,
+}
+
+impl ItemAction {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Created => "created",
+            Self::Updated => "updated",
+            Self::Published => "published",
+            Self::Unpublished => "unpublished",
+            Self::Trashed => "trashed",
+            Self::Restored => "restored",
+            Self::Deleted => "deleted",
+        }
+    }
 }
 
 /// An event that subscribed webhooks should receive.
@@ -119,6 +142,10 @@ impl Event {
             Self::ItemChanged { action, .. } => match action {
                 ItemAction::Created => "item.created",
                 ItemAction::Updated => "item.updated",
+                ItemAction::Published => "item.published",
+                ItemAction::Unpublished => "item.unpublished",
+                ItemAction::Trashed => "item.trashed",
+                ItemAction::Restored => "item.restored",
                 ItemAction::Deleted => "item.deleted",
             },
             Self::Named { name, .. } => name,
@@ -126,19 +153,28 @@ impl Event {
         }
     }
 
-    /// The name this event has for a webhook with these subscriptions.
-    /// `content.updated` still covers items, as it did before they had events
-    /// of their own. A hook gets each change once, under the closer name.
-    fn name_for(&self, subscribed: &[String]) -> Option<&'static str> {
-        let has = |name: &str| subscribed.iter().any(|event| event == name);
-        let name = self.name();
-        if has(name) {
-            Some(name)
-        } else if matches!(self, Self::ItemChanged { .. }) && has("content.updated") {
-            Some("content.updated")
-        } else {
-            None
+    /// Older names for what this event says. Items had no draft and no trash
+    /// once, and `content.updated` covered them before that.
+    fn older_names(&self) -> &'static [&'static str] {
+        let Self::ItemChanged { action, status, .. } = self else {
+            return &[];
+        };
+        match action {
+            ItemAction::Created if status == "published" => &["item.published", "content.updated"],
+            ItemAction::Published | ItemAction::Unpublished | ItemAction::Restored => {
+                &["item.updated", "content.updated"]
+            }
+            ItemAction::Trashed => &["item.deleted", "content.updated"],
+            _ => &["content.updated"],
         }
+    }
+
+    /// The name this event has for a webhook with these subscriptions. A hook
+    /// gets each change once, under the closest name.
+    fn name_for(&self, subscribed: &[String]) -> Option<&'static str> {
+        std::iter::once(self.name())
+            .chain(self.older_names().iter().copied())
+            .find(|name| subscribed.iter().any(|event| event == name))
     }
 
     pub fn data(&self) -> Value {
@@ -194,11 +230,7 @@ impl Event {
                 status,
                 changed,
             } => json!({
-                "action": match action {
-                    ItemAction::Created => "created",
-                    ItemAction::Updated => "updated",
-                    ItemAction::Deleted => "deleted",
-                },
+                "action": action.as_str(),
                 "kind": "item",
                 "id": id,
                 "collectionId": collection_id,

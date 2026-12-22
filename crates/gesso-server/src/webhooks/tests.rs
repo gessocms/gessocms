@@ -3,7 +3,7 @@ use crate::config::test_config;
 use crate::http::{app_for_test, AppState};
 use axum::body::Body;
 use axum::http::{header, Method, Request, StatusCode};
-use gesso_core::content::{new_id, Node, Page, Site};
+use gesso_core::content::{new_id, Node, Page, Site, Target};
 use gesso_core::roles::Role;
 use gesso_db::users::role_str;
 use gesso_db::{pages, sites};
@@ -555,9 +555,15 @@ async fn scheduled_publish_emits_page_published() {
     let (site_id, page_id, _) = seed_page(&env.pool).await;
     let actor = insert_user(&env.pool, Role::Editor).await;
     let mut tx = gesso_db::begin_immediate(&env.pool).await.unwrap();
-    gesso_db::schedules::set_in(&mut tx, &page_id, &actor, "2020-01-01T00:00:00.000Z", 1)
-        .await
-        .unwrap();
+    gesso_db::schedules::set_in(
+        &mut tx,
+        &Target::page(&page_id),
+        &actor,
+        "2020-01-01T00:00:00.000Z",
+        1,
+    )
+    .await
+    .unwrap();
     tx.commit().await.unwrap();
 
     let created = ed

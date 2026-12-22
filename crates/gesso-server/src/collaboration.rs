@@ -1,17 +1,19 @@
-//! Comment threads on pages, the editorial inbox, and notifications.
+//! Comment threads on pages and items, the editorial inbox, and notifications.
 
 use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState};
 use crate::notify::{self, About, Kind, Notice, To};
+use crate::subject::{Facts, Subject};
 use crate::webhooks::Event;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
-use gesso_core::content::{new_id, validate_id, Node, Page};
+use gesso_core::content::{new_id, validate_id, Node, Target, TargetKind};
 use gesso_core::roles::{Permission, Role};
-use gesso_db::{pages, DbError};
+use gesso_db::targets::{Doc, TARGETS};
+use gesso_db::{collections, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::SqliteConnection;
@@ -20,10 +22,13 @@ use std::collections::HashMap;
 /// Reviewers comment but cannot edit, so these sit outside the editor guard and
 /// check [`Permission::Comment`] themselves.
 pub(crate) fn routes() -> Router<AppState> {
+    let threads = Router::new()
+        .route("/{target}/comments", get(comments).post(create))
+        .route("/{target}/comments/{thread}", post(set_status))
+        .route("/{target}/comments/{thread}/replies", post(reply));
     Router::new()
-        .route("/pages/{page}/comments", get(comments).post(create))
-        .route("/pages/{page}/comments/{thread}", post(set_status))
-        .route("/pages/{page}/comments/{thread}/replies", post(reply))
+        .nest("/pages", threads.clone())
+        .nest("/items", threads)
         .route("/sites/{site}/inbox", get(inbox))
         .route("/people", get(people))
 }
@@ -39,7 +44,9 @@ pub(crate) fn notification_routes() -> Router<AppState> {
 #[serde(rename_all = "camelCase")]
 struct Thread {
     id: String,
-    page_id: String,
+    page_id: Option<String>,
+    item_id: Option<String>,
+    /// The element of a page, or the key of the field of an item.
     node_id: Option<String>,
     status: String,
     created_at: String,
@@ -67,16 +74,18 @@ struct Threads {
 
 async fn load_threads(
     conn: &mut SqliteConnection,
-    page: &str,
+    target: &Target,
     thread: Option<&str>,
 ) -> Res<Vec<Thread>> {
     let mut threads: Vec<Thread> = sqlx::query_as(
-        "SELECT id, page_id, node_id, created_at, resolved_at,
+        "SELECT id, iif(target_kind = 'page', target_id, NULL) AS page_id,
+          iif(target_kind = 'item', target_id, NULL) AS item_id, node_id, created_at, resolved_at,
           CASE WHEN resolved_at IS NULL THEN 'open' ELSE 'resolved' END AS status
-         FROM page_comment_threads WHERE page_id = ? AND (? IS NULL OR id = ?)
+         FROM comment_threads WHERE target_id = ? AND target_kind = ? AND (? IS NULL OR id = ?)
          ORDER BY created_at, id",
     )
-    .bind(page)
+    .bind(&target.id)
+    .bind(target.kind.as_str())
     .bind(thread)
     .bind(thread)
     .fetch_all(&mut *conn)
@@ -84,11 +93,13 @@ async fn load_threads(
     .map_err(DbError::from)?;
     let messages: Vec<Message> = sqlx::query_as(
         "SELECT m.id, m.thread_id, m.author_id, coalesce(u.display_name, u.name) AS author_name, m.body, m.created_at
-         FROM page_comment_threads t JOIN page_comment_messages m ON m.thread_id = t.id
+         FROM comment_threads t JOIN comment_messages m ON m.thread_id = t.id
          LEFT JOIN users u ON u.id = m.author_id
-         WHERE t.page_id = ? AND (? IS NULL OR t.id = ?) ORDER BY m.sequence",
+         WHERE t.target_id = ? AND t.target_kind = ? AND (? IS NULL OR t.id = ?)
+         ORDER BY m.sequence",
     )
-    .bind(page)
+    .bind(&target.id)
+    .bind(target.kind.as_str())
     .bind(thread)
     .bind(thread)
     .fetch_all(conn)
@@ -107,8 +118,8 @@ async fn load_threads(
     Ok(threads)
 }
 
-async fn load_thread(conn: &mut SqliteConnection, page: &str, thread: &str) -> Res<Thread> {
-    load_threads(conn, page, Some(thread))
+async fn load_thread(conn: &mut SqliteConnection, target: &Target, thread: &str) -> Res<Thread> {
+    load_threads(conn, target, Some(thread))
         .await?
         .pop()
         .ok_or_else(|| ApiError::not_found().into())
@@ -118,20 +129,18 @@ fn check_id(id: &str) -> Res<()> {
     validate_id(id).map_err(|_| ApiError::not_found().into())
 }
 
-async fn comments(State(state): State<AppState>, Path(page): Path<String>) -> Res<Json<Threads>> {
-    check_id(&page)?;
+async fn comments(State(state): State<AppState>, Subject(target): Subject) -> Res<Json<Threads>> {
     let mut tx = state.pool.begin().await.map_err(DbError::from)?;
-    let exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM pages WHERE id = ?)")
-        .bind(&page)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(DbError::from)?;
-    if !exists {
-        return Err(ApiError::not_found().into());
-    }
-    let threads = load_threads(&mut tx, &page, None).await?;
+    Facts::of(&mut tx, &target).await?;
+    let threads = load_threads(&mut tx, &target, None).await?;
     tx.commit().await.map_err(DbError::from)?;
     Ok(Json(Threads { threads }))
+}
+
+/// The thread in the path, beside its page or item.
+#[derive(Deserialize)]
+struct InThread {
+    thread: String,
 }
 
 #[derive(Deserialize)]
@@ -199,7 +208,7 @@ async fn people(
 async fn announce(
     conn: &mut SqliteConnection,
     state: &AppState,
-    page: &Page,
+    about: &Facts,
     thread: &str,
     author: &str,
     kind: Kind,
@@ -208,10 +217,10 @@ async fn announce(
     let mentioned = notify::mentioned(conn, body).await?;
     let notice = |kind| Notice {
         kind,
-        site: &page.site_id,
-        title: &page.title,
-        about: About::Page {
-            id: &page.id,
+        site: &about.site,
+        title: &about.title,
+        about: About::Draft {
+            target: &about.target,
             thread: Some(thread),
         },
         actor: Some(author),
@@ -223,7 +232,7 @@ async fn announce(
     let others = To::Holding(Permission::Comment, &mentioned);
     notify::send(conn, state, &notice(kind), others).await?;
     if kind != Kind::Resolved && kind != Kind::Reopened {
-        tell(conn, "comment.created", page, thread, author, Some(body)).await?;
+        tell(conn, "comment.created", about, thread, author, Some(body)).await?;
     }
     Ok(())
 }
@@ -231,16 +240,13 @@ async fn announce(
 async fn tell(
     conn: &mut SqliteConnection,
     name: &'static str,
-    page: &Page,
+    about: &Facts,
     thread: &str,
     author: &str,
     body: Option<&str>,
 ) -> Res<()> {
     let by = notify::name_of(conn, author).await?;
-    let mut data = json!({
-        "pageId": page.id, "siteId": page.site_id, "title": page.title,
-        "threadId": thread, "by": by,
-    });
+    let mut data = about.data_with(json!({ "threadId": thread, "by": by }));
     if let Some(body) = body {
         data["body"] = json!(body.trim());
     }
@@ -252,49 +258,61 @@ fn has_node(node: &Node, id: &str) -> bool {
     node.id == id || node.children.iter().any(|child| has_node(child, id))
 }
 
+/// What a thread can point at: an element of a page, or a field of an item.
+async fn has_part(conn: &mut SqliteConnection, doc: &Doc, part: &str) -> Result<bool, DbError> {
+    match doc {
+        Doc::Page(page) => Ok(has_node(&page.tree, part)),
+        Doc::Item { item, .. } => {
+            let fields = collections::list_fields_on(conn, &item.collection_id).await?;
+            Ok(fields.iter().any(|field| field.key == part))
+        }
+    }
+}
+
 async fn create(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
-    Path(page): Path<String>,
+    Subject(target): Subject,
     Wire(input): Wire<NewThread>,
 ) -> Res<Json<Thread>> {
     user.require(Permission::Comment)?;
-    check_id(&page)?;
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
-    let draft = pages::get_in(&mut tx, &page)
-        .await?
-        .ok_or_else(ApiError::not_found)?;
-    if input
-        .node_id
-        .as_ref()
-        .is_some_and(|id| !has_node(&draft.tree, id))
-    {
-        return Err(Fail::field(
-            "nodeId",
-            "This element is no longer on the page.",
-        ));
+    let (doc, about) = Facts::draft(&mut tx, &target).await?;
+    if let Some(part) = &input.node_id {
+        if !has_part(&mut tx, &doc, part).await? {
+            return Err(Fail::field(
+                "nodeId",
+                match target.kind {
+                    TargetKind::Page => "This element is no longer on the page.",
+                    TargetKind::Item => "This field is no longer in the collection.",
+                },
+            ));
+        }
     }
     let thread = new_id();
-    sqlx::query("INSERT INTO page_comment_threads (id, page_id, node_id) VALUES (?, ?, ?)")
-        .bind(&thread)
-        .bind(&page)
-        .bind(input.node_id)
-        .execute(&mut *tx)
-        .await
-        .map_err(DbError::from)?;
+    sqlx::query(
+        "INSERT INTO comment_threads (id, target_kind, target_id, node_id) VALUES (?, ?, ?, ?)",
+    )
+    .bind(&thread)
+    .bind(target.kind.as_str())
+    .bind(&target.id)
+    .bind(input.node_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(DbError::from)?;
     insert_message(&mut tx, &thread, &user.0.user_id, &input.body).await?;
     let author = user.0.user_id.as_str();
     announce(
         &mut tx,
         &state,
-        &draft,
+        &about,
         &thread,
         author,
         Kind::Comment,
         &input.body,
     )
     .await?;
-    let result = load_thread(&mut tx, &page, &thread).await?;
+    let result = load_thread(&mut tx, &target, &thread).await?;
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&state);
     Ok(Json(result))
@@ -307,7 +325,7 @@ async fn insert_message(
     body: &str,
 ) -> Res<()> {
     sqlx::query(
-        "INSERT INTO page_comment_messages (id, thread_id, author_id, body) VALUES (?, ?, ?, ?)",
+        "INSERT INTO comment_messages (id, thread_id, author_id, body) VALUES (?, ?, ?, ?)",
     )
     .bind(new_id())
     .bind(thread)
@@ -322,20 +340,20 @@ async fn insert_message(
 async fn reply(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
-    Path((page, thread)): Path<(String, String)>,
+    Subject(target): Subject,
+    Path(InThread { thread }): Path<InThread>,
     Wire(input): Wire<Reply>,
 ) -> Res<Json<Thread>> {
     user.require(Permission::Comment)?;
-    check_id(&page)?;
     check_id(&thread)?;
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
-    let draft = pages::get_in(&mut tx, &page)
-        .await?
-        .ok_or_else(ApiError::not_found)?;
+    let (_, about) = Facts::draft(&mut tx, &target).await?;
     let resolved_at: Option<String> = sqlx::query_scalar(
-        "SELECT resolved_at FROM page_comment_threads WHERE page_id = ? AND id = ?",
+        "SELECT resolved_at FROM comment_threads
+         WHERE target_id = ? AND target_kind = ? AND id = ?",
     )
-    .bind(&page)
+    .bind(&target.id)
+    .bind(target.kind.as_str())
     .bind(&thread)
     .fetch_optional(&mut *tx)
     .await
@@ -349,14 +367,14 @@ async fn reply(
     announce(
         &mut tx,
         &state,
-        &draft,
+        &about,
         &thread,
         author,
         Kind::Reply,
         &input.body,
     )
     .await?;
-    let result = load_thread(&mut tx, &page, &thread).await?;
+    let result = load_thread(&mut tx, &target, &thread).await?;
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&state);
     Ok(Json(result))
@@ -386,52 +404,58 @@ impl WireBody for StatusChange {
 async fn set_status(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
-    Path((page, thread)): Path<(String, String)>,
+    Subject(target): Subject,
+    Path(InThread { thread }): Path<InThread>,
     Wire(input): Wire<StatusChange>,
 ) -> Res<Json<Thread>> {
     user.require(Permission::Comment)?;
-    check_id(&page)?;
     check_id(&thread)?;
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
-    let draft = pages::get_in(&mut tx, &page)
-        .await?
-        .ok_or_else(ApiError::not_found)?;
+    let (_, about) = Facts::draft(&mut tx, &target).await?;
     let (query, kind, event) = match input.action {
         Action::Resolve => (
-            "UPDATE page_comment_threads SET resolved_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-             WHERE page_id = ? AND id = ? AND resolved_at IS NULL",
+            "UPDATE comment_threads SET resolved_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+             WHERE target_id = ? AND target_kind = ? AND id = ? AND resolved_at IS NULL",
             Kind::Resolved,
             "comment.resolved",
         ),
         Action::Reopen => (
-            "UPDATE page_comment_threads SET resolved_at = NULL
-             WHERE page_id = ? AND id = ? AND resolved_at IS NOT NULL",
+            "UPDATE comment_threads SET resolved_at = NULL
+             WHERE target_id = ? AND target_kind = ? AND id = ? AND resolved_at IS NOT NULL",
             Kind::Reopened,
             "comment.reopened",
         ),
     };
     let changed = sqlx::query(query)
-        .bind(&page)
+        .bind(&target.id)
+        .bind(target.kind.as_str())
         .bind(&thread)
         .execute(&mut *tx)
         .await
         .map_err(DbError::from)?;
     if changed.rows_affected() > 0 {
         let author = user.0.user_id.as_str();
-        announce(&mut tx, &state, &draft, &thread, author, kind, "").await?;
-        tell(&mut tx, event, &draft, &thread, author, None).await?;
+        announce(&mut tx, &state, &about, &thread, author, kind, "").await?;
+        tell(&mut tx, event, &about, &thread, author, None).await?;
     }
-    let result = load_thread(&mut tx, &page, &thread).await?;
+    let result = load_thread(&mut tx, &target, &thread).await?;
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&state);
     Ok(Json(result))
 }
 
+/// Columns that say which page or item a row is about, with `p` as the target.
+const NAMED: &str = "iif(p.kind = 'page', p.id, NULL) AS page_id,
+    iif(p.kind = 'item', p.id, NULL) AS item_id, p.collection_id, p.title AS page_title";
+
 #[derive(Serialize, sqlx::FromRow)]
 #[serde(rename_all = "camelCase")]
 struct InboxComment {
     id: String,
-    page_id: String,
+    page_id: Option<String>,
+    item_id: Option<String>,
+    collection_id: Option<String>,
+    /// Title of the page or the item.
     page_title: String,
     node_id: Option<String>,
     body: String,
@@ -442,7 +466,9 @@ struct InboxComment {
 #[derive(Serialize, sqlx::FromRow)]
 #[serde(rename_all = "camelCase")]
 struct InboxReview {
-    page_id: String,
+    page_id: Option<String>,
+    item_id: Option<String>,
+    collection_id: Option<String>,
     page_title: String,
     status: String,
     note: String,
@@ -472,25 +498,30 @@ async fn inbox(
     if !exists {
         return Err(ApiError::not_found().into());
     }
-    let comments = sqlx::query_as(
-        "SELECT t.id, p.id AS page_id, p.title AS page_title, t.node_id, t.created_at,
+    let comments = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "WITH targets AS ({TARGETS})
+         SELECT t.id, {NAMED}, t.node_id, t.created_at,
           m.body, coalesce(u.display_name, u.name) AS author_name
-         FROM pages p JOIN page_comment_threads t ON t.page_id = p.id
-         JOIN page_comment_messages m ON m.sequence = (
-             SELECT sequence FROM page_comment_messages WHERE thread_id = t.id ORDER BY sequence LIMIT 1
+         FROM comment_threads t JOIN targets p ON p.id = t.target_id
+         JOIN comment_messages m ON m.sequence = (
+             SELECT sequence FROM comment_messages WHERE thread_id = t.id ORDER BY sequence LIMIT 1
          )
          LEFT JOIN users u ON u.id = m.author_id
          WHERE p.site_id = ? AND p.deleted_at IS NULL AND t.resolved_at IS NULL
-         ORDER BY t.created_at DESC, t.id DESC",
-    )
-    .bind(&site).fetch_all(&mut *tx).await.map_err(DbError::from)?;
-    let reviews = sqlx::query_as(
-        "SELECT p.id AS page_id, p.title AS page_title, a.status, a.note
-         FROM pages p JOIN page_approvals a ON a.page_id = p.id
+         ORDER BY t.created_at DESC, t.id DESC"
+    )))
+    .bind(&site)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(DbError::from)?;
+    let reviews = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "WITH targets AS ({TARGETS})
+         SELECT {NAMED}, a.status, a.note
+         FROM approvals a JOIN targets p ON p.id = a.target_id
          WHERE p.site_id = ? AND p.deleted_at IS NULL
            AND a.status IN ('in_review', 'changes_requested')
-         ORDER BY p.updated_at DESC, p.id DESC",
-    )
+         ORDER BY p.updated_at DESC, p.id DESC"
+    )))
     .bind(&site)
     .fetch_all(&mut *tx)
     .await
@@ -512,7 +543,9 @@ struct Notification {
     kind: String,
     site_id: String,
     page_id: Option<String>,
-    /// Title of the page, or of the request.
+    item_id: Option<String>,
+    collection_id: Option<String>,
+    /// Title of the page or the item, or of the request.
     page_title: String,
     thread_id: Option<String>,
     review_id: Option<String>,
@@ -541,16 +574,19 @@ async fn notifications(
     .fetch_one(&mut *tx)
     .await
     .map_err(DbError::from)?;
-    let notifications = sqlx::query_as(
-        "SELECT n.id, n.kind, coalesce(p.site_id, r.site_id) AS site_id, n.page_id,
-          coalesce(p.title, r.title) AS page_title, n.thread_id, n.review_id, n.detail,
+    let notifications = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "WITH targets AS ({TARGETS})
+         SELECT n.id, n.kind, coalesce(p.site_id, r.site_id) AS site_id,
+          iif(p.kind = 'page', p.id, NULL) AS page_id, iif(p.kind = 'item', p.id, NULL) AS item_id,
+          p.collection_id, coalesce(p.title, r.title) AS page_title,
+          n.thread_id, n.review_id, n.detail,
           coalesce(u.display_name, u.name) AS actor_name, n.created_at, n.read_at
-         FROM editorial_notifications n LEFT JOIN pages p ON p.id = n.page_id
+         FROM editorial_notifications n LEFT JOIN targets p ON p.id = n.target_id
          LEFT JOIN review_requests r ON r.id = n.review_id
          LEFT JOIN users u ON u.id = n.actor_id
          WHERE n.recipient_id = ?
-         ORDER BY n.created_at DESC, n.rowid DESC LIMIT 100",
-    )
+         ORDER BY n.created_at DESC, n.rowid DESC LIMIT 100"
+    )))
     .bind(&user.0.user_id)
     .fetch_all(&mut *tx)
     .await

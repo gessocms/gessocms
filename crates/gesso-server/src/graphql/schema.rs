@@ -20,15 +20,15 @@
 
 use crate::api_rest::{
     check_limit, decode_item_cursor, decode_page_cursor, encode_item_cursor, encode_page_cursor,
-    item_json, parse_op, typed_filter, DEFAULT_PAGE_SIZE,
+    item_json, ops_for, parse_op, typed_filter, DEFAULT_PAGE_SIZE,
 };
 use async_graphql::dynamic::{
     Enum, EnumItem, Field, FieldFuture, FieldValue, InputObject, InputValue, Object,
     ResolverContext, Scalar, Schema, SchemaError, TypeRef,
 };
 use async_graphql::{Error, Value as GqlValue};
-use gesso_core::content::FieldType;
-use gesso_db::published::{self, FilterValue, ItemQuery, ItemSort, SchemaCollection, MAX_FILTERS};
+use gesso_core::content::{self, FieldType, Shape};
+use gesso_db::published::{self, FilterValue, ItemQuery, ItemSort, MAX_FILTERS};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -43,7 +43,7 @@ pub(crate) struct GqlCtx {
 }
 
 #[derive(Clone, Copy)]
-enum Shape {
+enum Kind {
     Str,
     Num,
     Bool,
@@ -58,7 +58,7 @@ fn internal(e: gesso_db::DbError) -> Error {
 }
 
 /// Field that reads `key` from a JSON parent value.
-fn pick(name: &str, ty: TypeRef, key: &str, shape: Shape) -> Field {
+fn pick(name: &str, ty: TypeRef, key: &str, shape: Kind) -> Field {
     let key = key.to_owned();
     Field::new(name, ty, move |ctx: ResolverContext| {
         let key = key.clone();
@@ -66,16 +66,14 @@ fn pick(name: &str, ty: TypeRef, key: &str, shape: Shape) -> Field {
             let parent = ctx.parent_value.try_downcast_ref::<Value>()?;
             let v = parent.get(&key).cloned().unwrap_or(Value::Null);
             Ok(match (shape, v) {
-                (Shape::Str, v @ Value::String(_))
-                | (Shape::Num, v @ Value::Number(_))
-                | (Shape::Bool, v @ Value::Bool(_)) => {
+                (Kind::Str, v @ Value::String(_))
+                | (Kind::Num, v @ Value::Number(_))
+                | (Kind::Bool, v @ Value::Bool(_)) => {
                     Some(FieldValue::value(GqlValue::from_json(v)?))
                 }
-                (Shape::Json, v) if !v.is_null() => {
-                    Some(FieldValue::value(GqlValue::from_json(v)?))
-                }
-                (Shape::Object, v @ Value::Object(_)) => Some(FieldValue::owned_any(v)),
-                (Shape::ObjectList, Value::Array(a)) => {
+                (Kind::Json, v) if !v.is_null() => Some(FieldValue::value(GqlValue::from_json(v)?)),
+                (Kind::Object, v @ Value::Object(_)) => Some(FieldValue::owned_any(v)),
+                (Kind::ObjectList, Value::Array(a)) => {
                     Some(FieldValue::list(a.into_iter().map(FieldValue::owned_any)))
                 }
                 _ => None,
@@ -130,22 +128,28 @@ const SHARED_TYPES: &[&str] = &[
     "ID",
 ];
 
-fn filter_type(ty: FieldType) -> Option<&'static str> {
-    match ty {
-        FieldType::Text | FieldType::RichText => Some("StringFilter"),
-        FieldType::Number => Some("FloatFilter"),
-        FieldType::Date => Some("DateFilter"),
-        FieldType::Bool => Some("BooleanFilter"),
-        FieldType::Reference => Some("IdFilter"),
-        FieldType::Image => None,
+fn filter_type(field: &content::Field) -> Option<&'static str> {
+    if ops_for(field).is_empty() {
+        return None;
     }
+    Some(match field.field_type {
+        FieldType::Number => "FloatFilter",
+        FieldType::Date | FieldType::DateTime => "DateFilter",
+        FieldType::Bool => "BooleanFilter",
+        FieldType::Reference => "IdFilter",
+        _ => "StringFilter",
+    })
 }
 
-fn output_type(ty: FieldType) -> (&'static str, Shape) {
-    match ty {
-        FieldType::Number => (TypeRef::FLOAT, Shape::Num),
-        FieldType::Bool => (TypeRef::BOOLEAN, Shape::Bool),
-        _ => (TypeRef::STRING, Shape::Str),
+fn output_type(field: &content::Field) -> (&'static str, Kind) {
+    match field.field_type {
+        FieldType::Number => (TypeRef::FLOAT, Kind::Num),
+        FieldType::Bool => (TypeRef::BOOLEAN, Kind::Bool),
+        FieldType::Gallery | FieldType::MultiRef | FieldType::Repeater | FieldType::Json => {
+            ("JSON", Kind::Json)
+        }
+        FieldType::Select if field.options.multiple => ("JSON", Kind::Json),
+        _ => (TypeRef::STRING, Kind::Str),
     }
 }
 
@@ -156,10 +160,7 @@ fn filter_input(name: &str, ty: &str, ops: &[&str]) -> InputObject {
 }
 
 /// Build the schema for `collections` (one site).
-pub(crate) fn build(
-    collections: &[SchemaCollection],
-    introspection: bool,
-) -> Result<Schema, SchemaError> {
+pub(crate) fn build(collections: &[Shape], introspection: bool) -> Result<Schema, SchemaError> {
     let cmp = ["eq", "ne", "lt", "lte", "gt", "gte"];
     let mut builder = Schema::build("Query", None, None)
         .register(Scalar::new("JSON"))
@@ -189,19 +190,19 @@ pub(crate) fn build(
                     "slug",
                     TypeRef::named_nn(TypeRef::STRING),
                     "slug",
-                    Shape::Str,
+                    Kind::Str,
                 ))
                 .field(pick(
                     "title",
                     TypeRef::named_nn(TypeRef::STRING),
                     "title",
-                    Shape::Str,
+                    Kind::Str,
                 ))
                 .field(pick(
                     "publishedAt",
                     TypeRef::named_nn(TypeRef::FLOAT),
                     "publishedAt",
-                    Shape::Num,
+                    Kind::Num,
                 )),
         )
         .register(
@@ -210,22 +211,22 @@ pub(crate) fn build(
                     "slug",
                     TypeRef::named_nn(TypeRef::STRING),
                     "slug",
-                    Shape::Str,
+                    Kind::Str,
                 ))
                 .field(pick(
                     "title",
                     TypeRef::named_nn(TypeRef::STRING),
                     "title",
-                    Shape::Str,
+                    Kind::Str,
                 ))
                 .field(pick(
                     "publishedAt",
                     TypeRef::named_nn(TypeRef::FLOAT),
                     "publishedAt",
-                    Shape::Num,
+                    Kind::Num,
                 ))
-                .field(pick("seo", TypeRef::named_nn("JSON"), "seo", Shape::Json))
-                .field(pick("tree", TypeRef::named_nn("JSON"), "tree", Shape::Json)),
+                .field(pick("seo", TypeRef::named_nn("JSON"), "seo", Kind::Json))
+                .field(pick("tree", TypeRef::named_nn("JSON"), "tree", Kind::Json)),
         )
         .register(connection("PageConnection", "PageSummary"));
 
@@ -236,7 +237,7 @@ pub(crate) fn build(
     let mut roots: HashSet<String> = ["pages", "page"].iter().map(|s| (*s).to_owned()).collect();
 
     for c in collections {
-        let list = camel(&c.slug);
+        let list = camel(&c.collection.slug);
         let one = format!("{list}Item");
         let p = pascal(&list);
         let names = [
@@ -247,7 +248,7 @@ pub(crate) fn build(
         ];
         if roots.contains(&list) || roots.contains(&one) || names.iter().any(|n| taken.contains(n))
         {
-            tracing::warn!(collection = %c.slug, "graphql name clash; collection skipped");
+            tracing::warn!(collection = %c.collection.slug, "graphql name clash; collection skipped");
             continue;
         }
         roots.insert(list.clone());
@@ -256,22 +257,22 @@ pub(crate) fn build(
         let [item_t, data_t, conn_t, filter_t] = names;
 
         let mut item = Object::new(&item_t)
-            .field(pick("id", TypeRef::named_nn(TypeRef::ID), "id", Shape::Str))
+            .field(pick("id", TypeRef::named_nn(TypeRef::ID), "id", Kind::Str))
             .field(pick(
                 "slug",
                 TypeRef::named_nn(TypeRef::STRING),
                 "slug",
-                Shape::Str,
+                Kind::Str,
             ))
             .field(pick(
                 "updatedAt",
                 TypeRef::named_nn(TypeRef::FLOAT),
                 "updatedAt",
-                Shape::Num,
+                Kind::Num,
             ));
         if !c.fields.is_empty() {
             let data = c.fields.iter().fold(Object::new(&data_t), |o, f| {
-                let (ty, shape) = output_type(f.field_type);
+                let (ty, shape) = output_type(f);
                 o.field(pick(&f.key, TypeRef::named(ty), &f.key, shape))
             });
             builder = builder.register(data);
@@ -279,7 +280,7 @@ pub(crate) fn build(
                 "data",
                 TypeRef::named_nn(&data_t),
                 "data",
-                Shape::Object,
+                Kind::Object,
             ));
         }
         builder = builder
@@ -289,7 +290,7 @@ pub(crate) fn build(
         let filterable: Vec<_> = c
             .fields
             .iter()
-            .filter_map(|f| filter_type(f.field_type).map(|t| (f.key.as_str(), t)))
+            .filter_map(|f| filter_type(f).map(|t| (f.key.as_str(), t)))
             .collect();
         let coll = Arc::new(c.clone());
         let mut list_field = list_items_field(&list, &conn_t, coll.clone());
@@ -326,19 +327,19 @@ fn connection(name: &str, item: &str) -> Object {
             "items",
             TypeRef::named_nn_list_nn(item),
             "items",
-            Shape::ObjectList,
+            Kind::ObjectList,
         ))
         .field(pick(
             "nextCursor",
             TypeRef::named(TypeRef::STRING),
             "nextCursor",
-            Shape::Str,
+            Kind::Str,
         ))
         .field(pick(
             "hasNextPage",
             TypeRef::named_nn(TypeRef::BOOLEAN),
             "hasNextPage",
-            Shape::Bool,
+            Kind::Bool,
         ))
 }
 
@@ -357,7 +358,7 @@ fn after_arg<'a>(ctx: &'a ResolverContext<'_>) -> Result<Option<&'a str>, Error>
     }
 }
 
-fn list_items_field(name: &str, conn: &str, coll: Arc<SchemaCollection>) -> Field {
+fn list_items_field(name: &str, conn: &str, coll: Arc<Shape>) -> Field {
     Field::new(
         name,
         TypeRef::named_nn(conn),
@@ -409,7 +410,7 @@ fn list_items_field(name: &str, conn: &str, coll: Arc<SchemaCollection>) -> Fiel
                 let _db = g.db.lock().await;
                 let rows = published::list_items(
                     &g.pool,
-                    &coll.id,
+                    &coll.collection.id,
                     &ItemQuery {
                         filters,
                         sort,
@@ -445,17 +446,17 @@ fn list_items_field(name: &str, conn: &str, coll: Arc<SchemaCollection>) -> Fiel
     )
 }
 
-fn item_field(name: &str, item_t: &str, coll: Arc<SchemaCollection>) -> Field {
+fn item_field(name: &str, item_t: &str, coll: Arc<Shape>) -> Field {
     Field::new(name, TypeRef::named(item_t), move |ctx: ResolverContext| {
         let coll = coll.clone();
         FieldFuture::new(async move {
             let g = ctx.data::<GqlCtx>()?;
             let slug = ctx.args.try_get("slug")?.string()?;
-            if gesso_core::content::validate_slug(slug, false).is_err() {
+            if content::validate_slug(slug, false).is_err() {
                 return Ok(None);
             }
             let _db = g.db.lock().await;
-            let found = published::item_by_slug(&g.pool, &coll.id, slug)
+            let found = published::item_by_slug(&g.pool, &coll.collection.id, slug)
                 .await
                 .map_err(internal)?;
             Ok(found.map(|i| FieldValue::owned_any(item_json(&i, &coll.fields))))
@@ -506,7 +507,7 @@ fn page_field() -> Field {
         FieldFuture::new(async move {
             let g = ctx.data::<GqlCtx>()?;
             let slug = ctx.args.try_get("slug")?.string()?;
-            if gesso_core::content::validate_slug(slug, true).is_err() {
+            if content::validate_path(slug, true).is_err() {
                 return Ok(None);
             }
             let _db = g.db.lock().await;

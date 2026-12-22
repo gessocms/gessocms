@@ -38,8 +38,8 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get};
 use axum::{Json, Router};
-use gesso_core::content::validate_slug;
-use gesso_db::published::{self, ItemQuery, SchemaCollection};
+use gesso_core::content::{validate_path, validate_slug, Shape};
+use gesso_db::published::{self, ItemQuery};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -144,7 +144,7 @@ pub fn router<S: Clone + Send + Sync + 'static>(state: PublicState) -> Router<S>
         .route("/api/v1/collections/{slug}/items", get(list_items))
         .route("/api/v1/collections/{slug}/items/{item}", get(get_item))
         .route("/api/v1/pages", get(list_pages))
-        .route("/api/v1/pages/{slug}", get(get_page))
+        .route("/api/v1/pages/{*slug}", get(get_page))
         .route(
             "/graphql",
             get(crate::graphql::http_get).post(crate::graphql::http_post),
@@ -325,13 +325,13 @@ async fn find_collection(
     state: &PublicState,
     headers: &HeaderMap,
     slug: &str,
-) -> Result<SchemaCollection, ApiError> {
+) -> Result<Shape, ApiError> {
     validate_slug(slug, false).map_err(|_| ApiError::not_found())?;
     let site = resolve_site(state, headers).await?;
-    published::site_schema(&state.pool, &site)
+    published::public_schema(&state.pool, &site)
         .await?
         .into_iter()
-        .find(|c| c.slug == slug)
+        .find(|c| c.collection.slug == slug)
         .ok_or(ApiError::not_found())
 }
 
@@ -344,19 +344,19 @@ async fn list_collections(
         return Err(ApiError::bad_request("unknown parameter"));
     }
     let site = resolve_site(&state, &headers).await?;
-    let schema = published::site_schema(&state.pool, &site).await?;
+    let schema = published::public_schema(&state.pool, &site).await?;
     let data: Vec<Value> = schema
         .iter()
         .map(|c| {
             json!({
-                "slug": c.slug,
-                "name": c.name,
+                "slug": c.collection.slug,
+                "name": c.collection.name,
                 "fields": c.fields.iter().map(|f| json!({
                     "key": f.key,
                     "name": f.name,
                     "type": f.field_type.as_str(),
                     "required": f.required,
-                    "filters": ops_for(f.field_type),
+                    "filters": ops_for(f),
                 })).collect::<Vec<_>>(),
             })
         })
@@ -378,7 +378,7 @@ async fn list_items(
     }
     let rows = published::list_items(
         &state.pool,
-        &collection.id,
+        &collection.collection.id,
         &ItemQuery {
             filters: params.filters,
             sort: params.sort,
@@ -411,7 +411,7 @@ async fn get_item(
     }
     validate_slug(&item, false).map_err(|_| ApiError::not_found())?;
     let collection = find_collection(&state, &headers, &slug).await?;
-    let found = published::item_by_slug(&state.pool, &collection.id, &item)
+    let found = published::item_by_slug(&state.pool, &collection.collection.id, &item)
         .await?
         .ok_or(ApiError::not_found())?;
     Ok(cached_json(
@@ -448,7 +448,8 @@ async fn list_pages(
     ))
 }
 
-/// `/api/v1/pages/index` is the home page (published slug `""`).
+/// `/api/v1/pages/index` is the home page (published slug `""`). Other pages
+/// are at their whole path, like `/api/v1/pages/docs/setup`.
 async fn get_page(
     State(state): State<PublicState>,
     Path(slug): Path<String>,
@@ -458,7 +459,7 @@ async fn get_page(
     if !query_pairs(&uri)?.is_empty() {
         return Err(ApiError::bad_request("unknown parameter"));
     }
-    validate_slug(&slug, false).map_err(|_| ApiError::not_found())?;
+    validate_path(&slug, false).map_err(|_| ApiError::not_found())?;
     let site = resolve_site(&state, &headers).await?;
     let mut page = None;
     if slug == "index" {

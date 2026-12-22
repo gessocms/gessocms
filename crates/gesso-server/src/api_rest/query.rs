@@ -8,17 +8,17 @@
 use crate::http::ApiError;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
-use gesso_core::content::{validate_id, validate_slug, FieldType};
+use gesso_core::content::{validate_id, validate_path, validate_slug, Field, FieldType};
 use gesso_db::published::{
-    FilterOp, FilterValue, ItemCursor, ItemFilter, ItemSort, PublishedItem, SchemaField,
-    MAX_FILTERS, MAX_FILTER_VALUE_LEN, MAX_PAGE_SIZE,
+    FilterOp, FilterValue, ItemCursor, ItemFilter, ItemSort, PublishedItem, MAX_FILTERS,
+    MAX_FILTER_VALUE_LEN, MAX_PAGE_SIZE,
 };
 use serde_json::{Map, Value};
 
 /// Page size when the client does not ask.
 pub const DEFAULT_PAGE_SIZE: i64 = 20;
-/// Longest cursor accepted (a 64-byte slug plus header fits well inside).
-const MAX_CURSOR_LEN: usize = 160;
+/// Longest cursor accepted (a page path plus header fits well inside).
+const MAX_CURSOR_LEN: usize = 320;
 
 /// Parsed `?limit&cursor&sort&filter[...]` for an item list.
 #[derive(Debug, Clone, PartialEq)]
@@ -33,7 +33,7 @@ pub struct ListParams {
 /// allow-list); `None` means the endpoint takes no filters or sort.
 pub fn parse_list_params(
     pairs: &[(String, String)],
-    fields: Option<&[SchemaField]>,
+    fields: Option<&[Field]>,
 ) -> Result<(ListParams, Option<String>), ApiError> {
     let mut limit = None;
     let mut sort = None;
@@ -147,13 +147,17 @@ pub fn parse_op(op: &str) -> Option<FilterOp> {
     })
 }
 
-/// Operators each field type supports. Image fields are not filterable.
-pub fn ops_for(ty: FieldType) -> &'static [&'static str] {
-    match ty {
-        FieldType::Text | FieldType::RichText => &["eq", "ne", "contains"],
-        FieldType::Number | FieldType::Date => &["eq", "ne", "lt", "lte", "gt", "gte"],
+/// Operators each field supports. Media and everything that holds several
+/// values cannot be filtered by.
+pub fn ops_for(field: &Field) -> &'static [&'static str] {
+    match field.field_type {
+        ty if ty.is_text() || ty == FieldType::RichText => &["eq", "ne", "contains"],
+        FieldType::Number | FieldType::Date | FieldType::DateTime => {
+            &["eq", "ne", "lt", "lte", "gt", "gte"]
+        }
         FieldType::Bool | FieldType::Reference => &["eq", "ne"],
-        FieldType::Image => &[],
+        FieldType::Select if !field.options.multiple => &["eq", "ne"],
+        _ => &[],
     }
 }
 
@@ -170,7 +174,7 @@ fn op_name(op: FilterOp) -> &'static str {
 }
 
 /// Build a typed filter from a string operand (REST).
-pub fn text_filter(def: &SchemaField, op: FilterOp, raw: &str) -> Result<ItemFilter, ApiError> {
+pub fn text_filter(def: &Field, op: FilterOp, raw: &str) -> Result<ItemFilter, ApiError> {
     let value = match def.field_type {
         FieldType::Number => FilterValue::Number(
             raw.parse::<f64>()
@@ -190,11 +194,11 @@ pub fn text_filter(def: &SchemaField, op: FilterOp, raw: &str) -> Result<ItemFil
 
 /// Check operator and operand against the field type (REST and GraphQL).
 pub fn typed_filter(
-    def: &SchemaField,
+    def: &Field,
     op: FilterOp,
     value: FilterValue,
 ) -> Result<ItemFilter, &'static str> {
-    if !ops_for(def.field_type).contains(&op_name(op)) {
+    if !ops_for(def).contains(&op_name(op)) {
         return Err("operator not supported for this field");
     }
     match (&value, def.field_type) {
@@ -204,13 +208,14 @@ pub fn typed_filter(
         (FilterValue::Text(s), FieldType::Date) if !is_date(s) => {
             return Err("filter value must be a date YYYY-MM-DD")
         }
+        (FilterValue::Text(s), FieldType::DateTime) if !s.get(..10).is_some_and(is_date) => {
+            return Err("filter value must be a date or a time like 2026-01-31T09:00:00Z")
+        }
         (FilterValue::Text(s), FieldType::Reference) if validate_id(s).is_err() => {
             return Err("filter value must be an id")
         }
-        (FilterValue::Text(_), FieldType::Text | FieldType::RichText | FieldType::Date)
-        | (FilterValue::Text(_), FieldType::Reference)
-        | (FilterValue::Number(_), FieldType::Number)
-        | (FilterValue::Bool(_), FieldType::Bool) => {}
+        (FilterValue::Number(_), FieldType::Number) | (FilterValue::Bool(_), FieldType::Bool) => {}
+        (FilterValue::Text(_), ty) if !matches!(ty, FieldType::Number | FieldType::Bool) => {}
         _ => return Err("filter value has the wrong type"),
     }
     Ok(ItemFilter {
@@ -277,7 +282,7 @@ pub fn encode_page_cursor(slug: &str) -> String {
 pub fn decode_page_cursor(raw: &str) -> Result<String, &'static str> {
     let text = decode(raw).ok_or("invalid cursor")?;
     let slug = text.strip_prefix("p:").ok_or("invalid cursor")?;
-    validate_slug(slug, true).map_err(|_| "invalid cursor")?;
+    validate_path(slug, true).map_err(|_| "invalid cursor")?;
     Ok(slug.to_owned())
 }
 
@@ -292,7 +297,7 @@ fn decode(raw: &str) -> Option<String> {
 /// Public JSON for an item: schema fields only, no status or owner data. Rich
 /// text holds what a published page would show, also when it was stored before
 /// it was cleaned on the way in.
-pub fn item_json(item: &PublishedItem, fields: &[SchemaField]) -> Value {
+pub fn item_json(item: &PublishedItem, fields: &[Field]) -> Value {
     let mut data = Map::new();
     for f in fields {
         if let Some(v) = item.data.get(&f.key) {
@@ -317,12 +322,12 @@ pub fn item_json(item: &PublishedItem, fields: &[SchemaField]) -> Value {
 mod tests {
     use super::*;
 
-    fn field(key: &str, ty: FieldType) -> SchemaField {
-        SchemaField {
+    fn field(key: &str, ty: FieldType) -> Field {
+        Field {
             key: key.into(),
             name: key.into(),
             field_type: ty,
-            required: false,
+            ..Field::default()
         }
     }
 
@@ -335,8 +340,8 @@ mod tests {
         let item = PublishedItem {
             id: "x".into(),
             slug: "hello-world".into(),
-            data: Map::new(),
             updated_at: 42,
+            ..PublishedItem::default()
         };
         let c = encode_item_cursor(ItemSort::UpdatedDesc, &item);
         let back = decode_item_cursor(&c, ItemSort::UpdatedDesc).unwrap();

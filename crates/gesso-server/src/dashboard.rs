@@ -5,6 +5,7 @@ use axum::{
     routing::get,
     Json, Router,
 };
+use gesso_core::content::Target;
 use gesso_db::dashboard;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -41,7 +42,7 @@ async fn pages(State(state): State<AppState>, Query(f): Query<Filter>) -> Res<Js
     let more = rows.len() > 12;
     let mut pages = Vec::new();
     for p in rows.into_iter().take(12) {
-        let live = crate::publish::live_link(&state, &p.id).await?;
+        let live = crate::publish::live_link(&state, &Target::page(&p.id)).await?;
         pages.push(json!({
             "id":p.id,"name":p.name,"slug":p.slug,"updatedAt":p.updated,"status":p.state,"live":live
         }));
@@ -68,7 +69,8 @@ async fn activity(State(state): State<AppState>, Query(f): Query<History>) -> Re
         .map(|entry| {
             let e = entry.event;
             json!({
-                "id":e.id,"at":e.at,"action":e.action,"page":e.page,"title":e.title,"actor":e.actor,
+                "id":e.id,"at":e.at,"action":e.action,"kind":e.kind,"page":e.page,
+                "collectionId":e.collection,"title":e.title,"actor":e.actor,
                 "count":entry.count,"open":e.open
             })
         })
@@ -101,39 +103,19 @@ async fn calendar(
         return Err(ApiError::bad_request("invalid calendar window").into());
     }
 
-    let schedules: Vec<(String, String, i64, String)> = sqlx::query_as(
-        "SELECT p.id, p.title, s.due_at, s.status
-         FROM page_schedules s JOIN pages p ON p.id = s.page_id
-         WHERE p.site_id = ? AND p.deleted_at IS NULL AND s.due_at >= ? AND s.due_at < ?
-         ORDER BY s.due_at, p.id",
-    )
-    .bind(&window.site)
-    .bind(window.start)
-    .bind(window.end)
-    .fetch_all(&state.pool)
-    .await
-    .map_err(gesso_db::DbError::from)?;
-
-    let approvals: Vec<(String, String)> = sqlx::query_as(
-        "SELECT p.id, p.title FROM page_approvals a JOIN pages p ON p.id = a.page_id
-         WHERE p.site_id = ? AND p.deleted_at IS NULL AND a.status = 'in_review'
-         ORDER BY p.title COLLATE NOCASE, p.id",
-    )
-    .bind(&window.site)
-    .fetch_all(&state.pool)
-    .await
-    .map_err(gesso_db::DbError::from)?;
-
+    let about = |e: &dashboard::Entered| json!({"kind": e.kind, "id": e.id, "collectionId": e.collection_id, "title": e.title});
+    let schedules = dashboard::due(&state.pool, &window.site, window.start, window.end).await?;
     let schedules: Vec<_> = schedules
-        .into_iter()
-        .map(
-            |(id, title, at, status)| json!({"id": id, "title": title, "at": at, "status": status}),
-        )
+        .iter()
+        .map(|due| {
+            let mut out = about(&due.about);
+            out["at"] = due.due_at.into();
+            out["status"] = json!(due.status);
+            out
+        })
         .collect();
-    let approvals: Vec<_> = approvals
-        .into_iter()
-        .map(|(id, title)| json!({"id": id, "title": title}))
-        .collect();
+    let approvals = dashboard::in_review(&state.pool, &window.site).await?;
+    let approvals: Vec<_> = approvals.iter().map(about).collect();
     Ok(Json(
         json!({"schedules": schedules, "approvals": approvals}),
     ))

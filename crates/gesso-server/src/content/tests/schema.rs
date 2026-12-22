@@ -1,0 +1,277 @@
+use super::*;
+
+#[tokio::test]
+async fn a_renamed_field_takes_its_values_and_bindings_along() {
+    let desk = Desk::new().await;
+    let posts = desk
+        .collection(
+            "Posts",
+            json!([{ "name": "Teaser", "key": "teaser", "type": "text", "help": "One line." }]),
+        )
+        .await;
+    let item = desk
+        .live(&posts, json!({ "title": "One", "teaser": "Read me" }))
+        .await;
+    let page = desk.app.page("home").await;
+    let [root, list, text] = [(); 3].map(|()| gesso_core::content::new_id());
+    let tree = json!({ "id": root, "kind": "page", "children": [
+        { "id": list, "kind": "collection-list",
+          "binding": { "collection": "posts", "list": { "sort": [{ "field": "teaser" }] } },
+          "children": [{ "id": text, "kind": "text",
+            "binding": { "collection": "posts", "field": "teaser" } }] }
+    ]});
+    sqlx::query("UPDATE pages SET tree_json = ? WHERE id = ?")
+        .bind(tree.to_string())
+        .bind(&page)
+        .execute(&desk.app.pool)
+        .await
+        .unwrap();
+    let shown = || async {
+        let path = format!("/pages/{page}/bound");
+        let got = desk.owner.get(&path).await.expect(200).json();
+        assert_eq!(got["problems"], json!({}), "{got}");
+        got["nodes"][&list]["rows"][0][&text]["text"].clone()
+    };
+    assert_eq!(shown().await, "Read me");
+
+    let field = desk.field_id(&posts, "teaser").await;
+    let path = format!("/fields/{field}");
+    let renamed = desk
+        .owner
+        .patch(&path, json!({ "name": "Summary", "key": "summary" }))
+        .await
+        .expect(200)
+        .json();
+    assert_eq!(renamed["help"], "One line.");
+    let item = desk.item(&id(&item)).await;
+    assert_eq!(item["data"]["summary"], "Read me");
+    assert_eq!(item["live"]["data"]["summary"], "Read me");
+    assert_eq!(item["state"], "published", "a new name is no edit");
+    assert_eq!(shown().await, "Read me");
+    for taken in ["title", "Bad Key", ""] {
+        let status = desk
+            .owner
+            .patch(&path, json!({ "key": taken }))
+            .await
+            .status;
+        assert!([409, 422].contains(&status.as_u16()), "{taken}: {status}");
+    }
+}
+
+#[tokio::test]
+async fn changing_a_type_tells_what_would_be_lost() {
+    let desk = Desk::new().await;
+    let posts = desk
+        .collection(
+            "Posts",
+            json!([{ "name": "Year", "key": "year", "type": "text" }]),
+        )
+        .await;
+    for (title, year) in [("A", "2024"), ("B", "soon")] {
+        desk.draft(&posts, json!({ "title": title, "year": year }))
+            .await;
+    }
+    let path = format!("/fields/{}", desk.field_id(&posts, "year").await);
+    let ask = json!({ "type": "number" });
+    let refused = desk.owner.patch(&path, ask).await.expect(409).json();
+    assert_eq!(refused["error"], "would_lose");
+    assert_eq!(refused["conversion"]["lost"], 1);
+    let ask = json!({ "type": "number", "accept_loss": true });
+    let changed = desk.owner.patch(&path, ask).await.expect(200).json();
+    assert_eq!(changed["type"], "number");
+    let rows = format!("/collections/{posts}/rows?sort=$title");
+    let rows = desk.owner.get(&rows).await.expect(200).json();
+    assert_eq!(rows["rows"][0]["data"]["year"], 2024);
+    assert_eq!(rows["rows"][1]["data"].get("year"), None);
+    // Nothing turns a number into a picture.
+    let ask = json!({ "type": "image", "accept_loss": true });
+    let refused = desk.owner.patch(&path, ask).await.expect(409).json();
+    assert_eq!(refused["field"], "type");
+}
+
+#[tokio::test]
+async fn every_field_type_can_be_made_and_bad_options_are_named() {
+    let desk = Desk::new().await;
+    let posts = desk.collection("Posts", json!([])).await;
+    let path = format!("/collections/{posts}/fields");
+    let sub = json!([{ "key": "who", "name": "Who", "type": "text" }]);
+    for (ty, options) in [
+        (
+            "text",
+            json!({ "pattern": "[A-Z]+", "unique": true, "placeholder": "ABC" }),
+        ),
+        ("longtext", json!({ "max": 200 })),
+        ("richtext", json!({})),
+        ("number", json!({ "min": 0, "max": 5 })),
+        ("date", json!({})),
+        ("datetime", json!({})),
+        ("bool", json!({ "default": true })),
+        (
+            "select",
+            json!({ "options": [{ "value": "a", "label": "A" }], "multiple": true }),
+        ),
+        ("image", json!({})),
+        ("gallery", json!({})),
+        ("file", json!({})),
+        ("url", json!({})),
+        ("email", json!({})),
+        ("color", json!({ "default": "#ff8800" })),
+        ("ref", json!({ "collection": "posts" })),
+        ("multiref", json!({ "collection": "posts" })),
+        ("repeater", json!({ "fields": sub })),
+        ("json", json!({})),
+    ] {
+        let body = json!({ "name": format!("A {ty}"), "type": ty, "options": options });
+        let made = desk.owner.post(&path, body).await;
+        assert_eq!(made.status.as_u16(), 201, "{ty}: {}", made.text);
+        assert_eq!(made.json()["key"], format!("a_{ty}"));
+    }
+    for (body, field) in [
+        (
+            json!({ "name": "X", "type": "ref", "options": { "collection": "nope" } }),
+            "options.collection",
+        ),
+        (json!({ "name": "X", "type": "select" }), "options.options"),
+        (json!({ "name": "X", "type": "repeater" }), "options.fields"),
+        (
+            json!({ "name": "X", "type": "text", "options": { "pattern": "(" } }),
+            "options.pattern",
+        ),
+        (
+            json!({ "name": "X", "type": "number", "options": { "min": 5, "max": 1 } }),
+            "options.max",
+        ),
+        (
+            json!({ "name": "X", "type": "color", "options": { "default": "red" } }),
+            "options.default",
+        ),
+        (json!({ "name": " ", "type": "text" }), "name"),
+        (json!({ "name": "X", "type": "wat" }), "type"),
+    ] {
+        let refused = desk.owner.post(&path, body.clone()).await.expect(422);
+        assert_eq!(refused.json()["field"], field, "{body}");
+    }
+    let new = desk.draft(&posts, json!({ "title": "T" })).await;
+    assert_eq!(new["data"]["a_bool"], true, "defaults are filled in");
+    assert_eq!(new["data"]["a_color"], "#ff8800");
+}
+
+#[tokio::test]
+async fn a_route_that_is_taken_is_refused_with_the_reason() {
+    let desk = Desk::new().await;
+    desk.app.page("blog/hello").await;
+    let posts = desk.collection("Posts", json!([])).await;
+    desk.draft(&posts, json!({ "title": "Hello" })).await;
+    let path = format!("/collections/{posts}");
+    let refused = desk
+        .owner
+        .patch(&path, json!({ "route": "blog" }))
+        .await
+        .expect(409)
+        .json();
+    assert_eq!(refused["field"], "route");
+    assert_eq!(
+        refused["message"],
+        "/blog/hello/ is already the address of the page \"blog/hello\"."
+    );
+    assert_eq!(refused["inTheWay"]["kind"], "page");
+    for bad in ["Blog", "/blog", "blog/", "media", "a/b/c/d/e/f"] {
+        let refused = desk.owner.patch(&path, json!({ "route": bad })).await;
+        assert!([409, 422].contains(&refused.status.as_u16()), "{bad}");
+        assert_eq!(refused.json()["field"], "route", "{bad}: {}", refused.text);
+    }
+    let set = desk
+        .owner
+        .patch(&path, json!({ "route": "news", "singular_name": "Post" }))
+        .await
+        .expect(200)
+        .json();
+    assert_eq!(set["route"], "news");
+    // From here on the addresses of the items count for pages too.
+    let page = json!({ "title": "Hello", "slug": "news/hello", "site_id": crate::testkit::SITE });
+    let refused = desk.owner.post("/pages", page).await.expect(409).json();
+    assert_eq!(
+        refused["message"],
+        "/news/hello/ is already the address of the item \"Hello\"."
+    );
+    let off = desk.owner.patch(&path, json!({ "route": null })).await;
+    assert_eq!(off.expect(200).json()["route"], Value::Null);
+}
+
+#[tokio::test]
+async fn a_private_collection_stays_out_of_the_public_api() {
+    let desk = Desk::new().await;
+    let posts = desk.collection("Posts", json!([])).await;
+    desk.live(&posts, json!({ "title": "Internal" })).await;
+    desk.public("/collections/posts/items").await.expect(200);
+    let settings = json!({ "settings": { "public_api": false } });
+    let saved = desk
+        .owner
+        .patch(&format!("/collections/{posts}"), settings)
+        .await
+        .expect(200)
+        .json();
+    assert_eq!(saved["settings"]["public_api"], false);
+    for path in [
+        "/collections/posts/items",
+        "/collections/posts/items/internal",
+    ] {
+        desk.public(path).await.expect(404);
+    }
+    let all = desk.public("/collections").await.expect(200);
+    assert!(!all.text.contains("posts"), "{}", all.text);
+    let query = json!({ "query": "{ __schema { queryType { fields { name } } } }" });
+    let graph = desk.owner.post("/api/v1/graphql", query).await;
+    assert!(!graph.text.contains("\"posts\""), "{}", graph.text);
+}
+
+#[tokio::test]
+async fn collections_and_fields_are_ordered_and_copied() {
+    let desk = Desk::new().await;
+    let eddie = desk.app.person("eddie", "editor").await;
+    let cora = desk.app.person("cora", "contributor").await;
+    let posts = desk
+        .collection(
+            "Posts",
+            json!([
+                { "name": "A", "type": "text" },
+                { "name": "B", "type": "number", "options": { "max": 3 } },
+            ]),
+        )
+        .await;
+    let people = desk.collection("People", json!([])).await;
+    desk.draft(&posts, json!({ "title": "One" })).await;
+    let order = json!({ "ids": [people, posts] });
+    cora.put("/sites/s/collections/order", order.clone())
+        .await
+        .expect(403);
+    eddie
+        .put("/sites/s/collections/order", order)
+        .await
+        .expect(204);
+    let list = eddie.get("/sites/s/collections").await.expect(200).json();
+    assert_eq!(each(&list["collections"], "name"), ["People", "Posts"]);
+    assert_eq!(list["collections"][1]["items"], 1);
+
+    let fields = desk.fields(&posts).await;
+    let ids: Vec<_> = [2, 0, 1].map(|n| id(&fields[n])).into();
+    let path = format!("/collections/{posts}/fields/order");
+    let sorted = eddie.put(&path, json!({ "ids": ids })).await.expect(200);
+    assert_eq!(each(&sorted.json()["fields"], "key"), ["b", "title", "a"]);
+    eddie
+        .put(&path, json!({ "ids": [ids[0]] }))
+        .await
+        .expect(422);
+
+    let copy = eddie
+        .post(&format!("/collections/{posts}/duplicate"), json!({}))
+        .await
+        .expect(201)
+        .json();
+    assert_eq!(
+        (&copy["name"], &copy["slug"], &copy["items"]),
+        (&json!("Posts copy"), &json!("posts-2"), &json!(0))
+    );
+    assert_eq!(each(&copy["fields"], "key"), ["b", "title", "a"]);
+    assert_eq!(copy["fields"][0]["options"], json!({ "max": 3 }));
+}

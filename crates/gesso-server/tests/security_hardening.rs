@@ -599,8 +599,8 @@ async fn notifications_are_recipient_scoped() {
     };
     let note = new_id();
     sqlx::query(
-        "INSERT INTO editorial_notifications (id, recipient_id, actor_id, kind, page_id)
-         VALUES (?, ?, ?, 'comment', ?)",
+        "INSERT INTO editorial_notifications (id, recipient_id, actor_id, kind, target_kind, target_id)
+         VALUES (?, ?, ?, 'comment', 'page', ?)",
     )
     .bind(&note)
     .bind(&owner_id)

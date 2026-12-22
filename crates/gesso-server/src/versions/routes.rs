@@ -1,73 +1,78 @@
-//! List/record/transition changes and list/save/restore named page versions.
+//! List/record/transition changes and list/save/restore named versions of
+//! pages and items.
 
 use crate::auth::AuthUser;
 use crate::content::presence::{save_fail, valid_token};
+use crate::content::{draft_body, live};
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
+use crate::subject::{Named, Subject};
+use crate::webhooks::{Event, ItemAction};
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use gesso_core::changes::{ChangeSource, Patch, MAX_OPS};
-use gesso_core::content::{validate_id, MAX_NAME_LEN};
+use gesso_core::content::{validate_id, Target, Version, MAX_NAME_LEN};
 use gesso_core::roles::Permission;
-use gesso_db::changes::{self, Change, ChangeSummary, NewChange, Saved};
-use gesso_db::pages;
+use gesso_db::changes::{self, Change, ChangeSummary, Key, NewChange, Saved};
 use gesso_db::revisions::Base;
+use gesso_db::targets::Doc;
 use gesso_db::versions::{self, NewNamed};
+use gesso_db::{items, DbError};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::str::FromStr;
 
 /// JSON escaping can double a patch. `gesso_core` caps what is inside it.
 const BODY_LIMIT: usize = 256 * 1024;
 
 pub fn router() -> Router<AppState> {
-    Router::new()
+    let history = Router::new()
+        .route("/changes", get(list_changes).post(record_change))
+        .route("/changes/{change_id}/keep", post(keep_change))
+        .route("/changes/{change_id}/undo", post(undo_change))
+        .route("/versions", get(list_versions).post(save_version))
         .route(
-            "/sites/{site_id}/pages/{page_id}/changes",
-            get(list_changes).post(record_change),
-        )
-        .route(
-            "/sites/{site_id}/pages/{page_id}/changes/{change_id}/keep",
-            post(keep_change),
-        )
-        .route(
-            "/sites/{site_id}/pages/{page_id}/changes/{change_id}/undo",
-            post(undo_change),
-        )
-        .route(
-            "/sites/{site_id}/pages/{page_id}/versions",
-            get(list_versions).post(save_version),
-        )
-        .route(
-            "/sites/{site_id}/pages/{page_id}/versions/{version_id}",
+            "/versions/{version_id}",
             get(preview_version).delete(delete_version),
         )
-        .route(
-            "/sites/{site_id}/pages/{page_id}/versions/{version_id}/restore",
-            post(restore_version),
-        )
+        .route("/versions/{version_id}/restore", post(restore_version));
+    Router::new()
+        .nest("/sites/{site_id}/pages/{target}", history.clone())
+        .nest("/sites/{site_id}/items/{target}", history)
 }
 
 fn check_id(id: &str) -> Res<()> {
     validate_id(id).map_err(|_| Fail::from(ApiError::bad_request("invalid id")))
 }
 
-async fn require_page(
-    pool: &sqlx::SqlitePool,
-    site_id: &str,
-    page_id: &str,
-) -> Res<gesso_core::content::Page> {
+/// The site in the path of the request.
+#[derive(Deserialize)]
+struct In {
+    site_id: String,
+}
+
+#[derive(Deserialize)]
+struct InChange {
+    site_id: String,
+    change_id: String,
+}
+
+#[derive(Deserialize)]
+struct InVersion {
+    site_id: String,
+    version_id: String,
+}
+
+/// The draft with this history.
+async fn require_draft(pool: &sqlx::SqlitePool, site_id: &str, target: &Target) -> Res<Doc> {
     check_id(site_id)?;
-    check_id(page_id)?;
-    let page = pages::get(pool, page_id)
+    let mut conn = pool.acquire().await.map_err(DbError::from)?;
+    Doc::get_in_site(&mut conn, site_id, target)
         .await?
-        .ok_or_else(ApiError::not_found)?;
-    if page.site_id != site_id {
-        return Err(ApiError::not_found().into());
-    }
-    Ok(page)
+        .ok_or_else(|| ApiError::not_found().into())
 }
 
 #[derive(Deserialize)]
@@ -86,7 +91,8 @@ fn page_limit(raw: Option<i64>) -> i64 {
 #[derive(Serialize)]
 struct ChangeOut {
     id: String,
-    page_id: String,
+    #[serde(flatten)]
+    of: Named,
     site_id: String,
     source: &'static str,
     status: &'static str,
@@ -114,7 +120,8 @@ struct SavedOut {
 #[derive(Serialize)]
 struct ChangeSummaryOut {
     id: String,
-    page_id: String,
+    #[serde(flatten)]
+    of: Named,
     site_id: String,
     source: &'static str,
     status: &'static str,
@@ -132,7 +139,8 @@ struct ChangesBody {
 #[derive(Serialize)]
 struct VersionOut {
     id: String,
-    page_id: String,
+    #[serde(flatten)]
+    of: Named,
     site_id: String,
     name: String,
     created_by: Option<String>,
@@ -147,7 +155,7 @@ struct VersionsBody {
 fn change_out(c: Change) -> ChangeOut {
     ChangeOut {
         id: c.id,
-        page_id: c.page_id,
+        of: Named::from(&c.target),
         site_id: c.site_id,
         source: c.source.as_str(),
         status: c.status.as_str(),
@@ -156,6 +164,17 @@ fn change_out(c: Change) -> ChangeOut {
         created_by: c.created_by,
         created_at: c.created_at,
         updated_at: c.updated_at,
+    }
+}
+
+fn version_out(v: Version, target: &Target) -> VersionOut {
+    VersionOut {
+        id: v.id,
+        of: Named::from(target),
+        site_id: v.site_id,
+        name: v.name,
+        created_by: v.author_id,
+        created_at: v.created_at,
     }
 }
 
@@ -171,7 +190,7 @@ fn saved_out(saved: Saved) -> SavedOut {
 fn summary_out(c: ChangeSummary) -> ChangeSummaryOut {
     ChangeSummaryOut {
         id: c.id,
-        page_id: c.page_id,
+        of: Named::from(&c.target),
         site_id: c.site_id,
         source: c.source.as_str(),
         status: c.status.as_str(),
@@ -271,15 +290,16 @@ impl WireBody for SaveVersion {
 
 async fn list_changes(
     State(state): State<AppState>,
-    Path((site_id, page_id)): Path<(String, String)>,
+    Subject(target): Subject,
+    Path(In { site_id }): Path<In>,
     Query(q): Query<ListQuery>,
 ) -> Res<Json<ChangesBody>> {
-    require_page(&state.pool, &site_id, &page_id).await?;
+    require_draft(&state.pool, &site_id, &target).await?;
     if let Some(after) = &q.after {
         check_id(after)?;
     }
     let limit = page_limit(q.limit);
-    let listed = changes::list(&state.pool, &site_id, &page_id, q.after.as_deref(), limit).await?;
+    let listed = changes::list(&state.pool, &site_id, &target, q.after.as_deref(), limit).await?;
     let next_after = if listed.len() as i64 >= limit {
         listed.last().map(|c| c.id.clone())
     } else {
@@ -295,10 +315,11 @@ async fn record_change(
     State(state): State<AppState>,
     Extension(AuthUser(user)): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
-    Path((site_id, page_id)): Path<(String, String)>,
+    Subject(target): Subject,
+    Path(In { site_id }): Path<In>,
     Wire(body): Wire<RecordChange>,
 ) -> Res<Response> {
-    require_page(&state.pool, &site_id, &page_id).await?;
+    require_draft(&state.pool, &site_id, &target).await?;
     let source = match body.source.as_deref() {
         Some(s) => {
             ChangeSource::from_str(s).map_err(|_| Fail::field("source", "invalid source"))?
@@ -308,7 +329,7 @@ async fn record_change(
     let ip = ip.to_string();
     let new = NewChange {
         site_id: &site_id,
-        page_id: &page_id,
+        target: &target,
         source,
         patch: body.patch,
         created_by: Some(&user.user_id),
@@ -327,7 +348,7 @@ async fn record_change(
     };
     let saved = match changes::save(&state.pool, new, base).await {
         Ok(saved) => saved,
-        Err(err) => return Err(save_fail(&state.pool, &page_id, &user.user_id, err).await),
+        Err(err) => return Err(save_fail(&state.pool, &target, &user.user_id, err).await),
     };
     let status = if saved.repeated || saved.change.is_none() {
         StatusCode::OK
@@ -341,15 +362,20 @@ async fn keep_change(
     State(state): State<AppState>,
     Extension(AuthUser(user)): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
-    Path((site_id, page_id, change_id)): Path<(String, String, String)>,
+    Subject(target): Subject,
+    Path(InChange { site_id, change_id }): Path<InChange>,
     Wire(seen): Wire<Seen>,
 ) -> Res<Json<SavedOut>> {
     check_id(&change_id)?;
-    require_page(&state.pool, &site_id, &page_id).await?;
+    let before = require_draft(&state.pool, &site_id, &target).await?;
     let ip = ip.to_string();
     let saved = changes::keep(
         &state.pool,
-        [&site_id, &page_id, &change_id],
+        Key {
+            site_id: &site_id,
+            target: &target,
+            id: &change_id,
+        },
         seen.base(),
         Some(&user.user_id),
         Some(&ip),
@@ -357,17 +383,9 @@ async fn keep_change(
     .await;
     let saved = match saved {
         Ok(saved) => saved,
-        Err(err) => return Err(save_fail(&state.pool, &page_id, &user.user_id, err).await),
+        Err(err) => return Err(save_fail(&state.pool, &target, &user.user_id, err).await),
     };
-    crate::webhooks::emit(
-        &state,
-        crate::webhooks::Event::ContentUpdated {
-            kind: "page".into(),
-            id: page_id,
-            collection_id: None,
-            site_id: Some(site_id),
-        },
-    );
+    tell(&state, &before, &target).await?;
     Ok(Json(saved_out(saved)))
 }
 
@@ -375,15 +393,20 @@ async fn undo_change(
     State(state): State<AppState>,
     Extension(AuthUser(user)): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
-    Path((site_id, page_id, change_id)): Path<(String, String, String)>,
+    Subject(target): Subject,
+    Path(InChange { site_id, change_id }): Path<InChange>,
     Wire(seen): Wire<Seen>,
 ) -> Res<Json<SavedOut>> {
     check_id(&change_id)?;
-    require_page(&state.pool, &site_id, &page_id).await?;
+    let before = require_draft(&state.pool, &site_id, &target).await?;
     let ip = ip.to_string();
     let saved = changes::undo(
         &state.pool,
-        [&site_id, &page_id, &change_id],
+        Key {
+            site_id: &site_id,
+            target: &target,
+            id: &change_id,
+        },
         seen.base(),
         Some(&user.user_id),
         Some(&ip),
@@ -391,33 +414,26 @@ async fn undo_change(
     .await;
     let saved = match saved {
         Ok(saved) => saved,
-        Err(err) => return Err(save_fail(&state.pool, &page_id, &user.user_id, err).await),
+        Err(err) => return Err(save_fail(&state.pool, &target, &user.user_id, err).await),
     };
-    crate::webhooks::emit(
-        &state,
-        crate::webhooks::Event::ContentUpdated {
-            kind: "page".into(),
-            id: page_id,
-            collection_id: None,
-            site_id: Some(site_id),
-        },
-    );
+    tell(&state, &before, &target).await?;
     Ok(Json(saved_out(saved)))
 }
 
 async fn list_versions(
     State(state): State<AppState>,
-    Path((site_id, page_id)): Path<(String, String)>,
+    Subject(target): Subject,
+    Path(In { site_id }): Path<In>,
     Query(q): Query<ListQuery>,
 ) -> Res<Json<VersionsBody>> {
-    require_page(&state.pool, &site_id, &page_id).await?;
-    let listed = versions::list_page(&state.pool, &site_id, &page_id, page_limit(q.limit)).await?;
+    require_draft(&state.pool, &site_id, &target).await?;
+    let listed = versions::list(&state.pool, &site_id, &target, page_limit(q.limit)).await?;
     Ok(Json(VersionsBody {
         versions: listed
             .into_iter()
             .map(|v| VersionOut {
                 id: v.id,
-                page_id: v.target_id,
+                of: Named::from(&target),
                 site_id: v.site_id,
                 name: v.name,
                 created_by: v.author_id,
@@ -431,59 +447,63 @@ async fn save_version(
     State(state): State<AppState>,
     Extension(AuthUser(user)): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
-    Path((site_id, page_id)): Path<(String, String)>,
+    Subject(target): Subject,
+    Path(In { site_id }): Path<In>,
     Wire(body): Wire<SaveVersion>,
 ) -> Res<(StatusCode, Json<VersionOut>)> {
-    require_page(&state.pool, &site_id, &page_id).await?;
+    require_draft(&state.pool, &site_id, &target).await?;
     let ip = ip.to_string();
     let saved = versions::save_named(
         &state.pool,
         NewNamed {
             site_id: &site_id,
-            page_id: &page_id,
+            target: &target,
             name: &body.name,
             author_id: Some(&user.user_id),
             ip: Some(&ip),
         },
     )
     .await?;
-    Ok((
-        StatusCode::CREATED,
-        Json(VersionOut {
-            id: saved.id,
-            page_id: saved.target_id,
-            site_id: saved.site_id,
-            name: saved.name,
-            created_by: saved.author_id,
-            created_at: saved.created_at,
-        }),
-    ))
+    Ok((StatusCode::CREATED, Json(version_out(saved, &target))))
 }
 
+/// The draft as it was in a version, without changing anything.
 async fn preview_version(
     State(state): State<AppState>,
-    Path((site_id, page_id, version_id)): Path<(String, String, String)>,
-) -> Res<Json<crate::import::EditorPage>> {
+    Subject(target): Subject,
+    Path(InVersion {
+        site_id,
+        version_id,
+    }): Path<InVersion>,
+) -> Res<Response> {
     check_id(&version_id)?;
-    let page = require_page(&state.pool, &site_id, &page_id).await?;
-    let preview = versions::preview_page(&state.pool, page, &version_id).await?;
-    Ok(Json(crate::import::to_editor(&preview)))
+    let doc = require_draft(&state.pool, &site_id, &target).await?;
+    Ok(
+        match versions::preview(&state.pool, doc, &version_id).await? {
+            Doc::Page(page) => Json(crate::import::to_editor(&page)).into_response(),
+            Doc::Item { item, .. } => Json(item).into_response(),
+        },
+    )
 }
 
 async fn restore_version(
     State(state): State<AppState>,
     Extension(AuthUser(user)): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
-    Path((site_id, page_id, version_id)): Path<(String, String, String)>,
+    Subject(target): Subject,
+    Path(InVersion {
+        site_id,
+        version_id,
+    }): Path<InVersion>,
     Wire(seen): Wire<Seen>,
-) -> Res<Json<crate::import::EditorPage>> {
+) -> Res<Json<Value>> {
     check_id(&version_id)?;
-    require_page(&state.pool, &site_id, &page_id).await?;
+    let before = require_draft(&state.pool, &site_id, &target).await?;
     let ip = ip.to_string();
-    let restored = versions::restore_page(
+    let restored = versions::restore(
         &state.pool,
         &site_id,
-        &page_id,
+        &target,
         &version_id,
         seen.base(),
         Some(&user.user_id),
@@ -491,37 +511,55 @@ async fn restore_version(
     )
     .await;
     if let Err(err) = restored {
-        return Err(save_fail(&state.pool, &page_id, &user.user_id, err).await);
+        return Err(save_fail(&state.pool, &target, &user.user_id, err).await);
     }
-    let page = crate::import::load_editor_by_id(&state.pool, &page_id).await?;
-    crate::webhooks::emit(
-        &state,
-        crate::webhooks::Event::ContentUpdated {
+    let body = draft_body(&state.pool, &target).await?;
+    tell(&state, &before, &target).await?;
+    Ok(Json(body))
+}
+
+/// Tell the webhooks about a draft that went back to an earlier state.
+async fn tell(state: &AppState, before: &Doc, target: &Target) -> Res<()> {
+    let event = match before {
+        Doc::Page(page) => Event::ContentUpdated {
             kind: "page".into(),
-            id: page_id,
+            id: page.id.clone(),
             collection_id: None,
-            site_id: Some(site_id),
+            site_id: Some(page.site_id.clone()),
         },
-    );
-    Ok(Json(page))
+        Doc::Item { site_id, item } => {
+            let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+            let Some(after) = items::get_in(&mut conn, &target.id).await? else {
+                return Ok(());
+            };
+            let changed = live::changed(Some(item), &after);
+            live::event(ItemAction::Updated, &after, site_id, changed)
+        }
+    };
+    crate::webhooks::emit(state, event);
+    Ok(())
 }
 
 async fn delete_version(
     State(state): State<AppState>,
     Extension(AuthUser(user)): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
-    Path((site_id, page_id, version_id)): Path<(String, String, String)>,
+    Subject(target): Subject,
+    Path(InVersion {
+        site_id,
+        version_id,
+    }): Path<InVersion>,
 ) -> Res<StatusCode> {
     if !user.role.can(Permission::Delete) {
         return Err(ApiError::forbidden("not allowed").into());
     }
     check_id(&version_id)?;
-    require_page(&state.pool, &site_id, &page_id).await?;
+    require_draft(&state.pool, &site_id, &target).await?;
     let ip = ip.to_string();
-    versions::delete_for_page(
+    versions::delete_for(
         &state.pool,
         &site_id,
-        &page_id,
+        &target,
         &version_id,
         Some(&user.user_id),
         Some(&ip),
