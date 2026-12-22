@@ -41,6 +41,7 @@ Everything durable is under the data directory (`./data` or `/data`):
 | Path | Contents |
 | --- | --- |
 | `gesso.db` | SQLite (WAL mode, `synchronous=NORMAL`). |
+| `secret.key` | The key that encrypts saved passwords and API keys, when `GESSO_SECRET` is not set. Mode `0600`. **Not in backups.** |
 | `media/` | Content-addressed originals and variants. |
 | `uploads/` | In-flight spool files. Usually empty at rest. |
 | `backups/` | Archives created from **Settings → Backups**. Mode `0700` / `0600`. |
@@ -56,7 +57,15 @@ Stop Gesso before `gesso restore`. Restore verifies checksums, refuses path trav
 
 The database is not a substitute for the media folder. Rows without files are broken images.
 
-AI provider keys are ciphertext in SQLite, sealed with `GESSO_SECRET`. Restoring a database onto a process with a different secret makes stored keys unreadable. Users re-enter keys in the AI tab. Losing the secret is equivalent to wiping those keys.
+Mail passwords, webhook secrets, deploy credentials and AI keys are encrypted in the database with `GESSO_SECRET`, or with `secret.key` when that is unset. A backup leaves the key out, because an archive with both is as good as plain text. Keep a copy of the key in a password manager or a secret store.
+
+| Restoring | What to do |
+| --- | --- |
+| On the same data directory | Nothing. `gesso restore` keeps the `secret.key` that is there. |
+| On a new machine | Start with the same `GESSO_SECRET`, or put your copy of `secret.key` in the data directory before the first start. |
+| Without the key | Content, people and settings work. Enter the saved passwords and API keys again. |
+
+For a self-contained archive, for example one that goes straight into encrypted storage, run `gesso backup --include-key`. Backups made in the editor never contain the key.
 
 ## Performance
 
@@ -83,12 +92,15 @@ Rate-limit `POST /metrics/{site}` and `POST /forms/{id}` at the proxy. They are 
 | 403 `csrf token missing or invalid` | Writes need `x-csrf-token` equal to the `gesso_csrf` cookie (64 hex chars) and `Origin` matching `Host`. |
 | 403 `cross-site request blocked` | `Origin` does not match `Host`. |
 | 401 on `/api/editor` | No valid session cookie, or it expired (7 days). |
-| 403 `not allowed` | Viewer called a write route. |
+| 403 `not allowed` | The role lacks the permission. See [Roles & review](@/governance.md). |
+| 409 `approval_required` | The site requires approval before publishing. Send the change for review. |
 | 429 with `Retry-After` | Token bucket empty, or login lockout. `/healthz` should still work. |
-| AI tab cannot save a key | Missing `--secret` (16+ characters). |
+| Log says saved secrets cannot be opened | The process runs with another `GESSO_SECRET`, or `secret.key` is missing. Start with the previous key or enter the secrets again. |
+| A webhook does not arrive | Open **Settings → Webhooks → Deliveries** for the response or error of each attempt, then **Send again**. |
+| No email arrives | **Settings → Mail** lists failed messages with the error. Private and loopback mail servers are refused. |
 | AI prompt 422 about pending proposals | Keep or undo existing AI proposals on that page. |
 | Publish slug refused | Reserved names (`index`, `media`, `con`, …) or invalid slug. |
-| Scheduled page did not go live | Process was stopped (it publishes on restart if still due); draft changed (schedule becomes `stale`); submitter lost publish permission. |
+| Scheduled page did not go live | Process was stopped (it publishes on restart if still due); draft changed (schedule becomes `stale`); submitter lost publish permission; the approval is no longer valid. The submitter gets a notification with the reason. |
 | Static export missing pages | Only **published** snapshots are written. Publish in the editor first. |
 | Public API 404 | No site matches `GESSO_PUBLIC_SITE` / `Host`, or several sites exist and none match. |
 | GraphQL `__schema` empty errors | Introspection is off unless `--graphql-introspection`. |

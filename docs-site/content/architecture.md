@@ -47,7 +47,7 @@ gesso-server ──▶ gesso-db ──▶ gesso-core
 ### `gesso-core`
 
 - `content`: sites, pages, the layout tree (nodes), collections, fields, collection items.
-- `roles`: owner, editor, viewer and what each can do.
+- `roles`: named permissions, and the roles that hold them.
 - `changes`: the patch format used by undo, named versions, and AI proposals.
 
 ### `gesso-db`
@@ -69,7 +69,10 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `auth`: email and password accounts, optional passkeys, recovery keys, sessions, invites, lockout.
 - `content`: editor REST for sites, collections, fields, items.
 - `dashboard`: page library, activity, calendar, publishing analytics.
-- `collaboration`: comments, inbox, notifications.
+- `collaboration`: comments, inbox, mentions. `notify` tells people, `mail` sends the email queue.
+- `policy` / `reviews`: required approval, the audited bypass, and requests for changes that have no draft.
+- `audit`: the owner screen and CSV export of the audit log.
+- `secretbox`: encryption of saved secrets, and the server key.
 - `seo`: draft metadata, redirects, link targets.
 - `appearance`: theme, nav, header/footer components.
 - `extensions`: nine first-party exporters (RSS, llms.txt, JSON-LD, TOC, reading time, home link, and others).
@@ -80,8 +83,9 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `templates`: `templates/*.json`.
 - `publish`: snapshot publish/unpublish, schedule worker, approvals, managed static export, `gesso publish --out`.
 - `site`: serve `{data_dir}/public` (or `--public-dir`) at `/`, zip download.
-- `deploy`: owner adapters (Cloudflare Pages, Netlify, S3/R2, webhook). Needs `--secret`.
-- `ai`: bring-your-own-key proposals. Needs `--secret`.
+- `deploy`: owner adapters (Cloudflare Pages, Netlify, S3/R2, webhook).
+- `ai`: bring-your-own-key proposals.
+- `webhooks`: stored deliveries, signed and retried.
 - `versions`: change log and named versions (including GET preview).
 - `import`: zip of HTML and CSS. No remote fetches.
 - `editor_assets`: `/editor`.

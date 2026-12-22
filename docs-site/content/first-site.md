@@ -52,7 +52,7 @@ Choose **Save changes** before leaving each screen. Global components, navigatio
 
 ## Collect responses
 
-Open **Forms → New form** and add up to 30 fields. Share the public link from your running Gesso server. Anyone with the link can submit while the form is open. Only the owner can read individual responses or export CSV. Closing a form stops submissions and preserves existing responses in the database. A form stops accepting responses at its cap instead of deleting older leads. A static export alone cannot receive responses.
+Open **Forms → New form** and add up to 30 fields. Share the public link from your running Gesso server. Anyone with the link can submit while the form is open. Only the owner can read, export or delete responses. Closing a form stops submissions and preserves existing responses in the database. A form stops accepting responses at its cap instead of deleting older leads. A static export alone cannot receive responses.
 
 ## Check activity and connect apps
 
@@ -118,7 +118,7 @@ The binary also ships editorial starter templates (`north-studio`, `product-laun
 | --- | --- |
 | Static publish | [Publish](@/publish.md) — `gesso publish --out dist` |
 | Public REST / GraphQL | [API](@/api.md) — published content only |
-| AI that calls a provider | [AI](@/ai.md) — set `--secret` first |
+| AI that calls a provider | [AI](@/ai.md) |
 | Zip import | `POST /api/editor/import` with a `file` part. HTML and CSS only. No remote fetches. |
 
 Then: install, run `gesso`, create an account on `localhost`, edit, publish.

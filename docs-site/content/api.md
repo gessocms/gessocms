@@ -7,7 +7,7 @@ Every path below exists in `crates/gesso-server`. There is no OpenAPI file; this
 
 ## Conventions
 
-**Errors** (JSON): `{ "error": "<code>", "message": "<text>" }`. Field problems add `"field"`. Common `error` values: `unauthorized`, `forbidden`, `not_found`, `bad_request`, `validation`, `conflict`, `rate_limited`, `payload_too_large`, `unsupported_media_type`, `busy`, `unavailable`, `internal`, `provider`, `method_not_allowed`.
+**Errors** (JSON): `{ "error": "<code>", "message": "<text>" }`. Field problems add `"field"`. Common `error` values: `unauthorized`, `forbidden`, `not_found`, `bad_request`, `validation`, `conflict`, `rate_limited`, `payload_too_large`, `unsupported_media_type`, `busy`, `unavailable`, `internal`, `provider`, `method_not_allowed`, `approval_required`.
 
 **IDs** are ULID text. **Slugs** are `[a-z0-9-]`, max 64 bytes, no leading/trailing hyphen. The home page slug is `""`; public REST uses `index` for that page.
 
@@ -18,7 +18,9 @@ Every path below exists in `crates/gesso-server`. There is no OpenAPI file; this
 
 The editor sets `gesso_csrf` on `GET /editor/`. Session cookie: `__Host-gesso_session`.
 
-**Roles.** `/api/editor/*` requires a session. GET/HEAD: any role. Mutations: owner or editor, unless a handler says owner-only. `/api/editor/notifications/*` allows viewers to POST mark-read.
+**Permissions.** `/api/editor/*` requires a session. Reading works for any role unless noted. Every mutation needs a named permission: `edit`, `comment`, `publish`, `approve`, `manageSchema`, `manageAppearance`, `delete`, `purge`, `manageTeam`, `manageSettings` or `bypassApproval`. [Roles & review](@/governance.md#roles-and-permissions) lists which role holds which. A missing permission is **403** `forbidden`. In the tables below, **owner** means `manageSettings` or `manageTeam`. Anyone signed in may mark their own notifications read and save their notification preferences.
+
+**Approval.** If the site requires approval, a change to live content without it is **409** `approval_required`. See [Approval policy](#approval-policy).
 
 **Rate limits.** Editor/auth: `--rate-limit-burst` / `--rate-limit-refill` (default 120 / 30 per IP). Public `/api/v1` and `/graphql`: `--public-rate-limit-*` (60 / 10). `/healthz` and `GET /metrics` are unlimited. 429 includes `Retry-After`.
 
@@ -91,7 +93,7 @@ Prefix: `/api/auth`. Unsafe methods need CSRF except as noted above. JSON bodies
 
 | Method | Path | Who | Body | Response |
 | --- | --- | --- | --- | --- |
-| `GET` | `/api/auth/status` | public | — | `{ "setupRequired", "setupTokenRequired"?, "user": { "id", "name", "role" } \| null }` |
+| `GET` | `/api/auth/status` | public | — | `{ "setupRequired", "setupTokenRequired"?, "user": { "id", "name", "role", "permissions" } \| null }` |
 | `POST` | `/api/auth/setup` | public, empty DB | `{ "name", "email", "password", "setupToken"? }` | `{ "user", "recoveryKey" }` + session cookie. Password ≥ 15 characters. |
 | `POST` | `/api/auth/setup/begin` | public, empty DB | `{ "name" }` | WebAuthn creation options (optional passkey setup) |
 | `POST` | `/api/auth/setup/finish` | public | `{ "id", "clientDataJSON", "attestationObject" }` | `{ "user" }` + session cookie |
@@ -102,7 +104,7 @@ Prefix: `/api/auth`. Unsafe methods need CSRF except as noted above. JSON bodies
 | `POST` | `/api/auth/invite/accept` | public | `{ "token", "name", "email", "password" }` | `{ "user", "recoveryKey" }` + cookie |
 | `POST` | `/api/auth/invite/begin` | public | `{ "token", "name" }` | creation options (optional passkey invite) |
 | `POST` | `/api/auth/invite/finish` | public | same as setup finish | `{ "user" }` + cookie |
-| `GET` | `/api/auth/me` | session | — | `{ "id", "name", "role" }` |
+| `GET` | `/api/auth/me` | session | — | `{ "id", "name", "role", "permissions" }` |
 | `POST` | `/api/auth/logout` | session | — | `{ "ok": true }`, cookie cleared |
 | `POST` | `/api/auth/logout/others` | session | — | `{ "ok": true }` |
 | `GET` | `/api/auth/account` | session | — | `{ "name", "displayName", "email", "role", "passwordEnabled", "keys", "devices" }` |
@@ -121,10 +123,10 @@ Prefix: `/api/auth`. Unsafe methods need CSRF except as noted above. JSON bodies
 | `PATCH` | `/api/auth/users/{id}` | owner | `{ "role" }` | `{ "ok": true }` |
 | `DELETE` | `/api/auth/users/{id}` | owner | — | `{ "ok": true }` |
 | `GET` | `/api/auth/invites` | owner | `offset` | `{ "invites", "more" }` |
-| `POST` | `/api/auth/invites` | owner | `{ "role", "ttl_hours"? }` | `{ "token", "role", "expiresAt" }`. Token shown once. `role` is `owner`, `editor`, or `viewer`. `ttl_hours` 1–336, default 72. |
+| `POST` | `/api/auth/invites` | owner | `{ "role", "ttl_hours"? }` | `{ "token", "role", "expiresAt" }`. Token shown once. `role` is `owner`, `editor`, `contributor`, `reviewer`, or `viewer`. `ttl_hours` 1–336, default 72. |
 | `DELETE` | `/api/auth/invites/{id}` | owner | — | `{ "ok": true }` |
 
-Invitees open `/editor/?invite=<token>` and create an email/password account. Roles: `owner`, `editor`, `viewer`. Passkey setup/invite routes remain for optional WebAuthn.
+Invitees open `/editor/?invite=<token>` and create an email/password account. Passkey setup/invite routes remain for optional WebAuthn.
 
 ```sh
 # Sign in as owner in the browser, then set SESSION to the
@@ -143,15 +145,16 @@ curl -sS -b "gesso_csrf=$TOKEN; __Host-gesso_session=$SESSION" \
 
 ## Editor API
 
-Prefix: `/api/editor`. Session required. Writes need CSRF and an editor or owner, except where noted.
+Prefix: `/api/editor`. Session required. Writes need CSRF and a permission; `edit` except where noted.
 
 ### Dashboard and workspace
 
 | Method | Path | Query | Response |
 | --- | --- | --- | --- |
-| `GET` | `/dashboard/summary` | — | `{ "draft", "published", "changed", "total" }` |
+| `GET` | `/dashboard/summary` | — | `{ "draft", "published", "changed", "total" }`. Pages in the trash are not counted. |
 | `GET` | `/dashboard/pages` | `q`, `status` (`draft`\|`published`\|`changed`), `offset` | `{ "pages": [{ "id", "name", "slug", "updatedAt", "status" }], "more" }` 12/page |
-| `GET` | `/dashboard/activity` | `page`, `before` | `{ "events": [{ "id", "at", "action", "page", "title", "actor" }], "more" }` |
+| `GET` | `/dashboard/activity` | `page`, `before` | `{ "events": [{ "id", "at", "action", "page", "title", "actor", "open" }], "more" }`. `open` is false when the page is gone or in the trash. |
+| `GET`/`PUT` | `/sites/{site}/policy` | — | `{ "requireApproval" }`. PUT is owner-only. |
 | `GET` | `/dashboard/calendar` | `site`, `start`, `end` (ms, window 1–32 days) | `{ "schedules": [{ "id", "title", "at", "status" }], "approvals": [{ "id", "title" }] }` |
 | `GET` | `/sites/{site}/analytics` | `days` = 7 \| 30 \| 90 | `{ "rows": [[day, creates, keeps, publishes], …] }` |
 | `GET` | `/sites` | — | `{ "sites": [{ "id", "name", "domain", "created_at" }] }` |
@@ -159,7 +162,7 @@ Prefix: `/api/editor`. Session required. Writes need CSRF and an editor or owner
 | `GET` | `/templates` | — | `{ "templates": [{ "id", "name", "description" }] }` (`blank`, `changelog`, `journal`, `north-studio`, `portfolio`, `product-launch`) |
 | `GET` | `/templates/{id}` | — | full template JSON |
 | `GET` | `/sites/{id}/appearance` | — | appearance document |
-| `PUT` | `/sites/{id}/appearance` | full document | saved document (`revision` must match or 409) |
+| `PUT` | `/sites/{id}/appearance` | full document | saved document (`revision` must match or 409). Needs `manageAppearance`. |
 
 Appearance may include `favicon` (`/media/<hash>.<ext>`), `webfont_url`, `webfont_family`, and owner-only `head_html` (sanitized meta/link/allowlisted analytics). Legacy `plugins` (`reading-time`, `home-link`) are accepted on write, migrated into the [extensions](#extensions) catalog once, and not stored. Prefer that catalog for all nine first-party exporters.
 
@@ -171,11 +174,14 @@ Appearance may include `favicon` (`/media/<hash>.<ext>`), `webfont_url`, `webfon
 | `POST` | `/pages` | `{ "title", "slug", "site_id"?, "starter"?, "layout"? }`. Empty slug = home. First page creates site `Site` / `localhost`. `starter` (`blank`\|`north-studio`\|`product-launch`\|`journal`\|`portfolio`\|`changelog`) is only for a new site (no `site_id`, empty slug). `layout` (`blank`\|`article`\|`landing`) is for later pages. Do not send both. **201** editor page JSON. |
 | `GET` | `/pages/{id}` | `{ "id", "name", "siteId", "root", "publishedAt", "hasUnpublishedEdits" }` |
 | `GET` | `/sites/{site}/pages` | summaries `{ "pages", "next_after" }`, query `after`, `limit` |
-| `POST` | `/pages/{id}/publish` | `{ "id", "slug", "title", "publishedAt", "staticExport" }` (`ok` \| `no_site` \| `busy` \| `failed`) |
+| `DELETE` | `/pages/{id}` | Move to the trash. Needs `delete`. **204** |
+| `POST` | `/pages/{id}/restore` | Take out of the trash. Needs `delete`. |
+| `DELETE` | `/pages/{id}/permanent` | Delete a trashed page for good, with its versions, comments and reviews. Owner-only. **204** |
+| `POST` | `/pages/{id}/publish` | Needs `publish`. `{ "id", "slug", "title", "publishedAt", "staticExport" }` (`ok` \| `no_site` \| `busy` \| `failed`) |
 | `POST` | `/pages/{id}/unpublish` | `{ "id", "publishedAt": null, "staticExport" }` |
 | `GET` | `/export.zip` | writers; `gesso-site.zip` of the managed public directory |
-| `GET`/`POST`/`DELETE` | `/pages/{id}/schedule` | GET: `{ "publish_at", "status" }` or `null`. POST `{ "revision", "publish_at" }` (`…Z` UTC). DELETE 204. Statuses: `pending`, `published`, `stale`, `failed`. |
-| `GET`/`POST` | `/pages/{id}/approval` | GET `{ "status", "revision", "note", "submitted_by", "reviewed_by", "can_submit", "can_approve", "can_request_changes", "can_withdraw" }`. POST `{ "action", "revision", "note" }` with `action` `submit` \| `approve` \| `request_changes` \| `withdraw`. Statuses: `unenrolled`, `draft`, `in_review`, `changes_requested`, `approved`. Cannot approve your own submission. Withdraw is owner-only. |
+| `GET`/`POST`/`DELETE` | `/pages/{id}/schedule` | GET: `{ "publish_at", "status", "reason" }` or `null`. POST `{ "revision", "publish_at" }` (`…Z` UTC). DELETE 204. Changes need `publish`. `reason` says why a schedule is `stale` or `failed`. Statuses: `pending`, `published`, `stale`, `failed`. |
+| `GET`/`POST` | `/pages/{id}/approval` | GET `{ "status", "revision", "note", "submitted_by", "reviewed_by", "required", "can_submit", "can_approve", "conflict", "can_request_changes", "can_withdraw", "can_bypass", "history": [{ "action", "by", "note", "at", "current" }] }`. `conflict` is why you cannot approve: `submitted` (your own submission) or `edited` (you changed the draft since the last approval). POST `{ "action", "revision", "note" }` with `action` `submit` \| `approve` \| `request_changes` \| `withdraw`. Statuses: `unenrolled`, `draft`, `in_review`, `changes_requested`, `approved`. `submit` needs `edit`; `approve` and `request_changes` need `approve`; `withdraw` is owner-only. |
 | `GET`/`PUT` | `/pages/{id}/seo` | GET `{ "revision", "title", "url", "metadata" }`. PUT `{ "revision", "metadata" }`. Metadata: `title`, `description`, `canonical`, `noindex`, `social_title`, `social_description`, `social_image`, `redirects` (≤25 slugs). Stale revision → 409. |
 | `GET` | `/pages/{id}/link-targets` | `{ "current", "published", "drafts", "redirects" }` |
 | `GET` | `/sites/{site}/seo` | `{ "pages": [{ "id", "slug", "title" }], "next_after" }` |
@@ -200,7 +206,7 @@ Max 100 collections per site.
 | --- | --- | --- |
 | `GET` | `/media` | Query `q` (≤300 chars), `mime`, `limit` (default 50, max 199), `before` (`{createdAt}.{id}`), `unused`. `{ "items", "next" }`. Items: `id`, `mime`, `bytes`, `name`, `alt`, `width`, `height`, `src`, `variants`, `createdAt`. |
 | `POST` | `/media` | `multipart/form-data`: `file` required, `alt` optional. **201** or **200** if the hash already exists. |
-| `DELETE` | `/media/{id}` | **204** |
+| `DELETE` | `/media/{id}` | Needs `delete`. **204** |
 | `GET` | `/media/{id}/usage` | `{ "pages": [{ "id", "title", "draft", "published" }], "more" }` |
 | `POST` | `/media/{id}/replace` | `{ "replacementId" }` → `{ "pagesUpdated", "referencesUpdated", "pageIds" }` |
 | `GET` | `/media/{name}` | **Public** file. Cacheable, ETag. SVG served with a tight CSP. |
@@ -215,7 +221,7 @@ Prefix: `/sites/{site}/pages/{page}/`
 | `POST` | `changes/{id}/keep` | `{}` |
 | `POST` | `changes/{id}/undo` | `{}` |
 | `GET`/`POST` | `versions` | POST `{ "name" }` → **201**. GET `{ "versions": [{ "id", "page_id", "site_id", "name", "created_by", "created_at" }] }` |
-| `GET`/`DELETE` | `versions/{id}` | GET returns an editor page (preview). DELETE **200**. |
+| `GET`/`DELETE` | `versions/{id}` | GET returns an editor page (preview). DELETE **200**, needs `delete`. |
 | `POST` | `versions/{id}/restore` | `{}` → editor page |
 
 The visual diff in the editor uses GET preview plus the live draft; there is no separate diff endpoint.
@@ -227,25 +233,59 @@ The visual diff in the editor uses GET preview plus the live draft; there is no 
 | `GET`/`POST` | `/pages/{page}/comments` | GET `{ "threads": [Thread] }`. POST `{ "body", "nodeId"? }` (1–2000 chars) **200** Thread. |
 | `POST` | `/pages/{page}/comments/{thread}/replies` | `{ "body" }` |
 | `POST` | `/pages/{page}/comments/{thread}` | `{ "action": "resolve" \| "reopen" }` |
-| `GET` | `/sites/{site}/inbox` | Editors/owners. `{ "comments", "reviews" }` |
-| `GET` | `/notifications` | Any signed-in user. `{ "unreadCount", "notifications" }` max 100 |
+| `GET` | `/sites/{site}/inbox` | Needs `comment`. `{ "comments", "reviews", "requests" }` |
+| `GET` | `/people` | Needs `comment`. `{ "people": [{ "id", "name" }] }`, for mentions. `@Name` in a comment notifies that person. |
+| `GET` | `/notifications` | Any signed-in user. `{ "unreadCount", "notifications": [{ "id", "kind", "siteId", "pageId", "pageTitle", "threadId", "reviewId", "detail", "actorName", "createdAt", "readAt" }] }` max 100 |
 | `POST` | `/notifications/{id}/read` | **204** (viewers allowed) |
 | `POST` | `/notifications/read-all` | **204** |
+| `GET`/`PUT` | `/notifications/preferences` | Any signed-in user. PUT `{ "mentions", "comments", "reviews", "schedules", "forms" }` (booleans). Response `{ "preferences", "email", "mailEnabled", "canReceiveForms" }` |
+| `GET`/`PUT` | `/sites/{site}/mail` | **Owner.** PUT any of `{ "enabled", "from", "smtpHost", "smtpPort", "smtpUsername", "smtpPassword", "resendApiKey", "clearSmtpPassword", "clearResendApiKey" }`. GET never returns secrets: `{ "enabled", "from", "resendConfigured", "smtpHost", "smtpPort", "smtpUsername", "smtpConfigured", "waiting", "failures" }` |
+| `POST` | `/sites/{site}/mail/test` | **Owner.** Sends one mail to you. `{ "sent", "to", "error"? }` |
 
 Thread JSON uses camelCase: `id`, `pageId`, `nodeId`, `status` (`open`\|`resolved`), `createdAt`, `resolvedAt`, `messages`.
+
+### Approval policy
+
+With `requireApproval` on, these need an approval or an owner's bypass: publishing, scheduling and unpublishing a page, moving a published page to the trash, creating, changing or deleting a published item, deleting a collection or field with published items, `PUT` of the appearance, and forcing the deletion of media that is shown live.
+
+An owner skips the approval with this header. The value is a percent-encoded reason of 3 to 200 characters. It is written to the audit log. **422** if it is malformed, **403** for everyone else.
+
+```
+X-Gesso-Approval-Bypass: Wrong%20phone%20number%20on%20the%20home%20page
+```
+
+Pages are approved through `/pages/{id}/approval`. Changes without a draft are proposed as a request:
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `GET` | `/sites/{site}/reviews` | Needs `comment`. Query `status` = `pending` \| `decided`, `before`. `{ "requests", "nextBefore" }` |
+| `POST` | `/sites/{site}/reviews` | Needs `edit`. `{ "kind", "targetId"?, "change"?, "message"? }` → **201**. `change` is the body the direct route takes. |
+| `GET` | `/reviews/{id}` | Needs `comment`. The request with `digest`, `changes` (path, before, after), `outdated`, `canApprove`, `conflict`, `canDecline`, `canWithdraw`. |
+| `POST` | `/reviews/{id}` | `{ "action": "approve" \| "decline" \| "withdraw", "digest", "note"? }`. Approving applies the change. `digest` must match what you read, or 409. |
+
+`kind`: `item.create` (`targetId` is the collection), `item.update`, `item.delete`, `appearance.update`, `page.unpublish`, `page.trash`, `collection.delete`, `field.delete`. `conflict` is `submitted` for your own request, or `permission` when neither the requester nor you may make the change directly.
+
+### Audit log
+
+Owner-only.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `GET` | `/audit` | Query `category`, `actor`, `text`, `from` and `until` (Unix ms), `before`. `{ "entries": [{ "id", "at", "event", "actorId", "actorName", "subject", "label", "ip", "detail" }], "nextBefore", "categories" }`, 50 per page |
+| `GET` | `/audit.csv` | Same filters. CSV of up to 50,000 rows. |
 
 ### AI
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| `GET`/`PUT`/`DELETE` | `/ai/key` | PUT `{ "provider", "key" }`. Providers: `openai`, `anthropic`, `google`, `mistral`, `groq`, `xai`. GET `{ "configured", "provider"?, "hint"? }`. Needs `GESSO_SECRET`. |
+| `GET`/`PUT`/`DELETE` | `/ai/key` | PUT `{ "provider", "key" }`. Providers: `openai`, `anthropic`, `google`, `mistral`, `groq`, `xai`. GET `{ "configured", "provider"?, "hint"? }`. |
 | `GET`/`POST` | `/sites/{site}/pages/{page}/ai/prompts` | POST `{ "prompt", "selection"? }` → **201** `{ "prompt", "change" }` with `source: "ai"`, `status: "proposed"`. 75 s timeout. |
 
 Keep or undo via the change-log routes above.
 
 ### Extensions
 
-Nine first-party exporters. Viewers may `GET`; owners and editors may install, enable, disable, and configure.
+Nine first-party exporters. Any role may `GET`; only owners install, enable, disable, and configure.
 
 | Method | Path | Notes |
 | --- | --- | --- |
@@ -260,7 +300,7 @@ Catalog ids: `reading-time`, `home-link`, `table-of-contents`, `external-links-n
 
 ### Deploy
 
-Owner-only. Secrets are encrypted like AI keys (`GESSO_SECRET`). Remote URLs are SSRF-checked (no private, loopback, or metadata addresses).
+Owner-only. Credentials are [encrypted](@/security.md#secrets-at-rest). Remote URLs are SSRF-checked (no private, loopback, or metadata addresses).
 
 | Method | Path | Notes |
 | --- | --- | --- |
@@ -272,7 +312,7 @@ Cloudflare: `accountId`, `project` (or `script`). Netlify: `siteId`. S3/R2: `end
 
 ### Import
 
-`POST /import` multipart: `file` (zip, PK header, ≤ 20 MiB), optional `site_id`. **200** report or **409** duplicate. One import at a time; otherwise 503 `busy`.
+`POST /import` (needs `manageSchema`) multipart: `file` (zip, PK header, ≤ 20 MiB), optional `site_id`. **200** report or **409** duplicate. One import at a time; otherwise 503 `busy`.
 
 ---
 
@@ -280,9 +320,12 @@ Cloudflare: `accountId`, `project` (or `script`). Netlify: `siteId`. S3/R2: `end
 
 | Method | Path | Who | Notes |
 | --- | --- | --- | --- |
-| `GET`/`POST` | `/api/editor/sites/{site}/forms` | session; POST editor | POST `{ "title", "fields": [{ "label", "kind": "text"\|"email"\|"textarea"\|"select"\|"checkbox"\|"tel"\|"url"\|"number", "required", "options"? }], "settings"? }` → **201**. Max 30 fields, 100 forms. |
-| `PATCH` | `/api/editor/sites/{site}/forms/{id}` | editor | `{ "active"?: bool, "settings"? }` → **204**. Secrets are write-only. Blank `resendApiKey`/`smtpPassword` keep the stored value; `clearResendApiKey`/`clearSmtpPassword` clear them. |
+| `GET`/`POST` | `/api/editor/sites/{site}/forms` | session; POST `publish` | `settings` is `null` for everyone but owners, and only owners may send it. POST `{ "title", "fields": [{ "label", "kind": "text"\|"email"\|"textarea"\|"select"\|"checkbox"\|"tel"\|"url"\|"number", "required", "options"? }], "settings"? }` → **201**. Max 30 fields, 100 forms. |
+| `PATCH` | `/api/editor/sites/{site}/forms/{id}` | `publish`; `settings` **owner** | `{ "active"?: bool, "settings"? }` → **204**. Secrets are write-only. Blank `resendApiKey`/`smtpPassword` keep the stored value; `clearResendApiKey`/`clearSmtpPassword` clear them. A new `smtpHost`, `smtpPort` or `smtpUsername` clears the stored password unless you send one. `retentionDays` 1–3650, or 0 to keep responses. |
+| `DELETE` | `/api/editor/sites/{site}/forms/{id}` | **owner** | Deletes the form and its responses. **204** |
 | `GET` | `/api/editor/sites/{site}/forms/{id}/submissions` | **owner** | `{ "submissions": [{ "id", "createdAt", "answers" }], "nextBefore" }` query `before`, batch 25 |
+| `DELETE` | `/api/editor/sites/{site}/forms/{id}/submissions/{submission}` | **owner** | **204** |
+| `POST` | `/api/editor/sites/{site}/forms/{id}/submissions/delete` | **owner** | `{ "ids": [1, 2] }` (up to 500) or `{ "all": true }` → `{ "deleted" }` |
 | `GET` | `/api/editor/forms/{id}/submissions.csv` | **owner** | CSV. Formula-injection escaped. Also at `/api/editor/sites/{site}/forms/{id}/submissions.csv`. |
 | `GET` | `/forms/{id}` | public | HTML. 404 if inactive. Hidden honeypot; Turnstile widget when configured. |
 | `POST` | `/forms/{id}` | public | `application/x-www-form-urlencoded` `field0`… 320 KiB. Origin or Referer must match configured origins. HTML thank-you, 422, 429, or 507 at cap. Honeypot filled → 200 without storing. |
@@ -301,13 +344,17 @@ Cloudflare: `accountId`, `project` (or `script`). Netlify: `siteId`. S3/R2: `end
 
 ## Webhooks and extensions
 
-Prefix: `/api/editor`. Session required. Mutations are **owner** only (editor/viewer → 403).
+Prefix: `/api/editor`. Session required. Mutations are **owner** only. Events, headers and signature checks are described in [Integrations](@/integrations.md#webhooks).
 
 | Method | Path | Who | Notes |
 | --- | --- | --- | --- |
-| `GET`/`POST` | `/api/editor/webhooks` | **owner** | List or create outbound webhooks. |
-| `GET`/`PATCH`/`DELETE` | `/api/editor/webhooks/{id}` | **owner** | Read, update, or delete. |
-| `GET` | `/api/editor/webhooks/{id}/deliveries` | **owner** | Delivery log. |
+| `GET`/`POST` | `/api/editor/webhooks` | **owner** | List or create. POST `{ "url", "events", "secret"?, "enabled"? }` → **201** with `secret`, shown once. Up to 50. |
+| `GET` | `/api/editor/webhooks/events` | **owner** | `{ "events": [name, …] }` |
+| `GET`/`PATCH`/`DELETE` | `/api/editor/webhooks/{id}` | **owner** | Read, update, or delete. PATCH `{ "url"?, "events"?, "enabled"?, "rotateSecret"? }`. The response has `secret` after a rotation. |
+| `POST` | `/api/editor/webhooks/{id}/test` | **owner** | Sends `webhook.test` now and returns the delivery. |
+| `GET` | `/api/editor/webhooks/{id}/deliveries` | **owner** | `{ "deliveries": [{ "id", "event", "status", "responseCode", "error", "attempts", "createdAt", "completedAt", "nextAttemptAt", "canRedeliver", "redeliveryOf" }] }`. `status`: `pending`, `success`, `failed`. |
+| `GET` | `/api/editor/webhooks/{id}/deliveries/{delivery}` | **owner** | The same with `payload`. |
+| `POST` | `/api/editor/webhooks/{id}/deliveries/{delivery}/redeliver` | **owner** | Sends the same body again. **202**, or **409** while the delivery is still waiting. |
 | `GET` | `/api/editor/sites/{site}/extensions` | session | Catalog. `canConfigure` is true only for the owner. |
 | `POST` | `/api/editor/sites/{site}/extensions/{id}/install` | **owner** | Install a bundled extension. |
 | `POST` | `/api/editor/sites/{site}/extensions/{id}/uninstall` | **owner** | |

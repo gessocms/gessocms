@@ -72,12 +72,12 @@ docker run --read-only \
   ghcr.io/gessocms/gessocms:latest
 ```
 
-Then open `http://localhost:4848`. `/healthz` returns `ok`. The image HEALTHCHECK runs `gesso --healthcheck`, which probes that same route on loopback. Pass `--secret` or `GESSO_SECRET` if you want the AI tab to store a provider key. Copy-paste Compose and reverse-proxy recipes live in [`deploy/`](https://github.com/gessocms/gessocms/tree/main/deploy).
+Then open `http://localhost:4848`. `/healthz` returns `ok`. The image HEALTHCHECK runs `gesso --healthcheck`, which probes that same route on loopback. Saved passwords and API keys are encrypted with `GESSO_SECRET`, or with a key generated in the data directory when you do not set one. Copy-paste Compose and reverse-proxy recipes live in [`deploy/`](https://github.com/gessocms/gessocms/tree/main/deploy).
 
 Notes:
 
 - The binary inside the image binds `0.0.0.0:4848` so the published port works. Pin the host mapping to `127.0.0.1` as above until you put a reverse proxy in front. First-run setup requires a setup token whenever the bind is not loopback or `--origin` is not localhost: set `GESSO_SETUP_TOKEN` (at least 16 characters) or copy the one-time token the process prints to stderr.
-- `GESSO_DATA_DIR` is `/data`. The volume keeps `gesso.db`, `uploads/`, and `media/` across restarts.
+- `GESSO_DATA_DIR` is `/data`. The volume keeps `gesso.db`, `secret.key`, `uploads/`, and `media/` across restarts.
 - `TMPDIR` and `SQLITE_TMPDIR` point at `/data`, so SQLite temp files still work with `--read-only`.
 - Distroless has no `sh`, `curl`, or `wget`. Use `--healthcheck` or probe `/healthz` from the host.
 

@@ -5,15 +5,16 @@ Target was a usable alpha in about four weeks. That core is on `main`. There is 
 ## On `main` today
 
 - `gesso` binary: config, SQLite, one-command start, `--healthcheck`, Docker image (distroless, non-root).
-- Email and password accounts, optional WebAuthn passkeys, Argon2id hashes, single-use recovery keys, multi-device sessions, owner / editor / viewer, invites, lockout. Owner-only webhooks and extension install/config.
+- Email and password accounts, optional WebAuthn passkeys, Argon2id hashes, single-use recovery keys, multi-device sessions, five roles built from named permissions, invites, lockout. Owner-only webhooks and extension install/config.
 - Visual editor: canvas, layers, Design / Content / AI tabs, undo, named versions with visual diff.
 - Dashboard: page library, activity, publishing calendar, starter templates (`north-studio`, `product-launch`, `journal`, `portfolio`, `changelog`, `blank`).
 - Collections, fields, items; appearance (theme, nav, header/footer, favicon, webfont, owner-only custom head HTML); nine first-party extensions (RSS, llms.txt, JSON-LD, TOC, reading time, home link, and others).
 - Media: sniff, re-encode, SVG sanitize, JPEG/PNG/WebP variants, search, usage, replace-in-drafts, lossless PNG pass.
 - SEO drafts, social cards, canonicals, redirects, pre-publish link check.
-- Editorial review, scheduled publish, contextual comments, unified inbox, notifications.
+- Editorial review, required approval per site, scheduled publish, contextual comments and mentions, unified inbox, notifications in the dashboard and by email.
+- Audit log with filters and CSV export, durable signed webhooks with retries and redelivery.
 - Hosted forms; opt-in page views and Core Web Vitals.
-- AI tab (bring-your-own-key, `--secret`), static publish (`gesso publish --out` and managed `{data_dir}/public` at `/`), zip export, deploy adapters (Cloudflare Pages, Netlify, S3/R2, webhook), public REST (`/api/v1`) and GraphQL (`/graphql`), HTML/CSS zip import.
+- AI tab (bring-your-own-key), static publish (`gesso publish --out` and managed `{data_dir}/public` at `/`), zip export, deploy adapters (Cloudflare Pages, Netlify, S3/R2, webhook), public REST (`/api/v1`) and GraphQL (`/graphql`), HTML/CSS zip import.
 - Docs site at docs.gessocms.com (`docs-site/`, Zola).
 
 ## Week 0: setup (done)
@@ -27,7 +28,7 @@ Target was a usable alpha in about four weeks. That core is on `main`. There is 
 
 - The `gesso` binary with config and one-command start.
 - SQLite schema and migrations for the content model.
-- Email/password login, optional passkeys, sessions, owner/editor/viewer roles.
+- Email/password login, optional passkeys, sessions, roles.
 - Pages, collections, fields, items.
 - Media uploads with resizing.
 

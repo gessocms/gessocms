@@ -15,14 +15,15 @@ Include what you found, how to reproduce it, the version or commit, and what an 
 
 ## What is true in the tree today
 
-Email and password accounts, optional WebAuthn passkeys, CSRF, CSP, rate limits, lockout, media re-encoding, zip import, AI proposals, static publish, nine first-party extensions, and the public content API are in the binary. WASM plugins are not. AI calls leave the machine only for an official provider host, a public HTTPS custom endpoint, or — when `--allow-local-ai` is set — a loopback/LAN OpenAI-compatible server. A loopback test origin can also be set in process config. Stored API keys are encrypted. The AI tab stores a key only when the process was started with `--secret`, except a custom local endpoint that has no key.
+Email and password accounts, optional WebAuthn passkeys, CSRF, CSP, rate limits, lockout, media re-encoding, zip import, AI proposals, static publish, nine first-party extensions, and the public content API are in the binary. WASM plugins are not. AI calls leave the machine only for an official provider host, a public HTTPS custom endpoint, or — when `--allow-local-ai` is set — a loopback/LAN OpenAI-compatible server. A loopback test origin can also be set in process config. Stored secrets are encrypted, see [Secrets at rest](#secrets-at-rest).
 
 | Fact | Why it matters |
 | --- | --- |
 | Default listen address is `127.0.0.1:4848`. | A local `cargo run` is not reachable from other hosts unless you pass `--addr`. |
 | Docker sets `GESSO_ADDR=0.0.0.0:4848`. | Needed so `-p` works. Keep the published port on `127.0.0.1` (see [Install](@/install.md)) unless a proxy you control sits in front. First-run owner setup then requires `GESSO_SETUP_TOKEN` or the one-time token printed at startup. |
 | First-run setup is not first-come, first-served on public sites. | Setup stays open only when the bind is loopback **and** `--origin` is localhost. A loopback bind with a public origin (typical reverse-proxy setup), any other bind, or `GESSO_SETUP_TOKEN`, requires that token on `/api/auth/setup/*`. |
-| Sessions, owner/editor/viewer roles, Argon2id passwords. | Editor APIs return 401 until you sign in. Viewers cannot write. Webhook and extension mutations are owner-only. |
+| Sessions, five roles built from named permissions, Argon2id passwords. | Editor APIs return 401 until you sign in and 403 without the needed permission. People, mail, webhooks, plugins, deploys, backups, form responses and the audit log are owner-only. |
+| Saved passwords, API keys and signing secrets are encrypted. | A copy of the database or a normal backup does not reveal them. The key is kept apart from both. |
 | CSRF token on editor mutations; CSP with no `unsafe-inline`. | Cross-site POST and injected inline script are the cheap browser paths. |
 | SQLite is created on first start, foreign keys on. | No network database to expose. The file is the data. |
 | Crates are `#![forbid(unsafe_code)]` in release builds. | No `unsafe` in production code. Dependencies still have their own rules. |
@@ -57,7 +58,7 @@ We do not currently have a notion of "untrusted plugin code". Native plugins are
 
 ### What we are not defending against yet
 
-- A local user who can read `gesso.db` or the Docker volume.
+- A local user who can read the whole data directory or the Docker volume. It holds both the database and, unless you set `GESSO_SECRET`, the key.
 - Anyone who can already run processes as the `gesso` user.
 - Physical access, compromised build machines, or a malicious crate on crates.io (beyond pinning `Cargo.lock` and watching CI).
 
@@ -76,19 +77,20 @@ Use this before anyone except you can reach the editor.
 3. Keep `--addr` on loopback. Put a reverse proxy you control in front and set `GESSO_TRUSTED_PROXY` to the TCP peer Gesso sees (comma-separated IPs and CIDR ranges). Typical value: `127.0.0.1`.
 4. Set `GESSO_ORIGIN` to the public `https://` editor hostname. Set `GESSO_RP_ID` if anyone will register a passkey. Changing them later invalidates passkeys.
 5. Leave `--graphql-introspection` off.
-6. Generate a unique `GESSO_SECRET` (≥16 characters) if you store AI keys. Back it up with `/data`; a different secret cannot decrypt stored keys.
+6. Set a unique `GESSO_SECRET` (≥16 characters) and keep a copy somewhere other than `/data`. Without it Gesso generates a key in the data directory; copy that file instead. A different key cannot open the saved secrets.
 7. Run the image read-only, `--cap-drop ALL`, `no-new-privileges`, uid 65532, `/data` on a volume. Map the host port to `127.0.0.1` until the proxy is in place.
 8. Rate-limit `POST /forms/{id}` and `POST /metrics/{site}` at the proxy. They are public.
 9. For hosted forms, enable the built-in honeypot and optional Turnstile in form settings. Extra bot controls on the proxy still help.
 10. Do not load the analytics tag in the editor. Honor consent before loading it on public pages.
 11. Backup `gesso.db` (and WAL) plus `media/` together. Test a restore. See [Operations](@/operations.md).
-12. Store the recovery key offline. Add a passkey under **Account → Security** if you want a second factor. There is no email reset.
-13. Invite teammates only over the production HTTPS origin, never a localhost token.
-14. Keep `GET /metrics` off the public internet, or set `GESSO_METRICS_TOKEN` (16+ characters) and scrape with that bearer token. Direct loopback scrapes (no `X-Forwarded-For`, `Forwarded`, or `X-Real-IP`) and owner sessions also work.
+12. If more than one person edits, turn on **Require approval before publishing** and give people the narrowest role that works. See [Roles & review](@/governance.md).
+13. Store the recovery key offline. Add a passkey under **Account → Security** if you want a second factor. There is no email reset.
+14. Invite teammates only over the production HTTPS origin, never a localhost token.
+15. Keep `GET /metrics` off the public internet, or set `GESSO_METRICS_TOKEN` (16+ characters) and scrape with that bearer token. Direct loopback scrapes (no `X-Forwarded-For`, `Forwarded`, or `X-Real-IP`) and owner sessions also work.
 
 ### Editor and API (in the binary)
 
-**Passwords, optional passkeys, sessions, roles (owner / editor / viewer).** Passwords are Argon2id. Passkeys keep a secret on the device. Sessions are random tokens stored as hashes, with expiry. Viewers cannot mutate. Webhook management and extension install/config are owner-only.
+**Passwords, optional passkeys, sessions, roles.** Passwords are Argon2id. Passkeys keep a secret on the device. Sessions are random tokens stored as hashes, with expiry. Every handler asks for a named permission, not for a role.
 
 **CSRF tokens on editor mutations.** Cookie sessions plus cross-site POST is the classic browser CSRF path. Mutations under `/api/editor/` need a token the attacker cannot read.
 
@@ -96,7 +98,21 @@ Use this before anyone except you can reach the editor.
 
 **Rate limits per IP and per account, login lockout.** Lockout is for repeated failures on one account, not a global ban on an office NAT without care. Anonymous form posts and Web Vitals ingest use a tighter dedicated bucket, plus a per-IP per-form bucket. Hosted forms keep existing leads: a new response is refused with 507 when the form hits its cap (default 100,000, configurable). A hidden honeypot drops bot posts without storing them. Optional Cloudflare Turnstile is verified server-side when configured.
 
-**Audit log.** Who published, who changed a role, who kept an AI proposal. Useful after an incident; not a preventative control.
+**Required approval.** With the site setting on, no single person can change the live site, whichever route they use. An approval is bound to a hash of the reviewed content. Only an owner can skip it, with a reason that is logged. See [Roles & review](@/governance.md).
+
+**Mail settings cannot be redirected.** Mail, Turnstile and origin settings are owner-only and hidden from everyone else. Changing the host, port or username of a mail server clears the saved password, so it is never sent to another server.
+
+**Audit log.** Sign-ins, roles, settings, content, publishing, reviews, exports, webhooks and deploys, with the person and the client address. Owners read, filter and export it under **Settings → Audit log**. Useful after an incident; not a preventative control.
+
+### Secrets at rest
+
+Mail passwords, Resend and Turnstile keys, webhook signing secrets, deploy credentials and AI keys are encrypted with ChaCha20-Poly1305. Each kind uses its own key, derived with HKDF-SHA256 from the server key, and each value is bound to the record it belongs to. The API never returns them; it only says whether one is saved. A webhook secret is shown once, when it is created or replaced.
+
+The server key is `GESSO_SECRET` when you set it. Otherwise Gesso creates `{data_dir}/secret.key` on first start, readable only by its own user. Backups leave that file out, so keep a copy somewhere safe.
+
+- **Upgrading.** Secrets that an older version stored as plain text are encrypted on the first start, and the old text is overwritten in the database file. Backups made before the upgrade still contain it. Delete them, or replace those passwords.
+- **Setting `GESSO_SECRET` later.** On the next start everything that used `secret.key` is encrypted again with the new secret. Keep the file in place for that start.
+- **Losing the key.** The site and its content are unaffected. The log reports how many secrets cannot be opened, and you enter them again.
 
 ### Data in and data out
 

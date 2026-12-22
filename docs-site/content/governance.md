@@ -1,0 +1,83 @@
++++
+title = "Roles & review"
+description = "Named permissions, required approval, review requests, notifications, email, and the audit log."
++++
+
+This page is about who may do what, how a change gets approved before it goes live, and how you find out later what happened. Accounts, passwords and invites are in [Auth & team](@/auth.md).
+
+## Roles and permissions
+
+A role is a set of named permissions. The server checks the permission on every request, and the editor hides what a person cannot do.
+
+| Permission | Owner | Editor | Contributor | Reviewer | Viewer |
+| --- | --- | --- | --- | --- | --- |
+| Edit drafts, upload media | yes | yes | yes | | |
+| Comment | yes | yes | yes | yes | |
+| Publish, schedule, unpublish, change live items | yes | yes | | | |
+| Decide a review | yes | yes | | yes | |
+| Manage collections and fields, import | yes | yes | | | |
+| Manage appearance | yes | yes | | | |
+| Move pages to the trash; delete items, media and saved versions | yes | yes | | | |
+| Delete a page for good | yes | | | | |
+| Manage the team | yes | | | | |
+| Manage settings: mail, webhooks, plugins, deploys, backups, form responses, audit log | yes | | | | |
+| Publish without a required approval | yes | | | | |
+
+**Contributor** suits a writer or a client who prepares changes that somebody else puts live. **Reviewer** suits a person who reads, comments and approves but should not change the content. Owner, Editor and Viewer can do what they could before these roles existed, with two exceptions: deleting a page for good is now owner-only, and so are the mail, Turnstile and origin settings of a form.
+
+## Require approval before publishing
+
+Owners turn this on under **Site settings → Site → Require approval before publishing**. While it is on, nothing reaches the live site until a second person has approved it:
+
+- publishing, scheduling and unpublishing a page
+- moving a published page to the trash
+- creating, changing or deleting a published collection item
+- deleting a collection or a field that has published items
+- changing the appearance (theme, navigation, header, footer, shared components)
+- deleting an image that is shown on the live site
+
+The server enforces the rule, so it also covers templates, AI proposals, imports, restored versions, scheduled releases and direct API calls. Drafts stay free to edit.
+
+### How an approval works
+
+1. Anyone who can edit chooses **Submit for review** and may add a note.
+2. Someone else with the approve permission reads the draft and chooses **Approve draft** or **Request changes**.
+3. A person who can publish publishes or schedules the approved draft.
+
+An approval belongs to the exact content that was reviewed. Any later change, including SEO edits and image replacements, makes it invalid, and the draft needs another review. If you submitted the draft, or edited it since it was last approved, you cannot approve it. The checklist says why.
+
+**Review history** in the checklist lists every submission and decision with its note.
+
+### Changes that have no draft
+
+Items, the appearance, unpublishing and deleting take effect at once, so there is no draft to approve. When you try such a change, Gesso offers **Send for review** and stores the change as a request. The reviewer sees each difference side by side under **Inbox → Approvals**. Approving applies the change in the same step. If the content changed in the meantime, the request turns stale and nothing is overwritten.
+
+The change is applied with the combined rights of the two people: the person who asked or the person who approves must be allowed to make it directly. A Reviewer can approve an item change that an Editor asked for. When a Contributor asked, an Editor or an Owner has to approve.
+
+### Emergencies
+
+An owner can skip a required approval. The editor asks for a reason, and the audit log records who did it, when, from which address, what was changed and why. Nobody else can do this. Over the API, send the reason in the `X-Gesso-Approval-Bypass` header, see [API](@/api.md#approval-policy).
+
+If you work alone, leave the setting off. You can still ask for a review of a single page from the checklist; see [Editor](@/editor.md#editorial-review).
+
+## Notifications
+
+The dashboard bell shows comments, replies, mentions, reviews and scheduled releases. Write `@` and a name in a comment to mention a person.
+
+The person who scheduled a release hears about it when it is published, when somebody cancels it, when it goes stale because the draft changed, and when it fails. The reason is in the notification, on the schedule in the checklist and in the audit log.
+
+### Email
+
+Email is off until an owner sets it up under **Settings → Mail**, with an SMTP server or a Resend API key. **Send a test to me** checks the settings. Messages wait in a queue. A failed message is tried again after 1 minute, 5 minutes, 30 minutes, 2 hours and 6 hours, and is then listed under **Delivery** with the error for 30 days.
+
+Each person chooses under **Account → Email notifications** what to receive: mentions, comments, reviews and scheduled pages. These are on by default, but nobody gets mail before the owner enables it. Owners can add a message for each new form response, which is off by default. That message names the form and does not contain the answers.
+
+Gesso connects only to public mail hosts. A server on a private, loopback or link-local address is refused.
+
+## Audit log
+
+**Settings → Audit log** is for owners. It lists sign-ins and failed sign-ins, password and passkey changes, invites and role changes, every change to content, publishing and scheduling, reviews and skipped approvals, settings, webhooks, plugins, deploys, backups, and exports of the site, form responses and the log itself.
+
+Filter by category, person, date and text. **Export CSV** writes the filtered rows, up to 50,000. Each entry has the time, the person, what was affected, the client address and a detail. Behind a proxy, set `GESSO_TRUSTED_PROXY` or every entry shows the address of the proxy.
+
+Entries keep the name of a person or page after it is deleted. Gesso never edits or deletes entries, and there is no route that does. A person with write access to the database file can, so copy the export elsewhere if you need proof against the server's own administrator.
