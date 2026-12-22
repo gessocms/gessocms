@@ -3,6 +3,9 @@
 // `assets/media.js` entry, never the initial bundle.
 
 import { RequestError } from '../api/request';
+import { isMediaKind, KINDS, type MediaKind } from './formats';
+
+export type { MediaKind } from './formats';
 
 export interface MediaVariant {
   src: string;
@@ -10,24 +13,42 @@ export interface MediaVariant {
   height: number;
 }
 
+/** One language of a video's captions. */
+export interface MediaCaption {
+  mediaId: string;
+  src: string;
+  language: string;
+  label: string;
+  default: boolean;
+}
+
 export interface MediaItem {
   id: string;
+  kind: MediaKind;
   mime: string;
   bytes: number;
   name: string;
   alt: string;
+  /** 0 when the file has no picture. */
   width: number;
   height: number;
-  /** The full-size file. */
+  /** Of a video or a recording, when the file says so. */
+  durationMs: number | null;
+  /** The file as it was uploaded. */
   src: string;
   variants: MediaVariant[];
+  captions: MediaCaption[];
   createdAt: number;
 }
+
+/** The largest file of each kind, in bytes. */
+export type MediaLimits = Record<MediaKind, number>;
 
 export interface MediaPage {
   items: MediaItem[];
   /** Pass as `before` to get the next page; `null` on the last one. */
   next: string | null;
+  limits: MediaLimits;
 }
 
 /** What the picker hands back; shaped like the renderer's `ImageAsset`. */
@@ -41,17 +62,22 @@ export interface PickedImage {
 
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
-/** Only same-origin media URLs are ever put in an <img>. */
-const isMediaUrl = (v: unknown): v is string => typeof v === 'string' && /^\/media\/[0-9a-f]{64}(-\d+)?\.[a-z]+$/.test(v);
+/** Only same-origin media URLs are ever put in an <img>, a player or a frame. */
+const isMediaUrl = (v: unknown): v is string => typeof v === 'string' && /^\/media\/[0-9a-f]{64}(-\d+)?\.[a-z0-9]+$/.test(v);
 
 export function isMediaVariant(v: unknown): v is MediaVariant {
   return isRecord(v) && isMediaUrl(v.src) && isNum(v.width) && isNum(v.height);
 }
 
+const isMediaCaption = (v: unknown): v is MediaCaption =>
+  isRecord(v) && typeof v.mediaId === 'string' && isMediaUrl(v.src) && typeof v.language === 'string' &&
+  typeof v.label === 'string' && typeof v.default === 'boolean';
+
 export function isMediaItem(v: unknown): v is MediaItem {
   return (
     isRecord(v) &&
     typeof v.id === 'string' &&
+    isMediaKind(v.kind) &&
     typeof v.mime === 'string' &&
     isNum(v.bytes) &&
     typeof v.name === 'string' &&
@@ -61,6 +87,9 @@ export function isMediaItem(v: unknown): v is MediaItem {
     isMediaUrl(v.src) &&
     Array.isArray(v.variants) &&
     v.variants.every(isMediaVariant) &&
+    (v.durationMs === null || isNum(v.durationMs)) &&
+    Array.isArray(v.captions) &&
+    v.captions.every(isMediaCaption) &&
     isNum(v.createdAt)
   );
 }
@@ -70,6 +99,8 @@ export function isMediaPage(v: unknown): v is MediaPage {
     isRecord(v) &&
     Array.isArray(v.items) &&
     v.items.every(isMediaItem) &&
+    isRecord(v.limits) &&
+    KINDS.every((kind) => isRecord(v.limits) && isNum(v.limits[kind])) &&
     (v.next === null || typeof v.next === 'string')
   );
 }
@@ -104,7 +135,7 @@ async function failure(res: Response): Promise<Error> {
     403: "You don't have permission to do that.",
     409: 'This file is still used on a page.',
     413: 'That file is too large.',
-    415: 'Only JPEG, PNG, WebP, GIF and SVG images are accepted.',
+    415: 'The library does not take files of this type.',
   };
   return new Error(byStatus[res.status] ?? `The server answered ${res.status}.`);
 }
@@ -154,12 +185,15 @@ export async function deleteMedia(
 }
 
 export async function listMedia(
-  { before, q, mime, unused, signal }: { before?: string; q?: string; mime?: string; unused?: boolean; signal?: AbortSignal } = {},
+  { before, q, kind, mime, unused, signal }: {
+    before?: string; q?: string; kind?: MediaKind; mime?: string; unused?: boolean; signal?: AbortSignal;
+  } = {},
   get: Fetch = fetch,
 ): Promise<MediaPage> {
   const params = new URLSearchParams();
   if (before) params.set('before', before);
   if (q) params.set('q', q);
+  if (kind) params.set('kind', kind);
   if (mime) params.set('mime', mime);
   if (unused) params.set('unused', 'true');
   const res = await get('/api/editor/media' + (params.size ? '?' + params : ''), { signal });
@@ -169,37 +203,76 @@ export async function listMedia(
   return data;
 }
 
-export async function uploadMedia(
-  file: File,
-  alt: string,
-  cookie: string = document.cookie,
-  post: Fetch = fetch,
-): Promise<MediaItem> {
-  const body = new FormData();
-  body.set('file', file, file.name);
-  if (alt) body.set('alt', alt);
-  const res = await post('/api/editor/media', {
-    method: 'POST',
-    headers: { 'x-csrf-token': csrfFromCookie(cookie) },
-    body,
-  });
+/** One file, for a field that knows only its id. Null when it is gone. */
+export async function getMedia(id: string, signal?: AbortSignal, get: Fetch = fetch): Promise<MediaItem | null> {
+  const res = await get('/api/editor/media/' + encodeURIComponent(id), { signal });
+  if (res.status === 404) return null;
   if (!res.ok) throw await failure(res);
   const data: unknown = await res.json();
   if (!isMediaItem(data)) throw new Error('Unexpected response from the server.');
   return data;
 }
 
-/** Change the words that describe an image. `extra` are an owner's headers for going ahead without a review. */
+export interface Upload {
+  signal?: AbortSignal;
+  /** How much has left this computer, from 0 to 1. */
+  onProgress?: (part: number) => void;
+}
+
+type Send = (body: FormData, headers: Record<string, string>, upload: Upload) => Promise<Response>;
+
+/** fetch() does not say how far an upload is. */
+const send: Send = (body, headers, { signal, onProgress }) =>
+  new Promise((resolve, reject) => {
+    const aborted = () => reject(new DOMException('Cancelled', 'AbortError'));
+    if (signal?.aborted) return aborted();
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/editor/media');
+    for (const [name, value] of Object.entries(headers)) xhr.setRequestHeader(name, value);
+    xhr.upload.onprogress = (event) => event.lengthComputable && onProgress?.(event.loaded / event.total);
+    // A status outside this range is no answer that a Response can hold.
+    xhr.onload = () => resolve(new Response(xhr.status === 204 ? null : xhr.responseText, { status: Math.max(200, xhr.status) }));
+    xhr.onerror = () => reject(new Error('The connection was lost. Check it and try again.'));
+    xhr.onabort = aborted;
+    signal?.addEventListener('abort', () => xhr.abort(), { once: true });
+    xhr.send(body);
+  });
+
+export async function uploadMedia(
+  file: File,
+  alt: string,
+  upload: Upload = {},
+  cookie: string = document.cookie,
+  post: Send = send,
+): Promise<MediaItem> {
+  const body = new FormData();
+  body.set('file', file, file.name);
+  if (alt) body.set('alt', alt);
+  const res = await post(body, { 'x-csrf-token': csrfFromCookie(cookie) }, upload);
+  if (!res.ok) throw await failure(res);
+  const data: unknown = await res.json();
+  if (!isMediaItem(data)) throw new Error('Unexpected response from the server.');
+  return data;
+}
+
+/** What can change about a file after the upload. Left out: stays as it is. */
+export interface MediaChange {
+  alt?: string;
+  name?: string;
+  captions?: { mediaId: string; language: string; label: string; default: boolean }[];
+}
+
+/** Change what is said about a file. `extra` are an owner's headers for going ahead without a review. */
 export async function describeMedia(
   id: string,
-  alt: string,
+  change: MediaChange,
   extra?: Record<string, string>,
   send: Fetch = fetch,
 ): Promise<MediaItem> {
   const res = await send('/api/editor/media/' + encodeURIComponent(id), {
     method: 'PATCH',
     headers: { 'content-type': 'application/json', 'x-csrf-token': csrfFromCookie(document.cookie), ...extra },
-    body: JSON.stringify({ alt }),
+    body: JSON.stringify(change),
   });
   if (!res.ok) {
     const body: unknown = await res.clone().json().catch(() => null);

@@ -109,8 +109,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-7168}"
   # Color fields offer the colors of the site theme and work them out for the swatch.
   ["${DIST}/assets/design.js"]="${DESIGN_BUDGET_BYTES:-7168}"
-  # Says at the field when an address cannot be embedded.
-  ["${DIST}/assets/contentFields.js"]="${CONTENT_FIELDS_BUDGET_BYTES:-9216}"
+  # Says at the field when an address cannot be embedded, and links to files of the library.
+  ["${DIST}/assets/contentFields.js"]="${CONTENT_FIELDS_BUDGET_BYTES:-9728}"
   ["${DIST}/assets/inspector.js"]="${INSPECTOR_BUDGET_BYTES:-3072}"
   ["${DIST}/assets/quick.js"]="${QUICK_BUDGET_BYTES:-6144}"
   # Includes the list of what formatted text may hold, which cleans text edited on the canvas.
@@ -119,12 +119,16 @@ declare -A ON_DEMAND=(
   # Undo, the save queue, its status and conflict panel, and presence. Loads with every page.
   ["${DIST}/assets/saves.js"]="${SAVES_BUDGET_BYTES:-15360}"
   ["${DIST}/assets/canvas.js"]="${CANVAS_BUDGET_BYTES:-3072}"
-  # The writing editor: ProseMirror, its menus and the paste cleaner. Loads with the first rich text field.
-  ["${DIST}/assets/richtext.js"]="${RICHTEXT_BUDGET_BYTES:-118784}"
+  # The writing editor: ProseMirror, its menus and the paste cleaner, and links
+  # to files. Loads with the first rich text field.
+  ["${DIST}/assets/richtext.js"]="${RICHTEXT_BUDGET_BYTES:-119808}"
   # Turns pasted Markdown into HTML. Loads when Markdown is pasted.
   ["${DIST}/assets/markdown.js"]="${MARKDOWN_BUDGET_BYTES:-22528}"
-  # Asks for approval of a change, and shares its uploads with the writing editor.
-  ["${DIST}/assets/media.js"]="${MEDIA_BUDGET_BYTES:-9216}"
+  # Every kind of file, a queue of uploads with their progress, and dropping
+  # files on it. Shares its uploads with the writing editor.
+  ["${DIST}/assets/media.js"]="${MEDIA_BUDGET_BYTES:-12288}"
+  # One file: players, names, captions and where it is used. Loads when a file is opened.
+  ["${DIST}/assets/mediaDetails.js"]="${MEDIA_DETAILS_BUDGET_BYTES:-10240}"
   ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-7168}"
   # Publishing asks for approval or a reason, and says when the draft changed.
   ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-10752}"

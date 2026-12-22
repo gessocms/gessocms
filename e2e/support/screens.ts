@@ -294,8 +294,8 @@ export function describeImage(browser: Browser, bin: string): Promise<Record<str
     await alt.fill('A lamp on a desk');
     await button(library, 'Close media library').click();
     steps.close = [asked(), await alt.inputValue()];
-    await button(library, 'Save alt text').click();
-    await library.getByText('Saved the alt text of photo.png.').waitFor();
+    await button(library, 'Save name and alt text').click();
+    await library.getByText('Saved photo.png.').waitFor();
     await button(library, 'Close media library').click();
     await library.waitFor({ state: 'detached' });
     steps.saved = asked();

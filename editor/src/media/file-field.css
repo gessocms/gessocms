@@ -1,0 +1,13 @@
+.file-field { display: grid; gap: 6px; min-width: 0; }
+.file-field__label { color: var(--ink); font-size: var(--text-ui); font-weight: var(--medium); }
+.file-field__box { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; min-width: 0; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); }
+.file-field__box.is-invalid { border-color: #a12618; }
+.file-field__thumb { flex: none; width: 48px; height: 48px; overflow: hidden; border-radius: var(--radius-sm); background: var(--wash); }
+.file-field__thumb :is(img, video) { display: block; width: 100%; height: 100%; object-fit: cover; }
+.file-field__name { display: grid; flex: 1 1 140px; gap: 2px; min-width: 0; color: var(--muted); font-size: var(--text-ui); overflow-wrap: anywhere; }
+.file-field__name a { color: var(--ink); text-underline-offset: 3px; }
+.file-field__name small { font-size: var(--text-caption); }
+.file-field__actions { display: flex; gap: 6px; }
+.file-field p { margin: 0; color: var(--muted); font-size: var(--text-ui); }
+.file-icon { display: grid; place-content: center; justify-items: center; gap: 2px; width: 100%; height: 100%; color: var(--muted); font-size: 10px; font-weight: 600; letter-spacing: .04em; }
+.file-field__thumb .file-icon svg { width: 26px; height: 26px; }

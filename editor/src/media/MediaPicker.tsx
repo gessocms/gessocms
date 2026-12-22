@@ -1,267 +1,43 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { withApproval } from '../pages/approvals';
 import { can } from '../state/role';
-import { useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved, useUnsavedInside } from '../ui/unsaved';
-import {
-  deleteMedia,
-  describeMedia,
-  listMedia,
-  MediaInUseError,
-  replaceDraftMedia,
-  thumbnail,
-  toPicked,
-  uploadMedia,
-  type MediaItem,
-  type PickedImage,
-} from './api';
+import { deleteMedia, listMedia, MediaInUseError, replaceDraftMedia, toPicked, type MediaItem, type MediaLimits, type PickedImage } from './api';
+import { accepts, formatName, formatsOf, KINDS, kindOfFile, lengthOf, sizeOf, type MediaKind } from './formats';
+import type { Leave, MediaDetails } from './MediaDetails';
+import { Thumb } from './Thumb';
+import { UploadList, useUploads } from './uploads';
+import './media.css';
 
 const message = (error: unknown) => (error instanceof Error ? error.message : 'Something went wrong.');
-const formats: Record<string, string> = {
-  'image/jpeg': 'JPEG',
-  'image/png': 'PNG',
-  'image/webp': 'WebP',
-  'image/gif': 'GIF',
-  'image/svg+xml': 'SVG',
-};
-const format = (mime: string) => formats[mime] ?? mime;
-const size = (bytes: number) =>
-  bytes < 1024 ? bytes + ' B' : Math.round(bytes / 1024).toLocaleString() + ' KB';
 
-type Usage = {
-  pages: { id: string; title: string; draft: boolean; published: boolean }[];
-  /** Uses outside the pages, such as an item or the site header. */
-  places: { kind: string; id: string; name: string; draft: boolean; published: boolean; trashed: boolean }[];
-  /** Pages and items with a saved version that shows the file. */
-  versions: number;
-  more: boolean;
+/** [filter, one, several] */
+const WORDS: Record<MediaKind | 'any', [string, string, string]> = {
+  any: ['All', 'a file', 'files'],
+  image: ['Images', 'an image', 'images'],
+  video: ['Videos', 'a video', 'videos'],
+  audio: ['Audio', 'a recording', 'recordings'],
+  document: ['Documents', 'a document', 'documents'],
 };
 
-const shownIn = (use: { draft: boolean; published: boolean }) =>
-  use.published ? (use.draft ? 'Draft and published' : 'Published only') : 'Draft only';
+const factsOf = (item: MediaItem) =>
+  [
+    formatName(item.mime),
+    item.kind === 'image' ? `${item.width} × ${item.height}` : item.durationMs === null ? sizeOf(item.bytes) : lengthOf(item.durationMs),
+  ].join(' · ');
 
-function PageUsage({ id, replace }: { id: string; replace?: () => void }) {
-  const [result, setResult] = useState<Usage>();
-  const [failed, fail] = useState(false);
-  const [attempt, retry] = useState(0);
-  useEffect(() => {
-    const request = new AbortController();
-    fail(false);
-    fetch('/api/editor/media/' + encodeURIComponent(id) + '/usage', { signal: request.signal })
-      .then((response) => {
-        if (!response.ok) throw Error();
-        return response.json();
-      })
-      .then((data) => {
-        if (!Array.isArray(data.pages) || !Array.isArray(data.places)) throw Error();
-        if (!request.signal.aborted) setResult(data);
-      })
-      .catch(() => {
-        if (!request.signal.aborted) fail(true);
-      });
-    return () => request.abort();
-  }, [id, attempt]);
-
-  const inDrafts =
-    !!result && [...result.pages, ...result.places.filter((place) => place.kind === 'item')].some((use) => use.draft);
-  return (
-    <section class="asset-usage" aria-label="Where it is used">
-      <h4>Used in</h4>
-      {failed ? (
-        <p role="alert">
-          Couldn’t check where it is used.{' '}
-          <button type="button" onClick={() => retry(attempt + 1)}>
-            Retry
-          </button>
-        </p>
-      ) : !result ? (
-        <p role="status">Checking…</p>
-      ) : result.pages.length + result.places.length === 0 ? (
-        <p>Not used anywhere.</p>
-      ) : (
-        <ul>
-          {result.pages.map((page) => (
-            <li key={page.id}>
-              <a href={'?page=' + encodeURIComponent(page.id)} target="_blank" rel="noopener noreferrer">
-                {page.title || 'Untitled page'} <span aria-hidden="true">↗</span>
-              </a>
-              <small>{shownIn(page)}</small>
-            </li>
-          ))}
-          {result.places.map((place) => {
-            const name = place.name.charAt(0).toUpperCase() + place.name.slice(1);
-            const item = place.kind === 'item';
-            return (
-              <li key={place.kind + place.id + place.name}>
-                {item && !place.trashed ? (
-                  <a href={'?item=' + encodeURIComponent(place.id)} target="_blank" rel="noopener noreferrer">
-                    {name} <span aria-hidden="true">↗</span>
-                  </a>
-                ) : (
-                  name
-                )}
-                <small>{item ? shownIn(place) : place.published ? 'On the live site' : 'Not on the live site'}</small>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {result?.more && <p>Showing the first 50 of each kind.</p>}
-      {!!result?.versions && (
-        <p>
-          Also in saved versions of {result.versions} {result.versions === 1 ? 'page or item' : 'pages or items'}.
-          Restoring one of them needs this file.
-        </p>
-      )}
-      {replace && result && (result.more || inDrafts) && (
-        <button class="asset-action" type="button" onClick={replace}>Replace in drafts</button>
-      )}
-    </section>
-  );
-}
-
-/** The words for people who do not see the image, which can still change after the upload. */
-function AltText({ item, draft, write, saved }: {
-  item: MediaItem;
-  draft: string;
-  write: (alt: string) => void;
-  saved: (item: MediaItem) => void;
-}) {
-  const [busy, wait] = useState(false);
-  const errors = useFieldErrors();
-  const changed = draft.trim() !== item.alt;
-  async function save(event: Event) {
-    event.preventDefault();
-    if (busy || !changed) return;
-    wait(true);
-    errors.clear();
-    try {
-      const done = await withApproval('edit', null, (extra) => describeMedia(item.id, draft.trim(), extra));
-      if (done) saved(done.value);
-    } catch (cause) {
-      errors.fail(cause);
-    } finally {
-      wait(false);
-    }
-  }
-  return (
-    <form class="asset-alt" onSubmit={save}>
-      <label>
-        Alt text<span class="sr-only"> of {item.name}</span>
-        <textarea
-          rows={3}
-          maxLength={300}
-          value={draft}
-          disabled={busy}
-          placeholder="Say what the image shows"
-          onInput={(event) => write(event.currentTarget.value)}
-          {...errors.at('alt', 'asset-alt-hint')}
-        />
-      </label>
-      {errors.note('alt')}
-      <small id="asset-alt-hint">Pages that gave this image a text of their own keep it.</small>
-      {errors.rest()}
-      <button class="asset-action" type="submit" disabled={busy || !changed}>
-        {busy ? 'Saving…' : 'Save alt text'}
-      </button>
-    </form>
-  );
-}
-
-function AssetDetails({
-  item,
-  alt,
-  close,
-  replace,
-  revision,
-  onDelete,
-  deleting,
-  warning,
-}: {
-  item: MediaItem;
-  /** For people who may edit. */
-  alt?: { draft: string; write: (alt: string) => void; saved: (item: MediaItem) => void };
-  close: () => void;
-  replace?: () => void;
-  revision: number;
-  onDelete?: (force: boolean) => void;
-  deleting?: boolean;
-  warning?: string;
-}) {
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    heading.current?.focus();
-  }, [item.id]);
-  return (
-    <section class="asset-details" aria-label="Image details">
-      <header>
-        <h3 ref={heading} tabIndex={-1}>
-          {item.name}
-        </h3>
-        <button type="button" class="icon-btn" aria-label="Close details" onClick={close}>
-          ×
-        </button>
-      </header>
-      <img class="asset-preview" src={thumbnail(item)} alt={item.alt} />
-      <dl>
-        <dt>File</dt>
-        <dd>
-          {format(item.mime)} · {item.width} × {item.height} px · {size(item.bytes)}
-        </dd>
-        {!alt && <>
-          <dt>Alt text</dt>
-          <dd>{item.alt || 'No alt text'}</dd>
-        </>}
-        <dt>Responsive sizes</dt>
-        <dd>
-          {item.variants.length
-            ? item.variants.map((variant) => variant.width).join(', ') + ' px'
-            : 'Full size only'}
-        </dd>
-      </dl>
-      {alt && <AltText key={item.id} item={item} {...alt} />}
-      <a href={item.src} download={item.name}>
-        Download full-size image
-      </a>
-      {onDelete && (
-        <div class="asset-actions">
-          {warning && (
-            <p role="alert">
-              {warning}{' '}
-              <button
-                class="asset-action"
-                type="button"
-                disabled={deleting}
-                onClick={() => onDelete(true)}
-              >
-                Delete anyway
-              </button>
-            </p>
-          )}
-          <button
-            class="asset-action"
-            type="button"
-            disabled={deleting}
-            aria-label={`Delete ${item.name}`}
-            onClick={() => onDelete(false)}
-          >
-            {deleting ? 'Deleting…' : 'Delete'}
-          </button>
-        </div>
-      )}
-      <PageUsage key={item.id + '-' + revision} id={item.id} replace={replace} />
-    </section>
-  );
+export interface MediaPickerProps {
+  /** Choose one image, in the shape that image blocks use. */
+  onPick?: (image: PickedImage) => void;
+  /** Choose one file of any kind, or of `kind`. */
+  onChoose?: (file: MediaItem) => void;
+  kind?: MediaKind;
+  onClose: () => void;
 }
 
 /** Loaded on demand as `assets/media.js`. */
-export function MediaPicker({
-  onPick,
-  onClose,
-}: {
-  onPick?: (image: PickedImage) => void;
-  onClose: () => void;
-}) {
+export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', onClose }: MediaPickerProps) {
+  const pick = onPick ? (item: MediaItem) => onPick(toPicked(item)) : onChoose;
   const [items, setItems] = useState<MediaItem[]>([]);
   const [next, setNext] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -280,26 +56,49 @@ export function MediaPicker({
   const [loading, setLoading] = useState(true);
   const [listFailed, setListFailed] = useState(false);
   const [revision, refresh] = useState(0);
+  const [kind, setKind] = useState<MediaKind | undefined>(only);
+  const [limits, setLimits] = useState<MediaLimits>();
+  const [Details, setDetails] = useState<typeof MediaDetails>();
+  /** Chosen, but not sent yet. */
+  const [files, setFiles] = useState<File[]>([]);
   const [alt, setAlt] = useState('');
-  const [fileName, setFileName] = useState('');
+  const [over, setOver] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const selectedButton = useRef<HTMLButtonElement | null>(null);
   const request = useRef<AbortController | undefined>(undefined);
   const timer = useRef<number | undefined>(undefined);
-  const uploaded = useRef<MediaItem | undefined>(undefined);
+  const uploaded = useRef<MediaItem[]>([]);
+  /** Since the last press of Upload. */
+  const sent = useRef(0);
   const needle = query.trim();
   const canUpload = can('edit');
   const canDelete = can('delete');
-  useUnsaved(!!alt.trim() || !!fileName);
+  const uploads = useUploads(limits, (item) => {
+    uploaded.current = [item, ...uploaded.current.filter((other) => other.id !== item.id)];
+    if (!shown || shown === item.kind) setItems((old) => [item, ...old.filter((other) => other.id !== item.id)]);
+    sent.current += 1;
+    setNotice(`Uploaded ${sent.current === 1 ? item.name : `${sent.current} files`}.`);
+  });
+  useUnsaved(files.length > 0);
+  useUnsaved(uploads.busy, 'Leave now? Uploads that are still running will stop.');
   const { mayClose } = useUnsavedInside();
-  const [description, describe] = useState('');
-  const details = useUnsaved(!!selected && description.trim() !== selected.alt);
-  /** Show one image, or none, unless that would lose what was typed about the present one. */
+  const leave: Leave = useRef([]);
+  const mayChoose = () => leave.current.every((ask) => ask());
+  /** What the list is limited to. A replacement has to be of the same kind. */
+  const shown = source?.kind ?? kind;
+  const [, one, several] = WORDS[shown ?? 'any'];
+  /** Show one file, or none, unless that would lose what was typed about the present one. */
   const choose = (item?: MediaItem): boolean => {
-    if (!details.mayClose()) return false;
+    if (!mayChoose()) return false;
     select(item);
-    describe(item?.alt ?? '');
+    if (item && !Details) {
+      const url = './mediaDetails.js';
+      void (import.meta.env.DEV ? import('./MediaDetails') : import(/* @vite-ignore */ url)).then(
+        (mod: typeof import('./MediaDetails')) => setDetails(() => mod.MediaDetails),
+        () => setError('The details could not be loaded. Reload the page and try again.'),
+      );
+    }
     return true;
   };
   const leaving = useRef(false);
@@ -330,11 +129,12 @@ export function MediaPicker({
     setLoading(true);
     setListFailed(false);
     try {
-      const page = await listMedia({ before, q: needle, mime: type, unused, signal: controller.signal });
+      const page = await listMedia({ before, q: needle, kind: shown, mime: type, unused, signal: controller.signal });
       if (controller.signal.aborted) return;
-      const recent = !before && !needle && !type && !unused ? uploaded.current : undefined;
+      setLimits(page.limits);
+      const recent = needle || type || unused ? [] : uploaded.current.filter((item) => !shown || item.kind === shown);
       setItems((old) => {
-        const existing = before ? old : recent ? [recent] : [];
+        const existing = before ? old : recent;
         const ids = new Set(existing.map((item) => item.id));
         return [...existing, ...page.items.filter((item) => !ids.has(item.id))];
       });
@@ -346,14 +146,22 @@ export function MediaPicker({
     }
   };
 
-  const changeFilters = (value: string, mime: string) => {
-    if (value.trim() !== needle || mime !== type) {
-      if (!details.mayClose()) return;
+  const changeFilters = (next: { query?: string; type?: string; kind?: MediaKind | 'any'; unused?: boolean }): boolean => {
+    const wanted = next.kind ? (next.kind === 'any' ? undefined : next.kind) : kind;
+    const mime = wanted === kind ? next.type ?? type : '';
+    const text = next.query ?? query;
+    const idle = next.unused ?? unused;
+    if (text.trim() !== needle || mime !== type || wanted !== kind || idle !== unused) {
+      if (!mayChoose()) return false;
       resetList();
     }
-    search(value);
+    search(text);
     filter(mime);
+    setKind(wanted);
+    setUnused(idle);
+    return true;
   };
+  const showAll = () => changeFilters({ query: '', type: '', unused: false });
 
   useLayoutEffect(() => {
     const open = dialog.current!;
@@ -370,42 +178,35 @@ export function MediaPicker({
     if (needle) timer.current = window.setTimeout(() => void load(), 180);
     else void load();
     return cancelLoad;
-  }, [needle, type, unused, revision]);
+  }, [needle, type, shown, unused, revision]);
 
-  const upload = async (e: Event) => {
-    e.preventDefault();
-    const uploadedFile = file.current?.files?.[0];
-    if (!uploadedFile) return setError('Choose an image first.');
-    if (!details.mayClose()) return;
-    setBusy(true);
+  const take = (list: FileList | null | undefined) => {
+    const chosen = [...(list ?? [])];
     setError('');
-    try {
-      uploaded.current = await uploadMedia(uploadedFile, alt.trim());
-      resetList();
-      search('');
-      filter('');
-      setUnused(false);
-      refresh((value) => value + 1);
-      setAlt('');
-      if (file.current) file.current.value = '';
-      setFileName('');
-    } catch (err) {
-      setError(message(err));
-    } finally {
-      setBusy(false);
-    }
+    setNotice('');
+    if (!chosen.length) return;
+    const wrong = only && chosen.find((other) => kindOfFile(other) !== only);
+    if (wrong) return setError(`${wrong.name} is not ${WORDS[only][1]}.`);
+    setFiles(chosen);
+  };
+  const upload = (e: Event) => {
+    e.preventDefault();
+    if (!files.length) return setError(`Choose ${one} first.`);
+    // A new file shows up in the list, whatever that is limited to now.
+    const kinds = new Set(files.map(kindOfFile));
+    const open = !only && kind && (kinds.size > 1 || !kinds.has(kind)) ? 'any' as const : undefined;
+    if (!changeFilters({ query: '', type: '', unused: false, kind: open })) return;
+    if (!uploads.busy) sent.current = 0;
+    uploads.add(files, files.length === 1 ? alt.trim() : '');
+    setFiles([]);
+    setAlt('');
+    if (file.current) file.current.value = '';
   };
 
   const startReplacement = (item: MediaItem) => {
-    if (!details.mayClose()) return;
-    describe(item.alt);
+    if (!showAll()) return;
     setSource(item);
     setNotice('');
-    changeFilters('', '');
-    if (unused) {
-      resetList();
-      setUnused(false);
-    }
     searchInput.current?.focus();
   };
 
@@ -428,6 +229,7 @@ export function MediaPicker({
       );
       if (!done) return;
       setItems((old) => old.filter((x) => x.id !== item.id));
+      uploaded.current = uploaded.current.filter((x) => x.id !== item.id);
       if (selected?.id === item.id) select(undefined);
       setNotice(`Deleted ${item.name}.`);
     } catch (err) {
@@ -470,8 +272,8 @@ export function MediaPicker({
       cancelReplacement();
       refresh((value) => value + 1);
       setNotice(result.draftsUpdated
-        ? `Updated ${result.referencesUpdated} image references across ${result.draftsUpdated} ${result.draftsUpdated === 1 ? 'draft' : 'drafts'}.`
-        : 'No saved drafts still reference this image.');
+        ? `Updated ${result.referencesUpdated} ${result.referencesUpdated === 1 ? 'reference' : 'references'} across ${result.draftsUpdated} ${result.draftsUpdated === 1 ? 'draft' : 'drafts'}.`
+        : 'No saved drafts still use this file.');
     } catch (err) {
       setReplaceError(message(err));
     } finally {
@@ -479,10 +281,13 @@ export function MediaPicker({
     }
   };
 
+  const title = pick ? `Choose ${WORDS[only ?? 'any'][1]}` : 'Media library';
+  const filtered = !!(needle || type || unused);
+  const list = items.filter((item) => item.id !== source?.id);
   return (
     <dialog
-      class="media-picker asset-library"
-      aria-label={onPick ? 'Choose an image' : 'Media library'}
+      class={over ? 'media-picker asset-library is-over' : 'media-picker asset-library'}
+      aria-label={title}
       ref={dialog}
       onClose={() => {
         if (!dialog.current) return;
@@ -493,9 +298,23 @@ export function MediaPicker({
       }}
       onKeyDown={(event) => event.stopPropagation()}
       onCancel={(e) => { e.preventDefault(); dismiss(); }}
+      onDragOver={(event) => {
+        if (!canUpload || source || !event.dataTransfer?.types.includes('Files')) return;
+        event.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={(event) => {
+        if (!(event.relatedTarget instanceof Node) || !dialog.current?.contains(event.relatedTarget)) setOver(false);
+      }}
+      onDrop={(event) => {
+        if (!over) return;
+        event.preventDefault();
+        setOver(false);
+        take(event.dataTransfer?.files);
+      }}
     >
       <header class="asset-header">
-        <h2>{onPick ? 'Choose an image' : 'Media library'}</h2>
+        <h2>{title}</h2>
         <button
           type="button"
           class="icon-btn"
@@ -512,39 +331,43 @@ export function MediaPicker({
             ref={file}
             class="sr-only"
             type="file"
-            aria-label="Image file"
-            accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml"
-            disabled={busy}
-            onChange={() => setFileName(file.current?.files?.[0]?.name ?? '')}
+            multiple
+            tabIndex={-1}
+            aria-label="Files to upload"
+            accept={accepts(only)}
+            onChange={() => take(file.current?.files)}
           />
-          <button type="button" class="file-pick" disabled={busy} onClick={() => file.current?.click()}>
-            {fileName || 'Choose image'}
+          <button type="button" class="file-pick" onClick={() => file.current?.click()}>
+            {files.length === 0 ? `Choose ${several} or drop them here` : files.length === 1 ? files[0].name : `${files.length} files`}
           </button>
-          <input
-            type="text"
-            aria-label="Alt text"
-            placeholder="Alt text (optional)"
-            maxLength={300}
-            value={alt}
-            onInput={(e) => setAlt(e.currentTarget.value)}
-            disabled={busy}
-          />
-          <button type="submit" disabled={busy}>
-            {busy ? 'Uploading…' : 'Upload'}
-          </button>
-          {error && (
-            <p role="alert" class="load-error">
-              {error}
-            </p>
+          {files.length === 1 && kindOfFile(files[0]) === 'image' && (
+            <input
+              type="text"
+              aria-label="Alt text"
+              placeholder="Alt text (optional)"
+              maxLength={300}
+              value={alt}
+              onInput={(e) => setAlt(e.currentTarget.value)}
+            />
+          )}
+          <button type="submit">Upload</button>
+          {limits && !files.length && (
+            <small>
+              {only
+                ? `Up to ${sizeOf(limits[only])} each.`
+                : `Images up to ${sizeOf(limits.image)}, documents up to ${sizeOf(limits.document)}, audio and video up to ${sizeOf(limits.video)}.`}
+            </small>
           )}
         </form>
       )}
+      <UploadList uploads={uploads} />
+      {error && <p role="alert" class="load-error">{error}</p>}
       {notice && <p class="asset-notice" role="status">{notice}</p>}
       {source && (
-        <section class="asset-replace" aria-label="Replace image in drafts">
+        <section class="asset-replace" aria-label={`Replace ${one} in drafts`}>
           <h3>Replace {source.name} in drafts</h3>
-          <p>{replacement ? <>Use <strong>{replacement.name}</strong> in all saved drafts. This cancels any scheduled publishes for affected drafts. Published pages keep their current images.</>
-            : 'Choose another image from the library.'}</p>
+          <p>{replacement ? <>Use <strong>{replacement.name}</strong> in all saved drafts. This cancels any scheduled publishes for affected drafts. Published pages keep the current file.</>
+            : `Choose another of the ${several} in the library.`}</p>
           {replaceError && <p role="alert">{replaceError}</p>}
           <div class="asset-actions">
             <button class="asset-action" type="button" disabled={replacing} onClick={cancelReplacement}>Cancel replacement</button>
@@ -555,44 +378,47 @@ export function MediaPicker({
         </section>
       )}
       <fieldset class="asset-toolbar" disabled={replacing}>
+        {!only && !source && (
+          <div class="asset-kinds" role="group" aria-label="Kind of file">
+            {(['any', ...KINDS] as const).map((choice) => (
+              <button key={choice} type="button" aria-pressed={(kind ?? 'any') === choice} onClick={() => changeFilters({ kind: choice })}>
+                {WORDS[choice][0]}
+              </button>
+            ))}
+          </div>
+        )}
         <input
           ref={searchInput}
           type="search"
           maxLength={300}
-          aria-label="Search images"
-          placeholder="Search images"
+          aria-label={`Search ${several}`}
+          placeholder={`Search ${several}`}
           value={query}
-          onInput={(e) => changeFilters(e.currentTarget.value, type)}
+          onInput={(e) => changeFilters({ query: e.currentTarget.value })}
         />
         <select
-          aria-label="Image format"
+          aria-label={shown === 'image' ? 'Image format' : 'File format'}
           value={type}
-          onChange={(e) => changeFilters(query, e.currentTarget.value)}
+          onChange={(e) => changeFilters({ type: e.currentTarget.value })}
         >
           <option value="">All formats</option>
-          {Object.entries(formats).map(([mime, label]) => (
+          {formatsOf(shown).map(([mime, label]) => (
             <option key={mime} value={mime}>
               {label}
             </option>
           ))}
         </select>
-        {!onPick && !source && (
-          <button class="asset-action" type="button" aria-pressed={unused} onClick={() => {
-            if (!details.mayClose()) return;
-            resetList();
-            setUnused(!unused);
-          }}>Unused only</button>
+        {!pick && !source && (
+          <button class="asset-action" type="button" aria-pressed={unused} onClick={() => changeFilters({ unused: !unused })}>Unused only</button>
         )}
         {(query || type || unused) && (
           <button
             type="button"
             class="asset-clear"
-            aria-label="Clear image filters"
+            aria-label="Clear filters"
             onClick={() => {
               searchInput.current?.focus();
-              changeFilters('', '');
-              if (unused) resetList();
-              setUnused(false);
+              showAll();
             }}
           >
             Clear
@@ -601,17 +427,17 @@ export function MediaPicker({
       </fieldset>
       <div class={selected && !source ? 'asset-body has-details' : 'asset-body'}>
         <div>
-          <ul class="media-grid" aria-label="Uploaded images">
-            {items.filter((item) => item.id !== source?.id).map((item) => (
+          <ul class="media-grid" aria-label={`Uploaded ${several}`}>
+            {list.map((item) => (
               <li key={item.id}>
                 <button
                   type="button"
                   title={item.name}
                   aria-label={item.name}
                   disabled={replacing}
-                  aria-pressed={onPick ? undefined : (source ? replacement : selected)?.id === item.id}
+                  aria-pressed={pick ? undefined : (source ? replacement : selected)?.id === item.id}
                   onClick={(e) => {
-                    if (onPick) return onPick(toPicked(item));
+                    if (pick) return pick(item);
                     if (source) {
                       setReplacement(item);
                       setReplaceError('');
@@ -620,40 +446,32 @@ export function MediaPicker({
                     if (choose(item)) selectedButton.current = e.currentTarget;
                   }}
                 >
-                  <img
-                    src={thumbnail(item)}
-                    alt={item.alt || item.name}
-                    loading="lazy"
-                    width={item.width}
-                    height={item.height}
-                  />
+                  <Thumb item={item} />
                   <span>{item.name}</span>
-                  <small>
-                    {format(item.mime)} · {item.width} × {item.height}
-                  </small>
+                  <small>{factsOf(item)}</small>
                 </button>
               </li>
             ))}
           </ul>
           {loading ? (
             <p role="status" class="asset-empty">
-              Loading images…
+              Loading {several}…
             </p>
           ) : (
-            !items.some((item) => item.id !== source?.id) &&
+            !list.length &&
             !listFailed && (
               <p class="asset-empty">
-                {source ? 'No other images found.' : needle || type || unused
-                  ? 'No images match these filters.'
+                {source ? `No other ${several} found.` : filtered
+                  ? `No ${several} match these filters.`
                   : canUpload
-                    ? 'Upload an image to start your library.'
-                    : 'No images in the library yet.'}
+                    ? `Upload ${one} to ${shown ? 'see it here' : 'start your library'}.`
+                    : `No ${several} in the library yet.`}
               </p>
             )
           )}
           {listFailed && (
             <p role="alert" class="asset-empty">
-              Couldn’t load images.{' '}
+              Couldn’t load the {several}.{' '}
               <button type="button" onClick={() => void load(next ?? undefined)}>
                 Try again
               </button>
@@ -665,18 +483,15 @@ export function MediaPicker({
             </button>
           )}
         </div>
-        {selected && !source && (
-          <AssetDetails
+        {selected && !source && (Details ? (
+          <Details
             item={selected}
-            alt={canUpload ? {
-              draft: description,
-              write: describe,
-              saved: (item) => {
-                setItems((old) => old.map((other) => (other.id === item.id ? item : other)));
-                select(item);
-                describe(item.alt);
-                setNotice(`Saved the alt text of ${item.name}.`);
-              },
+            leave={leave}
+            saved={canUpload ? (item) => {
+              setItems((old) => old.map((other) => (other.id === item.id ? item : other)));
+              uploaded.current = uploaded.current.map((other) => (other.id === item.id ? item : other));
+              select(item);
+              setNotice(`Saved ${item.name}.`);
             } : undefined}
             revision={revision}
             replace={canUpload ? () => startReplacement(selected) : undefined}
@@ -689,7 +504,9 @@ export function MediaPicker({
               selectedButton.current?.focus();
             }}
           />
-        )}
+        ) : (
+          <section class="asset-details" role="status">Loading…</section>
+        ))}
       </div>
     </dialog>
   );

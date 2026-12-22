@@ -50,6 +50,7 @@ const ENTRIES = {
   saves: 'src/api/saves.tsx',
   frame: 'src/canvas/frame.ts',
   media: 'src/media/MediaPicker.tsx',
+  mediaDetails: 'src/media/MediaDetails.tsx',
   richtext: 'src/richtext/entry.tsx',
   markdown: 'src/richtext/markdown.ts',
   password: 'src/auth/Password.tsx',

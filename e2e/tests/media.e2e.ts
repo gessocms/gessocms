@@ -70,10 +70,10 @@ test('filter unused images and replace a saved draft image from the media librar
   await screen.getByRole('button', 'Upload').tap();
   const replacement = browser.locator('.media-grid button[aria-label="replacement.png"]');
   await expect(replacement).toBeVisible();
-  await screen.getByLabel('Search images').fill('door');
-  await browser.locator('select[aria-label="Image format"]').selectOption({ label: 'JPEG' });
-  await browser.locator('.asset-empty:has-text("No images match")').waitFor();
-  await screen.getByRole('button', 'Clear image filters').tap();
+  await screen.getByLabel('Search files').fill('door');
+  await browser.locator('select[aria-label="File format"]').selectOption({ label: 'JPEG' });
+  await browser.locator('.asset-empty:has-text("No files match")').waitFor();
+  await screen.getByRole('button', 'Clear filters').tap();
   await thumb.click();
   await expect(browser.locator('.asset-details')).toContainText('1200 × 600');
   await screen.getByRole('button', 'Close media library').tap();
