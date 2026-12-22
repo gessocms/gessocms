@@ -3,6 +3,8 @@ import { messageOf, request, RequestError } from '../api/request';
 import { can } from '../state/role';
 import { Button, Input, Select } from '../ui/controls';
 import { withApproval } from './approvals';
+import { SiteHeader } from './SiteHeader';
+import { ThemeLook } from './ThemeLook';
 import type { PickedImage } from '../media/api';
 import type { Node } from '../state/types';
 
@@ -22,12 +24,16 @@ function describe(node: Node) {
 }
 type Component = { name: string; node: Node; placement: 'library' | 'header' | 'footer' };
 type Link = { label: string; href: string; depth: number };
-type Theme = { font: 'system' | 'serif' | 'mono'; ink: string; paper: string; spacing: number };
-type Data = {
+export type Theme = { font: string; ink: string; paper: string; accent?: string; spacing: number };
+export type Data = {
   revision: number;
   components: Component[];
   links: Link[];
   theme: Theme | null;
+  /** Absent on a site from before Gesso drew a header from the theme. */
+  look?: number;
+  header?: { show: boolean; center: boolean; line: boolean; button?: { label: string; href: string } };
+  footer?: { show: boolean; text: string; menu: boolean };
   favicon?: string | null;
   webfont_url?: string | null;
   webfont_family?: string | null;
@@ -43,6 +49,12 @@ const blank: Data = { revision: 0, components: [], links: [], theme: null };
 /** Empty string clears saved custom head HTML; `null` means keep the previous value. */
 export function headHtmlFromInput(value: string): string {
   return value;
+}
+
+/** Like the server, start a site that shows nothing yet with the header Gesso draws. */
+export function withLook(doc: Data): Data {
+  const shows = doc.theme || doc.links.length || doc.components.length || doc.webfont_url || doc.webfont_family;
+  return doc.look || shows ? doc : { ...doc, look: 1 };
 }
 
 /** Where visitors load the saved web font from. */
@@ -76,7 +88,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
       })
       .then((d: Data) => {
         setReady(true);
-        setDraft(d);
+        setDraft(withLook(d));
       })
       .catch(() => setError('Could not load appearance settings.'));
   }, [api]);
@@ -135,7 +147,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
       setBusy(false);
     }
   }
-  const theme = draft.theme || { font: 'system', ink: '#18181b', paper: '#ffffff', spacing: 24 };
+  const current = !!draft.look;
   return (
     <div class="appearance">
       {error && <p role="alert">{error}</p>}
@@ -215,7 +227,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
       ) : tab === 'Navigation' ? (
         <section>
           <h2>Navigation</h2>
-          <p>Saved menu changes go live on your published pages.</p>
+          <p>Saved menu changes go live on your published pages. A link to a draft shows once its page is published.</p>
           {draft.links.map((l, i) => (
             <div class={'ap-row' + (l.depth ? ' nested' : '')} draggable={writer}
               onDragStart={e => e.dataTransfer?.setData('application/x-gesso-link',String(i))}
@@ -292,63 +304,11 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
           >
             Add link
           </Button>
+          <SiteHeader draft={draft} current={current} change={change} />
         </section>
       ) : (
         <section>
-          <h2>Theme</h2>
-          <p>Saved theme changes go live on your published pages.</p>
-          <label>
-            Font{' '}
-            <Select
-              value={theme.font}
-              onChange={(e) => change({ ...draft, theme: { ...theme, font: e.currentTarget.value as Theme['font'] } })}
-            >
-              <option value="system">System</option>
-              <option value="serif">Serif</option>
-              <option value="mono">Mono</option>
-            </Select>
-          </label>
-          {(['ink', 'paper'] as const).map((k) => (
-            <label>
-              {k === 'ink' ? 'Text color' : 'Paper color'}{' '}
-              <Input
-                type="color"
-                value={theme[k]}
-                onInput={(e) => change({ ...draft, theme: { ...theme, [k]: e.currentTarget.value } })}
-              />
-              <Input
-                value={theme[k]}
-                maxlength={7}
-                onInput={(e) => change({ ...draft, theme: { ...theme, [k]: e.currentTarget.value } })}
-              />
-            </label>
-          ))}
-          <label>
-            Spacing{' '}
-            <Input
-              type="range"
-              min="0"
-              max="96"
-              value={theme.spacing}
-              onInput={(e) =>
-                change({ ...draft, theme: { ...theme, spacing: Number(e.currentTarget.value) } })
-              }
-            />
-            {theme.spacing}px
-          </label>
-          <article
-            class="ap-sample"
-            style={{
-              color: theme.ink,
-              background: theme.paper,
-              fontFamily: theme.font === 'serif' ? 'serif' : theme.font === 'mono' ? 'monospace' : 'inherit',
-              padding: `${theme.spacing}px`,
-            }}
-          >
-            <strong>Sample heading</strong>
-            <p>Your site typography, color, and spacing.</p>
-          </article>
-          <Button onClick={() => change({ ...draft, theme: null })}>Reset theme</Button>
+          <ThemeLook siteId={siteId} draft={draft} dirty={dirty} current={current} change={change} />
           <h3>Favicon</h3>
           <p>Pick an image from the media library. Published pages link it as the site icon.</p>
           <div class="ap-row">

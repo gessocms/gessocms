@@ -35,10 +35,45 @@
   gap: 12px;
   margin: 16px 0;
 }
+.ap-theme {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: 8px 32px;
+  align-items: start;
+  margin-bottom: 16px;
+}
+.ap-theme label > span { flex: 0 0 132px; }
+.ap-theme label .g-select, .ap-theme label input:not([type=color]) { flex: 1 1 120px; min-width: 0; }
+.ap-theme input[type=color] { flex: 0 0 44px; width: 44px; padding: 4px; }
+.ap-theme output { min-width: 4ch; text-align: right; }
+.ap-low { color: #a13425; }
 .ap-sample {
   border: 1px solid var(--line);
   border-radius: 8px;
-  margin: 20px 0;
+  margin: 16px 0;
+  padding: 24px;
+  font-size: 1rem;
+}
+.ap-sample > strong { font-size: 1.5rem; letter-spacing: -.02em; }
+.ap-sample p { margin: 10px 0; }
+.ap-button { display: inline-block; margin-top: 6px; padding: 9px 16px; border-radius: 6px; font-weight: 600; }
+.ap-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+}
+.appearance .ap-note > :is(strong, p, small) { flex: 1 0 100%; margin: 0; }
+.appearance h3 { margin: 28px 0 8px; }
+.appearance .ap-check { align-items: flex-start; flex-wrap: nowrap; margin: 12px 0; }
+.appearance .ap-check input { flex: none; width: 18px; min-height: 0; height: 18px; margin: 0; accent-color: var(--ink); }
+@media (max-width: 480px) {
+  .ap-theme label:has([type=color]) > span { flex-basis: 100%; }
 }
 .ap-save {
   position: sticky;
