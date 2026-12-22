@@ -2,6 +2,8 @@
 // vouches for it; there are no casts. This file is part of the on-demand
 // `assets/media.js` entry, never the initial bundle.
 
+import { RequestError } from '../api/request';
+
 export interface MediaVariant {
   src: string;
   width: number;
@@ -134,15 +136,19 @@ export async function deleteMedia(
   cookie: string = document.cookie,
   del: Fetch = fetch,
   force = false,
+  extra?: Record<string, string>,
 ): Promise<void> {
   const q = force ? '?force=1' : '';
   const res = await del(`/api/editor/media/${encodeURIComponent(id)}${q}`, {
     method: 'DELETE',
-    headers: { 'x-csrf-token': csrfFromCookie(cookie) },
+    headers: { 'x-csrf-token': csrfFromCookie(cookie), ...extra },
   });
   if (res.status === 204) return;
   if (res.status === 409) {
     const body: unknown = await res.json().catch(() => null);
+    if (isRecord(body) && body.error === 'approval_required') {
+      throw new RequestError(typeof body.message === 'string' ? body.message : '', 409, body.error);
+    }
     const pages =
       isRecord(body) && Array.isArray(body.pages) ? body.pages.filter(isMediaUsage) : [];
     throw new MediaInUseError(pages);

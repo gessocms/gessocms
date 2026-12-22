@@ -4,7 +4,9 @@ import type { Node, Page } from '../state/types';
 
 async function failure(res: Response): Promise<Error> {
   const body: unknown = await res.json().catch(() => null);
-  if (isRecord(body) && typeof body.message === 'string' && body.message) return new Error(body.message);
+  if (isRecord(body) && typeof body.message === 'string' && body.message) {
+    return Object.assign(new Error(body.message), { code: body.error });
+  }
   if (res.status === 401) return new Error('Sign in again to continue.');
   if (res.status === 403) return new Error("You don't have permission to do that.");
   if (res.status === 409) return new Error('A page with this slug already exists.');
@@ -15,10 +17,15 @@ export function headers(cookie: string): HeadersInit {
   return { 'content-type': 'application/json', 'x-csrf-token': csrfFromCookie(cookie) };
 }
 
-export async function postPublish(id: string, cookie: string, post: typeof fetch): Promise<number> {
+export async function postPublish(
+  id: string,
+  cookie: string,
+  post: typeof fetch,
+  extra?: Record<string, string>,
+): Promise<number> {
   const res = await post(`/api/editor/pages/${encodeURIComponent(id)}/publish`, {
     method: 'POST',
-    headers: headers(cookie),
+    headers: { ...headers(cookie), ...extra },
   });
   if (!res.ok) throw await failure(res);
   const data: unknown = await res.json();
@@ -28,10 +35,15 @@ export async function postPublish(id: string, cookie: string, post: typeof fetch
   return data.publishedAt;
 }
 
-export async function postUnpublish(id: string, cookie: string, post: typeof fetch): Promise<null> {
+export async function postUnpublish(
+  id: string,
+  cookie: string,
+  post: typeof fetch,
+  extra?: Record<string, string>,
+): Promise<null> {
   const res = await post(`/api/editor/pages/${encodeURIComponent(id)}/unpublish`, {
     method: 'POST',
-    headers: headers(cookie),
+    headers: { ...headers(cookie), ...extra },
   });
   if (!res.ok) throw await failure(res);
   return null;

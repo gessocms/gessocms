@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { headers } from './api';
+import type { RequestSummary } from './requestLogic';
 
 type CommentTask = {
   id: string;
@@ -17,8 +18,8 @@ type ReviewTask = {
   note: string | null;
 };
 
-type Tasks = { comments: CommentTask[]; reviews: ReviewTask[] };
-const filters = ['All', 'Comments', 'Approvals'] as const;
+type Tasks = { comments: CommentTask[]; reviews: ReviewTask[]; requests: RequestSummary[] };
+const filters = ['All', 'Comments', 'Approvals', 'Decided'] as const;
 
 function pageLink(pageId: string, threadId?: string | null) {
   return (
@@ -28,7 +29,7 @@ function pageLink(pageId: string, threadId?: string | null) {
   );
 }
 
-function Time({ value }: { value: string }) {
+function Time({ value }: { value: string | number }) {
   const date = new Date(value);
   return (
     <time dateTime={date.toISOString()}>
@@ -81,29 +82,61 @@ export function Inbox({ siteId }: { siteId: string }) {
     return () => controller.abort();
   }, [siteId, attempt]);
 
+  // A link from a notification or a mail opens its request here.
+  const [opened, openRequest] = useState(() => new URLSearchParams(location.search).get('request'));
+  const [Requests, setRequests] = useState<typeof import('./Requests')>();
+  const [requestsFailed, failRequests] = useState(false);
+  const wanted = !!opened || filter === 'Decided';
+  useEffect(() => {
+    if (!wanted || Requests) return;
+    const url = './requests.js';
+    failRequests(false);
+    void (import.meta.env.DEV ? import('./Requests') : import(/* @vite-ignore */ url)).then(setRequests, () =>
+      failRequests(true),
+    );
+  }, [wanted, Requests]);
+  function closeRequest() {
+    openRequest(null);
+    const url = new URL(location.href);
+    url.searchParams.delete('request');
+    history.replaceState(history.state, '', url);
+  }
+
   const comments = filter === 'Approvals' ? [] : (tasks?.comments ?? []);
   const reviews = filter === 'Comments' ? [] : (tasks?.reviews ?? []);
+  const requests = filter === 'Comments' ? [] : (tasks?.requests ?? []);
+  const waiting = tasks ? tasks.reviews.length + tasks.requests.length : 0;
   return (
     <section class="inbox" aria-labelledby="inbox-title">
       <h1 id="inbox-title">Editorial inbox</h1>
-      <p class="inbox-intro">Open discussions and pages waiting for a decision or changes.</p>
+      <p class="inbox-intro">Open discussions, and pages and changes waiting for a decision.</p>
+      {opened && Requests && (
+        <Requests.RequestDialog key={opened} id={opened} close={closeRequest} decided={() => retry((n) => n + 1)} />
+      )}
+      {requestsFailed && <p role="alert">Couldn’t open the requests. Reload to try again.</p>}
       <div class="view-toggle inbox-filters" role="group" aria-label="Filter inbox">
         {filters.map((label) => (
           <button type="button" key={label} aria-pressed={filter === label} onClick={() => setFilter(label)}>
             {label}
-            {tasks && (
+            {tasks && label !== 'Decided' && (
               <span aria-hidden="true">
                 {label === 'Comments'
                   ? tasks.comments.length
                   : label === 'Approvals'
-                    ? tasks.reviews.length
-                    : tasks.comments.length + tasks.reviews.length}
+                    ? waiting
+                    : tasks.comments.length + waiting}
               </span>
             )}
           </button>
         ))}
       </div>
-      {failed ? (
+      {filter === 'Decided' ? (
+        Requests ? (
+          <Requests.DecidedRequests siteId={siteId} open={openRequest} />
+        ) : (
+          !requestsFailed && <p role="status">Loading decisions…</p>
+        )
+      ) : failed ? (
         <p role="alert">
           Couldn’t load the inbox.{' '}
           <button class="quiet" onClick={() => retry(attempt + 1)}>
@@ -112,7 +145,7 @@ export function Inbox({ siteId }: { siteId: string }) {
         </p>
       ) : !tasks ? (
         <p role="status">Loading inbox…</p>
-      ) : !reviews.length && !comments.length ? (
+      ) : !reviews.length && !comments.length && !requests.length ? (
         <p>
           {filter === 'All'
             ? 'You’re all caught up.'
@@ -122,6 +155,18 @@ export function Inbox({ siteId }: { siteId: string }) {
         </p>
       ) : (
         <ul class="inbox-list">
+          {requests.map((item) => (
+            <li key={item.id}>
+              <div>
+                <small>Change · {item.requestedBy || 'Former member'}</small>
+                <button type="button" class="inbox-open" onClick={() => openRequest(item.id)}>
+                  {item.title}
+                </button>
+                {item.message && <p>{item.message}</p>}
+              </div>
+              <Time value={item.requestedAt} />
+            </li>
+          ))}
           {reviews.map((review) => (
             <li key={review.pageId}>
               <div>
@@ -147,27 +192,55 @@ export function Inbox({ siteId }: { siteId: string }) {
   );
 }
 
-const notificationLabels = {
+const notificationLabels: Record<string, string> = {
   comment: 'left a comment',
   reply: 'replied to a comment',
+  mention: 'mentioned you',
   resolved: 'resolved a comment',
   reopened: 'reopened a comment',
   review_submitted: 'requested approval',
   review_approved: 'approved the review',
   changes_requested: 'requested changes',
   review_withdrawn: 'withdrew the review',
+  request_submitted: 'asked for approval',
+  request_approved: 'approved your request',
+  request_declined: 'declined your request',
+  schedule_cancelled: 'cancelled the schedule of',
+};
+/** News that nobody in particular caused. */
+const eventLabels: Record<string, string> = {
+  request_stale: 'Your request is out of date',
+  schedule_published: 'Published on schedule',
+  schedule_stale: 'Schedule stopped',
+  schedule_failed: 'Scheduled publishing failed',
 };
 
 type Notice = {
   id: string;
-  kind: keyof typeof notificationLabels;
-  pageId: string;
+  kind: string;
+  pageId: string | null;
+  /** Title of the page, or of the request. */
   pageTitle: string;
   threadId: string | null;
+  reviewId: string | null;
+  detail: string;
   actorName: string | null;
   createdAt: string;
   readAt: string | null;
 };
+/** What happened, for the line above the title. */
+export function noticeLabel(notice: Pick<Notice, 'kind' | 'actorName'>): string {
+  return (
+    eventLabels[notice.kind] ??
+    (notice.actorName || 'A team member') + ' ' + (notificationLabels[notice.kind] ?? 'updated')
+  );
+}
+
+export function noticeLink(notice: Pick<Notice, 'kind' | 'pageId' | 'threadId' | 'reviewId'>): string {
+  if (notice.reviewId) return '?request=' + encodeURIComponent(notice.reviewId);
+  return notice.pageId ? pageLink(notice.pageId, notice.threadId) : '?';
+}
+
 type Notices = { unreadCount: number; notifications: Notice[] };
 
 export function NotificationCenter() {
@@ -297,10 +370,9 @@ export function NotificationCenter() {
             {data.notifications.map((notice) => (
               <li key={notice.id} class={notice.readAt ? undefined : 'unread-notice'}>
                 <div>
-                  <small>
-                    {notice.actorName || 'A team member'} {notificationLabels[notice.kind]}
-                  </small>
-                  <a href={pageLink(notice.pageId, notice.threadId)}>{notice.pageTitle}</a>
+                  <small>{noticeLabel(notice)}</small>
+                  <a href={noticeLink(notice)}>{notice.pageTitle}</a>
+                  {notice.detail && <p>{notice.detail}</p>}
                   <Time value={notice.createdAt} />
                 </div>
                 {!notice.readAt && (

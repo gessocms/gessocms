@@ -242,7 +242,8 @@
 .inbox-list li > div { display: grid; gap: 4px; min-width: 0; }
 .inbox-list li > time { flex-shrink: 0; }
 .inbox-list small, .inbox-list time { font-size: var(--text-caption); color: #646575; }
-.inbox-list a { color: var(--ink); font-weight: var(--medium); text-underline-offset: 3px; }
+.inbox-list .inbox-open { padding: 0; border: 0; background: none; text-align: left; text-decoration: underline; cursor: pointer; }
+.inbox-list a, .inbox-list .inbox-open { color: var(--ink); font-weight: var(--medium); text-underline-offset: 3px; }
 .inbox-list p { margin: 0; white-space: pre-wrap; }
 .dashboard .notification-bell {
   position: relative;

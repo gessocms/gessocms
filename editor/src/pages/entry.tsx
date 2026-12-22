@@ -4,6 +4,8 @@ import { VersionsButton } from '../versions/Trigger';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { csrfFromCookie } from '../api/csrf';
 import type { GessoHost } from '../state';
+import { can } from '../state/role';
+import { withApproval, type Send } from './approvals';
 import { createAndSwitch, pageFormAlert, runPublish, showPublishButton, slugError, suggestSlug, titleError, type PublishAction } from './flow';
 
 export { openPage, showPage } from '../nav';
@@ -20,7 +22,9 @@ const message = (e: unknown) => (e instanceof Error ? e.message : 'Something wen
 export function PageActions({ dashboard = false }: { dashboard?: boolean } = {}) {
   const h = host();
   const page = h.useDoc((s) => s.page);
-  const writer = h.role === 'owner' || h.role === 'editor';
+  const writer = can('edit');
+  const publisher = can('publish');
+  const approver = can('approve');
   const published = page?.publishedAt != null;
   const [changed, mark] = useState('');
   const canPublish = showPublishButton(page) || page?.id === changed;
@@ -60,7 +64,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
     }
   }
   useEffect(() => {
-    if (dashboard || !page || !writer) return;
+    if (dashboard || !page || !(writer || approver)) return;
     const url = new URL(location.href);
     if (url.searchParams.get('review') !== '1' || url.searchParams.get('page') !== page.id) return;
     url.searchParams.delete('review');
@@ -147,14 +151,18 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
   }, [focus, tools, open, Account]);
   const busy = note === 'publish' || note === 'unpublish';
   const err = busy ? '' : note;
-  const publish = (action: PublishAction) => {
-    if (!writer || !page || busy) return;
+  const publish = (action: PublishAction, headers?: Record<string, string>) => {
+    if (!page || busy) return;
     setNote(action);
-    publishCurrent(action).then(
-      () => { mark(''); setNote(''); },
+    const send: Send<void> = (extra) => publishCurrent(action, extra);
+    const change = page.siteId ? { siteId: page.siteId, kind: 'page.unpublish' as const, targetId: page.id } : null;
+    (action === 'publish' ? send(headers).then(() => mark('')) : withApproval('publish', change, send)).then(
+      () => setNote(''),
       (e: unknown) => setNote(message(e)),
     );
   };
+  const publishLabel = !publisher && writer ? 'Submit for review' : !publisher && approver ? 'Review'
+    : published ? 'Publish changes' : 'Publish';
   const publishing = busy && note === 'publish';
   const unpublishing = busy && note === 'unpublish';
   return (
@@ -198,21 +206,21 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
         initialThread={comments.thread} onClose={() => { setComments(undefined); commentsButton.current?.focus(); }}
         onReveal={() => setSection('Canvas')} />}
       {panel && page && page.id === panel.id && (
-        <panel.View page={page} review={panel.review} writer={writer} saved={() => mark(page.id)}
-          close={() => show(undefined)} publish={() => { show(undefined); publish('publish'); }} />
+        <panel.View page={page} review={panel.review} saved={() => mark(page.id)}
+          close={() => show(undefined)} publish={headers => { show(undefined); publish('publish', headers); }} />
       )}
       {canPublish && (
         <button
           type="button"
           class="publish"
-          disabled={!writer || busy}
+          disabled={!(writer || approver) || busy}
           aria-pressed={published}
           aria-busy={publishing}
           data-err={err ? '1' : undefined}
-          title={err || (published ? 'Publish changes' : 'Publish')}
+          title={err || publishLabel}
           onClick={() => inspect(true)}
         >
-          {publishing ? 'Publishing…' : published ? 'Publish changes' : 'Publish'}
+          {publishing ? 'Publishing…' : publishLabel}
         </button>
       )}
       {err && (
@@ -263,11 +271,12 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
 }
 
 /** Top-bar publish or unpublish. Flushes saves first and records the result on the store. */
-export function publishCurrent(action: PublishAction): Promise<void> {
+export function publishCurrent(action: PublishAction, headers?: Record<string, string>): Promise<void> {
   const h = host();
   const page = h.store.getState().page;
   return runPublish({
-    role: h.role,
+    allowed: can('publish'),
+    headers,
     action,
     page: page ? { id: page.id, publishedAt: page.publishedAt } : null,
     flush: () => h.flushPersist(),

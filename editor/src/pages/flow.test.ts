@@ -44,7 +44,7 @@ describe('publish button', () => {
       return json({ id: 'p', publishedAt: 42 });
     });
     await runPublish({
-      role: 'editor',
+      allowed: true,
       action: 'publish',
       page: { id: 'p', publishedAt: null },
       flush: async () => {
@@ -77,7 +77,7 @@ describe('publish button', () => {
     const setPublished = vi.fn();
     await expect(
       runPublish({
-        role: 'owner',
+        allowed: true,
         action: 'publish',
         page: { id: 'p' },
         flush: flushPersist,
@@ -109,7 +109,7 @@ describe('publish button', () => {
     const post = vi.fn();
     await expect(
       runPublish({
-        role: 'viewer',
+        allowed: false,
         action: 'publish',
         page: { id: 'p' },
         flush: async () => {},
@@ -126,7 +126,7 @@ describe('publish button', () => {
     const setPublished = vi.fn();
     const post = vi.fn(async () => json({ id: 'p', publishedAt: null }));
     await runPublish({
-      role: 'owner',
+      allowed: true,
       action: 'unpublish',
       page: { id: 'p', publishedAt: 9 },
       flush: async () => {},
@@ -143,7 +143,7 @@ describe('publish button', () => {
     const setPublished = vi.fn();
     const post = vi.fn(async () => json({ id: 'p', publishedAt: 11 }));
     await runPublish({
-      role: 'editor',
+      allowed: true,
       action: 'publish',
       page: { id: 'p', publishedAt: 9 },
       flush: async () => {},
@@ -160,7 +160,7 @@ describe('publish button', () => {
     const post = vi.fn();
     await expect(
       runPublish({
-        role: 'owner',
+        allowed: true,
         action: 'publish',
         page: { id: 'p', publishedAt: 9 },
         flush: async () => {},
@@ -341,7 +341,7 @@ describe('page api', () => {
 describe('page lifecycle', () => {
   it('patches title and slug with csrf and rejects a viewer', async () => {
     const post = vi.fn(async () => json({ id: 'p', name: 'Team', slug: 'team' }));
-    const got = await runPatchPage('p', { title: ' Team ', slug: 'team' }, { role: 'editor', cookie: 'gesso_csrf=tok', post });
+    const got = await runPatchPage('p', { title: ' Team ', slug: 'team' }, { allowed: true, cookie: 'gesso_csrf=tok', post });
     expect(got).toEqual({ id: 'p', name: 'Team', slug: 'team' });
     expect(post).toHaveBeenCalledWith('/api/editor/pages/p', {
       method: 'PATCH',
@@ -349,13 +349,13 @@ describe('page lifecycle', () => {
       body: JSON.stringify({ title: 'Team', slug: 'team' }),
     });
     await expect(
-      runPatchPage('p', { title: 'X' }, { role: 'viewer', cookie: 'gesso_csrf=tok', post }),
+      runPatchPage('p', { title: 'X' }, { allowed: false, cookie: 'gesso_csrf=tok', post }),
     ).rejects.toThrow(/permission/);
   });
 
   it('trashes a page', async () => {
     const post = vi.fn(async () => new Response(null, { status: 204 }));
-    await runTrashPage('p', { role: 'owner', cookie: 'gesso_csrf=tok', post });
+    await runTrashPage('p', { allowed: true, cookie: 'gesso_csrf=tok', post });
     expect(post).toHaveBeenCalledWith('/api/editor/pages/p', {
       method: 'DELETE',
       headers: { 'content-type': 'application/json', 'x-csrf-token': 'tok' },

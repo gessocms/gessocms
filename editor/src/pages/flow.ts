@@ -101,7 +101,10 @@ export function showPublishButton(page: {
 export type PublishAction = 'publish' | 'unpublish';
 
 export interface PublishDeps {
-  role: string;
+  /** This person may publish. */
+  allowed: boolean;
+  /** Sent along, for an owner who skips a required approval. */
+  headers?: Record<string, string>;
   action: PublishAction;
   page: { id: string; publishedAt?: number | null } | null;
   flush: () => Promise<void>;
@@ -116,18 +119,18 @@ export interface PublishDeps {
  * Viewers and a sticky save error never POST.
  */
 export async function runPublish(deps: PublishDeps): Promise<void> {
-  if (deps.role !== 'owner' && deps.role !== 'editor') {
+  if (!deps.allowed) {
     throw new Error("You don't have permission to do that.");
   }
   const page = deps.page;
   if (!page) throw new Error('Open a page before publishing.');
   await publishAfterFlush(deps.flush, deps.sticky, async () => {
     if (deps.action === 'unpublish') {
-      await postUnpublish(page.id, deps.cookie, deps.post);
+      await postUnpublish(page.id, deps.cookie, deps.post, deps.headers);
       deps.setPublished(page.id, null);
       return;
     }
-    const at = await postPublish(page.id, deps.cookie, deps.post);
+    const at = await postPublish(page.id, deps.cookie, deps.post, deps.headers);
     deps.setPublished(page.id, at);
   });
 }
@@ -163,13 +166,14 @@ export async function createAndSwitch(
 }
 
 export interface PageMetaDeps {
-  role: string;
+  /** This person may make the change. */
+  allowed: boolean;
   cookie: string;
   post: typeof fetch;
 }
 
-function requireWriter(role: string): void {
-  if (role !== 'owner' && role !== 'editor') {
+function requireAllowed({ allowed }: PageMetaDeps): void {
+  if (!allowed) {
     throw new Error("You don't have permission to do that.");
   }
 }
@@ -180,7 +184,7 @@ export async function runPatchPage(
   input: { title?: string; slug?: string },
   deps: PageMetaDeps,
 ): Promise<{ id: string; name: string; slug: string }> {
-  requireWriter(deps.role);
+  requireAllowed(deps);
   const body: { title?: string; slug?: string } = {};
   if (input.title !== undefined) {
     const title = input.title.trim();
@@ -198,16 +202,16 @@ export async function runPatchPage(
 }
 
 export async function runTrashPage(id: string, deps: PageMetaDeps): Promise<void> {
-  requireWriter(deps.role);
+  requireAllowed(deps);
   await trashPage(id, deps.cookie, deps.post);
 }
 
 export async function runRestorePage(id: string, deps: PageMetaDeps): Promise<void> {
-  requireWriter(deps.role);
+  requireAllowed(deps);
   await restorePage(id, deps.cookie, deps.post);
 }
 
 export async function runPurgePage(id: string, deps: PageMetaDeps): Promise<void> {
-  requireWriter(deps.role);
+  requireAllowed(deps);
   await purgePage(id, deps.cookie, deps.post);
 }

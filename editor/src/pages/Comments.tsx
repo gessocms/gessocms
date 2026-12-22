@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { can } from '../state/role';
 import { headers } from './api';
+import { insertMention, matching, mentionAt } from './mentions';
 import type { Node } from '../state/types';
 
 interface Message {
@@ -61,7 +63,7 @@ export function Comments({
   const host = globalThis.__gesso!;
   const root = host.useDoc((state) => state.page?.root);
   const selection = host.useDoc((state) => state.selection);
-  const writer = host.role === 'owner' || host.role === 'editor';
+  const writer = can('comment');
   const endpoint = '/api/editor/pages/' + encodeURIComponent(pageId) + '/comments';
   const heading = useRef<HTMLHeadingElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -74,6 +76,11 @@ export function Comments({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [attempt, retry] = useState(0);
+  const [names, setNames] = useState<string[]>([]);
+  const [caret, setCaret] = useState(0);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const typed = mentionAt(draft, caret);
+  const suggested = typed ? matching(names, typed.query) : [];
   const selected = root && selection && selection !== root.id ? host.findNode(root, selection) : undefined;
   const active = threads?.find((thread) => thread.id === activeId);
   const visible = threads?.filter(
@@ -81,6 +88,16 @@ export function Comments({
   );
 
   useEffect(() => heading.current?.focus(), []);
+  useEffect(() => {
+    if (!writer) return;
+    const controller = new AbortController();
+    // Without the list a name can still be typed out in full.
+    request<{ people: { name: string }[] }>('/api/editor/people', undefined, controller.signal).then(
+      (result) => setNames([...new Set(result.people.map((person) => person.name))]),
+      () => {},
+    );
+    return () => controller.abort();
+  }, []);
   useEffect(() => {
     list.current?.scrollTo({ top: 0 });
     heading.current?.focus();
@@ -105,6 +122,16 @@ export function Comments({
       });
     return () => controller.abort();
   }, [endpoint, attempt]);
+
+  function mention(name: string) {
+    const next = insertMention(draft, caret, name);
+    setDraft(next.text);
+    setCaret(next.caret);
+    requestAnimationFrame(() => {
+      field.current?.focus();
+      field.current?.setSelectionRange(next.caret, next.caret);
+    });
+  }
 
   function back() {
     setComposer(undefined);
@@ -321,9 +348,24 @@ export function Comments({
               maxLength={MAX_BODY_LENGTH}
               disabled={busy}
               rows={3}
-              onInput={(event) => setDraft(event.currentTarget.value)}
+              ref={field}
+              onInput={(event) => {
+                setDraft(event.currentTarget.value);
+                setCaret(event.currentTarget.selectionStart);
+              }}
+              onKeyUp={(event) => setCaret(event.currentTarget.selectionStart)}
+              onClick={(event) => setCaret(event.currentTarget.selectionStart)}
             />
           </label>
+          {suggested.length > 0 && (
+            <div class="comment-people" role="group" aria-label="Mention somebody">
+              {suggested.map((name) => (
+                <button type="button" class="comments-secondary" key={name} onClick={() => mention(name)}>
+                  @{name}
+                </button>
+              ))}
+            </div>
+          )}
           <button
             type="submit"
             class="comments-primary"

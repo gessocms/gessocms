@@ -1,15 +1,12 @@
 import { Button, Dialog } from '../ui/controls';
+import { can } from '../state/role';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { activityLine } from './activity';
 
 type Page = { id: string; name: string; status: string; updatedAt: number };
 type Batch = { pages: Page[]; more: boolean };
-type Change = { id: number; actor: string | null; page: string; title: string; at: number; action: string };
+type Change = { id: number; actor: string | null; page: string; title: string; at: number; action: string; open: boolean };
 type Summary = { total: number; draft: number; published: number; changed: number };
-const labels: Record<string, string> = {
-  'page.create': 'created', 'page.publish': 'published', 'page.unpublish': 'unpublished',
-  change_keep: 'edited', change_undo: 'undid an edit on', version_save: 'saved a version of',
-  version_restore: 'restored a version of', version_delete: 'deleted a version of',
-};
 const href = (id: string) => '?page=' + encodeURIComponent(id);
 
 function ago(at: number) {
@@ -98,8 +95,7 @@ export function Overview({ select, name }: { select: (tab: string) => void; name
 
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good Morning' : hour < 18 ? 'Good Afternoon' : 'Good Evening';
-  const role = globalThis.__gesso?.role;
-  const writer = role === 'owner' || role === 'editor';
+  const writer = can('edit');
   const counts = data?.summary;
   return <section class="overview">
     <h1>{greeting}{name && ', ' + name}</h1>
@@ -114,11 +110,15 @@ export function Overview({ select, name }: { select: (tab: string) => void; name
             <button aria-pressed={recent} onClick={() => showRecent(true)}>Recent</button>
             <button aria-pressed={!recent} onClick={() => showRecent(false)}>Drafts</button>
           </nav>
-          {recent ? data.events.map(ev => <a key={ev.id} class="overview-event" href={href(ev.page)}>
-            <span class="overview-avatar">{(ev.actor || 'G')[0]}</span>
-            <span>{ev.actor || 'Former member'} {labels[ev.action] || 'updated'} <b>{ev.title}</b></span>
-            <time>{ago(ev.at)}</time>
-          </a>) : data.drafts.map(p => <a key={p.id} class="overview-event" href={href(p.id)}>
+          {recent ? data.events.map(ev => {
+            const { who, what } = activityLine(ev.action, ev.actor);
+            // A page in the trash or gone has nothing to open.
+            return <a key={ev.id} class="overview-event" href={ev.open ? href(ev.page) : undefined}>
+              <span class="overview-avatar">{(ev.actor || 'G')[0]}</span>
+              <span>{who} {what} <b>{ev.title}</b></span>
+              <time>{ago(ev.at)}</time>
+            </a>;
+          }) : data.drafts.map(p => <a key={p.id} class="overview-event" href={href(p.id)}>
             <span class="draft-icon">▤</span><span><b>{p.name}</b><small>Draft · edited {ago(p.updatedAt)}</small></span>→
           </a>)}
           {recent && !data.events.length && <p>No recent activity.</p>}

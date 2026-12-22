@@ -1,15 +1,13 @@
 import type { ComponentChildren } from 'preact';
+import { can } from '../state/role';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { activityLine } from './activity';
+import { SETTINGS_TABS } from './settingsTabs';
 
 const states = { draft: 'Draft', published: 'Published', changed: 'Unpublished changes' };
 type Card = { id: string; name: string; slug: string; status: keyof typeof states; updatedAt: number };
 type Batch = { pages: Card[]; more: boolean };
-const events = {
-  'page.create': 'created', 'page.publish': 'published', 'page.unpublish': 'unpublished',
-  change_keep: 'edited', change_undo: 'undid an edit on', version_save: 'saved a version of',
-  version_restore: 'restored a version of', version_delete: 'deleted a version of',
-};
-type Change = { id: number; actor: string | null; page: string; title: string; at: number; action: keyof typeof events };
+type Change = { id: number; actor: string | null; page: string; title: string; at: number; action: string; open: boolean };
 const when = (time: number) => new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const href = (id: string) => '?page=' + encodeURIComponent(id);
 
@@ -91,11 +89,14 @@ function History({ page, close }: { page?: Card; close: () => void }) {
   return <section class="timeline">
     {page && <button class="quiet" onClick={close}>← All activity</button>}
     <h2>{page ? page.name + ' · Edit history' : 'Recent activity'}</h2>
-    {rows.map(row => <div key={row.id} class="event-row">
-      <span class="initial" aria-hidden="true">{Array.from(row.actor || 'G')[0]}</span>
-      <span><strong>{row.actor || 'Former member'}</strong> {events[row.action]} <a href={href(row.page)}>{row.title}</a></span>
-      <time>{when(row.at)}</time>
-    </div>)}
+    {rows.map(row => {
+      const { who, what } = activityLine(row.action, row.actor);
+      return <div key={row.id} class="event-row">
+        <span class="initial" aria-hidden="true">{Array.from(row.actor || 'G')[0]}</span>
+        <span><strong>{who}</strong> {what} {row.open ? <a href={href(row.page)}>{row.title}</a> : row.title}</span>
+        <time>{when(row.at)}</time>
+      </div>;
+    })}
     {!rows.length && !busy && <p>No page activity yet.</p>}
     {failed ? <p role="alert">Couldn’t load history. <a href="">Reload</a></p> : busy ? <p>Loading history…</p> :
       more && <button class="quiet" onClick={() => setBefore(String(rows[rows.length - 1].id))}>Older activity</button>}
@@ -137,13 +138,13 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
   const [Workspace, setWorkspace] = useState<typeof import('./Workspace').Workspace | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [preview, setPreview] = useState<Card>();
-  const owner = globalThis.__gesso?.role === 'owner';
-  const writer = owner || globalThis.__gesso?.role === 'editor';
+  const team = can('manageTeam');
+  const writer = can('edit');
   const groups = {
     Content: ['Pages', ...(site.id ? ['Collections', 'Calendar'] : []), 'Media', ...(site.id ? ['Forms'] : [])],
     ...(site.id ? { Appearance: ['Themes', 'Components', 'Navigation'] } : {}),
     Extensions: ['Marketplace', ...(site.id ? ['Plugins','Integrations'] : []), ...(writer ? ['AI settings'] : [])],
-    Workspace: [...(owner ? ['Team'] : []), 'Activity'],
+    Workspace: [...(team ? ['Team'] : []), 'Activity'],
   };
   const [Overview, setOverview] = useState<typeof import('./Overview').Overview | null>(null);
   useEffect(() => {
@@ -178,12 +179,12 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
   const [failed, fail] = useState(false);
   const [compact, toggle] = useState(false);
   useEffect(() => {
-    if (tab !== 'Team' || !owner || Team) return;
+    if (tab !== 'Team' || !team || Team) return;
     const url = './team.js?v=2';
     setTeamFailed(false);
     void (import.meta.env.DEV ? import('./Team') : import(/* @vite-ignore */ url))
       .then(mod => setTeam(() => mod.Team), () => setTeamFailed(true));
-  }, [tab, owner, Team]);
+  }, [tab, team, Team]);
   useEffect(() => {
     if (tab !== 'Pages') return;
     const controller = new AbortController();
@@ -197,7 +198,7 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
     return () => { clearTimeout(timer); controller.abort(); };
   }, [query, status, offset, tab]);
   const paginate = (n: number) => { move(n); window.scrollTo(0, 0); };
-  const settingsTab = tab === 'Site settings' || tab === 'Webhooks' || tab === 'Backups';
+  const settingsTab = SETTINGS_TABS.some(([id]) => id === tab);
   const destination = (label: string, title = label) =>
     <button key={label} title={title} aria-label={label}
       aria-current={tab === label || (label === 'Site settings' && settingsTab) ? 'page' : undefined}
@@ -220,7 +221,7 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
         <strong>{site.name || 'Gesso'}</strong>
       </div>
       {destination('Overview')}
-      {site.id && writer && destination('Inbox')}
+      {site.id && can('comment') && destination('Inbox')}
       {site.id && destination('Analytics')}
       {Object.entries(groups).map(([group, labels]) => <details open key={group}>
         <summary>{group}</summary>
@@ -239,7 +240,7 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
     extra ? Workspace ? <Workspace writer={writer} key={tab} {...tools} tab={tab} select={select} /> :
       <p>{loadError ? 'Couldn’t load tools. Reload to try again.' : 'Loading…'}</p> :
     tab === 'Activity' ? <History key={page?.id || 'all'} page={page} close={() => setPage(undefined)} /> :
-      tab === 'Team' && owner ? Team ? <Team /> : <p>{teamFailed ? 'Couldn’t load team settings.' : 'Loading team…'}</p> :
+      tab === 'Team' && team ? Team ? <Team /> : <p>{teamFailed ? 'Couldn’t load team settings.' : 'Loading team…'}</p> :
       <>
         <div class="library-tools">
           <svg class="search-icon" aria-hidden="true" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6">

@@ -70,7 +70,11 @@ export function Dashboard() {
   const [collaborationFailed, failCollaboration] = useState(false);
   const [collaboration, setCollaboration] = useState<typeof import('./Inbox')>();
   const [site, setSite] = useState<{ id: string; name: string; domain?: string }>();
-  const [tab, select] = useState('Overview');
+  const [tab, select] = useState(() => {
+    // Links in notification mail.
+    const link = new URLSearchParams(location.search);
+    return link.has('request') ? 'Inbox' : link.get('panel') === 'forms' ? 'Forms' : 'Overview';
+  });
   const [name, setName] = useState('');
   const [collapsed, collapse] = useState(false);
   const [layout, setLayout] = useState('');

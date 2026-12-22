@@ -2,7 +2,9 @@ import { Table } from '../../ui/controls';
 import { Component } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import '../../nav';
+import { withApproval, type ChangeKind } from '../../pages/approvals';
 import type { GessoHost } from '../../state';
+import { can, type Permission } from '../../state/role';
 import {
   appendById,
   createHttpContent,
@@ -163,6 +165,7 @@ function FieldInput({
 
 type ItemRowProps = {
   api: ContentApi;
+  siteId: string | null;
   item: Item;
   collection: Collection;
   canEdit: boolean;
@@ -172,8 +175,34 @@ type ItemRowProps = {
   onError: (message: string) => void;
 };
 
+type ItemPatch = { slug?: string; status?: ItemStatus; data?: ItemData; patch?: PatchOp[] };
+
+/** Run a change that may need somebody's approval. Undefined: it was not made. */
+function change<T>(
+  api: ContentApi,
+  siteId: string | null,
+  permission: Permission,
+  kind: ChangeKind,
+  targetId: string,
+  body: unknown,
+  run: (api: ContentApi) => Promise<T>,
+): Promise<{ value: T } | undefined> {
+  return withApproval(permission, siteId ? { siteId, kind, targetId, change: body } : null, (headers) =>
+    run(headers ? createHttpContent(headers) : api),
+  );
+}
+
+/** A draft is saved at once. What visitors see, or are about to see, may need an approval. */
+function saveItem(api: ContentApi, siteId: string | null, item: Item, body: ItemPatch) {
+  const live = item.status === 'published' || body.status === 'published';
+  return change(api, siteId, live ? 'publish' : 'edit', 'item.update', item.id, body, (via) =>
+    via.patchItem(item.id, body),
+  );
+}
+
 function ItemRowView({
   api,
+  siteId,
   item,
   collection,
   canEdit,
@@ -191,12 +220,14 @@ function ItemRowView({
     setSlug(item.slug);
   }, [item, savedTitle]);
 
-  const save = (body: { slug?: string; status?: ItemStatus; patch?: PatchOp[] }, revert: () => void) => {
-    api.patchItem(item.id, body).then(onSaved, (e: unknown) => {
-      revert();
-      const fe = errField(e);
-      onError(fe ? fe.message : "Couldn't save.");
-    });
+  const save = (body: ItemPatch, revert: () => void) => {
+    saveItem(api, siteId, item, body).then(
+      (saved) => (saved ? onSaved(saved.value) : revert()),
+      (e: unknown) => {
+        revert();
+        onError(e instanceof Error ? e.message : (errField(e)?.message ?? "Couldn't save."));
+      },
+    );
   };
 
   const titleField = collection.fields.find((f) => f.key === 'title' && isSimpleField(f.type));
@@ -244,10 +275,9 @@ function ItemRowView({
             value={item.status}
             onChange={(e) => {
               const v = e.currentTarget.value;
-              if (v === 'draft' || v === 'published') {
-                if (v === item.status) return;
-                save({ status: v }, () => undefined);
-              }
+              // The saved status stays until the change is made.
+              e.currentTarget.value = item.status;
+              if ((v === 'draft' || v === 'published') && v !== item.status) save({ status: v }, () => undefined);
             }}
           >
             <option value="draft">draft</option>
@@ -276,7 +306,8 @@ class ItemRow extends Component<ItemRowProps> {
       next.error !== p.error ||
       next.canEdit !== p.canEdit ||
       next.collection !== p.collection ||
-      next.api !== p.api
+      next.api !== p.api ||
+      next.siteId !== p.siteId
     );
   }
   render() {
@@ -287,7 +318,8 @@ class ItemRow extends Component<ItemRowProps> {
 export function ContentPanel({ collectionsOnly = false } = {}) {
   const currentPageId = host().useDoc((s) => s.page?.id ?? null);
   const [api, setApi] = useState<ContentApi | null>(() => (import.meta.env.DEV ? null : createHttpContent()));
-  const [canEdit, setCanEdit] = useState(true);
+  const canEdit = can('edit');
+  const schema = can('manageSchema');
   const [pages, setPages] = useState<PageRow[]>([]);
   const [pagesAfter, setPagesAfter] = useState<string | null>(null);
   const [collections, setCollections] = useState<Collection[]>([]);
@@ -346,10 +378,10 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
     if (!api) return;
     let cancelled = false;
     setLoadError(null);
-    Promise.all([api.canEdit(), api.listSites()])
-      .then(([edit, sites]) => {
+    api
+      .listSites()
+      .then((sites) => {
         if (cancelled) return;
-        setCanEdit(edit);
         const site = sites[0];
         if (!site) {
           setSiteId(null);
@@ -436,11 +468,14 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
     if (!sheet || busy || !api) return;
     setBusy(true);
     setErrors({});
-    const done = (item: Item) => {
-      setItems((rows) => {
-        const rest = rows.filter((r) => r.id !== item.id);
-        return [...rest, item].sort((a, b) => (a.slug < b.slug ? -1 : 1));
-      });
+    const done = (result?: { value: Item }) => {
+      if (result) {
+        const item = result.value;
+        setItems((rows) => {
+          const rest = rows.filter((r) => r.id !== item.id);
+          return [...rest, item].sort((a, b) => (a.slug < b.slug ? -1 : 1));
+        });
+      }
       setSheet(null);
     };
     const fail = (e: unknown) => {
@@ -450,10 +485,17 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
     if (sheet.mode === 'create') {
       const title = dataValue(sheet.data, 'title');
       const slug = sheet.slug || slugify(typeof title === 'string' ? title : '');
-      api.createItem(sheet.collection.id, slug, sheet.data, sheet.status).then(done, fail).finally(() => setBusy(false));
+      const { collection: into, data, status } = sheet;
+      change(api, siteId, status === 'published' ? 'publish' : 'edit', 'item.create', into.id, { slug, data, status }, (via) =>
+        via.createItem(into.id, slug, data, status),
+      )
+        .then(done, fail)
+        .finally(() => setBusy(false));
     } else {
-      api
-        .patchItem(sheet.item.id, { slug: sheet.item.slug, status: sheet.item.status, data: sheet.item.data })
+      const { slug, status, data } = sheet.item;
+      // The status that counts is the saved one, not the one chosen in the form.
+      const saved = items.find((row) => row.id === sheet.item.id) ?? sheet.item;
+      saveItem(api, siteId, saved, { slug, status, data })
         .then(done, fail)
         .finally(() => setBusy(false));
     }
@@ -506,9 +548,9 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
     if (!api || busy) return;
     setBusy(true);
     setErrors({});
-    api
-      .trashPage(page.id)
-      .then(() => {
+    change(api, siteId, 'delete', 'page.trash', page.id, undefined, (via) => via.trashPage(page.id))
+      .then((done) => {
+        if (!done) return;
         setPages((rows) => rows.filter((p) => p.id !== page.id));
         setTrashed((rows) => [page, ...rows]);
         setPageEdit(null);
@@ -562,9 +604,9 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
     setBusy(true);
     setErrors({});
     const id = collection.id;
-    api
-      .deleteCollection(id)
-      .then(() => {
+    change(api, siteId, 'manageSchema', 'collection.delete', id, undefined, (via) => via.deleteCollection(id))
+      .then((done) => {
+        if (!done) return;
         setCollections((rows) => rows.filter((c) => c.id !== id));
         setCollectionId((cur) => (cur === id ? null : cur));
         setItems([]);
@@ -633,9 +675,9 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
     if (!api || !collection || busy) return;
     setBusy(true);
     setErrors({});
-    api
-      .deleteField(field.id)
-      .then(() => {
+    change(api, siteId, 'manageSchema', 'field.delete', field.id, undefined, (via) => via.deleteField(field.id))
+      .then((done) => {
+        if (!done) return;
         setCollectionFields(
           collection.id,
           collection.fields.filter((f) => f.id !== field.id),
@@ -755,9 +797,10 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
                   onClick={() => {
                     if (busy || !confirm('Delete this item?')) return;
                     setBusy(true);
-                    api
-                      .deleteItem(sheet.item.id)
-                      .then(() => {
+                    const { id } = sheet.item;
+                    change(api, siteId, 'delete', 'item.delete', id, undefined, (via) => via.deleteItem(id))
+                      .then((done) => {
+                        if (!done) return;
                         setItems((rows) => rows.filter((r) => r.id !== sheet.item.id));
                         setSheet(null);
                       }, showErr)
@@ -884,14 +927,16 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
                     <button type="button" class="content-link" aria-label={`Restore ${p.title}`} onClick={() => restoreTrashed(p)}>
                       Restore
                     </button>
-                    <button
-                      type="button"
-                      class="content-link"
-                      aria-label={`Permanently delete ${p.title}`}
-                      onClick={() => purgeTrashed(p)}
-                    >
-                      Delete forever
-                    </button>
+                    {can('purge') && (
+                      <button
+                        type="button"
+                        class="content-link"
+                        aria-label={`Permanently delete ${p.title}`}
+                        onClick={() => purgeTrashed(p)}
+                      >
+                        Delete forever
+                      </button>
+                    )}
                   </span>
                 )}
               </li>
@@ -903,7 +948,7 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
       <section>
         <div class="content-head">
           <h2>{collectionsOnly ? 'Your collections' : 'Collections'}</h2>
-          {canEdit && (
+          {schema && (
             <button type="button" class="content-link" onClick={() => setAddingCollection(true)}>
               New collection
             </button>
@@ -943,7 +988,7 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
             ))}
           </div>
         )}
-        {collection && canEdit && (
+        {collection && schema && (
           <div class="content-actions">
             <label class="field">
               Rename
@@ -973,13 +1018,13 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
         <section>
           <div class="content-head">
             <h2>Fields</h2>
-            {canEdit && (
+            {schema && (
               <button type="button" class="content-link" onClick={openNewField}>
                 New field
               </button>
             )}
           </div>
-          {fieldForm && canEdit && (
+          {fieldForm && schema && (
             <div class="content-actions">
               <label class="field">
                 Name
@@ -1059,7 +1104,7 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
                   <span class="content-muted">
                     {f.key} · {f.type}
                     {f.required ? ' · required' : ''}
-                    {canEdit && (
+                    {schema && (
                       <>
                         {' '}
                         <button type="button" class="content-link" aria-label={`Edit ${f.name}`} onClick={() => openEditField(f)}>
@@ -1122,6 +1167,7 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
                   <ItemRow
                     key={item.id}
                     api={api}
+                    siteId={siteId}
                     item={item}
                     collection={collection}
                     canEdit={canEdit}
