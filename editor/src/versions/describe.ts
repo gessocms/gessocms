@@ -1,5 +1,6 @@
 import { nodeLabel } from '../layers/label';
 import type { Node } from '../state/types';
+import { bindingFacts } from './bindings';
 import { diffTrees } from './compareTrees';
 
 /** One thing that differs, as a reader sees it. An empty side means there was nothing. */
@@ -33,6 +34,7 @@ const PROPS: Record<string, string> = {
   anchor: 'Anchor',
   padding: 'Padding',
   gap: 'Gap',
+  format: 'Written as',
 };
 const SETTINGS: Record<string, string> = {
   title: 'Search title',
@@ -43,6 +45,13 @@ const SETTINGS: Record<string, string> = {
   social_description: 'Social description',
   social_image: 'Social image',
   redirects: 'Old addresses that lead here',
+};
+const FORMATS: Record<string, string> = {
+  'date:long': '4 March 2027',
+  'date:medium': '4 Mar 2027',
+  'date:iso': '2027-03-04',
+  'number:0': '1,235',
+  'number:2': '1,234.50',
 };
 const WIDTHS: Record<string, string> = { tablet: ' on tablets', mobile: ' on phones' };
 
@@ -90,9 +99,6 @@ function allText(node: Node): string {
 
 const size = (node: Node): number => node.children.reduce((sum, child) => sum + 1 + size(child), 0);
 
-const bindingText = (node: Node, key: 'collection' | 'field' | 'href' | 'limit') =>
-  shown(key === 'limit' ? node.binding?.list?.limit : node.binding?.[key]);
-
 function details(before: Node, after: Node): Detail[] {
   const out: Detail[] = [];
   const add = (what: string, a: unknown, b: unknown, image = false) => {
@@ -108,14 +114,13 @@ function details(before: Node, after: Node): Detail[] {
   }
   for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
     if (key === words || key === 'rich') continue;
-    add(PROPS[key] ?? styleName(key), a[key], b[key], key === 'src');
+    if (key === 'format') add(PROPS.format, FORMATS[String(a.format)], FORMATS[String(b.format)]);
+    else add(PROPS[key] ?? styleName(key), a[key], b[key], key === 'src');
   }
   const [from, to]: Record<string, string | undefined>[] = [before.style ?? {}, after.style ?? {}];
   for (const key of new Set([...Object.keys(from), ...Object.keys(to)])) add(styleName(key), from[key], to[key]);
-  add('Collection', bindingText(before, 'collection'), bindingText(after, 'collection'));
-  add('Shows field', bindingText(before, 'field'), bindingText(after, 'field'));
-  add('Links to field', bindingText(before, 'href'), bindingText(after, 'href'));
-  add('Items shown', bindingText(before, 'limit') || 'All', bindingText(after, 'limit') || 'All');
+  const [was, is] = [new Map(bindingFacts(before)), new Map(bindingFacts(after))];
+  for (const what of new Set([...was.keys(), ...is.keys()])) add(what, was.get(what), is.get(what));
   return out;
 }
 
@@ -152,7 +157,11 @@ export function describeBlocks(live: Node, draft: Node): BlockChange[] {
         id: node.id,
         kind,
         title: title + more(node),
-        details: [...(picture ? [one('Image', picture, true)] : []), ...(text ? [one('Text', text)] : [])],
+        details: [
+          ...(picture ? [one('Image', picture, true)] : []),
+          ...(text ? [one('Text', text)] : []),
+          ...bindingFacts(node).map(([what, value]) => one(what, value)),
+        ],
       });
       continue;
     }

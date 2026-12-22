@@ -1,4 +1,5 @@
-import type { Binding, Node } from '../state/types';
+import type { Node } from '../state/types';
+import { sameBinding } from './bindings';
 
 function indexTree(root: Node) {
   const nodes = new Map<string, { node: Node; parent: string | null }>();
@@ -13,10 +14,6 @@ function indexTree(root: Node) {
 function sameFields(a: Record<string, unknown>, b: Record<string, unknown>) {
   const keys = Object.keys(a);
   return keys.length === Object.keys(b).length && keys.every((key) => Object.is(a[key], b[key]));
-}
-
-function sameBinding(a: Binding | undefined, b: Binding | undefined) {
-  return !a || !b ? a === b : sameFields({ ...a, list: a.list?.limit }, { ...b, list: b.list?.limit });
 }
 
 /** One element that is not the same in both trees. An edited element may have moved too. */

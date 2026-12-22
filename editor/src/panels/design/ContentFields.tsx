@@ -11,6 +11,7 @@ import {
   applyLevel,
   applyRich,
   applyText,
+  applyWords,
   embedError,
   HEADING_LEVELS,
   isHeadingLevel,
@@ -18,6 +19,7 @@ import {
   pageHref,
   selectedKind,
   startRich,
+  wordsOf,
   type HeadingLevel,
   type PageChoice,
 } from './content';
@@ -109,6 +111,7 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
   const showsText = !!partSource(node, 'text');
   const showText = !showsText && (node.kind === 'text' || node.kind === 'heading' || node.kind === 'link');
   const rich = showText && node.kind === 'text' && node.props.rich === true;
+  const formatted = showText && node.kind === 'heading' && node.props.rich ? node : null;
   const showLabel = !showsText && node.kind === 'button';
   const hasHref = node.kind === 'link' || node.kind === 'button' || node.kind === 'embed';
   if (!kind && node.kind !== 'text' && !isList) return null;
@@ -134,12 +137,14 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
                 data-doc-input
                 aria-label="Text"
                 rows={3}
-                value={node.props.text ?? ''}
+                value={formatted ? wordsOf(formatted.props.text) : (node.props.text ?? '')}
                 disabled={!canEdit}
-                onInput={(e) => applyText(id, 'text', e.currentTarget.value)}
+                aria-describedby={formatted ? `${problemId}-format` : undefined}
+                onInput={(e) => (formatted ? applyWords(formatted, e.currentTarget.value) : applyText(id, 'text', e.currentTarget.value))}
               />
             </label>
           )}
+          {formatted && canEdit && <p class="d-note" id={`${problemId}-format`}>This heading has formatting. Typing here removes it; on the page it stays.</p>}
           {showLabel && (
             <label class="d-row">
               <span>Label</span>

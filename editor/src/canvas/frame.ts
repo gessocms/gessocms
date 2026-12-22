@@ -21,7 +21,7 @@ const CHROME = [
   '[data-node-id]{scroll-margin:32px}',
   '.waiting *{cursor:progress}',
   '[contenteditable]{user-select:text;cursor:text;outline:none}',
-  '.direct [data-node-id][contenteditable]{outline:2px solid #e44a25;outline-offset:4px}',
+  '.direct [data-node-id][contenteditable]:not(.ProseMirror){outline:2px solid #e44a25;outline-offset:4px}',
   '[data-proposed]{outline:1px dashed #c4b8ff;outline-offset:3px}',
   // Shown only where the published page has nothing, or a box without height.
   '[data-empty]{display:block;min-height:48px;outline:1px dashed #918f86;outline-offset:-1px}',

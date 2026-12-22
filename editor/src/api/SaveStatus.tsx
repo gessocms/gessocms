@@ -43,8 +43,13 @@ function textOf(node: Node): string {
   return [plain(own), ...node.children.map(textOf)].filter(Boolean).join('\n');
 }
 
-const source = (binding: Binding | null | undefined) =>
-  binding ? [binding.collection, binding.field, binding.href].filter(Boolean).join(' / ') : 'None';
+const source = (binding: Binding | null | undefined) => {
+  if (!binding) return 'None';
+  const { collection, field, href, props = {}, list = {} } = binding;
+  // As in "sort: published desc" or "limit: 3".
+  const settings = Object.entries(list).map(([name, v]) => `${name.replace('_', ' ')}: ${Array.isArray(v) ? v.map((x) => Object.values(x).join(' ')).join(', ') : v}`);
+  return [collection, field, href, ...Object.values(props), ...settings].filter(Boolean).join(' / ');
+};
 
 function valueOf(op: Op): string {
   switch (op.op) {

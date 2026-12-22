@@ -161,7 +161,8 @@ declare -A ON_DEMAND=(
   # Includes the code step, reset links and required two-step enrolment.
   ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-8192}"
   ["${DIST}/assets/twofactor.js"]="${TWOFACTOR_BUDGET_BYTES:-6144}"
-  ["${DIST}/assets/versions.js"]="${VERSIONS_BUDGET_BYTES:-6144}"
+  # Says in words what each block shows from a collection (0.5 KB, also in changes.js).
+  ["${DIST}/assets/versions.js"]="${VERSIONS_BUDGET_BYTES:-6656}"
 )
 
 if [[ ! -f "$INDEX" ]]; then
