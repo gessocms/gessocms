@@ -68,18 +68,18 @@ CREATE TABLE review_requests (
     reviewed_by TEXT REFERENCES users(id) ON DELETE SET NULL,
     reviewed_at INTEGER
 );
-CREATE INDEX review_requests_site ON review_requests(site_id, status, requested_at DESC, id DESC);
+CREATE INDEX review_requests_site ON review_requests(site_id, status, id DESC);
 CREATE INDEX review_requests_target ON review_requests(target_id) WHERE status = 'pending';
 
 -- Set when an owner scheduled past the approval policy. An edit to the draft
 -- still makes the schedule stale, so it covers exactly what the owner saw.
 ALTER TABLE page_schedules ADD COLUMN bypass INTEGER NOT NULL DEFAULT 0 CHECK (bypass IN (0, 1));
--- Whether the person who scheduled it was told about a stale or failed result.
+-- Whether the outcome was passed on to the person who scheduled it.
 ALTER TABLE page_schedules ADD COLUMN reported INTEGER NOT NULL DEFAULT 0 CHECK (reported IN (0, 1));
 ALTER TABLE page_schedules ADD COLUMN reason TEXT;
 UPDATE page_schedules SET reported = 1 WHERE status <> 'pending';
 CREATE INDEX page_schedules_unreported ON page_schedules(page_id)
-    WHERE status IN ('stale', 'failed') AND reported = 0;
+    WHERE status <> 'pending' AND reported = 0;
 
 -- The name of the subject when the event happened, so a row about a deleted
 -- page still says which page it was.
@@ -99,8 +99,7 @@ CREATE TABLE editorial_notifications_next (
     actor_id TEXT REFERENCES users(id) ON DELETE SET NULL,
     kind TEXT NOT NULL CHECK (kind IN ('comment', 'reply', 'mention', 'resolved', 'reopened',
         'review_submitted', 'review_approved', 'changes_requested', 'review_withdrawn',
-        'request_submitted', 'request_approved', 'request_declined', 'request_withdrawn',
-        'request_stale',
+        'request_submitted', 'request_approved', 'request_declined', 'request_stale',
         'schedule_published', 'schedule_cancelled', 'schedule_stale', 'schedule_failed')),
     page_id TEXT REFERENCES pages(id) ON DELETE CASCADE,
     thread_id TEXT REFERENCES page_comment_threads(id) ON DELETE CASCADE,

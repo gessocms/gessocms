@@ -1,19 +1,19 @@
 //! Edit only the SEO keys owned by this panel. Imported node properties share seo_json.
+use crate::auth::AuthUser;
 use crate::http::{
     wire::{Res, Wire, WireBody},
-    ApiError, AppState,
+    ApiError, AppState, ClientIp,
 };
 use axum::{
     extract::{Path, Query, State},
     routing::get,
-    Json, Router,
+    Extension, Json, Router,
 };
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use gesso_core::content::{Page, Site};
+use gesso_db::approvals::{self, revision};
 use gesso_db::{pages, sites, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 
 pub fn router() -> Router<AppState> {
@@ -62,12 +62,6 @@ fn metadata(p: &Page) -> Metadata {
             .map(str::to_owned)
             .collect(),
     }
-}
-
-pub(crate) fn revision(p: &Page) -> String {
-    URL_SAFE_NO_PAD.encode(Sha256::digest(
-        json!([p.site_id, p.title, p.slug, p.seo, p.tree, p.updated_at]).to_string(),
-    ))
 }
 
 fn response(p: &Page, site: &Site) -> Json<Value> {
@@ -143,6 +137,8 @@ impl WireBody for Edit {
 
 async fn save(
     State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
     Path(id): Path<String>,
     Wire(edit): Wire<Edit>,
 ) -> Res<Json<Value>> {
@@ -189,6 +185,17 @@ async fn save(
     page.seo
         .insert("gesso_redirects".into(), json!(m.redirects));
     let saved = pages::update_in(&mut tx, &page).await?;
+    let actor = user.0.user_id.as_str();
+    approvals::note_editor(&mut tx, &id, actor).await?;
+    gesso_db::audit::record(
+        &mut *tx,
+        "page.seo",
+        Some(actor),
+        Some(&id),
+        Some(&ip.to_string()),
+        None,
+    )
+    .await?;
     tx.commit().await.map_err(DbError::from)?;
     Ok(response(&saved, &site))
 }

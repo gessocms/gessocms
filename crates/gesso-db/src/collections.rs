@@ -135,6 +135,11 @@ async fn insert_collection(
 }
 
 pub async fn get(pool: &SqlitePool, id: &str) -> Result<Option<Collection>, DbError> {
+    let mut conn = pool.acquire().await?;
+    get_in(&mut conn, id).await
+}
+
+pub async fn get_in(conn: &mut SqliteConnection, id: &str) -> Result<Option<Collection>, DbError> {
     let row = sqlx::query_as!(
         CollectionRow,
         r#"
@@ -144,7 +149,7 @@ pub async fn get(pool: &SqlitePool, id: &str) -> Result<Option<Collection>, DbEr
         "#,
         id
     )
-    .fetch_optional(pool)
+    .fetch_optional(conn)
     .await?;
     Ok(row.map(to_collection))
 }
@@ -320,7 +325,7 @@ pub async fn update_field(pool: &SqlitePool, field: &Field) -> Result<Field, DbE
 }
 
 async fn update_field_in(conn: &mut SqliteConnection, field: &Field) -> Result<Field, DbError> {
-    let stored = get_field_on(conn, &field.id)
+    let stored = get_field_in(conn, &field.id)
         .await?
         .ok_or(DbError::NotFound)?;
     if stored.key == "title" && (field.key != "title" || !field.required) {
@@ -371,7 +376,7 @@ async fn update_field_in(conn: &mut SqliteConnection, field: &Field) -> Result<F
     to_field(row.ok_or(DbError::NotFound)?)
 }
 
-async fn get_field_on(conn: &mut SqliteConnection, id: &str) -> Result<Option<Field>, DbError> {
+pub async fn get_field_in(conn: &mut SqliteConnection, id: &str) -> Result<Option<Field>, DbError> {
     let row = sqlx::query_as!(
         FieldRow,
         r#"
@@ -394,8 +399,8 @@ pub async fn delete_field(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
     Ok(())
 }
 
-async fn delete_field_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbError> {
-    let stored = get_field_on(conn, id).await?.ok_or(DbError::NotFound)?;
+pub async fn delete_field_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbError> {
+    let stored = get_field_in(conn, id).await?.ok_or(DbError::NotFound)?;
     if stored.key == "title" {
         return Err(DbError::ProtectedField);
     }

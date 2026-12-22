@@ -548,8 +548,15 @@ async fn transition_in(
         page.tree = tree;
         page.seo = seo;
         pages::update_in(conn, &page).await?;
+        if let Some(actor) = actor {
+            crate::approvals::note_editor(conn, page_id, actor).await?;
+        }
         if to == ChangeStatus::Kept {
             inverse = next_inverse;
+            // Keeping someone's proposal makes both of them its authors.
+            if let Some(author) = &change.created_by {
+                crate::approvals::note_editor(conn, page_id, author).await?;
+            }
         }
     }
     let now = now_ms();

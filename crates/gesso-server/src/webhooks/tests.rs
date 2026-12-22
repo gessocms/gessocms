@@ -663,7 +663,7 @@ mod queue {
     fn published(page: &str) -> Event {
         Event::PagePublished {
             page_id: page.into(),
-            site_id: "s".into(),
+            site_id: crate::testkit::SITE.into(),
             slug: page.into(),
             title: page.into(),
         }
@@ -843,7 +843,9 @@ mod queue {
             .expect(201)
             .json();
         let form = form["id"].as_str().unwrap();
-        let status = app.submit(&format!("/forms/{form}"), "field0=a%40b.test").await;
+        let status = app
+            .submit(&format!("/forms/{form}"), "field0=a%40b.test")
+            .await;
         assert!(status.is_success() || status.is_redirection(), "{status}");
         log(&owner, &id, |row| row["status"] == "success").await;
         let body: Value = serde_json::from_slice(&seen.lock().unwrap()[0].body).unwrap();

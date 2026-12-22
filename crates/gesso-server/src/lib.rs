@@ -18,13 +18,19 @@ pub mod deploy;
 pub mod editor_assets;
 pub mod extensions;
 mod forms;
+#[cfg(test)]
+mod governance_tests;
 pub mod graphql;
 pub mod http;
 pub mod import;
+mod mail;
 pub mod media;
 mod metrics;
+mod notify;
+mod policy;
 pub mod publish;
 pub mod render;
+mod reviews;
 mod secretbox;
 mod seo;
 pub mod site;
@@ -80,6 +86,7 @@ pub async fn serve(mut config: Config) -> Result<(), Box<dyn std::error::Error>>
 async fn background(state: AppState) {
     tokio::join!(
         publish::schedule::run(state.clone()),
-        forms::run_retention(state),
+        forms::run_retention(state.clone()),
+        mail::run(state),
     );
 }

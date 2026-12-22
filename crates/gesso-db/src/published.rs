@@ -104,31 +104,29 @@ fn to_published(row: PublishedRow) -> Result<PublishedPage, DbError> {
 /// published page of the same site already uses the slug.
 pub async fn publish_page(pool: &SqlitePool, page_id: &str) -> Result<PublishedPage, DbError> {
     let mut tx = crate::begin_immediate(pool).await?;
-    let page = publish_page_in(&mut tx, page_id).await?;
+    let page = publish_page_in(&mut tx, page_id, Approval::Required).await?;
     crate::schedules::cancel_in(&mut tx, page_id).await?;
     tx.commit().await?;
     Ok(page)
 }
 
-/// Check eligibility under the same write lock used to publish or schedule.
-pub(crate) async fn require_approval(conn: &mut SqliteConnection, id: &str) -> Result<(), DbError> {
-    let blocked: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM page_approvals WHERE page_id = ? AND status <> 'approved')",
-    )
-    .bind(id)
-    .fetch_one(conn)
-    .await?;
-    if blocked {
-        return Err(DbError::ApprovalRequired);
-    }
-    Ok(())
+/// Whether a publish has to satisfy the approval rules.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Approval {
+    Required,
+    /// An owner skipped the rules. The caller records who and why.
+    Bypassed,
 }
 
-pub(crate) async fn publish_page_in(
+/// [`publish_page`] in the caller's transaction, without touching schedules.
+pub async fn publish_page_in(
     conn: &mut SqliteConnection,
     page_id: &str,
+    approval: Approval,
 ) -> Result<PublishedPage, DbError> {
-    require_approval(conn, page_id).await?;
+    if approval == Approval::Required {
+        crate::approvals::check(conn, page_id).await?;
+    }
     // Reserve both published paths and redirect sources in the same transaction
     // as the snapshot, including pages created after an alias was saved.
     let collision:bool=sqlx::query_scalar(
@@ -181,12 +179,24 @@ pub(crate) async fn publish_page_in(
         }
     }
     crate::redirects::claim_slug_in(conn, &page.site_id, &page.slug).await?;
+    crate::approvals::settle(conn, page_id).await?;
     Ok(page)
 }
 
 /// Remove the published snapshot. The draft is untouched.
 pub async fn unpublish_page(pool: &SqlitePool, page_id: &str) -> Result<(), DbError> {
     let mut tx = crate::begin_immediate(pool).await?;
+    unpublish_page_in(&mut tx, page_id).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// [`unpublish_page`] in the caller's transaction. Returns the schedule this
+/// cancelled, so that the person who set it can be told.
+pub async fn unpublish_page_in(
+    conn: &mut SqliteConnection,
+    page_id: &str,
+) -> Result<Option<crate::schedules::Cancelled>, DbError> {
     let res = sqlx::query!(
         r#"
         UPDATE pages
@@ -196,14 +206,12 @@ pub async fn unpublish_page(pool: &SqlitePool, page_id: &str) -> Result<(), DbEr
         "#,
         page_id
     )
-    .execute(&mut *tx)
+    .execute(&mut *conn)
     .await?;
     if res.rows_affected() == 0 {
         return Err(DbError::NotFound);
     }
-    crate::schedules::cancel_in(&mut tx, page_id).await?;
-    tx.commit().await?;
-    Ok(())
+    crate::schedules::cancel_in(conn, page_id).await
 }
 
 /// When this page was published, or `None` if it is missing or still a draft.

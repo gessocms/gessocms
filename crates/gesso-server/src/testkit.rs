@@ -9,6 +9,9 @@ use gesso_core::content::new_id;
 use serde_json::{json, Value};
 use tower::ServiceExt;
 
+/// Id of the one site every [`App`] starts with.
+pub const SITE: &str = "01HSTVD10AAAAAAAAAAAAAAAAA";
+
 pub struct App {
     pub pool: sqlx::SqlitePool,
     pub state: AppState,
@@ -44,7 +47,7 @@ impl Reply {
 }
 
 impl App {
-    /// One site, `s`, and nobody signed in.
+    /// One site, [`SITE`], and nobody signed in.
     pub async fn new() -> Self {
         Self::with(|_| {}).await
     }
@@ -52,14 +55,16 @@ impl App {
     pub async fn with(change: impl FnOnce(&mut crate::config::Config)) -> Self {
         let pool = crate::http::test_pool().await;
         sqlx::query(
-            "INSERT INTO sites (id, name, domain, created_at) VALUES ('s', 'Studio', '', 0)",
+            "INSERT INTO sites (id, name, domain, created_at) VALUES (?, 'Studio', 'studio.test', 0)",
         )
+        .bind(SITE)
         .execute(&pool)
         .await
         .unwrap();
         let mut config = crate::config::test_config();
         // Exports write here. Tests must not share the folder.
         config.data_dir = std::env::temp_dir().join(format!("gesso-app-{}", new_id()));
+        config.public_dir = None;
         change(&mut config);
         let state = AppState::new(&config, pool.clone());
         let router = crate::http::app_for_test(state.clone());
@@ -123,9 +128,10 @@ impl App {
         let tree = json!({"id": new_id(), "kind": "root", "children": []});
         sqlx::query(
             "INSERT INTO pages (id, site_id, slug, title, tree_json, seo_json, updated_at)
-             VALUES (?, 's', ?, ?, ?, '{}', 1)",
+             VALUES (?, ?, ?, ?, ?, '{}', 1)",
         )
         .bind(&id)
+        .bind(SITE)
         .bind(slug)
         .bind(slug)
         .bind(tree.to_string())
@@ -164,7 +170,8 @@ impl Drop for App {
 }
 
 impl Person {
-    /// `path` is below `/api/editor` unless it names another API.
+    /// `path` is below `/api/editor` unless it names another API. In it,
+    /// `/sites/s` stands for the test site.
     pub async fn call(&self, method: Method, path: &str, body: Value) -> Reply {
         self.call_with(method, path, body, &[]).await
     }
@@ -179,7 +186,7 @@ impl Person {
         let uri = if path.starts_with("/api/") {
             path.to_owned()
         } else {
-            format!("/api/editor{path}")
+            format!("/api/editor{path}").replace("/sites/s/", &format!("/sites/{SITE}/"))
         };
         let mut request = Request::builder()
             .method(method)

@@ -170,8 +170,8 @@ pub async fn update(pool: &SqlitePool, item: Item) -> Result<Item, DbError> {
     Ok(out)
 }
 
-async fn update_in(conn: &mut SqliteConnection, item: Item) -> Result<Item, DbError> {
-    let stored = get_on(conn, &item.id).await?.ok_or(DbError::NotFound)?;
+pub async fn update_in(conn: &mut SqliteConnection, item: Item) -> Result<Item, DbError> {
+    let stored = get_in(conn, &item.id).await?.ok_or(DbError::NotFound)?;
     let mut item = persist_on(
         conn,
         Item {
@@ -203,7 +203,7 @@ async fn update_in(conn: &mut SqliteConnection, item: Item) -> Result<Item, DbEr
     to_item(row.ok_or(DbError::NotFound)?)
 }
 
-async fn get_on(conn: &mut SqliteConnection, id: &str) -> Result<Option<Item>, DbError> {
+pub async fn get_in(conn: &mut SqliteConnection, id: &str) -> Result<Option<Item>, DbError> {
     let row = sqlx::query_as!(
         ItemRow,
         r#"
@@ -220,8 +220,13 @@ async fn get_on(conn: &mut SqliteConnection, id: &str) -> Result<Option<Item>, D
 }
 
 pub async fn delete(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
+    let mut conn = pool.acquire().await?;
+    delete_in(&mut conn, id).await
+}
+
+pub async fn delete_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbError> {
     let res = sqlx::query!("DELETE FROM items WHERE id = ?", id)
-        .execute(pool)
+        .execute(conn)
         .await?;
     if res.rows_affected() == 0 {
         Err(DbError::NotFound)

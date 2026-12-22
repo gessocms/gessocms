@@ -20,13 +20,16 @@ mod tests;
 
 use crate::auth::AuthUser;
 use crate::config::Config;
-use crate::http::{ApiError, AppState};
+use crate::http::{ApiError, AppState, ClientIp};
+use crate::policy::Bypass;
 use crate::render;
 use axum::extract::{Path as UrlPath, State};
 use axum::routing::post;
 use axum::{Extension, Json, Router};
 use gesso_core::content::{validate_id, validate_slug, Site};
-use gesso_db::published;
+use gesso_core::roles::Permission;
+use gesso_db::published::{self, Approval};
+use gesso_db::DbError;
 use gesso_render::{render_redirect_html, render_redirect_rules, RenderOptions, RenderSite};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -373,29 +376,35 @@ pub fn editor_routes() -> Router<AppState> {
         .route("/pages/{id}/publish", post(publish_page))
         .route("/pages/{id}/unpublish", post(unpublish_page))
         .merge(schedule::routes())
-        .merge(approval::routes())
 }
 
-/// The guard already requires a write role for POST; check again here so the
-/// route fails closed if it is ever mounted elsewhere.
-fn require_writer(user: Option<Extension<AuthUser>>) -> Result<AuthUser, ApiError> {
+/// Page reviews. Reviewers cannot edit, so these sit outside the editor guard
+/// and check their own permissions.
+pub(crate) fn review_routes() -> Router<AppState> {
+    approval::routes()
+}
+
+/// The guard only asks for the right to edit. Everything here also changes, or
+/// will change, what visitors see.
+fn require_publisher(user: Option<Extension<AuthUser>>) -> Result<AuthUser, ApiError> {
     let Some(Extension(user)) = user else {
         return Err(ApiError::unauthorized());
     };
-    if !user.0.role.can_edit() {
-        return Err(ApiError::forbidden("not allowed"));
-    }
+    user.require(Permission::Publish)?;
     Ok(user)
 }
 
 async fn publish_page(
     State(state): State<AppState>,
     user: Option<Extension<AuthUser>>,
+    ClientIp(ip): ClientIp,
+    bypass: Bypass,
     UrlPath(id): UrlPath<String>,
 ) -> Result<Json<Value>, ApiError> {
-    let user = require_writer(user)?;
+    let user = require_publisher(user)?;
     validate_id(&id).map_err(|_| ApiError::not_found())?;
-    let draft = gesso_db::pages::get(&state.pool, &id)
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let draft = gesso_db::pages::get_in(&mut tx, &id)
         .await?
         .ok_or_else(ApiError::not_found)?;
     // A reserved slug publishes here and then fails `gesso publish`, which
@@ -403,27 +412,47 @@ async fn publish_page(
     if !is_publishable_slug(&draft.slug) {
         return Err(ApiError::unprocessable("this slug cannot be published"));
     }
-    let page = published::publish_page(&state.pool, &id)
+    let approval = approval_for(&mut tx, &user, &bypass, &id, "page.publish").await?;
+    let page = published::publish_page_in(&mut tx, &id, approval)
         .await
         .map_err(|e| match e {
-            gesso_db::DbError::ApprovalRequired => {
-                ApiError::conflict("This draft must be approved before publishing.")
-            }
-            gesso_db::DbError::Conflict => {
+            DbError::Conflict => {
                 ApiError::conflict("a published page or redirect already uses this path")
             }
             e => e.into(),
         })?;
-    audit(&state, "page.publish", &user, &id).await;
-    crate::webhooks::emit(
+    let (actor, ip) = (user.0.user_id.as_str(), ip.to_string());
+    gesso_db::audit::record(
+        &mut *tx,
+        "page.publish",
+        Some(actor),
+        Some(&id),
+        Some(&ip),
+        None,
+    )
+    .await?;
+    let schedule = gesso_db::schedules::cancel_in(&mut tx, &id).await?;
+    crate::notify::schedule_cancelled(
+        &mut tx,
         &state,
-        crate::webhooks::Event::PagePublished {
+        (&id, &page.site_id, &page.title),
+        schedule,
+        actor,
+        "The page was published early.",
+    )
+    .await?;
+    crate::webhooks::queue_in(
+        &mut tx,
+        &crate::webhooks::Event::PagePublished {
             page_id: page.id.clone(),
             site_id: page.site_id.clone(),
             slug: page.slug.clone(),
             title: page.title.clone(),
         },
-    );
+    )
+    .await?;
+    tx.commit().await.map_err(DbError::from)?;
+    crate::webhooks::wake(&state);
     let exported = export_and_deploy(&state).await;
     Ok(Json(json!({
         "id": page.id,
@@ -434,25 +463,81 @@ async fn publish_page(
     })))
 }
 
+/// Whether this draft can go out as it is, or an owner lets it through.
+async fn approval_for(
+    conn: &mut sqlx::SqliteConnection,
+    user: &AuthUser,
+    bypass: &Bypass,
+    page: &str,
+    action: &str,
+) -> Result<Approval, ApiError> {
+    match gesso_db::approvals::check(conn, page).await {
+        Ok(()) => Ok(Approval::Required),
+        Err(DbError::ApprovalRequired) => {
+            bypass.admit(conn, user, page, action).await?;
+            Ok(Approval::Bypassed)
+        }
+        Err(err) => Err(err.into()),
+    }
+}
+
+/// Take a page off the site, tell whoever had scheduled it, and record it.
+pub(crate) async fn take_down(
+    conn: &mut sqlx::SqliteConnection,
+    state: &AppState,
+    actor: &str,
+    ip: Option<&str>,
+    id: &str,
+) -> Result<(), DbError> {
+    let page = gesso_db::pages::get_in(conn, id)
+        .await?
+        .ok_or(DbError::NotFound)?;
+    let schedule = published::unpublish_page_in(conn, id).await?;
+    gesso_db::audit::record(
+        &mut *conn,
+        "page.unpublish",
+        Some(actor),
+        Some(id),
+        ip,
+        None,
+    )
+    .await?;
+    crate::notify::schedule_cancelled(
+        conn,
+        state,
+        (id, &page.site_id, &page.title),
+        schedule,
+        actor,
+        "The page was unpublished.",
+    )
+    .await?;
+    crate::webhooks::queue_in(
+        conn,
+        &crate::webhooks::Event::PageUnpublished {
+            page_id: id.to_owned(),
+            site_id: page.site_id,
+        },
+    )
+    .await
+}
+
 async fn unpublish_page(
     State(state): State<AppState>,
     user: Option<Extension<AuthUser>>,
+    ClientIp(ip): ClientIp,
+    bypass: Bypass,
     UrlPath(id): UrlPath<String>,
 ) -> Result<Json<Value>, ApiError> {
-    let user = require_writer(user)?;
+    let user = require_publisher(user)?;
     validate_id(&id).map_err(|_| ApiError::not_found())?;
-    let draft = gesso_db::pages::get(&state.pool, &id)
-        .await?
-        .ok_or_else(ApiError::not_found)?;
-    published::unpublish_page(&state.pool, &id).await?;
-    audit(&state, "page.unpublish", &user, &id).await;
-    crate::webhooks::emit(
-        &state,
-        crate::webhooks::Event::PageUnpublished {
-            page_id: id.clone(),
-            site_id: draft.site_id,
-        },
-    );
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    if gesso_db::approvals::guards_live_page(&mut tx, &id).await? {
+        bypass.admit(&mut tx, &user, &id, "page.unpublish").await?;
+    }
+    let ip = ip.to_string();
+    take_down(&mut tx, &state, &user.0.user_id, Some(&ip), &id).await?;
+    tx.commit().await.map_err(DbError::from)?;
+    crate::webhooks::wake(&state);
     let exported = export_and_deploy(&state).await;
     Ok(Json(json!({
         "id": id,
@@ -587,21 +672,6 @@ async fn export_once(state: &AppState) -> &'static str {
             tracing::error!(error = %e, "managed static export failed");
             "failed"
         }
-    }
-}
-
-async fn audit(state: &AppState, event: &str, user: &AuthUser, page_id: &str) {
-    if let Err(e) = gesso_db::audit::record(
-        &state.pool,
-        event,
-        Some(&user.0.user_id),
-        Some(page_id),
-        None,
-        None,
-    )
-    .await
-    {
-        tracing::error!(error = %e, "audit write failed");
     }
 }
 

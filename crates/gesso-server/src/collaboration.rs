@@ -1,22 +1,31 @@
+//! Comment threads on pages, the editorial inbox, and notifications.
+
 use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState};
+use crate::notify::{self, About, Kind, Notice, To};
+use crate::webhooks::Event;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
-use gesso_core::content::{new_id, validate_id, Node};
+use gesso_core::content::{new_id, validate_id, Node, Page};
+use gesso_core::roles::{Permission, Role};
 use gesso_db::{pages, DbError};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use sqlx::SqliteConnection;
 use std::collections::HashMap;
 
+/// Reviewers comment but cannot edit, so these sit outside the editor guard and
+/// check [`Permission::Comment`] themselves.
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route("/pages/{page}/comments", get(comments).post(create))
         .route("/pages/{page}/comments/{thread}", post(set_status))
         .route("/pages/{page}/comments/{thread}/replies", post(reply))
         .route("/sites/{site}/inbox", get(inbox))
+        .route("/people", get(people))
 }
 
 pub(crate) fn notification_routes() -> Router<AppState> {
@@ -164,6 +173,81 @@ impl WireBody for Reply {
     }
 }
 
+/// People who can be mentioned in a comment.
+async fn people(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+) -> Res<Json<serde_json::Value>> {
+    user.require(Permission::Comment)?;
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT id, COALESCE(display_name, name) FROM users
+         WHERE role IN (SELECT value FROM json_each(?)) ORDER BY 2 COLLATE NOCASE, id",
+    )
+    .bind(json!(Role::with(Permission::Comment)).to_string())
+    .fetch_all(&state.pool)
+    .await
+    .map_err(DbError::from)?;
+    let people: Vec<_> = rows
+        .into_iter()
+        .map(|(id, name)| json!({ "id": id, "name": name }))
+        .collect();
+    Ok(Json(json!({ "people": people })))
+}
+
+/// Tell the team about a message: "you were mentioned" for those named in it,
+/// and `kind` for the rest.
+async fn announce(
+    conn: &mut SqliteConnection,
+    state: &AppState,
+    page: &Page,
+    thread: &str,
+    author: &str,
+    kind: Kind,
+    body: &str,
+) -> Res<()> {
+    let mentioned = notify::mentioned(conn, body).await?;
+    let notice = |kind| Notice {
+        kind,
+        site: &page.site_id,
+        title: &page.title,
+        about: About::Page {
+            id: &page.id,
+            thread: Some(thread),
+        },
+        actor: Some(author),
+        detail: "",
+        quote: body,
+    };
+    let named = notice(Kind::Mention);
+    notify::send(conn, state, &named, To::People(&mentioned)).await?;
+    let others = To::Holding(Permission::Comment, &mentioned);
+    notify::send(conn, state, &notice(kind), others).await?;
+    if kind != Kind::Resolved && kind != Kind::Reopened {
+        tell(conn, "comment.created", page, thread, author, Some(body)).await?;
+    }
+    Ok(())
+}
+
+async fn tell(
+    conn: &mut SqliteConnection,
+    name: &'static str,
+    page: &Page,
+    thread: &str,
+    author: &str,
+    body: Option<&str>,
+) -> Res<()> {
+    let by = notify::name_of(conn, author).await?;
+    let mut data = json!({
+        "pageId": page.id, "siteId": page.site_id, "title": page.title,
+        "threadId": thread, "by": by,
+    });
+    if let Some(body) = body {
+        data["body"] = json!(body.trim());
+    }
+    crate::webhooks::queue_in(conn, &Event::Named { name, data }).await?;
+    Ok(())
+}
+
 fn has_node(node: &Node, id: &str) -> bool {
     node.id == id || node.children.iter().any(|child| has_node(child, id))
 }
@@ -174,6 +258,7 @@ async fn create(
     Path(page): Path<String>,
     Wire(input): Wire<NewThread>,
 ) -> Res<Json<Thread>> {
+    user.require(Permission::Comment)?;
     check_id(&page)?;
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
     let draft = pages::get_in(&mut tx, &page)
@@ -198,17 +283,20 @@ async fn create(
         .await
         .map_err(DbError::from)?;
     insert_message(&mut tx, &thread, &user.0.user_id, &input.body).await?;
-    notify(
+    let author = user.0.user_id.as_str();
+    announce(
         &mut tx,
-        &page,
-        &user.0.user_id,
-        "comment",
-        Some(&thread),
-        None,
+        &state,
+        &draft,
+        &thread,
+        author,
+        Kind::Comment,
+        &input.body,
     )
     .await?;
     let result = load_thread(&mut tx, &page, &thread).await?;
     tx.commit().await.map_err(DbError::from)?;
+    crate::webhooks::wake(&state);
     Ok(Json(result))
 }
 
@@ -237,9 +325,13 @@ async fn reply(
     Path((page, thread)): Path<(String, String)>,
     Wire(input): Wire<Reply>,
 ) -> Res<Json<Thread>> {
+    user.require(Permission::Comment)?;
     check_id(&page)?;
     check_id(&thread)?;
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let draft = pages::get_in(&mut tx, &page)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
     let resolved_at: Option<String> = sqlx::query_scalar(
         "SELECT resolved_at FROM page_comment_threads WHERE page_id = ? AND id = ?",
     )
@@ -253,17 +345,20 @@ async fn reply(
         return Err(ApiError::conflict("Reopen the thread before replying.").into());
     }
     insert_message(&mut tx, &thread, &user.0.user_id, &input.body).await?;
-    notify(
+    let author = user.0.user_id.as_str();
+    announce(
         &mut tx,
-        &page,
-        &user.0.user_id,
-        "reply",
-        Some(&thread),
-        None,
+        &state,
+        &draft,
+        &thread,
+        author,
+        Kind::Reply,
+        &input.body,
     )
     .await?;
     let result = load_thread(&mut tx, &page, &thread).await?;
     tx.commit().await.map_err(DbError::from)?;
+    crate::webhooks::wake(&state);
     Ok(Json(result))
 }
 
@@ -294,19 +389,25 @@ async fn set_status(
     Path((page, thread)): Path<(String, String)>,
     Wire(input): Wire<StatusChange>,
 ) -> Res<Json<Thread>> {
+    user.require(Permission::Comment)?;
     check_id(&page)?;
     check_id(&thread)?;
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
-    let (query, kind) = match input.action {
+    let draft = pages::get_in(&mut tx, &page)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    let (query, kind, event) = match input.action {
         Action::Resolve => (
             "UPDATE page_comment_threads SET resolved_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
              WHERE page_id = ? AND id = ? AND resolved_at IS NULL",
-            "resolved",
+            Kind::Resolved,
+            "comment.resolved",
         ),
         Action::Reopen => (
             "UPDATE page_comment_threads SET resolved_at = NULL
              WHERE page_id = ? AND id = ? AND resolved_at IS NOT NULL",
-            "reopened",
+            Kind::Reopened,
+            "comment.reopened",
         ),
     };
     let changed = sqlx::query(query)
@@ -316,38 +417,14 @@ async fn set_status(
         .await
         .map_err(DbError::from)?;
     if changed.rows_affected() > 0 {
-        notify(&mut tx, &page, &user.0.user_id, kind, Some(&thread), None).await?;
+        let author = user.0.user_id.as_str();
+        announce(&mut tx, &state, &draft, &thread, author, kind, "").await?;
+        tell(&mut tx, event, &draft, &thread, author, None).await?;
     }
     let result = load_thread(&mut tx, &page, &thread).await?;
     tx.commit().await.map_err(DbError::from)?;
+    crate::webhooks::wake(&state);
     Ok(Json(result))
-}
-
-/// Fan out a single event to eligible editors other than its actor.
-pub(crate) async fn notify(
-    conn: &mut SqliteConnection,
-    page: &str,
-    actor: &str,
-    kind: &str,
-    thread: Option<&str>,
-    recipient: Option<&str>,
-) -> Res<()> {
-    sqlx::query(
-        "INSERT INTO editorial_notifications (recipient_id, actor_id, kind, page_id, thread_id)
-         SELECT id, ?, ?, ?, ? FROM users
-         WHERE id != ? AND role IN ('editor', 'owner') AND (? IS NULL OR id = ?)",
-    )
-    .bind(actor)
-    .bind(kind)
-    .bind(page)
-    .bind(thread)
-    .bind(actor)
-    .bind(recipient)
-    .bind(recipient)
-    .execute(conn)
-    .await
-    .map_err(DbError::from)?;
-    Ok(())
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -375,6 +452,8 @@ struct InboxReview {
 struct Inbox {
     comments: Vec<InboxComment>,
     reviews: Vec<InboxReview>,
+    /// Changes without a draft that wait for a decision.
+    requests: Vec<crate::reviews::Summary>,
 }
 
 async fn inbox(
@@ -382,9 +461,7 @@ async fn inbox(
     Extension(user): Extension<AuthUser>,
     Path(site): Path<String>,
 ) -> Res<Json<Inbox>> {
-    if !user.0.role.can_edit() {
-        return Err(ApiError::forbidden("Editorial inbox requires an editor role.").into());
-    }
+    user.require(Permission::Comment)?;
     check_id(&site)?;
     let mut tx = state.pool.begin().await.map_err(DbError::from)?;
     let exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM sites WHERE id = ?)")
@@ -403,22 +480,29 @@ async fn inbox(
              SELECT sequence FROM page_comment_messages WHERE thread_id = t.id ORDER BY sequence LIMIT 1
          )
          LEFT JOIN users u ON u.id = m.author_id
-         WHERE p.site_id = ? AND t.resolved_at IS NULL
+         WHERE p.site_id = ? AND p.deleted_at IS NULL AND t.resolved_at IS NULL
          ORDER BY t.created_at DESC, t.id DESC",
     )
     .bind(&site).fetch_all(&mut *tx).await.map_err(DbError::from)?;
     let reviews = sqlx::query_as(
         "SELECT p.id AS page_id, p.title AS page_title, a.status, a.note
          FROM pages p JOIN page_approvals a ON a.page_id = p.id
-         WHERE p.site_id = ? AND a.status IN ('in_review', 'changes_requested')
+         WHERE p.site_id = ? AND p.deleted_at IS NULL
+           AND a.status IN ('in_review', 'changes_requested')
          ORDER BY p.updated_at DESC, p.id DESC",
     )
     .bind(&site)
     .fetch_all(&mut *tx)
     .await
     .map_err(DbError::from)?;
+    let requests =
+        crate::reviews::list_in(&mut tx, &site, crate::reviews::Status::Pending, None).await?;
     tx.commit().await.map_err(DbError::from)?;
-    Ok(Json(Inbox { comments, reviews }))
+    Ok(Json(Inbox {
+        comments,
+        reviews,
+        requests,
+    }))
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -427,9 +511,12 @@ struct Notification {
     id: String,
     kind: String,
     site_id: String,
-    page_id: String,
+    page_id: Option<String>,
+    /// Title of the page, or of the request.
     page_title: String,
     thread_id: Option<String>,
+    review_id: Option<String>,
+    detail: String,
     actor_name: Option<String>,
     created_at: String,
     read_at: Option<String>,
@@ -455,9 +542,11 @@ async fn notifications(
     .await
     .map_err(DbError::from)?;
     let notifications = sqlx::query_as(
-        "SELECT n.id, n.kind, p.site_id, n.page_id, p.title AS page_title, n.thread_id,
+        "SELECT n.id, n.kind, coalesce(p.site_id, r.site_id) AS site_id, n.page_id,
+          coalesce(p.title, r.title) AS page_title, n.thread_id, n.review_id, n.detail,
           coalesce(u.display_name, u.name) AS actor_name, n.created_at, n.read_at
-         FROM editorial_notifications n JOIN pages p ON p.id = n.page_id
+         FROM editorial_notifications n LEFT JOIN pages p ON p.id = n.page_id
+         LEFT JOIN review_requests r ON r.id = n.review_id
          LEFT JOIN users u ON u.id = n.actor_id
          WHERE n.recipient_id = ?
          ORDER BY n.created_at DESC, n.rowid DESC LIMIT 100",

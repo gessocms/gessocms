@@ -133,9 +133,14 @@ pub(crate) async fn upsert_in(
 
 /// Drop every hop that belonged to this page (used when the page is trashed).
 pub async fn delete_for_page(pool: &SqlitePool, page_id: &str) -> Result<(), DbError> {
+    let mut conn = pool.acquire().await?;
+    delete_for_page_in(&mut conn, page_id).await
+}
+
+pub async fn delete_for_page_in(conn: &mut SqliteConnection, page_id: &str) -> Result<(), DbError> {
     validate_id(page_id)?;
     sqlx::query!("DELETE FROM page_redirects WHERE page_id = ?", page_id)
-        .execute(pool)
+        .execute(conn)
         .await
         .map_err(map_db_err)?;
     Ok(())

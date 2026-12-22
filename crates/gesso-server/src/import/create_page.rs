@@ -12,6 +12,8 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::{Extension, Json};
 use gesso_core::content::{new_id, validate_id, Page, Site, MAX_NAME_LEN};
+use gesso_core::roles::Permission;
+use gesso_db::approvals;
 use serde::Deserialize;
 use serde_json::Map;
 
@@ -96,9 +98,7 @@ fn writer(user: Option<Extension<AuthUser>>) -> Res<AuthUser> {
     let Some(Extension(user)) = user else {
         return Err(ApiError::unauthorized().into());
     };
-    if !user.0.role.can_edit() {
-        return Err(ApiError::forbidden("not allowed").into());
-    }
+    user.require(Permission::Edit)?;
     Ok(user)
 }
 
@@ -108,6 +108,7 @@ fn slug_taken() -> Fail {
 
 async fn insert(
     state: &AppState,
+    author: &str,
     title: String,
     slug: String,
     site_id: Option<String>,
@@ -175,6 +176,7 @@ async fn insert(
                 Err(gesso_db::DbError::Conflict) => return Err(slug_taken()),
                 Err(err) => return Err(err.into()),
             };
+            approvals::note_editor(&mut tx, &created.id, author).await?;
             if i == home_i {
                 home = Some(created);
             }
@@ -219,6 +221,7 @@ async fn insert(
         Err(gesso_db::DbError::Conflict) => return Err(slug_taken()),
         Err(err) => return Err(err.into()),
     };
+    approvals::note_editor(&mut tx, &page.id, author).await?;
     tx.commit().await.map_err(gesso_db::DbError::from)?;
     Ok(page)
 }
@@ -230,6 +233,10 @@ pub async fn create_page(
     Wire(body): Wire<NewPage>,
 ) -> Res<(StatusCode, Json<EditorPage>)> {
     let user = writer(user)?;
+    if body.starter.is_some() {
+        // A starter also creates collections.
+        user.require(Permission::ManageSchema)?;
+    }
     let title = body.title.trim().to_owned();
     let slug = body.slug.trim().to_owned();
     let site_id = body
@@ -238,11 +245,21 @@ pub async fn create_page(
         .map(str::trim)
         .filter(|id| !id.is_empty())
         .map(str::to_owned);
-    let page = insert(&state, title, slug, site_id, body.starter, body.layout).await?;
+    let author = user.0.user_id.as_str();
+    let page = insert(
+        &state,
+        author,
+        title,
+        slug,
+        site_id,
+        body.starter,
+        body.layout,
+    )
+    .await?;
     if let Err(err) = gesso_db::audit::record(
         &state.pool,
         "page.create",
-        Some(user.0.user_id.as_str()),
+        Some(author),
         Some(page.id.as_str()),
         Some(&ip.to_string()),
         None,

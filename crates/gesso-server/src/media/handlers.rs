@@ -16,8 +16,9 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Extension, Json, Router};
+use gesso_core::roles::Permission;
 use gesso_db::media::{Cursor, Media as Row, NewMedia, Variant};
-use gesso_db::{items, pages};
+use gesso_db::{approvals, items, pages};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -912,9 +913,12 @@ async fn remove(
     State(state): State<AppState>,
     Extension(AuthUser(user)): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
+    bypass: crate::policy::Bypass,
     Path(id): Path<String>,
     Query(q): Query<RemoveQuery>,
 ) -> Result<Response, ApiError> {
+    let person = AuthUser(user.clone());
+    person.require(Permission::Delete)?;
     if !store::is_hash(&id) {
         return Err(ApiError::not_found());
     }
@@ -942,6 +946,14 @@ async fn remove(
         )
             .into_response());
     }
+    // Taking a file away from the live site is a live change.
+    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    for site in approvals::sites_showing_media(&mut tx, &id).await? {
+        if approvals::required(&mut tx, &site).await? {
+            bypass.admit(&mut tx, &person, &id, "media.delete").await?;
+        }
+    }
+    tx.commit().await.map_err(gesso_db::DbError::from)?;
     // Row and files go together, under the hash lock, in a task a dropped
     // request cannot cancel half way.
     let task = {

@@ -151,7 +151,7 @@ async fn plain_text_secrets_from_an_older_version_are_sealed_at_start() {
     });
     sqlx::query(
         "INSERT INTO forms (id, site_id, title, fields, settings, created_at)
-         VALUES ('f', 's', 'T', '[]', ?, 0)",
+         VALUES ('f', (SELECT id FROM sites), 'T', '[]', ?, 0)",
     )
     .bind(old.to_string())
     .execute(&app.pool)

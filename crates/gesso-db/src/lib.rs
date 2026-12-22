@@ -7,6 +7,7 @@
 
 pub mod account;
 pub mod ai;
+pub mod approvals;
 pub mod audit;
 pub mod changes;
 pub mod collections;

@@ -342,6 +342,9 @@ pub async fn restore_page(
         .ok_or(DbError::NotFound)?;
     apply_snapshot(&mut page, version.snapshot)?;
     let saved = pages::update_in(&mut tx, &page).await?;
+    if let Some(actor) = actor {
+        crate::approvals::note_editor(&mut tx, page_id, actor).await?;
+    }
     crate::changes::supersede_open(&mut tx, site_id, page_id).await?;
     audit::record(
         &mut *tx,

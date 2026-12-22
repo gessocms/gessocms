@@ -246,11 +246,16 @@ pub async fn update_in(conn: &mut SqliteConnection, page: &Page) -> Result<Page,
 
 /// Permanently remove a trashed page. Live pages 404 so trash is the only door.
 pub async fn purge(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
+    let mut conn = pool.acquire().await?;
+    purge_in(&mut conn, id).await
+}
+
+pub async fn purge_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbError> {
     let res = sqlx::query!(
         "DELETE FROM pages WHERE id = ? AND deleted_at IS NOT NULL",
         id
     )
-    .execute(pool)
+    .execute(conn)
     .await?;
     if res.rows_affected() == 0 {
         Err(DbError::NotFound)
@@ -278,6 +283,17 @@ pub async fn delete_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbEr
 /// Move a live page to trash and clear its published snapshot.
 pub async fn trash(pool: &SqlitePool, id: &str) -> Result<Page, DbError> {
     let mut tx = crate::begin_immediate(pool).await?;
+    let (page, _) = trash_in(&mut tx, id).await?;
+    tx.commit().await?;
+    Ok(page)
+}
+
+/// [`trash`] in the caller's transaction. Returns the schedule this cancelled,
+/// so that the person who set it can be told.
+pub async fn trash_in(
+    conn: &mut SqliteConnection,
+    id: &str,
+) -> Result<(Page, Option<crate::schedules::Cancelled>), DbError> {
     let now = now_ms();
     let row = sqlx::query_as!(
         PageRow,
@@ -293,15 +309,19 @@ pub async fn trash(pool: &SqlitePool, id: &str) -> Result<Page, DbError> {
         now,
         id
     )
-    .fetch_optional(&mut *tx)
+    .fetch_optional(&mut *conn)
     .await?;
     let page = to_page(row.ok_or(DbError::NotFound)?)?;
-    crate::schedules::cancel_in(&mut tx, id).await?;
-    tx.commit().await?;
-    Ok(page)
+    let cancelled = crate::schedules::cancel_in(conn, id).await?;
+    Ok((page, cancelled))
 }
 
 pub async fn restore(pool: &SqlitePool, id: &str) -> Result<Page, DbError> {
+    let mut conn = pool.acquire().await?;
+    restore_in(&mut conn, id).await
+}
+
+pub async fn restore_in(conn: &mut SqliteConnection, id: &str) -> Result<Page, DbError> {
     let row = sqlx::query_as!(
         PageRow,
         r#"
@@ -313,7 +333,7 @@ pub async fn restore(pool: &SqlitePool, id: &str) -> Result<Page, DbError> {
         "#,
         id
     )
-    .fetch_optional(pool)
+    .fetch_optional(conn)
     .await?;
     to_page(row.ok_or(DbError::NotFound)?)
 }

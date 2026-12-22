@@ -9,6 +9,7 @@ use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use gesso_core::changes::{ChangeSource, ChangeStatus, Patch, MAX_OPS};
 use gesso_core::content::{validate_id, MAX_NAME_LEN};
+use gesso_core::roles::Permission;
 use gesso_db::changes::{self, Change, ChangeSummary, NewChange};
 use gesso_db::pages;
 use gesso_db::versions::{self, NewNamed};
@@ -425,6 +426,9 @@ async fn delete_version(
     ClientIp(ip): ClientIp,
     Path((site_id, page_id, version_id)): Path<(String, String, String)>,
 ) -> Res<StatusCode> {
+    if !user.role.can(Permission::Delete) {
+        return Err(ApiError::forbidden("not allowed").into());
+    }
     check_id(&version_id)?;
     require_page(&state.pool, &site_id, &page_id).await?;
     let ip = ip.to_string();

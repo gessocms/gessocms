@@ -1182,8 +1182,10 @@ dependencies = [
 name = "gesso-db"
 version = "0.0.1"
 dependencies = [
+ "base64 0.23.1",
  "gesso-core",
  "serde_json",
+ "sha2",
  "sqlx",
  "thiserror",
  "tokio",

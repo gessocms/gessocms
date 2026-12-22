@@ -38,6 +38,7 @@ pub const EVENTS: &[&str] = &[
     "review.submitted",
     "review.approved",
     "review.changes_requested",
+    "review.declined",
     "review.withdrawn",
     "comment.created",
     "comment.resolved",

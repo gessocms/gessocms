@@ -173,7 +173,7 @@ pub(crate) fn app_with_state(state: AppState) -> Router {
         )
         .nest(
             "/api/editor",
-            crate::collaboration::notification_routes().layer(middleware::from_fn_with_state(
+            signed_in_router().layer(middleware::from_fn_with_state(
                 state.clone(),
                 crate::auth::signed_in_guard,
             )),
@@ -212,7 +212,6 @@ pub fn editor_api_router(state: &AppState) -> Router<AppState> {
         .merge(crate::media::editor_router(state))
         .merge(crate::content::router())
         .merge(crate::dashboard::router())
-        .merge(crate::collaboration::routes())
         .merge(crate::appearance::router())
         .merge(crate::forms::router())
         .merge(crate::metrics::router())
@@ -225,7 +224,20 @@ pub fn editor_api_router(state: &AppState) -> Router<AppState> {
         .merge(crate::extensions::router())
         .merge(crate::webhooks::router())
         .merge(crate::deploy::router())
+        .merge(crate::mail::router())
+        .merge(crate::policy::routes())
         .route("/export.zip", axum::routing::get(crate::site::download_zip))
+}
+
+/// Routes for people who may take part without editing. The guard only asks for
+/// a session, so every handler here checks its own permission.
+fn signed_in_router() -> Router<AppState> {
+    Router::new()
+        .merge(crate::collaboration::notification_routes())
+        .merge(crate::collaboration::routes())
+        .merge(crate::publish::review_routes())
+        .merge(crate::reviews::routes())
+        .merge(crate::mail::preference_routes())
 }
 
 async fn healthz() -> &'static str {

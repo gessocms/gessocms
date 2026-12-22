@@ -102,6 +102,14 @@ impl Role {
         }
     }
 
+    /// Everything this role may do.
+    pub fn permissions(self) -> Vec<Permission> {
+        Permission::ALL
+            .into_iter()
+            .filter(|permission| self.can(*permission))
+            .collect()
+    }
+
     /// Whether this role may change drafts. This alone does not allow
     /// publishing, deleting or changing the design: ask [`Role::can`] for those.
     pub fn can_edit(self) -> bool {
@@ -122,24 +130,17 @@ impl Role {
 mod tests {
     use super::*;
 
-    fn allowed(role: Role) -> Vec<Permission> {
-        Permission::ALL
-            .into_iter()
-            .filter(|permission| role.can(*permission))
-            .collect()
-    }
-
     #[test]
     fn owners_may_do_everything_and_viewers_nothing() {
-        assert_eq!(allowed(Role::Owner), Permission::ALL);
-        assert_eq!(allowed(Role::Viewer), []);
+        assert_eq!(Role::permissions(Role::Owner), Permission::ALL);
+        assert_eq!(Role::permissions(Role::Viewer), []);
     }
 
     #[test]
     fn editors_keep_what_they_could_do_before_permissions_existed() {
         use Permission::*;
         assert_eq!(
-            allowed(Role::Editor),
+            Role::permissions(Role::Editor),
             [
                 Edit,
                 Comment,
@@ -155,13 +156,13 @@ mod tests {
     #[test]
     fn contributors_edit_but_never_reach_the_live_site() {
         use Permission::*;
-        assert_eq!(allowed(Role::Contributor), [Edit, Comment]);
+        assert_eq!(Role::permissions(Role::Contributor), [Edit, Comment]);
     }
 
     #[test]
     fn reviewers_decide_without_editing() {
         use Permission::*;
-        assert_eq!(allowed(Role::Reviewer), [Comment, Approve]);
+        assert_eq!(Role::permissions(Role::Reviewer), [Comment, Approve]);
         assert!(!Role::Reviewer.can_edit());
     }
 

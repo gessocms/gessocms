@@ -110,6 +110,7 @@ pub(super) async fn replace(
         if count > 0 {
             extras_into_seo(&mut page.seo, &extras);
             pages::update_in(&mut tx, &page).await?;
+            gesso_db::approvals::note_editor(&mut tx, &page_id, &user.user_id).await?;
             page_ids.push(page_id);
             references_updated += count;
         }
