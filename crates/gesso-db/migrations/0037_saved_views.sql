@@ -16,3 +16,6 @@ CREATE TRIGGER users_deleted_views BEFORE DELETE ON users
 BEGIN
     DELETE FROM saved_views WHERE owner = OLD.id AND shared = 0;
 END;
+
+-- Counts and lists of a collection ask for this of every item.
+CREATE INDEX items_state_idx ON items (collection_id, deleted_at, published_at);

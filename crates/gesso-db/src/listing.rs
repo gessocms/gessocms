@@ -349,20 +349,10 @@ pub async fn list_in(
         .map_err(map_db_err)?;
 
     let (sort, by) = order(query, fields)?;
-    let mut qb = QueryBuilder::<Sqlite>::new(concat!(
-        items::columns!("SELECT", ","),
-        item_title!(),
-        " AS title, s.publish_at, a.status AS review,
-          coalesce(u.display_name, u.name) AS author, "
-    ));
-    qb.push(STATE).push(" AS state, ");
+    // First the ids in order, then the rows: sorting whole articles is slow.
+    let mut qb = QueryBuilder::<Sqlite>::new("WITH picked AS (SELECT i.id, ");
     push_order_key(&mut qb, &by);
-    qb.push(
-        " AS order_key FROM items i JOIN collections c ON c.id = i.collection_id
-          LEFT JOIN schedules s ON s.target_id = i.id AND s.status = 'pending'
-          LEFT JOIN approvals a ON a.target_id = i.id AND a.status <> 'draft'
-          LEFT JOIN users u ON u.id = i.created_by",
-    );
+    qb.push(" AS order_key FROM items i JOIN collections c ON c.id = i.collection_id");
     push_where(&mut qb, query, fields)?;
     let down = sort.dir == Dir::Desc;
     if let Some(after) = query.after {
@@ -391,6 +381,26 @@ pub async fn list_in(
     if query.after.is_none() && query.offset > 0 {
         qb.push(" OFFSET ").push_bind(query.offset);
     }
+    qb.push(concat!(
+        ") ",
+        items::columns!("SELECT", ","),
+        item_title!(),
+        " AS title, s.publish_at, a.status AS review,
+          coalesce(u.display_name, u.name) AS author, p.order_key, "
+    ));
+    qb.push(STATE).push(
+        " AS state FROM picked p JOIN items i ON i.id = p.id
+          JOIN collections c ON c.id = i.collection_id
+          LEFT JOIN schedules s ON s.target_id = i.id AND s.status = 'pending'
+          LEFT JOIN approvals a ON a.target_id = i.id AND a.status <> 'draft'
+          LEFT JOIN users u ON u.id = i.created_by ORDER BY ",
+    );
+    push_order_key(&mut qb, &by);
+    qb.push(if down {
+        " DESC, i.id DESC"
+    } else {
+        " ASC, i.id ASC"
+    });
     let mut rows = qb.build().fetch_all(conn).await.map_err(map_db_err)?;
     let more = rows.len() as i64 > limit;
     rows.truncate(usize::try_from(limit).unwrap_or(0));

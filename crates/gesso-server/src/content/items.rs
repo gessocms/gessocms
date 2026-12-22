@@ -194,6 +194,8 @@ pub(super) struct RowsQuery {
     limit: Option<i64>,
     /// Keys of the fields to return, separated by commas.
     fields: Option<String>,
+    /// `false` leaves out the counts, which a table needs only once.
+    counts: Option<bool>,
     /// For the place of one item in this list.
     pub item: Option<String>,
 }
@@ -255,7 +257,8 @@ struct RowsBody {
     total: i64,
     /// `after` of the next page.
     next: Option<String>,
-    counts: Counts,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    counts: Option<Counts>,
     /// The items that references in these rows point at.
     refs: Vec<Choice>,
     /// The files in these rows.
@@ -323,7 +326,10 @@ async fn rows(
         files
     }));
     let media = handlers::named_in(&mut tx, &files).await?;
-    let counts = listing::counts_in(&mut tx, &id).await?;
+    let counts = match q.counts {
+        Some(false) => None,
+        _ => Some(listing::counts_in(&mut tx, &id).await?),
+    };
     Ok(Json(RowsBody {
         rows,
         total: page.total,

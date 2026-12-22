@@ -54,7 +54,7 @@ pub async fn list_in(
     user: &str,
 ) -> Result<Vec<View>, DbError> {
     let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{COLUMNS} WHERE collection_id = ? AND (shared = 1 OR owner = ?) ORDER BY created_at, id"
+        "{COLUMNS} WHERE collection_id = ? AND (shared = 1 OR owner = ?) ORDER BY created_at, rowid"
     )))
     .bind(collection_id)
     .bind(user)
