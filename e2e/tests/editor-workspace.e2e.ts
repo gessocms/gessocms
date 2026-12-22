@@ -96,6 +96,9 @@ test('versions open from the keyboard, say when and by whom, and give focus back
     await page.keyboard.press('Enter');
   };
 
+  // The tests share one owner, and one of them changes the display name.
+  const shownName = () => page.evaluate(async () => (await (await fetch('/api/auth/account')).json()).displayName as string);
+  const before = await shownName();
   await choose('Versions');
   const dialog = page.getByRole('dialog', { name: 'Versions' });
   await dialog.getByText('No versions yet.').waitFor();
@@ -104,8 +107,8 @@ test('versions open from the keyboard, say when and by whom, and give focus back
   await page.keyboard.press('Enter');
   const row = dialog.getByRole('listitem').filter({ hasText: 'Before launch' });
   await row.waitFor();
-  const name = await page.evaluate(async () => (await (await fetch('/api/auth/status')).json()).user.name as string);
-  await row.getByText(name).waitFor();
+  const said = await row.innerText();
+  expect([before, await shownName()].some((name) => !!name && said.includes(name))).toBe(true);
   const when = await row.locator('time').getAttribute('datetime');
   expect(Math.abs(Date.now() - Date.parse(String(when))) < 60_000).toBe(true);
   expect(await row.locator('time').innerText()).toMatch(/\d:\d\d/);
