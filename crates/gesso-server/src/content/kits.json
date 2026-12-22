@@ -1,0 +1,162 @@
+[
+  {
+    "id": "posts",
+    "name": "Posts",
+    "singular_name": "Post",
+    "description": "Articles with a picture, an author and tags. For a blog, news or a magazine.",
+    "route": "blog",
+    "title_field": "title",
+    "settings": {
+      "sort": [{ "field": "$published_at", "dir": "desc" }],
+      "feed": true,
+      "seo": { "description": "excerpt", "image": "cover" }
+    },
+    "fields": [
+      { "name": "Title", "key": "title", "type": "text", "required": true, "options": { "max": 200 } },
+      { "name": "Cover image", "key": "cover", "type": "image" },
+      { "name": "Excerpt", "key": "excerpt", "type": "longtext", "help": "One or two sentences for lists and search results.", "options": { "max": 300 } },
+      { "name": "Body", "key": "body", "type": "richtext" },
+      { "name": "Author", "key": "author", "type": "ref", "options": { "collection": "authors" } },
+      { "name": "Tags", "key": "tags", "type": "multiref", "options": { "collection": "tags" } },
+      { "name": "Featured", "key": "featured", "type": "bool", "help": "Use it to show chosen posts in a list of their own." }
+    ]
+  },
+  {
+    "id": "authors",
+    "name": "Authors",
+    "singular_name": "Author",
+    "description": "The people who write, each with a page of their own.",
+    "route": "authors",
+    "title_field": "name",
+    "settings": {
+      "sort": [{ "field": "name", "dir": "asc" }],
+      "seo": { "description": "bio", "image": "photo" }
+    },
+    "fields": [
+      { "name": "Name", "key": "name", "type": "text", "required": true, "options": { "max": 120 } },
+      { "name": "Photo", "key": "photo", "type": "image" },
+      { "name": "Role", "key": "role", "type": "text", "options": { "placeholder": "Editor in chief" } },
+      { "name": "Biography", "key": "bio", "type": "longtext" },
+      { "name": "Website", "key": "website", "type": "url", "options": { "placeholder": "https://" } }
+    ]
+  },
+  {
+    "id": "tags",
+    "name": "Tags",
+    "singular_name": "Tag",
+    "description": "Topics that group posts, each with a page that lists them.",
+    "route": "tags",
+    "title_field": "name",
+    "settings": {
+      "sort": [{ "field": "name", "dir": "asc" }],
+      "seo": { "description": "description" }
+    },
+    "fields": [
+      { "name": "Name", "key": "name", "type": "text", "required": true, "options": { "max": 80, "unique": true } },
+      { "name": "Description", "key": "description", "type": "longtext" }
+    ]
+  },
+  {
+    "id": "projects",
+    "name": "Projects",
+    "singular_name": "Project",
+    "description": "Selected work with pictures, the client and the year. For a portfolio or a studio.",
+    "route": "work",
+    "title_field": "title",
+    "settings": {
+      "sort": [{ "field": "year", "dir": "desc" }],
+      "seo": { "description": "summary", "image": "cover" }
+    },
+    "fields": [
+      { "name": "Title", "key": "title", "type": "text", "required": true, "options": { "max": 200 } },
+      { "name": "Cover image", "key": "cover", "type": "image" },
+      { "name": "Client", "key": "client", "type": "text" },
+      { "name": "Year", "key": "year", "type": "number", "options": { "min": 1900, "max": 2200 } },
+      { "name": "Summary", "key": "summary", "type": "longtext", "options": { "max": 300 } },
+      { "name": "Story", "key": "story", "type": "richtext" },
+      { "name": "Pictures", "key": "pictures", "type": "gallery" },
+      { "name": "Website", "key": "website", "type": "url", "options": { "placeholder": "https://" } }
+    ]
+  },
+  {
+    "id": "products",
+    "name": "Products",
+    "singular_name": "Product",
+    "description": "What you sell, with photos, a price and a link to buy.",
+    "route": "products",
+    "title_field": "name",
+    "settings": {
+      "sort": [{ "field": "$position", "dir": "asc" }],
+      "seo": { "description": "summary", "image": "photo" }
+    },
+    "fields": [
+      { "name": "Name", "key": "name", "type": "text", "required": true, "options": { "max": 200 } },
+      { "name": "Photo", "key": "photo", "type": "image" },
+      { "name": "More photos", "key": "photos", "type": "gallery" },
+      { "name": "Price", "key": "price", "type": "number", "options": { "min": 0 } },
+      { "name": "Summary", "key": "summary", "type": "longtext", "options": { "max": 300 } },
+      { "name": "Description", "key": "description", "type": "richtext" },
+      { "name": "Details", "key": "details", "type": "repeater", "help": "Size, material, weight and so on.", "options": { "fields": [
+        { "key": "label", "name": "Label", "type": "text", "required": true },
+        { "key": "value", "name": "Value", "type": "text", "required": true }
+      ] } },
+      { "name": "Article number", "key": "sku", "type": "text", "options": { "unique": true } },
+      { "name": "Available", "key": "available", "type": "bool", "options": { "default": true } },
+      { "name": "Link to buy", "key": "buy", "type": "url", "options": { "placeholder": "https://" } }
+    ]
+  },
+  {
+    "id": "events",
+    "name": "Events",
+    "singular_name": "Event",
+    "description": "Dates with a place, a description and a link to tickets.",
+    "route": "events",
+    "title_field": "title",
+    "settings": {
+      "sort": [{ "field": "starts", "dir": "asc" }],
+      "seo": { "description": "summary", "image": "cover" }
+    },
+    "fields": [
+      { "name": "Title", "key": "title", "type": "text", "required": true, "options": { "max": 200 } },
+      { "name": "Starts", "key": "starts", "type": "datetime", "required": true },
+      { "name": "Ends", "key": "ends", "type": "datetime" },
+      { "name": "Place", "key": "place", "type": "text", "options": { "placeholder": "Town hall, Lisbon" } },
+      { "name": "Cover image", "key": "cover", "type": "image" },
+      { "name": "Summary", "key": "summary", "type": "longtext", "options": { "max": 300 } },
+      { "name": "Description", "key": "description", "type": "richtext" },
+      { "name": "Tickets", "key": "tickets", "type": "url", "options": { "placeholder": "https://" } }
+    ]
+  },
+  {
+    "id": "team",
+    "name": "Team",
+    "singular_name": "Team member",
+    "description": "The people behind the site, to show in a list on any page.",
+    "title_field": "name",
+    "settings": { "sort": [{ "field": "$position", "dir": "asc" }] },
+    "fields": [
+      { "name": "Name", "key": "name", "type": "text", "required": true, "options": { "max": 120 } },
+      { "name": "Photo", "key": "photo", "type": "image" },
+      { "name": "Role", "key": "role", "type": "text" },
+      { "name": "About", "key": "about", "type": "longtext" },
+      { "name": "Email", "key": "email", "type": "email" },
+      { "name": "Links", "key": "links", "type": "repeater", "options": { "max": 10, "fields": [
+        { "key": "label", "name": "Label", "type": "text", "required": true },
+        { "key": "url", "name": "Address", "type": "url", "required": true }
+      ] } }
+    ]
+  },
+  {
+    "id": "faq",
+    "name": "FAQ",
+    "singular_name": "Question",
+    "description": "Questions and answers, in the order you choose.",
+    "title_field": "question",
+    "settings": { "sort": [{ "field": "$position", "dir": "asc" }] },
+    "fields": [
+      { "name": "Question", "key": "question", "type": "text", "required": true, "options": { "max": 200 } },
+      { "name": "Answer", "key": "answer", "type": "richtext", "required": true },
+      { "name": "Topic", "key": "topic", "type": "text", "help": "Group questions, for example Shipping or Payment." }
+    ]
+  }
+]

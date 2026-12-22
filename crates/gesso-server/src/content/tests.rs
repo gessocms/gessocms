@@ -3,6 +3,7 @@
 mod items;
 mod schema;
 mod templates;
+mod workspace;
 
 use crate::testkit::{App, Person};
 use serde_json::{json, Value};

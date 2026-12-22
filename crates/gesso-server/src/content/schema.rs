@@ -2,6 +2,7 @@
 //! that lay out their items.
 
 use super::editor_routes::{check_id, record, require_collection, require_site};
+use super::kits;
 use super::live::{self, Actor};
 use crate::auth::AuthUser;
 use crate::http::wire::{parse_fail, Fail, Res, Wire, WireBody};
@@ -165,7 +166,13 @@ async fn get_collection(
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CreateCollection {
+    /// One of `GET /kits`, or `journal`, `portfolio` and `directory` from
+    /// before those existed.
     kit: Option<String>,
+    /// Also make the collections that fields of the kit point into, such as
+    /// Authors and Tags for Posts. Those the site has are used as they are.
+    #[serde(default)]
+    related: bool,
     name: String,
     slug: Option<String>,
     #[serde(default)]
@@ -235,9 +242,56 @@ async fn create_collection(
         None => address::slug_or(&body.name, "collection"),
     };
     let id = new_id();
+    let mut collection = Collection {
+        id: id.clone(),
+        site_id,
+        name: body.name.trim().to_owned(),
+        slug,
+        singular_name: body.singular_name.trim().to_owned(),
+        description: body.description.trim().to_owned(),
+        route: body.route,
+        title_field: Some("title".into()),
+        ..Collection::default()
+    };
+    let kit = body.kit.as_deref();
+    let (fields, related) = match kit.and_then(kits::find) {
+        Some(kit) => {
+            kit.fill(&mut collection);
+            let site = &collection.site_id;
+            let related = match body.related {
+                true => kit.related_in(&mut tx, site).await?,
+                false => Vec::new(),
+            };
+            (kit.fields_in(&mut tx, site, &id).await?, related)
+        }
+        None => (simple_fields(kit, &id)?, Vec::new()),
+    };
+    collections::create_with_fields_in(&mut tx, &collection, &fields)
+        .await
+        .map_err(slug_taken)?;
+    let body = body_of(&mut tx, &collection.id).await?;
+    let ip = ip.to_string();
+    for id in related.iter().chain([&collection.id]) {
+        let actor = Some(user.0.user_id.as_str());
+        audit::record(
+            &mut *tx,
+            "collection.create",
+            actor,
+            Some(id),
+            Some(&ip),
+            None,
+        )
+        .await?;
+    }
+    tx.commit().await.map_err(DbError::from)?;
+    Ok((StatusCode::CREATED, Json(body)))
+}
+
+/// A title, and the fields of the kits that were there first.
+fn simple_fields(kit: Option<&str>, collection_id: &str) -> Res<Vec<Field>> {
     let title = Field {
         id: new_id(),
-        collection_id: id.clone(),
+        collection_id: collection_id.to_owned(),
         name: "Title".into(),
         key: "title".into(),
         field_type: FieldType::Text,
@@ -245,7 +299,7 @@ async fn create_collection(
         position: 0,
         ..Field::default()
     };
-    let extras: &[(&str, FieldType)] = match body.kit.as_deref() {
+    let extras: &[(&str, FieldType)] = match kit {
         None => &[],
         Some("journal") => &[
             ("Author", FieldType::Text),
@@ -269,7 +323,7 @@ async fn create_collection(
     for (name, ty) in extras {
         fields.push(Field {
             id: new_id(),
-            collection_id: id.clone(),
+            collection_id: collection_id.to_owned(),
             name: (*name).into(),
             key: name.to_ascii_lowercase(),
             field_type: *ty,
@@ -277,24 +331,7 @@ async fn create_collection(
             ..Field::default()
         });
     }
-    let collection = Collection {
-        id,
-        site_id,
-        name: body.name.trim().to_owned(),
-        slug,
-        singular_name: body.singular_name.trim().to_owned(),
-        description: body.description.trim().to_owned(),
-        route: body.route,
-        title_field: Some("title".into()),
-        ..Collection::default()
-    };
-    collections::create_with_fields_in(&mut tx, &collection, &fields)
-        .await
-        .map_err(slug_taken)?;
-    let body = body_of(&mut tx, &collection.id).await?;
-    tx.commit().await.map_err(DbError::from)?;
-    record(&state, "collection.create", &user, ip, &collection.id, "").await;
-    Ok((StatusCode::CREATED, Json(body)))
+    Ok(fields)
 }
 
 fn slug_taken(err: DbError) -> Fail {

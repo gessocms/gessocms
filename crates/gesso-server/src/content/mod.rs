@@ -5,11 +5,13 @@
 
 mod editor_routes;
 mod items;
+mod kits;
 pub(crate) mod live;
 pub(crate) mod pages;
 pub(crate) mod presence;
 mod schema;
 pub(crate) mod trash;
+mod workspace;
 
 #[cfg(test)]
 mod tests;
@@ -25,6 +27,12 @@ pub fn router() -> axum::Router<crate::http::AppState> {
         .merge(items::router())
         .merge(schema::router())
         .merge(presence::router())
+        .merge(workspace::router())
+}
+
+/// Saved views, which people who only read may keep as well.
+pub(crate) fn view_routes() -> axum::Router<crate::http::AppState> {
+    workspace::view_routes()
 }
 
 /// The draft of a page or an item as the editor opens it.

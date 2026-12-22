@@ -801,8 +801,8 @@ async fn audit(
 /// `variants[].{src,width}`), plus what the picker needs.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Item {
-    id: String,
+pub(crate) struct Item {
+    pub(crate) id: String,
     mime: String,
     bytes: i64,
     name: String,
@@ -851,6 +851,31 @@ impl From<&Row> for Item {
             created_at: r.created_at,
         }
     }
+}
+
+impl Item {
+    /// Address of the full file.
+    pub(crate) fn src(&self) -> &str {
+        &self.src
+    }
+}
+
+/// The files with these ids, as the library shows them. Unknown ids are left
+/// out.
+pub(crate) async fn named_in(
+    conn: &mut sqlx::SqliteConnection,
+    ids: impl IntoIterator<Item = &String>,
+) -> Result<Vec<Item>, gesso_db::DbError> {
+    let mut out = Vec::new();
+    for id in ids {
+        out.extend(
+            gesso_db::media::get_in(conn, id)
+                .await?
+                .as_ref()
+                .map(Item::from),
+        );
+    }
+    Ok(out)
 }
 
 #[derive(Deserialize)]
