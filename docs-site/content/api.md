@@ -400,7 +400,7 @@ Cloudflare: `accountId`, `project` (or `script`). Netlify: `siteId`. S3/R2: `end
 | `GET` | `/api/editor/sites/{site}/forms/{id}/submissions` | **owner** | `{ "submissions": [{ "id", "createdAt", "answers" }], "nextBefore" }` query `before`, batch 25 |
 | `DELETE` | `/api/editor/sites/{site}/forms/{id}/submissions/{submission}` | **owner** | **204** |
 | `POST` | `/api/editor/sites/{site}/forms/{id}/submissions/delete` | **owner** | `{ "ids": [1, 2] }` (up to 500) or `{ "all": true }` → `{ "deleted" }` |
-| `GET` | `/api/editor/forms/{id}/submissions.csv` | **owner** | CSV. Formula-injection escaped. Also at `/api/editor/sites/{site}/forms/{id}/submissions.csv`. |
+| `GET` | `/api/editor/forms/{id}/submissions.csv` | **owner** | CSV. The time a response arrived is in UTC, as `2026-12-22T20:05:52Z`. Formula-injection escaped. Also at `/api/editor/sites/{site}/forms/{id}/submissions.csv`. |
 | `GET` | `/forms/{id}` | public | HTML. 404 if inactive. Hidden honeypot; Turnstile widget when configured. |
 | `POST` | `/forms/{id}` | public | `application/x-www-form-urlencoded` `field0`… 320 KiB. Origin or Referer must match configured origins. HTML thank-you, 422, 429, or 507 at cap. Honeypot filled → 200 without storing. |
 

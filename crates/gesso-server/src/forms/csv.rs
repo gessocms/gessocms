@@ -31,6 +31,18 @@ pub fn escape_cell(value: &str) -> String {
     }
 }
 
+/// Unix milliseconds → `2030-01-02T03:04:05Z`, which spreadsheets read as a date.
+pub fn timestamp(ms: i64) -> String {
+    let second = ms.div_euclid(1000).rem_euclid(86_400);
+    format!(
+        "{}T{:02}:{:02}:{:02}Z",
+        crate::render::iso_date(ms),
+        second / 3600,
+        second / 60 % 60,
+        second % 60
+    )
+}
+
 pub fn header_row(fields: &[Field]) -> String {
     let mut line = String::from("Submitted");
     for field in fields {
@@ -42,7 +54,7 @@ pub fn header_row(fields: &[Field]) -> String {
 }
 
 pub fn data_row(created_at: i64, answers: &[String]) -> String {
-    let mut line = escape_cell(&created_at.to_string());
+    let mut line = timestamp(created_at);
     for answer in answers {
         line.push(',');
         line.push_str(&escape_cell(answer));
@@ -54,6 +66,15 @@ pub fn data_row(created_at: i64, answers: &[String]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_row_starts_with_a_date_that_spreadsheets_read() {
+        let answers = ["Ada".to_owned(), "=1".to_owned()];
+        assert_eq!(
+            data_row(1_797_969_952_021, &answers),
+            "2026-12-22T20:05:52Z,Ada,'=1\n"
+        );
+    }
 
     #[test]
     fn prefixes_formula_cells_and_quotes_commas() {

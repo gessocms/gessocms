@@ -1,7 +1,7 @@
 //! The audit log for owners: filter it, page through it, export it.
 
 use crate::auth::AuthUser;
-use crate::forms::csv::escape_cell;
+use crate::forms::csv::{escape_cell, timestamp};
 use crate::http::wire::Res;
 use crate::http::{ApiError, AppState, ClientIp};
 use axum::extract::{Query, State};
@@ -186,18 +186,6 @@ async fn list(
         "nextBefore": next,
         "categories": CATEGORIES.iter().map(|(name, _)| *name).collect::<Vec<_>>(),
     })))
-}
-
-/// `2030-01-02T03:04:05Z`, which spreadsheets read as a date.
-fn timestamp(ms: i64) -> String {
-    let second = ms.div_euclid(1000).rem_euclid(86_400);
-    format!(
-        "{}T{:02}:{:02}:{:02}Z",
-        crate::render::iso_date(ms),
-        second / 3600,
-        second / 60 % 60,
-        second % 60
-    )
 }
 
 async fn export(
