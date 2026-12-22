@@ -78,8 +78,6 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
     ring.current.done(workspaceOpen, fade);
     return () => clearTimeout(timer);
   }, [entered]);
-  // A field that goes away with its screen does not say so.
-  useEffect(() => hide(isSecret(document.activeElement)), [code === undefined, passkey, recover, !!recoveryKey, entered]);
 
   const refresh = async () => {
     setError('');
@@ -100,6 +98,8 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
     );
   }, [recover]);
   const mustEnrol = !!status?.twoFactorSetup && !recoveryKey && !recover;
+  // A field that goes away with its screen does not say so.
+  useEffect(() => hide(isSecret(document.activeElement)), [code === undefined, passkey, recover, !!recoveryKey, mustEnrol, entered]);
   useEffect(() => {
     if (!mustEnrol) return;
     const url = './twofactor.js?v=2';
