@@ -238,12 +238,25 @@ pub async fn apply(
         .await
         .map_err(map_db)?;
     for page in &instance.pages {
-        gesso_db::pages::create_in(&mut tx, page.clone())
+        create_page_in(&mut tx, page.clone())
             .await
             .map_err(map_db)?;
     }
     tx.commit().await.map_err(|e| map_db(e.into()))?;
     Ok(instance)
+}
+
+/// Store a new page the way an edit would: a page around one block, without a
+/// style of its own, is that block.
+pub(crate) async fn create_page_in(
+    conn: &mut sqlx::SqliteConnection,
+    mut page: Page,
+) -> Result<Page, gesso_db::DbError> {
+    let tree = &mut page.tree;
+    if tree.kind == "page" && tree.style.is_empty() && tree.children.len() == 1 {
+        *tree = tree.children.remove(0);
+    }
+    gesso_db::pages::create_in(conn, page).await
 }
 
 pub(crate) async fn insert_collections(
@@ -970,10 +983,13 @@ mod tests {
         let pool = crate::http::test_pool().await;
         let site = seed_site(&pool).await;
         let inst = apply(&pool, &site.id, "journal").await.unwrap();
-        assert_eq!(
-            gesso_db::pages::list(&pool, &site.id).await.unwrap().len(),
-            inst.pages.len()
-        );
+        let pages = gesso_db::pages::list(&pool, &site.id).await.unwrap();
+        assert_eq!(pages.len(), inst.pages.len());
+        // One block is stored without the page around it, as after an edit in the editor.
+        for (slug, kind) in [("about", "section"), ("", "page")] {
+            let page = pages.iter().find(|p| p.slug == slug).unwrap();
+            assert_eq!(page.tree.kind, kind, "/{slug}");
+        }
         assert_eq!(
             gesso_db::collections::list(&pool, &site.id)
                 .await

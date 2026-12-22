@@ -191,7 +191,7 @@ async fn insert(
             if i == home_i {
                 page.title = title.clone();
             }
-            let created = match gesso_db::pages::create_in(&mut tx, page).await {
+            let created = match crate::templates::create_page_in(&mut tx, page).await {
                 Ok(page) => page,
                 Err(gesso_db::DbError::Conflict) => return Err(slug_taken()),
                 Err(err) => return Err(err.into()),
@@ -245,7 +245,7 @@ async fn insert(
     page.slug = slug;
     page.title = title;
     page.updated_at = 0;
-    let page = match gesso_db::pages::create_in(&mut tx, page).await {
+    let page = match crate::templates::create_page_in(&mut tx, page).await {
         Ok(page) => page,
         Err(gesso_db::DbError::Conflict) => return Err(slug_taken()),
         Err(err) => return Err(err.into()),
