@@ -1,4 +1,5 @@
 //! Dashboard reads only summaries. Draft trees are loaded separately on demand.
+use crate::targets::item_title;
 use crate::DbError;
 use sqlx::SqlitePool;
 
@@ -24,7 +25,7 @@ pub async fn pages(
               CASE WHEN published_at IS NULL THEN 'draft'
                    WHEN updated_at > published_at THEN 'changed'
                    ELSE 'published' END AS state
-            FROM pages WHERE deleted_at IS NULL
+            FROM pages WHERE deleted_at IS NULL AND page_kind = 'page'
         )
         SELECT id AS "id!", title AS "name!", slug AS "slug!", updated_at AS "updated!",
                state AS "state!: String"
@@ -50,7 +51,7 @@ pub async fn summary(pool: &SqlitePool) -> Result<(i64, i64, i64), DbError> {
         "SELECT count(*) FILTER (WHERE published_at IS NULL),
                 count(*) FILTER (WHERE updated_at <= published_at),
                 count(*) FILTER (WHERE updated_at > published_at)
-         FROM pages WHERE deleted_at IS NULL",
+         FROM pages WHERE deleted_at IS NULL AND page_kind = 'page'",
     )
     .fetch_one(pool)
     .await?)
@@ -61,10 +62,15 @@ pub struct Event {
     pub id: i64,
     pub at: i64,
     pub action: String,
+    /// `page` or `item`.
+    pub kind: String,
+    /// Id of the page or item.
     pub page: String,
+    /// Collection of an item that still exists.
+    pub collection: Option<String>,
     pub title: String,
     pub actor: Option<String>,
-    /// The page still exists outside the trash, so it can be opened.
+    /// It still exists outside the trash, so it can be opened.
     pub open: bool,
 }
 
@@ -89,8 +95,9 @@ const CHUNK: i64 = 200;
 /// Longest stretch of history one request reads.
 const MAX_CHUNKS: usize = 20;
 
-/// Page activity, newest first. Saves arrive every few seconds while someone
-/// types, so edits by one person to one page within a sitting are one entry.
+/// What happened to pages and items, newest first, or to one of them. Saves
+/// arrive every few seconds while someone types, so edits by one person to one
+/// page within a sitting are one entry.
 pub async fn activity(
     pool: &SqlitePool,
     page: Option<&str>,
@@ -143,26 +150,32 @@ pub async fn activity(
     })
 }
 
-/// Purged pages keep their rows under the title they had. Never expose
+/// What was purged keeps its rows under the title it had. Never expose
 /// authentication events, IPs, patch bodies or audit details.
 async fn events(pool: &SqlitePool, page: Option<&str>, before: i64) -> Result<Vec<Event>, DbError> {
-    Ok(sqlx::query_as(
-        "SELECT a.id, a.at, a.event AS action, a.subject AS page,
-                COALESCE(p.title, a.label, 'Deleted page') AS title,
+    Ok(sqlx::query_as(concat!(
+        "SELECT a.id, a.at, a.event AS action, a.subject AS page, i.collection_id AS collection,
+                iif(i.id IS NOT NULL OR a.event GLOB 'item.*', 'item', 'page') AS kind,
+                COALESCE(p.title, iif(i.id IS NULL, NULL, ",
+        item_title!(),
+        "), a.label, iif(a.event GLOB 'item.*', 'Deleted item', 'Deleted page')) AS title,
                 COALESCE(u.display_name, u.name) AS actor,
-                p.id IS NOT NULL AND p.deleted_at IS NULL AS open
+                (p.id IS NOT NULL AND p.deleted_at IS NULL)
+                    OR (i.id IS NOT NULL AND i.deleted_at IS NULL) AS open
          FROM audit_log a LEFT JOIN pages p ON p.id = a.subject
+              LEFT JOIN items i ON i.id = a.subject
+              LEFT JOIN collections c ON c.id = i.collection_id
               LEFT JOIN users u ON u.id = a.actor
          WHERE a.id < ?1 AND a.subject IS NOT NULL AND (?2 IS NULL OR a.subject = ?2)
-           AND a.event IN ('page.create', 'page.publish', 'page.unpublish', 'page.update',
-               'page.trash', 'page.restore', 'page.delete', 'page.schedule',
-               'page.schedule.cancel', 'page.schedule.stale', 'page.schedule.failed',
-               'page.approval.submit', 'page.approval.approve',
-               'page.approval.request_changes', 'page.approval.withdraw',
-               'change_keep', 'change_undo', 'version_save', 'version_restore',
-               'version_delete')
-         ORDER BY a.id DESC LIMIT ?3",
-    )
+           AND (a.event IN ('change_keep', 'change_undo', 'version_save', 'version_restore',
+                   'version_delete')
+                OR (substr(a.event, 1, 5) IN ('page.', 'item.') AND substr(a.event, 6) IN
+                   ('create', 'publish', 'unpublish', 'update', 'trash', 'restore', 'delete',
+                    'schedule', 'schedule.cancel', 'schedule.stale', 'schedule.failed',
+                    'approval.submit', 'approval.approve', 'approval.request_changes',
+                    'approval.withdraw')))
+         ORDER BY a.id DESC LIMIT ?3"
+    ))
     .bind(before)
     .bind(page)
     .bind(CHUNK)

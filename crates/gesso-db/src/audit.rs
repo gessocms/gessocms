@@ -1,6 +1,7 @@
 //! Append-only audit log: security events and every change to site content,
 //! settings and people. Rows outlive what they describe.
 
+use crate::targets::item_title;
 use crate::{now_ms, DbError};
 use sqlx::{Executor, QueryBuilder, Sqlite, SqlitePool};
 
@@ -39,18 +40,20 @@ pub async fn record<'e, E>(
 where
     E: Executor<'e, Database = Sqlite>,
 {
-    sqlx::query(
+    sqlx::query(concat!(
         "INSERT INTO audit_log (at, event, actor, subject, ip, detail, label)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, COALESCE(
             (SELECT title FROM pages WHERE id = ?4),
-            (SELECT COALESCE(json_extract(data_json, '$.title'), slug) FROM items WHERE id = ?4),
+            (SELECT ",
+        item_title!(),
+        " FROM items i JOIN collections c ON c.id = i.collection_id WHERE i.id = ?4),
             (SELECT name FROM collections WHERE id = ?4),
             (SELECT title FROM forms WHERE id = ?4),
             (SELECT url FROM webhooks WHERE id = ?4),
             (SELECT title FROM review_requests WHERE id = ?4),
             (SELECT COALESCE(display_name, name) FROM users WHERE id = ?4),
-            (SELECT name FROM sites WHERE id = ?4)))",
-    )
+            (SELECT name FROM sites WHERE id = ?4)))"
+    ))
     .bind(now_ms())
     .bind(event)
     .bind(actor)

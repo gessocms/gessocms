@@ -1,5 +1,5 @@
-use super::id::{require_nonempty, validate_field_key, validate_id, validate_slug};
-use super::ValidationError;
+use super::id::{require_nonempty, validate_id};
+use super::{validate_path, Binding, ValidationError};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::HashSet;
@@ -29,11 +29,30 @@ pub struct Page {
     pub updated_at: i64,
 }
 
+/// What an item template has in place of a path. It is not a valid path, so a
+/// query that forgets about templates still cannot give one an address.
+pub fn template_slug(page_id: &str) -> String {
+    format!("{TEMPLATE}{page_id}")
+}
+
+pub fn is_template_slug(slug: &str) -> bool {
+    slug.starts_with(TEMPLATE)
+}
+
+const TEMPLATE: &str = "template:";
+
 impl Page {
+    /// Lays out the items of a collection, and has no address of its own.
+    pub fn is_template(&self) -> bool {
+        is_template_slug(&self.slug)
+    }
+
     pub fn validate(&self) -> Result<(), ValidationError> {
         validate_id(&self.id)?;
         validate_id(&self.site_id)?;
-        validate_slug(&self.slug, true)?;
+        if self.slug != template_slug(&self.id) {
+            validate_path(&self.slug, true)?;
+        }
         require_nonempty(&self.title, "title")?;
         let mut bytes = 0usize;
         self.tree.validate_budget(&mut bytes)?;
@@ -71,58 +90,6 @@ pub struct Node {
     pub binding: Option<Binding>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub children: Vec<Node>,
-}
-
-/// Most items one collection list can show.
-pub const MAX_LIST_ITEMS: u32 = 1000;
-
-/// What a node shows from a collection, resolved at publish time.
-///
-/// On a `collection-list` node it names the collection to repeat. On a node
-/// inside a list it names the fields of the current item.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Binding {
-    pub collection: String,
-    /// Field shown as the node's text or image. A list has none.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub field: Option<String>,
-    /// Field used as the address of a button or link.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub href: Option<String>,
-    /// Options of a `collection-list` node.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub list: Option<ListConfig>,
-}
-
-/// Which items a list shows. New options (sort, filter, pages) are new optional
-/// keys here: unknown keys are refused, so an option is never lost silently.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ListConfig {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub limit: Option<u32>,
-}
-
-impl Binding {
-    pub fn validate(&self) -> Result<(), ValidationError> {
-        validate_slug(&self.collection, false)?;
-        for key in self.field.iter().chain(&self.href) {
-            validate_field_key(key)?;
-        }
-        match self.list.as_ref().and_then(|l| l.limit) {
-            Some(n) if !(1..=MAX_LIST_ITEMS).contains(&n) => {
-                Err(ValidationError::OutOfRange("limit"))
-            }
-            _ => Ok(()),
-        }
-    }
-
-    /// Bytes counted against page and patch size limits.
-    pub fn weight(&self) -> usize {
-        let len = |s: &Option<String>| s.as_ref().map_or(0, String::len);
-        self.collection.len() + len(&self.field) + len(&self.href) + 8
-    }
 }
 
 impl Node {
@@ -238,7 +205,7 @@ fn json_bytes(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::content::new_id;
+    use crate::content::{new_id, ListConfig};
 
     fn node(id: &str, kind: &str, children: Vec<Node>) -> Node {
         Node {
@@ -389,7 +356,10 @@ mod tests {
             .insert("mobile:flex-direction".into(), "column".into());
         list.binding = Some(Binding {
             collection: "posts".into(),
-            list: Some(ListConfig { limit: Some(6) }),
+            list: Some(ListConfig {
+                limit: Some(6),
+                ..ListConfig::default()
+            }),
             ..Binding::default()
         });
         list.validate().unwrap();

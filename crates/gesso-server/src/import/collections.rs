@@ -158,6 +158,7 @@ fn from_csv(
         site_id: site_id.into(),
         name,
         slug,
+        ..Collection::default()
     };
     if collection.validate().is_err() {
         return Ok(None);
@@ -173,6 +174,7 @@ fn from_csv(
             field_type: FieldType::Text,
             required: i == 0,
             position: i as i64,
+            ..Field::default()
         })
         .collect();
     let mut items = Vec::new();
@@ -205,6 +207,7 @@ fn from_csv(
             data,
             status: ItemStatus::Published,
             updated_at: 0,
+            ..Item::default()
         };
         if item.validate(&fields).is_err() {
             warnings.push(Warning::collection(path, format!("row {n}: skipped")));
@@ -310,6 +313,7 @@ fn from_json(
         site_id: site_id.into(),
         name: clip_name(&name),
         slug,
+        ..Collection::default()
     };
     if collection.validate().is_err() {
         return Ok(None);
@@ -325,6 +329,7 @@ fn from_json(
             field_type: FieldType::Text,
             required: i == 0,
             position: i as i64,
+            ..Field::default()
         })
         .collect();
     let key_set: HashSet<&str> = keys.iter().map(String::as_str).collect();
@@ -371,6 +376,7 @@ fn from_json(
             data,
             status: ItemStatus::Published,
             updated_at: 0,
+            ..Item::default()
         };
         if item.validate(&fields).is_err() {
             warnings.push(Warning::collection(path, format!("row {n}: skipped")));

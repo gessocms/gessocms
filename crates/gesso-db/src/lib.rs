@@ -6,15 +6,18 @@
 #![forbid(unsafe_code)]
 
 pub mod account;
+pub mod addresses;
 pub mod ai;
 pub mod approvals;
 pub mod audit;
+pub mod bindings;
 pub mod changes;
 pub mod collections;
 pub mod dashboard;
 pub mod deploy;
 pub mod extensions;
 pub mod items;
+pub mod listing;
 pub mod media;
 pub mod meta;
 pub mod open;
@@ -26,6 +29,7 @@ pub mod revisions;
 pub mod schedules;
 pub mod sessions;
 pub mod sites;
+pub mod targets;
 pub mod two_factor;
 pub mod users;
 pub mod versions;
@@ -51,18 +55,32 @@ pub enum DbError {
     NotFound,
     #[error("unique constraint violated")]
     Conflict,
-    #[error("page approval required")]
+    /// The address is in use. Says by what.
+    #[error("{}", .0.message())]
+    Address(Box<addresses::InTheWay>),
+    /// One setting that cannot be stored, with a sentence for the person who
+    /// sent it.
+    #[error("{field}: {message}")]
+    Refused {
+        field: &'static str,
+        message: String,
+    },
+    /// Other items still point at the one to delete.
+    #[error("{} item(s) point at this one", .0.len())]
+    Referenced(Vec<items::Referrer>),
+    /// The change of a field would lose content, and nobody accepted that.
+    #[error("{} value(s) would be lost", .0.lost)]
+    Loss(Box<collections::Conversion>),
+    #[error("approval required")]
     ApprovalRequired,
     #[error("foreign key constraint violated")]
     ForeignKey,
     #[error("cannot demote or remove the last owner")]
     LastOwner,
-    #[error("schema change not allowed while items exist")]
+    #[error("the values of this field cannot be converted")]
     SchemaInUse,
-    #[error("cannot delete or rename the title field")]
+    #[error("the title field has to stay a required text")]
     ProtectedField,
-    #[error("cannot add a required field while items exist")]
-    RequiredField,
 }
 
 impl From<sqlx::Error> for DbError {
@@ -231,7 +249,7 @@ mod tests {
             ("SELECT user_id FROM two_factor", &["u2"]),
             ("SELECT role || created_by FROM invites", &["editoru1"]),
             (
-                "SELECT status || reported || bypass FROM page_schedules ORDER BY page_id",
+                "SELECT status || reported || bypass FROM schedules ORDER BY target_id",
                 &["pending00", "stale10"],
             ),
             (

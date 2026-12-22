@@ -1,0 +1,195 @@
+//! A site made by an earlier release opens with everything it had.
+
+use gesso_core::content::{Item, Target};
+use gesso_db::{
+    approvals, bindings, changes, collections, items, pages, published, redirects, schedules,
+    versions,
+};
+use serde_json::json;
+use sqlx::{Connection, SqliteConnection, SqlitePool};
+use std::path::PathBuf;
+
+const OLD: &str = include_str!("fixtures/release-ed2ef9e.sql");
+
+const SITE: &str = "01MAFBXSM8Z8RPHQB0YX3WWY50";
+const HOME: &str = "01MAFBXSMBHPK0093D2ET2C9RJ";
+const TEAM: &str = "01MAFBXSMDEQEKH18JWAQQ30XC";
+const NEWS: &str = "01MAFBXSMF3RRWM1PMFEQS51WQ";
+const PLAN: &str = "01MAFBXSMGKMJMTN0EVKK9NF96";
+const POSTS: &str = "01MAFBXSN0B6MSGHWHMB98G349";
+const LIVE: &str = "01MAFBXSNTPBXWFFHSD34WWRXS";
+const DRAFT: &str = "01MAFBXSPYXCCT71XS3QWD7SXP";
+const ANN: &str = "01MAFBXSN4A5B6NNSB2J259YN2";
+
+struct Db {
+    dir: PathBuf,
+    url: String,
+}
+
+impl Drop for Db {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+async fn old() -> Db {
+    let name = format!("gesso-upgrade-{}", gesso_core::content::new_id());
+    let dir = std::env::temp_dir().join(name);
+    std::fs::create_dir(&dir).unwrap();
+    let url = format!("sqlite://{}/gesso.db?mode=rwc", dir.display());
+    let mut conn = SqliteConnection::connect(&url).await.unwrap();
+    sqlx::raw_sql(OLD).execute(&mut conn).await.unwrap();
+    conn.close().await.unwrap();
+    Db { dir, url }
+}
+
+/// Everything a page of the old site was made of.
+const PAGES: &str = "SELECT json_group_array(json_array(id, site_id, slug, title, tree_json,
+    seo_json, updated_at, published_slug, published_title, published_tree_json,
+    published_seo_json, published_at, deleted_at)) FROM (SELECT * FROM pages ORDER BY id)";
+
+const ITEMS: &str = "SELECT json_group_array(json_array(id, collection_id, slug, data_json,
+    status, updated_at)) FROM (SELECT * FROM items ORDER BY id)";
+
+async fn text(pool: &SqlitePool, sql: &'static str) -> String {
+    sqlx::query_scalar(sql).fetch_one(pool).await.unwrap()
+}
+
+#[tokio::test]
+async fn the_release_opens_with_everything_it_had() {
+    let db = old().await;
+    let before = {
+        let mut conn = SqliteConnection::connect(&db.url).await.unwrap();
+        let mut out: Vec<String> = Vec::new();
+        for sql in [PAGES, ITEMS] {
+            out.push(sqlx::query_scalar(sql).fetch_one(&mut conn).await.unwrap());
+        }
+        out
+    };
+
+    let pool = gesso_db::connect(&db.url).await.unwrap();
+    assert_eq!(text(&pool, PAGES).await, before[0]);
+    assert_eq!(text(&pool, ITEMS).await, before[1]);
+    let broken = sqlx::query("PRAGMA foreign_key_check").fetch_all(&pool);
+    assert!(broken.await.unwrap().is_empty());
+
+    // Visitors get the same items, in the same order.
+    let live = published::all_items(&pool, POSTS, 100).await.unwrap();
+    let slugs: Vec<_> = live.iter().map(|i| i.slug.as_str()).collect();
+    assert_eq!(slugs, ["a-second", "live-one"]);
+    assert_eq!(live[1].data["views"], 12);
+    let schema = published::site_schema(&pool, SITE).await.unwrap();
+    let posts = &schema[1];
+    assert_eq!(posts.collection.settings.sort[0].field, "$slug");
+    assert_eq!(posts.collection.title_field.as_deref(), Some("title"));
+    assert!(posts.collection.settings.public_api && posts.collection.route.is_none());
+    let by = posts.field("written_by").unwrap();
+    assert_eq!(by.refers_to(), Some("authors"));
+
+    // Items now say where they stand.
+    let item = items::get(&pool, LIVE).await.unwrap().unwrap();
+    let snapshot = item.live.as_ref().unwrap();
+    assert_eq!(snapshot.data, item.data);
+    assert!(!item.has_unpublished_edits());
+    assert_eq!(snapshot.published_at, item.updated_at);
+    assert!(item.created_at > 0 && item.created_at <= item.updated_at);
+    let draft = items::get(&pool, DRAFT).await.unwrap().unwrap();
+    assert!(draft.live.is_none());
+
+    // Redirect, schedule, approval, comment, version and history are where
+    // they were.
+    let to = redirects::resolve(&pool, SITE, "about").await.unwrap();
+    assert_eq!(to.as_deref(), Some("team"));
+    let plan = schedules::status(&pool, &Target::page(PLAN)).await.unwrap();
+    assert_eq!(plan.unwrap().1, "pending");
+    let home = Target::page(HOME);
+    let named = versions::list(&pool, SITE, &home, 10).await.unwrap();
+    assert_eq!(named.len(), 1);
+    let kept = changes::list(&pool, SITE, &home, None, 10).await.unwrap();
+    assert_eq!(kept.len(), 1);
+    let threads: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT t.target_kind, t.target_id, m.body FROM comment_threads t
+         JOIN comment_messages m ON m.thread_id = t.id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        threads,
+        [("page".into(), HOME.into(), "Is this right?".into())]
+    );
+    let told: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM editorial_notifications WHERE target_kind = 'page'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(told, 3);
+}
+
+#[tokio::test]
+async fn work_goes_on_after_the_upgrade() {
+    let db = old().await;
+    let pool = gesso_db::connect(&db.url).await.unwrap();
+
+    // The approval given before the upgrade still counts for that draft.
+    let mut conn = pool.acquire().await.unwrap();
+    approvals::check(&mut conn, &Target::page(NEWS))
+        .await
+        .unwrap();
+    drop(conn);
+    published::publish_page(&pool, NEWS).await.unwrap();
+    let news = published::page_by_slug(&pool, SITE, "news").await.unwrap();
+    assert_eq!(news.unwrap().title, "News, edited");
+
+    // A change made before it can be undone, and the version restored.
+    let home = Target::page(HOME);
+    let change = changes::list(&pool, SITE, &home, None, 1).await.unwrap();
+    let undone = gesso_core::changes::ChangeStatus::Undone;
+    changes::transition(&pool, SITE, &home, &change[0].id, undone, None, None)
+        .await
+        .unwrap();
+    let version = versions::list(&pool, SITE, &home, 1).await.unwrap();
+    let base = gesso_db::revisions::Base::default();
+    versions::restore(&pool, SITE, &home, &version[0].id, base, None, None)
+        .await
+        .unwrap();
+
+    // The binding of the old list still means the same.
+    let page = pages::get(&pool, HOME).await.unwrap().unwrap();
+    let mut conn = pool.acquire().await.unwrap();
+    let schema = bindings::schema_in(&mut conn, SITE).await.unwrap();
+    drop(conn);
+    let bound = page.tree.children.iter().find(|n| n.binding.is_some());
+    if let Some(node) = bound {
+        let binding = node.binding.as_ref().unwrap();
+        schema.check(&node.kind, binding, None).unwrap();
+    }
+
+    // Another rename keeps both old addresses.
+    let by = gesso_db::revisions::Author::default();
+    pages::rename(&pool, TEAM, None, Some("company/people"), &by)
+        .await
+        .unwrap();
+    published::publish_page(&pool, TEAM).await.unwrap();
+    for old in ["about", "team"] {
+        let to = redirects::resolve(&pool, SITE, old).await.unwrap();
+        assert_eq!(to.as_deref(), Some("company/people"), "{old}");
+    }
+
+    // An edit to a live item waits for a publish, and Ann cannot vanish
+    // while a post names her.
+    let mut item = items::get(&pool, LIVE).await.unwrap().unwrap();
+    item.data.insert("title".into(), json!("Live one, edited"));
+    let mut tx = gesso_db::begin_immediate(&pool).await.unwrap();
+    items::update_by(&mut tx, &item, &by).await.unwrap();
+    let users = items::referrers_in(&mut tx, ANN).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(users.len(), 1);
+    assert_eq!((&*users[0].field, users[0].live), ("written_by", true));
+    let live = published::item_by_slug(&pool, POSTS, "live-one").await;
+    assert_eq!(live.unwrap().unwrap().data["title"], "Live one");
+    let item: Item = published::publish_item(&pool, LIVE).await.unwrap();
+    assert_eq!(item.live.unwrap().data["title"], "Live one, edited");
+    let _ = collections::get(&pool, POSTS).await.unwrap().unwrap();
+}

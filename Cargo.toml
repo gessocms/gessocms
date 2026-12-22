@@ -48,6 +48,7 @@ tar = { version = "0.4", default-features = false }
 brotli = "9"
 rust-embed = { version = "8", features = ["interpolate-folder-path"] }
 getrandom = "0.4"
+regex = { version = "1", default-features = false, features = ["std", "perf", "unicode"] }
 p256 = { version = "0.14", default-features = false, features = ["ecdsa"] }
 sha1 = "0.11"
 sha2 = "0.11"

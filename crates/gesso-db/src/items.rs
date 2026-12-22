@@ -1,61 +1,304 @@
-//! Collection item aggregate. Data is checked against the collection's fields.
+//! Collection items: the draft an editor works on, beside the live version.
+//!
+//! Every write to a draft goes through [`update_by`], so values are checked,
+//! rich text is clean in storage, and the revision, its author and what was
+//! touched are recorded. Publishing is in [`crate::published`].
 
-use crate::collections::list_fields_on;
-use crate::{begin_immediate, clamp_limit, now_ms, parse_object, DbError};
-use gesso_core::content::{Field, FieldType, Item, ItemStatus};
+use crate::addresses::{self, InTheWay};
+use crate::collections::{self, list_fields_on};
+use crate::revisions::{self, Author};
+use crate::{begin_immediate, clamp_limit, now_ms, parse_object, published, DbError};
+use gesso_core::content::value::{self, Data, Link};
+use gesso_core::content::{
+    check_seo, Collection, Field, FieldType, Item, ItemStatus, LiveItem, Problem, Target,
+    TargetKind, ValidationError,
+};
 use serde_json::Value;
 use sqlx::{SqliteConnection, SqlitePool};
-use std::str::FromStr;
+use std::collections::HashMap;
 
-struct ItemRow {
+macro_rules! columns {
+    ($prefix:literal, $($rest:tt)*) => {
+        concat!(
+            $prefix,
+            " i.id, i.collection_id, i.slug, i.data_json, i.seo_json, i.position, i.revision,
+              i.created_at, i.created_by, i.updated_at, i.deleted_at, i.published_slug,
+              i.published_data_json, i.published_seo_json, i.published_at, i.first_published_at ",
+            $($rest)*
+        )
+    };
+}
+pub(crate) use columns;
+
+#[derive(sqlx::FromRow)]
+pub(crate) struct ItemRow {
     id: String,
     collection_id: String,
     slug: String,
     data_json: String,
-    status: String,
+    seo_json: String,
+    position: i64,
+    revision: i64,
+    created_at: i64,
+    created_by: Option<String>,
     updated_at: i64,
+    deleted_at: Option<i64>,
+    published_slug: Option<String>,
+    published_data_json: Option<String>,
+    published_seo_json: Option<String>,
+    published_at: Option<i64>,
+    first_published_at: Option<i64>,
 }
 
-fn to_item(row: ItemRow) -> Result<Item, DbError> {
+pub(crate) fn to_item(row: ItemRow) -> Result<Item, DbError> {
+    let live = match (row.published_at, row.published_slug) {
+        (Some(published_at), Some(slug)) => Some(Box::new(LiveItem {
+            slug,
+            data: parse_object(
+                row.published_data_json.as_deref().unwrap_or_default(),
+                "published_data_json",
+            )?,
+            seo: parse_object(
+                row.published_seo_json.as_deref().unwrap_or_default(),
+                "published_seo_json",
+            )?,
+            published_at,
+            first_published_at: row.first_published_at.unwrap_or(published_at),
+        })),
+        _ => None,
+    };
     Ok(Item {
         id: row.id,
         collection_id: row.collection_id,
         slug: row.slug,
         data: parse_object(&row.data_json, "data_json")?,
-        status: ItemStatus::from_str(&row.status)?,
+        seo: parse_object(&row.seo_json, "seo_json")?,
+        status: if live.is_some() {
+            ItemStatus::Published
+        } else {
+            ItemStatus::Draft
+        },
         updated_at: row.updated_at,
+        position: row.position,
+        revision: row.revision,
+        created_at: row.created_at,
+        created_by: row.created_by,
+        deleted_at: row.deleted_at,
+        live,
+        ..Item::default()
     })
 }
 
-async fn persist_on(
-    conn: &mut SqliteConnection,
-    mut item: Item,
-    stored: Option<&Item>,
-) -> Result<Item, DbError> {
-    let fields = list_fields_on(conn, &item.collection_id).await?;
-    item.validate(&fields)?;
-    clean_rich_text(&mut item, &fields, stored);
-    if item.updated_at == 0 {
-        item.updated_at = now_ms();
-    }
-    Ok(item)
-}
-
-/// Every way to write an item comes through here, so rich text is clean in
-/// storage. Text that did not change is left alone: older content may hold
-/// markup that pages never showed, and saving a title must not remove it.
-fn clean_rich_text(item: &mut Item, fields: &[Field], stored: Option<&Item>) {
-    for f in fields
-        .iter()
-        .filter(|f| f.field_type == FieldType::RichText)
-    {
-        if let Some(Value::String(html)) = item.data.get_mut(&f.key) {
-            let before = stored.and_then(|s| s.data.get(&f.key)?.as_str());
-            if before != Some(html.as_str()) {
-                *html = gesso_render::sanitize_rich_text(html);
-            }
+/// Bring the values into their stored form. Rich text that did not change is
+/// left alone: older content may hold markup that pages never showed, and
+/// saving a title must not remove it.
+fn normalize(item: &mut Item, fields: &[Field], stored: Option<&Item>) {
+    fn clean(value: &mut Value) {
+        if let Value::String(html) = value {
+            *html = gesso_render::sanitize_rich_text(html);
         }
     }
+    value::tidy(fields, &mut item.data);
+    item.seo.retain(|_, v| {
+        !matches!(v, Value::Null | Value::Bool(false)) && v.as_str().is_none_or(|s| !s.is_empty())
+    });
+    for f in fields {
+        let before = stored.and_then(|s| s.data.get(&f.key));
+        let Some(now) = item.data.get_mut(&f.key).filter(|v| before != Some(&**v)) else {
+            continue;
+        };
+        match f.field_type {
+            FieldType::RichText => clean(now),
+            FieldType::Repeater => {
+                for row in now.as_array_mut().into_iter().flatten() {
+                    for sub in &f.options.fields {
+                        if sub.field_type == FieldType::RichText {
+                            if let Some(html) = row.get_mut(&sub.key) {
+                                clean(html);
+                            }
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Whether this draft could be stored: known fields, values of the right kind,
+/// references to items that exist.
+pub async fn check_in(conn: &mut SqliteConnection, item: &Item) -> Result<(), DbError> {
+    let fields = list_fields_on(conn, &item.collection_id).await?;
+    item.validate(&fields)?;
+    let stored = get_in(conn, &item.id).await?;
+    check_new_links(conn, &fields, item, stored.as_ref()).await
+}
+
+/// Only references that were not there before: one that broke meanwhile must
+/// not stop an edit to another field.
+async fn check_new_links(
+    conn: &mut SqliteConnection,
+    fields: &[Field],
+    item: &Item,
+    stored: Option<&Item>,
+) -> Result<(), DbError> {
+    let old: Vec<&str> = stored.map_or_else(Vec::new, |s| {
+        let links = value::references(fields, &s.data).into_iter();
+        links.map(|l| l.id).collect()
+    });
+    let mut links = value::references(fields, &item.data);
+    links.retain(|l| !old.contains(&l.id));
+    let problems = broken_links(conn, &item.collection_id, &links).await?;
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(DbError::Validation(ValidationError::Item(problems)))
+    }
+}
+
+async fn broken_links(
+    conn: &mut SqliteConnection,
+    collection_id: &str,
+    links: &[Link<'_>],
+) -> Result<Vec<Problem>, DbError> {
+    let mut known: HashMap<&str, Option<(String, String)>> = HashMap::new();
+    let mut out = Vec::new();
+    for link in links {
+        if !known.contains_key(link.id) {
+            let found = sqlx::query_as(
+                "SELECT c.slug, c.name FROM items i JOIN collections c ON c.id = i.collection_id
+                 WHERE i.id = ? AND i.deleted_at IS NULL
+                   AND c.site_id = (SELECT site_id FROM collections WHERE id = ?)",
+            )
+            .bind(link.id)
+            .bind(collection_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+            known.insert(link.id, found);
+        }
+        let message = match (&known[link.id], link.collection) {
+            (None, _) => "This points at an item that no longer exists.".to_owned(),
+            (Some((slug, name)), Some(wanted)) if slug != wanted => {
+                format!("This points at an item of \"{name}\", which does not belong here.")
+            }
+            _ => continue,
+        };
+        out.push(Problem::new(
+            link.field.clone(),
+            "missing_reference",
+            message,
+        ));
+    }
+    Ok(out)
+}
+
+/// Everything that keeps this draft from being published, by field.
+pub async fn problems_in(
+    conn: &mut SqliteConnection,
+    item: &Item,
+) -> Result<Vec<Problem>, DbError> {
+    let fields = list_fields_on(conn, &item.collection_id).await?;
+    let mut out = value::check_item(&fields, &item.data);
+    out.extend(check_seo(&item.seo));
+    let links = value::references(&fields, &item.data);
+    out.extend(broken_links(conn, &item.collection_id, &links).await?);
+    for file in value::files(&fields, &item.data) {
+        let exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM media WHERE id = ?)")
+            .bind(file.id)
+            .fetch_one(&mut *conn)
+            .await?;
+        if !exists {
+            let message = "This file is no longer in the media library.";
+            out.push(Problem::new(file.field, "missing_media", message));
+        }
+    }
+    for f in fields.iter().filter(|f| f.options.unique) {
+        let Some(value) = item
+            .data
+            .get(&f.key)
+            .filter(|v| !value::is_empty(f.field_type, v))
+        else {
+            continue;
+        };
+        let taken: Option<String> = sqlx::query_scalar(
+            "SELECT published_slug FROM items
+             WHERE collection_id = ?1 AND id <> ?2 AND published_at IS NOT NULL
+               AND json_extract(published_data_json, ?3) = json_extract(?4, '$') LIMIT 1",
+        )
+        .bind(&item.collection_id)
+        .bind(&item.id)
+        .bind(format!("$.{}", f.key))
+        .bind(value.to_string())
+        .fetch_optional(&mut *conn)
+        .await?;
+        if let Some(slug) = taken {
+            let message = format!("The published item \"{slug}\" already has this value.");
+            out.push(Problem::new(&f.key, "duplicate", message));
+        }
+    }
+    Ok(out)
+}
+
+/// What keeps an item from having this slug: another item of the collection,
+/// or anything at the address it would get.
+pub async fn slug_in_the_way(
+    conn: &mut SqliteConnection,
+    collection: &Collection,
+    slug: &str,
+    but: Option<&Target>,
+) -> Result<Option<InTheWay>, DbError> {
+    if let Some(path) = collection.path_of(slug) {
+        return addresses::in_the_way(conn, &collection.site_id, &path, but).await;
+    }
+    let holder: Option<(String, bool)> = sqlx::query_as(
+        "SELECT id, deleted_at IS NOT NULL FROM items WHERE collection_id = ?1 AND id <> ?3
+         AND (slug = ?2 OR (published_at IS NOT NULL AND published_slug = ?2)) LIMIT 1",
+    )
+    .bind(&collection.id)
+    .bind(slug)
+    .bind(but.map_or("", |t| &t.id))
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(holder.map(|(id, trashed)| InTheWay {
+        kind: "item",
+        id: Some(id),
+        title: slug.to_owned(),
+        path: slug.to_owned(),
+        trashed,
+    }))
+}
+
+pub(crate) async fn check_slug(
+    conn: &mut SqliteConnection,
+    collection: &Collection,
+    slug: &str,
+    but: Option<&Target>,
+) -> Result<(), DbError> {
+    match slug_in_the_way(conn, collection, slug, but).await? {
+        Some(found) => Err(DbError::Address(Box::new(found))),
+        None => Ok(()),
+    }
+}
+
+/// `base`, or `base-2` and so on: a slug an item of this collection can have.
+pub async fn free_slug_in(
+    conn: &mut SqliteConnection,
+    collection: &Collection,
+    base: &str,
+) -> Result<String, DbError> {
+    for n in 1.. {
+        let slug = match n {
+            1 => base.to_owned(),
+            n => gesso_core::content::address::numbered(base, n),
+        };
+        if slug_in_the_way(conn, collection, &slug, None)
+            .await?
+            .is_none()
+        {
+            return Ok(slug);
+        }
+    }
+    unreachable!("there are more numbers than items")
 }
 
 pub async fn create(pool: &SqlitePool, item: Item) -> Result<Item, DbError> {
@@ -65,40 +308,71 @@ pub async fn create(pool: &SqlitePool, item: Item) -> Result<Item, DbError> {
     Ok(out)
 }
 
-pub async fn create_in(conn: &mut SqliteConnection, item: Item) -> Result<Item, DbError> {
-    let item = persist_on(conn, item, None).await?;
-    let data_json = serde_json::to_string(&item.data)?;
-    let status = item.status.as_str();
-    sqlx::query!(
-        r#"
-        INSERT INTO items (id, collection_id, slug, data_json, status, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?)
-        "#,
-        item.id,
-        item.collection_id,
-        item.slug,
-        data_json,
-        status,
-        item.updated_at
+/// Store a new item. With the status `Published` it goes live at once; `live`
+/// may then say since when. The caller has checked that this is allowed.
+pub async fn create_in(conn: &mut SqliteConnection, mut item: Item) -> Result<Item, DbError> {
+    let collection = collections::get_in(conn, &item.collection_id)
+        .await?
+        .ok_or(DbError::NotFound)?;
+    let fields = list_fields_on(conn, &item.collection_id).await?;
+    normalize(&mut item, &fields, None);
+    item.validate(&fields)?;
+    check_new_links(conn, &fields, &item, None).await?;
+    check_slug(conn, &collection, &item.slug, None).await?;
+    let now = now_ms();
+    if item.updated_at == 0 {
+        item.updated_at = now;
+    }
+    if item.created_at == 0 {
+        item.created_at = item.updated_at;
+    }
+    sqlx::query(
+        "INSERT INTO items (id, collection_id, slug, data_json, seo_json, position, created_at,
+                            created_by, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5,
+                 (SELECT coalesce(max(position), 0) + 1 FROM items WHERE collection_id = ?2),
+                 ?6, ?7, ?8)",
     )
+    .bind(&item.id)
+    .bind(&item.collection_id)
+    .bind(&item.slug)
+    .bind(serde_json::to_string(&item.data)?)
+    .bind(serde_json::to_string(&item.seo)?)
+    .bind(item.created_at)
+    .bind(&item.created_by)
+    .bind(item.updated_at)
     .execute(&mut *conn)
     .await?;
-    Ok(item)
+    if let Some(user) = &item.created_by {
+        crate::approvals::note_editor(conn, &Target::item(&item.id), user).await?;
+    }
+    if item.status == ItemStatus::Published {
+        let (at, first) = match &item.live {
+            Some(live) => (live.published_at, live.first_published_at),
+            None => (item.updated_at, item.updated_at),
+        };
+        published::put_item_live(conn, &item, at, first).await?;
+    }
+    get_in(conn, &item.id).await?.ok_or(DbError::NotFound)
 }
 
 pub async fn get(pool: &SqlitePool, id: &str) -> Result<Option<Item>, DbError> {
-    let row = sqlx::query_as!(
-        ItemRow,
-        r#"
-        SELECT id AS "id!", collection_id AS "collection_id!", slug AS "slug!",
-               data_json AS "data_json!", status AS "status!", updated_at AS "updated_at!"
-        FROM items
-        WHERE id = ?
-        "#,
-        id
-    )
-    .fetch_optional(pool)
-    .await?;
+    let mut conn = pool.acquire().await?;
+    get_in(&mut conn, id).await
+}
+
+/// `None` for an item in the trash.
+pub async fn get_in(conn: &mut SqliteConnection, id: &str) -> Result<Option<Item>, DbError> {
+    let item = get_any_in(conn, id).await?;
+    Ok(item.filter(|i| i.deleted_at.is_none()))
+}
+
+/// Also finds items in the trash.
+pub async fn get_any_in(conn: &mut SqliteConnection, id: &str) -> Result<Option<Item>, DbError> {
+    let row: Option<ItemRow> = sqlx::query_as(columns!("SELECT", "FROM items i WHERE i.id = ?"))
+        .bind(id)
+        .fetch_optional(conn)
+        .await?;
     row.map(to_item).transpose()
 }
 
@@ -109,134 +383,145 @@ pub async fn list(
     after_slug: Option<&str>,
     limit: i64,
 ) -> Result<Vec<Item>, DbError> {
-    let limit = clamp_limit(limit);
-    // Item slugs are never empty, so "" means "from the start". Separate
-    // queries keep `slug > ?` sargable: the index seeks to the cursor instead of
-    // reading and discarding every earlier row.
-    let after_slug = after_slug.unwrap_or("");
-    let rows = match status.map(ItemStatus::as_str) {
-        Some(status) => {
-            sqlx::query_as!(
-                ItemRow,
-                r#"
-                SELECT id AS "id!", collection_id AS "collection_id!", slug AS "slug!",
-                       data_json AS "data_json!", status AS "status!", updated_at AS "updated_at!"
-                FROM items
-                WHERE collection_id = ? AND status = ? AND slug > ?
-                ORDER BY slug ASC
-                LIMIT ?
-                "#,
-                collection_id,
-                status,
-                after_slug,
-                limit
-            )
-            .fetch_all(pool)
-            .await?
-        }
-        None => {
-            sqlx::query_as!(
-                ItemRow,
-                r#"
-                SELECT id AS "id!", collection_id AS "collection_id!", slug AS "slug!",
-                       data_json AS "data_json!", status AS "status!", updated_at AS "updated_at!"
-                FROM items
-                WHERE collection_id = ? AND slug > ?
-                ORDER BY slug ASC
-                LIMIT ?
-                "#,
-                collection_id,
-                after_slug,
-                limit
-            )
-            .fetch_all(pool)
-            .await?
-        }
-    };
+    // Item slugs are never empty, so "" means "from the start". `slug > ?`
+    // seeks the unique index instead of reading every earlier row.
+    let rows: Vec<ItemRow> = sqlx::query_as(columns!(
+        "SELECT",
+        "FROM items i
+         WHERE i.collection_id = ?1 AND i.slug > ?2 AND i.deleted_at IS NULL
+           AND (?3 IS NULL OR i.status = ?3)
+         ORDER BY i.slug LIMIT ?4"
+    ))
+    .bind(collection_id)
+    .bind(after_slug.unwrap_or(""))
+    .bind(status.map(ItemStatus::as_str))
+    .bind(clamp_limit(limit))
+    .fetch_all(pool)
+    .await?;
     rows.into_iter().map(to_item).collect()
 }
 
-/// Slugs in `[start, end)` for one collection, used to pick a free `-copy` suffix.
-pub async fn list_slugs_in_range(
-    pool: &SqlitePool,
-    collection_id: &str,
-    start: &str,
-    end_exclusive: &str,
-    limit: i64,
-) -> Result<Vec<String>, DbError> {
-    const MAX: i64 = 10_000;
-    let limit = if limit <= 0 { 512 } else { limit.min(MAX) };
-    let rows = sqlx::query!(
-        r#"
-        SELECT slug AS "slug!"
-        FROM items
-        WHERE collection_id = ?
-          AND slug >= ?
-          AND slug < ?
-        ORDER BY slug ASC
-        LIMIT ?
-        "#,
-        collection_id,
-        start,
-        end_exclusive,
-        limit
-    )
-    .fetch_all(pool)
-    .await?;
-    Ok(rows.into_iter().map(|row| row.slug).collect())
-}
-
+/// Store a whole item as older API clients send it: the draft, and what
+/// `status` says about the live version. An item that stays published goes
+/// live with the new content.
 pub async fn update(pool: &SqlitePool, item: Item) -> Result<Item, DbError> {
     let mut tx = begin_immediate(pool).await?;
-    let out = update_in(&mut tx, item).await?;
+    let status = item.status;
+    let out = update_by(&mut tx, &item, &Author::default()).await?;
+    let target = Target::item(&out.id);
+    match (status, out.status) {
+        (ItemStatus::Published, _) => {
+            published::publish_in(&mut tx, &target, published::Approval::Bypassed).await?;
+        }
+        (ItemStatus::Draft, ItemStatus::Published) => {
+            published::unpublish_in(&mut tx, &target).await?;
+        }
+        _ => {}
+    }
+    let out = get_in(&mut tx, &out.id).await?.ok_or(DbError::NotFound)?;
     tx.commit().await?;
     Ok(out)
 }
 
-pub async fn update_in(conn: &mut SqliteConnection, item: Item) -> Result<Item, DbError> {
+/// Replace the draft and record who did it. The live version stays. `item`
+/// must have been read on `conn` in the same transaction.
+pub async fn update_by(
+    conn: &mut SqliteConnection,
+    item: &Item,
+    by: &Author<'_>,
+) -> Result<Item, DbError> {
     let stored = get_in(conn, &item.id).await?.ok_or(DbError::NotFound)?;
-    let item = Item {
-        collection_id: stored.collection_id.clone(),
-        ..item
+    let fields = list_fields_on(conn, &stored.collection_id).await?;
+    let mut next = Item {
+        slug: item.slug.clone(),
+        data: item.data.clone(),
+        seo: item.seo.clone(),
+        ..stored.clone()
     };
-    let mut item = persist_on(conn, item, Some(&stored)).await?;
-    item.updated_at = now_ms();
-    let data_json = serde_json::to_string(&item.data)?;
-    let status = item.status.as_str();
-    let row = sqlx::query_as!(
-        ItemRow,
-        r#"
-        UPDATE items
-        SET slug = ?, data_json = ?, status = ?, updated_at = ?
-        WHERE id = ?
-        RETURNING id AS "id!", collection_id AS "collection_id!", slug AS "slug!",
-                  data_json AS "data_json!", status AS "status!", updated_at AS "updated_at!"
-        "#,
-        item.slug,
-        data_json,
-        status,
-        item.updated_at,
-        item.id
-    )
-    .fetch_optional(&mut *conn)
-    .await?;
-    to_item(row.ok_or(DbError::NotFound)?)
+    normalize(&mut next, &fields, Some(&stored));
+    next.validate(&fields)?;
+    check_new_links(conn, &fields, &next, Some(&stored)).await?;
+    if next.slug != stored.slug {
+        let collection = collections::get_in(conn, &stored.collection_id)
+            .await?
+            .ok_or(DbError::NotFound)?;
+        let own = Target::item(&stored.id);
+        check_slug(conn, &collection, &next.slug, Some(&own)).await?;
+    }
+    write_in(conn, &stored, next, by).await
 }
 
-pub async fn get_in(conn: &mut SqliteConnection, id: &str) -> Result<Option<Item>, DbError> {
-    let row = sqlx::query_as!(
-        ItemRow,
-        r#"
-        SELECT id AS "id!", collection_id AS "collection_id!", slug AS "slug!",
-               data_json AS "data_json!", status AS "status!", updated_at AS "updated_at!"
-        FROM items
-        WHERE id = ?
-        "#,
-        id
+/// The write itself, for callers that already checked the values.
+pub(crate) async fn write_in(
+    conn: &mut SqliteConnection,
+    stored: &Item,
+    next: Item,
+    by: &Author<'_>,
+) -> Result<Item, DbError> {
+    if (&next.slug, &next.data, &next.seo) == (&stored.slug, &stored.data, &stored.seo) {
+        return Ok(stored.clone());
+    }
+    sqlx::query(
+        "UPDATE items SET slug = ?, data_json = ?, seo_json = ?, updated_at = ?
+         WHERE id = ? AND deleted_at IS NULL",
     )
-    .fetch_optional(&mut *conn)
+    .bind(&next.slug)
+    .bind(serde_json::to_string(&next.data)?)
+    .bind(serde_json::to_string(&next.seo)?)
+    .bind(now_ms())
+    .bind(&next.id)
+    .execute(&mut *conn)
     .await?;
-    row.map(to_item).transpose()
+    let target = Target::item(&next.id);
+    let before = (stored.revision, stored.node());
+    revisions::sign_in(conn, &target, before, &next.node(), by).await?;
+    get_in(conn, &next.id).await?.ok_or(DbError::NotFound)
+}
+
+/// Move an item to the trash and take it off the site. Returns the schedule
+/// this cancelled, so that the person who set it can be told.
+pub async fn trash_in(
+    conn: &mut SqliteConnection,
+    id: &str,
+) -> Result<Option<crate::schedules::Cancelled>, DbError> {
+    let done = sqlx::query(
+        "UPDATE items SET deleted_at = ?, published_slug = NULL, published_data_json = NULL,
+             published_seo_json = NULL, published_at = NULL
+         WHERE id = ? AND deleted_at IS NULL",
+    )
+    .bind(now_ms())
+    .bind(id)
+    .execute(&mut *conn)
+    .await?;
+    if done.rows_affected() == 0 {
+        return Err(DbError::NotFound);
+    }
+    crate::schedules::cancel_in(conn, &Target::item(id)).await
+}
+
+/// Bring an item back from the trash as a draft.
+pub async fn restore_in(conn: &mut SqliteConnection, id: &str) -> Result<Item, DbError> {
+    let done =
+        sqlx::query("UPDATE items SET deleted_at = NULL WHERE id = ? AND deleted_at IS NOT NULL")
+            .bind(id)
+            .execute(&mut *conn)
+            .await?;
+    if done.rows_affected() == 0 {
+        return Err(DbError::NotFound);
+    }
+    get_in(conn, id).await?.ok_or(DbError::NotFound)
+}
+
+/// Remove an item for good. Only from the trash.
+pub async fn purge_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbError> {
+    let done = sqlx::query("DELETE FROM items WHERE id = ? AND deleted_at IS NOT NULL")
+        .bind(id)
+        .execute(conn)
+        .await?;
+    match done.rows_affected() {
+        0 => Err(DbError::NotFound),
+        _ => Ok(()),
+    }
 }
 
 pub async fn delete(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
@@ -244,249 +529,547 @@ pub async fn delete(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
     delete_in(&mut conn, id).await
 }
 
+/// Remove an item for good, whether or not it is in the trash.
 pub async fn delete_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbError> {
-    let res = sqlx::query!("DELETE FROM items WHERE id = ?", id)
+    let done = sqlx::query("DELETE FROM items WHERE id = ?")
+        .bind(id)
         .execute(conn)
         .await?;
-    if res.rows_affected() == 0 {
-        Err(DbError::NotFound)
-    } else {
-        Ok(())
+    match done.rows_affected() {
+        0 => Err(DbError::NotFound),
+        _ => Ok(()),
     }
 }
 
-/// Item ids whose `data_json` contains `needle` (typically a media id).
-pub async fn referencing_media(pool: &SqlitePool, needle: &str) -> Result<Vec<String>, DbError> {
-    let rows = sqlx::query!(
-        r#"SELECT id AS "id!" FROM items WHERE instr(data_json, ?) > 0 ORDER BY id ASC"#,
-        needle
-    )
-    .fetch_all(pool)
+/// An item that points at another one.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Referrer {
+    pub id: String,
+    pub collection_id: String,
+    pub collection: String,
+    pub title: String,
+    /// Where: a field key, or `steps[2].author` inside a repeater.
+    pub field: String,
+    /// The published version points there too.
+    pub live: bool,
+}
+
+/// Items that point at `id`, in their draft or live. Those in the trash are
+/// left out.
+pub async fn referrers_in(conn: &mut SqliteConnection, id: &str) -> Result<Vec<Referrer>, DbError> {
+    let mut schema: HashMap<String, (Collection, Vec<Field>)> = HashMap::new();
+    let mut out = Vec::new();
+    for item in mentioning(conn, id).await? {
+        if !schema.contains_key(&item.collection_id) {
+            let collection = collections::get_in(conn, &item.collection_id)
+                .await?
+                .ok_or(DbError::NotFound)?;
+            let fields = list_fields_on(conn, &item.collection_id).await?;
+            schema.insert(item.collection_id.clone(), (collection, fields));
+        }
+        let (collection, fields) = &schema[&item.collection_id];
+        let at = |data: &Data| {
+            let links = value::references(fields, data).into_iter();
+            links.filter(|l| l.id == id).map(|l| l.field).next()
+        };
+        let live = item.live.as_ref().and_then(|l| at(&l.data));
+        if let Some(field) = at(&item.data).or_else(|| live.clone()) {
+            out.push(Referrer {
+                title: item.title(collection),
+                collection: collection.slug.clone(),
+                live: live.is_some(),
+                id: item.id,
+                collection_id: item.collection_id,
+                field,
+            });
+        }
+    }
+    Ok(out)
+}
+
+/// Items whose text holds this id somewhere.
+async fn mentioning(conn: &mut SqliteConnection, id: &str) -> Result<Vec<Item>, DbError> {
+    let rows: Vec<ItemRow> = sqlx::query_as(columns!(
+        "SELECT",
+        "FROM items i WHERE i.id <> ?1 AND i.deleted_at IS NULL
+           AND (instr(i.data_json, ?1) > 0 OR instr(ifnull(i.published_data_json, ''), ?1) > 0)
+         ORDER BY i.collection_id, i.slug"
+    ))
+    .bind(id)
+    .fetch_all(conn)
     .await?;
-    Ok(rows.into_iter().map(|r| r.id).collect())
+    rows.into_iter().map(to_item).collect()
+}
+
+/// Take every reference to `id` out of other items: out of the drafts, signed
+/// by `by`, and out of what is live.
+pub async fn detach_in(
+    conn: &mut SqliteConnection,
+    id: &str,
+    by: &Author<'_>,
+) -> Result<usize, DbError> {
+    let mut changed = 0;
+    for item in mentioning(conn, id).await? {
+        let fields = list_fields_on(conn, &item.collection_id).await?;
+        let mut hit = false;
+        if let Some(mut live) = item.live.clone() {
+            if value::detach(&fields, &mut live.data, id) {
+                sqlx::query("UPDATE items SET published_data_json = ? WHERE id = ?")
+                    .bind(serde_json::to_string(&live.data)?)
+                    .bind(&item.id)
+                    .execute(&mut *conn)
+                    .await?;
+                hit = true;
+            }
+        }
+        let mut next = item.clone();
+        if value::detach(&fields, &mut next.data, id) {
+            write_in(conn, &item, next, by).await?;
+            hit = true;
+        }
+        changed += usize::from(hit);
+    }
+    Ok(changed)
+}
+
+/// Put items in this order by hand. Items that are not named follow in the
+/// order they had. Ids of other collections are refused.
+pub async fn order_in(
+    conn: &mut SqliteConnection,
+    collection_id: &str,
+    ids: &[String],
+) -> Result<(), DbError> {
+    let stored: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT id, position FROM items WHERE collection_id = ? ORDER BY position, slug",
+    )
+    .bind(collection_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let positions: HashMap<&str, i64> = stored.iter().map(|(id, p)| (id.as_str(), *p)).collect();
+    let mut order: Vec<&str> = Vec::with_capacity(stored.len());
+    for id in ids {
+        if !positions.contains_key(id.as_str()) || order.contains(&id.as_str()) {
+            return Err(DbError::NotFound);
+        }
+        order.push(id);
+    }
+    let named: std::collections::HashSet<&str> = order.iter().copied().collect();
+    order.extend(
+        stored
+            .iter()
+            .map(|(id, _)| id.as_str())
+            .filter(|id| !named.contains(id)),
+    );
+    for (i, id) in order.iter().enumerate() {
+        let position = i as i64 + 1;
+        if positions[id] != position {
+            sqlx::query("UPDATE items SET position = ? WHERE id = ?")
+                .bind(position)
+                .bind(id)
+                .execute(&mut *conn)
+                .await?;
+        }
+    }
+    Ok(())
+}
+
+/// Ids of the items whose draft or live version mentions `needle`, typically a
+/// media id. Includes the trash, so restoring an item cannot show a deleted
+/// file.
+pub async fn referencing_media(pool: &SqlitePool, needle: &str) -> Result<Vec<String>, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT id FROM items
+         WHERE instr(data_json, ?1) > 0 OR instr(seo_json, ?1) > 0
+            OR instr(ifnull(published_data_json, ''), ?1) > 0
+            OR instr(ifnull(published_seo_json, ''), ?1) > 0
+         ORDER BY id",
+    )
+    .bind(needle)
+    .fetch_all(pool)
+    .await?)
+}
+
+/// The path of the live version, if its collection has item pages.
+pub async fn live_path_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+) -> Result<Option<String>, DbError> {
+    let sql = match target.kind {
+        TargetKind::Page => {
+            "SELECT published_slug FROM pages
+             WHERE id = ? AND published_at IS NOT NULL AND deleted_at IS NULL
+               AND page_kind = 'page'"
+        }
+        TargetKind::Item => {
+            "SELECT c.route || '/' || i.published_slug
+             FROM items i JOIN collections c ON c.id = i.collection_id
+             JOIN pages t ON t.id = c.template_page_id AND t.published_at IS NOT NULL
+             WHERE i.id = ? AND i.published_at IS NOT NULL AND i.deleted_at IS NULL"
+        }
+    };
+    let path: Option<Option<String>> = sqlx::query_scalar(sql)
+        .bind(&target.id)
+        .fetch_optional(conn)
+        .await?;
+    Ok(path.flatten())
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
-    use crate::collections::{self, create_field};
-    use crate::sites;
-    use crate::test_pool;
-    use gesso_core::content::{new_id, Collection, Field, FieldType, Site};
+    use crate::{sites, test_pool};
+    use gesso_core::content::{new_id, Site};
     use serde_json::{json, Map};
 
-    async fn seed_collection(pool: &SqlitePool) -> Collection {
-        let site = sites::create(
-            pool,
-            Site {
-                id: new_id(),
-                name: "Acme".into(),
-                domain: "acme.test".into(),
-                settings: Map::new(),
-                created_at: 0,
-            },
-        )
-        .await
-        .unwrap();
-        let collection = collections::create(
-            pool,
-            Collection {
-                id: new_id(),
-                site_id: site.id,
-                name: "Posts".into(),
-                slug: "posts".into(),
-            },
-        )
-        .await
-        .unwrap();
-        create_field(
-            pool,
-            Field {
-                id: new_id(),
-                collection_id: collection.id.clone(),
-                name: "Title".into(),
-                key: "title".into(),
-                field_type: FieldType::Text,
-                required: true,
-                position: 0,
-            },
-        )
-        .await
-        .unwrap();
-        collection
+    /// A site with one collection of these fields.
+    pub(crate) struct Posts {
+        pub pool: SqlitePool,
+        pub collection: Collection,
+        pub fields: Vec<Field>,
     }
 
-    fn sample_item(collection_id: String, slug: &str, title: &str) -> Item {
-        let mut data = Map::new();
-        data.insert("title".into(), json!(title));
-        Item {
+    pub(crate) fn field(key: &str, field_type: FieldType, options: Value) -> Field {
+        Field {
             id: new_id(),
-            collection_id,
+            name: key.into(),
+            key: key.into(),
+            field_type,
+            options: serde_json::from_value(options).unwrap(),
+            ..Field::default()
+        }
+    }
+
+    pub(crate) async fn posts(fields: Vec<Field>) -> Posts {
+        let pool = test_pool().await;
+        let site = Site {
+            id: new_id(),
+            name: "Acme".into(),
+            domain: "acme.test".into(),
+            settings: Map::new(),
+            created_at: 0,
+        };
+        let site = sites::create(&pool, site).await.unwrap();
+        add_collection(&pool, &site.id, "posts", fields).await
+    }
+
+    async fn add_collection(
+        pool: &SqlitePool,
+        site: &str,
+        slug: &str,
+        mut fields: Vec<Field>,
+    ) -> Posts {
+        let collection = Collection {
+            id: new_id(),
+            site_id: site.into(),
+            name: slug.into(),
             slug: slug.into(),
-            data,
-            status: ItemStatus::Draft,
-            updated_at: 0,
+            ..Collection::default()
+        };
+        for (i, f) in fields.iter_mut().enumerate() {
+            f.collection_id = collection.id.clone();
+            f.position = i as i64;
+        }
+        collections::create_with_fields(pool, &collection, &fields)
+            .await
+            .unwrap();
+        let collection = collections::get(pool, &collection.id).await;
+        Posts {
+            pool: pool.clone(),
+            collection: collection.unwrap().unwrap(),
+            fields,
         }
     }
 
-    #[tokio::test]
-    async fn item_crud() {
-        let pool = test_pool().await;
-        let collection = seed_collection(&pool).await;
-        let created = create(&pool, sample_item(collection.id.clone(), "hello", "Hello"))
-            .await
-            .unwrap();
-        let got = get(&pool, &created.id).await.unwrap().unwrap();
-        assert_eq!(got.data.get("title").unwrap(), "Hello");
-        assert_eq!(got.status, ItemStatus::Draft);
-
-        let mut updated = got.clone();
-        updated.status = ItemStatus::Published;
-        updated.data.insert("title".into(), json!("Hello world"));
-        let saved = update(&pool, updated).await.unwrap();
-        assert_eq!(saved.status, ItemStatus::Published);
-        assert_eq!(saved.data.get("title").unwrap(), "Hello world");
-
-        assert_eq!(
-            list(&pool, &collection.id, None, None, 50)
-                .await
-                .unwrap()
-                .len(),
-            1
-        );
-        assert_eq!(
-            list(&pool, &collection.id, Some(ItemStatus::Published), None, 50)
-                .await
-                .unwrap()
-                .len(),
-            1
-        );
-        delete(&pool, &created.id).await.unwrap();
-        assert!(get(&pool, &created.id).await.unwrap().is_none());
-    }
-
-    #[tokio::test]
-    async fn rich_text_is_cleaned_when_it_changes() {
-        let pool = test_pool().await;
-        let collection = seed_collection(&pool).await;
-        create_field(
-            &pool,
-            Field {
+    impl Posts {
+        pub(crate) async fn try_add(
+            &self,
+            slug: &str,
+            status: ItemStatus,
+            data: Value,
+        ) -> Result<Item, DbError> {
+            let item = Item {
                 id: new_id(),
-                collection_id: collection.id.clone(),
-                name: "Body".into(),
-                key: "body".into(),
-                field_type: FieldType::RichText,
-                required: false,
-                position: 1,
-            },
-        )
-        .await
-        .unwrap();
-        let mut item = sample_item(collection.id, "a", "1 < 2 <b>");
-        let hostile = "<p onclick=x>a<script>alert(1)</script><b>b</p>";
-        item.data.insert("body".into(), json!(hostile));
-        let created = create(&pool, item).await.unwrap();
-        assert_eq!(created.data["body"], "<p>a<b>b</b></p>");
-        assert_eq!(created.data["title"], "1 < 2 <b>", "text is not markup");
-
-        // Written before rich text was cleaned: only a change replaces it.
-        let old = "<p>a</p><img src=\"https://old.example/a.png\">";
-        sqlx::query("UPDATE items SET data_json = json_set(data_json, '$.body', ?) WHERE id = ?")
-            .bind(old)
-            .bind(&created.id)
-            .execute(&pool)
-            .await
-            .unwrap();
-        let mut item = created;
-        item.data.insert("body".into(), json!(old));
-        item.data.insert("title".into(), json!("New"));
-        let mut item = update(&pool, item).await.unwrap();
-        assert_eq!(item.data["body"], old);
-        item.data.insert("body".into(), json!("<h1 id=x>New"));
-        let saved = update(&pool, item).await.unwrap();
-        assert_eq!(saved.data["body"], "<h2>New</h2>");
-    }
-
-    #[tokio::test]
-    async fn list_pages_by_cursor_with_and_without_status() {
-        let pool = test_pool().await;
-        let collection = seed_collection(&pool).await;
-        for (i, slug) in ["a", "b", "c", "d", "e"].into_iter().enumerate() {
-            let mut item = sample_item(collection.id.clone(), slug, slug);
-            if i % 2 == 0 {
-                item.status = ItemStatus::Published;
-            }
-            create(&pool, item).await.unwrap();
+                collection_id: self.collection.id.clone(),
+                slug: slug.into(),
+                data: data.as_object().unwrap().clone(),
+                status,
+                ..Item::default()
+            };
+            create(&self.pool, item).await
         }
-        let slugs = |items: Vec<Item>| items.into_iter().map(|i| i.slug).collect::<Vec<_>>();
-        let id = &collection.id;
-        let all = list(&pool, id, None, None, 2).await.unwrap();
-        assert_eq!(slugs(all), ["a", "b"]);
-        let next = list(&pool, id, None, Some("b"), 2).await.unwrap();
-        assert_eq!(slugs(next), ["c", "d"]);
-        let published = Some(ItemStatus::Published);
-        let first = list(&pool, id, published, None, 2).await.unwrap();
-        assert_eq!(slugs(first), ["a", "c"]);
-        let rest = list(&pool, id, published, Some("c"), 2).await.unwrap();
-        assert_eq!(slugs(rest), ["e"]);
+
+        pub(crate) async fn add(&self, slug: &str, status: ItemStatus, data: Value) -> Item {
+            self.try_add(slug, status, data).await.unwrap()
+        }
+
+        pub(crate) async fn get(&self, slug: &str) -> Item {
+            let all = list(&self.pool, &self.collection.id, None, None, 200).await;
+            let found = all.unwrap().into_iter().find(|i| i.slug == slug);
+            found.unwrap()
+        }
+
+        pub(crate) async fn save(&self, item: &Item) -> Item {
+            let mut tx = begin_immediate(&self.pool).await.unwrap();
+            let saved = update_by(&mut tx, item, &Author::default()).await.unwrap();
+            tx.commit().await.unwrap();
+            saved
+        }
+    }
+
+    async fn simple() -> Posts {
+        posts(vec![
+            field("title", FieldType::Text, json!({})),
+            field("body", FieldType::RichText, json!({})),
+        ])
+        .await
+    }
+
+    fn problems(err: DbError) -> Vec<(String, &'static str)> {
+        match err {
+            DbError::Validation(ValidationError::Item(list)) => {
+                list.into_iter().map(|p| (p.field, p.code)).collect()
+            }
+            other => panic!("{other:?}"),
+        }
     }
 
     #[tokio::test]
-    async fn item_update_keeps_stored_collection() {
-        let pool = test_pool().await;
-        let collection = seed_collection(&pool).await;
-        let created = create(&pool, sample_item(collection.id.clone(), "hello", "Hello"))
+    async fn an_edit_waits_for_a_publish_and_counts_a_revision() {
+        let posts = simple().await;
+        let item = posts
+            .add("a", ItemStatus::Published, json!({ "title": "A" }))
+            .await;
+        assert_eq!(item.revision, 1);
+        let mut edit = item.clone();
+        edit.data.insert("title".into(), json!("B"));
+        edit.slug = "b".into();
+        edit.seo.insert("title".into(), json!("Search me"));
+        let saved = posts.save(&edit).await;
+        assert_eq!(saved.revision, 2);
+        assert!(saved.has_unpublished_edits());
+        let live = published::all_items(&posts.pool, &posts.collection.id, 9).await;
+        let live = live.unwrap();
+        assert_eq!((&*live[0].slug, &live[0].data["title"]), ("a", &json!("A")));
+        // Saving the same again is not an edit.
+        assert_eq!(posts.save(&saved).await.revision, 2);
+
+        let done = published::publish_item(&posts.pool, &item.id)
             .await
             .unwrap();
-        let mut spoofed = created.clone();
-        spoofed.collection_id = new_id();
-        spoofed.data.clear();
-        assert!(update(&pool, spoofed).await.is_err());
-        let got = get(&pool, &created.id).await.unwrap().unwrap();
-        assert_eq!(got.data.get("title").unwrap(), "Hello");
-        assert_eq!(got.collection_id, collection.id);
+        assert!(!done.has_unpublished_edits());
+        let first = item.live.unwrap().first_published_at;
+        assert_eq!(done.live.unwrap().first_published_at, first);
     }
 
     #[tokio::test]
-    async fn item_rejects_data_that_does_not_match_fields() {
-        let pool = test_pool().await;
-        let collection = seed_collection(&pool).await;
-        let mut item = sample_item(collection.id.clone(), "hello", "Hello");
-        item.data.insert("nope".into(), json!("x"));
-        assert!(create(&pool, item).await.is_err());
-
-        let mut item = sample_item(collection.id, "hello", "Hello");
-        item.data.remove("title");
-        assert!(create(&pool, item).await.is_err());
+    async fn rich_text_is_clean_in_storage_and_an_untouched_one_stays() {
+        let posts = simple().await;
+        let data = json!({ "title": "A", "body": "<p>x</p><script>alert(1)</script>" });
+        let item = posts.add("a", ItemStatus::Draft, data).await;
+        assert_eq!(item.data["body"], "<p>x</p>");
+        // Markup from before the rules changed is only cleaned with an edit.
+        sqlx::query("UPDATE items SET data_json = ? WHERE id = ?")
+            .bind(r#"{"body":"<p class=\"old\">x</p>","title":"A"}"#)
+            .bind(&item.id)
+            .execute(&posts.pool)
+            .await
+            .unwrap();
+        let mut item = posts.get("a").await;
+        item.data.insert("title".into(), json!("B"));
+        assert_eq!(
+            posts.save(&item).await.data["body"],
+            "<p class=\"old\">x</p>"
+        );
     }
 
     #[tokio::test]
-    async fn item_rejects_bad_slug() {
-        let pool = test_pool().await;
-        let collection = seed_collection(&pool).await;
-        let item = sample_item(collection.id, "Hello World", "Hello");
-        assert!(create(&pool, item).await.is_err());
+    async fn publishing_names_every_problem_at_once() {
+        let authors = posts(vec![field("title", FieldType::Text, json!({}))]).await;
+        let mut title = field(
+            "title",
+            FieldType::Text,
+            json!({ "min": 3, "unique": true }),
+        );
+        title.required = true;
+        let fields = vec![
+            title,
+            field("mail", FieldType::Email, json!({})),
+            field("cover", FieldType::Image, json!({})),
+            field("by", FieldType::Reference, json!({ "collection": "posts" })),
+        ];
+        let site = authors.collection.site_id.clone();
+        let books = add_collection(&authors.pool, &site, "books", fields).await;
+        let ann = authors
+            .add("ann", ItemStatus::Draft, json!({ "title": "Ann" }))
+            .await;
+        let first = json!({ "title": "Same", "by": ann.id });
+        books.add("one", ItemStatus::Published, first).await;
+        let second = json!({
+            "title": "Same", "mail": "nobody", "cover": "a".repeat(64), "by": ann.id,
+        });
+        let second = books.add("two", ItemStatus::Draft, second).await;
+        let mut tx = begin_immediate(&books.pool).await.unwrap();
+        delete_in(&mut tx, &ann.id).await.unwrap();
+        tx.commit().await.unwrap();
+        let err = published::publish_item(&books.pool, &second.id).await;
+        assert_eq!(
+            problems(err.unwrap_err()),
+            [
+                ("mail".into(), "format"),
+                ("by".into(), "missing_reference"),
+                ("cover".into(), "missing_media"),
+                ("title".into(), "duplicate"),
+            ]
+        );
+        // A draft may be unfinished, but not nonsense.
+        books.add("three", ItemStatus::Draft, json!({})).await;
+        let err = books
+            .try_add("four", ItemStatus::Draft, json!({ "title": 4, "x": 1 }))
+            .await;
+        assert_eq!(
+            problems(err.unwrap_err()),
+            [("x".into(), "unknown"), ("title".into(), "type")]
+        );
+        // A new link has to lead somewhere, and to the right collection.
+        let one = books.get("one").await;
+        let mut two = books.get("two").await;
+        two.data.insert("by".into(), json!(one.id));
+        let mut tx = begin_immediate(&books.pool).await.unwrap();
+        let err = update_by(&mut tx, &two, &Author::default()).await;
+        assert_eq!(
+            problems(err.unwrap_err()),
+            [("by".into(), "missing_reference")]
+        );
     }
 
     #[tokio::test]
-    async fn list_slugs_in_range_is_bounded_by_copy_prefix() {
-        let pool = test_pool().await;
-        let collection = seed_collection(&pool).await;
-        for slug in [
-            "hello",
-            "hello-copy",
-            "hello-copy-2",
-            "hello-coq",
-            "other-copy",
-        ] {
-            create(&pool, sample_item(collection.id.clone(), slug, slug))
+    async fn what_others_point_at_is_found_and_can_be_detached() {
+        let people = posts(vec![field("title", FieldType::Text, json!({}))]).await;
+        let site = people.collection.site_id.clone();
+        let refs = json!({ "collection": "posts" });
+        let row = json!([
+            { "key": "who", "name": "Who", "type": "ref", "options": { "collection": "posts" } },
+            { "key": "role", "name": "Role", "type": "text" },
+        ]);
+        let fields = vec![
+            field("title", FieldType::Text, json!({})),
+            field("by", FieldType::Reference, refs.clone()),
+            field("with", FieldType::MultiRef, refs),
+            field("cast", FieldType::Repeater, json!({ "fields": row })),
+        ];
+        let films = add_collection(&people.pool, &site, "films", fields).await;
+        let ann = people
+            .add("ann", ItemStatus::Draft, json!({ "title": "Ann" }))
+            .await;
+        let bo = people.add("bo", ItemStatus::Draft, json!({})).await;
+        let data = json!({
+            "title": "Film", "by": ann.id, "with": [bo.id, ann.id],
+            "cast": [{ "who": ann.id, "role": "Lead" }],
+        });
+        films.add("film", ItemStatus::Published, data).await;
+        let mut film = films.get("film").await;
+        film.data.remove("by");
+        let film = films.save(&film).await;
+
+        let mut tx = begin_immediate(&people.pool).await.unwrap();
+        let users = referrers_in(&mut tx, &ann.id).await.unwrap();
+        assert_eq!(users.len(), 1);
+        assert_eq!((&*users[0].title, users[0].live), ("Film", true));
+        let n = detach_in(&mut tx, &ann.id, &Author::default()).await;
+        assert_eq!(n.unwrap(), 1);
+        assert!(referrers_in(&mut tx, &ann.id).await.unwrap().is_empty());
+        tx.commit().await.unwrap();
+        let film = get(&people.pool, &film.id).await.unwrap().unwrap();
+        for data in [&film.data, &film.live.as_ref().unwrap().data] {
+            assert_eq!(data.get("by"), None);
+            assert_eq!(data["with"], json!([bo.id]));
+            assert_eq!(data["cast"], json!([{ "role": "Lead" }]));
+        }
+    }
+
+    #[tokio::test]
+    async fn the_trash_takes_an_item_off_the_site_and_gives_it_back_as_a_draft() {
+        let posts = simple().await;
+        let item = posts
+            .add("a", ItemStatus::Published, json!({ "title": "A" }))
+            .await;
+        let mut tx = begin_immediate(&posts.pool).await.unwrap();
+        assert!(matches!(
+            purge_in(&mut tx, &item.id).await,
+            Err(DbError::NotFound)
+        ));
+        trash_in(&mut tx, &item.id).await.unwrap();
+        assert!(get_in(&mut tx, &item.id).await.unwrap().is_none());
+        tx.commit().await.unwrap();
+        // Its address stays taken, and the message says by what.
+        let err = posts.try_add("a", ItemStatus::Draft, json!({})).await;
+        assert!(matches!(err, Err(DbError::Address(way)) if way.trashed));
+        let mut tx = begin_immediate(&posts.pool).await.unwrap();
+        let back = restore_in(&mut tx, &item.id).await.unwrap();
+        assert!(back.live.is_none() && back.data["title"] == "A");
+        trash_in(&mut tx, &item.id).await.unwrap();
+        purge_in(&mut tx, &item.id).await.unwrap();
+        assert!(get_any_in(&mut tx, &item.id).await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn a_schedule_publishes_an_item_or_says_why_not() {
+        let mut title = field("title", FieldType::Text, json!({}));
+        title.required = true;
+        let posts = posts(vec![title]).await;
+        sqlx::query("INSERT INTO users (id, name, role, created_at) VALUES ('u', 'U', 'owner', 0)")
+            .execute(&posts.pool)
+            .await
+            .unwrap();
+        let good = posts
+            .add("good", ItemStatus::Draft, json!({ "title": "Good" }))
+            .await;
+        let bad = posts.add("bad", ItemStatus::Draft, json!({})).await;
+        let mut conn = posts.pool.acquire().await.unwrap();
+        for item in [&good, &bad] {
+            let target = Target::item(&item.id);
+            crate::schedules::set_in(&mut conn, &target, "u", "2020-01-01T00:00:00Z", 5)
                 .await
                 .unwrap();
         }
-        let slugs = list_slugs_in_range(&pool, &collection.id, "hello-copy", "hello-copz", 100)
+        drop(conn);
+        crate::schedules::run_due(&posts.pool, 10).await.unwrap();
+        assert!(posts.get("good").await.live.is_some());
+        assert!(posts.get("bad").await.live.is_none());
+        let ended = crate::schedules::unreported(&posts.pool).await.unwrap();
+        let bad = ended.iter().find(|o| o.target.id == bad.id).unwrap();
+        assert_eq!(bad.status, "failed");
+        assert_eq!(
+            bad.reason.as_deref(),
+            Some("some of its fields need attention")
+        );
+        assert_eq!(ended.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn items_are_put_in_order_by_hand() {
+        let posts = simple().await;
+        let mut ids = Vec::new();
+        for slug in ["a", "b", "c", "d"] {
+            ids.push(posts.add(slug, ItemStatus::Draft, json!({})).await.id);
+        }
+        let mut tx = begin_immediate(&posts.pool).await.unwrap();
+        let first = [ids[2].clone(), ids[0].clone()];
+        order_in(&mut tx, &posts.collection.id, &first)
             .await
             .unwrap();
-        assert_eq!(slugs, vec!["hello-copy".to_string(), "hello-copy-2".into()]);
+        let foreign = [new_id()];
+        assert!(order_in(&mut tx, &posts.collection.id, &foreign)
+            .await
+            .is_err());
+        tx.commit().await.unwrap();
+        let mut all = list(&posts.pool, &posts.collection.id, None, None, 9)
+            .await
+            .unwrap();
+        all.sort_by_key(|i| i.position);
+        let slugs: Vec<_> = all.iter().map(|i| i.slug.as_str()).collect();
+        assert_eq!(slugs, ["c", "a", "b", "d"]);
+        assert!(all.iter().all(|i| i.revision == 1), "order is not content");
     }
 }

@@ -462,6 +462,7 @@ impl CreateItem {
             data: self.data,
             status,
             updated_at: 0,
+            ..Item::default()
         })
     }
 }
@@ -766,6 +767,7 @@ async fn create_collection(
         field_type: FieldType::Text,
         required: true,
         position: 0,
+        ..Field::default()
     };
     let extras: &[(&str, FieldType)] = match body.kit.as_deref() {
         None => &[],
@@ -797,6 +799,7 @@ async fn create_collection(
             field_type: *ty,
             required: false,
             position: fields.len() as i64,
+            ..Field::default()
         });
     }
     let collection = Collection {
@@ -804,6 +807,7 @@ async fn create_collection(
         site_id,
         name: body.name,
         slug,
+        ..Collection::default()
     };
     collections::create_with_fields(&state.pool, &collection, &fields)
         .await
@@ -949,6 +953,7 @@ async fn create_field(
             field_type,
             required: body.required.unwrap_or(false),
             position,
+            ..Field::default()
         },
     )
     .await?;
@@ -1181,6 +1186,7 @@ async fn duplicate_item(
             data: src.data.clone(),
             status: ItemStatus::Draft,
             updated_at: 0,
+            ..Item::default()
         };
         let ip = ip.to_string();
         let mut tx = gesso_db::begin_immediate(&state.pool).await?;
@@ -1308,6 +1314,7 @@ mod tests {
                 site_id: site.id.clone(),
                 name: "Posts".into(),
                 slug: "posts".into(),
+                ..Collection::default()
             },
         )
         .await
@@ -1322,6 +1329,7 @@ mod tests {
                 field_type: FieldType::Text,
                 required: true,
                 position: 0,
+                ..Field::default()
             },
         )
         .await
@@ -1754,6 +1762,7 @@ mod tests {
                 field_type: FieldType::RichText,
                 required: false,
                 position: 1,
+                ..Field::default()
             },
         )
         .await
@@ -2069,6 +2078,7 @@ mod tests {
                     data: data.clone(),
                     status: ItemStatus::Draft,
                     updated_at: 0,
+                    ..Item::default()
                 },
             )
             .await
@@ -2114,6 +2124,7 @@ mod tests {
                 site_id: env.site_id.clone(),
                 name: format!("C{i}"),
                 slug: format!("c{i}"),
+                ..Collection::default()
             };
             let title = Field {
                 id: new_id(),
@@ -2123,6 +2134,7 @@ mod tests {
                 field_type: FieldType::Text,
                 required: true,
                 position: 0,
+                ..Field::default()
             };
             collections::create_with_title(&env.pool, collection, title)
                 .await

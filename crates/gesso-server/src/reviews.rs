@@ -481,6 +481,7 @@ fn restored(snapshot: &Value, id: &str) -> Res<Item> {
         data: stored.data,
         status: stored.status,
         updated_at: 0,
+        ..Item::default()
     })
 }
 

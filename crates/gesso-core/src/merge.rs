@@ -9,6 +9,7 @@
 //! placed after "Pricing" stays after "Pricing" when someone adds a block above.
 
 use crate::changes::{find, Node, Op, Patch};
+use crate::content::ITEM_KIND;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -57,18 +58,19 @@ impl Touched {
 }
 
 /// `text`, `label`, `rich` and literal content are one thing to an author.
-fn text_group(prop: &str) -> &str {
+/// On an item they are fields like any other.
+fn text_group(prop: &str, item: bool) -> &str {
     match prop {
-        "label" | "rich" | "content" => "text",
+        "label" | "rich" | "content" if !item => "text",
         other => other,
     }
 }
 
 /// The node and field an op writes, or `None` for ops that move blocks.
-pub fn field_of(op: &Op) -> Option<(&str, String)> {
+pub fn field_of(op: &Op, item: bool) -> Option<(&str, String)> {
     match op {
         Op::Set { id, prop, .. } | Op::Unset { id, prop } => {
-            Some((id, text_group(prop).to_owned()))
+            Some((id, text_group(prop, item).to_owned()))
         }
         Op::SetStyle { id, prop, .. } | Op::UnsetStyle { id, prop } => Some((
             id,
@@ -118,7 +120,8 @@ fn index<'a>(root: &'a Node, order: &mut Vec<&'a str>, out: &mut HashMap<&'a str
 fn changed_fields(id: &str, a: &Node, b: &Node, out: &mut BTreeSet<(String, String)>) {
     for key in a.props.keys().chain(b.props.keys()) {
         if a.props.get(key) != b.props.get(key) {
-            out.insert((id.to_owned(), text_group(key).to_owned()));
+            let item = a.kind == ITEM_KIND;
+            out.insert((id.to_owned(), text_group(key, item).to_owned()));
         }
     }
     for key in a.style.keys().chain(b.style.keys()) {
@@ -400,7 +403,7 @@ pub fn rebase(
         }
     };
     for op in ours {
-        if let Some((id, field)) = field_of(op) {
+        if let Some((id, field)) = field_of(op, current.kind == ITEM_KIND) {
             if !now.has(id) && seen.has(id) {
                 clash(id, &field, true);
             } else if !fields.contains(&(id, field.as_str())) {

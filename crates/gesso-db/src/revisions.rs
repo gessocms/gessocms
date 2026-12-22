@@ -1,12 +1,14 @@
-//! Draft revisions: which one a page is at, who wrote it and what it touched.
+//! Draft revisions: which one a page or item is at, who wrote it and what it
+//! touched.
 //!
-//! A trigger counts every draft write and leaves a row in `page_edits`
-//! (0026). [`crate::pages`] fills that row in. [`rebase_in`] uses the rows to
-//! move an edit made on an older revision onto the current one.
+//! A trigger counts every draft write and leaves a row in `edits` (0033).
+//! [`sign_in`] fills that row in. [`rebase_in`] uses the rows to move an edit
+//! made on an older revision onto the current one.
 
+use crate::targets::Doc;
 use crate::DbError;
-use gesso_core::changes::{editor_page_tree, Patch};
-use gesso_core::content::Page;
+use gesso_core::changes::{Node, Patch};
+use gesso_core::content::Target;
 use gesso_core::merge::{self, Overlap, Touched};
 use sqlx::{SqliteConnection, SqlitePool};
 
@@ -44,7 +46,7 @@ pub struct Base<'a> {
     pub accept: Option<i64>,
 }
 
-/// The latest write to a page.
+/// The latest write to a draft.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Head {
     pub revision: i64,
@@ -71,62 +73,64 @@ struct Write {
     touched: Option<Touched>,
 }
 
-pub async fn current_in(conn: &mut SqliteConnection, page_id: &str) -> Result<i64, DbError> {
-    sqlx::query_scalar!(
-        r#"SELECT revision AS "revision!" FROM pages WHERE id = ? AND deleted_at IS NULL"#,
-        page_id
-    )
-    .fetch_optional(&mut *conn)
-    .await?
-    .ok_or(DbError::NotFound)
+pub async fn current_in(conn: &mut SqliteConnection, target: &Target) -> Result<i64, DbError> {
+    Ok(head_in(conn, target).await?.revision)
 }
 
-pub async fn head(pool: &SqlitePool, page_id: &str) -> Result<Head, DbError> {
+pub async fn head(pool: &SqlitePool, target: &Target) -> Result<Head, DbError> {
     let mut conn = pool.acquire().await?;
-    head_in(&mut conn, page_id).await
+    head_in(&mut conn, target).await
 }
 
-pub async fn head_in(conn: &mut SqliteConnection, page_id: &str) -> Result<Head, DbError> {
+/// [`DbError::NotFound`] also for what is in the trash.
+pub async fn head_in(conn: &mut SqliteConnection, target: &Target) -> Result<Head, DbError> {
     sqlx::query_as!(
         Head,
         r#"
-        SELECT p.revision AS "revision!", p.updated_at AS "at!", e.actor AS "user?",
+        SELECT d.revision AS "revision!: i64", d.updated_at AS "at!: i64", e.actor AS "user?",
                coalesce(u.display_name, u.name) AS "name?: String", e.client AS "client?"
-        FROM pages p
-        LEFT JOIN page_edits e ON e.page_id = p.id AND e.revision = p.revision
+        FROM (SELECT id, revision, updated_at FROM pages WHERE id = ?1 AND deleted_at IS NULL
+              UNION ALL
+              SELECT id, revision, updated_at FROM items WHERE id = ?1 AND deleted_at IS NULL) d
+        LEFT JOIN edits e ON e.target_id = d.id AND e.revision = d.revision
         LEFT JOIN users u ON u.id = e.actor
-        WHERE p.id = ? AND p.deleted_at IS NULL
         "#,
-        page_id
+        target.id
     )
     .fetch_optional(&mut *conn)
     .await?
     .ok_or(DbError::NotFound)
 }
 
-/// Fill in the row the trigger left for the write that produced `revision`.
+/// Record who made the write that just happened and what it touched, if it
+/// changed the draft at all. `before` is the revision and content it started
+/// from. Whoever wrote cannot approve this draft.
 pub(crate) async fn sign_in(
     conn: &mut SqliteConnection,
-    revision: i64,
-    before: &Page,
-    after: &Page,
+    target: &Target,
+    before: (i64, Node),
+    after: &Node,
     by: &Author<'_>,
 ) -> Result<(), DbError> {
-    let touched = serde_json::to_string(&merge::diff(
-        &editor_page_tree(&before.id, &before.tree, &before.seo),
-        &editor_page_tree(&after.id, &after.tree, &after.seo),
-    ))?;
+    let revision = current_in(conn, target).await?;
+    if revision == before.0 {
+        return Ok(());
+    }
+    if let Some(user) = by.user {
+        crate::approvals::note_editor(conn, target, user).await?;
+    }
+    let touched = serde_json::to_string(&merge::diff(&before.1, after))?;
     sqlx::query!(
         r#"
-        UPDATE page_edits SET actor = ?, client = ?, batch = ?, change_id = ?, touched = ?
-        WHERE page_id = ? AND revision = ?
+        UPDATE edits SET actor = ?, client = ?, batch = ?, change_id = ?, touched = ?
+        WHERE target_id = ? AND revision = ?
         "#,
         by.user,
         by.client,
         by.batch,
         by.change,
         touched,
-        after.id,
+        target.id,
         revision
     )
     .execute(&mut *conn)
@@ -137,12 +141,12 @@ pub(crate) async fn sign_in(
 /// The revision and change a batch produced, if it was applied before.
 pub(crate) async fn batch_in(
     conn: &mut SqliteConnection,
-    page_id: &str,
+    target: &Target,
     batch: &str,
 ) -> Result<Option<(i64, Option<String>)>, DbError> {
     let row = sqlx::query!(
-        r#"SELECT revision AS "revision!", change_id FROM page_edits WHERE page_id = ? AND batch = ?"#,
-        page_id,
+        r#"SELECT revision AS "revision!", change_id FROM edits WHERE target_id = ? AND batch = ?"#,
+        target.id,
         batch
     )
     .fetch_optional(&mut *conn)
@@ -153,11 +157,11 @@ pub(crate) async fn batch_in(
 /// Writes by others after `base`, oldest first. `None` when the log has a hole.
 async fn others_since(
     conn: &mut SqliteConnection,
-    page_id: &str,
+    target: &Target,
     base: i64,
     client: Option<&str>,
 ) -> Result<Option<Vec<Write>>, DbError> {
-    let head = current_in(conn, page_id).await?;
+    let head = current_in(conn, target).await?;
     if base == head {
         return Ok(Some(Vec::new()));
     }
@@ -165,11 +169,11 @@ async fn others_since(
         r#"
         SELECT e.revision AS "revision!", e.actor, e.client, e.touched,
                coalesce(u.display_name, u.name) AS "name?: String"
-        FROM page_edits e LEFT JOIN users u ON u.id = e.actor
-        WHERE e.page_id = ? AND e.revision > ?
+        FROM edits e LEFT JOIN users u ON u.id = e.actor
+        WHERE e.target_id = ? AND e.revision > ?
         ORDER BY e.revision ASC
         "#,
-        page_id,
+        target.id,
         base
     )
     .fetch_all(&mut *conn)
@@ -192,24 +196,24 @@ async fn others_since(
         .map(Some)
 }
 
-/// True when someone else wrote to the page after `base`.
+/// True when someone else wrote to the draft after `base`.
 pub(crate) async fn behind_in(
     conn: &mut SqliteConnection,
-    page_id: &str,
+    target: &Target,
     base: &Base<'_>,
 ) -> Result<bool, DbError> {
     let Some(revision) = base.revision else {
         return Ok(false);
     };
-    Ok(others_since(conn, page_id, revision, base.client)
+    Ok(others_since(conn, target, revision, base.client)
         .await?
         .is_none_or(|w| !w.is_empty()))
 }
 
-/// Move `patch` from the state in `base` onto `page` as stored now.
+/// Move `patch` from the state in `base` onto `doc` as stored now.
 pub(crate) async fn rebase_in(
     conn: &mut SqliteConnection,
-    page: &Page,
+    doc: &Doc,
     base: &Base<'_>,
     patch: Patch,
 ) -> Result<Result<Patch, Clash>, DbError> {
@@ -217,13 +221,14 @@ pub(crate) async fn rebase_in(
         return Ok(Ok(patch));
     };
     let accept = base.accept.unwrap_or(revision);
-    let Some(writes) = others_since(conn, &page.id, revision, base.client).await? else {
-        // The author has seen the page as of `accept`, so only positions are
+    let target = &doc.target();
+    let Some(writes) = others_since(conn, target, revision, base.client).await? else {
+        // The author has seen the draft as of `accept`, so only positions are
         // unknown. Without a log the patch is taken as written for that state.
-        if base.accept.is_some() && behind_accept(conn, &page.id, base).await? {
+        if base.accept.is_some() && behind_accept(conn, target, base).await? {
             return Ok(Ok(patch));
         }
-        let head = head_in(conn, &page.id).await?;
+        let head = head_in(conn, target).await?;
         return Ok(Err(Clash {
             overlaps: Vec::new(),
             by: head.name,
@@ -248,9 +253,8 @@ pub(crate) async fn rebase_in(
             }
         }
     }
-    let tree = editor_page_tree(&page.id, &page.tree, &page.seo);
     Ok(
-        merge::rebase(&tree, &accepted, &theirs, &patch).map_err(|overlaps| {
+        merge::rebase(&doc.node(), &accepted, &theirs, &patch).map_err(|overlaps| {
             let culprit = overlaps
                 .first()
                 .and_then(|o| writes.iter().rev().find(|w| names(w, &o.node)))
@@ -267,14 +271,14 @@ pub(crate) async fn rebase_in(
 /// Nothing newer than what the author accepted.
 async fn behind_accept(
     conn: &mut SqliteConnection,
-    page_id: &str,
+    target: &Target,
     base: &Base<'_>,
 ) -> Result<bool, DbError> {
     let seen = Base {
         revision: base.accept,
         ..*base
     };
-    Ok(!behind_in(conn, page_id, &seen).await?)
+    Ok(!behind_in(conn, target, &seen).await?)
 }
 
 fn names(write: &Write, node: &str) -> bool {

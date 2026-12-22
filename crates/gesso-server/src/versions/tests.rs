@@ -842,6 +842,7 @@ async fn posts(env: &Env) {
         field_type,
         required: false,
         position,
+        ..Field::default()
     };
     gesso_db::collections::create_with_fields(
         &env.pool,
@@ -850,6 +851,7 @@ async fn posts(env: &Env) {
             site_id: env.site_id.clone(),
             name: "Posts".into(),
             slug: "posts".into(),
+            ..Collection::default()
         },
         &[
             field("title", FieldType::Text, 0),
@@ -874,6 +876,7 @@ async fn posts(env: &Env) {
                 status,
                 data: data.as_object().unwrap().clone(),
                 updated_at: 0,
+                ..Item::default()
             },
         )
         .await

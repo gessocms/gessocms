@@ -502,6 +502,7 @@ async fn image_fields_render_in_collection_lists() {
             site_id: site.clone(),
             name: "Gallery".into(),
             slug: "gallery".into(),
+            ..Collection::default()
         },
     )
     .await
@@ -520,6 +521,7 @@ async fn image_fields_render_in_collection_lists() {
                 field_type: ty,
                 required: false,
                 position: i as i64,
+                ..Field::default()
             },
         )
         .await
@@ -547,6 +549,7 @@ async fn image_fields_render_in_collection_lists() {
                 data,
                 status,
                 updated_at: 0,
+                ..Item::default()
             },
         )
         .await

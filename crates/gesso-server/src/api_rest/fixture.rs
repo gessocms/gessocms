@@ -75,6 +75,7 @@ pub(crate) async fn collection(pool: &SqlitePool, site_id: &str, slug: &str) -> 
             site_id: site_id.into(),
             name: slug.into(),
             slug: slug.into(),
+            ..Collection::default()
         },
     )
     .await
@@ -98,6 +99,7 @@ pub(crate) async fn collection(pool: &SqlitePool, site_id: &str, slug: &str) -> 
                 field_type: ty,
                 required: key == "title",
                 position: i as i64,
+                ..Field::default()
             },
         )
         .await
@@ -128,6 +130,7 @@ pub(crate) async fn item(
             data,
             status,
             updated_at: 0,
+            ..Item::default()
         },
     )
     .await

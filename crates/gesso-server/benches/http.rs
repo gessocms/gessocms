@@ -331,6 +331,7 @@ async fn seed(pool: &sqlx::SqlitePool) -> (String, String, String) {
             site_id: site.id.clone(),
             name: "Posts".into(),
             slug: "posts".into(),
+            ..Collection::default()
         },
     )
     .await
@@ -345,6 +346,7 @@ async fn seed(pool: &sqlx::SqlitePool) -> (String, String, String) {
             field_type: FieldType::Text,
             required: true,
             position: 0,
+            ..Field::default()
         },
     )
     .await
@@ -360,6 +362,7 @@ async fn seed(pool: &sqlx::SqlitePool) -> (String, String, String) {
             data,
             status: ItemStatus::Published,
             updated_at: 0,
+            ..Item::default()
         },
     )
     .await

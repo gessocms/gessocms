@@ -1,33 +1,42 @@
-//! Persistent schedules for publishing the current, unchanged page draft.
+//! Persistent schedules for publishing the current, unchanged draft of a page
+//! or an item.
 //!
 //! A schedule that ends keeps its row until the outcome is reported to the
 //! person who set it: [`unreported`] lists those, [`mark_reported`] settles one.
 
 use crate::published::{self, Approval};
-use crate::{approvals, audit, begin_immediate, DbError};
+use crate::targets;
+use crate::{approvals, audit, begin_immediate, items, DbError};
+use gesso_core::content::{Target, ValidationError};
 use gesso_core::roles::{Permission, Role};
 use sqlx::{Acquire, SqliteConnection, SqlitePool};
 
 /// Most outcomes handled in one pass.
 const BATCH: i64 = 25;
 
-pub async fn status(pool: &SqlitePool, id: &str) -> Result<Option<(String, String)>, DbError> {
-    let row: Option<(Option<String>, Option<String>)> = sqlx::query_as(
-        "SELECT s.publish_at, s.status FROM pages p
-         LEFT JOIN page_schedules s ON p.id = s.page_id WHERE p.id = ?",
+/// When and in which state the last schedule is. [`DbError::NotFound`] when the
+/// target does not exist.
+pub async fn status(
+    pool: &SqlitePool,
+    target: &Target,
+) -> Result<Option<(String, String)>, DbError> {
+    let mut conn = pool.acquire().await?;
+    targets::info_in(&mut conn, target)
+        .await?
+        .ok_or(DbError::NotFound)?;
+    Ok(
+        sqlx::query_as("SELECT publish_at, status FROM schedules WHERE target_id = ?")
+            .bind(&target.id)
+            .fetch_optional(&mut *conn)
+            .await?,
     )
-    .bind(id)
-    .fetch_optional(pool)
-    .await?;
-    let (publish_at, status) = row.ok_or(DbError::NotFound)?;
-    Ok(publish_at.zip(status))
 }
 
-/// Why the last schedule of this page did not publish.
-pub async fn reason(pool: &SqlitePool, id: &str) -> Result<Option<String>, DbError> {
+/// Why the last schedule did not publish.
+pub async fn reason(pool: &SqlitePool, target: &Target) -> Result<Option<String>, DbError> {
     let reason: Option<Option<String>> =
-        sqlx::query_scalar("SELECT reason FROM page_schedules WHERE page_id = ?")
-            .bind(id)
+        sqlx::query_scalar("SELECT reason FROM schedules WHERE target_id = ?")
+            .bind(&target.id)
             .fetch_optional(pool)
             .await?;
     Ok(reason.flatten())
@@ -35,43 +44,44 @@ pub async fn reason(pool: &SqlitePool, id: &str) -> Result<Option<String>, DbErr
 
 pub async fn set_in(
     conn: &mut SqliteConnection,
-    id: &str,
+    target: &Target,
     actor: &str,
     publish_at: &str,
     due_at: i64,
 ) -> Result<(), DbError> {
-    approvals::check(conn, id).await?;
-    put(conn, id, actor, publish_at, due_at, Approval::Required).await
+    approvals::check(conn, target).await?;
+    put(conn, target, actor, publish_at, due_at, Approval::Required).await
 }
 
 /// Schedule a draft without the approval it needs. The caller records which
 /// owner did that and why. An edit still makes the schedule stale.
 pub async fn set_bypassed_in(
     conn: &mut SqliteConnection,
-    id: &str,
+    target: &Target,
     actor: &str,
     publish_at: &str,
     due_at: i64,
 ) -> Result<(), DbError> {
-    put(conn, id, actor, publish_at, due_at, Approval::Bypassed).await
+    put(conn, target, actor, publish_at, due_at, Approval::Bypassed).await
 }
 
 async fn put(
     conn: &mut SqliteConnection,
-    id: &str,
+    target: &Target,
     actor: &str,
     publish_at: &str,
     due_at: i64,
     approval: Approval,
 ) -> Result<(), DbError> {
     sqlx::query(
-        "INSERT INTO page_schedules (page_id, actor, publish_at, due_at, bypass)
-         VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT(page_id) DO UPDATE SET actor = excluded.actor, publish_at = excluded.publish_at,
+        "INSERT INTO schedules (target_kind, target_id, actor, publish_at, due_at, bypass)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(target_id) DO UPDATE SET actor = excluded.actor, publish_at = excluded.publish_at,
          due_at = excluded.due_at, bypass = excluded.bypass, status = 'pending', reported = 0,
          reason = NULL",
     )
-    .bind(id)
+    .bind(target.kind.as_str())
+    .bind(&target.id)
     .bind(actor)
     .bind(publish_at)
     .bind(due_at)
@@ -89,20 +99,20 @@ pub struct Cancelled {
     pub publish_at: String,
 }
 
-/// Remove the page's schedule. Returns it if it was still waiting, so that the
+/// Remove the schedule of a page or item. Returns it if it was still waiting, so that the
 /// person who set it can be told.
 pub async fn cancel_in(
     conn: &mut SqliteConnection,
-    id: &str,
+    target: &Target,
 ) -> Result<Option<Cancelled>, DbError> {
     let waiting = sqlx::query_as(
-        "SELECT actor, publish_at FROM page_schedules WHERE page_id = ? AND status = 'pending'",
+        "SELECT actor, publish_at FROM schedules WHERE target_id = ? AND status = 'pending'",
     )
-    .bind(id)
+    .bind(&target.id)
     .fetch_optional(&mut *conn)
     .await?;
-    sqlx::query("DELETE FROM page_schedules WHERE page_id = ?")
-        .bind(id)
+    sqlx::query("DELETE FROM schedules WHERE target_id = ?")
+        .bind(&target.id)
         .execute(conn)
         .await?;
     Ok(waiting)
@@ -110,33 +120,37 @@ pub async fn cancel_in(
 
 /// Publish or fail every schedule that is due.
 pub async fn run_due(pool: &SqlitePool, now: i64) -> Result<(), DbError> {
-    let ids: Vec<String> = sqlx::query_scalar(
-        "SELECT page_id FROM page_schedules WHERE status = 'pending' AND due_at <= ?
-         ORDER BY due_at, page_id LIMIT ?",
+    let due: Vec<(String, String)> = sqlx::query_as(
+        "SELECT target_kind, target_id FROM schedules WHERE status = 'pending' AND due_at <= ?
+         ORDER BY due_at, target_id LIMIT ?",
     )
     .bind(now)
     .bind(BATCH)
     .fetch_all(pool)
     .await?;
-    // One page that cannot be handled must not hold up the rest.
+    // One that cannot be handled must not hold up the rest.
     let mut outcome = Ok(());
-    for id in ids {
-        if let Err(err) = run_one(pool, now, &id).await {
+    for (kind, id) in due {
+        let target = Target {
+            kind: kind.parse()?,
+            id,
+        };
+        if let Err(err) = run_one(pool, now, &target).await {
             outcome = Err(err);
         }
     }
     outcome
 }
 
-async fn run_one(pool: &SqlitePool, now: i64, id: &str) -> Result<(), DbError> {
+async fn run_one(pool: &SqlitePool, now: i64, target: &Target) -> Result<(), DbError> {
     let mut tx = begin_immediate(pool).await?;
     // Recheck eligibility under the write lock. A draft edit marks the schedule
     // stale in its own transaction, and a second worker sees the terminal status.
     let row: Option<(Option<String>, Option<String>, bool)> = sqlx::query_as(
-        "SELECT u.id, u.role, s.bypass FROM page_schedules s LEFT JOIN users u ON u.id = s.actor
-         WHERE s.page_id = ? AND s.status = 'pending' AND s.due_at <= ?",
+        "SELECT u.id, u.role, s.bypass FROM schedules s LEFT JOIN users u ON u.id = s.actor
+         WHERE s.target_id = ? AND s.status = 'pending' AND s.due_at <= ?",
     )
-    .bind(id)
+    .bind(&target.id)
     .bind(now)
     .fetch_optional(&mut *tx)
     .await?;
@@ -159,13 +173,13 @@ async fn run_one(pool: &SqlitePool, now: i64, id: &str) -> Result<(), DbError> {
             };
             // A savepoint, so a refusal half way leaves nothing behind.
             let mut attempt = tx.begin().await?;
-            match published::publish_page_in(&mut attempt, id, approval).await {
+            match published::publish_in(&mut attempt, target, approval).await {
                 Ok(_) => {
                     audit::record(
                         &mut *attempt,
-                        "page.publish",
+                        &target.event("publish"),
                         actor.as_deref(),
-                        Some(id),
+                        Some(&target.id),
                         None,
                         Some("scheduled"),
                     )
@@ -178,19 +192,22 @@ async fn run_one(pool: &SqlitePool, now: i64, id: &str) -> Result<(), DbError> {
                     attempt.rollback().await?;
                     match err {
                         DbError::ApprovalRequired => ("stale", Some("the draft is not approved")),
-                        DbError::Conflict => (
+                        DbError::Conflict | DbError::Address(_) => (
                             "failed",
                             Some("another published page or redirect uses its address"),
                         ),
+                        DbError::Validation(ValidationError::Item(_)) => {
+                            ("failed", Some("some of its fields need attention"))
+                        }
                         _ => ("failed", Some("the draft cannot be published")),
                     }
                 }
             }
         };
-    sqlx::query("UPDATE page_schedules SET status = ?, reason = ? WHERE page_id = ?")
+    sqlx::query("UPDATE schedules SET status = ?, reason = ? WHERE target_id = ?")
         .bind(status)
         .bind(reason)
-        .bind(id)
+        .bind(&target.id)
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
@@ -198,13 +215,13 @@ async fn run_one(pool: &SqlitePool, now: i64, id: &str) -> Result<(), DbError> {
 }
 
 /// How a schedule ended.
-#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Outcome {
-    pub page_id: String,
+    pub target: Target,
     pub site_id: String,
     pub title: String,
-    /// Set when the page is live now.
-    pub published_slug: Option<String>,
+    /// Path of the live version, if it has one.
+    pub path: Option<String>,
     pub actor: Option<String>,
     pub publish_at: String,
     /// `published`, `stale` or `failed`.
@@ -212,29 +229,59 @@ pub struct Outcome {
     pub reason: Option<String>,
 }
 
-/// Outcomes nobody was told about yet.
-pub async fn unreported(pool: &SqlitePool) -> Result<Vec<Outcome>, DbError> {
-    Ok(sqlx::query_as(
-        "SELECT s.page_id, p.site_id, p.title, p.published_slug, s.actor, s.publish_at, s.status,
-                s.reason
-         FROM page_schedules s JOIN pages p ON p.id = s.page_id
-         WHERE s.status <> 'pending' AND s.reported = 0 LIMIT ?",
-    )
-    .bind(BATCH)
-    .fetch_all(pool)
-    .await?)
+#[derive(sqlx::FromRow)]
+struct Ended {
+    target_kind: String,
+    target_id: String,
+    actor: Option<String>,
+    publish_at: String,
+    status: String,
+    reason: Option<String>,
 }
 
-/// Claim the report. `false` when another worker did it, or the page was
-/// scheduled again in the meantime.
+/// Outcomes nobody was told about yet.
+pub async fn unreported(pool: &SqlitePool) -> Result<Vec<Outcome>, DbError> {
+    let mut conn = pool.acquire().await?;
+    let rows: Vec<Ended> = sqlx::query_as(
+        "SELECT target_kind, target_id, actor, publish_at, status, reason FROM schedules
+         WHERE status <> 'pending' AND reported = 0 LIMIT ?",
+    )
+    .bind(BATCH)
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut out = Vec::with_capacity(rows.len());
+    for row in rows {
+        let target = Target {
+            kind: row.target_kind.parse()?,
+            id: row.target_id,
+        };
+        let Some(info) = targets::info_in(&mut conn, &target).await? else {
+            continue;
+        };
+        out.push(Outcome {
+            path: items::live_path_in(&mut conn, &target).await?,
+            site_id: info.site_id,
+            title: info.title,
+            actor: row.actor,
+            publish_at: row.publish_at,
+            status: row.status,
+            reason: row.reason,
+            target,
+        });
+    }
+    Ok(out)
+}
+
+/// Claim the report. `false` when another worker did it, or it was scheduled
+/// again in the meantime.
 pub async fn mark_reported(
     conn: &mut SqliteConnection,
     outcome: &Outcome,
 ) -> Result<bool, DbError> {
     let done = sqlx::query(
-        "UPDATE page_schedules SET reported = 1 WHERE page_id = ? AND status = ? AND reported = 0",
+        "UPDATE schedules SET reported = 1 WHERE target_id = ? AND status = ? AND reported = 0",
     )
-    .bind(&outcome.page_id)
+    .bind(&outcome.target.id)
     .bind(&outcome.status)
     .execute(conn)
     .await?;

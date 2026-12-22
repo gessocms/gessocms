@@ -417,6 +417,7 @@ fn materialize_collection(
         site_id: site_id.into(),
         name: spec.name.clone(),
         slug: spec.slug.clone(),
+        ..Collection::default()
     };
     collection
         .validate()
@@ -432,6 +433,7 @@ fn materialize_collection(
                 .map_err(|_| LoadError::Invalid("field type"))?,
             required: field.required,
             position: i as i64,
+            ..Field::default()
         };
         field.validate().map_err(|_| LoadError::Invalid("field"))?;
         fields.push(field);

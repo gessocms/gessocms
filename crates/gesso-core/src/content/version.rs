@@ -67,7 +67,7 @@ impl Change {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum TargetKind {
     Page,
@@ -80,6 +80,35 @@ impl TargetKind {
             Self::Page => "page",
             Self::Item => "item",
         }
+    }
+}
+
+/// A page or an item: everything that has a draft, a history and a live
+/// version, and goes through the same review, schedule and conflict handling.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Target {
+    pub kind: TargetKind,
+    pub id: String,
+}
+
+impl Target {
+    pub fn page(id: impl Into<String>) -> Self {
+        Self {
+            kind: TargetKind::Page,
+            id: id.into(),
+        }
+    }
+
+    pub fn item(id: impl Into<String>) -> Self {
+        Self {
+            kind: TargetKind::Item,
+            id: id.into(),
+        }
+    }
+
+    /// Name of an audit entry or webhook event: `item.publish`.
+    pub fn event(&self, verb: &str) -> String {
+        format!("{}.{verb}", self.kind.as_str())
     }
 }
 

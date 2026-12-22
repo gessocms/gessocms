@@ -277,6 +277,9 @@ pub async fn search_filtered(
                 UNION ALL SELECT published_tree_json FROM pages WHERE published_at IS NOT NULL
                 UNION ALL SELECT published_seo_json FROM pages WHERE published_at IS NOT NULL
                 UNION ALL SELECT data_json FROM items
+                UNION ALL SELECT seo_json FROM items
+                UNION ALL SELECT published_data_json FROM items WHERE published_at IS NOT NULL
+                UNION ALL SELECT published_seo_json FROM items WHERE published_at IS NOT NULL
                 UNION ALL SELECT settings_json FROM sites
                 UNION ALL SELECT document FROM site_appearance
             ),

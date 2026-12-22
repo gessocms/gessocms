@@ -17,7 +17,7 @@
 //!
 //! This [`Node`] (`props`, `style`, `content`) is the apply/editor tree.
 
-use crate::content::Binding;
+use crate::content::{value, Binding, ValidationError, ITEM_KIND};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashSet};
@@ -34,6 +34,42 @@ pub const MAX_PROP_LEN: usize = 64;
 pub const MAX_STRING_LEN: usize = 32 * 1024;
 pub const MAX_VALUE_WEIGHT: usize = 32 * 1024;
 pub const MAX_PATCH_WEIGHT: usize = 64 * 1024;
+
+/// Which size caps a patch has to keep.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Caps {
+    /// Stored inverses: the content was there before.
+    Off,
+    Page,
+    /// Articles are longer than any block of a page.
+    Item,
+}
+
+impl Caps {
+    fn string(self) -> usize {
+        match self {
+            Self::Off => usize::MAX,
+            Self::Page => MAX_STRING_LEN,
+            Self::Item => value::MAX_TEXT,
+        }
+    }
+
+    fn value(self) -> usize {
+        match self {
+            Self::Off => usize::MAX,
+            Self::Page => MAX_VALUE_WEIGHT,
+            Self::Item => value::MAX_ITEM_BYTES,
+        }
+    }
+
+    fn patch(self) -> usize {
+        match self {
+            Self::Off => usize::MAX,
+            Self::Page => MAX_PATCH_WEIGHT,
+            Self::Item => value::MAX_ITEM_BYTES + MAX_PATCH_WEIGHT,
+        }
+    }
+}
 
 /// One element in a layout tree. Independent of `content::Node` so this file
 /// does not collide with the content-model work in #2.
@@ -188,7 +224,7 @@ pub enum ChangeError {
     InvalidId,
     InvalidKind,
     InvalidProp,
-    InvalidBinding,
+    InvalidBinding(&'static str),
     DuplicateId,
     NodeNotFound,
     ParentNotFound,
@@ -213,7 +249,7 @@ impl ChangeError {
             Self::InvalidId => "invalid node id",
             Self::InvalidKind => "invalid node kind",
             Self::InvalidProp => "invalid prop name",
-            Self::InvalidBinding => "invalid collection binding",
+            Self::InvalidBinding(reason) => reason,
             Self::DuplicateId => "duplicate node id",
             Self::NodeNotFound => "node not found",
             Self::ParentNotFound => "parent not found",
@@ -256,19 +292,32 @@ pub fn invert(tree: &Node, patch: &[Op]) -> Result<Patch, ChangeError> {
 /// Apply `patch` in place and return its inverse. On error, `tree` is restored.
 /// This is the server path: no extra clone beyond what the ops themselves need.
 pub fn apply_mut(tree: &mut Node, patch: &[Op]) -> Result<Patch, ChangeError> {
-    apply_mut_with(tree, patch, true)
+    let caps = if tree.kind == ITEM_KIND {
+        Caps::Item
+    } else {
+        Caps::Page
+    };
+    apply_mut_with(tree, patch, caps)
 }
 
 /// Like [`apply_mut`] for stored inverses (undo). Inverses carry content that
 /// was already on the page, so the user-input size caps (op count, patch
 /// weight, string and value length) are skipped. Structure checks still run.
 pub fn apply_inverse_mut(tree: &mut Node, patch: &[Op]) -> Result<Patch, ChangeError> {
-    apply_mut_with(tree, patch, false)
+    apply_mut_with(tree, patch, Caps::Off)
 }
 
-fn apply_mut_with(tree: &mut Node, patch: &[Op], caps: bool) -> Result<Patch, ChangeError> {
-    if caps {
-        check_patch(patch)?;
+fn apply_mut_with(tree: &mut Node, patch: &[Op], caps: Caps) -> Result<Patch, ChangeError> {
+    if caps != Caps::Off {
+        check_patch(patch, caps)?;
+    }
+    // An item is a flat set of fields.
+    if tree.kind == ITEM_KIND
+        && !patch
+            .iter()
+            .all(|op| matches!(op, Op::Set { .. } | Op::Unset { .. }))
+    {
+        return Err(ChangeError::InvalidProp);
     }
     let mut ids = HashSet::new();
     collect_ids(tree, &mut ids);
@@ -302,18 +351,18 @@ pub fn apply_inverse_is_identity(tree: &Node, patch: &[Op]) -> Result<bool, Chan
 // Earlier inverses may restore content larger than the caps, so skip them here.
 fn rollback(tree: &mut Node, invs: &[Op], ids: &mut HashSet<String>) {
     for inv in invs.iter().rev() {
-        let _ = apply_op(tree, inv, ids, false);
+        let _ = apply_op(tree, inv, ids, Caps::Off);
     }
 }
 
-fn check_patch(patch: &[Op]) -> Result<(), ChangeError> {
+fn check_patch(patch: &[Op], caps: Caps) -> Result<(), ChangeError> {
     if patch.len() > MAX_OPS {
         return Err(ChangeError::TooManyOps);
     }
     let mut weight = 0usize;
     for op in patch {
         weight = weight.saturating_add(op_weight(op));
-        if weight > MAX_PATCH_WEIGHT {
+        if weight > caps.patch() {
             return Err(ChangeError::PatchTooLarge);
         }
     }
@@ -325,7 +374,7 @@ fn apply_op(
     tree: &mut Node,
     op: &Op,
     ids: &mut HashSet<String>,
-    caps: bool,
+    caps: Caps,
 ) -> Result<(), ChangeError> {
     match op {
         Op::Insert {
@@ -398,9 +447,9 @@ fn apply_op(
         Op::Set { id, prop, value } => {
             check_id(id)?;
             check_value(value, caps)?;
-            check_prop_value(prop, value)?;
             let n = find_mut(tree, id).ok_or(ChangeError::NodeNotFound)?;
             let key = field_key(&n.kind, prop)?;
+            check_prop_value(&n.kind, prop, value)?;
             n.props.insert(key.to_owned(), value.clone());
             Ok(())
         }
@@ -415,9 +464,6 @@ fn apply_op(
             check_id(id)?;
             let key = check_style_key(prop, value)?;
             let n = find_mut(tree, id).ok_or(ChangeError::NodeNotFound)?;
-            if n.kind == "item" {
-                return Err(ChangeError::InvalidProp);
-            }
             n.style.insert(key, value.clone());
             Ok(())
         }
@@ -425,18 +471,13 @@ fn apply_op(
             check_id(id)?;
             let key = style_key(prop)?;
             let n = find_mut(tree, id).ok_or(ChangeError::NodeNotFound)?;
-            if n.kind == "item" {
-                return Err(ChangeError::InvalidProp);
-            }
             n.style.remove(&key);
             Ok(())
         }
         Op::SetContent { id, content } => {
             check_id(id)?;
-            if let Some(s) = content.as_ref().filter(|_| caps) {
-                if s.len() > MAX_STRING_LEN {
-                    return Err(ChangeError::StringTooLong);
-                }
+            if content.as_ref().is_some_and(|s| s.len() > caps.string()) {
+                return Err(ChangeError::StringTooLong);
             }
             let n = find_mut(tree, id).ok_or(ChangeError::NodeNotFound)?;
             n.content = content.clone();
@@ -446,9 +487,6 @@ fn apply_op(
             check_id(id)?;
             check_binding(binding.as_ref())?;
             let n = find_mut(tree, id).ok_or(ChangeError::NodeNotFound)?;
-            if n.kind == "item" {
-                return Err(ChangeError::InvalidBinding);
-            }
             n.binding = binding.clone();
             Ok(())
         }
@@ -655,7 +693,7 @@ fn drop_ids(node: &Node, ids: &mut HashSet<String>) {
 fn check_new_subtree(
     tree_ids: &HashSet<String>,
     node: &Node,
-    caps: bool,
+    caps: Caps,
 ) -> Result<(), ChangeError> {
     let mut seen = HashSet::new();
     check_subtree(node, 0, &mut seen, caps)?;
@@ -671,7 +709,7 @@ fn check_subtree<'a>(
     node: &'a Node,
     depth: usize,
     seen: &mut HashSet<&'a str>,
-    caps: bool,
+    caps: Caps,
 ) -> Result<(), ChangeError> {
     if depth > MAX_DEPTH {
         return Err(ChangeError::TreeTooDeep);
@@ -687,15 +725,17 @@ fn check_subtree<'a>(
     if node.children.len() > MAX_CHILDREN {
         return Err(ChangeError::TooManyChildren);
     }
-    if let Some(s) = node.content.as_ref().filter(|_| caps) {
-        if s.len() > MAX_STRING_LEN {
-            return Err(ChangeError::StringTooLong);
-        }
+    if node
+        .content
+        .as_ref()
+        .is_some_and(|s| s.len() > caps.string())
+    {
+        return Err(ChangeError::StringTooLong);
     }
     for (k, v) in &node.props {
         check_field_key(&node.kind, k)?;
         check_value(v, caps)?;
-        check_prop_value(k, v)?;
+        check_prop_value(&node.kind, k, v)?;
     }
     for (k, v) in &node.style {
         check_style_key(k, v)?;
@@ -723,19 +763,30 @@ fn check_kind(kind: &str) -> Result<(), ChangeError> {
     }
 }
 
-/// Page-tree field keys. Collection items use [`crate::content::validate_field_key`].
+/// Page-tree field keys. Items have the keys of their collection.
 const PAGE_FIELDS: &[&str] = &[
-    "alt", "anchor", "gap", "href", "label", "level", "padding", "rich", "src", "text",
+    "alt", "anchor", "format", "gap", "href", "label", "level", "padding", "rich", "src", "text",
+];
+
+/// How a bound date or number is written, in the language of the site.
+pub const FORMATS: &[&str] = &[
+    "date:iso",
+    "date:long",
+    "date:medium",
+    "number:0",
+    "number:2",
 ];
 
 fn check_field_key(kind: &str, prop: &str) -> Result<(), ChangeError> {
     if prop == "__proto__" || prop == "constructor" || prop == "prototype" {
         return Err(ChangeError::InvalidProp);
     }
-    if kind == "item" {
-        return crate::content::validate_field_key(prop).map_err(|_| ChangeError::InvalidProp);
-    }
-    if PAGE_FIELDS.binary_search(&prop).is_ok() {
+    let known = if kind == ITEM_KIND {
+        crate::content::is_item_prop(prop)
+    } else {
+        PAGE_FIELDS.binary_search(&prop).is_ok()
+    };
+    if known {
         Ok(())
     } else {
         Err(ChangeError::InvalidProp)
@@ -755,7 +806,14 @@ fn field_key<'a>(kind: &str, prop: &'a str) -> Result<&'a str, ChangeError> {
 
 fn check_binding(binding: Option<&Binding>) -> Result<(), ChangeError> {
     binding.map_or(Ok(()), |b| {
-        b.validate().map_err(|_| ChangeError::InvalidBinding)
+        b.validate().map_err(|e| {
+            ChangeError::InvalidBinding(match e {
+                ValidationError::Binding(reason) => reason,
+                ValidationError::OutOfRange("limit") => "a list shows 1 to 1000 items",
+                ValidationError::OutOfRange("per_page") => "a page of a list has 1 to 200 items",
+                _ => "invalid collection binding",
+            })
+        })
     })
 }
 
@@ -778,8 +836,8 @@ fn valid_token(s: &str, max: usize) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || *c == b'-' || *c == b'_')
 }
 
-fn check_value(v: &Value, caps: bool) -> Result<(), ChangeError> {
-    if caps && value_weight(v) > MAX_VALUE_WEIGHT {
+fn check_value(v: &Value, caps: Caps) -> Result<(), ChangeError> {
+    if value_weight(v) > caps.value() {
         return Err(ChangeError::ValueTooLarge);
     }
     check_value_depth(v, 0, caps)
@@ -818,8 +876,16 @@ pub fn looks_like_img(s: &str) -> bool {
     href_chars_ok(s) && (looks_like_href(s) || s.to_ascii_lowercase().starts_with("data:image/"))
 }
 
-fn check_prop_value(prop: &str, value: &Value) -> Result<(), ChangeError> {
+fn check_prop_value(kind: &str, prop: &str, value: &Value) -> Result<(), ChangeError> {
+    // Values of an item are checked against its collection.
+    if kind == ITEM_KIND {
+        return Ok(());
+    }
     match prop {
+        "format" => match value.as_str() {
+            Some(s) if FORMATS.contains(&s) => Ok(()),
+            _ => Err(ChangeError::InvalidProp),
+        },
         "href" => match value.as_str() {
             Some(s) if looks_like_href(s) => Ok(()),
             _ => Err(ChangeError::InvalidProp),
@@ -848,12 +914,13 @@ fn check_prop_value(prop: &str, value: &Value) -> Result<(), ChangeError> {
     }
 }
 
-fn check_value_depth(v: &Value, depth: usize, caps: bool) -> Result<(), ChangeError> {
-    if depth > 4 {
+fn check_value_depth(v: &Value, depth: usize, caps: Caps) -> Result<(), ChangeError> {
+    let max = if caps == Caps::Page { 4 } else { 20 };
+    if depth > max {
         return Err(ChangeError::ValueTooLarge);
     }
     match v {
-        Value::String(s) if caps && s.len() > MAX_STRING_LEN => Err(ChangeError::StringTooLong),
+        Value::String(s) if s.len() > caps.string() => Err(ChangeError::StringTooLong),
         Value::Array(a) => a
             .iter()
             .try_for_each(|x| check_value_depth(x, depth + 1, caps)),
@@ -961,6 +1028,10 @@ fn merge_extra_prop(key: &str, value: &Value) -> Option<Value> {
         "padding" => merge_len(value, 256.0),
         "gap" => merge_len(value, 128.0),
         "rich" if value.is_boolean() => Some(value.clone()),
+        "format" => value
+            .as_str()
+            .filter(|s| FORMATS.contains(s))
+            .map(|_| value.clone()),
         "anchor" => value
             .as_str()
             .filter(|s| looks_like_anchor(s))
@@ -1131,7 +1202,7 @@ fn extra_props(node: &Node) -> Result<Map<String, Value>, ChangeError> {
         match k.as_str() {
             "text" | "label" => {}
             "href" | "src" | "alt" | "level" | "gap" | "padding" | "rich" | "anchor" => {
-                check_prop_value(k, v)?;
+                check_prop_value(&node.kind, k, v)?;
                 props.insert(k.clone(), v.clone());
             }
             _ if node.kind == "item" => {
@@ -1161,7 +1232,7 @@ pub fn apply_to_page(
     seo: &Map<String, Value>,
     patch: &[Op],
 ) -> Result<(crate::content::Node, Map<String, Value>, Patch), ChangeError> {
-    apply_to_page_with(tree, seo, patch, true)
+    apply_to_page_with(tree, seo, patch, Caps::Page)
 }
 
 /// [`apply_to_page`] for a stored inverse: size caps skipped, structure checked.
@@ -1170,7 +1241,7 @@ pub fn apply_inverse_to_page(
     seo: &Map<String, Value>,
     patch: &[Op],
 ) -> Result<(crate::content::Node, Map<String, Value>, Patch), ChangeError> {
-    apply_to_page_with(tree, seo, patch, false)
+    apply_to_page_with(tree, seo, patch, Caps::Off)
 }
 
 type PageResult = (crate::content::Node, Map<String, Value>, Patch);
@@ -1179,7 +1250,7 @@ fn apply_to_page_with(
     tree: &crate::content::Node,
     seo: &Map<String, Value>,
     patch: &[Op],
-    caps: bool,
+    caps: Caps,
 ) -> Result<PageResult, ChangeError> {
     apply_editor_page_with(None, tree, seo, patch, caps)
 }
@@ -1192,7 +1263,7 @@ pub fn apply_to_editor_page(
     seo: &Map<String, Value>,
     patch: &[Op],
 ) -> Result<PageResult, ChangeError> {
-    apply_editor_page_with(Some(page_id), tree, seo, patch, true)
+    apply_editor_page_with(Some(page_id), tree, seo, patch, Caps::Page)
 }
 
 /// [`apply_to_editor_page`] for a stored inverse.
@@ -1202,7 +1273,7 @@ pub fn apply_inverse_to_editor_page(
     seo: &Map<String, Value>,
     patch: &[Op],
 ) -> Result<PageResult, ChangeError> {
-    apply_editor_page_with(Some(page_id), tree, seo, patch, false)
+    apply_editor_page_with(Some(page_id), tree, seo, patch, Caps::Off)
 }
 
 /// Apply-tree the editor shows: a `page` root whose id is the page id.
@@ -1271,7 +1342,7 @@ fn apply_editor_page_with(
     tree: &crate::content::Node,
     seo: &Map<String, Value>,
     patch: &[Op],
-    caps: bool,
+    caps: Caps,
 ) -> Result<PageResult, ChangeError> {
     let extras = extras_from_seo(seo);
     let inner = from_content_tree_ex(tree, &extras);
@@ -2461,7 +2532,10 @@ mod tests {
         list.kind = "collection-list".into();
         list.binding = Some(Binding {
             collection: "posts".into(),
-            list: Some(crate::content::ListConfig { limit: Some(3) }),
+            list: Some(crate::content::ListConfig {
+                limit: Some(3),
+                ..Default::default()
+            }),
             ..Binding::default()
         });
         list.children[0].binding = bound("title");
@@ -2542,13 +2616,18 @@ mod tests {
             },
             Binding {
                 collection: "posts".into(),
-                list: Some(crate::content::ListConfig { limit: Some(0) }),
+                list: Some(crate::content::ListConfig {
+                    limit: Some(0),
+                    ..Default::default()
+                }),
                 ..Binding::default()
             },
         ] {
-            assert_eq!(
-                apply_to_page(&tree, &Map::new(), &set(Some(bad.clone()))).unwrap_err(),
-                ChangeError::InvalidBinding,
+            assert!(
+                matches!(
+                    apply_to_page(&tree, &Map::new(), &set(Some(bad.clone()))).unwrap_err(),
+                    ChangeError::InvalidBinding(_)
+                ),
                 "{bad:?}"
             );
         }
@@ -2558,7 +2637,7 @@ mod tests {
     fn unknown_binding_options_are_refused_not_dropped() {
         for raw in [
             r#"[{"op":"set_binding","id":"a","binding":{"collection":"posts","feild":"x"}}]"#,
-            r#"[{"op":"set_binding","id":"a","binding":{"collection":"posts","list":{"offset":2}}}]"#,
+            r#"[{"op":"set_binding","id":"a","binding":{"collection":"posts","list":{"skip":2}}}]"#,
         ] {
             assert!(serde_json::from_str::<Patch>(raw).is_err(), "{raw}");
         }
@@ -2662,8 +2741,14 @@ mod tests {
             collection: format!("c{}", rng.pick(5)),
             field: key(rng),
             href: key(rng),
+            props: key(rng)
+                .map(|k| BTreeMap::from([("alt".to_owned(), k)]))
+                .unwrap_or_default(),
             list: (rng.pick(3) == 0).then(|| crate::content::ListConfig {
                 limit: Some(1 + rng.pick(20) as u32),
+                per_page: (rng.pick(2) == 0).then_some(5),
+                sort: vec![crate::content::SortKey::desc("$slug")],
+                ..Default::default()
             }),
         })
     }

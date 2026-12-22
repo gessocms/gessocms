@@ -526,6 +526,7 @@ async fn collection_cap_skips_overflow() {
                 site_id: site.id.clone(),
                 name: format!("C{i}"),
                 slug: format!("c{i}"),
+                ..Collection::default()
             },
         )
         .await

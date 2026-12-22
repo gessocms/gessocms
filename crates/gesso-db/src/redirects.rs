@@ -1,316 +1,268 @@
-//! 301 redirects from an old published slug to a new one.
+//! Old addresses of pages and items.
+//!
+//! A row names what it leads to, not where: it follows the page or item to
+//! every later address, and has no effect while that is not published.
 
 use crate::{map_db_err, now_ms, DbError};
-use gesso_core::content::{new_id, validate_id, validate_slug};
+use gesso_core::content::{new_id, validate_id, Target, TargetKind};
 use sqlx::{SqliteConnection, SqlitePool};
-
-const MAX_HOPS: usize = 8;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Redirect {
     pub id: String,
     pub site_id: String,
-    pub from_slug: String,
-    pub to_slug: String,
-    pub page_id: String,
+    /// A `gesso_core::content::address::Source` as text.
+    pub source: String,
+    /// `None` when it leads to a fixed path.
+    pub target: Option<Target>,
+    /// Path of the live page or item without the outer slashes. `None` while
+    /// it is not published, or its collection has no pages.
+    pub to: Option<String>,
     pub created_at: i64,
 }
 
-struct RedirectRow {
+#[derive(sqlx::FromRow)]
+struct Row {
     id: String,
     site_id: String,
-    from_slug: String,
-    to_slug: String,
-    page_id: String,
+    source: String,
+    target_kind: Option<String>,
+    target_id: Option<String>,
+    to: Option<String>,
     created_at: i64,
 }
 
-fn to_redirect(row: RedirectRow) -> Redirect {
-    Redirect {
+fn to_redirect(row: Row) -> Result<Redirect, DbError> {
+    let target = match (row.target_kind, row.target_id) {
+        (Some(kind), Some(id)) => Some(Target {
+            kind: kind.parse::<TargetKind>()?,
+            id,
+        }),
+        _ => None,
+    };
+    Ok(Redirect {
         id: row.id,
         site_id: row.site_id,
-        from_slug: row.from_slug,
-        to_slug: row.to_slug,
-        page_id: row.page_id,
+        source: row.source,
+        target,
+        to: row.to,
         created_at: row.created_at,
-    }
+    })
 }
 
-fn check_slugs(from: &str, to: &str) -> Result<(), DbError> {
-    validate_slug(from, true)?;
-    validate_slug(to, true)?;
-    Ok(())
+macro_rules! select {
+    ($rest:literal) => {
+        concat!(
+            "SELECT r.id, r.site_id, r.source, r.target_kind, r.target_id, r.created_at,
+                coalesce(r.to_path,
+                    CASE WHEN p.page_kind = 'page' THEN p.published_slug END,
+                    c.route || '/' || i.published_slug) AS \"to\"
+             FROM redirects r
+             LEFT JOIN pages p ON r.target_kind = 'page' AND p.id = r.target_id
+                AND p.deleted_at IS NULL
+             LEFT JOIN items i ON r.target_kind = 'item' AND i.id = r.target_id
+                AND i.deleted_at IS NULL
+             LEFT JOIN collections c ON c.id = i.collection_id
+             WHERE r.site_id = ? ",
+            $rest
+        )
+    };
 }
 
-/// Insert or replace a redirect. No-ops when `from_slug == to_slug`.
-/// Existing hops that pointed at `from_slug` are retargeted to `to_slug`.
-pub async fn upsert(
+/// `source` leads to `target` from now on.
+pub async fn add(
     pool: &SqlitePool,
     site_id: &str,
-    from_slug: &str,
-    to_slug: &str,
-    page_id: &str,
-) -> Result<Option<Redirect>, DbError> {
-    let mut tx = crate::begin_immediate(pool).await?;
-    let hop = upsert_in(&mut tx, site_id, from_slug, to_slug, page_id).await?;
-    tx.commit().await?;
-    Ok(hop)
+    source: &str,
+    target: &Target,
+) -> Result<(), DbError> {
+    let mut conn = pool.acquire().await?;
+    add_in(&mut conn, site_id, source, target).await
 }
 
-/// Same as [`upsert`], on an open write transaction (publish, scheduled publish).
-pub(crate) async fn upsert_in(
+pub async fn add_in(
     conn: &mut SqliteConnection,
     site_id: &str,
-    from_slug: &str,
-    to_slug: &str,
-    page_id: &str,
-) -> Result<Option<Redirect>, DbError> {
+    source: &str,
+    target: &Target,
+) -> Result<(), DbError> {
     validate_id(site_id)?;
-    validate_id(page_id)?;
-    check_slugs(from_slug, to_slug)?;
-    if from_slug == to_slug {
-        sqlx::query!(
-            "DELETE FROM page_redirects WHERE site_id = ? AND from_slug = ?",
-            site_id,
-            from_slug
-        )
-        .execute(&mut *conn)
-        .await
-        .map_err(map_db_err)?;
-        return Ok(None);
-    }
-    sqlx::query!(
-        "UPDATE page_redirects SET to_slug = ? WHERE site_id = ? AND to_slug = ?",
-        to_slug,
-        site_id,
-        from_slug
+    validate_id(&target.id)?;
+    sqlx::query(
+        "INSERT INTO redirects (id, site_id, source, target_kind, target_id, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(site_id, source) DO UPDATE SET target_kind = excluded.target_kind,
+             target_id = excluded.target_id, to_path = NULL, created_at = excluded.created_at",
     )
-    .execute(&mut *conn)
+    .bind(new_id())
+    .bind(site_id)
+    .bind(source)
+    .bind(target.kind.as_str())
+    .bind(&target.id)
+    .bind(now_ms())
+    .execute(conn)
     .await
     .map_err(map_db_err)?;
-    sqlx::query!(
-        "DELETE FROM page_redirects WHERE site_id = ? AND from_slug = ?",
-        site_id,
-        from_slug
-    )
-    .execute(&mut *conn)
-    .await
-    .map_err(map_db_err)?;
-    // A hop that now points at itself after retargeting is a no-op.
-    sqlx::query!(
-        "DELETE FROM page_redirects WHERE site_id = ? AND from_slug = to_slug",
-        site_id
-    )
-    .execute(&mut *conn)
-    .await
-    .map_err(map_db_err)?;
-    let id = new_id();
-    let now = now_ms();
-    sqlx::query!(
-        r#"
-        INSERT INTO page_redirects (id, site_id, from_slug, to_slug, page_id, created_at)
-        VALUES (?, ?, ?, ?, ?, ?)
-        "#,
-        id,
-        site_id,
-        from_slug,
-        to_slug,
-        page_id,
-        now
-    )
-    .execute(&mut *conn)
-    .await
-    .map_err(map_db_err)?;
-    Ok(Some(Redirect {
-        id,
-        site_id: site_id.to_owned(),
-        from_slug: from_slug.to_owned(),
-        to_slug: to_slug.to_owned(),
-        page_id: page_id.to_owned(),
-        created_at: now,
-    }))
-}
-
-/// Drop every hop that belonged to this page (used when the page is trashed).
-pub async fn delete_for_page(pool: &SqlitePool, page_id: &str) -> Result<(), DbError> {
-    let mut conn = pool.acquire().await?;
-    delete_for_page_in(&mut conn, page_id).await
-}
-
-pub async fn delete_for_page_in(conn: &mut SqliteConnection, page_id: &str) -> Result<(), DbError> {
-    validate_id(page_id)?;
-    sqlx::query!("DELETE FROM page_redirects WHERE page_id = ?", page_id)
-        .execute(conn)
-        .await
-        .map_err(map_db_err)?;
     Ok(())
 }
 
-/// The page now lives at `slug`, so a redirect from that slug is stale.
-pub async fn claim_slug(pool: &SqlitePool, site_id: &str, slug: &str) -> Result<(), DbError> {
+/// Something lives at `path` now, so a redirect from there is over.
+pub async fn claim(pool: &SqlitePool, site_id: &str, path: &str) -> Result<(), DbError> {
     let mut conn = pool.acquire().await?;
-    claim_slug_in(&mut conn, site_id, slug).await
+    claim_in(&mut conn, site_id, path).await
 }
 
-pub(crate) async fn claim_slug_in(
+pub async fn claim_in(
     conn: &mut SqliteConnection,
     site_id: &str,
-    slug: &str,
+    path: &str,
 ) -> Result<(), DbError> {
-    sqlx::query!(
-        "DELETE FROM page_redirects WHERE site_id = ? AND from_slug = ?",
-        site_id,
-        slug
-    )
-    .execute(&mut *conn)
-    .await
-    .map_err(map_db_err)?;
+    sqlx::query("DELETE FROM redirects WHERE site_id = ? AND source = ?")
+        .bind(site_id)
+        .bind(path)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// Forget every old address of a page or item.
+pub async fn delete_for_in(conn: &mut SqliteConnection, target: &Target) -> Result<(), DbError> {
+    sqlx::query("DELETE FROM redirects WHERE target_id = ?")
+        .bind(&target.id)
+        .execute(conn)
+        .await?;
     Ok(())
 }
 
 pub async fn get(
     pool: &SqlitePool,
     site_id: &str,
-    from_slug: &str,
+    source: &str,
 ) -> Result<Option<Redirect>, DbError> {
-    let row = sqlx::query_as!(
-        RedirectRow,
-        r#"
-        SELECT id AS "id!", site_id AS "site_id!", from_slug AS "from_slug!",
-               to_slug AS "to_slug!", page_id AS "page_id!", created_at AS "created_at!"
-        FROM page_redirects
-        WHERE site_id = ? AND from_slug = ?
-        "#,
-        site_id,
-        from_slug
-    )
-    .fetch_optional(pool)
-    .await?;
-    Ok(row.map(to_redirect))
+    let row: Option<Row> = sqlx::query_as(select!("AND r.source = ?"))
+        .bind(site_id)
+        .bind(source)
+        .fetch_optional(pool)
+        .await?;
+    row.map(to_redirect).transpose()
 }
 
 pub async fn list_for_site(pool: &SqlitePool, site_id: &str) -> Result<Vec<Redirect>, DbError> {
-    let rows = sqlx::query_as!(
-        RedirectRow,
-        r#"
-        SELECT id AS "id!", site_id AS "site_id!", from_slug AS "from_slug!",
-               to_slug AS "to_slug!", page_id AS "page_id!", created_at AS "created_at!"
-        FROM page_redirects
-        WHERE site_id = ?
-        ORDER BY from_slug ASC
-        "#,
-        site_id
-    )
-    .fetch_all(pool)
-    .await?;
-    Ok(rows.into_iter().map(to_redirect).collect())
+    let rows: Vec<Row> = sqlx::query_as(select!("ORDER BY r.source"))
+        .bind(site_id)
+        .fetch_all(pool)
+        .await?;
+    rows.into_iter().map(to_redirect).collect()
 }
 
-/// Follow hops to a final slug. `None` on a cycle or a missing start.
+/// The live path that `source` leads to, or `None`.
 pub async fn resolve(
     pool: &SqlitePool,
     site_id: &str,
-    from_slug: &str,
+    source: &str,
 ) -> Result<Option<String>, DbError> {
-    let mut current = from_slug.to_owned();
-    let mut seen = std::collections::HashSet::new();
-    for _ in 0..MAX_HOPS {
-        if !seen.insert(current.clone()) {
-            return Ok(None);
-        }
-        match get(pool, site_id, &current).await? {
-            Some(hop) => current = hop.to_slug,
-            None => {
-                return Ok(if current == from_slug {
-                    None
-                } else {
-                    Some(current)
-                });
-            }
-        }
-    }
-    Ok(None)
+    let hop = get(pool, site_id, source).await?;
+    Ok(hop.and_then(|h| h.to).filter(|to| to != source))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{pages, sites, test_pool};
-    use gesso_core::content::{Node, Page, Site};
+    use crate::{pages, published, sites, test_pool};
+    use gesso_core::content::{Page, Site};
     use serde_json::Map;
 
-    async fn seed(pool: &sqlx::SqlitePool) -> (String, String) {
-        let site = sites::create(
-            pool,
-            Site {
-                id: new_id(),
-                name: "Acme".into(),
-                domain: "acme.test".into(),
-                settings: Map::new(),
-                created_at: 0,
-            },
-        )
-        .await
-        .unwrap();
-        let page = pages::create(
-            pool,
-            Page {
-                id: new_id(),
-                site_id: site.id.clone(),
-                slug: "about".into(),
-                title: "About".into(),
-                tree: Node {
-                    id: new_id(),
-                    kind: "root".into(),
-                    style: Map::new(),
-                    text: None,
-                    binding: None,
-                    children: vec![],
-                },
-                seo: Map::new(),
-                updated_at: 0,
-            },
-        )
-        .await
-        .unwrap();
-        (site.id, page.id)
+    async fn site(pool: &SqlitePool) -> Site {
+        let site = Site {
+            id: new_id(),
+            name: "Acme".into(),
+            domain: "acme.test".into(),
+            settings: Map::new(),
+            created_at: 0,
+        };
+        sites::create(pool, site).await.unwrap()
     }
 
-    #[tokio::test]
-    async fn upsert_replaces_and_collapses_hops() {
-        let pool = test_pool().await;
-        let (site, page) = seed(&pool).await;
-        upsert(&pool, &site, "about", "team", &page).await.unwrap();
-        upsert(&pool, &site, "team", "people", &page).await.unwrap();
-        let hops = list_for_site(&pool, &site).await.unwrap();
-        assert!(hops
-            .iter()
-            .any(|r| r.from_slug == "about" && r.to_slug == "people"));
-        assert!(hops
-            .iter()
-            .any(|r| r.from_slug == "team" && r.to_slug == "people"));
-        assert_eq!(
-            resolve(&pool, &site, "about").await.unwrap().as_deref(),
-            Some("people")
-        );
-        claim_slug(&pool, &site, "people").await.unwrap();
-        // from people is gone; about and team still point at people.
-        assert!(get(&pool, &site, "people").await.unwrap().is_none());
-        assert_eq!(
-            resolve(&pool, &site, "about").await.unwrap().as_deref(),
-            Some("people")
-        );
+    async fn page(pool: &SqlitePool, site: &Site, slug: &str) -> Page {
+        let page = Page {
+            id: new_id(),
+            site_id: site.id.clone(),
+            slug: slug.into(),
+            title: slug.into(),
+            tree: pages::sample_tree(),
+            seo: Map::new(),
+            updated_at: 0,
+        };
+        let page = pages::create(pool, page).await.unwrap();
+        published::publish_page(pool, &page.id).await.unwrap();
+        page
     }
 
-    #[tokio::test]
-    async fn same_from_and_to_deletes() {
-        let pool = test_pool().await;
-        let (site, page) = seed(&pool).await;
-        upsert(&pool, &site, "about", "team", &page).await.unwrap();
-        assert!(upsert(&pool, &site, "about", "about", &page)
+    async fn rename(pool: &SqlitePool, page: &Page, slug: &str) {
+        let by = Default::default();
+        pages::rename(pool, &page.id, None, Some(slug), &by)
             .await
-            .unwrap()
-            .is_none());
-        assert!(get(&pool, &site, "about").await.unwrap().is_none());
+            .unwrap();
+        published::publish_page(pool, &page.id).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn old_addresses_follow_every_rename() {
+        let pool = test_pool().await;
+        let site = site(&pool).await;
+        let about = page(&pool, &site, "about").await;
+        rename(&pool, &about, "team").await;
+        rename(&pool, &about, "company/crew").await;
+        let to = |source: &'static str| resolve(&pool, &site.id, source);
+        assert_eq!(to("about").await.unwrap().as_deref(), Some("company/crew"));
+        assert_eq!(to("team").await.unwrap().as_deref(), Some("company/crew"));
+        assert_eq!(to("company/crew").await.unwrap(), None);
+
+        // Back to the first name: that is no longer an old address.
+        rename(&pool, &about, "about").await;
+        assert_eq!(to("about").await.unwrap(), None);
+        assert_eq!(to("team").await.unwrap().as_deref(), Some("about"));
+
+        // While the page is offline its old addresses lead nowhere.
+        published::unpublish_page(&pool, &about.id).await.unwrap();
+        assert_eq!(to("team").await.unwrap(), None);
+        published::publish_page(&pool, &about.id).await.unwrap();
+        assert_eq!(to("team").await.unwrap().as_deref(), Some("about"));
+    }
+
+    #[tokio::test]
+    async fn a_new_page_takes_over_an_old_address() {
+        let pool = test_pool().await;
+        let site = site(&pool).await;
+        let about = page(&pool, &site, "about").await;
+        rename(&pool, &about, "team").await;
+        page(&pool, &site, "about").await;
+        assert!(get(&pool, &site.id, "about").await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn redirects_go_with_the_page_and_stay_on_their_site() {
+        let pool = test_pool().await;
+        let (a, b) = (site(&pool).await, {
+            let other = Site {
+                id: new_id(),
+                domain: "other.test".into(),
+                ..site(&pool).await
+            };
+            sites::create(&pool, other).await.unwrap()
+        });
+        let about = page(&pool, &a, "about").await;
+        add(
+            &pool,
+            &a.id,
+            "2024/03/My_Post.html",
+            &Target::page(&about.id),
+        )
+        .await
+        .unwrap();
+        assert_eq!(list_for_site(&pool, &a.id).await.unwrap().len(), 1);
+        assert!(list_for_site(&pool, &b.id).await.unwrap().is_empty());
+        pages::delete(&pool, &about.id).await.unwrap();
+        assert!(list_for_site(&pool, &a.id).await.unwrap().is_empty());
     }
 }

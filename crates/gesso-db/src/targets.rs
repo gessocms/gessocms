@@ -1,0 +1,268 @@
+//! Pages and items behind one face. History, reviews, schedules, comments and
+//! conflict handling work on a [`Doc`] and do not ask which of the two it is.
+
+use crate::revisions::Author;
+use crate::{items, pages, DbError};
+use gesso_core::changes::{
+    apply_inverse_mut, apply_inverse_to_editor_page, apply_mut, apply_to_editor_page,
+    editor_page_tree, ChangeError, Node, Op, Patch,
+};
+use gesso_core::content::{Item, Page, Target, TargetKind, ValidationError};
+use serde_json::{json, Map, Value};
+use sqlx::SqliteConnection;
+
+/// SQL for what an item is called, with `i` as the item and `c` as its
+/// collection: the text of the title field, or else the slug.
+macro_rules! item_title {
+    () => {
+        "coalesce(nullif(trim(json_extract(i.data_json, '$.' || c.title_field)), ''), i.slug)"
+    };
+}
+pub(crate) use item_title;
+
+/// The stored draft of a page or an item.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Doc {
+    Page(Page),
+    Item { site_id: String, item: Item },
+}
+
+/// What lists and messages say about a page or an item.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct Info {
+    pub site_id: String,
+    pub collection_id: Option<String>,
+    pub slug: String,
+    pub title: String,
+    pub published: bool,
+    pub deleted: bool,
+    pub revision: i64,
+}
+
+/// Also finds what is in the trash.
+pub async fn info_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+) -> Result<Option<Info>, DbError> {
+    let sql = match target.kind {
+        TargetKind::Page => {
+            "SELECT site_id, collection_id, slug, title, published_at IS NOT NULL AS published,
+                    deleted_at IS NOT NULL AS deleted, revision
+             FROM pages WHERE id = ?"
+        }
+        TargetKind::Item => concat!(
+            "SELECT c.site_id, i.collection_id, i.slug, ",
+            item_title!(),
+            " AS title, i.published_at IS NOT NULL AS published,
+                    i.deleted_at IS NOT NULL AS deleted, i.revision
+             FROM items i JOIN collections c ON c.id = i.collection_id WHERE i.id = ?"
+        ),
+    };
+    Ok(sqlx::query_as(sql)
+        .bind(&target.id)
+        .fetch_optional(conn)
+        .await?)
+}
+
+/// Whether `id` is a page or an item. `None` when it is neither.
+pub async fn find_in(conn: &mut SqliteConnection, id: &str) -> Result<Option<Target>, DbError> {
+    let kind: Option<String> = sqlx::query_scalar(
+        "SELECT 'page' FROM pages WHERE id = ?1 UNION ALL SELECT 'item' FROM items WHERE id = ?1",
+    )
+    .bind(id)
+    .fetch_optional(conn)
+    .await?;
+    kind.map(|kind| {
+        Ok(Target {
+            kind: kind.parse()?,
+            id: id.to_owned(),
+        })
+    })
+    .transpose()
+}
+
+impl Doc {
+    /// `None` when it does not exist or is in the trash.
+    pub async fn get_in(
+        conn: &mut SqliteConnection,
+        target: &Target,
+    ) -> Result<Option<Self>, DbError> {
+        match target.kind {
+            TargetKind::Page => Ok(pages::get_in(conn, &target.id).await?.map(Self::Page)),
+            TargetKind::Item => {
+                let Some(item) = items::get_in(conn, &target.id).await? else {
+                    return Ok(None);
+                };
+                let site_id = sqlx::query_scalar("SELECT site_id FROM collections WHERE id = ?")
+                    .bind(&item.collection_id)
+                    .fetch_one(conn)
+                    .await?;
+                Ok(Some(Self::Item { site_id, item }))
+            }
+        }
+    }
+
+    /// [`Doc::get_in`], or `None` when it belongs to another site.
+    pub async fn get_in_site(
+        conn: &mut SqliteConnection,
+        site_id: &str,
+        target: &Target,
+    ) -> Result<Option<Self>, DbError> {
+        let doc = Self::get_in(conn, target).await?;
+        Ok(doc.filter(|d| d.site_id() == site_id))
+    }
+
+    pub fn target(&self) -> Target {
+        match self {
+            Self::Page(p) => Target::page(&p.id),
+            Self::Item { item, .. } => Target::item(&item.id),
+        }
+    }
+
+    pub fn id(&self) -> &str {
+        match self {
+            Self::Page(p) => &p.id,
+            Self::Item { item, .. } => &item.id,
+        }
+    }
+
+    pub fn site_id(&self) -> &str {
+        match self {
+            Self::Page(p) => &p.site_id,
+            Self::Item { site_id, .. } => site_id,
+        }
+    }
+
+    /// The tree that patches are written for.
+    pub fn node(&self) -> Node {
+        match self {
+            Self::Page(p) => editor_page_tree(&p.id, &p.tree, &p.seo),
+            Self::Item { item, .. } => item.node(),
+        }
+    }
+
+    /// Apply a patch from an editor and return its inverse. A patch whose
+    /// inverse fails structure checks could never be undone (and would block
+    /// the undo of every earlier change), so it is refused.
+    pub fn apply(&mut self, ops: &[Op]) -> Result<Patch, DbError> {
+        match self {
+            Self::Page(p) => {
+                let (tree, seo, inverse) =
+                    apply_to_editor_page(&p.id, &p.tree, &p.seo, ops).map_err(patch_err)?;
+                apply_inverse_to_editor_page(&p.id, &tree, &seo, &inverse).map_err(patch_err)?;
+                (p.tree, p.seo) = (tree, seo);
+                Ok(inverse)
+            }
+            Self::Item { item, .. } => {
+                let mut node = item.node();
+                let inverse = apply_mut(&mut node, ops).map_err(patch_err)?;
+                item.set_node(&node);
+                Ok(inverse)
+            }
+        }
+    }
+
+    /// Apply a stored inverse. Its content was here before, so the caps on what
+    /// a person can send do not apply.
+    pub fn apply_inverse(&mut self, ops: &[Op]) -> Result<Patch, DbError> {
+        match self {
+            Self::Page(p) => {
+                let (tree, seo, inverse) =
+                    apply_inverse_to_editor_page(&p.id, &p.tree, &p.seo, ops).map_err(patch_err)?;
+                (p.tree, p.seo) = (tree, seo);
+                Ok(inverse)
+            }
+            Self::Item { item, .. } => {
+                let mut node = item.node();
+                let inverse = apply_inverse_mut(&mut node, ops).map_err(patch_err)?;
+                item.set_node(&node);
+                Ok(inverse)
+            }
+        }
+    }
+
+    /// Whether this draft could be stored.
+    pub async fn check_in(&self, conn: &mut SqliteConnection) -> Result<(), DbError> {
+        match self {
+            Self::Page(p) => Ok(p.validate()?),
+            Self::Item { item, .. } => items::check_in(conn, item).await,
+        }
+    }
+
+    /// Replace the stored draft and record who did it. `self` must have been
+    /// read on `conn` in the same transaction.
+    pub async fn update_in(
+        &self,
+        conn: &mut SqliteConnection,
+        by: &Author<'_>,
+    ) -> Result<Self, DbError> {
+        Ok(match self {
+            Self::Page(p) => Self::Page(pages::update_by(conn, p, by).await?),
+            Self::Item { site_id, item } => Self::Item {
+                site_id: site_id.clone(),
+                item: items::update_by(conn, item, by).await?,
+            },
+        })
+    }
+
+    /// Content of a saved version.
+    pub fn snapshot(&self) -> Value {
+        match self {
+            Self::Page(p) => json!({ "tree": p.tree, "seo": p.seo }),
+            Self::Item { item, .. } => {
+                json!({ "slug": item.slug, "data": item.data, "seo": item.seo })
+            }
+        }
+    }
+
+    /// Take over the content of a saved version. The address stays as it is.
+    /// Fields that the collection no longer has are left out.
+    pub async fn load_in(
+        &mut self,
+        conn: &mut SqliteConnection,
+        snapshot: Value,
+    ) -> Result<(), DbError> {
+        let Value::Object(mut map) = snapshot else {
+            return Err(bad_snapshot());
+        };
+        let mut object = |key| match map.remove(key) {
+            Some(Value::Object(map)) => Ok(Some(map)),
+            None => Ok(None),
+            Some(_) => Err(bad_snapshot()),
+        };
+        match self {
+            Self::Page(p) => {
+                p.seo = object("seo")?.unwrap_or_default();
+                // The oldest snapshots are the bare tree.
+                let tree = object("tree")?.unwrap_or(map);
+                p.tree = serde_json::from_value(Value::Object(tree))?;
+                p.validate()?;
+            }
+            Self::Item { item, .. } => {
+                item.seo = object("seo")?.unwrap_or_default();
+                let mut data: Map<String, Value> = object("data")?.ok_or_else(bad_snapshot)?;
+                let fields = crate::collections::list_fields_on(conn, &item.collection_id).await?;
+                data.retain(|key, value| {
+                    fields.iter().any(|f| {
+                        f.key == *key
+                            && gesso_core::content::value::check_draft(
+                                std::slice::from_ref(f),
+                                &Map::from_iter([(key.clone(), value.clone())]),
+                            )
+                            .is_empty()
+                    })
+                });
+                item.data = data;
+            }
+        }
+        Ok(())
+    }
+}
+
+fn bad_snapshot() -> DbError {
+    DbError::Validation(ValidationError::Empty("snapshot"))
+}
+
+fn patch_err(err: ChangeError) -> DbError {
+    DbError::Validation(ValidationError::InvalidPatch(err.reason()))
+}

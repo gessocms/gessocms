@@ -1,21 +1,27 @@
 //! Published content: the only reads the public API and `gesso publish` use.
 //!
-//! Every query here is scoped to published rows: pages with a published
-//! snapshot (`published_at IS NOT NULL`, see `0007_publish.sql`) and items with
-//! `status = 'published'`. Drafts never leave this module.
+//! Every query here is scoped to rows with a published snapshot
+//! (`published_at IS NOT NULL`) and reads only the snapshot. Drafts never leave
+//! this module. Item templates are not pages: only [`template_rows`] has them.
 //!
 //! Item listing with filters is the one dynamic query. Its SQL text is built
 //! only from static fragments chosen by enums; every caller value, including
 //! the JSON path of the filtered field, is a bound parameter. Field keys are
 //! validated again here as defence in depth.
 
+use crate::addresses::{self, Look};
 use crate::changes::SaveError;
 use crate::revisions::{self, Clash};
-use crate::{map_db_err, now_ms, parse_object, DbError};
-use gesso_core::content::{validate_field_key, validate_slug, FieldType};
+use crate::{
+    approvals, begin_immediate, collections, items, map_db_err, now_ms, parse_object, redirects,
+    schedules, DbError,
+};
+use gesso_core::content::address::Source;
+use gesso_core::content::{
+    validate_field_key, validate_slug, Collection, Item, Shape, Target, TargetKind, ValidationError,
+};
 use serde_json::{Map, Value};
-use sqlx::{QueryBuilder, Row, Sqlite, SqliteConnection, SqlitePool};
-use std::str::FromStr;
+use sqlx::{QueryBuilder, Sqlite, SqliteConnection, SqlitePool};
 
 /// Hard cap on one page of public results.
 pub const MAX_PAGE_SIZE: i64 = 100;
@@ -47,31 +53,21 @@ pub struct PublishedPageSummary {
     pub published_at: i64,
 }
 
-/// A published item. No status, no collection id: only what is public.
-#[derive(Debug, Clone, PartialEq)]
+/// The live version of an item.
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct PublishedItem {
     pub id: String,
     pub slug: String,
     pub data: Map<String, Value>,
+    pub seo: Map<String, Value>,
+    /// When this version went live.
     pub updated_at: i64,
-}
-
-/// One field in the public schema of a collection.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SchemaField {
-    pub key: String,
-    pub name: String,
-    pub field_type: FieldType,
-    pub required: bool,
-}
-
-/// A collection and its fields, ordered by position.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SchemaCollection {
-    pub id: String,
-    pub slug: String,
-    pub name: String,
-    pub fields: Vec<SchemaField>,
+    /// When the item first went live.
+    pub published_at: i64,
+    /// Order by hand, lowest first.
+    pub position: i64,
+    /// Name of the person who made the item.
+    pub author: Option<String>,
 }
 
 /// A published page as stored. Publishing compares this text to find the pages
@@ -108,27 +104,32 @@ fn to_published(row: PublishedRow) -> Result<PublishedPage, DbError> {
     })
 }
 
-/// Snapshot the page's current draft as its published version.
-///
-/// One `UPDATE` copies slug, title, tree and seo, so a concurrent edit cannot
-/// produce a half-published page. Fails with [`DbError::Conflict`] if another
-/// published page of the same site already uses the slug.
+/// Publish a page and end its schedule.
 pub async fn publish_page(pool: &SqlitePool, page_id: &str) -> Result<PublishedPage, DbError> {
-    let mut tx = crate::begin_immediate(pool).await?;
+    let mut tx = begin_immediate(pool).await?;
     let page = publish_page_in(&mut tx, page_id, Approval::Required).await?;
-    crate::schedules::cancel_in(&mut tx, page_id).await?;
+    schedules::cancel_in(&mut tx, &Target::page(page_id)).await?;
     tx.commit().await?;
     Ok(page)
+}
+
+/// Publish an item and end its schedule.
+pub async fn publish_item(pool: &SqlitePool, item_id: &str) -> Result<Item, DbError> {
+    let mut tx = begin_immediate(pool).await?;
+    let item = publish_item_in(&mut tx, item_id, Approval::Required).await?;
+    schedules::cancel_in(&mut tx, &Target::item(item_id)).await?;
+    tx.commit().await?;
+    Ok(item)
 }
 
 /// Refuse to go on unless the draft is still at `seen`: nothing goes live that
 /// the person who pressed Publish has not had on screen.
 pub async fn check_seen(
     conn: &mut SqliteConnection,
-    page_id: &str,
+    target: &Target,
     seen: i64,
 ) -> Result<(), SaveError> {
-    let head = revisions::head_in(conn, page_id).await?;
+    let head = revisions::head_in(conn, target).await?;
     if head.revision == seen {
         return Ok(());
     }
@@ -147,42 +148,64 @@ pub enum Approval {
     Bypassed,
 }
 
-/// [`publish_page`] in the caller's transaction, without touching schedules.
+/// Make the current draft the live version, without touching schedules.
+pub async fn publish_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+    approval: Approval,
+) -> Result<(), DbError> {
+    match target.kind {
+        TargetKind::Page => publish_page_in(conn, &target.id, approval).await.map(drop),
+        TargetKind::Item => publish_item_in(conn, &target.id, approval).await.map(drop),
+    }
+}
+
+/// Copy slug, title, tree and seo of the draft in one `UPDATE`. Fails with
+/// [`DbError::Address`] if something live already answers at one of its
+/// addresses.
 pub async fn publish_page_in(
     conn: &mut SqliteConnection,
     page_id: &str,
     approval: Approval,
 ) -> Result<PublishedPage, DbError> {
+    let target = Target::page(page_id);
     if approval == Approval::Required {
-        crate::approvals::check(conn, page_id).await?;
+        approvals::check(conn, &target).await?;
     }
-    // Reserve both published paths and redirect sources in the same transaction
-    // as the snapshot, including pages created after an alias was saved.
-    let collision:bool=sqlx::query_scalar(
-        "WITH incoming AS (
-          SELECT id,site_id,slug,seo_json FROM pages WHERE id=?
-        ), paths AS (
-          SELECT slug AS path FROM incoming UNION ALL
-          SELECT value FROM incoming,json_each(incoming.seo_json,'$.gesso_redirects')
-        ), others AS (
-          SELECT p.published_slug,p.published_seo_json FROM pages p JOIN incoming i
-          ON p.site_id=i.site_id WHERE p.id<>i.id AND p.published_at IS NOT NULL
+    let (site_id, slug, seo, was, kind): (String, String, String, Option<String>, String) =
+        sqlx::query_as(
+            "SELECT site_id, slug, seo_json, published_slug, page_kind FROM pages
+             WHERE id = ? AND deleted_at IS NULL",
         )
-        SELECT EXISTS(SELECT path FROM paths GROUP BY path HAVING count(*)>1)
-          OR EXISTS(SELECT published_slug FROM others WHERE published_slug IN (SELECT path FROM paths))
-          OR EXISTS(SELECT 1 FROM others,json_each(others.published_seo_json,'$.gesso_redirects')
-                    WHERE value IN (SELECT path FROM paths))")
-        .bind(page_id).fetch_one(&mut *conn).await?;
-    if collision {
-        return Err(DbError::Conflict);
+        .bind(page_id)
+        .fetch_optional(&mut *conn)
+        .await?
+        .ok_or(DbError::NotFound)?;
+    let is_page = kind == "page";
+    if is_page {
+        // Checked again here: what was free when the draft was written may
+        // have gone live since.
+        let way = addresses::look(conn, &site_id, &slug, Some(&target), Look::Live).await?;
+        addresses::free(way)?;
+        let seo = parse_object(&seo, "seo_json")?;
+        let mut seen = vec![slug.clone()];
+        for alias in seo
+            .get("gesso_redirects")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let Some(Ok(source)) = alias.as_str().map(Source::parse) else {
+                continue;
+            };
+            if seen.contains(&source.text()) {
+                return Err(DbError::Conflict);
+            }
+            let way = addresses::look_source(conn, &site_id, &source, &target, Look::Live).await?;
+            addresses::free(way)?;
+            seen.push(source.text());
+        }
     }
-    let prior = sqlx::query!(
-        r#"SELECT published_slug FROM pages WHERE id = ? AND deleted_at IS NULL"#,
-        page_id
-    )
-    .fetch_optional(&mut *conn)
-    .await?
-    .ok_or(DbError::NotFound)?;
     let now = now_ms();
     let row = sqlx::query_as!(
         PublishedRow,
@@ -202,45 +225,114 @@ pub async fn publish_page_in(
     .fetch_optional(&mut *conn)
     .await?;
     let page = to_published(row.ok_or(DbError::NotFound)?)?;
-    if let Some(from) = prior.published_slug {
-        if from != page.slug {
-            crate::redirects::upsert_in(conn, &page.site_id, &from, &page.slug, page_id).await?;
+    if is_page {
+        if let Some(from) = was.filter(|from| *from != page.slug) {
+            redirects::add_in(conn, &site_id, &from, &target).await?;
         }
+        redirects::claim_in(conn, &site_id, &page.slug).await?;
     }
-    crate::redirects::claim_slug_in(conn, &page.site_id, &page.slug).await?;
-    crate::approvals::settle(conn, page_id).await?;
+    approvals::settle(conn, &target).await?;
     Ok(page)
+}
+
+/// Make the draft of an item its live version. Fails with
+/// [`ValidationError::Item`] and every problem at once when it breaks a rule
+/// of its collection.
+pub async fn publish_item_in(
+    conn: &mut SqliteConnection,
+    item_id: &str,
+    approval: Approval,
+) -> Result<Item, DbError> {
+    let target = Target::item(item_id);
+    if approval == Approval::Required {
+        approvals::check(conn, &target).await?;
+    }
+    let item = items::get_in(conn, item_id)
+        .await?
+        .ok_or(DbError::NotFound)?;
+    let now = now_ms();
+    put_item_live(conn, &item, now, now).await?;
+    approvals::settle(conn, &target).await?;
+    items::get_in(conn, item_id).await?.ok_or(DbError::NotFound)
+}
+
+/// Check the stored draft of `item` and take it live. `first` counts only when
+/// it was never live before.
+pub(crate) async fn put_item_live(
+    conn: &mut SqliteConnection,
+    item: &Item,
+    at: i64,
+    first: i64,
+) -> Result<(), DbError> {
+    let target = Target::item(&item.id);
+    let problems = items::problems_in(conn, item).await?;
+    if !problems.is_empty() {
+        return Err(DbError::Validation(ValidationError::Item(problems)));
+    }
+    let collection = collections::get_in(conn, &item.collection_id)
+        .await?
+        .ok_or(DbError::NotFound)?;
+    if let Some(path) = collection.path_of(&item.slug) {
+        let site = &collection.site_id;
+        let way = addresses::look(conn, site, &path, Some(&target), Look::Live).await?;
+        addresses::free(way)?;
+    }
+    sqlx::query(
+        "UPDATE items SET published_slug = slug, published_data_json = data_json,
+             published_seo_json = seo_json, published_at = ?1,
+             first_published_at = coalesce(first_published_at, ?2)
+         WHERE id = ?3 AND deleted_at IS NULL",
+    )
+    .bind(at)
+    .bind(first)
+    .bind(&item.id)
+    .execute(&mut *conn)
+    .await?;
+    let old = item.live.as_ref().filter(|live| live.slug != item.slug);
+    if let Some(from) = old.and_then(|live| collection.path_of(&live.slug)) {
+        redirects::add_in(conn, &collection.site_id, &from, &target).await?;
+    }
+    if let Some(path) = collection.path_of(&item.slug) {
+        redirects::claim_in(conn, &collection.site_id, &path).await?;
+    }
+    Ok(())
 }
 
 /// Remove the published snapshot. The draft is untouched.
 pub async fn unpublish_page(pool: &SqlitePool, page_id: &str) -> Result<(), DbError> {
-    let mut tx = crate::begin_immediate(pool).await?;
-    unpublish_page_in(&mut tx, page_id).await?;
+    let mut tx = begin_immediate(pool).await?;
+    unpublish_in(&mut tx, &Target::page(page_id)).await?;
     tx.commit().await?;
     Ok(())
 }
 
-/// [`unpublish_page`] in the caller's transaction. Returns the schedule this
-/// cancelled, so that the person who set it can be told.
-pub async fn unpublish_page_in(
+/// Take a page or an item off the site. Returns the schedule this cancelled,
+/// so that the person who set it can be told.
+pub async fn unpublish_in(
     conn: &mut SqliteConnection,
-    page_id: &str,
-) -> Result<Option<crate::schedules::Cancelled>, DbError> {
-    let res = sqlx::query!(
-        r#"
-        UPDATE pages
-        SET published_slug = NULL, published_title = NULL, published_tree_json = NULL,
-            published_seo_json = NULL, published_at = NULL
-        WHERE id = ?
-        "#,
-        page_id
-    )
+    target: &Target,
+) -> Result<Option<schedules::Cancelled>, DbError> {
+    let done = sqlx::query(match target.kind {
+        TargetKind::Page => {
+            "UPDATE pages
+             SET published_slug = NULL, published_title = NULL, published_tree_json = NULL,
+                 published_seo_json = NULL, published_at = NULL
+             WHERE id = ?"
+        }
+        TargetKind::Item => {
+            "UPDATE items
+             SET published_slug = NULL, published_data_json = NULL, published_seo_json = NULL,
+                 published_at = NULL
+             WHERE id = ?"
+        }
+    })
+    .bind(&target.id)
     .execute(&mut *conn)
     .await?;
-    if res.rows_affected() == 0 {
+    if done.rows_affected() == 0 {
         return Err(DbError::NotFound);
     }
-    crate::schedules::cancel_in(conn, page_id).await
+    schedules::cancel_in(conn, target).await
 }
 
 /// When this page was published, or `None` if it is missing or still a draft.
@@ -272,7 +364,7 @@ pub async fn page_published_slug(
 pub async fn any(pool: &SqlitePool) -> Result<bool, DbError> {
     Ok(sqlx::query_scalar!(
         r#"SELECT EXISTS(SELECT 1 FROM pages WHERE published_at IS NOT NULL
-               AND deleted_at IS NULL) AS "any!: bool""#
+               AND deleted_at IS NULL AND page_kind = 'page') AS "any!: bool""#
     )
     .fetch_one(pool)
     .await?)
@@ -287,7 +379,8 @@ pub async fn list_rows(pool: &SqlitePool, site_id: &str) -> Result<Vec<Published
                published_title AS "title!", published_tree_json AS "tree_json!",
                published_seo_json AS "seo_json!", published_at AS "published_at!"
         FROM pages
-        WHERE site_id = ? AND published_at IS NOT NULL AND deleted_at IS NULL
+        WHERE site_id = ? AND page_kind = 'page' AND published_at IS NOT NULL
+          AND deleted_at IS NULL
         ORDER BY published_slug ASC, id ASC
         "#,
         site_id
@@ -309,7 +402,8 @@ pub async fn page_by_slug(
                published_title AS "title!", published_tree_json AS "tree_json!",
                published_seo_json AS "seo_json!", published_at AS "published_at!"
         FROM pages
-        WHERE site_id = ? AND published_slug = ? AND published_at IS NOT NULL AND deleted_at IS NULL
+        WHERE site_id = ? AND published_slug = ? AND page_kind = 'page' AND published_at IS NOT NULL
+          AND deleted_at IS NULL
         "#,
         site_id,
         slug
@@ -339,7 +433,8 @@ pub async fn list_page_summaries(
                 SELECT published_slug AS "slug!", published_title AS "title!",
                        published_at AS "published_at!"
                 FROM pages
-                WHERE site_id = ? AND published_at IS NOT NULL AND deleted_at IS NULL AND published_slug > ?
+                WHERE site_id = ? AND page_kind = 'page' AND published_at IS NOT NULL
+          AND deleted_at IS NULL AND published_slug > ?
                 ORDER BY published_slug ASC
                 LIMIT ?
                 "#,
@@ -357,7 +452,8 @@ pub async fn list_page_summaries(
                 SELECT published_slug AS "slug!", published_title AS "title!",
                        published_at AS "published_at!"
                 FROM pages
-                WHERE site_id = ? AND published_at IS NOT NULL AND deleted_at IS NULL
+                WHERE site_id = ? AND page_kind = 'page' AND published_at IS NOT NULL
+          AND deleted_at IS NULL
                 ORDER BY published_slug ASC
                 LIMIT ?
                 "#,
@@ -371,51 +467,107 @@ pub async fn list_page_summaries(
     Ok(rows)
 }
 
-/// Collections and fields of a site in one query, ordered by collection slug
-/// then field position. Field definitions are schema, not content: they are
-/// public so clients can build queries.
-pub async fn site_schema(
+/// The published template of every collection that has one, with the id of the
+/// collection.
+pub async fn template_rows(
     pool: &SqlitePool,
     site_id: &str,
-) -> Result<Vec<SchemaCollection>, DbError> {
-    let rows = sqlx::query!(
-        r#"
-        SELECT c.id AS "cid!", c.slug AS "cslug!", c.name AS "cname!",
-               f.key AS "key?", f.name AS "fname?", f.type AS "ftype?", f.required AS "required?"
-        FROM collections c
-        LEFT JOIN fields f ON f.collection_id = c.id
-        WHERE c.site_id = ?
-        ORDER BY c.slug ASC, c.id ASC, f.position ASC, f.id ASC
-        "#,
-        site_id
+) -> Result<Vec<(String, PublishedRow)>, DbError> {
+    let rows: Vec<TemplateRow> = sqlx::query_as(
+        "SELECT c.id AS collection, p.id, p.site_id, p.published_slug, p.published_title,
+                p.published_tree_json, p.published_seo_json, p.published_at
+         FROM collections c JOIN pages p ON p.id = c.template_page_id
+         WHERE c.site_id = ? AND p.published_at IS NOT NULL AND p.deleted_at IS NULL
+         ORDER BY c.id",
     )
+    .bind(site_id)
     .fetch_all(pool)
     .await?;
-    let mut out: Vec<SchemaCollection> = Vec::new();
-    for row in rows {
-        if out.last().is_none_or(|c| c.id != row.cid) {
-            out.push(SchemaCollection {
-                id: row.cid.clone(),
-                slug: row.cslug.clone(),
-                name: row.cname.clone(),
-                fields: Vec::new(),
-            });
-        }
-        if let (Some(key), Some(name), Some(ftype), Some(required)) =
-            (row.key, row.fname, row.ftype, row.required)
-        {
-            let field_type = FieldType::from_str(&ftype)?;
-            if let Some(c) = out.last_mut() {
-                c.fields.push(SchemaField {
-                    key,
-                    name,
-                    field_type,
-                    required: required != 0,
-                });
-            }
+    let each = rows.into_iter().map(|r| {
+        let row = PublishedRow {
+            id: r.id,
+            site_id: r.site_id,
+            slug: r.published_slug,
+            title: r.published_title,
+            tree_json: r.published_tree_json,
+            seo_json: r.published_seo_json,
+            published_at: r.published_at,
+        };
+        (r.collection, row)
+    });
+    Ok(each.collect())
+}
+
+#[derive(sqlx::FromRow)]
+struct TemplateRow {
+    collection: String,
+    id: String,
+    site_id: String,
+    published_slug: String,
+    published_title: String,
+    published_tree_json: String,
+    published_seo_json: String,
+    published_at: i64,
+}
+
+/// Collections of a site with their fields, ordered by collection slug and
+/// field position.
+pub async fn site_schema(pool: &SqlitePool, site_id: &str) -> Result<Vec<Shape>, DbError> {
+    let mut conn = pool.acquire().await?;
+    let mut shapes: Vec<Shape> = collections::list_in(&mut conn, site_id)
+        .await?
+        .into_iter()
+        .map(|collection| Shape {
+            collection,
+            fields: Vec::new(),
+        })
+        .collect();
+    shapes.sort_by(|a, b| a.collection.slug.cmp(&b.collection.slug));
+    for field in collections::list_site_fields_in(&mut conn, site_id).await? {
+        let of = |s: &&mut Shape| s.collection.id == field.collection_id;
+        if let Some(shape) = shapes.iter_mut().find(of) {
+            shape.fields.push(field);
         }
     }
-    Ok(out)
+    Ok(shapes)
+}
+
+macro_rules! live_items {
+    ($rest:literal) => {
+        concat!(
+            "SELECT i.id, i.published_slug, i.published_data_json, i.published_seo_json,
+                    i.published_at, i.first_published_at, i.position,
+                    coalesce(u.display_name, u.name) AS author
+             FROM items i LEFT JOIN users u ON u.id = i.created_by
+             WHERE i.published_at IS NOT NULL AND i.collection_id = ",
+            $rest
+        )
+    };
+}
+
+#[derive(sqlx::FromRow)]
+struct LiveRow {
+    id: String,
+    published_slug: String,
+    published_data_json: String,
+    published_seo_json: String,
+    published_at: i64,
+    first_published_at: i64,
+    position: i64,
+    author: Option<String>,
+}
+
+fn to_live(row: LiveRow) -> Result<PublishedItem, DbError> {
+    Ok(PublishedItem {
+        id: row.id,
+        slug: row.published_slug,
+        data: parse_object(&row.published_data_json, "published_data_json")?,
+        seo: parse_object(&row.published_seo_json, "published_seo_json")?,
+        updated_at: row.published_at,
+        published_at: row.first_published_at,
+        position: row.position,
+        author: row.author,
+    })
 }
 
 /// All published items of one collection, ordered by slug, at most `cap`.
@@ -426,30 +578,12 @@ pub async fn all_items(
     collection_id: &str,
     cap: i64,
 ) -> Result<Vec<PublishedItem>, DbError> {
-    let cap = cap.max(0);
-    let rows = sqlx::query!(
-        r#"
-        SELECT id AS "id!", slug AS "slug!", data_json AS "data_json!", updated_at AS "updated_at!"
-        FROM items
-        WHERE collection_id = ? AND status = 'published'
-        ORDER BY slug ASC
-        LIMIT ?
-        "#,
-        collection_id,
-        cap
-    )
-    .fetch_all(pool)
-    .await?;
-    rows.into_iter()
-        .map(|r| {
-            Ok(PublishedItem {
-                id: r.id,
-                slug: r.slug,
-                data: parse_object(&r.data_json, "data_json")?,
-                updated_at: r.updated_at,
-            })
-        })
-        .collect()
+    let rows: Vec<LiveRow> = sqlx::query_as(live_items!("? ORDER BY i.published_slug LIMIT ?"))
+        .bind(collection_id)
+        .bind(cap.max(0))
+        .fetch_all(pool)
+        .await?;
+    rows.into_iter().map(to_live).collect()
 }
 
 /// One published item by slug.
@@ -458,26 +592,28 @@ pub async fn item_by_slug(
     collection_id: &str,
     slug: &str,
 ) -> Result<Option<PublishedItem>, DbError> {
-    let row = sqlx::query!(
-        r#"
-        SELECT id AS "id!", slug AS "slug!", data_json AS "data_json!", updated_at AS "updated_at!"
-        FROM items
-        WHERE collection_id = ? AND slug = ? AND status = 'published'
-        "#,
-        collection_id,
-        slug
+    let row: Option<LiveRow> = sqlx::query_as(live_items!("? AND i.published_slug = ?"))
+        .bind(collection_id)
+        .bind(slug)
+        .fetch_optional(pool)
+        .await?;
+    row.map(to_live).transpose()
+}
+
+/// Whether visitors can open pages of the items of this collection.
+pub async fn has_item_pages(
+    conn: &mut SqliteConnection,
+    collection: &Collection,
+) -> Result<bool, DbError> {
+    if collection.route.is_none() {
+        return Ok(false);
+    }
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM pages WHERE id = ? AND published_at IS NOT NULL)",
     )
-    .fetch_optional(pool)
-    .await?;
-    row.map(|r| {
-        Ok(PublishedItem {
-            id: r.id,
-            slug: r.slug,
-            data: parse_object(&r.data_json, "data_json")?,
-            updated_at: r.updated_at,
-        })
-    })
-    .transpose()
+    .bind(&collection.template_page_id)
+    .fetch_one(conn)
+    .await?)
 }
 
 /// Comparison in an item filter.
@@ -559,18 +695,12 @@ pub async fn list_items(
     query: &ItemQuery,
 ) -> Result<Vec<PublishedItem>, DbError> {
     let mut qb = build_list_query(collection_id, query)?;
-    let rows = qb.build().fetch_all(pool).await.map_err(map_db_err)?;
-    rows.into_iter()
-        .map(|row| {
-            let data_json: String = row.try_get("data_json")?;
-            Ok(PublishedItem {
-                id: row.try_get("id")?,
-                slug: row.try_get("slug")?,
-                data: parse_object(&data_json, "data_json")?,
-                updated_at: row.try_get("updated_at")?,
-            })
-        })
-        .collect()
+    let rows: Vec<LiveRow> = qb
+        .build_query_as()
+        .fetch_all(pool)
+        .await
+        .map_err(map_db_err)?;
+    rows.into_iter().map(to_live).collect()
 }
 
 fn build_list_query(
@@ -578,21 +708,15 @@ fn build_list_query(
     query: &ItemQuery,
 ) -> Result<QueryBuilder<Sqlite>, DbError> {
     if query.filters.len() > MAX_FILTERS {
-        return Err(DbError::Validation(
-            gesso_core::content::ValidationError::TooLong("filters"),
-        ));
+        return Err(DbError::Validation(ValidationError::TooLong("filters")));
     }
-    let mut qb = QueryBuilder::<Sqlite>::new(
-        "SELECT id, slug, data_json, updated_at FROM items WHERE status = 'published' AND collection_id = ",
-    );
+    let mut qb = QueryBuilder::<Sqlite>::new(live_items!(""));
     qb.push_bind(collection_id);
     for f in &query.filters {
         validate_field_key(&f.field)?;
         if let FilterValue::Text(s) = &f.value {
             if s.len() > MAX_FILTER_VALUE_LEN {
-                return Err(DbError::Validation(
-                    gesso_core::content::ValidationError::TooLong("filter"),
-                ));
+                return Err(DbError::Validation(ValidationError::TooLong("filter")));
             }
         }
         // Path is bound, not interpolated: `$."key"`.
@@ -600,18 +724,18 @@ fn build_list_query(
         qb.push(" AND ");
         if f.op == FilterOp::Contains {
             let FilterValue::Text(needle) = &f.value else {
-                return Err(DbError::Validation(
-                    gesso_core::content::ValidationError::ItemData("contains needs text"),
-                ));
+                return Err(DbError::Validation(ValidationError::ItemData(
+                    "contains needs text",
+                )));
             };
-            qb.push("instr(lower(json_extract(data_json, ");
+            qb.push("instr(lower(json_extract(i.published_data_json, ");
             qb.push_bind(path);
             qb.push(")), lower(");
             qb.push_bind(needle.as_str());
             qb.push(")) > 0");
             continue;
         }
-        qb.push("json_extract(data_json, ");
+        qb.push("json_extract(i.published_data_json, ");
         qb.push_bind(path);
         qb.push(")");
         qb.push(f.op.sql());
@@ -626,36 +750,38 @@ fn build_list_query(
         validate_slug(&after.slug, false)?;
         match query.sort {
             ItemSort::SlugAsc => {
-                qb.push(" AND slug > ").push_bind(after.slug.as_str());
+                qb.push(" AND i.published_slug > ")
+                    .push_bind(after.slug.as_str());
             }
             ItemSort::SlugDesc => {
-                qb.push(" AND slug < ").push_bind(after.slug.as_str());
+                qb.push(" AND i.published_slug < ")
+                    .push_bind(after.slug.as_str());
             }
             ItemSort::UpdatedAsc => {
-                qb.push(" AND (updated_at > ")
+                qb.push(" AND (i.published_at > ")
                     .push_bind(after.updated_at)
-                    .push(" OR (updated_at = ")
+                    .push(" OR (i.published_at = ")
                     .push_bind(after.updated_at)
-                    .push(" AND slug > ")
+                    .push(" AND i.published_slug > ")
                     .push_bind(after.slug.as_str())
                     .push("))");
             }
             ItemSort::UpdatedDesc => {
-                qb.push(" AND (updated_at < ")
+                qb.push(" AND (i.published_at < ")
                     .push_bind(after.updated_at)
-                    .push(" OR (updated_at = ")
+                    .push(" OR (i.published_at = ")
                     .push_bind(after.updated_at)
-                    .push(" AND slug < ")
+                    .push(" AND i.published_slug < ")
                     .push_bind(after.slug.as_str())
                     .push("))");
             }
         }
     }
     qb.push(match query.sort {
-        ItemSort::SlugAsc => " ORDER BY slug ASC",
-        ItemSort::SlugDesc => " ORDER BY slug DESC",
-        ItemSort::UpdatedAsc => " ORDER BY updated_at ASC, slug ASC",
-        ItemSort::UpdatedDesc => " ORDER BY updated_at DESC, slug DESC",
+        ItemSort::SlugAsc => " ORDER BY i.published_slug ASC",
+        ItemSort::SlugDesc => " ORDER BY i.published_slug DESC",
+        ItemSort::UpdatedAsc => " ORDER BY i.published_at ASC, i.published_slug ASC",
+        ItemSort::UpdatedDesc => " ORDER BY i.published_at DESC, i.published_slug DESC",
     });
     qb.push(" LIMIT ")
         .push_bind(query.limit.clamp(1, MAX_PAGE_SIZE + 1));
@@ -668,8 +794,9 @@ mod tests {
     use crate::collections::{self, create_field};
     use crate::pages::{self, sample_tree};
     use crate::{items, sites, test_pool};
-    use gesso_core::content::{new_id, Collection, Field, Item, ItemStatus, Page, Site};
+    use gesso_core::content::{new_id, Field, FieldType, ItemStatus, Page, Site};
     use serde_json::json;
+    use sqlx::Row;
 
     async fn seed(pool: &SqlitePool) -> (Site, Collection) {
         let site = sites::create(
@@ -691,6 +818,7 @@ mod tests {
                 site_id: site.id.clone(),
                 name: "Posts".into(),
                 slug: "posts".into(),
+                ..Collection::default()
             },
         )
         .await
@@ -713,6 +841,7 @@ mod tests {
                     field_type: ty,
                     required: false,
                     position: i as i64,
+                    ..Field::default()
                 },
             )
             .await
@@ -735,6 +864,7 @@ mod tests {
                 data,
                 status,
                 updated_at: 0,
+                ..Item::default()
             },
         )
         .await
@@ -936,11 +1066,14 @@ mod tests {
         let mut moved = a.clone();
         moved.slug = "old".into();
         pages::update(&pool, &moved).await.unwrap();
-        let b = pages::create(&pool, mk("about")).await.unwrap();
-        assert!(matches!(
-            publish_page(&pool, &b.id).await,
-            Err(DbError::Conflict)
-        ));
+        // The live page keeps its address until the rename is published.
+        let err = pages::create(&pool, mk("about")).await.unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "/about/ is already the address of the page \"T\"."
+        );
+        publish_page(&pool, &a.id).await.unwrap();
+        pages::create(&pool, mk("about")).await.unwrap();
     }
 
     #[tokio::test]
@@ -986,8 +1119,8 @@ mod tests {
                     .collect();
                 let plan = plan.join(" | ");
                 let want = match sort {
-                    ItemSort::SlugAsc | ItemSort::SlugDesc => "items_collection_status_slug_idx",
-                    _ => "items_collection_status_updated_idx",
+                    ItemSort::SlugAsc | ItemSort::SlugDesc => "items_published_slug_idx",
+                    _ => "items_published_at_idx",
                 };
                 assert!(plan.contains(want), "{sort:?} {after:?}: {plan}");
                 assert!(!plan.contains("TEMP B-TREE"), "{sort:?} {after:?}: {plan}");
@@ -1006,13 +1139,14 @@ mod tests {
                 site_id: site.id.clone(),
                 name: "Empty".into(),
                 slug: "empty".into(),
+                ..Collection::default()
             },
         )
         .await
         .unwrap();
         let schema = site_schema(&pool, &site.id).await.unwrap();
         assert_eq!(schema.len(), 2);
-        assert_eq!(schema[0].slug, "empty");
+        assert_eq!(schema[0].collection.slug, "empty");
         assert!(schema[0].fields.is_empty());
         let keys: Vec<_> = schema[1].fields.iter().map(|f| f.key.as_str()).collect();
         assert_eq!(keys, ["title", "rank", "live"]);

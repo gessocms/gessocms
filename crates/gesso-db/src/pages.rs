@@ -1,8 +1,9 @@
 //! Page aggregate. The layout tree is stored as JSON.
 
 use crate::revisions::{self, Author};
-use crate::{clamp_limit, now_ms, parse_object, DbError};
-use gesso_core::content::{Page, PageSummary};
+use crate::{addresses, clamp_limit, now_ms, parse_object, redirects, DbError};
+use gesso_core::changes::editor_page_tree;
+use gesso_core::content::{template_slug, Page, PageSummary, Target};
 use sqlx::{SqliteConnection, SqlitePool};
 
 struct PageRow {
@@ -34,6 +35,9 @@ pub async fn create(pool: &SqlitePool, page: Page) -> Result<Page, DbError> {
 
 pub async fn create_in(conn: &mut SqliteConnection, mut page: Page) -> Result<Page, DbError> {
     page.validate()?;
+    if !page.is_template() {
+        addresses::check_in(conn, &page.site_id, &page.slug, None).await?;
+    }
     if page.updated_at == 0 {
         page.updated_at = now_ms();
     }
@@ -117,7 +121,7 @@ pub async fn list(pool: &SqlitePool, site_id: &str) -> Result<Vec<Page>, DbError
         SELECT id AS "id!", site_id AS "site_id!", slug AS "slug!", title AS "title!",
                tree_json AS "tree_json!", seo_json AS "seo_json!", updated_at AS "updated_at!"
         FROM pages
-        WHERE site_id = ? AND deleted_at IS NULL
+        WHERE site_id = ? AND deleted_at IS NULL AND page_kind = 'page'
         ORDER BY slug ASC, id ASC
         "#,
         site_id
@@ -141,7 +145,7 @@ pub async fn list_summaries(
                updated_at AS "updated_at!"
         FROM pages
         WHERE site_id = ?
-          AND deleted_at IS NULL
+          AND deleted_at IS NULL AND page_kind = 'page'
           AND (? IS NULL OR slug > ?)
         ORDER BY slug ASC, id ASC
         LIMIT ?
@@ -179,7 +183,8 @@ pub async fn list_all_summaries(
                 SELECT id AS "id!", site_id AS "site_id!", slug AS "slug!", title AS "title!",
                        updated_at AS "updated_at!"
                 FROM pages
-                WHERE site_id = ? AND deleted_at IS NULL AND (slug, id) > (?, ?)
+                WHERE site_id = ? AND deleted_at IS NULL AND page_kind = 'page'
+                  AND (slug, id) > (?, ?)
                 ORDER BY slug ASC, id ASC
                 LIMIT ?
                 "#,
@@ -198,7 +203,7 @@ pub async fn list_all_summaries(
                 SELECT id AS "id!", site_id AS "site_id!", slug AS "slug!", title AS "title!",
                        updated_at AS "updated_at!"
                 FROM pages
-                WHERE deleted_at IS NULL AND (slug, id) > (?, ?)
+                WHERE deleted_at IS NULL AND page_kind = 'page' AND (slug, id) > (?, ?)
                 ORDER BY slug ASC, id ASC
                 LIMIT ?
                 "#,
@@ -211,6 +216,58 @@ pub async fn list_all_summaries(
         }
     };
     Ok(rows)
+}
+
+/// Store the page that lays out one item of a collection, and make it the
+/// template when the collection has none. It has no address of its own.
+pub async fn create_template_in(
+    conn: &mut SqliteConnection,
+    collection_id: &str,
+    mut page: Page,
+) -> Result<Page, DbError> {
+    page.slug = template_slug(&page.id);
+    let page = create_in(conn, page).await?;
+    sqlx::query("UPDATE pages SET page_kind = 'item_template', collection_id = ? WHERE id = ?")
+        .bind(collection_id)
+        .bind(&page.id)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query(
+        "UPDATE collections SET template_page_id = ? WHERE id = ? AND template_page_id IS NULL",
+    )
+    .bind(&page.id)
+    .bind(collection_id)
+    .execute(conn)
+    .await?;
+    Ok(page)
+}
+
+/// A template with the collection it belongs to.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, sqlx::FromRow)]
+pub struct Template {
+    pub id: String,
+    pub collection_id: String,
+    pub title: String,
+    pub updated_at: i64,
+    pub published_at: Option<i64>,
+}
+
+/// Templates of one collection, or of the whole site, that are not in the trash.
+pub async fn templates_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    collection_id: Option<&str>,
+) -> Result<Vec<Template>, DbError> {
+    Ok(sqlx::query_as(
+        "SELECT id, collection_id, title, updated_at, published_at FROM pages
+         WHERE site_id = ?1 AND page_kind = 'item_template' AND deleted_at IS NULL
+           AND (?2 IS NULL OR collection_id = ?2)
+         ORDER BY title COLLATE NOCASE, id",
+    )
+    .bind(site_id)
+    .bind(collection_id)
+    .fetch_all(conn)
+    .await?)
 }
 
 /// A draft as the editor loads it. One read, so the tree, its revision and the
@@ -285,7 +342,11 @@ pub async fn update_by(
     let before = get_in_site(conn, &page.site_id, &page.id)
         .await?
         .ok_or(DbError::NotFound)?;
-    let from = revisions::current_in(conn, &page.id).await?;
+    let target = Target::page(&page.id);
+    if page.slug != before.slug && !page.is_template() {
+        addresses::check_in(conn, &page.site_id, &page.slug, Some(&target)).await?;
+    }
+    let from = revisions::current_in(conn, &target).await?;
     let updated_at = now_ms();
     let tree_json = serde_json::to_string(&page.tree)?;
     let seo_json = serde_json::to_string(&page.seo)?;
@@ -313,8 +374,6 @@ pub async fn update_by(
     Ok(saved)
 }
 
-/// Record who wrote and what they touched, if the write changed anything.
-/// Whoever wrote cannot approve this draft.
 async fn sign(
     conn: &mut SqliteConnection,
     from: i64,
@@ -322,14 +381,9 @@ async fn sign(
     after: &Page,
     by: &Author<'_>,
 ) -> Result<(), DbError> {
-    let revision = revisions::current_in(conn, &after.id).await?;
-    if revision == from {
-        return Ok(());
-    }
-    if let Some(user) = by.user {
-        crate::approvals::note_editor(conn, &after.id, user).await?;
-    }
-    revisions::sign_in(conn, revision, before, after, by).await
+    let tree = |p: &Page| editor_page_tree(&p.id, &p.tree, &p.seo);
+    let target = Target::page(&after.id);
+    revisions::sign_in(conn, &target, (from, tree(before)), &tree(after), by).await
 }
 
 /// Change the name and address only. The layout is never read into the write,
@@ -356,7 +410,7 @@ pub async fn rename_in(
     by: &Author<'_>,
 ) -> Result<(Page, Page), DbError> {
     let before = get_in(conn, id).await?.ok_or(DbError::NotFound)?;
-    let from = revisions::current_in(conn, id).await?;
+    let from = revisions::current_in(conn, &Target::page(id)).await?;
     let mut after = before.clone();
     if let Some(title) = title {
         after.title = title.to_owned();
@@ -367,6 +421,16 @@ pub async fn rename_in(
     after.validate()?;
     if (&after.title, &after.slug) == (&before.title, &before.slug) {
         return Ok((before, after));
+    }
+    if after.slug != before.slug {
+        if before.is_template() || after.is_template() {
+            return Err(DbError::Refused {
+                field: "slug",
+                message: "A template has no address of its own.".into(),
+            });
+        }
+        let own = Target::page(id);
+        addresses::check_in(conn, &after.site_id, &after.slug, Some(&own)).await?;
     }
     after.updated_at = now_ms();
     sqlx::query!(
@@ -450,7 +514,7 @@ pub async fn trash_in(
     .fetch_optional(&mut *conn)
     .await?;
     let page = to_page(row.ok_or(DbError::NotFound)?)?;
-    let cancelled = crate::schedules::cancel_in(conn, id).await?;
+    let cancelled = crate::schedules::cancel_in(conn, &Target::page(id)).await?;
     Ok((page, cancelled))
 }
 
@@ -480,7 +544,8 @@ pub async fn restore_in(conn: &mut SqliteConnection, id: &str) -> Result<Page, D
 pub async fn live_slug(pool: &SqlitePool, id: &str) -> Result<Option<(String, String)>, DbError> {
     Ok(sqlx::query_as(
         "SELECT site_id, published_slug FROM pages
-         WHERE id = ? AND published_at IS NOT NULL AND deleted_at IS NULL",
+         WHERE id = ? AND published_at IS NOT NULL AND deleted_at IS NULL
+           AND page_kind = 'page'",
     )
     .bind(id)
     .fetch_optional(pool)
@@ -497,6 +562,7 @@ pub async fn other_live(
     Ok(sqlx::query_as(
         "SELECT id, published_title FROM pages
          WHERE site_id = ? AND id <> ? AND published_at IS NOT NULL AND deleted_at IS NULL
+           AND page_kind = 'page'
          ORDER BY published_title COLLATE NOCASE, id LIMIT 200",
     )
     .bind(site_id)
@@ -526,7 +592,8 @@ pub async fn make_home_in(
 ) -> Result<(), DbError> {
     let (site_id, slug, live): (String, String, String) = sqlx::query_as(
         "SELECT site_id, slug, published_slug FROM pages
-         WHERE id = ? AND published_at IS NOT NULL AND deleted_at IS NULL",
+         WHERE id = ? AND published_at IS NOT NULL AND deleted_at IS NULL
+           AND page_kind = 'page'",
     )
     .bind(id)
     .fetch_optional(&mut *conn)
@@ -545,12 +612,7 @@ pub async fn make_home_in(
     .fetch_all(&mut *conn)
     .await?;
     for holder in &holders {
-        let free = free_slug_in(conn, &site_id, "home").await?;
-        sqlx::query("UPDATE page_redirects SET to_slug = ? WHERE page_id = ? AND to_slug = ''")
-            .bind(&free)
-            .bind(holder)
-            .execute(&mut *conn)
-            .await?;
+        let free = addresses::free_path_in(conn, &site_id, "home").await?;
         readdress(conn, holder, &free, by).await?;
     }
     sqlx::query("UPDATE pages SET published_slug = '' WHERE id = ?")
@@ -558,8 +620,10 @@ pub async fn make_home_in(
         .execute(&mut *conn)
         .await?;
     readdress(conn, id, "", by).await?;
-    crate::redirects::upsert_in(conn, &site_id, &live, "", id).await?;
-    crate::redirects::claim_slug_in(conn, &site_id, "").await?;
+    if !live.is_empty() {
+        redirects::add_in(conn, &site_id, &live, &Target::page(id)).await?;
+    }
+    redirects::claim_in(conn, &site_id, "").await?;
     Ok(())
 }
 
@@ -571,7 +635,7 @@ async fn readdress(
     slug: &str,
     by: &Author<'_>,
 ) -> Result<(), DbError> {
-    let from = revisions::current_in(conn, id).await;
+    let from = revisions::current_in(conn, &Target::page(id)).await;
     let before = get_in(conn, id).await?;
     sqlx::query(
         "UPDATE pages SET slug = iif(slug = '' OR ?1 = '', ?1, slug),
@@ -588,37 +652,6 @@ async fn readdress(
         sign(conn, from, &before, &after, by).await?;
     }
     Ok(())
-}
-
-/// `base`, or `base-2` and so on: an address no page of the site uses, not
-/// even as an old address.
-async fn free_slug_in(
-    conn: &mut SqliteConnection,
-    site_id: &str,
-    base: &str,
-) -> Result<String, DbError> {
-    let mut n = 1;
-    loop {
-        let slug = match n {
-            1 => base.to_owned(),
-            n => format!("{base}-{n}"),
-        };
-        let taken: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM pages WHERE site_id = ?1
-                           AND (slug = ?2 OR published_slug = ?2))
-                 OR EXISTS(SELECT 1 FROM page_redirects WHERE site_id = ?1 AND from_slug = ?2)
-                 OR EXISTS(SELECT 1 FROM pages p, json_each(p.published_seo_json, '$.gesso_redirects') a
-                           WHERE p.site_id = ?1 AND a.value = ?2)",
-        )
-        .bind(site_id)
-        .bind(&slug)
-        .fetch_one(&mut *conn)
-        .await?;
-        if !taken {
-            return Ok(slug);
-        }
-        n += 1;
-    }
 }
 
 pub async fn list_trashed(pool: &SqlitePool, site_id: &str) -> Result<Vec<PageSummary>, DbError> {
@@ -835,7 +868,7 @@ mod tests {
         let err = create(&pool, sample_page(site.id, "about", sample_tree()))
             .await
             .unwrap_err();
-        assert!(matches!(err, DbError::Conflict));
+        assert!(matches!(err, DbError::Address(_)));
     }
 
     #[tokio::test]
@@ -936,9 +969,9 @@ mod tests {
             .unwrap();
         let hops: Vec<_> = hops
             .iter()
-            .map(|h| (h.from_slug.as_str(), h.to_slug.as_str()))
+            .map(|h| (h.source.as_str(), h.to.as_deref()))
             .collect();
-        assert_eq!(hops, [("start", "home-2"), ("welcome", "")]);
+        assert_eq!(hops, [("start", Some("home-2")), ("welcome", Some(""))]);
     }
 
     #[tokio::test]

@@ -1,0 +1,408 @@
+//! One check for every new address of a site: pages, item pages, the old paths
+//! a page lists, and the names the site keeps for itself.
+//!
+//! A redirect that Gesso recorded for a renamed page or item is not in the way.
+//! It yields to whatever is put at its address ([`crate::redirects::claim_in`]).
+
+use crate::targets::item_title;
+use crate::DbError;
+use gesso_core::content::address::{self, Source};
+use gesso_core::content::{validate_path, Target};
+use serde::Serialize;
+use sqlx::SqliteConnection;
+
+/// What already uses an address.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct InTheWay {
+    /// `page`, `item`, `redirect`, `collection` or `reserved`.
+    pub kind: &'static str,
+    /// The page, item or collection, if it is one.
+    pub id: Option<String>,
+    pub title: String,
+    /// The address both want, as visitors see it.
+    pub path: String,
+    pub trashed: bool,
+}
+
+impl InTheWay {
+    /// A sentence for the person who chose the address.
+    pub fn message(&self) -> String {
+        let Self { path, title, .. } = self;
+        let trash = if self.trashed { ", in the trash," } else { "" };
+        match self.kind {
+            "reserved" => format!("{path} cannot be used: \"{title}\" is reserved."),
+            "redirect" => format!("{path} is already an old address of \"{title}\"."),
+            "collection" => format!("{path} is already the address of the collection \"{title}\"."),
+            kind => format!("{path} is already the address of the {kind} \"{title}\"{trash}."),
+        }
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct Holder {
+    id: String,
+    title: String,
+    trashed: bool,
+}
+
+/// Which versions an address is compared with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Look {
+    /// Drafts, what is live, and the trash: for an address somebody chooses.
+    Everywhere,
+    /// Only what visitors can reach: for a draft that goes live now.
+    Live,
+}
+
+/// What keeps `path` from being used by something new. `but` is the page or
+/// item that asks: it is never in its own way.
+pub async fn in_the_way(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    path: &str,
+    but: Option<&Target>,
+) -> Result<Option<InTheWay>, DbError> {
+    look(conn, site_id, path, but, Look::Everywhere).await
+}
+
+pub(crate) async fn look(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    path: &str,
+    but: Option<&Target>,
+    look: Look,
+) -> Result<Option<InTheWay>, DbError> {
+    let drafts = look == Look::Everywhere;
+    let url = address::url_path(path);
+    if let Some(name) = address::reserved_name(path) {
+        return Ok(Some(InTheWay {
+            kind: "reserved",
+            id: None,
+            title: name.to_owned(),
+            path: url,
+            trashed: false,
+        }));
+    }
+    let but = but.map_or("", |t| t.id.as_str());
+    let found = |kind| {
+        let path = url.clone();
+        move |h: Holder| InTheWay {
+            kind,
+            id: Some(h.id),
+            title: h.title,
+            path,
+            trashed: h.trashed,
+        }
+    };
+    let page: Option<Holder> = sqlx::query_as(
+        "SELECT id, title, deleted_at IS NOT NULL AS trashed FROM pages
+         WHERE ?4 AND site_id = ?1 AND id <> ?3 AND page_kind = 'page' AND slug = ?2
+         UNION ALL
+         SELECT id, title, 0 FROM pages
+         WHERE site_id = ?1 AND id <> ?3 AND published_at IS NOT NULL AND page_kind = 'page'
+           AND published_slug = ?2
+         LIMIT 1",
+    )
+    .bind(site_id)
+    .bind(path)
+    .bind(but)
+    .bind(drafts)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if page.is_some() {
+        return Ok(page.map(found("page")));
+    }
+    if let Some((route, slug)) = path.rsplit_once('/') {
+        let item: Option<Holder> = sqlx::query_as(concat!(
+            "SELECT i.id, ",
+            item_title!(),
+            " AS title, i.deleted_at IS NOT NULL AS trashed
+             FROM items i JOIN collections c ON c.id = i.collection_id
+             WHERE c.site_id = ?1 AND c.route = ?2 AND i.id <> ?4
+               AND ((?5 AND i.slug = ?3) OR (i.published_at IS NOT NULL AND i.published_slug = ?3))
+             LIMIT 1"
+        ))
+        .bind(site_id)
+        .bind(route)
+        .bind(slug)
+        .bind(but)
+        .bind(drafts)
+        .fetch_optional(&mut *conn)
+        .await?;
+        if item.is_some() {
+            return Ok(item.map(found("item")));
+        }
+    }
+    Ok(alias(conn, site_id, path, but, drafts)
+        .await?
+        .map(found("redirect")))
+}
+
+/// The page that lists `path` among its old addresses.
+async fn alias(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    path: &str,
+    but: &str,
+    drafts: bool,
+) -> Result<Option<Holder>, DbError> {
+    Ok(sqlx::query_as(
+        "SELECT id, title, deleted_at IS NOT NULL AS trashed FROM pages
+         WHERE site_id = ?1 AND id <> ?3 AND (
+             (?4 AND EXISTS (SELECT 1 FROM json_each(seo_json, '$.gesso_redirects')
+                             WHERE value = ?2))
+             OR EXISTS (SELECT 1 FROM json_each(published_seo_json, '$.gesso_redirects')
+                        WHERE value = ?2))
+         LIMIT 1",
+    )
+    .bind(site_id)
+    .bind(path)
+    .bind(but)
+    .bind(drafts)
+    .fetch_optional(conn)
+    .await?)
+}
+
+/// Turn what is in the way into an error.
+pub(crate) fn free(found: Option<InTheWay>) -> Result<(), DbError> {
+    match found {
+        Some(found) => Err(DbError::Address(Box::new(found))),
+        None => Ok(()),
+    }
+}
+
+/// [`DbError::Address`] when something is in the way of `path`.
+pub async fn check_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    path: &str,
+    but: Option<&Target>,
+) -> Result<(), DbError> {
+    free(in_the_way(conn, site_id, path, but).await?)
+}
+
+/// What keeps `source` from leading visitors to `owner`: anything that answers
+/// there itself, or a redirect to somewhere else.
+pub async fn source_in_the_way(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    source: &Source,
+    owner: &Target,
+) -> Result<Option<InTheWay>, DbError> {
+    look_source(conn, site_id, source, owner, Look::Everywhere).await
+}
+
+pub(crate) async fn look_source(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    source: &Source,
+    owner: &Target,
+    at: Look,
+) -> Result<Option<InTheWay>, DbError> {
+    let text = source.text();
+    if let Some(path) = source.hides().filter(|p| validate_path(p, true).is_ok()) {
+        // The other address of the owner too: it cannot lead to itself.
+        for but in [Some(owner), None] {
+            if let Some(found) = look(conn, site_id, path, but, at).await? {
+                let own = found.id.as_ref() == Some(&owner.id);
+                if !(own && found.kind == "redirect") {
+                    return Ok(Some(found));
+                }
+            }
+        }
+    }
+    let drafts = at == Look::Everywhere;
+    let holder = match alias(conn, site_id, &text, &owner.id, drafts).await? {
+        Some(holder) => Some(holder),
+        None if !drafts => None,
+        None => {
+            sqlx::query_as(concat!(
+                "SELECT coalesce(r.target_id, '') AS id, coalesce(p.title, ",
+                item_title!(),
+                ", r.to_path) AS title, 0 AS trashed
+                 FROM redirects r
+                 LEFT JOIN pages p ON p.id = r.target_id
+                 LEFT JOIN items i ON i.id = r.target_id
+                 LEFT JOIN collections c ON c.id = i.collection_id
+                 WHERE r.site_id = ? AND r.source = ? AND coalesce(r.target_id, '') <> ?"
+            ))
+            .bind(site_id)
+            .bind(&text)
+            .bind(&owner.id)
+            .fetch_optional(&mut *conn)
+            .await?
+        }
+    };
+    Ok(holder.map(|h| InTheWay {
+        kind: "redirect",
+        id: Some(h.id).filter(|id| !id.is_empty()),
+        title: h.title,
+        path: format!("/{text}"),
+        trashed: h.trashed,
+    }))
+}
+
+/// `base`, or `base-2` and so on: a path that nothing on the site uses, not
+/// even as an old address.
+pub async fn free_path_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    base: &str,
+) -> Result<String, DbError> {
+    for n in 1.. {
+        let path = match n {
+            1 => base.to_owned(),
+            n => address::numbered(base, n),
+        };
+        let old: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM redirects WHERE site_id = ? AND source = ?)",
+        )
+        .bind(site_id)
+        .bind(&path)
+        .fetch_one(&mut *conn)
+        .await?;
+        if !old && in_the_way(conn, site_id, &path, None).await?.is_none() {
+            return Ok(path);
+        }
+    }
+    unreachable!("there are more numbers than addresses")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::items::tests::{field, posts, Posts};
+    use crate::{collections, items, pages, published, redirects};
+    use gesso_core::content::{new_id, FieldType, ItemStatus, Page};
+    use serde_json::{json, Map};
+
+    async fn page(posts: &Posts, slug: &str, old: &[&str]) -> Result<Page, DbError> {
+        let mut seo = Map::new();
+        if !old.is_empty() {
+            seo.insert("gesso_redirects".into(), json!(old));
+        }
+        let page = Page {
+            id: new_id(),
+            site_id: posts.collection.site_id.clone(),
+            slug: slug.into(),
+            title: format!("Page {slug}"),
+            tree: pages::sample_tree(),
+            seo,
+            updated_at: 0,
+        };
+        pages::create(&posts.pool, page).await
+    }
+
+    /// Items under `/blog/`, one of them `/blog/hello/`.
+    async fn blog() -> Posts {
+        let mut posts = posts(vec![field("title", FieldType::Text, json!({}))]).await;
+        posts.collection.route = Some("blog".into());
+        collections::update(&posts.pool, &posts.collection)
+            .await
+            .unwrap();
+        posts
+            .add("hello", ItemStatus::Published, json!({ "title": "Hello" }))
+            .await;
+        posts
+    }
+
+    #[tokio::test]
+    async fn one_check_covers_pages_items_redirects_and_reserved_names() {
+        let posts = blog().await;
+        let about = page(&posts, "about/team", &["old-team"]).await.unwrap();
+        let site = posts.collection.site_id.as_str();
+        let mut conn = posts.pool.acquire().await.unwrap();
+        for (path, message) in [
+            (
+                "about/team",
+                "/about/team/ is already the address of the page \"Page about/team\".",
+            ),
+            (
+                "blog/hello",
+                "/blog/hello/ is already the address of the item \"Hello\".",
+            ),
+            (
+                "old-team",
+                "/old-team/ is already an old address of \"Page about/team\".",
+            ),
+            (
+                "media/x",
+                "/media/x/ cannot be used: \"media\" is reserved.",
+            ),
+        ] {
+            let found = in_the_way(&mut conn, site, path, None).await.unwrap();
+            assert_eq!(found.unwrap().message(), message);
+        }
+        for path in ["blog", "blog/other", "about", "hello"] {
+            let found = in_the_way(&mut conn, site, path, None).await.unwrap();
+            assert_eq!(found, None, "{path}");
+        }
+        let own = Target::page(&about.id);
+        check_in(&mut conn, site, "about/team", Some(&own))
+            .await
+            .unwrap();
+        assert_eq!(
+            free_path_in(&mut conn, site, "about/team").await.unwrap(),
+            "about/team-2"
+        );
+        drop(conn);
+        // And from the side of an item.
+        page(&posts, "blog/taken", &[]).await.unwrap();
+        let err = posts.try_add("taken", ItemStatus::Draft, json!({})).await;
+        assert!(matches!(err, Err(DbError::Address(way)) if way.kind == "page"));
+    }
+
+    #[tokio::test]
+    async fn an_old_address_never_hides_what_is_live() {
+        let posts = blog().await;
+        let about = page(&posts, "about", &["2024/03/My_Post.html"]).await;
+        let about = Target::page(&about.unwrap().id);
+        let other = page(&posts, "other", &[]).await.unwrap();
+        let site = posts.collection.site_id.as_str();
+        let mut conn = posts.pool.acquire().await.unwrap();
+        redirects::add_in(&mut conn, site, "gone", &Target::page(&other.id))
+            .await
+            .unwrap();
+        for (source, kind) in [
+            ("/blog/hello/", Some("item")),
+            ("/blog/hello/index.html", Some("item")),
+            ("/other/", Some("page")),
+            ("/about/", Some("page")),
+            ("/gone", Some("redirect")),
+            ("/2024/03/My_Post.html", None),
+            ("/?p=12", None),
+            ("/about/?old=1", None),
+        ] {
+            let source = Source::parse(source).unwrap();
+            let found = source_in_the_way(&mut conn, site, &source, &about).await;
+            assert_eq!(found.unwrap().map(|f| f.kind), kind, "{source:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_renamed_item_leaves_a_redirect_that_yields_to_a_new_one() {
+        let posts = blog().await;
+        let site = posts.collection.site_id.clone();
+        let mut item = posts.get("hello").await;
+        item.slug = "hello-world".into();
+        posts.save(&item).await;
+        // Until the rename is live, visitors still find it at the old address.
+        let taken = posts.try_add("hello", ItemStatus::Draft, json!({})).await;
+        assert!(matches!(taken, Err(DbError::Address(_))));
+        published::publish_item(&posts.pool, &item.id)
+            .await
+            .unwrap();
+        let to = redirects::resolve(&posts.pool, &site, "blog/hello").await;
+        assert_eq!(to.unwrap().as_deref(), Some("blog/hello-world"));
+        posts.add("hello", ItemStatus::Published, json!({})).await;
+        let to = redirects::resolve(&posts.pool, &site, "blog/hello").await;
+        assert_eq!(to.unwrap(), None);
+        let mut conn = posts.pool.acquire().await.unwrap();
+        items::delete_in(&mut conn, &item.id).await.unwrap();
+        drop(conn);
+        assert!(redirects::list_for_site(&posts.pool, &site)
+            .await
+            .unwrap()
+            .is_empty());
+    }
+}
