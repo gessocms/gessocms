@@ -759,3 +759,56 @@ async fn the_long_texts_of_many_items_do_not_stay_in_memory() {
     blog.edit(&id, write, true).await;
     assert_eq!(blog.env.check("one long text").await.rendered, 2);
 }
+
+/// Texts that wait on the disk bring their films, captions and files along like
+/// those in memory, also when only the captions change.
+#[tokio::test]
+async fn films_in_long_texts_of_items_keep_their_captions() {
+    use super::linked_files::add;
+    use gesso_db::media::{set_captions_in, Caption};
+
+    let mut blog = Blog::new(12).await;
+    blog.template(&blog.posts, post_template()).await;
+    let (pool, media) = (blog.env.pool.clone(), blog.env.media_dir.clone());
+    let film = add(&pool, &media, 1, "mp4", "Tour.mp4").await;
+    let words = add(&pool, &media, 2, "vtt", "en.vtt").await;
+    let list = add(&pool, &media, 3, "xlsx", "Prices.xlsx").await;
+    let hash = |src: &str| src["/media/".len()..][..64].to_owned();
+    let text = format!(
+        "{}<figure><video src=\"{film}\"></video></figure>\
+         <figure><a href=\"{list}\">Prices</a></figure>",
+        "<p>More of it, and then a film.</p>".repeat(400)
+    );
+    for n in 0..12 {
+        let id = blog.id(&blog.posts, &format!("post-{n}")).await;
+        let write = |item: &mut Item| {
+            item.data.insert("body".into(), json!(text));
+        };
+        blog.edit(&id, write, true).await;
+    }
+    assert!(12 * text.len() > 2 * crate::publish::texts::ROOM);
+    let track = format!("<track kind=\"captions\" src=\"{words}\" srclang=\"en\"");
+    for with in [false, true] {
+        let caption = Caption {
+            media_id: hash(&words),
+            language: "en".into(),
+            label: "English".into(),
+            is_default: true,
+        };
+        let captions = if with { vec![caption] } else { Vec::new() };
+        let mut tx = gesso_db::begin_immediate(&pool).await.unwrap();
+        set_captions_in(&mut tx, &hash(&film), &captions)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        blog.env.check(&format!("captions: {with}")).await;
+        for n in 0..12 {
+            let page = blog.read(&format!("blog/post-{n}/index.html"));
+            assert_eq!(page.contains(&track), with, "post {n}");
+            assert!(page.contains("download=\"Prices.xlsx\""), "post {n}");
+        }
+    }
+    for (src, n) in [(&film, 1), (&words, 2), (&list, 3)] {
+        assert_eq!(blog.read(&src[1..]), format!("file {n}"));
+    }
+}

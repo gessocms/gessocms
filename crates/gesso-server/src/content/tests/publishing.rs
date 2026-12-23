@@ -60,6 +60,32 @@ async fn publishing_many_offers_the_drafts_they_need() {
 
     let edit = json!({ "action": "trash", "ids": ids, "with": with });
     desk.owner.post(&path, edit).await.expect(422);
+    let edit = json!({ "action": "set", "ids": ids, "add": { "tags": [] }, "with": with });
+    desk.owner.post(&path, edit).await.expect(422);
+}
+
+/// The drafts that go out first are live even when none of the chosen items
+/// could be published, so visitors have to get them.
+#[tokio::test]
+async fn what_goes_out_with_many_is_on_the_site_even_when_they_are_not() {
+    let desk = Desk::new().await;
+    let (posts, _) = blog(&desk).await;
+    let post = id(&desk.draft(&posts, json!({ "title": "Bread" })).await);
+    let ask = format!("/collections/{posts}/items/drafts");
+    let drafts = desk.owner.post(&ask, json!({ "ids": [post] })).await;
+    let drafts = drafts.expect(200).json()["drafts"].clone();
+    let page = drafts.as_array().unwrap().iter();
+    let page = page.clone().find(|d| d["path"] == "/blog/").unwrap();
+    let public = desk.app.state.public_dir.join("blog/index.html");
+    assert!(!public.exists());
+
+    desk.owner.delete(&format!("/items/{post}")).await;
+    let bulk = json!({ "action": "publish", "ids": [post], "with": [id(page)] });
+    let path = format!("/collections/{posts}/items/bulk");
+    let done = desk.owner.post(&path, bulk).await.expect(200).json();
+    assert_eq!((&done["done"], &done["failed"]), (&json!(0), &json!(1)));
+    assert_eq!(done["with"][0]["ok"], true);
+    assert!(public.exists());
 }
 
 #[tokio::test]

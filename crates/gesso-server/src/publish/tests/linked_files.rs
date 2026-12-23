@@ -2,7 +2,7 @@
 
 use super::*;
 
-async fn add(pool: &SqlitePool, media: &Path, n: u8, ext: &str, name: &str) -> String {
+pub(super) async fn add(pool: &SqlitePool, media: &Path, n: u8, ext: &str, name: &str) -> String {
     let hash = format!("{n:02x}").repeat(32);
     let shard = media.join(&hash[..2]);
     fs::create_dir_all(&shard).unwrap();
