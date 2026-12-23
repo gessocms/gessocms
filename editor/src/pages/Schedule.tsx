@@ -1,4 +1,5 @@
 import { readable } from '../ui/time';
+import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { isRecord } from '../state/guards';
 import { Button, Input } from '../ui/controls';
@@ -30,6 +31,8 @@ export function Schedule({
     refused: boolean;
     close: () => void;
     done: (plan: Plan | null) => void;
+    /** What belongs between the time and the buttons. */
+    more?: ComponentChildren;
   };
 }) {
   const url = `/api/editor/${kind}s/${encodeURIComponent(id)}/schedule`;
@@ -59,7 +62,7 @@ export function Schedule({
     return () => c.abort();
   }, [url, retry]);
 
-  /** `both` calls off what was planned with it as well. */
+  /** `both` calls off what was planned for the same time as well. */
   async function save(cancel: boolean, both = false) {
     const at = new Date(date);
     if (!cancel && (!(at.getTime() > Date.now()) || at.getHours() !== Number(date.slice(11, 13)))) {
@@ -124,19 +127,21 @@ export function Schedule({
       Cancel schedule
     </Button>
   ));
+  const about = (
+    <p>
+      The draft goes live as it is then. An edit that somebody has to approve stops the schedule. Keep Gesso running
+      to publish on time.
+    </p>
+  );
   const form = (
     <>
-      <p>
-        {direct && 'It goes on the site by itself. '}
-        The draft goes live as it is then. An edit that somebody has to approve stops the schedule. Keep Gesso running
-        to publish on time.
-      </p>
       <label>
         Local time · {Intl.DateTimeFormat().resolvedOptions().timeZone}
         <Input
           type="datetime-local"
           value={date}
           disabled={busy}
+          autoFocus={!!direct}
           onInput={(e) => change(e.currentTarget.value)}
           {...errors.at('publish_at')}
         />
@@ -144,7 +149,7 @@ export function Schedule({
       </label>
       {others.length > 0 && (
         <p>
-          Planned with it: {others.slice(0, 5).map((other) => `“${other.title || 'Untitled'}”`).join(', ')}
+          Planned for the same time: {others.slice(0, 5).map((other) => `“${other.title || 'Untitled'}”`).join(', ')}
           {others.length > 5 && ` and ${others.length - 5} more`}.
         </p>
       )}
@@ -173,6 +178,8 @@ export function Schedule({
       {plan !== undefined && direct && (
         <>
           {form}
+          {direct.more}
+          {about}
           <div class="confirm-actions">
             <Button disabled={busy} onClick={direct.close}>Close</Button>
             {off}
@@ -189,6 +196,7 @@ export function Schedule({
           }}
         >
           <summary>{pending ? 'Manage schedule' : stopped ? 'Choose another time' : 'Schedule publishing'}</summary>
+          {about}
           {form}
           {go}
           {off}

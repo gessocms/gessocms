@@ -65,7 +65,7 @@ const FIXED: Partial<Record<FieldType, number>> = { bool: 110, number: 110, date
 
 const own = (key: string, name: string, least: number, sorts = true): Column => ({ key, name, width: `${least}px`, least, sorts });
 const OWN: Column[] = [
-  own('$status', 'Status', 188, false),
+  own('$status', 'Status', 200, false),
   own('$updated_at', 'Edited', 120),
   own('$published_at', 'First published', 150),
   own('$created_at', 'Created', 120),

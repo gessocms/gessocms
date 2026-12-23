@@ -58,5 +58,10 @@
 .item-review .item-problems li { border-color: #ecd3a4; color: inherit; }
 .item-review :is(.item-findings, .item-problems) li strong { display: block; color: var(--ink); font-size: var(--text-ui); }
 .see-finished a { color: inherit; }
+.item-review .schedule-form .publish-time { padding: 0; border: 0; }
+.item-review .schedule-form label { margin-top: 0; }
+.schedule-form .named-drafts label { display: flex; margin: 0; }
+.schedule-form .named-drafts input { width: 16px; }
+.item-review .schedule-form .publish-time > * + * { margin-top: var(--space-3); }
 .schedule-form p { color: var(--muted); }
 .schedule-form [role=alert] { color: #a43024; }

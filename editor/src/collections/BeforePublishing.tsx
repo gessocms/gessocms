@@ -19,7 +19,7 @@ function List({ rows, reveal }: { rows: Finding[]; reveal?: (field: string) => v
 }
 
 /** What a visitor would notice on the finished page, and the drafts that can go out with it. */
-export function Look({ id, checks, chosen, choose, reveal, blocking = true }: {
+export function Look({ id, checks, chosen, choose, reveal, blocking = true, brief }: {
   id: string;
   checks: Checks;
   chosen: ReadonlySet<string>;
@@ -28,13 +28,15 @@ export function Look({ id, checks, chosen, choose, reveal, blocking = true }: {
   reveal?: (field: string) => void;
   /** Whether to say what keeps it from being published. */
   blocking?: boolean;
+  /** Only what somebody has to decide about. */
+  brief?: boolean;
 }) {
   const { drafts, findings } = checks;
   const listed = drafts.length > 0 && choose;
   const stops = blocking ? findings.filter((f) => f.level === 'stop') : [];
   const rows = findings.filter((f) => f.level !== 'stop' && !(listed && LISTED.includes(f.code)));
   const serious = rows.filter((f) => f.level === 'warn');
-  const minor = rows.filter((f) => f.level === 'note');
+  const minor = brief ? [] : rows.filter((f) => f.level === 'note');
   return (
     <>
       {stops.length > 0 && (
@@ -49,7 +51,7 @@ export function Look({ id, checks, chosen, choose, reveal, blocking = true }: {
           <h3>{serious.length ? 'Worth a look' : 'Good to know'}</h3>
           <List rows={[...serious, ...minor]} reveal={reveal} />
         </section>
-      ) : !stops.length && !listed && <section class="item-findings"><h3>Nothing to fix on the finished page</h3></section>}
+      ) : !stops.length && !listed && !brief && <section class="item-findings"><h3>Nothing to fix on the finished page</h3></section>}
       {checks.path && (
         <p class="see-finished"><a href={`/api/editor/items/${encodeURIComponent(id)}/preview`} target="_blank" rel="noopener">See the finished page</a></p>
       )}

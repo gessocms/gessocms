@@ -24,6 +24,8 @@ export interface NamedDraft {
   suggested: boolean;
   /** Came with the starter, and nobody has changed it. */
   sample?: boolean;
+  /** The menu, the header or the footer leads there. */
+  in_menu?: boolean;
   /** When it goes live by itself. */
   scheduled_for?: string;
 }

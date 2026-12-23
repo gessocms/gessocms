@@ -230,7 +230,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
       await item.reload();
       insist(false);
       show(undefined);
-      const list = panel?.checks?.drafts.find((draft) => draft.kind === 'page' && also?.includes(draft.id));
+      const list = panel?.checks?.drafts.find((draft) => draft.path === `/${collection.route}/` && !draft.in_menu && also?.includes(draft.id));
       live(wasLive, !!list);
     } catch (cause) {
       refuse(cause);
@@ -385,12 +385,14 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
               {can('delete') && <button type="button" class="danger" onClick={() => show({ what: 'trash' })}>Move to trash</button>}
             </Menu>
           )}
-          {main && <Button variant="primary" disabled={main.off} onClick={main.run}>{main.label}</Button>}
-          {schedules && (
-            <Menu variant="primary" aria-label="More ways to publish" title="More ways to publish" disabled={busy} label={<Icon path={EXPAND} />}>
-              <button type="button" onClick={() => void publish(undefined, true)}><Icon path={CALENDAR} /> {plan?.status === 'pending' ? 'Change the time…' : 'Schedule…'}</button>
-            </Menu>
-          )}
+          <span class="publish-split">
+            {main && <Button variant="primary" disabled={main.off} onClick={main.run}>{main.label}</Button>}
+            {schedules && (
+              <Menu variant="primary" aria-label="More ways to publish" title="More ways to publish" disabled={busy} label={<Icon path={EXPAND} />}>
+                <button type="button" onClick={() => void publish(undefined, true)}><Icon path={CALENDAR} /> {plan?.status === 'pending' ? 'Change the time…' : 'Schedule…'}</button>
+              </Menu>
+            )}
+          </span>
         </span>
       </header>
 
@@ -402,8 +404,8 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
         </p>
       )}
       {plan?.status === 'pending' && (
-        <p class="item-note"><Icon path={CALENDAR} /> Goes live {momentText(plan.publish_at)}{publisher && approval?.status === 'unenrolled' && !approval.required
-          ? ', with what you change until then.' : '. An edit stops this.'}{' '}
+        <p class="item-note"><Icon path={CALENDAR} /> <span>Goes live {momentText(plan.publish_at)}{publisher && approval?.status === 'unenrolled' && !approval.required
+          ? ', with what you change until then.' : '. An edit stops this.'}</span>{' '}
           {schedules && <Button variant="ghost" disabled={busy} onClick={() => void publish(undefined, true)}>Change</Button>}</p>
       )}
       {plan?.status === 'stale' && doc.state !== 'published' && (

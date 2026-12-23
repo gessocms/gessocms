@@ -388,6 +388,8 @@ struct Offer {
     suggested: bool,
     /// Came with the starter, and nobody has changed it.
     sample: bool,
+    /// The menu, the header or the footer leads there.
+    in_menu: bool,
     /// When it goes live by itself.
     #[serde(skip_serializing_if = "Option::is_none")]
     scheduled_for: Option<String>,
@@ -430,6 +432,7 @@ impl Offers {
             collection: None,
             suggested: suggested && !was_public,
             sample: false,
+            in_menu: false,
             scheduled_for,
         });
         Ok(())
@@ -460,6 +463,7 @@ impl Offers {
             collection: Some(name),
             suggested: !was_public,
             sample,
+            in_menu: false,
             scheduled_for,
         });
         Ok(())
@@ -595,6 +599,9 @@ impl Offers {
             };
             if kind == "page" {
                 self.page(&mut conn, &id, suggested).await?;
+                for offer in self.0.iter_mut().filter(|offer| offer.id == id) {
+                    offer.in_menu |= !suggested;
+                }
             } else if kind == "item" && suggested {
                 let ids = [id];
                 for choice in listing::choices_in(&mut conn, &facts.site, &ids).await? {

@@ -252,15 +252,15 @@ function Scheduling({ item, checks, busy, wait, reveal, close }: PanelProps) {
     <Dialog title={doc.live ? `Schedule the changes to this ${one}` : `Schedule this ${one}`} class="item-review" onDismiss={leave}>
       {error && <LoadError retry={reload}>Couldn’t load the schedule.</LoadError>}
       {!state && !error && <p role="status">Loading the schedule…</p>}
-      {checks && <Look id={item.id} checks={checks} chosen={also} choose={choose} reveal={(field) => {
-        close();
-        requestAnimationFrame(() => reveal(field));
-      }} />}
       {state && (
         <div class="schedule-form">
           <Schedule id={item.id} kind="item" revision={state.revision} busy={busy} wait={wait} also={also} direct={{
             refused: !!checks?.findings.some((f) => f.level === 'stop'),
             close: leave,
+            more: checks && <Look id={item.id} checks={checks} chosen={also} choose={choose} brief reveal={(field) => {
+              close();
+              requestAnimationFrame(() => reveal(field));
+            }} />,
             done: (plan) => {
               if (plan && checks) rememberLeft(checks.drafts, also);
               close();
