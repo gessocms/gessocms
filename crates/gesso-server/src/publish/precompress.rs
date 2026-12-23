@@ -19,8 +19,9 @@ const MIN_BYTES: usize = 512;
 /// Larger ones, such as a text file from the media library, are not read into
 /// memory for this.
 const MAX_BYTES: u64 = 8 * 1024 * 1024;
-/// Brotli's last two steps take ten times as long for about 5% less.
-const QUALITY: u32 = 9;
+/// From 7 on brotli fills larger tables for every file, 32 MB of them at 9, on
+/// each thread. That takes three times as long to make pages 0.6% smaller.
+const QUALITY: u32 = 6;
 
 /// Path of each copy in the site, and what it looks like.
 pub(super) type Packed = BTreeMap<String, Stamp>;
