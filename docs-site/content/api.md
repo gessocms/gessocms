@@ -357,9 +357,13 @@ A `richtext` value is HTML. The server cleans it when it is written and answers 
 | `pre` with `code` | `class="language-…"` |
 | `figure` `figcaption` | `data-size`: `small`, `medium` or `full`. `data-embed`: the address of a video, map or calendar that the Embed block accepts |
 | `img` | `src` (`/media/…` only), `alt`, `width`, `height` |
+| `video` | In a `figure`. `src` (`/media/….mp4` or `.webm`), `aria-label`: its name, `width`, `height` |
+| `audio` | In a `figure`. `src` (`/media/….mp3`, `.m4a`, `.ogg` or `.wav`), `aria-label` |
 | `table` `thead` `tbody` `tr` `th` `td` | `th`, `td`: `colspan`, `rowspan` |
 
-`h1` becomes `h2`. Other elements are removed and their text is kept, except where the text is not content (`script`, `style`, `svg` and the like). Pictures from other addresses are removed: upload them to `/media` first.
+`h1` becomes `h2`. Other elements are removed and their text is kept, except where the text is not content (`script`, `style`, `svg` and the like). Pictures, videos and audio from other addresses are removed: upload them to `/media` first.
+
+A `figure` with only a link to a `/media/…` file, and a caption if you like, is shown as a file with its name and format: `<figure><a href="/media/….pdf">Price list</a></figure>`. Published players also have controls and the captions of the video; leave both out when you write.
 
 ### Media
 

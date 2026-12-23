@@ -178,10 +178,11 @@ In a template, a filter can use **The post on this page**: "is not" lists the ot
 
 A `richtext` field opens in a writing editor. What you see is what is saved: clean HTML, with the look of your published pages.
 
-- **Type `/`** at the start of a word to add a heading, list, task list, quote, code block, table, image, embed or divider. Keep typing to search, use the arrow keys, press Enter.
+- **Type `/`** at the start of a word to add a heading, list, task list, quote, code block, table, image, video, audio, file, embed or divider. Keep typing to search, use the arrow keys, press Enter.
 - **Markdown works as you type:** `## ` for a heading, `- `, `1. ` or `[] ` for lists, `> ` for a quote, three backticks and a language for code, `**bold**`, `*italic*`, `~~struck~~`, `==highlighted==`, `` `code` `` and `[text](address)`. Backspace right after takes the change back.
 - **Paste** from Word, Google Docs, Notion, a spreadsheet, a web page or a Markdown file. Headings, lists, tables, links and code keep their structure; fonts, colors and hidden markup are left out. Ctrl/Cmd+Shift+V pastes plain text. Paste an address over selected words to link them, or a video address in an empty line to embed it.
 - **Pictures** can be pasted, dropped, uploaded or chosen from the library. They are stored in your media library first, and the text is saved once they are there. Select a picture to set its size, alt text, caption or link. A red dot on **Alt text** means it is still missing. A picture that a pasted page loads from another address is not copied: the text keeps a card where you can choose one from your library.
+- **Video, audio and files** go in the same ways as pictures: **Video**, **Audio** and **File** in the `/` list choose one from the library, and files you drop or paste are uploaded first. Select one to play it, change its name or replace it, and to set the size of a video. Visitors get the player of their browser, with the captions the video has in the library, or a link to the file. Neither needs JavaScript.
 - **Links** go to an address, or to a page, an item or a file of the library (**Choose from this site**): type a word and press Enter for the first match, or go through the list with the arrow keys. Ctrl/Cmd+K opens the form.
 - **Tables** show their tools when the cursor is in one: rows, columns, a heading row, merge and split. Tab goes to the next cell, and adds a row at the end.
 - **Embeds** play on the published page. The editor shows a card, because it loads nothing from other sites.
@@ -219,7 +220,7 @@ Filter the library by kind and format, and search it by name or alt text. Select
 
 To link to a file, select a button or link on the page and choose **File** under its address, or search for its name where formatted text asks for a link. The file becomes part of the published site.
 
-To add captions to a video, select it and choose **Upload captions** with a WebVTT file (`.vtt`) for each language. The language is taken from a name such as `tour.en.vtt`. The player in the library shows them.
+To add captions to a video, select it and choose **Upload captions** with a WebVTT file (`.vtt`) for each language. The language is taken from a name such as `tour.en.vtt`. The player in the library and videos in formatted text show them.
 
 Select a file and choose **Replace in drafts**. Select another file of the same kind and confirm to update every saved draft that uses it: image blocks, links, formatted text, collection fields and social preview images. Gesso keeps the original file, per-block alt text and published snapshots. It uses the same responsive width when available and otherwise uses the new original. Review the affected pages and items and schedule or publish them again.
 
