@@ -78,7 +78,7 @@ describe('any text at all', () => {
     'a', ' ', '\n', '&nbsp;', '&amp;', '<', 'x < y',
     `<img src="${cases.media[0][0]}">`, '<img src="https://x.test/a.png">', '<br>', '<hr>',
     '<figure data-embed="https://youtu.be/dQw4w9WgXcQ">', '<li data-checked="true">', '<td colspan="2">', '<td rowspan="3">',
-    '<a href="/x">', '<a href="javascript:x">', '<pre><code class="language-js">', '<div>', '</div>',
+    '<a href="/x">', `<a href="/media/${'ab'.repeat(32)}.pdf">`, `<video src="/media/${'ab'.repeat(32)}.mp4">`, `<source src="/media/${'ab'.repeat(32)}.mp3">`, '<a href="javascript:x">', '<pre><code class="language-js">', '<div>', '</div>',
     ...Object.keys(elements).flatMap((tag) => [`<${tag}>`, `</${tag}>`]),
   ];
   // Repeatable, so a failure can be run again.

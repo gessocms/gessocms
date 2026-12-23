@@ -148,6 +148,7 @@ struct FakeMedia;
 impl MediaSource for FakeMedia {
     fn resolve(&self, src: &str) -> Option<ImageAsset> {
         (src == "/media/a.jpg").then(|| ImageAsset {
+            captions: Vec::new(),
             src: src.into(),
             alt: "library alt".into(),
             width: Some(1600),

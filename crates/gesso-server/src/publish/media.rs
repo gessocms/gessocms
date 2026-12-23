@@ -18,7 +18,7 @@ use crate::render::MediaSource;
 use gesso_core::content::FieldType;
 use gesso_db::targets::Doc;
 use gesso_db::DbError;
-use gesso_render::{FileAsset, ImageAsset, ImageVariant};
+use gesso_render::{CaptionAsset, FileAsset, ImageAsset, ImageVariant};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write as _;
@@ -175,6 +175,24 @@ impl MediaFiles {
         if row.width > 0 && row.height > 0 {
             asset.width = u32::try_from(row.width).ok();
             asset.height = u32::try_from(row.height).ok();
+        }
+        for caption in &row.captions {
+            let file = FileName {
+                hash: caption.media_id.clone(),
+                width: None,
+                kind: Kind::Vtt,
+            };
+            let name = file_name(&file.hash, None, file.kind);
+            if parse_name(&name).is_none() || !is_file(&file.path(media_dir)) {
+                continue;
+            }
+            asset.captions.push(CaptionAsset {
+                src: format!("{PREFIX}{name}"),
+                language: caption.language.clone(),
+                label: caption.label.clone(),
+                default: caption.is_default,
+            });
+            self.files.push(Source::of(media_dir, &file));
         }
         for v in &row.variants {
             let Ok(w) = u32::try_from(v.width) else {

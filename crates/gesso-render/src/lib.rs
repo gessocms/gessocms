@@ -78,8 +78,8 @@ pub use html::{
     RenderedPage, MAX_TREE_DEPTH,
 };
 pub use model::{
-    Collection, CollectionItem, Crumb, FeedLink, FieldValue, FileAsset, FontAsset, FontCss,
-    HeadAssets, ImageAsset, ImageVariant, ItemInfo, PageLinks, PageMeta, Person, Picked,
+    CaptionAsset, Collection, CollectionItem, Crumb, FeedLink, FieldValue, FileAsset, FontAsset,
+    FontCss, HeadAssets, ImageAsset, ImageVariant, ItemInfo, PageLinks, PageMeta, Person, Picked,
     RenderNode, RenderNodeKind, RenderPage, RenderSite, RichText, Seo, Style,
 };
 pub use pager::page_links;

@@ -1,4 +1,4 @@
-import { drop, elements, rel, rename, sizes } from '../../../crates/gesso-render/src/richtext.json';
+import { audio, drop, elements, rel, rename, sizes, video } from '../../../crates/gesso-render/src/richtext.json';
 import type { embedOf } from './embed';
 import type { publishedUrl } from './url';
 
@@ -9,6 +9,8 @@ export const RULES = {
   drop,
   sizes,
   rel,
+  video,
+  audio,
 };
 
 const INLINE = /^(a|b|br|code|em|i|mark|s|strong|sub|sup|u)$/;
@@ -40,7 +42,10 @@ export function richNodes(
   const { content } = Object.assign(document.createElement('template'), { innerHTML: html });
   const all = (selector: string) => [...content.querySelectorAll(selector)];
   const upTo = (max: number) => (v: string) => /^\d+$/.test(v) && +v > 0 && +v <= max && v;
+  const plays = (kind: 'video' | 'audio') => (v: string) => /^\/media\/[0-9a-f]{64}\.\w+$/.test(v) && rules[kind].includes(v.slice(72)) && v;
   const checks: Record<string, (v: string) => string | false | null | undefined> = {
+    audio: plays('audio'),
+    video: plays('video'),
     blank: (v) => /^_blank$/i.test(v) && '_blank',
     bool: (v) => /^(true|false)$/.test(v) && v,
     embed: (v) => embedOf(v) && v,
@@ -74,14 +79,18 @@ export function richNodes(
     // The page a link opens in a new tab must not reach back to this one.
     const rel = node.getAttribute('rel');
     if (node.hasAttribute('target') && !rel?.includes('noopener')) node.setAttribute('rel', checks.rel(`${rel ?? ''} noopener`) as string);
-    if (name === 'img') {
+    const player = name === 'video' || name === 'audio';
+    if (player || name === 'img') {
+      const src = player && [old, ...old.querySelectorAll('source')].map((el) => checks[name]((el.getAttribute('src') ?? '').trim())).find(Boolean);
+      if (src) node.setAttribute('src', src);
       if (!node.hasAttribute('src')) {
         old.remove();
         continue;
       }
-      if (!node.hasAttribute('alt')) node.setAttribute('alt', '');
+      if (!player && !node.hasAttribute('alt')) node.setAttribute('alt', '');
     }
-    node.append(...old.childNodes);
+    // What a player holds is for browsers that have none.
+    if (!player) node.append(...old.childNodes);
     old.replaceWith(node);
   }
   if (!frame) return content;
@@ -106,6 +115,22 @@ export function richNodes(
     if (item.getAttribute('data-checked') === 'true') box.setAttribute('checked', '');
     label.append(box, ...(end < 0 ? parts : parts.slice(0, end)));
     line.prepend(label);
+  }
+  for (const player of all('video,audio')) {
+    player.setAttribute('preload', 'metadata');
+    player.setAttribute('controls', '');
+    if (player.localName === 'video') player.setAttribute('playsinline', '');
+  }
+  for (const link of all('figure>a')) {
+    const name = link.textContent!.trim();
+    const ext = /\.(\w+)([?#]|$)/.exec(link.getAttribute('href') ?? '')?.[1];
+    if (link.childElementCount || !ext) continue;
+    (link.parentNode as Element).className = 'gesso-file';
+    if (ext !== 'pdf') link.setAttribute('download', name.toLowerCase().endsWith('.' + ext) ? name : `${name}.${ext}`);
+    const [words, type] = ['span', 'small'].map((tag) => document.createElement(tag));
+    words.append(...link.childNodes);
+    type.append(ext.toUpperCase());
+    link.append(words, ' ', type);
   }
   for (const figure of all('figure[data-embed]')) {
     const embed = embedOf(figure.getAttribute('data-embed'));

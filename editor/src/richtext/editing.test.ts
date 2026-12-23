@@ -2,7 +2,7 @@
 import { NodeSelection, TextSelection, type Selection } from 'prosemirror-state';
 import { CellSelection } from 'prosemirror-tables';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { blockKind, insertEmbed, insertPicture, insertTable, linkRange, moveBlock, setBlock, setLink, tableSize, toggleHeadingRow, toggleList, toggleQuote } from './commands';
+import { blockKind, insertEmbed, insertMedia, insertTable, linkRange, moveBlock, setBlock, setLink, tableSize, toggleHeadingRow, toggleList, toggleQuote } from './commands';
 import { find, found, matches, step, stopFinding } from './find';
 import { parse, serialize } from './html';
 import { schema } from './schema';
@@ -183,7 +183,7 @@ describe('blocks', () => {
     expect(e.view.state.doc.lastChild?.type.name).toBe('paragraph');
     expect(html(e)).toBe('<p>a</p><figure data-embed="https://youtu.be/dQw4w9WgXcQ"></figure>');
     const other = editor();
-    run(other.view, insertPicture({ src: src('b'), alt: 'B' }));
+    run(other.view, insertMedia({ src: src('b'), alt: 'B' }));
     expect(html(other)).toBe(`<figure><img src="${src('b')}" alt="B"></figure>`);
   });
 
@@ -279,6 +279,19 @@ describe('the slash menu', () => {
     const e = editor('<pre><code></code></pre>', { blocks: () => blocks });
     e.type('/');
     expect(slash(e.view.state)).toBeNull();
+  });
+
+  it('asks the library for a film, a recording or a file', () => {
+    const library = vi.fn();
+    const all = blocksFor({ upload: null, library, embed });
+    const e = editor('', { blocks: () => all });
+    for (const word of ['video', 'podcast', 'pdf']) {
+      e.type(`/${word}`);
+      e.press('Enter');
+    }
+    expect(library.mock.calls).toEqual([['video'], ['audio'], ['document']]);
+    expect(search(all, 'youtube')[0].id).toBe('embed');
+    expect(html(e)).toBe('');
   });
 
   it('finds blocks by other words for them', () => {
@@ -415,14 +428,49 @@ describe('the clipboard', () => {
     expect(html(e)).toBe('<pre><code class="language-python">if a:\n  b</code></pre>');
   });
 
-  it('refuses files that are not pictures, and pictures it has no place for', () => {
+  it('adds every kind of file, each in its own form', async () => {
+    const at = (ext: string) => `/media/${'ab'.repeat(32)}.${ext}`;
+    const send = async (file: File) => ({ src: at(file.name.split('.').pop()!), alt: '', name: file.name, width: /webm/.test(file.name) ? 640 : 0, height: /webm/.test(file.name) ? 360 : 0 });
+    const uploads = new Uploads(send, () => {});
+    const e = editor('', { uploads });
+    const files = [
+      new File(['x'], 'Kitchen tour.webm', { type: 'video/webm' }),
+      new File(['x'], 'Interview.mp3', { type: 'audio/mpeg' }),
+      new File(['x'], 'Price list.pdf', { type: 'application/pdf' }),
+      new File(['x'], 'boat.png', { type: 'image/png' }),
+    ];
+    // The Finder puts the names on the clipboard as well.
+    e.paste({ 'text/plain': files.map((f) => f.name).join('\r') }, files);
+    expect(e.view.dom.textContent).toContain('Uploading Price list.pdf');
+    expect(html(e)).toBe('');
+    await vi.waitFor(() => expect(uploads.busy(e.view.state)).toBe(0));
+    const saved =
+      `<figure><video src="${at('webm')}" aria-label="Kitchen tour" width="640" height="360"></video></figure>` +
+      `<figure><audio src="${at('mp3')}" aria-label="Interview"></audio></figure>` +
+      `<figure><a href="${at('pdf')}">Price list</a></figure><figure><img src="${at('png')}" alt=""></figure>`;
+    expect(html(e)).toBe(saved);
+    // They play and look as on the published page, and stay what they are when they are read again.
+    expect(e.view.dom.querySelector('video')?.controls).toBe(true);
+    expect(e.view.dom.querySelector('.gesso-file')?.textContent).toBe('Price list PDF');
+    expect(html(editor(saved))).toBe(saved);
+  });
+
+  it('pastes the words when a file is only a picture of them, and says what a refused file was', async () => {
+    const uploads = new Uploads(() => Promise.reject(new Error('The library does not take files of this type.')), () => {});
+    const e = editor('', { uploads });
+    e.paste({ 'text/plain': 'Two cells' }, [new File(['x'], 'image.png', { type: 'image/png' })]);
+    expect(html(e)).toBe('<p>Two cells</p>');
+    e.paste({}, [new File(['x'], 'setup.exe')]);
+    await vi.waitFor(() => expect(e.view.dom.textContent).toContain('setup.exe was not uploaded'));
+    expect(e.view.dom.textContent).toContain('The library does not take files of this type.');
+    expect(html(e)).toBe('<p>Two cells</p>');
+  });
+
+  it('refuses files it has no place for', () => {
     const tell = vi.fn();
-    const e = editor('', { tell, uploads: new Uploads(() => new Promise(() => {}), () => {}) });
-    e.paste({}, [new File(['x'], 'a.pdf', { type: 'application/pdf' })]);
-    expect(tell).toHaveBeenLastCalledWith('Only pictures can be added to the text.');
     const none = editor('', { tell });
     none.paste({}, [new File(['x'], 'a.png', { type: 'image/png' })]);
-    expect(tell).toHaveBeenLastCalledWith('Pictures cannot be added here.');
+    expect(tell).toHaveBeenLastCalledWith('Files cannot be added here.');
     expect(html(none)).toBe('');
   });
 });

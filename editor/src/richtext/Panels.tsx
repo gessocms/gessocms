@@ -6,11 +6,12 @@ import {
 import type { EditorView } from 'prosemirror-view';
 import { Button, Input } from '../ui/controls';
 import { embedOf } from '../canvas/embed';
-import { embedUrl, linkOf, mediaId } from './allow';
+import { embedUrl, fileKind, linkOf, mediaId } from './allow';
 import { around, hasHeadingRow, insertEmbed, linkRange, removeAt, setAttrs, setLink, toggleHeadingRow, type Link } from './commands';
 import { find, found, step, stopFinding } from './find';
 import { Float, type Anchor } from './Float';
 import { Icon } from './icons';
+import { nounOf } from './views';
 import { schema } from './schema';
 import { choose, search, slash, type Block } from './slash';
 import { Bar, Menu, Tool } from './Toolbar';
@@ -215,7 +216,7 @@ const SIZE_NAMES = [
   { value: 'full', label: 'Full width' },
 ];
 
-/** Tools for the selected picture or embed. */
+/** Tools for the selected picture, file or embed. */
 export function FigureBar({ view, state, editLink, replace }: Common & { editLink: (pos: number) => void; replace: ((pos: number) => void) | null }) {
   const [writing, setWriting] = useState(false);
   const id = useId();
@@ -230,40 +231,50 @@ export function FigureBar({ view, state, editLink, replace }: Common & { editLin
   if (!node) return null;
   const { attrs } = node;
   const picture = node.type === schema.nodes.figure;
-  if (picture && !mediaId(attrs.src)) return null;
+  const file = node.type === schema.nodes.file;
+  if (!(picture ? mediaId(attrs.src) : !file || fileKind(attrs.src.split(/[?#]/)[0]))) return null;
+  const noun = picture ? 'image' : nounOf(node);
+  const words = file ? 'name' : 'alt';
+  const player = file && attrs.kind !== 'file' ? (view.nodeDOM(pos) as Element | null)?.querySelector<HTMLMediaElement>('video,audio') : null;
   const set = (values: Record<string, unknown>) => setAttrs(pos, values)(view.state, view.dispatch);
   const done = () => {
     setWriting(false);
     view.focus();
   };
   return (
-    <Float at={picture ? onPicture(atNode(view, pos)) : atNode(view, pos)} class={writing ? 'rt-form' : 'rt-tools'}>
+    <Float at={picture || attrs.kind === 'video' ? onPicture(atNode(view, pos)) : atNode(view, pos)} class={writing ? 'rt-form' : 'rt-tools'}>
       {writing ? (
-        <form aria-label="Alt text" onSubmit={(e) => {
+        <form aria-label={file ? 'Name' : 'Alt text'} onSubmit={(e) => {
           e.preventDefault();
-          set({ alt: field.current?.value.trim() ?? '' });
+          // A link without words could not be seen.
+          set({ [words]: field.current?.value.trim() || (attrs.kind === 'file' ? attrs.name : '') });
           done();
         }} onKeyDown={(e) => {
           if (e.key !== 'Escape') return;
           e.preventDefault();
           done();
         }}>
-          <label for={id}>Alt text</label>
-          <Input ref={field} id={id} defaultValue={attrs.alt} maxLength={500} aria-describedby={`${id}-note`} />
-          <p id={`${id}-note`} class="rt-note">Say what the picture shows, for people who cannot see it. Leave it empty if it is only decoration.</p>
+          <label for={id}>{file ? 'Name' : 'Alt text'}</label>
+          <Input ref={field} id={id} defaultValue={attrs[words]} maxLength={500} aria-describedby={`${id}-note`} />
+          <p id={`${id}-note`} class="rt-note">
+            {file ? (player ? `Read out to people who cannot see the ${noun}.` : 'Visitors read this on the link, and save the file under this name.')
+              : 'Say what the picture shows, for people who cannot see it. Leave it empty if it is only decoration.'}
+          </p>
           <div class="rt-actions">
             <Button variant="ghost" onClick={done}>Cancel</Button>
             <Button type="submit" variant="primary">Save</Button>
           </div>
         </form>
       ) : (
-        <Bar label={picture ? 'Image' : 'Embed'} onEscape={() => view.focus()}>
-          <Menu label="Size" text={SIZE_NAMES.find((s) => s.value === attrs.size)?.label ?? 'Original size'} one onClose={() => view.focus()}
-            items={SIZE_NAMES.map((s) => ({ id: s.label, label: s.label, checked: s.value === attrs.size, run: () => set({ size: s.value }) }))} />
+        <Bar label={noun[0].toUpperCase() + noun.slice(1)} onEscape={() => view.focus()}>
+          {player && <Tool label={`Play or pause the ${noun}`} onClick={() => void (player.paused ? player.play().catch(() => {}) : player.pause())}>Play</Tool>}
+          {(!file || attrs.kind === 'video') && <Menu label="Size" text={SIZE_NAMES.find((s) => s.value === attrs.size)?.label ?? 'Original size'} one onClose={() => view.focus()}
+            items={SIZE_NAMES.map((s) => ({ id: s.label, label: s.label, checked: s.value === attrs.size, run: () => set({ size: s.value }) }))} />}
           {picture && <Tool label={attrs.alt ? `Alt text: ${attrs.alt}` : 'No alt text yet'} class={attrs.alt ? '' : 'is-missing'} onClick={() => setWriting(true)}>Alt text</Tool>}
+          {file && <Tool label={attrs.name ? `Name: ${attrs.name}` : 'No name yet'} class={attrs.name ? '' : 'is-missing'} onClick={() => setWriting(true)}>Name</Tool>}
           {picture && <Tool label="Link" icon="link" pressed={!!attrs.href} onClick={() => editLink(pos)} />}
-          {picture && replace && <Tool label="Replace image" onClick={() => replace(pos)}>Replace</Tool>}
-          <Tool label={picture ? 'Remove image' : 'Remove embed'} icon="trash" onClick={() => {
+          {(picture || file) && replace && <Tool label={`Replace ${noun}`} onClick={() => replace(pos)}>Replace</Tool>}
+          <Tool label={`Remove ${noun}`} icon="trash" onClick={() => {
             removeAt(pos)(view.state, view.dispatch);
             view.focus();
           }} />

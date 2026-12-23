@@ -1,8 +1,9 @@
 import { chainCommands, createParagraphNear, exitCode, lift, setBlockType, toggleMark, wrapIn } from 'prosemirror-commands';
-import type { MarkType, Node, NodeType } from 'prosemirror-model';
+import type { Attrs, MarkType, Node, NodeType } from 'prosemirror-model';
 import { liftListItem, sinkListItem, splitListItem, wrapInList } from 'prosemirror-schema-list';
 import { NodeSelection, Selection, TextSelection, type Command, type EditorState, type Transaction } from 'prosemirror-state';
 import { TableMap, addRowAfter, deleteTable, goToNextCell, isInTable } from 'prosemirror-tables';
+import { fileKind, mediaId } from './allow';
 import { schema } from './schema';
 import type { Picture } from './uploads';
 
@@ -150,8 +151,15 @@ export const toggleHeadingRow: Command = (state, dispatch) => {
   return true;
 };
 
-export const insertPicture = (picture: Partial<Picture> & { upload?: string | null }) =>
-  insertBlock(n.figure.create({ src: '', ...picture }), (pos, tr) => NodeSelection.create(tr.doc, pos));
+/** How a text shows a library file: a picture, a player or a link to the file, by its name without the ending. */
+export function shownAs({ src, alt, name = '', width, height }: Picture): Attrs {
+  const size = { src, width: width || null, height: height || null };
+  return mediaId(src) ? { ...size, alt } : { ...size, kind: fileKind(src), name: alt || name.replace(/\.\w{1,5}$/, '').trim() || 'File' };
+}
+
+/** A picture, or with a `kind` a film, a recording or a file. */
+export const insertMedia = (attrs: Attrs) =>
+  insertBlock((attrs.kind ? n.file : n.figure).create({ src: '', ...attrs }), (pos, tr) => NodeSelection.create(tr.doc, pos));
 
 export const insertEmbed = (url: string) =>
   insertBlock(n.embed.create({ url }), (pos, tr) => NodeSelection.create(tr.doc, pos));
@@ -235,12 +243,12 @@ export const softenLine: Command = (state, dispatch, view) => {
   return false;
 };
 
-/** Enter in the caption of a picture goes on after the picture. */
+/** Enter in the caption of a picture or a file goes on after it. */
 const leaveCaption: Command = (state, dispatch, view) => {
   const { selection } = state;
   const { parent } = selection.$from;
   if (selection instanceof NodeSelection && selection.node.isBlock) return createParagraphNear(state, dispatch, view);
-  if (parent.type !== n.figure && parent.type !== n.embed) return false;
+  if (parent.type !== n.figure && parent.type !== n.embed && parent.type !== n.file) return false;
   if (dispatch) {
     const after = selection.$from.after();
     const tr = state.tr.insert(after, n.paragraph.create());

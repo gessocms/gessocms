@@ -30,7 +30,7 @@ pub(crate) fn canvas_policy() -> HeaderValue {
             let script = hash_source(option_env!("GESSO_CANVAS_SCRIPT_HASH"));
             let style = hash_source(option_env!("GESSO_CANVAS_STYLE_HASH"));
             let policy = format!(
-                "default-src 'none'; script-src {script} 'strict-dynamic'; style-src {style} 'self' https:; img-src 'self' https: http: data:; font-src 'self' https: data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-scripts"
+                "default-src 'none'; script-src {script} 'strict-dynamic'; style-src {style} 'self' https:; img-src 'self' https: http: data:; media-src 'self'; font-src 'self' https: data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-scripts"
             );
             HeaderValue::from_str(&policy).expect("content security policy is a valid header")
         })

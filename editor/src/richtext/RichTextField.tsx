@@ -1,8 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
-import { uploadMedia, toPicked, type PickedImage } from '../media/api';
+import { uploadMedia, toPicked, type MediaItem } from '../media/api';
+import type { MediaKind } from '../media/formats';
 import { unwrap, wrap } from './bare';
 import { LinkPicker } from './LinkPicker';
 import { RichText, type RichTextProps } from './RichText';
+import type { Picture } from './uploads';
+
+const named = (item: MediaItem): Picture => ({ ...toPicked(item), name: item.name });
 
 type Picker = typeof import('../media/MediaPicker')['MediaPicker'];
 type Ask<T> = (answer: T | null) => void;
@@ -21,7 +25,7 @@ export type RichTextFieldProps = Pick<RichTextProps, 'label' | 'value' | 'onChan
 export function RichTextField({ disabled = false, error, label, bare, ...props }: RichTextFieldProps) {
   const id = useId();
   const [Library, setLibrary] = useState<Picker | null>(null);
-  const [asking, setAsking] = useState<'media' | 'link' | null>(null);
+  const [asking, setAsking] = useState<MediaKind | 'link' | null>(null);
   const answer = useRef<Ask<never> | null>(null);
   const finish = (value: unknown) => {
     const reply = answer.current as Ask<unknown> | null;
@@ -32,19 +36,19 @@ export function RichTextField({ disabled = false, error, label, bare, ...props }
   // Whoever waits for an answer gets one, also when the field goes away.
   useEffect(() => () => answer.current?.(null), []);
 
-  const ask = <T,>(what: 'media' | 'link') =>
+  const ask = <T,>(what: MediaKind | 'link') =>
     new Promise<T | null>((resolve) => {
       answer.current?.(null);
       answer.current = resolve as Ask<never>;
       setAsking(what);
     });
-  const pickMedia = async () => {
+  const pickMedia = async (kind: MediaKind) => {
     if (!Library) {
       const url = './media.js';
       const mod: typeof import('../media/MediaPicker') = await (import.meta.env.DEV ? import('../media/MediaPicker') : import(/* @vite-ignore */ url));
       setLibrary(() => mod.MediaPicker);
     }
-    return ask<PickedImage>('media');
+    return ask<Picture>(kind);
   };
 
   return (
@@ -53,10 +57,10 @@ export function RichTextField({ disabled = false, error, label, bare, ...props }
       <RichText {...props} value={bare ? wrap(props.value) : props.value}
         onChange={bare ? (html) => props.onChange(unwrap(html)) : props.onChange}
         label={label} readOnly={disabled} invalid={!!error} describedBy={error ? `${id}-error` : undefined}
-        onUploadImage={async (file) => toPicked(await uploadMedia(file, ''))}
+        onUpload={async (file) => named(await uploadMedia(file, ''))}
         pickMedia={pickMedia} pickLink={() => ask<{ href: string; label: string }>('link')} />
       {error && <span role="alert" id={`${id}-error`}>{error}</span>}
-      {asking === 'media' && Library && <Library onPick={finish} onClose={() => finish(null)} />}
+      {asking && asking !== 'link' && Library && <Library kind={asking} onChoose={(item) => finish(named(item))} onClose={() => finish(null)} />}
       {asking === 'link' && <LinkPicker onPick={finish} onClose={() => finish(null)} />}
     </div>
   );

@@ -1,0 +1,8 @@
+/* Films, recordings and files in rich text. Only on pages that have one, after richtext.css. */
+:where(.gesso-rich figure video){display:block;max-width:100%;height:auto;margin:0 auto;background:#111}
+:where(.gesso-rich figure[data-size] video,.gesso-rich figure audio){display:block;width:100%}
+:where(.gesso-rich figure:has(audio),.gesso-rich .gesso-file){width:100%;max-width:36em}
+:where(.gesso-rich .gesso-file a){display:flex;align-items:baseline;justify-content:space-between;gap:1em;padding:.8em 1em;border:1px solid var(--rich-line);border-radius:.4em;text-decoration:none}
+:where(.gesso-rich .gesso-file a:hover){background:var(--rich-tint)}
+:where(.gesso-rich .gesso-file span){min-width:0;overflow-wrap:anywhere;font-weight:600}
+:where(.gesso-rich .gesso-file small){flex:none;color:var(--rich-quiet);font-size:.8em}

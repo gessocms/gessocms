@@ -1,7 +1,7 @@
 import { DOMParser as Reader, type Mark, type Node } from 'prosemirror-model';
 import { EditorState } from 'prosemirror-state';
 import { fixTables } from 'prosemirror-tables';
-import { mediaId } from './allow';
+import { fileKind, mediaId } from './allow';
 import { schema } from './schema';
 
 const reader = Reader.fromSchema(schema);
@@ -98,10 +98,15 @@ function inline(parent: Node): string {
   return out;
 }
 
-/** Blocks that are saved. Of a picture that is not in the library, only the caption is. */
+/** Whether what a figure is about is in the library. */
+const inLibrary = ({ type, attrs }: Node) =>
+  type.name === 'figure' ? !!mediaId(attrs.src)
+    : attrs.kind === 'file' ? !!attrs.name.trim() && !!fileKind(attrs.src.split(/[?#]/)[0]) : fileKind(attrs.src) === attrs.kind;
+
+/** Blocks that are saved. Of a picture or a file that is not in the library, only the caption is. */
 const saved = (parent: Node): Node[] =>
   parent.content.content.flatMap((node) => {
-    if (node.type.name !== 'figure' || mediaId(node.attrs.src)) return [node];
+    if (!['figure', 'file'].includes(node.type.name) || inLibrary(node)) return [node];
     return inline(node) ? [schema.nodes.paragraph.create(null, node.content)] : [];
   });
 const blocks = (nodes: Node[]) => nodes.map(block).join('');
@@ -157,6 +162,12 @@ function figure(node: Node): string {
   const words = inline(node);
   const caption = words && `<figcaption>${words}</figcaption>`;
   if (url) return `${open('figure', [['data-embed', url], ['data-size', size]])}${caption}</figure>`;
+  if (node.type.name === 'file') {
+    const { kind, src, name, width, height } = node.attrs;
+    const file = kind === 'file' ? `${open('a', [['href', src]])}${text(name)}</a>`
+      : `${open(kind, [['src', src], ['aria-label', name], ['width', width], ['height', height]])}</${kind}>`;
+    return `${open('figure', [['data-size', size]])}${file}${caption}</figure>`;
+  }
   const picture = href ? `${link(node)}${img(node)}</a>` : img(node);
   return `${open('figure', [['data-size', size]])}${picture}${caption}</figure>`;
 }
@@ -179,6 +190,7 @@ function block(node: Node): string {
     case 'list_item':
       return `${open('li', [['data-checked', attrs.checked]])}${item(node)}</li>`;
     case 'figure':
+    case 'file':
     case 'embed':
       return figure(node);
     case 'horizontal_rule':

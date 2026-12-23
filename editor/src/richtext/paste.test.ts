@@ -99,6 +99,22 @@ describe('pasting from', () => {
     expect(from(location.origin)).toBe(`<p>a</p><figure><img src="${src}" alt="b"></figure>`);
     expect(from('https://elsewhere.test')).toBe('<p>a</p>');
   });
+
+  it('this site, with films and files', () => {
+    const at = (ext: string, origin = '') => `${origin}/media/${'ab'.repeat(32)}.${ext}`;
+    const copied = (origin: string) =>
+      `<div style="color:red"><figure><video src="${at('mp4', origin)}" controls width="640" height="360"></video><figcaption>Us</figcaption></figure>` +
+      `<p>a<video><source src="${at('webm', origin)}"></video></p>` +
+      `<figure class="gesso-file"><a href="${at('pdf', origin)}"><span>Price list</span> <small>PDF</small></a></figure></div>`;
+    expect(paste(copied(location.origin)).saved).toBe(
+      `<figure><video src="${at('mp4')}" width="640" height="360"></video><figcaption>Us</figcaption></figure>` +
+        `<p>a</p><figure><video src="${at('webm')}"></video></figure><figure><a href="${at('pdf')}">Price list</a></figure>`,
+    );
+    // From another site they hold a place that says so, and only what can be shown is saved.
+    const other = paste(copied('https://elsewhere.test'));
+    expect(parse(other.html).firstChild).toMatchObject({ type: { name: 'file' }, attrs: { src: at('mp4', 'https://elsewhere.test') } });
+    expect(other.saved).toMatch(/^<p>Us<\/p><p>a<\/p><p><a href="https:\/\/elsewhere.test/);
+  });
 });
 
 it('keeps what the editor itself copied', () => {

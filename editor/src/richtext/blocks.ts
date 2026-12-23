@@ -1,6 +1,7 @@
 import { setBlockType } from 'prosemirror-commands';
 import type { Command } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
+import type { MediaKind } from '../media/formats';
 import { insertRule, insertTable, setBlock, toggleList, toggleQuote } from './commands';
 import { schema } from './schema';
 import type { Block } from './slash';
@@ -10,7 +11,8 @@ const { nodes: n } = schema;
 /** What the editor's own surroundings can do for a block. */
 export type Asks = {
   upload: (() => void) | null;
-  library: (() => void) | null;
+  /** Choose a file of this kind from the library, or put one there first. */
+  library: ((kind: MediaKind) => void) | null;
   embed: () => void;
 };
 
@@ -30,10 +32,15 @@ export function blocksFor({ upload, library, embed }: Asks): Block[] {
     block('tasks', 'Task list', 'With checkboxes', 'todo checklist checkbox', 'tasks', run(toggleList('tasks'))),
     block('quote', 'Quote', 'Someone else’s words', 'blockquote citation', 'quote', run(toggleQuote())),
     ...(upload ? [block('image', 'Image', 'Upload from this device', 'picture photo upload', 'image', upload)] : []),
-    ...(library ? [block('library', 'Image from library', 'Already uploaded', 'media picture photo', 'library', library)] : []),
+    ...(library ? [
+      block('library', 'Image from library', 'Already uploaded', 'media picture photo', 'library', () => library('image')),
+      block('video', 'Video', 'MP4 or WebM, with its captions', 'film movie clip media', 'video', () => library('video')),
+      block('audio', 'Audio', 'A recording with a player', 'sound music podcast media', 'audio', () => library('audio')),
+      block('file', 'File', 'A PDF or another file to open or save', 'document pdf download attachment media', 'file', () => library('document')),
+    ] : []),
     block('table', 'Table', 'Rows and columns', 'grid', 'table', run(insertTable())),
     block('code', 'Code block', 'Keeps every space', 'pre snippet program', 'codeblock', run(setBlockType(n.code_block))),
-    block('embed', 'Embed', 'YouTube, Vimeo, Google Maps, Calendly', 'video map calendar iframe', 'embed', embed),
+    block('embed', 'Embed', 'YouTube, Vimeo, Google Maps, Calendly', 'youtube video map calendar iframe', 'embed', embed),
     block('divider', 'Divider', 'A line across', 'horizontal rule hr separator', 'divider', run(insertRule)),
   ];
 }
