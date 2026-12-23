@@ -869,7 +869,7 @@ pub struct Taken {
 
 /// See [`Taken::yielding`]. The index of the addresses in use covers what is
 /// published, so the last part has to say that this is what it looks for.
-const YIELDING: &str = "
+pub(crate) const YIELDING: &str = "
     WITH hidden AS (
         SELECT id, slug AS path FROM pages
         WHERE site_id = ?1 AND page_kind = 'page' AND published_at IS NULL AND slug <> ''

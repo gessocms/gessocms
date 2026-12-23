@@ -647,10 +647,12 @@ pub async fn delete_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbEr
     }
 }
 
-/// Items whose text holds the bound id somewhere.
+/// Items whose text holds the bound id somewhere, in the collections that
+/// [`pointing`] names.
 macro_rules! mentions {
     () => {
         "FROM items i WHERE i.id <> ?1 AND i.deleted_at IS NULL
+           AND i.collection_id IN (SELECT value FROM json_each(?2))
            AND (instr(i.data_json, ?1) > 0 OR instr(ifnull(i.published_data_json, ''), ?1) > 0)
          ORDER BY i.collection_id, i.slug"
     };
@@ -670,19 +672,42 @@ pub struct Referrer {
     pub live: bool,
 }
 
-/// Items that point at `id`, in their draft or live. Those in the trash are
-/// left out.
-pub async fn referrers_in(conn: &mut SqliteConnection, id: &str) -> Result<Vec<Referrer>, DbError> {
-    let site: Option<String> = sqlx::query_scalar(
-        "SELECT c.site_id FROM items i JOIN collections c ON c.id = i.collection_id
+/// The collections with a field that takes items of the one that `id` is in,
+/// as JSON. Mostly there are none, and then no item has to be read.
+async fn pointing(
+    conn: &mut SqliteConnection,
+    id: &str,
+) -> Result<Option<(Vec<Shape>, String)>, DbError> {
+    let own: Option<(String, String)> = sqlx::query_as(
+        "SELECT c.site_id, c.slug FROM items i JOIN collections c ON c.id = i.collection_id
          WHERE i.id = ?",
     )
     .bind(id)
     .fetch_optional(&mut *conn)
     .await?;
-    let schema = match site {
-        Some(site) => published::site_schema_in(conn, &site).await?,
-        None => return Ok(Vec::new()),
+    let Some((site, slug)) = own else {
+        return Ok(None);
+    };
+    let mut schema = published::site_schema_in(conn, &site).await?;
+    let points = |field: &Field| {
+        let mut subs = field.options.fields.iter();
+        field.refers_to() == Some(&slug)
+            || subs.any(|s| s.field_type.refers() && s.options.collection.as_deref() == Some(&slug))
+    };
+    schema.retain(|shape| shape.fields.iter().any(points));
+    if schema.is_empty() {
+        return Ok(None);
+    }
+    let ids: Vec<&str> = schema.iter().map(|s| s.collection.id.as_str()).collect();
+    let ids = serde_json::to_string(&ids)?;
+    Ok(Some((schema, ids)))
+}
+
+/// Items that point at `id`, in their draft or live. Those in the trash are
+/// left out.
+pub async fn referrers_in(conn: &mut SqliteConnection, id: &str) -> Result<Vec<Referrer>, DbError> {
+    let Some((schema, within)) = pointing(conn, id).await? else {
+        return Ok(Vec::new());
     };
     let watch = Watch::over(conn).await?;
     let mut out = Vec::new();
@@ -690,6 +715,7 @@ pub async fn referrers_in(conn: &mut SqliteConnection, id: &str) -> Result<Vec<R
     // their texts.
     let mut rows = sqlx::query_as::<_, ItemRow>(columns!("SELECT", mentions!()))
         .bind(id)
+        .bind(within)
         .fetch(&mut *conn);
     while let Some(mut row) = rows.try_next().await? {
         let own = |shape: &&Shape| shape.collection.id == row.collection_id;
@@ -730,9 +756,13 @@ pub async fn detach_in(
     id: &str,
     by: &Author<'_>,
 ) -> Result<usize, DbError> {
+    let Some((_, within)) = pointing(conn, id).await? else {
+        return Ok(0);
+    };
     let mut changed = 0;
     let ids: Vec<String> = sqlx::query_scalar(concat!("SELECT i.id ", mentions!()))
         .bind(id)
+        .bind(within)
         .fetch_all(&mut *conn)
         .await?;
     for other in ids {

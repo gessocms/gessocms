@@ -171,7 +171,10 @@ async fn alias(
 ) -> Result<Option<Holder>, DbError> {
     Ok(sqlx::query_as(
         "SELECT id, title, deleted_at IS NOT NULL AS trashed FROM pages
-         WHERE site_id = ?1 AND id <> ?3 AND (
+         WHERE site_id = ?1 AND id <> ?3
+           AND (instr(seo_json, '\"gesso_redirects\"') > 0
+                OR instr(published_seo_json, '\"gesso_redirects\"') > 0)
+           AND (
              (?4 AND EXISTS (SELECT 1 FROM json_each(seo_json, '$.gesso_redirects')
                              WHERE value = ?2))
              OR EXISTS (SELECT 1 FROM json_each(published_seo_json, '$.gesso_redirects')
