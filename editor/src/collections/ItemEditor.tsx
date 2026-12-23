@@ -4,6 +4,7 @@ import { SaveStatus } from '../api/SaveStatus';
 import { isReady, type ApprovalState } from '../pages/Approval';
 import { readSite } from '../pages/liveApi';
 import { withApproval } from '../pages/approvals';
+import { isAhead, keepTime, type Plan } from '../pages/plans';
 import { can } from '../state/role';
 import { Button } from '../ui/controls';
 import { Menu } from '../ui/Menu';
@@ -33,12 +34,6 @@ const loadPanels = (): Promise<Panels> => {
   return import.meta.env.DEV ? import('./ItemPanels') : import(/* @vite-ignore */ url);
 };
 type Shown = 'publish' | 'history' | 'preview' | 'comments' | 'trash' | 'unpublish';
-
-export interface Plan {
-  publish_at: string;
-  status: 'pending' | 'failed' | 'stale' | 'published';
-  reason: string | null;
-}
 
 export function ItemEditor({ siteId, id, collectionId }: { siteId: string; id: string; collectionId?: string }) {
   const [item, open] = useState<OpenItem>();
@@ -108,7 +103,7 @@ function usePublishing(item: OpenItem, round: number) {
       abort.abort();
     };
   }, [item, item.fresh, item.doc.revision, item.doc.state, round]);
-  return { approval, setApproval, plan };
+  return { approval, setApproval, plan, setPlan };
 }
 
 function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
@@ -137,7 +132,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   }, [panel]);
 
   const [round, again] = useState(0);
-  const { approval, setApproval, plan } = usePublishing(item, round);
+  const { approval, setApproval, plan, setPlan } = usePublishing(item, round);
   const [strict, insist] = useState(false);
   const [refused, setRefused] = useState<Problem[]>([]);
   const [busy, wait] = useState(false);
@@ -228,6 +223,20 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
     } finally {
       wait(false);
       again((n) => n + 1);
+    }
+  }
+  async function keep(stopped: Plan) {
+    if (busy) return;
+    wait(true);
+    try {
+      await item.flush();
+      const kept = await keepTime('item', item.id, stopped);
+      setPlan(kept);
+      announce(`“${called}” goes live ${momentText(kept.publish_at)} after all.`);
+    } catch (cause) {
+      refuse(cause);
+    } finally {
+      wait(false);
     }
   }
   function live(before: boolean) {
@@ -369,12 +378,16 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
         </p>
       )}
       {plan?.status === 'pending' && (
-        <p class="item-note"><Icon path={CALENDAR} /> Goes live {momentText(plan.publish_at)}. An edit stops this.{' '}
+        <p class="item-note"><Icon path={CALENDAR} /> Goes live {momentText(plan.publish_at)}{publisher && approval?.status === 'unenrolled' && !approval.required
+          ? ', with what you change until then.' : '. An edit stops this.'}{' '}
           <Button variant="ghost" onClick={() => show({ what: 'publish' })}>Change</Button></p>
       )}
       {plan?.status === 'stale' && doc.state !== 'published' && (
-        <p class="item-note is-warning" role="status">It was edited, so it will not go live {momentText(plan.publish_at)} as planned.{' '}
-          <Button variant="ghost" onClick={() => show({ what: 'publish' })}>Schedule again</Button></p>
+        <p class="item-note is-warning" role="status">
+          {plan.reason ? 'It was sent for review' : 'It was edited'}, so it will not go live {momentText(plan.publish_at)} as planned.{' '}
+          {publisher && ready && isAhead(plan) && <Button disabled={busy} onClick={() => void keep(plan)}>Keep the time</Button>}{' '}
+          {publisher && ready && <Button variant="ghost" onClick={() => show({ what: 'publish' })}>Choose another time</Button>}
+        </p>
       )}
       {plan?.status === 'failed' && (
         <p class="item-note is-warning" role="status">It did not go live as planned. {plan.reason}{' '}

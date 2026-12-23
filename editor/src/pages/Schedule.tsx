@@ -5,13 +5,7 @@ import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
 import { headers } from './api';
 import type { Kind } from './Approval';
-
-type Plan = {
-  publish_at: string;
-  status: 'pending' | 'failed' | 'stale' | 'published';
-  /** Why it did not go out. */
-  reason: string | null;
-};
+import { isAhead, keepTime, localInput, type Plan } from './plans';
 
 export function Schedule({
   id,
@@ -28,10 +22,13 @@ export function Schedule({
 }) {
   const url = `/api/editor/${kind}s/${encodeURIComponent(id)}/schedule`;
   const [plan, set] = useState<Plan | null>();
-  const [date, change] = useState('');
+  // The planned time is there to be corrected, and only a change of it is unsaved.
+  const planned = plan && plan.status !== 'published' && isAhead(plan) ? localInput(plan.publish_at) : '';
+  const [typed, change] = useState<string>();
+  const date = typed ?? planned;
   const [error, fail] = useState('');
   const errors = useFieldErrors({ publishAt: 'publish_at' });
-  useUnsaved(!!date);
+  useUnsaved(!!date && date !== planned);
   const [retry, reload] = useState(0);
   useEffect(() => {
     const c = new AbortController();
@@ -66,7 +63,19 @@ export function Schedule({
         throw isRecord(result) && typeof result.message === 'string' ? result : Error('Could not update schedule.');
       }
       set(cancel ? null : (result as Plan));
-      change('');
+      change(undefined);
+    } catch (e) {
+      errors.fail(e);
+    } finally {
+      wait(false);
+    }
+  }
+  async function keep(stopped: Plan) {
+    wait(true);
+    errors.clear();
+    try {
+      set(await keepTime(kind, id, stopped));
+      change(undefined);
     } catch (e) {
       errors.fail(e);
     } finally {
@@ -74,6 +83,7 @@ export function Schedule({
     }
   }
   const pending = plan?.status === 'pending';
+  const stopped = plan?.status === 'stale' && isAhead(plan) ? plan : undefined;
   return (
     <section class="publish-time">
       {plan && (
@@ -89,6 +99,11 @@ export function Schedule({
           {plan.reason ? ' · ' + plan.reason : plan.status === 'stale' && ' · the draft changed'}
         </p>
       )}
+      {stopped && (
+        <Button disabled={busy} onClick={() => void keep(stopped)}>
+          Keep the time
+        </Button>
+      )}
       {plan !== undefined && (
         <details
           onToggle={(event) => {
@@ -97,8 +112,11 @@ export function Schedule({
             if (open) parentElement!.scrollIntoView({ block: 'nearest' });
           }}
         >
-          <summary>{pending ? 'Manage schedule' : 'Schedule publishing'}</summary>
-          <p>Edits stop the schedule. Keep Gesso running to publish on time.</p>
+          <summary>{pending ? 'Manage schedule' : stopped ? 'Choose another time' : 'Schedule publishing'}</summary>
+          <p>
+            The draft goes live as it is then. An edit stops the schedule when somebody has to approve it, or when a person
+            who cannot publish makes it. Keep Gesso running to publish on time.
+          </p>
           <label>
             Local time · {Intl.DateTimeFormat().resolvedOptions().timeZone}
             <Input
@@ -110,7 +128,7 @@ export function Schedule({
             />
             {errors.note('publish_at')}
           </label>
-          <Button disabled={busy || !date} onClick={() => save(false)}>
+          <Button disabled={busy || !date || (pending && date === planned)} onClick={() => save(false)}>
             {pending ? 'Reschedule' : 'Schedule'}
           </Button>
           {pending && (

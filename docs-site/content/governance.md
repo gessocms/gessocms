@@ -56,6 +56,8 @@ The server enforces the rule, so it also covers templates, AI proposals, imports
 
 An approval belongs to the exact content that was reviewed. Any later change, including SEO edits and image replacements, makes it invalid, and the draft needs another review. If you submitted the draft, or edited it since it was last approved, you cannot approve it. The checklist says why.
 
+If the site does not ask for approval every time, a review is about one version: when that is published, it is over.
+
 **Review history** in the checklist lists every submission and decision with its note.
 
 ### Changes that have no draft
@@ -74,7 +76,7 @@ If you work alone, leave the setting off. You can still ask for a review of a si
 
 The dashboard bell shows comments, replies, mentions, reviews and scheduled releases. Write `@` and a name in a comment to mention a person.
 
-The person who scheduled a release hears about it when it is published, when somebody cancels it, when it goes stale because the draft changed, and when it fails. The reason is in the notification, on the schedule in the checklist and in the audit log.
+The person who scheduled a release hears about it when it is published, when somebody cancels it, when an edit stops it that somebody has to look at first, and when it fails. The reason is in the notification, on the schedule in the checklist and in the audit log.
 
 ### Email
 
