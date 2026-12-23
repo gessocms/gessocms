@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { messageOf, request } from '../api/request';
+import { messageOf, request, RequestError } from '../api/request';
 import { PagePreview } from '../canvas/PagePreview';
 import { Approval, isReady, type ApprovalState } from '../pages/Approval';
 import { withApproval } from '../pages/approvals';
@@ -107,6 +107,37 @@ function useNames(item: OpenItem, content: Content | null | undefined): Names {
   return namesOf(item);
 }
 
+/** What a visitor would notice on the finished page. */
+export interface Finding {
+  code: string;
+  level: 'stop' | 'warn' | 'note';
+  title: string;
+  message: string;
+}
+export function Findings({ id, revision }: { id: string; revision: number }) {
+  const path = `/items/${encodeURIComponent(id)}`;
+  const { value: found, error } = useLoaded(
+    (signal) => request<{ path: string | null; findings: Finding[] }>(path + '/checks', { signal }).catch((cause) => {
+      // Nothing there to check. Publishing says why.
+      if (cause instanceof RequestError && cause.status === 404) return null;
+      throw cause;
+    }),
+    [id, revision],
+  );
+  if (found === null) return null;
+  if (error) return <p class="muted">Couldn’t check the finished page.</p>;
+  if (!found) return <p role="status">Checking the finished page…</p>;
+  // Fields that stop it are named above, by the item itself.
+  const rows = found.findings.filter((f) => f.level !== 'stop');
+  return (
+    <section class="item-findings">
+      <h3>{rows.length ? 'Worth a look' : 'Nothing to fix on the finished page'}</h3>
+      {rows.length > 0 && <ul>{rows.map((f) => <li key={f.code + f.message}><strong>{f.title}</strong> {f.message}</li>)}</ul>}
+      {found.path && <p><a href={`/api/editor${path}/preview`} target="_blank" rel="noopener">See the finished page</a></p>}
+    </section>
+  );
+}
+
 function Publishing({ item, approval, setApproval, busy, wait, publish, published, refuse, close }: PanelProps) {
   const { collection, doc } = item;
   const [state, setState] = useState(approval);
@@ -171,6 +202,7 @@ function Publishing({ item, approval, setApproval, busy, wait, publish, publishe
               </details>
               : <p>The draft is the same as what visitors see.</p>
             : <p>Nobody can see it yet. Publishing puts it on the site{collection.route !== null ? ' and into every list that shows it' : ''}.</p>}
+          {doc.state !== 'published' && <Findings id={item.id} revision={doc.revision} />}
           {(can('edit') || can('approve')) && (
             <Approval id={item.id} kind="item" value={state} busy={busy} wait={wait}
               update={(next) => {
