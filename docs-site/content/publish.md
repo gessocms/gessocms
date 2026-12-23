@@ -71,7 +71,7 @@ An item has its own title, description, image and indexing setting. For what you
 
 ## Feeds
 
-Turn on the feed in the settings of a collection to publish `/blog/feed.xml` (RSS) and `/blog/feed.json` with its newest items. The site needs a public address, and the collection an address and access through the public API. Every page links to the feeds so that readers find them. Items with **Exclude from search** are left out.
+Turn on the feed in the settings of a collection to publish `/blog/feed.xml` (RSS) and `/blog/feed.json` with its newest items. The site needs a public address, and the collection an address and access through the public API. Every page links to the feeds so that readers find them. Items with **Exclude from search** are left out. When the collection gets another address, the old addresses of its feeds lead to the new ones.
 
 ## Search file
 
