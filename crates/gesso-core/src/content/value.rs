@@ -65,7 +65,11 @@ fn check(fields: &[Field], data: &Data, all: bool) -> Vec<Problem> {
         check_value(&f.spec(), data.get(&f.key), &f.key, all, &mut out);
     }
     if data.iter().map(|(k, v)| k.len() + weight(v)).sum::<usize>() > MAX_ITEM_BYTES {
-        out.push(Problem::new("", "too_long", "This item is too large. An item can hold 1 MB."));
+        out.push(Problem::new(
+            "",
+            "too_long",
+            "This item is too large. An item can hold 1 MB.",
+        ));
     }
     out
 }

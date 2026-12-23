@@ -14,6 +14,7 @@ use axum::response::Html;
 use axum::Json;
 use gesso_core::content::value::references;
 use gesso_core::content::{address, Shape, Target, TargetKind};
+use gesso_db::listing::{self, Choice};
 use gesso_db::published::{self, PublishedItem, PublishedRow};
 use gesso_db::targets::Doc;
 use gesso_db::{addresses, DbError};
@@ -310,15 +311,27 @@ pub(super) async fn checks(
         }
     }
     let paths = Paths::load(&state, &draft).await?;
+    let drafts = named_drafts(&state, &draft).await?;
+    let mut with: Vec<Value> = (drafts.iter())
+        .map(|d| json!({ "id": d.id, "title": d.title, "kind": "item" }))
+        .collect();
+    with.extend(design(&draft).map(|(id, name)| {
+        json!({ "id": id, "title": format!("The design of “{name}”"), "kind": "template" })
+    }));
     let (path, facts, found) = blocking(move || {
         let mut found = Vec::new();
         template(&draft, &mut found);
         bindings(&draft, &mut found);
-        content(&draft, &mut found);
+        content(&draft, &drafts, &mut found);
         if let Some(filled) = draft.fill(look.page.unwrap_or(1).max(1))? {
             lists(&draft, &filled, &mut found);
             let html = draft.site.html(&filled.page)?;
-            links(&draft, &paths, &html, &mut found);
+            let (menus, own) = match draft.doc {
+                Doc::Item { .. } => split_menus(&html),
+                Doc::Page(_) => (String::new(), html),
+            };
+            links(&draft, &paths, &own, false, &mut found);
+            links(&draft, &paths, &menus, true, &mut found);
         }
         // A sample item says nothing about where a template would be.
         let own = matches!(draft.doc, Doc::Item { .. }) || draft.shape.is_none();
@@ -334,7 +347,38 @@ pub(super) async fn checks(
         "path": path.as_deref().map(address::url_path),
         "live": live,
         "findings": findings,
+        "drafts": with,
     })))
+}
+
+/// The drafts an item points at. Visitors do not see them until they are
+/// published as well.
+async fn named_drafts(state: &AppState, draft: &Draft) -> Res<Vec<Choice>> {
+    let (Doc::Item { item, .. }, Some(shape)) = (&draft.doc, draft.shape()) else {
+        return Ok(Vec::new());
+    };
+    let mut ids: Vec<String> = Vec::new();
+    for link in references(&shape.fields, &item.data) {
+        if link.id != item.id && !ids.iter().any(|id| id == link.id) {
+            ids.push(link.id.to_owned());
+        }
+    }
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    let mut found = listing::choices_in(&mut conn, &draft.facts.site, &ids).await?;
+    found.retain(|choice| choice.state == "draft");
+    found.sort_by_key(|choice| ids.iter().position(|id| *id == choice.id));
+    Ok(found)
+}
+
+/// The design that lays out this item, when it is not published yet, with the
+/// name of its collection.
+fn design(draft: &Draft) -> Option<(&str, &str)> {
+    let collection = &draft.shape()?.collection;
+    let unused = matches!(draft.doc, Doc::Page(_))
+        || collection.route.is_none()
+        || draft.site.has_template(&collection.id);
+    let id = collection.template_page_id.as_deref()?;
+    (!unused).then_some((id, &collection.name))
 }
 
 /// What publishing would refuse, in the words it would use.
@@ -428,9 +472,14 @@ fn bindings(draft: &Draft, out: &mut Vec<Finding>) {
     }
 }
 
-/// Names of fields as a sentence takes them: “Cover” and “Photos”.
-fn named(fields: &[&gesso_core::content::Field]) -> String {
-    let names: Vec<String> = fields.iter().map(|f| format!("“{}”", f.name)).collect();
+/// Names as a sentence takes them: “Cover”, “Photos” and 3 more.
+fn quoted<'a>(names: impl Iterator<Item = &'a str>) -> String {
+    let mut names: Vec<String> = names.map(|name| format!("“{name}”")).collect();
+    if names.len() > 4 {
+        let more = names.len() - 3;
+        names.truncate(3);
+        names.push(format!("{more} more"));
+    }
     match names.split_last() {
         Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
         Some((last, _)) => last.clone(),
@@ -439,7 +488,7 @@ fn named(fields: &[&gesso_core::content::Field]) -> String {
 }
 
 /// What an item is missing for visitors, search engines and social cards.
-fn content(draft: &Draft, out: &mut Vec<Finding>) {
+fn content(draft: &Draft, drafts: &[Choice], out: &mut Vec<Finding>) {
     let Doc::Item { item, .. } = &draft.doc else {
         return;
     };
@@ -456,10 +505,22 @@ fn content(draft: &Draft, out: &mut Vec<Finding>) {
     let lost: BTreeSet<String> = lost.map(|link| key_of(&link.field).to_owned()).collect();
     let lost: Vec<_> = fields.iter().filter(|f| lost.contains(&f.key)).collect();
     if !lost.is_empty() {
-        let message = format!(
-            "{} points at something that is not published, so visitors do not see it.",
-            named(&lost)
-        );
+        let titles: Vec<&str> = drafts.iter().map(|d| d.title.as_str()).collect();
+        let message = match titles.as_slice() {
+            [] => format!(
+                "What {} names is not on the site, so visitors do not see it.",
+                quoted(lost.iter().map(|f| f.name.as_str()))
+            ),
+            [one] => format!(
+                "“{one}” is a draft. Visitors do not see it under {} until you publish it too.",
+                quoted(lost.iter().map(|f| f.name.as_str()))
+            ),
+            _ => format!(
+                "{} are drafts. Visitors do not see them under {} until you publish them too.",
+                quoted(titles.iter().copied()),
+                quoted(lost.iter().map(|f| f.name.as_str()))
+            ),
+        };
         let keys = lost.iter().map(|f| f.key.clone()).collect();
         out.push(Finding::new(Level::Warn, "reference_draft", "References", message).fields(keys));
     }
@@ -477,7 +538,7 @@ fn content(draft: &Draft, out: &mut Vec<Finding>) {
     if !bare.is_empty() {
         let message = format!(
             "Review missing alt text in {}. Decorative images may stay blank.",
-            named(&bare)
+            quoted(bare.iter().map(|f| f.name.as_str()))
         );
         let keys = bare.iter().map(|f| f.key.clone()).collect();
         out.push(Finding::new(Level::Warn, "alt", "Images", message).fields(keys));
@@ -500,7 +561,7 @@ fn content(draft: &Draft, out: &mut Vec<Finding>) {
     if blank(&seo.description) {
         let message = "Add a search summary, or name a field for it in the collection settings.";
         out.push(Finding::new(
-            Level::Warn,
+            Level::Note,
             "description",
             "Meta description",
             message,
@@ -572,9 +633,27 @@ impl Paths {
     }
 }
 
-/// Links that lead nowhere on the finished page, its header and footer
-/// included.
-fn links(draft: &Draft, paths: &Paths, html: &str, out: &mut Vec<Finding>) {
+/// The menus of the site and everything else on a finished page.
+fn split_menus(html: &str) -> (String, String) {
+    let (mut menus, mut own) = (String::new(), html.to_owned());
+    for (start, end) in [
+        ("<header class=\"site-header", "</header>"),
+        ("<footer class=\"site-footer", "</footer>"),
+    ] {
+        let Some(from) = own.find(start) else {
+            continue;
+        };
+        let Some(len) = own[from..].find(end) else {
+            continue;
+        };
+        menus.extend(own.drain(from..from + len));
+    }
+    (menus, own)
+}
+
+/// Links that lead nowhere. Those in the `menus` of the site are not about the
+/// item that is checked, only good to know.
+fn links(draft: &Draft, paths: &Paths, html: &str, menus: bool, out: &mut Vec<Finding>) {
     let mut missing = BTreeSet::new();
     let mut hidden = BTreeSet::new();
     for path in linked_paths(html, &draft.site.render.base_url) {
@@ -593,11 +672,14 @@ fn links(draft: &Draft, paths: &Paths, html: &str, out: &mut Vec<Finding>) {
             more => format!("{first} and {more} more"),
         }
     };
-    let title = "Links and buttons";
+    let (level, title) = match menus {
+        true => (Level::Note, "Menu and footer"),
+        false => (Level::Warn, "Links and buttons"),
+    };
     if !missing.is_empty() {
         let links: Vec<String> = missing.into_iter().collect();
         let message = format!("Fix links to missing pages ({}).", some(&links));
-        out.push(Finding::new(Level::Warn, "link_missing", title, message).links(links));
+        out.push(Finding::new(level, "link_missing", title, message).links(links));
     }
     if !hidden.is_empty() {
         let links: Vec<String> = hidden.into_iter().collect();
@@ -605,7 +687,7 @@ fn links(draft: &Draft, paths: &Paths, html: &str, out: &mut Vec<Finding>) {
             "Publish these draft destinations or update their links ({}).",
             some(&links)
         );
-        out.push(Finding::new(Level::Warn, "link_draft", title, message).links(links));
+        out.push(Finding::new(level, "link_draft", title, message).links(links));
     }
 }
 
@@ -646,4 +728,29 @@ fn linked_paths(html: &str, base_url: &str) -> BTreeSet<String> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn menus_are_told_apart_from_the_text() {
+        let html = "<body><header class=\"site-header wide\"><a href=\"/a/\">A</a></header>\
+            <main><header><a href=\"/b/\">B</a></header></main>\
+            <footer class=\"site-footer\"><a href=\"/c/\">C</a></footer></body>";
+        let (menus, own) = split_menus(html);
+        let paths = |html: &str| linked_paths(html, "").into_iter().collect::<Vec<_>>();
+        assert_eq!(paths(&menus), ["a", "c"]);
+        assert_eq!(paths(&own), ["b"]);
+        assert_eq!(split_menus("<main>x</main>").1, "<main>x</main>");
+    }
+
+    #[test]
+    fn many_names_are_cut() {
+        assert_eq!(quoted(["A"].into_iter()), "“A”");
+        assert_eq!(quoted(["A", "B", "C"].into_iter()), "“A”, “B” and “C”");
+        let many = ["A", "B", "C", "D", "E"];
+        assert_eq!(quoted(many.into_iter()), "“A”, “B”, “C” and 2 more");
+    }
 }

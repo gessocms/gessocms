@@ -378,3 +378,80 @@ async fn only_people_of_the_site_see_drafts() {
         .await
         .expect(404);
 }
+
+#[tokio::test]
+async fn drafts_that_an_item_names_go_out_with_it() {
+    let desk = Desk::new().await;
+    let (people, posts) = blog(&desk).await;
+    let design = desk
+        .owner
+        .post(&format!("/collections/{posts}/templates"), json!({}))
+        .await
+        .expect(201)
+        .json();
+    let ann = id(&desk.draft(&people, json!({ "title": "Ann" })).await);
+    let data = json!({ "title": "First", "author": ann });
+    let post = id(&desk.draft(&posts, data).await);
+    let checks = || async {
+        let got = desk.owner.get(&format!("/items/{post}/checks")).await;
+        got.expect(200).json()
+    };
+    let before = checks().await;
+    assert_eq!(
+        before["drafts"],
+        json!([
+            { "id": ann, "title": "Ann", "kind": "item" },
+            { "id": id(&design), "title": "The design of “Posts”", "kind": "template" },
+        ])
+    );
+    assert_eq!(
+        findings(&before)["reference_draft"]["message"],
+        "“Ann” is a draft. Visitors do not see it under “Author” until you publish it too."
+    );
+
+    // All or nothing: what cannot go out keeps the rest back and is named.
+    let publish = format!("/items/{post}/publish");
+    let with = json!({ "with": [ann, id(&design)] });
+    let empty = json!({ "set": { "title": "" }, "base": 1, "client": "tab" });
+    desk.owner
+        .patch(&format!("/items/{ann}"), empty)
+        .await
+        .expect(200);
+    let refused = desk.owner.post(&publish, with.clone()).await.expect(422);
+    let refused = refused.json();
+    assert_eq!(
+        (&refused["error"], &refused["id"]),
+        (&json!("with"), &json!(ann))
+    );
+    assert_eq!(desk.item(&post).await["state"], "draft");
+    let named = json!({ "set": { "title": "Ann" }, "base": 2, "client": "tab" });
+    desk.owner
+        .patch(&format!("/items/{ann}"), named)
+        .await
+        .expect(200);
+
+    desk.owner.post(&publish, with.clone()).await.expect(200);
+    assert_eq!(desk.item(&ann).await["state"], "published");
+    let after = checks().await;
+    assert_eq!(after["drafts"], json!([]));
+    assert!(!findings(&after).contains_key("template_draft"), "{after}");
+
+    // Later edits of what is already live are left alone.
+    let edit = json!({ "set": { "title": "Ann B" }, "base": 3, "client": "tab" });
+    desk.owner
+        .patch(&format!("/items/{ann}"), edit)
+        .await
+        .expect(200);
+    desk.owner.post(&publish, with).await.expect(200);
+    assert_eq!(desk.item(&ann).await["state"], "changed");
+
+    // Pages, unknown ids and people without the right are refused.
+    let about = desk.app.page("about").await;
+    for id in [about.as_str(), "01HZZZZZZZZZZZZZZZZZZZZZZZ"] {
+        let with = json!({ "with": [id] });
+        desk.owner.post(&publish, with).await.expect(422);
+    }
+    let editor = desk.app.person("ed", "contributor").await;
+    let with = json!({ "with": [ann] });
+    editor.post(&publish, with).await.expect(403);
+}
