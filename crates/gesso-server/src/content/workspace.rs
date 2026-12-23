@@ -124,16 +124,17 @@ async fn check_address(
         name => name,
     };
     let wanted = address::slug_or(&q.text, fallback);
-    let mut slug = wanted.clone();
     let mut problem = None;
-    for n in 2.. {
+    let mut numbers = address::Numbers::default();
+    while let Some(slug) = numbers.next(&wanted) {
         let found = items::slug_in_the_way(&mut tx, &collection, &slug, item.as_ref()).await?;
-        let Some(found) = found.filter(|found| !(found.kind == "item" && found.trashed)) else {
-            break;
-        };
-        problem.get_or_insert_with(|| found.message());
-        slug = address::numbered(&wanted, n);
+        let found = found.filter(|found| !(found.kind == "item" && found.trashed));
+        numbers.tried(found.is_none());
+        if let Some(found) = found {
+            problem.get_or_insert_with(|| found.message());
+        }
     }
+    let slug = numbers.found(&wanted);
     Ok(Json(AddressBody {
         path: collection.path_of(&slug).map(|p| address::url_path(&p)),
         wanted,

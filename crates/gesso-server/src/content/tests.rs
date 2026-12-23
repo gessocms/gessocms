@@ -1,6 +1,7 @@
 //! Collections and items as people use them, over HTTP.
 
 mod items;
+mod limits;
 mod preview;
 mod schema;
 mod templates;

@@ -2,7 +2,7 @@
 use crate::auth::AuthUser;
 use crate::http::{
     wire::{Fail, Res, Wire, WireBody},
-    ApiError, AppState, ClientIp,
+    ApiError, AppState, ClientIp, Turn,
 };
 use axum::{
     extract::{Path, Query, State},
@@ -268,7 +268,11 @@ async fn summaries(
 
 // Model the site immediately after this page is published. Its old snapshot
 // disappears, while all other pages retain their published paths and redirects.
-async fn link_targets(State(state): State<AppState>, Path(id): Path<String>) -> Res<Json<Value>> {
+async fn link_targets(
+    State(state): State<AppState>,
+    _turn: Turn,
+    Path(id): Path<String>,
+) -> Res<Json<Value>> {
     #[derive(sqlx::FromRow)]
     struct Row {
         current: bool,

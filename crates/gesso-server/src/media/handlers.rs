@@ -6,7 +6,7 @@ use super::{clean_alt, clean_name, serve, ALT_TOO_LONG};
 use crate::auth::AuthUser;
 use crate::content::live::Actor;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
-use crate::http::{ApiError, AppState, ClientIp};
+use crate::http::{ApiError, AppState, ClientIp, Turn};
 use axum::extract::rejection::QueryRejection;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -472,6 +472,7 @@ struct UsageOut {
 
 async fn usage(
     State(state): State<AppState>,
+    _turn: Turn,
     Path(id): Path<String>,
 ) -> Result<Json<UsageOut>, ApiError> {
     const LIMIT: usize = 50;

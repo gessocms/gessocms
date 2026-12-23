@@ -436,7 +436,11 @@ async fn get_item(State(state): State<AppState>, Subject(target): Subject) -> Re
 }
 
 /// Items that point at this one.
-async fn references(State(state): State<AppState>, Subject(target): Subject) -> Res<Json<Value>> {
+async fn references(
+    State(state): State<AppState>,
+    _turn: Turn,
+    Subject(target): Subject,
+) -> Res<Json<Value>> {
     let mut tx = state.pool.begin().await.map_err(DbError::from)?;
     if items::get_any_in(&mut tx, &target.id).await?.is_none() {
         return Err(ApiError::not_found().into());

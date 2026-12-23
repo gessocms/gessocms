@@ -6,7 +6,7 @@
 
 use crate::targets::item_title;
 use crate::DbError;
-use gesso_core::content::address::{self, Source};
+use gesso_core::content::address::{self, Numbers, Source};
 use gesso_core::content::{validate_path, Target};
 use serde::Serialize;
 use sqlx::{SqliteConnection, SqlitePool};
@@ -290,11 +290,8 @@ pub async fn free_path_in(
     site_id: &str,
     base: &str,
 ) -> Result<String, DbError> {
-    for n in 1.. {
-        let path = match n {
-            1 => base.to_owned(),
-            n => address::numbered(base, n),
-        };
+    let mut numbers = Numbers::default();
+    while let Some(path) = numbers.next(base) {
         let old: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM redirects WHERE site_id = ? AND source = ?)",
         )
@@ -302,11 +299,9 @@ pub async fn free_path_in(
         .bind(&path)
         .fetch_one(&mut *conn)
         .await?;
-        if !old && in_the_way(conn, site_id, &path, None).await?.is_none() {
-            return Ok(path);
-        }
+        numbers.tried(!old && in_the_way(conn, site_id, &path, None).await?.is_none());
     }
-    unreachable!("there are more numbers than addresses")
+    Ok(numbers.found(base))
 }
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
 //! Opt-in, same-host field measurements. A view ID lives for one document only.
 use crate::auth::AuthUser;
-use crate::http::{wire::Res, ApiError, AppState, ClientIp};
+use crate::http::{wire::Res, ApiError, AppState, ClientIp, Turn};
 use crate::policy::Bypass;
 use axum::{
     extract::{DefaultBodyLimit, Path, Query, State},
@@ -200,6 +200,7 @@ struct Period {
 
 async fn report(
     State(state): State<AppState>,
+    _turn: Turn,
     Extension(AuthUser(user)): Extension<AuthUser>,
     Path(site): Path<String>,
     Query(period): Query<Period>,

@@ -7,13 +7,15 @@
 use crate::addresses::{self, InTheWay};
 use crate::collections::{self, list_fields_on};
 use crate::revisions::{self, Author};
+use crate::stop::Watch;
 use crate::{
     begin_immediate, clamp_limit, now_ms, parse_object, published, DbError, MAX_PAGE_BYTES,
 };
 use futures_util::TryStreamExt;
+use gesso_core::content::address::Numbers;
 use gesso_core::content::value::{self, Data, Link};
 use gesso_core::content::{
-    check_seo, Collection, Field, FieldType, Item, ItemStatus, LiveItem, Problem, Target,
+    check_seo, Collection, Field, FieldType, Item, ItemStatus, LiveItem, Problem, Shape, Target,
     TargetKind, ValidationError,
 };
 use serde_json::Value;
@@ -71,8 +73,14 @@ impl ItemRow {
 
     /// Forget the fields that `keep` does not want.
     pub(crate) fn keep(&mut self, keep: &dyn Fn(&str) -> bool) -> Result<(), DbError> {
-        let data = crate::parse_some(&self.data_json, "data_json", keep)?;
-        self.data_json = Value::Object(data).to_string();
+        let kept = |json: &str| {
+            let data = crate::parse_some(json, "data_json", keep)?;
+            Ok::<_, DbError>(Value::Object(data).to_string())
+        };
+        self.data_json = kept(&self.data_json)?;
+        if let Some(live) = &mut self.published_data_json {
+            *live = kept(live)?;
+        }
         Ok(())
     }
 }
@@ -344,19 +352,12 @@ pub async fn free_slug_in(
     collection: &Collection,
     base: &str,
 ) -> Result<String, DbError> {
-    for n in 1.. {
-        let slug = match n {
-            1 => base.to_owned(),
-            n => gesso_core::content::address::numbered(base, n),
-        };
-        if slug_in_the_way(conn, collection, &slug, None)
-            .await?
-            .is_none()
-        {
-            return Ok(slug);
-        }
+    let mut numbers = Numbers::default();
+    while let Some(slug) = numbers.next(base) {
+        let found = slug_in_the_way(conn, collection, &slug, None).await?;
+        numbers.tried(found.is_none());
     }
-    unreachable!("there are more numbers than items")
+    Ok(numbers.found(base))
 }
 
 /// Whether a page or an item has this id, in the trash or not.
@@ -646,6 +647,15 @@ pub async fn delete_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbEr
     }
 }
 
+/// Items whose text holds the bound id somewhere.
+macro_rules! mentions {
+    () => {
+        "FROM items i WHERE i.id <> ?1 AND i.deleted_at IS NULL
+           AND (instr(i.data_json, ?1) > 0 OR instr(ifnull(i.published_data_json, ''), ?1) > 0)
+         ORDER BY i.collection_id, i.slug"
+    };
+}
+
 /// An item that points at another one.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -663,17 +673,35 @@ pub struct Referrer {
 /// Items that point at `id`, in their draft or live. Those in the trash are
 /// left out.
 pub async fn referrers_in(conn: &mut SqliteConnection, id: &str) -> Result<Vec<Referrer>, DbError> {
-    let mut schema: HashMap<String, (Collection, Vec<Field>)> = HashMap::new();
+    let site: Option<String> = sqlx::query_scalar(
+        "SELECT c.site_id FROM items i JOIN collections c ON c.id = i.collection_id
+         WHERE i.id = ?",
+    )
+    .bind(id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let schema = match site {
+        Some(site) => published::site_schema_in(conn, &site).await?,
+        None => return Ok(Vec::new()),
+    };
+    let watch = Watch::over(conn).await?;
     let mut out = Vec::new();
-    for item in mentioning(conn, id).await? {
-        if !schema.contains_key(&item.collection_id) {
-            let collection = collections::get_in(conn, &item.collection_id)
-                .await?
-                .ok_or(DbError::NotFound)?;
-            let fields = list_fields_on(conn, &item.collection_id).await?;
-            schema.insert(item.collection_id.clone(), (collection, fields));
-        }
-        let (collection, fields) = &schema[&item.collection_id];
+    // A tag can be on ten thousand articles. One after the other, and without
+    // their texts.
+    let mut rows = sqlx::query_as::<_, ItemRow>(columns!("SELECT", mentions!()))
+        .bind(id)
+        .fetch(&mut *conn);
+    while let Some(mut row) = rows.try_next().await? {
+        let own = |shape: &&Shape| shape.collection.id == row.collection_id;
+        let Some(Shape { collection, fields }) = schema.iter().find(own) else {
+            continue;
+        };
+        row.keep(&|key| {
+            let points = |f: &Field| f.field_type.refers() || f.field_type == FieldType::Repeater;
+            collection.title_field.as_deref() == Some(key)
+                || fields.iter().any(|f| f.key == key && points(f))
+        })?;
+        let item = to_item(row)?;
         let at = |data: &Data| {
             let links = value::references(fields, data).into_iter();
             links.filter(|l| l.id == id).map(|l| l.field).next()
@@ -690,21 +718,9 @@ pub async fn referrers_in(conn: &mut SqliteConnection, id: &str) -> Result<Vec<R
             });
         }
     }
+    drop(rows);
+    watch.done(conn).await?;
     Ok(out)
-}
-
-/// Items whose text holds this id somewhere.
-async fn mentioning(conn: &mut SqliteConnection, id: &str) -> Result<Vec<Item>, DbError> {
-    let rows: Vec<ItemRow> = sqlx::query_as(columns!(
-        "SELECT",
-        "FROM items i WHERE i.id <> ?1 AND i.deleted_at IS NULL
-           AND (instr(i.data_json, ?1) > 0 OR instr(ifnull(i.published_data_json, ''), ?1) > 0)
-         ORDER BY i.collection_id, i.slug"
-    ))
-    .bind(id)
-    .fetch_all(conn)
-    .await?;
-    rows.into_iter().map(to_item).collect()
 }
 
 /// Take every reference to `id` out of other items: out of the drafts, signed
@@ -715,7 +731,14 @@ pub async fn detach_in(
     by: &Author<'_>,
 ) -> Result<usize, DbError> {
     let mut changed = 0;
-    for item in mentioning(conn, id).await? {
+    let ids: Vec<String> = sqlx::query_scalar(concat!("SELECT i.id ", mentions!()))
+        .bind(id)
+        .fetch_all(&mut *conn)
+        .await?;
+    for other in ids {
+        let Some(item) = get_in(conn, &other).await? else {
+            continue;
+        };
         let fields = list_fields_on(conn, &item.collection_id).await?;
         let mut hit = false;
         if let Some(mut live) = item.live.clone() {

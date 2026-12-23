@@ -211,6 +211,7 @@ async fn execute(state: &PublicState, headers: &HeaderMap, body: GqlBody, get: b
             base: state.base(&site),
             site_id: site.id,
             db: tokio::sync::Mutex::new(()),
+            read: 0.into(),
         });
     if let Some(name) = body.operation_name {
         request = request.operation_name(name);
