@@ -2,28 +2,26 @@
 //! that lay out their items.
 
 use super::editor_routes::{check_id, record, require_collection, require_site};
-use super::kits;
 use super::live::{self, Actor};
+use super::{first_pages, kits};
 use crate::auth::AuthUser;
 use crate::http::wire::{parse_fail, Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use crate::import::{load_editor_by_id, EditorPage};
 use crate::policy::Bypass;
 use crate::publish::export_and_deploy;
-use crate::render::layout::{self, Layout};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::{get, patch, post, put};
 use axum::{Extension, Json, Router};
-use gesso_core::changes::extras_into_seo;
 use gesso_core::content::{
     address, new_id, validate_field_key, validate_route, validate_slug, Collection, Field,
     FieldOptions, FieldType, Page, Settings, MAX_NAME_LEN,
 };
 use gesso_core::roles::Permission;
-use gesso_db::{audit, collections, pages, published, DbError};
+use gesso_db::{audit, collections, pages, DbError};
 use serde::{Deserialize, Deserializer, Serialize};
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::str::FromStr;
 
@@ -175,6 +173,10 @@ struct CreateCollection {
     /// Authors and Tags for Posts. Those the site has are used as they are.
     #[serde(default)]
     related: bool,
+    /// Also make the design of its pages and a page that lists them. The list
+    /// is a draft that is offered when the first item is published.
+    #[serde(default)]
+    pages: bool,
     name: String,
     slug: Option<String>,
     #[serde(default)]
@@ -257,7 +259,7 @@ async fn create_collection(
         title_field: Some("title".into()),
         ..Collection::default()
     };
-    let kit = body.kit.as_deref();
+    let (kit, with_pages) = (body.kit.as_deref(), body.pages);
     let (fields, related) = match kit.and_then(kits::find) {
         Some(kit) => {
             kit.fill(&mut collection);
@@ -280,7 +282,6 @@ async fn create_collection(
         Some(_) => collections::create_with_fields_in(&mut tx, &collection, &fields).await,
     }
     .map_err(slug_taken)?;
-    let body = body_of(&mut tx, &collection.id).await?;
     let ip = ip.to_string();
     for id in related.iter().chain([&collection.id]) {
         let actor = Some(user.0.user_id.as_str());
@@ -294,7 +295,17 @@ async fn create_collection(
         )
         .await?;
     }
+    if with_pages {
+        let (actor, id) = (Actor::of(&user, &ip), &collection.id);
+        let publish = user.can(Permission::Publish);
+        first_pages::create_in(&mut tx, &state, actor, id, &related, publish).await?;
+    }
+    let body = body_of(&mut tx, &collection.id).await?;
     tx.commit().await.map_err(DbError::from)?;
+    if with_pages {
+        crate::webhooks::wake(&state);
+        export_and_deploy(&state).await;
+    }
     Ok((StatusCode::CREATED, Json(body)))
 }
 
@@ -1002,29 +1013,14 @@ async fn create_template(
             (page.tree, page.seo)
         }
         None => {
-            let schema = published::site_schema_in(&mut tx, &collection.site_id).await?;
-            let shape = schema.iter().find(|s| s.collection.id == id);
-            let layout = Layout {
-                schema: &schema,
-                shape: shape.ok_or_else(ApiError::not_found)?,
-                item: None,
-            };
-            let (tree, extras) = layout::stored(&layout.tree(&mut new_id));
-            let mut seo = Map::new();
-            extras_into_seo(&mut seo, &extras);
-            (tree, seo)
+            let page = first_pages::from_fields(&mut tx, &collection).await?;
+            (page.tree, page.seo)
         }
     };
     seo.remove("canonical");
     let title = match body.title {
         Some(title) => title.trim().to_owned(),
-        None => {
-            let mut name = collection.singular().to_owned();
-            if let Some(first) = name.get_mut(..1) {
-                first.make_ascii_uppercase();
-            }
-            format!("{name} page")
-        }
+        None => first_pages::template_title(&collection),
     };
     let page = Page {
         id: new_id(),

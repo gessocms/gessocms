@@ -7,7 +7,7 @@ import { Findings } from './ItemPanels';
 const show = async (status: number, body: unknown) => {
   vi.stubGlobal('fetch', async () => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
   const host = document.body.appendChild(document.createElement('div'));
-  await act(() => render(<Findings id="i" one="post" revision={3} chosen={new Set()} />, host));
+  await act(() => render(<Findings id="i" revision={3} chosen={new Set()} />, host));
   await vi.waitFor(() => expect(host.textContent).not.toContain('Checking'));
   return host;
 };

@@ -85,14 +85,15 @@ declare -A ON_DEMAND=(
   # The content workspace, one entry a screen: the collections and the way to a new one,
   ["${DIST}/assets/collections.js"]="${COLLECTIONS_BUDGET_BYTES:-17920}"
   # the list with its search, filters, columns, views and changes of many items,
-  ["${DIST}/assets/items.js"]="${ITEMS_BUDGET_BYTES:-45056}"
-  # writing an item, with every kind of field, saving, comments and who is here,
-  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-51712}"
-  # its history, publishing, schedule and review when their button is pressed,
-  ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-31232}"
+  ["${DIST}/assets/items.js"]="${ITEMS_BUDGET_BYTES:-46080}"
+  # writing an item, with every kind of field, sorting pictures, alt text, a publication
+  # date, saving, comments and who is here,
+  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-54272}"
+  # its history, what to look at before publishing, schedule and review when their button is pressed,
+  ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-33280}"
   # and the fields and settings of a collection. The three with a form know every
   # kind of file (1 KB, shared).
-  ["${DIST}/assets/schema.js"]="${SCHEMA_BUDGET_BYTES:-42496}"
+  ["${DIST}/assets/schema.js"]="${SCHEMA_BUDGET_BYTES:-43520}"
   # Search and commands over every screen. Loads when it is first opened.
   ["${DIST}/assets/palette.js"]="${PALETTE_BUDGET_BYTES:-11776}"
   # Lists collections beside pages, with drafts of both.

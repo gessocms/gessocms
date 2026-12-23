@@ -232,7 +232,8 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
       await item.reload();
       insist(false);
       show(undefined);
-      live(wasLive);
+      const list = panel?.checks?.drafts.find((draft) => draft.kind === 'page' && also?.includes(draft.id));
+      live(wasLive, !!list);
     } catch (cause) {
       refuse(cause);
     } finally {
@@ -240,7 +241,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
       again((n) => n + 1);
     }
   }
-  function live(before: boolean) {
+  function live(before: boolean, list = false) {
     const { path } = item.doc;
     const href = path && (site?.url ? site.url.replace(/\/$/, '') + path : path);
     // Nothing stops this, but nobody would find out why the page does not name its author.
@@ -252,7 +253,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
     announce({
       text: (before ? `The changes to “${called}” are live.` : `“${called}” is published.`) + hint,
       link: href ? { label: 'View it', href } : undefined,
-      action: unseen.length ? { label: unseen.length > 1 ? 'Publish these too' : 'Publish it too', run: () => void rest(unseen.map(({ id }) => id)) } : undefined,
+      action: list ? { label: 'Add the list to the menu', run: () => go('?tab=Navigation') } : unseen.length ? { label: unseen.length > 1 ? 'Publish these too' : 'Publish it too', run: () => void rest(unseen.map(({ id }) => id)) } : undefined,
     });
   }
   /** Drafts that this item names, after it went live without them. */

@@ -21,10 +21,9 @@ function List({ rows, reveal }: { rows: Finding[]; reveal?: (field: string) => v
 }
 
 /** What a visitor would notice on the finished page, and the drafts that can go out with it. */
-export function Look({ id, checks, one, chosen, choose, reveal, blocking = true }: {
+export function Look({ id, checks, chosen, choose, reveal, blocking = true }: {
   id: string;
   checks: Checks;
-  one: string;
   chosen: ReadonlySet<string>;
   /** Without it, the drafts are only named. */
   choose?: (next: Set<string>) => void;
@@ -50,7 +49,7 @@ export function Look({ id, checks, one, chosen, choose, reveal, blocking = true 
       {listed && (
         <fieldset class="named-drafts" aria-describedby={heading}>
           <legend>Publish these too</legend>
-          <p id={heading}>This {one} uses {drafts.length === 1 ? 'a draft' : 'drafts'} that visitors do not see yet.</p>
+          <p id={heading}>{drafts.length === 1 ? 'This is still a draft. Visitors do not see it yet.' : 'These are still drafts. Visitors do not see them yet.'}</p>
           <div>
             {drafts.map((draft) => (
               <label key={draft.id}>
@@ -95,7 +94,7 @@ export function BeforePublishing({ id, one, checks, live, busy, publish, reveal,
   const go = live ? 'Publish changes' : 'Publish';
   return (
     <Dialog title={live ? `Publish the changes to this ${one}?` : `Publish this ${one}?`} class="item-review" onDismiss={() => !busy && close()}>
-      <Look id={id} one={one} checks={checks} chosen={chosen} choose={choose} reveal={(field) => {
+      <Look id={id} checks={checks} chosen={chosen} choose={choose} reveal={(field) => {
         close();
         // The dialog gives the cursor back first.
         requestAnimationFrame(() => reveal(field));

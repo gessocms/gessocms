@@ -23,6 +23,8 @@ test('a first post goes from an empty site to published', { timeout: 120_000 }, 
     body: '<h2>You need</h2><ul><li>cream</li><li>eggs</li></ul><p>Stir <strong>slowly</strong>.</p>',
     state: ['draft', 'published'],
     author: 'string',
+    together: ['Ada Smith', 'The page “Posts” at /blog/'],
+    found: 1,
     again: 'Crème brûlée at home',
   });
 });

@@ -119,9 +119,8 @@ function useNames(item: OpenItem, content: Content | null | undefined): Names {
 }
 
 /** The finished page as the server sees it, for the overview of a draft. */
-export function Findings({ id, one, revision, chosen, choose }: {
+export function Findings({ id, revision, chosen, choose }: {
   id: string;
-  one: string;
   revision: number;
   chosen: ReadonlySet<string>;
   choose?: (next: Set<string>) => void;
@@ -141,7 +140,7 @@ export function Findings({ id, one, revision, chosen, choose }: {
   if (error) return <p class="muted">Couldn’t check the finished page.</p>;
   if (!found) return <p role="status">Checking the finished page…</p>;
   // Fields that stop it are named above, by the item itself.
-  return <Look id={id} one={one} checks={found} chosen={chosen} choose={choose} blocking={false} />;
+  return <Look id={id} checks={found} chosen={chosen} choose={choose} blocking={false} />;
 }
 
 function Publishing({ item, approval, setApproval, busy, wait, publish, published, refuse, close }: PanelProps) {
@@ -209,7 +208,7 @@ function Publishing({ item, approval, setApproval, busy, wait, publish, publishe
               </details>
               : <p>The draft is the same as what visitors see.</p>
             : <p>Nobody can see it yet. Publishing puts it on the site{collection.route !== null ? ' and into every list that shows it' : ''}.</p>}
-          {doc.state !== 'published' && <Findings id={item.id} one={one} revision={doc.revision} chosen={also} choose={ready ? choose : undefined} />}
+          {doc.state !== 'published' && <Findings id={item.id} revision={doc.revision} chosen={also} choose={ready ? choose : undefined} />}
           {(can('edit') || can('approve')) && (
             <Approval id={item.id} kind="item" value={state} busy={busy} wait={wait}
               update={(next) => {

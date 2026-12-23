@@ -21,6 +21,8 @@ export interface CollectionInput {
   kit?: string;
   /** Also make the collections that fields of the kit point into. */
   related?: boolean;
+  /** Also make the design of its pages and a page that lists them. */
+  pages?: boolean;
 }
 export const createCollection = (site: string, body: CollectionInput) =>
   post<Collection>(`/sites/${at(site)}/collections`, body);

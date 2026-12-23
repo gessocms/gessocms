@@ -5,7 +5,9 @@
 //! moves on the day a template is published.
 
 use gesso_core::changes::{to_content_tree, Node, NodeExtras};
-use gesso_core::content::{Binding, Field, FieldType, Shape, SubField};
+use gesso_core::content::{
+    Binding, Field, FieldType, Filter, FilterOp, ListConfig, Shape, SubField,
+};
 use gesso_render::CollectionItem;
 use serde_json::{json, Value};
 
@@ -145,6 +147,159 @@ impl Layout<'_> {
         let mut root = plain("section", &css, vec![inner]);
         name(&mut root, id);
         root
+    }
+
+    /// A page that lists every item, some at a time.
+    pub(crate) fn list_page(&self, id: &mut dyn FnMut() -> String) -> Node {
+        let collection = &self.shape.collection;
+        let mut heading = plain(
+            "heading",
+            &[
+                ("font-size", "44px"),
+                ("line-height", "1.15"),
+                ("mobile:font-size", "32px"),
+            ],
+            Vec::new(),
+        );
+        heading.props.insert("level".into(), json!(1));
+        heading.content = Some(collection.name.clone());
+        let list = ListConfig {
+            per_page: Some(if self.is_stream() { 10 } else { 12 }),
+            ..ListConfig::default()
+        };
+        let width = if self.is_stream() { "720px" } else { "1080px" };
+        let css = [
+            ("display", "flex"),
+            ("flex-direction", "column"),
+            ("gap", "40px"),
+            ("max-width", width),
+            ("margin", "0 auto"),
+        ];
+        let inner = plain("container", &css, vec![heading, self.cards(2, list)]);
+        let css = [("padding", "64px 24px"), ("mobile:padding", "40px 20px")];
+        let mut root = plain("section", &css, vec![inner]);
+        name(&mut root, id);
+        root
+    }
+
+    /// [`Layout::tree`] for something that groups others, such as a tag or a
+    /// writer: below it stands every item of `of` that points at it.
+    pub(crate) fn group_tree(&self, of: &Layout<'_>, id: &mut dyn FnMut() -> String) -> Node {
+        let mut root = self.tree(id);
+        let slug = &self.shape.collection.slug;
+        let field = of
+            .shape
+            .fields
+            .iter()
+            .find(|f| f.options.collection.as_ref() == Some(slug));
+        if let (Some(field), Some(inner)) = (field, root.children.first_mut()) {
+            let list = ListConfig {
+                per_page: Some(if of.is_stream() { 10 } else { 12 }),
+                filter: vec![Filter {
+                    field: field.key.clone(),
+                    op: match field.field_type {
+                        FieldType::MultiRef => FilterOp::Contains,
+                        _ => FilterOp::Eq,
+                    },
+                    value: json!("$current"),
+                }],
+                ..ListConfig::default()
+            };
+            let mut list = of.cards(2, list);
+            name(&mut list, id);
+            inner.children.push(list);
+        }
+        root
+    }
+
+    /// People read these one after the other, the newest first. Anything else
+    /// is looked over like a shelf.
+    fn is_stream(&self) -> bool {
+        let sort = &self.shape.collection.settings.sort;
+        sort.first().is_none_or(|key| key.field == "$published_at")
+    }
+
+    fn cards(&self, level: u8, list: ListConfig) -> Node {
+        let collection = &self.shape.collection;
+        let seo = &collection.settings.seo;
+        let of = |key: &Option<String>, ty: FieldType| {
+            let mut fields = self.shape.fields.iter().filter(|f| f.field_type == ty);
+            let named = key.as_ref();
+            let named = named.and_then(|key| self.shape.fields.iter().find(|f| &f.key == key));
+            named.or_else(|| fields.next())
+        };
+        let mut words = Vec::new();
+        let linked: &[(&str, &str)] = match collection.route {
+            Some(_) => &[("href", "$url")],
+            None => &[],
+        };
+        let mut title = self.bound("heading", Some("$title"), linked);
+        title.props.insert("level".into(), json!(level));
+        let size = if self.is_stream() { "26px" } else { "20px" };
+        style(&mut title, &[("font-size", size), ("line-height", "1.3")]);
+        let mut fields = self.shape.fields.iter();
+        let day = match fields.find(|f| is_day(f.field_type)) {
+            Some(field) => Some(self.date(&field.key)),
+            None => self.is_stream().then(|| self.date("$published_at")),
+        };
+        words.push(title);
+        words.extend(day.map(|mut day| {
+            let css = [("font-size", "15px"), ("color", "var(--site-muted)")];
+            style(&mut day, &css);
+            day
+        }));
+        words.extend(
+            of(&seo.description, FieldType::LongText)
+                .map(|f| self.bound("text", Some(&f.key), &[])),
+        );
+        let picture = of(&seo.image, FieldType::Image).map(|f| {
+            let mut image = self.bound("image", None, &[("src", &f.key)]);
+            style(
+                &mut image,
+                &[
+                    ("width", "100%"),
+                    ("height", "auto"),
+                    ("aspect-ratio", "3/2"),
+                    ("object-fit", "cover"),
+                    ("border-radius", "8px"),
+                ],
+            );
+            image
+        });
+        let column = |gap| {
+            [
+                ("display", "flex"),
+                ("flex-direction", "column"),
+                ("gap", gap),
+            ]
+        };
+        for word in &mut words {
+            style(word, &[("margin", "0")]);
+        }
+        let shelf = !self.is_stream() && picture.is_some();
+        let words = plain("container", &column("8px"), words);
+        let card = match picture {
+            Some(picture) => plain("container", &column("16px"), vec![picture, words]),
+            None => words,
+        };
+        let mut out = self.bound("collection-list", None, &[]);
+        if let Some(binding) = &mut out.binding {
+            binding.list = Some(list);
+        }
+        if shelf {
+            let css = [
+                ("display", "grid"),
+                ("grid-template-columns", "1fr 1fr 1fr"),
+                ("gap", "40px 32px"),
+                ("tablet:grid-template-columns", "1fr 1fr"),
+                ("mobile:grid-template-columns", "1fr"),
+            ];
+            style(&mut out, &css);
+        } else {
+            style(&mut out, &column("48px"));
+        }
+        out.children = vec![card];
+        out
     }
 
     /// There is something to read, so the day it came out matters.

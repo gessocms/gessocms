@@ -194,7 +194,8 @@ async function readOutcome<D>(
   if (isRecord(body) && body.error === 'other_account') return stop('signin', OTHER_ACCOUNT);
   const clash = status === 409 && isRecord(body) ? readClash(body, theirs) : null;
   if (clash) return stop('conflict', said || `Someone else changed this ${noun}.`, clash);
-  return stop('rejected', said ? `The server refused this edit: ${said}` : 'The server refused this edit.');
+  // Named, the message stands next to its input and needs no introduction.
+  return stop('rejected', !said ? 'The server refused this edit.' : field ? said : `The server refused this edit: ${said}`);
 }
 
 export class Queue<O, D, T extends Target = Target> {

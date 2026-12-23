@@ -14,7 +14,7 @@ export interface Finding {
 export interface NamedDraft {
   id: string;
   title: string;
-  kind: 'item' | 'template';
+  kind: 'item' | 'template' | 'page';
 }
 
 export interface Checks {

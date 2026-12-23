@@ -31,7 +31,7 @@ async function open(page: Page, base: string, id: string): Promise<void> {
 
 /** From an empty site to a published post, with the keyboard alone once the collection is there. */
 export function firstPost(browser: Browser, bin: string) {
-  return withSite(browser, bin, 'north-studio', async ({ base, editor }) => {
+  return withSite(browser, bin, 'north-studio', async ({ base, editor, visitor }) => {
     await editor.goto(`${base}/editor/`);
     await button(editor, 'Collections').click();
     await button(editor, 'New collection').click();
@@ -68,8 +68,17 @@ export function firstPost(browser: Browser, bin: string) {
     await saved(editor);
 
     await button(editor, 'Publish').click();
-    await notice(editor, 'is published. Visitors do not see “Ada Smith” until you publish it too.');
+    // The writer and the page that lists the posts are drafts. They go out with it.
+    const ask = editor.getByRole('dialog', { name: 'Publish this post?' });
+    await button(editor, 'Publish all 3').waitFor();
+    const together = await ask.getByRole('group', { name: 'Publish these too' }).locator('label').allInnerTexts();
+    await button(editor, 'Publish all 3').click();
+    await notice(editor, 'is published.');
     const live = await read(editor, id);
+    await visitor.goto(`${base}/blog/`);
+    await visitor.getByRole('link', { name: 'Crème brûlée at home' }).click();
+    await visitor.getByRole('link', { name: 'Ada Smith' }).click();
+    const found = await visitor.getByRole('link', { name: 'Crème brûlée at home' }).count();
     await editor.reload();
     await titleOf(editor).waitFor();
     return {
@@ -78,6 +87,8 @@ export function firstPost(browser: Browser, bin: string) {
       body: written.data.body,
       state: [written.state, live.state],
       author: typeof live.data.author,
+      together,
+      found,
       again: await titleOf(editor).inputValue(),
     };
   });

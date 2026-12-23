@@ -318,6 +318,7 @@ pub(super) async fn checks(
     with.extend(design(&draft).map(|(id, name)| {
         json!({ "id": id, "title": format!("The design of “{name}”"), "kind": "template" })
     }));
+    with.extend(list_page(&state, &draft).await?);
     let (path, facts, found) = blocking(move || {
         let mut found = Vec::new();
         template(&draft, &mut found);
@@ -379,6 +380,31 @@ fn design(draft: &Draft) -> Option<(&str, &str)> {
         || draft.site.has_template(&collection.id);
     let id = collection.template_page_id.as_deref()?;
     (!unused).then_some((id, &collection.name))
+}
+
+/// The page at the address of the collection, for the first item to go live: no
+/// visitor finds the item without it. Later on, whoever left it out knows.
+async fn list_page(state: &AppState, draft: &Draft) -> Res<Option<Value>> {
+    let (Doc::Item { .. }, Some(shape)) = (&draft.doc, draft.shape()) else {
+        return Ok(None);
+    };
+    let Some(route) = &shape.collection.route else {
+        return Ok(None);
+    };
+    let page: Option<(String, String)> = sqlx::query_as(
+        "SELECT id, title FROM pages WHERE site_id = ?1 AND slug = ?2 AND page_kind = 'page'
+           AND published_at IS NULL AND deleted_at IS NULL
+           AND NOT EXISTS (SELECT 1 FROM items WHERE collection_id = ?3 AND published_at IS NOT NULL)",
+    )
+    .bind(&draft.facts.site)
+    .bind(route)
+    .bind(&shape.collection.id)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(DbError::from)?;
+    Ok(page.map(|(id, title)| {
+        json!({ "id": id, "title": format!("The page “{title}” at /{route}/"), "kind": "page" })
+    }))
 }
 
 /// What publishing would refuse, in the words it would use.
@@ -678,15 +704,21 @@ fn links(draft: &Draft, paths: &Paths, html: &str, menus: bool, out: &mut Vec<Fi
     };
     if !missing.is_empty() {
         let links: Vec<String> = missing.into_iter().collect();
-        let message = format!("Fix links to missing pages ({}).", some(&links));
+        let message = match menus {
+            true => format!("They link to pages that do not exist ({}).", some(&links)),
+            false => format!("Fix links to missing pages ({}).", some(&links)),
+        };
         out.push(Finding::new(level, "link_missing", title, message).links(links));
     }
     if !hidden.is_empty() {
         let links: Vec<String> = hidden.into_iter().collect();
-        let message = format!(
-            "Publish these draft destinations or update their links ({}).",
-            some(&links)
-        );
+        let message = match menus {
+            true => format!("They link to drafts ({}).", some(&links)),
+            false => format!(
+                "Publish these draft destinations or update their links ({}).",
+                some(&links)
+            ),
+        };
         out.push(Finding::new(level, "link_draft", title, message).links(links));
     }
 }
