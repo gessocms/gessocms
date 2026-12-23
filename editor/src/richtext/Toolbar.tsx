@@ -98,15 +98,16 @@ export function Menu({ label, icon, text, items: choices, one = false, onClose }
     if (!open) return;
     (options().find((o) => o.ariaChecked === 'true') ?? options()[0])?.focus();
     const away = (e: Event) => {
-      const at = e.target as Node;
-      if (!list.current?.contains(at) && !button.current?.contains(at)) setOpen(false);
+      // On the canvas the tools are in a shadow root, which the target of an event does not show.
+      const path = e.composedPath();
+      if (!path.includes(list.current!) && !path.includes(button.current!)) setOpen(false);
     };
     document.addEventListener('pointerdown', away, true);
     return () => document.removeEventListener('pointerdown', away, true);
   }, [open]);
   const keydown = (e: KeyboardEvent) => {
     const all = options();
-    const at = all.indexOf(document.activeElement as HTMLElement);
+    const at = all.indexOf((list.current!.getRootNode() as Document | ShadowRoot).activeElement as HTMLElement);
     const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 }[e.key];
     if (to !== undefined) all[(to + all.length) % all.length]?.focus();
     else if (e.key === 'Escape' || e.key === 'Tab') {
@@ -172,11 +173,13 @@ type Props = {
   floating?: boolean;
   blocks: Block[];
   onLink: () => void;
+  /** Undo that is not only about this text. */
+  onUndo?: (redo: boolean) => void;
   onFind?: () => void;
   onExpand?: () => void;
 };
 
-export function Toolbar({ view, state, floating = false, blocks, onLink, onFind, onExpand }: Props) {
+export function Toolbar({ view, state, floating = false, blocks, onLink, onUndo, onFind, onExpand }: Props) {
   const run = (command: Command) => {
     command(view.state, view.dispatch, view);
     view.focus();
@@ -226,8 +229,8 @@ export function Toolbar({ view, state, floating = false, blocks, onLink, onFind,
               items={blocks.filter((b) => !['text', 'h2', 'h3', 'h4', 'bullets', 'numbers', 'tasks'].includes(b.id)).map((b) => ({ id: b.id, label: b.title, hint: b.hint, icon: b.icon, run: () => b.run(view) }))} />
           </span>
           <span class="rt-group rt-group--end">
-            <Tool label="Undo" icon="undo" keys="Mod-z" disabled={!undoDepth(state)} onClick={() => run(undo)} />
-            <Tool label="Redo" icon="redo" keys="Mod-Shift-z" disabled={!redoDepth(state)} onClick={() => run(redo)} />
+            <Tool label="Undo" icon="undo" keys="Mod-z" disabled={!onUndo && !undoDepth(state)} onClick={() => (onUndo ? onUndo(false) : run(undo))} />
+            <Tool label="Redo" icon="redo" keys="Mod-Shift-z" disabled={!onUndo && !redoDepth(state)} onClick={() => (onUndo ? onUndo(true) : run(redo))} />
             {onFind && <Tool label="Find in text" icon="find" keys="Mod-f" onClick={onFind} />}
             {onExpand && <Tool label="Write in full screen" icon="expand" keys="Mod-Shift-f" onClick={onExpand} />}
           </span>

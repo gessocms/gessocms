@@ -1,3 +1,4 @@
+import type { Bound, Trial } from '../canvas/bound';
 import { canvasWidth, type DeviceId } from './device';
 import { findNode } from './find';
 import type { NodeId, Page, Patch } from './types';
@@ -6,6 +7,10 @@ export interface DocState {
   page: Page | null;
   selection: NodeId | null;
   device: DeviceId;
+  /** What the bindings of the page show. The canvas asks for it when they change. */
+  bound?: Bound | null;
+  /** The item and values an item template is tried with. */
+  trial?: Trial;
 }
 
 export interface DocStore {

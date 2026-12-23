@@ -11,6 +11,9 @@
 # assets/changes.js, loaded by a page's review to show what its draft changes;
 # assets/saves.js, loaded before a page opens (undo, saving, presence);
 # assets/library.js and assets/team.js, loaded by the dashboard;
+# assets/templates.js, loaded by the page library and the Content tab for the
+# designs of item pages, and assets/templateBar.js, loaded with such a design to
+# choose the item it is shown with;
 # assets/live.js, loaded with pages.js to say whether the live site is current;
 # assets/site.js, loaded by Settings for the site name, address and language;
 # assets/dashboard.js, loaded for the signed-in home route;
@@ -24,10 +27,15 @@
 # assets/versions.js, loaded by the Versions button on first click;
 # assets/ai.js, loaded by the AI tab; assets/content.js, loaded by the Content
 # tab; assets/design.js, loaded by the Design tab; assets/contentFields.js,
-# loaded by Design and Quick Edit for inspector content controls; assets/edit.js, loaded by
+# loaded by Design and Quick Edit for inspector content controls, with
+# assets/bind.js for the menu that connects a block to a field and
+# assets/listFields.js for the settings of a collection list; assets/edit.js, loaded by
 # the layers add/remove tools; assets/move.js, loaded with the layers tree for
 # drag-and-drop; assets/canvas.js, loaded with the editor shell;
-# assets/richtext.js, loaded with the first rich text field;
+# assets/richtext.js, loaded with the first rich text field, and
+# assets/write.js, the same editor for text that is written on the canvas, which
+# loads it into its sandbox; assets/asks.js, loaded when that text wants a
+# picture, a page or an upload;
 # assets/markdown.js, loaded when Markdown is pasted into one) each
 # have their own budget, counting the entry plus any chunk it imports statically
 # that the initial load does not already have, and the stylesheets those files
@@ -104,8 +112,13 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/backups.js"]="${BACKUPS_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/workspace.js"]="${WORKSPACE_BUDGET_BYTES:-6144}"
   # The navigation of every screen, the page list with previews and live state,
-  # page history, and the ways to rename a page and to the trash.
-  ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-7168}"
+  # item templates, page history, and the ways to rename a page and to the trash.
+  # Previews show bound content (0.9 KB, also in changes.js and canvas.js).
+  ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-8704}"
+  # Item templates in the library, and the dialog that starts one.
+  ["${DIST}/assets/templates.js"]="${TEMPLATES_BUDGET_BYTES:-7168}"
+  # The item an item template is shown with. Shares the menu styles of bind.js.
+  ["${DIST}/assets/templateBar.js"]="${TEMPLATE_BAR_BUDGET_BYTES:-7168}"
   # Includes reset links, the two-step sign-in policy and five roles.
   ["${DIST}/assets/team.js"]="${TEAM_BUDGET_BYTES:-7424}"
   # Includes the pages chunk (see pages.js).
@@ -115,8 +128,14 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-7168}"
   # Color fields offer the colors of the site theme and work them out for the swatch.
   ["${DIST}/assets/design.js"]="${DESIGN_BUDGET_BYTES:-7168}"
-  # Says at the field when an address cannot be embedded.
-  ["${DIST}/assets/contentFields.js"]="${CONTENT_FIELDS_BUDGET_BYTES:-9216}"
+  # Says at the field when an address cannot be embedded, and what each part of a
+  # block shows. The rules for connecting parts to fields (6.6 KB with their
+  # styles) are shared with bind.js and listFields.js; a browser loads them once.
+  ["${DIST}/assets/contentFields.js"]="${CONTENT_FIELDS_BUDGET_BYTES:-14848}"
+  # The menu of fields, on the canvas and in the panel. Loads when it opens.
+  ["${DIST}/assets/bind.js"]="${BIND_BUDGET_BYTES:-9728}"
+  # Layouts, order, filters and pages of a list. Loads when a list is selected.
+  ["${DIST}/assets/listFields.js"]="${LIST_FIELDS_BUDGET_BYTES:-13312}"
   ["${DIST}/assets/inspector.js"]="${INSPECTOR_BUDGET_BYTES:-3072}"
   ["${DIST}/assets/quick.js"]="${QUICK_BUDGET_BYTES:-6144}"
   # Includes the list of what formatted text may hold, which cleans text edited on the canvas.
@@ -124,9 +143,14 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/move.js"]="${MOVE_BUDGET_BYTES:-2048}"
   # Undo, the save queue, its status and conflict panel, and presence. Loads with every page.
   ["${DIST}/assets/saves.js"]="${SAVES_BUDGET_BYTES:-15360}"
-  ["${DIST}/assets/canvas.js"]="${CANVAS_BUDGET_BYTES:-3072}"
+  # Asks what bindings show, holds the first paint until it is known, opens the menu of fields, and
+  # answers what the text that is written on the canvas needs from outside its sandbox.
+  ["${DIST}/assets/canvas.js"]="${CANVAS_BUDGET_BYTES:-4096}"
+  ["${DIST}/assets/asks.js"]="${ASKS_BUDGET_BYTES:-6656}"
   # The writing editor: ProseMirror, its menus and the paste cleaner. Loads with the first rich text field.
-  ["${DIST}/assets/richtext.js"]="${RICHTEXT_BUDGET_BYTES:-118784}"
+  # On the canvas it comes once more, with its styles: the sandbox shares nothing with the page around it.
+  ["${DIST}/assets/richtext.js"]="${RICHTEXT_BUDGET_BYTES:-119808}"
+  ["${DIST}/assets/write.js"]="${WRITE_BUDGET_BYTES:-116736}"
   # Turns pasted Markdown into HTML. Loads when Markdown is pasted.
   ["${DIST}/assets/markdown.js"]="${MARKDOWN_BUDGET_BYTES:-22528}"
   # Asks for approval of a change, and shares its uploads with the writing editor.
@@ -139,7 +163,7 @@ declare -A ON_DEMAND=(
   # Pages in the trash: restore, delete forever, and the way there.
   ["${DIST}/assets/trash.js"]="${TRASH_BUDGET_BYTES:-5120}"
   # What a page's draft changes, block by block, for the people who review it.
-  ["${DIST}/assets/changes.js"]="${CHANGES_BUDGET_BYTES:-6656}"
+  ["${DIST}/assets/changes.js"]="${CHANGES_BUDGET_BYTES:-7680}"
   # Settings per host, what each host shows now, and the address question.
   ["${DIST}/assets/deploy.js"]="${DEPLOY_BUDGET_BYTES:-8704}"
   # Includes the code step, reset links, required two-step enrolment, and the
@@ -150,7 +174,8 @@ declare -A ON_DEMAND=(
   # The ring in motion. Decoration: it never gets a bigger budget than this.
   ["${DIST}/assets/ring.js"]="${RING_BUDGET_BYTES:-4096}"
   ["${DIST}/assets/twofactor.js"]="${TWOFACTOR_BUDGET_BYTES:-6144}"
-  ["${DIST}/assets/versions.js"]="${VERSIONS_BUDGET_BYTES:-6144}"
+  # Says in words what each block shows from a collection (0.5 KB, also in changes.js).
+  ["${DIST}/assets/versions.js"]="${VERSIONS_BUDGET_BYTES:-6656}"
 )
 
 if [[ ! -f "$INDEX" ]]; then
@@ -353,9 +378,11 @@ done
 
 # The sandboxed document each canvas and page preview opens. It draws the page
 # the way gesso-render publishes it, rich text with its styles included, and
-# carries its own style and script.
+# carries its own style and script. It also marks what is bound, hidden or
+# repeated, has the button that opens the menu of fields, and keeps the text
+# that is being written in step with the undo history of the page.
 CANVAS_DOC="${DIST}/canvas.html"
-MAX_CANVAS_BYTES="${CANVAS_DOC_BUDGET_BYTES:-10240}"
+MAX_CANVAS_BYTES="${CANVAS_DOC_BUDGET_BYTES:-12288}"
 if [[ ! -f "$CANVAS_DOC" ]]; then
   echo "editor/dist/canvas.html is missing" >&2
   exit 1

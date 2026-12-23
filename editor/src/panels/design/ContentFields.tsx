@@ -1,16 +1,17 @@
 import { useEffect, useId, useState } from 'preact/hooks';
+import { canPlug } from '../../canvas/bound';
 import type { PickedImage } from '../../media/api';
 import { RichTextField } from '../../richtext/Lazy';
 import type { Node } from '../../state';
 import { SelectField } from './fields';
 import {
   applyAlt,
-  applyContent,
   applyHref,
   applyImage,
   applyLevel,
   applyRich,
   applyText,
+  applyWords,
   embedError,
   HEADING_LEVELS,
   isHeadingLevel,
@@ -18,13 +19,17 @@ import {
   pageHref,
   selectedKind,
   startRich,
+  wordsOf,
   type HeadingLevel,
   type PageChoice,
 } from './content';
 import { host } from './host';
-import { addresses, bindField, chooseCollection, limitItems, knownCollections, listAround, loadCollections, shows, type Collection } from './lists';
+import { partSource } from './bind';
+import { knownCollections, loadCollections } from './collections';
+import { Plug } from './Plug';
 
 type Picker = typeof import('../../media/MediaPicker').MediaPicker;
+type ListSettings = typeof import('./ListFields').ListFields;
 
 const LEVELS = HEADING_LEVELS.map((n) => ({ value: String(n), label: `h${n}` }));
 
@@ -33,19 +38,20 @@ function loadPicker(): Promise<{ MediaPicker: Picker }> {
   return import.meta.env.DEV ? import('../../media/MediaPicker') : import(/* @vite-ignore */ url);
 }
 
-function openCollections(): void {
-  void host().flushPersist().then(
-    () => location.assign('?tab=Collections'),
-    () => alert('Couldn’t save your edits. Check your connection before leaving.'),
-  );
+function loadListFields(): Promise<{ ListFields: ListSettings }> {
+  const url = './listFields.js';
+  return import.meta.env.DEV ? import('./ListFields') : import(/* @vite-ignore */ url);
 }
 
 export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: boolean }) {
   const kind = selectedKind(node);
-  const siteId = host().useDoc((s) => s.page?.siteId);
-  const root = host().useDoc((s) => s.page?.root);
-  const around = root ? listAround(root, node.id) : null;
-  const list = node.kind === 'collection-list' ? node : around;
+  const page = host().useDoc((s) => s.page);
+  const siteId = page?.siteId;
+  const isList = node.kind === 'collection-list';
+  const broken = host().useDoc((s) => s.bound?.problems[node.id]);
+  /** Somewhere this block can show an item, or it already does. */
+  const can = !!page && canPlug(page, node);
+  const [List, setList] = useState<ListSettings | null>(null);
   const [collections, setCollections] = useState(() => knownCollections(siteId));
   const [listError, setListError] = useState('');
   const storedHref =
@@ -83,7 +89,12 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
   }, [siteId, kind]);
 
   useEffect(() => {
-    if (!siteId || !list) return;
+    if (!isList) return;
+    loadListFields().then((m) => setList(() => m.ListFields), () => setListError('Couldn’t load the settings of this list. Select it again to retry.'));
+  }, [isList]);
+
+  useEffect(() => {
+    if (!siteId || !(isList || can)) return;
     let live = true;
     setListError('');
     loadCollections(siteId).then(
@@ -93,119 +104,64 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
     return () => {
       live = false;
     };
-  }, [siteId, !list, node.id]);
+  }, [siteId, isList || can, node.id]);
 
   const id = node.id;
-  const collection = collections?.find((c) => c.slug === list?.binding?.collection);
-  const bound = around ? node.binding : undefined;
   const commitHref = (value: string) => setHint(applyHref(id, value));
-  const showText = !bound?.field && (node.kind === 'text' || node.kind === 'heading' || node.kind === 'link');
+  const showsText = !!partSource(node, 'text');
+  const showText = !showsText && (node.kind === 'text' || node.kind === 'heading' || node.kind === 'link');
   const rich = showText && node.kind === 'text' && node.props.rich === true;
-  const showLabel = !bound?.field && node.kind === 'button';
-  if (!kind && node.kind !== 'text' && node.kind !== 'collection-list') return null;
-  const options = (fields: { key: string; name: string }[], current?: string) => [
-    ...fields.map((f) => ({ value: f.key, label: f.name })),
-    ...(current && !fields.some((f) => f.key === current) ? [{ value: current, label: collections ? current + ' (missing)' : current }] : []),
-  ];
-  const fieldPicker = (label: string, part: 'field' | 'href', fields: Collection['fields'], empty: string) =>
-    around?.binding && (fields.length > 0 || bound?.[part]) ? (
-      <SelectField
-        label={label}
-        value={bound?.[part] ?? ''}
-        empty={empty}
-        options={options(fields, bound?.[part])}
-        disabled={!canEdit}
-        onChange={(v) => applyContent(bindField(node, around, part, v))}
-      />
-    ) : null;
+  const formatted = showText && node.kind === 'heading' && node.props.rich ? node : null;
+  const showLabel = !showsText && node.kind === 'button';
+  const hasHref = node.kind === 'link' || node.kind === 'button' || node.kind === 'embed';
+  if (!kind && node.kind !== 'text' && !isList) return null;
+  const plug = { node, collections, canEdit, can };
 
   return (
     <details class="d-sec" open>
       <summary>Content</summary>
       {listError && <p class="d-hint" role="alert">{listError}</p>}
-      {node.kind === 'collection-list' && around && (
-        <p class="d-hint">A list inside another list is not published. Move it out of the outer list.</p>
-      )}
-      {node.kind === 'collection-list' && (
-        <>
-          {collections?.length === 0 ? (
-            <p class="d-note">This site has no collections yet. Create one to list its items here.</p>
-          ) : (
-            <SelectField
-              label="Collection"
-              value={node.binding?.collection ?? ''}
-              empty="Choose…"
-              options={options(
-                (collections ?? []).map((c) => ({ key: c.slug, name: c.name })),
-                node.binding?.collection,
-              )}
-              disabled={!canEdit || !collections}
-              onChange={(v) => {
-                const next = collections?.find((c) => c.slug === v);
-                if (next) applyContent(chooseCollection(node, next));
-              }}
-            />
+      {broken && <p class="d-hint" role="status">{broken}</p>}
+      {isList && page && (List ? <List key={id} node={node} page={page} collections={collections} canEdit={canEdit} /> : !listError && <p class="d-note">Loading the settings of this list…</p>)}
+      {(showsText || showText || showLabel) && (
+        <Plug {...plug} part="text">
+          {rich && (
+            <RichTextField key={id} label="Text" value={node.props.text} bare disabled={!canEdit} error={full} onUndo={(redo) => (redo ? host().store.redo() : host().store.undo())}
+              onChange={(html) => setFull(applyRich(id, html))} />
           )}
-          {node.binding && (
+          {showText && !rich && (
             <label class="d-row">
-              <span>Show</span>
-              <input
+              <span>Text</span>
+              <textarea
                 class="g-input"
-                type="number"
-                min={1}
-                max={1000}
                 data-doc-input
-                placeholder="All items"
-                value={node.binding.list?.limit ?? ''}
+                aria-label="Text"
+                rows={3}
+                value={formatted ? wordsOf(formatted.props.text) : (node.props.text ?? '')}
                 disabled={!canEdit}
-                onInput={(e) => applyContent(limitItems(node, e.currentTarget.value))}
+                aria-describedby={formatted ? `${problemId}-format` : undefined}
+                onInput={(e) => (formatted ? applyWords(formatted, e.currentTarget.value) : applyText(id, 'text', e.currentTarget.value))}
               />
             </label>
           )}
-          <button type="button" class="d-link d-go" onClick={openCollections}>
-            {collections?.length === 0 ? 'Create a collection' : 'Edit items'}
-          </button>
-        </>
-      )}
-      {fieldPicker(
-        node.kind === 'image' ? 'Image from' : 'Text from',
-        'field',
-        shows(node.kind, collection?.fields ?? []),
-        node.kind === 'image' ? 'A fixed image' : 'Fixed text',
-      )}
-      {rich && (
-        <RichTextField key={id} label="Text" value={node.props.text} bare disabled={!canEdit} error={full}
-          onChange={(html) => setFull(applyRich(id, html))} />
-      )}
-      {showText && !rich && (
-        <label class="d-row">
-          <span>Text</span>
-          <textarea
-            class="g-input"
-            data-doc-input
-            aria-label="Text"
-            rows={3}
-            value={node.props.text ?? ''}
-            disabled={!canEdit}
-            onInput={(e) => applyText(id, 'text', e.currentTarget.value)}
-          />
-        </label>
+          {formatted && canEdit && <p class="d-note" id={`${problemId}-format`}>This heading has formatting. Typing here removes it; on the page it stays.</p>}
+          {showLabel && (
+            <label class="d-row">
+              <span>Label</span>
+              <input
+                class="g-input"
+                data-doc-input
+                aria-label="Button label"
+                value={node.props.label ?? ''}
+                disabled={!canEdit}
+                onInput={(e) => applyText(id, 'label', e.currentTarget.value)}
+              />
+            </label>
+          )}
+        </Plug>
       )}
       {showText && !rich && node.kind === 'text' && canEdit && (
         <button type="button" class="d-link d-go" onClick={() => startRich(node)}>Add formatting</button>
-      )}
-      {showLabel && (
-        <label class="d-row">
-          <span>Label</span>
-          <input
-            class="g-input"
-            data-doc-input
-            aria-label="Button label"
-            value={node.props.label ?? ''}
-            disabled={!canEdit}
-            onInput={(e) => applyText(id, 'label', e.currentTarget.value)}
-          />
-        </label>
       )}
       {node.kind === 'heading' && isHeadingLevel(node.props.level) && (
         <SelectField
@@ -219,40 +175,44 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
           }}
         />
       )}
-      {node.kind === 'image' && !bound?.field && (
+      {node.kind === 'image' && (
         <>
-          <label class="d-row">
-            <span>Image</span>
-            <button
-              type="button"
-              class="d-link"
-              disabled={!canEdit}
-              aria-label={node.props.src ? 'Replace image' : 'Choose image'}
-              onClick={() => {
-                void loadPicker().then((m) => setPicker(() => m.MediaPicker));
-              }}
-            >
-              {node.props.src ? 'Replace' : 'Choose'}
-            </button>
-          </label>
-          <label class="d-row">
-            <span>Alt</span>
-            <input
-              class="g-input"
-              data-doc-input
-              aria-label="Alt text"
-              value={node.props.alt ?? ''}
-              maxLength={300}
-              disabled={!canEdit}
-              onInput={(e) => applyAlt(id, e.currentTarget.value)}
-            />
-          </label>
+          <Plug {...plug} part="image">
+            <label class="d-row">
+              <span>Image</span>
+              <button
+                type="button"
+                class="d-link"
+                disabled={!canEdit}
+                aria-label={node.props.src ? 'Replace image' : 'Choose image'}
+                onClick={() => {
+                  void loadPicker().then((m) => setPicker(() => m.MediaPicker));
+                }}
+              >
+                {node.props.src ? 'Replace' : 'Choose'}
+              </button>
+            </label>
+          </Plug>
+          <Plug {...plug} part="alt">
+            <label class="d-row">
+              <span>Alt</span>
+              <input
+                class="g-input"
+                data-doc-input
+                aria-label="Alt text"
+                value={node.props.alt ?? ''}
+                placeholder={partSource(node, 'image') ? 'From the media library' : undefined}
+                maxLength={300}
+                disabled={!canEdit || !!partSource(node, 'image')}
+                onInput={(e) => applyAlt(id, e.currentTarget.value)}
+              />
+            </label>
+          </Plug>
         </>
       )}
-      {(node.kind === 'link' || node.kind === 'button') &&
-        fieldPicker('Link from', 'href', addresses(collection?.fields ?? []), 'A fixed address')}
-      {(node.kind === 'link' || node.kind === 'button' || node.kind === 'embed') && !bound?.href && (
-        <>
+      {node.kind === 'heading' && <Plug {...plug} part="href" />}
+      {hasHref && (
+        <Plug {...plug} part="href">
           <label class="d-row">
             <span>URL</span>
             <input
@@ -297,7 +257,16 @@ export function ContentFields({ node, canEdit = true }: { node: Node; canEdit?: 
               {problem}
             </p>
           )}
-        </>
+        </Plug>
+      )}
+      {node.kind === 'embed' && (showsText || can) && (
+        <Plug {...plug} part="text">
+          <label class="d-row">
+            <span>Title</span>
+            <input class="g-input" data-doc-input aria-label="Embed title" value={node.props.text ?? ''} disabled={!canEdit}
+              onInput={(e) => applyText(id, 'text', e.currentTarget.value)} />
+          </label>
+        </Plug>
       )}
       {Picker && (
         <Picker

@@ -33,6 +33,8 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
   const publisher = can('publish');
   const approver = can('approve');
   const published = page?.publishedAt != null;
+  // It has no address: no page of its own to find, link to or make the front.
+  const template = page?.kind === 'item_template';
   const [changed, mark] = useState('');
   const canPublish = showPublishButton(page) || page?.id === changed;
   const [live, setLive] = useState<typeof import('./Live')>();
@@ -200,7 +202,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
       const url = './pageAddress.js';
       const m: typeof import('./PageAddress') =
         import.meta.env.DEV ? await import('./PageAddress') : await import(/* @vite-ignore */ url);
-      const ref = { id: page.id, name: page.name, slug: page.slug ?? '', siteId: page.siteId };
+      const ref = { id: page.id, name: page.name, slug: page.slug ?? null, siteId: page.siteId };
       if (!await (home ? m.makeHomePage(ref) : m.renamePage(ref))) return;
       // A new title or address waits for the next publish; a new home page is live.
       if (!home) mark(page.id);
@@ -240,7 +242,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
         {page && <span class="edit-status" data-live={published && !canPublish ? "yes" : "no"}>{published ? canPublish ? 'Unpublished changes' : 'Published' : 'Draft'}</span>}
       </>}
       {dashboard && <button type="button" class="text-btn" aria-label="New page" disabled={!writer} onClick={() => setOpen(true)}>New page</button>}
-      {!dashboard && page && (
+      {!dashboard && page && !template && (
         <button class="text-btn seo-trigger" disabled={busy} onClick={() => inspect(false)}>SEO</button>
       )}
       {!dashboard && page && <button type="button" class="comments-trigger" ref={commentsButton}
@@ -299,14 +301,14 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
               </button>)}
             </div>
             <button disabled={!writer} onClick={() => setOpen(true)}>New page</button>
-            {page && <button class="seo-menu" onClick={()=>inspect(false)}>Page SEO</button>}
-            {page && writer && <button type="button" onClick={() => void readdress(false)}>Rename or change address</button>}
+            {page && !template && <button class="seo-menu" onClick={()=>inspect(false)}>Page SEO</button>}
+            {page && writer && <button type="button" onClick={() => void readdress(false)}>{template ? 'Rename' : 'Rename or change address'}</button>}
             {page?.slug && writer && <button type="button" onClick={() => void readdress(true)}>Make home page</button>}
             {page && <button type="button" onClick={() => toggleComments()}>Comments</button>}
             <MediaButton />
             <VersionsButton />
           </>}
-          {published && live && <live.ViewLive key={page.id + page.publishedAt} id={page.id} />}
+          {published && live && !template && <live.ViewLive key={page.id + page.publishedAt} id={page.id} />}
           {published && (
             <button
               type="button"

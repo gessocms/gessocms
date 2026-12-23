@@ -129,6 +129,22 @@ export function applyRich(id: NodeId, html: string): string | null {
   return null;
 }
 
+/** The words of a heading with formatting, for a field that shows no formatting. */
+export function wordsOf(html: string): string {
+  const { body } = new DOMParser().parseFromString(html, 'text/html');
+  for (const br of body.querySelectorAll('br')) br.replaceWith('\n');
+  return body.textContent ?? '';
+}
+
+/** Words typed in that field. They replace the formatted ones. */
+export function applyWords(node: Node & { kind: 'heading' }, value: string): void {
+  if (wordsOf(node.props.text) === value) return;
+  applyContent([
+    { op: 'set', id: node.id, prop: 'text', value },
+    { op: 'unset', id: node.id, prop: 'rich' },
+  ]);
+}
+
 /** Turn plain text into formatted text that reads the same. */
 export function startRich(node: Node & { kind: 'text' }): void {
   const value = node.props.text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

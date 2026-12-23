@@ -38,10 +38,13 @@ describe('extraText', () => {
     expect(extraText(heading('Type &amp; here'))).toBe('Type &amp; here');
   });
 
-  it('names what a block shows of each item', () => {
-    const shows = (field: string): Node => ({ ...heading('Heading'), binding: { collection: 'work', field } });
-    expect(extraText(shows('title'))).toBe('Item title');
-    expect(nodeLabel(shows('cover_image'))).toBe('heading · Item cover image');
+  it('names the field a block shows, unless it has words of its own', () => {
+    const bound = (kind: Node['kind'], binding: Node['binding'], props = {}) => ({ id: 'n', kind, props, binding, children: [] }) as Node;
+    expect(extraText(bound('text', { collection: 'posts', field: 'author.job_title' }))).toBe('{author job title}');
+    expect(extraText(bound('image', { collection: 'posts', props: { src: 'cover' } }))).toBe('{cover}');
+    expect(extraText(bound('link', { collection: 'posts', props: { href: '$url' } }, { text: 'Read more' }))).toBe('Read more');
+    expect(extraText(bound('collection-list', { collection: 'posts' }))).toBe('posts');
+    expect(extraText(bound('collection-list', undefined))).toBe('');
   });
 
   it('ignores inherited props', () => {

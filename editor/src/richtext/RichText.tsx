@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { TextSelection } from 'prosemirror-state';
+import { AllSelection, TextSelection } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
 import { Button } from '../ui/controls';
 import { blocksFor } from './blocks';
@@ -40,6 +40,15 @@ export type RichTextProps = {
   required?: boolean;
   invalid?: boolean;
   describedBy?: string;
+  /** With `page`: write in this element, where the text is shown already. The tools are drawn beside it. */
+  mount?: HTMLElement;
+  onReady?: (view: EditorView) => void;
+  /** Draw an embed as the page around the text does. */
+  frame?: (url: string) => HTMLElement | null;
+  /** Undo for the whole page. Without it, the text has an undo history of its own. */
+  onUndo?: (redo: boolean) => void;
+  /** Escape, when it closes nothing in here. */
+  onEscape?: () => void;
 };
 
 type Panel = { kind: 'link'; pos: number | null } | { kind: 'embed' } | null;
@@ -56,7 +65,7 @@ function savedTheme(): 'light' | 'dark' {
 }
 
 export function RichText(props: RichTextProps) {
-  const { label, value, mode = 'field', readOnly = false, pickLink } = props;
+  const { label, value, mode = 'field', readOnly = false, pickLink, mount: place } = props;
   const latest = useRef(props);
   latest.current = props;
   const id = useId();
@@ -65,6 +74,8 @@ export function RichText(props: RichTextProps) {
   const [full, setFull] = useState(mode === 'full');
   const [theme, setTheme] = useState(savedTheme);
   const [panel, setPanel] = useState<Panel>(null);
+  const latestPanel = useRef(panel);
+  latestPanel.current = panel;
   const [finding, setFinding] = useState(false);
   const [near, setNear] = useState(false);
   const [pressing, setPressing] = useState(false);
@@ -108,6 +119,10 @@ export function RichText(props: RichTextProps) {
   };
   const shortcuts = (e: KeyboardEvent): boolean => {
     if (!(e.metaKey || e.ctrlKey)) {
+      if (e.key === 'Escape' && latest.current.onEscape && !(view.current && slash(view.current.state))) {
+        latest.current.onEscape();
+        return true;
+      }
       if (!e.altKey || e.key !== 'F10') return false;
       // The tools for what is selected come before the ones that are always there.
       const bars = [...(root.current?.querySelectorAll('[role=toolbar]') ?? [])];
@@ -115,11 +130,14 @@ export function RichText(props: RichTextProps) {
       return true;
     }
     const key = e.key.toLowerCase();
-    if (key === 'k' && !e.shiftKey && !latest.current.readOnly) {
+    const { onUndo } = latest.current;
+    // A search or an address being typed has its own undo.
+    if (onUndo && !(e.target instanceof HTMLInputElement) && !e.altKey && (key === 'z' || (key === 'y' && !e.shiftKey))) onUndo(key === 'y' || e.shiftKey);
+    else if (key === 'k' && !e.shiftKey && !latest.current.readOnly) {
       const v = view.current;
       if (v && !v.state.selection.$from.parent.type.spec.code) openLink(selectedFigure(v.state.selection) ? v.state.selection.from : null);
     } else if (key === 'f' && !e.shiftKey) setFinding(true);
-    else if (key === 'f' && mode !== 'full') setFull((on) => !on);
+    else if (key === 'f' && mode !== 'full' && !place) setFull((on) => !on);
     else return false;
     return true;
   };
@@ -127,6 +145,12 @@ export function RichText(props: RichTextProps) {
   latestShortcuts.current = shortcuts;
 
   const root = useRef<HTMLElement | null>(null);
+  /** The focus went from the text or its tools to `relatedTarget`. */
+  const left = (e: FocusEvent) => {
+    const to = e.relatedTarget;
+    const mine = (at: Node) => root.current?.contains(at) || place?.contains(at) || at === (root.current?.getRootNode() as ShadowRoot | undefined)?.host;
+    if (to instanceof Node ? !mine(to) : document.hasFocus()) setNear(to === null && !!latestPanel.current);
+  };
 
   useLayoutEffect(() => {
     const send = latest.current.onUploadImage;
@@ -135,14 +159,18 @@ export function RichText(props: RichTextProps) {
       : null;
     const v = createView({
       value: latest.current.value,
+      mount: place,
+      history: !latest.current.onUndo,
       uploads: uploads.current,
       slashId,
       blocks: () => latestBlocks.current,
       placeholder: () => latest.current.placeholder ?? 'Write, paste, or type / to add a block',
       readOnly: () => !!latest.current.readOnly,
-      attributes: () => {
+      attributes: (state) => {
         const { label: name, readOnly: fixed, required, invalid, describedBy } = latest.current;
         const attrs: Record<string, string> = { role: 'textbox', 'aria-multiline': 'true', 'aria-label': name };
+        // A block with one paragraph is published as that paragraph, without the look of an article.
+        if (place && state.doc.childCount === 1 && state.doc.firstChild?.type.name === 'paragraph') attrs.class = 'rt-text rt-line';
         if (fixed) attrs['aria-readonly'] = 'true';
         if (required) attrs['aria-required'] = 'true';
         if (invalid) attrs['aria-invalid'] = 'true';
@@ -152,6 +180,7 @@ export function RichText(props: RichTextProps) {
         return attrs;
       },
       replace: latest.current.pickMedia ? (pos) => void library(pos) : null,
+      frame: latest.current.frame,
       tell: setNotice,
       onKey: (e) => latestShortcuts.current(e),
       onUpdate: (now, tr, written) => {
@@ -171,10 +200,19 @@ export function RichText(props: RichTextProps) {
       },
     });
     view.current = v;
+    const near = () => setNear(true);
+    const press = () => setPressing(true);
+    place?.addEventListener('focusin', near);
+    place?.addEventListener('focusout', left);
+    place?.addEventListener('pointerdown', press);
     // What is stored may be written another way. That alone is not a change.
     shown.current = serialize(v.state.doc);
     draw((n) => n + 1);
+    latest.current.onReady?.(v);
     return () => {
+      place?.removeEventListener('focusin', near);
+      place?.removeEventListener('focusout', left);
+      place?.removeEventListener('pointerdown', press);
       view.current = null;
       v.destroy();
       if (busy.current) latest.current.onUploading?.(0);
@@ -184,7 +222,7 @@ export function RichText(props: RichTextProps) {
   // The one editor moves between the page and the full window, with its undo history.
   useLayoutEffect(() => {
     const v = view.current;
-    if (!v) return;
+    if (!v || place) return;
     mount.current?.append(v.dom);
     if (full) dialog.current?.showModal();
     if (full || near) v.focus();
@@ -233,7 +271,7 @@ export function RichText(props: RichTextProps) {
   const selection = state?.selection;
   const idle = editing && near && !panel && !finding && !pressing && !slash(state);
   const onFigure = !!selection && selectedFigure(selection);
-  const onText = selection instanceof TextSelection && !selection.empty && !selection.$from.parent.type.spec.code;
+  const onText = (selection instanceof TextSelection || selection instanceof AllSelection) && !selection.empty && !selection.$from.parent.type.spec.code;
   const onLink = !!state && selection instanceof TextSelection && selection.empty && !!linkRange(state).link;
   const count = busy.current;
   const mode_ = full ? 'full' : mode === 'full' ? 'field' : mode;
@@ -252,11 +290,11 @@ export function RichText(props: RichTextProps) {
   );
   const toolbar = editing && (
     <div class="rt-top">
-      <Toolbar view={v} state={state} blocks={blocks} onLink={() => openLink(onFigure ? selection.from : null)}
+      <Toolbar view={v} state={state} blocks={blocks} onUndo={props.onUndo} onLink={() => openLink(onFigure ? selection.from : null)}
         onFind={full ? undefined : () => setFinding(true)} onExpand={full ? undefined : () => setFull(true)} />
     </div>
   );
-  const text = (
+  const text = !place && (
     <div ref={mount} class="rt-sheet" onPointerDown={() => setPressing(true)} />
   );
   const extras = (
@@ -286,10 +324,7 @@ export function RichText(props: RichTextProps) {
   );
   const around = {
     onFocusCapture: () => setNear(true),
-    onFocusOut: (e: FocusEvent) => {
-      const to = e.relatedTarget;
-      if (to instanceof Node ? !root.current?.contains(to) : document.hasFocus()) setNear(to === null && !!panel);
-    },
+    onFocusOut: left,
     onKeyDown: (e: KeyboardEvent) => {
       // Shortcuts in here are about this text, never about the page around it.
       e.stopPropagation();

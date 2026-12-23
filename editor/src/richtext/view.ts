@@ -2,7 +2,7 @@ import { dropCursor } from 'prosemirror-dropcursor';
 import { gapCursor } from 'prosemirror-gapcursor';
 import { history } from 'prosemirror-history';
 import { keymap } from 'prosemirror-keymap';
-import { EditorState, Plugin, PluginKey, TextSelection, type Transaction } from 'prosemirror-state';
+import { EditorState, NodeSelection, Plugin, PluginKey, TextSelection, type Transaction } from 'prosemirror-state';
 import { tableEditing } from 'prosemirror-tables';
 import { Decoration, DecorationSet, EditorView } from 'prosemirror-view';
 import { clipboard } from './clipboard';
@@ -53,13 +53,19 @@ const hints = (first: () => string) =>
 
 export type ViewOptions = {
   value: string;
+  /** Write in this element, which is on a page already, instead of a new one. */
+  mount?: HTMLElement;
+  /** False when whoever shows the text undoes changes to it. */
+  history?: boolean;
   uploads: Uploads | null;
   slashId: string;
   blocks: () => Block[];
   placeholder: () => string;
   readOnly: () => boolean;
-  attributes: () => Record<string, string>;
+  attributes: (state: EditorState) => Record<string, string>;
   replace: ((pos: number) => void) | null;
+  /** Draw an embed as the page around the text does. */
+  frame?: (url: string) => HTMLElement | null;
   tell: (message: string) => void;
   /** Shortcuts that belong to what is around the text. */
   onKey: (event: KeyboardEvent) => boolean;
@@ -92,10 +98,17 @@ export function createView(options: ViewOptions): EditorView {
         },
       },
       handleKeyDown: (_, event) => options.onKey(event),
+      // The caption is the only text in there, so a click would go to it.
+      handleClickOn(view, _pos, node, at, event) {
+        const on = event.target instanceof Element && event.target.closest('.rt-media, button');
+        if (!on || !on.matches('.rt-media') || !['figure', 'embed'].includes(node.type.name)) return false;
+        view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, at)));
+        return true;
+      },
     },
   });
 
-  const view: EditorView = new EditorView(null, {
+  const view: EditorView = new EditorView(options.mount ? { mount: options.mount } : null, {
     state: EditorState.create({
       doc: parse(options.value),
       plugins: [
@@ -105,7 +118,7 @@ export function createView(options: ViewOptions): EditorView {
         keymap(keys),
         clipboard({ uploads, tell: options.tell }),
         ...(uploads ? [uploads.plugin()] : []),
-        history(),
+        ...(options.history === false ? [] : [history()]),
         dropCursor({ color: false, class: 'rt-drop' }),
         gapCursor(),
         tableEditing(),
@@ -115,8 +128,8 @@ export function createView(options: ViewOptions): EditorView {
       ],
     }),
     editable: () => !readOnly(),
-    attributes: () => ({ class: 'rt-text gesso-rich', ...options.attributes() }),
-    nodeViews: nodeViews({ uploads, readOnly, replace: options.replace }),
+    attributes: (state) => ({ class: 'rt-text gesso-rich', ...options.attributes(state) }),
+    nodeViews: nodeViews({ uploads, readOnly, replace: options.replace, frame: options.frame }),
     dispatchTransaction(tr) {
       const before = view.state.doc;
       view.updateState(view.state.apply(tr));

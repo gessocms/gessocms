@@ -82,6 +82,7 @@ pub use model::{
     HeadAssets, ImageAsset, ImageVariant, ItemInfo, PageLinks, PageMeta, Person, Picked,
     RenderNode, RenderNodeKind, RenderPage, RenderSite, RichText, Seo, Style,
 };
+pub use pager::page_links;
 pub use paths::{page_path, plain_origin};
 pub use redirects::{render_redirect_html, render_redirect_rules, render_robots};
 pub use resolve::{

@@ -133,14 +133,54 @@ Two people can edit different fields of the same item. If somebody else changed 
 
 Deleting an item moves it to the trash and takes it off the site. If other items point at it, Gesso names them first.
 
+### Design the page of an item
+
+One design, an item template, gives every item of a collection its page.
+
+1. Choose **Design the post page** at the collection in **Content**, or under **Item templates** below the pages in the library. The button names your items by the singular name of the collection.
+2. Confirm the **address**. With `blog`, a post is at `/blog/my-first-post/`.
+3. Gesso opens a layout made from your fields: title, summary, author, date, picture and text, each connected already. Move, style, add and remove blocks like on any page.
+4. **Publish**. From then on visitors get every published item in this design.
+
+The bar above the canvas says which item the template is shown with. Choose another, drafts included, or step through them with **‹** and **›**. **Long**, **Short** and **Empty** fill the same item with extreme values, so you see whether the design holds. **Real** goes back. None of this changes the item. To change its words, choose **Edit post**.
+
+A template has no address, menu entry or SEO of its own. Versions, comments, review and scheduling work as for pages. **Duplicate** in the library copies a design. A collection uses one at a time.
+
+### Connect a block to a field
+
+In a template or a list, a block can show a field in place of its own words. Select the block and choose the plug beside a setting in **Design**, or the plug on the canvas. The menu lists the fields that fit, each with its value in the item you see:
+
+| Block | What can be connected |
+| --- | --- |
+| Heading, text | The words. Formatted text, dates and numbers too. |
+| Image | The image and its alt text. Without one, the alt text comes from the library. |
+| Link, button | The label and the address, for example the page of the item. |
+| Embed | The address of the video or map. |
+
+Besides the fields of the item there are its address, author and dates, and the fields of an item that it refers to, such as the job title of an author. **Format** sets how a date or a number is written, in the language of the site.
+
+**×** disconnects a block and keeps what it shows now, so you can go on from there. A block whose field is empty is left out of the published page. The canvas keeps its place.
+
+When a field or a collection is gone, the layer has a red mark. Point at it, or select the block, to read what is wrong.
+
 ### Show a collection on a page
 
 1. In **Build**, choose **Add → Collection list**.
-2. In **Design**, pick the **Collection**. The list fills with its published items, newest first unless the collection has another order, exactly as visitors will see them.
-3. Set **Show** to a number to show only the first few items. Leave it empty for all of them, up to 1,000.
-4. Select a block inside the list to choose what it shows: **Text from**, **Image from** or **Link from** a field.
+2. In **Design**, pick the **Collection**. The list fills with its published items, exactly as visitors will see them, in cards that show the fields you have.
+3. Try **Cards**, **Rows**, **Pictures** or **Links** under **Start from a layout**. Each replaces the blocks in the list.
+4. Adjust the settings:
+
+| Setting | |
+| --- | --- |
+| **Order** | Up to three fields. Without one, the order set for the collection, or the newest first. |
+| **Only items where** | Up to five filters. An item has to match all of them. |
+| **Show**, **Skip first** | How many items, up to 1,000, and how many to leave out first. |
+| **Split over several pages** | Twelve on each page, or another number. One list on a page can do this. |
+| **If empty** | What visitors read when nothing fits. Without it they see nothing. |
 
 You design the first item; the others repeat it. To add another field, select a block in the item and add a heading, paragraph, image, link or button beside it. Draft items are not shown. Once the page is published, publishing or changing an item updates the list on the live site.
+
+In a template, a filter can use **The post on this page**: "is not" lists the other posts, and on the page of an author "Author is" lists what they wrote. A list can also go through one field with several values, such as the tags or pictures of the item.
 
 A new collection starts with one required Title field (`title`, text). **New field** adds another. You can edit a field's name, key, type, required flag, and position, or remove it. Keys are `[a-z][a-z0-9_]*`, at most 64 bytes. The types are listed under [API](@/api.md#field-types).
 
@@ -173,6 +213,8 @@ The line below the text counts words and estimates reading time at 228 words a m
 | Escape, then Tab | Leave the text |
 
 Undo in the text is separate from undo on the page. An item is saved with **Save**, not while you type.
+
+A text block on a page with formatting opens in the same editor, in its own place on the canvas. Click into it in **Edit**, or double-click it in **Build**. The tools float above the selected words. It is saved while you write like everything on the canvas, and Ctrl/Cmd+Z steps back through the text and the rest of the page in one history. Escape leaves the text.
 
 ## Media
 

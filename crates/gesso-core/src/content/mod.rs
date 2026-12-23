@@ -5,6 +5,7 @@
 pub mod address;
 pub mod binding;
 mod collection;
+mod extreme;
 mod field;
 mod id;
 mod item;
@@ -18,6 +19,7 @@ pub use binding::{
     Binding, Dir, Filter, FilterOp, ListConfig, Schema, Shape, SortKey, MAX_LIST_ITEMS,
 };
 pub use collection::{Collection, SeoFields, Settings};
+pub use extreme::{extreme, Extreme};
 pub use field::{Choice, Field, FieldOptions, FieldType, SubField, MAX_SUB_FIELDS};
 pub use id::{
     new_id, validate_domain, validate_field_key, validate_id, validate_media_id, validate_slug,

@@ -12,7 +12,8 @@ import './page-address.css';
 export interface PageRef {
   id: string;
   name: string;
-  slug: string;
+  /** Null for an item template, which has a name and no address. */
+  slug: string | null;
   siteId?: string;
 }
 export type Renamed = { name: string; slug: string };
@@ -55,13 +56,15 @@ function useLivePage(id: string) {
 
 function Rename({ page, answer }: { page: PageRef; answer: (value?: Renamed) => void }) {
   const [title, setTitle] = useState(page.name);
-  const [slug, setSlug] = useState(page.slug);
+  const template = page.slug === null;
+  const old = page.slug ?? '';
+  const [slug, setSlug] = useState(old);
   const [busy, wait] = useState(false);
   const { live } = useLivePage(page.id);
-  const changed = title.trim() !== page.name || slug.trim() !== page.slug;
+  const changed = title.trim() !== page.name || slug.trim() !== old;
   const { mayClose } = useUnsaved(changed);
   const errors = useFieldErrors();
-  const home = !page.slug;
+  const home = !old;
   const note = addressNote(live, slug);
   const dismiss = () => {
     if (!busy && mayClose()) answer();
@@ -75,7 +78,7 @@ function Rename({ page, answer }: { page: PageRef; answer: (value?: Renamed) => 
     try {
       const saved = await runPatchPage(
         page.id,
-        { ...(title.trim() !== page.name && { title }), ...(slug.trim() !== page.slug && { slug }) },
+        { ...(title.trim() !== page.name && { title }), ...(slug.trim() !== old && { slug }) },
         { allowed: can('edit'), cookie: document.cookie, post: fetch },
       );
       answer({ name: saved.name, slug: saved.slug });
@@ -86,7 +89,7 @@ function Rename({ page, answer }: { page: PageRef; answer: (value?: Renamed) => 
   }
 
   return (
-    <Dialog title="Rename or change address" class="address-form" onDismiss={dismiss}>
+    <Dialog title={template ? 'Rename' : 'Rename or change address'} class="address-form" onDismiss={dismiss}>
       <form onSubmit={save}>
         <label>
           Title
@@ -98,7 +101,7 @@ function Rename({ page, answer }: { page: PageRef; answer: (value?: Renamed) => 
           />
         </label>
         {errors.note('title')}
-        <label>
+        {!template && <label>
           Address
           <span class="address-path">
             <span aria-hidden="true">/</span>
@@ -112,10 +115,12 @@ function Rename({ page, answer }: { page: PageRef; answer: (value?: Renamed) => 
               {...errors.at('slug', 'address-note')}
             />
           </span>
-        </label>
+        </label>}
         {errors.note('slug')}
         <p id="address-note">
-          {home
+          {template
+            ? 'Only people who edit the site see this name.'
+            : home
             ? 'This is the home page. It gets an address of its own when another page becomes the home page.'
             : note || 'Lowercase letters, numbers and hyphens.'}
         </p>

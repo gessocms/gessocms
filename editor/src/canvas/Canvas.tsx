@@ -1,10 +1,13 @@
-import { useEffect, useRef } from 'preact/hooks';
+import type { ComponentChildren, ComponentType } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { building } from '../pages/mode';
 import { canvasWidth } from '../state/device';
 import { canEdit } from '../state/role';
 import type { GessoHost, Node } from '../state';
+import { boundTree, canPlug, loadBound, type Bound, type Trial } from './bound';
 import { openFrame } from './document';
-import { listFields, loadSite } from './site';
+import { mainSource, sourceName } from './names';
+import { loadSite } from './site';
 
 /** Dashboard section that edits each part of the page that is not in its own tree. */
 const SECTIONS: Record<string, string> = {
@@ -18,6 +21,9 @@ const SECTIONS: Record<string, string> = {
 /** Longest the first paint waits for the theme, header and footer, so the page does not jump. */
 const HOLD_MS = 800;
 const REFRESH_MS = 1500;
+/** What the bindings show is asked for once a run of edits, such as a drag, has paused. */
+const ASK_MS = 80;
+const TRIAL = 'gesso:trial:';
 
 let preview: { root: Node; marks: string[] } | null = null;
 let generation = 0;
@@ -43,12 +49,36 @@ function setPreview(next: typeof preview) {
   }
 }
 
+type Menu = typeof import('../panels/design/BindMenu').BindMenu;
+
+function loadMenu(): Promise<{ BindMenu: Menu }> {
+  const url = './bind.js';
+  return import.meta.env.DEV ? import('../panels/design/BindMenu') : import(/* @vite-ignore */ url);
+}
+
+function loadAsks(): Promise<typeof import('./Asks')> {
+  const url = './asks.js';
+  return import.meta.env.DEV ? import('./Asks') : import(/* @vite-ignore */ url);
+}
+
+function loadBar(): Promise<typeof import('./TemplateBar')> {
+  const url = './templateBar.js';
+  return import.meta.env.DEV ? import('./TemplateBar') : import(/* @vite-ignore */ url);
+}
+
 export function Canvas() {
-  const { store, useDoc } = host();
+  const { store, useDoc, findNode } = host();
   const device = useDoc((s) => s.device);
+  const template = useDoc((s) => (s.page?.kind === 'item_template' ? s.page.id : ''));
+  const [asked, setAsked] = useState<ComponentChildren>(null);
+  const [Bar, setBar] = useState<ComponentType | null>(null);
   const slotRef = useRef<HTMLDivElement>(null);
   const fitRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  /** How much smaller than life the page is shown. */
+  const scaleRef = useRef(1);
+  const postScale = () => iframeRef.current?.contentWindow?.postMessage({ type: 'gesso:scale', scale: scaleRef.current }, '*');
+  const [menu, setMenu] = useState<{ View: ComponentType<Parameters<Menu>[0]>; props: Parameters<Menu>[0] } | null>(null);
 
   // The page is laid out at the real width of the device and then scaled to fit, so a narrow
   // window does not show the phone layout under the Desktop button.
@@ -63,12 +93,18 @@ export function Canvas() {
       fit.style.width = width * scale + 'px';
       iframeRef.current!.style.height = 100 / scale + '%';
       iframeRef.current!.style.transform = scale < 1 ? `scale(${scale})` : '';
+      scaleRef.current = scale;
+      postScale();
     };
     size();
     const watch = new ResizeObserver(size);
     watch.observe(slot);
     return () => watch.disconnect();
   }, [device]);
+
+  useEffect(() => {
+    if (template && !Bar) loadBar().then((m) => setBar(() => m.TemplateBar), () => {});
+  }, [template]);
 
   useEffect(() => {
     if (innerWidth < 760 && store.getState().device === 'desktop') store.setDevice('mobile');
@@ -81,65 +117,146 @@ export function Canvas() {
     let lastTree: unknown;
     let lastSel: unknown;
     let lastGen = -1;
-    let siteKey = '';
+    let lastBound: Bound | null | undefined;
+    let sitePage = '';
     let site: Record<string, unknown> | null = null;
     let request = new AbortController();
     let held: ReturnType<typeof setTimeout> | undefined;
     let refresh: ReturnType<typeof setTimeout> | undefined;
+    let boundKey = '';
+    let asking = new AbortController();
+    let ask: ReturnType<typeof setTimeout> | undefined;
+    /** The last edit and the last selection made on the canvas that have arrived here. */
+    let heard = 0;
+    let picks = 0;
+    let echo = false;
+    /** What the first paint of a page still waits for. */
+    let waits = 0;
 
     const post = (message: unknown) => iframe.contentWindow?.postMessage(message, '*');
 
     const release = () => {
       clearTimeout(held);
       held = undefined;
+      waits = 0;
       send();
     };
+    const arrived = () => {
+      if (held && --waits <= 0) release();
+    };
 
-    /** Read what surrounds the page again when the page or the fields it lists change. */
-    const readSite = (tree: Node, again = false) => {
-      const { page } = store.getState();
-      if (!page?.siteId) return;
-      const key = page.id + '?' + listFields(tree);
-      if (key === siteKey && !again) return;
-      if (!siteKey.startsWith(page.id + '?')) {
-        clearTimeout(held);
-        held = setTimeout(release, HOLD_MS);
-      }
-      siteKey = key;
+    /** Read what surrounds the page, again when something else may have changed it. */
+    const readSite = (page: string, again = false) => {
+      if (page === sitePage && !again) return;
+      sitePage = page;
       request.abort();
       const { signal } = (request = new AbortController());
-      void loadSite(page.id, listFields(tree), signal).then((next) => {
+      void loadSite(page, signal).then((next) => {
         if (signal.aborted) return;
         if (next) {
           site = next;
           post({ type: 'gesso:site', site });
         }
-        if (held) release();
+        arrived();
       });
     };
 
+    /** Read what the bindings show when they, or the item to show, change. */
+    const readBound = (tree: Node, again = false) => {
+      const { page, trial = {}, bound } = store.getState();
+      if (!page) return;
+      const slim = boundTree(tree);
+      const template = page.kind === 'item_template';
+      const key = slim || template ? JSON.stringify([page.id, slim, trial]) : '';
+      if (key === boundKey && !again) return;
+      const first = !boundKey.startsWith(`["${page.id}"`);
+      boundKey = key;
+      clearTimeout(ask);
+      asking.abort();
+      if (!key) {
+        if (bound) store.set({ bound: null });
+        return arrived();
+      }
+      const { signal } = (asking = new AbortController());
+      ask = setTimeout(
+        () =>
+          void loadBound(page.id, tree, trial, signal).then((next) => {
+            if (signal.aborted) return;
+            // Without an answer, what was shown before stays.
+            if (next) store.set({ bound: next });
+            else boundKey = '';
+            arrived();
+          }),
+        first ? 0 : ASK_MS,
+      );
+    };
+
+    /** Another page: nothing of the last one may show on it. */
+    const opened = (page: string) => {
+      let trial: Trial = {};
+      try {
+        trial = JSON.parse(sessionStorage.getItem(TRIAL + page) ?? '{}');
+      } catch {
+        /* Start with the newest item. */
+      }
+      // A link can name the item to show, such as the one somebody was just editing.
+      const url = new URL(location.href);
+      const item = url.searchParams.get('as');
+      if (item) {
+        trial = { item };
+        url.searchParams.delete('as');
+        history.replaceState(history.state, '', url);
+      }
+      clearTimeout(held);
+      held = setTimeout(release, HOLD_MS);
+      waits = 2;
+      lastPage = page;
+      boundKey = '-';
+      store.set({ bound: null, trial });
+    };
+
+    let lastPage = '';
+    let lastTrial: Trial | undefined;
     const send = () => {
       if (!ready) return;
-      const { page, selection } = store.getState();
+      const { page, selection, bound, trial } = store.getState();
+      if (page?.siteId && page.id !== lastPage) return opened(page.id);
       const tree = preview?.root ?? page?.root ?? null;
       const marks = preview?.marks ?? [];
-      if (tree !== lastTree || generation !== lastGen) {
-        if (tree) readSite(tree);
+      const node = page && selection ? findNode(page.root, selection) : undefined;
+      const plug =
+        page && node && canEdit() && !preview && canPlug(page, node) ? sourceName(mainSource(node)) || 'Connect' : '';
+      if (page?.siteId && trial !== lastTrial) {
+        lastTrial = trial;
+        try {
+          sessionStorage.setItem(TRIAL + page.id, JSON.stringify(trial ?? {}));
+        } catch {
+          /* Private browsing: it is remembered until the page closes. */
+        }
+        if (tree) readBound(tree);
+      }
+      if (tree !== lastTree || generation !== lastGen || bound !== lastBound) {
+        const edited = tree !== lastTree || generation !== lastGen;
+        if (tree && page?.siteId) {
+          readSite(page.id);
+          if (edited) readBound(tree);
+        }
         if (held) return;
         lastTree = tree;
         lastSel = selection;
         lastGen = generation;
-        post({ type: 'gesso:tree', tree, selection, marks, editable: canEdit() });
+        lastBound = bound;
+        post({ type: 'gesso:tree', tree, selection, marks, editable: canEdit(), bound, plug, heard, echo, picks });
         // Plugin output, such as a table of contents, is built from the saved page.
-        if (tree && site?.extras) {
+        if (page && edited && tree && site?.extras) {
           clearTimeout(refresh);
-          refresh = setTimeout(() => void host().flushPersist().then(() => readSite(tree, true), () => {}), REFRESH_MS);
+          refresh = setTimeout(() => void host().flushPersist().then(() => readSite(page.id, true), () => {}), REFRESH_MS);
         }
         return;
       }
       if (selection !== lastSel) {
         lastSel = selection;
-        post({ type: 'gesso:sel', id: selection });
+        post({ type: 'gesso:sel', id: selection, plug, picks });
       }
     };
 
@@ -152,6 +269,8 @@ export function Canvas() {
       const type = (data as { type?: unknown }).type;
       if (type === 'gesso:ready') {
         mode();
+        postScale();
+        heard = picks = 0;
         ready = true;
         lastTree = undefined;
         if (site) post({ type: 'gesso:site', site });
@@ -159,20 +278,60 @@ export function Canvas() {
         return;
       }
       if (type === 'gesso:select') {
-        const id = (data as { id?: unknown }).id;
+        const { id, n } = data as { id?: unknown; n?: unknown };
+        picks = typeof n === 'number' ? n : 0;
         if (typeof id === 'string') store.select(id);
         return;
       }
       if (type === 'gesso:edit') {
-        const id = (data as { id?: unknown }).id;
-        const text = (data as { text?: unknown }).text;
-        if (typeof id === 'string' && typeof text === 'string') globalThis.__gesso?.applyTextEdit?.(id, text);
+        const { id, text, whole, n } = data as { id?: unknown; text?: unknown; whole?: unknown; n?: unknown };
+        heard = typeof n === 'number' ? n : 0;
+        echo = true;
+        if (typeof id === 'string' && typeof text === 'string') globalThis.__gesso?.applyTextEdit?.(id, text, whole === true);
+        echo = false;
+        return;
+      }
+      if (type === 'gesso:unwritable') {
+        setAsked(
+          <p class="canvas-note" role="alert">
+            The tools for formatted text did not load. Select the text again, or edit it in the panel.
+            <button type="button" class="g-btn g-btn--quiet" onClick={() => setAsked(null)}>Close</button>
+          </p>,
+        );
+        return;
+      }
+      if (type === 'gesso:undo') {
+        if ((data as { redo?: unknown }).redo === true) store.redo();
+        else store.undo();
+        return;
+      }
+      if (type === 'gesso:ask') {
+        const { n, ...ask } = data as { n?: unknown; what?: unknown; file?: unknown };
+        const answer = (reply: object) => {
+          if (ask.what !== 'upload') setAsked(null);
+          post({ type: 'gesso:answer', n, ...reply });
+        };
+        loadAsks().then(
+          (m) => m.answer(ask, setAsked, answer),
+          () => answer({ error: 'This could not be opened. Check your connection and try again.' }),
+        );
         return;
       }
       if (type === 'gesso:editing' && typeof (data as { id?: unknown }).id !== 'string') {
         // The element still shows what was typed. Draw what was stored, or undone meanwhile.
         lastTree = undefined;
         send();
+        return;
+      }
+      if (type === 'gesso:plug') {
+        const { id, x, y, height } = data as { id?: unknown; x?: unknown; y?: unknown; height?: unknown };
+        if (typeof id !== 'string' || typeof x !== 'number' || typeof y !== 'number' || typeof height !== 'number') return;
+        const frame = iframe.getBoundingClientRect();
+        const scale = frame.width / iframe.offsetWidth || 1;
+        // A block taller than the window has its menu inside the window all the same.
+        const at = (n: number) => Math.min(Math.max(frame.top + n * scale, frame.top), innerHeight - 40);
+        const anchor = { left: frame.left + x * scale, top: at(y - 24), bottom: at(y + Math.min(height, 48)) };
+        loadMenu().then((m) => setMenu({ View: m.BindMenu, props: { id, anchor, close: () => setMenu(null) } }), () => {});
         return;
       }
       if (type === 'gesso:open') {
@@ -192,8 +351,10 @@ export function Canvas() {
 
     // Items, theme or navigation may have changed in another tab.
     const onShow = () => {
-      const root = store.getState().page?.root;
-      if (document.visibilityState === 'visible' && root && ready) readSite(root, true);
+      const { page } = store.getState();
+      if (document.visibilityState !== 'visible' || !page?.siteId || !ready || held) return;
+      readSite(page.id, true);
+      readBound(preview?.root ?? page.root, true);
     };
 
     window.addEventListener('message', onMsg);
@@ -208,23 +369,30 @@ export function Canvas() {
       request.abort();
       clearTimeout(held);
       clearTimeout(refresh);
+      clearTimeout(ask);
+      asking.abort();
       unsub();
       changed = () => {};
     };
   }, []);
 
   return (
-    <div class="slot slot-canvas" ref={slotRef}>
-      <div class="canvas-fit" ref={fitRef}>
-        <iframe
-          ref={iframeRef}
-          class="canvas-frame"
-          title="Page canvas"
-          sandbox="allow-scripts"
-          referrerpolicy="no-referrer"
-          allow=""
-        />
+    <>
+      {template && Bar && <Bar key={template} />}
+      <div class="slot slot-canvas" ref={slotRef}>
+        <div class="canvas-fit" ref={fitRef}>
+          <iframe
+            ref={iframeRef}
+            class="canvas-frame"
+            title="Page canvas"
+            sandbox="allow-scripts"
+            referrerpolicy="no-referrer"
+            allow=""
+          />
+        </div>
+        {menu && <menu.View {...menu.props} />}
+        {asked}
       </div>
-    </div>
+    </>
   );
 }

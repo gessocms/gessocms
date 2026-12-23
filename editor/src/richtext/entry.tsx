@@ -1,5 +1,6 @@
 import look from '../../../crates/gesso-render/src/richtext.css?raw';
 import href from './richtext.css?url';
+import writing from './text.css?inline';
 
 /** Loaded on demand as `assets/richtext.js`, with its own styles. */
 export { RichText } from './RichText';
@@ -17,6 +18,6 @@ if (!document.querySelector(`link[href="${href}"]`)) {
   await ready;
   // The published look, with enough weight to win over the styles of the editor around it.
   const published = new CSSStyleSheet();
-  published.replaceSync(look.replaceAll(':where(', ':is(').replaceAll('.gesso-rich', '.gesso-rich.gesso-rich'));
+  published.replaceSync(look.replaceAll(':where(', ':is(').replaceAll('.gesso-rich', '.gesso-rich.gesso-rich') + writing);
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, published];
 }

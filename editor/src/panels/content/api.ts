@@ -39,6 +39,9 @@ export interface Collection {
   slug: string;
   /** Key of the field that names an item. */
   title_field?: string | null;
+  singular_name?: string;
+  route?: string | null;
+  template_page_id?: string | null;
   fields: Field[];
 }
 
@@ -127,7 +130,8 @@ export interface ContentApi {
   listTrashed(siteId: string): Promise<PageList>;
   patchPage(id: string, body: PagePatch): Promise<PageRow>;
   trashPage(id: string): Promise<void>;
-  restorePage(id: string): Promise<PageRow>;
+  /** Null for an item template, which is not in the list of pages. */
+  restorePage(id: string): Promise<PageRow | null>;
   purgePage(id: string): Promise<void>;
   listCollections(siteId: string): Promise<Collection[]>;
   createCollection(siteId: string, name: string, slug?: string): Promise<Collection>;
@@ -399,7 +403,8 @@ export function createHttpContent(extra?: Record<string, string>): ContentApi {
       await send(`/pages/${encodeURIComponent(id)}`, { method: 'DELETE' });
     },
     async restorePage(id) {
-      return pageRowFromEditor(await send(`/pages/${encodeURIComponent(id)}/restore`, { method: 'POST', body: '{}' }));
+      const page = await send(`/pages/${encodeURIComponent(id)}/restore`, { method: 'POST', body: '{}' });
+      return isRecord(page) && page.kind === 'item_template' ? null : pageRowFromEditor(page);
     },
     async purgePage(id) {
       await send(`/pages/${encodeURIComponent(id)}/permanent`, { method: 'DELETE' });

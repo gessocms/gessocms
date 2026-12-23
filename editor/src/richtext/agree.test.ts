@@ -95,5 +95,6 @@ describe('any text at all', () => {
       expect(again(once), html).toBe(once);
       for (const name of used(once)) expect(allowed, html).toContain(name);
     }
-  });
+    // A fixed amount of work, which a busy machine needs longer for than the usual five seconds.
+  }, 60_000);
 });

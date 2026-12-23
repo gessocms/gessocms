@@ -39,19 +39,57 @@ export type StyleName =
   | 'border-color'
   | 'border-radius'
   | 'box-shadow'
-  | 'opacity';
+  | 'opacity'
+  | 'grid-template-columns'
+  | 'aspect-ratio'
+  | 'object-fit'
+  | 'border'
+  | 'border-bottom'
+  | 'text-decoration';
 
 /** A bare name applies at every width. A prefix overrides it at 768px (tablet) or 480px (mobile) and below. */
 export type StyleKey = StyleName | `${'tablet' | 'mobile'}:${StyleName}`;
 
-/** What a node shows from a collection. `list` holds the settings of a collection list. */
+/** Parts of a node that take a value of their own from an item. */
+export type BoundProp = 'href' | 'src' | 'alt' | 'label' | 'datetime';
+export type FilterOp = 'eq' | 'ne' | 'contains' | 'gt' | 'gte' | 'lt' | 'lte' | 'empty' | 'not_empty';
+export interface SortKey {
+  field: string;
+  dir?: 'asc' | 'desc';
+}
+export interface Filter {
+  field: string;
+  op: FilterOp;
+  /** Text, a number, true or false, or `$current` for the item an item template shows. */
+  value?: string | number | boolean;
+}
+
+/** Which items a list shows. */
+export interface ListSettings {
+  /** Nothing here: the order set for the collection. */
+  sort?: SortKey[];
+  /** An item has to match all of them. */
+  filter?: Filter[];
+  limit?: number;
+  offset?: number;
+  /** Spreads the list over pages of this many items. */
+  per_page?: number;
+  /** Shown when nothing matches. */
+  empty?: string;
+}
+
+/**
+ * What a node shows from a collection. A field is named by its key, `$title` and the like name what
+ * every item has, and `author.name` a field of the item that a reference points at.
+ */
 export interface Binding {
   collection: string;
-  /** Field shown as the node's text or image. */
+  /** Shown as the node's text or image. On a list, the field with several values it repeats. */
   field?: string;
-  /** Field used as the address of a button or link. */
+  /** The older name of `props.href`. */
   href?: string;
-  list?: { limit?: number };
+  props?: { [P in BoundProp]?: string };
+  list?: ListSettings;
 }
 
 interface NodeBase<K extends string, P> {
@@ -65,16 +103,18 @@ interface NodeBase<K extends string, P> {
 }
 
 type Len = number | string;
+/** How a bound date or number is written. */
+export type Format = 'date:iso' | 'date:long' | 'date:medium' | 'number:0' | 'number:2';
 
 export type Node =
   | NodeBase<'page', {}>
   | NodeBase<'section', { padding?: Len; anchor?: string }>
   | NodeBase<'container', { padding?: Len; gap?: Len; anchor?: string }>
-  | NodeBase<'heading', { text: string; level: 1 | 2 | 3 | 4 | 5 | 6; rich?: boolean }>
-  | NodeBase<'text', { text: string; rich?: boolean }>
+  | NodeBase<'heading', { text: string; level: 1 | 2 | 3 | 4 | 5 | 6; rich?: boolean; format?: Format }>
+  | NodeBase<'text', { text: string; rich?: boolean; format?: Format }>
   | NodeBase<'image', { src?: string; alt?: string }>
-  | NodeBase<'button', { label: string; href?: string }>
-  | NodeBase<'link', { href?: string; text?: string }>
+  | NodeBase<'button', { label: string; href?: string; format?: Format }>
+  | NodeBase<'link', { href?: string; text?: string; format?: Format }>
   | NodeBase<'embed', { href?: string; text?: string }>
   | NodeBase<'collection-list', {}>;
 
@@ -102,7 +142,11 @@ export type Op =
 export interface Page {
   id: string;
   name: string;
-  slug?: string;
+  /** Null for an item template, which has no address of its own. */
+  slug?: string | null;
+  kind?: 'page' | 'item_template';
+  /** The collection an item template lays out. */
+  collectionId?: string | null;
   root: Node;
   siteId?: string;
   /** Set when this draft has a published snapshot. */

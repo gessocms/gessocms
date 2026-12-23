@@ -54,6 +54,32 @@ describe('what a reviewer reads', () => {
     expect(describeBlocks(before, before)).toEqual([]);
   });
 
+  it('says what a block shows from a collection, and which items a list has', () => {
+    const list = (binding: Node['binding']): Node => ({ id: 'l', kind: 'collection-list', props: {}, binding, children: [] }) as Node;
+    const before = list({ collection: 'posts', list: { limit: 3, sort: [{ field: 'published' }] } });
+    const after = list({
+      collection: 'posts',
+      list: { limit: 3, sort: [{ field: 'published', dir: 'desc' }], filter: [{ field: 'topic', op: 'eq', value: 'Green' }, { field: '$slug', op: 'ne', value: '$current' }], per_page: 6, empty: 'Nothing yet' },
+    });
+    expect(describeBlocks(page(before), page(after))[0].details).toEqual([
+      { what: 'Order', before: 'published, first to last', after: 'published, last to first' },
+      { what: 'Only items where', before: '', after: 'topic is Green and last part of the address is not the item shown' },
+      { what: 'Items on a page', before: '', after: '6' },
+      { what: 'Text when nothing matches', before: '', after: 'Nothing yet' },
+    ]);
+    const link = (binding: Node['binding'], format?: string) =>
+      ({ id: 'k', kind: 'link', props: { text: 'Read', href: '', ...(format && { format }) }, binding, children: [] }) as Node;
+    const old = link({ collection: 'posts', field: 'published', href: '$url' }, 'date:iso');
+    expect(describeBlocks(page(old), page(link({ collection: 'posts', field: 'author.title', props: { href: 'shop' } }, 'date:long')))[0].details).toEqual([
+      { what: 'Written as', before: '2027-03-04', after: '4 March 2027' },
+      { what: 'Shows field', before: 'published', after: 'author title' },
+      { what: 'Links to', before: 'address', after: 'shop' },
+    ]);
+    // The same connection, read from another answer of the server.
+    expect(describeBlocks(page(old), page(structuredClone(old)))).toEqual([]);
+    expect(describeBlocks(page(), page(before))[0].details).toContainEqual({ what: 'Collection', before: '', after: 'posts' });
+  });
+
   it('compares the settings that visitors and search engines see', () => {
     const live = { title: 'About', slug: 'about', metadata: { description: '', noindex: false, redirects: [] } };
     const draft = { title: 'About us', slug: 'about', metadata: { description: 'Who we are', noindex: true, redirects: ['team'] } };

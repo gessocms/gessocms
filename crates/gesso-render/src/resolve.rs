@@ -175,6 +175,8 @@ pub enum View {
         rows: Vec<BTreeMap<String, View>>,
         /// Entries that match, before pages and the limits of a list.
         total: usize,
+        #[serde(skip)]
+        paging: Option<Paging>,
     },
 }
 
@@ -576,8 +578,13 @@ impl<'a> Pass<'_, 'a> {
                 }
                 rows.push(row);
             }
-            let total = listed.total;
-            out.insert(node.id.clone(), View::List { rows, total });
+            let (total, paging) = (listed.total, listed.paging);
+            let list = View::List {
+                rows,
+                total,
+                paging,
+            };
+            out.insert(node.id.clone(), list);
             return;
         }
         if let Some(bound) = self.bound(node, scopes) {

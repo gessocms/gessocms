@@ -47,6 +47,7 @@ pub(super) fn router() -> Router<AppState> {
             "/collections/{id}/templates",
             get(list_templates).post(create_template),
         )
+        .route("/sites/{site_id}/templates", get(site_templates))
 }
 
 #[derive(Serialize)]
@@ -891,11 +892,34 @@ async fn list_templates(State(state): State<AppState>, Path(id): Path<String>) -
     Ok(Json(json!({ "templates": templates })))
 }
 
+/// Every template of a site with the collection it is for, for the library.
+async fn site_templates(
+    State(state): State<AppState>,
+    Path(site_id): Path<String>,
+) -> Res<Json<Value>> {
+    require_site(&state.pool, &site_id).await?;
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    let all = collections::list_in(&mut conn, &site_id).await?;
+    let templates = pages::templates_in(&mut conn, &site_id, None).await?;
+    let templates: Vec<Value> = templates
+        .into_iter()
+        .filter_map(|t| {
+            let collection = all.iter().find(|c| c.id == t.collection_id)?;
+            let mut out = json!(t);
+            out["assigned"] = json!(collection.template_page_id.as_ref() == Some(&t.id));
+            out["collection"] = json!({ "name": collection.name, "route": collection.route });
+            Some(out)
+        })
+        .collect();
+    Ok(Json(json!({ "templates": templates })))
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CreateTemplate {
     title: Option<String>,
-    /// Start from the design of this page or template instead of a plain layout.
+    /// Start from the design of this page or template instead of one made from
+    /// the fields.
     copy_of: Option<String>,
 }
 

@@ -103,8 +103,16 @@ fn serve(path: &str, req_headers: &HeaderMap) -> Response {
     res
 }
 
-/// Only the editor may frame the canvas document, and nothing else at all.
+/// Only the editor may frame the canvas document, and nothing else at all. The
+/// canvas has an origin of its own, so the scripts and styles it loads need a
+/// header. They are the same public files for everybody.
 fn frame_headers(path: &str, headers: &mut HeaderMap) {
+    if path.starts_with("assets/") {
+        headers.insert(
+            header::ACCESS_CONTROL_ALLOW_ORIGIN,
+            HeaderValue::from_static("*"),
+        );
+    }
     if path == "canvas.html" {
         headers.insert(
             header::CONTENT_SECURITY_POLICY,
@@ -279,11 +287,23 @@ mod tests {
             "frame-ancestors 'self'",
             "form-action 'none'",
             "sandbox allow-scripts",
+            // Only scripts that its own script asks for, from no named host.
+            "'strict-dynamic'; style-src",
         ] {
             assert!(csp.contains(part), "{csp}");
         }
+        assert!(!csp.contains("allow-same-origin"), "{csp}");
         assert!(!csp.contains("unsafe-inline"), "{csp}");
         assert_eq!(headers[header::X_FRAME_OPTIONS], "SAMEORIGIN");
+        assert!(headers.get(header::ACCESS_CONTROL_ALLOW_ORIGIN).is_none());
+
+        // The canvas has another origin than the files it loads.
+        let mut headers = HeaderMap::new();
+        frame_headers("assets/write.js", &mut headers);
+        assert_eq!(headers[header::ACCESS_CONTROL_ALLOW_ORIGIN], "*");
+        let mut headers = HeaderMap::new();
+        frame_headers("index.html", &mut headers);
+        assert!(headers.is_empty());
 
         let editor = test_app()
             .await

@@ -3,7 +3,7 @@ import { applyPatch } from '../state/patch';
 import type { Node, Op, Patch } from '../state/types';
 import { fixturePage } from './fixtures';
 import { fieldOf, JOURNAL, OTHER_ACCOUNT, overlay, readJournals, SaveQueue, split, type Journal } from './persist';
-import { fieldLabel, overlapLabel } from './SaveStatus';
+import { copyText, fieldLabel, overlapLabel } from './SaveStatus';
 
 class Memory implements Storage {
   private map = new Map<string, string>();
@@ -119,6 +119,11 @@ describe('SaveQueue', () => {
       'position',
     ]);
     expect(overlapLabel('text', 'text')).toBe('Paragraph text');
+    // Two people can change the same connection, so it has to say more than its collection.
+    const binding = { collection: 'posts', props: { href: '$url' }, list: { sort: [{ field: 'published', dir: 'desc' as const }], per_page: 6 } };
+    expect(copyText([{ patch: [{ op: 'set_binding', id: 'l', binding }] }] as unknown as Parameters<typeof copyText>[0])).toBe(
+      'collection: posts / $url / sort: published desc / per page: 6',
+    );
     expect(overlapLabel('collection-list', 'style.mobile:gap')).toBe('Collection list gap (mobile)');
   });
 

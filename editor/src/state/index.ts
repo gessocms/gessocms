@@ -51,7 +51,8 @@ export interface GessoHost {
   permissions: Permission[];
   openPage?: (id: string | null, mode?: 'push' | 'replace' | 'none') => Promise<Page | null>;
   showPage?: (page: Page, mode?: 'push' | 'replace' | 'none') => Promise<void>;
-  applyTextEdit?: (id: string, text: string) => void;
+  /** `whole`: clean formatted text, to keep as it is or not at all. */
+  applyTextEdit?: (id: string, text: string, whole?: boolean) => void;
 }
 
 declare global {

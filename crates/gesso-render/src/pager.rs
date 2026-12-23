@@ -108,6 +108,14 @@ pub(crate) fn around(slug: &str, links: &PageLinks) -> (Option<String>, Option<S
     )
 }
 
+/// The links below a list, as published. Empty when it fits on one page.
+#[must_use]
+pub fn page_links(lang: &str, slug: &str, links: &PageLinks) -> String {
+    let mut out = String::new();
+    write(&mut out, lang, slug, links);
+    out
+}
+
 /// `slug` is the page the list starts on.
 pub(crate) fn write(out: &mut String, lang: &str, slug: &str, links: &PageLinks) {
     if links.pages < 2 {

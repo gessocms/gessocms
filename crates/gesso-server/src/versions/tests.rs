@@ -1029,6 +1029,13 @@ async fn canvas_data_is_what_publishing_shows() {
             "name": "Foot", "placement": "footer",
             "node": { "id": "f1", "kind": "text", "props": { "text": "Bye" },
                       "style": { "color": "#ff0000" }, "children": [] }
+        }, {
+            "name": "Latest", "placement": "footer",
+            "node": { "id": "l1", "kind": "collection-list", "props": {},
+                      "binding": { "collection": "posts" }, "children": [
+                { "id": "t1", "kind": "text", "props": { "text": "" }, "children": [],
+                  "binding": { "collection": "posts", "field": "body" } }
+            ] }
         }],
         "links": [{ "label": "Home", "href": "/", "depth": 0 }],
         "theme": { "font": "serif", "ink": "#111111", "paper": "#fafafa", "spacing": 24 },
@@ -1042,11 +1049,7 @@ async fn canvas_data_is_what_publishing_shows() {
         .unwrap();
     let url = format!("/api/editor/pages/{}/canvas", env.page_id);
     let ed = env.authed(Role::Viewer).await;
-    let got = ed
-        .get(&format!(
-            "{url}?fields=posts.title,posts.body,missing.title"
-        ))
-        .await;
+    let got = ed.get(&url).await;
     assert_eq!(got.status, StatusCode::OK, "{}", got.body);
     let body = &got.body;
     assert_eq!(body["root"]["background-color"], "#fafafa");
@@ -1065,20 +1068,14 @@ async fn canvas_data_is_what_publishing_shows() {
             .collect()
     };
     assert_eq!(regions("before"), ["header", "nav"]);
-    assert_eq!(regions("after"), ["footer"]);
+    assert_eq!(regions("after"), ["footer", "footer"]);
     assert_eq!(body["before"][0]["node"]["props"]["text"], "Sale");
     assert_eq!(body["after"][0]["node"]["style"]["color"], "#ff0000");
-    // Drafts stay out, rich text is cleaned, unknown collections are left out.
-    assert_eq!(
-        body["lists"],
-        json!({ "posts": { "name": "Posts", "items": [
-            { "title": "Post alpha", "body": { "html": "<p>Hi</p>" } },
-            { "title": "Post beta", "body": { "html": "<p>Hi</p>" } }
-        ] } })
-    );
-
-    let bare = ed.get(&url).await;
-    assert_eq!(bare.body["lists"], json!({}));
+    // Drafts stay out, and rich text is cleaned.
+    let row = json!({ "t1": { "text": "<p>Hi</p>", "rich": true, "hidden": false } });
+    let list = json!({ "l1": { "rows": [row, row], "total": 2 } });
+    assert_eq!(body["after"][1]["nodes"], list);
+    assert_eq!(body["after"][0]["nodes"], Value::Null);
 
     // A site made by this version has its header and footer drawn by Gesso.
     sqlx::query(
@@ -1097,11 +1094,9 @@ async fn canvas_data_is_what_publishing_shows() {
     let html = menu["html"].as_str().unwrap();
     assert!(html.starts_with("<header class=\"site-header\">"), "{html}");
     assert!(html.contains(">Home</a>"), "{html}");
-    assert!(new["after"][1]["html"].as_str().unwrap().contains("Lisbon"));
+    assert!(new["after"][2]["html"].as_str().unwrap().contains("Lisbon"));
     let css = new["extras"]["css"].as_str().unwrap();
     assert!(css.contains("--site-paper:#fafafa") && css.contains(".site-footer"));
-    let bad = ed.get(&format!("{url}?fields=posts.%3Cscript%3E")).await;
-    assert_eq!(bad.status, StatusCode::BAD_REQUEST);
     let missing = ed
         .get(&format!("/api/editor/pages/{}/canvas", new_id()))
         .await;

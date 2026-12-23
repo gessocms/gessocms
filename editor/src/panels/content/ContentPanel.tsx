@@ -348,6 +348,17 @@ export class ItemRow extends Component<ItemRowProps> {
   }
 }
 
+/** The page that every item of a collection is shown with. */
+function PageDesign({ collection }: { collection: Collection }) {
+  const [Design, setDesign] = useState<typeof import('../../pages/Templates').DesignButton | null>(null);
+  useEffect(() => {
+    const url = './templates.js';
+    void (import.meta.env.DEV ? import('../../pages/Templates') : import(/* @vite-ignore */ url)).then((m) => setDesign(() => m.DesignButton), () => {});
+  }, []);
+  const { id, name, slug, singular_name = '', route = null, template_page_id = null } = collection;
+  return Design && <p><Design class="content-link" collection={{ id, name, slug, singular_name, route, template_page_id }} /></p>;
+}
+
 export function ContentPanel({ collectionsOnly = false } = {}) {
   const currentPageId = host().useDoc((s) => s.page?.id ?? null);
   const [api, setApi] = useState<ContentApi | null>(() => (import.meta.env.DEV ? null : createHttpContent()));
@@ -646,8 +657,8 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
       .restorePage(page.id)
       .then((row) => {
         setTrashed((rows) => rows.filter((p) => p.id !== page.id));
-        setPages((rows) => [...rows, row].sort((a, b) => (a.slug < b.slug ? -1 : 1)));
-        setRestored(row.title);
+          if (row) setPages((rows) => [...rows, row].sort((a, b) => (a.slug < b.slug ? -1 : 1)));
+          setRestored(row?.title ?? page.title);
       }, showErr)
       .finally(() => setBusy(false));
   };
@@ -1014,7 +1025,7 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
             {trashed.map((p) => (
               <li key={p.id}>
                 <span>{p.title}</span>
-                <span class="content-muted">{p.slug ? `/${p.slug}` : '/'}</span>
+                <span class="content-muted">{p.slug.startsWith('template:') ? 'Item template' : `/${p.slug}`}</span>
                 {can('delete') && (
                   <span class="content-tools">
                     <button type="button" class="content-link" aria-label={`Restore ${p.title}`} onClick={() => restoreTrashed(p)}>
@@ -1081,6 +1092,7 @@ export function ContentPanel({ collectionsOnly = false } = {}) {
             ))}
           </div>
         )}
+        {collection && <PageDesign collection={collection} />}
         {collection && schema && (
           <div class="content-actions">
             <label class="field">

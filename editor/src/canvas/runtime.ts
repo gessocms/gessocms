@@ -16,6 +16,7 @@ export function bootCanvas(
   richNodes: typeof import('./rich').richNodes,
   rules: typeof import('./rich').RULES,
   blocks: RegExp,
+  sourceName: (raw: string) => string,
 ): void {
   const byId = (id: string) => document.getElementById(id);
   const pageEl = byId('page');
@@ -24,16 +25,25 @@ export function bootCanvas(
   const labelEl = byId('sel-label');
   const tipEl = byId('tip');
   const lockEl = byId('lock');
-  if (!pageEl || !hoverEl || !selEl || !labelEl || !tipEl || !lockEl) return;
+  const plugEl = byId('plug');
+  if (!pageEl || !hoverEl || !selEl || !labelEl || !tipEl || !lockEl || !plugEl) return;
   const page = pageEl;
   const hover = hoverEl;
   const sel = selEl;
   const selLabel = labelEl;
   const tip = tipEl;
   const lock = lockEl;
+  const plug = plugEl;
 
   let tree: CanvasNode | null = null;
   let site: Site | null = null;
+  /** What the bindings show, and why some of them show nothing. */
+  let bound: { nodes: Fields; problems: Fields; pager: Fields | null } = { nodes: {}, problems: {}, pager: null };
+  /** Bound nodes that this item leaves out. One that is selected is shown as a placeholder. */
+  let veiled = new Set<string>();
+  let reveal = '';
+  /** Lists without items that show their text for that, and the blocks in them. */
+  let closed = new Set<string>();
   let selId: string | null = null;
   let hovered: Element | null = null;
   let locked: Element | null = null;
@@ -45,10 +55,25 @@ export function bootCanvas(
   let direct = false;
   let preview = false;
   let editable = false;
-  let editing: { el: HTMLElement; id: string; start: string; sent: string; rich: boolean } | null = null;
+  let editing: {
+    el: HTMLElement; id: string; start: string; sent: string; rich: boolean;
+    /** The text as the editor keeps it, which may be written another way than it is typed. */
+    stored: string;
+    writer: Writing | null;
+  } | null = null;
+  /** The writing editor, for formatted text. It comes with the first one that is picked. */
+  let writers: Promise<typeof import('../richtext/inPlace').write | null> | null = null;
+  /** Edits sent, and how many of them the page on screen has seen. The same for selections. */
+  let sent = 0;
+  let picks = 0;
+  let heard = 0;
+  let echo = false;
+  let last = { at: 0, way: 0, size: 0 };
+  const waiting = new Map<number, (answer: Fields) => void>();
   let linkR: Range | 1 | null = null;
 
   type Fields = Record<string, unknown>;
+  type Writing = import('../richtext/inPlace').Writing;
   type CanvasNode = {
     id: string;
     kind: string;
@@ -59,16 +84,15 @@ export function bootCanvas(
     children: CanvasNode[];
   };
   /** `html` is the site header or footer as published, one element. */
-  type Region = { region: string; node: CanvasNode | null; html: string };
+  type Region = { region: string; node: CanvasNode | null; html: string; nodes: Fields };
   type Site = {
     root: Fields | null;
     before: Region[];
     after: Region[];
-    lists: Record<string, { name: string; items: Fields[] } | undefined>;
     extras: Fields | null;
   };
-  /** Where a node is drawn: for which item of a list, or in which part of the site. */
-  type Place = { inList: boolean; row: Fields | null; region: string };
+  /** Where a node is drawn: in a list, with which values, or in which part of the site. */
+  type Place = { inList: boolean; values: Fields; region: string };
   /** One element of the published page. */
   type View = {
     key: string;
@@ -92,6 +116,9 @@ export function bootCanvas(
     'site-footer': ['Site footer', 'Edit in Navigation'],
     extension: ['Added by a plugin', 'Edit in Plugins'],
   };
+  /** Styles that plugins add to the site. */
+  const extras = new CSSStyleSheet();
+  document.adoptedStyleSheets = [extras];
   const narrow = matchMedia('(max-width:768px)');
   const phone = matchMedia('(max-width:480px)');
 
@@ -124,25 +151,19 @@ export function bootCanvas(
       const r = rec(v);
       const node = r && readNode(r.node);
       const html = str(r?.html);
-      return node || html ? { region: str(r?.region), node, html } : null;
+      return node || html ? { region: str(r?.region), node, html, nodes: rec(r?.nodes) ?? {} } : null;
     };
-    const lists: Site['lists'] = {};
-    for (const [slug, v] of Object.entries(rec(s.lists) ?? {})) {
-      const l = rec(v);
-      if (l) lists[slug] = { name: str(l.name), items: readAll(l.items, rec) };
-    }
     return {
       root: rec(s.root),
       before: readAll(s.before, region),
       after: readAll(s.after, region),
-      lists,
       extras: rec(s.extras),
     };
   }
 
   /** Declarations in cascade order: by name within a width, wider widths first, as published. */
-  function styleOf(node: CanvasNode): [string, string][] {
-    const all: Fields = { ...node.style };
+  function styleOf(node: CanvasNode, lines = false): [string, string][] {
+    const all: Fields = { ...(lines && { 'white-space': 'pre-line' }), ...node.style };
     for (const [key, max] of [['padding', 256], ['gap', 128]] as const) {
       const n = num(node.props[key]);
       if (n !== null && n >= 0 && n <= max && !(key in all)) all[key] = n + 'px';
@@ -185,88 +206,124 @@ export function bootCanvas(
     };
   }
 
+  const within = (node: CanvasNode, id: string): boolean => node.id === id || node.children.some((c) => within(c, id));
+
+  /** A list without items reads as published. Its blocks come back when it, or one of them, is selected. */
+  function shut(node: CanvasNode): void {
+    closed.add(node.id);
+    veiled.add(node.id);
+    node.children.forEach(shut);
+  }
+
   function draw(node: CanvasNode, place: Place, seen: Set<string>): View | null {
     const { kind, props, binding } = node;
     const v = el(node.id, 'div', { kind });
+    const isList = kind === 'collection-list';
+    const parts = rec(binding?.props) ?? {};
+    const field = str(binding?.field);
+    /** What the binding gives this copy of the node. Null without a binding, or an item to read. */
+    const shown = binding && !isList ? rec(place.values[node.id]) : null;
+    const main = str(kind === 'image' ? parts.src : parts.label) || field;
+    const problem = place.region ? '' : str(bound.problems[node.id]);
+    if (shown?.hidden === true) {
+      veiled.add(node.id);
+      if (preview || place.region || seen.has(node.id) || (!problem && reveal !== node.id)) return null;
+    }
     if (!place.region) {
       // The first copy of a list item stands for the block. Later ones point to it.
       v.attrs[seen.has(node.id) ? 'data-copy' : 'data-node-id'] = node.id;
       seen.add(node.id);
     }
-    const field = place.row && str(binding?.field);
-    const value = field ? place.row?.[field] : undefined;
-    const shown = rec(value);
+    const name = main || str(parts.href) || str(binding?.href) || str(parts.alt);
+    if (shown?.hidden === true) return missing(v, problem || `No ${sourceName(name)} here, so visitors do not see this`);
 
     if (kind === 'image') {
-      const src = publishedUrl(field ? shown?.src : props.src, true);
+      const image = rec(shown?.image);
+      const src = publishedUrl(shown ? image?.src : props.src, true);
       v.style = styleOf(node);
-      if (!src) return field ? null : missing(v, 'Choose an image');
+      if (!src) return main && preview ? null : missing(v, problem || (main ? `{${sourceName(main)}}` : 'Choose an image'));
       v.tag = 'img';
       v.attrs.src = src;
-      v.attrs.alt = str(field ? shown?.alt : props.alt);
+      v.attrs.alt = str(shown ? image?.alt : props.alt);
+      for (const side of ['width', 'height']) if (num(image?.[side])) v.attrs[side] = str(image?.[side] + '');
       return v;
     }
     if (kind === 'embed') {
-      const embed = embedOf(props.href);
+      const embed = embedOf(shown?.href ?? props.href);
       v.style = styleOf(node);
-      if (!embed) return missing(v, 'Add a YouTube, Vimeo, Google Maps or Calendly address');
-      const { attrs, children } = frame(embed, str(props.text));
+      if (!embed) return missing(v, problem || 'Add a YouTube, Vimeo, Google Maps or Calendly address');
+      const { attrs, children } = frame(embed, str(shown?.text) || str(props.text));
       return { ...v, attrs: { ...v.attrs, ...attrs }, children: children! };
     }
-    if (kind === 'collection-list') {
-      if (place.inList) return missing(v, 'A list inside another list is not published');
+    if (isList) {
+      const list = rec(place.values[node.id]);
+      if (place.inList && !list && problem) return missing(v, problem);
+      const rows = readAll(list?.rows, rec);
+      const empty = str(rec(binding?.list)?.empty);
+      const quiet = !rows.length && !preview && !!list && !problem && (!!place.region || (!!empty.trim() && !within(node, reveal)));
+      if (quiet && !place.region) shut(node);
       v.style = styleOf(node);
-      const slug = str(binding?.collection) || str(props.collection);
-      const list = site?.lists[slug];
-      const rows = (list?.items ?? []).slice(0, num(rec(binding?.list)?.limit) ?? undefined);
-      if (rows.length || preview) {
-        v.children = rows.flatMap((row, i) =>
+      if (rows.length || preview || quiet) {
+        v.children = rows.flatMap((values, i) =>
           node.children.flatMap((c) => {
-            const child = draw(c, { ...place, inList: true, row }, seen);
+            const child = draw(c, { ...place, inList: true, values }, seen);
             return child ? [{ ...child, key: i + ':' + child.key }] : [];
           }),
         );
-        v.hollow = 'Add blocks to show for each item';
+        if (!rows.length && list && empty.trim()) v.children = [el(node.id + '-empty', 'p', { text: empty })];
+        const pager = !place.region && bound.pager?.node === node.id && drawHtml('pager', str(bound.pager?.html));
+        if (pager) v.children.push(pager);
+        if (!place.region) v.hollow = 'Add blocks to show for each item';
         return v;
       }
-      v.attrs['data-note'] = !slug
-        ? `Choose a collection for this list in the ${direct ? 'Page content' : 'Design'} panel`
-        : list
-          ? `“${list.name}” has no published items yet, so this list is empty on your site`
-          : `“${slug}” is not a collection on this site`;
+      if (!binding) v.attrs['data-note'] = `Choose a collection for this list in the ${direct ? 'Page content' : 'Design'} panel`;
+      else if (problem) v.attrs['data-note'] = problem;
+      else if (list) {
+        v.attrs['data-note'] =
+          (field ? `This item has nothing in “${sourceName(field)}”, so ` : 'No published item fits this list yet, so ') + (empty.trim() ? `visitors read “${empty.trim()}”` : 'it is empty on your site');
+      }
     }
 
-    const rich = props.rich === true || typeof shown?.html === 'string';
-    const at = { ...place, inList: place.inList || kind === 'collection-list' };
+    const words = !!main && !!shown && !isList;
+    const rich = (words ? shown : props).rich === true;
+    const at = { ...place, inList: place.inList || isList, ...(isList && { values: {} }) };
     v.children = node.children.flatMap((c) => draw(c, at, seen) ?? []);
-    v.style = styleOf(node);
+    v.style = styleOf(node, words && shown?.lines === true);
     v.as = rich ? 'rich' : 'text';
     // With no item to show, a bound block names its field instead.
-    const waits = place.inList && !place.row ? str(binding?.field) : '';
-    const own = (waits && !preview && 'Item ' + waits.replace(/[-_]+/g, ' ')) || str(props.text) || node.content;
+    const waits = !!main && !shown && !isList && !preview && !place.region;
+    const own = (waits && `{${sourceName(main)}}`) || str(props.text) || node.content;
     if (kind === 'heading') v.tag = 'h' + Math.min(Math.max(num(props.level) ?? 1, 1), 6);
     else if (kind === 'text') v.tag = v.children.length || rich ? 'div' : 'p';
     else if (kind === 'section') v.tag = 'section';
     else if (kind === 'button' || kind === 'link') {
-      const from = place.row && (str(binding?.href) || (props.href === undefined && field));
-      const href = publishedUrl(from ? place.row?.[from] : props.href);
+      const from = str(parts.href) || str(binding?.href) || (props.href === undefined && field);
+      const href = publishedUrl(shown && from ? shown.href : props.href);
       v.tag = href || kind === 'link' ? 'a' : 'button';
       if (href) v.attrs.href = href;
       else if (kind === 'button') v.attrs.type = 'button';
     }
-    if (field) v.text = str(value) || str(shown?.html) || str(shown?.text) || str(shown?.alt);
+    if (words) v.text = str(shown?.text);
     else if (kind === 'button') v.text = (!waits && str(props.label)) || own || 'Button';
     else if (kind === 'link') v.text = own || str(props.href);
     else v.text = own;
     // A tag that changes while somebody types, as when they make a word bold, would replace the element.
     if (editing?.id === node.id && !place.region) v.tag = editing.el.tagName.toLowerCase();
-    const words = /^(heading|text|button|link)$/.test(kind);
+    const textual = /^(heading|text|button|link)$/.test(kind);
     const long = rich && blocks.test(v.text);
     if (long) v.attrs.class = 'gesso-rich';
-    if (words && !long && !field && !waits && !v.children.length && !place.region && !v.attrs['data-copy']) v.attrs['data-text'] = '';
-    if (!v.children.length && !v.text && !field) v.hollow = words ? 'Empty ' + kind : 'Empty ' + kind.replace('-', ' ');
-    if (v.children.length && v.text) {
-      const run = el('#', 'span', { style: [['display', 'contents']], text: v.text, as: v.as });
+    // The title of an item can lead to its page.
+    const to = kind === 'heading' && !rich ? publishedUrl(shown?.href) : '';
+    const free = textual && !main && !to && !v.children.length && !place.region && !v.attrs['data-copy'];
+    if (free) v.attrs['data-text'] = kind === 'text' && rich ? 'rich' : '';
+    if (main && !place.region) v.attrs['data-bound'] = '';
+    if (!v.children.length && !v.text && !words) v.hollow = 'Empty ' + kind.replace('-', ' ');
+    const day = str(shown?.datetime);
+    if (v.text && (day || to || v.children.length)) {
+      let run = day
+        ? el('#', 'time', { attrs: { datetime: day }, text: v.text, as: v.as })
+        : el('#', 'span', { style: [['display', 'contents']], text: v.text, as: v.as });
+      if (to) run = el('to', 'a', { attrs: { href: to }, style: [['color', 'inherit'], ['text-decoration', 'inherit']], ...(day ? { children: [run] } : { text: v.text, as: v.as }) });
       v.children = [run, ...v.children];
       v.text = '';
     }
@@ -274,7 +331,17 @@ export function bootCanvas(
   }
 
   function drawPage(root: CanvasNode): View | null {
-    const v = draw(root, { inList: false, row: null, region: '' }, new Set());
+    const seen = new Set<string>();
+    const pass = () => draw(root, { inList: false, values: bound.nodes, region: '' }, seen);
+    veiled = new Set();
+    closed = new Set();
+    reveal = '';
+    let v = pass();
+    if (selId && (closed.has(selId) || (veiled.has(selId) && !seen.has(selId)))) {
+      reveal = selId;
+      seen.clear();
+      v = pass();
+    }
     // A page around one block is stored, and published, as that block alone unless it has a style.
     if (v && root.kind === 'page' && !Object.keys(root.style).length && root.children.length === 1 && root.children[0].kind !== 'page') {
       v.style = [['display', 'contents']];
@@ -290,8 +357,8 @@ export function bootCanvas(
     return top && { ...el(key, top.localName, { attrs: { class: top.className } }), text: top.innerHTML, as: 'raw' };
   }
 
-  function drawRegion({ region, node, html }: Region): View[] {
-    const v = node ? draw(node, { inList: false, row: null, region }, new Set()) : drawHtml(region, html);
+  function drawRegion({ region, node, html, nodes }: Region): View[] {
+    const v = node ? draw(node, { inList: false, values: nodes, region }, new Set()) : drawHtml(region, html);
     return v ? [{ ...v, key: 'site-' + v.key, attrs: { ...v.attrs, 'data-region': region } }] : [];
   }
 
@@ -318,8 +385,21 @@ export function bootCanvas(
     ]);
     if (site?.root) root.style = Object.entries(site.root).map(([k, v]) => [k, str(v)]);
     morph(page, [root]);
+    if (editing && !editing.el.isConnected) done();
     paintMarks();
+    twins();
     settle();
+  }
+
+  /** Point out the other items of a list that change with the selected block. */
+  function twins(): void {
+    page.querySelectorAll('[data-twin]').forEach((el) => el.removeAttribute('data-twin'));
+    if (!selId || preview) return;
+    const id = CSS.escape(selId);
+    const at = selected();
+    page.querySelectorAll(`[data-copy="${id}"],[data-node-id="${id}"]`).forEach((el) => {
+      if (el !== at) el.setAttribute('data-twin', '');
+    });
   }
 
   const drawn = new WeakMap<Element, { view: View; sig: string }>();
@@ -328,19 +408,21 @@ export function bootCanvas(
     const old = drawn.get(node);
     const { children, ...own } = v;
     // Text being typed is left alone. It is compared, and drawn as it was stored, once that is over.
-    if (editing?.el === node) own.text = '';
+    const typed = editing?.el === node;
+    if (typed) take(v.text), (own.text = '');
+    // The writing editor has classes of its own on its text.
+    const kept = (k: string) => k === 'class' && typed && !!editing?.writer;
     const sig = JSON.stringify(own);
     drawn.set(node, { view: v, sig });
     if (old?.sig === sig) return;
-    for (const k in old?.view.attrs) if (!(k in v.attrs)) node.removeAttribute(k);
-    for (const k in v.attrs) if (node.getAttribute(k) !== v.attrs[k]) node.setAttribute(k, v.attrs[k]);
+    for (const k in old?.view.attrs) if (!(k in v.attrs) && !kept(k)) node.removeAttribute(k);
+    for (const k in v.attrs) if (node.getAttribute(k) !== v.attrs[k] && !kept(k)) node.setAttribute(k, v.attrs[k]);
     if (old && old.view.attrs.src !== v.attrs.src) {
-      node.removeAttribute('width');
-      node.removeAttribute('height');
+      for (const side of ['width', 'height']) if (!(side in v.attrs)) node.removeAttribute(side);
     }
     node.style.cssText = '';
     for (const [k, x] of v.style) node.style.setProperty(k, x);
-    if (children.length || editing?.el === node) return;
+    if (children.length || typed) return;
     if (v.as === 'raw') node.innerHTML = v.text;
     else if (v.as === 'rich') fillRich(node, v.text);
     else node.textContent = v.text;
@@ -428,7 +510,7 @@ export function bootCanvas(
     over.style.left = r.left + 'px';
     over.style.width = r.width + 'px';
     over.style.height = r.height + 'px';
-    over.classList.toggle('low', r.top < 18);
+    over.classList.toggle('low', r.top < 24 * (parseFloat(byId('ui')!.style.getPropertyValue('--z')) || 1));
   }
 
   function paint(): void {
@@ -442,17 +524,17 @@ export function bootCanvas(
     place(lock, locked);
   }
 
+  /** An embed in rich text. The caption below it has its own words. */
+  function drawFrame(embed: { provider: string; title: string }): HTMLElement {
+    const view = el('frame', 'div', frame(embed, ''));
+    const node = document.createElement('div');
+    update(node, view);
+    morph(node, view.children);
+    return node;
+  }
+
   function fillRich(into: HTMLElement, html: string): void {
-    into.replaceChildren(
-      richNodes(html, { rules, blocks, publishedUrl, embedOf }, (embed) => {
-        // The caption below it has its own words.
-        const view = el('frame', 'div', frame(embed, ''));
-        const node = document.createElement('div');
-        update(node, view);
-        morph(node, view.children);
-        return node;
-      }),
-    );
+    into.replaceChildren(richNodes(html, { rules, blocks, publishedUrl, embedOf }, drawFrame));
   }
 
   function applyLink(v?: unknown): void {
@@ -484,65 +566,190 @@ export function bootCanvas(
     });
   }
 
-  /** Tell the editor about new text. The element keeps the caret and its own undo. */
-  function sendText(): void {
+  /** Tell the editor about new text. A pause, or a change of what somebody does, starts a new undo step. */
+  function report(text: string, size: number): void {
     if (!editing) return;
-    const { el, id, rich, sent } = editing;
+    const by = size - last.size;
+    const way = Math.abs(by) > 12 ? 0 : Math.sign(by);
+    if (!way || way !== last.way || Date.now() - last.at > 700) parent.postMessage({ type: 'gesso:step' }, '*');
+    last = { at: Date.now(), way, size };
+    parent.postMessage({ type: 'gesso:edit', id: editing.id, text, whole: !!editing.writer, n: ++sent }, '*');
+  }
+
+  function sendText(): void {
+    if (!editing || editing.writer) return;
+    const { el, rich } = editing;
     const text = rich ? el.innerHTML : (el.textContent ?? '');
-    if (text === sent) return;
+    if (text === editing.sent) return;
     editing.sent = text;
-    parent.postMessage({ type: 'gesso:edit', id, text }, '*');
+    report(text, el.textContent?.length ?? 0);
+  }
+
+  /** The text of the block that is being edited, as the editor keeps it now. */
+  function take(text: string): void {
+    // While an edit is on its way, this is an older text.
+    if (!editing || heard !== sent || editing.stored === text) return;
+    editing.stored = text;
+    if (echo) return;
+    // Undo, or somebody else, changed it.
+    const { el, rich, writer } = editing;
+    if (writer) writer.show(text);
+    else {
+      if (rich) fillRich(el, text);
+      else el.textContent = text;
+      editing.sent = rich ? el.innerHTML : text;
+      const s = getSelection();
+      s?.selectAllChildren(el);
+      s?.collapseToEnd();
+    }
+    last = { at: 0, way: 0, size: el.textContent?.length ?? 0 };
+  }
+
+  function done(): void {
+    const cur = editing;
+    if (!cur) return;
+    editing = null;
+    cur.writer?.stop();
+    cur.el.removeAttribute('contenteditable');
+    // Drawn again from what was stored.
+    if (cur.writer) cur.el.remove();
+    parent.postMessage({ type: 'gesso:editing' }, '*');
   }
 
   function stopEdit(commit: boolean): void {
     const cur = editing;
-    if (!cur) return;
-    if (!commit) {
+    // A picture that is still going up would be lost with the place it belongs to.
+    if (!cur || cur.writer?.busy()) return;
+    if (!commit && !cur.writer) {
       if (cur.rich) fillRich(cur.el, cur.start);
       else cur.el.textContent = cur.start;
     }
     sendText();
-    editing = null;
-    cur.el.removeAttribute('contenteditable');
-    parent.postMessage({ type: 'gesso:editing' }, '*');
+    done();
+    if (cur.writer && tree) render();
+    else settle();
+  }
+
+  /** Whether the focus, or a click, is still about the text that is being written. */
+  const writingAt = (at: EventTarget | null) =>
+    !!editing?.writer && at instanceof Element && (editing.el.contains(at) || at.id === 'tools');
+
+  function loadWriter() {
+    return (writers ??= new Promise((resolve) => {
+      const script = document.createElement('script');
+      script.type = 'module';
+      script.crossOrigin = 'anonymous';
+      script.src = new URL('assets/write.js', document.baseURI).href;
+      script.onload = () => resolve((globalThis as { gessoWrite?: typeof import('../richtext/inPlace').write }).gessoWrite ?? null);
+      // The panel beside the canvas has a field for the same text.
+      script.onerror = () => ((writers = null), script.remove(), resolve(null));
+      document.head.append(script);
+    }));
+  }
+
+  /** Ask the editor for something the canvas has no access to. */
+  function ask(what: string, more: Fields = {}): Promise<Fields> {
+    return new Promise((resolve) => {
+      const n = waiting.size ? Math.max(...waiting.keys()) + 1 : 1;
+      waiting.set(n, resolve);
+      parent.postMessage({ type: 'gesso:ask', what, n, ...more }, '*');
+    });
+  }
+
+  async function startWriting(id: string, at: { x: number; y: number } | null): Promise<void> {
+    page.classList.add('waiting');
+    const write = await loadWriter();
+    page.classList.remove('waiting');
+    if (!write) return parent.postMessage({ type: 'gesso:unwritable' }, '*');
+    const el = find(id);
+    if (!editable || editing || selId !== id || !(el instanceof HTMLElement) || el.dataset.text !== 'rich') return;
+    const stored = drawn.get(el)!.view.text;
+    last = { at: 0, way: 0, size: el.textContent?.length ?? 0 };
+    parent.postMessage({ type: 'gesso:editing', id }, '*');
+    editing = { el, id, start: stored, sent: stored, stored, rich: true, writer: null };
+    editing.writer = write({
+      block: el,
+      tools: byId('tools')!,
+      html: stored,
+      at,
+      frame: (url) => {
+        const embed = embedOf(url);
+        return embed && drawFrame(embed);
+      },
+      change: report,
+      undo,
+      leave: () => stopEdit(true),
+      ask: async (what) => (await ask(what)).value ?? null,
+      upload: async (file) => {
+        const { value, error } = await ask('upload', { file });
+        if (!value) throw new Error(str(error));
+        return value as Awaited<ReturnType<Parameters<typeof write>[0]['upload']>>;
+      },
+      settled: () => setTimeout(leaveText),
+    });
     settle();
   }
 
-  function startEdit(target: EventTarget | null, id: string): void {
+  /** Stop writing once the focus is neither in the text nor in its tools. Another window may have it. */
+  function leaveText(): void {
+    if (editing?.writer && document.hasFocus() && !writingAt(document.activeElement)) stopEdit(true);
+  }
+
+  const undo = (redo: boolean) => parent.postMessage({ type: 'gesso:undo', redo }, '*');
+
+  function startEdit(target: EventTarget | null, id: string, at: { x: number; y: number } | null): void {
     if (!editable || editing) return;
     const el = hit(target);
     if (!el?.hasAttribute('data-text')) return;
+    if (el.dataset.text) return void startWriting(id, at);
     el.removeAttribute('data-empty');
     const rich = /^(heading|text)$/.test(drawn.get(el)?.view.kind ?? '');
     const start = rich ? el.innerHTML : (el.textContent ?? '');
-    editing = { el, id, start, sent: start, rich };
+    editing = { el, id, start, sent: start, stored: drawn.get(el)!.view.text, rich, writer: null };
+    last = { at: 0, way: 0, size: el.textContent?.length ?? 0 };
     parent.postMessage({ type: 'gesso:editing', id }, '*');
     el.setAttribute('contenteditable', rich ? 'true' : 'plaintext-only');
     if (el.contentEditable !== 'plaintext-only' && !rich) el.contentEditable = 'true';
     el.focus();
   }
 
-  function reveal(): void {
+  function bringIn(): void {
     selected()?.scrollIntoView({ block: 'nearest' });
   }
 
   /** Select what the editor selected. A click in here has selected and shown it already. */
-  function select(id: unknown): boolean {
+  function select(id: string | null): boolean {
     const was = selId;
-    selId = typeof id === 'string' ? id : null;
+    selId = id;
+    if (editing?.writer && selId !== editing.id) stopEdit(true);
     return selId !== was && (follow = !!selId);
   }
 
-  function setTree(raw: unknown, nextSel: unknown, nextMarks: unknown, nextEdit: unknown): void {
+  /** What the button beside the label says about the binding of the selected block. */
+  function setPlug(raw: unknown): void {
+    byId('plug-text')!.textContent = str(raw);
+    plug.hidden = !str(raw) || preview;
+  }
+
+  function pick(id: string): void {
+    selId = id;
+    parent.postMessage({ type: 'gesso:select', id, n: ++picks }, '*');
+  }
+
+  /** The selection that a message brings, unless something was picked here after it was sent. */
+  const chosen = (d: Fields, id: unknown) => ((num(d.picks) ?? 0) !== picks ? selId : typeof id === 'string' ? id : null);
+
+  function setTree(raw: unknown, nextSel: string | null, nextMarks: unknown, nextEdit: unknown): void {
     tree = readNode(raw);
     const moved = select(nextSel);
     marks = [];
     editable = nextEdit === true;
+    if (!editable && editing?.writer) stopEdit(true);
     if (Array.isArray(nextMarks)) {
       for (const id of nextMarks) if (typeof id === 'string') marks.push(id);
     }
     render();
-    if (moved) reveal();
+    if (moved) bringIn();
   }
 
   addEventListener('message', (e: MessageEvent) => {
@@ -559,28 +766,43 @@ export function bootCanvas(
       const href = publishedUrl(rec(d.site)?.webfont);
       if (!href) fonts.remove();
       else if (fonts.getAttribute('href') !== href) fonts.setAttribute('href', href);
-      const sheet = new CSSStyleSheet();
-      sheet.replaceSync(str(site?.extras?.css));
-      document.adoptedStyleSheets = [sheet];
+      extras.replaceSync(str(site?.extras?.css));
       if (tree) render();
     }
+    // Labels and buttons keep their size when the page is shown smaller than it is.
+    if (type === 'gesso:scale') byId('ui')!.style.setProperty('--z', '' + (1 / (num(d.scale) || 1)));
     if (type === 'gesso:mode') {
       direct = d.direct === true;
       page.classList.toggle('direct', direct);
       if (tree) render();
     }
     if (type === 'gesso:tree') {
-      const msg = d as { tree?: unknown; selection?: unknown; marks?: unknown; editable?: unknown; preview?: boolean };
+      const msg = d as {
+        tree?: unknown; selection?: unknown; marks?: unknown; editable?: unknown; preview?: boolean; bound?: unknown; plug?: unknown;
+      };
       preview = msg.preview === true;
-      setTree(msg.tree, msg.selection, msg.marks, msg.editable);
+      heard = num(d.heard) ?? 0;
+      echo = d.echo === true;
+      const values = rec(msg.bound);
+      bound = { nodes: rec(values?.nodes) ?? {}, problems: rec(values?.problems) ?? {}, pager: rec(values?.pager) };
+      setPlug(msg.plug);
+      setTree(msg.tree, chosen(d, msg.selection), msg.marks, msg.editable);
     }
     else if (type === 'gesso:reveal' && typeof d.id === 'string') {
       find(d.id)?.scrollIntoView({ block: 'nearest' });
     }
     else if (type === 'gesso:sel') {
-      if (select((d as { id?: unknown }).id)) reveal();
-      paint();
+      const moved = select(chosen(d, d.id));
+      setPlug((d as { plug?: unknown }).plug);
+      if (reveal || (selId && veiled.has(selId))) render();
+      else twins(), paint();
+      if (moved) bringIn();
     } else if (type === 'gesso:link') applyLink((d as { href?: unknown }).href);
+    else if (type === 'gesso:answer') {
+      const n = num(d.n) ?? 0;
+      waiting.get(n)?.(d as Fields);
+      waiting.delete(n);
+    }
   });
 
   page.addEventListener('mousemove', (e) => {
@@ -597,6 +819,7 @@ export function bootCanvas(
   page.addEventListener(
     'click',
     (e) => {
+      if (editing?.writer && !writingAt(e.target)) stopEdit(true);
       if (editing) return;
       e.preventDefault();
       e.stopPropagation();
@@ -608,11 +831,12 @@ export function bootCanvas(
       const id = nodeAt(e.target);
       if (!id) return paint();
       picked = hit(e.target);
-      selId = id;
+      pick(id);
       paint();
-      parent.postMessage({ type: 'gesso:select', id }, '*');
+      if (hit(e.target)?.dataset.text === 'rich' && editable) void loadWriter();
       if (direct && editable && e.target instanceof HTMLElement) {
-        startEdit(e.target, id);
+        startEdit(e.target, id, { x: e.clientX, y: e.clientY });
+        if (!editing) return;
         const range = document.caretRangeFromPoint?.(e.clientX, e.clientY);
         const s = getSelection();
         if (range && s && e.target.contains(range.startContainer)) s.removeAllRanges(), s.addRange(range);
@@ -623,22 +847,22 @@ export function bootCanvas(
   page.addEventListener(
     'dblclick',
     (e) => {
-      if (!editable) return;
+      if (!editable || writingAt(e.target)) return;
       e.preventDefault();
       e.stopPropagation();
       const id = nodeAt(e.target);
       if (!id) return;
-      selId = id;
+      pick(id);
       paint();
-      parent.postMessage({ type: 'gesso:select', id }, '*');
-      startEdit(e.target, id);
+      if (hit(e.target)?.hasAttribute('data-bound') && !plug.hidden) return askPlug(id);
+      startEdit(e.target, id, { x: e.clientX, y: e.clientY });
     },
     true,
   );
   page.addEventListener(
     'paste',
     (e) => {
-      if (!editing) return;
+      if (!editing || editing.writer) return;
       e.preventDefault();
       const t = e.clipboardData ? e.clipboardData.getData('text/plain') : '';
       document.execCommand('insertText', false, t);
@@ -648,14 +872,25 @@ export function bootCanvas(
   // At once: what the editor does not know about is lost when the tab goes away.
   page.addEventListener('input', sendText);
   addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && !event.defaultPrevented && !preview) {
-      parent.postMessage({ type: 'gesso:exit-focus' }, '*');
+    if (event.defaultPrevented || preview) return;
+    const key = event.key.toLowerCase();
+    if (key === 'escape') parent.postMessage({ type: 'gesso:exit-focus' }, '*');
+    else if ((event.metaKey || event.ctrlKey) && !event.altKey && (key === 'z' || (key === 'y' && !event.shiftKey))) {
+      // One history for the page, wherever the focus is.
+      event.preventDefault();
+      undo(key === 'y' || event.shiftKey);
     }
+  });
+  page.addEventListener('beforeinput', (e) => {
+    const { inputType } = e as InputEvent;
+    if (!/^history/.test(inputType)) return;
+    e.preventDefault();
+    undo(inputType === 'historyRedo');
   });
   page.addEventListener(
     'keydown',
     (e) => {
-      if (!editing) return;
+      if (!editing || editing.writer) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         stopEdit(false);
@@ -679,11 +914,23 @@ export function bootCanvas(
     'focusout',
     (e) => {
       if (linkR) return;
-      if (editing && e.target === editing.el) stopEdit(true);
+      // The focus may be on its way to the tools, or back.
+      if (editing?.writer) setTimeout(leaveText);
+      else if (editing && e.target === editing.el) stopEdit(true);
     },
     true,
   );
+  byId('tools')!.addEventListener('focusout', () => setTimeout(leaveText));
+  // While somebody works in another part of the editor, nobody is typing here.
+  addEventListener('blur', () => editing?.writer && parent.postMessage({ type: 'gesso:editing' }, '*'));
+  addEventListener('focus', () => editing?.writer && parent.postMessage({ type: 'gesso:editing', id: editing.id }, '*'));
 
+  const askPlug = (id: string) => {
+    const at = selected();
+    const r = at && box(at);
+    parent.postMessage({ type: 'gesso:plug', id, x: r?.left ?? 0, y: r?.top ?? 0, height: r?.height ?? 0 }, '*');
+  };
+  plug.addEventListener('click', () => selId && askPlug(selId));
   byId('lock-open')!.addEventListener('click', () => {
     parent.postMessage({ type: 'gesso:open', region: lock.dataset.region }, '*');
   });
@@ -700,7 +947,7 @@ export function bootCanvas(
         img.setAttribute('height', '' + Math.round((high * width) / wide));
       }
       settle();
-      if (follow) reveal();
+      if (follow) bringIn();
     },
     true,
   );

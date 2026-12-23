@@ -1,4 +1,5 @@
 import { kindLabel } from '../canvas/kinds';
+import { mainSource, sourceName } from '../canvas/names';
 import type { Node } from '../state';
 
 function ownString(props: object, key: string): string | undefined {
@@ -17,7 +18,10 @@ function clip(v: string | undefined, rich?: unknown): string {
 }
 
 export function extraText(node: Node): string {
-  if (node.binding?.field && node.kind !== 'collection-list') return 'Item ' + node.binding.field.replace(/[-_]+/g, ' ');
+  const source = mainSource(node);
+  // A button with fixed words and a bound address is known by its words.
+  if (node.kind === 'collection-list') return node.binding ? sourceName(source || node.binding.collection) : '';
+  if (source && source !== (node.binding?.props?.href ?? node.binding?.href)) return `{${sourceName(source)}}`;
   switch (node.kind) {
     case 'heading':
     case 'text':
@@ -33,7 +37,6 @@ export function extraText(node: Node): string {
     case 'page':
     case 'section':
     case 'container':
-    case 'collection-list':
       return '';
     default: {
       const unhandled: never = node;

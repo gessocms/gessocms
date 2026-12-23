@@ -22,7 +22,7 @@ async function read<T>(path: string, signal: AbortSignal): Promise<T> {
 
 // Only mount a sandbox while the card is near the viewport. The same static
 // document as the editor receives the tree as data, never as HTML.
-function Thumbnail({ page, large = false }: { page: Card; large?: boolean }) {
+function Thumbnail({ page, large = false }: { page: { id: string }; large?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const [visible, show] = useState(false);
   const [source, setSource] = useState<Node>();
@@ -225,6 +225,13 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
   const [query, search] = useState('');
   const [status, filter] = useState('');
   const [offset, move] = useState(0);
+  const [Templates, setTemplates] = useState<typeof import('./Templates').Templates | null>(null);
+  useEffect(() => {
+    if (tab !== 'Pages' || !site.id || Templates) return;
+    const url = './templates.js';
+    // Pages work without their group of item templates.
+    void (import.meta.env.DEV ? import('./Templates') : import(/* @vite-ignore */ url)).then(mod => setTemplates(() => mod.Templates), () => {});
+  }, [tab, site.id]);
   const [failed, fail] = useState(false);
   const [changes, refresh] = useState(0);
   const [compact, toggle] = useState(false);
@@ -353,6 +360,7 @@ export function Library({ media, inbox, tab, select, name, ...tools }: SiteTools
           <span>Page {1 + offset/12}</span>
           <button class="quiet" disabled={!data?.more} onClick={() => paginate(offset+12)}>Next</button>
         </div>}
+        {Templates && !query && !status && <Templates siteId={site.id} Thumbnail={Thumbnail} />}
       </>}
   </>;
 }
