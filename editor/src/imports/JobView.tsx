@@ -122,7 +122,9 @@ export function JobView({ id, siteId }: { id: string; siteId: string }) {
         {may.skip_missing && <Button disabled={busy} onClick={() => void act(() => resumeJob(id, true))}>Go on without the missing files</Button>}
       </div>
     </section>}
-    {state === 'review' && <Review job={job} started={setJob} />}
+    {state === 'review' && (may.run ? <Review job={job} started={setJob} /> : <section class="settings-card">
+      <p role="alert">The file is not on the server any more. Uploads are not part of a backup. Throw this import away and choose the file again.</p>
+    </section>)}
     {(state === 'done' || state === 'undone' || (stopped && job.started_at !== null)) && <Outcome key={state} job={job} siteId={siteId} changed={setJob} />}
     <div class="settings-actions import-end">
       {may.cancel && <Button disabled={busy} onClick={() => ask('cancel')}>Stop</Button>}

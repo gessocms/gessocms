@@ -1911,3 +1911,99 @@ async fn a_second_import_waits_until_the_first_is_done() {
     both.sort_unstable();
     assert_eq!(both, [200, 409]);
 }
+
+/// Other people save, sign in and send forms while a large import runs. All
+/// of it works, and nobody waits for more than a few batches of the import.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn others_get_their_turn_while_an_import_runs() {
+    const POSTS: usize = 700;
+    let dir = tempfile::tempdir().unwrap();
+    let app = App::on_disk(dir.path(), |config| {
+        config.import_test_allow_loopback = true
+    })
+    .await;
+    let owner = app.person("ada", "owner").await;
+    let page = app.page("mine").await;
+    let form = json!({ "title": "Contact", "fields": [{ "label": "Text", "kind": "text", "required": false }] });
+    let form = owner.post("/sites/s/forms", form).await.expect(201).json();
+    let form = format!("/forms/{}", form["id"].as_str().unwrap());
+    let posts: String = (0..POSTS)
+        .map(|i| {
+            format!(
+                "<item><title>P{i}</title><content:encoded><![CDATA[<p>Text {i}</p>]]></content:encoded>\
+                 <wp:post_id>{}</wp:post_id><wp:post_name>p{i}</wp:post_name>\
+                 <wp:status>publish</wp:status><wp:post_type>post</wp:post_type></item>",
+                i + 1
+            )
+        })
+        .collect();
+    let export = format!(
+        "<?xml version=\"1.0\"?><rss version=\"2.0\" \
+         xmlns:content=\"http://purl.org/rss/1.0/modules/content/\" \
+         xmlns:wp=\"http://wordpress.org/export/1.2/\"><channel><title>Old</title>\
+         <wp:wxr_version>1.2</wp:wxr_version>{posts}</channel></rss>"
+    );
+    let id = upload(&app, &owner, "old.xml", export.as_bytes()).await;
+    let run = format!("/imports/{id}/run");
+    owner.post(&run, Value::Null).await.expect(200);
+
+    let done = AtomicBool::new(false);
+    let settled = || {
+        count(
+            &app,
+            "SELECT count(*) FROM import_entries WHERE state = 'done'",
+        )
+    };
+    let others = async {
+        let (mut rounds, mut most) = (0, 0);
+        // Nobody may ask much more often than this.
+        while !done.load(Ordering::SeqCst) && rounds < 100 {
+            let title = json!({ "title": format!("Mine {rounds}") });
+            let path = format!("/pages/{page}");
+            let guest = format!("guest{rounds}");
+            let (saved, sent, session) = tokio::join!(
+                async {
+                    let before = settled().await;
+                    let saved = owner.patch(&path, title).await;
+                    (saved, settled().await - before)
+                },
+                app.submit(&form, "field0=hello&_gotcha="),
+                crate::auth::test_session(&app.pool, &guest, "viewer"),
+            );
+            saved.0.expect(200);
+            // One address may send only so many forms.
+            let is_sent = sent.is_success() || sent.is_redirection();
+            assert!(is_sent || (rounds > 2 && sent == 429), "{sent}");
+            assert!(!session.is_empty());
+            most = most.max(saved.1);
+            rounds += 1;
+        }
+        (rounds, most)
+    };
+    let import = async {
+        work(&app).await;
+        done.store(true, Ordering::SeqCst);
+    };
+    let ((rounds, most), ()) = tokio::join!(others, import);
+    assert_eq!(show(&owner, &id).await["state"], "done");
+    assert!(rounds > 5, "only {rounds} rounds");
+    assert!(most <= 75, "{most} entries went ahead of one person");
+}
+
+/// The file of an import may be gone, for example after a backup was put back.
+#[tokio::test]
+async fn an_import_without_its_file_does_not_offer_to_start() {
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    assert_eq!(show(&owner, &id).await["can"]["run"], true);
+    std::fs::remove_file(super::folder(&app.state, &id).join(SOURCE)).unwrap();
+    let job = show(&owner, &id).await;
+    assert_eq!(
+        (&job["state"], &job["can"]["run"]),
+        (&json!("review"), &json!(false))
+    );
+    let run = format!("/imports/{id}/run");
+    let refused = owner.post(&run, Value::Null).await;
+    assert!(refused.status.is_client_error(), "{}", refused.text);
+}

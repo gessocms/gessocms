@@ -41,6 +41,7 @@ use tokio::sync::Notify;
 const FOLDER: &str = "imports";
 /// The uploaded file, or the feed as it was fetched.
 const SOURCE: &str = "source";
+const NO_SOURCE: &str = "The file is not on the server any more. Uploads are not part of a backup. Delete this import and choose the file again.";
 /// Fields of one collection, a few below what a site allows.
 const MAX_FIELDS: usize = 60;
 /// Starts of a job that ended with the server. A file that takes the server down must not
@@ -165,8 +166,47 @@ fn reason(err: DbError) -> Result<String, Stop> {
     })
 }
 
+/// A job has time: when the database is busy it asks again.
+async fn wait_for_turn(state: &AppState) -> Result<gesso_db::Tx, DbError> {
+    loop {
+        match gesso_db::begin_immediate(&state.pool).await {
+            Err(DbError::Busy) => tracing::warn!("an import waits for the database"),
+            other => return other,
+        }
+    }
+}
+
+/// A transaction for a job that is still in this state.
+async fn begin(state: &AppState, job: &str, is: State) -> Result<gesso_db::Tx, Stop> {
+    let mut tx = wait_for_turn(state).await?;
+    match imports::hold_in(&mut tx, job, is).await? {
+        true => Ok(tx),
+        false => Err(Stop::Cancelled),
+    }
+}
+
+/// `tx` as it is, or a new one after others had their turn when it got long.
+/// Whatever was done in it has to be settled.
+async fn pass(
+    state: &AppState,
+    job: &str,
+    is: State,
+    tx: gesso_db::Tx,
+) -> Result<gesso_db::Tx, Stop> {
+    if !tx.is_long() {
+        return Ok(tx);
+    }
+    tx.commit().await?;
+    begin(state, job, is).await
+}
+
 fn folder(state: &AppState, job: &str) -> PathBuf {
     state.config.data_dir.join(FOLDER).join(job)
+}
+
+async fn has_source(state: &AppState, job: &str) -> bool {
+    let source = folder(state, job).join(SOURCE);
+    tokio::fs::try_exists(source).await.unwrap_or(false)
 }
 
 async fn remove_folder(state: &AppState, job: &str) {
@@ -260,7 +300,7 @@ async fn step(state: &AppState, states: &[State]) -> Result<bool, DbError> {
     state.imports.started().remove(&id);
     if let Err(Stop::Problem(problem)) = result {
         tracing::warn!(job = %id, problem, "import failed");
-        let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+        let mut tx = wait_for_turn(state).await?;
         imports::go(&mut tx, &id, &[from], State::Failed, Some(&problem)).await?;
         tx.commit().await?;
         if from == State::Reading {
@@ -391,9 +431,7 @@ async fn bundle(state: &AppState, job: &Job) -> Result<Arc<ImportBundle>, Stop> 
 fn parse(path: &Path, name: &str, options: &ParseOptions) -> Result<ImportBundle, Stop> {
     let file = std::fs::File::open(path).map_err(|e| {
         tracing::warn!(error = %e, "import file cannot be opened");
-        Stop::problem(
-            "The file is not on the server any more. Uploads are not part of a backup. Delete this import and choose the file again.",
-        )
+        Stop::problem(NO_SOURCE)
     })?;
     let input = std::io::BufReader::with_capacity(256 * 1024, file);
     migrate::parse(name, input, options).map_err(|e| Stop::problem(e.to_string()))

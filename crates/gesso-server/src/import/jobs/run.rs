@@ -41,7 +41,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
-/// Items and pages in one transaction. Others wait for the database meanwhile.
+/// Items and pages in one transaction, or fewer when they take long. Others
+/// wait for the database meanwhile.
 const BATCH: usize = 25;
 /// Files fetched before they go into the library.
 const FILES: usize = 24;
@@ -283,11 +284,13 @@ impl<'a> Run<'a> {
 
     /// A transaction for the next piece of work, unless somebody cancelled.
     async fn begin(&self) -> Result<Tx, Stop> {
-        let mut tx = gesso_db::begin_immediate(&self.state.pool).await?;
-        match imports::hold_in(&mut tx, &self.job.id, State::Running).await? {
-            true => Ok(tx),
-            false => Err(Stop::Cancelled),
-        }
+        super::begin(self.state, &self.job.id, State::Running).await
+    }
+
+    /// Go on with the piece of work, or store what is settled of it and let
+    /// others write first.
+    async fn pass(&self, tx: Tx) -> Result<Tx, Stop> {
+        super::pass(self.state, &self.job.id, State::Running, tx).await
     }
 
     async fn settle(&self, tx: &mut Tx, at: usize) -> Result<(), Stop> {
@@ -752,6 +755,7 @@ impl<'a> Run<'a> {
         }
         let mut tx = self.begin().await?;
         for at in waiting {
+            tx = self.pass(tx).await?;
             let mut e = self.entries[at].clone();
             let by = Author::user(&self.user);
             let moved = imports::move_aside_in(&mut tx, &self.site.id, &e.source, &by).await?;
@@ -794,6 +798,7 @@ impl<'a> Run<'a> {
         for chunk in self.pending(Step::Item).chunks(BATCH) {
             let mut tx = self.begin().await?;
             for &at in chunk {
+                tx = self.pass(tx).await?;
                 let mut e = self.entries[at].clone();
                 let source = index.get(&(e.collection.as_str(), e.source.as_str()));
                 let made = match source {
@@ -899,26 +904,25 @@ impl<'a> Run<'a> {
     /// Complete items that point at items made after them.
     async fn link_items(&mut self) -> Result<(), Stop> {
         let bundle = Arc::clone(&self.bundle);
+        let index = index(&bundle);
+        // The entries that made the items, by what they made.
+        let made: HashMap<String, usize> = (self.entries.iter().enumerate())
+            .filter(|(_, e)| e.step == Step::Item && e.outcome == Outcome::Done)
+            .filter_map(|(at, e)| Some((e.target_id.clone()?, at)))
+            .collect();
         for chunk in self.pending(Step::Link).chunks(BATCH) {
             let mut tx = self.begin().await?;
             for &at in chunk {
+                tx = self.pass(tx).await?;
                 let mut e = self.entries[at].clone();
                 e.outcome = Outcome::Done;
-                let own = self
-                    .entries
-                    .iter()
-                    .position(|i| i.step == Step::Item && i.target_id == e.target_id);
-                let made = own.filter(|i| self.entries[*i].outcome == Outcome::Done);
-                let source = bundle
-                    .collections
-                    .iter()
-                    .find(|c| c.key == e.collection)
-                    .and_then(|c| c.items.iter().find(|i| i.slug == e.source));
+                let own = e.target_id.as_ref().and_then(|id| made.get(id)).copied();
+                let source = index.get(&(e.collection.as_str(), e.source.as_str()));
                 let stored = match &e.target_id {
-                    Some(id) if made.is_some() => items::get_in(&mut tx, id).await?,
+                    Some(id) if own.is_some() => items::get_in(&mut tx, id).await?,
                     _ => None,
                 };
-                if let (Some(own), Some(source), Some(mut item)) = (made, source, stored) {
+                if let (Some(own), Some(source), Some(mut item)) = (own, source, stored) {
                     let (_, fields) = &self.collections[&e.collection];
                     let draft = self.draft(&e, source, &self.files);
                     let mut changed = false;
@@ -993,6 +997,7 @@ impl<'a> Run<'a> {
         for chunk in self.pending(Step::Page).chunks(BATCH) {
             let mut tx = self.begin().await?;
             for &at in chunk {
+                tx = self.pass(tx).await?;
                 let mut e = self.entries[at].clone();
                 let Some(source) = self.page_of(&e) else {
                     fail(&mut e, "It is not in the file any more.".into());
@@ -1173,6 +1178,7 @@ impl<'a> Run<'a> {
         for chunk in waiting.chunks(100) {
             let mut tx = self.begin().await?;
             for &at in chunk {
+                tx = self.pass(tx).await?;
                 let mut e = self.entries[at].clone();
                 if e.title.ends_with(FEED) {
                     self.lead_feed(&mut tx, &mut e).await?;
@@ -1280,6 +1286,7 @@ impl<'a> Run<'a> {
         for chunk in waiting.chunks(BATCH) {
             let mut tx = self.begin().await?;
             for &at in chunk {
+                tx = self.pass(tx).await?;
                 let mut e = self.entries[at].clone();
                 // What an earlier round said about it.
                 if let Some(at) = e.detail.as_ref().and_then(|d| d.find(IS_DRAFT)) {
@@ -1695,14 +1702,15 @@ impl Incoming {
         let (at, mut entry) = (self.at, self.entry);
         let kept =
             media::ingest_file(&state, &self.stored.path, &self.name, &self.alt, &self.user).await;
-        let mut tx = gesso_db::begin_immediate(&state.pool).await?;
-        if !imports::hold_in(&mut tx, &job, State::Running).await? {
-            tx.rollback().await?;
-            if let Ok(kept) = kept {
-                media::rollback_ingested(&state, vec![kept]).await;
+        let mut tx = match super::begin(&state, &job, State::Running).await {
+            Ok(tx) => tx,
+            Err(stop) => {
+                if let Ok(kept) = kept {
+                    media::rollback_ingested(&state, vec![kept]).await;
+                }
+                return Err(stop);
             }
-            return Err(Stop::Cancelled);
-        }
+        };
         let mut file = None;
         match &kept {
             Ok(kept) => {

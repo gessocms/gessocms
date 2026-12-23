@@ -5,6 +5,7 @@
 //! cut off goes on with the first entry that is still pending.
 
 use crate::revisions::Author;
+use crate::stop::Watch;
 use crate::{addresses, approvals, items, now_ms, pages, DbError};
 use gesso_core::content::{validate_id, Target, TargetKind};
 use sqlx::{QueryBuilder, Sqlite, SqliteConnection, SqlitePool};
@@ -866,7 +867,28 @@ pub struct Taken {
     pub yielding: Vec<String>,
 }
 
+/// See [`Taken::yielding`]. The index of the addresses in use covers what is
+/// published, so the last part has to say that this is what it looks for.
+const YIELDING: &str = "
+    WITH hidden AS (
+        SELECT id, slug AS path FROM pages
+        WHERE site_id = ?1 AND page_kind = 'page' AND published_at IS NULL AND slug <> ''
+        UNION ALL
+        SELECT i.id, c.route || '/' || i.slug FROM items i
+        JOIN collections c ON c.id = i.collection_id
+        WHERE c.site_id = ?1 AND c.route IS NOT NULL AND i.published_at IS NULL)
+    SELECT path FROM hidden h
+    WHERE NOT EXISTS (SELECT 1 FROM schedules s
+                      WHERE s.target_id = h.id AND s.status = 'pending')
+      AND NOT EXISTS (SELECT 1 FROM approvals a
+                      WHERE a.target_id = h.id AND a.status IN ('in_review', 'approved'))
+      AND NOT EXISTS (SELECT 1 FROM pages p
+                      WHERE p.site_id = ?1 AND p.published_slug = h.path
+                        AND p.published_at IS NOT NULL)";
+
+/// Ends with the request that asked for it.
 pub async fn taken_in(conn: &mut SqliteConnection, site_id: &str) -> Result<Taken, DbError> {
+    let watch = Watch::over(conn).await?;
     let pages = sqlx::query_scalar(
         "SELECT slug FROM pages WHERE site_id = ?1 AND page_kind = 'page'
          UNION SELECT published_slug FROM pages
@@ -895,25 +917,11 @@ pub async fn taken_in(conn: &mut SqliteConnection, site_id: &str) -> Result<Take
     .bind(site_id)
     .fetch_all(&mut *conn)
     .await?;
-    let yielding = sqlx::query_scalar(
-        "WITH hidden AS (
-             SELECT id, slug AS path FROM pages
-             WHERE site_id = ?1 AND page_kind = 'page' AND published_at IS NULL AND slug <> ''
-             UNION ALL
-             SELECT i.id, c.route || '/' || i.slug FROM items i
-             JOIN collections c ON c.id = i.collection_id
-             WHERE c.site_id = ?1 AND c.route IS NOT NULL AND i.published_at IS NULL)
-         SELECT path FROM hidden h
-         WHERE NOT EXISTS (SELECT 1 FROM schedules s
-                           WHERE s.target_id = h.id AND s.status = 'pending')
-           AND NOT EXISTS (SELECT 1 FROM approvals a
-                           WHERE a.target_id = h.id AND a.status IN ('in_review', 'approved'))
-           AND NOT EXISTS (SELECT 1 FROM pages p
-                           WHERE p.site_id = ?1 AND p.published_slug = h.path)",
-    )
-    .bind(site_id)
-    .fetch_all(&mut *conn)
-    .await?;
+    let yielding = sqlx::query_scalar(YIELDING)
+        .bind(site_id)
+        .fetch_all(&mut *conn)
+        .await?;
+    watch.done(conn).await?;
     Ok(Taken {
         pages,
         sources,

@@ -3,11 +3,12 @@
 
 use super::site::{self, Current};
 use super::{
-    bundle, folder, plan, plan_view, remove_folder, run, to_json, undo, Rights, Stop, SOURCE,
+    bundle, folder, has_source, plan, plan_view, remove_folder, run, to_json, undo, Rights, Stop,
+    NO_SOURCE, SOURCE,
 };
 use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
-use crate::http::{ApiError, AppState, ClientIp};
+use crate::http::{ApiError, AppState, ClientIp, Turn};
 use crate::import::migrate::{Choices, ImportBundle, ImportPlan, Limits, Publish};
 use crate::media::clean_name;
 use crate::policy::Bypass;
@@ -390,8 +391,7 @@ async fn view(state: &AppState, job: &Job) -> Res<Value> {
         progress.push(Value::Object(own));
     }
     let stopped = matches!(job.state, State::Cancelled | State::Failed);
-    let source = folder(state, &job.id).join(SOURCE);
-    let has_source = tokio::fs::try_exists(source).await.unwrap_or(false);
+    let has_source = has_source(state, &job.id).await;
     let mut out = summary(job, by.as_deref());
     let failed = |c: &&imports::Count| c.step == "file" && c.state == "failed";
     let has_failed = counts.iter().any(|c| failed(&c));
@@ -407,7 +407,7 @@ async fn view(state: &AppState, job: &Job) -> Res<Value> {
     out.insert(
         "can".into(),
         json!({
-            "run": job.state == State::Review,
+            "run": job.state == State::Review && has_source,
             "cancel": matches!(job.state, State::Running | State::Undoing),
             "resume": stopped && (job.is_undo || job.is_feed || has_source),
             "skip_missing": stopped && !job.is_undo && !job.skip_missing && files_left && has_source,
@@ -476,6 +476,9 @@ async fn make_plan(state: &AppState, job: &Job, user: &AuthUser) -> Res<Made> {
     if job.state != State::Review {
         return Err(ApiError::conflict("This import has no plan to look at.").into());
     }
+    if !has_source(state, &job.id).await {
+        return Err(Stop::problem(NO_SOURCE).into());
+    }
     let bundle = bundle(state, job).await?;
     let choices: Choices = serde_json::from_str(&job.choices).map_err(DbError::from)?;
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
@@ -525,6 +528,7 @@ async fn plan_json(state: &AppState, job: &Job, user: &AuthUser) -> Res<Json<Val
 async fn show_plan(
     Shared(state): Shared<AppState>,
     Extension(user): Extension<AuthUser>,
+    _turn: Turn,
     Path(id): Path<String>,
 ) -> Res<Json<Value>> {
     let job = find(&state, &user, &id).await?;
@@ -542,6 +546,7 @@ impl WireBody for Choices {
 async fn choose(
     Shared(state): Shared<AppState>,
     Extension(user): Extension<AuthUser>,
+    _turn: Turn,
     Path(id): Path<String>,
     Wire(choices): Wire<Choices>,
 ) -> Res<Json<Value>> {
@@ -582,6 +587,7 @@ async fn alone(conn: &mut SqliteConnection, job: &Job) -> Res<()> {
 async fn start(
     Shared(state): Shared<AppState>,
     Extension(user): Extension<AuthUser>,
+    _turn: Turn,
     ClientIp(ip): ClientIp,
     Path(id): Path<String>,
 ) -> Res<Json<Value>> {
@@ -740,8 +746,7 @@ async fn again(
     (user, ip): (&AuthUser, String),
     what: Again,
 ) -> Res<Json<Value>> {
-    let source = folder(state, &job.id).join(SOURCE);
-    if !tokio::fs::try_exists(source).await.unwrap_or(false) {
+    if !has_source(state, &job.id).await {
         return Err(ApiError::conflict(
             "The export is not on the server any more. Upload it again to import what is missing.",
         )

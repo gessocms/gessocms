@@ -106,3 +106,12 @@ it('offers to go on, and links to nothing that is not made yet', async () => {
   expect(box.textContent).toContain('Worth a look');
   expect(button('Go on')).toBeUndefined();
 });
+
+it('does not offer to start an import whose file is gone', async () => {
+  const review = job({ state: 'review', started_at: null, can: { ...nothing, delete: true } });
+  await show(review);
+  expect(box.querySelector('[role=alert]')!.textContent).toContain('choose the file again');
+  expect(button('Start the import')).toBeUndefined();
+  expect(button('Throw this file away')).toBeDefined();
+  expect(calls).not.toContain('GET /plan');
+});

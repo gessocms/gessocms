@@ -107,11 +107,11 @@ pub(super) async fn run(state: &AppState, job: &Job) -> Result<(), Stop> {
 
 impl Undo<'_> {
     async fn begin(&self) -> Result<Tx, Stop> {
-        let mut tx = gesso_db::begin_immediate(&self.state.pool).await?;
-        match imports::hold_in(&mut tx, &self.job.id, State::Undoing).await? {
-            true => Ok(tx),
-            false => Err(Stop::Cancelled),
-        }
+        super::begin(self.state, &self.job.id, State::Undoing).await
+    }
+
+    async fn pass(&self, tx: Tx) -> Result<Tx, Stop> {
+        super::pass(self.state, &self.job.id, State::Undoing, tx).await
     }
 
     async fn settle(&self, tx: &mut Tx, mut e: Entry, kept: Option<String>) -> Result<(), Stop> {
@@ -133,6 +133,7 @@ impl Undo<'_> {
         for chunk in entries.chunks(BATCH) {
             let mut tx = self.begin().await?;
             for e in chunk {
+                tx = self.pass(tx).await?;
                 let id = e.target_id.clone().unwrap_or_default();
                 let mut kept = None;
                 match e.step {
