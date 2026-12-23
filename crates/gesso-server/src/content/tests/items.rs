@@ -1,5 +1,6 @@
 use super::*;
 use axum::http::Method;
+use gesso_core::content::{new_id, Item};
 
 fn words() -> Value {
     json!([
@@ -922,4 +923,56 @@ async fn a_publication_date_can_be_chosen_and_corrected() {
     author.post(&create, made.clone()).await.expect(422);
     made["seo"] = json!({ "title": "For search" });
     author.post(&create, made).await.expect(201);
+}
+
+/// Two hundred items are published at once. Somebody who saves meanwhile
+/// does not wait for all of them.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_change_to_many_items_lets_others_write_in_between() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = App::on_disk(dir.path(), |_| {}).await;
+    let owner = app.person("ada", "owner").await;
+    let page = format!("/pages/{}", app.page("mine").await);
+    let made = json!({ "name": "Posts" });
+    let made = owner.post("/sites/s/collections", made).await.expect(201);
+    let path = format!("/collections/{}/items", id(&made.json()));
+    let mut tx = gesso_db::begin_immediate(&app.pool).await.unwrap();
+    let mut ids = Vec::new();
+    for n in 0..200 {
+        let item = Item {
+            id: new_id(),
+            collection_id: id(&made.json()),
+            slug: format!("p{n}"),
+            data: json!({ "title": "One" }).as_object().unwrap().clone(),
+            ..Item::default()
+        };
+        ids.push(item.id.clone());
+        gesso_db::items::create_in(&mut tx, item).await.unwrap();
+    }
+    tx.commit().await.unwrap();
+    let count = async || -> i64 {
+        sqlx::query_scalar("SELECT count(*) FROM items WHERE published_at IS NOT NULL")
+            .fetch_one(&app.pool)
+            .await
+            .unwrap()
+    };
+    let others = async {
+        let mut most = 0;
+        for n in 0.. {
+            let before = count().await;
+            let title = json!({ "title": format!("Mine {n}") });
+            owner.patch(&page, title).await.expect(200);
+            let after = count().await;
+            most = most.max(after - before);
+            if after == 200 {
+                break;
+            }
+        }
+        most
+    };
+    let bulk = format!("{path}/bulk");
+    let all = json!({ "action": "publish", "ids": ids });
+    let (done, most) = tokio::join!(owner.post(&bulk, all), others);
+    eprintln!("MOST {most}"); assert_eq!(done.expect(200).json()["done"], 200);
+    assert!(most < 150, "{most} items went ahead of one person");
 }
