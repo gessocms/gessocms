@@ -17,11 +17,12 @@ use gesso_core::content::binding::{Source, CURRENT, POSITION};
 use gesso_core::content::{
     validate_id, value, Dir, Filter, FilterOp, ListConfig, SortKey, MAX_LIST_ITEMS,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::borrow::Cow;
+use std::cell::RefCell;
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// Most nodes one page can grow to. A list that would pass it ends early and
@@ -38,10 +39,57 @@ pub struct Resolver<'a> {
     /// Items of a collection in a wanted order, by collection, sort and
     /// filter, so that pages with the same list share the work.
     orders: Mutex<HashMap<(usize, String), Order>>,
+    /// The same orders by the item a reference field points at. Without them
+    /// every author page would look at every post.
+    pointing: Mutex<HashMap<(usize, String), Pointing<'a>>>,
 }
 
 /// Positions in [`Collection::items`].
 type Order = Arc<[u32]>;
+
+/// Id of an item, and what points at it, in order.
+type Pointing<'a> = Arc<HashMap<&'a str, Vec<u32>>>;
+
+/// One walk over one tree.
+struct Pass<'r, 'a> {
+    of: &'r Resolver<'a>,
+    /// `None` while a list is put in order: what comes out counts then, not
+    /// what was compared on the way.
+    reads: Option<RefCell<Noted>>,
+}
+
+#[derive(Default)]
+struct Noted {
+    items: BTreeSet<String>,
+    lists: Vec<ListRead>,
+}
+
+impl<'a> std::ops::Deref for Pass<'_, 'a> {
+    type Target = Resolver<'a>;
+
+    fn deref(&self) -> &Resolver<'a> {
+        self.of
+    }
+}
+
+/// What a tree was filled from, besides the item it was shown for. As long as
+/// all of it is the same, so is the result.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Reads {
+    /// Ids that were looked up, also those nothing was found for.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub items: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lists: Vec<ListRead>,
+}
+
+/// One page of a list. [`Resolver::shown`] says what is on it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ListRead {
+    pub collection: String,
+    pub list: ListConfig,
+    pub page: u32,
+}
 
 /// The item an item template shows. It need not be one of the published ones.
 #[derive(Debug, Clone, Copy)]
@@ -65,6 +113,7 @@ pub struct Resolved {
     /// The list that is spread over pages, when there is one.
     pub paging: Option<Paging>,
     pub cut: Vec<CutOff>,
+    pub reads: Reads,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -214,6 +263,14 @@ impl<'a> Resolver<'a> {
             ids,
             formats: Formats::new(lang),
             orders: Mutex::default(),
+            pointing: Mutex::default(),
+        }
+    }
+
+    fn pass(&self, noted: bool) -> Pass<'_, 'a> {
+        Pass {
+            of: self,
+            reads: noted.then(RefCell::default),
         }
     }
 
@@ -266,19 +323,25 @@ impl<'a> Resolver<'a> {
             paging: None,
             cut: Vec::new(),
         };
-        let scopes = around(at);
-        let tree = self
-            .node(tree, &scopes, 0, &mut walk)?
+        let pass = self.pass(true);
+        let tree = pass
+            .node(tree, &around(at), 0, &mut walk)?
             .unwrap_or_else(|| RenderNode {
                 binding: None,
                 text: None,
                 children: Vec::new(),
                 ..tree.clone()
             });
+        let (paging, cut) = (walk.paging, walk.cut);
+        let noted = pass.reads.map(RefCell::into_inner).unwrap_or_default();
         Ok(Resolved {
             tree,
-            paging: walk.paging,
-            cut: walk.cut,
+            paging,
+            cut,
+            reads: Reads {
+                items: noted.items.into_iter().collect(),
+                lists: noted.lists,
+            },
         })
     }
 
@@ -286,8 +349,205 @@ impl<'a> Resolver<'a> {
     pub fn view<'v>(&'v self, tree: &'v RenderNode, at: At<'v>) -> BTreeMap<String, View> {
         let mut out = BTreeMap::new();
         let mut budget = MAX_RESOLVED_NODES;
-        self.look(tree, &around(at), at, 0, &mut budget, &mut out);
+        self.pass(false)
+            .look(tree, &around(at), at, 0, &mut budget, &mut out);
         out
+    }
+
+    /// The entries on one page of a list, in order, and how many it has over
+    /// all its pages.
+    #[must_use]
+    pub fn shown(
+        &self,
+        read: &ListRead,
+        current: Option<Current<'_>>,
+    ) -> (Vec<&'a CollectionItem>, usize) {
+        let Some(&c) = self.slugs.get(read.collection.as_str()) else {
+            return (Vec::new(), 0);
+        };
+        let slice = self.slice(c, &read.list, current, read.page);
+        let items = &self.collections[c].items;
+        let shown = slice.shown().iter().map(|&i| &items[i as usize]);
+        (shown.collect(), total_of(&read.list, slice.order.len()))
+    }
+
+    fn slice(
+        &self,
+        c: usize,
+        config: &ListConfig,
+        current: Option<Current<'_>>,
+        page: u32,
+    ) -> Slice {
+        let offset = config.offset.unwrap_or(0) as usize;
+        // Only pages and lists without a limit have to know how many match.
+        let enough = match (config.limit, config.per_page) {
+            (Some(limit), None) => offset + limit as usize,
+            _ => usize::MAX,
+        };
+        let order = self.order(c, config, current, enough);
+        let (from, to) = page_of(config, page, order.len());
+        Slice { order, from, to }
+    }
+
+    /// Positions of the items a list is about, in order. It may stop after
+    /// `enough` of them.
+    fn order(
+        &self,
+        c: usize,
+        config: &ListConfig,
+        current: Option<Current<'_>>,
+        enough: usize,
+    ) -> Order {
+        let collection = &self.collections[c];
+        let sort = if config.sort.is_empty() {
+            &collection.sort
+        } else {
+            &config.sort
+        };
+        let sorted = self.cached(c, &serde_json::json!([sort]), || self.sorted(c, sort));
+        if config.filter.is_empty() {
+            return sorted;
+        }
+        let keep = |enough: usize| -> Order {
+            let pass = self.pass(false);
+            let candidates = self.pointing_at(c, sort, &sorted, &config.filter, current);
+            let candidates = candidates.as_deref().unwrap_or(&sorted);
+            let matching = candidates.iter().copied().filter(|i| {
+                let item = &collection.items[*i as usize];
+                let scope = Scope {
+                    collection: &collection.slug,
+                    item,
+                    entry: None,
+                    index: None,
+                };
+                config
+                    .filter
+                    .iter()
+                    .all(|f| pass.matches(scope, f, current))
+            });
+            matching.take(enough).collect()
+        };
+        if config
+            .filter
+            .iter()
+            .any(|f| f.value.as_str() == Some(CURRENT))
+        {
+            return keep(enough);
+        }
+        self.cached(c, &serde_json::json!([sort, config.filter]), || {
+            keep(usize::MAX)
+        })
+    }
+
+    fn cached(&self, c: usize, key: &Value, make: impl FnOnce() -> Order) -> Order {
+        let key = (c, key.to_string());
+        let found = |orders: &HashMap<_, Order>| orders.get(&key).cloned();
+        let lock = || self.orders.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(order) = found(&lock()) {
+            return order;
+        }
+        let order = make();
+        lock().insert(key, Arc::clone(&order));
+        order
+    }
+
+    fn sorted(&self, c: usize, sort: &[SortKey]) -> Order {
+        let collection = &self.collections[c];
+        let items = &collection.items;
+        let pass = self.pass(false);
+        let keys: Vec<Vec<Rank>> = items
+            .iter()
+            .map(|item| {
+                let scope = Scope {
+                    collection: &collection.slug,
+                    item,
+                    entry: None,
+                    index: None,
+                };
+                sort.iter().map(|k| pass.rank(scope, &k.field)).collect()
+            })
+            .collect();
+        let mut order: Vec<u32> = (0..items.len() as u32).collect();
+        order.sort_by(|a, b| {
+            let (a, b) = (*a as usize, *b as usize);
+            for (at, key) in sort.iter().enumerate() {
+                let by = keys[a][at].compare(&keys[b][at], key.dir);
+                if by != Ordering::Equal {
+                    return by;
+                }
+            }
+            let newest = items[b].published_at.cmp(&items[a].published_at);
+            newest
+                .then_with(|| items[a].slug.cmp(&items[b].slug))
+                .then_with(|| items[a].id.cmp(&items[b].id))
+        });
+        order.into()
+    }
+
+    /// The part of `sorted` that points at `current` with the field one of the
+    /// filters compares with it. `None` when no filter says so.
+    fn pointing_at(
+        &self,
+        c: usize,
+        sort: &[SortKey],
+        sorted: &[u32],
+        filters: &[Filter],
+        current: Option<Current<'_>>,
+    ) -> Option<Vec<u32>> {
+        let key = filters.iter().find_map(|f| {
+            let points = f.value.as_str() == Some(CURRENT)
+                && matches!(f.op, FilterOp::Eq | FilterOp::Contains);
+            match Source::parse(&f.field) {
+                Some(Source::Field(key)) if points => Some(key),
+                _ => None,
+            }
+        })?;
+        let Some(current) = current else {
+            return Some(Vec::new());
+        };
+        let at = (c, serde_json::json!([sort, key]).to_string());
+        let lock = || self.pointing.lock().unwrap_or_else(PoisonError::into_inner);
+        let known = lock().get(&at).cloned();
+        let pointing = known.unwrap_or_else(|| {
+            let items: &'a [CollectionItem] = &self.collections[c].items;
+            let mut by: HashMap<&'a str, Vec<u32>> = HashMap::new();
+            for &i in sorted {
+                let mut add = |id: &'a str| {
+                    let all = by.entry(id).or_default();
+                    if all.last() != Some(&i) {
+                        all.push(i);
+                    }
+                };
+                match items[i as usize].data.get(key) {
+                    Some(FieldValue::Ref(id)) => add(id),
+                    Some(FieldValue::Refs(ids)) => ids.iter().for_each(|id| add(id)),
+                    _ => {}
+                }
+            }
+            let by = Arc::new(by);
+            lock().insert(at, Arc::clone(&by));
+            by
+        });
+        let found = pointing.get(current.item.id.as_str());
+        Some(found.cloned().unwrap_or_default())
+    }
+}
+
+impl<'a> Pass<'_, 'a> {
+    fn note(&self, add: impl FnOnce(&mut Noted)) {
+        if let Some(reads) = &self.reads {
+            add(&mut reads.borrow_mut());
+        }
+    }
+
+    /// [`Resolver::item`], noted.
+    fn item(&self, id: &str) -> Option<Current<'a>> {
+        self.note(|noted| {
+            if !noted.items.contains(id) {
+                noted.items.insert(id.to_owned());
+            }
+        });
+        self.of.item(id)
     }
 
     fn look<'v>(
@@ -460,29 +720,30 @@ impl<'a> Resolver<'a> {
             if scopes.iter().any(|s| s.index.is_some()) {
                 return None;
             }
+            self.note(|noted| {
+                noted.lists.push(ListRead {
+                    collection: binding.collection.clone(),
+                    list: config.clone(),
+                    page: config.per_page.map_or(1, |_| at.page.max(1)),
+                });
+            });
             let Some(&c) = self.slugs.get(binding.collection.as_str()) else {
                 return Some(nothing);
             };
             let collection = &self.collections[c];
-            // Only pages and lists without a limit have to know how many match.
-            let enough = match (config.limit, config.per_page) {
-                (Some(limit), None) => offset + limit as usize,
-                _ => usize::MAX,
-            };
-            let order = self.order(c, config, at.item, enough);
-            let (from, to) = page_of(config, at.page, order.len());
-            let shown = order[from..to].iter().enumerate().map(|(n, &i)| {
+            let slice = self.slice(c, config, at.item, at.page);
+            let first = slice.from.saturating_sub(offset) + 1;
+            let shown = slice.shown().iter().enumerate().map(|(n, &i)| {
                 vec![Scope {
                     collection: &collection.slug,
                     item: &collection.items[i as usize],
                     entry: None,
-                    index: Some(from - offset + n + 1),
+                    index: Some(first + n),
                 }]
             });
-            (shown.collect(), order.len())
+            (shown.collect(), slice.order.len())
         };
-        let left = matching.saturating_sub(offset);
-        let total = config.limit.map_or(left, |limit| left.min(limit as usize));
+        let total = total_of(config, matching);
         let paging = config.per_page.map(|per_page| Paging {
             node: node.id.clone(),
             collection: binding.collection.clone(),
@@ -532,97 +793,6 @@ impl<'a> Resolver<'a> {
             }
             _ => Vec::new(),
         }
-    }
-
-    /// Positions of the items a list is about, in order. It may stop after
-    /// `enough` of them.
-    fn order(
-        &self,
-        c: usize,
-        config: &ListConfig,
-        current: Option<Current<'_>>,
-        enough: usize,
-    ) -> Order {
-        let collection = &self.collections[c];
-        let sort = if config.sort.is_empty() {
-            &collection.sort
-        } else {
-            &config.sort
-        };
-        let sorted = self.cached(c, &serde_json::json!([sort]), || self.sorted(c, sort));
-        if config.filter.is_empty() {
-            return sorted;
-        }
-        let keep = |enough: usize| -> Order {
-            let matching = sorted.iter().copied().filter(|i| {
-                let item = &collection.items[*i as usize];
-                let scope = Scope {
-                    collection: &collection.slug,
-                    item,
-                    entry: None,
-                    index: None,
-                };
-                config
-                    .filter
-                    .iter()
-                    .all(|f| self.matches(scope, f, current))
-            });
-            matching.take(enough).collect()
-        };
-        if config
-            .filter
-            .iter()
-            .any(|f| f.value.as_str() == Some(CURRENT))
-        {
-            return keep(enough);
-        }
-        self.cached(c, &serde_json::json!([sort, config.filter]), || {
-            keep(usize::MAX)
-        })
-    }
-
-    fn cached(&self, c: usize, key: &Value, make: impl FnOnce() -> Order) -> Order {
-        let key = (c, key.to_string());
-        let found = |orders: &HashMap<_, Order>| orders.get(&key).cloned();
-        let lock = || self.orders.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(order) = found(&lock()) {
-            return order;
-        }
-        let order = make();
-        lock().insert(key, Arc::clone(&order));
-        order
-    }
-
-    fn sorted(&self, c: usize, sort: &[SortKey]) -> Order {
-        let collection = &self.collections[c];
-        let items = &collection.items;
-        let keys: Vec<Vec<Rank>> = items
-            .iter()
-            .map(|item| {
-                let scope = Scope {
-                    collection: &collection.slug,
-                    item,
-                    entry: None,
-                    index: None,
-                };
-                sort.iter().map(|k| self.rank(scope, &k.field)).collect()
-            })
-            .collect();
-        let mut order: Vec<u32> = (0..items.len() as u32).collect();
-        order.sort_by(|a, b| {
-            let (a, b) = (*a as usize, *b as usize);
-            for (at, key) in sort.iter().enumerate() {
-                let by = keys[a][at].compare(&keys[b][at], key.dir);
-                if by != Ordering::Equal {
-                    return by;
-                }
-            }
-            let newest = items[b].published_at.cmp(&items[a].published_at);
-            newest
-                .then_with(|| items[a].slug.cmp(&items[b].slug))
-                .then_with(|| items[a].id.cmp(&items[b].id))
-        });
-        order.into()
     }
 
     fn rank(&self, scope: Scope<'_>, raw: &str) -> Rank {
@@ -878,6 +1048,10 @@ impl<'a> Resolver<'a> {
                 hidden = node.children.is_empty();
             }
         }
+        if node.kind == RenderNodeKind::Heading {
+            let raw = own_href.map(values).unwrap_or_default();
+            out.href = raw.iter().find_map(|v| self.address(*v));
+        }
         if let Some(raw) = binding.prop("datetime") {
             out.datetime = values(raw).iter().find_map(|v| v.moment());
         }
@@ -1033,6 +1207,25 @@ fn system<'v>(item: &'v CollectionItem, name: &str) -> Option<Val<'v>> {
     })
 }
 
+/// The part of an order that one page of a list shows.
+struct Slice {
+    order: Order,
+    from: usize,
+    to: usize,
+}
+
+impl Slice {
+    fn shown(&self) -> &[u32] {
+        &self.order[self.from..self.to]
+    }
+}
+
+/// How many of `matching` entries a list shows over all its pages.
+fn total_of(config: &ListConfig, matching: usize) -> usize {
+    let left = matching.saturating_sub(config.offset.unwrap_or(0) as usize);
+    config.limit.map_or(left, |limit| left.min(limit as usize))
+}
+
 /// The part of `len` items that a page shows.
 fn page_of(config: &ListConfig, page: u32, len: usize) -> (usize, usize) {
     let limit = match (config.limit, config.per_page) {
@@ -1109,7 +1302,9 @@ impl Val<'_> {
 }
 
 impl FieldValue {
-    fn is_empty(&self) -> bool {
+    /// Nothing a visitor would see.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
         match self {
             Self::Text(s)
             | Self::LongText(s)
@@ -1160,6 +1355,7 @@ impl Bound {
                 binding.prop("href").is_some() || (binding.field.is_some() && node.href.is_none())
             }
             RenderNodeKind::Embed => self.href.is_some(),
+            RenderNodeKind::Heading => binding.prop("href").is_some(),
             _ => false,
         };
         if takes_href {
@@ -1295,8 +1491,14 @@ mod tests {
         let fixed = node("f", RenderNodeKind::Button, json!({ "field": "title" }))
             .with_text("Button")
             .with_href("/fixed");
+        let heading = node(
+            "h",
+            RenderNodeKind::Heading,
+            json!({ "field": "title", "props": { "href": "url" } }),
+        );
         let mut tree = list(json!({ "limit": 2 }), link);
         tree.children.extend([
+            heading,
             titled,
             fixed,
             label("date").with_text("Placeholder"),
@@ -1328,6 +1530,11 @@ mod tests {
         let html = page.unwrap().html;
         assert!(html.contains("<a href=\"https://a.test/\">Read more</a>"));
         assert!(html.contains("<a href=\"https://a.test/\">Alpha</a>"));
+        // The title leads to the page of the item, and stays a heading.
+        let bare = "style=\"color:inherit;text-decoration:inherit\"";
+        let title = format!("><a {bare} href=\"https://a.test/\">Alpha</a></h2>");
+        assert!(html.contains(&title), "{html}");
+        assert!(html.contains(">Beta</h2>"));
         assert!(html.contains("<a href=\"/fixed\">Alpha</a>"));
         assert!(html.contains("<p>2026-01-02</p>"));
         assert!(html.contains("src=\"/a.png\" alt=\"Alpha\""));

@@ -7,7 +7,7 @@ use crate::model::{PageMeta, RenderSite};
 use crate::paths::{normalize_slug, rel_file, safe_join, validate_base_url, validate_slug};
 use crate::redirects::render_robots;
 use crate::shell::{not_found, not_found_site};
-use crate::sitemap::sitemap;
+use crate::{search, sitemap};
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::Write;
@@ -20,7 +20,8 @@ pub struct WriteReport {
 }
 
 /// The files that describe the site as a whole: `robots.txt`, `sitemap.xml`
-/// (once the site has a public address) and extension files such as feeds.
+/// (once the site has a public address), `search.json` when the site wants it,
+/// and extension files such as `llms.txt`.
 /// `pages` stands in for `site.pages`, which is not read.
 pub fn site_files(
     site: &RenderSite,
@@ -30,7 +31,10 @@ pub fn site_files(
     validate_base_url(&site.base_url)?;
     let mut files = vec![("robots.txt".to_owned(), render_robots(site))];
     if !site.base_url.is_empty() {
-        files.push(("sitemap.xml".to_owned(), sitemap(&site.base_url, pages)));
+        files.extend(sitemap::files(&site.base_url, pages));
+    }
+    if site.search {
+        files.push((search::FILE.to_owned(), search::index(site, pages)));
     }
     files.extend(crate::ext::extra_files_for(site, pages, ext));
     Ok(files)

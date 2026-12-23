@@ -16,6 +16,7 @@ scripts/bench.sh --mode full --out target/perf
 # Pieces on their own
 cargo bench -p gesso-render --bench suite -- --mode ci --json-out /tmp/render.json
 cargo bench -p gesso-server --bench http -- --mode ci --json-out /tmp/http.json
+cargo bench -p gesso-server --bench publish -- --mode ci --json-out /tmp/publish.json
 cargo bench -p gesso-render --bench render          # Criterion (full)
 (cd editor && npm ci && npm run build)
 bash scripts/check-editor-bundle.sh
@@ -72,6 +73,19 @@ see, not a substitute for an external load test.
 
 RSS is `VmRSS` from `/proc/self/status` after warmup.
 
+### Publishing (`crates/gesso-server/benches/publish.rs`)
+
+A site with 5,000 published posts and 50 authors that have pages from
+templates, a paged list and feeds, written to a temp dir. Each number is one update of the public
+folder, from reading the database to swapping the folders.
+
+| bench | update |
+| --- | --- |
+| `publish_5000_items_full` | first build |
+| `publish_5000_items_one_edit` | one item published |
+| `publish_5000_items_author` | an author published, with the pages that name them |
+| `publish_5000_items_no_change` | nothing changed |
+
 ### Editor bundle
 
 `scripts/check-editor-bundle.sh` (wrapper around
@@ -107,6 +121,9 @@ on a real regression.
 | `http_draft_save` / `http_publish` | 80 ms |
 | `http_media_upload` | 800 ms |
 | `http_cold_start` / `http_app_init` | 3 s |
+| `publish_5000_items_full` | 30 s |
+| `publish_5000_items_one_edit` / `_author` | 2.5 s |
+| `publish_5000_items_no_change` | 1.5 s |
 | process RSS | 192 MiB |
 | initial JS gzip -9 | 15360 bytes |
 | initial CSS gzip -9 | 20480 bytes |
@@ -176,3 +193,18 @@ in place before swapping it in. The first edit creates that copy.
 
 A site with 300 MiB of images, same machine: the zip download starts after
 11 ms and takes 0.42 s, and the process never uses more than 17 MB of memory.
+
+### Items
+
+`publish_5000_items_*`, `--mode ci`, on 22 Dec 2026. Same kind of machine, busy
+with other work, release build with LTO off. "Before" is the first version with
+item pages. The load of the machine differed between the runs: in a run beside
+"before", one item took 0.58 s and one author 1.15 s, so read the table as
+"about three times as fast for one item", not as exact numbers.
+
+| update | before p50 | after p50 | after p99 |
+| --- | ---: | ---: | ---: |
+| full | 5.66 s | 3.48 s | 3.48 s |
+| one item | 1.61 s | 0.33 s | 0.36 s |
+| one author | 1.51 s | 0.74 s | 1.09 s |
+| no change | 0.19 s | 0.14 s | 0.17 s |

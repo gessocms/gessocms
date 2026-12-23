@@ -1,0 +1,333 @@
+//! Drafts as they would be on the site, and what is said about them first.
+
+use super::*;
+use crate::testkit::SITE;
+use gesso_core::content::new_id;
+
+async fn give(desk: &Desk, collection: &str, settings: Value) {
+    let path = format!("/collections/{collection}");
+    desk.owner.patch(&path, settings).await.expect(200);
+}
+
+async fn save_tree(desk: &Desk, page: &str, children: &Value) {
+    let tree = json!({ "id": new_id(), "kind": "page", "children": children });
+    sqlx::query("UPDATE pages SET tree_json = ? WHERE id = ?")
+        .bind(tree.to_string())
+        .bind(page)
+        .execute(&desk.app.pool)
+        .await
+        .unwrap();
+}
+
+/// Code → finding.
+fn findings(checks: &Value) -> std::collections::BTreeMap<String, Value> {
+    let all = checks["findings"].as_array().unwrap().iter();
+    all.map(|f| (f["code"].as_str().unwrap().to_owned(), f.clone()))
+        .collect()
+}
+
+/// Posts at `/blog/` with an author, and people without pages.
+async fn blog(desk: &Desk) -> (String, String) {
+    let people = desk.collection("People", json!([])).await;
+    let posts = desk
+        .collection(
+            "Posts",
+            json!([
+                { "name": "Intro", "key": "intro", "type": "longtext" },
+                { "name": "Body", "key": "body", "type": "richtext" },
+                { "name": "Cover", "key": "cover", "type": "image" },
+                { "name": "Author", "key": "author", "type": "ref",
+                  "options": { "collection": "people" } },
+            ]),
+        )
+        .await;
+    give(desk, &posts, json!({ "route": "blog" })).await;
+    (people, posts)
+}
+
+#[tokio::test]
+async fn a_draft_item_is_shown_and_checked_before_it_goes_live() {
+    let desk = Desk::new().await;
+    let (people, posts) = blog(&desk).await;
+    let ann = desk.draft(&people, json!({ "title": "Ann" })).await;
+    desk.app.page("about").await;
+    let cover = desk.owner.upload(9).await;
+    let body = "<p>See <a href=\"/nowhere/\">this</a>, <a href=\"/about/#team\">us</a>, \
+         <a href=\"/feed.xml\">news</a> and <a href=\"/blog/first/\">itself</a>.</p>";
+    let data = json!({ "title": "First", "body": body, "author": id(&ann),
+        "cover": cover["id"] });
+    let post = desk.draft(&posts, data).await;
+    let path = format!("/items/{}", id(&post));
+
+    let shown = desk.owner.get(&format!("{path}/preview")).await.expect(200);
+    assert!(shown.text.contains("<h1") && shown.text.contains("First"));
+    assert!(shown.text.contains("nowhere") && shown.text.contains(cover["id"].as_str().unwrap()));
+    assert!(!shown.text.contains("Ann"), "she is not published");
+    let policy = shown.headers["content-security-policy"].to_str().unwrap();
+    assert!(policy.starts_with("default-src 'none'"), "{policy}");
+    assert!(policy.contains("sandbox allow-same-origin") && !policy.contains("script"));
+    assert!(policy.contains("frame-ancestors 'self'"));
+    assert_eq!(shown.headers["x-frame-options"], "SAMEORIGIN");
+    assert_eq!(shown.headers["cache-control"], "no-store");
+
+    let checks = desk
+        .owner
+        .get(&format!("{path}/checks"))
+        .await
+        .expect(200)
+        .json();
+    assert_eq!(checks["path"], "/blog/first/");
+    assert_eq!(checks["live"], Value::Null);
+    let found = findings(&checks);
+    assert_eq!(found["link_missing"]["links"], json!(["/nowhere/"]));
+    assert_eq!(found["link_draft"]["links"], json!(["/about/"]));
+    assert_eq!(found["reference_draft"]["fields"], json!(["author"]));
+    assert_eq!(found["alt"]["fields"], json!(["cover"]));
+    let codes: Vec<&str> = found.keys().map(String::as_str).collect();
+    let all = [
+        "alt",
+        "description",
+        "link_draft",
+        "link_missing",
+        "reference_draft",
+        "template_missing",
+    ];
+    assert_eq!(codes, all);
+
+    // Publishing Ann and the page, and a summary, leave one broken link.
+    let ann = format!("/items/{}/publish", id(&ann));
+    desk.owner.post(&ann, json!({})).await.expect(200);
+    let set = json!({ "set": { "intro": "How it began.",
+        "body": body.replace("/about/", "/blog/") } });
+    let file = format!("/media/{}", cover["id"].as_str().unwrap());
+    let alt = json!({ "alt": "A dark square" });
+    desk.owner.patch(&file, alt).await.expect(200);
+    let base = json!({ "base": desk.item(&id(&post)).await["revision"], "client": "tab" });
+    let mut patch = set;
+    patch["base"] = base["base"].clone();
+    patch["client"] = base["client"].clone();
+    desk.owner.patch(&path, patch).await.expect(200);
+    let shown = desk.owner.get(&format!("{path}/preview")).await.expect(200);
+    assert!(shown.text.contains("Ann"), "{}", shown.text);
+    let checks = desk
+        .owner
+        .get(&format!("{path}/checks"))
+        .await
+        .expect(200)
+        .json();
+    let found = findings(&checks);
+    let codes: Vec<&str> = found.keys().map(String::as_str).collect();
+    assert_eq!(codes, ["link_missing", "template_missing"]);
+    assert_eq!(
+        found["link_missing"]["links"],
+        json!(["/blog/", "/nowhere/"])
+    );
+
+    // Nobody else has seen any of it.
+    assert_eq!(
+        desk.public("/collections/posts/items").await.json()["data"],
+        json!([])
+    );
+    let live = desk.owner.post(&format!("{path}/publish"), json!({})).await;
+    assert_eq!(live.expect(200).json()["path"], "/blog/first/");
+    let checks = desk
+        .owner
+        .get(&format!("{path}/checks"))
+        .await
+        .expect(200)
+        .json();
+    assert_eq!(checks["live"], "/blog/first/");
+}
+
+#[tokio::test]
+async fn what_publishing_would_refuse_comes_first() {
+    let desk = Desk::new().await;
+    let (_, posts) = blog(&desk).await;
+    let intro = desk.field_id(&posts, "intro").await;
+    let strict = json!({ "required": true });
+    let post = desk.draft(&posts, json!({ "title": "First" })).await;
+    desk.owner
+        .patch(&format!("/fields/{intro}"), strict)
+        .await
+        .expect(200);
+    let path = format!("/items/{}", id(&post));
+    let checks = desk
+        .owner
+        .get(&format!("{path}/checks"))
+        .await
+        .expect(200)
+        .json();
+    let first = &checks["findings"][0];
+    assert_eq!(
+        (&first["level"], &first["code"]),
+        (&json!("stop"), &json!("required"))
+    );
+    assert_eq!(first["fields"], json!(["intro"]));
+    let refused = desk
+        .owner
+        .post(&format!("{path}/publish"), json!({}))
+        .await
+        .expect(422);
+    assert_eq!(refused.json()["problems"][0]["message"], first["message"]);
+}
+
+#[tokio::test]
+async fn a_template_is_shown_with_a_real_item() {
+    let desk = Desk::new().await;
+    let (people, posts) = blog(&desk).await;
+    let made = |of: &str| format!("/collections/{of}/templates");
+    let template = desk
+        .owner
+        .post(&made(&posts), json!({}))
+        .await
+        .expect(201)
+        .json();
+    let path = format!("/pages/{}", id(&template));
+    desk.owner.get(&format!("{path}/preview")).await.expect(409);
+    let checks = desk
+        .owner
+        .get(&format!("{path}/checks"))
+        .await
+        .expect(200)
+        .json();
+    assert!(findings(&checks).contains_key("no_items"), "{checks}");
+
+    desk.live(&posts, json!({ "title": "Out", "intro": "One" }))
+        .await;
+    let draft = desk
+        .draft(&posts, json!({ "title": "In work", "intro": "Two" }))
+        .await;
+    save_tree(
+        &desk,
+        &id(&template),
+        &json!([
+            { "id": "a", "kind": "heading", "props": { "level": 2 },
+              "binding": { "collection": "posts", "field": "$title" } },
+            { "id": "b", "kind": "text", "binding": { "collection": "posts", "field": "gone" } },
+        ]),
+    )
+    .await;
+    let shown = desk.owner.get(&format!("{path}/preview")).await.expect(200);
+    assert!(shown.text.contains(">Out</h"), "{}", shown.text);
+    let chosen = format!("{path}/preview?item={}", id(&draft));
+    let shown = desk.owner.get(&chosen).await.expect(200);
+    assert!(shown.text.contains(">In work</h"), "{}", shown.text);
+    let checks = desk
+        .owner
+        .get(&format!("{path}/checks"))
+        .await
+        .expect(200)
+        .json();
+    assert_eq!(checks["path"], Value::Null, "a template has no address");
+    assert_eq!(findings(&checks)["binding"]["nodes"], json!(["b"]));
+
+    // The item knows that its template is still a draft.
+    let item = format!("/items/{}", id(&draft));
+    let checks = desk
+        .owner
+        .get(&format!("{item}/checks"))
+        .await
+        .expect(200)
+        .json();
+    assert!(findings(&checks).contains_key("template_draft"), "{checks}");
+    let shown = desk.owner.get(&format!("{item}/preview")).await.expect(200);
+    assert!(shown.text.contains("<h1"), "the built-in layout");
+    desk.owner
+        .post(&format!("{path}/publish"), json!({}))
+        .await
+        .expect(200);
+    let shown = desk.owner.get(&format!("{item}/preview")).await.expect(200);
+    assert!(shown.text.contains(">In work</h"), "{}", shown.text);
+
+    // People have no pages.
+    let ann = desk.draft(&people, json!({ "title": "Ann" })).await;
+    let ann = format!("/items/{}", id(&ann));
+    desk.owner.get(&format!("{ann}/preview")).await.expect(409);
+    let checks = desk
+        .owner
+        .get(&format!("{ann}/checks"))
+        .await
+        .expect(200)
+        .json();
+    assert_eq!(checks["path"], Value::Null);
+    assert!(findings(&checks).contains_key("no_page"), "{checks}");
+}
+
+#[tokio::test]
+async fn a_long_list_is_shown_page_by_page_and_never_cut_in_silence() {
+    let desk = Desk::new().await;
+    let (_, posts) = blog(&desk).await;
+    sqlx::query(
+        "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1005)
+         INSERT INTO items (id, collection_id, slug, data_json, created_at, updated_at,
+             published_slug, published_data_json, published_seo_json, published_at,
+             first_published_at)
+         SELECT printf('01HZZZZZZZZZZZZZZZZZZZ%04d', i), ?, 'p-' || i,
+             json_object('title', 'Post ' || i), i * 1000, i * 1000, 'p-' || i,
+             json_object('title', 'Post ' || i), '{}', i * 1000, i * 1000 FROM n",
+    )
+    .bind(&posts)
+    .execute(&desk.app.pool)
+    .await
+    .unwrap();
+    let page = desk.app.page("news").await;
+    let list = |config: Value| {
+        json!([{ "id": "l", "kind": "collection-list",
+            "binding": { "collection": "posts", "list": config },
+            "children": [{ "id": "t", "kind": "text",
+                "binding": { "collection": "posts", "field": "$title" } }] }])
+    };
+    save_tree(&desk, &page, &list(json!({}))).await;
+    let checks = format!("/pages/{page}/checks");
+    let found = findings(&desk.owner.get(&checks).await.expect(200).json());
+    let cut = &found["list_cut"];
+    assert_eq!(cut["nodes"], json!(["l"]));
+    assert!(
+        cut["message"].as_str().unwrap().contains("of 1005 items"),
+        "{cut}"
+    );
+
+    save_tree(&desk, &page, &list(json!({ "per_page": 100 }))).await;
+    let found = findings(&desk.owner.get(&checks).await.expect(200).json());
+    assert!(!found.contains_key("list_cut"), "{found:?}");
+    let preview = format!("/pages/{page}/preview");
+    let first = desk.owner.get(&preview).await.expect(200);
+    assert!(first.text.contains(">Post 1005<") && !first.text.contains(">Post 905<"));
+    let second = desk
+        .owner
+        .get(&format!("{preview}?page=2"))
+        .await
+        .expect(200);
+    assert!(second.text.contains(">Post 905<"), "{}", second.text);
+    desk.owner
+        .get(&format!("{preview}?page=12"))
+        .await
+        .expect(404);
+    assert_eq!(
+        gesso_db::pages::get(&desk.app.pool, &page)
+            .await
+            .unwrap()
+            .unwrap()
+            .site_id,
+        SITE
+    );
+}
+
+#[tokio::test]
+async fn only_people_of_the_site_see_drafts() {
+    let desk = Desk::new().await;
+    let (_, posts) = blog(&desk).await;
+    let post = desk.draft(&posts, json!({ "title": "First" })).await;
+    let viewer = desk.app.person("vera", "viewer").await;
+    for what in ["preview", "checks"] {
+        let path = format!("/items/{}/{what}", id(&post));
+        viewer.get(&path).await.expect(200);
+        let uri = format!("/api/editor{path}");
+        let nobody = desk.app.submit(&uri, "").await;
+        assert!(nobody.is_client_error(), "{what}: {nobody}");
+    }
+    desk.owner
+        .get(&format!("/items/{}/preview", new_id()))
+        .await
+        .expect(404);
+}

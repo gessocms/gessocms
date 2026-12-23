@@ -22,9 +22,11 @@
 //! `level: 2`). String `style` entries are CSS and pass through the renderer's
 //! allowlist; numeric `padding`/`gap` become px like on the canvas.
 
-mod bound;
+pub(crate) mod bound;
 pub(crate) mod canvas;
+mod item_page;
 mod items;
+pub(crate) mod layout;
 
 use gesso_core::content::Binding;
 use gesso_db::published::PublishedPage;
@@ -32,6 +34,7 @@ use gesso_render::{FileAsset, ImageAsset, RenderNode, RenderNodeKind, RenderPage
 use items::rich_images;
 use serde_json::{Map, Value};
 
+pub(crate) use item_page::{Subject, Template};
 pub(crate) use items::{
     collection, image_field_values, image_srcs, item, listed_collections, media_field_values,
     media_values, reached,
@@ -151,14 +154,10 @@ pub fn page(p: &PublishedPage, media: &dyn MediaSource) -> RenderPage {
     let mut budget = MAX_NODES;
     let tree = node(&tree_json, media, 0, &mut budget)
         .unwrap_or_else(|| RenderNode::new("root", RenderNodeKind::Unknown));
-    RenderPage {
-        id: p.id.clone(),
-        slug: p.slug.clone(),
-        title: p.title.clone(),
-        updated_at: Some(iso_date(p.published_at)),
-        seo: seo(&p.seo),
-        tree,
-    }
+    let mut page = RenderPage::new(&*p.id, &*p.slug, &*p.title, tree);
+    page.updated_at = Some(iso_date(p.published_at));
+    page.seo = seo(&p.seo);
+    page
 }
 
 fn is_rich(n: &Value) -> bool {
@@ -412,6 +411,7 @@ fn seo(map: &Map<String, Value>) -> Seo {
         social_description: s("social_description"),
         social_image: s("social_image"),
         metadata_enabled: matches!(map.get("metadata_enabled"), Some(Value::Bool(true))),
+        image: None,
         description: s("description"),
         canonical: s("canonical"),
         noindex: matches!(map.get("noindex"), Some(Value::Bool(true))),

@@ -42,7 +42,7 @@ fn posts(media: &dyn MediaSource) -> gesso_render::Collection {
             ..PublishedItem::default()
         })
         .collect::<Vec<_>>();
-    collection(&shape, &items, false, media)
+    collection(&shape, &items, media)
 }
 
 fn html(tree: Value, media: &dyn MediaSource, pretty: bool) -> String {

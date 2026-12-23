@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import type { Browser, Page } from 'playwright-core';
 
 /** Starters that come with the app, and a page that uses every block inside a themed site. */
-export const SITES = ['blank', 'changelog', 'journal', 'north-studio', 'portfolio', 'product-launch', 'every block'] as const;
+export const SITES = ['blank', 'blog', 'changelog', 'journal', 'north-studio', 'portfolio', 'product-launch', 'every block'] as const;
 const WIDTHS = [390, 768, 1280];
 const WEBFONT = 'https://fonts.googleapis.com/css2?family=Parity';
 
@@ -51,8 +51,12 @@ function drawn(surface: Surface, root: string): Promise<Drawn[]> {
     for (const el of document.querySelectorAll(selector + ' *')) {
       const style = getComputedStyle(el);
       if (style.display === 'contents' || el.closest('script, style, [data-card], iframe, source')) continue;
+      // The canvas leaves out the link around the words of a heading, which looks the same.
+      const linked = 'h1 > a, h2 > a, h3 > a, h4 > a, h5 > a, h6 > a';
+      if (el.matches(linked) && el.parentElement!.childNodes.length === 1) continue;
+      const within = /^H[1-6]$/.test(el.tagName) && el.childNodes.length === 1 && el.querySelector(linked);
       const r = el.getBoundingClientRect();
-      const own = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent ?? '');
+      const own = [...(within || el).childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent ?? '');
       // Published markup may be indented. Space between blocks is not text.
       const inline = el.closest('span[style*="contents"]') ? '' : own.join('').trim();
       out.push({
@@ -234,8 +238,10 @@ async function makeSite(page: Page, name: (typeof SITES)[number]): Promise<void>
   if (!every && name !== 'journal') return;
   const { sites } = await call<{ sites: { id: string }[] }>(page, 'GET', '/api/editor/sites');
   const site = `/api/editor/sites/${sites[0].id}`;
-  const { collections } = await call<{ collections: { id: string }[] }>(page, 'GET', `${site}/collections`);
-  const posts = `/api/editor/collections/${collections[0].id}`;
+  const { collections } = await call<{ collections: { id: string; slug: string }[] }>(page, 'GET', `${site}/collections`);
+  const posts = `/api/editor/collections/${collections.find((c) => c.slug === 'posts')!.id}`;
+  const { fields } = await call<{ fields: { key: string }[] }>(page, 'GET', posts);
+  if (!fields.some((f) => f.key === 'published')) await call(page, 'POST', `${posts}/fields`, { name: 'Published', key: 'published', type: 'date', required: false });
   const photo = every ? await upload(page) : null;
   if (photo) {
     await call(page, 'POST', `${posts}/fields`, { name: 'Cover', key: 'cover', type: 'image', required: false });

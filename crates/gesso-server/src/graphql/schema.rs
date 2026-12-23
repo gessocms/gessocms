@@ -1,34 +1,44 @@
 //! Builds the read-only GraphQL schema of one site from its collections.
 //!
-//! For a collection `blog-posts` (fields `title`, `rank`):
+//! For a collection `blog-posts` (fields `title`, `rank`, and `author`, which
+//! refers to `people`):
 //!
 //! ```graphql
 //! type Query {
 //!   blogPosts(first: Int = 20, after: String, sort: ItemSort = SLUG_ASC,
-//!             filter: BlogPostsFilter): BlogPostsConnection!
+//!             orderBy: BlogPostsOrder, filter: BlogPostsFilter): BlogPostsConnection!
 //!   blogPostsItem(slug: String!): BlogPostsItem
 //!   pages(first: Int = 20, after: String): PageConnection!
 //!   page(slug: String!): Page
 //! }
-//! type BlogPostsItem { id: ID! slug: String! updatedAt: Float! data: BlogPostsData! }
-//! type BlogPostsData { title: String rank: Float }
-//! input BlogPostsFilter { title: StringFilter rank: FloatFilter }
+//! type BlogPostsConnection { items: [BlogPostsItem!]! nextCursor: String
+//!                            hasNextPage: Boolean! totalCount: Int! }
+//! type BlogPostsItem { id: ID! slug: String! url: String publishedAt: Float!
+//!                      updatedAt: Float! data: BlogPostsData! }
+//! type BlogPostsData { title: String rank: Float author: String authorItem: PeopleItem }
+//! enum BlogPostsOrder { title_ASC title_DESC rank_ASC rank_DESC }
+//! input BlogPostsFilter { title: StringFilter rank: FloatFilter author: IdFilter
+//!                         publishedAt: DateFilter updatedAt: DateFilter }
 //! ```
+//!
+//! What a reference or a file field points at stands next to its id, under a
+//! name with a capital letter, which no field key can have.
 //!
 //! There is no mutation or subscription root. Every resolver reads through
 //! `gesso_db::published`, so only published rows are reachable.
 
 use crate::api_rest::{
     check_limit, decode_item_cursor, decode_page_cursor, encode_item_cursor, encode_page_cursor,
-    item_json, ops_for, parse_op, typed_filter, DEFAULT_PAGE_SIZE,
+    expands, filter_key, find_named, item_json, ops_for, page_summary_json, parse_op, sorts,
+    typed_filter, Expand, Expanded, DEFAULT_PAGE_SIZE,
 };
 use async_graphql::dynamic::{
     Enum, EnumItem, Field, FieldFuture, FieldValue, InputObject, InputValue, Object,
     ResolverContext, Scalar, Schema, SchemaError, TypeRef,
 };
-use async_graphql::{Error, Value as GqlValue};
+use async_graphql::{Error, Lookahead, Value as GqlValue};
 use gesso_core::content::{self, FieldType, Shape};
-use gesso_db::published::{self, FilterValue, ItemQuery, ItemSort, MAX_FILTERS};
+use gesso_db::published::{self, FilterValue, ItemKey, ItemQuery, ItemSort, MAX_FILTERS};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -37,6 +47,8 @@ use std::sync::Arc;
 pub(crate) struct GqlCtx {
     pub pool: sqlx::SqlitePool,
     pub site_id: String,
+    /// Public address of the site, empty while it has none.
+    pub base: String,
     /// Held around every query: async-graphql resolves aliases concurrently,
     /// and this keeps one request on one pool connection at a time.
     pub db: tokio::sync::Mutex<()>,
@@ -50,6 +62,11 @@ enum Kind {
     Json,
     Object,
     ObjectList,
+}
+
+/// What a request was refused for, in the words REST uses.
+fn refused(e: crate::http::ApiError) -> Error {
+    Error::new(e.message())
 }
 
 fn internal(e: gesso_db::DbError) -> Error {
@@ -80,6 +97,63 @@ fn pick(name: &str, ty: TypeRef, key: &str, shape: Kind) -> Field {
             })
         })
     })
+}
+
+/// What `field` points at, next to its ids in the same JSON object: the list or
+/// item above it has read everything the query asks for in one go. An item that
+/// was reached this way has nothing next to its own references.
+fn reached(field: &content::Field, ty: TypeRef) -> Field {
+    let key = reached_key(field);
+    Field::new(key.clone(), ty, move |ctx: ResolverContext| {
+        let key = key.clone();
+        FieldFuture::new(async move {
+            let parent = ctx.parent_value.try_downcast_ref::<Value>()?;
+            Ok(match parent.get(&key) {
+                None => return Err(Error::new("references are followed one step only")),
+                Some(Value::Array(all)) => {
+                    let all = all.iter().cloned().map(FieldValue::owned_any);
+                    Some(FieldValue::list(all))
+                }
+                Some(one @ Value::Object(_)) => Some(FieldValue::owned_any(one.clone())),
+                Some(_) => None,
+            })
+        })
+    })
+}
+
+/// `authorItem`, `tagsItems`, `coverFile`, `photosFiles`.
+fn reached_key(field: &content::Field) -> String {
+    let end = match field.field_type {
+        FieldType::Reference => "Item",
+        FieldType::MultiRef => "Items",
+        FieldType::Gallery => "Files",
+        _ => FILE,
+    };
+    format!("{}{end}", field.key)
+}
+
+const FILE: &str = "File";
+
+/// The fields under `data` that lead to other items and files.
+fn wanted<'a>(shape: &'a Shape, schema: &[Shape], data: &Lookahead<'_>) -> Vec<Expand<'a>> {
+    let mut out = Vec::new();
+    for field in shape.fields.iter().filter(|f| expands(f)) {
+        let asked = data.field(&reached_key(field));
+        if !asked.exists() {
+            continue;
+        }
+        let to = schema
+            .iter()
+            .find(|s| Some(s.collection.slug.as_str()) == field.refers_to());
+        let inner = to.into_iter().flat_map(|s| &s.fields);
+        let inner = inner.filter(|f| expands(f) && !f.field_type.refers());
+        let inner = inner.filter(|f| asked.field("data").field(&reached_key(f)).exists());
+        out.push(Expand {
+            field,
+            inner: inner.map(|f| f.key.clone()).collect(),
+        });
+    }
+    out
 }
 
 fn camel(slug: &str) -> String {
@@ -121,6 +195,9 @@ const SHARED_TYPES: &[&str] = &[
     "DateFilter",
     "BooleanFilter",
     "IdFilter",
+    "EmptyCheck",
+    "MediaFile",
+    "MediaSize",
     "String",
     "Int",
     "Float",
@@ -136,7 +213,10 @@ fn filter_type(field: &content::Field) -> Option<&'static str> {
         FieldType::Number => "FloatFilter",
         FieldType::Date | FieldType::DateTime => "DateFilter",
         FieldType::Bool => "BooleanFilter",
-        FieldType::Reference => "IdFilter",
+        FieldType::Reference | FieldType::MultiRef => "IdFilter",
+        FieldType::Image | FieldType::Gallery | FieldType::File | FieldType::Repeater => {
+            "EmptyCheck"
+        }
         _ => "StringFilter",
     })
 }
@@ -154,14 +234,28 @@ fn output_type(field: &content::Field) -> (&'static str, Kind) {
 }
 
 fn filter_input(name: &str, ty: &str, ops: &[&str]) -> InputObject {
-    ops.iter().fold(InputObject::new(name), |o, op| {
-        o.field(InputValue::new(*op, TypeRef::named(ty)))
-    })
+    let ops = ops.iter().map(|op| (*op, ty));
+    let filled = ["empty", "not_empty"].map(|op| (op, TypeRef::BOOLEAN));
+    ops.chain(filled)
+        .fold(InputObject::new(name), |o, (op, ty)| {
+            o.field(InputValue::new(op, TypeRef::named(ty)))
+        })
+}
+
+/// Fields of the same shape in one go: name, type and how it is read.
+fn plain_object(name: &str, fields: &[(&str, TypeRef, Kind)]) -> Object {
+    fields
+        .iter()
+        .fold(Object::new(name), |o, (name, ty, kind)| {
+            o.field(pick(name, ty.clone(), name, *kind))
+        })
 }
 
 /// Build the schema for `collections` (one site).
 pub(crate) fn build(collections: &[Shape], introspection: bool) -> Result<Schema, SchemaError> {
     let cmp = ["eq", "ne", "lt", "lte", "gt", "gte"];
+    let text = || TypeRef::named_nn(TypeRef::STRING);
+    let number = || TypeRef::named_nn(TypeRef::FLOAT);
     let mut builder = Schema::build("Query", None, None)
         .register(Scalar::new("JSON"))
         .register(
@@ -169,7 +263,11 @@ pub(crate) fn build(collections: &[Shape], introspection: bool) -> Result<Schema
                 .item(EnumItem::new("SLUG_ASC"))
                 .item(EnumItem::new("SLUG_DESC"))
                 .item(EnumItem::new("UPDATED_ASC"))
-                .item(EnumItem::new("UPDATED_DESC")),
+                .item(EnumItem::new("UPDATED_DESC"))
+                .item(EnumItem::new("PUBLISHED_ASC"))
+                .item(EnumItem::new("PUBLISHED_DESC"))
+                .item(EnumItem::new("POSITION_ASC"))
+                .item(EnumItem::new("POSITION_DESC")),
         )
         .register(filter_input(
             "StringFilter",
@@ -184,50 +282,53 @@ pub(crate) fn build(collections: &[Shape], introspection: bool) -> Result<Schema
             &["eq", "ne"],
         ))
         .register(filter_input("IdFilter", TypeRef::ID, &["eq", "ne"]))
-        .register(
-            Object::new("PageSummary")
-                .field(pick(
-                    "slug",
-                    TypeRef::named_nn(TypeRef::STRING),
-                    "slug",
-                    Kind::Str,
-                ))
-                .field(pick(
-                    "title",
-                    TypeRef::named_nn(TypeRef::STRING),
-                    "title",
-                    Kind::Str,
-                ))
-                .field(pick(
-                    "publishedAt",
-                    TypeRef::named_nn(TypeRef::FLOAT),
-                    "publishedAt",
-                    Kind::Num,
-                )),
-        )
-        .register(
-            Object::new("Page")
-                .field(pick(
-                    "slug",
-                    TypeRef::named_nn(TypeRef::STRING),
-                    "slug",
-                    Kind::Str,
-                ))
-                .field(pick(
-                    "title",
-                    TypeRef::named_nn(TypeRef::STRING),
-                    "title",
-                    Kind::Str,
-                ))
-                .field(pick(
-                    "publishedAt",
-                    TypeRef::named_nn(TypeRef::FLOAT),
-                    "publishedAt",
-                    Kind::Num,
-                ))
-                .field(pick("seo", TypeRef::named_nn("JSON"), "seo", Kind::Json))
-                .field(pick("tree", TypeRef::named_nn("JSON"), "tree", Kind::Json)),
-        )
+        .register(filter_input("EmptyCheck", TypeRef::BOOLEAN, &[]))
+        .register(plain_object(
+            "PageSummary",
+            &[
+                ("slug", text(), Kind::Str),
+                ("url", text(), Kind::Str),
+                ("title", text(), Kind::Str),
+                ("publishedAt", number(), Kind::Num),
+            ],
+        ))
+        .register(plain_object(
+            "Page",
+            &[
+                ("slug", text(), Kind::Str),
+                ("url", text(), Kind::Str),
+                ("title", text(), Kind::Str),
+                ("publishedAt", number(), Kind::Num),
+                ("seo", TypeRef::named_nn("JSON"), Kind::Json),
+                ("tree", TypeRef::named_nn("JSON"), Kind::Json),
+            ],
+        ))
+        .register(plain_object(
+            "MediaFile",
+            &[
+                ("id", TypeRef::named_nn(TypeRef::ID), Kind::Str),
+                ("url", text(), Kind::Str),
+                ("type", text(), Kind::Str),
+                ("name", TypeRef::named(TypeRef::STRING), Kind::Str),
+                ("bytes", TypeRef::named(TypeRef::FLOAT), Kind::Num),
+                ("alt", TypeRef::named(TypeRef::STRING), Kind::Str),
+                ("width", TypeRef::named(TypeRef::INT), Kind::Num),
+                ("height", TypeRef::named(TypeRef::INT), Kind::Num),
+                (
+                    "sizes",
+                    TypeRef::named_nn_list("MediaSize"),
+                    Kind::ObjectList,
+                ),
+            ],
+        ))
+        .register(plain_object(
+            "MediaSize",
+            &[
+                ("url", text(), Kind::Str),
+                ("width", TypeRef::named_nn(TypeRef::INT), Kind::Num),
+                ("height", TypeRef::named_nn(TypeRef::INT), Kind::Num),
+            ],
+        ))
         .register(connection("PageConnection", "PageSummary"));
 
     let mut query = Object::new("Query")
@@ -236,45 +337,65 @@ pub(crate) fn build(collections: &[Shape], introspection: bool) -> Result<Schema
     let mut taken: HashSet<String> = SHARED_TYPES.iter().map(|s| (*s).to_owned()).collect();
     let mut roots: HashSet<String> = ["pages", "page"].iter().map(|s| (*s).to_owned()).collect();
 
+    // Which collections have types is settled first: any may refer to any.
+    let mut named: Vec<(&Shape, String)> = Vec::new();
     for c in collections {
         let list = camel(&c.collection.slug);
         let one = format!("{list}Item");
         let p = pascal(&list);
-        let names = [
-            format!("{p}Item"),
-            format!("{p}Data"),
-            format!("{p}Connection"),
-            format!("{p}Filter"),
-        ];
+        let names = ["Item", "Data", "Connection", "Filter", "Order"].map(|t| format!("{p}{t}"));
         if roots.contains(&list) || roots.contains(&one) || names.iter().any(|n| taken.contains(n))
         {
             tracing::warn!(collection = %c.collection.slug, "graphql name clash; collection skipped");
             continue;
         }
-        roots.insert(list.clone());
-        roots.insert(one.clone());
-        taken.extend(names.iter().cloned());
-        let [item_t, data_t, conn_t, filter_t] = names;
+        roots.extend([list.clone(), one]);
+        taken.extend(names);
+        named.push((c, list));
+    }
+    let all: Arc<[Shape]> = named.iter().map(|(c, _)| (*c).clone()).collect();
+    let item_type = |slug: Option<&str>| {
+        let found = named
+            .iter()
+            .find(|(c, _)| Some(c.collection.slug.as_str()) == slug);
+        found.map(|(_, list)| format!("{}Item", pascal(list)))
+    };
 
-        let mut item = Object::new(&item_t)
-            .field(pick("id", TypeRef::named_nn(TypeRef::ID), "id", Kind::Str))
-            .field(pick(
-                "slug",
-                TypeRef::named_nn(TypeRef::STRING),
-                "slug",
-                Kind::Str,
-            ))
-            .field(pick(
-                "updatedAt",
-                TypeRef::named_nn(TypeRef::FLOAT),
-                "updatedAt",
-                Kind::Num,
-            ));
+    for (at, (c, list)) in named.iter().enumerate() {
+        let p = pascal(list);
+        let [item_t, data_t, conn_t, filter_t, order_t] =
+            ["Item", "Data", "Connection", "Filter", "Order"].map(|t| format!("{p}{t}"));
+
+        let mut item = plain_object(
+            &item_t,
+            &[
+                ("id", TypeRef::named_nn(TypeRef::ID), Kind::Str),
+                ("slug", text(), Kind::Str),
+                ("url", TypeRef::named(TypeRef::STRING), Kind::Str),
+                ("publishedAt", number(), Kind::Num),
+                ("updatedAt", number(), Kind::Num),
+            ],
+        );
         if !c.fields.is_empty() {
-            let data = c.fields.iter().fold(Object::new(&data_t), |o, f| {
+            let mut data = Object::new(&data_t);
+            for f in &c.fields {
                 let (ty, shape) = output_type(f);
-                o.field(pick(&f.key, TypeRef::named(ty), &f.key, shape))
-            });
+                data = data.field(pick(&f.key, TypeRef::named(ty), &f.key, shape));
+                let to = match f.field_type.refers() {
+                    true => item_type(f.refers_to()),
+                    false => expands(f).then(|| "MediaFile".to_owned()),
+                };
+                let several = matches!(f.field_type, FieldType::MultiRef | FieldType::Gallery);
+                if let Some(to) = to {
+                    data = data.field(reached(
+                        f,
+                        match several {
+                            true => TypeRef::named_nn_list_nn(to),
+                            false => TypeRef::named(to),
+                        },
+                    ));
+                }
+            }
             builder = builder.register(data);
             item = item.field(pick(
                 "data",
@@ -287,25 +408,32 @@ pub(crate) fn build(collections: &[Shape], introspection: bool) -> Result<Schema
             .register(item)
             .register(connection(&conn_t, &item_t));
 
-        let filterable: Vec<_> = c
-            .fields
-            .iter()
+        let own = c.fields.iter();
+        let input = own
             .filter_map(|f| filter_type(f).map(|t| (f.key.as_str(), t)))
-            .collect();
-        let coll = Arc::new(c.clone());
-        let mut list_field = list_items_field(&list, &conn_t, coll.clone());
-        if !filterable.is_empty() {
-            let input = filterable
-                .iter()
-                .fold(InputObject::new(&filter_t), |o, (k, t)| {
-                    o.field(InputValue::new(*k, TypeRef::named(*t)))
-                });
-            builder = builder.register(input);
-            list_field = list_field.argument(InputValue::new("filter", TypeRef::named(&filter_t)));
+            .chain([("publishedAt", "DateFilter"), ("updatedAt", "DateFilter")])
+            .fold(InputObject::new(&filter_t), |o, (key, ty)| {
+                o.field(InputValue::new(key, TypeRef::named(ty)))
+            });
+        builder = builder.register(input);
+        let coll = Coll {
+            all: all.clone(),
+            at,
+        };
+        let mut list_field = list_items_field(list, &conn_t, coll.clone())
+            .argument(InputValue::new("filter", TypeRef::named(&filter_t)));
+        if c.fields.iter().any(sorts) {
+            let order = c.fields.iter().filter(|f| sorts(f));
+            let order = order.fold(Enum::new(&order_t), |o, f| {
+                o.item(EnumItem::new(format!("{}_ASC", f.key)))
+                    .item(EnumItem::new(format!("{}_DESC", f.key)))
+            });
+            builder = builder.register(order);
+            list_field = list_field.argument(InputValue::new("orderBy", TypeRef::named(&order_t)));
         }
         query = query
             .field(list_field)
-            .field(item_field(&one, &item_t, coll));
+            .field(item_field(&format!("{list}Item"), &item_t, coll));
     }
 
     let mut builder = builder
@@ -341,6 +469,52 @@ fn connection(name: &str, item: &str) -> Object {
             "hasNextPage",
             Kind::Bool,
         ))
+        .field(pick(
+            "totalCount",
+            TypeRef::named_nn(TypeRef::INT),
+            "totalCount",
+            Kind::Num,
+        ))
+}
+
+/// Whether a connection was asked how many there are, which takes a query.
+fn counts(ctx: &ResolverContext<'_>) -> bool {
+    ctx.look_ahead().field("totalCount").exists()
+}
+
+/// A collection among all that the schema has.
+#[derive(Clone)]
+struct Coll {
+    all: Arc<[Shape]>,
+    at: usize,
+}
+
+impl Coll {
+    fn shape(&self) -> &Shape {
+        &self.all[self.at]
+    }
+
+    /// Items as JSON, with everything the query wants under their `data`.
+    async fn items(
+        &self,
+        g: &GqlCtx,
+        items: &[published::PublishedItem],
+        data: &Lookahead<'_>,
+    ) -> Result<Vec<Value>, Error> {
+        let shape = self.shape();
+        let expand = wanted(shape, &self.all, data);
+        let load = Expanded::load(&g.pool, &self.all, &g.base, &expand, items, FILE);
+        let mut expanded = load.await.map_err(refused)?;
+        let mut out = Vec::with_capacity(items.len());
+        for item in items {
+            let mut json = item_json(item, shape, &g.base);
+            for Expand { field, .. } in &expand {
+                json["data"][reached_key(field)] = expanded.of(field, item).map_err(refused)?;
+            }
+            out.push(json);
+        }
+        Ok(out)
+    }
 }
 
 fn first_arg(ctx: &ResolverContext<'_>) -> Result<i64, Error> {
@@ -358,7 +532,74 @@ fn after_arg<'a>(ctx: &'a ResolverContext<'_>) -> Result<Option<&'a str>, Error>
     }
 }
 
-fn list_items_field(name: &str, conn: &str, coll: Arc<Shape>) -> Field {
+/// `sort`, or `orderBy` for one of the fields, which goes first.
+fn sort_arg<'a>(ctx: &ResolverContext<'_>, shape: &'a Shape) -> Result<ItemSort<'a>, Error> {
+    let given = |name: &str| ctx.args.get(name).filter(|v| !v.is_null());
+    if let Some(by) = given("orderBy") {
+        let by = by.enum_name()?;
+        let (key, desc) = match by.strip_suffix("_DESC") {
+            Some(key) => (key, true),
+            None => (by.strip_suffix("_ASC").unwrap_or(by), false),
+        };
+        let field = shape.fields.iter().find(|f| f.key == key);
+        let key = field.map(ItemKey::Field);
+        let key = key.ok_or_else(|| Error::new("unknown field to order by"))?;
+        return Ok(ItemSort { key, desc });
+    }
+    let Some(sort) = given("sort") else {
+        return Ok(ItemSort::default());
+    };
+    let (key, dir) = sort.enum_name()?.split_once('_').unwrap_or_default();
+    let key = match key {
+        "UPDATED" => ItemKey::UpdatedAt,
+        "PUBLISHED" => ItemKey::PublishedAt,
+        "POSITION" => ItemKey::Position,
+        _ => ItemKey::Slug,
+    };
+    Ok(ItemSort {
+        key,
+        desc: dir == "DESC",
+    })
+}
+
+fn filter_args<'a>(
+    ctx: &ResolverContext<'_>,
+    shape: &'a Shape,
+) -> Result<Vec<published::ItemFilter<'a>>, Error> {
+    let mut filters = Vec::new();
+    let Some(given) = ctx.args.get("filter").filter(|v| !v.is_null()) else {
+        return Ok(filters);
+    };
+    for (key, ops) in given.object()?.iter() {
+        let key = filter_key(key.as_str(), &shape.fields).map_err(refused)?;
+        if ops.is_null() {
+            continue;
+        }
+        for (op, v) in ops.object()?.iter() {
+            if v.is_null() {
+                continue;
+            }
+            let op = parse_op(op.as_str()).ok_or_else(|| Error::new("unknown filter operator"))?;
+            let value = match key {
+                _ if !op.takes_value() => FilterValue::Bool(v.boolean()?),
+                ItemKey::Field(f) if f.field_type == FieldType::Number => {
+                    FilterValue::Number(v.f64()?)
+                }
+                ItemKey::Field(f) if f.field_type == FieldType::Bool => {
+                    FilterValue::Bool(v.boolean()?)
+                }
+                _ => FilterValue::Text(v.string()?.to_owned()),
+            };
+            if filters.len() >= MAX_FILTERS {
+                return Err(Error::new("too many filters"));
+            }
+            filters.push(typed_filter(key, op, value).map_err(Error::new)?);
+        }
+    }
+    Ok(filters)
+}
+
+fn list_items_field(name: &str, conn: &str, coll: Coll) -> Field {
     Field::new(
         name,
         TypeRef::named_nn(conn),
@@ -366,72 +607,43 @@ fn list_items_field(name: &str, conn: &str, coll: Arc<Shape>) -> Field {
             let coll = coll.clone();
             FieldFuture::new(async move {
                 let g = ctx.data::<GqlCtx>()?;
+                let shape = coll.shape();
                 let first = first_arg(&ctx)?;
-                let sort = match ctx.args.get("sort") {
-                    Some(v) if !v.is_null() => match v.enum_name()? {
-                        "SLUG_DESC" => ItemSort::SlugDesc,
-                        "UPDATED_ASC" => ItemSort::UpdatedAsc,
-                        "UPDATED_DESC" => ItemSort::UpdatedDesc,
-                        _ => ItemSort::SlugAsc,
-                    },
-                    _ => ItemSort::SlugAsc,
-                };
+                let sort = sort_arg(&ctx, shape)?;
                 let after = after_arg(&ctx)?
                     .map(|c| decode_item_cursor(c, sort))
                     .transpose()
                     .map_err(Error::new)?;
-                let mut filters = Vec::new();
-                if let Some(f) = ctx.args.get("filter").filter(|v| !v.is_null()) {
-                    for (key, ops) in f.object()?.iter() {
-                        let Some(def) = coll.fields.iter().find(|d| d.key == key.as_str()) else {
-                            return Err(Error::new("unknown filter field"));
-                        };
-                        if ops.is_null() {
-                            continue;
-                        }
-                        for (op, v) in ops.object()?.iter() {
-                            if v.is_null() {
-                                continue;
-                            }
-                            let op = parse_op(op.as_str())
-                                .ok_or_else(|| Error::new("unknown filter operator"))?;
-                            let value = match def.field_type {
-                                FieldType::Number => FilterValue::Number(v.f64()?),
-                                FieldType::Bool => FilterValue::Bool(v.boolean()?),
-                                _ => FilterValue::Text(v.string()?.to_owned()),
-                            };
-                            if filters.len() >= MAX_FILTERS {
-                                return Err(Error::new("too many filters"));
-                            }
-                            filters.push(typed_filter(def, op, value).map_err(Error::new)?);
-                        }
-                    }
-                }
+                let mut filters = filter_args(&ctx, shape)?;
+                let data = ctx.look_ahead().field("items").field("data");
+                let id = &shape.collection.id;
                 let _db = g.db.lock().await;
-                let rows = published::list_items(
-                    &g.pool,
-                    &coll.collection.id,
-                    &ItemQuery {
-                        filters,
-                        sort,
-                        after,
-                        limit: first + 1,
-                    },
-                )
-                .await
-                .map_err(internal)?;
+                find_named(&g.pool, &coll.all, &mut filters)
+                    .await
+                    .map_err(internal)?;
+                let total = match counts(&ctx) {
+                    true => Some(published::count_items(&g.pool, id, &filters).await),
+                    false => None,
+                };
+                let total = total.transpose().map_err(internal)?;
+                let query = ItemQuery {
+                    filters,
+                    sort,
+                    after,
+                    limit: first + 1,
+                };
+                let mut rows = published::list_items(&g.pool, id, &query)
+                    .await
+                    .map_err(internal)?;
                 let limit = usize::try_from(first).unwrap_or(0);
                 let more = rows.len() > limit;
                 let next = more.then(|| encode_item_cursor(sort, &rows[limit - 1]));
-                let items: Vec<Value> = rows
-                    .iter()
-                    .take(limit)
-                    .map(|i| item_json(i, &coll.fields))
-                    .collect();
+                rows.truncate(limit);
                 Ok(Some(FieldValue::owned_any(json!({
-                    "items": items,
+                    "items": coll.items(g, &rows, &data).await?,
                     "nextCursor": next,
                     "hasNextPage": more,
+                    "totalCount": total,
                 }))))
             })
         },
@@ -446,7 +658,7 @@ fn list_items_field(name: &str, conn: &str, coll: Arc<Shape>) -> Field {
     )
 }
 
-fn item_field(name: &str, item_t: &str, coll: Arc<Shape>) -> Field {
+fn item_field(name: &str, item_t: &str, coll: Coll) -> Field {
     Field::new(name, TypeRef::named(item_t), move |ctx: ResolverContext| {
         let coll = coll.clone();
         FieldFuture::new(async move {
@@ -456,10 +668,13 @@ fn item_field(name: &str, item_t: &str, coll: Arc<Shape>) -> Field {
                 return Ok(None);
             }
             let _db = g.db.lock().await;
-            let found = published::item_by_slug(&g.pool, &coll.collection.id, slug)
+            let found = published::item_by_slug(&g.pool, &coll.shape().collection.id, slug)
                 .await
                 .map_err(internal)?;
-            Ok(found.map(|i| FieldValue::owned_any(item_json(&i, &coll.fields))))
+            let found: Vec<_> = found.into_iter().collect();
+            let data = ctx.look_ahead().field("data");
+            let mut json = coll.items(g, &found, &data).await?;
+            Ok(json.pop().map(FieldValue::owned_any))
         })
     })
     .argument(InputValue::new("slug", TypeRef::named_nn(TypeRef::STRING)))
@@ -478,27 +693,39 @@ fn pages_field() -> Field {
                     .transpose()
                     .map_err(Error::new)?;
                 let _db = g.db.lock().await;
-                let rows =
-                    published::list_page_summaries(&g.pool, &g.site_id, after.as_deref(), first + 1)
-                        .await
-                        .map_err(internal)?;
+                let total = match counts(&ctx) {
+                    true => Some(published::count_pages(&g.pool, &g.site_id).await),
+                    false => None,
+                };
+                let total = total.transpose().map_err(internal)?;
+                let rows = published::list_page_summaries(
+                    &g.pool,
+                    &g.site_id,
+                    after.as_deref(),
+                    first + 1,
+                )
+                .await
+                .map_err(internal)?;
                 let limit = usize::try_from(first).unwrap_or(0);
                 let more = rows.len() > limit;
                 let next = more.then(|| encode_page_cursor(&rows[limit - 1].slug));
                 let items: Vec<Value> = rows
                     .iter()
                     .take(limit)
-                    .map(|p| json!({ "slug": p.slug, "title": p.title, "publishedAt": p.published_at }))
+                    .map(|p| page_summary_json(p, &g.base))
                     .collect();
                 Ok(Some(FieldValue::owned_any(json!({
                     "items": items,
                     "nextCursor": next,
                     "hasNextPage": more,
+                    "totalCount": total,
                 }))))
             })
         },
     )
-    .argument(InputValue::new("first", TypeRef::named(TypeRef::INT)).default_value(DEFAULT_PAGE_SIZE))
+    .argument(
+        InputValue::new("first", TypeRef::named(TypeRef::INT)).default_value(DEFAULT_PAGE_SIZE),
+    )
     .argument(InputValue::new("after", TypeRef::named(TypeRef::STRING)))
 }
 
@@ -522,7 +749,7 @@ fn page_field() -> Field {
                     .await
                     .map_err(internal)?;
             }
-            Ok(page.map(|p| FieldValue::owned_any(crate::api_rest::page_json(p))))
+            Ok(page.map(|p| FieldValue::owned_any(crate::api_rest::page_json(p, &g.base))))
         })
     })
     .argument(InputValue::new("slug", TypeRef::named_nn(TypeRef::STRING)))

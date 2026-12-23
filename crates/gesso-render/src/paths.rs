@@ -24,6 +24,20 @@ pub(crate) fn url_path(slug: &str) -> String {
     }
 }
 
+/// Path of one page of a list: `blog`, then `blog/page/2`.
+#[must_use]
+pub fn page_path(slug: &str, page: u32) -> String {
+    let slug = normalize_slug(slug);
+    if page < 2 {
+        return slug;
+    }
+    let up = if slug.is_empty() { "" } else { "/" };
+    format!(
+        "{slug}{up}{}/{page}",
+        gesso_core::content::address::PAGINATION
+    )
+}
+
 /// File path relative to the output folder (`index.html` or `about/index.html`).
 pub(crate) fn rel_file(slug: &str) -> String {
     if is_home(slug) {
@@ -145,6 +159,14 @@ mod tests {
         assert_eq!(url_path(""), "/");
         assert_eq!(rel_file("index"), "index.html");
         assert_eq!(rel_file("about"), "about/index.html");
+    }
+
+    #[test]
+    fn later_pages_of_a_list_stand_below_it() {
+        assert_eq!(page_path("blog", 1), "blog");
+        assert_eq!(page_path("blog", 2), "blog/page/2");
+        assert_eq!(page_path("", 3), "page/3");
+        assert_eq!(url_path(&page_path("index", 1)), "/");
     }
 
     #[test]

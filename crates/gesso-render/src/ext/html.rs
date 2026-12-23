@@ -121,7 +121,9 @@ pub(crate) fn write_head_extras(
         escape_attr_into(&site_href(&site.base_url, "/llms.txt"), out);
         out.push_str("\">");
     }
-    if ext.is_enabled("json-ld-article") {
+    // The page of an item already says so, and more.
+    let told = page.item.as_ref().is_some_and(|item| item.article);
+    if ext.is_enabled("json-ld-article") && !told {
         out.push_str(indent);
         out.push_str("<script type=\"application/ld+json\">");
         out.push_str(&json_ld(site, page));
@@ -129,7 +131,6 @@ pub(crate) fn write_head_extras(
     }
 }
 
-/// JSON-LD as a data block. `<` is escaped so it cannot break out of the tag.
 fn json_ld(site: &RenderSite, page: &RenderPage) -> String {
     let mut obj = serde_json::Map::new();
     obj.insert(
@@ -162,9 +163,7 @@ fn json_ld(site: &RenderSite, page: &RenderPage) -> String {
             serde_json::Value::String(updated.to_owned()),
         );
     }
-    let raw =
-        serde_json::to_string(&serde_json::Value::Object(obj)).unwrap_or_else(|_| "{}".into());
-    raw.replace('<', "\\u003c").replace('&', "\\u0026")
+    crate::data::embedded(&serde_json::Value::Object(obj))
 }
 
 /// The blocks of the page itself, without what the site puts around them.

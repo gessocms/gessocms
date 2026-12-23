@@ -1,88 +1,98 @@
-//! Shared by REST and GraphQL: cursors, sort, filters, item JSON.
+//! Shared by REST and GraphQL: cursors, sort and filters.
 //!
-//! Cursors are opaque base64url strings around a bounded keyset position
-//! (`sort code`, `updated_at`, `slug`). They are validated on the way in; a
-//! forged cursor can only move the window inside published rows, because the
-//! query itself always filters on `status = 'published'`.
+//! Cursors are opaque base64url strings around a bounded keyset position (the
+//! order, the value and the slug of the last row). They are validated on the
+//! way in; a forged cursor can only move the window inside published rows,
+//! because the query itself reads nothing else.
 
+use super::json::Expand;
 use crate::http::ApiError;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
-use gesso_core::content::{validate_id, validate_path, validate_slug, Field, FieldType};
+use gesso_core::content::{
+    validate_id, validate_path, validate_slug, value, Field, FieldType, FilterOp, Shape,
+};
 use gesso_db::published::{
-    FilterOp, FilterValue, ItemCursor, ItemFilter, ItemSort, PublishedItem, MAX_FILTERS,
+    self, FilterValue, ItemCursor, ItemFilter, ItemKey, ItemSort, PublishedItem, MAX_FILTERS,
     MAX_FILTER_VALUE_LEN, MAX_PAGE_SIZE,
 };
-use serde_json::{Map, Value};
+use serde_json::{json, Value};
 
 /// Page size when the client does not ask.
 pub const DEFAULT_PAGE_SIZE: i64 = 20;
-/// Longest cursor accepted (a page path plus header fits well inside).
-const MAX_CURSOR_LEN: usize = 320;
+/// Longest cursor accepted: the text it stands at and an address fit inside.
+const MAX_CURSOR_LEN: usize = 1024;
+/// Most fields one request may expand; each takes a query.
+const MAX_EXPAND: usize = 10;
 
-/// Parsed `?limit&cursor&sort&filter[...]` for an item list.
+/// Operator names, shared with GraphQL input fields.
+const OPS: [(&str, FilterOp); 9] = [
+    ("eq", FilterOp::Eq),
+    ("ne", FilterOp::Ne),
+    ("contains", FilterOp::Contains),
+    ("lt", FilterOp::Lt),
+    ("lte", FilterOp::Lte),
+    ("gt", FilterOp::Gt),
+    ("gte", FilterOp::Gte),
+    ("empty", FilterOp::Empty),
+    ("not_empty", FilterOp::NotEmpty),
+];
+
+/// Names of what every item has, next to its fields.
+const COLUMNS: [(&str, ItemKey<'static>); 4] = [
+    ("slug", ItemKey::Slug),
+    ("updatedAt", ItemKey::UpdatedAt),
+    ("publishedAt", ItemKey::PublishedAt),
+    ("position", ItemKey::Position),
+];
+
+/// Parsed `?limit&sort&filter[...]&expand` for an item list. The cursor waits
+/// for the sort it belongs to.
 #[derive(Debug, Clone, PartialEq)]
-pub struct ListParams {
+pub struct ListParams<'a> {
     pub limit: i64,
-    pub sort: ItemSort,
-    pub after: Option<ItemCursor>,
-    pub filters: Vec<ItemFilter>,
+    pub sort: ItemSort<'a>,
+    pub filters: Vec<ItemFilter<'a>>,
+    pub expand: Vec<Expand<'a>>,
+    pub cursor: Option<String>,
 }
 
-/// Parse REST list parameters. `fields` is the collection schema (the filter
-/// allow-list); `None` means the endpoint takes no filters or sort.
-pub fn parse_list_params(
+/// Parse REST list parameters. `fields` is the collection schema (the
+/// allow-list); `None` means the endpoint takes only a limit and a cursor.
+pub fn parse_list_params<'a>(
     pairs: &[(String, String)],
-    fields: Option<&[Field]>,
-) -> Result<(ListParams, Option<String>), ApiError> {
-    let mut limit = None;
-    let mut sort = None;
-    let mut cursor = None;
+    fields: Option<&'a [Field]>,
+) -> Result<ListParams<'a>, ApiError> {
+    let (mut limit, mut sort, mut cursor, mut expand) = (None, None, None, None);
     let mut filters = Vec::new();
+    let duplicate = || ApiError::bad_request("duplicate parameter");
     for (key, value) in pairs {
-        match key.as_str() {
-            "limit" => {
-                if limit.is_some() {
-                    return Err(ApiError::bad_request("duplicate parameter"));
-                }
-                limit = Some(parse_limit(value)?);
-            }
-            "cursor" => {
-                if cursor.is_some() {
-                    return Err(ApiError::bad_request("duplicate parameter"));
-                }
-                cursor = Some(value.clone());
-            }
-            "sort" if fields.is_some() => {
-                if sort.is_some() {
-                    return Err(ApiError::bad_request("duplicate parameter"));
-                }
-                sort = Some(parse_sort(value)?);
-            }
-            k if fields.is_some() && k.starts_with("filter[") => {
-                let schema = fields.unwrap_or_default();
-                let (field, op) = parse_filter_key(k)?;
-                let def = schema
-                    .iter()
-                    .find(|f| f.key == field)
-                    .ok_or(ApiError::bad_request("unknown filter field"))?;
+        let again = match (key.as_str(), fields) {
+            ("limit", _) => limit.replace(parse_limit(value)?).is_some(),
+            ("cursor", _) => cursor.replace(value.clone()).is_some(),
+            ("sort", Some(fields)) => sort.replace(parse_sort(value, fields)?).is_some(),
+            ("expand", Some(fields)) => expand.replace(parse_expand(value, fields)?).is_some(),
+            (key, Some(fields)) if key.starts_with("filter[") => {
                 if filters.len() >= MAX_FILTERS {
                     return Err(ApiError::bad_request("too many filters"));
                 }
-                filters.push(text_filter(def, op, value)?);
+                let (key, op) = parse_filter_key(key)?;
+                filters.push(text_filter(filter_key(key, fields)?, op, value)?);
+                false
             }
             _ => return Err(ApiError::bad_request("unknown parameter")),
+        };
+        if again {
+            return Err(duplicate());
         }
     }
-    Ok((
-        ListParams {
-            limit: limit.unwrap_or(DEFAULT_PAGE_SIZE),
-            sort: sort.unwrap_or_default(),
-            after: None,
-            filters,
-        },
+    Ok(ListParams {
+        limit: limit.unwrap_or(DEFAULT_PAGE_SIZE),
+        sort: sort.unwrap_or_default(),
+        filters,
+        expand: expand.unwrap_or_default(),
         cursor,
-    ))
+    })
 }
 
 /// `1..=MAX_PAGE_SIZE`; anything else is an error, not silently clamped.
@@ -102,18 +112,72 @@ pub fn check_limit(n: i64) -> Result<i64, &'static str> {
     }
 }
 
-fn parse_sort(raw: &str) -> Result<ItemSort, ApiError> {
-    Ok(match raw {
-        "slug" => ItemSort::SlugAsc,
-        "-slug" => ItemSort::SlugDesc,
-        "updatedAt" => ItemSort::UpdatedAsc,
-        "-updatedAt" => ItemSort::UpdatedDesc,
-        _ => {
-            return Err(ApiError::bad_request(
-                "sort must be slug, -slug, updatedAt or -updatedAt",
-            ))
+/// One plain value that puts items in order.
+pub fn sorts(field: &Field) -> bool {
+    field.field_type.sorts()
+        && field.field_type != FieldType::Reference
+        && !(field.field_type == FieldType::Select && field.options.multiple)
+}
+
+/// `title`, `-title`, `publishedAt`. A field that is called like one of
+/// [`COLUMNS`] is reached as `data.slug`.
+fn parse_sort<'a>(raw: &str, fields: &'a [Field]) -> Result<ItemSort<'a>, ApiError> {
+    let (name, desc) = match raw.strip_prefix('-') {
+        Some(name) => (name, true),
+        None => (raw, false),
+    };
+    if let Some((_, key)) = COLUMNS.iter().find(|(column, _)| *column == name) {
+        return Ok(ItemSort { key: *key, desc });
+    }
+    let name = name.strip_prefix("data.").unwrap_or(name);
+    let field = fields.iter().find(|f| f.key == name && sorts(f));
+    let key = field.map(ItemKey::Field).ok_or(ApiError::bad_request(
+        "sort must be slug, updatedAt, publishedAt, position or a field with one plain value, with - in front to turn it round",
+    ))?;
+    Ok(ItemSort { key, desc })
+}
+
+/// `?expand=author,cover,author.photo`: fields that hold ids, and the files of
+/// the items behind them.
+pub fn parse_expand<'a>(raw: &str, fields: &'a [Field]) -> Result<Vec<Expand<'a>>, ApiError> {
+    let mut out: Vec<Expand> = Vec::new();
+    for name in raw.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+        let (key, inner) = match name.split_once('.') {
+            Some((key, inner)) => (key, Some(inner)),
+            None => (name, None),
+        };
+        let fits =
+            |f: &&Field| f.key == key && expands(f) && (inner.is_none() || f.field_type.refers());
+        let field = fields.iter().find(fits).ok_or(ApiError::bad_request(
+            "expand takes the keys of reference, image, gallery and file fields",
+        ))?;
+        let at = match out.iter().position(|e| e.field.key == key) {
+            Some(at) => at,
+            None if out.len() >= MAX_EXPAND => {
+                return Err(ApiError::bad_request("too many fields to expand"))
+            }
+            None => {
+                out.push(Expand {
+                    field,
+                    inner: Vec::new(),
+                });
+                out.len() - 1
+            }
+        };
+        if let Some(inner) = inner.filter(|i| !out[at].inner.iter().any(|known| known == i)) {
+            out[at].inner.push(inner.to_owned());
         }
-    })
+    }
+    Ok(out)
+}
+
+/// Holds ids of items or files, so there is something to put in their place.
+pub fn expands(field: &Field) -> bool {
+    field.field_type.refers()
+        || matches!(
+            field.field_type,
+            FieldType::Image | FieldType::Gallery | FieldType::File
+        )
 }
 
 /// `filter[field]` (eq) or `filter[field][op]`.
@@ -133,144 +197,221 @@ fn parse_filter_key(key: &str) -> Result<(&str, FilterOp), ApiError> {
     Ok((field, op))
 }
 
-/// Operator names, shared with GraphQL input fields.
-pub fn parse_op(op: &str) -> Option<FilterOp> {
-    Some(match op {
-        "eq" => FilterOp::Eq,
-        "ne" => FilterOp::Ne,
-        "lt" => FilterOp::Lt,
-        "lte" => FilterOp::Lte,
-        "gt" => FilterOp::Gt,
-        "gte" => FilterOp::Gte,
-        "contains" => FilterOp::Contains,
-        _ => return None,
-    })
-}
-
-/// Operators each field supports. Media and everything that holds several
-/// values cannot be filtered by.
-pub fn ops_for(field: &Field) -> &'static [&'static str] {
-    match field.field_type {
-        ty if ty.is_text() || ty == FieldType::RichText => &["eq", "ne", "contains"],
-        FieldType::Number | FieldType::Date | FieldType::DateTime => {
-            &["eq", "ne", "lt", "lte", "gt", "gte"]
-        }
-        FieldType::Bool | FieldType::Reference => &["eq", "ne"],
-        FieldType::Select if !field.options.multiple => &["eq", "ne"],
-        _ => &[],
+/// A field, or one of the two times every item has.
+pub fn filter_key<'a>(name: &str, fields: &'a [Field]) -> Result<ItemKey<'a>, ApiError> {
+    match name {
+        "updatedAt" => Ok(ItemKey::UpdatedAt),
+        "publishedAt" => Ok(ItemKey::PublishedAt),
+        _ => (fields.iter().find(|f| f.key == name))
+            .map(ItemKey::Field)
+            .ok_or(ApiError::bad_request("unknown filter field")),
     }
 }
 
-fn op_name(op: FilterOp) -> &'static str {
-    match op {
-        FilterOp::Eq => "eq",
-        FilterOp::Ne => "ne",
-        FilterOp::Lt => "lt",
-        FilterOp::Lte => "lte",
-        FilterOp::Gt => "gt",
-        FilterOp::Gte => "gte",
-        FilterOp::Contains => "contains",
+pub fn parse_op(op: &str) -> Option<FilterOp> {
+    OPS.iter().find(|(name, _)| *name == op).map(|(_, op)| *op)
+}
+
+/// Operators for `updatedAt` and `publishedAt`.
+pub const TIME_OPS: &[&str] = &["lt", "lte", "gt", "gte"];
+
+/// Operators each field supports. Free JSON cannot be filtered by, and what
+/// holds files or rows only by whether there are any.
+pub fn ops_for(field: &Field) -> &'static [&'static str] {
+    match field.field_type {
+        ty if ty.is_text() || ty == FieldType::RichText => {
+            &["eq", "ne", "contains", "empty", "not_empty"]
+        }
+        FieldType::Number | FieldType::Date | FieldType::DateTime => {
+            &["eq", "ne", "lt", "lte", "gt", "gte", "empty", "not_empty"]
+        }
+        FieldType::Bool | FieldType::Select | FieldType::Reference | FieldType::MultiRef => {
+            &["eq", "ne", "empty", "not_empty"]
+        }
+        FieldType::Json => &[],
+        _ => &["empty", "not_empty"],
     }
 }
 
 /// Build a typed filter from a string operand (REST).
-pub fn text_filter(def: &Field, op: FilterOp, raw: &str) -> Result<ItemFilter, ApiError> {
-    let value = match def.field_type {
-        FieldType::Number => FilterValue::Number(
+fn text_filter<'a>(key: ItemKey<'a>, op: FilterOp, raw: &str) -> Result<ItemFilter<'a>, ApiError> {
+    let ty = match key {
+        ItemKey::Field(field) => Some(field.field_type),
+        _ => None,
+    };
+    let truth = |raw: &str| match raw {
+        "true" => Ok(FilterValue::Bool(true)),
+        "false" => Ok(FilterValue::Bool(false)),
+        _ => Err(ApiError::bad_request("filter value must be true or false")),
+    };
+    let value = match ty {
+        _ if !op.takes_value() => truth(if raw.is_empty() { "true" } else { raw })?,
+        Some(FieldType::Number) => FilterValue::Number(
             raw.parse::<f64>()
                 .ok()
                 .filter(|n| n.is_finite())
                 .ok_or(ApiError::bad_request("filter value must be a number"))?,
         ),
-        FieldType::Bool => FilterValue::Bool(match raw {
-            "true" => true,
-            "false" => false,
-            _ => return Err(ApiError::bad_request("filter value must be true or false")),
-        }),
+        Some(FieldType::Bool) => truth(raw)?,
         _ => FilterValue::Text(raw.to_owned()),
     };
-    typed_filter(def, op, value).map_err(ApiError::bad_request)
+    typed_filter(key, op, value).map_err(ApiError::bad_request)
 }
 
 /// Check operator and operand against the field type (REST and GraphQL).
-pub fn typed_filter(
-    def: &Field,
+/// `empty` and `not_empty` take true or false.
+pub fn typed_filter<'a>(
+    key: ItemKey<'a>,
     op: FilterOp,
     value: FilterValue,
-) -> Result<ItemFilter, &'static str> {
-    if !ops_for(def).contains(&op_name(op)) {
+) -> Result<ItemFilter<'a>, &'static str> {
+    const NOT_A_TIME: &str =
+        "filter value must be a date or a time like 2026-01-31 or 2026-01-31T09:00:00Z";
+    let field = match key {
+        ItemKey::Field(field) => Some(field),
+        _ => None,
+    };
+    let name = OPS.iter().find(|(_, o)| *o == op).map_or("", |(n, _)| *n);
+    if !field.map_or(TIME_OPS, ops_for).contains(&name) {
         return Err("operator not supported for this field");
     }
-    match (&value, def.field_type) {
-        (FilterValue::Text(s), _) if s.len() > MAX_FILTER_VALUE_LEN => {
-            return Err("filter value too long")
-        }
-        (FilterValue::Text(s), FieldType::Date) if !is_date(s) => {
-            return Err("filter value must be a date YYYY-MM-DD")
-        }
-        (FilterValue::Text(s), FieldType::DateTime) if !s.get(..10).is_some_and(is_date) => {
-            return Err("filter value must be a date or a time like 2026-01-31T09:00:00Z")
-        }
-        (FilterValue::Text(s), FieldType::Reference) if validate_id(s).is_err() => {
-            return Err("filter value must be an id")
-        }
-        (FilterValue::Number(_), FieldType::Number) | (FilterValue::Bool(_), FieldType::Bool) => {}
-        (FilterValue::Text(_), ty) if !matches!(ty, FieldType::Number | FieldType::Bool) => {}
-        _ => return Err("filter value has the wrong type"),
+    if matches!(&value, FilterValue::Text(s) if s.len() > MAX_FILTER_VALUE_LEN) {
+        return Err("filter value too long");
     }
+    if !op.takes_value() {
+        let op = match (op, value) {
+            (op, FilterValue::Bool(true)) => op,
+            (FilterOp::Empty, FilterValue::Bool(false)) => FilterOp::NotEmpty,
+            (_, FilterValue::Bool(false)) => FilterOp::Empty,
+            _ => return Err("filter value must be true or false"),
+        };
+        return Ok(ItemFilter {
+            key,
+            op,
+            value: None,
+        });
+    }
+    let Some(field) = field else {
+        let FilterValue::Text(raw) = value else {
+            return Err(NOT_A_TIME);
+        };
+        return since(key, op, &raw).ok_or(NOT_A_TIME);
+    };
+    let value = match (value, field.field_type) {
+        (value @ FilterValue::Number(_), FieldType::Number) => value,
+        (value @ FilterValue::Bool(_), FieldType::Bool) => value,
+        (FilterValue::Text(s), ty) => match ty {
+            FieldType::Number | FieldType::Bool => return Err("filter value has the wrong type"),
+            FieldType::Date if !value::is_date(&s) => {
+                return Err("filter value must be a date YYYY-MM-DD")
+            }
+            FieldType::DateTime if !value::is_date(&s) => {
+                FilterValue::Text(value::to_utc(&s).ok_or(NOT_A_TIME)?)
+            }
+            ty if ty.refers() && validate_id(&s).is_err() && validate_slug(&s, false).is_err() => {
+                return Err("filter value must be the id or the slug of an item")
+            }
+            _ => FilterValue::Text(s),
+        },
+        _ => return Err("filter value has the wrong type"),
+    };
     Ok(ItemFilter {
-        field: def.key.clone(),
+        key,
         op,
-        value,
+        value: Some(value),
     })
 }
 
-fn is_date(s: &str) -> bool {
-    let b = s.as_bytes();
-    b.len() == 10
-        && b[4] == b'-'
-        && b[7] == b'-'
-        && b.iter()
-            .enumerate()
-            .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
+/// A filter by one of the times every item has. They are kept in milliseconds,
+/// which is also what the API gives out. A day stands for all of it.
+fn since<'a>(key: ItemKey<'a>, op: FilterOp, raw: &str) -> Option<ItemFilter<'a>> {
+    const DAY: i64 = 86_400_000;
+    let ms = |raw: &str| value::to_utc(raw).and_then(|utc| value::ms_from_utc(&utc));
+    let (op, ms) = if value::is_date(raw) {
+        let start = ms(&format!("{raw}T00:00:00Z"))?;
+        match op {
+            FilterOp::Gt => (FilterOp::Gte, start + DAY),
+            FilterOp::Lte => (FilterOp::Lt, start + DAY),
+            op => (op, start),
+        }
+    } else {
+        (op, raw.parse().ok().or_else(|| ms(raw))?)
+    };
+    Some(ItemFilter {
+        key,
+        op,
+        value: Some(FilterValue::Number(ms as f64)),
+    })
 }
 
-fn sort_code(sort: ItemSort) -> char {
-    match sort {
-        ItemSort::SlugAsc => 's',
-        ItemSort::SlugDesc => 'S',
-        ItemSort::UpdatedAsc => 'u',
-        ItemSort::UpdatedDesc => 'U',
+/// Put ids where filters name the item a reference points at by its slug. Only
+/// collections in `schema`, the public ones, are looked into.
+pub async fn find_named(
+    pool: &sqlx::SqlitePool,
+    schema: &[Shape],
+    filters: &mut [ItemFilter<'_>],
+) -> Result<(), gesso_db::DbError> {
+    for filter in filters {
+        let ItemKey::Field(field) = filter.key else {
+            continue;
+        };
+        let (Some(to), Some(FilterValue::Text(name))) = (field.refers_to(), &filter.value) else {
+            continue;
+        };
+        if validate_id(name).is_ok() {
+            continue;
+        }
+        let mut id = String::new();
+        if let Some(shape) = schema.iter().find(|s| s.collection.slug == to) {
+            let found = published::item_by_slug(pool, &shape.collection.id, name).await?;
+            id = found.map(|item| item.id).unwrap_or_default();
+        }
+        filter.value = Some(FilterValue::Text(id));
+    }
+    Ok(())
+}
+
+/// The order in words, so a cursor fits only the list it came from.
+fn sort_name(sort: ItemSort<'_>) -> String {
+    let turned = if sort.desc { "-" } else { "" };
+    match sort.key {
+        ItemKey::Field(field) => format!("{turned}data.{}", field.key),
+        key => {
+            let column = COLUMNS.iter().find(|(_, k)| *k == key);
+            format!("{turned}{}", column.map_or("", |(name, _)| name))
+        }
     }
 }
 
 /// Opaque cursor after `item` for `sort`.
-pub fn encode_item_cursor(sort: ItemSort, item: &PublishedItem) -> String {
-    URL_SAFE_NO_PAD.encode(format!(
-        "{}:{}:{}",
-        sort_code(sort),
-        item.updated_at,
-        item.slug
-    ))
+pub fn encode_item_cursor(sort: ItemSort<'_>, item: &PublishedItem) -> String {
+    let value = match sort.key.of(item) {
+        Some(FilterValue::Text(s)) => json!(s),
+        Some(FilterValue::Number(n)) => json!(n),
+        Some(FilterValue::Bool(b)) => json!(b),
+        None => Value::Null,
+    };
+    URL_SAFE_NO_PAD.encode(json!([sort_name(sort), value, item.slug]).to_string())
 }
 
 /// Decode and validate an item cursor. It must have been issued for `sort`.
-pub fn decode_item_cursor(raw: &str, sort: ItemSort) -> Result<ItemCursor, &'static str> {
+pub fn decode_item_cursor(raw: &str, sort: ItemSort<'_>) -> Result<ItemCursor, &'static str> {
     const BAD: &str = "invalid cursor";
     let text = decode(raw).ok_or(BAD)?;
-    let mut parts = text.splitn(3, ':');
-    let (Some(code), Some(ts), Some(slug)) = (parts.next(), parts.next(), parts.next()) else {
-        return Err(BAD);
-    };
-    if code.len() != 1 || !code.starts_with(sort_code(sort)) {
+    let (name, value, slug): (String, Value, String) =
+        serde_json::from_str(&text).map_err(|_| BAD)?;
+    if name != sort_name(sort) {
         return Err("cursor does not match sort");
     }
-    let updated_at = ts.parse::<i64>().map_err(|_| BAD)?;
-    validate_slug(slug, false).map_err(|_| BAD)?;
-    Ok(ItemCursor {
-        slug: slug.to_owned(),
-        updated_at,
-    })
+    validate_slug(&slug, false).map_err(|_| BAD)?;
+    let value = match value {
+        Value::Null => None,
+        Value::String(s) => Some(FilterValue::Text(s)),
+        Value::Bool(b) => Some(FilterValue::Bool(b)),
+        Value::Number(n) => Some(FilterValue::Number(n.as_f64().ok_or(BAD)?)),
+        _ => return Err(BAD),
+    };
+    Ok(ItemCursor { value, slug })
 }
 
 /// Opaque cursor after the page with published slug `slug`.
@@ -294,30 +435,6 @@ fn decode(raw: &str) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
-/// Public JSON for an item: schema fields only, no status or owner data. Rich
-/// text holds what a published page would show, also when it was stored before
-/// it was cleaned on the way in.
-pub fn item_json(item: &PublishedItem, fields: &[Field]) -> Value {
-    let mut data = Map::new();
-    for f in fields {
-        if let Some(v) = item.data.get(&f.key) {
-            let v = match v.as_str() {
-                Some(html) if f.field_type == FieldType::RichText => {
-                    Value::String(gesso_render::sanitize_rich_text(html))
-                }
-                _ => v.clone(),
-            };
-            data.insert(f.key.clone(), v);
-        }
-    }
-    let mut out = Map::new();
-    out.insert("id".into(), Value::String(item.id.clone()));
-    out.insert("slug".into(), Value::String(item.slug.clone()));
-    out.insert("updatedAt".into(), Value::from(item.updated_at));
-    out.insert("data".into(), Value::Object(data));
-    Value::Object(out)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -337,21 +454,40 @@ mod tests {
 
     #[test]
     fn cursor_round_trip_and_tamper() {
+        let price = field("price", FieldType::Number);
+        let title = field("title", FieldType::Text);
+        let data = json!({ "title": "Ünïcode \"quoted\" ".repeat(20) });
         let item = PublishedItem {
             id: "x".into(),
             slug: "hello-world".into(),
             updated_at: 42,
+            data: data.as_object().unwrap().clone(),
             ..PublishedItem::default()
         };
-        let c = encode_item_cursor(ItemSort::UpdatedDesc, &item);
-        let back = decode_item_cursor(&c, ItemSort::UpdatedDesc).unwrap();
+        let sort = |key, desc| ItemSort { key, desc };
+        let newest = sort(ItemKey::UpdatedAt, true);
+        let c = encode_item_cursor(newest, &item);
+        let back = decode_item_cursor(&c, newest).unwrap();
         assert_eq!(back.slug, "hello-world");
-        assert_eq!(back.updated_at, 42);
-        assert!(decode_item_cursor(&c, ItemSort::SlugAsc).is_err());
-        let forged = URL_SAFE_NO_PAD.encode("s:0:' OR 1=1 --");
-        assert!(decode_item_cursor(&forged, ItemSort::SlugAsc).is_err());
-        assert!(decode_item_cursor("!!!", ItemSort::SlugAsc).is_err());
-        assert!(decode_item_cursor(&"A".repeat(500), ItemSort::SlugAsc).is_err());
+        assert_eq!(back.value, Some(FilterValue::Number(42.0)));
+        assert!(decode_item_cursor(&c, ItemSort::default()).is_err());
+        assert!(decode_item_cursor(&c, sort(ItemKey::UpdatedAt, false)).is_err());
+        for (field, filled) in [(&title, true), (&price, false)] {
+            let by = sort(ItemKey::Field(field), false);
+            let back = decode_item_cursor(&encode_item_cursor(by, &item), by).unwrap();
+            assert_eq!(back.value, by.key.of(&item));
+            assert_eq!(back.value.is_some(), filled);
+        }
+        for forged in [
+            r#"["slug",null,"' OR 1=1 --"]"#,
+            r#"["slug",[1],"a"]"#,
+            "{}",
+        ] {
+            let forged = URL_SAFE_NO_PAD.encode(forged);
+            assert!(decode_item_cursor(&forged, ItemSort::default()).is_err());
+        }
+        assert!(decode_item_cursor("!!!", ItemSort::default()).is_err());
+        assert!(decode_item_cursor(&"A".repeat(2000), ItemSort::default()).is_err());
         let p = encode_page_cursor("");
         assert_eq!(decode_page_cursor(&p).unwrap(), "");
         let forged = URL_SAFE_NO_PAD.encode("p:../etc");
@@ -365,8 +501,11 @@ mod tests {
             field("price", FieldType::Number),
             field("live", FieldType::Bool),
             field("cover", FieldType::Image),
+            field("author", FieldType::Reference),
+            field("at", FieldType::DateTime),
+            field("extra", FieldType::Json),
         ];
-        let (p, _) = parse_list_params(
+        let p = parse_list_params(
             &pairs(&[
                 ("filter[title][contains]", "hi"),
                 ("filter[price][gte]", "10"),
@@ -378,8 +517,53 @@ mod tests {
         )
         .unwrap();
         assert_eq!(p.filters.len(), 3);
-        assert_eq!(p.sort, ItemSort::UpdatedDesc);
+        assert_eq!((p.sort.key, p.sort.desc), (ItemKey::UpdatedAt, true));
         assert_eq!(p.limit, 5);
+
+        let one = |key: &str, value: &str| {
+            let p = parse_list_params(&pairs(&[(key, value)]), Some(&schema)).unwrap();
+            let f = p.filters.into_iter().next().unwrap();
+            (f.op, f.value)
+        };
+        let ms = |n: i64| Some(FilterValue::Number(n as f64));
+        let day = 1_769_817_600_000;
+        for (key, value, wanted) in [
+            ("filter[cover][empty]", "true", (FilterOp::Empty, None)),
+            ("filter[cover][empty]", "false", (FilterOp::NotEmpty, None)),
+            ("filter[cover][not_empty]", "", (FilterOp::NotEmpty, None)),
+            (
+                "filter[at][gt]",
+                "2026-01-31T10:00:00+01:00",
+                (
+                    FilterOp::Gt,
+                    Some(FilterValue::Text("2026-01-31T09:00:00Z".into())),
+                ),
+            ),
+            (
+                "filter[publishedAt][gte]",
+                "2026-01-31",
+                (FilterOp::Gte, ms(day)),
+            ),
+            (
+                "filter[publishedAt][lte]",
+                "2026-01-31",
+                (FilterOp::Lt, ms(day + 86_400_000)),
+            ),
+            ("filter[updatedAt][gt]", "1234", (FilterOp::Gt, ms(1234))),
+        ] {
+            assert_eq!(one(key, value), wanted, "{key}={value}");
+        }
+        let sort = |raw: &str| parse_sort(raw, &schema).map(|s| (sort_name(s), s.desc));
+        assert_eq!(sort("-price").unwrap(), ("-data.price".into(), true));
+        assert_eq!(sort("data.title").unwrap(), ("data.title".into(), false));
+        assert_eq!(sort("publishedAt").unwrap(), ("publishedAt".into(), false));
+        let keys: Vec<&str> = (parse_expand("author, cover,author", &schema).unwrap())
+            .iter()
+            .map(|e| e.field.key.as_str())
+            .collect();
+        assert_eq!(keys, ["author", "cover"]);
+        let deep = parse_expand("author.photo,author,author.photo", &schema).unwrap();
+        assert_eq!((deep.len(), deep[0].inner.join("|")), (1, "photo".into()));
 
         for bad in [
             ("filter[nope]", "x"),
@@ -392,6 +576,17 @@ mod tests {
             ("limit", "101"),
             ("limit", "0"),
             ("sort", "status"),
+            ("sort", "author"),
+            ("sort", "extra"),
+            ("expand", "title"),
+            ("expand", "nope"),
+            ("expand", "cover.photo"),
+            ("filter[author]", "Not A Slug"),
+            ("filter[at]", "yesterday"),
+            ("filter[extra][empty]", "true"),
+            ("filter[cover][empty]", "maybe"),
+            ("filter[publishedAt]", "2026-01-31"),
+            ("filter[slug]", "x"),
             ("status", "draft"),
         ] {
             assert!(

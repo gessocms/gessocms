@@ -11,38 +11,141 @@
   "collections": [
     {
       "name": "Releases",
+      "singular_name": "Release",
       "slug": "releases",
+      "route": "releases",
+      "title_field": "title",
+      "settings": { "feed": true, "feed_full": true },
       "fields": [
         { "name": "Title", "key": "title", "type": "text", "required": true },
         { "name": "Version", "key": "version", "type": "text", "required": true },
-        { "name": "Date", "key": "date", "type": "date" },
         { "name": "Notes", "key": "notes", "type": "richtext" }
       ],
+      "template": {
+        "title": "Release page",
+        "tree": {
+          "id": "root",
+          "kind": "page",
+          "children": [
+            {
+              "id": "release",
+              "kind": "section",
+              "style": {
+                "padding": "80px var(--site-gutter) 96px",
+                "mobile:padding": "50px var(--site-gutter) 60px"
+              },
+              "children": [
+                {
+                  "id": "release-in",
+                  "kind": "container",
+                  "style": {
+                    "display": "flex",
+                    "flex-direction": "column",
+                    "align-items": "flex-start",
+                    "gap": "20px",
+                    "max-width": "46em"
+                  },
+                  "children": [
+                    {
+                      "id": "facts",
+                      "kind": "container",
+                      "style": {
+                        "display": "flex",
+                        "flex-wrap": "wrap",
+                        "align-items": "center",
+                        "gap": "8px 16px"
+                      },
+                      "children": [
+                        {
+                          "id": "version",
+                          "kind": "text",
+                          "binding": { "collection": "releases", "field": "version" },
+                          "style": {
+                            "margin": "0",
+                            "padding": "3px 10px",
+                            "border-radius": "999px",
+                            "background-color": "var(--site-accent)",
+                            "color": "var(--site-on-accent)",
+                            "font-size": "0.9375rem",
+                            "font-weight": "600",
+                            "line-height": "1.5"
+                          }
+                        },
+                        {
+                          "id": "date",
+                          "kind": "text",
+                          "props": { "format": "date:medium" },
+                          "binding": {
+                            "collection": "releases",
+                            "field": "$published_at",
+                            "props": { "datetime": "$published_at" }
+                          },
+                          "style": {
+                            "margin": "0",
+                            "font-size": "0.9375rem",
+                            "line-height": "1.5",
+                            "color": "var(--site-muted)"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "id": "title",
+                      "kind": "heading",
+                      "props": { "level": 1 },
+                      "binding": { "collection": "releases", "field": "$title" },
+                      "style": {
+                        "margin": "0",
+                        "font-size": "clamp(1.875rem, 4.6vw, 3.25rem)",
+                        "font-weight": "600",
+                        "line-height": "1.15",
+                        "letter-spacing": "-0.03em"
+                      }
+                    },
+                    {
+                      "id": "notes",
+                      "kind": "text",
+                      "binding": { "collection": "releases", "field": "notes" },
+                      "style": { "width": "100%", "font-size": "1rem", "line-height": "1.7" }
+                    },
+                    {
+                      "id": "back",
+                      "kind": "link",
+                      "props": { "text": "All releases", "href": "/" },
+                      "style": { "margin": "24px 0 0", "color": "var(--site-link)" }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
       "items": [
         {
           "slug": "a-calmer-command-line",
+          "published": "{today-5}",
           "data": {
             "title": "A calmer command line",
             "version": "2.4",
-            "date": "{today-5}",
             "notes": "<p>Commands now say what they are about to do, do it, and stop talking.</p><ul><li>Progress stays on one line instead of filling the window.</li><li>Errors name the file and the line, and suggest one thing to try.</li><li><code>--quiet</code> is finally quiet.</li></ul>"
           }
         },
         {
           "slug": "faster-first-run",
+          "published": "{today-26}",
           "data": {
             "title": "Faster first run",
             "version": "2.3",
-            "date": "{today-26}",
             "notes": "<p>The first build of a large project takes about a third of the time it did before.</p><ul><li>Files are read in parallel, and only once.</li><li>The cache survives an upgrade.</li></ul>"
           }
         },
         {
           "slug": "import-from-a-folder",
+          "published": "{today-61}",
           "data": {
             "title": "Import from a folder",
             "version": "2.2",
-            "date": "{today-61}",
             "notes": "<p>Point it at a folder and it works out the rest. Nothing in the folder is changed.</p><ul><li>Reads Markdown, CSV and plain text.</li><li>Shows what it found before it imports anything.</li></ul>"
           }
         }
@@ -124,7 +227,7 @@
               {
                 "id": "release-list",
                 "kind": "collection-list",
-                "binding": { "collection": "releases" },
+                "binding": { "collection": "releases", "list": { "per_page": 10 } },
                 "children": [
                   {
                     "id": "release",
@@ -170,7 +273,12 @@
                           {
                             "id": "release-date",
                             "kind": "text",
-                            "binding": { "collection": "releases", "field": "date" },
+                            "props": { "format": "date:medium" },
+                            "binding": {
+                              "collection": "releases",
+                              "field": "$published_at",
+                              "props": { "datetime": "$published_at" }
+                            },
                             "style": {
                               "margin": "0",
                               "font-size": "0.9375rem",
@@ -194,7 +302,11 @@
                             "id": "release-title",
                             "kind": "heading",
                             "props": { "level": 2 },
-                            "binding": { "collection": "releases", "field": "title" },
+                            "binding": {
+                              "collection": "releases",
+                              "field": "$title",
+                              "props": { "href": "$url" }
+                            },
                             "style": {
                               "margin": "0",
                               "font-size": "1.5rem",

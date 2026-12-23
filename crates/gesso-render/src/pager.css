@@ -1,0 +1,7 @@
+/* The list may be a grid or a row of its own, so the links take a whole line. */
+:where(.gesso-pages){grid-column:1/-1;flex:1 0 100%;margin-top:32px;font-size:1rem;line-height:1.5}
+:where(.gesso-pages ul){display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:0;padding:0;list-style:none}
+:where(.gesso-pages :is(a,span)){display:flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 8px;border:1px solid transparent;border-radius:6px;color:inherit;text-decoration:none}
+:where(.gesso-pages a:hover){text-decoration:underline;text-underline-offset:.25em}
+:where(.gesso-pages a:focus-visible){outline:2px solid;outline-offset:2px}
+:where(.gesso-pages a[aria-current]){border-color:currentColor;font-weight:600}

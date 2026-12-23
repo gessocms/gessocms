@@ -203,10 +203,12 @@ async fn a_form_of_a_site_that_is_not_online_has_no_way_into_the_editor() {
         assert!(!page.text.contains("href=\"/\""), "{}", page.text);
     }
 
-    // Saving the look of the site writes its files, still without a page.
-    let mut look = owner.get("/sites/s/appearance").await.json();
-    look["header"] = json!({ "line": true });
-    owner.put("/sites/s/appearance", look).await.expect(200);
+    // A site whose last page was taken offline keeps its files, without a page.
+    let page = app.page("about").await;
+    for step in ["publish", "unpublish"] {
+        let path = format!("/pages/{page}/{step}");
+        owner.post(&path, json!({})).await.expect(200);
+    }
     assert!(app.state.public_dir.join(".gesso-form.json").exists());
     let shown = app.visit(Method::GET, &path, "", HERE).await.expect(200);
     let sent = app.visit(Method::POST, &path, body, HERE).await.expect(200);

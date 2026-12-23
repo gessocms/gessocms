@@ -503,6 +503,40 @@ async fn a_site_without_an_address_never_mentions_localhost() {
 }
 
 #[tokio::test]
+async fn a_search_file_is_published_only_when_the_owner_asks_for_it() {
+    let live = Live::new().await;
+    let uri = format!("/api/editor/sites/{}", live.f.site_id);
+    live.page(&live.f.about_id, "publish").await;
+    let sites = live.get("/api/editor/sites").await.json();
+    assert_eq!(sites["sites"][0]["search"], false);
+    assert!(!live.public().join("search.json").exists());
+
+    let res = live
+        .send("PATCH", &uri, Some(json!({"search": true})))
+        .await;
+    assert_eq!(res.json()["search"], true, "{}", res.text);
+    let file = live.get("/search.json").await;
+    assert_eq!(file.status, StatusCode::OK);
+    assert!(file.text.contains("/about/"), "{}", file.text);
+    let logged = "SELECT detail FROM audit_log WHERE event = 'site.settings'
+         ORDER BY id DESC LIMIT 1";
+    let detail: String = sqlx::query_scalar(logged)
+        .fetch_one(&live.env.pool)
+        .await
+        .unwrap();
+    assert!(detail.contains("search file"), "{detail}");
+
+    // Other settings leave it alone.
+    let res = live.send("PATCH", &uri, Some(json!({"lang": "de"}))).await;
+    assert_eq!(res.json()["search"], true);
+    let res = live
+        .send("PATCH", &uri, Some(json!({"search": false})))
+        .await;
+    assert_eq!(res.json()["search"], false);
+    assert!(!live.public().join("search.json").exists());
+}
+
+#[tokio::test]
 async fn only_the_owner_changes_site_settings() {
     let mut live = Live::new().await;
     live.owner = session(&live.env.pool, Role::Editor).await;

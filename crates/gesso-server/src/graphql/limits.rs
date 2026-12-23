@@ -252,7 +252,7 @@ impl<'a> Walk<'a> {
                 None => text,
             };
             match n.node.as_str() {
-                "filter" => value != "null",
+                "filter" | "orderBy" => value != "null",
                 "sort" => !matches!(value.as_str(), "null" | "SLUG_ASC" | "SLUG_DESC"),
                 _ => false,
             }

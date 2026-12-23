@@ -17,8 +17,8 @@ use gesso_server::config::{Config, Secret};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use stats::{
-    failed, json_out_path, markdown_table, measurement_json, ns_to_ms, rss_bytes, sample_async,
-    write_json, Measurement, Mode,
+    failed, json_out_path, markdown_table, measurement_json, ns_to_ms, sample_async, write_json,
+    Measurement, Mode,
 };
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -734,4 +734,16 @@ async fn main() {
         eprintln!("http suite exceeded budget: {}", bad.join(", "));
         std::process::exit(1);
     }
+}
+
+fn rss_bytes() -> Option<u64> {
+    let status = std::fs::read_to_string("/proc/self/status").ok()?;
+    for line in status.lines() {
+        let Some(rest) = line.strip_prefix("VmRSS:") else {
+            continue;
+        };
+        let kb: u64 = rest.split_whitespace().next()?.parse().ok()?;
+        return Some(kb.saturating_mul(1024));
+    }
+    None
 }

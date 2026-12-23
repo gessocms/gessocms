@@ -19,10 +19,12 @@ use crate::{
 };
 use gesso_core::content::address::Source;
 use gesso_core::content::{
-    validate_field_key, validate_slug, Collection, Item, Shape, Target, TargetKind, ValidationError,
+    validate_field_key, validate_slug, Collection, Field, FieldType, FilterOp, Item, Shape, Target,
+    TargetKind, ValidationError,
 };
 use serde_json::{Map, Value};
 use sqlx::{QueryBuilder, Sqlite, SqliteConnection, SqlitePool};
+use std::collections::HashMap;
 
 /// Hard cap on one page of public results.
 pub const MAX_PAGE_SIZE: i64 = 100;
@@ -402,11 +404,15 @@ pub async fn page_published_slug(
     Ok(row.and_then(|r| r.published_slug))
 }
 
-/// Whether any page of any site is published.
+/// Whether anybody has published a page or an item on any site. The sample
+/// items of a starter do not count: they carry a date from before they were
+/// made.
 pub async fn any(pool: &SqlitePool) -> Result<bool, DbError> {
     Ok(sqlx::query_scalar!(
         r#"SELECT EXISTS(SELECT 1 FROM pages WHERE published_at IS NOT NULL
-               AND deleted_at IS NULL AND page_kind = 'page') AS "any!: bool""#
+               AND deleted_at IS NULL AND page_kind = 'page')
+           OR EXISTS(SELECT 1 FROM items WHERE published_at >= created_at
+               AND deleted_at IS NULL) AS "any!: bool""#
     )
     .fetch_one(pool)
     .await?)
@@ -537,6 +543,15 @@ pub async fn list_page_summaries(
     Ok(rows)
 }
 
+/// How many pages of a site are published.
+pub async fn count_pages(pool: &SqlitePool, site_id: &str) -> Result<i64, DbError> {
+    let count = sqlx::query_scalar(
+        "SELECT count(*) FROM pages WHERE site_id = ? AND page_kind = 'page'
+         AND published_at IS NOT NULL AND deleted_at IS NULL",
+    );
+    Ok(count.bind(site_id).fetch_one(pool).await?)
+}
+
 /// The published template of every collection that has one, with the id of the
 /// collection.
 pub async fn template_rows(
@@ -583,8 +598,15 @@ struct TemplateRow {
 /// Collections of a site with their fields, ordered by collection slug and
 /// field position.
 pub async fn site_schema(pool: &SqlitePool, site_id: &str) -> Result<Vec<Shape>, DbError> {
-    let mut conn = pool.acquire().await?;
-    let mut shapes: Vec<Shape> = collections::list_in(&mut conn, site_id)
+    site_schema_in(&mut *pool.acquire().await?, site_id).await
+}
+
+/// [`site_schema`] as an open transaction sees it.
+pub async fn site_schema_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+) -> Result<Vec<Shape>, DbError> {
+    let mut shapes: Vec<Shape> = collections::list_in(conn, site_id)
         .await?
         .into_iter()
         .map(|collection| Shape {
@@ -593,7 +615,7 @@ pub async fn site_schema(pool: &SqlitePool, site_id: &str) -> Result<Vec<Shape>,
         })
         .collect();
     shapes.sort_by(|a, b| a.collection.slug.cmp(&b.collection.slug));
-    for field in collections::list_site_fields_in(&mut conn, site_id).await? {
+    for field in collections::list_site_fields_in(conn, site_id).await? {
         let of = |s: &&mut Shape| s.collection.id == field.collection_id;
         if let Some(shape) = shapes.iter_mut().find(of) {
             shape.fields.push(field);
@@ -623,8 +645,10 @@ macro_rules! live_items {
     };
 }
 
-#[derive(sqlx::FromRow)]
-struct LiveRow {
+/// The live version of an item as stored. A site can have thousands, so the
+/// caller parses them where it does not hold up anything else.
+#[derive(Debug, sqlx::FromRow)]
+pub struct LiveRow {
     id: String,
     published_slug: String,
     published_data_json: String,
@@ -635,17 +659,19 @@ struct LiveRow {
     author: Option<String>,
 }
 
-fn to_live(row: LiveRow) -> Result<PublishedItem, DbError> {
-    Ok(PublishedItem {
-        id: row.id,
-        slug: row.published_slug,
-        data: parse_object(&row.published_data_json, "published_data_json")?,
-        seo: parse_object(&row.published_seo_json, "published_seo_json")?,
-        updated_at: row.published_at,
-        published_at: row.first_published_at,
-        position: row.position,
-        author: row.author,
-    })
+impl LiveRow {
+    pub fn parse(&self) -> Result<PublishedItem, DbError> {
+        Ok(PublishedItem {
+            id: self.id.clone(),
+            slug: self.published_slug.clone(),
+            data: parse_object(&self.published_data_json, "published_data_json")?,
+            seo: parse_object(&self.published_seo_json, "published_seo_json")?,
+            updated_at: self.published_at,
+            published_at: self.first_published_at,
+            position: self.position,
+            author: self.author.clone(),
+        })
+    }
 }
 
 /// All published items of one collection, ordered by slug. Used to expand
@@ -655,11 +681,19 @@ pub async fn all_items(
     conn: &mut SqliteConnection,
     collection_id: &str,
 ) -> Result<Vec<PublishedItem>, DbError> {
-    let rows: Vec<LiveRow> = sqlx::query_as(live_items!("? ORDER BY i.published_slug"))
+    let rows = all_rows(conn, collection_id).await?;
+    rows.iter().map(LiveRow::parse).collect()
+}
+
+/// [`all_items`] before they are parsed.
+pub async fn all_rows(
+    conn: &mut SqliteConnection,
+    collection_id: &str,
+) -> Result<Vec<LiveRow>, DbError> {
+    Ok(sqlx::query_as(live_items!("? ORDER BY i.published_slug"))
         .bind(collection_id)
         .fetch_all(conn)
-        .await?;
-    rows.into_iter().map(to_live).collect()
+        .await?)
 }
 
 /// One published item by slug.
@@ -673,54 +707,27 @@ pub async fn item_by_slug(
         .bind(slug)
         .fetch_optional(pool)
         .await?;
-    row.map(to_live).transpose()
+    row.map(|row| row.parse()).transpose()
 }
 
-/// Whether visitors can open pages of the items of this collection.
-pub async fn has_item_pages(
-    conn: &mut SqliteConnection,
-    collection: &Collection,
-) -> Result<bool, DbError> {
-    if collection.route.is_none() {
-        return Ok(false);
-    }
-    Ok(sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM pages WHERE id = ? AND published_at IS NOT NULL)",
-    )
-    .bind(&collection.template_page_id)
-    .fetch_one(conn)
-    .await?)
+/// The live items with these ids that belong to `collection_id`, by id.
+pub async fn items_by_id(
+    pool: &SqlitePool,
+    collection_id: &str,
+    ids: &[&str],
+) -> Result<HashMap<String, PublishedItem>, DbError> {
+    let rows: Vec<LiveRow> = sqlx::query_as(live_items!(
+        "? AND i.id IN (SELECT value FROM json_each(?))"
+    ))
+    .bind(collection_id)
+    .bind(serde_json::to_string(ids)?)
+    .fetch_all(pool)
+    .await?;
+    let each = rows.iter().map(|row| Ok((row.id.clone(), row.parse()?)));
+    each.collect()
 }
 
-/// Comparison in an item filter.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FilterOp {
-    Eq,
-    Ne,
-    Lt,
-    Lte,
-    Gt,
-    Gte,
-    /// Case-insensitive substring (text fields only).
-    Contains,
-}
-
-impl FilterOp {
-    /// Static SQL for `<lhs> OP ?`. Never built from input.
-    fn sql(self) -> &'static str {
-        match self {
-            Self::Eq => " = ",
-            Self::Ne => " IS NOT ",
-            Self::Lt => " < ",
-            Self::Lte => " <= ",
-            Self::Gt => " > ",
-            Self::Gte => " >= ",
-            Self::Contains => "",
-        }
-    }
-}
-
-/// A typed filter operand.
+/// A typed filter operand, also the value a cursor stands at.
 #[derive(Debug, Clone, PartialEq)]
 pub enum FilterValue {
     Text(String),
@@ -728,36 +735,80 @@ pub enum FilterValue {
     Bool(bool),
 }
 
-/// `data[field] OP value`. Callers check `field` against the collection schema.
-#[derive(Debug, Clone, PartialEq)]
-pub struct ItemFilter {
-    pub field: String,
-    pub op: FilterOp,
-    pub value: FilterValue,
+/// What a public list is filtered or ordered by.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub enum ItemKey<'a> {
+    #[default]
+    Slug,
+    /// When this version went live.
+    UpdatedAt,
+    /// When the item first went live.
+    PublishedAt,
+    /// Order by hand.
+    Position,
+    Field(&'a Field),
 }
 
-/// Sort orders. Keyset pagination uses the same columns.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum ItemSort {
-    #[default]
-    SlugAsc,
-    SlugDesc,
-    UpdatedAsc,
-    UpdatedDesc,
+/// Most characters of a text that count when items are ordered by it. A cursor
+/// carries them.
+pub const SORT_CHARS: usize = 80;
+
+impl ItemKey<'_> {
+    /// Always there, so it has no place for "nothing".
+    fn is_column(self) -> bool {
+        !matches!(self, Self::Field(_))
+    }
+
+    /// The value of a live item, or `None` when the field is not filled in. The
+    /// same as [`push_key`] reads in SQL.
+    pub fn of(self, item: &PublishedItem) -> Option<FilterValue> {
+        let field = match self {
+            Self::Slug => return Some(FilterValue::Text(item.slug.clone())),
+            Self::UpdatedAt => return Some(FilterValue::Number(item.updated_at as f64)),
+            Self::PublishedAt => return Some(FilterValue::Number(item.published_at as f64)),
+            Self::Position => return Some(FilterValue::Number(item.position as f64)),
+            Self::Field(field) => field,
+        };
+        match item.data.get(&field.key)? {
+            Value::String(s) if s.is_empty() => None,
+            Value::String(s) => Some(FilterValue::Text(s.chars().take(SORT_CHARS).collect())),
+            Value::Bool(b) => Some(FilterValue::Bool(*b)),
+            Value::Number(n) => n.as_f64().map(FilterValue::Number),
+            _ => None,
+        }
+    }
+}
+
+/// `key OP value`. Callers check the operand against the type of the field.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ItemFilter<'a> {
+    pub key: ItemKey<'a>,
+    pub op: FilterOp,
+    /// `None` for the operators that take no value.
+    pub value: Option<FilterValue>,
+}
+
+/// Order of a list. Items without a value come last both ways, and equal ones
+/// follow their slug.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct ItemSort<'a> {
+    pub key: ItemKey<'a>,
+    pub desc: bool,
 }
 
 /// Position after which a page starts: the last row of the previous page.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ItemCursor {
+    /// What [`ItemKey::of`] says of that row.
+    pub value: Option<FilterValue>,
     pub slug: String,
-    pub updated_at: i64,
 }
 
 /// One page of published items.
 #[derive(Debug, Clone, Default)]
-pub struct ItemQuery {
-    pub filters: Vec<ItemFilter>,
-    pub sort: ItemSort,
+pub struct ItemQuery<'a> {
+    pub filters: Vec<ItemFilter<'a>>,
+    pub sort: ItemSort<'a>,
     pub after: Option<ItemCursor>,
     /// Rows to fetch, clamped to `1..=MAX_PAGE_SIZE + 1` (the extra row tells
     /// the caller whether there is a next page).
@@ -768,7 +819,7 @@ pub struct ItemQuery {
 pub async fn list_items(
     pool: &SqlitePool,
     collection_id: &str,
-    query: &ItemQuery,
+    query: &ItemQuery<'_>,
 ) -> Result<Vec<PublishedItem>, DbError> {
     let mut qb = build_list_query(collection_id, query)?;
     let rows: Vec<LiveRow> = qb
@@ -776,91 +827,219 @@ pub async fn list_items(
         .fetch_all(pool)
         .await
         .map_err(map_db_err)?;
-    rows.into_iter().map(to_live).collect()
+    rows.iter().map(LiveRow::parse).collect()
+}
+
+/// How many published items of one collection match `filters`.
+pub async fn count_items(
+    pool: &SqlitePool,
+    collection_id: &str,
+    filters: &[ItemFilter<'_>],
+) -> Result<i64, DbError> {
+    let mut qb = QueryBuilder::<Sqlite>::new(
+        "SELECT count(*) FROM items i WHERE i.published_at IS NOT NULL AND i.collection_id = ",
+    );
+    qb.push_bind(collection_id);
+    push_filters(&mut qb, filters)?;
+    let count = qb.build_query_scalar().fetch_one(pool).await;
+    count.map_err(map_db_err)
+}
+
+fn json_path(field: &Field) -> Result<String, DbError> {
+    validate_field_key(&field.key)?;
+    Ok(format!("$.\"{}\"", field.key))
+}
+
+/// The value of `key`. The path of a field is bound, not interpolated.
+fn push_key(qb: &mut QueryBuilder<Sqlite>, key: ItemKey<'_>) -> Result<(), DbError> {
+    let sql = match key {
+        ItemKey::Slug => "i.published_slug",
+        ItemKey::UpdatedAt => "i.published_at",
+        ItemKey::PublishedAt => "i.first_published_at",
+        ItemKey::Position => "i.position",
+        ItemKey::Field(field) => {
+            qb.push("json_extract(i.published_data_json, ")
+                .push_bind(json_path(field)?);
+            ")"
+        }
+    };
+    qb.push(sql);
+    Ok(())
+}
+
+/// The value of `key` for the order of a list, NULL when there is none.
+fn push_sort_key(qb: &mut QueryBuilder<Sqlite>, key: ItemKey<'_>) -> Result<(), DbError> {
+    let plain = match key {
+        ItemKey::Field(f) => matches!(f.field_type, FieldType::Number | FieldType::Bool),
+        _ => true,
+    };
+    if plain {
+        return push_key(qb, key);
+    }
+    qb.push("nullif(substr(");
+    push_key(qb, key)?;
+    qb.push(", 1, ")
+        .push(SORT_CHARS)
+        .push("), '') COLLATE NOCASE");
+    Ok(())
+}
+
+fn push_value(qb: &mut QueryBuilder<Sqlite>, value: &FilterValue) {
+    match value {
+        FilterValue::Text(s) => qb.push_bind(s.clone()),
+        FilterValue::Number(n) => qb.push_bind(*n),
+        // JSON true/false extract as 1/0.
+        FilterValue::Bool(b) => qb.push_bind(i64::from(*b)),
+    };
+}
+
+/// Static SQL for `<lhs> OP ?`. Never built from input.
+fn compare_sql(op: FilterOp) -> &'static str {
+    match op {
+        FilterOp::Ne => " IS NOT ",
+        FilterOp::Lt => " < ",
+        FilterOp::Lte => " <= ",
+        FilterOp::Gt => " > ",
+        FilterOp::Gte => " >= ",
+        _ => " = ",
+    }
+}
+
+fn push_filters(qb: &mut QueryBuilder<Sqlite>, filters: &[ItemFilter<'_>]) -> Result<(), DbError> {
+    if filters.len() > MAX_FILTERS {
+        return Err(DbError::Validation(ValidationError::TooLong("filters")));
+    }
+    for filter in filters {
+        qb.push(" AND ");
+        push_filter(qb, filter)?;
+    }
+    Ok(())
+}
+
+fn holds_list(field: &Field) -> bool {
+    match field.field_type {
+        FieldType::Select => field.options.multiple,
+        ty => matches!(
+            ty,
+            FieldType::MultiRef | FieldType::Gallery | FieldType::Repeater
+        ),
+    }
+}
+
+fn push_filter(qb: &mut QueryBuilder<Sqlite>, filter: &ItemFilter<'_>) -> Result<(), DbError> {
+    let several = match filter.key {
+        ItemKey::Field(field) if holds_list(field) => Some(field),
+        _ => None,
+    };
+    let Some(value) = filter.value.as_ref().filter(|_| filter.op.takes_value()) else {
+        if filter.op.takes_value() {
+            return Err(DbError::Validation(ValidationError::ItemData(
+                "this filter needs a value",
+            )));
+        }
+        // An empty list has no first entry, and an empty text is nothing too.
+        let empty = filter.op == FilterOp::Empty;
+        qb.push(if empty { "NOT EXISTS (" } else { "EXISTS (" });
+        let ItemKey::Field(field) = filter.key else {
+            return Err(DbError::Validation(ValidationError::ItemData(
+                "this value is never empty",
+            )));
+        };
+        qb.push("SELECT 1 FROM json_each(i.published_data_json, ")
+            .push_bind(json_path(field)?)
+            .push(") e WHERE e.value IS NOT NULL AND e.value <> '')");
+        return Ok(());
+    };
+    if matches!(value, FilterValue::Text(s) if s.len() > MAX_FILTER_VALUE_LEN) {
+        return Err(DbError::Validation(ValidationError::TooLong("filter")));
+    }
+    if let Some(field) = several {
+        // One row for each entry, so "is" finds a tag among several.
+        let not = filter.op == FilterOp::Ne;
+        qb.push(if not { "NOT EXISTS (" } else { "EXISTS (" });
+        qb.push("SELECT 1 FROM json_each(i.published_data_json, ")
+            .push_bind(json_path(field)?)
+            .push(") e WHERE e.value = ");
+        push_value(qb, value);
+        qb.push(")");
+        return Ok(());
+    }
+    if filter.op == FilterOp::Contains {
+        if !matches!(value, FilterValue::Text(_)) {
+            return Err(DbError::Validation(ValidationError::ItemData(
+                "contains needs text",
+            )));
+        }
+        qb.push("instr(lower(");
+        push_key(qb, filter.key)?;
+        qb.push("), lower(");
+        push_value(qb, value);
+        qb.push(")) > 0");
+        return Ok(());
+    }
+    // A day stands for all of it.
+    let day = matches!(filter.key, ItemKey::Field(f) if f.field_type == FieldType::DateTime)
+        && matches!(value, FilterValue::Text(s) if s.len() == 10);
+    qb.push(if day { "substr(" } else { "" });
+    push_key(qb, filter.key)?;
+    qb.push(if day { ", 1, 10)" } else { "" });
+    qb.push(compare_sql(filter.op));
+    push_value(qb, value);
+    Ok(())
 }
 
 fn build_list_query(
     collection_id: &str,
-    query: &ItemQuery,
+    query: &ItemQuery<'_>,
 ) -> Result<QueryBuilder<Sqlite>, DbError> {
-    if query.filters.len() > MAX_FILTERS {
-        return Err(DbError::Validation(ValidationError::TooLong("filters")));
-    }
     let mut qb = QueryBuilder::<Sqlite>::new(live_items!(""));
     qb.push_bind(collection_id);
-    for f in &query.filters {
-        validate_field_key(&f.field)?;
-        if let FilterValue::Text(s) = &f.value {
-            if s.len() > MAX_FILTER_VALUE_LEN {
-                return Err(DbError::Validation(ValidationError::TooLong("filter")));
-            }
-        }
-        // Path is bound, not interpolated: `$."key"`.
-        let path = format!("$.\"{}\"", f.field);
-        qb.push(" AND ");
-        if f.op == FilterOp::Contains {
-            let FilterValue::Text(needle) = &f.value else {
-                return Err(DbError::Validation(ValidationError::ItemData(
-                    "contains needs text",
-                )));
-            };
-            qb.push("instr(lower(json_extract(i.published_data_json, ");
-            qb.push_bind(path);
-            qb.push(")), lower(");
-            qb.push_bind(needle.as_str());
-            qb.push(")) > 0");
-            continue;
-        }
-        qb.push("json_extract(i.published_data_json, ");
-        qb.push_bind(path);
-        qb.push(")");
-        qb.push(f.op.sql());
-        match &f.value {
-            FilterValue::Text(s) => qb.push_bind(s.as_str()),
-            FilterValue::Number(n) => qb.push_bind(*n),
-            // JSON true/false extract as 1/0.
-            FilterValue::Bool(b) => qb.push_bind(i64::from(*b)),
-        };
-    }
+    push_filters(&mut qb, &query.filters)?;
+    let ItemSort { key, desc } = query.sort;
+    let (beyond, dir) = if desc {
+        (" < ", " DESC")
+    } else {
+        (" > ", " ASC")
+    };
     if let Some(after) = &query.after {
         validate_slug(&after.slug, false)?;
-        match query.sort {
-            ItemSort::SlugAsc => {
-                qb.push(" AND i.published_slug > ")
-                    .push_bind(after.slug.as_str());
+        match &after.value {
+            _ if key == ItemKey::Slug => {}
+            Some(value) => {
+                qb.push(" AND (");
+                if !key.is_column() {
+                    push_sort_key(&mut qb, key)?;
+                    qb.push(" IS NULL OR ");
+                }
+                push_sort_key(&mut qb, key)?;
+                qb.push(beyond);
+                push_value(&mut qb, value);
+                qb.push(" OR (");
+                push_sort_key(&mut qb, key)?;
+                qb.push(" = ");
+                push_value(&mut qb, value);
             }
-            ItemSort::SlugDesc => {
-                qb.push(" AND i.published_slug < ")
-                    .push_bind(after.slug.as_str());
-            }
-            ItemSort::UpdatedAsc => {
-                qb.push(" AND (i.published_at > ")
-                    .push_bind(after.updated_at)
-                    .push(" OR (i.published_at = ")
-                    .push_bind(after.updated_at)
-                    .push(" AND i.published_slug > ")
-                    .push_bind(after.slug.as_str())
-                    .push("))");
-            }
-            ItemSort::UpdatedDesc => {
-                qb.push(" AND (i.published_at < ")
-                    .push_bind(after.updated_at)
-                    .push(" OR (i.published_at = ")
-                    .push_bind(after.updated_at)
-                    .push(" AND i.published_slug < ")
-                    .push_bind(after.slug.as_str())
-                    .push("))");
+            None => {
+                qb.push(" AND ((");
+                push_sort_key(&mut qb, key)?;
+                qb.push(" IS NULL");
             }
         }
+        qb.push(" AND i.published_slug").push(beyond);
+        qb.push_bind(after.slug.clone());
+        qb.push(if key == ItemKey::Slug { "" } else { "))" });
     }
-    qb.push(match query.sort {
-        ItemSort::SlugAsc => " ORDER BY i.published_slug ASC",
-        ItemSort::SlugDesc => " ORDER BY i.published_slug DESC",
-        ItemSort::UpdatedAsc => " ORDER BY i.published_at ASC, i.published_slug ASC",
-        ItemSort::UpdatedDesc => " ORDER BY i.published_at DESC, i.published_slug DESC",
-    });
-    qb.push(" LIMIT ")
-        .push_bind(query.limit.clamp(1, MAX_PAGE_SIZE + 1));
+    qb.push(" ORDER BY ");
+    if key != ItemKey::Slug {
+        if !key.is_column() {
+            push_sort_key(&mut qb, key)?;
+            qb.push(" IS NULL, ");
+        }
+        push_sort_key(&mut qb, key)?;
+        qb.push(dir).push(", ");
+    }
+    qb.push("i.published_slug").push(dir).push(" LIMIT ");
+    qb.push_bind(query.limit.clamp(1, MAX_PAGE_SIZE + 1));
     Ok(qb)
 }
 
@@ -951,10 +1130,40 @@ mod tests {
         items.iter().map(|i| i.slug.as_str()).collect()
     }
 
+    fn keyed(key: &str, field_type: FieldType) -> Field {
+        Field {
+            id: new_id(),
+            key: key.into(),
+            name: key.into(),
+            field_type,
+            ..Field::default()
+        }
+    }
+
+    fn filter(field: &Field, op: FilterOp, value: FilterValue) -> ItemFilter<'_> {
+        ItemFilter {
+            key: ItemKey::Field(field),
+            op,
+            value: Some(value),
+        }
+    }
+
+    fn text(s: &str) -> FilterValue {
+        FilterValue::Text(s.into())
+    }
+
+    fn after(slug: &str) -> ItemCursor {
+        ItemCursor {
+            value: Some(text(slug)),
+            slug: slug.into(),
+        }
+    }
+
     #[tokio::test]
     async fn drafts_are_never_listed() {
         let pool = test_pool().await;
         let (_, c) = seed(&pool).await;
+        let rank = keyed("rank", FieldType::Number);
         item(&pool, &c, "a", 1, ItemStatus::Published).await;
         item(&pool, &c, "b", 2, ItemStatus::Draft).await;
         item(&pool, &c, "c", 3, ItemStatus::Published).await;
@@ -975,15 +1184,8 @@ mod tests {
         assert!(item_by_slug(&pool, &c.id, "b").await.unwrap().is_none());
         // A cursor or filter that points straight at the draft still skips it.
         let q = ItemQuery {
-            after: Some(ItemCursor {
-                slug: "a".into(),
-                updated_at: 0,
-            }),
-            filters: vec![ItemFilter {
-                field: "rank".into(),
-                op: FilterOp::Eq,
-                value: FilterValue::Number(2.0),
-            }],
+            after: Some(after("a")),
+            filters: vec![filter(&rank, FilterOp::Eq, FilterValue::Number(2.0))],
             limit: 50,
             ..ItemQuery::default()
         };
@@ -997,39 +1199,30 @@ mod tests {
         for (i, s) in ["a", "b", "c", "d", "e"].iter().enumerate() {
             item(&pool, &c, s, i as i64, ItemStatus::Published).await;
         }
+        let rank = keyed("rank", FieldType::Number);
+        let title = keyed("title", FieldType::Text);
+        let live = keyed("live", FieldType::Bool);
         let q = ItemQuery {
-            filters: vec![ItemFilter {
-                field: "rank".into(),
-                op: FilterOp::Gte,
-                value: FilterValue::Number(2.0),
-            }],
-            sort: ItemSort::SlugDesc,
+            filters: vec![filter(&rank, FilterOp::Gte, FilterValue::Number(2.0))],
+            sort: ItemSort {
+                desc: true,
+                ..ItemSort::default()
+            },
             after: None,
             limit: 2,
         };
         let page = list_items(&pool, &c.id, &q).await.unwrap();
         assert_eq!(slugs(&page), ["e", "d"]);
         let q2 = ItemQuery {
-            after: Some(ItemCursor {
-                slug: "d".into(),
-                updated_at: page[1].updated_at,
-            }),
+            after: Some(after("d")),
             ..q.clone()
         };
         assert_eq!(slugs(&list_items(&pool, &c.id, &q2).await.unwrap()), ["c"]);
 
         let q = ItemQuery {
             filters: vec![
-                ItemFilter {
-                    field: "title".into(),
-                    op: FilterOp::Contains,
-                    value: FilterValue::Text("POST B".into()),
-                },
-                ItemFilter {
-                    field: "live".into(),
-                    op: FilterOp::Eq,
-                    value: FilterValue::Bool(false),
-                },
+                filter(&title, FilterOp::Contains, text("POST B")),
+                filter(&live, FilterOp::Eq, FilterValue::Bool(false)),
             ],
             limit: 10,
             ..ItemQuery::default()
@@ -1043,22 +1236,20 @@ mod tests {
         let (_, c) = seed(&pool).await;
         item(&pool, &c, "a", 1, ItemStatus::Published).await;
         item(&pool, &c, "b", 2, ItemStatus::Draft).await;
+        let title = keyed("title", FieldType::Text);
+        let forged = keyed("title\") OR 1=1 --", FieldType::Text);
         let q = ItemQuery {
-            filters: vec![ItemFilter {
-                field: "title".into(),
-                op: FilterOp::Eq,
-                value: FilterValue::Text("x' OR status = 'draft' --".into()),
-            }],
+            filters: vec![filter(
+                &title,
+                FilterOp::Eq,
+                text("x' OR status = 'draft' --"),
+            )],
             limit: 10,
             ..ItemQuery::default()
         };
         assert!(list_items(&pool, &c.id, &q).await.unwrap().is_empty());
         let q = ItemQuery {
-            filters: vec![ItemFilter {
-                field: "title\") OR 1=1 --".into(),
-                op: FilterOp::Eq,
-                value: FilterValue::Text("x".into()),
-            }],
+            filters: vec![filter(&forged, FilterOp::Eq, text("x"))],
             limit: 10,
             ..ItemQuery::default()
         };
@@ -1067,10 +1258,7 @@ mod tests {
             Err(DbError::Validation(_))
         ));
         let q = ItemQuery {
-            after: Some(ItemCursor {
-                slug: "' OR 1=1".into(),
-                updated_at: 0,
-            }),
+            after: Some(after("' OR 1=1")),
             limit: 10,
             ..ItemQuery::default()
         };
@@ -1161,21 +1349,19 @@ mod tests {
         for (i, s) in ["a", "b", "c"].iter().enumerate() {
             item(&pool, &c, s, i as i64, ItemStatus::Published).await;
         }
-        for sort in [
-            ItemSort::SlugAsc,
-            ItemSort::SlugDesc,
-            ItemSort::UpdatedAsc,
-            ItemSort::UpdatedDesc,
-        ] {
-            for after in [
-                None,
-                Some(ItemCursor {
+        let keys = [
+            (ItemKey::Slug, "items_published_slug_idx"),
+            (ItemKey::UpdatedAt, "items_published_at_idx"),
+            (ItemKey::PublishedAt, "items_first_published_idx"),
+        ];
+        for ((key, want), desc) in keys.into_iter().flat_map(|k| [(k, false), (k, true)]) {
+            for value in [None, Some(5.0)] {
+                let after = value.map(|value| ItemCursor {
+                    value: Some(FilterValue::Number(value)),
                     slug: "b".into(),
-                    updated_at: 5,
-                }),
-            ] {
+                });
                 let q = ItemQuery {
-                    sort,
+                    sort: ItemSort { key, desc },
                     after: after.clone(),
                     limit: 101,
                     ..ItemQuery::default()
@@ -1184,11 +1370,11 @@ mod tests {
                 let explain = format!("EXPLAIN QUERY PLAN {sql}");
                 // The builder's own SQL (static fragments only), prefixed.
                 let mut query = sqlx::query(sqlx::AssertSqlSafe(explain)).bind(&c.id);
-                if let Some(a) = &after {
-                    if matches!(sort, ItemSort::UpdatedAsc | ItemSort::UpdatedDesc) {
-                        query = query.bind(a.updated_at).bind(a.updated_at);
+                if let Some(value) = value {
+                    if key != ItemKey::Slug {
+                        query = query.bind(value).bind(value);
                     }
-                    query = query.bind(&a.slug);
+                    query = query.bind("b");
                 }
                 let rows = query.bind(101_i64).fetch_all(&pool).await.unwrap();
                 let plan: Vec<String> = rows
@@ -1196,12 +1382,122 @@ mod tests {
                     .map(|r| r.try_get::<String, _>("detail").unwrap())
                     .collect();
                 let plan = plan.join(" | ");
-                let want = match sort {
-                    ItemSort::SlugAsc | ItemSort::SlugDesc => "items_published_slug_idx",
-                    _ => "items_published_at_idx",
+                assert!(plan.contains(want), "{key:?} {after:?}: {plan}");
+                assert!(!plan.contains("TEMP B-TREE"), "{key:?} {after:?}: {plan}");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn every_field_filters_sorts_and_pages() {
+        let pool = test_pool().await;
+        let (_, c) = seed(&pool).await;
+        let several = |key: &str, ty, options: Value| Field {
+            options: serde_json::from_value(options).unwrap(),
+            ..keyed(key, ty)
+        };
+        let choices = json!({ "multiple": true, "options": [{ "value": "a" }, { "value": "b" }] });
+        let tags = several("tags", FieldType::Select, choices);
+        let day = keyed("day", FieldType::DateTime);
+        for (i, field) in [&tags, &day].into_iter().enumerate() {
+            let field = Field {
+                collection_id: c.id.clone(),
+                position: 10 + i as i64,
+                ..field.clone()
+            };
+            create_field(&pool, field).await.unwrap();
+        }
+        for (slug, data) in [
+            (
+                "a",
+                json!({ "title": "banana", "rank": 2, "tags": ["a", "b"], "live": true }),
+            ),
+            ("b", json!({ "title": "Apple", "rank": 10, "tags": ["b"] })),
+            (
+                "c",
+                json!({ "rank": 2.5, "day": "2026-03-01T22:00:00Z", "tags": [] }),
+            ),
+            (
+                "d",
+                json!({ "title": "apple", "day": "2026-03-02T08:00:00Z" }),
+            ),
+            (
+                "e",
+                json!({ "title": "Cherry", "rank": 2, "day": "2026-03-02T21:00:00Z" }),
+            ),
+        ] {
+            let item = Item {
+                id: new_id(),
+                collection_id: c.id.clone(),
+                slug: slug.into(),
+                data: data.as_object().unwrap().clone(),
+                status: ItemStatus::Published,
+                ..Item::default()
+            };
+            items::create(&pool, item).await.unwrap();
+        }
+        let (rank, title) = (
+            keyed("rank", FieldType::Number),
+            keyed("title", FieldType::Text),
+        );
+        for (field, op, value, wanted) in [
+            (&tags, FilterOp::Eq, Some(text("b")), "ab"),
+            (&tags, FilterOp::Ne, Some(text("a")), "bcde"),
+            (&tags, FilterOp::Empty, None, "cde"),
+            (&title, FilterOp::NotEmpty, None, "abde"),
+            (&title, FilterOp::Empty, None, "c"),
+            (&rank, FilterOp::Gt, Some(FilterValue::Number(2.0)), "bc"),
+            (&day, FilterOp::Eq, Some(text("2026-03-02")), "de"),
+            (&day, FilterOp::Lte, Some(text("2026-03-01")), "c"),
+            (&day, FilterOp::Gt, Some(text("2026-03-02T08:00:00Z")), "e"),
+        ] {
+            let filters = vec![ItemFilter {
+                key: ItemKey::Field(field),
+                op,
+                value,
+            }];
+            assert_eq!(
+                count_items(&pool, &c.id, &filters).await.unwrap() as usize,
+                wanted.len()
+            );
+            let q = ItemQuery {
+                filters,
+                limit: 10,
+                ..ItemQuery::default()
+            };
+            let found = list_items(&pool, &c.id, &q).await.unwrap();
+            assert_eq!(slugs(&found).concat(), wanted, "{} {op:?}", field.key);
+        }
+
+        // Nothing comes last both ways, and no page skips or repeats an item.
+        for (field, desc, wanted) in [
+            (&title, false, "bdaec"),
+            (&title, true, "eadbc"),
+            (&rank, false, "aecbd"),
+            (&rank, true, "bcead"),
+            (&day, false, "cdeab"),
+        ] {
+            for limit in [1, 2, 3] {
+                let sort = ItemSort {
+                    key: ItemKey::Field(field),
+                    desc,
                 };
-                assert!(plan.contains(want), "{sort:?} {after:?}: {plan}");
-                assert!(!plan.contains("TEMP B-TREE"), "{sort:?} {after:?}: {plan}");
+                let mut q = ItemQuery {
+                    sort,
+                    limit,
+                    ..ItemQuery::default()
+                };
+                let mut seen = String::new();
+                loop {
+                    let page = list_items(&pool, &c.id, &q).await.unwrap();
+                    let Some(last) = page.last() else { break };
+                    seen.push_str(&slugs(&page).concat());
+                    q.after = Some(ItemCursor {
+                        value: sort.key.of(last),
+                        slug: last.slug.clone(),
+                    });
+                }
+                assert_eq!(seen, wanted, "{} {limit}", field.key);
             }
         }
     }

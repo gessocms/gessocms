@@ -14,6 +14,7 @@
 mod approval;
 pub(crate) mod archive;
 mod build;
+mod draft;
 mod jobs;
 pub(crate) mod managed;
 pub(crate) mod media;
@@ -22,6 +23,7 @@ mod out_dir;
 mod precompress;
 mod redirects;
 pub(crate) mod schedule;
+mod site;
 #[cfg(test)]
 mod tests;
 
@@ -45,6 +47,7 @@ use gesso_db::published::{self, Approval};
 use gesso_db::{items, revisions::Author, DbError};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub use build::publish_site;
 pub(crate) use jobs::export_and_deploy;
@@ -52,7 +55,9 @@ pub use jobs::Rebuild;
 pub(crate) use managed::start;
 pub(crate) use media::count_deleted;
 pub use origin::parse_public_url;
-pub(crate) use origin::{configured, language, parse_language, public_url, LANG_KEY, URL_KEY};
+pub(crate) use origin::{
+    configured, language, parse_language, public_url, searchable, LANG_KEY, SEARCH_KEY, URL_KEY,
+};
 pub(crate) use redirects::{redirect, redirects_of, Old, MAX_ALIASES};
 
 /// Flags for `gesso publish`.
@@ -206,28 +211,56 @@ pub(crate) fn check_page_path(path: &str) -> Res<()> {
 }
 
 /// Run `work` for every item on several threads, keeping the order.
-pub(crate) fn parallel<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
+pub(crate) fn parallel<'a, T: Sync, R: Send>(
+    items: &'a [T],
+    work: impl Fn(&'a T) -> R + Sync,
+) -> Vec<R> {
     parallel_by(32, items, work)
 }
 
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, PublishError> + Send + 'static,
+) -> Result<T, PublishError> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|e| std::io::Error::other(format!("publish task failed: {e}")))?
+}
+
 /// [`parallel`] for work where `min` items are worth starting a thread for.
-fn parallel_by<T: Sync, R: Send>(min: usize, items: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
+fn parallel_by<'a, T: Sync, R: Send>(
+    min: usize,
+    items: &'a [T],
+    work: impl Fn(&'a T) -> R + Sync,
+) -> Vec<R> {
     let cores = std::thread::available_parallelism().map_or(1, usize::from);
     let threads = cores.min(8).min(items.len() / min);
     if threads < 2 {
         return items.iter().map(work).collect();
     }
-    let work = &work;
-    std::thread::scope(|scope| {
-        let running: Vec<_> = items
-            .chunks(items.len().div_ceil(threads))
-            .map(|chunk| scope.spawn(move || chunk.iter().map(work).collect::<Vec<R>>()))
-            .collect();
+    // Handed out in small parts, so that a few slow items do not leave the
+    // other threads with nothing to do.
+    let part = items.len().div_ceil(threads * 8).max(1);
+    let next = AtomicUsize::new(0);
+    let run = || {
+        let mut done = Vec::new();
+        while let Some(rest) = items.get(next.fetch_add(part, Ordering::Relaxed)..) {
+            let Some(chunk) = rest.chunks(part).next() else {
+                break;
+            };
+            let at = items.len() - rest.len();
+            done.push((at, chunk.iter().map(&work).collect::<Vec<R>>()));
+        }
+        done
+    };
+    let mut parts: Vec<(usize, Vec<R>)> = std::thread::scope(|scope| {
+        let running: Vec<_> = (0..threads).map(|_| scope.spawn(run)).collect();
         running
             .into_iter()
             .flat_map(|t| t.join().unwrap_or_else(|p| std::panic::resume_unwind(p)))
             .collect()
-    })
+    });
+    parts.sort_unstable_by_key(|(at, _)| *at);
+    parts.into_iter().flat_map(|(_, done)| done).collect()
 }
 
 /// Editor routes: `POST /pages/{id}/publish` and `/unpublish`, the same for
@@ -236,7 +269,9 @@ pub fn editor_routes() -> Router<AppState> {
     let either = Router::new()
         .route("/{id}/publish", post(publish))
         .route("/{id}/unpublish", post(unpublish))
-        .route("/{id}/live", get(live_address));
+        .route("/{id}/live", get(live_address))
+        .route("/{id}/preview", get(draft::preview))
+        .route("/{id}/checks", get(draft::checks));
     Router::new()
         .nest("/pages", either.clone())
         .nest("/items", either)

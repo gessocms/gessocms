@@ -193,6 +193,10 @@ impl ApiError {
         let body = serde_json::json!({ "error": self.error, "message": self.message });
         (self.status, body)
     }
+
+    pub(crate) fn message(&self) -> &'static str {
+        self.message
+    }
 }
 
 impl From<gesso_db::DbError> for ApiError {

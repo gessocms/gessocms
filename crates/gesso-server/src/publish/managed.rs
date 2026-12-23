@@ -147,7 +147,7 @@ async fn stale(
 ) -> Result<Option<&'static str>, gesso_db::DbError> {
     let Some(built) = built else {
         let live = gesso_db::published::any(&state.pool).await?;
-        return Ok(live.then_some("pages are published but the folder has no build"));
+        return Ok(live.then_some("something is published but the folder has no build"));
     };
     if built.build.is_empty() {
         return Ok(Some("it was built by an older version"));

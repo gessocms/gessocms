@@ -1,10 +1,12 @@
 //! Starter templates shipped in the binary (`templates/*.json` at the repo root).
 //!
 //! Each file is a small site: the theme, menu, header and footer that all its
-//! pages share (`look`), pages as node trees, and collections with a few sample
-//! items. IDs in the files are local names. [`instantiate`] replaces them with
-//! ULIDs, `{site}` in texts with the name of the site, and `{today-3}` in the
-//! data of an item with the date three days ago.
+//! pages share (`look`), pages as node trees, and collections with the page
+//! that lays out an item and a few sample items. IDs in the files are local
+//! names. [`instantiate`] replaces them with ULIDs, `{site}` in texts with the
+//! name of the site, `{today-3}` in an item with the date three days ago, and
+//! `{item:people/ann}` with the ID of that item, which has to come earlier in
+//! the file.
 //!
 //! Pages must not set a font or page colours of their own: they inherit the
 //! theme, and use `var(--site-accent)` and the like for the rest.
@@ -19,15 +21,16 @@ use axum::routing::get;
 use axum::{Json, Router};
 use gesso_core::changes::{extras_into_seo, looks_like_href, NodeExtras};
 use gesso_core::content::{
-    new_id, validate_field_key, validate_id, validate_slug, Binding, Collection, Field, FieldType,
-    Item, ItemStatus, Node, Page, Settings, Shape, SortKey, MAX_NAME_LEN,
+    new_id, validate_field_key, validate_id, validate_slug, Binding, Collection, Field,
+    FieldOptions, FieldType, Item, ItemStatus, LiveItem, Node, Page, Settings, Shape, SortKey,
+    MAX_NAME_LEN,
 };
-use gesso_db::published::{PublishedItem, PublishedPage};
+use gesso_db::published::{Approval, PublishedItem, PublishedPage};
 use gesso_render::{render_page, RenderOptions, RenderSite};
 use rust_embed::Embed;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path as FsPath;
 use std::str::FromStr;
 
@@ -94,9 +97,23 @@ pub struct TemplateNode {
 #[serde(deny_unknown_fields)]
 pub struct TemplateCollection {
     pub name: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub singular_name: String,
     pub slug: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub description: String,
+    /// Path in front of its items, which then have pages of their own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub route: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title_field: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settings: Option<Settings>,
     #[serde(default)]
     pub fields: Vec<TemplateField>,
+    /// The page that lays out one item. Goes live with the samples.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub template: Option<TemplateLayout>,
     /// Samples, published at once so that lists have something to show.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub items: Vec<TemplateItem>,
@@ -104,8 +121,20 @@ pub struct TemplateCollection {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct TemplateLayout {
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Map::is_empty")]
+    pub seo: Map<String, Value>,
+    pub tree: TemplateNode,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct TemplateItem {
     pub slug: String,
+    /// Day it seems to have been published on: `{today-3}`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub published: Option<String>,
     pub data: Map<String, Value>,
 }
 
@@ -118,6 +147,14 @@ pub struct TemplateField {
     pub field_type: String,
     #[serde(default)]
     pub required: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub help: String,
+    #[serde(default, skip_serializing_if = "no_options")]
+    pub options: FieldOptions,
+}
+
+fn no_options(options: &FieldOptions) -> bool {
+    *options == FieldOptions::default()
 }
 
 /// Pages, collections and items with fresh IDs, ready to insert.
@@ -127,6 +164,8 @@ pub struct Instance {
     pub pages: Vec<Page>,
     pub collections: Vec<(Collection, Vec<Field>)>,
     pub items: Vec<Item>,
+    /// ID of a collection, and the page that lays out its items.
+    pub templates: Vec<(String, Page)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -176,10 +215,29 @@ pub fn instantiate(id: &str, site_id: &str, site_name: &str) -> Result<Instance,
     let now = gesso_db::now_ms();
     let mut collections = Vec::with_capacity(template.collections.len());
     let mut items = Vec::new();
+    let mut templates = Vec::new();
+    let mut ids = HashMap::new();
     for spec in &template.collections {
         let (collection, fields) = materialize_collection(spec, site_id)?;
         for item in &spec.items {
-            items.push(materialize_item(item, &collection.id, &fields, now)?);
+            let fill = Fill {
+                site_name,
+                now,
+                ids: &ids,
+            };
+            let made = materialize_item(item, &collection.id, &fields, &fill)?;
+            ids.insert(format!("{}/{}", spec.slug, item.slug), made.id.clone());
+            items.push(made);
+        }
+        if let Some(layout) = &spec.template {
+            let page = TemplatePage {
+                slug: String::new(),
+                title: layout.title.clone(),
+                seo: layout.seo.clone(),
+                tree: layout.tree.clone(),
+            };
+            let page = materialize_page(&page, site_id, site_name)?;
+            templates.push((collection.id.clone(), page));
         }
         collections.push((collection, fields));
     }
@@ -196,6 +254,7 @@ pub fn instantiate(id: &str, site_id: &str, site_name: &str) -> Result<Instance,
         pages,
         collections,
         items,
+        templates,
     })
 }
 
@@ -272,6 +331,11 @@ pub(crate) async fn insert_collections(
     for item in &instance.items {
         gesso_db::items::create_in(conn, item.clone()).await?;
     }
+    for (collection, page) in &instance.templates {
+        let page = gesso_db::pages::create_template_in(conn, collection, page.clone()).await?;
+        // The samples are live from the start, and so is what they look like.
+        gesso_db::published::publish_page_in(conn, &page.id, Approval::Bypassed).await?;
+    }
     Ok(())
 }
 
@@ -318,10 +382,14 @@ fn parse(bytes: &[u8], file_id: &str) -> Result<Template, LoadError> {
 
 fn check_page(page: &TemplatePage) -> Result<(), LoadError> {
     validate_slug(&page.slug, true).map_err(|_| LoadError::Invalid("slug"))?;
-    if page.title.trim().is_empty() || page.title.len() > MAX_NAME_LEN {
+    check_layout(&page.title, &page.tree)
+}
+
+fn check_layout(title: &str, tree: &TemplateNode) -> Result<(), LoadError> {
+    if title.trim().is_empty() || title.len() > MAX_NAME_LEN {
         return Err(LoadError::Invalid("title"));
     }
-    check_tree(&page.tree, &mut HashSet::new(), 0, &mut 0)
+    check_tree(tree, &mut HashSet::new(), 0, &mut 0)
 }
 
 fn check_collection(collection: &TemplateCollection) -> Result<(), LoadError> {
@@ -340,7 +408,10 @@ fn check_collection(collection: &TemplateCollection) -> Result<(), LoadError> {
         }
         FieldType::from_str(&field.field_type).map_err(|_| LoadError::Invalid("field type"))?;
     }
-    Ok(())
+    match &collection.template {
+        Some(layout) => check_layout(&layout.title, &layout.tree),
+        None => Ok(()),
+    }
 }
 
 fn check_tree(
@@ -427,6 +498,14 @@ fn props_ok(kind: &str, props: &Map<String, Value>) -> bool {
                     return false;
                 }
             }
+            "format" if matches!(kind, "heading" | "text") => {
+                if !value
+                    .as_str()
+                    .is_some_and(|s| gesso_core::changes::FORMATS.contains(&s))
+                {
+                    return false;
+                }
+            }
             "rich" if matches!(kind, "heading" | "text") => {
                 if !value.is_boolean() {
                     return false;
@@ -449,6 +528,8 @@ fn props_ok(kind: &str, props: &Map<String, Value>) -> bool {
 fn named(value: &Value, site_name: &str) -> Value {
     match value {
         Value::String(s) => Value::String(s.replace(SITE_NAME, site_name)),
+        Value::Array(all) => all.iter().map(|v| named(v, site_name)).collect(),
+        Value::Object(map) => Value::Object(named_map(map, site_name)),
         other => other.clone(),
     }
 }
@@ -494,12 +575,16 @@ fn materialize_collection(
         site_id: site_id.into(),
         name: spec.name.clone(),
         slug: spec.slug.clone(),
-        // The items of a starter all go live at the same moment.
-        settings: Settings {
+        singular_name: spec.singular_name.clone(),
+        description: spec.description.clone(),
+        route: spec.route.clone(),
+        title_field: spec.title_field.clone(),
+        // Items without a day of their own all go live at the same moment.
+        settings: spec.settings.clone().unwrap_or_else(|| Settings {
             sort: vec![SortKey::asc("$slug")],
             ..Settings::default()
-        },
-        ..Collection::default()
+        }),
+        template_page_id: None,
     };
     collection
         .validate()
@@ -515,7 +600,8 @@ fn materialize_collection(
                 .map_err(|_| LoadError::Invalid("field type"))?,
             required: field.required,
             position: i as i64,
-            ..Field::default()
+            help: field.help.clone(),
+            options: field.options.clone(),
         };
         field.validate().map_err(|_| LoadError::Invalid("field"))?;
         fields.push(field);
@@ -523,34 +609,80 @@ fn materialize_collection(
     Ok((collection, fields))
 }
 
-/// `{today}` and `{today-3}` as a date.
-fn dated(value: &Value, now: i64) -> Value {
-    let days = value.as_str().and_then(|s| {
-        let ago = s.strip_prefix("{today")?.strip_suffix('}')?;
-        if ago.is_empty() {
-            return Some(0);
-        }
-        ago.strip_prefix('-')?.parse::<u16>().ok()
-    });
-    days.map_or_else(
-        || value.clone(),
-        |days| crate::render::iso_date(now - i64::from(days) * 86_400_000).into(),
-    )
+/// What takes the place of the names in the data of a sample.
+struct Fill<'a> {
+    site_name: &'a str,
+    now: i64,
+    /// `people/ann` → the ID of that item.
+    ids: &'a HashMap<String, String>,
+}
+
+impl Fill<'_> {
+    fn value(&self, value: &Value) -> Result<Value, LoadError> {
+        Ok(match value {
+            Value::Array(all) => {
+                let all: Result<Vec<_>, _> = all.iter().map(|v| self.value(v)).collect();
+                all?.into()
+            }
+            Value::String(s) => {
+                if let Some(at) = day(s, self.now) {
+                    return Ok(crate::render::iso_date(at).into());
+                }
+                match s.strip_prefix("{item:").and_then(|s| s.strip_suffix('}')) {
+                    Some(name) => {
+                        let id = self.ids.get(name).ok_or(LoadError::Invalid("item"))?;
+                        id.as_str().into()
+                    }
+                    None => named(value, self.site_name),
+                }
+            }
+            other => other.clone(),
+        })
+    }
+}
+
+/// The moment `{today}` and `{today-3}` stand for.
+fn day(text: &str, now: i64) -> Option<i64> {
+    let ago = text.strip_prefix("{today")?.strip_suffix('}')?;
+    let days = match ago {
+        "" => 0,
+        ago => ago.strip_prefix('-')?.parse::<u16>().ok()?,
+    };
+    Some(now - i64::from(days) * 86_400_000)
 }
 
 fn materialize_item(
     spec: &TemplateItem,
     collection_id: &str,
     fields: &[Field],
-    now: i64,
+    fill: &Fill<'_>,
 ) -> Result<Item, LoadError> {
-    let data = spec.data.iter();
+    let mut data = Map::new();
+    for (key, value) in &spec.data {
+        data.insert(key.clone(), fill.value(value)?);
+    }
+    let at = match &spec.published {
+        Some(published) => day(published, fill.now).ok_or(LoadError::Invalid("published"))?,
+        None => fill.now,
+    };
+    let live = LiveItem {
+        slug: spec.slug.clone(),
+        data: data.clone(),
+        seo: Map::new(),
+        published_at: at,
+        first_published_at: at,
+    };
     let item = Item {
         id: new_id(),
         collection_id: collection_id.into(),
         slug: spec.slug.clone(),
-        data: data.map(|(k, v)| (k.clone(), dated(v, now))).collect(),
+        data,
         status: ItemStatus::Published,
+        // Later than `published_at`: that is how `published::any` tells a
+        // sample from what a person has published.
+        created_at: fill.now + 1,
+        updated_at: at,
+        live: Some(Box::new(live)),
         ..Item::default()
     };
     item.validate(fields)
@@ -652,6 +784,8 @@ fn published_item(item: &Item) -> PublishedItem {
         id: item.id.clone(),
         slug: item.slug.clone(),
         data: item.data.clone(),
+        published_at: item.live.as_ref().map_or(0, |l| l.first_published_at),
+        updated_at: item.updated_at,
         ..PublishedItem::default()
     }
 }
@@ -662,6 +796,7 @@ fn preview(id: &str, name: &str) -> Result<String, LoadError> {
         pages,
         collections,
         items,
+        ..
     } = instantiate(id, &new_id(), name)?;
     let home = pages
         .into_iter()
@@ -697,7 +832,7 @@ fn preview(id: &str, name: &str) -> Result<String, LoadError> {
                 .filter(|item| item.collection_id == collection.id)
                 .map(published_item)
                 .collect();
-            crate::render::collection(&shape, &items, false, media)
+            crate::render::collection(&shape, &items, media)
         })
         .collect();
     let rendered = render_page(&site, &site.pages[0], &RenderOptions::default());
@@ -750,8 +885,8 @@ mod tests {
     #[test]
     fn shipped_templates_use_allowlisted_css_keys() {
         for template in list().unwrap() {
-            for page in &template.pages {
-                assert_style_keys(&page.tree);
+            for (_, tree) in trees(&template) {
+                assert_style_keys(tree);
             }
         }
     }
@@ -764,6 +899,7 @@ mod tests {
             ids,
             [
                 "blank",
+                "blog",
                 "changelog",
                 "journal",
                 "north-studio",
@@ -788,7 +924,9 @@ mod tests {
                 assert!(!fields.is_empty(), "{}", t.id);
                 let items = inst.items.iter();
                 let samples = items.filter(|i| i.collection_id == collection.id);
-                assert!(samples.count() >= 3, "{} {}", t.id, collection.slug);
+                assert!(samples.count() >= 2, "{} {}", t.id, collection.slug);
+                let layout = inst.templates.iter().find(|(id, _)| *id == collection.id);
+                assert_eq!(collection.route.is_some(), layout.is_some(), "{}", t.id);
             }
         }
     }
@@ -800,10 +938,20 @@ mod tests {
 
     fn all_nodes(template: &Template) -> Vec<&TemplateNode> {
         let mut out = Vec::new();
-        for page in &template.pages {
-            nodes(&page.tree, &mut out);
+        for (_, tree) in trees(template) {
+            nodes(tree, &mut out);
         }
         out
+    }
+
+    /// Pages and the layouts of items, with a name for messages.
+    fn trees(template: &Template) -> impl Iterator<Item = (&str, &TemplateNode)> {
+        let pages = template.pages.iter().map(|p| (p.slug.as_str(), &p.tree));
+        let layouts = template.collections.iter().filter_map(|c| {
+            let layout = c.template.as_ref()?;
+            Some((c.slug.as_str(), &layout.tree))
+        });
+        pages.chain(layouts)
     }
 
     /// Otherwise the Themes screen would change nothing on them.
@@ -879,11 +1027,21 @@ mod tests {
     #[test]
     fn sample_dates_are_counted_back_from_today() {
         let day = 86_400_000;
-        assert_eq!(dated(&"{today}".into(), 3 * day), "1970-01-04");
-        assert_eq!(dated(&"{today-2}".into(), 3 * day), "1970-01-02");
+        let ids = HashMap::from([("people/ann".to_owned(), "01A".to_owned())]);
+        let fill = Fill {
+            site_name: "Casa Lume",
+            now: 3 * day,
+            ids: &ids,
+        };
+        let filled = |value: Value| fill.value(&value).unwrap();
+        assert_eq!(filled("{today}".into()), "1970-01-04");
+        assert_eq!(filled("{today-2}".into()), "1970-01-02");
         for other in ["{today-x}", "today", "{today-2} or so"] {
-            assert_eq!(dated(&other.into(), 0), other);
+            assert_eq!(filled(other.into()), other);
         }
+        let list = serde_json::json!(["{item:people/ann}", "by {site}"]);
+        assert_eq!(filled(list), serde_json::json!(["01A", "by Casa Lume"]));
+        assert!(fill.value(&"{item:people/bob}".into()).is_err());
     }
 
     #[tokio::test]
@@ -918,7 +1076,8 @@ mod tests {
         }
         for t in list().unwrap() {
             let inst = instantiate(&t.id, &new_id(), "Casa Lume").unwrap();
-            for page in &inst.pages {
+            let layouts = inst.templates.iter().map(|(_, page)| page);
+            for page in inst.pages.iter().chain(layouts) {
                 let mut found = Vec::new();
                 rows(&page.tree, &mut found);
                 for row in found.iter().filter(|r| r.children.len() > 2) {
@@ -940,9 +1099,9 @@ mod tests {
     #[test]
     fn starter_pages_have_one_title_and_skip_no_heading_level() {
         for t in list().unwrap() {
-            for page in &t.pages {
+            for (name, tree) in trees(&t) {
                 let mut found = Vec::new();
-                nodes(&page.tree, &mut found);
+                nodes(tree, &mut found);
                 let levels: Vec<u64> = found
                     .iter()
                     .filter(|node| node.kind == "heading")
@@ -950,7 +1109,7 @@ mod tests {
                     .collect();
                 let titles = levels.iter().filter(|level| **level == 1).count();
                 let skips = levels.windows(2).any(|pair| pair[1] > pair[0] + 1);
-                assert!(titles == 1 && !skips, "{}/{} {levels:?}", t.id, page.slug);
+                assert!(titles == 1 && !skips, "{}/{name} {levels:?}", t.id);
             }
         }
     }
@@ -1023,6 +1182,88 @@ mod tests {
                 .await
                 .unwrap();
         assert_eq!(published, 3);
+    }
+
+    /// Every binding of a starter works, and its samples are a whole site.
+    #[tokio::test]
+    async fn a_new_blog_has_pages_for_posts_authors_and_tags() {
+        let app = crate::testkit::App::new().await;
+        sqlx::query("DELETE FROM sites")
+            .execute(&app.pool)
+            .await
+            .unwrap();
+        let owner = app.person("olga", "owner").await;
+        for starter in ["blog", "journal", "changelog"] {
+            sqlx::query("DELETE FROM sites")
+                .execute(&app.pool)
+                .await
+                .unwrap();
+            let body = serde_json::json!({ "title": "Casa Lume", "starter": starter });
+            let home = owner.post("/pages", body).await.expect(201).json();
+            let site = home["siteId"].as_str().unwrap();
+            if starter == "blog" {
+                // Its samples do not go online by themselves.
+                let update = owner.post("/publish/rebuild", Value::Null).await;
+                assert_eq!(update.expect(200).json()["state"], "no_site");
+                assert!(!app.state.public_dir.join("blog").exists());
+            }
+            let list = owner.get(&format!("/sites/{site}/pages")).await.expect(200);
+            for page in list.json()["pages"].as_array().unwrap() {
+                let page = page["id"].as_str().unwrap();
+                let checks = owner.get(&format!("/pages/{page}/checks")).await;
+                let checks = checks.expect(200).json();
+                let codes: Vec<&Value> = checks["findings"].as_array().unwrap().iter().collect();
+                let bad = |f: &&&Value| f["code"] != "link_draft";
+                assert_eq!(codes.iter().find(bad), None, "{starter}");
+                let publish = format!("/pages/{page}/publish");
+                owner.post(&publish, Value::Null).await.expect(200);
+            }
+            let templates: Vec<String> = sqlx::query_scalar(
+                "SELECT id FROM pages WHERE page_kind = 'item_template' AND published_at > 0",
+            )
+            .fetch_all(&app.pool)
+            .await
+            .unwrap();
+            assert_eq!(templates.len(), if starter == "blog" { 3 } else { 1 });
+            for page in &templates {
+                let checks = owner.get(&format!("/pages/{page}/checks")).await;
+                assert_eq!(checks.expect(200).json()["findings"], serde_json::json!([]));
+            }
+            let public = &app.state.public_dir;
+            let read = |rel: &str| {
+                std::fs::read_to_string(public.join(rel))
+                    .unwrap_or_else(|e| panic!("{starter} {rel}: {e}"))
+            };
+            assert!(!read("index.html").contains("{today"));
+            if starter != "blog" {
+                let (route, first) = match starter {
+                    "journal" => ("journal", "learning-to-prune"),
+                    _ => ("releases", "a-calmer-command-line"),
+                };
+                assert!(read("index.html").contains(&format!("href=\"/{route}/{first}/\"")));
+                assert!(read(&format!("{route}/{first}/index.html")).contains("<h1"));
+                continue;
+            }
+            let post = read("blog/how-to-stop-a-chair-from-wobbling/index.html");
+            for part in [
+                "href=\"/authors/ida-holm/\"",
+                "href=\"/tags/how-to/\"",
+                "href=\"/blog/repair-it-or-let-it-go/\"",
+                "<time datetime=",
+            ] {
+                assert!(post.contains(part), "{part} is missing: {post}");
+            }
+            let own = post.matches("href=\"/blog/how-to-stop-a-chair-from-wobbling/\"");
+            assert_eq!(own.count(), 0, "a post does not suggest itself");
+            let author = read("authors/ida-holm/index.html");
+            assert!(author.contains("Repair it or let it go?"));
+            assert!(!author.contains("The list on the fridge"));
+            assert!(read("tags/habits/index.html").contains("The list on the fridge"));
+            // Newest first, by dates that lie apart.
+            let index = read("blog/index.html");
+            let at = |title: &str| index.find(title).unwrap();
+            assert!(at("How to stop") < at("The list on") && at("The list on") < at("Repair it"));
+        }
     }
 
     #[tokio::test]

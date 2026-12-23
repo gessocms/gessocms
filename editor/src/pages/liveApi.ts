@@ -46,6 +46,8 @@ export type Site = {
   publicUrl: string | null;
   effectiveUrl: string | null;
   lang: string;
+  /** Whether the site has a `search.json`. */
+  search: boolean;
 };
 
 export const HOSTS: Record<string, string> = {
@@ -80,7 +82,7 @@ export async function readSite(siteId?: string): Promise<Site> {
 }
 
 /** Every published page names the site and its address. `undefined` when the change needs an approval and got none. */
-export const saveSite = async (siteId: string, change: { name?: string; publicUrl?: string; lang?: string }) =>
+export const saveSite = async (siteId: string, change: { name?: string; publicUrl?: string; lang?: string; search?: boolean }) =>
   (await withApproval('manageSettings', null, (extra) => call<Site>('/sites/' + id(siteId), 'PATCH', change, extra)))?.value;
 
 /** A question about an address nobody on the internet can open; empty when it looks right. */

@@ -1,0 +1,125 @@
+//! `search.json`: what a visitor can search for, in one small file.
+//!
+//! ```json
+//! {"version":1,"language":"en","fields":["url","title","section","description","text"],
+//!  "pages":[["/blog/bread/","Bread","Posts","How to bake it","Flour, water…"]]}
+//! ```
+
+use crate::model::{PageMeta, RenderNode, RenderNodeKind, RenderSite};
+use crate::paths::url_path;
+use serde_json::json;
+
+pub(crate) const FILE: &str = "search.json";
+/// Most characters kept of the words on one page.
+const MAX_TEXT: usize = 1000;
+/// Characters shared by all pages, so that a large site still loads quickly.
+const BUDGET: usize = 1_000_000;
+
+/// The words on a page. Lists are left out: what they show has pages of its own.
+pub(crate) fn words_of(tree: &RenderNode) -> String {
+    let mut out = String::new();
+    collect(crate::ext::own_content(tree), &mut out);
+    excerpt(&out, MAX_TEXT)
+}
+
+fn collect(node: &RenderNode, out: &mut String) {
+    if matches!(
+        node.kind,
+        RenderNodeKind::CollectionList | RenderNodeKind::SiteHeader | RenderNodeKind::SiteFooter
+    ) || out.len() > 8 * MAX_TEXT
+    {
+        return;
+    }
+    if let Some(text) = node.text.as_deref() {
+        if node.rich {
+            out.push_str(&crate::rich_text_plain(text));
+        } else {
+            out.push_str(text);
+        }
+        out.push(' ');
+    }
+    for child in &node.children {
+        collect(child, out);
+    }
+}
+
+/// `text` on one line and at most `max` characters long, ending after a word.
+#[must_use]
+pub fn excerpt(text: &str, max: usize) -> String {
+    let mut out = String::new();
+    let mut len = 0;
+    for word in text.split_whitespace() {
+        let more = word.chars().count() + usize::from(len > 0);
+        if len + more > max {
+            // A language without spaces, or one very long word.
+            if len == 0 {
+                out.extend(word.chars().take(max));
+            }
+            out.push('…');
+            return out;
+        }
+        if len > 0 {
+            out.push(' ');
+        }
+        out.push_str(word);
+        len += more;
+    }
+    out
+}
+
+pub(crate) fn index(site: &RenderSite, pages: &[PageMeta]) -> String {
+    let listed: Vec<&PageMeta> = pages
+        .iter()
+        .filter(|p| !p.noindex && !p.private && !p.continued)
+        .collect();
+    let share = (BUDGET / listed.len().max(1)).min(MAX_TEXT);
+    let rows: Vec<_> = listed
+        .iter()
+        .map(|p| {
+            json!([
+                url_path(&p.slug),
+                p.title,
+                p.section.as_deref().unwrap_or_default(),
+                p.description.as_deref().unwrap_or_default(),
+                excerpt(p.text.as_deref().unwrap_or_default(), share),
+            ])
+        })
+        .collect();
+    let index = json!({
+        "version": 1,
+        "language": site.lang,
+        "fields": ["url", "title", "section", "description", "text"],
+        "pages": rows,
+    });
+    index.to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn excerpts_end_after_a_word() {
+        assert_eq!(excerpt("  one\n two  three", 20), "one two three");
+        assert_eq!(excerpt("one two three", 9), "one two…");
+        assert_eq!(excerpt("one two", 7), "one two");
+        assert_eq!(excerpt("日本語のとても長い文", 4), "日本語の…");
+        assert_eq!(excerpt("", 4), "");
+    }
+
+    #[test]
+    fn the_words_of_a_page_leave_out_what_the_site_puts_around_it() {
+        let text = |id: &str, s: &str| RenderNode::new(id, RenderNodeKind::Text).with_text(s);
+        let page = RenderNode::new("root", RenderNodeKind::Section).with_children(vec![
+            text("a", "Fresh bread"),
+            text("b", "").with_rich("<p>every <strong>day</strong></p>"),
+            RenderNode::new("l", RenderNodeKind::CollectionList).with_child(text("c", "Recipe")),
+        ]);
+        let around = RenderNode::new("site-root", RenderNodeKind::Container).with_children(vec![
+            text("nav", "Menu"),
+            RenderNode::new("own", RenderNodeKind::Content).with_child(page.clone()),
+        ]);
+        assert_eq!(words_of(&around), "Fresh bread every day");
+        assert_eq!(words_of(&page), "Fresh bread every day");
+    }
+}

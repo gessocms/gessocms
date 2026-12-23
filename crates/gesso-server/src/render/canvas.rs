@@ -269,7 +269,7 @@ async fn lists(
         let mut ids = Vec::new();
         super::image_field_values(&shown, &items, &mut ids);
         let media = MediaFiles::load(&state.pool, &state.media_dir, &[], &ids).await?;
-        let collections = [super::collection(&shape, &items, false, &media)];
+        let collections = [super::collection(&shape, &items, &media)];
         let resolver = Resolver::new(&collections, "");
         let slug = &shape.collection.slug;
         let most = ListConfig {

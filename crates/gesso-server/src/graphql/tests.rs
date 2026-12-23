@@ -346,3 +346,98 @@ async fn introspection_can_be_enabled() {
         "{names}"
     );
 }
+
+async fn blog() -> axum::Router {
+    let pool = crate::http::test_pool().await;
+    let seeded = fixture::seed(&pool).await;
+    fixture::seed_blog(&pool, &seeded.site_id).await;
+    crate::http::app(&test_config(), pool)
+}
+
+#[tokio::test]
+async fn references_and_files_are_nested() {
+    let app = blog().await;
+    let r = q(
+        &app,
+        r#"query { list: articles(orderBy: on_DESC, first: 2) {
+            totalCount hasNextPage nextCursor
+            items { url publishedAt data {
+                title
+                by: authorItem { slug url data { name photoFile { url alt width sizes { width } } } }
+                ...More
+            } }
+        } }
+        fragment More on ArticlesData { tagsItems { data { name } } coverFile { type } }"#,
+    )
+    .await;
+    assert_eq!(r.body["errors"], Value::Null, "{}", r.text);
+    let list = &r.body["data"]["list"];
+    assert_eq!(list["totalCount"], 3);
+    assert_eq!(list["hasNextPage"], true);
+    let bread = &list["items"][0];
+    assert_eq!(bread["url"], "https://acme.test/blog/bread/");
+    let by = &bread["data"]["by"];
+    assert_eq!(by["data"]["name"], "Ada");
+    assert_eq!(by["data"]["photoFile"]["sizes"][0]["width"], 480);
+    assert_eq!(bread["data"]["tagsItems"].as_array().unwrap().len(), 2);
+    assert_eq!(bread["data"]["coverFile"]["type"], "image/jpeg");
+    assert_eq!(list["items"][1]["data"]["by"], Value::Null, "a draft");
+    assert_eq!(list["items"][1]["data"]["coverFile"], Value::Null);
+    assert!(!r.text.contains(SECRET), "{}", r.text);
+
+    let next = list["nextCursor"].as_str().unwrap();
+    let rest = format!(
+        r#"{{ articles(orderBy: on_DESC, first: 2, after: "{next}") {{ items {{ slug }} }} }}"#
+    );
+    let rest = q(&app, &rest).await;
+    assert_eq!(
+        rest.body["data"]["articles"]["items"],
+        json!([{ "slug": "cheese" }])
+    );
+
+    let one = q(
+        &app,
+        r#"{ articlesItem(slug: "cheese") { data { authorItem { slug } } } }"#,
+    )
+    .await;
+    let author = &one.body["data"]["articlesItem"]["data"]["authorItem"];
+    assert_eq!(author["slug"], "ada", "{}", one.text);
+}
+
+#[tokio::test]
+async fn filters_reach_references_lists_and_times() {
+    let app = blog().await;
+    for (filter, wanted) in [
+        (r#"author: { eq: "ada" }"#, "bread cheese"),
+        (r#"editor: { eq: "sam" }"#, ""),
+        (r#"tags: { eq: "food" }"#, "apples bread"),
+        ("tags: { empty: true }", "cheese"),
+        ("cover: { empty: false }", "bread"),
+        (
+            r#"publishedAt: { gte: "2020-01-01" }"#,
+            "apples bread cheese",
+        ),
+        (r#"title: { contains: "BR" }"#, "bread"),
+    ] {
+        let query = format!("{{ articles(filter: {{ {filter} }}) {{ items {{ slug }} }} }}");
+        let r = q(&app, &query).await;
+        let items = r.body["data"]["articles"]["items"].as_array();
+        let items = items.unwrap_or_else(|| panic!("{filter}: {}", r.text));
+        let slugs: Vec<_> = items.iter().filter_map(|i| i["slug"].as_str()).collect();
+        assert_eq!(slugs.join(" "), wanted, "{filter}");
+    }
+}
+
+#[tokio::test]
+async fn private_collections_have_no_types() {
+    let app = blog().await;
+    for query in [
+        "{ staff { items { slug } } }",
+        "{ articles { items { data { editorItem { slug } } } } }",
+    ] {
+        let r = q(&app, query).await;
+        assert!(errors(&r).contains("Unknown field"), "{}", r.text);
+    }
+    let id = q(&app, "{ articles { items { data { title } } } }").await;
+    assert!(!id.text.contains(SECRET));
+}

@@ -1,0 +1,349 @@
+//! The design an item gets while nobody has made one: its title, a line with
+//! dates and names, the text, the pictures, and everything else with a label.
+//!
+//! A new template starts from the same design, so that nothing on the site
+//! moves on the day a template is published.
+
+use gesso_core::changes::{to_content_tree, Node, NodeExtras};
+use gesso_core::content::{Binding, Field, FieldType, Shape, SubField};
+use gesso_render::CollectionItem;
+use serde_json::{json, Value};
+
+/// Lays out the items of one collection.
+pub(crate) struct Layout<'a> {
+    pub schema: &'a [Shape],
+    pub shape: &'a Shape,
+    /// Leave out what this item has nothing for. Without it, every field has
+    /// its place.
+    pub item: Option<&'a CollectionItem>,
+}
+
+fn is_day(ty: FieldType) -> bool {
+    matches!(ty, FieldType::Date | FieldType::DateTime)
+}
+
+/// Field types that are names, and say so without a label.
+fn is_meta(ty: FieldType) -> bool {
+    matches!(
+        ty,
+        FieldType::Select | FieldType::Reference | FieldType::MultiRef
+    )
+}
+
+fn style(node: &mut Node, css: &[(&str, &str)]) {
+    let css = css.iter().map(|(k, v)| ((*k).to_owned(), json!(v)));
+    node.style.extend(css);
+}
+
+fn plain(kind: &str, css: &[(&str, &str)], children: Vec<Node>) -> Node {
+    let mut node = Node {
+        id: String::new(),
+        kind: kind.into(),
+        props: Default::default(),
+        style: Default::default(),
+        content: None,
+        binding: None,
+        children,
+    };
+    style(&mut node, css);
+    node
+}
+
+impl Layout<'_> {
+    /// The tree in the shape of the editor. `id` names its nodes.
+    pub(crate) fn tree(&self, id: &mut dyn FnMut() -> String) -> Node {
+        let collection = &self.shape.collection;
+        let fields: Vec<&Field> = self
+            .shape
+            .fields
+            .iter()
+            .filter(|f| collection.title_field.as_ref() != Some(&f.key) && self.filled(&f.key))
+            .collect();
+        let of = |ty: FieldType| fields.iter().copied().filter(move |f| f.field_type == ty);
+
+        let mut heading = self.bound("heading", Some("$title"), &[]);
+        heading.props.insert("level".into(), json!(1));
+        style(
+            &mut heading,
+            &[
+                ("font-size", "44px"),
+                ("line-height", "1.15"),
+                ("mobile:font-size", "32px"),
+            ],
+        );
+        let mut head = vec![heading];
+        let day = fields.iter().copied().find(|f| is_day(f.field_type));
+        let mut meta: Vec<Node> = Vec::new();
+        if let Some(field) = day {
+            meta.push(self.date(&field.key));
+        } else if self.is_article() {
+            meta.push(self.date("$published_at"));
+        }
+        let named = fields.iter().copied().filter(|f| is_meta(f.field_type));
+        meta.extend(named.map(|f| self.names(f)));
+        if !meta.is_empty() {
+            let css = [
+                ("display", "flex"),
+                ("flex-wrap", "wrap"),
+                ("gap", "4px 20px"),
+                ("font-size", "15px"),
+                ("color", "var(--site-muted)"),
+            ];
+            head.push(plain("container", &css, meta));
+        }
+        let css = [
+            ("display", "flex"),
+            ("flex-direction", "column"),
+            ("gap", "14px"),
+        ];
+        let mut body = vec![plain("container", &css, head)];
+
+        body.extend(of(FieldType::Image).map(|f| {
+            let mut image = self.bound("image", None, &[("src", &f.key)]);
+            style(
+                &mut image,
+                &[
+                    ("width", "100%"),
+                    ("height", "auto"),
+                    ("border-radius", "8px"),
+                ],
+            );
+            image
+        }));
+        let article = self.is_article();
+        body.extend(of(FieldType::LongText).enumerate().map(|(n, f)| {
+            let mut text = self.bound("text", Some(&f.key), &[]);
+            if n == 0 && article {
+                style(&mut text, &[("font-size", "20px"), ("line-height", "1.5")]);
+            }
+            text
+        }));
+        body.extend(of(FieldType::RichText).map(|f| self.bound("text", Some(&f.key), &[])));
+        body.extend(of(FieldType::Gallery).map(|f| self.pictures(f)));
+        body.extend(of(FieldType::Repeater).filter_map(|f| self.rows(f)));
+        let rest = fields.iter().copied();
+        let rest = rest.filter(|f| day.is_none_or(|d| d.key != f.key));
+        let facts: Vec<Node> = rest.filter_map(|f| self.fact(f)).collect();
+        if !facts.is_empty() {
+            let css = [("border-top", "1px solid var(--site-line)")];
+            body.push(plain("container", &css, facts));
+        }
+        let inner = plain(
+            "container",
+            &[
+                ("display", "flex"),
+                ("flex-direction", "column"),
+                ("gap", "32px"),
+                ("max-width", "720px"),
+                ("margin", "0 auto"),
+            ],
+            body,
+        );
+        let css = [("padding", "64px 24px"), ("mobile:padding", "40px 20px")];
+        let mut root = plain("section", &css, vec![inner]);
+        name(&mut root, id);
+        root
+    }
+
+    /// There is something to read, so the day it came out matters.
+    fn is_article(&self) -> bool {
+        let rich = |f: &Field| f.field_type == FieldType::RichText;
+        self.shape.fields.iter().any(rich)
+    }
+
+    fn filled(&self, key: &str) -> bool {
+        self.item
+            .is_none_or(|item| item.data.get(key).is_some_and(|v| !v.is_empty()))
+    }
+
+    fn bound(&self, kind: &str, field: Option<&str>, props: &[(&str, &str)]) -> Node {
+        let mut node = plain(kind, &[], Vec::new());
+        node.binding = Some(Binding {
+            collection: self.shape.collection.slug.clone(),
+            field: field.map(str::to_owned),
+            props: props
+                .iter()
+                .map(|(prop, key)| ((*prop).to_owned(), (*key).to_owned()))
+                .collect(),
+            ..Binding::default()
+        });
+        node
+    }
+
+    fn date(&self, key: &str) -> Node {
+        let mut node = self.bound("text", Some(key), &[("datetime", key)]);
+        node.props.insert("format".into(), json!("date:long"));
+        node
+    }
+
+    /// The names a choice or a reference stands for, linked to their pages.
+    fn names(&self, field: &Field) -> Node {
+        let key = &field.key;
+        let target = field.options.collection.as_deref();
+        let target = target.and_then(|slug| self.schema.iter().find(|s| s.collection.slug == slug));
+        let has_pages = target.is_some_and(|s| s.collection.route.is_some());
+        match (field.field_type, target) {
+            (FieldType::Reference, _) if has_pages => {
+                let url = format!("{key}.$url");
+                self.bound("link", Some(key), &[("href", &url)])
+            }
+            (FieldType::MultiRef, Some(target)) => {
+                let of = Layout {
+                    schema: self.schema,
+                    shape: target,
+                    item: None,
+                };
+                let one = match has_pages {
+                    true => of.bound("link", Some("$title"), &[("href", "$url")]),
+                    false => of.bound("text", Some("$title"), &[]),
+                };
+                let mut list = self.bound("collection-list", Some(key), &[]);
+                style(
+                    &mut list,
+                    &[
+                        ("display", "flex"),
+                        ("flex-wrap", "wrap"),
+                        ("gap", "4px 12px"),
+                    ],
+                );
+                list.children = vec![one];
+                list
+            }
+            _ => self.bound("text", Some(key), &[]),
+        }
+    }
+
+    fn pictures(&self, field: &Field) -> Node {
+        let mut image = self.bound("image", Some(&field.key), &[]);
+        style(
+            &mut image,
+            &[
+                ("width", "100%"),
+                ("height", "auto"),
+                ("border-radius", "8px"),
+            ],
+        );
+        let mut list = self.bound("collection-list", Some(&field.key), &[]);
+        style(
+            &mut list,
+            &[
+                ("display", "grid"),
+                ("grid-template-columns", "1fr 1fr"),
+                ("gap", "16px"),
+                ("mobile:grid-template-columns", "1fr"),
+            ],
+        );
+        list.children = vec![image];
+        list
+    }
+
+    /// A block for each row of a repeater. `None` when none of its parts can
+    /// be shown.
+    fn rows(&self, field: &Field) -> Option<Node> {
+        let part = |sub: &SubField| {
+            let key = format!("{}.{}", field.key, sub.key);
+            Some(match sub.field_type {
+                FieldType::Image => {
+                    let mut image = self.bound("image", None, &[("src", &key)]);
+                    style(&mut image, &[("max-width", "100%"), ("height", "auto")]);
+                    image
+                }
+                FieldType::Date | FieldType::DateTime => self.date(&key),
+                FieldType::Url | FieldType::Email | FieldType::File => {
+                    self.bound("link", Some(&key), &[("href", &key)])
+                }
+                FieldType::Text
+                | FieldType::LongText
+                | FieldType::RichText
+                | FieldType::Number
+                | FieldType::Select
+                | FieldType::Reference => self.bound("text", Some(&key), &[]),
+                _ => return None,
+            })
+        };
+        let mut parts: Vec<Node> = field.options.fields.iter().filter_map(part).collect();
+        let first = parts.first_mut()?;
+        if first.kind == "text" {
+            style(first, &[("font-weight", "600")]);
+        }
+        let css = [
+            ("display", "flex"),
+            ("flex-direction", "column"),
+            ("gap", "4px"),
+        ];
+        let mut list = self.bound("collection-list", Some(&field.key), &[]);
+        style(&mut list, &css);
+        style(&mut list, &[("gap", "20px")]);
+        list.children = vec![plain("container", &css, parts)];
+        let mut heading = plain("heading", &[("font-size", "24px")], Vec::new());
+        heading.props.insert("level".into(), json!(2));
+        heading.content = Some(field.name.clone());
+        Some(plain(
+            "container",
+            &[
+                ("display", "flex"),
+                ("flex-direction", "column"),
+                ("gap", "16px"),
+            ],
+            vec![heading, list],
+        ))
+    }
+
+    /// Name and value on one line.
+    fn fact(&self, field: &Field) -> Option<Node> {
+        let key = &field.key;
+        let value = match field.field_type {
+            FieldType::Text | FieldType::Number => self.bound("text", Some(key), &[]),
+            FieldType::Date | FieldType::DateTime => self.date(key),
+            FieldType::Url | FieldType::Email | FieldType::File => {
+                self.bound("link", Some(key), &[("href", key)])
+            }
+            _ => return None,
+        };
+        let css = [
+            ("min-width", "160px"),
+            ("font-size", "15px"),
+            ("color", "var(--site-muted)"),
+        ];
+        let mut label = plain("text", &css, Vec::new());
+        label.content = Some(field.name.clone());
+        Some(plain(
+            "container",
+            &[
+                ("display", "flex"),
+                ("flex-wrap", "wrap"),
+                ("gap", "2px 24px"),
+                ("padding", "12px 0"),
+                ("border-bottom", "1px solid var(--site-line)"),
+            ],
+            vec![label, value],
+        ))
+    }
+}
+
+fn name(node: &mut Node, id: &mut dyn FnMut() -> String) {
+    node.id = id();
+    for child in &mut node.children {
+        name(child, id);
+    }
+}
+
+/// `tree` as a page stores it: what a node shows besides its text is kept
+/// apart, by node.
+pub(crate) fn stored(tree: &Node) -> (gesso_core::content::Node, NodeExtras) {
+    fn collect(node: &Node, out: &mut NodeExtras) {
+        if !node.props.is_empty() {
+            let props = node.props.clone().into_iter().collect();
+            out.insert(node.id.clone(), props);
+        }
+        node.children.iter().for_each(|c| collect(c, out));
+    }
+    let mut extras = NodeExtras::new();
+    collect(tree, &mut extras);
+    (to_content_tree(tree), extras)
+}
+
+/// `tree` as the renderer reads it.
+pub(crate) fn json(tree: &Node) -> Value {
+    json!(tree)
+}

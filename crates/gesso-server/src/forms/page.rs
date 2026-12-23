@@ -38,7 +38,7 @@ pub(crate) struct Frame {
 }
 
 impl Frame {
-    /// `page` is [`own_page`] in the look of `site`. Nothing here counts
+    /// `page` is [`own_page`] in the look of `site`, with its bindings filled in. Nothing here counts
     /// visitors or runs a script of the site: what people type is private.
     pub(crate) fn of(id: &str, site: &RenderSite, page: &RenderPage) -> Result<Self, RenderError> {
         let site = RenderSite {
@@ -47,7 +47,7 @@ impl Frame {
                 font: site.head.font.clone(),
                 ..HeadAssets::default()
             },
-            ..site.clone()
+            ..site.emptied()
         };
         let none = ExtensionRuntime::empty();
         let policy = SitePolicy::for_site(&site, &[PageMeta::of(&site, page)], &none);

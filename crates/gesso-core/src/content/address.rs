@@ -33,6 +33,7 @@ const FILES: &[&str] = &[
     "feed.json",
     "feed.xml",
     "robots.txt",
+    "search.json",
     "sitemap.xml",
 ];
 

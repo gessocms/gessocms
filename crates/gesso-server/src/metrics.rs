@@ -8,6 +8,7 @@ use axum::{
     routing::{get, post},
     Extension, Json, Router,
 };
+use gesso_core::content::address::PAGINATION;
 use gesso_core::roles::Permission;
 use gesso_db::DbError;
 use serde::Deserialize;
@@ -129,15 +130,23 @@ async fn record(
     if !valid_id {
         return Err(ApiError::bad_request("invalid view").into());
     }
+    let slug = slug.filter(|_| column == "viewed");
+    let path = slug.as_deref().map(first_page);
+    let (route, item) = path.and_then(|p| p.rsplit_once('/')).unzip();
     // Vitals can arrive before the page view. Merge in either order.
     let day = today();
     let changed = sqlx::query(
-        "INSERT INTO page_measurements(site_id,view_id,day,viewed,lcp,inp,cls,page_id)
-      SELECT m.site_id,?,?,?,?,?,?,p.id FROM metric_sites m
+        "INSERT INTO page_measurements(site_id,view_id,day,viewed,lcp,inp,cls,page_id,item_id)
+      SELECT m.site_id,?,?,?,?,?,?,p.id,
+        (SELECT i.id FROM collections c JOIN items i ON i.collection_id=c.id
+         WHERE c.site_id=m.site_id AND c.route=? AND i.published_slug=?
+           AND i.published_at IS NOT NULL AND p.id IS NULL)
+      FROM metric_sites m
       LEFT JOIN pages p ON p.site_id=m.site_id AND p.published_at IS NOT NULL AND p.published_slug=?
       WHERE m.site_id=?
       ON CONFLICT(site_id,view_id) DO UPDATE SET
         page_id=CASE WHEN viewed=0 THEN excluded.page_id ELSE page_id END,
+        item_id=CASE WHEN viewed=0 THEN excluded.item_id ELSE item_id END,
         viewed=max(viewed,excluded.viewed), lcp=coalesce(excluded.lcp,lcp),
         inp=coalesce(excluded.inp,inp), cls=coalesce(excluded.cls,cls)",
     )
@@ -147,7 +156,9 @@ async fn record(
     .bind((column == "lcp").then_some(value))
     .bind((column == "inp").then_some(value))
     .bind((column == "cls").then_some(value))
-    .bind(slug.filter(|_| column == "viewed"))
+    .bind(route)
+    .bind(item)
+    .bind(path)
     .bind(&site)
     .execute(&state.pool)
     .await
@@ -167,9 +178,23 @@ async fn record(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// The page whose list goes on at `path`: `blog` for `blog/page/2`.
+fn first_page(path: &str) -> &str {
+    let Some((up, number)) = path.rsplit_once('/') else {
+        return path;
+    };
+    let number = number.parse::<u32>().is_ok_and(|n| n > 1);
+    match up.strip_suffix(PAGINATION).filter(|_| number) {
+        Some("") => "",
+        Some(first) => first.strip_suffix('/').unwrap_or(path),
+        None => path,
+    }
+}
+
 #[derive(Deserialize)]
 struct Period {
     days: i64,
+    /// Id of a page or an item.
     page: Option<String>,
 }
 
@@ -193,7 +218,7 @@ async fn report(
     let page = period.page.as_deref();
     let days: Vec<(i64, i64)> = sqlx::query_as(
         "SELECT day,count(*) FROM page_measurements WHERE site_id=? AND day>=? AND viewed=1
-         AND (? IS NULL OR page_id=?) GROUP BY day ORDER BY day DESC",
+         AND (? IS NULL OR coalesce(page_id,item_id)=?) GROUP BY day ORDER BY day DESC",
     )
     .bind(&site)
     .bind(first)
@@ -217,6 +242,7 @@ async fn report(
     ))
 }
 
+/// Id, title and path of a page or an item, and its views.
 type PageCount = (Option<String>, Option<String>, Option<String>, i64);
 
 async fn page_counts(
@@ -225,11 +251,18 @@ async fn page_counts(
     first: i64,
 ) -> Result<Vec<PageCount>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT p.id,p.published_title,p.published_slug,count(*)
-        FROM page_measurements m LEFT JOIN pages p
+        "SELECT coalesce(p.id,i.id),
+          coalesce(p.published_title,
+            nullif(trim(json_extract(i.published_data_json,'$.'||c.title_field)),''),
+            i.published_slug),
+          coalesce(p.published_slug,c.route||'/'||i.published_slug),count(*)
+        FROM page_measurements m
+        LEFT JOIN pages p
           ON p.id=m.page_id AND p.site_id=m.site_id AND p.published_at IS NOT NULL
+        LEFT JOIN (items i JOIN collections c ON c.id=i.collection_id AND c.route IS NOT NULL)
+          ON i.id=m.item_id AND c.site_id=m.site_id AND i.published_at IS NOT NULL
         WHERE m.site_id=? AND m.day>=? AND m.viewed=1
-        GROUP BY p.id ORDER BY count(*) DESC,p.id",
+        GROUP BY 1 ORDER BY count(*) DESC,1",
     )
     .bind(site)
     .bind(first)
@@ -249,7 +282,7 @@ async fn percentile(
         "WITH raw AS (
         SELECT CASE ? WHEN 'lcp' THEN lcp WHEN 'inp' THEN inp WHEN 'cls' THEN cls END AS v
         FROM page_measurements WHERE site_id=? AND day>=? AND viewed=1
-          AND (? IS NULL OR page_id=?)
+          AND (? IS NULL OR coalesce(page_id,item_id)=?)
       ), samples AS (SELECT v FROM raw WHERE v IS NOT NULL)
       SELECT count(*),(SELECT v FROM samples ORDER BY v LIMIT 1
         OFFSET (SELECT max(0,(count(*)*3-1)/4) FROM samples)) FROM samples",
@@ -340,6 +373,77 @@ mod tests {
         assert_eq!(
             percentile(&pool, "s", today(), "lcp", None).await.unwrap(),
             (0, None)
+        );
+    }
+
+    #[test]
+    fn later_pages_of_a_list_count_for_the_first() {
+        for (path, first) in [
+            ("blog/page/2", "blog"),
+            ("page/12", ""),
+            ("blog/page/1", "blog/page/1"),
+            ("blog/homepage/2", "blog/homepage/2"),
+            ("page", "page"),
+            ("docs/2", "docs/2"),
+        ] {
+            assert_eq!(first_page(path), first);
+        }
+    }
+
+    #[tokio::test]
+    async fn the_page_of_an_item_counts_for_the_item() {
+        let pool = crate::http::test_pool().await;
+        for sql in [
+            "INSERT INTO sites(id,name,domain,created_at) VALUES('s','Site','',0)",
+            "INSERT INTO metric_sites VALUES('s')",
+            "INSERT INTO pages(id,site_id,slug,title,tree_json,updated_at,published_slug,published_title,published_tree_json,published_seo_json,published_at)
+             VALUES ('list','s','blog','Blog','{}',1,'blog','Blog','{}','{}',1)",
+            "INSERT INTO collections(id,site_id,name,slug,route,title_field) VALUES ('c','s','Posts','posts','blog','title')",
+            "INSERT INTO items(id,collection_id,slug,data_json,created_at,updated_at,published_slug,published_data_json,published_seo_json,published_at,first_published_at)
+             VALUES ('live','c','new','{\"title\":\"Draft\"}',1,1,'soup','{\"title\":\"Soup\"}','{}',1,1),
+                    ('draft','c','secret','{}',1,1,NULL,NULL,NULL,NULL,NULL)",
+        ] {
+            sqlx::query(sql).execute(&pool).await.unwrap();
+        }
+        let app = crate::http::app(&crate::config::test_config(), pool.clone());
+        let slugs = [
+            "blog/soup",
+            "blog/soup",
+            "blog/secret",
+            "blog/new",
+            "blog/page/3",
+        ];
+        for (i, slug) in slugs.iter().enumerate() {
+            let view = json!({"view":format!("12345678-1234-1234-1234-{i:012}"),"metric":"view","value":1,"slug":slug});
+            let sent = Request::post("/metrics/s")
+                .header(header::ORIGIN, "http://localhost")
+                .header(header::HOST, "localhost")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(view.to_string()))
+                .unwrap();
+            let status = app.clone().oneshot(sent).await.unwrap().status();
+            assert_eq!(status, StatusCode::NO_CONTENT);
+        }
+        let row = |id: &str, title: &str, path: &str, n| {
+            (Some(id.into()), Some(title.into()), Some(path.into()), n)
+        };
+        assert_eq!(
+            page_counts(&pool, "s", today()).await.unwrap(),
+            vec![
+                (None, None, None, 2),
+                row("live", "Soup", "blog/soup", 2),
+                row("list", "Blog", "blog", 1),
+            ]
+        );
+        sqlx::query("UPDATE page_measurements SET lcp=5 WHERE item_id='live'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(
+            percentile(&pool, "s", today(), "lcp", Some("live"))
+                .await
+                .unwrap(),
+            (2, Some(5.))
         );
     }
 }

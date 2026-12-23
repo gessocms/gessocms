@@ -363,7 +363,7 @@ pub fn not_found_site(site: &RenderSite) -> Cow<'_, RenderSite> {
     }
     Cow::Owned(RenderSite {
         lang: "en".into(),
-        ..site.clone()
+        ..site.emptied()
     })
 }
 

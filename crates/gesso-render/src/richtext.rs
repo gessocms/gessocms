@@ -1165,6 +1165,99 @@ impl Publisher<'_> {
     }
 }
 
+/// Rich text for a feed: no styles or frames, and full addresses. `url` is the
+/// page it belongs to.
+pub(crate) fn for_feed(
+    input: &str,
+    images: &BTreeMap<String, ImageAsset>,
+    base: &str,
+    url: &str,
+) -> String {
+    let mut out = String::with_capacity(input.len());
+    if input.contains('<') {
+        FeedText { images, base, url }.pieces(&parse(input), &mut out);
+    } else {
+        escape_html_into(input, &mut out, escape_text_into);
+    }
+    out
+}
+
+struct FeedText<'a> {
+    images: &'a BTreeMap<String, ImageAsset>,
+    base: &'a str,
+    url: &'a str,
+}
+
+impl FeedText<'_> {
+    fn pieces(&self, pieces: &[Piece], out: &mut String) {
+        for piece in pieces {
+            match piece {
+                Piece::Text(text) => out.push_str(text),
+                Piece::Element(el) => self.element(el, out),
+            }
+        }
+    }
+
+    /// `address` is escaped, like every attribute of an element.
+    fn full(&self, address: &str) -> String {
+        let site = self.base.trim_end_matches('/');
+        let front = match address.as_bytes() {
+            [b'/', b'/', ..] => "https:",
+            [b'/', ..] => site,
+            [b'#' | b'?', ..] => self.url,
+            _ => return address.to_owned(),
+        };
+        let mut out = String::new();
+        escape_attr_into(front, &mut out);
+        out + address
+    }
+
+    fn element(&self, el: &Element, out: &mut String) {
+        match el.tag {
+            "br" | "hr" => write_tag(el.tag, &[], out),
+            "img" => self.image(el, out),
+            "a" => {
+                let href = self.full(el.attr("href").unwrap_or_default());
+                write_tag("a", &[("href", href)], out);
+                self.pieces(&el.children, out);
+                close_tag("a", out);
+            }
+            tag => {
+                let mut attrs = el.attrs.clone();
+                attrs.retain(|(name, _)| matches!(*name, "colspan" | "rowspan" | "start"));
+                write_tag(tag, &attrs, out);
+                match (el.attr("data-checked"), el.attr("data-embed")) {
+                    (Some(done), _) => out.push_str(match done {
+                        "true" => "\u{2611} ",
+                        _ => "\u{2610} ",
+                    }),
+                    (_, Some(film)) => {
+                        write_tag("a", &[("href", film.to_owned())], out);
+                        out.push_str(film);
+                        close_tag("a", out);
+                    }
+                    _ => {}
+                }
+                self.pieces(&el.children, out);
+                close_tag(tag, out);
+            }
+        }
+    }
+
+    fn image(&self, el: &Element, out: &mut String) {
+        let src = el.attr("src").unwrap_or_default();
+        let asset = self.images.get(src);
+        let shown = asset.map_or(src, |asset| &asset.src);
+        let mut attrs = vec![("src", self.full(shown))];
+        attrs.push(("alt", el.attr("alt").unwrap_or_default().to_owned()));
+        if let Some((w, h)) = asset.and_then(|a| a.width.zip(a.height)) {
+            attrs.push(("width", w.to_string()));
+            attrs.push(("height", h.to_string()));
+        }
+        write_tag("img", &attrs, out);
+    }
+}
+
 // ---------------------------------------------------------------- asking
 
 fn walk<'a>(pieces: &'a [Piece], f: &mut dyn FnMut(&'a Element)) {

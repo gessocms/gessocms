@@ -62,6 +62,7 @@ pub fn seo_page() -> RenderPage {
         social_description: Some("Design visually. Publish static HTML.".into()),
         social_image: Some("https://example.com/og.png".into()),
         metadata_enabled: true,
+        ..Seo::default()
     };
     page
 }
@@ -79,6 +80,8 @@ pub fn site_with(pages: Vec<RenderPage>) -> RenderSite {
         head_html: None,
         head: Default::default(),
         shell: Default::default(),
+        feeds: vec![],
+        search: false,
     }
 }
 

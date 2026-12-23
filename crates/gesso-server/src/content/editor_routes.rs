@@ -71,6 +71,8 @@ struct SiteOut {
     #[serde(rename = "effectiveUrl")]
     effective_url: Option<String>,
     lang: String,
+    /// The site has a `search.json` for a search box.
+    search: bool,
 }
 
 impl SiteOut {
@@ -80,6 +82,7 @@ impl SiteOut {
             public_url: publish::configured(&site),
             effective_url: Some(effective).filter(|url| !url.is_empty()),
             lang: publish::language(&site),
+            search: publish::searchable(&site),
             id: site.id,
             name: site.name,
             domain: site.domain,
@@ -113,12 +116,14 @@ struct PatchSite {
     #[serde(rename = "publicUrl")]
     public_url: Option<String>,
     lang: Option<String>,
+    search: Option<bool>,
 }
 
 impl WireBody for PatchSite {
     const MAX_BYTES: usize = 1024;
     fn validate(&self) -> Res<()> {
-        if self.name.is_none() && self.public_url.is_none() && self.lang.is_none() {
+        let settings = self.public_url.is_none() && self.lang.is_none() && self.search.is_none();
+        if self.name.is_none() && settings {
             return Err(parse_fail());
         }
         if self.name.as_ref().is_some_and(|name| {
@@ -172,7 +177,21 @@ async fn patch_site(
     if let Some(lang) = body.lang.as_deref().and_then(publish::parse_language) {
         site.settings.insert(publish::LANG_KEY.into(), lang.into());
     }
+    match body.search {
+        Some(true) => site
+            .settings
+            .insert(publish::SEARCH_KEY.into(), true.into()),
+        Some(false) => site.settings.remove(publish::SEARCH_KEY),
+        None => None,
+    };
     let address = |site: &Site| publish::configured(site).unwrap_or_default();
+    let search = |site: &Site| {
+        if publish::searchable(site) {
+            "on"
+        } else {
+            "off"
+        }
+    };
     let changes = [
         (
             "site.rename",
@@ -187,6 +206,7 @@ async fn patch_site(
                     &publish::language(&site),
                 ),
                 ("public address", &address(&before), &address(&site)),
+                ("search file", search(&before), search(&site)),
             ]),
         ),
     ];

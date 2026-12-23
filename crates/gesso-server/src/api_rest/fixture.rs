@@ -211,3 +211,131 @@ pub(crate) async fn seed(pool: &SqlitePool) -> Fixture {
         draft_page_id,
     }
 }
+
+/// Name of a file in the library that [`seed_blog`] uses.
+pub(crate) const COVER: &str = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
+
+/// Next to [`seed`]: articles under /blog/ that refer to people (one of them a
+/// draft), tags, and staff, a collection that is not public.
+pub(crate) async fn seed_blog(pool: &SqlitePool, site_id: &str) {
+    sqlx::query(
+        "INSERT INTO media (id, mime, ext, bytes, width, height, original_name, alt, created_at)
+         VALUES (?, 'image/jpeg', 'jpg', 9, 1600, 900, 'SECRET-name.jpg', 'A loaf', 1)",
+    )
+    .bind(COVER)
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO media_variants (media_id, width, height, bytes) VALUES (?, 480, 270, 5)",
+    )
+    .bind(COVER)
+    .execute(pool)
+    .await
+    .unwrap();
+    let mut made = Vec::new();
+    for (slug, route, public, fields) in [
+        (
+            "people",
+            Some("people"),
+            true,
+            vec![("name", FieldType::Text, "")],
+        ),
+        ("tags", None, true, vec![("name", FieldType::Text, "")]),
+        ("staff", None, false, vec![("name", FieldType::Text, "")]),
+        (
+            "articles",
+            Some("blog"),
+            true,
+            vec![
+                ("title", FieldType::Text, ""),
+                ("on", FieldType::Date, ""),
+                ("cover", FieldType::Image, ""),
+                ("author", FieldType::Reference, "people"),
+                ("editor", FieldType::Reference, "staff"),
+                ("tags", FieldType::MultiRef, "tags"),
+            ],
+        ),
+    ] {
+        let id = new_id();
+        let mut fields = fields;
+        if slug == "people" {
+            fields.push(("photo", FieldType::Image, ""));
+        }
+        let fields: Vec<Field> = (fields.into_iter().enumerate())
+            .map(|(i, (key, field_type, to))| {
+                let options = match to {
+                    "" => json!({}),
+                    to => json!({ "collection": to }),
+                };
+                Field {
+                    id: new_id(),
+                    collection_id: id.clone(),
+                    name: key.into(),
+                    key: key.into(),
+                    field_type,
+                    options: serde_json::from_value(options).unwrap(),
+                    position: i as i64,
+                    ..Field::default()
+                }
+            })
+            .collect();
+        let collection = Collection {
+            id: id.clone(),
+            site_id: site_id.into(),
+            name: slug.into(),
+            slug: slug.into(),
+            route: route.map(str::to_owned),
+            title_field: Some(fields[0].key.clone()),
+            settings: serde_json::from_value(json!({ "public_api": public })).unwrap(),
+            ..Collection::default()
+        };
+        let mut tx = gesso_db::begin_immediate(pool).await.unwrap();
+        collections::create_with_fields_in(&mut tx, &collection, &fields)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        made.push(id);
+    }
+    let add = |collection: usize, slug: &'static str, status: ItemStatus, data: Value| {
+        let collection_id = made[collection].clone();
+        async move {
+            let item = Item {
+                id: new_id(),
+                collection_id,
+                slug: slug.into(),
+                data: data.as_object().unwrap().clone(),
+                status,
+                ..Item::default()
+            };
+            items::create(pool, item).await.unwrap().id
+        }
+    };
+    use ItemStatus::{Draft, Published};
+    let ada = add(
+        0,
+        "ada",
+        Published,
+        json!({ "name": "Ada", "photo": COVER }),
+    )
+    .await;
+    let bob = add(0, "bob", Draft, json!({ "name": "SECRET Bob" })).await;
+    let food = add(1, "food", Published, json!({ "name": "Food" })).await;
+    let city = add(1, "city", Published, json!({ "name": "City" })).await;
+    let hidden = add(1, "hidden", Draft, json!({ "name": "SECRET tag" })).await;
+    let staff = add(2, "sam", Published, json!({ "name": "SECRET Sam" })).await;
+    for (slug, data) in [
+        (
+            "bread",
+            json!({ "title": "Bread", "on": "2026-03-01", "author": ada, "editor": staff,
+                    "tags": [food, hidden, city], "cover": COVER }),
+        ),
+        (
+            "apples",
+            json!({ "title": "apples", "on": "2026-02-01", "author": bob, "tags": [food] }),
+        ),
+        ("cheese", json!({ "title": "Cheese", "author": ada })),
+    ] {
+        add(3, slug, Published, data).await;
+    }
+}

@@ -39,6 +39,43 @@ pub struct RenderSite {
     /// Theme colours, header and footer.
     #[serde(default)]
     pub shell: crate::SiteShell,
+    /// Feeds of collections, named in the head of every page.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub feeds: Vec<FeedLink>,
+    /// Write `search.json`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub search: bool,
+}
+
+impl RenderSite {
+    /// This site without its pages and collections, for a page that is filled
+    /// in already. Items can be many, so they are not copied.
+    #[must_use]
+    pub fn emptied(&self) -> Self {
+        Self {
+            name: self.name.clone(),
+            base_url: self.base_url.clone(),
+            lang: self.lang.clone(),
+            pages: Vec::new(),
+            collections: Vec::new(),
+            favicon: self.favicon.clone(),
+            webfont_href: self.webfont_href.clone(),
+            webfont_family: self.webfont_family.clone(),
+            head_html: self.head_html.clone(),
+            head: self.head.clone(),
+            shell: self.shell.clone(),
+            feeds: self.feeds.clone(),
+            search: self.search,
+        }
+    }
+}
+
+/// Where the feeds of one collection are.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FeedLink {
+    pub title: String,
+    /// Path in front of `feed.xml` and `feed.json`, without outer slashes.
+    pub route: String,
 }
 
 /// Fonts the site serves itself, analytics tags, and Gesso's page-view script.
@@ -87,6 +124,8 @@ impl RenderSite {
             head_html: None,
             head: HeadAssets::default(),
             shell: crate::SiteShell::default(),
+            feeds: vec![],
+            search: false,
         }
     }
 }
@@ -105,6 +144,56 @@ pub struct RenderPage {
     #[serde(default)]
     pub seo: Seo,
     pub tree: RenderNode,
+    /// Set for the page of an item.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<ItemInfo>,
+    /// Pages above this one, the front page first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub crumbs: Vec<Crumb>,
+    /// The list of this page that goes on at other addresses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paging: Option<PageLinks>,
+}
+
+/// What a page about an item says about it to search engines.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ItemInfo {
+    /// Name of the collection.
+    pub section: String,
+    /// It is something to read, not a product or a person.
+    pub article: bool,
+    /// In UTC, like `2026-12-31T09:30:00Z`.
+    pub published_at: String,
+    pub updated_at: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub authors: Vec<Person>,
+    /// Leave it out of `search.json`, `llms.txt` and the page statistics.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub private: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Person {
+    pub name: String,
+    /// Path of their page on this site.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Crumb {
+    pub title: String,
+    pub slug: String,
+}
+
+/// Place of a page in a list that is spread over several.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PageLinks {
+    /// Node id of the list. The links stand below it.
+    pub node: String,
+    /// From 1.
+    pub page: u32,
+    pub pages: u32,
 }
 
 impl RenderPage {
@@ -122,7 +211,22 @@ impl RenderPage {
             updated_at: None,
             seo: Seo::default(),
             tree,
+            item: None,
+            crumbs: Vec::new(),
+            paging: None,
         }
+    }
+
+    /// Which page of its list this is, from 1.
+    #[must_use]
+    pub fn number(&self) -> u32 {
+        self.paging.as_ref().map_or(1, |p| p.page.max(1))
+    }
+
+    /// Its own address: `blog/page/2` for the second page of `blog`.
+    #[must_use]
+    pub fn path(&self) -> String {
+        crate::paths::page_path(&self.slug, self.number())
     }
 }
 
@@ -143,6 +247,19 @@ pub struct PageMeta {
     pub noindex: bool,
     pub words: u32,
     pub headings: u32,
+    /// Name of the collection, on the page of an item.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub section: Option<String>,
+    /// See [`ItemInfo::private`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub private: bool,
+    /// A later page of a list. It repeats the page before it, so only its
+    /// address counts.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub continued: bool,
+    /// The words on the page, for `search.json`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
     /// For the site's security policy.
     #[serde(default)]
     pub outside: crate::Outside,
@@ -152,8 +269,11 @@ impl PageMeta {
     #[must_use]
     pub fn of(site: &RenderSite, page: &RenderPage) -> Self {
         let tree = crate::resolve::resolved(site, &page.tree);
+        let continued = page.number() > 1;
+        let private = page.item.as_ref().is_some_and(|item| item.private);
+        let searched = site.search && !continued && !private && !page.seo.noindex;
         Self {
-            slug: page.slug.clone(),
+            slug: page.path(),
             title: page.title.clone(),
             updated_at: page.updated_at.clone(),
             description: page.seo.description.clone().filter(|d| !d.is_empty()),
@@ -161,6 +281,10 @@ impl PageMeta {
             noindex: page.seo.noindex,
             words: crate::ext::count_words(&tree),
             headings: crate::ext::heading_count(&tree),
+            section: page.item.as_ref().map(|item| item.section.clone()),
+            private,
+            continued,
+            text: searched.then(|| crate::search::words_of(&tree)),
             outside: crate::Outside::of(&tree),
         }
     }
@@ -177,6 +301,10 @@ pub struct Seo {
     pub social_description: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub social_image: Option<String>,
+    /// The social image as the media library knows it. Its address stands in
+    /// for `social_image` when that is not set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<ImageAsset>,
     /// Enable social tags with fallback values for pages edited in the SEO panel.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub metadata_enabled: bool,
