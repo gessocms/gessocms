@@ -161,6 +161,8 @@ pub(super) struct Filled {
     /// How many pages its list takes.
     pub pages: u32,
     pub cut: Vec<gesso_render::CutOff>,
+    /// Nodes that would make the page too large.
+    pub left_out: Vec<String>,
 }
 
 impl Site {
@@ -652,6 +654,7 @@ fn fill(mut page: RenderPage, at: At<'_>, resolver: &Resolver<'_>) -> Result<Fil
             reads: Reads::default(),
             pages: 1,
             cut: Vec::new(),
+            left_out: Vec::new(),
         });
     }
     let done = resolver.resolve(&page.tree, at)?;
@@ -667,6 +670,7 @@ fn fill(mut page: RenderPage, at: At<'_>, resolver: &Resolver<'_>) -> Result<Fil
         reads: done.reads,
         pages,
         cut: done.cut,
+        left_out: done.left_out,
     })
 }
 

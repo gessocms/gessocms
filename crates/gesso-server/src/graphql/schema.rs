@@ -630,15 +630,13 @@ fn list_items_field(name: &str, conn: &str, coll: Coll) -> Field {
                     filters,
                     sort,
                     after,
-                    limit: first + 1,
+                    limit: first,
                 };
-                let mut rows = published::list_items(&g.pool, id, &query)
+                let (rows, more) = published::list_items(&g.pool, id, &query)
                     .await
                     .map_err(internal)?;
-                let limit = usize::try_from(first).unwrap_or(0);
-                let more = rows.len() > limit;
-                let next = more.then(|| encode_item_cursor(sort, &rows[limit - 1]));
-                rows.truncate(limit);
+                let last = rows.last().filter(|_| more);
+                let next = last.map(|last| encode_item_cursor(sort, last));
                 Ok(Some(FieldValue::owned_any(json!({
                     "items": coll.items(g, &rows, &data).await?,
                     "nextCursor": next,

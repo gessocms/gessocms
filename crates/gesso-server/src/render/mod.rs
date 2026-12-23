@@ -37,7 +37,7 @@ use serde_json::{Map, Value};
 pub(crate) use item_page::{Subject, Template};
 pub(crate) use items::{
     collection, image_field_values, image_srcs, item, listed_collections, media_field_values,
-    media_values, reached,
+    media_values, reached, read_keys,
 };
 
 /// Deeper nodes are dropped (stored trees are capped at 32 levels anyway).

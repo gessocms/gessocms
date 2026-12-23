@@ -12,11 +12,13 @@
 use crate::addresses::{self, Look};
 use crate::changes::SaveError;
 use crate::revisions::{self, Clash};
+use crate::stop::Watch;
 use crate::targets::Doc;
 use crate::{
-    approvals, begin_immediate, collections, items, map_db_err, now_ms, parse_object, redirects,
-    schedules, DbError,
+    approvals, begin_immediate, collections, items, map_db_err, now_ms, parse_object, parse_some,
+    redirects, schedules, DbError, MAX_PAGE_BYTES,
 };
+use futures_util::TryStreamExt;
 use gesso_core::content::address::Source;
 use gesso_core::content::{
     validate_field_key, validate_slug, Collection, Field, FieldType, FilterOp, Item, Shape, Target,
@@ -702,6 +704,32 @@ pub async fn all_items(
     rows.iter().map(LiveRow::parse).collect()
 }
 
+/// [`all_items`] with only the fields that `keep` wants. The rest of a row is
+/// gone before the next one is read, so what is in memory depends on what is
+/// asked for and not on how much people have written.
+pub async fn all_items_with(
+    conn: &mut SqliteConnection,
+    collection_id: &str,
+    keep: &(dyn Fn(&str) -> bool + Sync),
+) -> Result<Vec<PublishedItem>, DbError> {
+    let mut rows = sqlx::query_as::<_, LiveRow>(live_items!("? ORDER BY i.published_slug"))
+        .bind(collection_id)
+        .fetch(conn);
+    let mut out = Vec::new();
+    while let Some(mut row) = rows.try_next().await? {
+        let data = parse_some(&row.published_data_json, "published_data_json", &|key| {
+            keep(key)
+        })?;
+        row.published_data_json = "{}".into();
+        row.published_seo_json = "{}".into();
+        out.push(PublishedItem {
+            data,
+            ..row.parse()?
+        });
+    }
+    Ok(out)
+}
+
 /// [`all_items`] before they are parsed.
 pub async fn all_rows(
     conn: &mut SqliteConnection,
@@ -727,21 +755,29 @@ pub async fn item_by_slug(
     row.map(|row| row.parse()).transpose()
 }
 
-/// The live items with these ids that belong to `collection_id`, by id.
+/// The live items with these ids that belong to `collection_id`, by id. `None`
+/// when their content is longer than the bytes that are `left`.
 pub async fn items_by_id(
     pool: &SqlitePool,
     collection_id: &str,
     ids: &[&str],
-) -> Result<HashMap<String, PublishedItem>, DbError> {
-    let rows: Vec<LiveRow> = sqlx::query_as(live_items!(
+    left: &mut usize,
+) -> Result<Option<HashMap<String, PublishedItem>>, DbError> {
+    let mut rows = sqlx::query_as::<_, LiveRow>(live_items!(
         "? AND i.id IN (SELECT value FROM json_each(?))"
     ))
     .bind(collection_id)
     .bind(serde_json::to_string(ids)?)
-    .fetch_all(pool)
-    .await?;
-    let each = rows.iter().map(|row| Ok((row.id.clone(), row.parse()?)));
-    each.collect()
+    .fetch(pool);
+    let mut out = HashMap::new();
+    while let Some(row) = rows.try_next().await? {
+        let Some(rest) = left.checked_sub(row.published_data_json.len()) else {
+            return Ok(None);
+        };
+        *left = rest;
+        out.insert(row.id.clone(), row.parse()?);
+    }
+    Ok(Some(out))
 }
 
 /// A typed filter operand, also the value a cursor stands at.
@@ -827,24 +863,36 @@ pub struct ItemQuery<'a> {
     pub filters: Vec<ItemFilter<'a>>,
     pub sort: ItemSort<'a>,
     pub after: Option<ItemCursor>,
-    /// Rows to fetch, clamped to `1..=MAX_PAGE_SIZE + 1` (the extra row tells
-    /// the caller whether there is a next page).
+    /// Most rows on the page, `1..=MAX_PAGE_SIZE`.
     pub limit: i64,
 }
 
-/// Published items of one collection matching `query`.
+/// Published items of one collection matching `query`, and whether there are
+/// more after them. A page of very long items ends before its limit.
 pub async fn list_items(
     pool: &SqlitePool,
     collection_id: &str,
     query: &ItemQuery<'_>,
-) -> Result<Vec<PublishedItem>, DbError> {
+) -> Result<(Vec<PublishedItem>, bool), DbError> {
     let mut qb = build_list_query(collection_id, query)?;
-    let rows: Vec<LiveRow> = qb
-        .build_query_as()
-        .fetch_all(pool)
-        .await
-        .map_err(map_db_err)?;
-    rows.iter().map(LiveRow::parse).collect()
+    let mut conn = pool.acquire().await?;
+    let watch = Watch::over(&mut conn).await?;
+    let mut out = Vec::new();
+    let mut more = false;
+    let mut bytes = 0;
+    {
+        let mut rows = qb.build_query_as::<LiveRow>().fetch(&mut *conn);
+        while let Some(row) = rows.try_next().await.map_err(map_db_err)? {
+            if out.len() as i64 == query.limit.clamp(1, MAX_PAGE_SIZE) || bytes > MAX_PAGE_BYTES {
+                more = true;
+                break;
+            }
+            bytes += row.published_data_json.len();
+            out.push(row.parse()?);
+        }
+    }
+    watch.done(&mut conn).await?;
+    Ok((out, more))
 }
 
 /// How many published items of one collection match `filters`.
@@ -858,8 +906,12 @@ pub async fn count_items(
     );
     qb.push_bind(collection_id);
     push_filters(&mut qb, filters)?;
-    let count = qb.build_query_scalar().fetch_one(pool).await;
-    count.map_err(map_db_err)
+    let mut conn = pool.acquire().await?;
+    let watch = Watch::over(&mut conn).await?;
+    let count = qb.build_query_scalar().fetch_one(&mut *conn).await;
+    let count = count.map_err(map_db_err)?;
+    watch.done(&mut conn).await?;
+    Ok(count)
 }
 
 fn json_path(field: &Field) -> Result<String, DbError> {
@@ -1056,7 +1108,8 @@ fn build_list_query(
         qb.push(dir).push(", ");
     }
     qb.push("i.published_slug").push(dir).push(" LIMIT ");
-    qb.push_bind(query.limit.clamp(1, MAX_PAGE_SIZE + 1));
+    // One more tells whether there is a next page.
+    qb.push_bind(query.limit.clamp(1, MAX_PAGE_SIZE) + 1);
     Ok(qb)
 }
 
@@ -1189,7 +1242,7 @@ mod tests {
             ..ItemQuery::default()
         };
         assert_eq!(
-            slugs(&list_items(&pool, &c.id, &q).await.unwrap()),
+            slugs(&list_items(&pool, &c.id, &q).await.unwrap().0),
             ["a", "c"]
         );
         let mut conn = pool.acquire().await.unwrap();
@@ -1206,7 +1259,7 @@ mod tests {
             limit: 50,
             ..ItemQuery::default()
         };
-        assert!(list_items(&pool, &c.id, &q).await.unwrap().is_empty());
+        assert!(list_items(&pool, &c.id, &q).await.unwrap().0.is_empty());
     }
 
     #[tokio::test]
@@ -1228,13 +1281,16 @@ mod tests {
             after: None,
             limit: 2,
         };
-        let page = list_items(&pool, &c.id, &q).await.unwrap();
+        let (page, _) = list_items(&pool, &c.id, &q).await.unwrap();
         assert_eq!(slugs(&page), ["e", "d"]);
         let q2 = ItemQuery {
             after: Some(after("d")),
             ..q.clone()
         };
-        assert_eq!(slugs(&list_items(&pool, &c.id, &q2).await.unwrap()), ["c"]);
+        assert_eq!(
+            slugs(&list_items(&pool, &c.id, &q2).await.unwrap().0),
+            ["c"]
+        );
 
         let q = ItemQuery {
             filters: vec![
@@ -1244,7 +1300,7 @@ mod tests {
             limit: 10,
             ..ItemQuery::default()
         };
-        assert_eq!(slugs(&list_items(&pool, &c.id, &q).await.unwrap()), ["b"]);
+        assert_eq!(slugs(&list_items(&pool, &c.id, &q).await.unwrap().0), ["b"]);
     }
 
     #[tokio::test]
@@ -1264,7 +1320,7 @@ mod tests {
             limit: 10,
             ..ItemQuery::default()
         };
-        assert!(list_items(&pool, &c.id, &q).await.unwrap().is_empty());
+        assert!(list_items(&pool, &c.id, &q).await.unwrap().0.is_empty());
         let q = ItemQuery {
             filters: vec![filter(&forged, FilterOp::Eq, text("x"))],
             limit: 10,
@@ -1289,7 +1345,7 @@ mod tests {
         for slug in ["old", "undated", "waits"] {
             item(&pool, &c, slug, 1, ItemStatus::Draft).await;
         }
-        let items = items::list(&pool, &c.id, None, None, 10).await.unwrap();
+        let (items, _) = items::list(&pool, &c.id, None, None, 10).await.unwrap();
         let id = |slug: &str| items.iter().find(|i| i.slug == slug).unwrap().id.clone();
         let mut conn = pool.acquire().await.unwrap();
         publish_item_since(&mut conn, &id("old"), 1_000, 5_000)
@@ -1518,7 +1574,7 @@ mod tests {
                 limit: 10,
                 ..ItemQuery::default()
             };
-            let found = list_items(&pool, &c.id, &q).await.unwrap();
+            let (found, _) = list_items(&pool, &c.id, &q).await.unwrap();
             assert_eq!(slugs(&found).concat(), wanted, "{} {op:?}", field.key);
         }
 
@@ -1542,7 +1598,7 @@ mod tests {
                 };
                 let mut seen = String::new();
                 loop {
-                    let page = list_items(&pool, &c.id, &q).await.unwrap();
+                    let (page, _) = list_items(&pool, &c.id, &q).await.unwrap();
                     let Some(last) = page.last() else { break };
                     seen.push_str(&slugs(&page).concat());
                     q.after = Some(ItemCursor {

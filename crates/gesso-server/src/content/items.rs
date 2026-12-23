@@ -12,7 +12,7 @@ use super::presence::{save_fail, valid_token};
 use super::trash;
 use crate::auth::AuthUser;
 use crate::http::wire::{parse_fail, Fail, Res, Wire, WireBody};
-use crate::http::{ApiError, AppState, ClientIp};
+use crate::http::{ApiError, AppState, ClientIp, Turn};
 use crate::media::handlers;
 use crate::policy::Bypass;
 use crate::publish::{approval_for, export_and_deploy, go_live, take_down};
@@ -30,7 +30,7 @@ use gesso_core::content::{
 };
 use gesso_core::roles::Permission;
 use gesso_db::changes::SaveError;
-use gesso_db::listing::{self, Choice, Counts, Listed};
+use gesso_db::listing::{self, Choice, Counts, Listed, Want};
 use gesso_db::published::Approval;
 use gesso_db::revisions::Base;
 use gesso_db::{approvals, audit, collections, items, DbError};
@@ -158,9 +158,11 @@ struct ListQuery {
     limit: Option<i64>,
 }
 
-/// Every item with all of its content, by slug. For API clients.
+/// Every item with all of its content, by slug. For API clients. A page of
+/// very long items ends before its limit.
 async fn list_items(
     State(state): State<AppState>,
+    _turn: Turn,
     Path(id): Path<String>,
     Query(q): Query<ListQuery>,
 ) -> Res<Json<ItemsBody>> {
@@ -170,11 +172,9 @@ async fn list_items(
         validate_slug(after, false).map_err(|_| Fail::from(ApiError::bad_request("invalid id")))?;
     }
     let limit = page_limit(q.limit);
-    let items = items::list(&state.pool, &id, status, q.after.as_deref(), limit).await?;
-    let next_after = items
-        .last()
-        .filter(|_| items.len() as i64 >= limit)
-        .map(|item| item.slug.clone());
+    let list = items::list(&state.pool, &id, status, q.after.as_deref(), limit);
+    let (items, more) = list.await?;
+    let next_after = items.last().filter(|_| more).map(|item| item.slug.clone());
     Ok(Json(ItemsBody { items, next_after }))
 }
 
@@ -266,6 +266,7 @@ struct RowsBody {
 
 async fn rows(
     State(state): State<AppState>,
+    _turn: Turn,
     Path(id): Path<String>,
     Query(q): Query<RowsQuery>,
 ) -> Res<Json<RowsBody>> {
@@ -274,17 +275,6 @@ async fn rows(
     let state_of = q.state()?;
     let mut tx = state.pool.begin().await.map_err(DbError::from)?;
     let fields = collections::list_fields_on(&mut tx, &id).await?;
-    let query = listing::Query {
-        collection_id: &id,
-        state: state_of,
-        text: &q.q,
-        filters: &filters,
-        sort: q.sort(),
-        after: q.after.as_deref(),
-        offset: q.offset.unwrap_or_default().max(0),
-        limit: page_limit(q.limit),
-    };
-    let page = listing::list_in(&mut tx, &query, &fields).await?;
     let shown: Vec<_> = match q.fields.as_deref() {
         Some(keys) => fields
             .iter()
@@ -293,7 +283,7 @@ async fn rows(
             .collect(),
         // Long texts are not for a table.
         None => fields
-            .into_iter()
+            .iter()
             .filter(|f| {
                 !matches!(
                     f.field_type,
@@ -303,18 +293,23 @@ async fn rows(
                         | FieldType::Json
                 )
             })
+            .cloned()
             .collect(),
     };
-    let rows: Vec<Row> = page
-        .items
-        .into_iter()
-        .map(|listed| {
-            let mut row = row(listed);
-            row.data
-                .retain(|key, _| shown.iter().any(|f| f.key == *key));
-            row
-        })
-        .collect();
+    let keys: Vec<&str> = shown.iter().map(|f| f.key.as_str()).collect();
+    let query = listing::Query {
+        collection_id: &id,
+        state: state_of,
+        text: &q.q,
+        filters: &filters,
+        sort: q.sort(),
+        after: q.after.as_deref(),
+        offset: q.offset.unwrap_or_default().max(0),
+        limit: page_limit(q.limit),
+        want: Want::Cells(&keys),
+    };
+    let page = listing::list_in(&mut tx, &query, &fields).await?;
+    let rows: Vec<Row> = page.items.into_iter().map(row).collect();
     let data = || rows.iter().map(|row| &row.data);
     let ids = ids_of(data().flat_map(|data| value::references(&shown, data)));
     let refs = listing::choices_in(&mut tx, &collection.site_id, &ids).await?;
@@ -381,6 +376,7 @@ struct Choices {
 /// Items to choose from for a reference, or the names of those already chosen.
 async fn pick(
     State(state): State<AppState>,
+    _turn: Turn,
     Path(site_id): Path<String>,
     Query(q): Query<PickQuery>,
 ) -> Res<Json<Choices>> {
@@ -410,6 +406,7 @@ async fn pick(
         }),
         after: q.after.as_deref(),
         limit: page_limit(q.limit),
+        want: Want::Cells(&[]),
         ..listing::Query::default()
     };
     let page = listing::list_in(&mut tx, &query, &fields).await?;

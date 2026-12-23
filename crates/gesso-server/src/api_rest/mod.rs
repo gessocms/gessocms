@@ -438,12 +438,11 @@ async fn list_items(
         filters: params.filters,
         sort: params.sort,
         after,
-        limit: params.limit + 1,
+        limit: params.limit,
     };
-    let mut rows = published::list_items(&state.pool, id, &query).await?;
-    let limit = usize::try_from(params.limit).unwrap_or(0);
-    let next = (rows.len() > limit).then(|| encode_item_cursor(params.sort, &rows[limit - 1]));
-    rows.truncate(limit);
+    let (rows, more) = published::list_items(&state.pool, id, &query).await?;
+    let last = rows.last().filter(|_| more);
+    let next = last.map(|last| encode_item_cursor(params.sort, last));
     let data = items_json(&state, &schema, shape, &base, &params.expand, &rows).await?;
     let page = json!({ "limit": params.limit, "nextCursor": next, "total": total });
     Ok(cached_json(

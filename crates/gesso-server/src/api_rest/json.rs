@@ -15,6 +15,7 @@ use std::collections::{BTreeSet, HashMap};
 /// Most bytes one answer may carry in expanded items. A list of a hundred
 /// items could otherwise repeat the same long article thousands of times.
 const MAX_EXPANDED_BYTES: usize = 4 << 20;
+const TOO_LARGE: &str = "the expanded items are too large, ask for fewer items at once";
 
 /// Public JSON for an item: schema fields only, no status or owner data. Rich
 /// text holds what a published page would show, also when it was stored before
@@ -126,6 +127,7 @@ impl Expanded {
     ) -> Result<Self, ApiError> {
         let mut files: BTreeSet<String> = BTreeSet::new();
         let mut read = Vec::new();
+        let mut left = MAX_EXPANDED_BYTES;
         for Expand { field, inner } in fields {
             let wanted: BTreeSet<&str> = items.iter().flat_map(|item| ids(field, item)).collect();
             let Some(to) = field.refers_to() else {
@@ -144,7 +146,8 @@ impl Expanded {
                 "behind a dot, expand takes an image, gallery or file field of the other collection",
             ))?;
             let wanted: Vec<&str> = wanted.into_iter().collect();
-            let found = published::items_by_id(pool, &shape.collection.id, &wanted).await?;
+            let found = published::items_by_id(pool, &shape.collection.id, &wanted, &mut left);
+            let found = found.await?.ok_or(ApiError::bad_request(TOO_LARGE))?;
             for (field, item) in inner
                 .iter()
                 .flat_map(|f| found.values().map(move |i| (f, i)))
@@ -185,9 +188,8 @@ impl Expanded {
         for id in ids(field, item) {
             let found = self.items.get(&(field.key.clone(), id.to_owned()));
             let Some((json, bytes)) = found else { continue };
-            self.left = (self.left.checked_sub(*bytes)).ok_or(ApiError::bad_request(
-                "the expanded items are too large, ask for fewer items at once",
-            ))?;
+            let left = self.left.checked_sub(*bytes);
+            self.left = left.ok_or(ApiError::bad_request(TOO_LARGE))?;
             all.push(json.clone());
         }
         Ok(one_or_all(field, all))

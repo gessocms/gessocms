@@ -6,12 +6,13 @@
 use crate::items::{self, ItemRow};
 use crate::stop::Watch;
 use crate::targets::item_title;
-use crate::{map_db_err, DbError};
+use crate::{map_db_err, DbError, MAX_PAGE_BYTES};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use futures_util::TryStreamExt;
+use gesso_core::content::binding::MAX_FILTERS;
 use gesso_core::content::value;
-use gesso_core::content::{Dir, Field, FieldType, Filter, FilterOp, Item, SortKey, MAX_FILTERS};
+use gesso_core::content::{Dir, Field, FieldType, Filter, FilterOp, Item, SortKey};
 use serde::Serialize;
 use serde_json::Value;
 use sqlx::{FromRow, QueryBuilder, Row, Sqlite, SqliteConnection};
@@ -20,8 +21,6 @@ use sqlx::{FromRow, QueryBuilder, Row, Sqlite, SqliteConnection};
 pub const MAX_LIMIT: i64 = 200;
 /// Longest search text and filter value, in bytes.
 const MAX_TEXT: usize = 256;
-/// Bytes of content after which a page of whole items ends early.
-const MAX_PAGE_BYTES: usize = 4 * 1024 * 1024;
 /// Most characters of a text in a table.
 const SHORT: usize = 500;
 /// Most bytes of rows or free data in a table.
@@ -547,9 +546,7 @@ fn shorten(item: &mut Item, fields: &[Field]) {
                     }
                 }
             }
-            Some(FieldType::Repeater | FieldType::Json)
-                if value::weight(value) > MAX_CELL =>
-            {
+            Some(FieldType::Repeater | FieldType::Json) if value::weight(value) > MAX_CELL => {
                 *value = Value::Null;
             }
             _ => {}

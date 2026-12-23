@@ -5,7 +5,7 @@
 use super::site::{Ask, Filled, Row, Site, Uses, What};
 use super::{blocking, parallel, PublishError};
 use crate::http::wire::{Fail, Res};
-use crate::http::{ApiError, AppState};
+use crate::http::{ApiError, AppState, Turn};
 use crate::render::bound;
 use crate::subject::{Facts, Subject};
 use axum::extract::{Query, State};
@@ -187,6 +187,7 @@ impl Draft {
 /// The page of a draft as visitors would see it, without anything that runs.
 pub(super) async fn preview(
     State(state): State<AppState>,
+    _turn: Turn,
     Subject(target): Subject,
     Query(look): Query<Look>,
 ) -> Res<([(HeaderName, HeaderValue); 3], Html<String>)> {
@@ -287,6 +288,7 @@ impl Finding {
 /// Everything to look at before this draft goes live, the worst first.
 pub(super) async fn checks(
     State(state): State<AppState>,
+    _turn: Turn,
     Subject(target): Subject,
     Query(look): Query<Look>,
 ) -> Res<Json<Value>> {
@@ -524,6 +526,11 @@ fn key_of(place: &str) -> &str {
 
 /// Lists that leave out items because of the limit of a page.
 fn lists(draft: &Draft, filled: &Filled, out: &mut Vec<Finding>) {
+    if !filled.left_out.is_empty() {
+        let message = "This page would be too large for a browser, so the marked blocks are left out. Show long texts once, or show shorter ones.";
+        let found = Finding::new(Level::Warn, "page_too_large", "Page size", message);
+        out.push(found.nodes(filled.left_out.clone()));
+    }
     for cut in &filled.cut {
         let shape = draft
             .site

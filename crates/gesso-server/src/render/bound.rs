@@ -8,11 +8,12 @@
 use super::canvas::as_published;
 use super::MediaSource;
 use crate::http::wire::{Res, Wire, WireBody};
-use crate::http::{ApiError, AppState};
+use crate::http::{ApiError, AppState, Turn};
 use crate::publish::media::MediaFiles;
 use axum::extract::{Path, Query, State};
 use axum::routing::get;
 use axum::{Json, Router};
+use gesso_core::content::binding::Source;
 use gesso_core::content::{
     address, extreme, validate_id, validate_media_id, value, Binding, Collection, Extreme,
     FieldType, Item, Schema, Shape,
@@ -110,6 +111,7 @@ struct Sample {
 
 async fn stored(
     State(state): State<AppState>,
+    _turn: Turn,
     Path(id): Path<String>,
     Query(ask): Query<Ask>,
 ) -> Res<Json<Shown>> {
@@ -118,6 +120,7 @@ async fn stored(
 
 async fn unsaved(
     State(state): State<AppState>,
+    _turn: Turn,
     Path(id): Path<String>,
     Wire(body): Wire<Unsaved>,
 ) -> Res<Json<Shown>> {
@@ -234,11 +237,20 @@ impl<'s> Shelf<'s> {
         }
         let own = current.as_ref().map(|(s, _)| s.collection.slug.as_str());
         let reached = super::reached(schema, wanted.iter().map(String::as_str).chain(own));
+        let mut keys = super::read_keys(trees.iter().copied());
+        for shape in schema {
+            // For the names of items, and the order of lists without their own.
+            let sort = shape.collection.settings.sort.iter();
+            let sort = sort.filter_map(|key| Source::parse(&key.field)?.key());
+            keys.extend(sort.map(str::to_owned));
+            keys.extend(shape.collection.title_field.clone());
+        }
+        let keep = |key: &str| keys.contains(key);
         let mut stock = Vec::new();
         for shape in schema {
             if reached.contains(shape.collection.slug.as_str()) {
-                let items = published::all_items(conn, &shape.collection.id).await?;
-                stock.push((shape, items));
+                let items = published::all_items_with(conn, &shape.collection.id, &keep);
+                stock.push((shape, items.await?));
             }
         }
         let lang = gesso_db::sites::get_in(conn, site_id)

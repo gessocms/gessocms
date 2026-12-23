@@ -2,6 +2,7 @@
 
 use super::{is_rich, list_binding, push_new, walk, MediaSource};
 use gesso_core::content::address::url_path;
+use gesso_core::content::binding::Source;
 use gesso_core::content::value::{item_title, utc_from_ms};
 use gesso_core::content::{validate_media_id, Field, FieldOptions, FieldType, Shape};
 use gesso_db::published::PublishedItem;
@@ -149,6 +150,34 @@ pub fn listed_collections(tree: &Value, out: &mut Vec<String>) {
             push_new(out, &binding.collection);
         }
     });
+}
+
+/// Keys of all fields that the bindings of some trees read. Which collection
+/// has them is not looked at: a key too many costs little.
+pub(crate) fn read_keys<'t>(trees: impl Iterator<Item = &'t Value>) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    let mut add = |raw: &str| match Source::parse(raw) {
+        Some(Source::Field(key)) => drop(out.insert(key.to_owned())),
+        Some(Source::Hop(key, sub)) => {
+            out.insert(key.to_owned());
+            out.insert(sub.to_owned());
+        }
+        Some(Source::System(_)) | None => {}
+    };
+    for tree in trees {
+        walk(tree, 0, &mut |n| {
+            let Some(binding) = list_binding(n).or_else(|| super::binding(n)) else {
+                return;
+            };
+            let own = binding.field.iter().chain(&binding.href);
+            own.chain(binding.props.values()).for_each(|raw| add(raw));
+            if let Some(list) = &binding.list {
+                list.sort.iter().for_each(|key| add(&key.field));
+                list.filter.iter().for_each(|filter| add(&filter.field));
+            }
+        });
+    }
+    out
 }
 
 /// `wanted` and every collection their items refer to, near or far. A binding

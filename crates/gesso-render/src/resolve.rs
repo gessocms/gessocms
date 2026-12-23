@@ -28,6 +28,15 @@ use std::sync::{Arc, Mutex, PoisonError};
 /// Most nodes one page can grow to. A list that would pass it ends early and
 /// is reported in [`Resolved::cut`].
 pub const MAX_RESOLVED_NODES: usize = 100_000;
+/// Most bytes that the values of items can add to one page. Many nodes can
+/// repeat the same long article, so counting nodes is not enough.
+pub const MAX_RESOLVED_BYTES: usize = 16 << 20;
+/// The same for what [`Resolver::view`] gives the canvas.
+pub const MAX_VIEW_BYTES: usize = 4 << 20;
+/// Most bytes of one text that the canvas gets for an entry of a list.
+const MAX_ENTRY_TEXT: usize = 10_000;
+/// A node without any text, about.
+const NODE_BYTES: usize = 100;
 
 /// Published items of a site, ready to be looked up. Building it reads every
 /// item once; share one between the pages of a publish.
@@ -113,6 +122,9 @@ pub struct Resolved {
     /// The list that is spread over pages, when there is one.
     pub paging: Option<Paging>,
     pub cut: Vec<CutOff>,
+    /// Nodes outside of lists that would make the page too large
+    /// ([`MAX_RESOLVED_BYTES`]).
+    pub left_out: Vec<String>,
     pub reads: Reads,
 }
 
@@ -220,6 +232,8 @@ struct Listed<'v> {
 struct Walk<'v> {
     at: At<'v>,
     nodes: usize,
+    bytes: usize,
+    left_out: Vec<String>,
     paging: Option<Paging>,
     cut: Vec<CutOff>,
 }
@@ -322,6 +336,8 @@ impl<'a> Resolver<'a> {
         let mut walk = Walk {
             at,
             nodes: 0,
+            bytes: 0,
+            left_out: Vec::new(),
             paging: None,
             cut: Vec::new(),
         };
@@ -334,12 +350,13 @@ impl<'a> Resolver<'a> {
                 children: Vec::new(),
                 ..tree.clone()
             });
-        let (paging, cut) = (walk.paging, walk.cut);
+        let (paging, cut, left_out) = (walk.paging, walk.cut, walk.left_out);
         let noted = pass.reads.map(RefCell::into_inner).unwrap_or_default();
         Ok(Resolved {
             tree,
             paging,
             cut,
+            left_out,
             reads: Reads {
                 items: noted.items.into_iter().collect(),
                 lists: noted.lists,
@@ -347,10 +364,12 @@ impl<'a> Resolver<'a> {
         })
     }
 
-    /// The values of every bound node that has an item, by node id.
+    /// The values of every bound node that has an item, by node id. Long texts
+    /// in lists are cut, and lists end early when there is too much to show on
+    /// a canvas ([`MAX_VIEW_BYTES`]).
     pub fn view<'v>(&'v self, tree: &'v RenderNode, at: At<'v>) -> BTreeMap<String, View> {
         let mut out = BTreeMap::new();
-        let mut budget = MAX_RESOLVED_NODES;
+        let mut budget = MAX_VIEW_BYTES;
         self.pass(false)
             .look(tree, &around(at), at, 0, &mut budget, &mut out);
         out
@@ -564,7 +583,7 @@ impl<'a> Pass<'_, 'a> {
         if level >= MAX_TREE_DEPTH || *budget == 0 {
             return;
         }
-        *budget -= 1;
+        *budget = budget.saturating_sub(NODE_BYTES);
         if node.kind == RenderNodeKind::CollectionList {
             let Some(listed) = self.listed(node, scopes, at) else {
                 return;
@@ -575,6 +594,10 @@ impl<'a> Pass<'_, 'a> {
                 let mut row = BTreeMap::new();
                 for child in &node.children {
                     self.look(child, &inner, at, level + 1, budget, &mut row);
+                }
+                // Half an entry would look like one with empty fields.
+                if *budget == 0 && !node.children.is_empty() {
+                    break;
                 }
                 rows.push(row);
             }
@@ -587,8 +610,15 @@ impl<'a> Pass<'_, 'a> {
             out.insert(node.id.clone(), list);
             return;
         }
-        if let Some(bound) = self.bound(node, scopes) {
-            out.insert(node.id.clone(), View::Node(bound));
+        if let Some(mut bound) = self.bound(node, scopes) {
+            if scopes.iter().any(|scope| scope.index.is_some()) {
+                bound.shorten(MAX_ENTRY_TEXT);
+            }
+            *budget = budget.saturating_sub(bound.bytes());
+            // A text that does not fit is not sent, whoever asks for how much.
+            if *budget > 0 {
+                out.insert(node.id.clone(), View::Node(bound));
+            }
         }
         for child in &node.children {
             self.look(child, scopes, at, level + 1, budget, out);
@@ -637,6 +667,12 @@ impl<'a> Pass<'_, 'a> {
             return Ok(Some(out));
         }
         if let Some(bound) = bound {
+            let bytes = walk.bytes.saturating_add(bound.bytes());
+            if bytes > MAX_RESOLVED_BYTES {
+                walk.left_out.push(node.id.clone());
+                return Ok(None);
+            }
+            walk.bytes = bytes;
             bound.put_into(node, &mut out);
         }
         for child in &node.children {
@@ -661,9 +697,16 @@ impl<'a> Pass<'_, 'a> {
                 break;
             }
             let inner = [scopes, entry].concat();
+            let before = (out.children.len(), walk.left_out.len());
             for child in &node.children {
                 out.children
                     .extend(self.node(child, &inner, level + 1, walk)?);
+            }
+            // Half an entry would look like one with empty fields.
+            if walk.left_out.len() > before.1 {
+                out.children.truncate(before.0);
+                walk.left_out.truncate(before.1);
+                break;
             }
             shown += 1;
         }
@@ -1335,6 +1378,37 @@ impl FieldValue {
 }
 
 impl Bound {
+    /// About how much memory it takes.
+    fn bytes(&self) -> usize {
+        let text = |s: &Option<String>| s.as_ref().map_or(0, String::len);
+        let image = |i: &ImageAsset| {
+            let sizes = i.variants.len() * NODE_BYTES;
+            NODE_BYTES + i.src.len() + i.alt.len() + sizes
+        };
+        let images = self.image.iter().chain(self.text_images.values());
+        text(&self.text)
+            + text(&self.href)
+            + text(&self.datetime)
+            + images.map(image).sum::<usize>()
+    }
+
+    /// Cut the text to about `max` bytes, between two tags when it is HTML.
+    fn shorten(&mut self, max: usize) {
+        let Some(text) = self.text.as_mut().filter(|text| text.len() > max) else {
+            return;
+        };
+        let whole = (0..=max).rev().find(|at| text.is_char_boundary(*at));
+        let mut at = whole.unwrap_or(0);
+        if self.rich {
+            let (open, close) = (text[..at].rfind('<'), text[..at].rfind('>'));
+            at = open.filter(|open| close < Some(*open)).unwrap_or(at);
+        }
+        text.truncate(at);
+        text.push('…');
+        let shown = |src: &String| text.contains(src.as_str());
+        self.text_images.retain(|src, _| shown(src));
+    }
+
     /// Put the values into `out`, a copy of `node`.
     fn put_into(self, node: &RenderNode, out: &mut RenderNode) {
         let Some(binding) = &node.binding else {
@@ -1815,6 +1889,88 @@ mod tests {
             .with_children(vec![RenderNode::new("x", RenderNodeKind::Container); 999]);
         let done = resolve(&all, &list(json!({}), row), At::default());
         assert_eq!(done.cut[0].shown, 100);
+    }
+
+    #[test]
+    fn long_texts_do_not_multiply_without_end() {
+        let html = format!("<p>{}<strong>end</strong></p>", "word ".repeat(40_000));
+        let body = FieldValue::RichText(crate::RichText {
+            html: html.clone(),
+            ..crate::RichText::default()
+        });
+        let items = (0..200).map(|i| item(&i.to_string(), &[("body", body.clone())]));
+        let all = [posts(items.collect())];
+        let row = || {
+            let body = |id: &str| {
+                let binding = json!({ "collection": "posts", "field": "body" });
+                node(id, RenderNodeKind::Text, binding)
+            };
+            RenderNode::new("row", RenderNodeKind::Container).with_children(vec![
+                body("a"),
+                body("b"),
+                body("c"),
+            ])
+        };
+        let size = |tree: &RenderNode| serde_json::to_string(tree).unwrap().len();
+
+        // Published: whole entries as long as there is room, and it says so.
+        let done = resolve(&all, &list(json!({}), row()), At::default());
+        let shown = done.tree.children.len();
+        assert_eq!((done.cut[0].shown, done.cut[0].total), (shown, 200));
+        assert!(shown > 20 && size(&done.tree) < MAX_RESOLVED_BYTES * 11 / 10);
+        assert!(done.tree.children.iter().all(|c| c.children.len() == 3));
+        assert!(done.left_out.is_empty());
+
+        // The canvas gets the start of each text.
+        let resolver = Resolver::new(&all, "en");
+        let tree = list(json!({}), row());
+        let view = resolver.view(&tree, At::default());
+        let View::List { rows, total, .. } = &view["list"] else {
+            panic!("no list")
+        };
+        assert_eq!(*total, 200);
+        assert!(rows.len() > 50 && rows.iter().all(|row| row.len() == 3));
+        assert!(serde_json::to_string(&view).unwrap().len() < MAX_VIEW_BYTES * 11 / 10);
+        let View::Node(first) = &rows[0]["a"] else {
+            panic!("no text")
+        };
+        let text = first.text.as_deref().unwrap();
+        assert!(text.len() <= MAX_ENTRY_TEXT + 3 && text.ends_with('…'));
+
+        // Outside of a list the whole text is shown, but not without end.
+        let current = &all[0].items[0];
+        let at = At {
+            item: Some(Current {
+                collection: "posts",
+                item: current,
+            }),
+            page: 1,
+        };
+        let page = RenderNode::new("page", RenderNodeKind::Container);
+        let one = page.clone().with_children(vec![row()]);
+        let view = resolver.view(&one, at);
+        assert!(matches!(&view["a"], View::Node(b) if b.text.as_deref() == Some(&*html)));
+        let many = page.with_children(vec![row(); 100]);
+        let done = resolver.resolve(&many, at).unwrap();
+        assert!(!done.left_out.is_empty());
+        assert!(size(&done.tree) < MAX_RESOLVED_BYTES * 11 / 10);
+    }
+
+    #[test]
+    fn a_text_is_not_cut_inside_a_tag() {
+        let mut bound = Bound {
+            text: Some("<p>One <a href=\"/somewhere/\">two</a></p>".into()),
+            rich: true,
+            ..Bound::default()
+        };
+        bound.shorten(12);
+        assert_eq!(bound.text.as_deref(), Some("<p>One …"));
+        let mut plain = Bound {
+            text: Some("a < b é".into()),
+            ..Bound::default()
+        };
+        plain.shorten(7);
+        assert_eq!(plain.text.as_deref(), Some("a < b …"));
     }
 
     #[test]

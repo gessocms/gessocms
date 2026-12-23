@@ -824,7 +824,8 @@ fn is_color(s: &str) -> bool {
     })
 }
 
-fn weight(v: &Value) -> usize {
+/// About how many bytes a value takes as JSON.
+pub fn weight(v: &Value) -> usize {
     match v {
         Value::Null | Value::Bool(_) => 1,
         Value::Number(_) => 8,

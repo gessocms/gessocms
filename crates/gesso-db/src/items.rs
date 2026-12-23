@@ -7,7 +7,10 @@
 use crate::addresses::{self, InTheWay};
 use crate::collections::{self, list_fields_on};
 use crate::revisions::{self, Author};
-use crate::{begin_immediate, clamp_limit, now_ms, parse_object, published, DbError};
+use crate::{
+    begin_immediate, clamp_limit, now_ms, parse_object, published, DbError, MAX_PAGE_BYTES,
+};
+use futures_util::TryStreamExt;
 use gesso_core::content::value::{self, Data, Link};
 use gesso_core::content::{
     check_seo, Collection, Field, FieldType, Item, ItemStatus, LiveItem, Problem, Target,
@@ -477,7 +480,7 @@ pub async fn list(
     let mut out = Vec::new();
     let mut bytes = 0;
     while let Some(row) = rows.try_next().await? {
-        if out.len() as i64 == limit || bytes > MAX_LIST_BYTES {
+        if out.len() as i64 == limit || bytes > MAX_PAGE_BYTES {
             return Ok((out, true));
         }
         bytes += row.len();
@@ -895,7 +898,7 @@ pub(crate) mod tests {
 
         pub(crate) async fn get(&self, slug: &str) -> Item {
             let all = list(&self.pool, &self.collection.id, None, None, 200).await;
-            let found = all.unwrap().into_iter().find(|i| i.slug == slug);
+            let found = all.unwrap().0.into_iter().find(|i| i.slug == slug);
             found.unwrap()
         }
 
@@ -1191,7 +1194,7 @@ pub(crate) mod tests {
                 .is_err());
         }
         tx.commit().await.unwrap();
-        let mut all = list(&posts.pool, &posts.collection.id, None, None, 9)
+        let (mut all, _) = list(&posts.pool, &posts.collection.id, None, None, 9)
             .await
             .unwrap();
         all.sort_by_key(|i| i.position);

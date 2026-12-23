@@ -8,7 +8,7 @@ use super::kits::{self, Kit};
 use crate::auth::AuthUser;
 use crate::forms::csv::escape_cell;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
-use crate::http::{ApiError, AppState, ClientIp};
+use crate::http::{ApiError, AppState, ClientIp, Turn};
 use crate::media::handlers;
 use axum::body::{Body, Bytes};
 use axum::extract::{Path, Query, State};
@@ -26,7 +26,7 @@ use gesso_db::views::{self, View};
 use gesso_db::{audit, collections, items, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
-use sqlx::{SqliteConnection, SqlitePool};
+use sqlx::SqliteConnection;
 use std::collections::{BTreeSet, HashMap};
 use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
@@ -66,6 +66,7 @@ struct FoundBody {
 /// Items of every collection by title. Without a text, the last edited ones.
 async fn find(
     State(state): State<AppState>,
+    _turn: Turn,
     Path(site_id): Path<String>,
     Query(q): Query<FindQuery>,
 ) -> Res<Json<FoundBody>> {
@@ -176,6 +177,7 @@ impl List {
             after,
             offset: 0,
             limit: listing::MAX_LIMIT,
+            want: listing::Want::Whole,
         }
     }
 }
@@ -192,6 +194,7 @@ struct PlaceBody {
 /// Where `?item=` stands in a list, and which items are before and after it.
 async fn place(
     State(state): State<AppState>,
+    _turn: Turn,
     Path(id): Path<String>,
     Query(q): Query<RowsQuery>,
 ) -> Res<Json<PlaceBody>> {
@@ -228,6 +231,7 @@ async fn export(
     Query(q): Query<RowsQuery>,
 ) -> Res<Response> {
     let list = {
+        let _turn = state.heavy.turn(&user.0.user_id).await;
         let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
         let list = List::read(&mut conn, &id, &q).await?;
         // A filter that does not work is an answer, not half a file.
@@ -237,12 +241,11 @@ async fn export(
         };
         let page = listing::list_in(&mut conn, &first, &list.fields).await?;
         let ip = ip.to_string();
-        let user = Some(user.0.user_id.as_str());
         let detail = format!("{} items", page.total);
         audit::record(
             &mut *conn,
             "item.export",
-            user,
+            Some(&user.0.user_id),
             Some(&id),
             Some(&ip),
             Some(&detail),
@@ -253,7 +256,7 @@ async fn export(
     let name = format!("attachment; filename=\"{}.csv\"", list.collection.slug);
     let (send, rows) = mpsc::channel::<Result<Bytes, std::io::Error>>(2);
     tokio::spawn(async move {
-        if let Err(error) = write_csv(&state.pool, &list, &send).await {
+        if let Err(error) = write_csv(&state, &user.0.user_id, &list, &send).await {
             tracing::error!(%error, "item export failed");
             // The browser then says that the download failed.
             let _ = send.send(Err(std::io::Error::other("export failed"))).await;
@@ -276,7 +279,8 @@ fn line(cells: impl IntoIterator<Item = String>) -> String {
 }
 
 async fn write_csv(
-    pool: &SqlitePool,
+    state: &AppState,
+    user: &str,
     list: &List,
     send: &mpsc::Sender<Result<Bytes, std::io::Error>>,
 ) -> Result<(), DbError> {
@@ -297,7 +301,9 @@ async fn write_csv(
     loop {
         let mut out = String::new();
         {
-            let mut conn = pool.acquire().await?;
+            // For each page anew: a slow download must not hold up others.
+            let _turn = state.heavy.turn(user).await;
+            let mut conn = state.pool.acquire().await?;
             let query = list.query(after.as_deref());
             let page = listing::list_in(&mut conn, &query, &list.fields).await?;
             after = page.next;
