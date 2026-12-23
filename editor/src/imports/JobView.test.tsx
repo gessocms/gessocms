@@ -77,7 +77,7 @@ it('lists what is left to do, each with its button', async () => {
   const next = box.querySelector('.import-next')!;
   expect(next.querySelector<HTMLInputElement>('input')!.value).toBe('https://marsh.example');
   expect(next.textContent).toContain('2 files are missing');
-  expect(next.textContent).toContain('4 entries and pages were public at the old site');
+  expect(next.textContent).toContain('4 entries and pages were public or planned at the old site');
   expect(next.textContent).toContain('1 entry goes online by itself');
   expect(next.textContent).toContain('Add a menu');
   expect(button('Publish all 4', next)).toBeTruthy();

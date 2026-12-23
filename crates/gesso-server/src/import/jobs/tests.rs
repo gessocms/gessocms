@@ -817,6 +817,41 @@ async fn a_new_site_gets_the_menu_of_the_old_one() {
     assert_eq!(left, [""; 0]);
 }
 
+/// The menu is on the pages that are live already, also when everything else
+/// comes in as drafts.
+#[tokio::test]
+async fn a_menu_that_comes_with_drafts_is_published() {
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    let page = app.page("hello").await;
+    let publish = format!("/pages/{page}/publish");
+    owner.post(&publish, Value::Null).await.expect(200);
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    choose(&owner, &id, |c| {
+        c["publish"] = json!("drafts");
+        c["menu"] = json!(true);
+    })
+    .await;
+    go(&app, &owner, &id).await;
+    assert!(served(&app, "hello").contains("<header"));
+    same_as_a_full_build(&app).await;
+
+    // Also when nothing else that a second upload brings can be seen.
+    let mut doc = owner.get("/sites/s/appearance").await.expect(200).json();
+    doc["links"] = json!([]);
+    owner.put("/sites/s/appearance", doc).await.expect(200);
+    let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+    choose(&owner, &id, |c| {
+        c["publish"] = json!("drafts");
+        c["menu"] = json!(true);
+        c["known"] = json!("copy");
+    })
+    .await;
+    let job = go(&app, &owner, &id).await;
+    assert_eq!(progress(&job, "look")["done"], 1, "{job:#}");
+    same_as_a_full_build(&app).await;
+}
+
 /// Somebody who has set up a menu keeps it.
 #[tokio::test]
 async fn a_site_with_a_menu_keeps_it() {
@@ -1006,6 +1041,7 @@ async fn files_that_failed_can_be_fetched_again() {
 async fn files_that_come_later_leave_the_work_of_people_alone() {
     let (app, old) = (app().await, Old::start().await);
     let owner = app.person("ada", "owner").await;
+    let rita = app.person("rita", "reviewer").await;
     let id = upload(&app, &owner, "oak.xml", &old.export()).await;
     old.is_down.store(true, Ordering::SeqCst);
     go(&app, &owner, &id).await;
@@ -1020,6 +1056,22 @@ async fn files_that_come_later_leave_the_work_of_people_alone() {
     .execute(&app.pool)
     .await
     .unwrap();
+    // Another one is approved, and its picture would be a change after that.
+    let oak: String = sqlx::query_scalar("SELECT id FROM items WHERE slug = 'choosing-oak'")
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    let more = json!({ "set": { "body": "<p>Short</p>" } });
+    owner
+        .patch(&format!("/items/{oak}"), more)
+        .await
+        .expect(200);
+    let approval = format!("/items/{oak}/approval");
+    let seen = owner.get(&approval).await.expect(200).json()["revision"].clone();
+    for (who, action) in [(&owner, "submit"), (&rita, "approve")] {
+        let act = json!({ "action": action, "revision": seen });
+        who.post(&approval, act).await.expect(200);
+    }
     old.is_down.store(false, Ordering::SeqCst);
     let again = format!("/imports/{id}/files");
     owner.post(&again, Value::Null).await.expect(200);
@@ -1043,6 +1095,9 @@ async fn files_that_come_later_leave_the_work_of_people_alone() {
         .json();
     let told = found["entries"].to_string();
     assert!(told.contains("somebody has changed this since"), "{told}");
+    assert!(told.contains("with somebody for review"), "{told}");
+    let now = owner.get(&approval).await.expect(200).json();
+    assert_eq!(now["status"], "approved");
 }
 
 /// Texts and pictures of everything there is, without ids.
@@ -1106,6 +1161,9 @@ async fn drafts_go_online_later_with_their_dates() {
     choose(&owner, &id, |c| c["publish"] = json!("drafts")).await;
     let job = go(&app, &owner, &id).await;
     assert_eq!(live().await, [""; 0]);
+    let planned = "SELECT count(*) FROM schedules s JOIN items i ON i.id = s.target_id
+                   WHERE i.slug = 'summer-hours' AND s.status = 'pending' AND s.due_at = 1906531200000";
+    assert_eq!(count(&app, planned).await, 0);
     let drafts = job["next"]["drafts"].as_i64().unwrap();
     assert!(drafts > 5 && job["can"]["publish"] == true, "{job:#}");
     // One that somebody threw away in the meantime is not among them.
@@ -1125,6 +1183,8 @@ async fn drafts_go_online_later_with_their_dates() {
     let job = show(&owner, &id).await;
     assert_eq!(job["state"], "done");
     assert_eq!(live().await, whole);
+    assert_eq!(count(&app, planned).await, 1);
+    assert_eq!(job["next"]["planned"], 1);
     assert_eq!(
         (&job["next"]["drafts"], &job["can"]["publish"]),
         (&json!(0), &json!(false))

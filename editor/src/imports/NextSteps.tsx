@@ -47,7 +47,7 @@ export function NextSteps({ job, report, siteId, changed }: { job: Job; report: 
     </Row>);
   }
   if (next.drafts) {
-    const what = `${count(next.drafts, 'entry or page was', 'entries and pages were')} public at the old site`;
+    const what = `${count(next.drafts, 'entry or page was', 'entries and pages were')} public or planned at the old site`;
     const may = job.can.publish && can('publish');
     steps.push(<Row key="drafts" title="Put the drafts online"
       action={may && <Button disabled={busy} onClick={() => void act(publishRest)}>Publish {next.drafts === 1 ? 'it' : `all ${next.drafts.toLocaleString()}`}</Button>}>

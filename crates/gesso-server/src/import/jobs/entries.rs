@@ -97,10 +97,10 @@ pub(super) fn entries(
     }
     let now = gesso_db::now_ms();
     let wanted = |entry: &mut Entry, status: Status, planned: Option<i64>| {
-        if status == Status::Published {
+        let on_its_day = allowed.schedule && planned.is_some();
+        if status == Status::Published || on_its_day {
             entry.memo = Some(PUBLIC.to_owned());
         }
-        let on_its_day = allowed.schedule && planned.is_some();
         if allowed.publish && (status == Status::Published || on_its_day) {
             entry.live = Live::Wanted;
         } else if let Some(day) = planned.filter(|day| *day > now) {

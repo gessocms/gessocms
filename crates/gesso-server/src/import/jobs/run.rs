@@ -1550,7 +1550,7 @@ pub(super) fn shows(entries: &[Entry]) -> bool {
 }
 
 /// Whether a draft is still what a new site begins with: one heading that says
-/// its name.
+/// its name, and nobody plans to publish it.
 async fn is_placeholder(tx: &mut Tx, id: &str, site: &str) -> Result<bool, DbError> {
     fn texts<'a>(node: &'a Node, count: &mut usize, out: &mut Vec<&'a str>) {
         *count += 1;
@@ -1560,6 +1560,9 @@ async fn is_placeholder(tx: &mut Tx, id: &str, site: &str) -> Result<bool, DbErr
     let Some(page) = pages::get_in(tx, id).await? else {
         return Ok(false);
     };
+    if imports::is_waiting(tx, &Target::page(id)).await? {
+        return Ok(false);
+    }
     let (mut count, mut found) = (0, Vec::new());
     texts(&page.tree, &mut count, &mut found);
     let known = |text: &&str| [site, page.title.as_str(), ""].contains(&text.trim());

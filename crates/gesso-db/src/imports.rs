@@ -5,7 +5,7 @@
 //! cut off goes on with the first entry that is still pending.
 
 use crate::revisions::Author;
-use crate::{addresses, items, now_ms, pages, DbError};
+use crate::{addresses, approvals, items, now_ms, pages, DbError};
 use gesso_core::content::{validate_id, Target, TargetKind};
 use sqlx::{QueryBuilder, Sqlite, SqliteConnection, SqlitePool};
 
@@ -531,7 +531,7 @@ pub async fn hide_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbErro
     Ok(())
 }
 
-/// Memo of an entry that was public at the old site.
+/// Memo of an entry that was public at the old site, or planned for a day.
 pub const PUBLIC: &str = "public";
 /// Memo of a file that is asked for again after the import was done.
 pub const LATE: &str = "late";
@@ -862,7 +862,7 @@ pub struct Taken {
     /// live version has another slug is here twice.
     pub items: Vec<(String, String, String)>,
     /// Paths of drafts, and of things in the trash, that nobody but their
-    /// editors ever sees and that wait for no date.
+    /// editors ever sees and that wait for no date and no review.
     pub yielding: Vec<String>,
 }
 
@@ -906,6 +906,8 @@ pub async fn taken_in(conn: &mut SqliteConnection, site_id: &str) -> Result<Take
          SELECT path FROM hidden h
          WHERE NOT EXISTS (SELECT 1 FROM schedules s
                            WHERE s.target_id = h.id AND s.status = 'pending')
+           AND NOT EXISTS (SELECT 1 FROM approvals a
+                           WHERE a.target_id = h.id AND a.status IN ('in_review', 'approved'))
            AND NOT EXISTS (SELECT 1 FROM pages p
                            WHERE p.site_id = ?1 AND p.published_slug = h.path)",
     )
@@ -922,7 +924,7 @@ pub async fn taken_in(conn: &mut SqliteConnection, site_id: &str) -> Result<Take
 
 /// Make whatever has the address `path`, and is not public, leave it. Returns
 /// its id, its title and the address it has now, or `None` when nothing is
-/// there or visitors see it.
+/// there, visitors see it, or it waits for a date or a review by now.
 pub async fn move_aside_in(
     conn: &mut SqliteConnection,
     site_id: &str,
@@ -944,12 +946,23 @@ pub async fn move_aside_in(
     .bind(&target.id)
     .fetch_one(&mut *conn)
     .await?;
-    if is_live {
+    if is_live || is_waiting(conn, &target).await? {
         return Ok(None);
     }
     let free = addresses::free_path_in(conn, site_id, path).await?;
     readdress_in(conn, &target, &free, by).await?;
     Ok(Some((target, found.title, free)))
+}
+
+/// Whether a draft is planned for a date, or with somebody for review.
+pub async fn is_waiting(conn: &mut SqliteConnection, target: &Target) -> Result<bool, DbError> {
+    let planned: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM schedules WHERE target_id = ? AND status = 'pending')",
+    )
+    .bind(&target.id)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(planned || approvals::is_open(conn, target).await?)
 }
 
 /// Give what [`move_aside_in`] moved its address back. False when it is not
@@ -1269,7 +1282,7 @@ mod tests {
         let mut conn = pool.acquire().await.unwrap();
         let by = Author::default();
         let mut made = HashMap::new();
-        for slug in ["about", "live", "gone", "waits"] {
+        for slug in ["about", "live", "gone", "waits", "asked"] {
             let page = Page {
                 id: new_id(),
                 site_id: site.clone(),
@@ -1296,12 +1309,23 @@ mod tests {
         .execute(&mut *conn)
         .await
         .unwrap();
+        sqlx::query(
+            "INSERT INTO approvals (target_kind, target_id, status, revision, note)
+             VALUES ('page', ?, 'in_review', 'r', '')",
+        )
+        .bind(&made["asked"])
+        .execute(&mut *conn)
+        .await
+        .unwrap();
         let mut found = taken_in(&mut conn, &site).await.unwrap().yielding;
         found.sort();
         assert_eq!(found, ["about", "gone"]);
 
-        let aside = move_aside_in(&mut conn, &site, "live", &by).await.unwrap();
-        assert_eq!(aside, None);
+        // The plan can be older than the schedule or the review.
+        for slug in ["live", "waits", "asked"] {
+            let aside = move_aside_in(&mut conn, &site, slug, &by).await.unwrap();
+            assert_eq!(aside, None, "{slug}");
+        }
         for slug in ["about", "gone"] {
             let (target, title, now) = move_aside_in(&mut conn, &site, slug, &by)
                 .await

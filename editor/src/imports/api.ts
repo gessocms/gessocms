@@ -30,7 +30,7 @@ export interface JobRow {
 /** What may still be left to do after an import. */
 export interface Next {
   needs_address: boolean;
-  /** Were public at the old site, and are drafts here. */
+  /** Were public or planned at the old site, and are drafts here. */
   drafts: number;
   needs_approval: boolean;
   /** Go online on the day the old site had for them. */
@@ -202,7 +202,7 @@ export const resumeJob = (id: string, skip_missing = false) =>
   request<Job>(of(id) + '/resume', { method: 'POST', body: { skip_missing } });
 /** Ask the old site once more for the files that failed. */
 export const fetchAgain = (id: string) => request<Job>(of(id) + '/files', { method: 'POST' });
-/** Put online what was public at the old site. */
+/** Put online what was public at the old site, and plan what was planned there. */
 export const publishRest = (id: string) => request<Job>(of(id) + '/publish', { method: 'POST' });
 
 /** People have worked with what the import made, so it stays. */

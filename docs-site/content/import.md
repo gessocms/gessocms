@@ -49,8 +49,8 @@ When it is done, the report has links to everything that was made, what could no
 The report starts with what is left to do, each with its button:
 
 - **The public address.** Without it there are no feeds, no sitemap and no previews of shared links. If the site takes the place of the old one, keep the address that is suggested.
-- **Missing files.** **Try again** asks the old site once more and puts the files where they belong. Text you have changed since stays as it is.
-- **Drafts.** If you brought everything in as drafts, **Publish** puts online what was public at the old site, with its old dates.
+- **Missing files.** **Try again** asks the old site once more and puts the files where they belong. Text you have changed since stays as it is, and so does what is with somebody for review.
+- **Drafts.** If you brought everything in as drafts, **Publish** puts online what was public at the old site, with its old dates. What was planned there goes online on its day.
 - **Planned entries** are in the calendar.
 - **The menu** opens in **Navigation**.
 

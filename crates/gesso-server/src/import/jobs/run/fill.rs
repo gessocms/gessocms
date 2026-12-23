@@ -66,6 +66,11 @@ impl Run<'_> {
             let mut tx = self.begin().await?;
             for (at, new, old) in waiting {
                 let id = self.entries[at].target_id.clone().unwrap_or_default();
+                if approvals::is_open(&mut tx, &Target::item(&id)).await? {
+                    leave(&mut self.entries[at], IN_REVIEW);
+                    self.settle(&mut tx, at).await?;
+                    continue;
+                }
                 let Some(mut item) = items::get_in(&mut tx, &id).await? else {
                     continue;
                 };
@@ -123,6 +128,12 @@ impl Run<'_> {
             }
             let mut tx = self.begin().await?;
             let id = e.target_id.clone().unwrap_or_default();
+            if approvals::is_open(&mut tx, &Target::page(&id)).await? {
+                leave(&mut self.entries[at], IN_REVIEW);
+                self.settle(&mut tx, at).await?;
+                tx.commit().await?;
+                continue;
+            }
             let now = imports::present_in(&mut tx, &id).await?;
             let is_ours = now.is_some_and(|now| Some(now.revision) == e.revision);
             let Some(mut page) = pages::get_in(&mut tx, &id).await? else {
@@ -192,13 +203,21 @@ fn merge(
     is_whole
 }
 
+const IN_REVIEW: &str = "because it is with somebody for review.";
+
+/// Say why late files are not in something.
+fn leave(e: &mut Entry, why: &str) {
+    let text =
+        format!("The missing files are in the library now. They were not put in here, {why}");
+    if !e.detail.as_deref().is_some_and(|d| d.contains(&text)) {
+        add_detail(e, &text);
+    }
+}
+
 /// Say what is missing now instead of what was missing before.
 fn retell(e: &mut Entry, old: &Lost, new: &Lost, is_whole: bool) {
     if !is_whole {
-        let text = "The missing files are in the library now. They were not put in here, because somebody has changed this since.";
-        if !e.detail.as_deref().is_some_and(|d| d.contains(text)) {
-            add_detail(e, text);
-        }
+        leave(e, "because somebody has changed this since.");
         return;
     }
     let (old, new) = (old.sentence(None), new.sentence(None).unwrap_or_default());

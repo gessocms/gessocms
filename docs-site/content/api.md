@@ -559,7 +559,7 @@ An import is a job. It is read, waits in `review` for a decision, runs, and can 
 | `POST` | `/imports/{id}/cancel` | Stops it. What is made stays. |
 | `POST` | `/imports/{id}/resume` | `{ "skip_missing"? }`. Goes on. `true` leaves out files the old site does not give. |
 | `POST` | `/imports/{id}/files` | For an import that is done: asks once more for the files that failed. **409** when none did, or when the export is gone (30 days). |
-| `POST` | `/imports/{id}/publish` | Also needs `publish`. Puts online what was public at the old site and came in as drafts, with its dates. **409** with `requireApproval` on. |
+| `POST` | `/imports/{id}/publish` | Also needs `publish`. Puts online what was public at the old site and came in as drafts, with its dates, and schedules what was planned there. **409** with `requireApproval` on. |
 | `POST` | `/imports/{id}/undo` | Also needs `delete`. Deletes what it made. **409** `undo_blocked` with `total` and `blockers: [{ "reason": "edited"\|"added"\|"value"\|"refers", "kind", "id", "title", "trashed" }]` when people have worked with it. With `requireApproval` on it needs an owner's bypass when something of it is live. |
 | `GET` | `/imports/{id}/entries` | Everything it makes, 100 at a time: `step`, `outcome`, `detail=1` for entries with a remark, `after`. |
 | `GET` | `/imports/{id}/report` | What did not come along, once it is done. |
