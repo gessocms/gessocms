@@ -8,13 +8,13 @@ import { Button } from '../ui/controls';
 import { LoadError, useLoaded } from '../ui/loaded';
 import { Menu } from '../ui/Menu';
 import { follow, go, stay, useSearch } from '../ui/route';
-import { csvUrl, getCollection, listParams, listViews, onCollections, orderItems, type ListQuery, type View } from './api';
+import { createTemplate, csvUrl, getCollection, listParams, listViews, onCollections, orderItems, type ListQuery, type View } from './api';
 import { BulkBar } from './Bulk';
 import { Filters } from './Filters';
 import { newItemUrl } from './Home';
 import { COLUMNS, Icon, LEFT, MORE, PLUS, SEARCH } from './Icon';
 import { rememberList } from './lastList';
-import { collectionUrl, countText, itemUrl, lower, momentText, plural, singular, STATES, type Collection, type Row } from './model';
+import { collectionUrl, countText, designUrl, itemUrl, lower, momentText, plural, singular, STATES, type Collection, type Row } from './model';
 import { announce } from './notice';
 import { store, stored } from './remember';
 import { useRows, type RowSource } from './rows';
@@ -116,6 +116,13 @@ function List({ siteId, collection }: { siteId: string; collection: Collection }
     return () => removeEventListener('keydown', key);
   }, []);
 
+  async function design() {
+    try {
+      location.assign(designUrl((await createTemplate(collection.id)).id));
+    } catch (cause) {
+      announce(messageOf(cause));
+    }
+  }
   const empty = source.total === 0;
   const nothing = empty && !isNarrowed(query);
   const never = nothing && !query.state && countOf(source.counts, '') === 0;
@@ -132,6 +139,9 @@ function List({ siteId, collection }: { siteId: string; collection: Collection }
             <a href={csvUrl(collection.id, query)} download>Export {isNarrowed(query) || query.state ? 'this list' : 'all'} as CSV</a>
             <button type="button" onClick={() => show({ sort: manual ? '' : '$position' })}>{manual ? 'Leave the order by hand' : 'Show the order by hand'}</button>
             <hr />
+            {can('manageSchema') && (collection.template_page_id
+              ? <a href={designUrl(collection.template_page_id)}>Edit the {one} page design</a>
+              : collection.route !== null && <button type="button" onClick={() => void design()}>Design the {one} page</button>)}
             <a href={collectionUrl(collection.id, 'fields')} onClick={follow}>Fields</a>
             <a href={collectionUrl(collection.id, 'settings')} onClick={follow}>Settings</a>
           </Menu>

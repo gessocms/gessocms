@@ -68,7 +68,7 @@ export function firstPost(browser: Browser, bin: string) {
     await saved(editor);
 
     await button(editor, 'Publish').click();
-    await notice(editor, 'is published.');
+    await notice(editor, 'is published. Visitors do not see “Ada Smith” until you publish it too.');
     const live = await read(editor, id);
     await editor.reload();
     await titleOf(editor).waitFor();
@@ -80,6 +80,31 @@ export function firstPost(browser: Browser, bin: string) {
       author: typeof live.data.author,
       again: await titleOf(editor).inputValue(),
     };
+  });
+}
+
+/** The page of a post, designed from the menu of the list and published. */
+export function designFromList(browser: Browser, bin: string) {
+  return withSite(browser, bin, 'north-studio', async (site) => {
+    const { base, editor, visitor } = site;
+    const posts = await makePosts(site);
+    await call<Item>(editor, 'POST', `/api/editor/collections/${posts.id}/items`, { status: 'published', data: { title: 'Tides' } });
+    await editor.goto(`${base}/editor/?collection=${posts.id}`);
+    await editor.getByLabel('More for Posts').click();
+    await button(editor, 'Design the post page').click();
+    await editor.getByRole('toolbar', { name: 'Preview of the post page' }).waitFor();
+    await editor.frameLocator('iframe[title="Page canvas"]').getByRole('heading', { level: 1 }).click();
+    await editor.getByLabel('Font size').first().fill('61');
+    await editor.keyboard.press('Enter');
+    await button(editor, 'Publish').click();
+    const review = editor.getByRole('dialog', { name: 'Pre-publish checklist' });
+    await review.getByText('Main heading').waitFor();
+    const asked = await review.locator('li:has(.attention) strong').allInnerTexts();
+    await review.getByRole('button', { name: /^Publish/ }).click();
+    const said = (await editor.locator('.live-card', { hasText: 'is published' }).innerText()).split('\n').filter((line) => line.trim().length > 1);
+    await visitor.goto(`${base}/blog/tides/`);
+    const size = await visitor.getByRole('heading', { level: 1 }).evaluate((el) => getComputedStyle(el).fontSize);
+    return { asked, said, size };
   });
 }
 

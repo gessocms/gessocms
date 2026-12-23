@@ -2,7 +2,7 @@
 import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { checkContent, firstPost, keepWriting, longList, shapeFields } from '../support/content.ts';
+import { checkContent, designFromList, firstPost, keepWriting, longList, shapeFields } from '../support/content.ts';
 import { engine } from '../support/engine.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
@@ -24,6 +24,16 @@ test('a first post goes from an empty site to published', { timeout: 120_000 }, 
     state: ['draft', 'published'],
     author: 'string',
     again: 'Crème brûlée at home',
+  });
+});
+
+test('the page of a post is designed from the list and published', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  expect(await designFromList(browser(), BIN)).toEqual({
+    // The header still leads to a home page that is a draft.
+    asked: ['Links and buttons'],
+    said: ['“Post page” is published', 'Every item that uses this template shows it now.'],
+    size: '61px',
   });
 });
 

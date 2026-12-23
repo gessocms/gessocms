@@ -129,7 +129,7 @@ The Content tab lists the pages of the site, where you can rename them, change t
 
 One design, an item template, gives every item of a collection its page.
 
-1. Choose **Design the post page** at the collection in **Content**, or under **Item templates** below the pages in the library. The button names your items by the singular name of the collection.
+1. Choose **Design the post page** in the **⋯** menu of the list of posts, or under **Item templates** below the pages in **Pages**. Until then your posts use a built-in layout. The button names your items by the singular name of the collection.
 2. Confirm the **address**. With `blog`, a post is at `/blog/my-first-post/`.
 3. Gesso opens a layout made from your fields: title, summary, author, date, picture and text, each connected already. Move, style, add and remove blocks like on any page.
 4. **Publish**. From then on visitors get every published item in this design.

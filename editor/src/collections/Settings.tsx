@@ -8,7 +8,7 @@ import { useLoaded } from '../ui/loaded';
 import { differs, useUnsaved } from '../ui/unsaved';
 import { collectionsChanged, createTemplate, listTemplates, patchCollection } from './api';
 import { CROSS, Icon, PLUS } from './Icon';
-import { lower, plural, type Collection, type FieldType, type Settings, type SortKey } from './model';
+import { designUrl, lower, plural, type Collection, type FieldType, type Settings, type SortKey } from './model';
 import { announce } from './notice';
 import { DeleteCollection } from './Home';
 
@@ -81,7 +81,7 @@ export function CollectionSettings({ collection, saved, deleted }: { collection:
     try {
       const page = await createTemplate(collection.id);
       collectionsChanged();
-      location.assign('?page=' + encodeURIComponent(page.id));
+      location.assign(designUrl(page.id));
     } catch (cause) {
       announce(messageOf(cause));
       wait(false);
@@ -154,14 +154,14 @@ export function CollectionSettings({ collection, saved, deleted }: { collection:
               <label>
                 Design
                 <Select value={draft.template} disabled={off || !templates.value} onChange={(e) => change({ template: e.currentTarget.value })} {...errors.at('template')}>
-                  <option value="">{templates.value ? 'None yet, so the pages are not made' : 'Loading…'}</option>
+                  <option value="">{templates.value ? 'The built-in layout' : 'Loading…'}</option>
                   {templates.value?.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
                 </Select>
                 {errors.note('template')}
               </label>
               {designer && (
                 <p class="template-tools">
-                  {draft.template && <a class="g-button g-button--secondary" href={'?page=' + encodeURIComponent(draft.template)}>Edit the design</a>}
+                  {draft.template && <a class="g-button g-button--secondary" href={designUrl(draft.template)}>Edit the design</a>}
                   <Button disabled={off || dirty} onClick={() => void design()}><Icon path={PLUS} /> New design from the fields</Button>
                   {dirty && <small class="field-help">Save the settings first.</small>}
                 </p>

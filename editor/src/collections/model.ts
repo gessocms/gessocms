@@ -346,5 +346,7 @@ export function startValues(fields: readonly SubField[], now = new Date()): Data
 }
 
 export const itemUrl = (id: string) => '?item=' + encodeURIComponent(id);
+/** A page that lays out items opens with the tools for layouts. */
+export const designUrl = (page: string) => '?page=' + encodeURIComponent(page) + '#design';
 export const collectionUrl = (id: string, show?: 'fields' | 'settings') =>
   '?collection=' + encodeURIComponent(id) + (show ? '&show=' + show : '');
